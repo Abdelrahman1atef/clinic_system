@@ -109,7 +109,9 @@ fn write_certificate(root: &Root, directory: &Path) -> Result<PathBuf, String> {
 fn run_elevated(args: &[String]) -> Result<(), String> {
     #[cfg(not(windows))]
     {
-        let _ = args;
+        // Built and then refused: the command line is the part that can be wrong on any platform, so it is constructed here too rather than only
+        // on the one platform that runs it. What is Windows-only is the elevation, not the arguments.
+        elevated_certutil(args)?;
         Err("installing a certificate into this machine's trust store is a Windows step, and this build is not running on Windows".to_string())
     }
     #[cfg(windows)]
@@ -151,12 +153,23 @@ fn run(program: &str, args: &[String]) -> Result<std::process::Output, String> {
         .map_err(|e| format!("could not run {program}: {e}"))
 }
 
-/// One HTTPS GET, and the body it answered with.
-fn https_get(host: &str, port: u16, request: &str) -> Result<Vec<u8>, String> {
-    let config = rustls::ClientConfig::builder()
+/// The one TLS configuration in this build: a client that accepts the certificate it is about to be asked to trust.
+///
+/// `ClientConfig::builder` is deprecated in current rustls in favour of `builder_with_provider`, which asks the caller to name a crypto provider.
+/// This crate compiles exactly one in (`ring`), so naming it again would be a second place to keep in step, and the deprecation's reason - a
+/// post-quantum default - is not a property this one request depends on. The allowance is on this function and nowhere else, so any other
+/// deprecated call in the file still fails the build.
+#[allow(deprecated)]
+fn client_config() -> rustls::ClientConfig {
+    rustls::ClientConfig::builder()
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(AcceptAnyCertificate))
-        .with_no_client_auth();
+        .with_no_client_auth()
+}
+
+/// One HTTPS GET, and the body it answered with.
+fn https_get(host: &str, port: u16, request: &str) -> Result<Vec<u8>, String> {
+    let config = client_config();
     let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| format!("{host} is not a server name: {e}"))?;
     let connection = rustls::ClientConnection::new(Arc::new(config), name).map_err(|e| format!("could not start TLS: {e}"))?;
     let stream = connect(host, port)?;
@@ -221,8 +234,22 @@ impl rustls::client::danger::ServerCertVerifier for AcceptAnyCertificate {
         Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
     }
 
+    /// The signature algorithms this client will accept from the server.
+    ///
+    /// Spelled out rather than taken from the crypto provider: the provider's accessor is deprecated in current rustls (for a post-quantum
+    /// default this crate does not use), and what a server has to sign with here is a short, stable list. Everything a local Caddy issues is in it.
     fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        rustls::crypto::ring::default_provider().signature_verification_algorithms.supported_schemes()
+        vec![
+            rustls::SignatureScheme::ECDSA_NISTP256_SHA256,
+            rustls::SignatureScheme::ECDSA_NISTP384_SHA384,
+            rustls::SignatureScheme::ED25519,
+            rustls::SignatureScheme::RSA_PSS_SHA256,
+            rustls::SignatureScheme::RSA_PSS_SHA384,
+            rustls::SignatureScheme::RSA_PSS_SHA512,
+            rustls::SignatureScheme::RSA_PKCS1_SHA256,
+            rustls::SignatureScheme::RSA_PKCS1_SHA384,
+            rustls::SignatureScheme::RSA_PKCS1_SHA512,
+        ]
     }
 }
 
