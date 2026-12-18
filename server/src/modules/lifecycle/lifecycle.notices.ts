@@ -1,6 +1,6 @@
 import i18next from 'i18next';
 import { logger } from '../../config/logger';
-import redis from '../../config/redis';
+import { claimOnce, releaseClaim } from '../../shared/lock';
 import { sendMail } from '../../shared/mailer';
 import { appUrlFor } from '../../shared/app-url';
 import { runAsOrganization } from '../../shared/request-context';
@@ -54,9 +54,11 @@ export const notifyClinic = async (
   claim?: string
 ): Promise<boolean> => {
   const claimKey = claim ? `lifecycle:notice:${organization_id}:${notice}:${claim}` : null;
+  let claimToken: string | null = null;
   if (claimKey) {
     try {
-      if ((await redis.set(claimKey, '1', 'EX', CLAIM_TTL_SECONDS, 'NX')) !== 'OK') return false;
+      claimToken = await claimOnce(claimKey, CLAIM_TTL_SECONDS * 1000);
+      if (!claimToken) return false;
     } catch (err) {
       logger.warn('Lifecycle notice claim failed', { organization_id, notice, error: (err as Error).message });
       return false;
@@ -73,7 +75,7 @@ export const notifyClinic = async (
       );
     } catch (err) {
       // Nothing was told: give the claim back so the next run sends it (else it would be lost for the claim's lifetime).
-      if (claimKey) await redis.del(claimKey).catch(() => undefined);
+      if (claimKey && claimToken) await releaseClaim(claimKey, claimToken).catch(() => undefined);
       throw err;
     }
     const t = i18next.getFixedT(locale === 'en' ? 'en' : 'ar');

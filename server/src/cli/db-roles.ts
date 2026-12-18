@@ -30,7 +30,7 @@ export interface RolePasswords {
  * membership in the bypass group, so it cannot define a function or an operator to read around its own grants.
  */
 export const STORE_ROLE = 'app_session_store';
-export const STORE_TABLES = ['auth_sessions', 'rate_limit_windows'] as const;
+export const STORE_TABLES = ['auth_sessions', 'rate_limit_windows', 'runtime_locks'] as const;
 
 /** What the owner connection is, and whether every table under row-level security already carries its `rls_bypass` policy. */
 export interface RoleContext {

@@ -35,6 +35,10 @@ const EXEMPT = new Set([
   // nothing else) and by key uniqueness, not by row ownership. Which roles may write them is a grant question too, answered in `cli/db-roles.ts`.
   'auth_sessions',
   'rate_limit_windows',
+  // 079 (#270): the claims and cross-process locks. A lock is infrastructure keyed globally - `campaign:org:<id>` names a clinic, `einvoice:tick:lock` names
+  // none at all - and it is taken before any organisation is in scope (a platform billing tick holds it for every clinic at once). A policy would have to be
+  // bypassed to take it. Its scope is the primary key plus the grant (`app_session_store`, this table and nothing else), not row ownership.
+  'runtime_locks',
 ]);
 
 /** Exempt tables that may nevertheless carry an `organization_id` column (a conversion link, a nullable platform key). */
