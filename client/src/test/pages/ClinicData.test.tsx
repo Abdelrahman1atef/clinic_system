@@ -239,7 +239,7 @@ describe('<ClinicData>', () => {
     expect(await screen.findByText('1 minute ago')).toBeInTheDocument();
   });
 
-  // #224: one failed read used to stay failed for the life of the page. The retry runs on the page's own poll cadence, only in the error state.
+  // T071-02 review (224): one failed read used to stay failed for the life of the page. The retry runs on the page's own poll cadence, only in the error state.
   it('recovers from a status read that failed, without a reload', async () => {
     vi.useFakeTimers();
     try {
@@ -271,6 +271,37 @@ describe('<ClinicData>', () => {
       });
       expect(vi.mocked(backupApi.getStatus)).toHaveBeenCalledTimes(2);
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not poll while the tab is hidden, and resumes when it is shown', async () => {
+    // The retry respects `document.hidden` the way this page's other polls do. Without this test, deleting that guard left the suite green - the claim
+    // was in the comment and nothing checked it.
+    vi.useFakeTimers();
+    const own = Object.getOwnPropertyDescriptor(document, 'hidden');
+    let hidden = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    try {
+      vi.mocked(backupApi.getStatus).mockRejectedValue(new Error('nope'));
+      render();
+      // The alert is what proves the error state rendered, which is what starts the interval - advancing timers before that would advance nothing.
+      await vi.waitFor(() => expect(screen.getByText(/The backup record could not be read just now/)).toBeInTheDocument());
+      expect(vi.mocked(backupApi.getStatus)).toHaveBeenCalledTimes(1);
+      hidden = true;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+      // Three poll intervals went by in a hidden tab and none of them asked the API anything.
+      expect(vi.mocked(backupApi.getStatus)).toHaveBeenCalledTimes(1);
+      hidden = false;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      await vi.waitFor(() => expect(vi.mocked(backupApi.getStatus)).toHaveBeenCalledTimes(2));
+    } finally {
+      if (own) Object.defineProperty(document, 'hidden', own);
+      else delete (document as unknown as Record<string, unknown>).hidden;
       vi.useRealTimers();
     }
   });

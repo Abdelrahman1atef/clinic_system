@@ -92,7 +92,7 @@ export default function ClinicData() {
   // stall, the export list or the deletion card - those are what an owner came to this page for. It also carries a deadline (`backupApi`), so a
   // server that never answers ends in the "could not read" state instead of a skeleton that never resolves.
   //
-  // #224: a read that fails is retried, on the page's own poll cadence and only while it is failing. Before this, one blip - a restarting API, a
+  // T071-02 review (224): a read that fails is retried, on the page's own poll cadence and only while it is failing. Before this, one blip - a restarting API, a
   // timeout - left the card saying "could not be read just now" for the life of the page, and the only way out was a reload. The retry is not a
   // cache: `backups.ts` keeps this route out of the client cache on purpose, because a canceled request looks like a connection failure to that
   // layer and a fallback policy would show a stale status as a fresh one. A healthy page still makes exactly one request, and the loop stops the
