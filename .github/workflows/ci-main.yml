@@ -411,7 +411,7 @@ jobs:
           #   f5a260dd - every job green and `publish` cancelled at 10:50:14Z by the shared `publish-master` group, the same
           #              defect, and also before the per-run group. Nothing deploys a merge from before #87, so the drop is
           #              recorded rather than re-published.
-          KNOWN_MISSING: "5d4cdbe481798050e638bfb732ad690e320bdbbd f5a260ddd5b808e377035c5cb73dfef316bf143b"
+          KNOWN_MISSING: ""
           # A run that has not concluded gets this long before the sweep stops waiting and calls it a missing image. The
           # bound is the point: an exemption with no bound becomes the bug it was meant to catch.
           STUCK_HOURS: '6'
