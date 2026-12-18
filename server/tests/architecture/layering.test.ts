@@ -22,6 +22,7 @@ const PRISMA_ALLOWED = [
   /^modules\/[^/]+\/[^/]+\.constants\.ts$/, // enum value arrays
   /^middleware\/error\.middleware\.ts$/, // Prisma error classes
   /^shared\/sequence\.ts$/, // shared numbering helper (spec §7/§9) — a thin repository-shaped wrapper
+  /^shared\/rate-limit\.pg\.ts$/, // 079: the limiter's SQL layer - tagged templates on the store's own connection (`config/session-store-db.ts`), the one file allowed to speak to that table
   /^shared\/tenant-tx\.ts$/, // 027 (FR-044): the transaction-local organisation setting for 028's row-level security — one $transaction wrapper
   /^shared\/health\.ts$/, // 026 (FR-017): calls config/db.ts's `pingDatabase()` only — never a Prisma value itself
   /^shared\/tenant-tables\.ts$/, // 034 (R2): reads the schema's own metadata (`Prisma.dmmf`) to classify tables — no query

@@ -139,12 +139,17 @@ export const env = {
   JWT_EXPIRES_IN: optional('JWT_EXPIRES_IN', '15m'),
   /** Spec §6 Authentication Flow: refresh tokens live in Redis for 7 days. */
   JWT_REFRESH_EXPIRES_IN: optional('JWT_REFRESH_EXPIRES_IN', '7d'),
-  /** Spec §6 rule 8: lock after N consecutive failures for M minutes. */
   /**
    * 079: where sessions live. Unset keeps Redis, which is what the hosted profile runs; the local profile sets `postgres`, because a clinic's own machine should
    * not need a second service. The seam is `modules/auth/session-store.ts` and neither implementation knows which profile it is in.
    */
   SESSION_STORE: (process.env.SESSION_STORE === 'postgres' ? 'postgres' : 'redis') as 'redis' | 'postgres',
+  /**
+   * 079: where the rate limiter's windows live. Unset keeps Redis, which is what the hosted profile runs; the local profile sets `postgres`, so a clinic request
+   * path needs no second service. The seam is `shared/rate-limit.ts`.
+   */
+  LIMITER_STORE: (process.env.LIMITER_STORE === 'postgres' ? 'postgres' : 'redis') as 'redis' | 'postgres',
+  /** Spec §6 rule 8: lock after N consecutive failures for M minutes. */
   LOGIN_MAX_FAILURES: parseInt(optional('LOGIN_MAX_FAILURES', '5'), 10),
   LOGIN_LOCK_MINUTES: parseInt(optional('LOGIN_LOCK_MINUTES', '15'), 10),
   PASSWORD_RESET_TTL_MINUTES: parseInt(optional('PASSWORD_RESET_TTL_MINUTES', '60'), 10),
@@ -317,8 +322,9 @@ export const env = {
   /** Owner role used by migrations only (Prisma `directUrl`); optional at runtime. */
   DATABASE_MIGRATION_URL: process.env.DATABASE_MIGRATION_URL || undefined,
   /**
-   * 079: the connection the session and rate-limit stores use - the `app_session_store` role, which can reach those two tables and nothing else. Set it and a
-   * cross-clinic read through the stores is refused by the database; leave it unset and they run on the bypass client, which is a deployment not yet moved.
+   * 079: the connection the session and rate-limit stores use - the `app_session_store` role, which can reach those two tables and nothing else. There is no
+   * fallback: unset, `storeDb()` throws naming this variable and readiness reports the installation as not ready, rather than serving sign-in on a connection that
+   * ignores row-level security. The installer sets it; a development machine exports it.
    */
   DATABASE_SESSION_STORE_URL: process.env.DATABASE_SESSION_STORE_URL || undefined,
   /**

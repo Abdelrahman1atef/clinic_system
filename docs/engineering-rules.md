@@ -144,6 +144,20 @@ Two things make it a rule rather than an anecdote:
 - **every statement that beat a previous version joins the permanent control list**, so the guard is tested against its own history;
 - **when a new shape is found, the answer is "the rule is wrong", not "here is another exception"**. A guard that grows an exception per review finding has no rule at all.
 
+### 34. Removing a behaviour includes finding its description
+
+When a change removes a behaviour - a fallback, a bypass, a default - the search for the sentences that describe it is part of the change, not a follow-up. Comments, docstrings, test headers and docs are what the next person reads instead of the code, and a comment describing the pre-change behaviour is worse than no comment: it reads as a guarantee.
+
+The stores went from "runs on the bypass client" to "refuses to start without its own role" in one afternoon, and three comments plus a test header still said the old thing afterwards - including one that described the exact fallback the change had deleted, which is how that fallback survived a review round. `grep` for the behaviour's own words - the role it used, the fallback it took, the variable it read - before pushing.
+
+### 35. A green jest run is not a compile
+
+`ts-jest` transpiles one file at a time, so a type error that only exists across files - a missing export, a changed signature, an import that resolves to nothing - does not fail a single test. `tsc --noEmit` and the `lint-types` job are the compile; the suite is not.
+
+So "tests green" on a change that touches imports, exports or a type's home is half a claim: say whether `lint-types` has run. Twice in one afternoon a suite went green over a `TS2459` that took the whole CI run down - `WindowResult` imported from a facade that had stopped re-exporting it - and each time the fix was one line and the cost was a full pipeline.
+
+When the local machine cannot hold `tsc --noEmit` (this sandbox has 1.9 GB and the compiler is killed even with a 6 GB heap), say that in the report rather than implying the change compiles.
+
 ## Approval and evidence boundaries
 
 Authorization is scoped. Planning, implementation, source remediation, UI measurement, pilot, push, merge and deployment are separate where required by the owner or approved specification. Do not interpret approval of a plan as permission to execute it. Feature 079's frozen master, work-package dependencies and progress register remain authoritative for that program. Report genuine blockers, known limitations and unresolved decisions; continue authorized reversible work without repeated unnecessary confirmation.
