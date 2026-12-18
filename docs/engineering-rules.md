@@ -125,6 +125,12 @@ The failure mode is a guard that reads as a guarantee and is a decoration. #268'
 
 Ask, before citing a test as the reason something is safe: what would I write to get past it, and does the test reject that?
 
+### 31. Merging is the builder's work, never the reviewer's
+
+The reviewer approves or rejects with a verdict naming the commit; it does not merge, and it cannot - merging is not in its tool surface. So "approved, awaiting merge" is never a state something sits in: it is a work item for the builder, and the builder merges on green with the gate the PR carries.
+
+This is on the record because a queue of approved-but-unmerged pull requests looks like progress from every angle except the one that matters, and the cost of the mistake is paid in a master that is missing work everyone believes is in it.
+
 ## Approval and evidence boundaries
 
 Authorization is scoped. Planning, implementation, source remediation, UI measurement, pilot, push, merge and deployment are separate where required by the owner or approved specification. Do not interpret approval of a plan as permission to execute it. Feature 079's frozen master, work-package dependencies and progress register remain authoritative for that program. Report genuine blockers, known limitations and unresolved decisions; continue authorized reversible work without repeated unnecessary confirmation.

@@ -144,10 +144,10 @@ const postgresSessionStore = (): SessionStore => ({
   // attempt, exactly as `INCR` then `EXPIRE` did; resetting the count without moving the window (or the reverse) is the bug this statement exists to prevent.
   async recordLoginFailure(userId) {
     const rows = await bypassDb.$queryRaw<{ counter: number }[]>`
-      INSERT INTO auth_session_store (key, kind, user_id, counter, expires_at)
+      INSERT INTO auth_session_store AS s (key, kind, user_id, counter, expires_at)
       VALUES (${LOGIN_FAIL_KEY(userId)}, 'login_fail', ${userId}, 1, now() + ${SECONDS(LOGIN_LOCK_SECONDS)})
       ON CONFLICT (key) DO UPDATE SET
-        counter = CASE WHEN auth_session_store.expires_at <= now() THEN 1 ELSE auth_session_store.counter + 1 END,
+        counter = CASE WHEN s.expires_at <= now() THEN 1 ELSE s.counter + 1 END,
         expires_at = now() + ${SECONDS(LOGIN_LOCK_SECONDS)}
       RETURNING counter`;
     return rows[0].counter;
