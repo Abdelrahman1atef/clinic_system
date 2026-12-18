@@ -5,6 +5,7 @@ import {
   PERMANENT_MODEL_TABLES,
   PERMANENT_TABLES,
   assertNoPermanentTables,
+  permanentRecordsRefusal,
   permanentTableRefusal,
 } from '../../src/shared/permanent-tables';
 
@@ -43,6 +44,32 @@ describe('permanentTableRefusal (#218)', () => {
   it('is quiet about a path that touches none of them', () => {
     expect(permanentTableRefusal(['patients', 'appointments', 'invoices'])).toBeNull();
     expect(permanentTableRefusal([])).toBeNull();
+  });
+});
+
+describe('the refusal for a clinic that holds permanent rows (#218)', () => {
+  it('says nothing when the clinic holds none, which is the case the list-level guard cannot see', () => {
+    // The defect this closes: the list-level guard answers "would this path touch a permanent table", so a clinic with no documents was refused for the
+    // schema's sake. This answers "does this clinic hold one", and a database holding a document for clinic A must not stop clinic B being cleared.
+    expect(permanentRecordsRefusal([])).toBeNull();
+  });
+
+  it('names the table and the count, and says nothing was deleted', () => {
+    const refusal = permanentRecordsRefusal([{ table: 'einvoice_documents', count: 2 }]);
+    expect(refusal).toContain('einvoice_documents (2)');
+    expect(refusal).toMatch(/Nothing was deleted/);
+    // And where the rule and the remaining route live, because a refusal that does not say is argued with instead of obeyed.
+    expect(refusal).toContain('permanent-tables.ts');
+    expect(refusal).toContain('tenant-deletion.service.ts');
+  });
+
+  it('names every table it found, not the first one', () => {
+    const refusal = permanentRecordsRefusal([
+      { table: 'einvoice_documents', count: 1 },
+      { table: 'care_episode_assignment_history', count: 3 },
+    ]);
+    expect(refusal).toContain('einvoice_documents (1)');
+    expect(refusal).toContain('care_episode_assignment_history (3)');
   });
 });
 

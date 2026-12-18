@@ -66,3 +66,40 @@ export const assertNoPermanentTables = (targets: readonly string[]): void => {
   const refusal = permanentTableRefusal(targets);
   if (refusal) throw new Error(refusal);
 };
+
+/**
+ * The permanent rows **this organisation actually holds**, per table, for the paths that clear one clinic at a time (#218, 2026-12-18).
+ *
+ * The list-level guard answers "would this path touch a permanent table"; this answers "does this clinic hold one", and the difference is the whole
+ * point: a database holding a document for clinic A must not stop clinic B being cleared, and a clinic with no documents must not be refused for the
+ * schema's sake. A check that cannot see its subject must not report.
+ *
+ * Counted as the owner connection, before any delete, so a refusal leaves every row where it was.
+ */
+export const permanentRecordsHeld = async (
+  client: { $queryRawUnsafe: <T>(sql: string, ...values: unknown[]) => Promise<T> },
+  organizationId: string,
+  tables: readonly PermanentTable[] = PERMANENT_TABLES,
+): Promise<{ table: string; count: number }[]> => {
+  const held: { table: string; count: number }[] = [];
+  for (const table of tables) {
+    // Every table on the list carries the organisation, and a table that does not is not one this can answer for - so the query is built from the list
+    // rather than typed out, and a new permanent table joins it automatically.
+    const rows = await client.$queryRawUnsafe<{ count: bigint }[]>(`SELECT count(*)::bigint AS count FROM "${table}" WHERE organization_id = $1::uuid`, organizationId);
+    const count = Number(rows[0]?.count ?? 0);
+    if (count > 0) held.push({ table, count });
+  }
+  return held;
+};
+
+/** The refusal for a clinic that holds permanent records, or null. Pure, so the wording is tested without a database. */
+export const permanentRecordsRefusal = (held: readonly { table: string; count: number }[]): string | null => {
+  if (held.length === 0) return null;
+  const which = held.map(({ table, count }) => `${table} (${count})`).join(', ');
+  return (
+    `refused: this clinic holds permanent records - ${which} - and clearing its patient records would either delete them or break the row that points at ` +
+    'them. The list that declares them permanent is PERMANENT_TABLES in server/src/shared/permanent-tables.ts (#218). Nothing was deleted. A clinic that ' +
+    'ends its agreement retires its data through the audited tenant erasure (server/src/modules/tenant-deletion/tenant-deletion.service.ts), which keeps ' +
+    'the record of what it deleted.'
+  );
+};

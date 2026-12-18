@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import { assertCleanupDatabase, assertNotProduction } from '../src/shared/deployment';
-import { assertNoPermanentTables } from '../src/shared/permanent-tables';
+import { assertNoPermanentTables, permanentRecordsHeld, permanentRecordsRefusal } from '../src/shared/permanent-tables';
 import prisma from '../src/config/db';
 import { env } from '../src/config/env';
 import { keyBelongsTo, storage } from '../src/shared/storage';
@@ -12,10 +12,9 @@ import { KEPT_COUNTERS, clearOrder, outsideLinks } from './clear-scope';
 // Render cleanup requires the controller's explicit opt-in and a Render-hosted database URL.
 assertNotProduction('clear-patient-records');
 assertCleanupDatabase('clear-patient-records');
-// #218, decided by the owner on 2026-12-18: the refusal is unconditional - no flag, no per-caller declaration - and it lives here, so it stops the person
-// running this command and not only the person editing a test. `clearOrder()` deliberately contains no permanent table, so this does not fire today: the
-// cleanup clears the patient records and leaves the signed e-invoice documents in place. It fires the day someone adds one back to that list, which is
-// exactly the change that should be loud.
+// #218, decided by the owner on 2026-12-18: no flag and no per-caller declaration, and the check lives here so it stops the person running this command
+// and not only the person editing a test. Two nets: this one fires if a permanent table is ever added back to the cleanup's list (a code change, which is
+// what should be loud), and the data check inside `main()` fires for a clinic that actually holds one.
 assertNoPermanentTables(clearOrder());
 
 type Delegate = { deleteMany(args: object): Promise<{ count: number }>; updateMany(args: object): Promise<{ count: number }> };
@@ -40,6 +39,16 @@ async function main() {
 
   const confirmation = (await prompt(`Type CLEAR ${clinic.slug} to remove its visits, money, patient records and files: `)).trim();
   if (confirmation !== `CLEAR ${clinic.slug}`) return console.log('Confirmation did not match. Cancelled.');
+
+  // #218, decided 2026-12-18: the refusal is conditional on the data, not on the schema or on the list. A clinic that holds a signed e-invoice document
+  // cannot be cleared - the document cannot be deleted (the migration's trigger keeps it immutable), its invoice cannot be deleted while the row points at
+  // it (`ON DELETE RESTRICT`), and it cannot be left linkless (`einvoice_documents_source_check` requires one of invoice_id/credit_note_id). So the run
+  // stops here, by name, before a single row is touched; a clinic that holds none is cleared as it always was.
+  // Only the permanent tables whose rows point at something this cleanup deletes can block it. The audit trails are on the permanent list too, and a
+  // clinic always holds them - the cleanup does not touch them, so counting them here would refuse every clinic for a reason that is not about them.
+  const held = await permanentRecordsHeld(prisma, clinic.id, ['einvoice_documents', 'care_episode_assignment_history']);
+  const heldRefusal = permanentRecordsRefusal(held);
+  if (heldRefusal) throw new Error(heldRefusal);
 
   const { required } = outsideLinks();
   if (required.length > 0) throw new Error(`A record that stays points to one being cleared: ${required.join('; ')}`);
