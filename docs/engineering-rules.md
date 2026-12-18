@@ -125,6 +125,8 @@ The failure mode is a guard that reads as a guarantee and is a decoration. #268'
 
 Ask, before citing a test as the reason something is safe: what would I write to get past it, and does the test reject that?
 
+A **fail-closed** test has the same shape one level up, and it is easy to get backwards. It must first prove the **configured** state works - the variable set, the connection made, the thing it protects actually happening - and only then remove the configuration and assert the refusal. A test that deletes a variable nothing ever assigned passes on a deployment that never had it, and it would keep passing if the fallback it forbids came back: #268's first version of the `storeDb()` case deleted a variable `tests/setup/env.ts` never set, so both halves of the property were untested at once and the case read as coverage. The order is the assertion: it works when configured, and it refuses when it is not.
+
 ### 31. Merging is the builder's work, never the reviewer's
 
 The reviewer approves or rejects with a verdict naming the commit; it does not merge, and it cannot - merging is not in its tool surface. So "approved, awaiting merge" is never a state something sits in: it is a work item for the builder, and the builder merges on green with the gate the PR carries.

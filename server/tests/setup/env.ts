@@ -105,6 +105,9 @@ process.env.DATABASE_URL = TEST_DATABASE_URL;
 process.env.DATABASE_URL = TEST_APP_DATABASE_URL;
 process.env.DATABASE_BYPASS_URL = TEST_BYPASS_DATABASE_URL;
 process.env.DATABASE_MIGRATION_URL = TEST_DATABASE_URL;
+// 079: the session and rate-limit stores connect as `app_session_store` and refuse to run without it (no fallback to the bypass client). The suite sets it so the
+// store tests prove the store **as the role**; a deployment that forgets it is reported not-ready rather than served on a wider connection.
+process.env.DATABASE_SESSION_STORE_URL = TEST_STORE_DATABASE_URL;
 
 // BullMQ's lazy CommonJS require can be unavailable inside Jest's module VM.
 // Supply the same ioredis adapter it would load itself, using our direct dependency.
