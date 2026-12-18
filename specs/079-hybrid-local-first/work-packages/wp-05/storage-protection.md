@@ -52,6 +52,8 @@ And the limits that apply to every edition, because they are properties of volum
 
 "Protected" means the bytes are unreadable when the disk is removed and read outside the installation, which is the SEC-06 test. "Depends" means the protection exists on the edition but a stated condition has to hold. Nothing in this table is marked protected on the strength of a document; the column states what the mechanism covers, and §7 is how it gets proven.
 
+Nothing in the table below is verified by the product today: no code reads the volume's encryption state, so "depends" means the mechanism covers the bytes when the stated condition holds, not that this installation has confirmed it does.
+
 | Surface | Home | Pro and above | What makes it "depends" |
 |---|---|---|---|
 | Database files (`postgres_data`) | Depends | Depends | Covered when the volume holding Docker's data root is encrypted and the volume is not suspended |
@@ -70,21 +72,21 @@ The matrix above is for us. This is the sentence a clinic reads, and it is the s
 
 **Windows 11 Pro, Enterprise or Education:**
 
-> Your database, documents and settings are stored on this machine's encrypted disk, so a disk taken out of the machine cannot be read. The recovery key for that disk is held by your clinic, and your installer recorded where it is. Your backups are separately encrypted with your clinic's own key, and that key is never stored on this machine.
+> Your clinic's data is stored on this machine's disk. On this edition Windows encrypts that disk, and the recovery key belongs to your clinic - so a disk taken out of the machine cannot be read, as long as the disk is encrypted and encryption has not been switched off. Nothing in the application checks that for you: confirm it once when the clinic is installed, in Settings under Privacy and security, and note where the recovery key is kept on your installation sheet. Your backups are encrypted separately with your clinic's own key, and that key is never stored on this machine.
 
 **Windows 11 Home:**
 
-> Your database, documents and settings are stored on this machine's encrypted disk, so a disk taken out of the machine cannot be read - but on Windows Home the recovery key for that disk is held by your Microsoft account, not by your clinic. If you lose access to that account and the disk fails, the data on the disk cannot be recovered by us or by Microsoft support. Your backups are separately encrypted with your clinic's own key and are not affected by this. If you need a recovery key your clinic holds itself, Windows Pro provides it.
+> Your clinic's data is stored on this machine's disk. On this edition Windows encrypts that disk with Device Encryption where the machine supports it, and the recovery key belongs to your Microsoft account rather than to your clinic - so a disk taken out of the machine cannot be read, as long as the disk is encrypted and encryption has not been switched off, but if you lose that account and the disk fails, nobody can recover the data, including us. Confirm encryption once when the clinic is installed, in Settings under Privacy and security. Your backups are encrypted separately with your clinic's own key, and that key is never stored on this machine. If you need a recovery key your clinic holds itself, Windows Pro provides it.
 
-**Any edition, one disk only:**
+**Any edition, more than one disk:**
 
-> Encryption covers the disk Windows is installed on. If you move the clinic's data or its Docker storage to a second disk, that disk needs its own encryption; the installer keeps everything on one disk unless you change it.
+> Encryption covers the disk Windows is installed on. If the clinic's data or its Docker storage is moved to a second disk, that disk needs its own encryption - the first disk's protection does not follow it.
 
 **Any edition, the backup disk:**
 
 > The backup disk is encrypted with your clinic's key, not with the machine's. Losing that key means the backups cannot be opened - that is what clinic-controlled custody means, and it is why the installation has you store the key somewhere other than this machine.
 
-These sentences are the deliverable's product surface. They belong in the support statement and in the installation runbook (WP-06), and they must not be softened into "your data is encrypted" without the edition qualifier, because that sentence is false on Home in the one case that matters: a lost Microsoft account.
+These sentences are the deliverable's product surface. They belong in the support statement and in the installation runbook (WP-06). Each carries its own condition, because the condition is the part that decides whether the sentence is true on a given machine: every surface in §4 is "depends" on the volume holding Docker's data root being encrypted and not suspended, and **nothing in the product verifies that today** - no code reads the volume's encryption state, and the installer step that would is WP-06's. A sentence that drops the condition is worse than no sentence, because the clinic would then believe a protection nobody checked.
 
 ## 6. SEC-06 and Home: the gap, and the decision it needs
 
@@ -95,7 +97,7 @@ Two routes close it, and both are the owner's to choose:
 1. **OD-34 records an approved equivalent.** The candidate is already true on Home and needs no code: the *backup* is encrypted with a key the clinic holds, independently of the machine, so a clinic whose disk is lost loses the machine and not the clinic. That is a real protection and it is not the same protection - it does not cover the live data on a stolen disk - so the question OD-34 has to answer is whether "the disk cannot be read without the Microsoft account, and the clinic's own encrypted backup is independent of the disk" counts as the approved equivalent for Home, with the account-loss case disclosed in the words above.
 2. **A master amendment adds the third outcome**, making "supported with a disclosed and stated gap" a legitimate record for a configuration whose encryption lacks administrator-controlled recovery.
 
-Until one of those exists, SEC-06 reads: *Pro and above qualified on the mechanism; Home not qualified, gap stated, decision OD-34 open.* That is the honest row, and it is more useful to a clinic than a green tick it cannot rely on.
+Until one of those exists, SEC-06 reads: *Pro and above - the mechanism is documented here, its evidence is pending the removed-media test in §7, so it is not a qualified edition either; Home - not qualified, gap stated, decision OD-34 open.* That is the honest row for both, and it is more useful to a clinic than a green tick it cannot rely on.
 
 What this does **not** need: a product change. Nothing in the matrix asks the application to do anything it does not already do, and the one thing that would help Home - a recovery key the clinic holds - is an operating-system capability Home does not have.
 
