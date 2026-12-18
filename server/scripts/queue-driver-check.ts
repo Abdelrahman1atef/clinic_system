@@ -276,8 +276,11 @@ const run = async () => {
     const base = unique();
     section('provider limit across two processes');
     const queue = openQueue<{ n: number }>(base, { attempts: 1 });
-    const logFile = path.join(os.tmpdir(), `provider-limit-${base}.log`);
-    fs.writeFileSync(logFile, '');
+    // One file per child. Two processes appending to one file is a merge, not a count: a line interleaved with another loses two stamps to the parser, which is
+    // how this section failed on 2026-12-18 with one pid claiming while the total fell short. With a file each, a child that writes nothing is a child problem
+    // and the markers say which stage it stopped at, and the count line measures the children rather than the writer.
+    const logFiles = [0, 1].map((index) => path.join(os.tmpdir(), `provider-limit-${base}-${index}.log`));
+    for (const file of logFiles) fs.writeFileSync(file, '');
 
     const JOBS = 60;
     const PER_SECOND = 20;
@@ -287,9 +290,9 @@ const run = async () => {
     // come from two real connections against one queue.
     // The local binary rather than `npx`: a child that cannot start must fail loudly, and `npx` resolving from the child's cwd is one more thing to depend on.
     const tsx = path.join(__dirname, '..', 'node_modules', '.bin', 'tsx');
-    const children = [0, 1].map(() =>
+    const children = logFiles.map((file) =>
       spawn(tsx, [path.join(__dirname, 'queue-provider-limit-child.ts')], {
-        env: { ...process.env, QUEUE_NAME: base, LOG_FILE: logFile },
+        env: { ...process.env, QUEUE_NAME: base, LOG_FILE: file },
         stdio: ['ignore', 'ignore', 'inherit'],
       }),
     );
@@ -297,7 +300,8 @@ const run = async () => {
     // `timedOut`. The exit is recorded, and the poll fails the moment one of them is gone.
     const exits: (number | null)[] = [null, null];
     children.forEach((child, index) => child.on('exit', (code) => { exits[index] = code; }));
-    const stampsSeen = () => fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).length;
+    const allLines = () => logFiles.flatMap((file) => fs.readFileSync(file, 'utf8').split('\n').filter(Boolean));
+    const stampsSeen = () => allLines().filter((line) => /^\d+ \d+$/.test(line)).length;
     try {
       await until('every job to be attempted', async () => {
         const gone = exits.map((code, index) => (code === null ? undefined : `child ${index} exited ${code}`)).filter(Boolean);
@@ -308,7 +312,7 @@ const run = async () => {
       for (const child of children) child.kill('SIGTERM');
     }
 
-    const raw = fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean);
+    const raw = allLines();
     // Only `<pid> <stamp>` lines are provider calls; the children also write `start`/`ready`/`claimed` markers, which is how a zero-stamp run says where it stopped.
     const lines = raw.map((line) => line.split(' ')).filter((parts) => parts.length === 2 && parts.every((part) => Number.isFinite(Number(part)))).map(([pid, stamp]) => [Number(pid), Number(stamp)]);
     const pids = [...new Set(lines.map(([pid]) => pid))].sort((a, b) => a - b);
