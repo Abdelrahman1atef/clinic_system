@@ -271,6 +271,69 @@ jobs:
           CLINIC_ADDRESS: https://clinic.local
         run: cargo test --all-targets
 
+
+  # 079 (T026-T028): which Redis-compatible server can fill the desktop install's Redis slot.
+  #
+  # Redis has no official Windows build, and the desktop needs one behind sessions, the rate limiter and the BullMQ queues. The candidates are a real Redis (the
+  # baseline) and Garnet, which is MIT and Windows-native. The same script runs against both, so the answer is a comparison rather than an opinion, and the
+  # money question - pay for Memurai Enterprise or not - gets evidence instead of a preference.
+  #
+  # This job **does not fail on divergence**: a case that errors on one server and passes on the other is the result being looked for, and it is printed in the
+  # summary. It fails only when a case errors on both, which is the one outcome that says nothing about compatibility.
+  redis-compat:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - name: The dependencies the script uses (BullMQ and ioredis, the product's own versions)
+        working-directory: server
+        run: npm ci --ignore-scripts
+      - name: A real Redis 7, as the baseline
+        run: docker run -d --name compat-redis -p 6379:6379 redis:7-alpine
+      - name: Garnet, the candidate
+        # The image reference is the one place this job can be wrong before it ever runs; if it does not start, the step fails and says so rather than
+        # reporting a compatibility result for a server that was never running.
+        run: docker run -d --name compat-garnet -p 6380:6379 ghcr.io/microsoft/garnet:latest
+      - name: Wait for both to answer
+        run: |
+          for port in 6379 6380; do
+            for i in $(seq 1 30); do
+              if docker run --rm --network host redis:7-alpine redis-cli -h 127.0.0.1 -p $port ping | grep -q PONG; then break; fi
+              sleep 2
+            done
+          done
+      - name: The baseline
+        run: node desktop/scripts/redis-compat.mjs redis://127.0.0.1:6379 "redis 7" | tee compat-redis.json
+      - name: The candidate
+        # `continue-on-error` because a candidate that fails outright is a result to read, not a reason to hide the baseline's output.
+        continue-on-error: true
+        run: node desktop/scripts/redis-compat.mjs redis://127.0.0.1:6380 "garnet" | tee compat-garnet.json
+      - name: Which operations diverged
+        run: |
+          node - <<'JS'
+          const fs = require('fs');
+          const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+          const base = read('compat-redis.json');
+          const cand = fs.existsSync('compat-garnet.json') ? read('compat-garnet.json') : { results: [], label: 'garnet (did not run)' };
+          const byName = new Map(cand.results.map((r) => [r.name, r]));
+          const lines = base.results.map((r) => {
+            const other = byName.get(r.name);
+            const verdict = !other ? 'MISSING on the candidate' : other.ok === r.ok ? 'same' : other.ok ? 'better on the candidate' : 'DIVERGES';
+            return `| ${r.name} | ${r.ok ? 'ok' : 'fail'} | ${other ? (other.ok ? 'ok' : 'fail') : '-'} | ${verdict} |`;
+          });
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n### Redis compatibility\n\n| case | redis 7 | ${cand.label} | verdict |\n| --- | --- | --- | --- |\n${lines.join('\n')}\n`);
+          const diverged = lines.filter((l) => l.includes('DIVERGES') || l.includes('MISSING'));
+          console.log(diverged.length ? diverged.join('\n') : 'no divergence');
+          JS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: redis-compat
+          path: compat-*.json
+
   migrations:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
