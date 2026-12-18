@@ -357,10 +357,16 @@ export const importSnapshot = async (options: ImportOptions): Promise<{
     const nonempty = allTables.filter((t) => countsBefore[t] > 0 && !catalogues.has(t));
     if (nonempty.length && !options.reset) refuse(`Snapshot target is not empty (${nonempty.join(', ')}); use a fresh migrated database or --reset`);
     if (options.reset) {
-      const guards = await db.$queryRaw<{ name: string }[]>`
-        SELECT tgname::text AS name FROM pg_trigger WHERE tgrelid = 'public.audit_logs'::regclass
-         AND NOT tgisinternal AND (tgtype::int & 32) = 32 AND tgenabled <> 'D'`;
-      if (guards.length) refuse('Immutable audit TRUNCATE guard blocks --reset; use a fresh migrated database (triggers stay enabled)');
+      // #232: both trails carry a statement-level BEFORE TRUNCATE guard now, and the message names the ones that are on rather than only the clinic
+      // trail - a guard that says "audit" while the operator trail is the one in the way teaches the operator the wrong thing.
+      const guards = await db.$queryRaw<{ table: string }[]>`
+        SELECT c.relname::text AS "table" FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+         WHERE t.tgrelid IN (to_regclass('public.audit_logs'), to_regclass('public.platform_audit_logs'))
+           AND NOT t.tgisinternal AND (t.tgtype::int & 32) = 32 AND t.tgenabled <> 'D'`;
+      if (guards.length) {
+        const trails = [...new Set(guards.map((guard) => guard.table))].sort().join(', ');
+        refuse(`Immutable audit TRUNCATE guard blocks --reset (${trails}); use a fresh migrated database (triggers stay enabled)`);
+      }
     }
     // Validate destination objects before the first data mutation; existing objects must be identical.
     for (const [key, info] of Object.entries(manifest.files)) {

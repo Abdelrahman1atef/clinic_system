@@ -5,11 +5,16 @@ import { assertTestDatabaseIdentity } from './env';
  * Finish plan B4: `audit_logs` refuses TRUNCATE (migration 20261102200000) - so the test reset, the one place that really means to
  * empty it, switches that trigger off inside its own transaction and back on before it commits. Anything else that truncates it is
  * refused (tests/audit/immutability.test.ts). A database that has not been migrated that far has no such trigger; the guards allow for it.
+ *
+ * #232: `platform_audit_logs` gets the same statement-level guard (migration 20261218020000), so the reset switches both off and both back on.
  */
 const TRIGGER_STATE = (action: 'DISABLE' | 'ENABLE') => `
   DO $$ BEGIN
     IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'audit_logs_no_truncate') THEN
       ALTER TABLE "audit_logs" ${action} TRIGGER "audit_logs_no_truncate";
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'platform_audit_logs_no_truncate') THEN
+      ALTER TABLE "platform_audit_logs" ${action} TRIGGER "platform_audit_logs_no_truncate";
     END IF;
   END $$`;
 
