@@ -2,9 +2,13 @@
  * 079 (#269): what a module may ask of its queue, written down once so the queue can move from Redis to the database the clinic already has without every module
  * learning a second vocabulary.
  *
- * The interface is deliberately the union of what the twelve queues actually use - not BullMQ's API and not pg-boss's. Two things in it exist because the modules
- * need them rather than because a backend has them: `retryFailed` (the audit reconcile loop puts a failed job back with fresh attempts) and `moveToDelayed` (the
- * message worker parks a job until its send window opens).
+ * The interface is deliberately the union of what the twelve queues actually use - not BullMQ's API and not pg-boss's. Three things in it exist because the modules
+ * need them rather than because a backend has them: `retryFailed`/`retryFailedFresh` (two retries with two meanings, see below), `addBulk` (a campaign enqueues
+ * thousands of messages at once) and the two errors in `queue-errors.ts` (a permanent failure, and a job that waits for a send window).
+ *
+ * `attemptsStarted` used to be here. It was BullMQ's count of attempts started *through* a reset, the audit reconcile guard read it, and pg-boss has no such
+ * quantity - `retryCount` is reset with the job. The guard moved to a round count in the job's own payload (#269), nothing read the field afterwards, and it was
+ * the one place where the two backends answered the same question differently, so it is gone rather than documented.
  */
 export interface JobOptions {
   /** Idempotency key: sending the same id twice is one job. */
@@ -26,8 +30,6 @@ export interface QueueJob<T> {
   data: T;
   /** Attempts made so far, this one included once it is running. */
   attemptsMade: number;
-  /** Attempts started, which survives a reset - the audit reconcile loop counts rounds with it. */
-  attemptsStarted: number;
   opts: { attempts?: number };
 }
 
@@ -42,12 +44,27 @@ export interface WorkerOptions {
   concurrency?: number;
   /** Provider calls per second. Only the message worker sets it, and only the driver can enforce it. */
   limiter?: { max: number; duration: number };
+  /**
+   * The queue's own defaults, the same object its `createQueue` gets. The driver that creates the queue first decides how it is created (pg-boss creates a queue
+   * once and ignores later definitions), so the worker has to be able to say the same thing the queue handle says - otherwise which side starts first would decide
+   * the queue's attempt limit, expiry and dead-letter retention.
+   */
+  queueDefaults?: JobOptions;
 }
 
 export type JobProcessor<T> = (job: QueueJob<T>) => Promise<unknown>;
 
+/** One job of an `addBulk`: the queue's `add`, for a list. */
+export interface QueueJobInput<T> {
+  name: string;
+  data: T;
+  options?: JobOptions;
+}
+
 export interface AppQueue<T> {
   add(name: string, data: T, options?: JobOptions): Promise<string | undefined>;
+  /** `add` for a list - a campaign's messages, a recovery sweep - in one call rather than a round trip each. */
+  addBulk(jobs: QueueJobInput<T>[]): Promise<void>;
   /** A cron entry that enqueues `name` on `pattern`. Upsert: calling it twice leaves one entry. */
   upsertJobScheduler(name: string, pattern: string, options?: { attempts?: number }): Promise<void>;
   getJobCounts(...states: (keyof QueueCounts)[]): Promise<QueueCounts>;
@@ -66,7 +83,7 @@ export interface AppQueue<T> {
   /**
    * Puts a failed job back with a fresh set of attempts - the audit reconciler's retry, which means "this round failed, give it another full set".
    *
-   * Its caller must not depend on the backend's attempt counter surviving this: pg-boss resets `retrycount` on requeue and BullMQ only does when asked, so a guard
+   * Its caller must not depend on the backend's attempt counter surviving this: pg-boss resets `retryCount` on requeue and BullMQ only does when asked, so a guard
    * written on it changes meaning with the backend. Instead the requeue **writes the payload the caller hands it**, in the same write that puts the job back:
    * `transform` is where a caller that counts rounds increments its own field. Doing it in the worker instead would leave every path that requeues without the
    * worker - this one, a drain and re-add - moving the job back without moving the count, which is a poison job behind a guard that reads zero.

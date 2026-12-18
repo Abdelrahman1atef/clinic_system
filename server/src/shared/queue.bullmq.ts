@@ -1,18 +1,20 @@
-import { Queue, Worker, type Job } from 'bullmq';
+import { DelayedError, Queue, Worker, type Job } from 'bullmq';
 import { queueConnection } from './queue-connection';
-import type { AppQueue, AppWorker, JobOptions, QueueCounts, QueueJob, WorkerOptions, JobProcessor } from './queue-types';
+import { JobDeferred } from './queue-errors';
+import type { AppQueue, AppWorker, JobOptions, QueueCounts, QueueJob, QueueJobInput, WorkerOptions, JobProcessor } from './queue-types';
 
 /**
  * 079 (#269): the hosted profile's queue, unchanged in behaviour - BullMQ over Redis, moved behind the seam so the local profile can run the database instead.
  *
- * Nothing here decides anything: every mapping is what the twelve queues already did when they imported BullMQ themselves.
+ * Nothing here decides anything: every mapping is what the twelve queues already did when they imported BullMQ themselves. The two seam errors are the only
+ * translation, and it is one-directional: an `UnrecoverableError` is BullMQ's own class extended, so it passes through untouched; a `JobDeferred` becomes the
+ * `moveToDelayed` + `DelayedError` pair BullMQ requires, which is the only way its delayed set can be reached.
  */
 const asJob = <T>(job: Job<T>): QueueJob<T> => ({
   id: String(job.id),
   name: job.name,
   data: job.data,
   attemptsMade: job.attemptsMade,
-  attemptsStarted: job.attemptsStarted,
   opts: { attempts: job.opts.attempts },
 });
 
@@ -39,6 +41,10 @@ export const bullQueue = <T>(name: string, defaultJobOptions: JobOptions = {}): 
     add: async (jobName, data, options) => {
       const job = await handle().add(jobName as never, data as never, asBullOptions(options) as never);
       return job?.id;
+    },
+    addBulk: async (jobs: QueueJobInput<T>[]) => {
+      if (jobs.length === 0) return;
+      await handle().addBulk(jobs.map((job) => ({ name: job.name, data: job.data, opts: asBullOptions(job.options) })) as never);
     },
     upsertJobScheduler: async (jobName, pattern, options) => {
       await handle().upsertJobScheduler(jobName as never, { pattern }, { name: jobName, opts: options?.attempts ? { attempts: options.attempts } : undefined } as never);
@@ -88,7 +94,20 @@ export const bullQueue = <T>(name: string, defaultJobOptions: JobOptions = {}): 
 export const bullWorker = <T>(name: string, processor: JobProcessor<T>, options: WorkerOptions = {}): AppWorker<T> => {
   const worker = new Worker<T>(
     name,
-    async (job: Job<T>) => processor(asJob(job)),
+    async (job: Job<T>, token?: string) => {
+      try {
+        return await processor(asJob(job));
+      } catch (error) {
+        // The send window: the job sleeps until it opens and the attempt is not used. BullMQ can only express that by moving the job to its delayed set with the
+        // token it handed this run, then having the processor throw `DelayedError` - so the seam's one error becomes these two calls, here and nowhere else.
+        if (error instanceof JobDeferred) {
+          await job.moveToDelayed(error.retryAt.getTime(), token);
+          throw new DelayedError();
+        }
+        // `UnrecoverableError` extends BullMQ's own class, so it needs no translation at all: BullMQ sees its class and does not retry.
+        throw error;
+      }
+    },
     {
       connection: queueConnection(),
       concurrency: options.concurrency,

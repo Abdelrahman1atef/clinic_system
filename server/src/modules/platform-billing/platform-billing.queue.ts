@@ -1,5 +1,4 @@
-import { Queue, Worker, type Job } from 'bullmq';
-import { queueConnection, queueName } from '../../shared/queue';
+import { createQueue, createWorker, queueName, type AppQueue, type AppWorker, type QueueJob } from '../../shared/queue';
 import { instrumentWorker, withJobContext } from '../../shared/log/jobs';
 import { reportError } from '../../shared/error-tracking';
 import { runBillingTick } from './platform-billing.run';
@@ -12,24 +11,27 @@ export const SUBSCRIPTION_BILLING_QUEUE = queueName('subscription-billing');
 export const SUBSCRIPTION_BILLING_JOB = 'billing:tick';
 export const SUBSCRIPTION_BILLING_PATTERN = '5 * * * *';
 
-let queue: Queue | null = null;
-let worker: Worker | null = null;
+/** What every job on this queue is created with - the queue and its worker both say it, because whichever starts first creates the queue. */
+const QUEUE_DEFAULTS = { removeOnComplete: true, removeOnFail: 50 } as const;
 
-export const subscriptionBillingQueue = (): Queue => {
+let queue: AppQueue<Record<string, unknown>> | null = null;
+let worker: AppWorker<Record<string, unknown>> | null = null;
+
+export const subscriptionBillingQueue = (): AppQueue<Record<string, unknown>> => {
   if (!queue) {
-    queue = new Queue(SUBSCRIPTION_BILLING_QUEUE, { connection: queueConnection(), defaultJobOptions: { removeOnComplete: true, removeOnFail: 50 } });
+    queue = createQueue<Record<string, unknown>>(SUBSCRIPTION_BILLING_QUEUE, { ...QUEUE_DEFAULTS });
   }
   return queue;
 };
 
-const run = (_job: Job) => runBillingTick(new Date());
+const run = (_job: QueueJob<Record<string, unknown>>) => runBillingTick(new Date());
 
 /** Registers the schedule and starts the worker (server.ts). */
-export const startSubscriptionBillingJobs = async (): Promise<Worker> => {
-  await subscriptionBillingQueue().upsertJobScheduler(SUBSCRIPTION_BILLING_JOB, { pattern: SUBSCRIPTION_BILLING_PATTERN }, { name: SUBSCRIPTION_BILLING_JOB });
+export const startSubscriptionBillingJobs = async (): Promise<AppWorker<Record<string, unknown>>> => {
+  await subscriptionBillingQueue().upsertJobScheduler(SUBSCRIPTION_BILLING_JOB, SUBSCRIPTION_BILLING_PATTERN);
   if (!worker) {
-    worker = instrumentWorker(new Worker(SUBSCRIPTION_BILLING_QUEUE, withJobContext(run), { connection: queueConnection(), concurrency: 1 }), 'subscription-billing');
-    worker.on('failed', (job, err) => void reportError(err, { extra: { queue: 'subscription-billing', jobId: job?.id } }));
+    worker = instrumentWorker(createWorker<Record<string, unknown>>(SUBSCRIPTION_BILLING_QUEUE, withJobContext(run), { concurrency: 1, queueDefaults: { ...QUEUE_DEFAULTS } }), 'subscription-billing');
+    worker.on('failed', (job, err) => void reportError(err ?? new Error('job failed without an error'), { extra: { queue: 'subscription-billing', jobId: job?.id } }));
   }
   return worker;
 };

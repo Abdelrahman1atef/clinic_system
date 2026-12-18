@@ -1,5 +1,4 @@
-import { Queue, Worker, type Job } from 'bullmq';
-import { queueConnection, queueName } from '../../shared/queue';
+import { createQueue, createWorker, queueName, type AppQueue, type AppWorker, type QueueJob } from '../../shared/queue';
 import { instrumentWorker, withJobContext } from '../../shared/log/jobs';
 import { reportError } from '../../shared/error-tracking';
 import { runCleanup, runTick } from './communication.triggers';
@@ -16,13 +15,16 @@ export const TICK_PATTERN = '* * * * *';
 export const CLEANUP_JOB = 'communication:cleanup';
 export const CLEANUP_PATTERN = '20 3 * * *';
 
-let queue: Queue | null = null;
-let worker: Worker | null = null;
+/** What every job on this queue is created with - the queue and its worker both say it, because whichever starts first creates the queue. */
+const QUEUE_DEFAULTS = { removeOnComplete: true, removeOnFail: 50 } as const;
+
+let queue: AppQueue<Record<string, unknown>> | null = null;
+let worker: AppWorker<Record<string, unknown>> | null = null;
 
 /** Lazily created so importing the module never opens Redis connections by itself. */
-export const communicationQueue = (): Queue => {
+export const communicationQueue = (): AppQueue<Record<string, unknown>> => {
   if (!queue) {
-    queue = new Queue(COMMUNICATION_QUEUE, { connection: queueConnection(), defaultJobOptions: { removeOnComplete: true, removeOnFail: 50 } });
+    queue = createQueue<Record<string, unknown>>(COMMUNICATION_QUEUE, { ...QUEUE_DEFAULTS });
   }
   return queue;
 };
@@ -30,21 +32,21 @@ export const communicationQueue = (): Queue => {
 /** Registers both schedules (idempotent: a restart or a second server keeps one of each). */
 export const scheduleCommunicationJobs = async (): Promise<void> => {
   const q = communicationQueue();
-  await q.upsertJobScheduler(TICK_JOB, { pattern: TICK_PATTERN }, { name: TICK_JOB });
-  await q.upsertJobScheduler(CLEANUP_JOB, { pattern: CLEANUP_PATTERN }, { name: CLEANUP_JOB });
+  await q.upsertJobScheduler(TICK_JOB, TICK_PATTERN);
+  await q.upsertJobScheduler(CLEANUP_JOB, CLEANUP_PATTERN);
 };
 
-const run = async (job: Job): Promise<void> => {
+const run = async (job: QueueJob<Record<string, unknown>>): Promise<void> => {
   if (job.name === TICK_JOB) await runTick(new Date());
   else if (job.name === CLEANUP_JOB) await runCleanup();
 };
 
 /** Registers the schedules and starts the worker (server.ts). */
-export const startCommunicationJobs = async (): Promise<Worker> => {
+export const startCommunicationJobs = async (): Promise<AppWorker<Record<string, unknown>>> => {
   await scheduleCommunicationJobs();
   if (!worker) {
-    worker = instrumentWorker(new Worker(COMMUNICATION_QUEUE, withJobContext(run), { connection: queueConnection(), concurrency: 1 }), 'communication');
-    worker.on('failed', (job, err) => void reportError(err, { extra: { queue: 'communication', jobId: job?.id, name: job?.name } }));
+    worker = instrumentWorker(createWorker<Record<string, unknown>>(COMMUNICATION_QUEUE, withJobContext(run), { concurrency: 1, queueDefaults: { ...QUEUE_DEFAULTS } }), 'communication');
+    worker.on('failed', (job, err) => void reportError(err ?? new Error('job failed without an error'), { extra: { queue: 'communication', jobId: job?.id, name: job?.name } }));
   }
   return worker;
 };

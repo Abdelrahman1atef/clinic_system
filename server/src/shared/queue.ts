@@ -4,7 +4,9 @@ import { pgQueue, pgWorker } from './queue.pg';
 import type { AppQueue, AppWorker, JobOptions, JobProcessor, QueueCounts, WorkerOptions } from './queue-types';
 
 export { queueConnection, queueName } from './queue-connection';
-export type { AppQueue, AppWorker, JobOptions, QueueJob, QueueCounts, WorkerOptions } from './queue-types';
+/** The two outcomes a processor can name: a permanent failure, and a job that waits for a send window (see `queue-errors.ts`). */
+export { JobDeferred, UnrecoverableError } from './queue-errors';
+export type { AppQueue, AppWorker, JobOptions, QueueCounts, QueueJob, QueueJobInput, WorkerOptions } from './queue-types';
 
 /**
  * 079 (#269): where the queue lives. The hosted profile keeps BullMQ over Redis; a clinic install runs the queue in the database it already has, so it needs no

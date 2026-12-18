@@ -1,6 +1,5 @@
-import { Queue, Worker, type Job } from 'bullmq';
 import { logger } from '../../config/logger';
-import { queueConnection, queueName } from '../../shared/queue';
+import { createQueue, createWorker, queueName, type AppQueue, type AppWorker, type QueueJob } from '../../shared/queue';
 import { instrumentWorker, withJobContext } from '../../shared/log/jobs';
 import { reportError } from '../../shared/error-tracking';
 import * as usageService from './usage.service';
@@ -13,24 +12,27 @@ export const USAGE_QUEUE = queueName('usage');
 export const USAGE_JOB = 'platform:usage';
 export const USAGE_PATTERN = '10 1 * * *';
 
-let queue: Queue | null = null;
-let worker: Worker | null = null;
+/** What every job on this queue is created with - the queue and its worker both say it, because whichever starts first creates the queue. */
+const QUEUE_DEFAULTS = { removeOnComplete: true, removeOnFail: 50 } as const;
 
-export const usageQueue = (): Queue => {
+let queue: AppQueue<Record<string, unknown>> | null = null;
+let worker: AppWorker<Record<string, unknown>> | null = null;
+
+export const usageQueue = (): AppQueue<Record<string, unknown>> => {
   if (!queue) {
-    queue = new Queue(USAGE_QUEUE, { connection: queueConnection(), defaultJobOptions: { removeOnComplete: true, removeOnFail: 50 } });
+    queue = createQueue<Record<string, unknown>>(USAGE_QUEUE, { ...QUEUE_DEFAULTS });
   }
   return queue;
 };
 
-const run = (_job: Job) => usageService.catchUp(new Date());
+const run = (_job: QueueJob<Record<string, unknown>>) => usageService.catchUp(new Date());
 
 /** Registers the schedule, starts the worker and fills any missed days (server.ts). */
-export const startUsageJobs = async (): Promise<Worker> => {
-  await usageQueue().upsertJobScheduler(USAGE_JOB, { pattern: USAGE_PATTERN }, { name: USAGE_JOB });
+export const startUsageJobs = async (): Promise<AppWorker<Record<string, unknown>>> => {
+  await usageQueue().upsertJobScheduler(USAGE_JOB, USAGE_PATTERN);
   if (!worker) {
-    worker = instrumentWorker(new Worker(USAGE_QUEUE, withJobContext(run), { connection: queueConnection(), concurrency: 1 }), 'usage');
-    worker.on('failed', (job, err) => void reportError(err, { extra: { queue: 'usage', jobId: job?.id } }));
+    worker = instrumentWorker(createWorker<Record<string, unknown>>(USAGE_QUEUE, withJobContext(run), { concurrency: 1, queueDefaults: { ...QUEUE_DEFAULTS } }), 'usage');
+    worker.on('failed', (job, err) => void reportError(err ?? new Error('job failed without an error'), { extra: { queue: 'usage', jobId: job?.id } }));
   }
   usageService.catchUp(new Date()).catch((err: unknown) => logger.error('Usage start-up catch-up failed', { error: (err as Error).message }));
   return worker;

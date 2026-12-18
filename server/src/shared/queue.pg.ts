@@ -1,29 +1,56 @@
-import type { PgBoss } from 'pg-boss';
+import type { JobWithMetadata, PgBoss, QueueResult, SendOptions } from 'pg-boss';
 import { env } from '../config/env';
-import { bypassDb } from '../config/db-bypass';
 import { hitWindow } from './rate-limit';
 import { logger } from '../config/logger';
-import type { AppQueue, AppWorker, JobOptions, JobProcessor, QueueCounts, QueueJob, WorkerOptions } from './queue-types';
+import { JobDeferred, UnrecoverableError } from './queue-errors';
+import type { AppQueue, AppWorker, JobOptions, JobProcessor, QueueCounts, QueueJob, QueueJobInput, WorkerOptions } from './queue-types';
 
 /**
  * 079 (#269): the local profile's queue - pg-boss on the database the clinic already has, so a clinic's own machine needs no Redis.
+ *
+ * **This connection is deliberately the widest one in the codebase, and it is not scoped the way the stores are.** It connects with
+ * `DATABASE_BYPASS_URL ?? DATABASE_URL` because the queue is cross-tenant by nature: one worker drains every clinic's jobs, and a job's own module reads its
+ * organisation through the bypass client and then runs as it. Tenant scoping here is the row-level-security path *inside* the job, not the connection. What keeps
+ * this connection from being a hole rather than a necessity is the second half of the sentence: **every statement is pinned to the `pgboss` schema** - the driver
+ * issues none of its own (it goes through pg-boss's API, which is given `schema: 'pgboss'` here), so the widest connection in the application reaches exactly the
+ * queue's own tables and no clinic table at all. `tests/architecture/queue-schema-pin.test.ts` reads the catalog and the driver's source to keep that true, and
+ * #279 records the end state this is not yet: a dedicated `app_queue` role with DML on `pgboss.*` only.
  *
  * Four things are not a rename from BullMQ, and each is written down where it happens:
  *
  * 1. **Expiry is a queue option.** `createQueue(name, { expireInSeconds })`, not a send option: a queue created without it holds a killed worker's job for the 900
  *    second default (#266 measured exactly that).
- * 2. **Retries are `retryLimit`/`retryDelay` at send time**, and a job that exhausts them goes to the dead-letter queue rather than staying in `failed`. The 14-day
- *    retention the audit queue relies on is `deleteAfterSeconds` on that dead-letter row.
+ * 2. **Retries are `retryLimit`/`retryDelay` at send time**, and a job that exhausts them goes to the dead-letter queue rather than staying in `failed`. BullMQ's
+ *    retention of failed jobs is a count; pg-boss's is a time (`deleteAfterSeconds` on the dead-letter queue), so a count becomes {@link DEFAULT_DEAD_LETTER_SECONDS}
+ *    - a bounded window either way, and the only retention pg-boss can express.
  * 3. **The provider rate limit is the shared Postgres limiter, not an in-process bucket.** `provider:<name>` is the same atomic window the request path uses, so
  *    three workers allow twenty calls a second between them rather than sixty. A local bucket would be a smoothing device at best; it is not the guarantee.
- * 4. **A parked job is a re-send.** `startAfter` replaces `moveToDelayed`, which is why the driver hands the module a job it can re-add rather than a token.
+ * 4. **A parked job is a re-send.** `startAfter` replaces `moveToDelayed`: a processor that throws {@link JobDeferred} gets a fresh row at the window's opening and
+ *    the row it was holding completes, so the attempt is not used.
  */
 const QUEUE_EXPIRY_SECONDS = 15 * 60;
-const DEFAULT_RETRY_LIMIT = 3;
-const DEFAULT_RETRY_DELAY_SECONDS = 1;
+const DEFAULT_ATTEMPTS = 3;
+/** BullMQ's `removeOnFail: 1000` is a count; pg-boss has no count, so a failed job is kept for a week instead. */
+const DEFAULT_DEAD_LETTER_SECONDS = 7 * 24 * 3600;
+/** pg-boss's own minimum for a dead-letter row is 60 seconds; anything shorter would delete a job before an operator could see it. */
+const MIN_RETENTION_SECONDS = 60;
+
+/** What a queue is created with. pg-boss creates a queue once and ignores later definitions, so both sides that can create it must say the same thing. */
+interface QueueSettings {
+  attempts: number;
+  deadLetterSeconds: number;
+}
 
 let boss: PgBoss | null = null;
 const created = new Set<string>();
+
+const settingsOf = (defaults: JobOptions = {}): QueueSettings => {
+  const retention = defaults.removeOnFail;
+  return {
+    attempts: defaults.attempts ?? DEFAULT_ATTEMPTS,
+    deadLetterSeconds: typeof retention === 'object' && retention ? Math.max(MIN_RETENTION_SECONDS, Math.round(retention.age / 1000)) : DEFAULT_DEAD_LETTER_SECONDS,
+  };
+};
 
 const client = async (): Promise<PgBoss> => {
   if (boss) return boss;
@@ -47,14 +74,14 @@ const client = async (): Promise<PgBoss> => {
 const deadLetterOf = (name: string) => `${name}.dead`;
 
 /** Creates the queue (and its dead-letter queue) once per process; every later call is a no-op. */
-const ensureQueue = async (name: string, attempts: number): Promise<PgBoss> => {
+const ensureQueue = async (name: string, settings: QueueSettings): Promise<PgBoss> => {
   const instance = await client();
   if (!created.has(name)) {
-    await instance.createQueue(deadLetterOf(name), { expireInSeconds: QUEUE_EXPIRY_SECONDS });
+    await instance.createQueue(deadLetterOf(name), { expireInSeconds: QUEUE_EXPIRY_SECONDS, deleteAfterSeconds: settings.deadLetterSeconds });
     await instance.createQueue(name, {
       expireInSeconds: QUEUE_EXPIRY_SECONDS,
-      retryLimit: Math.max(0, attempts - 1),
-      retryDelay: DEFAULT_RETRY_DELAY_SECONDS,
+      retryLimit: Math.max(0, settings.attempts - 1),
+      retryDelay: 1,
       deadLetter: deadLetterOf(name),
     });
     created.add(name);
@@ -62,96 +89,120 @@ const ensureQueue = async (name: string, attempts: number): Promise<PgBoss> => {
   return instance;
 };
 
-const asJob = <T>(queue: string, row: { id: string; name: string; data: T; retrycount: number; retrylimit: number }): QueueJob<T> => ({
+const asJob = <T>(queue: string, row: Pick<JobWithMetadata<T>, 'id' | 'name' | 'data' | 'retryCount' | 'retryLimit'>): QueueJob<T> => ({
   id: row.id,
   name: row.name ?? queue,
   data: row.data,
-  attemptsMade: row.retrycount + 1,
-  attemptsStarted: row.retrycount + 1,
-  opts: { attempts: row.retrylimit + 1 },
+  // The attempt the worker is holding: `retryCount` rises by one each time a job is claimed after an attempt started, so the number BullMQ reported as
+  // `attemptsMade` is this plus one, and the job's own limit is `retryLimit + 1` - read from the job, not from the queue's default, because a module may give one
+  // job more attempts than its queue's default (the message queue gives four).
+  attemptsMade: row.retryCount + 1,
+  opts: { attempts: row.retryLimit + 1 },
 });
 
+const sendOptions = (options: JobOptions = {}, attempts: number): SendOptions => {
+  const out: SendOptions = {
+    retryLimit: Math.max(0, attempts - 1),
+    retryDelay: Math.max(1, Math.round((options.backoff?.delay ?? 1000) / 1000)),
+    retryBackoff: options.backoff?.type === 'exponential',
+  };
+  if (options.delay) out.startAfter = Math.max(1, Math.round(options.delay / 1000));
+  if (options.jobId !== undefined) out.singletonKey = options.jobId;
+  if (options.priority !== undefined) out.priority = options.priority;
+  return out;
+};
+
 export const pgQueue = <T>(name: string, defaults: JobOptions = {}): AppQueue<T> => {
-  const attemptsOf = (options?: JobOptions) => options?.attempts ?? defaults.attempts ?? DEFAULT_RETRY_LIMIT;
+  const settings = settingsOf(defaults);
+  const attemptsOf = (options?: JobOptions) => options?.attempts ?? settings.attempts;
+  const dead = deadLetterOf(name);
 
   return {
     add: async (_jobName, data, options) => {
-      const instance = await ensureQueue(name, attemptsOf(options));
-      const delaySeconds = options?.delay ? Math.max(1, Math.round(options.delay / 1000)) : undefined;
-      const retention = options?.removeOnFail ?? defaults.removeOnFail;
-      const deleteAfterSeconds = typeof retention === 'object' && retention ? Math.max(60, Math.round(retention.age / 1000)) : undefined;
-      const id = await instance.send(name, data as object, {
-        retryLimit: Math.max(0, attemptsOf(options) - 1),
-        retryDelay: DEFAULT_RETRY_DELAY_SECONDS,
-        retryBackoff: options?.backoff?.type === 'exponential' || defaults.backoff?.type === 'exponential',
-        startAfter: delaySeconds,
-        // The idempotency key: two sends with the same id are one job, the way BullMQ's `jobId` behaved.
-        singletonKey: options?.jobId,
-        deleteAfterSeconds,
-      });
+      const instance = await ensureQueue(name, settings);
+      const id = await instance.send(name, data as object, sendOptions(options, attemptsOf(options)));
       return id ?? undefined;
     },
+    addBulk: async (jobs: QueueJobInput<T>[]) => {
+      if (jobs.length === 0) return;
+      const instance = await ensureQueue(name, settings);
+      await instance.insert(
+        name,
+        jobs.map((job) => ({ name: job.name, data: job.data as object, ...sendOptions(job.options, attemptsOf(job.options)) })),
+      );
+    },
     upsertJobScheduler: async (jobName, pattern, options) => {
-      const instance = await ensureQueue(name, options?.attempts ?? defaults.attempts ?? DEFAULT_RETRY_LIMIT);
-      await instance.schedule(name, pattern, { name: jobName } as object);
+      const instance = await ensureQueue(name, settings);
+      // `schedule` upserts on (name, key), so a restart or a second server keeps one entry - the same promise `upsertJobScheduler` makes on BullMQ.
+      await instance.schedule(name, pattern, { name: jobName } as object, { retryLimit: Math.max(0, (options?.attempts ?? settings.attempts) - 1) });
     },
     getJobCounts: async (...states) => {
+      const instance = await ensureQueue(name, settings);
       const wanted = states.length ? states : (['waiting', 'active', 'delayed', 'failed'] as (keyof QueueCounts)[]);
-      const rows = await bypassDb.$queryRaw<{ state: string; n: bigint }[]>`
-        SELECT state, count(*) AS n FROM pgboss.job WHERE name = ${name} AND state = ANY(${wanted as unknown as string[]}) GROUP BY state`;
+      const [row] = await instance.getQueues([name]);
       const out: QueueCounts = { waiting: 0, active: 0, delayed: 0, failed: 0 };
-      for (const row of rows) if (row.state in out) out[row.state as keyof QueueCounts] = Number(row.n);
+      const counts: QueueCounts = {
+        // pg-boss's "queued" is created + retry + deferred + blocked; what a console means by waiting is the part of it that can run now.
+        waiting: row?.readyCount ?? 0,
+        active: row?.activeCount ?? 0,
+        delayed: row?.deferredCount ?? 0,
+        failed: row?.failedCount ?? 0,
+      };
+      for (const state of wanted) out[state] = counts[state];
       return out;
     },
     getFailed: async (start, end) => {
-      const rows = await bypassDb.$queryRaw<{ id: string; name: string; data: T; retrycount: number; retrylimit: number }[]>`
-        SELECT id::text, name, data, retrycount, retrylimit FROM pgboss.job
-        WHERE name = ${deadLetterOf(name)} AND state = 'failed'
-        ORDER BY created_on ASC LIMIT ${Math.max(0, end - start + 1)}`;
-      return rows.map((row) => asJob<T>(name, row));
+      const instance = await ensureQueue(name, settings);
+      const limit = Math.max(0, end - start + 1);
+      const rows = await instance.findJobs<T>(dead, { where: { state: 'failed' }, orderBy: { createdOn: 'asc' }, limit });
+      return rows.slice(start).map((row) => asJob<T>(name, row));
     },
     getJobState: async (id) => {
-      const [row] = await bypassDb.$queryRaw<{ state: string }[]>`SELECT state FROM pgboss.job WHERE id = ${id}::uuid`;
-      return row?.state;
+      const instance = await ensureQueue(name, settings);
+      // A job that used up its attempts is in the dead-letter queue, which is the one place the audit durability case looks for it.
+      for (const queue of [name, dead]) {
+        const [row] = await instance.findJobs(queue, { where: { id }, limit: 1 });
+        if (row) return row.state;
+      }
+      return undefined;
     },
     getFailedCount: async () => {
-      const [row] = await bypassDb.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM pgboss.job WHERE name = ${deadLetterOf(name)} AND state = 'failed'`;
-      return Number(row.n);
+      const instance = await ensureQueue(name, settings);
+      const [row] = await instance.getQueues([dead]);
+      return row?.failedCount ?? 0;
     },
     retryFailed: async (job) => {
-      // pg-boss cannot requeue in place: the dead-letter row is re-sent to the live queue and then deleted. `retryLimit` is what is left of the job's attempts, so
-      // a console retry does not hand a job a fresh budget it was never given.
-      const instance = await ensureQueue(name, DEFAULT_RETRY_LIMIT);
-      const [row] = await bypassDb.$queryRaw<{ data: T }[]>`SELECT data FROM pgboss.job WHERE id = ${job.id}::uuid`;
-      if (!row) return;
-      const left = Math.max(0, (job.opts.attempts ?? DEFAULT_RETRY_LIMIT) - job.attemptsMade);
-      await instance.send(name, row.data as object, { retryLimit: left });
-      await bypassDb.$executeRaw`DELETE FROM pgboss.job WHERE id = ${job.id}::uuid`;
+      const instance = await ensureQueue(name, settings);
+      // pg-boss can put a failed job back in place: `retry` moves it to `retry` and gives it one more attempt, which is what the console's retry means and what
+      // BullMQ's `retry('failed')` does. Its `retryCount` is not reset, so a job that keeps failing keeps failing.
+      await instance.retry(dead, job.id);
     },
     retryFailedFresh: async (job, transform) => {
-      const instance = await ensureQueue(name, DEFAULT_RETRY_LIMIT);
-      const [row] = await bypassDb.$queryRaw<{ data: T }[]>`SELECT data FROM pgboss.job WHERE id = ${job.id}::uuid`;
+      const instance = await ensureQueue(name, settings);
+      const [row] = await instance.findJobs<T>(dead, { where: { id: job.id }, limit: 1 });
       if (!row) return;
-      // The transformed payload goes out in the send itself, then the dead-letter row is removed - so "back in the queue" and "rounds + 1" are one write, and a
-      // crash between the two leaves the job either not requeued or requeued with the count already raised, never the other way round.
-      await instance.send(name, (transform ? transform(row.data) : row.data) as object, { retryLimit: (job.opts.attempts ?? DEFAULT_RETRY_LIMIT) - 1 });
-      await bypassDb.$executeRaw`DELETE FROM pgboss.job WHERE id = ${job.id}::uuid`;
+      // The transformed payload goes out in the send itself, and only then is the dead-letter row removed - so "back in the queue" and "rounds + 1" are one write,
+      // and a crash between the two leaves the job either not requeued or requeued with the count already raised, never the other way round.
+      await instance.send(name, (transform ? transform(row.data) : row.data) as object, sendOptions({ attempts: (job.opts.attempts ?? settings.attempts) }, job.opts.attempts ?? settings.attempts));
+      await instance.deleteJob(dead, job.id);
     },
     waitUntilReady: async () => {
-      await client();
+      await ensureQueue(name, settings);
     },
     drain: async () => {
-      await bypassDb.$executeRaw`DELETE FROM pgboss.job WHERE name = ${name} AND state IN ('created', 'retry')`;
+      const instance = await ensureQueue(name, settings);
+      await instance.deleteQueuedJobs(name);
     },
-    clearFailed: async (limit = 1000) => {
-      await bypassDb.$executeRaw`DELETE FROM pgboss.job WHERE id IN (
-        SELECT id FROM pgboss.job WHERE name = ${deadLetterOf(name)} AND state = 'failed' ORDER BY created_on ASC LIMIT ${limit})`;
+    clearFailed: async () => {
+      const instance = await ensureQueue(name, settings);
+      await instance.deleteStoredJobs(dead);
     },
     close: async () => undefined,
   };
 };
 
 export const pgWorker = <T>(name: string, processor: JobProcessor<T>, options: WorkerOptions = {}): AppWorker<T> => {
+  const settings = settingsOf(options.queueDefaults);
   const listeners: { event: 'active' | 'failed' | 'completed' | 'error'; fn: (job: QueueJob<T> | undefined, error?: Error) => void }[] = [];
   let stopped = false;
 
@@ -168,29 +219,40 @@ export const pgWorker = <T>(name: string, processor: JobProcessor<T>, options: W
   };
 
   const started = (async () => {
-    const instance = await ensureQueue(name, DEFAULT_RETRY_LIMIT);
-    await instance.work<T>(
+    const instance = await ensureQueue(name, settings);
+    await instance.work<T, unknown, { includeMetadata: true; batchSize: 1; localConcurrency: number }>(
       name,
-      { localConcurrency: options.concurrency ?? 1, batchSize: 1 } as never,
-      async (jobs: { id: string; name: string; data: T; retryCount: number }[]) => {
-        for (const row of jobs) {
-          // `retryCount` is the attempt the worker is holding (pg-boss raises it each time the job is claimed after a previous attempt started), so the attempt
-          // the module sees is that plus one - the same number BullMQ reported as `attemptsMade`. `opts.attempts` comes from the queue's own default, which is
-          // the only place pg-boss keeps the limit outside a `JobWithMetadata`.
-          const job: QueueJob<T> = {
-            id: row.id,
-            name: row.name ?? name,
-            data: row.data,
-            attemptsMade: row.retryCount + 1,
-            attemptsStarted: row.retryCount + 1,
-            opts: { attempts: DEFAULT_RETRY_LIMIT },
-          };
+      { includeMetadata: true, batchSize: 1, localConcurrency: Math.max(1, options.concurrency ?? 1) },
+      async (rows: JobWithMetadata<T>[]) => {
+        for (const row of rows) {
+          const job = asJob<T>(name, row);
           emit('active', job);
           try {
             await acquire();
             await processor(job);
             emit('completed', job);
           } catch (error) {
+            if (error instanceof JobDeferred) {
+              // The send window: a fresh row at the window's opening, and the row this worker holds completes without using an attempt. The remaining attempts
+              // travel with it, so parking a job does not hand it a new budget.
+              const remaining = Math.max(0, (row.retryLimit ?? 0) - row.retryCount);
+              await instance.send(name, row.data as object, {
+                retryLimit: remaining,
+                retryDelay: Math.max(1, row.retryDelay ?? 1),
+                retryBackoff: row.retryBackoff ?? false,
+                startAfter: Math.max(1, Math.ceil((error.retryAt.getTime() - Date.now()) / 1000)),
+                ...(row.singletonKey ? { singletonKey: row.singletonKey } : {}),
+              });
+              emit('completed', job);
+              continue;
+            }
+            if (error instanceof UnrecoverableError) {
+              // A permanent failure, or the last attempt the module allows: the job is done, not retried. pg-boss retries anything a handler throws, so the only
+              // way to say "never again" is to return normally - the module has already recorded why in its own row.
+              emit('failed', job, error);
+              emit('completed', job);
+              continue;
+            }
             emit('failed', job, error as Error);
             throw error;
           }
@@ -214,3 +276,6 @@ export const pgWorker = <T>(name: string, processor: JobProcessor<T>, options: W
   };
   return handle;
 };
+
+/** Test and acceptance support: the queue counts a console would read, in the shape the seam promises. */
+export type { QueueResult };
