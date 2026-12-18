@@ -69,7 +69,7 @@ export const reconcileFailedAudit = async (limit = 1000): Promise<{ retried: num
     // asked, so a guard written on that counter changes meaning with the backend. `reconcile_rounds` is the audit job's field - the queue does not own it, and a
     // producer that sets it is a bug. Five rounds, then a person looks at the job; the console's retry has no such cap, which is why the cap is here and not in the
     // queue.
-    const rounds = (job.data as { reconcile_rounds?: number }).reconcile_rounds ?? 0;
+    const rounds = ((job.data ?? {}) as { reconcile_rounds?: number }).reconcile_rounds ?? 0;
     if (rounds >= MAX_RECONCILE_ROUNDS) continue;
     try {
       // The requeue writes the payload: "back in the queue" and "rounds + 1" are one write, so a path that requeues without the worker cannot leave the count behind.
