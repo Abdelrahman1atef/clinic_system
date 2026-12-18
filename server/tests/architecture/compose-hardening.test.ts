@@ -33,6 +33,12 @@ describe('compose hardening', () => {
     expect(web).toMatch(/tmpfs:\s*\r?\n\s*- \/tmp/);
   });
 
+  // 079 T071-02 (#222): the run's record is written from a trap after a stop signal, so this service needs a stop window sized for that record rather
+  // than Docker's default 10 s - the fix is only as good as the time it is given to write the row.
+  it('the backup service gets a stop window for the record it writes on the way down', () => {
+    expect(service('backup')).toContain('stop_grace_period: 30s');
+  });
+
   it('deploy.sh stops before anything runs when the master key file is missing (the api mounts it with create_host_path: false)', () => {
     const deploy = fs.readFileSync(path.join(repo, 'deploy/scripts/deploy.sh'), 'utf8');
     const check = deploy.indexOf('secrets/platform-master-key.json ]');

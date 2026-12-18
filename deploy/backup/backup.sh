@@ -40,10 +40,21 @@ TS="$(date -u +%Y%m%dT%H%M%SZ)"
 START_EPOCH="$(date -u +%s)"
 WORK="$(mktemp -d)"
 
+# #222: the run itself is a background job (see the `&` where it starts), so that the signal handler can fire at any phase - and a background job
+# cannot set a variable this shell will see. The facts the record needs are written down instead: one small file per fact under `$WORK`, read back by
+# `record_run`. Neither helper may fail the run: a record with one fact missing is worth more than a run that stopped writing it.
+state_set() {
+  printf '%s' "$2" > "$WORK/state.$1" 2>/dev/null || true
+}
+state_get() {
+  cat "$WORK/state.$1" 2>/dev/null || true
+}
+
 fail() {
   # FR-026: a structured alert line, never a heartbeat, never touching retention — and the next run is unaffected.
   # T071-02: the reason also reaches the clinic's screen through the EXIT trap's row, so the screen and the alert cannot disagree.
   FAIL_REASON="$1"
+  state_set reason "$1"
   echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$1\"}" >&2
   exit 1
 }
@@ -59,6 +70,8 @@ fail_with_detail() {
   # T071-02: the same reason and detail go to the clinic's screen through the EXIT trap.
   FAIL_REASON="$1"
   FAIL_DETAIL="$DETAIL"
+  state_set reason "$1"
+  state_set detail "$DETAIL"
   echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$1\",\"detail\":\"$DETAIL\"}" >&2
   exit 1
 }
@@ -73,12 +86,18 @@ record_run() {
   RC="${1:-0}"
   if [ "$RUN_RECORDED" = "true" ]; then return 0; fi
   RUN_RECORDED=true
+  # #222: the run itself is a background job, so the facts only it knows - the reason, the detail and how many documents it mirrored - are read back
+  # from the files it wrote. A signal kills it wherever it is, and the record still says what happened up to that point.
+  [ -n "${FAIL_REASON:-}" ] || FAIL_REASON="$(state_get reason)"
+  [ -n "${FAIL_DETAIL:-}" ] || FAIL_DETAIL="$(state_get detail)"
+  DOCS="${DOCUMENTS:-$(state_get documents)}"
+  DOCS="${DOCS:-0}"
   if [ "$RC" = "0" ]; then OUTCOME=success; REASON=""; else OUTCOME=failed; REASON="${FAIL_REASON:-unexpected-exit}"; fi
   NOW_EPOCH="$(date -u +%s)"
   DETAIL="$(printf '%s' "${FAIL_DETAIL:-}" | tr -d "'" | cut -c1-500)"
   # Never let the record itself fail the run: a clinic whose screen is wrong still has its backup, and this trap must not change the exit code.
   if [ -n "${DUMP_URL:-}" ] && command -v psql >/dev/null 2>&1; then
-    RECORD_SQL="INSERT INTO backup_runs (id, started_at, outcome, reason, detail, target_kind, documents) VALUES (gen_random_uuid(), to_timestamp(${START_EPOCH:-$NOW_EPOCH}), '${OUTCOME}', NULLIF('${REASON}',''), NULLIF('${DETAIL}',''), CASE WHEN '${BACKUP_REMOTE:-}' LIKE '%:%' THEN 'remote' ELSE 'local' END, ${DOCUMENTS:-0})"
+    RECORD_SQL="INSERT INTO backup_runs (id, started_at, outcome, reason, detail, target_kind, documents) VALUES (gen_random_uuid(), to_timestamp(${START_EPOCH:-$NOW_EPOCH}), '${OUTCOME}', NULLIF('${REASON}',''), NULLIF('${DETAIL}',''), CASE WHEN '${BACKUP_REMOTE:-}' LIKE '%:%' THEN 'remote' ELSE 'local' END, ${DOCS})"
     psql "$DUMP_URL" -X -q -v ON_ERROR_STOP=1 -c "$RECORD_SQL" >/dev/null \
       || echo "{\"event\":\"backup_record_failed\",\"ts\":\"$TS\"}" >&2
   fi
@@ -86,7 +105,7 @@ record_run() {
   # reads). This is the half that works when the database is the thing that is broken: the row needs a connection, this needs a disk.
   if [ -n "${BACKUP_HEARTBEAT_FILE:-}" ]; then
     printf '{"outcome":"%s","finished_at":"%s","reason":"%s","documents":%s}\n' "$OUTCOME" \
-      "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$REASON" "${DOCUMENTS:-0}" > "$BACKUP_HEARTBEAT_FILE" 2>/dev/null \
+      "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$REASON" "$DOCS" > "$BACKUP_HEARTBEAT_FILE" 2>/dev/null \
       || echo "{\"event\":\"backup_status_file_failed\",\"ts\":\"$TS\"}" >&2
   fi
   return 0
@@ -105,11 +124,26 @@ trap on_exit EXIT
 
 # T071-02 (#222): a signal is the one end that does not run the EXIT trap. `docker compose stop`, a container restart and an OOM kill all end the
 # process that way, and an EXIT trap does not fire for a signal - so a run stopped in the middle left no row, no status file and its `$WORK` behind,
-# which on the clinic's screen looks exactly like a run that never started. The handler turns the signal into an exit, which the EXIT trap does
-# handle, and names the reason so the record says what happened rather than `unexpected-exit`. SIGKILL cannot be caught by anything: a run killed
-# that way is the row the next run's gap makes visible, and `stop_grace_period` is what gives this handler its time.
+# which on the clinic's screen looks exactly like a run that never started.
+#
+# The handler works because of where the trap lives, not because of what it does: a shell defers a trapped signal until the foreground command
+# finishes, so a handler in the shell that runs `pg_dump`, `age` or `rclone` would run after that command - which for a slow upload is after the
+# grace period, and the row is lost anyway. So the trap lives in a shell that runs nothing but `wait` (see `run_backup &` below): `wait` is
+# interrupted, the handler runs at once whichever phase the body is in, and it kills the body so the record describes a run that has stopped rather
+# than one that keeps uploading behind it. The body's own children are orphans from that moment; the container stop that is already under way ends
+# them with the container.
+#
+# `trap ''` first, because a second signal arriving while the record is being written would otherwise re-enter this handler - and a guard whose
+# correctness depends on one shell's trap re-entry rules is not a guard (dash and busybox ash do not have to agree, and the image is ash). With the
+# signal ignored, the one trap that records and cleans always finishes; the `stop_grace_period` on the backup service is what bounds it, and it is
+# sized for the record - one INSERT and one status file - not for the work, which is what the kill is for.
+#
+# SIGKILL cannot be caught by anything: a run killed that way is the row the next run's gap makes visible.
 on_signal() {
+  trap '' TERM INT
   FAIL_REASON="stopped-by-signal"
+  state_set reason stopped-by-signal
+  if [ -n "${RUN_PID:-}" ]; then kill -TERM "$RUN_PID" 2>/dev/null || true; fi
   exit "$1"
 }
 trap 'on_signal 143' TERM
@@ -121,9 +155,11 @@ fail_files() {
   # T071-02: the same reason and the same paths reach the record. Without this the alert named `files-unencrypted` while the screen showed
   # `unexpected-exit`, which is exactly the disagreement this record exists to prevent.
   FAIL_REASON="$1"
+  state_set reason "$1"
   COUNT="$(printf '%s\n' "$LIST" | awk 'NF' | wc -l | tr -d ' ')"
   NAMES="$(printf '%s\n' "$LIST" | awk 'NF' | head -10 | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | awk '{printf "%s\"%s\"", (NR > 1 ? "," : ""), $0}')"
   FAIL_DETAIL="$(printf '%s\n' "$LIST" | awk 'NF' | head -5 | tr '\n' ' ')"
+  state_set detail "$FAIL_DETAIL"
   MORE=""
   [ "$COUNT" -gt 10 ] && MORE=",\"more\":$((COUNT - 10))"
   echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$REASON\",\"count\":$COUNT,\"files\":[$NAMES]$MORE}" >&2
@@ -141,6 +177,13 @@ libpq_url() {
 }
 DUMP_URL="$(libpq_url "$DATABASE_BYPASS_URL")" || fail "database-url"
 
+# #222: the run from here on is ONE background job, waited on in the foreground - the only shape in which a trapped signal is handled at every phase.
+# The comment on `on_signal` says why; the short version is that a shell running a command holds a trapped signal until that command finishes, and
+# this script has several slow ones (`pg_restore --list`, `age`, one `rclone` per document). Backgrounding each of them separately is the same fix
+# applied N times and one forgotten `&` away from the same bug, so the body is backgrounded once and the shell that owns the trap owns nothing else.
+# The body stays unindented on purpose: the wrapper is the change, and indenting 150 lines would bury it.
+# The connection string is derived above rather than inside, because the record needs it and `libpq_url` only parses a string - it does not connect.
+{
 TARGET_GUARD="${TARGET_GUARD:-/target-guard.sh}"
 sh "$TARGET_GUARD" "$BACKUP_REMOTE" "$LOCAL_UPLOAD_DIR" || fail "backup-target"
 
@@ -166,11 +209,9 @@ export DUMP_URL WORK
 # query — exact, not the planner's reltuples estimate) and the migrations Prisma has recorded as applied.
 # T036-01: this half is the database's; `manifest.mjs` adds the documents, the configuration, the version and the key
 # references, and writes the one manifest the restore verifies against.
-# #222: in the background and waited on, because a shell defers a trapped signal until the foreground command finishes - so a plain `psql` here
-# would hold the SIGTERM until the dump was over, and the record the run owes would arrive after `docker compose stop` had already given up and sent
-# SIGKILL. `wait` is interrupted by the trap, so the signal is handled while the dump is still running; the trap's cleanup removes the work
-# directory under it, and the container's own stop kills the orphan.
-psql "$DUMP_URL" -X -q -A -t -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" <<'SQL' &
+# #222: the dump does not background itself any more - the whole body is the background job, and its `wait` is the one in the foreground. A second
+# background/wait pair here would be the same mechanism nested inside itself.
+psql "$DUMP_URL" -X -q -A -t -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" <<'SQL' || fail "manifest"
 
 BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
 SELECT pg_export_snapshot() AS snapshot \gset
@@ -204,8 +245,6 @@ SELECT json_build_object(
 ) AS manifest;
 COMMIT;
 SQL
-MANIFEST_PID=$!
-wait "$MANIFEST_PID" || fail "manifest"
 [ -f "$WORK/dump.ok" ] || fail "pg_dump"
 
 # D2 (audit C7-31): a dump that pg_restore cannot even list is not a backup - found now, not on the day it is needed.
@@ -268,6 +307,8 @@ if [ "$STORAGE_DRIVER" = "local" ] && [ -d "$LOCAL_UPLOAD_DIR" ]; then
     head -c 19 "$WORK/document.age" | grep -q '^age-encryption\.org' || fail_files "encrypt-document-not-age" "$REL"
     rclone copyto "$WORK/document.age" "$BACKUP_REMOTE/files/$REL.age" || fail "upload-document"
     DOCUMENTS=$((DOCUMENTS + 1))
+    # #222: written per document, so a run stopped halfway through the mirror records the documents it actually mirrored rather than none of them.
+    state_set documents "$DOCUMENTS"
   done < "$WORK/documents.list"
   rm -f "$WORK/document.age"
   echo "backup: $DOCUMENTS documents encrypted to $BACKUP_REMOTE/files/"
@@ -290,3 +331,8 @@ if [ -n "${BACKUP_HEARTBEAT_URL:-}" ]; then
 fi
 
 echo "backup: ok $TS (hourly/$TS.dump.age)"
+} &
+RUN_PID=$!
+# The one foreground command in this shell, and the reason the handler can fire at any phase. `set -e` turns a failed body into this shell's exit
+# status, which is the status the EXIT trap records.
+wait "$RUN_PID"
