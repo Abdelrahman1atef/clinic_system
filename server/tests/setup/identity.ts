@@ -5,7 +5,7 @@ import type { SystemRoleSlug } from '../../src/config/permissions';
 /** 035: a second clinic (organisation, main branch, system roles) for one person's further membership (049: set up for billing). */
 export const createClinic = async (name: string) => {
   const organization = await prisma.organization.create({
-    data: { currency: 'EGP', country: 'EG', name, email: `${name.toLowerCase().replace(/\W+/g, '')}@clinic.test`, phone: '+966500000001', ...setUpBilling() },
+    data: { currency: 'SAR', country: 'SA', name, email: `${name.toLowerCase().replace(/\W+/g, '')}@clinic.test`, phone: '+966500000001', ...setUpBilling() },
   });
   const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main', code: 'MAIN', is_main: true } });
   const roles = await provisionRoles(organization.id);
