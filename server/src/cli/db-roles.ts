@@ -20,7 +20,17 @@ import { expandReferences } from '../config/expand-env';
 export interface RolePasswords {
   app?: string;
   bypass?: string;
+  /** 079: the store role's password - a role that can reach two tables and nothing else. */
+  store?: string;
 }
+
+/**
+ * 079: the role the session and rate-limit stores connect as. It is the structural answer to a guard that kept losing: a validator has to keep being right,
+ * a grant does not. `SELECT/INSERT/UPDATE/DELETE` on the two store tables, `USAGE` on the schema, and nothing else - no read of `patients`, no `CREATE`, no
+ * membership in the bypass group, so it cannot define a function or an operator to read around its own grants.
+ */
+export const STORE_ROLE = 'app_session_store';
+export const STORE_TABLES = ['auth_session_store', 'rate_limit_windows'] as const;
 
 /** What the owner connection is, and whether every table under row-level security already carries its `rls_bypass` policy. */
 export interface RoleContext {
@@ -41,14 +51,23 @@ const literal = (value: string): string => `'${value.replace(/'/g, "''")}'`;
  * A superuser keeps BYPASSRLS on `clinic_bypass` until the policies exist (the migrations create them), then drops it: the policy is the
  * one bypass mechanism from then on.
  */
-export const roleAttributes = (context: RoleContext): Record<'clinic_app' | 'clinic_bypass' | typeof BYPASS_GROUP, string> => {
+export const roleAttributes = (
+  context: RoleContext,
+): Record<'clinic_app' | 'clinic_bypass' | typeof BYPASS_GROUP | typeof STORE_ROLE, string> => {
   if (!context.superuser) {
-    return { clinic_app: 'LOGIN NOCREATEDB NOCREATEROLE', clinic_bypass: 'LOGIN NOCREATEDB NOCREATEROLE', [BYPASS_GROUP]: 'NOLOGIN NOCREATEDB NOCREATEROLE' };
+    return {
+      clinic_app: 'LOGIN NOCREATEDB NOCREATEROLE',
+      clinic_bypass: 'LOGIN NOCREATEDB NOCREATEROLE',
+      [BYPASS_GROUP]: 'NOLOGIN NOCREATEDB NOCREATEROLE',
+      [STORE_ROLE]: 'LOGIN NOCREATEDB NOCREATEROLE',
+    };
   }
   return {
     clinic_app: 'LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE',
     clinic_bypass: `LOGIN NOSUPERUSER ${context.bypassPolicies ? 'NOBYPASSRLS' : 'BYPASSRLS'} NOCREATEDB NOCREATEROLE`,
     [BYPASS_GROUP]: 'NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE',
+    // 079: `NOCREATEROLE` matters as much as the grants - a role that can create a function or an operator can read around its own privileges.
+    [STORE_ROLE]: 'LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE',
   };
 };
 
@@ -115,9 +134,10 @@ export const groupRoleStatements = (context: RoleContext): string[] => [ensureRo
 export const roleStatements = (passwords: RolePasswords, context: RoleContext = { superuser: true, bypassPolicies: false }): string[] => {
   const attributes = roleAttributes(context);
   const statements: string[] = [...groupRoleStatements(context)];
-  for (const role of ['clinic_app', 'clinic_bypass'] as const) statements.push(ensureRole(role, attributes[role]));
+  for (const role of ['clinic_app', 'clinic_bypass', STORE_ROLE] as const) statements.push(ensureRole(role, attributes[role]));
   if (passwords.app) statements.push(`ALTER ROLE clinic_app PASSWORD ${literal(passwords.app)}`);
   if (passwords.bypass) statements.push(`ALTER ROLE clinic_bypass PASSWORD ${literal(passwords.bypass)}`);
+  if (passwords.store) statements.push(`ALTER ROLE ${STORE_ROLE} PASSWORD ${literal(passwords.store)}`);
   statements.push(
     // D3 P1: who bypasses the tenant policies - the audited client and the migration owner (its data steps read every clinic's rows); never the application role.
     // 068 (MVP v1.67 P58): PG16 CREATEROLE auto-grants ADMIN but INHERIT FALSE; MEMBER is not effective USAGE.
@@ -125,6 +145,13 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     `DO $$ BEGIN IF current_setting('server_version_num')::int >= 160000 THEN EXECUTE 'GRANT ${BYPASS_GROUP} TO clinic_bypass WITH INHERIT TRUE'; EXECUTE format('GRANT ${BYPASS_GROUP} TO %I WITH INHERIT TRUE', current_user); ELSE GRANT ${BYPASS_GROUP} TO clinic_bypass; EXECUTE format('GRANT ${BYPASS_GROUP} TO %I', current_user); END IF; END $$`,
     `REVOKE ${BYPASS_GROUP} FROM clinic_app`,
     'GRANT USAGE ON SCHEMA public TO clinic_app, clinic_bypass',
+    // 079: the store role gets the schema and two tables, and is deliberately absent from every blanket grant below.
+    `GRANT USAGE ON SCHEMA public TO ${STORE_ROLE}`,
+    ...STORE_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.${table} TO ${STORE_ROLE}; END IF; END $$`),
+    // No runtime role may create anything in the schema: a role that can define a function or an operator can read around its own grants, which is exactly how
+    // a guarded statement was made to read another table during review. PG15+ removes this from PUBLIC; naming the roles makes it explicit and survives an
+    // older server.
+    `REVOKE CREATE ON SCHEMA public FROM PUBLIC, clinic_app, clinic_bypass, ${STORE_ROLE}`,
     'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO clinic_app, clinic_bypass',
     'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO clinic_app, clinic_bypass',
     'ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO clinic_app, clinic_bypass',
@@ -240,13 +267,13 @@ export const ownerConnectionUrl = (
 
 export const main = async () => {
   const ownerUrl = ownerConnectionUrl();
-  const passwords = { app: process.env.DB_APP_PASSWORD, bypass: process.env.DB_BYPASS_PASSWORD };
+  const passwords = { app: process.env.DB_APP_PASSWORD, bypass: process.env.DB_BYPASS_PASSWORD, store: process.env.DB_STORE_PASSWORD };
   const production = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production';
   if (production && (!passwords.app || !passwords.bypass)) {
     throw new Error('DB_APP_PASSWORD and DB_BYPASS_PASSWORD are required in production');
   }
   await ensureRoles(ownerUrl, passwords);
-  console.log('Database roles clinic_app and clinic_bypass are in place.');
+  console.log(`Database roles clinic_app, clinic_bypass and ${STORE_ROLE} are in place.`);
 };
 
 export const runCli = (): void => {

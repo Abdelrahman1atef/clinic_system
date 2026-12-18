@@ -7,7 +7,7 @@ import { PROCESS_ROLES, type ProcessRole } from '../shared/process-role';
 
 dotenv.config();
 // The three database URLs may reference DB_* values (`${DB_PASSWORD}`); Prisma gets them explicitly, so expand here.
-expandEnvVars(['DATABASE_URL', 'DATABASE_BYPASS_URL', 'DATABASE_MIGRATION_URL']);
+expandEnvVars(['DATABASE_URL', 'DATABASE_BYPASS_URL', 'DATABASE_MIGRATION_URL', 'DATABASE_SESSION_STORE_URL']);
 
 const required = (name: string): string => {
   const value = process.env[name];
@@ -311,6 +311,11 @@ export const env = {
   DATABASE_BYPASS_URL: process.env.DATABASE_BYPASS_URL || undefined,
   /** Owner role used by migrations only (Prisma `directUrl`); optional at runtime. */
   DATABASE_MIGRATION_URL: process.env.DATABASE_MIGRATION_URL || undefined,
+  /**
+   * 079: the connection the session and rate-limit stores use - the `app_session_store` role, which can reach those two tables and nothing else. Set it and a
+   * cross-clinic read through the stores is refused by the database; leave it unset and they run on the bypass client, which is a deployment not yet moved.
+   */
+  DATABASE_SESSION_STORE_URL: process.env.DATABASE_SESSION_STORE_URL || undefined,
   /**
    * 043 (MVP §3 O8; audit 2026-10-25 OPS-01): the dead man's switch `deploy/backup/backup.sh` pings after each successful
    * backup — read here only so production refuses to start without one (the backup container shares this env file).

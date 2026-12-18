@@ -98,6 +98,8 @@ const asRole = (role: string): string => {
 };
 export const TEST_APP_DATABASE_URL = asRole('clinic_app');
 export const TEST_BYPASS_DATABASE_URL = asRole('clinic_bypass');
+/** 079: the role the session and rate-limit stores connect as - two tables, nothing else. */
+export const TEST_STORE_DATABASE_URL = asRole('app_session_store');
 process.env.TEST_DATABASE_URL = TEST_DATABASE_URL;
 process.env.DATABASE_URL = TEST_DATABASE_URL;
 process.env.DATABASE_URL = TEST_APP_DATABASE_URL;
