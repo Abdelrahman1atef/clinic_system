@@ -368,7 +368,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: redis-compat
-          path: compat-*.json
+          # `compat-*` and not `compat-*.json`: the defaults probe is a `.txt`, and it is the single fact that changes the answer from "compatible" to
+          # "compatible only with a flag the installer must set" - which is exactly the fact an artifact must not lose.
+          path: compat-*
 
   migrations:
     if: github.event_name != 'schedule'
