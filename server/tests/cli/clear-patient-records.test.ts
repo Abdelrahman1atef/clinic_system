@@ -107,7 +107,30 @@ describe('clear-patient-records and the permanent tables (#218)', () => {
     expect(deleteMany).not.toHaveBeenCalled();
   });
 
-  // The positive case - a clinic that holds no permanent record is cleared - is #244's, not this PR's: on master the tool refuses before its transaction with
-  // "A record that stays points to one being cleared" (`outsideLinks()` reads the schema, not the data), so there is nothing here to prove until that issue
-  // lands. Stated rather than skipped silently.
+  it('clears a clinic that holds none, and the order it uses deletes the dependants first (#244)', async () => {
+    jest.doMock('../../scripts/clear-scope', () => jest.requireActual('../../scripts/clear-scope'));
+    countHeld.mockResolvedValue([{ count: 0n }]);
+    await loadTool();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    // No refusal, and the deletes happened - which is the property #244 restored: on master the tool refused before its transaction because records that stay
+    // pointed at records being cleared.
+    expect(console.error).not.toHaveBeenCalledWith('Cleanup refused or failed:', expect.stringContaining('points to one being cleared'));
+    expect(deleteMany).toHaveBeenCalled();
+    // The tool calls Prisma delegates, not model names: `patientAdvanceApplication`, not `PatientAdvanceApplication`.
+    const deleted = deleteMany.mock.calls.map((call) => { const model = call[0] as string; return model[0].toUpperCase() + model.slice(1); });
+    // The dependants go before what they point at, taken from the same list the tool walks.
+    const position = (model: string) => deleted.indexOf(model);
+    for (const [dependant, target] of [
+      ['PatientAdvanceApplication', 'Invoice'],
+      ['InsurerAdjudication', 'Invoice'],
+      ['TreatmentPlanAllocation', 'TreatmentPlan'],
+      ['TreatmentPlanAllocation', 'PlanAgreement'],
+      ['TreatmentPlanAllocationLine', 'TreatmentPlanAllocation'],
+    ]) {
+      expect(position(dependant)).toBeGreaterThanOrEqual(0);
+      expect(position(target)).toBeGreaterThanOrEqual(0);
+      expect(position(dependant)).toBeLessThan(position(target));
+    }
+  });
 });

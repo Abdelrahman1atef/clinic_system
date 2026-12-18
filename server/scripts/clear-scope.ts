@@ -11,6 +11,10 @@ export const CLEAR_MODELS: string[] = [
   // Money
   'Invoice', 'InvoiceItem', 'Payment', 'CreditNote', 'InsurerPayment', 'InsurerPaymentAllocation',
   'ProcedureReturnRequest', 'InvoiceSettlement', 'InvoiceDiscountRequest', 'PatientCreditApplication', 'CashCount',
+  // #244: money rows that point at the invoice or the treatment plan with a required link, so they go before it. They are part of the same financial record the
+  // cleanup already removes - an advance applied to an invoice, an insurer's adjudication of one, an allocation of a plan - and none of them is on the
+  // permanent list. `deletionOrder()` orders them ahead of `Invoice`, `TreatmentPlan` and `PlanAgreement` from the schema, and the test pins that.
+  'PatientAdvanceApplication', 'InsurerAdjudication', 'TreatmentPlanAllocation', 'TreatmentPlanAllocationLine',
   // 079 #218: the signed e-invoice documents are NOT here. They are on the permanent list, and a cleanup that removed them would be deleting the record of
   // what was issued - so the cleanup leaves them in place and nulls their invoice link instead (`outsideLinks()` treats an optional link that way, and
   // `EInvoiceDocument.invoice_id` is optional). The guard in the tool fires only if a permanent table is added back to this list.
