@@ -145,6 +145,11 @@ export const env = {
    */
   SESSION_STORE: (process.env.SESSION_STORE === 'postgres' ? 'postgres' : 'redis') as 'redis' | 'postgres',
   /**
+   * 079 (#269): where the queue lives. Unset keeps BullMQ over Redis, which is what the hosted profile runs; the local profile sets `postgres`, so a clinic install
+   * needs no second service. The seam is `shared/queue.ts`.
+   */
+  QUEUE_DRIVER: (process.env.QUEUE_DRIVER === 'postgres' ? 'postgres' : 'redis') as 'redis' | 'postgres',
+  /**
    * 079: where the rate limiter's windows live. Unset keeps Redis, which is what the hosted profile runs; the local profile sets `postgres`, so a clinic request
    * path needs no second service. The seam is `shared/rate-limit.ts`.
    */

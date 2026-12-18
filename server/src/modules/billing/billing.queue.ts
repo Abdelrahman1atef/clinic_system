@@ -1,5 +1,4 @@
-import { Queue, Worker } from 'bullmq';
-import { queueConnection, queueName } from '../../shared/queue';
+import { createQueue, createWorker, queueName, type AppQueue, type AppWorker } from '../../shared/queue';
 import { instrumentWorker, withJobContext } from '../../shared/log/jobs';
 import { reportError } from '../../shared/error-tracking';
 import { markOverdueForJob } from './billing.service';
@@ -13,31 +12,29 @@ export const BILLING_QUEUE = queueName('billing');
 export const OVERDUE_JOB = 'billing:overdue';
 export const OVERDUE_PATTERN = '5 * * * *';
 
-let queue: Queue | null = null;
-let worker: Worker | null = null;
+let queue: AppQueue<Record<string, unknown>> | null = null;
+let worker: AppWorker<Record<string, unknown>> | null = null;
 
-export const billingQueue = (): Queue => {
-  if (!queue) {
-    queue = new Queue(BILLING_QUEUE, { connection: queueConnection(), defaultJobOptions: { removeOnComplete: true, removeOnFail: 20 } });
-  }
+export const billingQueue = (): AppQueue<Record<string, unknown>> => {
+  if (!queue) queue = createQueue<Record<string, unknown>>(BILLING_QUEUE, { removeOnComplete: true, removeOnFail: 20 });
   return queue;
 };
 
 /** Registers the schedule (idempotent) and starts the worker. */
-export const startBillingJobs = async (): Promise<Worker> => {
-  await billingQueue().upsertJobScheduler(OVERDUE_JOB, { pattern: OVERDUE_PATTERN }, { name: OVERDUE_JOB });
+export const startBillingJobs = async (): Promise<AppWorker<Record<string, unknown>>> => {
+  await billingQueue().upsertJobScheduler(OVERDUE_JOB, OVERDUE_PATTERN);
   if (!worker) {
     worker = instrumentWorker(
-      new Worker(
+      createWorker<Record<string, unknown>>(
         BILLING_QUEUE,
         withJobContext(async (job) => {
           if (job.name === OVERDUE_JOB) await markOverdueForJob();
         }),
-        { connection: queueConnection(), concurrency: 1 }
+        { concurrency: 1 }
       ),
       'billing'
     );
-    worker.on('failed', (job, err) => void reportError(err, { extra: { queue: 'billing', jobId: job?.id } }));
+    worker.on('failed', (job, err) => void reportError(err ?? new Error('billing job failed without an error'), { extra: { queue: 'billing', jobId: job?.id } }));
   }
   return worker;
 };

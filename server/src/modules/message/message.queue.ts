@@ -1,9 +1,8 @@
-import { DelayedError, Queue, UnrecoverableError, Worker, type Job } from 'bullmq';
 import { logger } from '../../config/logger';
 import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 import { AppError } from '../../shared/errors';
 import { prepareMessageGuard } from './message.episode';
-import { queueConnection, queueName } from '../../shared/queue';
+import { createQueue, createWorker, queueName, JobDeferred, UnrecoverableError, type AppQueue, type AppWorker, type QueueJob } from '../../shared/queue';
 import { runAsOrganization } from '../../shared/request-context';
 import { withBypass } from '../../shared/bypass';
 import { organizationsForJob } from '../../shared/jobs';
@@ -69,14 +68,12 @@ export const SEND_JOB_OPTIONS = {
   removeOnFail: 1000,
 } as const;
 
-let queue: Queue<SendJobData> | null = null;
-let worker: Worker<SendJobData> | null = null;
+let queue: AppQueue<SendJobData> | null = null;
+let worker: AppWorker<SendJobData> | null = null;
 
-/** Lazily created so importing the app never opens Redis connections by itself. */
-export const messagesQueue = (): Queue<SendJobData> => {
-  if (!queue) {
-    queue = new Queue<SendJobData>(MESSAGES_QUEUE, { connection: queueConnection() });
-  }
+/** Lazily created so importing the app never opens a queue connection by itself. */
+export const messagesQueue = (): AppQueue<SendJobData> => {
+  if (!queue) queue = createQueue<SendJobData>(MESSAGES_QUEUE, { ...SEND_JOB_OPTIONS });
   return queue;
 };
 
@@ -93,7 +90,7 @@ export const enqueueMessages = async (ids: readonly string[], organization_id?: 
     ids.map((id, i) => ({
       name: SEND_JOB,
       data: { id, ...(organization_id ? { org: organization_id } : {}) },
-      opts: { ...SEND_JOB_OPTIONS, jobId: id, ...(base === null ? {} : { priority: fairness.priorityFor(base, i) }) },
+      options: { ...SEND_JOB_OPTIONS, jobId: id, ...(base === null ? {} : { priority: fairness.priorityFor(base, i) }) },
     }))
   );
 };
@@ -315,25 +312,29 @@ export const recoverQueued = async (now: Date = new Date()): Promise<number> => 
   return recovered;
 };
 
-const run = async (job: Job<SendJobData>, token?: string) => {
+const run = async (job: QueueJob<SendJobData>): Promise<string> => {
   const result = await processMessageResult(job.data.id);
   if (result.outcome === 'deferred' && result.retryAt) {
-    // E1 (MSG-03): outside its send window - the job sleeps until the window opens; BullMQ does not count it as an attempt.
-    await job.moveToDelayed(result.retryAt.getTime(), token);
-    throw new DelayedError();
+    // E1 (MSG-03): outside its send window - the job sleeps until the window opens, and the attempt is not used. How a job is parked is the driver's business
+    // (BullMQ's delayed set, or a re-send with `startAfter` in the database profile); the worker only says when.
+    throw new JobDeferred(result.retryAt);
   }
   return result.outcome;
 };
 
 /** Starts the in-process send worker (server.ts) and re-enqueues what a crash left queued. */
-export const startMessageWorker = async (): Promise<Worker<SendJobData>> => {
+export const startMessageWorker = async (): Promise<AppWorker<SendJobData>> => {
   if (!worker) {
     worker = instrumentWorker(
-      new Worker<SendJobData>(MESSAGES_QUEUE, withJobContext(run), { connection: queueConnection(), concurrency: WORKER_CONCURRENCY, limiter: { ...WORKER_LIMITER } }),
+      createWorker<SendJobData>(MESSAGES_QUEUE, withJobContext(run), {
+        concurrency: WORKER_CONCURRENCY,
+        limiter: { ...WORKER_LIMITER },
+        queueDefaults: { ...SEND_JOB_OPTIONS },
+      }),
       'messages'
     );
     worker.on('completed', (job) => {
-      if (job.data.org) void fairness.release(job.data.org);
+      if (job?.data.org) void fairness.release(job.data.org);
     });
     worker.on('failed', (job, err) => {
       // Only the final attempt (no retries left) is forwarded — every earlier retry is expected noise.
@@ -342,7 +343,7 @@ export const startMessageWorker = async (): Promise<Worker<SendJobData>> => {
       if (job) logEvent('message.dispatch.failed', { message_id: job.data.id, channel: channelOfMessage(job.data.id), will_retry: willRetry });
       if (!willRetry) {
         if (job?.data.org) void fairness.release(job.data.org);
-        void reportError(err, { extra: { queue: 'message', jobId: job?.id } });
+        void reportError(err ?? new Error('message job failed without an error'), { extra: { queue: 'message', jobId: job?.id } });
       }
     });
   }

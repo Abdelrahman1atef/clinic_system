@@ -12,6 +12,7 @@ import * as permissionService from '../permission/permission.service';
 import * as branchService from '../branch/branch.service';
 import * as entitlementService from '../entitlement/entitlement.service';
 import { enqueueQuietly, recoverQueued } from '../message/message.queue';
+import { trimDeadLetter } from '../../shared/queue';
 import { asOrganization, organizationsForJob } from '../../shared/jobs';
 import * as communicationRepository from './communication.repository';
 import {
@@ -411,5 +412,13 @@ export const runCleanup = async (now: Date = new Date()): Promise<CleanupResult>
   for (const org of await organizationsForJob({ select: { id: true } })) {
     notifications += await asOrganization(org.id, () => notificationService.deleteExpired(now));
   }
+  // 079 (#269): the queues that fail in bulk keep their dead-letter set bounded by count as well as by time - the bound BullMQ's `removeOnFail` gave them and
+  // pg-boss cannot express. The hosted profile is already bounded and `trimDeadLetter` is a no-op there.
+  for (const base of TRIMMED_QUEUES) {
+    await trimDeadLetter(base).catch((err: unknown) => logger.warn('Dead-letter trim failed', { queue: base, error: (err as Error).message }));
+  }
   return { notifications };
 };
+
+/** The queues whose dead-letter set is trimmed daily (the ones that fail in bulk when something is wrong). */
+const TRIMMED_QUEUES = ['messages', 'communication', 'campaigns', 'patient-imports'] as const;

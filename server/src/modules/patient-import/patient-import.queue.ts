@@ -1,6 +1,5 @@
-import { Queue, Worker, type Job } from 'bullmq';
 import type { Prisma } from '@prisma/client';
-import { queueConnection, queueName } from '../../shared/queue';
+import { createQueue, createWorker, queueName, type AppQueue, type AppWorker, type QueueJob } from '../../shared/queue';
 import { runAsOrganization } from '../../shared/request-context';
 import { instrumentWorker, withJobContext } from '../../shared/log/jobs';
 import { withBypass } from '../../shared/bypass';
@@ -28,13 +27,14 @@ export const APPLY_JOB = 'patient-import:apply';
 export const CLEANUP_JOB = 'patient-import:cleanup';
 export const CLEANUP_PATTERN = '17 * * * *';
 
-let queue: Queue | null = null;
-let worker: Worker | null = null;
+let queue: AppQueue<Record<string, unknown>> | null = null;
+let worker: AppWorker<Record<string, unknown>> | null = null;
 
-export const patientImportsQueue = (): Queue => {
-  if (!queue) {
-    queue = new Queue(PATIENT_IMPORTS_QUEUE, { connection: queueConnection(), defaultJobOptions: { removeOnComplete: true, removeOnFail: 100 } });
-  }
+/** What every job on this queue is created with - the queue and its worker both say it, because whichever starts first creates the queue. */
+const QUEUE_DEFAULTS = { removeOnComplete: true, removeOnFail: 100 } as const;
+
+export const patientImportsQueue = (): AppQueue<Record<string, unknown>> => {
+  if (!queue) queue = createQueue<Record<string, unknown>>(PATIENT_IMPORTS_QUEUE, { ...QUEUE_DEFAULTS });
   return queue;
 };
 
@@ -45,7 +45,7 @@ export const enqueueApply = async (importId: string): Promise<void> => {
 };
 
 export const scheduleCleanup = async (): Promise<void> => {
-  await patientImportsQueue().upsertJobScheduler(CLEANUP_JOB, { pattern: CLEANUP_PATTERN }, { name: CLEANUP_JOB });
+  await patientImportsQueue().upsertJobScheduler(CLEANUP_JOB, CLEANUP_PATTERN);
 };
 
 const LIST_FIELDS = ['allergies', 'chronic_conditions', 'current_medications'];
@@ -196,7 +196,7 @@ export const runCleanup = async (now: Date = new Date()): Promise<{ discarded: n
   return { discarded };
 };
 
-const run = async (job: Job) => {
+const run = async (job: QueueJob<Record<string, unknown>>) => {
   if (job.name === APPLY_JOB) {
     await processApply((job.data as { id: string }).id);
   } else if (job.name === CLEANUP_JOB) {
@@ -205,21 +205,21 @@ const run = async (job: Job) => {
 };
 
 /** Marks the import `failed` after the last attempt gives up (R32; exported for `tests/patient-imports/apply.test.ts`). */
-export const onFailed = async (job: Job | undefined, err: Error) => {
+export const onFailed = async (job: QueueJob<Record<string, unknown>> | undefined, err?: Error) => {
   const maxAttempts = job?.opts?.attempts ?? 1;
   if (job?.name === APPLY_JOB && (job?.attemptsMade ?? 0) >= maxAttempts) {
     const importId = job.data.id as string;
     await withBypass('patient-import-owner', (client) => client.patientImport.findUnique({ where: { id: importId }, select: { organization_id: true } }))
       .then((owner) => (owner ? runAsOrganization(owner.organization_id, () => repo.markApplyingFailed(importId)) : undefined))
       .catch(() => undefined);
-    void reportError(err, { extra: { queue: 'patient-import', jobId: job?.id } });
+    void reportError(err ?? new Error('patient-import job failed without an error'), { extra: { queue: 'patient-import', jobId: job?.id } });
   }
 };
 
-export const startPatientImportJobs = async (): Promise<Worker> => {
+export const startPatientImportJobs = async (): Promise<AppWorker<Record<string, unknown>>> => {
   await scheduleCleanup();
   if (!worker) {
-    worker = instrumentWorker(new Worker(PATIENT_IMPORTS_QUEUE, withJobContext(run), { connection: queueConnection(), concurrency: 1 }), 'patient-imports');
+    worker = instrumentWorker(createWorker<Record<string, unknown>>(PATIENT_IMPORTS_QUEUE, withJobContext(run), { concurrency: 1, queueDefaults: { ...QUEUE_DEFAULTS } }), 'patient-imports');
     worker.on('failed', (job, err) => void onFailed(job, err));
   }
   return worker;

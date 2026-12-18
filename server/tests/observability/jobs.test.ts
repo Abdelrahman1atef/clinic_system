@@ -3,6 +3,7 @@ import { queueConnection } from '../../src/shared/queue';
 import { instrumentWorker, withJobContext, withOrigin } from '../../src/shared/log/jobs';
 import { runWithContext } from '../../src/shared/request-context';
 import { captureLogs, LogCapture } from '../setup/log-capture';
+import type { AppWorker } from '../../src/shared/queue-types';
 
 const QUEUE_NAME = `obs-jobs-test-${Date.now()}`;
 
@@ -44,12 +45,16 @@ describe('job instrumentation (FR-009, R6)', () => {
   afterEach(() => capture.restore());
 
   const withWorker = async (processor: (job: Job) => Promise<unknown>, run: (worker: Worker) => Promise<void>) => {
-    const worker = instrumentWorker(new Worker(QUEUE_NAME, withJobContext(processor), { connection: queueConnection(), concurrency: 1 }), 'obs-jobs');
+    // A real BullMQ worker on purpose: this suite is about what `instrumentWorker` does with one, and the seam's `AppWorker` is the shape it accepts. The cast is
+    // the boundary between the two, in a test that deliberately sits on the hosted driver's side of it.
+    const raw = new Worker(QUEUE_NAME, withJobContext(processor as never) as unknown as (job: Job) => Promise<unknown>, { connection: queueConnection(), concurrency: 1 });
+    // `instrumentWorker` takes the seam's worker; this suite deliberately runs a real BullMQ one, so the cast is the boundary between the two.
+    const instrumented = instrumentWorker(raw as unknown as AppWorker<unknown>, 'obs-jobs');
     try {
-      await worker.waitUntilReady();
-      await run(worker);
+      await raw.waitUntilReady();
+      await run(raw);
     } finally {
-      await worker.close();
+      await instrumented.close();
     }
   };
 

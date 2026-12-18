@@ -12,7 +12,6 @@ import app from './app';
 import prisma, { assertApplicationRoleIsSafe } from './config/db';
 import { bypassDb } from './config/db-bypass';
 import redisClient from './config/redis';
-import { checkEvictionPolicy } from './shared/redis-options';
 import { runsApi, runsWorkers } from './shared/process-role';
 import { startWorkerHealthServer } from './shared/worker-health';
 import { isDevClockEnabled } from './modules/dev/dev.constants';
@@ -100,13 +99,11 @@ const startServer = async () => {
       if (inconsistent.length > 0) logger.warn('Specialties with inconsistent module keys', { specialties: inconsistent });
     }
 
-    // 079: this line assumes Redis is a **required** service. It stops a clinic install from starting when the database is fine and only the cache is missing, which
-    // is the opposite of what the local profile is for. It stays for now because the queue, the claim keys and the locks still need Redis; whoever removes the last
-    // of those (the queue swap, then the claims and locks - #269, #270) removes this line in the same PR, so the "one service" promise is not left half-kept.
-    await redisClient.ping();
-    logger.info('Redis ping successful');
-    // D3 P2: the queues and sessions need `noeviction`; a managed Redis often defaults to an evicting policy - say so (never stops the start).
-    await checkEvictionPolicy(redisClient);
+    // 079 (#269): the queue is in the database now, so this process starts without Redis - which is why the unconditional `redisClient.ping()` that used to be
+    // here is gone. It stopped a clinic install from starting when the database was fine and only the cache was missing, the opposite of what the local profile is
+    // for. What still reads Redis is the cache, the claim keys and the locks (#272, #270); those degrade at their call sites rather than at boot, and the ping comes
+    // back with them if the local profile ever needs Redis to be required again. `checkEvictionPolicy` went with it for the same reason: it is advice about a
+    // service this process no longer requires in order to run its queue.
 
     // 055: the development clock shift, restored from Redis before any queue or scheduler reads the time.
     if (isDevClockEnabled({ NODE_ENV: process.env.NODE_ENV, DEV_TIME_TRAVEL: env.DEV_TIME_TRAVEL })) {

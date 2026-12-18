@@ -42,8 +42,21 @@ describe('server.ts process roles', () => {
     expect(without('if (runsApi(env.PROCESS_ROLE)) {')).not.toContain('app.listen(');
   });
 
-  it('keeps the key check and the Redis check for every role (the API opens sealed secrets too)', () => {
+  it('keeps the key check for every role, and no longer gates start-up on Redis (079 #269)', () => {
+    // The API opens sealed secrets too, so the key check stays outside both role blocks.
     expect(body).toContain('assertStoredKeysResolvable()');
-    expect(body).toContain('checkEvictionPolicy(redisClient)');
+    // The queue lives in the database in the local profile, so a process has to start without Redis. The unconditional `redisClient.ping()` stopped a clinic
+    // install from starting when the database was fine and only the cache was missing - the opposite of what that profile is for - and `checkEvictionPolicy`,
+    // advice about a service the queue no longer needs, went with it. Both come back together if the local profile ever requires Redis again; the function and
+    // its own cases stay in `tests/config/redis-options.test.ts`.
+    //
+    // These two read source text instead of starting the process, which is a compromise rather than a preference: `server.ts` cannot be booted in a test yet, and
+    // #270/#272 - the cache and lock call sites that still read Redis - are what make a real start-up test possible. Both are written so a comment cannot trip
+    // them: the import form for `checkEvictionPolicy`, because a call-shaped assertion was proven useless by a comment that merely mentioned the call, and a
+    // line-anchored form for the ping, since the client itself is still imported and quit on shutdown.
+    // The import is asserted on the whole file, not on `body`: `body` starts at `startServer`, so an import can never appear in it and a rule checked there would
+    // be true no matter what the file imported.
+    expect(source).not.toMatch(/^\s*import .*checkEvictionPolicy/m);
+    expect(body).not.toMatch(/^\s*(?:await\s+)?redisClient\.ping\(/m);
   });
 });

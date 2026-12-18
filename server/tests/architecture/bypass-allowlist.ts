@@ -36,6 +36,13 @@ export const ALLOWED: RegExp[] = [
   /^modules\/billing-webhook\/billing-webhook\.repository\.ts$/,
   /^modules\/[^/]+\/[^/]+\.queue\.ts$/,
   /^shared\/(jobs|bypass)\.ts$/,
+  // 079 (#269): the database queue driver reads `pgboss.job` - the counts a health screen shows, and the dead-letter set - through the bypass client, because one
+  // worker drains every clinic's jobs and there is no tenant to scope the queue to. The module header states that connection and the guard that keeps it inside
+  // the `pgboss` schema; #279 is the end state that makes this entry unnecessary, a dedicated `app_queue` role with DML on `pgboss.*` and nothing else.
+  // **The whole of that justification is `schema: 'pgboss'` in the driver's `PgBoss` construction** - pg-boss's own statements stay inside that schema only
+  // because of that line, and the guard in `queue-statement-source.test.ts` reads the driver, not pg-boss. If the line is removed, or made configurable so a
+  // deployment can point the queue at another schema, this entry stops being a narrow permission and becomes a blank cheque: reopen it with that change.
+  /^shared\/queue\.pg\.ts$/,
   /^config\//,
   /^cli\//,
   /^server\.ts$/,

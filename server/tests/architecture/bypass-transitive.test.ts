@@ -126,6 +126,8 @@ const APPROVED: Record<string, string[]> = {
   ],
   'modules/tenant-host/tenant-host.service.ts -> modules/platform-lifecycle/platform-lifecycle.hosts.repository.ts': ['findBySlug'],
   'modules/user/user.repository.ts -> modules/identity/identity.repository.ts': ['enrolmentOf'],
+  // 079 (#269): the seam picks its driver at run time, and the two constructors are all it takes from the database driver - no query, no client, nothing else.
+  'shared/queue.ts -> shared/queue.pg.ts': ['pgQueue', 'pgWorker'],
   'shared/tenant-hosts.ts -> modules/platform-lifecycle/platform-lifecycle.hosts.repository.ts': ['HostOwner', 'addressFacts', 'findByActiveDomain', 'findByFormerSlug', 'findBySlug'],
 };
 

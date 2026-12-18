@@ -187,6 +187,91 @@ jobs:
         run: npx jest --shard=${{ matrix.shard }}/3 --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit --testTimeout=60000
         working-directory: server
 
+  # 079 (#269): the database queue driver's semantics, which no jest suite can cover.
+  #
+  # pg-boss is ESM-only and Jest's CJS module registry cannot load it (`createRequireEsmError` from jest-runtime, while the
+  # same `await import('pg-boss')` works under plain Node 22 - `require(esm)` is a Node feature Jest does not share). The
+  # seam keeps that import dynamic so the hosted profile never loads the package at all, which leaves this one path with no
+  # gate: `scripts/queue-driver-check.ts` is where a deferred job, a retried one, a job that used up its attempts, the
+  # round count written by the requeue, and a permanent failure are actually exercised. Without this job those are true
+  # until someone forgets - the same shape as the fallback removed in #268.
+  queue-driver:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: clinic_ci_owner_password
+        ports: ['5434:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5434/clinic_078_accounting_queue_test?schema=public
+      DATABASE_BYPASS_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5434/clinic_078_accounting_queue_test?schema=public
+      DATABASE_MIGRATION_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5434/clinic_078_accounting_queue_test?schema=public
+      DB_APP_PASSWORD: clinic_ci_role_password
+      DB_BYPASS_PASSWORD: clinic_ci_role_password
+      DB_STORE_PASSWORD: clinic_ci_role_password
+      DB_KEEP_BYPASSRLS: 'true'
+      # The profile under test: the queue in the database, and the provider window in the same database (the driver's limiter
+      # goes through `hitWindow`, so a clinic install sets both).
+      QUEUE_DRIVER: postgres
+      LIMITER_STORE: postgres
+      # The provider limit is the request path's limiter, and in the postgres profile it connects as the store role (#271) - the driver check needs this to
+      # exercise the shared window at all.
+      DATABASE_SESSION_STORE_URL: postgresql://app_session_store:clinic_ci_role_password@127.0.0.1:5434/clinic_078_accounting_queue_test?schema=public
+      # The two checks that need time rather than a moment: a dead-letter row can only be deleted by a maintenance pass that runs after its window, and the
+      # provider limit is measured across two child processes.
+      QUEUE_CHECK_RETENTION: '1'
+      NODE_ENV: test
+      TZ: UTC
+      NODE_OPTIONS: --max-old-space-size=4096
+      # The check imports the seam, which loads `config/env`, which refuses to start without a JWT secret. Nothing here signs a
+      # token; the value only has to exist, and it is the one variable that kept this job from reaching its first assertion.
+      JWT_SECRET: clinic_ci_queue_driver_only_not_a_real_secret
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      # A migrated database, not an empty one: the queue shares the database a clinic already runs, and the check must run
+      # where every other table exists. The roles come first because the migrations create policies for them.
+      # `PGPASSWORD` and `-w` together: the service container's postgres wants a password, and without one `createdb` prompts -
+      # on a runner with no terminal that is an endless `Password:` loop, which is how this step spent twenty minutes and the
+      # retention check never ran on any head (2026-12-18). `-w` turns the same mistake into an immediate failure.
+      - name: the roles, then the migrations
+        timeout-minutes: 5
+        run: |
+          PGPASSWORD=clinic_ci_owner_password createdb -w -h 127.0.0.1 -p 5434 -U postgres clinic_078_accounting_queue_test
+          npm run db:roles
+          npx prisma migrate deploy
+        working-directory: server
+      # The output is the diagnosis, so the job keeps it whether it passes or fails. Without `tee` a red here is a bare exit code: the check-run output is empty
+      # and there is no artifact, which is how a six-minute failure on 2026-12-18 reached the reviewer with nothing in it (`stamps: 0, pids: []` was in the log
+      # the whole time and nobody could read it). `pipefail` keeps the step's own exit status, which `tee` would otherwise replace with its own.
+      - name: the queue driver's semantics, against the database
+        run: |
+          set -o pipefail
+          npx tsx scripts/queue-driver-check.ts 2>&1 | tee queue-driver.log
+        working-directory: server
+      - name: keep the driver check's output
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: queue-driver-log
+          path: server/queue-driver.log
+          if-no-files-found: warn
+
   # 027 + C7-29: every web suite in one job. A clinic run wants eight jobs against a twenty-job account ceiling, so the
   # shared kit, the four client shards, the operator console and the public site run in sequence in one runner instead of
   # seven. They share the root lockfile and one `npm ci`, and each `pretest` writes only gitignored files - proven by
