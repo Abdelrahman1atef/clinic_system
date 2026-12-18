@@ -22,7 +22,7 @@ export interface RateLimitResult {
  * would make the window sliding, which is why that shortcut is not taken.
  */
 const INCR_WITH_WINDOW = `local n = redis.call('incr', KEYS[1])
-if n == 1 then redis.call('expire', KEYS[1], ARGV[1]) end
+if n == 1 or redis.call('ttl', KEYS[1]) < 0 then redis.call('expire', KEYS[1], ARGV[1]) end
 return {n, redis.call('ttl', KEYS[1])}`;
 
 export const hit = async (key: string, limit: number, windowSeconds: number): Promise<RateLimitResult> => {

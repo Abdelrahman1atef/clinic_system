@@ -94,10 +94,17 @@ describe('rate limits (R8, D5, FR-007)', () => {
     expect(refused.status).toBe(429);
   });
 
-  it('sign-in fails closed when Redis is down', async () => {
+  it('sign-in still answers when Redis is down, and never says the service is unavailable', async () => {
+    // #257: this used to assert 503. A cache that cannot answer must not make signing in impossible - the per-instance fallback keeps a limit, and the refusal
+    // when it bites says the limiter is degraded rather than that the clinic is down.
     const spy = jest.spyOn(redis, 'get').mockRejectedValue(new Error('ECONNREFUSED'));
+    const multi = jest.spyOn(redis, 'multi').mockImplementation(() => {
+      throw new Error('ECONNREFUSED');
+    });
     const res = await request(app).post('/api/v1/auth/login').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
-    expect(res.status).toBe(503);
+    expect(res.status).not.toBe(503);
+    expect(JSON.stringify(res.body)).not.toContain('service_unavailable');
+    multi.mockRestore();
     spy.mockRestore();
   });
 
