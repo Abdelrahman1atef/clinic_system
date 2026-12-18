@@ -6,6 +6,8 @@
  */
 import * as db from '../config/db';
 import redisClient from '../config/redis';
+import { env } from '../config/env';
+import { sessionStore } from '../modules/auth/session-store';
 import { storage } from './storage';
 
 export type HealthDependency = 'database' | 'redis' | 'storage';
@@ -41,6 +43,14 @@ const pingRedis = async (): Promise<boolean> => {
   return pong === 'PONG';
 };
 
+/**
+ * 079: the probe asks the store the install actually uses. In the local profile that is the database, so a Redis ping would report a dependency the install does
+ * not have - a false alarm of exactly the kind the banner used to raise - while the store's own `ready()` does answer something the database probe does not: it
+ * runs on the bypass connection the sign-in path uses.
+ */
+const sessionsInDatabase = env.SESSION_STORE === 'postgres';
+const pingSessions = (): Promise<boolean> => (sessionsInDatabase ? sessionStore().ready() : pingRedis());
+
 /** Returns the dependencies that failed or were too slow — an empty array means everything is ready. */
 export const checkReadiness = async (): Promise<HealthDependency[]> => {
   if (cacheMs > 0 && cached && Date.now() - cached.at < cacheMs) return cached.failing;
@@ -50,14 +60,15 @@ export const checkReadiness = async (): Promise<HealthDependency[]> => {
 };
 
 const probe = async (): Promise<HealthDependency[]> => {
-  const [database, redis, storageOk] = await Promise.all([
+  const [database, sessions, storageOk] = await Promise.all([
     withTimeout(() => db.pingDatabase()),
-    withTimeout(pingRedis),
+    withTimeout(pingSessions),
     withTimeout(() => storage().ready()),
   ]);
   const failing: HealthDependency[] = [];
-  if (!database) failing.push('database');
-  if (!redis) failing.push('redis');
+  // With sessions in the database, a store that cannot answer is the database failing - not a second dependency that went missing.
+  if (!database || (sessionsInDatabase && !sessions)) failing.push('database');
+  if (!sessionsInDatabase && !sessions) failing.push('redis');
   if (!storageOk) failing.push('storage');
   return failing;
 };

@@ -18,6 +18,7 @@ const PRISMA_ALLOWED = [
   /^config\/session-store-db\.ts$/, // 079: the session and rate-limit stores' own connection - a second, narrower client (the `app_session_store` role), never the application one
   /^server\.ts$/, // bootstrap: $connect()
   /^modules\/[^/]+\/[^/]+\.repository\.ts$/,
+  /^modules\/auth\/session-store\.pg\.ts$/, // 079: the local session store's SQL layer - tagged templates on the store's own connection (`config/session-store-db.ts`), the shape a repository has, and the one file allowed to speak to that table
   /^modules\/[^/]+\/[^/]+\.constants\.ts$/, // enum value arrays
   /^middleware\/error\.middleware\.ts$/, // Prisma error classes
   /^shared\/sequence\.ts$/, // shared numbering helper (spec §7/§9) — a thin repository-shaped wrapper

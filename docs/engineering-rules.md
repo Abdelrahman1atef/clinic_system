@@ -117,6 +117,33 @@ The failure mode is always the same shape: the check's view of its subject is a 
 
 Ask, before trusting a check: what does this read, and is that the same thing as the question? If the answer is a list, a schema or a cached client, read the rows instead.
 
+### 30. A test that justifies a bypass must carry a positive control
+
+When a comment, allow-list entry or review note justifies a privileged path by citing a test, that test has to be worth citing. It asserts the **shape** of what is permitted, not the absence of a few banned strings, and it carries a positive control: the statement or call that does the forbidden thing, written the way a reviewer would write it, asserted to be **rejected**. The control is mutation-verified - remove the guard and watch the test go red - before the bypass is cited anywhere.
+
+The failure mode is a guard that reads as a guarantee and is a decoration. #268's first version of `session-store-sql.test.ts` banned `LIKE` and `organization_id`, and passed `WHERE key = 'x' OR TRUE` and `UNION ALL SELECT` - both of which read every clinic's sessions on a connection that ignores row-level security, while the allow-list comment pointed at that test as the reason the entry was safe.
+
+Ask, before citing a test as the reason something is safe: what would I write to get past it, and does the test reject that?
+
+A **fail-closed** test has the same shape one level up, and it is easy to get backwards. It must first prove the **configured** state works - the variable set, the connection made, the thing it protects actually happening - and only then remove the configuration and assert the refusal. A test that deletes a variable nothing ever assigned passes on a deployment that never had it, and it would keep passing if the fallback it forbids came back: #268's first version of the `storeDb()` case deleted a variable `tests/setup/env.ts` never set, so both halves of the property were untested at once and the case read as coverage. The order is the assertion: it works when configured, and it refuses when it is not.
+
+### 31. Merging is the builder's work, never the reviewer's
+
+The reviewer approves or rejects with a verdict naming the commit; it does not merge, and it cannot - merging is not in its tool surface. So "approved, awaiting merge" is never a state something sits in: it is a work item for the builder, and the builder merges on green with the gate the PR carries.
+
+This is on the record because a queue of approved-but-unmerged pull requests looks like progress from every angle except the one that matters, and the cost of the mistake is paid in a master that is missing work everyone believes is in it.
+
+### 32. A validator that inspects a prefix of the thing is not a validator
+
+Classify the whole input or reject it. A guard that reads the first `WHERE` it finds, or stops at `RETURNING`, or starts after the CTE, is a guard over a prefix - and the prefix is exactly where a hostile input will not put the problem.
+
+The same mistake wore three shirts in one week on one guard: it banned strings instead of shapes (#268), it classified the clause before `RETURNING` and before the CTE (#271), and it never looked before `WHERE`, so a correlated subquery in a select list read another table (#271 again). Each fix was smaller than the last, and the one that held was a simplification: `SELECT` may appear only at position 0, which subsumes the three exceptions.
+
+Two things make it a rule rather than an anecdote:
+
+- **every statement that beat a previous version joins the permanent control list**, so the guard is tested against its own history;
+- **when a new shape is found, the answer is "the rule is wrong", not "here is another exception"**. A guard that grows an exception per review finding has no rule at all.
+
 ## Approval and evidence boundaries
 
 Authorization is scoped. Planning, implementation, source remediation, UI measurement, pilot, push, merge and deployment are separate where required by the owner or approved specification. Do not interpret approval of a plan as permission to execute it. Feature 079's frozen master, work-package dependencies and progress register remain authoritative for that program. Report genuine blockers, known limitations and unresolved decisions; continue authorized reversible work without repeated unnecessary confirmation.

@@ -42,10 +42,11 @@ describe('the store role can reach its two tables and nothing else', () => {
     const store = new PrismaClient({ datasources: { db: { url: TEST_STORE_DATABASE_URL } } });
     try {
       await expect(store.$queryRawUnsafe('SELECT count(*) FROM patients')).rejects.toThrow(/permission denied/i);
-      // The other half - that it *can* read its own table - is proven where the table exists: this PR has no migration for it, so the store's own suite (#268's
-      // `tests/auth/session-store.pg.test.ts`) is where a read as the role runs. What this PR can prove is that the connection really is the role.
+      // And it can read its own: the same connection, a table it was granted. `auth_sessions` arrives with this PR's migration, so this is where a read as the role is
+      // proven - #274 could only prove that the connection really is the role, because it has no table to read.
       const [who] = await store.$queryRawUnsafe<{ current_user: string }[]>('SELECT current_user');
       expect(who.current_user).toBe(STORE_ROLE);
+      await expect(store.$queryRawUnsafe('SELECT count(*)::int AS n FROM auth_sessions')).resolves.toBeDefined();
     } finally {
       await store.$disconnect();
     }
@@ -177,16 +178,32 @@ describe('the store role can reach its two tables and nothing else', () => {
   });
 
   it('fails closed without its own connection - there is no fallback to a wider one', async () => {
+    // Both halves, in this order. The configured state first: without it the case would pass unchanged on a deployment that never had the variable, which is the
+    // vacuity rule 30 names - a fail-closed test that asserts the absence of something that was never there.
+    const load = (): typeof import('../../src/config/session-store-db') => {
+      let loaded: typeof import('../../src/config/session-store-db') | null = null;
+      jest.isolateModules(() => {
+        loaded = require('../../src/config/session-store-db') as typeof import('../../src/config/session-store-db');
+      });
+      return loaded as unknown as typeof import('../../src/config/session-store-db');
+    };
+
+    expect(process.env.DATABASE_SESSION_STORE_URL).toBe(TEST_STORE_DATABASE_URL);
+    const configured = load();
+    expect(configured.storeRunsOnOwnRole()).toBe(true);
+    // The configured client is the store role, not the wider one: it can read its own table and not `patients`.
+    const [who] = await configured.storeDb().$queryRawUnsafe<{ current_user: string }[]>('SELECT current_user');
+    expect(who.current_user).toBe(STORE_ROLE);
+
     const saved = process.env.DATABASE_SESSION_STORE_URL;
     delete process.env.DATABASE_SESSION_STORE_URL;
-    let module: typeof import('../../src/config/session-store-db') | null = null;
-    jest.isolateModules(() => {
-      module = require('../../src/config/session-store-db') as typeof import('../../src/config/session-store-db');
-    });
-    const store = module as unknown as typeof import('../../src/config/session-store-db');
-    expect(store.storeRunsOnOwnRole()).toBe(false);
-    expect(() => store.storeDb()).toThrow(/DATABASE_SESSION_STORE_URL is not set/);
-    if (saved !== undefined) process.env.DATABASE_SESSION_STORE_URL = saved;
+    try {
+      const missing = load();
+      expect(missing.storeRunsOnOwnRole()).toBe(false);
+      expect(() => missing.storeDb()).toThrow(/DATABASE_SESSION_STORE_URL is not set/);
+    } finally {
+      if (saved !== undefined) process.env.DATABASE_SESSION_STORE_URL = saved;
+    }
   });
 
   it('the owner connection is the one that creates the roles, not a runtime role', async () => {

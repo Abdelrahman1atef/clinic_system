@@ -30,7 +30,7 @@ export interface RolePasswords {
  * membership in the bypass group, so it cannot define a function or an operator to read around its own grants.
  */
 export const STORE_ROLE = 'app_session_store';
-export const STORE_TABLES = ['auth_session_store', 'rate_limit_windows'] as const;
+export const STORE_TABLES = ['auth_sessions', 'rate_limit_windows'] as const;
 
 /** What the owner connection is, and whether every table under row-level security already carries its `rls_bypass` policy. */
 export interface RoleContext {
@@ -179,6 +179,8 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
      END $$`,
     // The store role gets `EXECUTE` only on a trigger function attached to its own two tables, and on nothing else. If they carry none - which is the position we
     // want - it holds no `EXECUTE` in the schema at all.
+    // In that position a function call added to the store later fails with `permission denied for function`, which is the right direction and a confusing symptom: the
+    // fix is to attach it to a trigger or grant it here, never to give the role `EXECUTE` on the schema.
     `DO $$ DECLARE fn record; BEGIN
        FOR fn IN SELECT DISTINCT p.oid::regprocedure AS signature
                  FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid

@@ -100,6 +100,9 @@ const startServer = async () => {
       if (inconsistent.length > 0) logger.warn('Specialties with inconsistent module keys', { specialties: inconsistent });
     }
 
+    // 079: this line assumes Redis is a **required** service. It stops a clinic install from starting when the database is fine and only the cache is missing, which
+    // is the opposite of what the local profile is for. It stays for now because the queue, the claim keys and the locks still need Redis; whoever removes the last
+    // of those (the queue swap, then the claims and locks - #269, #270) removes this line in the same PR, so the "one service" promise is not left half-kept.
     await redisClient.ping();
     logger.info('Redis ping successful');
     // D3 P2: the queues and sessions need `noeviction`; a managed Redis often defaults to an evicting policy - say so (never stops the start).

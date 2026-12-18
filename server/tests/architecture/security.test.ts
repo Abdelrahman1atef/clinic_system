@@ -71,6 +71,10 @@ describe('security architecture rule 4 — no unescaped raw SQL (R12, FR-015)', 
       file: 'cli/db-roles.ts',
       reason: '028: DDL (CREATE / ALTER ROLE, GRANT) cannot be parameterised; every statement is a constant, and the only interpolated values are the two role passwords, escaped as SQL literals by `literal()`',
     },
+    {
+      file: 'config/db.ts',
+      reason: '079: the restore check counts every base table the backup manifest counted, and the store tables have no Prisma model to count them through. The identifier is read from `information_schema` in the same function and quoted with every `"` doubled; no caller-supplied value reaches it, and the statement stays a `Prisma.sql` tagged template',
+    },
   ];
 
   it('finds no $queryRawUnsafe / $executeRawUnsafe / Prisma.raw( outside the allowlist', () => {

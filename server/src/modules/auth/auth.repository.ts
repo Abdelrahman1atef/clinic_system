@@ -1,12 +1,7 @@
 import prisma from '../../config/db';
 import { bypassDb } from '../../config/db-bypass';
-import redis from '../../config/redis';
-import { releaseWindow } from '../../shared/rate-limit';
-import {
-  GraceRecord, hashToken, LOGIN_FAIL_KEY, LOGIN_LOCK_KEY, LOGIN_LOCK_SECONDS, REFRESH_GRACE_KEY, REFRESH_GRACE_SECONDS,
-  IDLE_KEY, REFRESH_KEY, REFRESH_TOKEN_TTL_SECONDS, REFRESH_USED_KEY, REFRESH_USER_KEY, RESET_KEY, RESET_TOKEN_TTL_SECONDS,
-  REVOKED_BEFORE_KEY, ACCESS_TOKEN_TTL_SECONDS, SESSION_IDLE_SECONDS, type RefreshSession,
-} from './auth.constants';
+import type { GraceRecord, RefreshSession } from './auth.constants';
+import { sessionStore } from './session-store';
 
 // ---- PostgreSQL ------------------------------------------------------------------------------
 
@@ -24,134 +19,72 @@ export const findRoomBrief = (id: string) => prisma.room.findUnique({ where: { i
 
 export const updateLastLogin =(id: string) => bypassDb.user.update({ where: { id }, data: { last_login_at: new Date() } });
 
-// ---- Redis: refresh tokens (026 R3: keyed by sha256(token), grace + reuse detection) ----------
+// ---- Sessions: the store behind the seam (079) -------------------------------------------------
+// Everything below was a Redis call written in this file. Each is now one call to `sessionStore()`, which is Redis in the hosted profile and the clinic's own
+// database in the local one (SESSION_STORE=postgres). The signatures did not change, so no caller moved - and the atomicity that matters lives inside the store,
+// not here: consuming a refresh token is one step in both implementations, never a read followed by a write.
+
+export const saveRefreshToken = (token: string, session: RefreshSession, armIdle = true): Promise<void> =>
+  sessionStore().saveRefreshToken(token, session, armIdle);
 
 /**
- * Stores the new refresh token (hashed key) and registers its hash in the user's set. SEC-05: a sign-in also arms the
- * session's idle marker (`armIdle`); a refresh rotation does not — the browser refreshes on its own every few minutes,
- * and counting that as activity would keep an unattended session alive for its whole lifetime (as for the console).
+ * Reads and deletes the session for this token, and marks it rotated and spent in the same step. A second caller gets null; two callers at the same instant get
+ * exactly one session between them.
  */
-export const saveRefreshToken = async (token: string, session: RefreshSession, armIdle = true) => {
-  const hash = hashToken(token);
-  const write = redis
-    .multi()
-    .set(REFRESH_KEY(hash), JSON.stringify(session), 'EX', REFRESH_TOKEN_TTL_SECONDS)
-    .sadd(REFRESH_USER_KEY(session.user_id), hash)
-    .expire(REFRESH_USER_KEY(session.user_id), REFRESH_TOKEN_TTL_SECONDS);
-  if (armIdle && session.sid) write.set(IDLE_KEY(session.sid), '1', 'EX', SESSION_IDLE_SECONDS);
-  await write.exec();
-};
-
-/** SEC-05: counts a real request as activity; false when the marker had already expired (the session is idle). */
-export const touchIdle = async (sid: string): Promise<boolean> => (await redis.expire(IDLE_KEY(sid), SESSION_IDLE_SECONDS)) === 1;
-
-export const hasIdle = async (sid: string): Promise<boolean> => (await redis.exists(IDLE_KEY(sid))) === 1;
-
-export const endIdle = (sid: string) => redis.del(IDLE_KEY(sid));
-
-/**
- * Reads and deletes the session for this token and, in the same atomic step, marks the token as rotated (grace) and
- * spent (reuse detection): a second caller gets null and already finds the grace record. Final walk 2026-10-23: the
- * marks used to be written only after the new session was opened, so a refresh arriving in those few milliseconds
- * (two tabs restoring at once) found neither and was refused.
- */
-const CONSUME_AND_MARK = `
-local raw = redis.call('GETDEL', KEYS[1])
-if not raw then return false end
-local session = cjson.decode(raw)
-local userId = session.user_id
-redis.call('SET', KEYS[2], cjson.encode({ user_id = userId, sid = session.sid, started_ms = session.started_ms, at = tonumber(ARGV[3]) }), 'EX', tonumber(ARGV[1]))
-redis.call('SET', KEYS[3], userId, 'EX', tonumber(ARGV[2]))
-return raw`;
-
-export const consumeRefreshToken = async (token: string): Promise<RefreshSession | null> => {
-  const hash = hashToken(token);
-  const raw = (await redis.eval(
-    CONSUME_AND_MARK, 3, REFRESH_KEY(hash), REFRESH_GRACE_KEY(hash), REFRESH_USED_KEY(hash),
-    String(REFRESH_GRACE_SECONDS), String(REFRESH_TOKEN_TTL_SECONDS), String(Date.now()),
-  )) as string | null;
-  if (!raw) return null;
-  const session = JSON.parse(raw) as RefreshSession;
-  await redis.srem(REFRESH_USER_KEY(session.user_id), hash);
-  return session;
-};
+export const consumeRefreshToken = (token: string): Promise<RefreshSession | null> => sessionStore().consumeRefreshToken(token);
 
 /** The grace record for a token presented again within the rotation window, or `null`. */
-export const findGrace = async (token: string): Promise<GraceRecord | null> => {
-  const raw = await redis.get(REFRESH_GRACE_KEY(hashToken(token)));
-  return raw ? (JSON.parse(raw) as GraceRecord) : null;
-};
+export const findGrace = (token: string): Promise<GraceRecord | null> => sessionStore().findGrace(token);
 
-/** The user id a spent (rotated, grace expired) token belonged to — reuse detection — or `null`. */
-export const findUsedBy = (token: string): Promise<string | null> => redis.get(REFRESH_USED_KEY(hashToken(token)));
+/** The user id a spent (rotated, grace expired) token belonged to - reuse detection - or `null`. */
+export const findUsedBy = (token: string): Promise<string | null> => sessionStore().findUsedBy(token);
 
-export const revokeRefreshToken = async (token: string) => {
-  const hash = hashToken(token);
-  const raw = await redis.getdel(REFRESH_KEY(hash));
-  if (raw) {
-    const session = JSON.parse(raw) as RefreshSession;
-    await redis.srem(REFRESH_USER_KEY(session.user_id), hash);
-  }
-  return raw !== null;
-};
+export const revokeRefreshToken = (token: string): Promise<boolean> => sessionStore().revokeRefreshToken(token);
 
-/** Reads (without consuming) the session of a cookie token — used by logout, which must not rotate it. */
-export const peekRefreshToken = async (token: string): Promise<RefreshSession | null> => {
-  const raw = await redis.get(REFRESH_KEY(hashToken(token)));
-  return raw ? (JSON.parse(raw) as RefreshSession) : null;
-};
+/** Reads (without consuming) the session of a cookie token - used by logout, which must not rotate it. */
+export const peekRefreshToken = (token: string): Promise<RefreshSession | null> => sessionStore().peekRefreshToken(token);
 
-export const revokeAllRefreshTokens = async (userId: string) => {
-  const hashes = await redis.smembers(REFRESH_USER_KEY(userId));
-  if (hashes.length === 0) return 0;
-  await redis.del([...hashes.map(REFRESH_KEY), REFRESH_USER_KEY(userId)]);
-  return hashes.length;
-};
+export const revokeAllRefreshTokens = (userId: string): Promise<number> => sessionStore().revokeAllRefreshTokens(userId);
 
-export const countRefreshTokens = (userId: string) => redis.scard(REFRESH_USER_KEY(userId));
+export const countRefreshTokens = (userId: string): Promise<number> => sessionStore().countRefreshTokens(userId);
 
-// ---- Redis: immediate access-token revocation (026 R6) ----------------------------------------
+// ---- Immediate access-token revocation (026 R6) ------------------------------------------------
 
 /** Every access token issued before this moment is refused on its next use. */
-export const markRevokedBefore = (userId: string): Promise<unknown> =>
-  redis.set(REVOKED_BEFORE_KEY(userId), Date.now(), 'EX', ACCESS_TOKEN_TTL_SECONDS);
+export const markRevokedBefore = (userId: string): Promise<void> => sessionStore().markRevokedBefore(userId);
 
 /** The epoch-ms set by `markRevokedBefore`, or `null` when nothing has revoked this user's tokens recently. */
-export const revokedBefore = async (userId: string): Promise<number | null> => {
-  const raw = await redis.get(REVOKED_BEFORE_KEY(userId));
-  return raw ? Number(raw) : null;
-};
+export const revokedBefore = (userId: string): Promise<number | null> => sessionStore().revokedBefore(userId);
 
-// ---- Redis: lockout (spec §6 rule 8) ---------------------------------------------------------
-// 035 (§6 rule 31, research R11): keyed by the person (identity id) — a lock-out holds in every clinic of the person. For
-// every person who existed before 035 the identity id is their user id, so existing counters keep their meaning.
+// ---- Lockout (spec §6 rule 8) -------------------------------------------------------------------
+// 035 (§6 rule 31, research R11): keyed by the person (identity id) - a lock-out holds in every clinic of the person. For every person who existed before 035
+// the identity id is their user id, so existing counters keep their meaning.
 
 /**
- * Increments the failure counter (window = lock duration) and returns the new count. Audit 2026-10-19 (AUD-22): sign-in
- * takes this *before* checking a password or code (an attempt slot), so parallel guesses past the limit are refused
- * unchecked; a right guess gives the slot back with `releaseLoginAttempt`.
+ * Takes an attempt slot and returns the new count for the window. Audit 2026-10-19 (AUD-22): sign-in takes this *before* checking a password or code, so parallel
+ * guesses past the limit are refused unchecked; a right guess gives the slot back with `releaseLoginAttempt`.
  */
-export const recordLoginFailure = async (userId: string): Promise<number> => {
-  const count = await redis.incr(LOGIN_FAIL_KEY(userId));
-  await redis.expire(LOGIN_FAIL_KEY(userId), LOGIN_LOCK_SECONDS);
-  return count;
-};
+export const recordLoginFailure = (userId: string): Promise<number> => sessionStore().recordLoginFailure(userId);
 
-export const releaseLoginAttempt = (userId: string): Promise<void> => releaseWindow(LOGIN_FAIL_KEY(userId));
+export const releaseLoginAttempt = (userId: string): Promise<void> => sessionStore().releaseLoginAttempt(userId);
 
-export const lockAccount = (userId: string) => redis.set(LOGIN_LOCK_KEY(userId), '1', 'EX', LOGIN_LOCK_SECONDS);
+export const lockAccount = (userId: string): Promise<void> => sessionStore().lockAccount(userId);
 
 /** Remaining lock time in seconds, or 0 when not locked. */
-export const lockRemainingSeconds = async (userId: string): Promise<number> => {
-  const ttl = await redis.ttl(LOGIN_LOCK_KEY(userId));
-  return ttl > 0 ? ttl : 0;
-};
+export const lockRemainingSeconds = (userId: string): Promise<number> => sessionStore().lockRemainingSeconds(userId);
 
-export const clearLoginFailures = (userId: string) => redis.del(LOGIN_FAIL_KEY(userId), LOGIN_LOCK_KEY(userId));
+export const clearLoginFailures = (userId: string): Promise<void> => sessionStore().clearLoginFailures(userId);
 
-// ---- Redis: password reset (026 R3: hashed, like refresh tokens) ------------------------------
+// ---- Password reset (026 R3: hashed, like refresh tokens) ---------------------------------------
 
-export const saveResetToken = (token: string, userId: string) => redis.set(RESET_KEY(hashToken(token)), userId, 'EX', RESET_TOKEN_TTL_SECONDS);
+export const saveResetToken = (token: string, userId: string): Promise<void> => sessionStore().saveResetToken(token, userId);
 
 /** Single use: read and delete in one step. */
-export const consumeResetToken = (token: string) => redis.getdel(RESET_KEY(hashToken(token)));
+export const consumeResetToken = (token: string): Promise<string | null> => sessionStore().consumeResetToken(token);
+
+// SEC-05 (finish plan D1): the marker of a live clinic session - it expires after an hour without a real request.
+export const touchIdle = (sid: string): Promise<boolean> => sessionStore().touchIdle(sid);
+
+export const hasIdle = (sid: string): Promise<boolean> => sessionStore().hasIdle(sid);
+
+export const endIdle = (sid: string): Promise<void> => sessionStore().endIdle(sid);
