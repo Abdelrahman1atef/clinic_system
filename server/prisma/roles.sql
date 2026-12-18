@@ -113,3 +113,13 @@ DO $$ BEGIN IF to_regclass('public.audit_logs') IS NOT NULL THEN REVOKE UPDATE, 
 -- The same for the audited cross-organisation role, on the clinic's and the operator's audit trails (both have immutability triggers; SELECT and INSERT stay).
 DO $$ BEGIN IF to_regclass('public.audit_logs') IS NOT NULL THEN REVOKE UPDATE, DELETE ON TABLE public.audit_logs FROM clinic_bypass; END IF; END $$;
 DO $$ BEGIN IF to_regclass('public.platform_audit_logs') IS NOT NULL THEN REVOKE UPDATE, DELETE ON TABLE public.platform_audit_logs FROM clinic_bypass; END IF; END $$;
+
+-- 079 T039-01: the row that says whether the installation is frozen. Both application roles read it and neither may write it - an application
+-- that can lift its own freeze has no freeze. The CLIs that write it run on the owner connection. (#215)
+DO $$ BEGIN IF to_regclass('public.installation_states') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.installation_states FROM clinic_app, clinic_bypass; END IF; END $$;
+-- 079 T071-02: what a backup run did. The application role reads it and never writes it; the backup container appends through the bypass role,
+-- which loses UPDATE, DELETE and TRUNCATE. (#226)
+DO $$ BEGIN IF to_regclass('public.backup_runs') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_app; END IF; END $$;
+DO $$ BEGIN IF to_regclass('public.backup_runs') IS NOT NULL THEN REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass; END IF; END $$;
+-- 079 T038-02: the custody record for the backup key. Read by the clinic's screen, written only by the custody CLI on the owner connection.
+DO $$ BEGIN IF to_regclass('public.backup_key_custody_records') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_key_custody_records FROM clinic_app, clinic_bypass; END IF; END $$;

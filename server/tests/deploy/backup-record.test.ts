@@ -2,6 +2,7 @@ import { spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { roleStatements } from '../../src/cli/db-roles';
 
 /**
  * T071-02 (079 WP-05): a backup run writes down what it did, where the clinic can read it. Three properties, all of them about the script
@@ -110,12 +111,15 @@ describe('backup.sh records what the run did (T071-02)', () => {
   });
 
   it('leaves the record readable by the application and writable only by the backup container', () => {
-    const roles = fs.readFileSync(path.resolve(__dirname, '../../src/cli/db-roles.ts'), 'utf8');
+    // Asserted on the statements the CLI runs, not on the text of the file: the revokes are generated from the table lists now, so a grep for the
+    // literal fails while the grant is right - which is what happened, and the negative assertion below passed because the string was absent from the
+    // file entirely rather than because the privilege was.
+    const statements = roleStatements({}).join('\n');
     // The screen reads it: no REVOKE SELECT. The application cannot author it: INSERT, UPDATE and DELETE go.
-    expect(roles).toContain('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_app');
+    expect(statements).toContain('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_app');
     // The bypass role appends: it keeps INSERT, loses the rest.
-    expect(roles).toContain('REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass');
-    expect(roles).not.toContain('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass');
+    expect(statements).toContain('REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass');
+    expect(statements).not.toContain('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass');
   });
 
   it('runs retention after this run\'s hourly copy exists, and no longer behind the rest of the run', () => {

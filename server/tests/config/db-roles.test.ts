@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import fs from 'fs';
 import path from 'path';
-import { APPEND_ONLY_TABLES, BYPASS_APPEND_ONLY_TABLES, BYPASS_GROUP, NO_DELETE_TABLES, PLATFORM_ONLY_TABLES, roleAttributes, roleStatements } from '../../src/cli/db-roles';
+import { APPEND_ONLY_TABLES, BYPASS_APPEND_ONLY_RECORDS, BYPASS_APPEND_ONLY_TABLES, BYPASS_GROUP, BYPASS_READ_ONLY_TABLES, NO_DELETE_TABLES, PLATFORM_ONLY_TABLES, roleAttributes, roleStatements } from '../../src/cli/db-roles';
 import { TEST_APP_DATABASE_URL, TEST_BYPASS_DATABASE_URL, TEST_DATABASE_URL } from '../setup/env';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin } from '../setup/auth';
@@ -32,6 +32,26 @@ describe('db-roles statements', () => {
 
   it('leaves passwords alone when none is given', () => {
     expect(roleStatements({}).join(';')).not.toContain('PASSWORD');
+  });
+
+  it('narrows the same tables in both routes: table for table, role for role, privilege for privilege', () => {
+    // #215 and #226. `prisma/roles.sql` is the psql route and `db-roles.ts` is the CLI one, and for a while the freeze and the backup-run record
+    // were narrowed in the CLI only - so an installation that applied the SQL by hand kept the hole the narrowing was written to close. Every test
+    // that proved the freeze held was proving it about the route CI and Docker use.
+    //
+    // The comparison is an equality of the two parsed sets, not one side's list of tables checked against the other: a revoke added by hand to the
+    // SQL route and not to the CLI is the same drift in the other direction, and a list check passes it.
+    const revokes = (text: string): string[] =>
+      [...text.matchAll(/REVOKE\s+([A-Za-z, ]+?)\s+ON\s+TABLE\s+public\.(\w+)\s+FROM\s+([A-Za-z_, ]+?)(?:;|'|$)/g)]
+        .map(([, privileges, table, roles]) => {
+          const list = (value: string) => value.split(',').map((item) => item.trim()).filter(Boolean).sort().join(', ');
+          return `${table} | ${list(roles)} | ${list(privileges)}`;
+        })
+        .sort();
+    const statements = revokes(roleStatements({}).join('\n'));
+    const sql = revokes(fs.readFileSync(path.resolve(__dirname, '../../prisma/roles.sql'), 'utf8'));
+    expect(statements.length).toBeGreaterThan(5); // the walk found the revokes rather than nothing to compare
+    expect(sql).toEqual(statements);
   });
 });
 

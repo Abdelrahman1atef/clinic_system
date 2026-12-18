@@ -83,8 +83,23 @@ export const APPEND_ONLY_TABLES = ['audit_logs'] as const;
  * The audited cross-organisation role is held to the same rule on both audit trails (the clinic's and the operator's, spec §17 rule 8): both
  * tables have immutability triggers, so no UPDATE or DELETE can succeed for any role today, nothing depends on these privileges, and no code in
  * `src/` or `scripts/` updates or deletes a row of either. SELECT and INSERT stay.
+ *
  */
 export const BYPASS_APPEND_ONLY_TABLES = ['audit_logs', 'platform_audit_logs'] as const;
+/**
+ * T071-02 (079 WP-05): the record of what a backup run did. The same rule as the audit trails and a different reason - a run is appended by the
+ * backup container and never rewritten, so a record cannot be edited into a better one. `clinic_app` is closed out of the table entirely (below);
+ * this is the half that keeps the writing connection honest, and the half `rls-check` was not auditing (#226). TRUNCATE goes too: it skips every
+ * row trigger, which is the one way an append-only table can still be emptied.
+ */
+export const BYPASS_APPEND_ONLY_RECORDS = ['backup_runs'] as const;
+/**
+ * Tables `clinic_bypass` may read and never write: the row that says whether the installation is frozen (T039-01) and the custody record for the
+ * backup key (T038-02). The CLI that writes them runs on the owner connection, and the screen that shows them is a read - so the connection
+ * `backup.sh` and the application's audited client share has no business writing either. Both revokes are below, against `clinic_app` as well,
+ * because a guarantee that holds on one of the two connections the application holds is not a guarantee (#226).
+ */
+export const BYPASS_READ_ONLY_TABLES = ['installation_states', 'backup_key_custody_records'] as const;
 /**
  * 063 hardening (review item h): a signed e-invoice document is a tax record - the application role may read, insert and update its bookkeeping, never delete it
  * (a bug or an injection in the clinic realm cannot remove one). The clinic's own deletion (data lifecycle) removes them through the audited bypass client.
@@ -121,12 +136,14 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     ...NO_DELETE_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE DELETE ON TABLE public.${table} FROM clinic_app; END IF; END $$`),
     // The permission catalogue is global: the application role reads it, and only the boot sync (bypass role) writes it.
     `DO $$ BEGIN IF to_regclass('public.permissions') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.permissions FROM clinic_app; END IF; END $$`,
-    // T039-01 (079 WP-05): the row that says whether the installation is frozen. Both application roles read it and neither may write it -
-    // an application that can lift its own freeze has no freeze. `clinic_bypass` matters as much as `clinic_app`: line 113 grants both, and
-    // 115-116 makes that the default for tables a later migration adds, so without this the connection `backup.sh` runs on could un-freeze a
-    // copy too. Read stays: the middleware's guard is a read. The two CLIs that do write it run as the owner. Guarded with to_regclass because
-    // this CLI runs before the first migration on a fresh database.
-    `DO $$ BEGIN IF to_regclass('public.installation_states') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.installation_states FROM clinic_app, clinic_bypass; END IF; END $$`,
+    // T039-01 and T038-02 (079 WP-05): the tables the installation writes and the application only reads - the row that says whether it is frozen,
+    // and the custody record for the backup key. Both application roles lose the writes: an application that can lift its own freeze has no freeze,
+    // and `clinic_bypass` matters as much as `clinic_app` because the blanket grant above names both and the default privileges make that true of
+    // tables a later migration adds - so revoking from one connection would leave the guarantee true of one connection only. Read stays: the
+    // middleware's guard and the clinic's screen are reads. The CLIs that write these tables run on the owner connection. Guarded with to_regclass
+    // because this CLI runs before the first migration on a fresh database. Generated from the constant, so a table added to it is narrowed here
+    // and audited by `rls-check` without a second edit.
+    ...BYPASS_READ_ONLY_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.${table} FROM clinic_app, clinic_bypass; END IF; END $$`),
     // T071-02 (079 WP-05): what a backup run did. The application role reads it (the clinic's screen) and may not write it - a row the
     // application can author is a row the application can make say the backup succeeded. The backup container writes it through
     // `clinic_bypass`, so the bypass role keeps INSERT and loses UPDATE, DELETE and TRUNCATE: a record of runs is appended to, not rewritten.
@@ -134,17 +151,12 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     // `clinic_app` only. Code that reaches `bypassDb` could insert a success row; nothing in the application does, and the audit trail is what
     // would show it if something did.
     `DO $$ BEGIN IF to_regclass('public.backup_runs') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_app; END IF; END $$`,
-    `DO $$ BEGIN IF to_regclass('public.backup_runs') IS NOT NULL THEN REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass; END IF; END $$`,
-    // T038-02 (079 WP-05): the custody record. Read by the clinic's screen and written only by `cli/custody-record.ts` on the installation's owner
-    // connection. Both application roles lose the writes - `clinic_bypass` as well as `clinic_app`, for the reason `installation_states` gives three
-    // lines up: the application holds a bypass client, so revoking from one connection would leave the guarantee true of one connection only. Read
-    // stays, because the screen is a read.
-    `DO $$ BEGIN IF to_regclass('public.backup_key_custody_records') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_key_custody_records FROM clinic_app, clinic_bypass; END IF; END $$`,
     // The migration ledger is read (the readiness and billing checks look a migration up) and never written by the application role.
     `DO $$ BEGIN IF to_regclass('public._prisma_migrations') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public._prisma_migrations FROM clinic_app; END IF; END $$`,
     // The audit trail is append-only for the application role (spec §17 rule 1).
     ...APPEND_ONLY_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE UPDATE, DELETE ON TABLE public.${table} FROM clinic_app; END IF; END $$`),
     ...BYPASS_APPEND_ONLY_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE UPDATE, DELETE ON TABLE public.${table} FROM clinic_bypass; END IF; END $$`),
+    ...BYPASS_APPEND_ONLY_RECORDS.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.${table} FROM clinic_bypass; END IF; END $$`),
   );
   return statements;
 };
