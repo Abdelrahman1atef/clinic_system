@@ -64,7 +64,7 @@ describe('billing: the clinic currency digits follow a currency change at once (
   });
 
   it('a new organisation has its currency digits at once (an unknown currency is never cached)', async () => {
-    const created = await organizationService.createOrganization({ name: 'Fils Clinic', timezone: 'Asia/Kuwait', currency: 'KWD' });
+    const created = await organizationService.createOrganization({ name: 'Fils Clinic', timezone: 'Asia/Kuwait', currency: 'KWD', country: 'KW' });
     expect(await runAsOrganization(created.id, async () => clinicDigits())).toBe(3);
   });
 

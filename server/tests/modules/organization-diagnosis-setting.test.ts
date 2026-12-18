@@ -33,7 +33,7 @@ describe('organization: services need a diagnosis (051)', () => {
 
   // Owner decision 2026-10-30 (MVP v1.53 §5): no service without a diagnosis first — every new clinic starts with the setting on.
   it('is on for a clinic created from v1.53 on', async () => {
-    const made = await organizationService.createOrganization({ name: 'Diagnosis First Clinic', timezone: 'Asia/Riyadh', currency: 'SAR' });
+    const made = await organizationService.createOrganization({ name: 'Diagnosis First Clinic', timezone: 'Asia/Riyadh', currency: 'SAR', country: 'SA' });
     expect(made.services_need_diagnosis).toBe(true);
   });
 

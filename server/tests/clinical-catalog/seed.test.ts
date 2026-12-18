@@ -47,7 +47,7 @@ describe('clinical catalogue: seeding', () => {
   });
 
   it('seeds a new organisation at creation (organizationService.createOrganization)', async () => {
-    const created = await createOrganization({ name: 'Second Clinic' });
+    const created = await createOrganization({ name: 'Second Clinic', currency: 'EGP', country: 'EG' });
     expect(await count(created.id)).toBe(CLINICAL_CATALOG_SEED.length);
   });
 

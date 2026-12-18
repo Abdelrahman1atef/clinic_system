@@ -21,7 +21,7 @@ describe('a clinic created by the organisation service gets its default specialt
   });
 
   it('gives a dental clinic Dentistry, so its dental chart can be written', async () => {
-    const created = await createOrganization({ name: 'Bootstrap Dental' });
+    const created = await createOrganization({ name: 'Bootstrap Dental', currency: 'EGP', country: 'EG' });
     const rows = await prisma.organizationSpecialty.findMany({ where: { organization_id: created.id }, include: { specialty: true } });
     expect(rows.map((r) => [r.specialty.slug, r.is_primary])).toEqual([['dentistry', true]]);
     expect(await runAsOrganization(created.id, () => entitlementService.hasModule(created.id, 'dental.chart'))).toBe(true);

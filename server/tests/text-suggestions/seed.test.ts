@@ -71,7 +71,7 @@ describe('text suggestion starter set', () => {
   });
 
   it('runs when a clinic is created (createOrganization)', async () => {
-    const created = await createOrganization({ name: 'Seeded Suggestions Clinic' });
+    const created = await createOrganization({ name: 'Seeded Suggestions Clinic', currency: 'EGP', country: 'EG' });
     expect(await seededOf(created.id)).toHaveLength(TEXT_SUGGESTION_SEED.length);
   });
 

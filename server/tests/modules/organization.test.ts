@@ -24,7 +24,7 @@ describe('organization module (FR-010, FR-011, contracts/endpoints.md)', () => {
   });
 
   it('born from the service with the six system roles (spec §6 rule 1)', async () => {
-    const created = await createOrganization({ name: 'Second Clinic' });
+    const created = await createOrganization({ name: 'Second Clinic', currency: 'EGP', country: 'EG' });
     const roles = await prisma.role.findMany({ where: { organization_id: created.id }, select: { slug: true, is_system: true } });
     expect(roles.map((r) => r.slug).sort()).toEqual(['accountant', 'admin', 'assistant', 'doctor', 'owner', 'receptionist']);
     expect(roles.every((r) => r.is_system)).toBe(true);

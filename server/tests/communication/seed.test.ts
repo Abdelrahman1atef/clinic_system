@@ -159,7 +159,7 @@ describe('communication seeding', () => {
   });
 
   it('runs when an organisation is created (organizationService.createOrganization)', async () => {
-    const created = await createOrganization({ name: 'Seeded Clinic' });
+    const created = await createOrganization({ name: 'Seeded Clinic', currency: 'EGP', country: 'EG' });
     const templates = await templatesOf(created.id);
     expect(templates.map((t) => t.seed_key)).toEqual(SEED_KEYS);
     expect(await automationsOf(created.id)).toHaveLength(6);
