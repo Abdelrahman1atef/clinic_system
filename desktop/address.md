@@ -51,7 +51,7 @@ expensive to give up.** If the owner's "the domain is not important" means "a cl
 | The crate's only proof it compiles | `desktop-check` CI job | Builds the crate; it needs an address to build at all |
 | The record | `desktop/README.md`, `specs/079-hybrid-local-first/prototype-scope.md:73`, `specs/079-hybrid-local-first/work-packages/wp-02/profile-design.md:148` | State the address as a fact |
 
-`CLINIC_ADDRESS` appears in exactly three files (`build.rs`, `main.rs`, `README.md`) and nowhere else in the tree; `clinic.local` appears in the
+`CLINIC_ADDRESS` appears in exactly three **source** files (`build.rs`, `main.rs`, `README.md`) and nowhere else in the tree - four once this document is committed, which is why the word matters to anyone grepping; `clinic.local` appears in the
 deployment scripts, the env examples, six server test files and the two spec records above.
 
 ## 3. What would break if it changed, and the smallest safe change
