@@ -55,6 +55,20 @@ describe('two processes, one key (#270)', () => {
     expect(winners).toHaveLength(1);
   }, 60_000);
 
+  it('leaves exactly one winner when two processes race to take over an expired key', async () => {
+    const key = `${PREFIX}takeover`;
+    // A holder that died: the row is there, its lease is not. Two processes start together against it.
+    await store.$executeRawUnsafe(
+      `INSERT INTO runtime_locks ("key", "owner", "expires_at") VALUES ($1, 'dead-process', now() - interval '1 second')`,
+      key,
+    );
+    const [first, second] = await Promise.all([probe(key, 1000), probe(key, 1000)]);
+    const winners = [first, second].filter((p) => p.took);
+    expect(winners).toHaveLength(1);
+    const [row] = await store.$queryRawUnsafe<{ owner: string }[]>(`SELECT "owner" FROM runtime_locks WHERE "key" = $1`, key);
+    expect(row.owner).not.toBe('dead-process'); // the dead holder's row is the winner's now
+  }, 60_000);
+
   it('frees the key once the holding process releases it', async () => {
     const key = `${PREFIX}release`;
     const holder = await probe(key, 300);

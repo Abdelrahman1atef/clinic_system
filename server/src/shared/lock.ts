@@ -26,7 +26,13 @@ export interface LockStore {
   unlock(key: string, token: string): Promise<boolean>;
   /** Pushes the lease out for the current holder; `false` when `token` no longer holds it. */
   extendLock(key: string, token: string, ttlMs: number): Promise<boolean>;
-  /** Takes a claim that must happen once: the claim's token for the caller that took it, `null` for everyone else. */
+  /**
+   * Takes a claim that must happen once: the claim's token for the caller that took it, `null` for everyone else.
+   *
+   * A claim is **never taken over**. A claim means "this notice has already been attempted", so a second attempt must not happen - and taking over an expired claim
+   * is exactly the duplicate the claim exists to prevent. `ttlMs` is how long the row is kept, a retention window, not a lease: while the row is there the claim
+   * stands, and only its deletion ends it.
+   */
   claimOnce(key: string, ttlMs: number): Promise<string | null>;
   /** Gives a claim back - only the token that took it can, so a late release never frees a claim taken after the lease expired. */
   releaseClaim(key: string, token: string): Promise<boolean>;
@@ -72,13 +78,13 @@ export const postgresLocks = (client: PrismaClient = storeDb()): LockStore => ({
   },
 
   async claimOnce(key, ttlMs) {
-    // A claim is a row that must not already exist: the loser writes nothing and is told so by the absence of a row.
+    // `DO NOTHING`, never a takeover: the row's presence is the claim. A claim whose retention has passed is still a claim - a second send is the failure this
+    // exists to prevent - so only a delete (the caller giving it back, or a retention sweep) ends it. The loser writes nothing and learns so from the empty result.
     const owner = randomUUID();
     const rows = await client.$queryRaw<{ owner: string }[]>`
       INSERT INTO runtime_locks AS l ("key", "owner", "expires_at")
       VALUES (${key}, ${owner}, now() + ${MILLISECONDS(ttlMs)} * interval '1 millisecond')
-      ON CONFLICT ("key") DO UPDATE SET "owner" = EXCLUDED."owner", "expires_at" = EXCLUDED."expires_at"
-      WHERE l."expires_at" < now()
+      ON CONFLICT ("key") DO NOTHING
       RETURNING l."owner" AS owner`;
     return rows[0]?.owner ?? null;
   },

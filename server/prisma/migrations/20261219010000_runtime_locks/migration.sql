@@ -1,12 +1,14 @@
 -- 079 (#270): the claims and cross-process locks, in the database the clinic already has.
 --
--- A claim is a row with an owner and an expiry; a lock is the same row with a longer lease. Two properties decide the shape:
+-- Two kinds of row live here, and they differ in one decision - what an expired row means:
 --
---   * A claim is taken **once**. Two runners racing for the same notice must not both send it, so the row is created with
---     `INSERT ... ON CONFLICT DO NOTHING` and the loser gets no row - not a row it then has to check.
---   * A crashed holder must not block the key forever. A row whose `expires_at` has passed can be taken over, and the
+--   * A **claim** is taken once and never taken over. `INSERT ... ON CONFLICT DO NOTHING`; the row's presence is the claim, and
+--     the loser gets no row at all. `expires_at` is the row's **retention**, not a lease: a claim whose retention has passed
+--     still refuses a second taker, because "this notice was already attempted" is what the row records and a duplicate send is
+--     the failure it prevents. Only a delete ends a claim - the caller giving it back when nothing was sent, or a retention sweep.
+--   * A **lock** is held by a live process and must not outlive it. A row whose `expires_at` has passed is taken over, and the
 --     takeover is atomic in the same statement (`ON CONFLICT ... DO UPDATE ... WHERE expires_at < now()`), so two processes
---     racing to take over an expired row still leave exactly one winner.
+--     racing to take over an expired key still leave exactly one winner.
 --
 -- `owner` is the holder's token: every release and extension is a compare-and-write on it, so a holder whose lease expired
 -- never frees the lock the next holder took.

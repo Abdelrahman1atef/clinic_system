@@ -100,6 +100,19 @@ describe('the lock store on the database (#270)', () => {
     expect(await locksB.claimOnce(key, 30_000)).not.toBeNull();
   });
 
+  it('refuses a second taker on a claim whose retention has passed - a claim is never taken over', async () => {
+    const key = keyOf('notice-expired');
+    // A claim whose retention ran out: the row is still there, which is the claim. A notice attempted once must not be sent again just because time passed.
+    await a.$executeRawUnsafe(
+      `INSERT INTO runtime_locks ("key", "owner", "expires_at") VALUES ($1, 'attempted-long-ago', now() - interval '1 day')`,
+      key,
+    );
+    expect(await locksB.claimOnce(key, 30_000)).toBeNull();
+    expect(await locksA.claimOnce(key, 30_000)).toBeNull();
+    const [row] = await a.$queryRawUnsafe<{ owner: string }[]>(`SELECT "owner" FROM runtime_locks WHERE "key" = $1`, key);
+    expect(row.owner).toBe('attempted-long-ago'); // untouched: nothing took it over
+  });
+
   it('fails closed: an unreachable store refuses the operation instead of running unprotected', async () => {
     const dead = new PrismaClient({ datasourceUrl: `postgres://app_session_store:${TEST_DB_ROLE_PASSWORD}@127.0.0.1:1/nowhere?connect_timeout=1` });
     try {
