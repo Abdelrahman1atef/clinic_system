@@ -24,6 +24,8 @@ const dirs = fs
   .map((entry) => entry.name)
   .sort();
 const sqlOf = (name: string) => fs.readFileSync(path.join(MIGRATIONS, name, 'migration.sql'), 'utf8');
+/** The SQL with `--` comments stripped: an assertion about what a migration *does* must not read prose - and the statement it must not miss can be quoted inside a `DO` block as `EXECUTE 'ALTER DEFAULT PRIVILEGES ...'`, which is exactly the form that got past the first version of this test. */
+const statementsOf = (name: string) => sqlOf(name).replace(/--[^\n]*/g, '');
 const createsFunction = (name: string) => /CREATE\s+(OR\s+REPLACE\s+)?FUNCTION/i.test(sqlOf(name));
 const grantsExecute = (name: string) => /GRANT\s+EXECUTE\s+ON\s+FUNCTION/i.test(sqlOf(name));
 
@@ -31,7 +33,8 @@ describe('every function a migration creates is granted EXECUTE in the same migr
   it('the repair migration exists and grants on the functions that predate the rule', () => {
     expect(dirs).toContain(REPAIR);
     expect(sqlOf(REPAIR)).toMatch(/GRANT EXECUTE ON FUNCTION %s TO %s/);
-    expect(sqlOf(REPAIR)).not.toMatch(/^\s*ALTER DEFAULT PRIVILEGES/m);
+    // Anywhere in the file, comments stripped: a default privilege here would grant on every function a later migration creates, `SECURITY DEFINER` included.
+    expect(statementsOf(REPAIR)).not.toMatch(/ALTER\s+DEFAULT\s+PRIVILEGES/i);
   });
 
   it('no migration after the repair creates a function without granting EXECUTE on it', () => {
