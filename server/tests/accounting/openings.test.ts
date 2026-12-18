@@ -126,7 +126,7 @@ it('allows only an entitled Owner to activate an opening through the clinic API'
 });
 
 it('prepares and reads an opening chart through the accounting API', async () => {
-  const organization = await prisma.organization.create({ data: { country: 'EG', name: 'Book setup clinic', currency: 'KWD' } });
+  const organization = await prisma.organization.create({ data: { country: 'KW', name: 'Book setup clinic', currency: 'KWD' } });
   const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main', code: 'MAIN' } });
   const roles = await provisionRoles(organization.id);
   await prisma.tenantFeatureOverride.create({

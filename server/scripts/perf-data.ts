@@ -287,7 +287,7 @@ async function main() {
     return;
   }
 
-  const org = existing ?? (await prisma.organization.create({ data: { name: PILOT_ORG, email: 'pilot@clinic.test', phone: '+966500099099', vat_rate: 15 } }));
+  const org = existing ?? (await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: PILOT_ORG, email: 'pilot@clinic.test', phone: '+966500099099', vat_rate: 15 } }));
   const branch =
     (await prisma.branch.findFirst({ where: { organization_id: org.id } })) ??
     (await prisma.branch.create({ data: { organization_id: org.id, name: 'Main', code: 'PLT-01', is_main: true, country: 'SA' } }));

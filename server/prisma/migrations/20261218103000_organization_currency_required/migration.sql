@@ -5,6 +5,10 @@
 -- invoice. From here the currency is a value the clinic chose, and the default is gone so a creation path that forgets it fails at the database rather than in
 -- front of a patient.
 --
+-- **The stop is safe because Prisma runs each migration inside a transaction**, not because of the order of the statements below: the RAISE aborts the migration
+-- and the UPDATEs above it roll back with it. A reader who runs this file with `psql -f` gets no such protection and can be left with a half-converted table -
+-- run it through `prisma migrate deploy`, or wrap it yourself.
+--
 -- Existing rows: the only organisations that exist are demo and seed rows. Their currency is derived from the country they already carry, and a row whose country
 -- this migration cannot map stops the migration rather than being given a currency nobody chose. There is deliberately no 'SAR' fallback here.
 ALTER TABLE "organizations" ALTER COLUMN "currency" DROP DEFAULT;
