@@ -1,15 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="ar" dir="rtl">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Kelan Care — the certificate on this computer</title>
+    <title>كيلان كير: شهادة هذا الكمبيوتر</title>
     <!--
       T029-01 (079 WP-06), step 2: the page a clinic reads when this computer does not trust the clinic's certificate yet.
 
-      It is shown instead of the clinic's address, because a webview pointed at an untrusted certificate shows its own error page - a message with
-      no next step in it. Everything on this page comes from `src-tauri/src/ca.rs` through the commands in `src-tauri/src/main.rs`: the fingerprint
-      is the one read from the clinic's own server, and the only install on this page is the button, which asks Windows for permission.
+      Arabic first, English underneath. The person this page is written for is standing at a clinic machine in Egypt, most likely does not read
+      English, and is looking at a security warning they did not ask for; the English is kept as a support layer for whoever helps them, never as the
+      only place a fact appears.
+
+      It is shown instead of the clinic's address, because a webview pointed at an untrusted certificate shows its own error page - a message with no
+      next step in it. Everything on this page comes from `src-tauri/src/ca.rs` through the commands in `src-tauri/src/main.rs`: the fingerprint is
+      the one read from the clinic's own server, and the only install on this page is the button, which asks Windows for permission.
 
       No framework and no build step: Tauri serves this file from the binary, so it is one file that can be read in full by whoever has to trust it.
     -->
@@ -22,6 +26,7 @@
         --paper: #fbfcfd;
         --accent: #0b6e6e;
         --warn: #8a4b00;
+        --warn-bg: rgba(138, 75, 0, 0.07);
       }
       @media (prefers-color-scheme: dark) {
         :root {
@@ -31,30 +36,36 @@
           --paper: #10181e;
           --accent: #5ec8c8;
           --warn: #e0a45e;
+          --warn-bg: rgba(224, 164, 94, 0.08);
         }
       }
       * { box-sizing: border-box; }
-      /* A `display` on a class beats the browser's own `[hidden]` rule, which is how the remove button stayed on screen in the state where
-         nothing is installed. The attribute is the state; nothing in this file may overrule it. */
+      /* A `display` on a class beats the browser's own `[hidden]` rule, which is how the remove button stayed on screen in the state where nothing
+         is installed. The attribute is the state; nothing in this file may overrule it. */
       [hidden] { display: none !important; }
       body {
         margin: 0;
         padding: 40px 24px;
         background: var(--paper);
         color: var(--ink);
-        font: 16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
+        font: 17px/1.85 "Segoe UI", "Tahoma", system-ui, -apple-system, sans-serif;
       }
       main { max-width: 760px; margin: 0 auto; }
       header { border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 28px; }
-      header .product { font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-      h1 { font-size: 26px; line-height: 1.3; margin: 8px 0 4px; }
-      h2 { font-size: 17px; margin: 32px 0 8px; }
+      header .product { font-size: 15px; letter-spacing: 0.06em; color: var(--muted); }
+      h1 { font-size: 27px; line-height: 1.5; margin: 8px 0 6px; }
+      h2 { font-size: 19px; margin: 34px 0 10px; }
       p { margin: 0 0 14px; }
-      .ar { display: block; direction: rtl; unicode-bidi: isolate; text-align: right; color: var(--muted); font-size: 15px; margin-top: 2px; }
+      /* The English layer: support for whoever is helping, never the only place a fact lives. */
+      /* Block, not inline: an English span inside an Arabic paragraph is a bidi puzzle, and the punctuation lands in the wrong place. */
+      .en { display: block; direction: ltr; text-align: left; color: var(--muted); font-size: 14px; line-height: 1.65; }
+      h1 + .en { margin-top: -2px; }
       .muted { color: var(--muted); }
       code, .fingerprint {
         font-family: "Cascadia Mono", Consolas, monospace;
         font-size: 14px;
+        direction: ltr;
+        unicode-bidi: isolate;
         word-break: break-all;
       }
       .fingerprint {
@@ -63,10 +74,30 @@
         border: 1px solid var(--line);
         border-radius: 8px;
         background: rgba(127, 127, 127, 0.06);
-        margin: 6px 0 4px;
+        margin: 6px 0 10px;
+        text-align: left;
         user-select: all;
       }
-      .label { font-size: 13px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+      .label { font-size: 15px; color: var(--muted); margin-bottom: 2px; }
+      code.block {
+        display: block;
+        margin: 8px 0;
+        padding: 9px 12px;
+        border-radius: 6px;
+        background: rgba(127, 127, 127, 0.08);
+        text-align: left;
+      }
+      /* The comparison is the security control, so it is a box and not a sentence in a paragraph. */
+      .check {
+        border: 1px solid var(--warn);
+        border-inline-start-width: 4px;
+        background: var(--warn-bg);
+        border-radius: 8px;
+        padding: 14px 16px;
+        margin: 14px 0 18px;
+      }
+      .check p:last-child { margin-bottom: 0; }
+      .check strong { color: var(--warn); }
       .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 22px 0 8px; }
       button {
         font: inherit;
@@ -79,61 +110,78 @@
       }
       button.secondary { background: transparent; color: var(--accent); }
       button:disabled { opacity: 0.55; cursor: default; }
-      .note {
-        border-left: 3px solid var(--warn);
-        padding: 10px 0 10px 14px;
-        color: var(--muted);
-        margin: 18px 0;
-      }
+      button .en { color: inherit; opacity: 0.85; font-size: 13px; display: block; text-align: center; }
+      .note { border-inline-start: 3px solid var(--warn); padding: 4px 0 4px 0; padding-inline-start: 14px; color: var(--muted); margin: 18px 0; }
       .error { color: #b3261e; margin-top: 14px; }
       ol { padding-inline-start: 22px; }
-      li { margin-bottom: 8px; }
+      li { margin-bottom: 10px; }
       footer { margin-top: 36px; border-top: 1px solid var(--line); padding-top: 14px; font-size: 13px; color: var(--muted); }
     </style>
   </head>
   <body>
     <main>
       <header>
-        <div class="product">Kelan Care · this computer</div>
-        <div class="muted" id="address-line">The clinic's address: <code id="address"></code></div>
+        <div class="product">كيلان كير · هذا الكمبيوتر</div>
+        <div class="muted">عنوان العيادة: <code id="address"></code></div>
       </header>
 
       <!-- Nothing could be read from the server: no certificate to show, so no install offered. -->
       <section id="state-unreachable" hidden>
-        <h1>
-          The clinic's server is not answering
-          <span class="ar" lang="ar">خادم العيادة لا يستجيب</span>
-        </h1>
+        <h1>خادم العيادة لا يستجيب</h1>
+        <p class="en">The clinic's server is not answering</p>
         <p>
-          This computer asked the clinic's server for its certificate and did not get one, so there is nothing to show and <strong>nothing has been
-          installed</strong>. Start the clinic's server on this machine, then check again.
+          طلب هذا الكمبيوتر شهادة العيادة من الخادم ولم يحصل عليها، لذلك لا توجد شهادة لعرضها، <strong>ولم يُثبَّت أي شيء</strong>. شغّل خادم
+          العيادة على هذا الجهاز، ثم اضغط «تحقّق مرة أخرى».
+        </p>
+        <p class="en">
+          This computer asked the clinic's server for its certificate and did not get one, so there is nothing to show and nothing has been
+          installed. Start the clinic's server on this machine, then check again.
         </p>
         <p class="note" id="problem"></p>
         <div class="actions">
-          <button onclick="call('ca_report')">Check again · تحقّق مرة أخرى</button>
+          <button onclick="call('ca_report')">تحقّق مرة أخرى<span class="en">Check again</span></button>
         </div>
       </section>
 
-      <!-- The certificate was read and this machine does not trust it: the fingerprint is on screen before any install. -->
+      <!-- The certificate was read and this machine does not trust it: the fingerprint, the comparison, then the button. -->
       <section id="state-untrusted" hidden>
-        <h1>
-          This computer does not trust the clinic's certificate yet
-          <span class="ar" lang="ar">هذا الكمبيوتر لا يثق بشهادة العيادة بعد</span>
-        </h1>
+        <h1>هذا الكمبيوتر لا يثق بشهادة العيادة بعد</h1>
+        <p class="en">This computer does not trust the clinic's certificate yet</p>
         <p>
+          خادم العيادة على هذا الجهاز يصدر شهادته بنفسه، لأن العيادة تعمل دون اتصال بالإنترنت. ويندوز لا يثق بشهادة لم يُخبَر بها، لذلك لا يمكن
+          فتح التطبيق قبل أن يُطلب من هذا الكمبيوتر الوثوق بها.
+        </p>
+        <p class="en">
           The clinic's server on this machine makes its own certificate, because the clinic works without an internet connection. Windows does not
           trust a certificate it has not been told about, so the app cannot open until this computer is told to trust it.
         </p>
-        <p class="label">Certificate fingerprint (SHA-256)</p>
+
+        <p class="label">بصمة الشهادة (SHA-256)</p>
         <code class="fingerprint" id="fingerprint"></code>
-        <p class="muted">
-          Read from your own server at <code id="source"></code> a moment ago. Installing adds exactly this certificate, and nothing else.
+        <p class="muted">قُرئت من خادمك على العنوان <code id="source"></code> قبل لحظات. التثبيت يضيف هذه الشهادة وحدها، ولا يضيف غيرها.</p>
+        <p class="en muted">
+          Read from your own server at the address above a moment ago. Installing adds exactly this certificate, and nothing else.
         </p>
+
+        <div class="check">
+          <p>
+            <strong>قارن هذه البصمة قبل التثبيت.</strong> القيمة نفسها يطبعها الأمر <code>deploy/local/trust-root.sh</code> على خادم العيادة. إن
+            اختلفت البصمتان، توقّف ولا تثبّت شيئًا.
+          </p>
+          <p class="en">
+            <strong>Compare this fingerprint before installing.</strong> The same value is printed by <code>deploy/local/trust-root.sh</code> on the
+            clinic's server. If the two differ, stop and install nothing.
+          </p>
+        </div>
+
         <div class="actions">
-          <button onclick="call('ca_install')">Install the certificate · ثبّت الشهادة</button>
-          <button class="secondary" onclick="call('ca_report')">Check again · تحقّق مرة أخرى</button>
+          <button onclick="call('ca_install')">ثبّت الشهادة<span class="en">Install the certificate</span></button>
+          <button class="secondary" onclick="call('ca_report')">تحقّق مرة أخرى<span class="en">Check again</span></button>
         </div>
         <p class="note">
+          سيندوز سيطلب الإذن قبل أي تغيير. هذا الطلب هو الموافقة الحقيقية: هذا التطبيق لا يستطيع تثبيت شهادة بدونه، ولا يحاول ذلك.
+        </p>
+        <p class="en note">
           Windows will ask for permission before anything changes. That prompt is the one that matters: this app cannot install a certificate
           without it, and it does not try.
         </p>
@@ -141,59 +189,67 @@
 
       <!-- The store could not be read at all: say so rather than claim a state. -->
       <section id="state-unknown" hidden>
-        <h1>
-          This build cannot read this computer's certificate store
-          <span class="ar" lang="ar">هذا الإصدار لا يستطيع قراءة مخزن الشهادات</span>
-        </h1>
+        <h1>هذا الإصدار لا يستطيع قراءة مخزن الشهادات على هذا الكمبيوتر</h1>
+        <p class="en">This build cannot read this computer's certificate store</p>
         <p>
-          The certificate was read from the clinic's server, and its fingerprint is below, but this build cannot tell whether this computer trusts
-          it. The app you install on a clinic's machine can. Nothing has been installed.
+          قُرئت الشهادة من خادم العيادة، وبصمتها أدناه، لكن هذا الإصدار لا يستطيع أن يحدّد ما إذا كان هذا الكمبيوتر يثق بها. الإصدار الذي
+          يُثبَّت على جهاز العيادة يستطيع. لم يُثبَّت أي شيء.
         </p>
-        <p class="label">Certificate fingerprint (SHA-256)</p>
+        <p class="en">
+          The certificate was read from the clinic's server, and its fingerprint is below, but this build cannot tell whether this computer trusts
+          it. The build you install on a clinic's machine can. Nothing has been installed.
+        </p>
+        <p class="label">بصمة الشهادة (SHA-256)</p>
         <code class="fingerprint" id="fingerprint-unknown"></code>
       </section>
 
       <!-- Trusted: the only thing left is to open the clinic. -->
       <section id="state-trusted" hidden>
-        <h1>
-          This computer trusts the clinic's certificate
-          <span class="ar" lang="ar">هذا الكمبيوتر يثق بشهادة العيادة</span>
-        </h1>
-        <p>The app can open the clinic now.</p>
+        <h1>هذا الكمبيوتر يثق بشهادة العيادة</h1>
+        <p class="en">This computer trusts the clinic's certificate</p>
+        <p>يمكن فتح العيادة الآن.</p>
+        <p class="en">The app can open the clinic now.</p>
         <div class="actions">
-          <button onclick="call('ca_open')">Open the clinic · افتح العيادة</button>
+          <button onclick="call('ca_open')">افتح العيادة<span class="en">Open the clinic</span></button>
         </div>
       </section>
 
       <p class="error" id="error" hidden></p>
 
       <section id="details" hidden>
-      <h2>What this changes, and how to undo it</h2>
-      <ol>
-        <li>
-          Installing puts that one certificate in this computer's <strong>Trusted Root Certification Authorities</strong> store, for every user on
-          the machine. It is what lets the clinic's server be reached at its own address over a connection Windows accepts.
-        </li>
-        <li>
-          It changes nothing else: no other certificate is touched, nothing is added to the network, and the clinic's server is not reconfigured.
-        </li>
-        <li>
-          To undo it, run this in an Administrator command prompt:
-          <code>certutil -delstore Root <span id="thumbprint"></span></code>. Once the certificate is installed, this page offers the same thing
-          as a button.
-        </li>
-        <li>
-          If you would rather install it by hand, the same file is at <code>clinic-local-ca.crt</code> in this app's data folder:
-          <code>certutil -addstore -f Root clinic-local-ca.crt</code>
-        </li>
-      </ol>
-      <div class="actions" id="remove-row" hidden>
-        <button class="secondary" onclick="call('ca_remove')">Remove the certificate · إزالة الشهادة</button>
-      </div>
+        <h2>ما الذي يتغيّر، وكيف يمكن التراجع</h2>
+        <p class="en">What this changes, and how to undo it</p>
+        <ol>
+          <li>
+            التثبيت يضيف هذه الشهادة وحدها إلى مخزن «جهات إصدار الشهادات الجذرية الموثوقة» على هذا الكمبيوتر، لكل مستخدمي الجهاز. وهي ما يسمح
+            بالوصول إلى خادم العيادة على عنوانه عبر اتصال يقبله ويندوز.
+          </li>
+          <li>ولا يغيّر شيئًا آخر: لا تُمسّ أي شهادة أخرى، ولا يُضاف شيء إلى الشبكة، ولا يُعاد ضبط خادم العيادة.</li>
+          <li>
+            للتراجع، نفّذ هذا الأمر في موجه أوامر بصلاحيات المسؤول:
+            <code class="block">certutil -delstore Root <span id="thumbprint"></span></code>
+            وبعد تثبيت الشهادة تعرض هذه الصفحة الأمر نفسه كزر.
+          </li>
+          <li>
+            وإذا فضّلت التثبيت يدويًا، فالملف نفسه موجود باسم <code>clinic-local-ca.crt</code> في مجلد بيانات التطبيق:
+            <code class="block">certutil -addstore -f Root clinic-local-ca.crt</code>
+          </li>
+        </ol>
+        <p class="en">
+          Installing puts that one certificate in this computer's Trusted Root Certification Authorities store, for every user on the machine; it
+          changes nothing else. To undo it, run the <code>certutil -delstore</code> command above in an Administrator prompt, or use the button once
+          the certificate is installed.
+        </p>
+        <div class="actions" id="remove-row" hidden>
+          <button class="secondary" onclick="call('ca_remove')">إزالة الشهادة<span class="en">Remove the certificate</span></button>
+        </div>
       </section>
 
       <footer>
-        This page is part of the desktop app, not the clinic's website. It is shown only when this computer cannot use the clinic's address yet.
+        هذه الصفحة جزء من تطبيق سطح المكتب، وليست موقع العيادة. تظهر فقط عندما لا يستطيع هذا الكمبيوتر استخدام عنوان العيادة بعد.
+        <span class="en">
+          This page is part of the desktop app, not the clinic's website. It is shown only when this computer cannot use the clinic's address yet.
+        </span>
       </footer>
     </main>
 
@@ -211,11 +267,11 @@
           el('fingerprint-unknown').textContent = report.fingerprint;
         }
         if (report.thumbprint) el('thumbprint').textContent = report.thumbprint;
+        el('problem').textContent = report.problem ?? '';
+        el('problem').hidden = !report.problem;
         // Nothing to explain, and nothing to remove, until there is a certificate on screen: the unreachable state has neither.
         el('details').hidden = !report.fingerprint;
         el('remove-row').hidden = report.state !== 'trusted';
-        el('problem').textContent = report.problem ?? '';
-        el('problem').hidden = !report.problem;
       }
 
       async function call(name) {
