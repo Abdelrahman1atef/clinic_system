@@ -128,6 +128,14 @@ describe('platform-only tables are closed to the application role', () => {
     expect(await has(table, 'DELETE', 'clinic_bypass')).toBe(true);
   });
 
+  it('holds no TRUNCATE on either audit trail, for either application role - which is why the trigger is the guarantee, not the grant', async () => {
+    // #232: the claim this test replaces was wrong. TRUNCATE is never granted - the blanket grant names SELECT, INSERT, UPDATE and DELETE, and so do
+    // the default privileges - so the statement-level BEFORE TRUNCATE guards are what actually keep either trail from being emptied.
+    for (const table of ['audit_logs', 'platform_audit_logs']) {
+      for (const role of ['clinic_app', 'clinic_bypass']) expect([table, role, await has(table, 'TRUNCATE', role)]).toEqual([table, role, false]);
+    }
+  });
+
   it('reads the migration ledger but never writes it; the clinic tables stay open', async () => {
     expect(await has('_prisma_migrations', 'SELECT')).toBe(true);
     for (const privilege of ['INSERT', 'UPDATE', 'DELETE']) expect(await has('_prisma_migrations', privilege)).toBe(false);
