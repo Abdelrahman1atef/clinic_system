@@ -51,7 +51,9 @@ describe('platform_core migration', () => {
       const names = ['Al Noor Clinic', 'Al Noor Clinic', 'Al   Noor  Clinic!!', 'عيادة', '!!', 'X'];
       for (const name of names) {
         await prisma.$executeRawUnsafe(
-          'INSERT INTO "organizations" (id, name, slug, updated_at) VALUES (gen_random_uuid(), $1, NULL, now())',
+          // #250: `currency` and `country` no longer have database defaults, so a raw insert names them. This case is about the slug backfill, so it names the
+          // values the defaults used to supply and nothing else changes.
+          'INSERT INTO "organizations" (id, name, slug, updated_at, currency, country) VALUES (gen_random_uuid(), $1, NULL, now(), \'SAR\', \'SA\')',
           name
         );
       }
