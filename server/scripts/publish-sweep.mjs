@@ -171,6 +171,17 @@ function sh(command, args) {
   return execFileSync(command, args, { encoding: 'utf8' }).trim();
 }
 
+/**
+ * The run that belongs to a commit, for **this** workflow.
+ *
+ * The API answers `actions/runs?head_sha=` with every workflow's runs for that commit, and a commit that is pushed twice - a rebase, a re-push after a fix -
+ * has more than one. Taking the first `push` run therefore picked whichever workflow GitHub listed first: on `3b9ca8fc` the API returns `WP-01 runner parse`
+ * before `CI main`, so a missing image was blamed on the wrong run and a commit could be skipped as "still running" while an unrelated workflow was mid-run.
+ */
+function selectRun(runs, workflow) {
+  return runs.find((run) => run.event === 'push' && run.path === workflow) ?? null;
+}
+
 function collect(workflowPath, owner) {
   const shas = sh('git', ['log', '--first-parent', `-n`, String(WINDOW), '--format=%H', 'origin/master'])
     .split('\n')
@@ -182,8 +193,10 @@ function collect(workflowPath, owner) {
     const files = sh('git', ['diff', '--name-only', `${sha}^`, sha]).split('\n').filter(Boolean);
     const runs = JSON.parse(
       sh('gh', ['api', `repos/${owner}/${repoName()}/actions/runs?head_sha=${sha}&per_page=20`]),
-    ).workflow_runs.filter((run) => run.event === 'push');
-    const run = runs[0] ? { id: runs[0].id, status: runs[0].status, conclusion: runs[0].conclusion, startedAt: runs[0].run_started_at } : null;
+    ).workflow_runs;
+    // The path the API reports is relative to the repository root; WORKFLOW is an absolute path on the runner.
+    const chosen = selectRun(runs, path.relative(ROOT, WORKFLOW).split(path.sep).join('/'));
+    const run = chosen ? { id: chosen.id, status: chosen.status, conclusion: chosen.conclusion, startedAt: chosen.run_started_at } : null;
     const imageExists = IMAGES.every((name) => {
       try {
         execFileSync('docker', ['manifest', 'inspect', `ghcr.io/${owner}/${name}:${sha}`], { stdio: 'ignore' });
@@ -208,6 +221,15 @@ function repoName() {
 }
 
 function main(argv) {
+  // `--select-runs <file>` answers one question from a fixture - which run belongs to this commit for this workflow - so the selection can be tested without
+  // git, gh or docker. It prints the chosen run's id, or `none`.
+  const selectIndex = argv.indexOf('--select-runs');
+  if (selectIndex !== -1) {
+    const fixture = JSON.parse(readFileSync(argv[selectIndex + 1], 'utf8'));
+    const chosen = selectRun(fixture.runs ?? [], fixture.workflow ?? path.relative(ROOT, WORKFLOW).split(path.sep).join('/'));
+    console.log(chosen ? String(chosen.id) : 'none');
+    return 0;
+  }
   const decideIndex = argv.indexOf('--decide');
   const window =
     decideIndex === -1

@@ -124,6 +124,42 @@ describe('the publish sweep', () => {
     expect(out).not.toMatch(/TypeError|is not iterable|Cannot read|undefined is not/);
   });
 
+  /**
+   * #276: the run a commit is judged by has to be **this** workflow's run.
+   *
+   * `actions/runs?head_sha=` answers with every workflow's runs for that commit, and a commit pushed twice has more than one. The live case is
+   * `3b9ca8fc48cff1bf28f04c41b7a1e7fc0b797a97`, where the API lists `WP-01 runner parse` first and `CI main` second: taking the first `push` run blamed the
+   * wrong run for a missing image, and could skip a commit as "still running" while an unrelated workflow was mid-run.
+   */
+  const selectRuns = (runs: unknown[]) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sweep-runs-'));
+    const file = path.join(dir, 'runs.json');
+    fs.writeFileSync(file, JSON.stringify({ runs }));
+    const result = spawnSync(process.execPath, [script, '--select-runs', file], { encoding: 'utf8' });
+    return { status: result.status, out: `${result.stdout ?? ''}${result.stderr ?? ''}`.trim() };
+  };
+
+  it('judges a commit by this workflow\'s run, not by whichever run the API listed first', () => {
+    // The fixture is the live order: another workflow first, this one second. `runs[0]` answers 111 and would be wrong.
+    const chosen = selectRuns([
+      { id: 111, event: 'push', path: '.github/workflows/wp01-runner-parse.yml' },
+      { id: 222, event: 'push', path: '.github/workflows/ci-main.yml' },
+    ]);
+    expect(chosen.status).toBe(0);
+    expect(chosen.out).toBe('222');
+  });
+
+  it('answers none when this workflow never ran for the commit, rather than borrowing another workflow\'s run', () => {
+    // The other half of the same property: a commit this workflow has not run for is "no run", which the sweep reports as missing - not another
+    // workflow's conclusion, and not "still running".
+    const chosen = selectRuns([
+      { id: 111, event: 'push', path: '.github/workflows/wp01-runner-parse.yml' },
+      { id: 333, event: 'pull_request', path: '.github/workflows/ci-main.yml' },
+    ]);
+    expect(chosen.status).toBe(0);
+    expect(chosen.out).toBe('none');
+  });
+
   it('reads a non-empty paths-ignore list from the real workflow it will run against', () => {
     const text = fs.readFileSync(path.join(root, '.github/workflows/ci-main.yml'), 'utf8');
     const push = text.slice(text.indexOf('\n  push:'));
