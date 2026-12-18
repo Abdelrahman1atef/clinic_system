@@ -1,12 +1,20 @@
 import fs from 'fs';
 import path from 'path';
+import { classify, HOSTILE, type PredicateRules } from './sql-predicate';
 
 /**
  * 079: the rate limiter's Postgres store runs on the bypass client, which ignores row-level security. This keeps the file inside the one shape that is safe for a
- * counter: every statement narrowed by its key. A statement that filters by anything else - a clinic, a person's column, a pattern - would be a limiter that reads
- * across tenants, so it fails here before review.
+ * counter - every statement narrowed by its key - using the shared classifier in `sql-predicate.ts`, which is also what guards the session store. One guard, kept
+ * honest once (rule 30).
  */
 const SOURCE = path.resolve(__dirname, '../../src/shared/rate-limit.pg.ts');
+
+const RULES: PredicateRules = {
+  table: 'rate_limit_windows',
+  shapes: [['key'], ['key IN'], ['key', 'count > 0']],
+  // The sweep deletes what has expired and is bounded by LIMIT; it is the only statement allowed to look at `expires_at` as a filter.
+  exceptions: [new RegExp(`WHERE key IN \\( SELECT key FROM rate_limit_windows WHERE expires_at <= now\\(\\) LIMIT \\$\\{[^}]+\\}\\s*\\)$`)],
+};
 
 const statements = (): string[] => {
   const text = fs.readFileSync(SOURCE, 'utf8');
@@ -17,25 +25,17 @@ const statements = (): string[] => {
   return found;
 };
 
-const narrowing = (statement: string): string | null => {
-  if (/WHERE key IN \(/.test(statement)) return 'key IN (...)';
-  if (/WHERE key = /.test(statement)) return 'key = ...';
-  if (/ON CONFLICT \(key\) DO UPDATE/.test(statement)) return 'primary key (upsert)';
-  return null;
-};
-
 describe('the rate limiter cannot be used for anything broader than one key', () => {
   it('reads the module it is about', () => {
     expect(statements().length).toBeGreaterThan(2);
   });
 
-  it('narrows every statement by its key', () => {
-    expect(statements().filter((statement) => narrowing(statement) === null)).toEqual([]);
-  });
-
-  it('never filters by a pattern or another tenant column', () => {
-    const forbidden = [/LIKE/i, /organization_id/i, /user_id/i, /;/];
-    expect(statements().filter((statement) => forbidden.some((rule) => rule.test(statement)))).toEqual([]);
+  it('narrows every statement to its key', () => {
+    const offenders = statements()
+      .map((statement) => ({ statement, verdict: classify(statement, RULES) }))
+      .filter(({ verdict }) => !verdict.ok)
+      .map(({ statement, verdict }) => `${verdict.reason}: ${statement}`);
+    expect(offenders).toEqual([]);
   });
 
   it('touches expires_at in exactly two places: the upsert that reopens an expired window, and the bounded sweep', () => {
@@ -49,5 +49,13 @@ describe('the rate limiter cannot be used for anything broader than one key', ()
     const sweep = timed.filter((statement) => !/ON CONFLICT/.test(statement));
     expect(sweep).toHaveLength(1);
     expect(sweep[0]).toMatch(/LIMIT/);
+  });
+
+  /** The same control the session store's test carries, run against this file's rules: if `classify` stops rejecting these, the bypass comment is a lie. */
+  it('rejects the statements a reviewer would write to read everything', () => {
+    for (const template of HOSTILE) {
+      const statement = template.replace(/\{table\}/g, RULES.table);
+      expect({ statement, ...classify(statement, RULES) }).toMatchObject({ ok: false });
+    }
   });
 });

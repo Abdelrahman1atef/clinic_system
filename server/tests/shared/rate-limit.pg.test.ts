@@ -51,13 +51,19 @@ describe('the rate limiter in the database', () => {
     await second.$disconnect();
   });
 
-  it('keeps the window fixed: later hits do not move the reset', async () => {
-    const first = await limiter.hitWindow('rl:test:fixed', 10, 60);
-    await new Promise((resolve) => setTimeout(resolve, 1100));
-    const later = await limiter.hitWindow('rl:test:fixed', 10, 60);
-    // A sliding window would report a reset a full window away from *now* on every hit; a fixed one reports the window it opened.
-    expect(later.resetSeconds).toBeLessThanOrEqual(first.resetSeconds);
-    expect(later.resetSeconds).toBeGreaterThan(0);
+  it('keeps the window fixed: a later hit does not move the stored expiry', async () => {
+    await limiter.hitWindow('rl:test:fixed', 10, 60);
+    const readExpiry = async (): Promise<string> => {
+      const rows = await prisma.$queryRawUnsafe<{ expires_at: Date }[]>(`SELECT expires_at FROM rate_limit_windows WHERE key = $1`, 'rl:test:fixed');
+      return rows[0].expires_at.toISOString();
+    };
+    const before = await readExpiry();
+    const second = await limiter.hitWindow('rl:test:fixed', 10, 60);
+    const after = await readExpiry();
+    // The stored expiry, byte-identical: a sliding window would move it forward on every hit, which is the failure this case exists for. No sleeping, and no
+    // rounding through `resetSeconds`, which is a ceil and would hide a one-second slide.
+    expect(after).toBe(before);
+    expect(second.remaining).toBe(8);
   });
 
   it('starts a new window once the old one has expired', async () => {
