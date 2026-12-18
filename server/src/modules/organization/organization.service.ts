@@ -6,7 +6,7 @@ import { isImageKey, readImage, removeImage, storeImage } from '../../shared/ima
 import * as limitService from '../limit/limit.service';
 import { pick } from '../../shared/validation';
 import * as organizationRepository from './organization.repository';
-import { NEW_CLINIC_FREE_FOLLOW_UPS, NEW_CLINIC_SERVICES_NEED_DIAGNOSIS, ORGANIZATION_UPDATABLE_FIELDS } from './organization.constants';
+import { NEW_CLINIC_FREE_FOLLOW_UPS, NEW_CLINIC_SERVICES_NEED_DIAGNOSIS, ORGANIZATION_CREATE_FIELDS, ORGANIZATION_UPDATABLE_FIELDS } from './organization.constants';
 import * as permissionService from '../permission/permission.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import * as communicationService from '../communication/communication.service';
@@ -37,7 +37,7 @@ const refuseFreeTextLogo = (body: Record<string, unknown>) => {
  */
 export const createOrganization = async (body: Record<string, unknown>) => {
   refuseFreeTextLogo(body);
-  const data = pick(body, ORGANIZATION_UPDATABLE_FIELDS) as Prisma.OrganizationCreateInput;
+  const data = pick(body, ORGANIZATION_CREATE_FIELDS) as Prisma.OrganizationCreateInput;
   // 028: the new organisation's id is chosen first so its row, roles, catalogue and templates are all written as that
   // organisation (a policy only lets a row through whose organisation is the transaction's).
   const id = crypto.randomUUID();

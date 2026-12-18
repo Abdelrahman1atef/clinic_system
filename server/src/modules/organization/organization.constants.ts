@@ -28,6 +28,14 @@ export const ORGANIZATION_UPDATABLE_FIELDS = [
 /** 053 (MVP v1.51 §5): the prescription paper sizes. */
 export const PRESCRIPTION_PAPER_SIZES = Object.values($Enums.PrescriptionPaperSize) as readonly $Enums.PrescriptionPaperSize[];
 
+/**
+ * #250: what a new organisation is created with - the updatable fields plus the country, which is chosen once at setup. `createOrganization` picks from this list,
+ * so a caller that forgets the currency or the country gets a refusal from the database instead of a row carrying a market nobody chose. The country is deliberately
+ * not updatable: it decides the VAT defaults and the currency, both written at setup, and a PATCH that moved it would rewrite the tax rules under invoices that were
+ * already issued.
+ */
+export const ORGANIZATION_CREATE_FIELDS = [...ORGANIZATION_UPDATABLE_FIELDS, 'country'] as const;
+
 /** MVP v1.16 §5 / §9 rule 23 (FR-122): the follow-up window, in days (the hub_cycle migration's CHECK holds the same). */
 export const FOLLOW_UP_WINDOW_DAYS = { min: 1, max: 365 } as const;
 

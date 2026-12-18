@@ -2,6 +2,7 @@ export {};
 
 import fs from 'fs';
 import path from 'path';
+import { ORGANIZATION_CREATE_FIELDS, ORGANIZATION_UPDATABLE_FIELDS } from '../../src/modules/organization/organization.constants';
 
 /**
  * #250: an organisation is created with a currency and a country, always.
@@ -69,5 +70,14 @@ describe('every organisation is created with a currency and a country (#250)', (
     const sources = files(ROOT).map((file) => fs.readFileSync(file, 'utf8'));
     expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(129);
     expect(sources.filter((source) => /createOrganization\(\{/.test(source)).length).toBe(11);
+  });
+
+  it('lets a new organisation be created with its country, and keeps it out of what an update may change', () => {
+    // The defect this catches: `createOrganization` picks from an allow-list, so a field missing from it is silently dropped and the insert fails on the column
+    // the schema now requires. It is how the demo clinic's `country` vanished in `backup-restore` while every unit test was green.
+    expect(ORGANIZATION_CREATE_FIELDS).toContain('country');
+    expect(ORGANIZATION_CREATE_FIELDS).toContain('currency');
+    // And an update still cannot move a clinic between countries: that decides its VAT defaults and its currency, both written once at setup.
+    expect(ORGANIZATION_UPDATABLE_FIELDS).not.toContain('country');
   });
 });
