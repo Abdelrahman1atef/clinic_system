@@ -51,6 +51,11 @@ export const bullQueue = <T>(name: string, defaultJobOptions: JobOptions = {}): 
       return out;
     },
     getFailed: async (start, end) => (await handle().getFailed(start, end)).map(asJob),
+    getJobState: async (id) => {
+      const job = await handle().getJob(id);
+      return job ? job.getState() : undefined;
+    },
+    getFailedCount: async () => (await handle().getJobCounts('failed')).failed ?? 0,
     retryFailed: async (job) => {
       const found = await handle().getJob(job.id);
       await found?.retry('failed');

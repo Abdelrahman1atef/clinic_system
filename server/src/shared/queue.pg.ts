@@ -110,6 +110,14 @@ export const pgQueue = <T>(name: string, defaults: JobOptions = {}): AppQueue<T>
         ORDER BY created_on ASC LIMIT ${Math.max(0, end - start + 1)}`;
       return rows.map((row) => asJob<T>(name, row));
     },
+    getJobState: async (id) => {
+      const [row] = await bypassDb.$queryRaw<{ state: string }[]>`SELECT state FROM pgboss.job WHERE id = ${id}::uuid`;
+      return row?.state;
+    },
+    getFailedCount: async () => {
+      const [row] = await bypassDb.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM pgboss.job WHERE name = ${deadLetterOf(name)} AND state = 'failed'`;
+      return Number(row.n);
+    },
     retryFailed: async (job) => {
       // pg-boss cannot requeue in place: the dead-letter row is re-sent to the live queue and then deleted. `retryLimit` is what is left of the job's attempts, so
       // a console retry does not hand a job a fresh budget it was never given.

@@ -53,29 +53,47 @@ describe('audit durability (AUDT-01)', () => {
     try {
       jest.spyOn(auditRepository, 'create').mockRejectedValue(new Error('database down'));
       startAuditWorker();
-      const job = await auditQueue().add('audit', entry(), { attempts: 1 });
+      const jobId = await auditQueue().add('audit', entry(), { attempts: 1 });
       const deadline = Date.now() + 10_000;
       while (capture.events('audit.write_failed').length === 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
       expect(capture.events('audit.write_failed')).toEqual([expect.objectContaining({ level: 'error', entity_type: 'patient', attempts: 1 })]);
-      expect(await auditQueue().getJobState(job.id as string)).toBe('failed');
+      expect(await auditQueue().getJobState(jobId as string)).toBe('failed');
     } finally {
       capture.restore();
     }
   });
 
-  it('reconcile puts failed entries back with a fresh set of attempts and skips one another server already moved', async () => {
-    const retry = jest.fn().mockResolvedValue(undefined);
+  it('reconcile puts failed entries back with a fresh set of attempts, counts the round in the payload, and skips one another server already moved', async () => {
+    const retryFresh = jest.fn().mockResolvedValue(undefined);
     const moved = jest.fn().mockRejectedValue(new Error('Job is not in the failed state'));
-    jest.spyOn(auditQueue(), 'getFailed').mockResolvedValue([{ retry }, { retry: moved }, { retry }] as never);
+    const queue = auditQueue();
+    jest.spyOn(queue, 'getFailed').mockResolvedValue([
+      { id: 'a', data: { entity_id: 'a' } },
+      { id: 'b', data: { entity_id: 'b' } },
+      { id: 'c', data: { entity_id: 'c' } },
+    ] as never);
+    const requeue = jest.spyOn(queue, 'retryFailedFresh').mockImplementationOnce(retryFresh).mockImplementationOnce(moved).mockImplementationOnce(retryFresh);
     expect(await reconcileFailedAudit()).toEqual({ retried: 2 });
-    expect(retry).toHaveBeenCalledWith('failed', { resetAttemptsMade: true });
+    // The round is carried in the payload, written by the requeue itself: the first requeue takes the job from no round to round one.
+    expect(requeue).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), expect.any(Function));
+    const transform = requeue.mock.calls[0][1] as (data: { entity_id: string }) => { reconcile_rounds: number };
+    expect(transform({ entity_id: 'a' })).toEqual({ entity_id: 'a', reconcile_rounds: 1 });
+    // And a job another server already moved is skipped, not counted.
+    expect(retryFresh).toHaveBeenCalledTimes(2);
   });
 
   it('reconcile gives up on a job that failed through MAX_RECONCILE_ROUNDS rounds (it stays failed for a person, no endless alert)', async () => {
-    const retry = jest.fn().mockResolvedValue(undefined);
-    const rounds = AUDIT_JOB_OPTIONS.attempts * (MAX_RECONCILE_ROUNDS + 1);
-    jest.spyOn(auditQueue(), 'getFailed').mockResolvedValue([{ retry, attemptsStarted: rounds }, { retry, attemptsStarted: rounds - 1 }] as never);
+    const queue = auditQueue();
+    // Both directions in one case: the job at the limit is left alone, the one a round below it is requeued. The guard reads the payload, not the backend's
+    // attempt counter - pg-boss resets that on every requeue, so a guard written on it would loop forever here.
+    jest.spyOn(queue, 'getFailed').mockResolvedValue([
+      { id: 'at-limit', data: { entity_id: 'x', reconcile_rounds: MAX_RECONCILE_ROUNDS } },
+      { id: 'below', data: { entity_id: 'y', reconcile_rounds: MAX_RECONCILE_ROUNDS - 1 } },
+    ] as never);
+    const requeue = jest.spyOn(queue, 'retryFailedFresh').mockResolvedValue(undefined);
     expect(await reconcileFailedAudit()).toEqual({ retried: 1 });
+    expect(requeue).toHaveBeenCalledTimes(1);
+    expect(requeue.mock.calls[0][0]).toEqual(expect.objectContaining({ id: 'below' }));
   });
 });
 

@@ -52,6 +52,10 @@ export interface AppQueue<T> {
   upsertJobScheduler(name: string, pattern: string, options?: { attempts?: number }): Promise<void>;
   getJobCounts(...states: (keyof QueueCounts)[]): Promise<QueueCounts>;
   getFailed(start: number, end: number): Promise<QueueJob<T>[]>;
+  /** The backend's own state for one job (`failed`, `completed`, `active`, ...), or undefined when it is gone. */
+  getJobState(id: string): Promise<string | undefined>;
+  /** How many jobs are in the failed set. */
+  getFailedCount(): Promise<number>;
   /**
    * Puts a failed job back in the queue **without** touching its attempt count - the console's retry, which means "try this one again now".
    *
