@@ -38,8 +38,9 @@ pointed at that address shows its own error page, which says nothing a clinic ca
 
 1. **It reads the root from the clinic's own server** at `<address>/local-ca.crt`, over the connection the certificate is meant to make
    trustworthy. That is the one request in this build that skips verification, it goes to the one address compiled in, and it reads one file.
-2. **It shows the fingerprint before anything can be installed.** The SHA-256 on screen is over the same bytes that would be installed, and it is
-   the value `deploy/local/trust-root.sh` prints on the server, so the two can be compared by a person.
+2. **It shows the fingerprint before anything can be installed, and asks for the comparison.** The SHA-256 on screen is over the same bytes that
+   would be installed, and it is the value `deploy/local/trust-root.sh` prints on the server. The page says so next to it, and says to stop if the
+   two differ: the display alone is decoration, and the comparison is the control.
 3. **It installs only from a click**, through Windows' own consent prompt (`Start-Process -Verb RunAs`), and nothing installs at startup, on a
    schedule, or as part of an upgrade.
 4. **It is reversible**: the same page removes the certificate by the same thumbprint, and prints the `certutil -delstore` command for a person who
@@ -48,8 +49,10 @@ pointed at that address shows its own error page, which says nothing a clinic ca
 When no certificate can be read at all - the server is not running - the page says so and offers no install: there is nothing to show, so there is
 nothing to install.
 
-The page is bilingual (English and Arabic) for the words a person acts on. The rest of the desktop surface is English for now; the web app's full
-localisation is not something this page inherits.
+**The page is Arabic first.** The person who reads it is standing at a clinic machine in Egypt, most likely does not read English, and is looking at
+a security warning they did not ask for. Every sentence they need - what is wrong, the comparison, the consent, the undo - is in Arabic, with the
+English underneath as a support layer for whoever helps them. The rest of the desktop surface is still English; this page is the one place where
+that would have made the screen useless to its reader.
 
 ## What this sandbox could not do
 
