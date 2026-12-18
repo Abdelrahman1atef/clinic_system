@@ -2,20 +2,21 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import { assertCleanupDatabase, assertNotProduction } from '../src/shared/deployment';
-import { assertNoPermanentTables } from '../src/shared/permanent-tables';
+import { assertNoPermanentTables, permanentRecordsHeld, permanentRecordsRefusal } from '../src/shared/permanent-tables';
 import prisma from '../src/config/db';
+import { bypassDb } from '../src/config/db-bypass';
 import { env } from '../src/config/env';
 import { keyBelongsTo, storage } from '../src/shared/storage';
 import { runAsOrganization } from '../src/shared/request-context';
-import { KEPT_COUNTERS, clearOrder, outsideLinks } from './clear-scope';
+import { KEPT_COUNTERS, clearOrder, outsideLinkList } from './clear-scope';
 
 // Render cleanup requires the controller's explicit opt-in and a Render-hosted database URL.
 assertNotProduction('clear-patient-records');
 assertCleanupDatabase('clear-patient-records');
-// #218: the one permanent table this cleanup means to touch is the signed e-invoice document - a tax record that waits for the clinic's own deletion,
-// which is what this is. The audit trails and the care-episode history are not patient records, and a cleanup that removed one would be deleting the
-// record of what it did; anything else on the list is refused here, by name.
-assertNoPermanentTables(clearOrder(), ['EInvoiceDocument']);
+// #218, decided by the owner on 2026-12-18: no flag and no per-caller declaration, and the check lives here so it stops the person running this command
+// and not only the person editing a test. Two nets: this one fires if a permanent table is ever added back to the cleanup's list (a code change, which is
+// what should be loud), and the data check inside `main()` fires for a clinic that actually holds one.
+assertNoPermanentTables(clearOrder());
 
 type Delegate = { deleteMany(args: object): Promise<{ count: number }>; updateMany(args: object): Promise<{ count: number }> };
 const delegate = (model: string): Delegate => {
@@ -40,8 +41,40 @@ async function main() {
   const confirmation = (await prompt(`Type CLEAR ${clinic.slug} to remove its visits, money, patient records and files: `)).trim();
   if (confirmation !== `CLEAR ${clinic.slug}`) return console.log('Confirmation did not match. Cancelled.');
 
-  const { required } = outsideLinks();
-  if (required.length > 0) throw new Error(`A record that stays points to one being cleared: ${required.join('; ')}`);
+  // #218, decided 2026-12-18: the refusal is conditional on the data, not on the schema or on the list. A clinic that holds a signed e-invoice document
+  // cannot be cleared - the document cannot be deleted (the migration's trigger keeps it immutable), its invoice cannot be deleted while the row points at
+  // it (`ON DELETE RESTRICT`), and it cannot be left linkless (`einvoice_documents_source_check` requires one of invoice_id/credit_note_id). So the run
+  // stops here, by name, before a single row is touched; a clinic that holds none is cleared as it always was.
+  // Only the permanent tables whose rows point at something this cleanup deletes can block it. The audit trails are on the permanent list too, and a
+  // clinic always holds them - the cleanup does not touch them, so counting them here would refuse every clinic for a reason that is not about them.
+  // Read on the owner connection, not the application one: under row-level security the app role sees nothing for an organisation it has not been scoped
+  // to, so the same query returns "no permanent records" and the run walks into the foreign-key error instead of refusing (#218 review, measured).
+  // The four the database will not let this tool delete: the signed e-invoice document (immutable, RESTRICT, source check), the advance application and the
+  // insurer adjudication (triggers that raise on every delete), and the allocation plus its lines (exempt only inside the audited tenant erasure). #244.
+  const held = await permanentRecordsHeld(bypassDb, clinic.id, [
+    'einvoice_documents',
+    'care_episode_assignment_history',
+    'patient_advance_applications',
+    'insurer_adjudications',
+    'treatment_plan_allocations',
+  ]);
+  const heldRefusal = permanentRecordsRefusal(held);
+  if (heldRefusal) throw new Error(heldRefusal);
+
+  // #244: the schema says which links exist; only the rows say whether one blocks **this** clinic. Ask the database, on the owner connection, for the rows in
+  // each staying model that points at something this run deletes - a link with no rows is not a link, and answering from the schema is how the tool refused
+  // every clinic for a week while holding nothing.
+  const blocking: string[] = [];
+  for (const link of outsideLinkList().filter((entry) => entry.required)) {
+    const delegate = (bypassDb as unknown as Record<string, { count?: (args: object) => Promise<number> }>)[link.model[0].toLowerCase() + link.model.slice(1)];
+    if (!delegate?.count) {
+      blocking.push(`${link.model} (not readable here) -> ${link.target}`);
+      continue;
+    }
+    const rows = await delegate.count({ where: { organization_id: clinic.id } });
+    if (rows > 0) blocking.push(`${link.model}: ${rows} rows -> ${link.target}`);
+  }
+  if (blocking.length > 0) throw new Error(`A record that stays points to one being cleared: ${blocking.join('; ')}. Nothing was deleted.`);
 
   let fileKeys: string[] = [];
   await runAsOrganization(clinic.id, async () => {

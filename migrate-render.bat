@@ -37,7 +37,11 @@ echo.
 echo This removes, for one selected Render clinic: appointments, visits, treatment plans, prescriptions,
 echo invoices, payments, credit notes, cash counts, dental/perio/skin records, messages, notifications,
 echo and all uploaded documents and patient photos (files too). All numbering starts again except patient numbers.
-echo Patients, staff, clinic setup, services, and the audit history are kept.
+echo Patients, staff, clinic setup, services and the audit history are kept.
+echo A clinic holding financial records - a signed e-invoice document, an advance applied to an invoice, an insurer's
+echo adjudication, or a treatment-plan allocation - cannot be cleared here at all: the cleanup refuses it by name,
+echo because the database makes those rows permanent. A clinic that ends its agreement retires its data through the
+echo audited tenant deletion in the app, which keeps the record of what it deleted.
 set "command=npm.cmd run clear-data"
 set "allowRenderCleanup=1"
 goto connect

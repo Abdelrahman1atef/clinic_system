@@ -1,8 +1,11 @@
 import fs from 'fs';
 import path from 'path';
+import { clearOrder, outsideLinks } from '../../scripts/clear-scope';
 import {
   PERMANENT_MODEL_TABLES,
   PERMANENT_TABLES,
+  assertNoPermanentTables,
+  permanentRecordsRefusal,
   permanentTableRefusal,
 } from '../../src/shared/permanent-tables';
 
@@ -26,18 +29,47 @@ describe('permanentTableRefusal (#218)', () => {
     expect(permanentTableRefusal(['einvoice_documents', 'audit_logs'])).toMatch(/audit_logs, einvoice_documents/);
   });
 
-  it('passes a path that declared what it means to touch, in either naming', () => {
-    expect(permanentTableRefusal(['patients', 'einvoice_documents'], ['einvoice_documents'])).toBeNull();
-    // A caller working in Prisma models declares the model and is understood the same way.
-    expect(permanentTableRefusal(['EInvoiceDocument', 'patients'], ['EInvoiceDocument'])).toBeNull();
-    expect(permanentTableRefusal(['AuditLog'], ['audit_logs'])).toBeNull();
-    // Declaring one does not declare the others.
-    expect(permanentTableRefusal(['einvoice_documents', 'audit_logs'], ['EInvoiceDocument'])).toContain('audit_logs');
+  it('refuses in both namings, and there is no declaration that gets past it', () => {
+    // 079 #218, decided 2026-12-18: the owner removed the per-caller declaration. A path working in Prisma models is refused exactly as a path working
+    // in table names, and passing a second argument changes nothing - that argument no longer exists, which the type system enforces.
+    expect(permanentTableRefusal(['EInvoiceDocument', 'patients'])).toContain('einvoice_documents');
+    expect(permanentTableRefusal(['AuditLog'])).toContain('audit_logs');
+    expect(permanentTableRefusal(['einvoice_documents', 'audit_logs'])).toMatch(/audit_logs, einvoice_documents/);
+    // The refusal has to say where the rule comes from, or it gets argued with instead of obeyed.
+    expect(permanentTableRefusal(['audit_logs'])).toContain('PERMANENT_TABLES');
+    expect(permanentTableRefusal(['audit_logs'])).toContain('server/src/shared/permanent-tables.ts');
+    expect(permanentTableRefusal(['audit_logs'])).toMatch(/audited tenant erasure/);
   });
 
   it('is quiet about a path that touches none of them', () => {
     expect(permanentTableRefusal(['patients', 'appointments', 'invoices'])).toBeNull();
     expect(permanentTableRefusal([])).toBeNull();
+  });
+});
+
+describe('the refusal for a clinic that holds permanent rows (#218)', () => {
+  it('says nothing when the clinic holds none, which is the case the list-level guard cannot see', () => {
+    // The defect this closes: the list-level guard answers "would this path touch a permanent table", so a clinic with no documents was refused for the
+    // schema's sake. This answers "does this clinic hold one", and a database holding a document for clinic A must not stop clinic B being cleared.
+    expect(permanentRecordsRefusal([])).toBeNull();
+  });
+
+  it('names the table and the count, and says nothing was deleted', () => {
+    const refusal = permanentRecordsRefusal([{ table: 'einvoice_documents', count: 2 }]);
+    expect(refusal).toContain('einvoice_documents (2)');
+    expect(refusal).toMatch(/Nothing was deleted/);
+    // And where the rule and the remaining route live, because a refusal that does not say is argued with instead of obeyed.
+    expect(refusal).toContain('permanent-tables.ts');
+    expect(refusal).toContain('tenant-deletion.service.ts');
+  });
+
+  it('names every table it found, not the first one', () => {
+    const refusal = permanentRecordsRefusal([
+      { table: 'einvoice_documents', count: 1 },
+      { table: 'care_episode_assignment_history', count: 3 },
+    ]);
+    expect(refusal).toContain('einvoice_documents (1)');
+    expect(refusal).toContain('care_episode_assignment_history (3)');
   });
 });
 
@@ -77,8 +109,29 @@ describe('every delete path that can reach one of them (#218)', () => {
     }
   };
 
-  it('clear-patient-records refuses a permanent table it did not declare, before it deletes anything', () => {
-    guarded('server/scripts/clear-patient-records.ts', "assertNoPermanentTables(clearOrder(), ['EInvoiceDocument']);", ['deleteMany']);
+  it('the cleanup list carries no permanent table, so the tool does its job and leaves them in place', () => {
+    // 079 #218 review: the first version of this change left `EInvoiceDocument` in the cleanup's list, so the guard refused for every organisation on
+    // every database - including one with no invoices. The fix is to narrow the list, not to soften the guard: the cleanup clears patient records and
+    // leaves the signed e-invoice documents, and the guard fires only if someone adds a permanent table back.
+    expect(permanentTableRefusal(clearOrder())).toBeNull();
+    for (const table of PERMANENT_TABLES) {
+      expect(clearOrder().map((model) => model)).not.toContain(table);
+    }
+    // And the link that made the old version fail is optional, so leaving the document does not block deleting its invoice: `outsideLinks()` reports it
+    // as an optional link, which the cleanup nulls before deleting the invoice.
+    expect(clearOrder()).toContain('Invoice');
+    expect(clearOrder()).not.toContain('EInvoiceDocument');
+    expect(outsideLinks().optional).toContainEqual({ model: 'EInvoiceDocument', columns: ['invoice_id'] });
+  });
+
+  it('still refuses when a permanent table is put back into a delete path', () => {
+    // The property the owner asked for, proven on the real list rather than on a paraphrase: put a permanent table back and the tool's own guard - the
+    // fourth statement in `clear-patient-records.ts`, before anything touches the database - refuses by name.
+    const widened = [...clearOrder(), 'EInvoiceDocument'];
+    const refusal = permanentTableRefusal(widened);
+    expect(refusal).toContain('einvoice_documents');
+    expect(refusal).toContain('permanent-tables.ts');
+    expect(() => assertNoPermanentTables(widened)).toThrow(/refused/);
   });
 
   it('orphan-files refuses a production deployment before it removes a file', () => {

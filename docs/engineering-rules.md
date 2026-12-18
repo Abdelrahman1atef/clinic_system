@@ -104,6 +104,19 @@ Make critical checks reproducible in CI where practical. Document local-only, pl
 ### 28. Privacy and diagnostics
 Use synthetic or explicitly approved de-identified data in tests and evidence. Do not expose patient names, medical records, images, patient-level financial data or secrets in logs, PRs, telemetry or support artifacts. Restrict diagnostics and support by authorization, consent, scope and audit. Respect applicable retention, export and healthcare requirements.
 
+### 29. A check must read the thing it judges
+
+A check that enumerates, counts or links must read the rows it is judging, not a static list or a schema that stands in for them, and a test for a guard must run the guard.
+
+The failure mode is always the same shape: the check's view of its subject is a stand-in, so it reports OK - or refuses - for reasons that have nothing to do with the case in front of it. It has cost four defects in one night:
+
+- **#241** - `tableRowCounts()` walks `Prisma.dmmf`, so a stale generated client compared a subset of the tables with itself and reported a restore as complete.
+- **#245** - guards asserted by grepping a source file, so a commented-out call still passed. The assertion has to run the tool and fail without the guard.
+- **#244** - `outsideLinks()` reads the schema, so `clear-patient-records` refused every organisation on every database, including one holding none of the rows it was worried about.
+- **#218** - the permanent-record count read through the application role, so row-level security returned an empty list and the guard passed on exactly the deployments it existed for.
+
+Ask, before trusting a check: what does this read, and is that the same thing as the question? If the answer is a list, a schema or a cached client, read the rows instead.
+
 ## Approval and evidence boundaries
 
 Authorization is scoped. Planning, implementation, source remediation, UI measurement, pilot, push, merge and deployment are separate where required by the owner or approved specification. Do not interpret approval of a plan as permission to execute it. Feature 079's frozen master, work-package dependencies and progress register remain authoritative for that program. Report genuine blockers, known limitations and unresolved decisions; continue authorized reversible work without repeated unnecessary confirmation.
