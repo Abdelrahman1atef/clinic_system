@@ -14,7 +14,6 @@ describe('audit_logs immutability trigger', () => {
     });
     id = row.id;
   });
-  afterAll(disconnectDb);
 
   it('refuses UPDATE', async () => {
     await expect(prisma.$executeRawUnsafe(`UPDATE "audit_logs" SET action = 'read' WHERE id = $1::uuid`, id)).rejects.toThrow(/audit logs are immutable/);
@@ -49,7 +48,6 @@ describe('platform_audit_logs immutability trigger', () => {
     await resetDb();
     await prisma.platformAuditLog.create({ data: { action: 'settings.update', outcome: 'success' } });
   });
-  afterAll(disconnectDb);
 
   it('refuses UPDATE and DELETE', async () => {
     await expect(prisma.$executeRawUnsafe(`UPDATE "platform_audit_logs" SET action = 'other'`)).rejects.toThrow(/platform audit logs are immutable/);
@@ -68,3 +66,7 @@ describe('platform_audit_logs immutability trigger', () => {
     await expect(prisma.$executeRawUnsafe(`TRUNCATE TABLE "platform_audit_logs"`)).rejects.toThrow(/platform audit logs are immutable/);
   });
 });
+
+// One disconnect for the file, after both describes. `disconnectDb` quits the module-level Redis client as well as Prisma, and a second describe's
+// `resetDb()` starts with `redis.flushdb()` - which rejects with "Connection is closed" if the first describe has already disconnected.
+afterAll(disconnectDb);
