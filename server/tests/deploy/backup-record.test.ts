@@ -25,18 +25,21 @@ const fake = (name: string, body: string) => fs.writeFileSync(path.join(tmp, 'bi
 //
 // A dump session that finishes: it leaves the marker the script checks, and the manifest file at the path it was handed.
 const dumpCompletes = () => fake('psql', `echo "psql $*" >> "$FAKE_LOG"
-case "$*" in
-  *rolbypassrls*) printf '%s\\n' "$FAKE_BYPASS_OK" ;;
-  *-o*) OUT=""; PREV=""; for A in "$@"; do [ "$PREV" = "-o" ] && OUT="$A"; PREV="$A"; done; : > "$(dirname "$OUT")/dump.ok"; : > "$OUT" ;;
-esac
+case "$*" in *rolbypassrls*) printf '%s\\n' "$FAKE_BYPASS_OK"; exit 0 ;; esac
+# The output path is found by looking for the argument that IS \`-o\`, never by matching it inside the joined arguments: the record INSERT carries a temp
+# path, and \`mkdtempSync(..., 'backup-record-')\` appends six random characters - when the first is \`o\` the path contains \`-o\` and a \`*-o*\` pattern
+# turns a completed dump into a hang (#252).
+OUT=""; PREV=""
+for A in "$@"; do [ "$PREV" = "-o" ] && OUT="$A"; PREV="$A"; done
+if [ -n "$OUT" ]; then : > "$(dirname "$OUT")/dump.ok"; : > "$OUT"; fi
 exit 0`);
 
 // A dump session that never finishes: the run is genuinely in the middle when the signal arrives.
 const dumpHangs = () => fake('psql', `echo "psql $*" >> "$FAKE_LOG"
-case "$*" in
-  *rolbypassrls*) printf '%s\\n' "$FAKE_BYPASS_OK" ;;
-  *-o*) sleep 60 ;;
-esac
+case "$*" in *rolbypassrls*) printf '%s\\n' "$FAKE_BYPASS_OK"; exit 0 ;; esac
+OUT=""; PREV=""
+for A in "$@"; do [ "$PREV" = "-o" ] && OUT="$A"; PREV="$A"; done
+[ -n "$OUT" ] && sleep 60
 exit 0`);
 
 // `age` writes a ciphertext header, because the script checks the bytes before calling a document encrypted.
@@ -331,11 +334,12 @@ exit 0`);
     const scratch = path.join(tmp, 'scratch');
     fs.mkdirSync(scratch);
     fake('psql', `echo "psql $*" >> "$FAKE_LOG"
-case "$*" in
-  *rolbypassrls*) printf '%s\\n' "$FAKE_BYPASS_OK" ;;
-  *INSERT*) sleep 1 ;;
-  *-o*) sleep 60 ;;
-esac
+case "$*" in *rolbypassrls*) printf '%s\\n' "$FAKE_BYPASS_OK"; exit 0 ;; esac
+case "$*" in *INSERT*) sleep 1; exit 0 ;; esac
+# Same rule as the two above: the dump's output path is the argument after an argument that IS \`-o\`, never a substring of the joined arguments (#252).
+OUT=""; PREV=""
+for A in "$@"; do [ "$PREV" = "-o" ] && OUT="$A"; PREV="$A"; done
+[ -n "$OUT" ] && sleep 60
 exit 0`);
     const { child, exited, killGroup } = spawnRun({ TMPDIR: posix(scratch) });
     try {
@@ -351,6 +355,19 @@ exit 0`);
       killGroup();
     }
   }, 20_000);
+
+  it('does not read a temp path containing -o as the dump flag (#252)', () => {
+    // The record INSERT carries a temp path, and `mkdtempSync(..., 'backup-record-')` appends six random characters - when the first is `o` the path contains
+    // `-o`, and a fake that pattern-matched `*-o*` against the joined arguments slept for the whole dump. That is a 1-in-62 hang that read as flakiness, so
+    // the fake is driven directly here: an INSERT naming such a path must return at once.
+    dumpHangs();
+    const dir = fs.mkdtempSync(path.join(tmp, 'backup-record-o'));
+    const started = Date.now();
+    const result = spawnSync(path.join(tmp, 'bin', 'psql'), ['-c', `INSERT INTO backup_runs VALUES ('${path.join(dir, 'row')}')`], { timeout: 5000, encoding: 'utf8' });
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(0);
+    expect(Date.now() - started).toBeLessThan(4000);
+  });
 
   it('runs retention after this run\'s hourly copy exists, and no longer behind the rest of the run', () => {
     const script = fs.readFileSync(SCRIPT, 'utf8');
