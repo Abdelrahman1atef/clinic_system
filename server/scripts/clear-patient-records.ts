@@ -4,6 +4,7 @@ dotenv.config();
 import { assertCleanupDatabase, assertNotProduction } from '../src/shared/deployment';
 import { assertNoPermanentTables, permanentRecordsHeld, permanentRecordsRefusal } from '../src/shared/permanent-tables';
 import prisma from '../src/config/db';
+import { bypassDb } from '../src/config/db-bypass';
 import { env } from '../src/config/env';
 import { keyBelongsTo, storage } from '../src/shared/storage';
 import { runAsOrganization } from '../src/shared/request-context';
@@ -46,7 +47,9 @@ async function main() {
   // stops here, by name, before a single row is touched; a clinic that holds none is cleared as it always was.
   // Only the permanent tables whose rows point at something this cleanup deletes can block it. The audit trails are on the permanent list too, and a
   // clinic always holds them - the cleanup does not touch them, so counting them here would refuse every clinic for a reason that is not about them.
-  const held = await permanentRecordsHeld(prisma, clinic.id, ['einvoice_documents', 'care_episode_assignment_history']);
+  // Read on the owner connection, not the application one: under row-level security the app role sees nothing for an organisation it has not been scoped
+  // to, so the same query returns "no permanent records" and the run walks into the foreign-key error instead of refusing (#218 review, measured).
+  const held = await permanentRecordsHeld(bypassDb, clinic.id, ['einvoice_documents', 'care_episode_assignment_history']);
   const heldRefusal = permanentRecordsRefusal(held);
   if (heldRefusal) throw new Error(heldRefusal);
 
