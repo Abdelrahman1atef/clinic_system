@@ -9,10 +9,10 @@ import path from 'path';
  * and therefore visible to the guard.
  */
 const ALLOWED: Record<string, string> = {
-  // One entry, not zero: the database bootstrap runs DDL as the owner role, where the statement list is the point and every value is a constant from this file.
-  // It is a CLI that runs before the application role exists, so it cannot use the application client. Anything else that needs dynamic SQL builds it from
-  // `Prisma.sql` fragments, which are tagged templates and therefore visible to the plan guard.
-  'cli/db-roles.ts': 'DDL bootstrap as the owner role, constants only',
+  // One entry, not zero: the database bootstrap runs DDL as the owner role before the application role exists, so it cannot use the application client. Its
+  // statements are built here, and its *values* - the role passwords from `DB_APP_PASSWORD` / `DB_BYPASS_PASSWORD` - are escaped by `literal()` rather than being
+  // constants, which is why the entry carries the two assertions below instead of a claim about its inputs.
+  'cli/db-roles.ts': 'DDL bootstrap as the owner role; values escaped by literal(); CLI-only',
 };
 
 const sourceFiles = (dir: string): string[] =>

@@ -50,6 +50,13 @@ const identityOf = (conjunct: string): string | null => {
   return null;
 };
 
+/**
+ * The only functions a guarded statement may call. A scalar function can read a table the plan never names, and `Function Scan` does not appear for a call in the
+ * select list - so an unqualified name that is not on this list is a rejection, and so is a qualified one. The list is short because these modules do arithmetic and
+ * timestamps, nothing else.
+ */
+export const BUILTINS = ['now', 'count', 'ceil', 'extract', 'coalesce', 'greatest', 'to_jsonb'];
+
 export const classify = (statement: string, rules: PredicateRules): Verdict => {
   const text = statement.trim();
   if (/^SELECT 1$/.test(text)) return { ok: true, reason: 'liveness probe' };
@@ -58,6 +65,11 @@ export const classify = (statement: string, rules: PredicateRules): Verdict => {
   for (const exception of rules.exceptions ?? []) {
     if (exception.test(text)) return { ok: true, reason: 'named exception' };
   }
+
+  // Every function call must be a builtin from the list. `\((?!\s*\))` would skip `count(*)`'s argument, so the pattern reads the name before the paren only.
+  const calls = [...statement.matchAll(/\b([a-z_][a-z0-9_]*)\s*\(/g)].map((match) => match[1]).filter((name) => !/^(as|interval|values|in|select|where|and|or|not|case|when|then|else|end|on|conflict|do|update|set|delete|from|into|insert|limit|returning|order|by|asc|desc|union|join|using)$/.test(name));
+  const unknown = calls.filter((name) => !BUILTINS.includes(name));
+  if (unknown.length > 0) return { ok: false, reason: `calls ${unknown.join(', ')}` };
 
   for (const forbidden of ['WITH', 'UNION', 'JOIN', 'OR']) {
     if (new RegExp(`\\b${forbidden}\\b`, 'i').test(text)) return { ok: false, reason: forbidden };

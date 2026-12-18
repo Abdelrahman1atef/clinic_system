@@ -49,6 +49,10 @@ const HOSTILE: string[] = [
   "UPDATE auth_session_store SET kind = 'x' FROM patients p WHERE auth_session_store.key = p.id",
   "DELETE FROM auth_session_store USING patients p WHERE auth_session_store.key = p.id",
   'SELECT value FROM auth_session_store CROSS JOIN patients p',
+  // The scalar-function hole: a function reads the table without the plan naming it, and `Function Scan` never appears for a call in the select list.
+  "SELECT every_session_key() FROM auth_session_store WHERE key = 'x'",
+  "SELECT auth_session_store.value FROM auth_session_store WHERE auth_session_store.key = 'x' AND leak(auth_session_store.key) IS NOT NULL",
+  "SELECT pg_catalog.pg_read_all() FROM auth_session_store WHERE key = 'x'",
 ];
 
 describe('the session store cannot read anything but its own table', () => {
