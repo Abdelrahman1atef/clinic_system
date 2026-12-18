@@ -42,10 +42,17 @@ export const fallbackBucket = {
   counts: new Map<string, { count: number; resetAt: number }>(),
   /** Bounded on purpose: this map lives in the path that protects sign-in, and an unbounded map there is a slow outage of its own. */
   maxEntries: 10_000,
+  /**
+   * Counts a hit against the per-instance bucket. When the map is full of *live* entries the newcomer is refused rather than the oldest being forgotten: dropping
+   * a live entry hands that address a fresh allowance, which is a limit reset for exactly the attacker this bucket exists to slow while Redis is down.
+   */
   consume(key: string, limit: number, windowSeconds: number, now = Date.now()): { allowed: boolean; resetSeconds: number } {
-    if (this.counts.size >= this.maxEntries) this.evict(now);
     const entry = this.counts.get(key);
     if (!entry || entry.resetAt <= now) {
+      if (!entry && this.counts.size >= this.maxEntries) {
+        this.evictExpired(now);
+        if (this.counts.size >= this.maxEntries) return { allowed: false, resetSeconds: windowSeconds };
+      }
       const resetAt = now + windowSeconds * 1000;
       this.counts.set(key, { count: 1, resetAt });
       return { allowed: 1 <= limit, resetSeconds: windowSeconds };
@@ -54,13 +61,9 @@ export const fallbackBucket = {
     const resetSeconds = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
     return { allowed: entry.count <= limit, resetSeconds };
   },
-  /** Expired entries first; if the map is still full of live ones, the oldest go - a coarse bucket that forgets an address is better than one that grows. */
-  evict(now = Date.now()): void {
+  /** Frees the space of windows that have already closed, and only those. A live entry is never dropped. */
+  evictExpired(now = Date.now()): void {
     for (const [key, entry] of this.counts) if (entry.resetAt <= now) this.counts.delete(key);
-    for (const key of this.counts.keys()) {
-      if (this.counts.size < this.maxEntries) break;
-      this.counts.delete(key);
-    }
   },
   reset(): void {
     this.counts.clear();

@@ -61,23 +61,27 @@ describe('the credential buckets while Redis is unreachable (#257)', () => {
     expect([first.allowed, other.allowed, second.allowed, third.allowed]).toEqual([true, true, true, false]);
   });
 
-  it('evicts, so a long-running instance cannot grow the map without bound', () => {
+  it('evicts closed windows, and never a live one', () => {
     fallbackBucket.maxEntries = 5;
-    for (let i = 0; i < 50; i += 1) fallbackBucket.consume(`rl:signin:address-${i}`, 2, 60);
+    const longAgo = Date.now() - 3600_000;
+    for (let i = 0; i < 5; i += 1) fallbackBucket.consume(`rl:signin:stale-${i}`, 2, 60, longAgo);
+    // All five have closed, so the map is not really full: the newcomer is counted and the closed ones go.
+    const fresh = fallbackBucket.consume('rl:signin:new', 2, 60);
+    expect(fresh.allowed).toBe(true);
     expect(fallbackBucket.counts.size).toBeLessThanOrEqual(5);
-    // The newest address still counts from one, and an evicted one starts over rather than being refused for ever.
-    expect(fallbackBucket.consume('rl:signin:address-49', 2, 60).allowed).toBe(true);
-    expect(fallbackBucket.consume('rl:signin:address-0', 2, 60).allowed).toBe(true);
+    expect([...fallbackBucket.counts.keys()]).toContain('rl:signin:new');
   });
 
-  it('drops entries whose window has passed before it drops live ones', () => {
-    fallbackBucket.maxEntries = 2;
-    const longAgo = Date.now() - 3600_000;
-    fallbackBucket.consume('rl:signin:stale', 2, 60, longAgo);
-    fallbackBucket.consume('rl:signin:live-a', 2, 60);
-    fallbackBucket.consume('rl:signin:live-b', 2, 60);
-    fallbackBucket.evict();
-    expect(fallbackBucket.counts.has('rl:signin:stale')).toBe(false);
-    expect(fallbackBucket.counts.has('rl:signin:live-b')).toBe(true);
+  it('refuses a newcomer when every entry is live, rather than forgetting one and handing it a fresh allowance', () => {
+    fallbackBucket.maxEntries = 3;
+    for (let i = 0; i < 3; i += 1) expect(fallbackBucket.consume(`rl:signin:live-${i}`, 2, 60).allowed).toBe(true);
+    // The map is full of live windows: the newcomer is refused, and - the point of the case - no live entry was dropped.
+    const refused = fallbackBucket.consume('rl:signin:newcomer', 2, 60);
+    expect(refused.allowed).toBe(false);
+    expect(refused.resetSeconds).toBeGreaterThan(0);
+    expect([...fallbackBucket.counts.keys()]).toEqual(['rl:signin:live-0', 'rl:signin:live-1', 'rl:signin:live-2']);
+    // And an address already counted keeps its own count rather than starting over.
+    expect(fallbackBucket.consume('rl:signin:live-0', 2, 60).allowed).toBe(true);
+    expect(fallbackBucket.consume('rl:signin:live-0', 2, 60).allowed).toBe(false);
   });
 });
