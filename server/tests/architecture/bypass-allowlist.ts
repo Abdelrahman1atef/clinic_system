@@ -36,6 +36,9 @@ export const ALLOWED: RegExp[] = [
   /^modules\/billing-webhook\/billing-webhook\.repository\.ts$/,
   /^modules\/[^/]+\/[^/]+\.queue\.ts$/,
   /^shared\/(jobs|bypass)\.ts$/,
+  // 079: the rate limiter answers before any clinic is known - the sign-in and public routes are exactly where it matters. Scoped by `rate-limit-sql.test.ts`,
+  // which fails if a statement in it is narrowed by anything other than its key.
+  /^shared\/rate-limit\.pg\.ts$/,
   /^config\//,
   /^cli\//,
   /^server\.ts$/,

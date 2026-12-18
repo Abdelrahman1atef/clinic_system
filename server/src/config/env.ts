@@ -139,12 +139,17 @@ export const env = {
   JWT_EXPIRES_IN: optional('JWT_EXPIRES_IN', '15m'),
   /** Spec §6 Authentication Flow: refresh tokens live in Redis for 7 days. */
   JWT_REFRESH_EXPIRES_IN: optional('JWT_REFRESH_EXPIRES_IN', '7d'),
-  /** Spec §6 rule 8: lock after N consecutive failures for M minutes. */
   /**
    * 079: where sessions live. Unset keeps Redis, which is what the hosted profile runs; the local profile sets `postgres`, because a clinic's own machine should
    * not need a second service. The seam is `modules/auth/session-store.ts` and neither implementation knows which profile it is in.
    */
   SESSION_STORE: (process.env.SESSION_STORE === 'postgres' ? 'postgres' : 'redis') as 'redis' | 'postgres',
+  /**
+   * 079: where the rate limiter's windows live. Unset keeps Redis, which is what the hosted profile runs; the local profile sets `postgres`, so a clinic request
+   * path needs no second service. The seam is `shared/rate-limit.ts`.
+   */
+  LIMITER_STORE: (process.env.LIMITER_STORE === 'postgres' ? 'postgres' : 'redis') as 'redis' | 'postgres',
+  /** Spec §6 rule 8: lock after N consecutive failures for M minutes. */
   LOGIN_MAX_FAILURES: parseInt(optional('LOGIN_MAX_FAILURES', '5'), 10),
   LOGIN_LOCK_MINUTES: parseInt(optional('LOGIN_LOCK_MINUTES', '15'), 10),
   PASSWORD_RESET_TTL_MINUTES: parseInt(optional('PASSWORD_RESET_TTL_MINUTES', '60'), 10),
