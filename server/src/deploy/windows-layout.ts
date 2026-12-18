@@ -1,7 +1,8 @@
 /**
  * The Windows installation's layout, in one place, checked against the plan rather than remembered.
  *
- * `master-plan-r3.md` §7.5 prints the tree this must match, and `server/tests/deploy/windows-layout.test.ts` reads that block and compares it to this file. A
+ * `master-plan-r3.md` §7.5 prints the tree, the component table and the required behaviours this must match, and `server/tests/deploy/windows-layout.test.ts` reads
+ * all three out of the plan and compares them to this module in both directions - so an addition to the plan is as visible as a deletion. A
  * layout that drifts from the plan silently is how an installer ends up writing a clinic's database somewhere nobody backs up - so the plan is the source and
  * this is the copy that gets asserted, not the other way round.
  *
