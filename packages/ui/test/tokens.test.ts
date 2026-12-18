@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { checkTokensOnly } from '../test-kit/arch-checks';
+import { checkTokensOnly, RAW_HEX_COLOUR } from '../test-kit/arch-checks';
 
 /**
  * SC-003 (027 T030): the kit itself styles through design tokens only, and tokens.css defines the full token set every
@@ -18,6 +18,30 @@ describe('token-only styling of the kit (SC-003)', () => {
 
   it('uses no raw colours, arbitrary colour utilities or default palette classes', () => {
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('the raw-hex-colour rule (#224, #249)', () => {
+  const matches = (text: string) => [...text.matchAll(RAW_HEX_COLOUR)].map((m) => m[0]);
+
+  it('does not read an issue reference in a comment as a colour', () => {
+    // Both of these failed a build: a comment citing the issue was reported as a raw hex colour.
+    expect(matches('// #249: the fallback is not an outage')).toEqual([]);
+    expect(matches('see #224 for the first time')).toEqual([]);
+    expect(matches('// #1234 is four digits')).toEqual([]);
+  });
+
+  it('still catches a real colour, in every length a browser accepts', () => {
+    expect(matches('color: #fff')).toEqual(['#fff']);
+    expect(matches('color: #ffff')).toEqual(['#ffff']);
+    expect(matches('color: #ffffff')).toEqual(['#ffffff']);
+    expect(matches('color: #ffffffcc')).toEqual(['#ffffffcc']);
+    expect(matches('bg-[#0a0]')).toEqual(['#0a0']);
+  });
+
+  it('does not match a run longer than eight digits, or a five-digit run', () => {
+    expect(matches('#123456789')).toEqual([]);
+    expect(matches('#12345')).toEqual([]);
   });
 });
 

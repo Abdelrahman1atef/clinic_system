@@ -10,12 +10,21 @@ import { formatReference } from '../utils/reference';
  */
 export type ServiceState = 'ok' | 'restarting';
 
+/**
+ * #249: `saved` is not a service state - it says the answer on screen came from the cache after a read threw. It used to be folded into `restarting`, which
+ * told every clinic the service was unavailable while the app was displaying data it had and the network was fine. Only a request that actually failed may
+ * claim an outage.
+ */
+export type DataState = 'live' | 'saved';
+
 export interface ConnectionSnapshot {
   /** `navigator.onLine` / the `online`/`offline` window events — the browser's own connectivity signal. */
   online: boolean;
   /** Set by the API interceptor: `restarting` while a request got no response or a 502/503/504, back to `ok`
    * on the next successful response (R28). */
   service: ServiceState;
+  /** `saved` while what is on screen came from a kept answer (#249). Never an outage. */
+  data: DataState;
 }
 
 /** Mirrors `api/auth.ts`'s `SupportContact` structurally (not imported from there — this module must stay free
@@ -28,12 +37,13 @@ export interface SupportContact {
 
 let online = typeof navigator === 'undefined' ? true : navigator.onLine;
 let service: ServiceState = 'ok';
-let snapshot: ConnectionSnapshot = { online, service };
+let data: DataState = 'live';
+let snapshot: ConnectionSnapshot = { online, service, data };
 let supportContact: SupportContact | null = null;
 
 const listeners = new Set<() => void>();
 const publish = () => {
-  snapshot = { online, service };
+  snapshot = { online, service, data };
   listeners.forEach((listener) => listener());
 };
 
@@ -68,8 +78,19 @@ export const setServiceRestarting = () => {
 
 /** Marks the API healthy again — called after any successful response. */
 export const setServiceOk = () => {
-  if (service === 'ok') return;
+  if (service === 'ok' && data === 'live') return;
   service = 'ok';
+  data = 'live';
+  publish();
+};
+
+/**
+ * Marks that the answer on screen came from a kept copy because the read threw (#249). This is **not** an outage: the service may be answering every other
+ * request, and the banner it used to raise told the clinic its work might not have saved.
+ */
+export const setServingSavedData = () => {
+  if (data === 'saved') return;
+  data = 'saved';
   publish();
 };
 
@@ -115,5 +136,5 @@ export const __resetConnectionForTests = () => {
   online = true;
   service = 'ok';
   supportContact = null;
-  snapshot = { online, service };
+  snapshot = { online, service, data };
 };

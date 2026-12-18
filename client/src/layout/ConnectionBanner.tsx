@@ -12,7 +12,7 @@ const SERVICE_RECOVERY_DELAY_MS = 1000;
  */
 export default function ConnectionBanner() {
   const { t } = useTranslation();
-  const { online, service } = useConnection();
+  const { online, service, data } = useConnection();
   const [showRestarting, setShowRestarting] = useState(service === 'restarting');
 
   if (service === 'restarting' && !showRestarting) {
@@ -40,6 +40,18 @@ export default function ConnectionBanner() {
       <div data-app-chrome>
         <Alert variant="warning" className="rounded-none">
           {t('connection.restarting')}
+        </Alert>
+      </div>
+    );
+  }
+  // Issue 249: what is on screen came from a kept copy. `strategies.ts:83` produces that only after a read got no answer (no response, or 502/503/504), so the honest
+  // sentence is that the service did not answer and anything entered since may be lost - not the outage sentence, and not reassurance either: a write fails the
+  // same way, so telling someone their typing is safe is how it gets lost twice.
+  if (data === 'saved') {
+    return (
+      <div data-app-chrome>
+        <Alert variant="warning" className="rounded-none">
+          {t('connection.saved_data')}
         </Alert>
       </div>
     );
