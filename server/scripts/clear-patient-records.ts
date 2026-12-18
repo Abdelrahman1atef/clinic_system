@@ -12,10 +12,10 @@ import { KEPT_COUNTERS, clearOrder, outsideLinks } from './clear-scope';
 // Render cleanup requires the controller's explicit opt-in and a Render-hosted database URL.
 assertNotProduction('clear-patient-records');
 assertCleanupDatabase('clear-patient-records');
-// #218, decided by the owner on 2026-12-18: the permanent-table refusal is unconditional - no flag, no per-caller declaration - so it stops the person
-// running this command and not only the person editing a test. The consequence is real and it is the point: an organisation that has issued an e-invoice
-// document can no longer be cleared here, because the invoice cannot be deleted while that row references it (`ON DELETE RESTRICT`). The refusal names
-// the table and points at the audited tenant erasure, which is the path that keeps the record of what it deleted.
+// #218, decided by the owner on 2026-12-18: the refusal is unconditional - no flag, no per-caller declaration - and it lives here, so it stops the person
+// running this command and not only the person editing a test. `clearOrder()` deliberately contains no permanent table, so this does not fire today: the
+// cleanup clears the patient records and leaves the signed e-invoice documents in place. It fires the day someone adds one back to that list, which is
+// exactly the change that should be loud.
 assertNoPermanentTables(clearOrder());
 
 type Delegate = { deleteMany(args: object): Promise<{ count: number }>; updateMany(args: object): Promise<{ count: number }> };

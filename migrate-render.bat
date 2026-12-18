@@ -37,7 +37,8 @@ echo.
 echo This removes, for one selected Render clinic: appointments, visits, treatment plans, prescriptions,
 echo invoices, payments, credit notes, cash counts, dental/perio/skin records, messages, notifications,
 echo and all uploaded documents and patient photos (files too). All numbering starts again except patient numbers.
-echo Patients, staff, clinic setup, services, and the audit history are kept.
+echo Patients, staff, clinic setup, services, the audit history AND the signed e-invoice documents are kept:
+echo those are permanent records, and the cleanup leaves them in place with their invoice link cleared.
 set "command=npm.cmd run clear-data"
 set "allowRenderCleanup=1"
 goto connect

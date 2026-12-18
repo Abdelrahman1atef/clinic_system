@@ -6,10 +6,11 @@
  * sweep that clears "every content row", the script that clears "the patient's records", a new tool written next year by someone who never read this
  * list.
  *
- * The consequence, stated here because it is a behaviour change and not a detail: `scripts/clear-patient-records.ts` used to delete signed e-invoice
- * documents as part of clearing an organisation, and it now refuses when the organisation has any, because an invoice cannot be deleted while one of
- * those rows references it (`ON DELETE RESTRICT`). A clinic that ends its agreement retires its data through the audited tenant erasure instead, which
- * is the path that keeps the record of what it did.
+ * How the two fit together, because it is easy to read one as a contradiction of the other: the cleanup's list (`scripts/clear-scope.ts`) deliberately
+ * contains none of these tables, so the guard does not fire for it - it clears the patient records and leaves the signed e-invoice documents in place,
+ * nulling their invoice link rather than deleting them. The guard fires the day someone adds a permanent table back to that list, which is the change
+ * that should be loud. A clinic that ends its agreement retires its data through the audited tenant erasure, which is the path that keeps the record of
+ * what it deleted.
  *
  * So a path that would touch one is refused, in the tool itself and not only in a test, with the table named and the list named. There is no flag and
  * no per-caller declaration: the only way past this is a reviewed change to the list in this file.
@@ -56,7 +57,7 @@ export const permanentTableRefusal = (targets: readonly string[]): string | null
     `refused: ${hit.join(', ')} ${which} permanent records, and no delete path may touch ${hit.length === 1 ? 'one' : 'them'}. ` +
     `The list that declares ${hit.length === 1 ? 'it' : 'them'} permanent is PERMANENT_TABLES in server/src/shared/permanent-tables.ts (#218). ` +
     'There is no flag: a path that must delete these rows is a reviewed change to that list, and a clinic ending its agreement retires its data through ' +
-    'the audited tenant erasure (docs/operations/recovery.md), which keeps the record of what it did.'
+    'the audited tenant erasure (server/src/modules/tenant-deletion/tenant-deletion.service.ts), which keeps the record of what it deleted.'
   );
 };
 
