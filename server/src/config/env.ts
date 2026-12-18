@@ -322,8 +322,9 @@ export const env = {
   /** Owner role used by migrations only (Prisma `directUrl`); optional at runtime. */
   DATABASE_MIGRATION_URL: process.env.DATABASE_MIGRATION_URL || undefined,
   /**
-   * 079: the connection the session and rate-limit stores use - the `app_session_store` role, which can reach those two tables and nothing else. Set it and a
-   * cross-clinic read through the stores is refused by the database; leave it unset and they run on the bypass client, which is a deployment not yet moved.
+   * 079: the connection the session and rate-limit stores use - the `app_session_store` role, which can reach those two tables and nothing else. There is no
+   * fallback: unset, `storeDb()` throws naming this variable and readiness reports the installation as not ready, rather than serving sign-in on a connection that
+   * ignores row-level security. The installer sets it; a development machine exports it.
    */
   DATABASE_SESSION_STORE_URL: process.env.DATABASE_SESSION_STORE_URL || undefined,
   /**

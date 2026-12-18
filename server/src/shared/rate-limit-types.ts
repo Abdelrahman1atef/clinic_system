@@ -15,8 +15,8 @@ export interface WindowResult extends RateLimitResult {
 }
 
 /**
- * What both implementations provide. It lives here rather than beside one of them so that neither the facade nor the other implementation imports a type from a
- * module that reaches the bypass client - a type import is still an edge, and `bypass-transitive.test.ts` counts them.
+ * What both implementations provide. It lives here rather than beside one of them so that neither the facade nor the other implementation imports anything from the
+ * other's module - a type import is still an edge, and `bypass-transitive.test.ts` counts edges as well as symbols.
  */
 export interface LimiterStore {
   hit(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult>;

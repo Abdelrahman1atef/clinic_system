@@ -4,9 +4,9 @@ import { prisma } from '../setup/db';
 import { classify, planFacts, planIsNarrow, type PredicateRules } from './sql-predicate';
 
 /**
- * 079: the rate limiter's Postgres store runs on the bypass client, which ignores row-level security. This keeps the file inside the one shape that is safe for a
- * counter - every statement narrowed by its key - using the shared classifier in `sql-predicate.ts`, which is also what guards the session store. One guard, kept
- * honest once (rule 30).
+ * 079: the rate limiter's Postgres store runs on its own connection, `app_session_store`, granted this table and nothing else - the grant is the enforcement and
+ * this file is a smoke alarm behind it. What it keeps honest is the shape a counter needs anyway: every statement narrowed by its key, checked by the shared
+ * classifier in `sql-predicate.ts` (rule 30).
  */
 const SOURCE = path.resolve(__dirname, '../../src/shared/rate-limit.pg.ts');
 

@@ -20,7 +20,7 @@ const SECONDS = (seconds: number) => Prisma.sql`(${seconds} * interval '1 second
 
 /**
  * `client` exists for one reason: a test has to be able to hit the limiter from a **second connection**, which is what a second process is from the database's point
- * of view. Production passes nothing and gets the bypass client.
+ * of view. Production passes nothing and gets the store's own connection, `app_session_store`.
  */
 export const postgresLimiter = (client: PrismaClient = storeDb()): LimiterStore => ({
   kind: 'postgres',

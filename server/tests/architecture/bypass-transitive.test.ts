@@ -126,9 +126,6 @@ const APPROVED: Record<string, string[]> = {
   ],
   'modules/tenant-host/tenant-host.service.ts -> modules/platform-lifecycle/platform-lifecycle.hosts.repository.ts': ['findBySlug'],
   'modules/user/user.repository.ts -> modules/identity/identity.repository.ts': ['enrolmentOf'],
-  // 079: the limiter's facade constructs one of its two implementations. It takes no symbol from the bypass-backed module - it calls the factory and keeps the
-  // result as the shared interface - so the edge carries nothing across and is listed as empty rather than as an approval of anything.
-  'shared/rate-limit.ts -> shared/rate-limit.pg.ts': [],
   'shared/tenant-hosts.ts -> modules/platform-lifecycle/platform-lifecycle.hosts.repository.ts': ['HostOwner', 'addressFacts', 'findByActiveDomain', 'findByFormerSlug', 'findBySlug'],
 };
 
