@@ -49,10 +49,12 @@ jest.mock('../../src/config/db', () => ({
 }));
 
 const linkCount = jest.fn();
+let unreadable: string | null = null;
 const bypass = new Proxy({} as Record<string, unknown>, {
   get: (_target, key: string) => {
     if (key === '$queryRawUnsafe') return (...args: unknown[]) => countHeld(...args);
     if (key === '$disconnect') return jest.fn();
+    if (key === unreadable) return undefined;
     return { count: (...args: unknown[]) => linkCount(key, ...args) };
   },
 });
@@ -116,6 +118,23 @@ describe('clear-patient-records and the permanent tables (#218)', () => {
   // The positive case - a clinic that holds no permanent record is cleared - is #244's, not this PR's: on master the tool refuses before its transaction with
   // "A record that stays points to one being cleared" (`outsideLinks()` reads the schema, not the data), so there is nothing here to prove until that issue
   // lands. Stated rather than skipped silently.
+
+  it('refuses when it cannot read one of the models it must check, rather than clearing anyway', async () => {
+    jest.doMock('../../scripts/clear-scope', () => jest.requireActual('../../scripts/clear-scope'));
+    countHeld.mockResolvedValue([{ count: 0n }]);
+    linkCount.mockResolvedValue(0);
+    // The difference between "we could not check, so we refuse" and "we could not check, so we cleared a clinic anyway". Changing that branch to `continue`
+    // leaves this case red, which is the only reason it exists.
+    unreadable = 'patientAdvanceApplication';
+    try {
+      await loadTool();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    } finally {
+      unreadable = null;
+    }
+    expect(console.error).toHaveBeenCalledWith('Cleanup refused or failed:', expect.stringContaining('not readable here'));
+    expect(deleteMany).not.toHaveBeenCalled();
+  });
 
   it('does not refuse a clinic whose staying records point at nothing this run deletes (#244)', async () => {
     jest.doMock('../../scripts/clear-scope', () => jest.requireActual('../../scripts/clear-scope'));

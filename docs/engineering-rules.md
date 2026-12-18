@@ -111,7 +111,7 @@ A check that enumerates, counts or links must read the rows it is judging, not a
 The failure mode is always the same shape: the check's view of its subject is a stand-in, so it reports OK - or refuses - for reasons that have nothing to do with the case in front of it. It has cost four defects in one night:
 
 - **#241** - `tableRowCounts()` walks `Prisma.dmmf`, so a stale generated client compared a subset of the tables with itself and reported a restore as complete.
-- **#244 and #245** - guards asserted by grepping a source file, so a commented-out call still passed. The assertion has to run the tool and fail without the guard.
+- **#245** - guards asserted by grepping a source file, so a commented-out call still passed. The assertion has to run the tool and fail without the guard.
 - **#244** - `outsideLinks()` reads the schema, so `clear-patient-records` refused every organisation on every database, including one holding none of the rows it was worried about.
 - **#218** - the permanent-record count read through the application role, so row-level security returned an empty list and the guard passed on exactly the deployments it existed for.
 
