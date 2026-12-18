@@ -1,4 +1,4 @@
-import type { JobWithMetadata, PgBoss, QueueResult, SendOptions } from 'pg-boss';
+import type { JobResult, JobWithMetadata, PgBoss, QueueResult, SendOptions } from 'pg-boss';
 import { env } from '../config/env';
 import { bypassDb } from '../config/db-bypass';
 import { hitWindow } from './rate-limit';
@@ -262,10 +262,15 @@ export const pgWorker = <T>(name: string, processor: JobProcessor<T>, options: W
 
   const started = (async () => {
     const instance = await ensureQueue(name, settings);
-    await instance.work<T, unknown, { includeMetadata: true; batchSize: 1; localConcurrency: number }>(
+    // **The handler never throws, and never settles a job itself.** Both were measured against a live database and both stop the loop: after a job reaches a
+    // terminal failure - whether the handler threw or called `fail()` itself - pg-boss's worker stopped fetching, and the next job sat in `created` for good.
+    // One message that used up its attempts would therefore have stopped the whole send worker for an installation, silently. `perJobResults` is the library's
+    // answer: the handler says what happened to each job and the library settles them, so the loop is never asked to survive a rejection.
+    await instance.work<T, unknown, { includeMetadata: true; perJobResults: true; batchSize: 1; localConcurrency: number }>(
       name,
-      { includeMetadata: true, batchSize: 1, localConcurrency: Math.max(1, options.concurrency ?? 1) },
-      async (rows: JobWithMetadata<T>[]) => {
+      { includeMetadata: true, perJobResults: true, batchSize: 1, localConcurrency: Math.max(1, options.concurrency ?? 1) },
+      async (rows: JobWithMetadata<T>[]): Promise<JobResult[]> => {
+        const results: JobResult[] = [];
         for (const row of rows) {
           const job = asJob<T>(name, row);
           emit('active', job);
@@ -273,6 +278,7 @@ export const pgWorker = <T>(name: string, processor: JobProcessor<T>, options: W
             await acquire();
             await processor(job);
             emit('completed', job);
+            results.push({ id: row.id, status: 'completed' });
           } catch (error) {
             if (error instanceof JobDeferred) {
               // The send window: a fresh row at the window's opening, and the row this worker holds completes without using an attempt. The remaining attempts
@@ -286,19 +292,21 @@ export const pgWorker = <T>(name: string, processor: JobProcessor<T>, options: W
                 ...(row.singletonKey ? { singletonKey: row.singletonKey } : {}),
               });
               emit('completed', job);
+              results.push({ id: row.id, status: 'completed' });
               continue;
             }
             if (error instanceof UnrecoverableError) {
-              // A permanent failure, or the last attempt the module allows: the job is done, not retried. pg-boss retries anything a handler throws, so the only
-              // way to say "never again" is to return normally - the module has already recorded why in its own row.
+              // A permanent failure, or the last attempt the module allows: `deadletter` fails the job terminally and routes it to the dead-letter queue without
+              // spending the retries the module has already decided against. The module has recorded why in its own row.
               emit('failed', job, error);
-              emit('completed', job);
+              results.push({ id: row.id, status: 'deadletter', output: { message: error.message } });
               continue;
             }
             emit('failed', job, error as Error);
-            throw error;
+            results.push({ id: row.id, status: 'failed', output: { message: (error as Error)?.message ?? String(error) } });
           }
         }
+        return results;
       },
     );
   })();
