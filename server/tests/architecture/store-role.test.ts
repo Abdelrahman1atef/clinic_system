@@ -42,8 +42,10 @@ describe('the store role can reach its two tables and nothing else', () => {
     const store = new PrismaClient({ datasources: { db: { url: TEST_STORE_DATABASE_URL } } });
     try {
       await expect(store.$queryRawUnsafe('SELECT count(*) FROM patients')).rejects.toThrow(/permission denied/i);
-      // And it can read its own: the same connection, a table it was granted.
-      await expect(store.$queryRawUnsafe('SELECT count(*)::int AS n FROM auth_session_store')).resolves.toBeDefined();
+      // The other half - that it *can* read its own table - is proven where the table exists: this PR has no migration for it, so the store's own suite (#268's
+      // `tests/auth/session-store.pg.test.ts`) is where a read as the role runs. What this PR can prove is that the connection really is the role.
+      const [who] = await store.$queryRawUnsafe<{ current_user: string }[]>('SELECT current_user');
+      expect(who.current_user).toBe(STORE_ROLE);
     } finally {
       await store.$disconnect();
     }
@@ -61,14 +63,15 @@ describe('the store role can reach its two tables and nothing else', () => {
     }
   });
 
-  it('revokes PUBLIC EXECUTE on the existing functions and by default, and grants it back only to trigger functions', () => {
+  it('revokes PUBLIC EXECUTE on the existing functions and by default, and grants it back only where it is not a power', () => {
     expect(joined).toMatch(/REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC/);
     expect(joined).toMatch(new RegExp(`REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM clinic_app, clinic_bypass, ${STORE_ROLE}`));
     // The default has to be the global spelling: `... IN SCHEMA public ...` writes no `pg_default_acl` row on PG 16 and leaves new functions executable by PUBLIC.
     expect(joined).toMatch(/ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC/);
     expect(joined).not.toMatch(/ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS/);
-    // Granted back from `pg_trigger`, not from a list: a new guard function is covered the day it is created.
-    expect(joined).toMatch(/FROM pg_trigger t JOIN pg_proc p ON p\.oid = t\.tgfoid/);
+    // Granted back by rule, not from a list: every function that is not `SECURITY DEFINER` (an invoker function runs with the caller's privileges, so executing it
+    // gives the caller nothing), plus every trigger function whatever it is - a new guard function is covered the day it is created.
+    expect(joined).toMatch(/NOT p\.prosecdef OR EXISTS \(SELECT 1 FROM pg_trigger t WHERE t\.tgfoid = p\.oid AND NOT t\.tgisinternal\)/);
   });
 
   it('cannot execute a single function in the schema, including the SECURITY DEFINER one', async () => {
@@ -108,6 +111,32 @@ describe('the store role can reach its two tables and nothing else', () => {
     } finally {
       await owner.$executeRawUnsafe('DROP FUNCTION IF EXISTS public.leak_patients()');
       await store.$disconnect();
+      await owner.$disconnect();
+    }
+  });
+
+  it('grants EXECUTE back to what needs it, and never to a SECURITY DEFINER function outside a trigger', async () => {
+    const owner = new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });
+    try {
+      // The application calls these two in its own SQL and neither is attached to a trigger, so the blanket revoke took them. CI found it as
+      // `permission denied for function accounting_tenant_is_being_deleted` (42501) across the billing and care-episode suites.
+      for (const signature of ['public.accounting_tenant_is_being_deleted(uuid)', 'public.ensure_parent_tenant_guards()']) {
+        const [row] = await owner.$queryRawUnsafe<{ app_can: boolean }[]>(
+          `SELECT has_function_privilege('clinic_app', $1, 'EXECUTE') AS app_can`,
+          signature,
+        );
+        expect({ signature, ...row }).toEqual({ signature, app_can: true });
+      }
+      // The power is only in `SECURITY DEFINER`: an invoker function runs with the caller's privileges. So no `SECURITY DEFINER` function outside a trigger may be
+      // executable by a runtime role, however many functions the grant-back covers.
+      const rows = await owner.$queryRawUnsafe<{ proname: string; app_can: boolean }[]>(
+        `SELECT p.proname, has_function_privilege('clinic_app', p.oid, 'EXECUTE') AS app_can
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public' AND p.prosecdef
+           AND NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgfoid = p.oid AND NOT t.tgisinternal)`,
+      );
+      expect(rows.filter((row) => row.app_can).map((row) => row.proname)).toEqual([]);
+    } finally {
       await owner.$disconnect();
     }
   });

@@ -159,13 +159,20 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     // Measured on PG 16.2: the schema-scoped spelling (`... IN SCHEMA public ...`) is a silent no-op for functions - it writes no `pg_default_acl` row and a
     // function created afterwards is still executable by `PUBLIC`. The global spelling does write the row, so it is the one used here.
     'ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC',
-    // ...and then granted back by what actually needs it: a trigger function's `EXECUTE` is checked against the role running the DML, so the runtime roles need it
-    // on every function attached to a trigger. The immutability and accounting guards are trigger functions - without this, every guarded write fails.
+    // ...and then granted back by what actually needs it, which is two things and not one. A trigger function's `EXECUTE` is checked against the role running the
+    // DML, so the runtime roles need it on every function attached to a trigger (the immutability and accounting guards - without this, every guarded write fails).
+    // And the application calls a few functions directly in its own SQL (`accounting_tenant_is_being_deleted`, `ensure_parent_tenant_guards`), which are not attached
+    // to a trigger and lost `EXECUTE` with the blanket revoke: CI caught that as `permission denied for function accounting_tenant_is_being_deleted` (42501) across
+    // the billing and care-episode suites.
+    //
+    // The line is drawn at `SECURITY DEFINER`, because that is the only attribute that makes `EXECUTE` a grant of power: an invoker function runs with the caller's
+    // privileges, so letting the caller execute it gives it nothing it could not already do. So: every function that is not `SECURITY DEFINER`, plus every trigger
+    // function whatever it is.
     `DO $$ DECLARE fn record; BEGIN
        FOR fn IN SELECT DISTINCT p.oid::regprocedure AS signature
-                 FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
-                 JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-                 WHERE n.nspname = 'public' AND NOT t.tgisinternal LOOP
+                 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                 WHERE n.nspname = 'public'
+                   AND (NOT p.prosecdef OR EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgfoid = p.oid AND NOT t.tgisinternal)) LOOP
          EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO clinic_app, clinic_bypass', fn.signature);
          EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', fn.signature, current_user);
        END LOOP;
