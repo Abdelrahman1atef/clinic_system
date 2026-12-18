@@ -61,6 +61,19 @@ describe('the store role can reach its two tables and nothing else', () => {
     }
   });
 
+  it('fails closed without its own connection - there is no fallback to a wider one', async () => {
+    const saved = process.env.DATABASE_SESSION_STORE_URL;
+    delete process.env.DATABASE_SESSION_STORE_URL;
+    let module: typeof import('../../src/config/session-store-db') | null = null;
+    jest.isolateModules(() => {
+      module = require('../../src/config/session-store-db') as typeof import('../../src/config/session-store-db');
+    });
+    const store = module as unknown as typeof import('../../src/config/session-store-db');
+    expect(store.storeRunsOnOwnRole()).toBe(false);
+    expect(() => store.storeDb()).toThrow(/DATABASE_SESSION_STORE_URL is not set/);
+    if (saved !== undefined) process.env.DATABASE_SESSION_STORE_URL = saved;
+  });
+
   it('the owner connection is the one that creates the roles, not a runtime role', async () => {
     // The statement list is applied by `ensureRoles`, which connects with DATABASE_MIGRATION_URL; nothing in `src/` applies it from a runtime path.
     expect(TEST_DATABASE_URL).not.toContain('app_session_store');
