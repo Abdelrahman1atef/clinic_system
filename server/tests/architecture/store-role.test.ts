@@ -57,9 +57,16 @@ describe('the store role can reach its two tables and nothing else', () => {
     // role held nothing and every limiter call threw `permission denied` - sixty anonymous job failures rather than one named check. These are the two statements
     // the store actually issues, run as the role that issues them.
     const store = new PrismaClient({ datasources: { db: { url: TEST_STORE_DATABASE_URL } } });
+    // **The grants are dropped inside the case, then restored.** The harness re-runs `db:roles` after the migrations, which re-grants on a database whose tables
+    // exist - so a case that only reads would pass on every run after the first, whether or not the migration granted anything. Revoking here and expecting the
+    // failure makes the case able to fail on a database that has been provisioned twice, and the restore makes it independent of the order it runs in.
+    const owner = new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });
     const key = `rl:test:store-role:${Date.now()}`;
     const session = `test:store-role:${Date.now()}`;
     try {
+      await owner.$executeRawUnsafe('REVOKE ALL ON TABLE auth_sessions, rate_limit_windows FROM app_session_store');
+      await expect(store.$executeRawUnsafe('SELECT "count" FROM rate_limit_windows LIMIT 1')).rejects.toThrow(/permission denied/i);
+      await owner.$executeRawUnsafe('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE auth_sessions, rate_limit_windows TO app_session_store');
       await store.$executeRawUnsafe(
         `INSERT INTO rate_limit_windows ("key", "count", "expires_at") VALUES ($1, 1, now() + interval '60 seconds')
            ON CONFLICT ("key") DO UPDATE SET "count" = rate_limit_windows."count" + 1`,
@@ -75,6 +82,8 @@ describe('the store role can reach its two tables and nothing else', () => {
       const [row] = await store.$queryRawUnsafe<{ kind: string }[]>('SELECT "kind" FROM auth_sessions WHERE "key" = $1', session);
       expect(row.kind).toBe('test');
     } finally {
+      await owner.$executeRawUnsafe('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE auth_sessions, rate_limit_windows TO app_session_store').catch(() => undefined);
+      await owner.$disconnect().catch(() => undefined);
       await store.$executeRawUnsafe('DELETE FROM auth_sessions WHERE "key" = $1', session).catch(() => undefined);
       await store.$executeRawUnsafe('DELETE FROM rate_limit_windows WHERE "key" = $1', key).catch(() => undefined);
       await store.$disconnect();
