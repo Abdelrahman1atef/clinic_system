@@ -262,6 +262,14 @@ jobs:
           # A build refuses to start without it, which is the point; CI builds a throwaway address that satisfies the same rules a customer's does.
           CLINIC_ADDRESS: https://clinic.local
         run: cargo check --all-targets
+      # T029-01 step 2: the certificate rules that can be checked without a Windows machine or a certificate store - the PEM decode, the two
+      # digests, both HTTP framings, and the elevated command's argument list. `cargo check` compiles those tests; only this runs them, and a rule
+      # nothing runs is a comment.
+      - name: cargo test
+        working-directory: desktop/src-tauri
+        env:
+          CLINIC_ADDRESS: https://clinic.local
+        run: cargo test --all-targets
 
   migrations:
     if: github.event_name != 'schedule'

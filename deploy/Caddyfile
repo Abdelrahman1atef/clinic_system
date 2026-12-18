@@ -122,6 +122,18 @@ handle @platform {
 	respond 404
 }
 
+# T029-01 (079 WP-06): the local certificate authority's root, for the desktop shell's trust page. EDGE_MODE=local creates that authority
+# (deploy/modes/local.caddy); this is the one place its public root is served from, because the machine that has to trust it is the machine that
+# can reach this address, and a root certificate is public information. In a hosted installation there is no such file, so this answers 404 -
+# the mode check is the file's existence, not a second configuration switch that could disagree with the first.
+# The path is the one `desktop/src-tauri/src/ca.rs` requests; `desktop/tests/ca-route.test.mjs` fails if the two stop agreeing.
+@localCaRoot path /local-ca.crt
+handle @localCaRoot {
+	root * /data/caddy/pki/authorities/local
+	rewrite * /root.crt
+	file_server
+}
+
 # Everything else: the built single-page app, with the SPA fallback for client-side routes.
 handle {
 	root * /srv/app

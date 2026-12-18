@@ -2,12 +2,237 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Kelan Care</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kelan Care — the certificate on this computer</title>
+    <!--
+      T029-01 (079 WP-06), step 2: the page a clinic reads when this computer does not trust the clinic's certificate yet.
+
+      It is shown instead of the clinic's address, because a webview pointed at an untrusted certificate shows its own error page - a message with
+      no next step in it. Everything on this page comes from `src-tauri/src/ca.rs` through the commands in `src-tauri/src/main.rs`: the fingerprint
+      is the one read from the clinic's own server, and the only install on this page is the button, which asks Windows for permission.
+
+      No framework and no build step: Tauri serves this file from the binary, so it is one file that can be read in full by whoever has to trust it.
+    -->
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: #10202b;
+        --muted: #5b6b76;
+        --line: #d7dee3;
+        --paper: #fbfcfd;
+        --accent: #0b6e6e;
+        --warn: #8a4b00;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ink: #e9eef2;
+          --muted: #9fb0bb;
+          --line: #2a3a45;
+          --paper: #10181e;
+          --accent: #5ec8c8;
+          --warn: #e0a45e;
+        }
+      }
+      * { box-sizing: border-box; }
+      /* A `display` on a class beats the browser's own `[hidden]` rule, which is how the remove button stayed on screen in the state where
+         nothing is installed. The attribute is the state; nothing in this file may overrule it. */
+      [hidden] { display: none !important; }
+      body {
+        margin: 0;
+        padding: 40px 24px;
+        background: var(--paper);
+        color: var(--ink);
+        font: 16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
+      }
+      main { max-width: 760px; margin: 0 auto; }
+      header { border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 28px; }
+      header .product { font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+      h1 { font-size: 26px; line-height: 1.3; margin: 8px 0 4px; }
+      h2 { font-size: 17px; margin: 32px 0 8px; }
+      p { margin: 0 0 14px; }
+      .ar { display: block; direction: rtl; unicode-bidi: isolate; text-align: right; color: var(--muted); font-size: 15px; margin-top: 2px; }
+      .muted { color: var(--muted); }
+      code, .fingerprint {
+        font-family: "Cascadia Mono", Consolas, monospace;
+        font-size: 14px;
+        word-break: break-all;
+      }
+      .fingerprint {
+        display: block;
+        padding: 14px 16px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(127, 127, 127, 0.06);
+        margin: 6px 0 4px;
+        user-select: all;
+      }
+      .label { font-size: 13px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+      .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 22px 0 8px; }
+      button {
+        font: inherit;
+        padding: 11px 18px;
+        border-radius: 8px;
+        border: 1px solid var(--accent);
+        background: var(--accent);
+        color: #fff;
+        cursor: pointer;
+      }
+      button.secondary { background: transparent; color: var(--accent); }
+      button:disabled { opacity: 0.55; cursor: default; }
+      .note {
+        border-left: 3px solid var(--warn);
+        padding: 10px 0 10px 14px;
+        color: var(--muted);
+        margin: 18px 0;
+      }
+      .error { color: #b3261e; margin-top: 14px; }
+      ol { padding-inline-start: 22px; }
+      li { margin-bottom: 8px; }
+      footer { margin-top: 36px; border-top: 1px solid var(--line); padding-top: 14px; font-size: 13px; color: var(--muted); }
+    </style>
   </head>
   <body>
-    <!-- T021: this file is never rendered. Tauri's bundler requires a frontend dist to exist, and the window opens the clinic's own https address
-         instead, so an unreachable address shows WebView2's own error page rather than this. Said plainly rather than claimed as a fallback that
-         does not exist; a real offline page is step 2's work, alongside the certificate. -->
-    <p>Opening your clinic…</p>
+    <main>
+      <header>
+        <div class="product">Kelan Care · this computer</div>
+        <div class="muted" id="address-line">The clinic's address: <code id="address"></code></div>
+      </header>
+
+      <!-- Nothing could be read from the server: no certificate to show, so no install offered. -->
+      <section id="state-unreachable" hidden>
+        <h1>
+          The clinic's server is not answering
+          <span class="ar" lang="ar">خادم العيادة لا يستجيب</span>
+        </h1>
+        <p>
+          This computer asked the clinic's server for its certificate and did not get one, so there is nothing to show and <strong>nothing has been
+          installed</strong>. Start the clinic's server on this machine, then check again.
+        </p>
+        <p class="note" id="problem"></p>
+        <div class="actions">
+          <button onclick="call('ca_report')">Check again · تحقّق مرة أخرى</button>
+        </div>
+      </section>
+
+      <!-- The certificate was read and this machine does not trust it: the fingerprint is on screen before any install. -->
+      <section id="state-untrusted" hidden>
+        <h1>
+          This computer does not trust the clinic's certificate yet
+          <span class="ar" lang="ar">هذا الكمبيوتر لا يثق بشهادة العيادة بعد</span>
+        </h1>
+        <p>
+          The clinic's server on this machine makes its own certificate, because the clinic works without an internet connection. Windows does not
+          trust a certificate it has not been told about, so the app cannot open until this computer is told to trust it.
+        </p>
+        <p class="label">Certificate fingerprint (SHA-256)</p>
+        <code class="fingerprint" id="fingerprint"></code>
+        <p class="muted">
+          Read from your own server at <code id="source"></code> a moment ago. Installing adds exactly this certificate, and nothing else.
+        </p>
+        <div class="actions">
+          <button onclick="call('ca_install')">Install the certificate · ثبّت الشهادة</button>
+          <button class="secondary" onclick="call('ca_report')">Check again · تحقّق مرة أخرى</button>
+        </div>
+        <p class="note">
+          Windows will ask for permission before anything changes. That prompt is the one that matters: this app cannot install a certificate
+          without it, and it does not try.
+        </p>
+      </section>
+
+      <!-- The store could not be read at all: say so rather than claim a state. -->
+      <section id="state-unknown" hidden>
+        <h1>
+          This build cannot read this computer's certificate store
+          <span class="ar" lang="ar">هذا الإصدار لا يستطيع قراءة مخزن الشهادات</span>
+        </h1>
+        <p>
+          The certificate was read from the clinic's server, and its fingerprint is below, but this build cannot tell whether this computer trusts
+          it. The app you install on a clinic's machine can. Nothing has been installed.
+        </p>
+        <p class="label">Certificate fingerprint (SHA-256)</p>
+        <code class="fingerprint" id="fingerprint-unknown"></code>
+      </section>
+
+      <!-- Trusted: the only thing left is to open the clinic. -->
+      <section id="state-trusted" hidden>
+        <h1>
+          This computer trusts the clinic's certificate
+          <span class="ar" lang="ar">هذا الكمبيوتر يثق بشهادة العيادة</span>
+        </h1>
+        <p>The app can open the clinic now.</p>
+        <div class="actions">
+          <button onclick="call('ca_open')">Open the clinic · افتح العيادة</button>
+        </div>
+      </section>
+
+      <p class="error" id="error" hidden></p>
+
+      <section id="details" hidden>
+      <h2>What this changes, and how to undo it</h2>
+      <ol>
+        <li>
+          Installing puts that one certificate in this computer's <strong>Trusted Root Certification Authorities</strong> store, for every user on
+          the machine. It is what lets the clinic's server be reached at its own address over a connection Windows accepts.
+        </li>
+        <li>
+          It changes nothing else: no other certificate is touched, nothing is added to the network, and the clinic's server is not reconfigured.
+        </li>
+        <li>
+          To undo it, run this in an Administrator command prompt:
+          <code>certutil -delstore Root <span id="thumbprint"></span></code>. Once the certificate is installed, this page offers the same thing
+          as a button.
+        </li>
+        <li>
+          If you would rather install it by hand, the same file is at <code>clinic-local-ca.crt</code> in this app's data folder:
+          <code>certutil -addstore -f Root clinic-local-ca.crt</code>
+        </li>
+      </ol>
+      <div class="actions" id="remove-row" hidden>
+        <button class="secondary" onclick="call('ca_remove')">Remove the certificate · إزالة الشهادة</button>
+      </div>
+      </section>
+
+      <footer>
+        This page is part of the desktop app, not the clinic's website. It is shown only when this computer cannot use the clinic's address yet.
+      </footer>
+    </main>
+
+    <script>
+      const invoke = window.__TAURI__?.core?.invoke;
+      const el = (id) => document.getElementById(id);
+      const states = ['unreachable', 'untrusted', 'unknown', 'trusted'];
+
+      function render(report) {
+        for (const state of states) el(`state-${state}`).hidden = state !== report.state;
+        el('address').textContent = report.address;
+        el('source').textContent = `${report.address.replace(/\/$/, '')}/local-ca.crt`;
+        if (report.fingerprint) {
+          el('fingerprint').textContent = report.fingerprint;
+          el('fingerprint-unknown').textContent = report.fingerprint;
+        }
+        if (report.thumbprint) el('thumbprint').textContent = report.thumbprint;
+        // Nothing to explain, and nothing to remove, until there is a certificate on screen: the unreachable state has neither.
+        el('details').hidden = !report.fingerprint;
+        el('remove-row').hidden = report.state !== 'trusted';
+        el('problem').textContent = report.problem ?? '';
+        el('problem').hidden = !report.problem;
+      }
+
+      async function call(name) {
+        el('error').hidden = true;
+        for (const button of document.querySelectorAll('button')) button.disabled = true;
+        try {
+          if (!invoke) throw new Error('this page was opened outside the app, so it cannot read the certificate');
+          render(await invoke(name));
+        } catch (failure) {
+          el('error').textContent = String(failure?.message ?? failure);
+          el('error').hidden = false;
+        } finally {
+          for (const button of document.querySelectorAll('button')) button.disabled = false;
+        }
+      }
+
+      call('ca_report');
+    </script>
   </body>
 </html>
