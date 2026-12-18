@@ -45,8 +45,15 @@ export const checkNoRawTags = (srcRoot: string, folders: readonly string[] = ['p
 const PALETTE =
   /\b(bg|text|border|ring|from|to|via|fill|stroke|outline|divide|placeholder|accent|caret|decoration|shadow)-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g;
 
+/**
+ * A raw hex colour is `#` plus exactly 3, 4, 6 or 8 hex digits - and a 3- or 4-digit run counts only when it is not all decimal, because `#249` is an issue
+ * reference in a comment and `#224` was the same false positive before it (#224, #249). Six and eight digits are unambiguous: an issue number that long is not
+ * written this way. `#123` and `#1234` are given up as colours, which is a cheap trade for not failing a build on a comment.
+ */
+export const RAW_HEX_COLOUR = /#(?:(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|(?![0-9]+\b)[0-9a-fA-F]{3,4}\b)/g;
+
 const TOKEN_RULES: Array<{ name: string; re: RegExp }> = [
-  { name: 'raw hex colour', re: /#[0-9a-fA-F]{3,8}\b/g },
+  { name: 'raw hex colour', re: RAW_HEX_COLOUR },
   { name: 'rgb()/rgba()', re: /\brgba?\(/g },
   { name: 'arbitrary colour value', re: /\b(bg|text|border|ring|shadow|outline|fill|stroke|from|to|via)-\[[^\]]*(#|rgb|hsl)[^\]]*\]/g },
   { name: 'arbitrary radius/shadow (use tokens)', re: /\b(rounded(-[a-z]+)?|shadow)-\[[^\]]+\]/g },
