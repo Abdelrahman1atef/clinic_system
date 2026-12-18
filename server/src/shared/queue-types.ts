@@ -44,7 +44,7 @@ export interface WorkerOptions {
   limiter?: { max: number; duration: number };
 }
 
-export type JobProcessor<T> = (job: QueueJob<T>) => Promise<void>;
+export type JobProcessor<T> = (job: QueueJob<T>) => Promise<unknown>;
 
 export interface AppQueue<T> {
   add(name: string, data: T, options?: JobOptions): Promise<string | undefined>;

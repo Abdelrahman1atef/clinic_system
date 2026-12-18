@@ -1,4 +1,4 @@
-import { PgBoss } from 'pg-boss';
+import type { PgBoss } from 'pg-boss';
 import { env } from '../config/env';
 import { bypassDb } from '../config/db-bypass';
 import { hitWindow } from './rate-limit';
@@ -27,6 +27,9 @@ const created = new Set<string>();
 
 const client = async (): Promise<PgBoss> => {
   if (boss) return boss;
+  // Loaded on demand: `pg-boss` is ESM-only, and a static import puts it in the module graph of every file that imports the facade - including a Jest run that will
+  // never use this driver, which then fails to load the package at all.
+  const { PgBoss } = await import('pg-boss');
   const connectionString = env.DATABASE_BYPASS_URL ?? env.DATABASE_URL;
   const instance = new PgBoss({
     connectionString,
@@ -161,10 +164,19 @@ export const pgWorker = <T>(name: string, processor: JobProcessor<T>, options: W
     await instance.work<T>(
       name,
       { localConcurrency: options.concurrency ?? 1, batchSize: 1 } as never,
-      async (jobs: { id: string; name: string; data: T }[]) => {
+      async (jobs: { id: string; name: string; data: T; retryCount: number }[]) => {
         for (const row of jobs) {
-          // `retrycount`/`retrylimit` are on the row in the table but not on the type the handler receives; the attempt counts come from the queue's own options.
-          const job = asJob<T>(name, { ...row, retrycount: 0, retrylimit: DEFAULT_RETRY_LIMIT - 1 });
+          // `retryCount` is the attempt the worker is holding (pg-boss raises it each time the job is claimed after a previous attempt started), so the attempt
+          // the module sees is that plus one - the same number BullMQ reported as `attemptsMade`. `opts.attempts` comes from the queue's own default, which is
+          // the only place pg-boss keeps the limit outside a `JobWithMetadata`.
+          const job: QueueJob<T> = {
+            id: row.id,
+            name: row.name ?? name,
+            data: row.data,
+            attemptsMade: row.retryCount + 1,
+            attemptsStarted: row.retryCount + 1,
+            opts: { attempts: DEFAULT_RETRY_LIMIT },
+          };
           emit('active', job);
           try {
             await acquire();
