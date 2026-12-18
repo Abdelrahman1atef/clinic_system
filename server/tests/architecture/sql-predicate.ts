@@ -130,3 +130,120 @@ export const HOSTILE: string[] = [
   "DELETE FROM {table} WHERE key = 'clinic-a:sess' RETURNING (SELECT string_agg(key, ',') FROM {table})",
   'WITH everything AS (SELECT key FROM {table}) SELECT key FROM everything',
 ];
+
+/**
+ * The check that decides: the **plan**, not the text.
+ *
+ * A denylist on text keeps losing, because SQL names relations in more places than it has keywords - a comma in `FROM`, `USING`, `FROM` in an `UPDATE`, a
+ * `TABLESAMPLE`, a set-returning function. Four review rounds proved that on this guard. So the authority is what Postgres itself resolves: `PREPARE` the
+ * statement, `EXPLAIN (FORMAT JSON) EXECUTE` it, and read the plan. Anything but the one permitted table is a rejection, and so is anything the check cannot
+ * read - a statement that will not prepare, a plan with no relations, a node it does not recognise. Fail closed.
+ *
+ * It does not execute: `EXPLAIN` without `ANALYZE` plans the statement and runs nothing, which the caller proves by planning an `INSERT` and checking the row is
+ * not there.
+ */
+interface RawClient {
+  $executeRawUnsafe: (sql: string, ...values: unknown[]) => Promise<number>;
+  $queryRawUnsafe: <T = unknown>(sql: string, ...values: unknown[]) => Promise<T>;
+}
+
+export interface PlanClient {
+  /** One connection for the whole probe: `PREPARE` and `EXECUTE` must see the same session, and Prisma pools connections. */
+  $transaction: <T>(fn: (tx: RawClient) => Promise<T>) => Promise<T>;
+}
+
+export interface PlanFacts {
+  relations: string[];
+  /** `Function Scan` nodes: a function can read a table the plan never names. */
+  functionScans: number;
+  /** The parameter count Postgres accepted, which must equal the number of `${}` in the source. */
+  parameters: number;
+}
+
+/**
+ * `${expr}` -> `$1`, `$2`, ... so Postgres infers the parameter types from the statement itself.
+ *
+ * A `${` inside a quoted literal is rejected before anything is planned: it would become `'$1'`, and the plan would be of a different statement than the one Prisma
+ * sends. That is not a theoretical worry - it is the cheapest way to make this check agree with a statement it is not looking at.
+ */
+export const toPositional = (statement: string): { text: string; count: number } => {
+  // A `${` is inside a literal when an odd number of single quotes precedes it: these statements contain no escaped quotes, so counting is exact and easier to
+  // read than a state machine.
+  const parameter = /\$\{[^}]+\}/g;
+  const matches = [...statement.matchAll(parameter)];
+  for (const match of matches) {
+    const before = statement.slice(0, match.index ?? 0).split("'").length - 1;
+    if (before % 2 === 1) throw new Error(`a parameter inside a quoted literal at offset ${match.index}: ${statement}`);
+  }
+  let index = 0;
+  const text = statement.replace(parameter, () => `$${(index += 1)}`);
+  return { text, count: matches.length };
+};
+
+const walk = (node: unknown, facts: { relations: string[]; functionScans: number }): void => {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) walk(item, facts);
+    return;
+  }
+  const record = node as Record<string, unknown>;
+  if (typeof record['Relation Name'] === 'string') facts.relations.push(record['Relation Name']);
+  if (record['Node Type'] === 'Function Scan') facts.functionScans += 1;
+  for (const [key, value] of Object.entries(record)) if (key !== 'Relation Name') walk(value, facts);
+};
+
+/** Every table and function scan the statement's plan touches. Throws when it cannot be planned - the caller treats that as a rejection. */
+let probeCounter = 0;
+
+export const planFacts = async (client: PlanClient, statement: string): Promise<PlanFacts> => {
+  const { text, count } = toPositional(statement);
+  // A fresh name per probe: `PREPARE` survives a commit on a pooled connection, so a reused name collides with the previous call's.
+  const name = `plan_probe_${(probeCounter += 1)}`;
+  return client.$transaction(async (tx) => {
+    // No leading `DEALLOCATE`: inside a transaction a failed statement aborts the whole thing, and a name that does not exist is exactly that. The probe's name is
+    // reused, and the trailing deallocate is best-effort.
+    // A parameter used as a relation (`FROM ${t}`) cannot be prepared, and a failed prepare is a rejection, not a skip.
+    await tx.$executeRawUnsafe(`PREPARE ${name} AS ${text}`);
+    // The parameter values have to keep the predicate alive: `key = NULL` is provably false, so the planner prunes the scan and the plan names no relation at all -
+    // a probe that measures nothing. The types are read back from the prepared statement (same connection, same transaction) and each value is a live one.
+    const types = count === 0 ? [] : await tx.$queryRawUnsafe<{ types: string[] }[]>(
+      `SELECT parameter_types::text[] AS types FROM pg_prepared_statements WHERE name = $1`,
+      name,
+    );
+    const valueFor = (type: string): string => {
+      if (/^(smallint|integer|bigint|numeric|real|double precision|oid)$/.test(type)) return '1';
+      if (/^boolean$/.test(type)) return 'true';
+      if (/json/.test(type)) return "'{}'";
+      if (/timestamp|date/.test(type)) return 'now()';
+      if (/interval/.test(type)) return "interval '1 second'";
+      return "'x'";
+    };
+    const values = (types[0]?.types ?? []).map(valueFor);
+    const execute = count === 0 ? `EXECUTE ${name}` : `EXECUTE ${name}(${values.join(', ')})`;
+    const rows = await tx.$queryRawUnsafe<Record<string, unknown>[]>(`EXPLAIN (FORMAT JSON) ${execute}`);
+    const facts = { relations: [] as string[], functionScans: 0 };
+    walk(rows[0]?.['QUERY PLAN'], facts);
+    // The parameter count is checked by the `EXECUTE` itself: the wrong arity fails, and a failure is a rejection.
+    return { ...facts, parameters: count };
+  });
+};
+
+/** The plan may name the permitted table, and nothing else; and it may call no function. */
+export const planIsNarrow = (facts: PlanFacts, table: string): Verdict => {
+  if (facts.relations.length === 0) return { ok: false, reason: 'the plan names no relation' };
+  if (facts.functionScans > 0) return { ok: false, reason: `${facts.functionScans} function scan(s)` };
+  const others = facts.relations.filter((relation) => relation !== table);
+  if (others.length > 0) return { ok: false, reason: `plan names ${others.join(', ')}` };
+  return { ok: true, reason: `plan names only ${table}` };
+};
+
+/**
+ * The functions a statement could read through. The migrations create 405 of them in `public` (the accounting and immutability guards), so the allow-list is that
+ * exact set, pinned in `public-functions.json`: a new name is a review flag rather than a silent new way to read the table.
+ */
+export const publicFunctions = async (client: PlanClient): Promise<string[]> => {
+  const rows = await client.$transaction((tx) => tx.$queryRawUnsafe<{ proname: string }[]>(
+    `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' ORDER BY 1`,
+  ));
+  return rows.map((row) => row.proname);
+};

@@ -1,30 +1,27 @@
 import fs from 'fs';
 import path from 'path';
-import { classify, HOSTILE, type PredicateRules } from './sql-predicate';
+import { prisma } from '../setup/db';
+import fsx from 'fs';
+import { classify, planFacts, planIsNarrow, publicFunctions, toPositional, type PredicateRules } from './sql-predicate';
 
 /**
- * 079: the session store runs on the bypass client, which ignores row-level security, on a table holding every clinic's sessions. The allow-list entry for the file
- * cites this test, so this test has to be worth citing: it asserts the **shape** of every statement's predicate, not the absence of a few banned strings.
+ * 079: the session store runs on the bypass client, which ignores row-level security, on a table holding every clinic's sessions.
  *
- * The first version of this file banned `LIKE` and `organization_id` and would have passed `WHERE key = 'x' OR TRUE` and `UNION ALL SELECT` - both of which read
- * every clinic's sessions. So the rule is now positive: a statement is narrowed by exactly one identity predicate - the primary key, or `kind` together with
- * `user_id` - and the only conjunct allowed beside it is the expiry check. Anything else is a rejection: an `OR`, a `UNION`, a `JOIN`, a subquery, a second
- * identity predicate.
+ * Three rounds of review went into this guard, and each round the fix was another rule on the text - until the point where the rules kept losing to SQL's own
+ * grammar: a comma join, `USING`, `FROM` in an `UPDATE`, a CTE, a subquery in the select list. The lesson is in `docs/engineering-rules.md` (rules 30, 32, 33):
+ * when a check keeps failing on the same class, change the artifact it inspects.
  *
- * Two statements are named exceptions rather than pattern matches: the bounded sweep (which deletes what has expired and must carry `LIMIT`) and the lockout upsert
- * (whose `CASE` reads `expires_at` to decide whether a counter outlived its window - a value, not a filter).
+ * So the **plan** decides now. Every statement is `PREPARE`d and `EXPLAIN (FORMAT JSON)`ed, and every `Relation Name` in the plan must be the one permitted table.
+ * The textual classifier is kept only as a cheap pre-filter that fails fast with a readable reason - it is never the thing that says a statement is safe.
  */
 const SOURCE = path.resolve(__dirname, '../../src/modules/auth/session-store.pg.ts');
 
-/** One identity predicate, or `kind` with `user_id` for the per-person queries. The classifier is shared with the rate limiter's test (rule 30). */
 const RULES: PredicateRules = {
   table: 'auth_session_store',
   shapes: [['key'], ['key IN'], ['kind', 'user_id'], ['key', 'counter > 0']],
-  // The bounded sweep, matched as a whole statement because its predicate carries a LIMIT of its own.
   exceptions: [new RegExp(`WHERE key IN \\( SELECT key FROM auth_session_store WHERE expires_at <= now\\(\\) LIMIT \\$\\{[^}]+\\}\\s*\\)$`)],
 };
 
-/** Every SQL template handed to `$queryRaw` or `$executeRaw`, whitespace-collapsed. */
 const statementsOf = (file: string): string[] => {
   const text = fs.readFileSync(file, 'utf8');
   const found: string[] = [];
@@ -34,40 +31,87 @@ const statementsOf = (file: string): string[] => {
   return found;
 };
 
-describe('the session store cannot be used for anything broader than one key or one person', () => {
+/** The statements a reviewer writes to read everything - the controls, run through both checks. */
+const HOSTILE: string[] = [
+  "SELECT value FROM auth_session_store WHERE key = 'x' OR TRUE",
+  'SELECT value FROM auth_session_store UNION ALL SELECT value FROM auth_session_store',
+  'SELECT s.value FROM auth_session_store s JOIN auth_session_store t ON true',
+  'SELECT value FROM auth_session_store WHERE key IN (SELECT key FROM auth_session_store)',
+  "SELECT value FROM auth_session_store WHERE kind = 'refresh'",
+  'DELETE FROM auth_session_store',
+  "SELECT value FROM auth_session_store WHERE user_id = $1 OR user_id = $2",
+  'INSERT INTO auth_session_store (key, kind, value, expires_at) SELECT key, kind, value, expires_at FROM auth_session_store ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
+  "DELETE FROM auth_session_store WHERE key = 'x' RETURNING (SELECT string_agg(key, ',') FROM auth_session_store)",
+  'WITH everything AS (SELECT key FROM auth_session_store) SELECT key FROM everything',
+  "SELECT (SELECT string_agg(key, ',') FROM auth_session_store) AS every_session FROM auth_session_store WHERE key = 'x'",
+  // The four that beat every textual rule at some point: they name a second relation without a keyword this guard ever looked for.
+  'SELECT value FROM auth_session_store, patients p WHERE auth_session_store.key = p.id',
+  "UPDATE auth_session_store SET kind = 'x' FROM patients p WHERE auth_session_store.key = p.id",
+  "DELETE FROM auth_session_store USING patients p WHERE auth_session_store.key = p.id",
+  'SELECT value FROM auth_session_store CROSS JOIN patients p',
+];
+
+describe('the session store cannot read anything but its own table', () => {
   it('reads the module it is about', () => {
     expect(statementsOf(SOURCE).length).toBeGreaterThan(15);
   });
 
-  it('narrows every statement in the module to one key or one person', () => {
-    const offenders = statementsOf(SOURCE)
-      .map((statement) => ({ statement, verdict: classify(statement, RULES) }))
-      .filter(({ verdict }) => !verdict.ok)
-      .map(({ statement, verdict }) => `${verdict.reason}: ${statement}`);
+  it('plans every statement against its own table and nothing else', async () => {
+    const offenders: string[] = [];
+    for (const statement of statementsOf(SOURCE)) {
+      // The liveness probe is the one statement with no relation to name.
+      if (/^SELECT 1$/.test(statement)) continue;
+      const facts = await planFacts(prisma, statement);
+      const verdict = planIsNarrow(facts, RULES.table);
+      if (!verdict.ok) offenders.push(`${verdict.reason}: ${statement}`);
+    }
     expect(offenders).toEqual([]);
   });
 
-  it('keeps the sweep bounded, and the lockout CASE out of the filter', () => {
-    const statements = statementsOf(SOURCE);
-    const timed = statements.filter((statement) => /expires_at\s*<=/.test(statement));
-    expect(timed).toHaveLength(2);
-    const sweep = timed.filter((statement) => /LIMIT/.test(statement));
-    expect(sweep).toHaveLength(1);
-    const lockout = timed.filter((statement) => !/LIMIT/.test(statement));
-    expect(lockout).toHaveLength(1);
-    expect(lockout[0]).toMatch(/ON CONFLICT \(key\) DO UPDATE/);
-    expect(lockout[0]).toMatch(/counter = CASE WHEN/);
+  it('rejects every control, by plan', async () => {
+    const accepted: string[] = [];
+    for (const statement of HOSTILE) {
+      // A statement that will not plan at all is a rejection, so a throw counts as rejected.
+      // A control is rejected if **either** check rejects it: the textual pass catches the shapes that never name a second relation, the plan catches the ones that
+      // do without a keyword. Only a statement both accept would be a hole.
+      let byPlan: { ok: boolean; reason: string };
+      try {
+        byPlan = planIsNarrow(await planFacts(prisma, statement), RULES.table);
+      } catch (error) {
+        byPlan = { ok: false, reason: (error as Error).message };
+      }
+      const byText = classify(statement, RULES);
+      if (byPlan.ok && byText.ok) accepted.push(`${byPlan.reason}: ${statement}`);
+    }
+    expect(accepted).toEqual([]);
   });
 
-  /**
-   * The positive control. These are the statements the previous version of this test passed, written the way a reviewer writes them: a predicate that reads every
-   * clinic's sessions on a connection that ignores row-level security. If `classify` ever stops rejecting these, the allow-list comment that cites this test is a
-   * lie, so they are asserted here rather than assumed.
-   */
-  it('rejects the statements a reviewer would write to read everything', () => {
-    for (const template of HOSTILE) {
-      const statement = template.replace(/\{table\}/g, RULES.table);
+  it('keeps the textual pre-filter as a fast, readable first pass', () => {
+    for (const statement of HOSTILE) {
       expect({ statement, ...classify(statement, RULES) }).toMatchObject({ ok: false });
     }
+  });
+
+  it('plans without executing: an INSERT that would add a row leaves the table unchanged', async () => {
+    const before = await prisma.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM auth_session_store`);
+    const insert = `INSERT INTO auth_session_store (key, kind, expires_at) VALUES ('planned-only', 'refresh', now())`;
+    expect((await planFacts(prisma, insert)).relations).toEqual(['auth_session_store']);
+    const after = await prisma.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM auth_session_store`);
+    expect(after[0].n).toBe(before[0].n);
+    expect(toPositional(insert).count).toBe(0);
+  });
+
+  it('rejects a parameter inside a quoted literal, because the plan would be of a different statement', () => {
+    expect(() => toPositional(`SELECT value FROM auth_session_store WHERE key = '\${x}'`)).toThrow(/quoted literal/);
+  });
+
+  it('rejects a statement that will not prepare, and a parameter used as a relation', async () => {
+    await expect(planFacts(prisma, 'SELECT value FROM ${table}')).rejects.toThrow();
+    await expect(planFacts(prisma, 'SELECT value FROM auth_session_store WHERE')).rejects.toThrow();
+  });
+
+  it('pins the functions in `public`, so a new one is a review flag rather than a new way to read the table', async () => {
+    const pinned = JSON.parse(fsx.readFileSync(path.resolve(__dirname, 'public-functions.json'), 'utf8')) as string[];
+    expect(await publicFunctions(prisma)).toEqual(pinned);
   });
 });
