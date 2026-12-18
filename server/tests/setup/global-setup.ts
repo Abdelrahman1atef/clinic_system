@@ -55,7 +55,8 @@ export default async function globalSetup() {
 
   // 2. 028: the application roles first (default privileges cover the tables the migrations create), then the
   //    recorded migration history as the owner, then the grants again for tables that already existed.
-  const passwords = { app: TEST_DB_ROLE_PASSWORD, bypass: TEST_DB_ROLE_PASSWORD };
+  // 079: the store role gets the same test password as the others - it is a test-only role, and a second secret would only add a way to misconfigure the suite.
+  const passwords = { app: TEST_DB_ROLE_PASSWORD, bypass: TEST_DB_ROLE_PASSWORD, store: TEST_DB_ROLE_PASSWORD };
   await ensureRoles(TEST_DATABASE_URL, passwords);
   execSync('npx prisma migrate deploy', {
     cwd: path.resolve(__dirname, '../..'),

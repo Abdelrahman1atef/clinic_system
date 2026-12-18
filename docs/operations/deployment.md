@@ -139,6 +139,10 @@ skip the policies:
 
 - **Bundled Postgres** (`local-services`): the `migrate` service creates/refreshes both roles before every deploy
   (`node dist/cli/db-roles.js`, from `DB_APP_PASSWORD` / `DB_BYPASS_PASSWORD`), runs the migrations, then grants again.
+  **The second run is load-bearing, not tidy** (079): `db-roles` revokes `EXECUTE` from `PUBLIC` on every function in
+  `public` and grants it back only to the functions attached to a trigger, so a guard function a migration has just
+  created is callable by the application role only after `db-roles` has run behind it. Drop the trailing run and every
+  guarded write fails with `permission denied for function`.
 - **Managed Postgres**: create the roles once as the owner (the provider's console, or `psql "$DATABASE_MIGRATION_URL" -v
   app_password="'…'" -v bypass_password="'…'" -f server/prisma/roles.sql`), then deploy. The script is
   idempotent — re-run it after a restore to a new instance. **This does not replace the role step of every deploy**: the
