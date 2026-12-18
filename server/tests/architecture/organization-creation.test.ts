@@ -63,10 +63,11 @@ describe('every organisation is created with a currency and a country (#250)', (
     expect(offenders).toEqual([]);
   });
 
-  it('finds the call sites it is supposed to be judging, so a rename cannot make it vacuous', () => {
-    // A scan that matches nothing reports OK for ever. This is the assertion that fails if the shapes change.
+  it('judges the exact set of files it found, so a partial rename cannot slip through', () => {
+    // Pinned, not a floor: `> 100` lets a rename of sixty files through while six still match, and a guard that reports on a subset of its subject is the defect
+    // this file exists to catch. When a call site is added or removed on purpose, this number changes with it and the reviewer sees that.
     const sources = files(ROOT).map((file) => fs.readFileSync(file, 'utf8'));
-    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBeGreaterThan(100);
-    expect(sources.filter((source) => /createOrganization\(\{/.test(source)).length).toBeGreaterThan(5);
+    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(129);
+    expect(sources.filter((source) => /createOrganization\(\{/.test(source)).length).toBe(11);
   });
 });

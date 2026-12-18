@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { prisma, disconnectDb } from '../setup/db';
+import { prisma, disconnectDb, resetDb } from '../setup/db';
 
 /**
  * #250: the migration that removes the currency default derives each row's currency from its country and **stops** on a country it cannot map.
@@ -37,6 +37,12 @@ const statements = (sql: string): string[] => {
 const runMigration = async (run: (sql: string) => Promise<unknown>) => {
   for (const statement of statements(SQL)) await run(statement);
 };
+
+beforeAll(async () => {
+  // A fresh database has no reference rows (the Enterprise plan, the Dentistry specialty), and creating an organisation needs them - without this the case dies in
+  // its own fixture with `organizations_plan_id_fkey` before the migration runs, which is how it passed locally and failed on a clean database.
+  await resetDb();
+}, 60_000);
 
 afterAll(disconnectDb);
 
