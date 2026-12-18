@@ -213,11 +213,11 @@ const run = async () => {
 
   // 7. the provider limit is one window shared by two processes
   //
-  // **Written and not yet green.** The two children start and connect (their `◇ injected env` lines appear), but no provider line reached the log within 75
-  // seconds in this environment, so the assertion below has never been seen to pass. It is gated rather than deleted so the work is not lost and CI can be
-  // switched on the moment it passes: `QUEUE_CHECK_PROVIDER=1`. The property it tests is the one the shared window exists for - two processes, one window,
-  // twenty calls a second between them - and a version of it inside one process would pass while the guarantee failed.
-  if (process.env.QUEUE_CHECK_PROVIDER === '1') {
+  // The property the shared window exists for: two processes, one window, twenty calls a second between them. It needs two things the rest of this file does
+  // not: `LIMITER_STORE=postgres` and `DATABASE_SESSION_STORE_URL` - the limiter is the request path's, and it connects as the store role (#271). Two children
+  // with 30 in flight each are what makes it a real test: with fewer, a broken gate still lands under twenty per second and the check passes for the wrong
+  // reason, which is exactly what the first version of this did (mutation: sleep-then-proceed gave `worst: 40` once the concurrency was raised).
+  {
     const base = unique();
     console.log('provider limit across two processes');
     const queue = openQueue<{ n: number }>(base, { attempts: 1 });

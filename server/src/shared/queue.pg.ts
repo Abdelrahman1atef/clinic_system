@@ -29,6 +29,9 @@ import type { AppQueue, AppWorker, JobOptions, JobProcessor, QueueCounts, QueueJ
  *    - a bounded window either way, and the only retention pg-boss can express.
  * 3. **The provider rate limit is the shared Postgres limiter, not an in-process bucket.** `provider:<name>` is the same atomic window the request path uses, so
  *    three workers allow twenty calls a second between them rather than sixty. A local bucket would be a smoothing device at best; it is not the guarantee.
+ *    Two consequences worth knowing before configuring a local profile: the limiter reads `LIMITER_STORE`, and in the postgres profile it connects through
+ *    `DATABASE_SESSION_STORE_URL` as the store role (#271) - so a queue with a limiter needs both set, and a refusal is retried rather than slept through
+ *    (sleeping and then calling is the burst the window exists to prevent).
  * 4. **A parked job is a re-send.** `startAfter` replaces `moveToDelayed`: a processor that throws {@link JobDeferred} gets a fresh row at the window's opening and
  *    the row it was holding completes, so the attempt is not used.
  */

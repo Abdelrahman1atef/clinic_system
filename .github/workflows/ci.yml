@@ -223,6 +223,12 @@ jobs:
       # goes through `hitWindow`, so a clinic install sets both).
       QUEUE_DRIVER: postgres
       LIMITER_STORE: postgres
+      # The provider limit is the request path's limiter, and in the postgres profile it connects as the store role (#271) - the driver check needs this to
+      # exercise the shared window at all.
+      DATABASE_SESSION_STORE_URL: postgresql://app_session_store:clinic_ci_role_password@127.0.0.1:5434/clinic_078_accounting_queue_test?schema=public
+      # The two checks that need time rather than a moment: a dead-letter row can only be deleted by a maintenance pass that runs after its window, and the
+      # provider limit is measured across two child processes.
+      QUEUE_CHECK_RETENTION: '1'
       NODE_ENV: test
       TZ: UTC
       NODE_OPTIONS: --max-old-space-size=4096

@@ -18,7 +18,7 @@ const logFile = process.env.LOG_FILE as string;
   const worker = pgWorker<{ n: number }>(name, async () => {
     // One line per provider call: the parent buckets these by second and asserts the total. Append, so the two processes share one file without a lock.
     fs.appendFileSync(logFile, `${Date.now()}\n`);
-  }, { concurrency: 4, limiter: { max: 20, duration: 1000 }, queueDefaults: { attempts: 1 } });
+  }, { concurrency: 30, limiter: { max: 20, duration: 1000 }, queueDefaults: { attempts: 1 } });
   // Stay alive until the parent kills the process.
   setInterval(() => undefined, 1000);
   process.on('SIGTERM', () => {
