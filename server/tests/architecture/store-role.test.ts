@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
-import { roleStatements, STORE_ROLE, STORE_TABLES, roleAttributes } from '../../src/cli/db-roles';
-import { TEST_APP_DATABASE_URL, TEST_DATABASE_URL, TEST_STORE_DATABASE_URL } from '../setup/env';
+import { ensureRoles, roleStatements, STORE_ROLE, STORE_TABLES, roleAttributes } from '../../src/cli/db-roles';
+import { TEST_APP_DATABASE_URL, TEST_DATABASE_URL, TEST_DB_ROLE_PASSWORD, TEST_STORE_DATABASE_URL } from '../setup/env';
 
 /**
  * 079: the session and rate-limit stores connect as their own role, and **that grant is the enforcement**. Six review rounds went into a test that inspects SQL,
@@ -115,7 +115,7 @@ describe('the store role can reach its two tables and nothing else', () => {
     }
   });
 
-  it('grants EXECUTE back to what needs it, and never to a SECURITY DEFINER function outside a trigger', async () => {
+  it('grants EXECUTE back to the functions the application calls directly, which are attached to no trigger', async () => {
     const owner = new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });
     try {
       // The application calls these two in its own SQL and neither is attached to a trigger, so the blanket revoke took them. CI found it as
@@ -127,16 +127,34 @@ describe('the store role can reach its two tables and nothing else', () => {
         );
         expect({ signature, ...row }).toEqual({ signature, app_can: true });
       }
-      // The power is only in `SECURITY DEFINER`: an invoker function runs with the caller's privileges. So no `SECURITY DEFINER` function outside a trigger may be
-      // executable by a runtime role, however many functions the grant-back covers.
-      const rows = await owner.$queryRawUnsafe<{ proname: string; app_can: boolean }[]>(
-        `SELECT p.proname, has_function_privilege('clinic_app', p.oid, 'EXECUTE') AS app_can
-         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-         WHERE n.nspname = 'public' AND p.prosecdef
-           AND NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgfoid = p.oid AND NOT t.tgisinternal)`,
-      );
-      expect(rows.filter((row) => row.app_can).map((row) => row.proname)).toEqual([]);
     } finally {
+      await owner.$disconnect();
+    }
+  });
+
+  it('never grants EXECUTE on a SECURITY DEFINER function that is not a trigger, to either runtime role', async () => {
+    const owner = new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });
+    const app = new PrismaClient({ datasources: { db: { url: TEST_APP_DATABASE_URL } } });
+    try {
+      // A definer function that reads a table the caller cannot see: the shape a migration could add tomorrow. It is created here rather than found, because the
+      // rule has to hold for a function that did not exist when the schema was reviewed.
+      await owner.$executeRawUnsafe(
+        'CREATE OR REPLACE FUNCTION public.definer_probe() RETURNS bigint LANGUAGE sql SECURITY DEFINER AS $$ SELECT count(*) FROM patients $$',
+      );
+      // And then the provisioning run again, **after** the function exists: this is the step that would grant it if the rule were wrong. Without it the case would
+      // only measure the default privilege, and would stay green with the rule removed.
+      await ensureRoles(TEST_DATABASE_URL, { app: TEST_DB_ROLE_PASSWORD, bypass: TEST_DB_ROLE_PASSWORD, store: TEST_DB_ROLE_PASSWORD });
+      const [privileges] = await owner.$queryRawUnsafe<{ app_can: boolean; bypass_can: boolean }[]>(
+        `SELECT has_function_privilege('clinic_app', 'public.definer_probe()', 'EXECUTE') AS app_can,
+                has_function_privilege('clinic_bypass', 'public.definer_probe()', 'EXECUTE') AS bypass_can`,
+      );
+      // Both roles, because the grant names both: a case that asked only about `clinic_app` would miss a rule that granted `clinic_bypass`.
+      expect(privileges).toEqual({ app_can: false, bypass_can: false });
+      // And the call itself, as the application role, is refused - the privilege check and the runtime agree.
+      await expect(app.$queryRawUnsafe('SELECT public.definer_probe()')).rejects.toThrow(/permission denied for function/i);
+    } finally {
+      await owner.$executeRawUnsafe('DROP FUNCTION IF EXISTS public.definer_probe()');
+      await app.$disconnect();
       await owner.$disconnect();
     }
   });
