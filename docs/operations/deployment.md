@@ -119,6 +119,11 @@ exists only to exercise `STORAGE_DRIVER=s3` locally/in CI without a real bucket.
   managed Postgres with point-in-time recovery, ≤ 15 minutes data loss, and a managed Redis). This is what D10
   recommends when the provider offers it; record which one the clinic actually runs on in the go-live checklist.
 
+**Redis 6.2 or later is the floor** (#257). The bundled image is 7-alpine, and the code no longer needs 7: the rate limiter's counter and window are one Lua
+script, because `EXPIRE key 60 NX` is 7.0-only syntax and on 6.2 it made the login endpoint answer 503 for every request in the bucket. Declare it here and in the
+go-live checklist so the next 7.0-only command is a decision rather than an accident: a clinic running its own container or an older managed instance must be on
+6.2+, and the degraded fallback below covers the case where Redis is unreachable entirely.
+
 `local-s3` (MinIO) is for staging/E2E/CI only — see §5.
 
 ## 4b. Database roles and row-level security (feature 028)
@@ -284,3 +289,9 @@ writable path, the e2e stack (`web` is part of it) shows it before production do
 Docker marks a container `unhealthy` but never restarts it. On a single server, add the optional watcher: `docker compose -f deploy/compose.yaml -f
 deploy/compose.autoheal.yaml --env-file deploy/.env up -d` restarts the `api` (and `worker`) while its health check keeps failing. It needs the Docker socket
 read-write - read the trade-off at the top of that file first; on a platform with its own orchestrator, rely on that instead.
+
+### 4a. What happens when Redis is unreachable
+
+The credential buckets (sign-in, refresh, forgot/reset) fail closed on the *decision*, not on the door. If the counter cannot be read, a coarse in-process bucket
+per instance keeps a limit for the duration and every use is logged with `source: 'fallback'`; when it refuses, the answer is `errors.rate_limit_unavailable`, not
+`errors.service_unavailable`. A cache hiccup must not be a login outage - that is what #257 was.
