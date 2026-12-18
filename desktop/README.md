@@ -54,6 +54,17 @@ a security warning they did not ask for. Every sentence they need - what is wron
 English underneath as a support layer for whoever helps them. The rest of the desktop surface is still English; this page is the one place where
 that would have made the screen useless to its reader.
 
+## Two things the shell does on purpose, and one thing nobody has proven
+
+**Denying every new window includes the clinic's own origin**, so a page that opens its own print view or a same-site popup with `target="_blank"`
+lands in the system browser rather than in a second webview. That is the trade: one window means one thing to guard, and a print view in a browser
+tab is a small annoyance next to a second webview nobody is watching. Revisit it only if a clinic complains, not before.
+
+**The shell has never been run, only compiled.** `desktop-check` proves the crate compiles and the certificate rules hold; it does not open a window.
+A Windows build on a real machine is what proves the window opens at the customer's address and that a link to a lab's portal lands in the system
+browser instead of inside the shell. That sentence stays here until someone has done it, and nothing in this repository may describe the shell as
+working before then.
+
 ## What this sandbox could not do
 
 - **Compile it locally.** There is no Rust toolchain here. The CI `desktop-check` job (ubuntu, WebKitGTK, `cargo check` and `cargo test`) is what
