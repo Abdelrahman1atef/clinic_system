@@ -253,7 +253,9 @@ jobs:
           sudo apt-get update
           # 24.04 names: libappindicator3-dev is the 22.04 package and no longer exists.
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev patchelf
-      - uses: dtolnay/rust-toolchain@stable
+      # Pinned by commit sha like every other action here (tests/architecture/ci-workflow.test.ts). This one rather than dtolnay/rust-toolchain
+      # because that action tracks branches, not version tags, and the pinning rule wants the tag it stands for in the comment.
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
       - name: cargo check
         working-directory: desktop/src-tauri
         env:
