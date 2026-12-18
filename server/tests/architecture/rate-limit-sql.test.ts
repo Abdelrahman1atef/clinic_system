@@ -90,6 +90,8 @@ describe('the rate limiter cannot be used for anything broader than one key', ()
       'DELETE FROM rate_limit_windows',
       "SELECT (SELECT string_agg(key, ',') FROM rate_limit_windows) AS every_row FROM rate_limit_windows WHERE key = 'x'",
       'WITH everything AS (SELECT key FROM rate_limit_windows) SELECT key FROM everything',
+      "SELECT every_row() FROM rate_limit_windows WHERE key = 'x'",
+      "SELECT pg_catalog.pg_read_all() FROM rate_limit_windows WHERE key = 'x'",
     ];
     for (const statement of hostile) {
       expect({ statement, ...classify(statement, RULES) }).toMatchObject({ ok: false });
