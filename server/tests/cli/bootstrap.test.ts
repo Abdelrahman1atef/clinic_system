@@ -68,11 +68,22 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
   it('refuses missing required arguments', () => {
     expect(() => parseArgs(['--owner-email', 'owner@x.test'])).toThrow(BootstrapRefusal);
     expect(() => parseArgs(['--org-name', 'X'])).toThrow(BootstrapRefusal);
+    // #250: the country is required too. A clinic is created here, by CLI, and there is no create endpoint to ask later - so this is the step that asks, and it
+    // does not pick a market for the clinic by default.
+    expect(() => parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test'])).toThrow(/--country is required/);
+    expect(() => parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test', '--country', 'ZZ'])).toThrow(/not an operating country/);
   });
 
-  it('parses the optional arguments with their defaults', () => {
-    const args = parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test']);
-    expect(args).toMatchObject({ orgName: 'X', ownerEmail: 'owner@x.test', country: 'SA', timezone: 'Asia/Riyadh', currency: 'SAR', branchName: 'Main' });
+  it('takes the currency and time zone from the country rather than a default of its own', () => {
+    const egypt = parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test', '--country', 'eg']);
+    expect(egypt).toMatchObject({ country: 'EG', currency: 'EGP', timezone: 'Africa/Cairo', branchName: 'Main' });
+    const kuwait = parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test', '--country', 'KW']);
+    expect(kuwait).toMatchObject({ country: 'KW', currency: 'KWD', timezone: 'Asia/Kuwait' });
+  });
+
+  it('keeps an explicit currency or time zone, because that one was chosen', () => {
+    const args = parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test', '--country', 'EG', '--currency', 'usd', '--timezone', 'Asia/Riyadh']);
+    expect(args).toMatchObject({ country: 'EG', currency: 'USD', timezone: 'Asia/Riyadh' });
   });
 
   it('accepts a strong, non-well-known password', () => {

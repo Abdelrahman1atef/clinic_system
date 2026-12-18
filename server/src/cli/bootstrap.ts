@@ -6,9 +6,9 @@
  *
  *   --org-name <name>            required
  *   --org-name-ar <name>         optional (Arabic name)
- *   --country <ISO-2>            optional, default SA
- *   --timezone <IANA tz>         optional, default Asia/Riyadh
- *   --currency <ISO-4217>        optional, default SAR
+ *   --country <ISO-2>            required, one of the operating countries (SA, AE, KW, QA, BH, OM, EG, JO)
+ *   --timezone <IANA tz>         optional, default: the country's
+ *   --currency <ISO-4217>        optional, default: the country's - never a market nobody chose (#250)
  *   --branch-name <name>         optional, default "Main"
  *   --owner-email <email>        required
  *   --owner-first-name <name>    optional, default "Owner"
@@ -38,6 +38,7 @@ import { withBypass } from '../shared/bypass';
 import { runAsOrganization } from '../shared/request-context';
 import redis from '../config/redis';
 import bcrypt from 'bcryptjs';
+import { OPERATING_COUNTRY_CODES, operatingCountry } from '../shared/operating-countries';
 
 const HASH_ROUNDS = 10;
 const PASSWORD_MIN_LENGTH = 8;
@@ -149,14 +150,21 @@ export const parseArgs = (argv: string[]): BootstrapArgs => {
   const orgName = value('org-name');
   // MVP v1.29 §6 rule 26 (audit AUD-04): sign-in e-mails are stored in lower case.
   const ownerEmail = value('owner-email')?.trim().toLowerCase();
+  const country = (value('country') ?? '').trim().toUpperCase();
   if (!orgName) throw new BootstrapRefusal('--org-name is required');
   if (!ownerEmail) throw new BootstrapRefusal('--owner-email is required');
+  // #250: a clinic is created here, by CLI, and there is no create endpoint to ask later. So this is the step that has to ask: the country is required, and the
+  // currency and time zone come from it rather than from a default that silently picks a market. `--currency` can still override for a clinic that bills in
+  // something other than its country's currency - but the value is then one somebody chose.
+  if (!country) throw new BootstrapRefusal('--country is required (one of ' + OPERATING_COUNTRY_CODES.join(', ') + ')');
+  const countryDefaults = operatingCountry(country);
+  if (!countryDefaults) throw new BootstrapRefusal('--country ' + country + ' is not an operating country (one of ' + OPERATING_COUNTRY_CODES.join(', ') + ')');
   return {
     orgName,
     orgNameAr: value('org-name-ar'),
-    country: value('country') ?? 'SA',
-    timezone: value('timezone') ?? 'Asia/Riyadh',
-    currency: value('currency') ?? 'SAR',
+    country,
+    timezone: value('timezone') ?? countryDefaults.timezone,
+    currency: (value('currency') ?? countryDefaults.currency).toUpperCase(),
     branchName: value('branch-name') ?? 'Main',
     ownerEmail,
     ownerFirstName: value('owner-first-name') ?? 'Owner',
