@@ -1,7 +1,7 @@
 // T021 (079 WP-27): the shell. One window, one address compiled in at build time, no embedded server and no second client.
 //
-// The product is the clinic's own https address; this binary is a container for it. Two rules follow from #200's decisions and are enforced here
-// rather than documented:
+// The product is the clinic's own https address; this binary is a container for it. Three rules follow from #200's decisions and are enforced
+// here rather than documented:
 //
 // 1. **The window never navigates off the customer's address, and anything that would is handed to the operating system.** A shell whose window can
 //    be sent to another origin is a browser with no address bar, and a link in a message is enough to send it there. Refusing the click outright
@@ -10,13 +10,132 @@
 //    so `file://`, `smb://` and custom schemes stop here.
 // 2. **There is no second connection path.** Reception and doctor machines still use a browser against the same server; the shell does not get its
 //    own API route, because a second path would mean a second set of guards.
+// 3. **A machine that does not trust the clinic's certificate yet is told so, and is never repaired silently.** `ca.rs` reads the local authority's
+//    root, shows its fingerprint, and installs it only from a click - see that file for the three rules it is built to.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ca;
+
+use std::sync::Mutex;
+
 use tauri::webview::NewWindowResponse;
-use tauri::{Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
 
 /// The address this build opens, compiled in by `build.rs` and already normalized by `scripts/address.mjs`.
 const ADDRESS: &str = env!("CLINIC_ADDRESS");
+
+/// What the certificate page shows, and the whole of what it is given.
+///
+/// The page decides nothing: it renders this, and every action it can take is a command whose answer is another one of these. That is why the
+/// fingerprint is here rather than fetched by the page - what is shown and what is installed are the same value, from the same read.
+#[derive(Clone, serde::Serialize)]
+struct CaReport {
+    /// The address this build opens, so the page never has to be told it twice.
+    address: String,
+    /// `trusted`, `untrusted`, `unknown` (this build cannot read the machine's store) or `unreachable` (no certificate could be read at all).
+    state: String,
+    /// SHA-256 of the root that would be installed. Absent when nothing could be read, which is also when nothing can be installed.
+    fingerprint: Option<String>,
+    /// The store thumbprint, which is what the page prints as the command that undoes an install.
+    thumbprint: Option<String>,
+    /// Why no certificate could be read, in the words the page shows.
+    problem: Option<String>,
+}
+
+/// The root that was last read and shown.
+///
+/// `ca_install` installs *this* and never a fresh read: the rule is that nothing is installed that the page has not displayed, and a second read
+/// between the display and the click would be a way for the two to differ.
+struct Shown(Mutex<Option<ca::Root>>);
+
+fn address() -> Url {
+    Url::parse(ADDRESS).expect("build.rs compiles in an address it has already checked")
+}
+
+fn report(address: &Url, root: &ca::Root) -> CaReport {
+    let state = match ca::is_trusted(&root.sha1) {
+        Some(true) => "trusted",
+        Some(false) => "untrusted",
+        None => "unknown",
+    };
+    CaReport {
+        address: address.to_string(),
+        state: state.to_string(),
+        fingerprint: Some(root.sha256.clone()),
+        thumbprint: Some(root.sha1.clone()),
+        problem: None,
+    }
+}
+
+fn unreachable(address: &Url, problem: String) -> CaReport {
+    CaReport { address: address.to_string(), state: "unreachable".to_string(), fingerprint: None, thumbprint: None, problem: Some(problem) }
+}
+
+/// Read the root again and say what this machine thinks of it. The page's "check again", and what it loads with.
+#[tauri::command]
+fn ca_report(shown: State<'_, Shown>) -> CaReport {
+    let address = address();
+    let mut held = shown.0.lock().expect("the certificate state is not poisoned");
+    match ca::fetch(&address) {
+        Ok(root) => {
+            let answer = report(&address, &root);
+            *held = Some(root);
+            answer
+        }
+        Err(problem) => {
+            *held = None;
+            unreachable(&address, problem)
+        }
+    }
+}
+
+/// Install the certificate that is on screen. The only path to an install, and it takes what was shown.
+#[tauri::command]
+fn ca_install(app: tauri::AppHandle, shown: State<'_, Shown>) -> Result<CaReport, String> {
+    let address = address();
+    let root = shown
+        .0
+        .lock()
+        .expect("the certificate state is not poisoned")
+        .clone()
+        .ok_or("there is no certificate on screen, so there is nothing to install")?;
+    let directory = app.path().app_data_dir().map_err(|error| format!("could not find this app's data directory: {error}"))?;
+    ca::install(&root, &directory)?;
+    Ok(report(&address, &root))
+}
+
+/// Take it out again, by the same thumbprint the install used.
+#[tauri::command]
+fn ca_remove(shown: State<'_, Shown>) -> Result<CaReport, String> {
+    let address = address();
+    let root = shown
+        .0
+        .lock()
+        .expect("the certificate state is not poisoned")
+        .clone()
+        .ok_or("there is no certificate on screen, so there is nothing to remove")?;
+    ca::remove(&root.sha1)?;
+    Ok(report(&address, &root))
+}
+
+/// Leave the certificate page for the clinic's address - only once this machine actually trusts the certificate, because the alternative is the
+/// webview's own error page, which is the thing this page exists to replace.
+#[tauri::command]
+fn ca_open(window: tauri::WebviewWindow, shown: State<'_, Shown>) -> Result<CaReport, String> {
+    let address = address();
+    let root = shown
+        .0
+        .lock()
+        .expect("the certificate state is not poisoned")
+        .clone()
+        .ok_or("there is no certificate on screen, so there is nothing to open")?;
+    let answer = report(&address, &root);
+    if answer.state != "trusted" {
+        return Ok(answer);
+    }
+    window.navigate(address).map_err(|error| format!("could not open the clinic's address: {error}"))?;
+    Ok(answer)
+}
 
 /// The same origin as the address this build was made for, compared by scheme, host and port.
 ///
@@ -41,15 +160,27 @@ fn hand_to_browser(url: &Url) -> bool {
 }
 
 fn main() {
-    let address = Url::parse(ADDRESS).expect("build.rs compiles in an address it has already checked");
+    let address = address();
     let allowed = address.clone();
 
     tauri::Builder::default()
-        // The opener plugin hands a link that is not the clinic's address to the operating system's browser. Step 2 uses it for the same reason
-        // when it opens the certificate page.
+        // The opener plugin hands a link that is not the clinic's address to the operating system's browser, and opens the certificate file's
+        // folder for a clinic that has to install it by hand.
         .plugin(tauri_plugin_opener::init())
+        .manage(Shown(Mutex::new(None)))
+        .invoke_handler(tauri::generate_handler![ca_report, ca_install, ca_remove, ca_open])
         .setup(move |app| {
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(address.clone()))
+            // Where the window starts is decided by whether this machine trusts the clinic's certificate: the address when it does, the page
+            // that explains the certificate when it does not. A webview pointed at an untrusted certificate shows its own error page, which says
+            // nothing a clinic can act on - that page is what this branch exists to replace.
+            let root = ca::fetch(&address).ok();
+            let trusted = root.as_ref().and_then(|root| ca::is_trusted(&root.sha1)) == Some(true);
+            if let Some(root) = root {
+                *app.state::<Shown>().0.lock().expect("the certificate state is not poisoned") = Some(root);
+            }
+            let start = if trusted { WebviewUrl::External(address.clone()) } else { WebviewUrl::App("index.html".into()) };
+
+            WebviewWindowBuilder::new(app, "main", start)
                 .title("Kelan Care")
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(1024.0, 700.0)
