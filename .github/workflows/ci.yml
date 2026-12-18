@@ -372,6 +372,50 @@ jobs:
           # "compatible only with a flag the installer must set" - which is exactly the fact an artifact must not lose.
           path: compat-*
 
+  # The queue's compatibility measurement (079, the Postgres-only install): whether Postgres carries the four things
+  # the local profile uses - a job that runs, attempts with backoff, a cron, bounded concurrency - plus retention and the
+  # failure that matters, a worker killed mid-job. Every case reads its answer out of `pgboss` rather than out of the
+  # library's return values, so this job's log is the result: red means the swap is not viable, not that a test flaked.
+  queue-compat:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984
+        env:
+          POSTGRES_PASSWORD: queue_compat_password
+          POSTGRES_DB: queue_compat
+        ports: ['5435:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: The two dependencies the script uses, at the versions in the lockfile
+        working-directory: server
+        run: npm ci --ignore-scripts
+      - name: The seven cases, against the Postgres version a clinic installs
+        # The version is the pinned service above, not whatever is newest: the measurement has to be of the thing that ships.
+        working-directory: server
+        run: |
+          set -o pipefail
+          node scripts/queue-compat.mjs "postgresql://postgres:queue_compat_password@127.0.0.1:5435/queue_compat" "postgres 15 (the version a clinic installs)" | tee queue-compat.json
+      - name: Keep the table
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: queue-compat
+          path: server/queue-compat.json
+          if-no-files-found: ignore
+
   migrations:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
