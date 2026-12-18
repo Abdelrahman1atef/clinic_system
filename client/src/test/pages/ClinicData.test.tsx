@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ClinicData from '../../pages/ClinicData';
 import * as lifecycleApi from '../../api/lifecycle';
@@ -237,6 +237,42 @@ describe('<ClinicData>', () => {
     });
     render();
     expect(await screen.findByText('1 minute ago')).toBeInTheDocument();
+  });
+
+  // #224: one failed read used to stay failed for the life of the page. The retry runs on the page's own poll cadence, only in the error state.
+  it('recovers from a status read that failed, without a reload', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(backupApi.getStatus)
+        .mockRejectedValueOnce(new Error('nope'))
+        .mockResolvedValue({
+          health: 'ok',
+          last_success: { finished_at: '2026-10-20T08:00:00.000Z', age_seconds: 3600, target_kind: 'remote' },
+          last_failure: null,
+          runs_recorded: 12,
+          expected_interval_hours: 1,
+          stale_after_hours: 2,
+          rpo_seconds: 600,
+          rpo_target_seconds: 3600,
+          rpo_within_target: true,
+          clock_skew: false,
+        });
+      render();
+      await vi.waitFor(() => expect(screen.getByText(/The backup record could not be read just now/)).toBeInTheDocument());
+      expect(vi.mocked(backupApi.getStatus)).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      await vi.waitFor(() => expect(vi.mocked(backupApi.getStatus)).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(screen.queryByText(/The backup record could not be read just now/)).not.toBeInTheDocument());
+      // And it stops once it succeeds: a healthy page makes one request, not one every five seconds.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+      expect(vi.mocked(backupApi.getStatus)).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the export list when the backup record cannot be read', async () => {
