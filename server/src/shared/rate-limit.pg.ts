@@ -1,5 +1,5 @@
 import { Prisma, PrismaClient } from '@prisma/client';
-import bypassDb from '../config/db-bypass';
+import { storeDb } from '../config/session-store-db';
 import type { LimiterStore, RateLimitResult, WindowResult } from './rate-limit-types';
 
 /**
@@ -11,8 +11,8 @@ import type { LimiterStore, RateLimitResult, WindowResult } from './rate-limit-t
  *
  * One statement per hit, so two workers hitting the same key at the same instant serialise on the row and get 1 and 2 - not 1 and 1.
  *
- * It runs on the bypass client because the limiter answers before any clinic is known (the sign-in and public routes are exactly where it matters), the same
- * reason the session store does.
+ * It runs on its own connection, `app_session_store` - a role granted this table and nothing else - because the limiter answers before any clinic is known (the
+ * sign-in and public routes are exactly where it matters). A read of another table through this module is refused by Postgres, not by a validator.
  */
 const SECONDS = (seconds: number) => Prisma.sql`(${seconds} * interval '1 second')`;
 
@@ -22,7 +22,7 @@ const SECONDS = (seconds: number) => Prisma.sql`(${seconds} * interval '1 second
  * `client` exists for one reason: a test has to be able to hit the limiter from a **second connection**, which is what a second process is from the database's point
  * of view. Production passes nothing and gets the bypass client.
  */
-export const postgresLimiter = (client: PrismaClient = bypassDb): LimiterStore => ({
+export const postgresLimiter = (client: PrismaClient = storeDb()): LimiterStore => ({
   kind: 'postgres',
 
   async hitWindow(key, limit, windowSeconds) {
