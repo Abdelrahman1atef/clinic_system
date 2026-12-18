@@ -52,6 +52,35 @@ describe('the store role can reach its two tables and nothing else', () => {
     }
   });
 
+  it('runs the limiter upsert and a session insert/select as the role, so a missing grant reds a named check', async () => {
+    // The failure this exists for: on a fresh install in the documented order the tables are created after `db:roles` has already decided whether to grant, so the
+    // role held nothing and every limiter call threw `permission denied` - sixty anonymous job failures rather than one named check. These are the two statements
+    // the store actually issues, run as the role that issues them.
+    const store = new PrismaClient({ datasources: { db: { url: TEST_STORE_DATABASE_URL } } });
+    const key = `rl:test:store-role:${Date.now()}`;
+    const session = `test:store-role:${Date.now()}`;
+    try {
+      await store.$executeRawUnsafe(
+        `INSERT INTO rate_limit_windows ("key", "count", "expires_at") VALUES ($1, 1, now() + interval '60 seconds')
+           ON CONFLICT ("key") DO UPDATE SET "count" = rate_limit_windows."count" + 1`,
+        key,
+      );
+      const [window] = await store.$queryRawUnsafe<{ count: number }[]>('SELECT "count" FROM rate_limit_windows WHERE "key" = $1', key);
+      expect(Number(window.count)).toBe(1);
+
+      await store.$executeRawUnsafe(
+        `INSERT INTO auth_sessions ("key", "kind", "value", "expires_at") VALUES ($1, 'test', '{"ok":true}'::jsonb, now() + interval '60 seconds')`,
+        session,
+      );
+      const [row] = await store.$queryRawUnsafe<{ kind: string }[]>('SELECT "kind" FROM auth_sessions WHERE "key" = $1', session);
+      expect(row.kind).toBe('test');
+    } finally {
+      await store.$executeRawUnsafe('DELETE FROM auth_sessions WHERE "key" = $1', session).catch(() => undefined);
+      await store.$executeRawUnsafe('DELETE FROM rate_limit_windows WHERE "key" = $1', key).catch(() => undefined);
+      await store.$disconnect();
+    }
+  });
+
   it('cannot define a function or an operator, so it cannot read around its own grants', async () => {
     const store = new PrismaClient({ datasources: { db: { url: TEST_STORE_DATABASE_URL } } });
     try {
