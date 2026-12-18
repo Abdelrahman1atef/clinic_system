@@ -43,8 +43,14 @@ WORK="$(mktemp -d)"
 # #222: the run itself is a background job (see the `&` where it starts), so that the signal handler can fire at any phase - and a background job
 # cannot set a variable this shell will see. The facts the record needs are written down instead: one small file per fact under `$WORK`, read back by
 # `record_run`. Neither helper may fail the run: a record with one fact missing is worth more than a run that stopped writing it.
+# Written to a temporary name and renamed, because `>` truncates before it writes: a signal landing in that window would have the trap read the fact as
+# empty, and the document count - the one fact that is rewritten on every iteration - as 0. `rename` on the same file system is atomic, so a reader
+# sees the previous fact or the new one and never a half-written file. The `$$` keeps two shells from sharing a temporary name.
 state_set() {
-  printf '%s' "$2" > "$WORK/state.$1" 2>/dev/null || true
+  STATE_TMP="$WORK/state.$1.tmp.$$"
+  if printf '%s' "$2" > "$STATE_TMP" 2>/dev/null; then
+    mv -f "$STATE_TMP" "$WORK/state.$1" 2>/dev/null || true
+  fi
 }
 state_get() {
   cat "$WORK/state.$1" 2>/dev/null || true

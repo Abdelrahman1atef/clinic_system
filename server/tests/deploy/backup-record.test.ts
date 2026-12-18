@@ -133,6 +133,12 @@ const waitForCall = async (needle: string) => {
   expect(fs.readFileSync(log, 'utf8')).toContain(needle);
 };
 
+const waitForCount = async (needle: string, count: number) => {
+  const hits = () => fs.readFileSync(log, 'utf8').split('\n').filter((line) => line.includes(needle)).length;
+  for (let i = 0; i < 200 && hits() < count; i += 1) await new Promise((r) => setTimeout(r, 50));
+  expect(hits()).toBeGreaterThanOrEqual(count);
+};
+
 const inserts = () => fs.readFileSync(log, 'utf8').split('\n').filter((line) => line.includes('INSERT INTO backup_runs'));
 const status = () => JSON.parse(fs.readFileSync(path.join(tmp, 'status.json'), 'utf8'));
 
@@ -277,6 +283,42 @@ describe('backup.sh records what the run did (T071-02)', () => {
       expect(insert[0]).toContain("'stopped-by-signal'");
       expect(status().reason).toBe('stopped-by-signal');
       expect(fs.readdirSync(scratch)).toEqual([]);
+    } finally {
+      killGroup();
+    }
+  }, 20_000);
+
+  it('records the documents it had mirrored when a stop lands mid-mirror', async () => {
+    // The count is the one fact rewritten on every iteration, so it is the one that could be read empty or as 0 - which is why it is written to a
+    // temporary name and renamed. Three documents, the second upload slow, and the stop lands during it: the row has to say one, not zero and not two.
+    const scratch = path.join(tmp, 'scratch');
+    fs.mkdirSync(scratch);
+    const uploads = path.join(tmp, 'uploads');
+    fs.mkdirSync(uploads);
+    for (const name of ['scan-1.pdf', 'scan-2.pdf', 'scan-3.pdf']) fs.writeFileSync(path.join(uploads, name), 'x');
+    dumpCompletes();
+    ageWritesCiphertext();
+    nodeDefers();
+    fake('rclone', `echo "rclone $*" >> "$FAKE_LOG"
+case "$*" in
+  *"lsf -R --files-only"*) printf 'a.age\\nb.age\\nc.age\\n' ;;
+  lsf*) : ;;
+  copyto*)
+    case "$*" in
+      *"/files/"*) N=$(cat "$FAKE_DOCS" 2>/dev/null || echo 0); N=$((N + 1)); echo "$N" > "$FAKE_DOCS"; [ "$N" -ge 2 ] && sleep 4 ;;
+    esac ;;
+esac
+exit 0`);
+    const { child, exited, killGroup } = spawnRun({ TMPDIR: posix(scratch), CLINIC_UPLOAD_DIR: posix(uploads), FAKE_DOCS: posix(path.join(tmp, 'docs.count')) });
+    try {
+      await waitForCount('remote/files/', 2);
+      child.kill('SIGTERM');
+      expect(await exited).toBe(143);
+      const insert = inserts();
+      expect(insert).toHaveLength(1);
+      expect(insert[0]).toContain("'stopped-by-signal'");
+      expect(insert[0]).toMatch(/, 1\)$/);
+      expect(status().documents).toBe(1);
     } finally {
       killGroup();
     }
