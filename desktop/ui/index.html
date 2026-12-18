@@ -221,25 +221,34 @@
         <p class="en">What this changes, and how to undo it</p>
         <ol>
           <li>
-            التثبيت يضيف هذه الشهادة وحدها إلى مخزن «جهات إصدار الشهادات الجذرية الموثوقة» على هذا الكمبيوتر، لكل مستخدمي الجهاز. وهي ما يسمح
-            بالوصول إلى خادم العيادة على عنوانه عبر اتصال يقبله ويندوز.
+            <p>
+              التثبيت يضيف هذه الشهادة وحدها إلى مخزن «جهات إصدار الشهادات الجذرية الموثوقة» على هذا الكمبيوتر، لكل مستخدمي الجهاز. وهي ما يسمح
+              بالوصول إلى خادم العيادة على عنوانه عبر اتصال يقبله ويندوز.
+            </p>
+            <p class="en">
+              Installing puts that one certificate in this computer's Trusted Root Certification Authorities store, for every user on the machine. It
+              is what lets the clinic's server be reached at its own address over a connection Windows accepts.
+            </p>
           </li>
-          <li>ولا يغيّر شيئًا آخر: لا تُمسّ أي شهادة أخرى، ولا يُضاف شيء إلى الشبكة، ولا يُعاد ضبط خادم العيادة.</li>
           <li>
-            للتراجع، نفّذ هذا الأمر في موجه أوامر بصلاحيات المسؤول:
+            <p>ولا يغيّر شيئًا آخر: لا تُمسّ أي شهادة أخرى، ولا يُضاف شيء إلى الشبكة، ولا يُعاد ضبط خادم العيادة.</p>
+            <p class="en">It changes nothing else: no other certificate is touched, nothing is added to the network, and the clinic's server is not reconfigured.</p>
+          </li>
+          <li>
+            <p>للتراجع، نفّذ هذا الأمر في موجه أوامر بصلاحيات المسؤول:</p>
             <code class="block">certutil -delstore Root <span id="thumbprint"></span></code>
-            وبعد تثبيت الشهادة تعرض هذه الصفحة الأمر نفسه كزر.
+            <p>وبعد تثبيت الشهادة تعرض هذه الصفحة الأمر نفسه كزر.</p>
+            <p class="en">
+              To undo it, run that command in an Administrator command prompt. Once the certificate is installed, this page offers the same thing as a
+              button.
+            </p>
           </li>
           <li>
-            وإذا فضّلت التثبيت يدويًا، فالملف نفسه موجود باسم <code>clinic-local-ca.crt</code> في مجلد بيانات التطبيق:
+            <p>وإذا فضّلت التثبيت يدويًا، فالملف نفسه موجود باسم <code>clinic-local-ca.crt</code> في مجلد بيانات التطبيق:</p>
             <code class="block">certutil -addstore -f Root clinic-local-ca.crt</code>
+            <p class="en">If you would rather install it by hand, the same file is in this app's data folder, and the command is that one.</p>
           </li>
         </ol>
-        <p class="en">
-          Installing puts that one certificate in this computer's Trusted Root Certification Authorities store, for every user on the machine; it
-          changes nothing else. To undo it, run the <code>certutil -delstore</code> command above in an Administrator prompt, or use the button once
-          the certificate is installed.
-        </p>
         <div class="actions" id="remove-row" hidden>
           <button class="secondary" onclick="call('ca_remove')">إزالة الشهادة<span class="en">Remove the certificate</span></button>
         </div>
