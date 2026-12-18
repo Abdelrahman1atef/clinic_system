@@ -1,5 +1,6 @@
 import type { JobWithMetadata, PgBoss, QueueResult, SendOptions } from 'pg-boss';
 import { env } from '../config/env';
+import { bypassDb } from '../config/db-bypass';
 import { hitWindow } from './rate-limit';
 import { logger } from '../config/logger';
 import { JobDeferred, UnrecoverableError } from './queue-errors';
@@ -123,6 +124,33 @@ const sendOptions = (options: JobOptions = {}, attempts: number): SendOptions =>
   return out;
 };
 
+/**
+ * The four numbers a console shows, read from `pgboss.job` directly. `getQueues()` reports zeros here - it answers from the queue monitor's pass rather than from
+ * the table - and a health screen that says "nothing waiting" while a backlog sits in the table is the one thing this queue must never say.
+ *
+ * `waiting` is what can run now; a queued job whose `start_after` is still ahead is `delayed`, which is pg-boss's `created` state split by time rather than a
+ * state of its own. This is the only statement the driver issues itself, and it names `pgboss.job` and nothing else.
+ */
+const liveCounts = async (name: string): Promise<Omit<QueueCounts, 'failed'>> => {
+  const rows = await bypassDb.$queryRaw<{ state: string; deferred: boolean; n: bigint }[]>`
+    SELECT state, (start_after > now()) AS deferred, count(*) AS n
+      FROM pgboss.job WHERE name = ${name} GROUP BY state, deferred`;
+  const counts = { waiting: 0, active: 0, delayed: 0 };
+  for (const row of rows) {
+    const n = Number(row.n);
+    if (row.deferred) counts.delayed += n;
+    else if (row.state === 'active') counts.active += n;
+    else if (row.state === 'created' || row.state === 'retry') counts.waiting += n;
+  }
+  return counts;
+};
+
+/** Every row in a dead-letter queue is a job that used up its attempts, whatever state pg-boss gave the copy. */
+const deadLetterSize = async (dead: string): Promise<number> => {
+  const [row] = await bypassDb.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM pgboss.job WHERE name = ${dead}`;
+  return Number(row?.n ?? 0);
+};
+
 export const pgQueue = <T>(name: string, defaults: JobOptions = {}): AppQueue<T> => {
   const settings = settingsOf(name, defaults);
   const attemptsOf = (options?: JobOptions) => options?.attempts ?? settings.attempts;
@@ -148,45 +176,48 @@ export const pgQueue = <T>(name: string, defaults: JobOptions = {}): AppQueue<T>
       await instance.schedule(name, pattern, { name: jobName } as object, { retryLimit: Math.max(0, (options?.attempts ?? settings.attempts) - 1) });
     },
     getJobCounts: async (...states) => {
-      const instance = await ensureQueue(name, settings);
+      await ensureQueue(name, settings);
       const wanted = states.length ? states : (['waiting', 'active', 'delayed', 'failed'] as (keyof QueueCounts)[]);
-      const [row] = await instance.getQueues([name]);
       const out: QueueCounts = { waiting: 0, active: 0, delayed: 0, failed: 0 };
-      const counts: QueueCounts = {
-        // pg-boss's "queued" is created + retry + deferred + blocked; what a console means by waiting is the part of it that can run now.
-        waiting: row?.readyCount ?? 0,
-        active: row?.activeCount ?? 0,
-        delayed: row?.deferredCount ?? 0,
-        failed: row?.failedCount ?? 0,
-      };
-      for (const state of wanted) out[state] = counts[state];
+      if (wanted.includes('waiting') || wanted.includes('active') || wanted.includes('delayed')) {
+        const counts = await liveCounts(name);
+        out.waiting = counts.waiting;
+        out.active = counts.active;
+        out.delayed = counts.delayed;
+      }
+      if (wanted.includes('failed')) out.failed = await deadLetterSize(dead);
       return out;
     },
     getFailed: async (start, end) => {
       const instance = await ensureQueue(name, settings);
       const limit = Math.max(0, end - start + 1);
-      const rows = await instance.findJobs<T>(dead, { where: { state: 'failed' }, orderBy: { createdOn: 'asc' }, limit });
+      // A dead-lettered job is a **new row in the dead-letter queue** - the original stays failed where it was - and a new row starts in `created`, not `failed`.
+      // Filtering on `failed` here is what made the first version report an empty failed set while the dead-letter queue held the job.
+      const rows = await instance.findJobs<T>(dead, { orderBy: { createdOn: 'asc' }, limit });
       return rows.slice(start).map((row) => asJob<T>(name, row));
     },
     getJobState: async (id) => {
       const instance = await ensureQueue(name, settings);
       // A job that used up its attempts is in the dead-letter queue, which is the one place the audit durability case looks for it.
-      for (const queue of [name, dead]) {
-        const [row] = await instance.findJobs(queue, { where: { id }, limit: 1 });
-        if (row) return row.state;
-      }
-      return undefined;
+      const [live] = await instance.findJobs(name, { where: { id }, limit: 1 });
+      if (live) return live.state;
+      // In the dead-letter queue it is the module's "failed": that is the state it used up its attempts in, whatever pg-boss calls a fresh dead-letter row.
+      const [deadRow] = await instance.findJobs(dead, { where: { id }, limit: 1 });
+      return deadRow ? 'failed' : undefined;
     },
     getFailedCount: async () => {
       const instance = await ensureQueue(name, settings);
-      const [row] = await instance.getQueues([dead]);
-      return row?.failedCount ?? 0;
+      return deadLetterSize(dead);
     },
     retryFailed: async (job) => {
       const instance = await ensureQueue(name, settings);
-      // pg-boss can put a failed job back in place: `retry` moves it to `retry` and gives it one more attempt, which is what the console's retry means and what
-      // BullMQ's `retry('failed')` does. Its `retryCount` is not reset, so a job that keeps failing keeps failing.
-      await instance.retry(dead, job.id);
+      // "Try this one again now", with what is left of its attempts: a copy goes back to the live queue and the dead-letter row is removed. `retry` would be the
+      // in-place call, but it only acts on a row in `failed`, and a dead-lettered job is a fresh `created` row in the dead-letter queue.
+      const [row] = await instance.findJobs<T>(dead, { where: { id: job.id }, limit: 1 });
+      if (!row) return;
+      const left = Math.max(1, (job.opts.attempts ?? settings.attempts) - job.attemptsMade);
+      await instance.send(name, row.data as object, sendOptions({ attempts: left }, left));
+      await instance.deleteJob(dead, job.id);
     },
     retryFailedFresh: async (job, transform) => {
       const instance = await ensureQueue(name, settings);
@@ -294,7 +325,7 @@ export const pgWorker = <T>(name: string, processor: JobProcessor<T>, options: W
  */
 export const trimDeadLetter = async (name: string, keep = 1000): Promise<number> => {
   const instance = await client();
-  const rows = await instance.findJobs(deadLetterOf(name), { where: { state: 'failed' }, orderBy: { createdOn: 'asc' }, limit: 100_000 });
+  const rows = await instance.findJobs(deadLetterOf(name), { orderBy: { createdOn: 'asc' }, limit: 100_000 });
   const excess = rows.slice(0, Math.max(0, rows.length - keep));
   if (excess.length === 0) return 0;
   await instance.deleteJob(deadLetterOf(name), excess.map((row) => row.id));
