@@ -17,6 +17,7 @@
  * (tests/architecture/layering.test.ts), so this file never imports the database client.
  */
 import { addDays } from '../../shared/time';
+import { keepBookingAhead } from '../../shared/demo-days';
 import { SITE_CODES, type FurcationEntrance, type SiteCode } from '../../shared/perio';
 import * as appointmentService from '../../modules/appointment/appointment.service';
 import * as clinicalCatalogService from '../../modules/clinical-catalog/clinical-catalog.service';
@@ -183,9 +184,15 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
   // The organisation's own day (Africa/Cairo), as the day board reads it — not the UTC day.
   const today = await invoiceService.organizationToday(ctx.organizationId);
   const bookingDay = addDays(today, 1);
-  const book = (body: Record<string, unknown>) =>
+  const book = async (body: Record<string, unknown>) => {
     // #108: part of the demo seed, so no initial-assignment evidence - the same reason the generic seed passes it.
-    appointmentService.createAppointment({ branch_id: ctx.branchId, room_id: ctx.roomId, date: bookingDay, duration: 30, source: 'phone', ...body }, reception, undefined, { synthetic: true });
+    const booked = await appointmentService.createAppointment({ branch_id: ctx.branchId, room_id: ctx.roomId, date: bookingDay, duration: 30, source: 'phone', ...body }, reception, undefined, { synthetic: true });
+    // The clinic's midnight can pass between reading `today` and this story's check-in, which would date the appointment the
+    // clinic's today and send the check-in down the pay-first path (see `keepBookingAhead`). Asked live, per booking.
+    const move = keepBookingAhead(bookingDay, await invoiceService.organizationToday(ctx.organizationId));
+    if (move) await moves.moveAppointment(move, booked.id);
+    return booked;
+  };
 
   // ---- the patient and her coverage --------------------------------------------------------------------------------
   const patient = await patientService.createPatient(

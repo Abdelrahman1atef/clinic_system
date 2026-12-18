@@ -34,8 +34,8 @@ import redis from '../config/redis';
 import { logger } from '../config/logger';
 import { assertNotProduction, assertTestDatabaseOnly } from '../shared/deployment';
 import { isWeakPassword } from '../shared/weak-passwords';
-import { addDays, parseDate } from '../shared/time';
-import { storyDays } from '../shared/demo-days';
+import { addDays, nowInZone, parseDate } from '../shared/time';
+import { keepBookingAhead, storyDays } from '../shared/demo-days';
 import { closeAudit } from '../modules/audit/audit.queue';
 // 063 (review item h): a CLI that issues invoices registers the e-invoice seam like the API does (the routes import it too).
 import '../modules/clinic-einvoice/clinic-einvoice.hooks';
@@ -278,6 +278,8 @@ interface BuildCtx {
   branchId: string;
   roomId: string;
   today: string;
+  /** The clinic's own zone: the day every service the seed calls compares its bookings with. */
+  timezone: string;
   doctorIds: readonly string[];
   ownerActor: { id: string; organization_id: string; branch_id: string };
   servicesByName: Map<string, { id: string; price: number }>;
@@ -305,6 +307,17 @@ const moveAppointmentToDay = async (day: string, appointmentId: string) => {
   await prisma.appointment.update({ where: { id: appointmentId }, data: { date: parseDate(day) } });
 };
 
+/**
+ * Keeps a story's booking ahead of the clinic's day after the clinic's midnight has passed under the seed — the day the
+ * check-in and the desk-payment gate will read is asked for here, live, not taken from the seed's `today` (see
+ * `keepBookingAhead` for what goes wrong without it). Moves nothing while the booking is still ahead, which is every seed
+ * that does not outlive the clinic's midnight.
+ */
+const keepBookingAheadOfClinic = async (appointmentId: string, bookedDay: string, timezone: string) => {
+  const move = keepBookingAhead(bookedDay, nowInZone(timezone).date);
+  if (move) await moveAppointmentToDay(move, appointmentId);
+};
+
 /** Books, checks in, opens, treats and completes one visit — invoice, a payment and (every 5th patient) a credit
  * note. Every 3rd also gets a treatment plan; every 4th a periodontal exam. */
 const runPatientStory = async (ctx: BuildCtx, index: number, patientId: string) => {
@@ -317,6 +330,7 @@ const runPatientStory = async (ctx: BuildCtx, index: number, patientId: string) 
     undefined,
     { synthetic: true }
   );
+  await keepBookingAheadOfClinic(appointment.id, bookingDate, ctx.timezone);
   await appointmentService.transition(appointment.id, 'checked_in', ctx.ownerActor, 'all', { keepDay: true });
   const encounter = await encounterService.createEncounter({ appointment_id: appointment.id, chief_complaint: 'Tooth pain, upper right' }, doctorActor);
 
@@ -472,7 +486,7 @@ export const ensureOrganizationAndStaff = async (password: string): Promise<{ or
   });
 };
 
-const populateContent = async (organizationId: string, branchId: string, staff: BuiltStaff, size: DemoSize): Promise<Populated> => {
+const populateContent = async (organizationId: string, branchId: string, staff: BuiltStaff, size: DemoSize, now: () => Date): Promise<Populated> => {
   const ownerActor = { id: staff.owner.id, organization_id: organizationId, branch_id: branchId };
   const doctorIds = [staff.doctor1.id, staff.doctor2.id] as const;
 
@@ -495,15 +509,14 @@ const populateContent = async (organizationId: string, branchId: string, staff: 
     servicesByName.set(s.name, { id: created.id, price: s.price });
   }
 
-  // The clinic's own day, never UTC's. Everything downstream compares the booked date with the day the clinic is
-  // living in: `appointmentService.transition` and `invoiceService.checkInPaymentDue` both ask
-  // `nowInZone(<clinic zone>)`. A UTC day and the clinic's day differ between 21:00Z and midnight in Cairo, and in
-  // that window "tomorrow" in UTC is the clinic's today, so the check-in takes the pay-first path, the appointment is
-  // left in `awaiting_payment`, and the visit opened on it is refused with `errors.appointment_not_ready`. That is the
-  // route-sweep seeding failure: it appears in every run that starts after 21:00Z and in none before it.
+  // The clinic's own day, never UTC's: `appointmentService.transition` and `invoiceService.checkInPaymentDue` both compare a
+  // booking with `nowInZone(<clinic zone>)`. Reading the zone is not enough on its own — the services read the clock when they
+  // run, and this seed runs for minutes, so the clinic's midnight can pass under it and turn the day it booked as "tomorrow"
+  // into the clinic's today. Every booking is therefore re-checked against the live clinic day before it is checked in
+  // (`keepBookingAheadOfClinic`), which is what keeps the check-in off the pay-first path at any hour.
   const { timezone } = await prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { timezone: true } });
-  const { today } = storyDays(new Date(), timezone);
-  const ctx: BuildCtx = { organizationId, branchId, roomId: room.id, today, doctorIds, ownerActor, servicesByName };
+  const { today } = storyDays(now(), timezone);
+  const ctx: BuildCtx = { organizationId, branchId, roomId: room.id, today, timezone, doctorIds, ownerActor, servicesByName };
 
   const total = SIZE_PATIENTS[size];
   const futureCount = 2;
@@ -599,6 +612,11 @@ export interface RunOptions {
   password?: string;
   /** 033 (T014): also build the product tour's showcase story (`demo/showcase.ts`). */
   showcase?: boolean;
+  /**
+   * The clock the seed reads its calendar days from. The command omits it; a test pins it so the seed can be run as it was
+   * on the night of 2026-12-18 — reading its `today` a second before the clinic's midnight and booking a second after it.
+   */
+  now?: () => Date;
 }
 
 /** The core of the command — no process I/O, directly testable. */
@@ -617,7 +635,7 @@ export const runDemoClinic = async (opts: RunOptions = {}): Promise<DemoClinicRe
   const { organizationId, branchId, staff } = await ensureOrganizationAndStaff(password);
   return runAsOrganization(organizationId, async () => {
     if (existing) await resetDemoContent(organizationId, branchId);
-    const populated = await populateContent(organizationId, branchId, staff, size);
+    const populated = await populateContent(organizationId, branchId, staff, size, opts.now ?? (() => new Date()));
     return opts.showcase ? addShowcase(populated, staff) : populated.result;
   });
 };
