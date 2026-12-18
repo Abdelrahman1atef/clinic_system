@@ -165,7 +165,7 @@ describe('one filter, one moment: preview = segment = export = campaign (SC-008)
     // §21 #1: inactive and deceased patients matching every condition, with marketing consent — and another organisation's.
     await createPatient('I-1', { marketing_opt_in: true }, { status: 'inactive', email: 'i1@test.clinic' });
     await createPatient('D-1', { marketing_opt_in: true }, { status: 'deceased', email: 'd1@test.clinic' });
-    const other = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other-cons@test.clinic', phone: '+966500000066' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', email: 'other-cons@test.clinic', phone: '+966500000066' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTHER' } });
     await createPatient('A-1', { marketing_opt_in: true }, { email: 'o1@test.clinic' }, otherBranch.id);
 

@@ -19,7 +19,7 @@ describe('the limit guard under a small bypass connection pool (withLocks)', () 
   beforeAll(async () => {
     await resetDb();
     for (let i = 0; i < CLINICS; i += 1) {
-      const organization = await prisma.organization.create({ data: { name: `Pool clinic ${i}`, slug: `pool-clinic-${i}` } });
+      const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: `Pool clinic ${i}`, slug: `pool-clinic-${i}` } });
       await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main', code: 'MAIN', is_main: true } });
       organizations.push(organization.id);
     }

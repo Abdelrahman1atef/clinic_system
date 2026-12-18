@@ -30,7 +30,7 @@ describe('organisation time zone (audit A1-7)', () => {
 
   it('keeps sweeping the other clinics when one has a broken time zone', async () => {
     // A row written before the check existed (straight into the table).
-    await prisma.organization.create({ data: { name: 'Broken zone', email: 'zone@test.clinic', phone: '+966500000777', timezone: 'Mars/Base' } });
+    await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Broken zone', email: 'zone@test.clinic', phone: '+966500000777', timezone: 'Mars/Base' } });
     await expect(markOverdueForJob()).resolves.toEqual(expect.any(Number));
   });
 });

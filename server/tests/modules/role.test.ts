@@ -80,7 +80,7 @@ describe('role module (FR-011, spec §6 rule 2)', () => {
   });
 
   it('answers 404 for a source role of another organisation and 400 for a bad id', async () => {
-    const otherOrg = await prisma.organization.create({ data: { name: 'Other Org' } });
+    const otherOrg = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Org' } });
     const foreign = await prisma.role.create({ data: { organization_id: otherOrg.id, name: 'Foreign', slug: 'foreign' } });
     const res = await request(app).post('/api/v1/roles').set(bearer(token)).send({ name: 'Nope', slug: 'nope', copy_from_role_id: foreign.id });
     expect(res.status).toBe(404);

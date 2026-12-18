@@ -28,8 +28,8 @@ afterAll(disconnectDb);
 
 describe('platform_core migration', () => {
   it('gives a new organisation a generated, well-formed, unique slug', async () => {
-    const a = await prisma.organization.create({ data: { name: 'Alpha' } });
-    const b = await prisma.organization.create({ data: { name: 'Alpha' } });
+    const a = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Alpha' } });
+    const b = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Alpha' } });
     expect(a.slug).toMatch(SLUG_FORMAT);
     expect(b.slug).toMatch(SLUG_FORMAT);
     expect(a.slug).not.toBe(b.slug);
@@ -38,10 +38,10 @@ describe('platform_core migration', () => {
   });
 
   it('refuses a malformed or duplicate slug', async () => {
-    await prisma.organization.create({ data: { name: 'One', slug: 'one-clinic' } });
-    await expect(prisma.organization.create({ data: { name: 'Two', slug: 'one-clinic' } })).rejects.toThrow();
-    await expect(prisma.organization.create({ data: { name: 'Bad', slug: 'Bad Slug' } })).rejects.toThrow();
-    await expect(prisma.organization.create({ data: { name: 'Bad', slug: '-bad' } })).rejects.toThrow();
+    await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'One', slug: 'one-clinic' } });
+    await expect(prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Two', slug: 'one-clinic' } })).rejects.toThrow();
+    await expect(prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Bad', slug: 'Bad Slug' } })).rejects.toThrow();
+    await expect(prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Bad', slug: '-bad' } })).rejects.toThrow();
   });
 
   it('backfills slugs from the name, deduplicated -2, -3, with a fallback for non-Latin names', async () => {
@@ -51,7 +51,9 @@ describe('platform_core migration', () => {
       const names = ['Al Noor Clinic', 'Al Noor Clinic', 'Al   Noor  Clinic!!', 'عيادة', '!!', 'X'];
       for (const name of names) {
         await prisma.$executeRawUnsafe(
-          'INSERT INTO "organizations" (id, name, slug, updated_at) VALUES (gen_random_uuid(), $1, NULL, now())',
+          // #250: `currency` and `country` no longer have database defaults, so a raw insert names them. This case is about the slug backfill, so it names the
+          // values the defaults used to supply and nothing else changes.
+          'INSERT INTO "organizations" (id, name, slug, updated_at, currency, country) VALUES (gen_random_uuid(), $1, NULL, now(), \'SAR\', \'SA\')',
           name
         );
       }
@@ -109,7 +111,7 @@ describe('platform_core migration', () => {
   });
 
   it('allows one usage row per organisation per day', async () => {
-    const org = await prisma.organization.create({ data: { name: 'Usage' } });
+    const org = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Usage' } });
     const date = new Date('2026-10-12T00:00:00Z');
     await prisma.tenantUsageDaily.create({ data: { organization_id: org.id, date } });
     await expect(prisma.tenantUsageDaily.create({ data: { organization_id: org.id, date } })).rejects.toThrow();

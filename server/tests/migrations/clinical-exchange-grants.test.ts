@@ -78,7 +78,7 @@ describe('migration clinical_exchange: permission data step', () => {
   beforeAll(async () => {
     await resetDb();
     one = await seedOrgBranchAdmin();
-    const two = await prisma.organization.create({ data: { name: 'Second Clinic' } });
+    const two = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Second Clinic' } });
     await prisma.role.create({ data: { organization_id: two.id, name: 'Doctor', slug: 'doctor', is_system: true } });
     await prisma.role.create({ data: { organization_id: two.id, name: 'Receptionist', slug: 'receptionist', is_system: true } });
     const custom = await prisma.role.create({ data: { organization_id: one.organizationId, name: 'Custom', slug: 'custom' } });

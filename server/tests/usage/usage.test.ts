@@ -97,7 +97,7 @@ describe('compute', () => {
 
   it('keeps organisations apart', async () => {
     const a = await seedClinicData();
-    const other = await prisma.organization.create({ data: { name: 'Empty Clinic' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Empty Clinic' } });
     await computeFor(a.organizationId, DAY);
     await computeFor(other.id, DAY);
     const empty = await prisma.tenantUsageDaily.findUniqueOrThrow({ where: { organization_id_date: { organization_id: other.id, date: DAY } } });
@@ -109,7 +109,7 @@ describe('compute', () => {
 describe('one row per organisation per date', () => {
   it('writes every organisation once and reruns without duplicating', async () => {
     const a = await seedClinicData();
-    const b = await prisma.organization.create({ data: { name: 'Second' } });
+    const b = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Second' } });
     expect(await computeDay(DAY)).toEqual({ computed: 2, failed: 0 });
     await computeDay(DAY);
     await computeDay(DAY);
@@ -129,7 +129,7 @@ describe('one row per organisation per date', () => {
   });
 
   it('keeps recording a suspended or cancelled organisation (P14)', async () => {
-    const org = await prisma.organization.create({ data: { name: 'Cancelled', status: 'cancelled' } });
+    const org = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Cancelled', status: 'cancelled' } });
     await computeDay(DAY);
     expect(await prisma.tenantUsageDaily.count({ where: { organization_id: org.id } })).toBe(1);
   });
@@ -159,7 +159,7 @@ describe('start-up catch-up', () => {
   });
 
   it('does not invent days before an organisation existed', async () => {
-    const org = await prisma.organization.create({ data: { name: 'Young', created_at: new Date('2026-10-10T08:00:00Z') } });
+    const org = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Young', created_at: new Date('2026-10-10T08:00:00Z') } });
     await catchUp(NOW);
     const days = (await prisma.tenantUsageDaily.findMany({ where: { organization_id: org.id }, orderBy: { date: 'asc' } })).map((r) => isoDay(r.date));
     expect(days).toEqual(['2026-10-10', '2026-10-11']);

@@ -142,7 +142,7 @@ describe('appointments: slots and booking', () => {
     expect(res.status).toBe(400);
     expect(errorOf(res, 'provider_id')).toBe(msg('errors.provider_not_found'));
 
-    const other = await prisma.organization.create({ data: { name: 'Elsewhere' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Elsewhere' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'X', code: 'X' } });
     const stranger = await prisma.patient.create({ data: { branch_id: otherBranch.id, patient_number: 'P-X', first_name: 'X', last_name: 'Y', phone: '+966500009000' } });
     expect((await book({ start_time: '09:00', patient_id: stranger.id })).status).toBe(404);

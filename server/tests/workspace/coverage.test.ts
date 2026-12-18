@@ -98,7 +98,7 @@ describe('patient coverage API', () => {
     companies.gulf = await company('Gulf Health', 'الخليج الصحية');
     companies.nile = await company('Nile Care', null);
     companies.closed = await company('Closed Mutual', 'التعاونية المغلقة', false);
-    const other = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000077' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000077' } });
     companies.foreign = await company('Gulf Health', null, true, other.id);
   });
   afterAll(disconnectDb);

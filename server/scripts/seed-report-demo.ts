@@ -457,7 +457,7 @@ const volume = async (dryRun: boolean) => {
     ctx = { organization_id: existing.id, branch_id: branch.id, ownerId: owner.id, timezone: existing.timezone, today: nowInZone(existing.timezone).date, prefix: 'V-' };
     console.log(`"${VOLUME_ORG}" exists — timing only.`);
   } else {
-    const org = await prisma.organization.create({ data: { name: VOLUME_ORG, email: 'volume@clinic.test', phone: '+966500025025', vat_rate: VAT_PCT } });
+    const org = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: VOLUME_ORG, email: 'volume@clinic.test', phone: '+966500025025', vat_rate: VAT_PCT } });
     const branch = await prisma.branch.create({ data: { organization_id: org.id, name: 'Volume branch', code: 'VOL-01', is_main: true, country: 'SA' } });
     await runAsOrganization(org.id, async () => {
       await syncCatalogue();

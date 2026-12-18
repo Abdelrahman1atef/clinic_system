@@ -73,7 +73,7 @@ describe('demo-clinic CLI (R30, D18, FR-053)', () => {
 
   it('--reset rebuilds a demo whose responsibility history is immutable, and touches no other organisation', async () => {
     // An unrelated organisation sits alongside the demo one — --reset must never touch it.
-    const other = await prisma.organization.create({ data: { name: 'Someone Else’s Clinic' } });
+    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Someone Else’s Clinic' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'B', code: 'B1', country: 'SA' } });
 
     const first = await runDemoClinic({ size: 'small', password: PASSWORD });

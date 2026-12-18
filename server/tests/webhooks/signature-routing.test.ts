@@ -45,7 +45,7 @@ beforeEach(async () => {
   await redis.del('platform:webhook-errors');
   const a = await seedOrgBranchAdmin();
   orgA = a.organizationId;
-  orgB = (await prisma.organization.create({ data: { name: 'Clinic B' } })).id;
+  orgB = (await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Clinic B' } })).id;
   const branchB = await prisma.branch.create({ data: { organization_id: orgB, name: 'B', code: 'BM', is_main: true } });
   const patient = async (branch_id: string, tag: string) =>
     (await prisma.patient.create({ data: { branch_id, patient_number: `P-${tag}`, first_name: 'Huda', last_name: tag, gender: 'female', date_of_birth: new Date('1992-03-01'), phone: '0500002222', phone_normalized: E164, whatsapp_number: E164, whatsapp_normalized: E164 } })).id;

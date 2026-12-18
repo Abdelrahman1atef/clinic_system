@@ -99,7 +99,7 @@ describe('staff details (PUT /users/:id, POST /users)', () => {
   it('lets the same user keep their number, another organisation use it, and a cleared number be taken again', async () => {
     expect((await put(admin, ctx.doctor.id, { employee_number: 'EMP-001', specialty: 'Endodontics' })).status).toBe(200);
 
-    const other = await prisma.organization.create({ data: { name: 'Other clinic' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other clinic' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Main', code: 'MAIN' } });
     await prisma.user.create({
       data: { organization_id: other.id, branch_id: otherBranch.id, email: 'emp777@other.clinic', password_hash: 'x', first_name: 'A', last_name: 'B', employee_number: 'EMP-777' },
@@ -248,7 +248,7 @@ describe('staff photo (POST /users/:id/avatar, POST /users/me/avatar, GET /users
   });
 
   it("hides another organisation's users", async () => {
-    const other = await prisma.organization.create({ data: { name: 'Other clinic' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other clinic' } });
     const branch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Main', code: 'MAIN' } });
     const stranger = await prisma.user.create({ data: { organization_id: other.id, branch_id: branch.id, email: 'stranger@other.clinic', password_hash: 'x', first_name: 'S', last_name: 'T' } });
     expect((await read(ctx.ownerToken, stranger.id)).status).toBe(404);
@@ -361,7 +361,7 @@ describe('patient nationality and photo (POST/PUT /patients, POST/GET /patients/
   });
 
   it("hides another organisation's patients", async () => {
-    const other = await prisma.organization.create({ data: { name: 'Third clinic' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Third clinic' } });
     const branch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Main', code: 'MAIN' } });
     const stranger = await prisma.patient.create({ data: { branch_id: branch.id, patient_number: 'P-X-1', first_name: 'S', last_name: 'T', phone: '+966500005999' } });
     expect((await read(ctx.ownerToken, stranger.id)).status).toBe(404);

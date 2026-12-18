@@ -21,7 +21,7 @@ let a: SeededContext;
 let b: SeededContext;
 
 const secondOrganization = async (): Promise<SeededContext> => {
-  const organization = await prisma.organization.create({ data: { name: 'Clinic B', slug: 'clinic-b' } });
+  const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Clinic B', slug: 'clinic-b' } });
   const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'B main', code: 'B-1', is_main: true } });
   return { organizationId: organization.id, branchId: branch.id } as SeededContext;
 };

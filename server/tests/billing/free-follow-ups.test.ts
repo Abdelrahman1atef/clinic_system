@@ -73,9 +73,9 @@ describe('billing: free follow-ups in the window (052)', () => {
   afterAll(disconnectDb);
 
   it('a clinic created from v1.50 on starts with one free follow-up; one that existed before (no row default) keeps no limit', async () => {
-    const made = await organizationService.createOrganization({ name: 'Allowance Clinic', timezone: 'Asia/Riyadh', currency: 'SAR' });
+    const made = await organizationService.createOrganization({ name: 'Allowance Clinic', timezone: 'Asia/Riyadh', currency: 'SAR', country: 'SA' });
     expect(made.free_follow_ups).toBe(1);
-    const existing = await prisma.organization.create({ data: { name: 'Older Clinic', email: 'older@test.clinic', phone: '+966500005299' } });
+    const existing = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Older Clinic', email: 'older@test.clinic', phone: '+966500005299' } });
     expect(existing.free_follow_ups).toBeNull();
   });
 

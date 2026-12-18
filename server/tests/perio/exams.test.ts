@@ -136,7 +136,7 @@ describe('perio exams: start, list, detail, header', () => {
 
     it('answers 404 for another organisation\'s or an unknown exam', async () => {
       const started = await startExam(app, ctx);
-      const other = await prisma.organization.create({ data: { name: 'Foreign Clinic' } });
+      const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Foreign Clinic' } });
       const branch = await prisma.branch.create({ data: { organization_id: other.id, name: 'B', code: 'FB' } });
       const foreignUser = await prisma.user.create({
         data: { organization_id: other.id, branch_id: branch.id, email: 'foreign@perio.test', password_hash: 'x', first_name: 'F', last_name: 'U', is_provider: true },

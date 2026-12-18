@@ -8,7 +8,7 @@ beforeAll(seedReferenceRows);
 afterAll(disconnectDb);
 
 it('recovers durable source events after a transient posting failure and prevents concurrent duplicates', async () => {
-  const organization = await prisma.organization.create({ data: { name: 'Accounting recovery clinic' } });
+  const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Accounting recovery clinic' } });
   const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main', code: 'MAIN' } });
   const day = new Date('2026-12-01T00:00:00.000Z');
   const book = await prisma.accountingBook.create({ data: {
@@ -67,7 +67,7 @@ it('recovers durable source events after a transient posting failure and prevent
 });
 
 it('moves a source event arriving in a closed period to observable review', async () => {
-  const organization = await prisma.organization.create({ data: { name: 'Accounting closed period clinic' } });
+  const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Accounting closed period clinic' } });
   const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main', code: 'MAIN' } });
   const day = new Date('2026-12-01T00:00:00.000Z');
   const book = await prisma.accountingBook.create({ data: { organization_id: organization.id, currency: 'SAR', minor_digits: 2,
@@ -93,7 +93,7 @@ it('moves a source event arriving in a closed period to observable review', asyn
 });
 
 it('holds a dependent insurer reversal until its receipt revision is eligible and posted', async () => {
-  const organization = await prisma.organization.create({ data: { name: 'Accounting event order clinic' } });
+  const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Accounting event order clinic' } });
   const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main', code: 'MAIN' } });
   const day = new Date('2026-12-01T00:00:00.000Z');
   const book = await prisma.accountingBook.create({ data: { organization_id: organization.id, currency: 'SAR', minor_digits: 2,

@@ -10,7 +10,7 @@ beforeAll(seedReferenceRows);
 afterAll(disconnectDb);
 
 it('captures and posts once under concurrent replay, with an atomic journal audit', async () => {
-  const organization = await prisma.organization.create({ data: { name: 'Accounting posting clinic' } });
+  const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Accounting posting clinic' } });
   const scope = { organization_id: organization.id };
   const branch = await prisma.branch.create({ data: { ...scope, name: 'Main', code: 'MAIN' } });
   const actor = await prisma.user.create({

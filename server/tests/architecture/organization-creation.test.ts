@@ -1,0 +1,87 @@
+export {};
+
+import fs from 'fs';
+import path from 'path';
+import { ORGANIZATION_CREATE_FIELDS, ORGANIZATION_UPDATABLE_FIELDS } from '../../src/modules/organization/organization.constants';
+
+/**
+ * #250: an organisation is created with a currency and a country, always.
+ *
+ * Neither column has a database default any more, so a creation path that forgets one fails at the database - in front of whoever is using it, at the moment the
+ * clinic is being set up. This is a source scan rather than a behavioural test, and deliberately: the property is about every call site in the tree, and the only
+ * behavioural equivalent would be a database case per site. It is the same shape as the token scan - a rule about the code, checked over the code.
+ */
+const ROOT = path.resolve(__dirname, '../..');
+const SKIP = new Set(['node_modules', 'dist', 'build', '.git']);
+
+const files = (dir: string, out: string[] = []): string[] => {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP.has(entry.name)) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) files(full, out);
+    else if (/\.ts$/.test(entry.name)) out.push(full);
+  }
+  return out;
+};
+
+const dataObject = (source: string, from: number): string => {
+  let depth = 0;
+  let i = from;
+  for (; i < source.length; i += 1) {
+    if (source[i] === '{') depth += 1;
+    else if (source[i] === '}') {
+      depth -= 1;
+      if (depth === 0) break;
+    }
+  }
+  return source.slice(from, i + 1);
+};
+
+describe('every organisation is created with a currency and a country (#250)', () => {
+  it('has no prisma.organization.create call that omits either', () => {
+    const offenders: string[] = [];
+    for (const file of files(ROOT)) {
+      const source = fs.readFileSync(file, 'utf8');
+      for (const match of source.matchAll(/prisma\.organization\.create\(\{\s*data:\s*\{/g)) {
+        const body = dataObject(source, match.index! + match[0].length - 1);
+        if (!/\bcurrency\s*:/.test(body) || !/\bcountry\s*:/.test(body)) offenders.push(`${path.relative(ROOT, file)}: ${body.slice(0, 80)}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('has no createOrganization call that omits either, which the type system cannot see', () => {
+    // `organizationService.createOrganization` takes `Record<string, unknown>`, so a missing currency compiles. Until it takes the Prisma input type (#250's
+    // follow-up), this scan is the only thing standing between a new call site and a NOT NULL failure at setup.
+    const offenders: string[] = [];
+    for (const file of files(ROOT)) {
+      const source = fs.readFileSync(file, 'utf8');
+      for (const match of source.matchAll(/createOrganization\(\{/g)) {
+        const body = dataObject(source, match.index! + match[0].length - 1);
+        if (!/\bcurrency\s*:/.test(body) || !/\bcountry\s*:/.test(body)) offenders.push(`${path.relative(ROOT, file)}: ${body.slice(0, 80)}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('judges the exact set of files it found, so a partial rename cannot slip through', () => {
+    // The rule the sweep follows, and the reason this file can stay small: the currency a test names is the currency that test is about; where a test is about
+    // nothing currency-specific it names the value the column default used to supply (SA/SAR), because a sweep that changes a test's inputs for no reason is worse
+    // than one that fails loudly.
+    //
+    // Pinned, not a floor: `> 100` lets a rename of sixty files through while six still match, and a guard that reports on a subset of its subject is the defect
+    // this file exists to catch. When a call site is added or removed on purpose, this number changes with it and the reviewer sees that.
+    const sources = files(ROOT).map((file) => fs.readFileSync(file, 'utf8'));
+    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(128);
+    expect(sources.filter((source) => /createOrganization\(\{/.test(source)).length).toBe(11);
+  });
+
+  it('lets a new organisation be created with its country, and keeps it out of what an update may change', () => {
+    // The defect this catches: `createOrganization` picks from an allow-list, so a field missing from it is silently dropped and the insert fails on the column
+    // the schema now requires. It is how the demo clinic's `country` vanished in `backup-restore` while every unit test was green.
+    expect(ORGANIZATION_CREATE_FIELDS).toContain('country');
+    expect(ORGANIZATION_CREATE_FIELDS).toContain('currency');
+    // And an update still cannot move a clinic between countries: that decides its VAT defaults and its currency, both written once at setup.
+    expect(ORGANIZATION_UPDATABLE_FIELDS).not.toContain('country');
+  });
+});

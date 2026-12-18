@@ -19,7 +19,7 @@ let b: SeededContext;
 beforeAll(async () => {
   await resetDb();
   a = await seedOrgBranchAdmin();
-  const organization = await prisma.organization.create({ data: { name: 'Clinic B', slug: 'clinic-b' } });
+  const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Clinic B', slug: 'clinic-b' } });
   const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'B main', code: 'B-1', is_main: true } });
   b = { organizationId: organization.id, branchId: branch.id } as SeededContext;
   await prisma.patient.create({ data: { branch_id: a.branchId, patient_number: 'PA-1', first_name: 'A', last_name: 'Test', phone: '+966500000001' } });

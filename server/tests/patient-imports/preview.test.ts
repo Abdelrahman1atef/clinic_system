@@ -44,7 +44,7 @@ describe('patient-import preview', () => {
   });
 
   it('404s a branch of another organisation', async () => {
-    const otherOrg = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000222' } });
+    const otherOrg = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000222' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: otherOrg.id, name: 'Other Main', code: 'OMAIN', is_main: true } });
     await expect(
       service.previewImport({ branch_id: otherBranch.id, file_name: 'f.csv', header: HEADER_EN, rows: [['John', 'Smith', '+966500000011']] }, actor())

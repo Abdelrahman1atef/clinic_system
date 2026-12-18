@@ -30,7 +30,7 @@ describe('insurance companies', () => {
     ctx = await seedCycleContext(app);
     adminToken = (await createUserWithRoles(app, ctx, ['admin'])).token;
     assistantToken = (await createUserWithRoles(app, ctx, ['assistant'])).token;
-    const other = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000078' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000078' } });
     foreignId = (await prisma.insuranceCompany.create({ data: { organization_id: other.id, name: 'Tawuniya' } })).id;
   });
   afterAll(disconnectDb);

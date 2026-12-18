@@ -21,7 +21,7 @@ describe('GET /plan', () => {
     a = await seedOrgBranchAdmin();
     ownerA = await loginAs(app);
 
-    const orgB = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000001' } });
+    const orgB = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000001' } });
     const branchB = await prisma.branch.create({ data: { organization_id: orgB.id, name: 'Other main', code: 'OTH', is_main: true } });
     const rolesB = await provisionRoles(orgB.id);
     for (const email of ['b1@other.clinic', 'b2@other.clinic', 'b3@other.clinic']) {

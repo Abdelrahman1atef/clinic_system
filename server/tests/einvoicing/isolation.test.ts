@@ -28,7 +28,7 @@ describe('clinic e-invoicing: isolation (063)', () => {
   afterAll(disconnectDb);
 
   it('a second clinic sees no settings, no unit and no document of the first', async () => {
-    const other = await prisma.organization.create({ data: { name: 'Other', email: 'other@test.clinic', phone: '+966500000001', ...setUpBilling() } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other', email: 'other@test.clinic', phone: '+966500000001', ...setUpBilling() } });
     const branch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Main', code: 'OTH', is_main: true } });
     const roles = await provisionRoles(other.id);
     await prisma.user.create({

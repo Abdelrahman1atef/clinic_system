@@ -107,7 +107,7 @@ describe('a database owned by a non-superuser (managed PostgreSQL)', () => {
   });
 
   it('the owner (data steps), clinic_bypass and clinic_app each see what they should', async () => {
-    const orgs = [await owner.organization.create({ data: { name: 'Managed A', slug: 'managed-a' } }), await owner.organization.create({ data: { name: 'Managed B', slug: 'managed-b' } })];
+    const orgs = [await owner.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Managed A', slug: 'managed-a' } }), await owner.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Managed B', slug: 'managed-b' } })];
     const branches = [];
     for (const [i, org] of orgs.entries()) {
       branches.push(await owner.branch.create({ data: { organization_id: org.id, name: `Main ${i}`, code: `M-${i}`, is_main: true } }));

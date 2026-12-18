@@ -138,7 +138,7 @@ describe('immutability', () => {
 
 describe('reading the log', () => {
   const seedClinicEntries = async () => {
-    const org = await prisma.organization.create({ data: { name: 'Audited Clinic' } });
+    const org = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Audited Clinic' } });
     const other = await createAdmin({ role: 'platform_finance' });
     await prisma.platformAuditLog.createMany({
       data: [

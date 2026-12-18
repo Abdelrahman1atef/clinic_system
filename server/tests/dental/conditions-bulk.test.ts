@@ -115,7 +115,7 @@ describe('dental: bulk conditions', () => {
   });
 
   it('404s a chart of a foreign organisation', async () => {
-    const foreignOrg = await prisma.organization.create({ data: { name: 'Foreign Bulk Clinic' } });
+    const foreignOrg = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Foreign Bulk Clinic' } });
     const foreignBranch = await prisma.branch.create({ data: { organization_id: foreignOrg.id, name: 'Main', code: 'MAIN', is_main: true } });
     const foreignPatient = await prisma.patient.create({ data: { branch_id: foreignBranch.id, patient_number: 'P-FOREIGN-BULK', first_name: 'F', last_name: 'B', phone: '+966500008300' } });
     const foreignChart = await prisma.dentalChart.create({ data: { patient_id: foreignPatient.id, chart_type: 'adult' } });

@@ -39,7 +39,7 @@ describe('audit log endpoints', () => {
     await seedEntry({ action: 'read', created_at: new Date(Date.now() - 2 * day) });
     await seedEntry({ action: 'update', entity_type: 'user', entity_id: otherUserId, user_id: otherUserId, created_at: new Date(Date.now() - 1 * day) });
     // Another organisation's entry must never leak.
-    const foreignOrg = await prisma.organization.create({ data: { name: 'Elsewhere' } });
+    const foreignOrg = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Elsewhere' } });
     const foreignBranch = await prisma.branch.create({ data: { organization_id: foreignOrg.id, name: 'F', code: 'F' } });
     const foreignUser = await prisma.user.create({
       data: { organization_id: foreignOrg.id, branch_id: foreignBranch.id, email: 'f@elsewhere.clinic', password_hash: 'x', first_name: 'F', last_name: 'U' },

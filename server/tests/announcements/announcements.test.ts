@@ -26,7 +26,7 @@ let otherPlanId: string;
 let specialtyId: string;
 
 const seedOrg = async (slug: string, planFor?: string): Promise<{ ctx: SeededContext; ownerEmail: string; staffEmail: string }> => {
-  const organization = await prisma.organization.create({ data: { name: `Org ${slug}`, email: `${slug}@announce.test`, phone: '+966500000001', ...(planFor ? { plan_id: planFor } : {}) } });
+  const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: `Org ${slug}`, email: `${slug}@announce.test`, phone: '+966500000001', ...(planFor ? { plan_id: planFor } : {}) } });
   const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main', code: 'MAIN', is_main: true } });
   const roles = await provisionRoles(organization.id);
   const hash = await bcrypt.hash(ADMIN_PASSWORD, 4);

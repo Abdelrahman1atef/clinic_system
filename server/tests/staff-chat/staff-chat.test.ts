@@ -48,7 +48,7 @@ describe('staff chat', () => {
     expect(JSON.stringify(notice)).not.toContain(text);
     expect(await prisma.notification.count({ where: { user_id: ctx.otherDoctor.id, title_key: 'notification.staff_chat.title' } })).toBe(1);
 
-    const otherClinic = await prisma.organization.create({ data: { name: 'Other clinic', staff_chat_enabled: true } });
+    const otherClinic = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other clinic', staff_chat_enabled: true } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: otherClinic.id, name: 'Other main', code: 'OTH', is_main: true } });
     const roles = await provisionRoles(otherClinic.id);
     const outsider = await createUserWithRoles(app, {

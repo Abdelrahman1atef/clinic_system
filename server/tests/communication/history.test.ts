@@ -153,7 +153,7 @@ describe('patient message history', () => {
   });
 
   it("answers 404 for another organisation's patient", async () => {
-    const other = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000077' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000077' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTH' } });
     const foreign = await prisma.patient.create({ data: { branch_id: otherBranch.id, patient_number: 'P-HIST-X', first_name: 'X', last_name: 'Y', phone: '0501110000' } });
     expect((await history(receptionist, foreign.id)).status).toBe(404);

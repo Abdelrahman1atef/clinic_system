@@ -22,7 +22,7 @@ describe('GET /audit-logs?format=csv (062 FR-031)', () => {
     token = await loginAs(app);
     await seed({ action: 'create', description: '=HYPERLINK("http://x")', changes: { first_name: { before: 'Secret Before', after: 'Secret After' } } });
     await seed({ action: 'read', description: 'a read' });
-    const foreign = await prisma.organization.create({ data: { name: 'Elsewhere' } });
+    const foreign = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Elsewhere' } });
     const foreignBranch = await prisma.branch.create({ data: { organization_id: foreign.id, name: 'F', code: 'F' } });
     const foreignUser = await prisma.user.create({
       data: { organization_id: foreign.id, branch_id: foreignBranch.id, email: 'f@elsewhere.clinic', password_hash: 'x', first_name: 'F', last_name: 'U' },

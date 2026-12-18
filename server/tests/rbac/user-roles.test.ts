@@ -36,7 +36,7 @@ describe('user role assignment', () => {
   });
 
   it('rejects roles that belong to another organisation with a localised field error', async () => {
-    const other = await prisma.organization.create({ data: { name: 'Other' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other' } });
     const foreign = await prisma.role.create({ data: { organization_id: other.id, name: 'Foreign', slug: 'foreign' } });
     const res = await request(app).post('/api/v1/users').set(bearer(ownerToken)).send(newUser([foreign.id], 'b@test.clinic'));
     expect(res.status).toBe(400);
@@ -84,7 +84,7 @@ describe('user role assignment', () => {
   });
 
   it('scopes users to the caller organisation and lists roles on every payload', async () => {
-    const other = await prisma.organization.create({ data: { name: 'Other 2' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other 2' } });
     const branch = await prisma.branch.create({ data: { organization_id: other.id, name: 'B', code: 'B' } });
     const stranger = await prisma.user.create({
       data: { organization_id: other.id, branch_id: branch.id, email: 'stranger@test.clinic', password_hash: 'x', first_name: 'S', last_name: 'T' },

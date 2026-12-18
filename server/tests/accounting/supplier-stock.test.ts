@@ -397,7 +397,7 @@ describe('accounting supplier stock receipt integration', () => {
   });
 
   it('posts moving-average issues at the exact weighted cost with a balanced inventory journal', async () => {
-    const organization = await prisma.organization.create({ data: { name: `Moving average ${crypto.randomUUID()}`, currency: 'SAR' } });
+    const organization = await prisma.organization.create({ data: { country: 'SA', name: `Moving average ${crypto.randomUUID()}`, currency: 'SAR' } });
     const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main', code: 'MA' } });
     const actor = await prisma.user.create({ data: { organization_id: organization.id, branch_id: branch.id,
       email: `moving-average-${crypto.randomUUID()}@test.clinic`, password_hash: 'fixture', first_name: 'Accounting', last_name: 'Worker' } });

@@ -41,7 +41,7 @@ describe('patient communication preferences (consent)', () => {
     accountant = (await createUserWithRoles(app, ctx, ['accountant'])).token;
     doctor = (await createUserWithRoles(app, ctx, ['doctor'])).token;
     patientId = await newPatient('P-CONSENT-1');
-    const other = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000077' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000077' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTH' } });
     foreignPatientId = await newPatient('P-CONSENT-X', otherBranch.id);
   });

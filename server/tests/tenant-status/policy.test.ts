@@ -46,7 +46,7 @@ describe('statusOf (cached lookup)', () => {
   afterAll(disconnectDb);
 
   it('reads the status and serves it from the cache until it is cleared', async () => {
-    const org = await prisma.organization.create({ data: { name: 'Cached' } });
+    const org = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Cached' } });
     expect(await statusOf(org.id)).toBe('active');
     await prisma.organization.update({ where: { id: org.id }, data: { status: 'suspended' } });
     expect(await statusOf(org.id)).toBe('active');
@@ -60,8 +60,8 @@ describe('statusOf (cached lookup)', () => {
   });
 
   it('keeps the cache per organisation', async () => {
-    const a = await prisma.organization.create({ data: { name: 'A' } });
-    const b = await prisma.organization.create({ data: { name: 'B', status: 'suspended' } });
+    const a = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'A' } });
+    const b = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'B', status: 'suspended' } });
     expect(await statusOf(a.id)).toBe('active');
     expect(await statusOf(b.id)).toBe('suspended');
   });

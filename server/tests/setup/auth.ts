@@ -66,7 +66,10 @@ export const setUpBilling = () => ({ default_new_consultation_fee: 0, default_fo
 /** Creates one organisation, branch, the six system roles and an active owner user (049: set up unless `setup: false`). */
 export const seedOrgBranchAdmin = async ({ setup = true }: { setup?: boolean } = {}): Promise<SeededContext> => {
   const organization = await prisma.organization.create({
-    data: { name: 'Test Clinic', email: 'org@test.clinic', phone: '+966500000000', ...(setup ? setUpBilling() : {}) },
+    // #250: the shared fixture keeps the clinic it has always been - Saudi, riyals - because the suites built on it are about Saudi behaviour: ZATCA
+    // e-invoicing, 15% VAT, the +966 numbers they assert on. A suite that needs another country passes one; the demo seed, not this fixture, is where the
+    // Egyptian clinic lives.
+    data: { currency: 'SAR', country: 'SA', name: 'Test Clinic', email: 'org@test.clinic', phone: '+966500000000', ...(setup ? setUpBilling() : {}) },
   });
   const branch = await prisma.branch.create({
     data: { organization_id: organization.id, name: 'Main', code: 'MAIN', is_main: true },

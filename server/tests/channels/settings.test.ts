@@ -80,7 +80,7 @@ describe('saving credentials', () => {
   });
 
   it('answers 409, not 500, when the unique index refuses a number another clinic connected between the check and the save', async () => {
-    const other = await prisma.organization.create({ data: { name: 'Racing clinic', slug: 'racing-clinic' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Racing clinic', slug: 'racing-clinic' } });
     await prisma.tenantChannelSetting.create({ data: { organization_id: other.id, channel: 'whatsapp', provider: 'meta', whatsapp_phone_number_id: '3000001', status: 'connected' } });
     // The pre-check is bypassed: it sees nothing (as when the other clinic's row is written a moment later).
     const spy = jest.spyOn(channelRepository, 'phoneNumberIdTakenBy').mockResolvedValue(false as never);
@@ -93,7 +93,7 @@ describe('saving credentials', () => {
   });
 
   it('refuses a phone number that belongs to another clinic', async () => {
-    const other = await prisma.organization.create({ data: { name: 'Other' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other' } });
     await prisma.tenantChannelSetting.create({ data: { organization_id: other.id, channel: 'whatsapp', provider: 'meta', whatsapp_phone_number_id: '5550001' } });
     const res = await put('whatsapp', meta('5550001'));
     expect(res.status).toBe(409);

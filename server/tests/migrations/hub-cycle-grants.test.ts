@@ -72,7 +72,7 @@ describe('migration hub_cycle: permission data step', () => {
   beforeAll(async () => {
     await resetDb();
     one = await seedOrgBranchAdmin();
-    const two = await prisma.organization.create({ data: { name: 'Second Clinic' } });
+    const two = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Second Clinic' } });
     await prisma.role.create({ data: { organization_id: two.id, name: 'Doctor', slug: 'doctor', is_system: true } });
     await prisma.role.create({ data: { organization_id: two.id, name: 'Accountant', slug: 'accountant', is_system: true } });
     const custom = await prisma.role.create({ data: { organization_id: one.organizationId, name: 'Custom', slug: 'custom' } });
@@ -194,7 +194,7 @@ describe('migration hub_cycle: constraints and backfill', () => {
     });
     await prisma.user.create({ data: { ...base, email: 'n3@test.clinic' } });
     await prisma.user.create({ data: { ...base, email: 'n4@test.clinic' } });
-    const other = await prisma.organization.create({ data: { name: 'Other Clinic' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Main', code: 'MAIN' } });
     await prisma.user.create({
       data: { ...base, organization_id: other.id, branch_id: otherBranch.id, email: 'n5@test.clinic', employee_number: 'E-001' },

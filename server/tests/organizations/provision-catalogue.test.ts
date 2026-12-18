@@ -15,7 +15,7 @@ afterAll(disconnectDb);
 describe('system roles of a new clinic', () => {
   it('get every §20 grant even when the permission catalogue was never written', async () => {
     expect(await prisma.permission.count()).toBe(0);
-    const organization = await organizationService.createOrganization({ name: 'Fresh Clinic', timezone: 'Asia/Riyadh', currency: 'SAR' });
+    const organization = await organizationService.createOrganization({ name: 'Fresh Clinic', timezone: 'Asia/Riyadh', currency: 'SAR', country: 'SA' });
     const roles = await prisma.role.findMany({ where: { organization_id: organization.id }, include: { _count: { select: { role_permissions: true } } } });
     for (const slug of SYSTEM_ROLE_SLUGS.filter((s) => s !== 'owner')) {
       expect({ slug, grants: roles.find((r) => r.slug === slug)?._count.role_permissions }).toEqual({ slug, grants: DEFAULT_ROLE_GRANTS[slug].length });

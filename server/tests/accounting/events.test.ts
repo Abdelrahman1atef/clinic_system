@@ -12,7 +12,7 @@ afterAll(disconnectDb);
 
 it('lists reviewed events within tenant and branch scope and audits authorized retry', async () => {
   const createClinic = async (name: string) => {
-    const organization = await prisma.organization.create({ data: { name } });
+    const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name } });
     const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main', code: 'MAIN' } });
     const roles = await provisionRoles(organization.id);
     await prisma.tenantFeatureOverride.create({ data: { organization_id: organization.id, key: 'core.accounting', enabled: true,

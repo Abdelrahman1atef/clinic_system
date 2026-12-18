@@ -23,7 +23,7 @@ describe('billing: price list, categories, settings, fees', () => {
     await resetDb();
     await startAudit();
     ctx = await seedCycleContext(app);
-    const other = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000078' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000078' } });
     const branch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTH' } });
     otherOrgServiceId = (await prisma.service.create({ data: { branch_id: branch.id, organization_id: other.id, name: 'Foreign', code: 'X-1' } })).id;
   });

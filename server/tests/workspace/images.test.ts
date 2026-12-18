@@ -170,7 +170,7 @@ describe('organisation logo (POST/GET /organizations/:id/logo)', () => {
   });
 
   it("hides another organisation's logo", async () => {
-    const other = await prisma.organization.create({ data: { name: 'Other clinic' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other clinic' } });
     expect((await logo(owner, other.id)).status).toBe(404);
     expect((await upload(owner, { buffer: png(), name: 'logo.png' }, other.id)).status).toBe(404);
   });

@@ -353,7 +353,7 @@ describe('messages — preview and manual send', () => {
       expect(mismatch.status).toBe(422);
       expect(mismatch.body.message).toBe(msg('message.template_channel_mismatch'));
 
-      const other = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000077' } });
+      const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000077' } });
       const foreign = await prisma.messageTemplate.create({ data: { organization_id: other.id, name: 'Foreign', type: 'general', channel: 'sms', language: 'en', body: 'Hi' } });
       expect((await send(receptionist, { patient_id: patientId, channel: 'sms', template_id: foreign.id })).status).toBe(404);
     });
@@ -365,7 +365,7 @@ describe('messages — preview and manual send', () => {
         expect(res.status).toBe(409);
         expect(res.body.message).toBe(msg('message.patient_inactive'));
       }
-      const other = await prisma.organization.create({ data: { name: 'Other Clinic 2', email: 'other2@test.clinic', phone: '+966500000078' } });
+      const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic 2', email: 'other2@test.clinic', phone: '+966500000078' } });
       const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTH2' } });
       const foreign = await prisma.patient.create({ data: { branch_id: otherBranch.id, patient_number: 'P-FOREIGN', first_name: 'X', last_name: 'Y', phone: '0501110000' } });
       expect((await send(receptionist, { patient_id: foreign.id, channel: 'sms', body: 'Hello' })).status).toBe(404);
