@@ -66,6 +66,8 @@ describe('every delete path that can reach one of them (#218)', () => {
    */
   const guarded = (file: string, guard: string, before: string[]) => {
     const source = read(file);
+    // The whole call, not its first line: `assertNoPermanentTables(clearOrder()` alone would still pass with the declared list changed to anything,
+    // and the declared list is exactly the judgement a reviewer has to read. A change to it has to show up as a change to this test.
     expect(source).toContain(guard);
     const at = source.indexOf(guard);
     for (const needle of before) {
@@ -76,21 +78,21 @@ describe('every delete path that can reach one of them (#218)', () => {
   };
 
   it('clear-patient-records refuses a permanent table it did not declare, before it deletes anything', () => {
-    guarded('server/scripts/clear-patient-records.ts', 'assertNoPermanentTables(clearOrder()', ['deleteMany']);
+    guarded('server/scripts/clear-patient-records.ts', "assertNoPermanentTables(clearOrder(), ['EInvoiceDocument']);", ['deleteMany']);
   });
 
   it('orphan-files refuses a production deployment before it removes a file', () => {
-    guarded('server/src/cli/orphan-files.ts', "assertNotProduction('orphan-files --delete')", ['store.remove(']);
+    guarded('server/src/cli/orphan-files.ts', "assertNotProduction('orphan-files --delete');", ['store.remove(']);
   });
 
   it('the demo reset cannot reach the histories at all: it refuses when they exist, before the first delete', () => {
     // Stronger than the list for this path - the reset refuses a demo that carries either history rather than declaring it, which is why the guard
     // here is a count and not a declaration.
-    guarded('server/src/cli/demo-clinic.ts', 'careFinancialRequest.count', ['tx.campaignRecipient.deleteMany']);
-    guarded('server/src/cli/demo-clinic.ts', 'careEpisodeAssignmentHistory.count', ['tx.campaignRecipient.deleteMany']);
+    guarded('server/src/cli/demo-clinic.ts', 'const financialRequests = await prisma.careFinancialRequest.count({ where: { organization_id: organizationId } });', ['tx.campaignRecipient.deleteMany']);
+    guarded('server/src/cli/demo-clinic.ts', 'const assignmentHistory = await prisma.careEpisodeAssignmentHistory.count({ where: { organization_id: organizationId } });', ['tx.campaignRecipient.deleteMany']);
   });
 
   it('the automated sweep is refused outside a test database, which is the other half of the rule', () => {
-    guarded('server/src/cli/demo-clinic.ts', "assertTestDatabaseOnly('demo:clinic --reset')", ['await resetDemoContent(']);
+    guarded('server/src/cli/demo-clinic.ts', "assertTestDatabaseOnly('demo:clinic --reset');", ['await resetDemoContent(']);
   });
 });
