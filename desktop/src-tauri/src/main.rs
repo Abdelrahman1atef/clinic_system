@@ -23,7 +23,7 @@ mod ca;
 use std::sync::Mutex;
 
 use tauri::webview::NewWindowResponse;
-use tauri::{Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
 /// The address this build opens, compiled in by `build.rs` and already normalized by `scripts/address.mjs`.
 const ADDRESS: &str = env!("CLINIC_ADDRESS");

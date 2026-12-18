@@ -66,7 +66,8 @@
         font-size: 14px;
         direction: ltr;
         unicode-bidi: isolate;
-        word-break: break-all;
+        /* A file name or a command is one token: inside an Arabic sentence it was breaking after `clinic-local-`, which reads as two words. */
+        white-space: nowrap;
       }
       .fingerprint {
         display: block;
@@ -76,6 +77,7 @@
         background: rgba(127, 127, 127, 0.06);
         margin: 6px 0 10px;
         text-align: left;
+        word-break: break-all;
         user-select: all;
       }
       .label { font-size: 15px; color: var(--muted); margin-bottom: 2px; }
@@ -86,6 +88,10 @@
         border-radius: 6px;
         background: rgba(127, 127, 127, 0.08);
         text-align: left;
+        /* A file name or a command is one token: breaking it mid-word is how `clinic-local-ca.crt` ended up split across two lines inside an
+           Arabic sentence. It scrolls instead. */
+        white-space: nowrap;
+        overflow-x: auto;
       }
       /* The comparison is the security control, so it is a box and not a sentence in a paragraph. */
       .check {
@@ -244,9 +250,15 @@
             </p>
           </li>
           <li>
-            <p>وإذا فضّلت التثبيت يدويًا، فالملف نفسه موجود باسم <code>clinic-local-ca.crt</code> في مجلد بيانات التطبيق:</p>
+            <p>
+              وإذا كان زر التثبيت قد عمل، فالشهادة نفسها موجودة في مجلد بيانات التطبيق باسم <code>clinic-local-ca.crt</code>، ويمكن تثبيتها يدويًا من
+              هناك في موجه أوامر بصلاحيات المسؤول:
+            </p>
             <code class="block">certutil -addstore -f Root clinic-local-ca.crt</code>
-            <p class="en">If you would rather install it by hand, the same file is in this app's data folder, and the command is that one.</p>
+            <p class="en">
+              If the install button has run, the same certificate is in this app's data folder as clinic-local-ca.crt, and it can be installed by hand
+              from there in an Administrator prompt.
+            </p>
           </li>
         </ol>
         <div class="actions" id="remove-row" hidden>
