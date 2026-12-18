@@ -1,7 +1,21 @@
 # The desktop shell (T021, 079 WP-27)
 
-One window, one address, compiled in per customer. This is a container for the product, not a second product: the shell opens the clinic's own
+One window, one address, compiled in at build time. This is a container for the product, not a second product: the shell opens the clinic's own
 `https` address, and reception and doctor machines still use a browser against the same server (#200).
+
+**One build per address, not one build per clinic.** A clinic running the product on its own machine serves the same `https://clinic.local`, so one
+build serves every one of them; a separate build happens only for a clinic that has its own domain. What is sold per clinic is the **licence**
+(the feature set, WP-07/WP-08), not the binary.
+
+**Why the address is compiled in rather than read from a file.** `ca.rs` makes exactly one request with certificate verification off - the read of
+the local authority's root, over the connection that root is meant to make trustworthy. If the address came from a configuration file, anyone who
+could write that file could point that one unverified request at their own server and offer their own root, leaving only the fingerprint comparison
+- a person at a clinic comparing two SHA-256 strings - between them and an installed certificate. A compiled address means replacing a signed binary
+instead. That is the whole reason, and it is the reason to keep it until something better exists.
+
+**The planned direction.** T029 (signed installation, trusted HTTPS and pairing) and T031 (installation identity and registration) make the address
+a **verified value bound to the installation identity at pairing** rather than a compiled constant. When that lands, the constant goes and the
+README paragraph above becomes history - until then, do not harden the constant as though it were permanent.
 
 ## What is here
 
@@ -16,7 +30,7 @@ One window, one address, compiled in per customer. This is a container for the p
 
 ## Building one for a customer
 
-Per-customer builds are the product model: the address is baked in, so a different clinic is a different build and a different signature.
+The address is baked in, so a different **address** is a different build and a different signature - which for self-hosted clinics means the same build, because they all serve `https://clinic.local`. See the note at the top.
 
 The build calls `scripts/address.mjs` to check the address, so the rules are the tested ones - and the value compiled in is the normalized one it
 printed, not the string that was typed.
