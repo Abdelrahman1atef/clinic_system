@@ -9,9 +9,10 @@
 -- attached to a trigger). A `SECURITY DEFINER` function that is not a trigger is deliberately left out - it runs as its owner, and
 -- `tests/architecture/*` asserts none of them is executable by a runtime role.
 --
--- `ALTER DEFAULT PRIVILEGES` follows, so the next migration that creates a function does not reopen this. That also covers future
--- definer functions, which is the broad side of it; the control is the existing test that no `SECURITY DEFINER` function outside a
--- trigger is executable by a runtime role. Broad grant, specific check.
+-- **No `ALTER DEFAULT PRIVILEGES`.** It would grant `EXECUTE` on every function a later migration creates, `SECURITY DEFINER` ones
+-- included, and the architecture case only appears to catch that because it re-provisions before asserting - it measures the
+-- provisioning, not the schema a fresh install ends in. Every migration from here on grants `EXECUTE` on the functions it creates, in
+-- the same file, and `tests/architecture/function-grants.test.ts` refuses one that does not; this file repairs the 55 that predate it.
 DO $$
 DECLARE
   f record;
@@ -32,11 +33,4 @@ BEGIN
   LOOP
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %s', f.signature, grantees);
   END LOOP;
-END $$;
-
-DO $$
-BEGIN
-  IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'clinic_app') THEN
-    EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO clinic_app, clinic_bypass';
-  END IF;
 END $$;
