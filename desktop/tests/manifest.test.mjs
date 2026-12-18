@@ -47,6 +47,11 @@ test('the shell depends on tauri and the opener exactly once each', () => {
   assert.ok((keysBySection(cargo).get('build-dependencies') ?? []).includes('tauri-build'));
 });
 
+test('the default icon the Tauri context needs is in the tree', () => {
+  // `tauri::generate_context!` opens `icons/icon.png` whether or not `bundle.icon` names it; its absence is what failed the second CI run.
+  assert.ok(fs.existsSync(path.join(root, 'src-tauri/icons/icon.png')), 'icons/icon.png is required by generate_context!');
+});
+
 test('every asset tauri.conf.json names exists on disk', () => {
   const named = config.bundle?.icon ?? [];
   for (const icon of named) assert.ok(fs.existsSync(path.join(root, 'src-tauri', icon)), `${icon} is named but missing`);

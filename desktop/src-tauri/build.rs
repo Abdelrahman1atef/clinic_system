@@ -34,4 +34,8 @@ fn main() {
 
     let address = String::from_utf8_lossy(&checked.stdout).trim().to_string();
     println!("cargo:rustc-env=CLINIC_ADDRESS={address}");
+
+    // Tauri 2's own build step: it generates the context `tauri::generate_context!` compiles against, including the icon check that caught this
+    // crate's first real failure ("failed to open icon icons/icon.png"). Without this call the crate does not build at all.
+    tauri_build::build();
 }
