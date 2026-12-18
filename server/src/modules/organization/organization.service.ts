@@ -46,7 +46,10 @@ export type CreateOrganizationInput = { name: string; currency: string; country:
 
 export const createOrganization = async (body: CreateOrganizationInput) => {
   refuseFreeTextLogo(body);
-  const data = pick(body, ORGANIZATION_CREATE_FIELDS) as Prisma.OrganizationCreateInput;
+  // #250: the three columns the database requires come from the typed input directly, not through the allow-list, so the value that reaches the insert is known to
+  // carry them. The rest is still allow-listed, which is what stops a request body setting a column nobody chose.
+  const { name, currency, country } = body;
+  const data = { ...pick(body, ORGANIZATION_CREATE_FIELDS), name, currency, country } as Prisma.OrganizationCreateInput;
   // 028: the new organisation's id is chosen first so its row, roles, catalogue and templates are all written as that
   // organisation (a policy only lets a row through whose organisation is the transaction's).
   const id = crypto.randomUUID();

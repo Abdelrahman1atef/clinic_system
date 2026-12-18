@@ -3,6 +3,7 @@ export {};
 import fs from 'fs';
 import path from 'path';
 import { ORGANIZATION_CREATE_FIELDS, ORGANIZATION_UPDATABLE_FIELDS } from '../../src/modules/organization/organization.constants';
+import { createOrganization } from '../../src/modules/organization/organization.service';
 
 /**
  * #250: an organisation is created with a currency and a country, always.
@@ -83,5 +84,23 @@ describe('every organisation is created with a currency and a country (#250)', (
     expect(ORGANIZATION_CREATE_FIELDS).toContain('currency');
     // And an update still cannot move a clinic between countries: that decides its VAT defaults and its currency, both written once at setup.
     expect(ORGANIZATION_UPDATABLE_FIELDS).not.toContain('country');
+  });
+
+  it('will not compile a create that forgets the currency or the country', () => {
+    // The compile-time half of the guard: `lint-types` runs tsc over this file, so if `CreateOrganizationInput` widens back to a record these directives become
+    // unused and the build fails. That is the assertion - it is not executed, it is compiled.
+    // Written as named objects rather than inline literals so this file's own scan does not read them as call sites - they are deliberately invalid.
+    const noCountry = { name: 'No country', currency: 'EGP' };
+    const noCurrency = { name: 'No currency', country: 'EG' };
+    const noName = { currency: 'EGP', country: 'EG' };
+    const compiles = () => {
+      // @ts-expect-error a create with no country must not compile (#250)
+      void createOrganization(noCountry);
+      // @ts-expect-error a create with no currency must not compile (#250)
+      void createOrganization(noCurrency);
+      // @ts-expect-error a create with no name must not compile (#250)
+      void createOrganization(noName);
+    };
+    expect(typeof compiles).toBe('function');
   });
 });

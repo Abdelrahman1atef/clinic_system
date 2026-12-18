@@ -92,8 +92,9 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
 
   // 049 (MVP v1.47 §5 SR2, SR8): `--owner-is-provider` makes the Owner a provider; the clinic starts not set up for billing.
   it('reads --owner-is-provider (off unless given)', () => {
-    expect(parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test']).ownerIsProvider).toBe(false);
-    expect(parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test', '--owner-is-provider']).ownerIsProvider).toBe(true);
+    const base = ['--org-name', 'X', '--owner-email', 'owner@x.test', '--country', 'EG'];
+    expect(parseArgs(base).ownerIsProvider).toBe(false);
+    expect(parseArgs([...base, '--owner-is-provider']).ownerIsProvider).toBe(true);
   });
 
   it('creates the Owner a provider when asked; the clinic\'s default fees start not set and billing unconfirmed', async () => {
