@@ -502,7 +502,11 @@ export const installationId: string = (() => {
     return declared;
   }
   if (env.DEPLOYMENT_PROFILE === 'local') {
-    throw new Error('INSTALLATION_ID is required for a local installation: deploy/local/start.sh --init generates one and writes it into .env, and two installations without one would share a queue namespace');
+    throw new Error(
+      'INSTALLATION_ID is required for a local installation, because it names every queue in Redis and two installations without one would share a namespace. ' +
+        'Add INSTALLATION_ID=<id> to .env (lowercase letters, digits and dashes), or run deploy/local/start.sh, which generates one and writes it into the file you already have - ' +
+        'not --init, which replaces the installation\'s secrets. A restored copy should carry the id the backup manifest records (docs/operations/backup-restore.md).',
+    );
   }
   return env.NODE_ENV;
 })();

@@ -53,8 +53,9 @@ describe('queue namespace drain (WP-02 T016-02)', () => {
     await waitFor(async () => (await old.getFailedCount()) === 1);
     await worker.close();
     // Then the two states a queue holds without anybody working on it.
-    const waiting = await old.add('send', { patient: 'a' });
-    await old.add('send', { patient: 'b' }, { delay: 60_000 });
+    // A job of the kind `message.queue.ts` enqueues: a custom id, so enqueueing twice is a no-op, with its own attempt policy.
+    const waiting = await old.add('send', { patient: 'a' }, { jobId: 'msg-abc-123', attempts: 3, backoff: { type: 'fixed', delay: 1_000 } });
+    const delayed = await old.add('send', { patient: 'b' }, { delay: 60_000 });
 
     // The dry run is the default and it changes nothing: the counts are reported, the jobs stay where they are.
     const dry = await drainNamespace({ from: FROM, apply: false, bases: [PROBE] });
@@ -76,10 +77,20 @@ describe('queue namespace drain (WP-02 T016-02)', () => {
     expect(withFailed.queues[0]).toMatchObject({ moved: 1, leftFailed: 0 });
     expect(await old.getJobCounts('waiting', 'delayed', 'failed')).toMatchObject({ waiting: 0, delayed: 0, failed: 0 });
     expect(await fresh.getWaitingCount()).toBe(2);
-    // The payload survives the move; the id does not, which is the trade the drain makes deliberately (see its comment on at-least-once).
+    // What the move carries, asserted rather than described: the payload, the custom id (so a re-run cannot duplicate a message send) and the
+    // attempt policy. What it does not: the attempts already made, which are state on the job rather than an option.
     const movedJobs = await fresh.getJobs(['waiting']);
-    expect(movedJobs.map((job) => job.data)).toContainEqual({ patient: 'a' });
-    expect(waiting.id).toBeDefined();
+    const carried = movedJobs.find((job) => (job.data as { patient?: string }).patient === 'a');
+    expect(carried?.id).toBe('msg-abc-123');
+    expect(waiting.id).toBe('msg-abc-123');
+    expect(carried?.opts.attempts).toBe(3);
+    expect(carried?.opts.backoff).toEqual({ type: 'fixed', delay: 1_000 });
+    expect(carried?.attemptsMade).toBe(0);
+    // An auto-generated id is a number, and BullMQ refuses a numeric string as a custom id - so that job arrives under a fresh one.
+    const movedDelayed = await fresh.getJobs(['delayed']);
+    expect(movedDelayed).toHaveLength(1);
+    expect(movedDelayed[0].id).not.toBe(delayed.id);
+    expect(movedDelayed[0].data).toEqual({ patient: 'b' });
   }, 30_000);
 
   it('refuses a namespace with work in flight, because a job moved while it runs runs twice or not at all', async () => {

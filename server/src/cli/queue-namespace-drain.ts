@@ -113,11 +113,17 @@ export const drainNamespace = async (opts: {
           if (state === 'failed' && !opts.includeFailed) continue;
           const jobs = await old.getJobs([state], 0, -1);
           for (const job of jobs) {
-            // Payload and options carry over; the id and the attempt count do not, because BullMQ refuses a numeric string as a custom id and a
-            // job's attempts belong to the queue that made them. So the move is at-least-once, not exactly-once: add first, remove second, and a
-            // crash in between duplicates a job rather than losing one - which is why the queues' own handlers are retry-safe (rule 4), and why a
-            // duplicate is the failure this tool chooses.
-            await fresh.add(job.name, job.data, { ...job.opts });
+            // What carries: the payload, and every option that decides how the job runs - `attempts`, `backoff`, `priority`, `removeOn*` - because
+            // they are the policy the queue was given. What does not: `attemptsMade`, which is state on the job rather than an option, so a moved job
+            // starts its attempt budget again.
+            //
+            // The id is the one judgement call. A custom id is the job's identity in its own queue - `message.queue.ts` sets it to the message id so
+            // that enqueueing twice is a no-op - and it carries, so a re-run of this drain cannot duplicate that work. An auto-generated id is a
+            // number, and BullMQ refuses a numeric string as a custom id, so those get a fresh one and the move is at-least-once for them: add first,
+            // remove second, so a crash duplicates rather than loses - which is why every handler here is retry-safe (rule 4).
+            const { jobId, ...opts } = job.opts;
+            const keepsId = jobId !== undefined && !/^\d+$/.test(String(jobId));
+            await fresh.add(job.name, job.data, keepsId ? { ...opts, jobId } : opts);
             await job.remove();
             move.moved += 1;
           }

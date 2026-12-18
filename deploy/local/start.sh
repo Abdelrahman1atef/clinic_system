@@ -160,6 +160,22 @@ if [ "$INIT" = "1" ]; then
   say "0/6  $ENV_FILE created from deploy/env.local.example, secrets generated, master key written to $MASTER_KEY_FILE"
 fi
 
+# --- 0b. an installation from before the queue namespace had an identity -----------------------------------------
+# 079 (WP-02 T016-02): INSTALLATION_ID names every queue in Redis, and a local installation is refused without one. An installation created before
+# this change has none - and `--init` is not the answer for it, because that rewrites the file with fresh secrets while the database volume keeps the
+# old password. So the id is generated here, once, into the file the installation already has. A restored copy is a different case and is not handled
+# here: it should carry the id the backup manifest records, and docs/operations/backup-restore.md says so.
+if [ -f "$ENV_FILE" ] && ! grep -q '^INSTALLATION_ID=..*' "$ENV_FILE"; then
+  NEW_ID="clinic-$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  if grep -q '^INSTALLATION_ID=' "$ENV_FILE"; then
+    sed -e "s|^INSTALLATION_ID=.*|INSTALLATION_ID=${NEW_ID}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+  else
+    printf 'INSTALLATION_ID=%s\n' "$NEW_ID" >>"$ENV_FILE"
+  fi
+  say "0/6  INSTALLATION_ID was not set: added ${NEW_ID} to $ENV_FILE (it names this installation's queue namespace)."
+  say "      If this machine is a restore, use the id the backup manifest records instead - docs/operations/backup-restore.md."
+fi
+
 # --- 1. the name ------------------------------------------------------------------------------------------------
 NAME="${1:-}"
 if [ -z "$NAME" ]; then
