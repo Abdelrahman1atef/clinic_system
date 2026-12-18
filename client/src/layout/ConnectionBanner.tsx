@@ -44,8 +44,9 @@ export default function ConnectionBanner() {
       </div>
     );
   }
-  // #249: what is on screen came from a kept copy. That is worth saying, and it is not the same sentence as an outage - the old code used the outage one,
-  // which told the clinic its work might not have saved while the service was answering everything else.
+  // #249: what is on screen came from a kept copy. `strategies.ts:83` produces that only after a read got no answer (no response, or 502/503/504), so the honest
+  // sentence is that the service did not answer and anything entered since may be lost - not the outage sentence, and not reassurance either: a write fails the
+  // same way, so telling someone their typing is safe is how it gets lost twice.
   if (data === 'saved') {
     return (
       <div data-app-chrome>

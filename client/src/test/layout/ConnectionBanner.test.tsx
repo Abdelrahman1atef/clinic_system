@@ -47,10 +47,13 @@ describe('<ConnectionBanner>', () => {
     // page may have answered - so it gets its own sentence and must not raise the outage one.
     render(<ConnectionBanner />);
     act(() => setServingSavedData());
-    expect(screen.getByText(/Showing saved data/i)).toBeInTheDocument();
+    // The sentence has to be true: a fallback happens only when a request got no answer, so anything typed since may genuinely be lost - and the old banner
+    // told the clinic the opposite ("check whether it was saved" at least, this one said the service was down; the reassuring version said it was fine).
+    expect(screen.getByText(/did not answer/i)).toBeInTheDocument();
+    expect(screen.getByText(/may not have been saved/i)).toBeInTheDocument();
     expect(screen.queryByText(/temporarily unavailable/i)).toBeNull();
     act(() => setServiceOk());
-    expect(screen.queryByText(/Showing saved data/i)).toBeNull();
+    expect(screen.queryByText(/did not answer/i)).toBeNull();
   });
 
   it('prefers "No connection" over "Service temporarily unavailable" when both are true at once', () => {
