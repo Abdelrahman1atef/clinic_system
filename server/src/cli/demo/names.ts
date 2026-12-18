@@ -18,12 +18,12 @@ export const FIRST_NAMES_AR = [
 ] as const;
 
 export const LAST_NAMES_EN = [
-  'El-Sayed', 'Abdelrahman', 'Fahmy', 'Zaki', 'Shoukry', 'El-Masry', 'Hegazy', 'Mansour',
+  'El-Sayed', 'Fahmy', 'Zaki', 'Shoukry', 'El-Masry', 'Hegazy', 'Mansour', 'Barakat',
   'Rashad', 'Abdelaziz', 'El-Sharkawy', 'Nassar',
 ] as const;
 
 export const LAST_NAMES_AR = [
-  'السيد', 'عبدالرحمن', 'فهمي', 'زكي', 'شكري', 'المصري', 'حجازي', 'منصور',
+  'السيد', 'فهمي', 'زكي', 'شكري', 'المصري', 'حجازي', 'منصور', 'بركات',
   'رشاد', 'عبدالعزيز', 'الشرقاوي', 'نصار',
 ] as const;
 
@@ -34,5 +34,9 @@ export const nameOf = (index: number): { first: string; first_ar: string; last: 
   return { first: FIRST_NAMES_EN[fi], first_ar: FIRST_NAMES_AR[fi], last: LAST_NAMES_EN[li], last_ar: LAST_NAMES_AR[li] };
 };
 
-/** `+2010000xxxxx` — an Egyptian mobile prefix with a reserved test range (R30), never a real subscriber number. */
-export const demoPhone = (index: number): string => `+2010000${String(index).padStart(5, '0')}`;
+/**
+ * A fictional Egyptian number that cannot be dialled: `+20` followed by a national number starting with `0`, which E.164 does not allow - Egyptian mobile
+ * numbers begin 10, 11, 12 or 15 and landlines with an area code, so no `+20 0…` number exists to ring. The previous value used the live Vodafone prefix `10`
+ * and called it a reserved test range; nothing in the tree documents such a block for Egypt, and inventing one is how demo data ends up as somebody's phone.
+ */
+export const demoPhone = (index: number): string => `+200${String(index).padStart(9, '0')}`;
