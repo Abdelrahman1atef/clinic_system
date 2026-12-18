@@ -68,11 +68,22 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
   it('refuses missing required arguments', () => {
     expect(() => parseArgs(['--owner-email', 'owner@x.test'])).toThrow(BootstrapRefusal);
     expect(() => parseArgs(['--org-name', 'X'])).toThrow(BootstrapRefusal);
+    // #250: the country is required too. A clinic is created here, by CLI, and there is no create endpoint to ask later - so this is the step that asks, and it
+    // does not pick a market for the clinic by default.
+    expect(() => parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test'])).toThrow(/--country is required/);
+    expect(() => parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test', '--country', 'ZZ'])).toThrow(/not an operating country/);
   });
 
-  it('parses the optional arguments with their defaults', () => {
-    const args = parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test']);
-    expect(args).toMatchObject({ orgName: 'X', ownerEmail: 'owner@x.test', country: 'SA', timezone: 'Asia/Riyadh', currency: 'SAR', branchName: 'Main' });
+  it('takes the currency and time zone from the country rather than a default of its own', () => {
+    const egypt = parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test', '--country', 'eg']);
+    expect(egypt).toMatchObject({ country: 'EG', currency: 'EGP', timezone: 'Africa/Cairo', branchName: 'Main' });
+    const kuwait = parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test', '--country', 'KW']);
+    expect(kuwait).toMatchObject({ country: 'KW', currency: 'KWD', timezone: 'Asia/Kuwait' });
+  });
+
+  it('keeps an explicit currency or time zone, because that one was chosen', () => {
+    const args = parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test', '--country', 'EG', '--currency', 'usd', '--timezone', 'Asia/Riyadh']);
+    expect(args).toMatchObject({ country: 'EG', currency: 'USD', timezone: 'Asia/Riyadh' });
   });
 
   it('accepts a strong, non-well-known password', () => {
@@ -81,8 +92,9 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
 
   // 049 (MVP v1.47 §5 SR2, SR8): `--owner-is-provider` makes the Owner a provider; the clinic starts not set up for billing.
   it('reads --owner-is-provider (off unless given)', () => {
-    expect(parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test']).ownerIsProvider).toBe(false);
-    expect(parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test', '--owner-is-provider']).ownerIsProvider).toBe(true);
+    const base = ['--org-name', 'X', '--owner-email', 'owner@x.test', '--country', 'EG'];
+    expect(parseArgs(base).ownerIsProvider).toBe(false);
+    expect(parseArgs([...base, '--owner-is-provider']).ownerIsProvider).toBe(true);
   });
 
   it('creates the Owner a provider when asked; the clinic\'s default fees start not set and billing unconfirmed', async () => {

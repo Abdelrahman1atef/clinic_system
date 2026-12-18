@@ -35,9 +35,21 @@ const refuseFreeTextLogo = (body: Record<string, unknown>) => {
  * the default specialties of its type, as the console's provisioning gives them: a dental clinic made here (the
  * bootstrap and demo CLIs) had no specialty, so its dental and periodontal charts were read-only.
  */
-export const createOrganization = async (body: Record<string, unknown>) => {
+/**
+ * #250: what creating an organisation takes. The type says what the database now says - a name, a currency and a country - so a call that forgets one fails to
+ * compile instead of failing at the insert. `Record<string, unknown>` could not express that, which is how nine call sites and two production scripts came to create
+ * organisations with no country at all.
+ */
+export type CreateOrganizationInput = { name: string; currency: string; country: string } & Partial<
+  Omit<Prisma.OrganizationCreateInput, 'name' | 'currency' | 'country'>
+>;
+
+export const createOrganization = async (body: CreateOrganizationInput) => {
   refuseFreeTextLogo(body);
-  const data = pick(body, ORGANIZATION_CREATE_FIELDS) as Prisma.OrganizationCreateInput;
+  // #250: the three columns the database requires come from the typed input directly, not through the allow-list, so the value that reaches the insert is known to
+  // carry them. The rest is still allow-listed, which is what stops a request body setting a column nobody chose.
+  const { name, currency, country } = body;
+  const data = { ...pick(body, ORGANIZATION_CREATE_FIELDS), name, currency, country } as Prisma.OrganizationCreateInput;
   // 028: the new organisation's id is chosen first so its row, roles, catalogue and templates are all written as that
   // organisation (a policy only lets a row through whose organisation is the transaction's).
   const id = crypto.randomUUID();
