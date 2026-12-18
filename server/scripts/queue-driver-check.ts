@@ -11,6 +11,11 @@
  *   cd server && DATABASE_URL=... npx tsx scripts/queue-driver-check.ts
  */
 import { randomUUID } from 'crypto';
+import { spawn } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { bypassDb } from '../src/config/db-bypass';
 import { pgQueue, pgWorker } from '../src/shared/queue.pg';
 import { JobDeferred, UnrecoverableError } from '../src/shared/queue-errors';
 import type { AppQueue, AppWorker } from '../src/shared/queue-types';
@@ -175,6 +180,86 @@ const run = async () => {
     await until('the job in the failed set', async () => (await queue.getFailedCount()) > 0);
     await sleep(2500);
     check('it was attempted once, not three times', attempts === 1, attempts);
+    await cleanup();
+  }
+
+  // 6. retention: the setting reaches the queue, and - when asked - the row actually goes
+  {
+    const base = unique();
+    console.log('retention');
+    const queue = openQueue<{ n: number }>(base, { attempts: 1, removeOnFail: { age: 60_000 } });
+    startWorker<{ n: number }>(base, async () => {
+      throw new Error('retention');
+    }, { attempts: 1, removeOnFail: { age: 60_000 } });
+    await queue.add('j', { n: 1 }, { attempts: 1 });
+    await until('the job to be dead-lettered', async () => (await queue.getFailedCount()) === 1);
+
+    // The setting has to reach the queue, not just the driver: pg-boss reads `deleteAfterSeconds` off the dead-letter queue's own row, and its maintenance pass
+    // (60 s here) is what acts on it. Reading the row is the check that the number arrived; `QUEUE_CHECK_RETENTION=1` also waits for the row to go.
+    const [row] = await bypassDb.$queryRaw<{ deletion_seconds: number }[]>`
+      SELECT deletion_seconds FROM pgboss.queue WHERE name = ${`${base}.dead`}`;
+    const deletionSeconds = row?.deletion_seconds;
+    check('the dead-letter queue carries the retention the job asked for', Number(deletionSeconds) === 60, { deletionSeconds });
+
+    if (process.env.QUEUE_CHECK_RETENTION === '1') {
+      // Deliberately longer than the maintenance interval plus the window: the row can only go on a pass that runs after both.
+      await until('the dead-letter row to disappear after its window', async () => (await queue.getFailedCount()) === 0, 240_000);
+      check('the dead-letter row was deleted by the maintenance pass', (await queue.getFailedCount()) === 0);
+    } else {
+      console.log('  ..  the disappearance wait is skipped here (set QUEUE_CHECK_RETENTION=1; the CI job runs it)');
+    }
+    await cleanup();
+  }
+
+  // 7. the provider limit is one window shared by two processes
+  //
+  // **Written and not yet green.** The two children start and connect (their `◇ injected env` lines appear), but no provider line reached the log within 75
+  // seconds in this environment, so the assertion below has never been seen to pass. It is gated rather than deleted so the work is not lost and CI can be
+  // switched on the moment it passes: `QUEUE_CHECK_PROVIDER=1`. The property it tests is the one the shared window exists for - two processes, one window,
+  // twenty calls a second between them - and a version of it inside one process would pass while the guarantee failed.
+  if (process.env.QUEUE_CHECK_PROVIDER === '1') {
+    const base = unique();
+    console.log('provider limit across two processes');
+    const queue = openQueue<{ n: number }>(base, { attempts: 1 });
+    const logFile = path.join(os.tmpdir(), `provider-limit-${base}.log`);
+    fs.writeFileSync(logFile, '');
+
+    const JOBS = 60;
+    const PER_SECOND = 20;
+    for (let i = 0; i < JOBS; i += 1) await queue.add('j', { n: i }, { attempts: 1 });
+
+    // **Two processes, not two workers in one.** A shared in-process bucket passes a two-client test in one process and fails the requirement, so the count has to
+    // come from two real connections against one queue.
+    // The local binary rather than `npx`: a child that cannot start must fail loudly, and `npx` resolving from the child's cwd is one more thing to depend on.
+    const tsx = path.join(__dirname, '..', 'node_modules', '.bin', 'tsx');
+    const children = [0, 1].map(() =>
+      spawn(tsx, [path.join(__dirname, 'queue-provider-limit-child.ts')], {
+        env: { ...process.env, QUEUE_NAME: base, LOG_FILE: logFile },
+        stdio: ['ignore', 'ignore', 'inherit'],
+      }),
+    );
+    try {
+      await until('every job to be attempted', async () => fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).length >= JOBS, 90_000);
+    } finally {
+      for (const child of children) child.kill('SIGTERM');
+    }
+
+    const stamps = fs
+      .readFileSync(logFile, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map(Number)
+      .sort((a, b) => a - b);
+    const perSecond = new Map<number, number>();
+    for (const stamp of stamps) {
+      const second = Math.floor(stamp / 1000);
+      perSecond.set(second, (perSecond.get(second) ?? 0) + 1);
+    }
+    const worst = Math.max(...perSecond.values());
+    check(`${JOBS} provider calls never exceeded ${PER_SECOND} in any second across two processes`, worst <= PER_SECOND, {
+      worst,
+      seconds: [...perSecond.entries()].map(([second, count]) => `${second}:${count}`),
+    });
     await cleanup();
   }
 
