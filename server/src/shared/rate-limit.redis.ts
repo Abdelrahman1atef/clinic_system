@@ -1,6 +1,5 @@
 import type Redis from 'ioredis';
-import type { RateLimitResult, WindowResult } from './rate-limit-types';
-import type { LimiterStore } from './rate-limit.pg';
+import type { LimiterStore, RateLimitResult, WindowResult } from './rate-limit-types';
 
 /**
  * The hosted profile's rate limiter: the Redis implementation, moved out of `shared/rate-limit.ts` without changing the scripts or the contract.

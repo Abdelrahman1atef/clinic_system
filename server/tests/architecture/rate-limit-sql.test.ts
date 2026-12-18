@@ -38,9 +38,16 @@ describe('the rate limiter cannot be used for anything broader than one key', ()
     expect(statements().filter((statement) => forbidden.some((rule) => rule.test(statement)))).toEqual([]);
   });
 
-  it('touches expires_at only in the sweep, and bounds it', () => {
+  it('touches expires_at in exactly two places: the upsert that reopens an expired window, and the bounded sweep', () => {
     const timed = statements().filter((statement) => /expires_at\s*<=/.test(statement));
-    expect(timed).toHaveLength(1);
-    expect(timed[0]).toMatch(/LIMIT/);
+    expect(timed).toHaveLength(2);
+    // The upsert reads it to decide whether the window it is hitting is still open - a value, not a filter - and keeps the window fixed when it is.
+    const upsert = timed.filter((statement) => /ON CONFLICT \(key\) DO UPDATE/.test(statement));
+    expect(upsert).toHaveLength(1);
+    expect(upsert[0]).toMatch(/CASE WHEN w\.expires_at <= now\(\)/);
+    // The sweep deletes what has expired, and must be bounded.
+    const sweep = timed.filter((statement) => !/ON CONFLICT/.test(statement));
+    expect(sweep).toHaveLength(1);
+    expect(sweep[0]).toMatch(/LIMIT/);
   });
 });

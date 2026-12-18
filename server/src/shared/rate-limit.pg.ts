@@ -1,6 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import bypassDb from '../config/db-bypass';
-import type { RateLimitResult, WindowResult } from './rate-limit-types';
+import type { LimiterStore, RateLimitResult, WindowResult } from './rate-limit-types';
 
 /**
  * The local profile's rate limiter: the same fixed-window contract as the Redis one, in the database the clinic already has.
@@ -16,14 +16,7 @@ import type { RateLimitResult, WindowResult } from './rate-limit-types';
  */
 const SECONDS = (seconds: number) => Prisma.sql`(${seconds} * interval '1 second')`;
 
-export interface LimiterStore {
-  hit(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult>;
-  hitWindow(key: string, limit: number, windowSeconds: number): Promise<WindowResult>;
-  peekWindow(key: string, limit: number): Promise<WindowResult>;
-  releaseWindow(key: string): Promise<void>;
-  sweepExpired(limit: number): Promise<number>;
-  readonly kind: 'redis' | 'postgres';
-}
+
 
 /**
  * `client` exists for one reason: a test has to be able to hit the limiter from a **second connection**, which is what a second process is from the database's point

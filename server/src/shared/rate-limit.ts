@@ -1,6 +1,5 @@
 import { env } from '../config/env';
-import type { RateLimitResult, WindowResult } from './rate-limit-types';
-import type { LimiterStore } from './rate-limit.pg';
+import type { LimiterStore, RateLimitResult, WindowResult } from './rate-limit-types';
 
 /**
  * 079 (the Postgres-only install): the rate limiter's seam.
@@ -22,9 +21,9 @@ const limiter = (): LimiterStore => {
     cached =
       env.LIMITER_STORE === 'postgres'
         ? // eslint-disable-next-line @typescript-eslint/no-var-requires
-          (require('./rate-limit.pg') as typeof import('./rate-limit.pg')).postgresLimiter()
+          (require('./rate-limit.pg') as { postgresLimiter: () => LimiterStore }).postgresLimiter()
         : // eslint-disable-next-line @typescript-eslint/no-var-requires
-          (require('./rate-limit.redis') as typeof import('./rate-limit.redis')).redisLimiter();
+          (require('./rate-limit.redis') as { redisLimiter: () => LimiterStore }).redisLimiter();
   }
   return cached;
 };
