@@ -21,6 +21,21 @@ const sourceFiles = (dir: string): string[] =>
     return entry.isDirectory() ? sourceFiles(full) : entry.name.endsWith('.ts') ? [full] : [];
   });
 
+describe('the one allowed entry is a CLI that cannot reach the runtime', () => {
+  it('is not imported by anything outside the CLI, and does not use the bypass client', () => {
+    const src = path.resolve(__dirname, '../../src');
+    const importers = sourceFiles(src)
+      .map((file) => ({ file: path.relative(src, file).split(path.sep).join('/'), code: fs.readFileSync(file, 'utf8') }))
+      .filter(({ file, code }) => file !== 'cli/db-roles.ts' && /from\s+['"][^'"]*db-roles['"]/.test(code))
+      .map(({ file }) => file)
+      // The other CLI entry points may use it: they run before the application starts, like it does.
+      .filter((file) => !file.startsWith('cli/'));
+    expect(importers).toEqual([]);
+    const code = fs.readFileSync(path.resolve(src, 'cli/db-roles.ts'), 'utf8');
+    expect(/db-bypass|shared\/bypass/.test(code)).toBe(false);
+  });
+});
+
 describe('src/ builds no raw SQL from strings', () => {
   it('has no $queryRawUnsafe or $executeRawUnsafe outside the empty allow map', () => {
     const src = path.resolve(__dirname, '../../src');

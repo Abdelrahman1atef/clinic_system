@@ -242,8 +242,12 @@ export const planIsNarrow = (facts: PlanFacts, table: string): Verdict => {
  * exact set, pinned in `public-functions.json`: a new name is a review flag rather than a silent new way to read the table.
  */
 export const publicFunctions = async (client: PlanClient): Promise<string[]> => {
-  const rows = await client.$transaction((tx) => tx.$queryRawUnsafe<{ proname: string }[]>(
-    `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' ORDER BY 1`,
+  // Name **and body**: a migration can replace a function's source - including an immutability guard - and a check that pins only names stays green while the
+  // behaviour changes. `proconfig` is included because a function with `search_path` set is a different function.
+  const rows = await client.$transaction((tx) => tx.$queryRawUnsafe<{ signature: string }[]>(
+    `SELECT p.proname || '|' || md5(p.prosrc) || '|' || coalesce(p.proconfig::text, '') AS signature
+     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' ORDER BY 1`,
   ));
-  return rows.map((row) => row.proname);
+  return rows.map((row) => row.signature);
 };
