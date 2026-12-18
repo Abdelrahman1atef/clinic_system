@@ -303,12 +303,13 @@ jobs:
         # and fails with the reason rather than letting seven failed cases stand in for a server that was never there.
         run: |
           set -euo pipefail
-          for pair in "compat-redis 6379" "compat-garnet 6380"; do
+          for pair in "compat-redis 6379 baseline" "compat-garnet 6380 candidate"; do
             set -- $pair
-            name=$1; port=$2
+            name=$1; port=$2; role=$3
+            if [ "$role" = "baseline" ]; then void="the baseline is the measurement, so this run is void"; else void="that candidate cannot be judged on this run"; fi
             running=$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null || echo false)
             if [ "$running" != "true" ]; then
-              echo "::error::$name did not start: the candidate did not start, so this run proves nothing about compatibility"
+              echo "::error::$name ($role) did not start: $void"
               docker logs "$name" || true
               exit 1
             fi
@@ -318,7 +319,7 @@ jobs:
               sleep 2
             done
             if [ "$answered" != "true" ]; then
-              echo "::error::$name is running but never answered PING on $port: the candidate did not start, so this run proves nothing about compatibility"
+              echo "::error::$name ($role) is running but never answered PING on $port: $void"
               docker logs "$name" || true
               exit 1
             fi
