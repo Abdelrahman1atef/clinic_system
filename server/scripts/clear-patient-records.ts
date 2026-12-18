@@ -8,7 +8,7 @@ import { bypassDb } from '../src/config/db-bypass';
 import { env } from '../src/config/env';
 import { keyBelongsTo, storage } from '../src/shared/storage';
 import { runAsOrganization } from '../src/shared/request-context';
-import { KEPT_COUNTERS, clearOrder, outsideLinks } from './clear-scope';
+import { KEPT_COUNTERS, clearOrder, outsideLinkList } from './clear-scope';
 
 // Render cleanup requires the controller's explicit opt-in and a Render-hosted database URL.
 assertNotProduction('clear-patient-records');
@@ -61,8 +61,20 @@ async function main() {
   const heldRefusal = permanentRecordsRefusal(held);
   if (heldRefusal) throw new Error(heldRefusal);
 
-  const { required } = outsideLinks();
-  if (required.length > 0) throw new Error(`A record that stays points to one being cleared: ${required.join('; ')}`);
+  // #244: the schema says which links exist; only the rows say whether one blocks **this** clinic. Ask the database, on the owner connection, for the rows in
+  // each staying model that points at something this run deletes - a link with no rows is not a link, and answering from the schema is how the tool refused
+  // every clinic for a week while holding nothing.
+  const blocking: string[] = [];
+  for (const link of outsideLinkList().filter((entry) => entry.required)) {
+    const delegate = (bypassDb as unknown as Record<string, { count?: (args: object) => Promise<number> }>)[link.model[0].toLowerCase() + link.model.slice(1)];
+    if (!delegate?.count) {
+      blocking.push(`${link.model} (not readable here) -> ${link.target}`);
+      continue;
+    }
+    const rows = await delegate.count({ where: { organization_id: clinic.id } });
+    if (rows > 0) blocking.push(`${link.model}: ${rows} rows -> ${link.target}`);
+  }
+  if (blocking.length > 0) throw new Error(`A record that stays points to one being cleared: ${blocking.join('; ')}. Nothing was deleted.`);
 
   let fileKeys: string[] = [];
   await runAsOrganization(clinic.id, async () => {

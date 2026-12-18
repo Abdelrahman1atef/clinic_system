@@ -48,11 +48,15 @@ jest.mock('../../src/config/db', () => ({
   },
 }));
 
-jest.mock('../../src/config/db-bypass', () => ({
-  __esModule: true,
-  bypassDb: { $queryRawUnsafe: (...args: unknown[]) => countHeld(...args) },
-  default: { $queryRawUnsafe: (...args: unknown[]) => countHeld(...args) },
-}));
+const linkCount = jest.fn();
+const bypass = new Proxy({} as Record<string, unknown>, {
+  get: (_target, key: string) => {
+    if (key === '$queryRawUnsafe') return (...args: unknown[]) => countHeld(...args);
+    if (key === '$disconnect') return jest.fn();
+    return { count: (...args: unknown[]) => linkCount(key, ...args) };
+  },
+});
+jest.mock('../../src/config/db-bypass', () => ({ __esModule: true, bypassDb: bypass, default: bypass }));
 
 const CLINIC = { id: '11111111-1111-4111-8111-111111111111', name: 'Test Clinic', slug: 'org-test' };
 
@@ -90,6 +94,7 @@ describe('clear-patient-records and the permanent tables (#218)', () => {
       return { ...actual, clearOrder: () => [...actual.clearOrder(), 'EInvoiceDocument'] };
     });
     countHeld.mockResolvedValue([]);
+    linkCount.mockResolvedValue(0);
     await expect(loadTool()).rejects.toThrow(/refused:.*einvoice_documents/);
     expect(deleteMany).not.toHaveBeenCalled();
   });
@@ -99,6 +104,7 @@ describe('clear-patient-records and the permanent tables (#218)', () => {
     // The data check: this clinic holds one signed e-invoice document. Delete the `permanentRecordsHeld` / `permanentRecordsRefusal` block from the tool and
     // the run proceeds to the deletes, which is the failure this test exists to catch.
     countHeld.mockResolvedValue([{ count: 1n }]);
+    linkCount.mockResolvedValue(0);
     await loadTool();
     await new Promise((resolve) => setTimeout(resolve, 100));
     // The tool's own catch prints the refusal as the second argument; asserting on it is what proves the data check ran.
@@ -110,4 +116,19 @@ describe('clear-patient-records and the permanent tables (#218)', () => {
   // The positive case - a clinic that holds no permanent record is cleared - is #244's, not this PR's: on master the tool refuses before its transaction with
   // "A record that stays points to one being cleared" (`outsideLinks()` reads the schema, not the data), so there is nothing here to prove until that issue
   // lands. Stated rather than skipped silently.
+
+  it('does not refuse a clinic whose staying records point at nothing this run deletes (#244)', async () => {
+    jest.doMock('../../scripts/clear-scope', () => jest.requireActual('../../scripts/clear-scope'));
+    // The clinic holds a patient and an invoice and nothing else. The schema still says four required links exist - `PatientAdvanceApplication.invoice_id`,
+    // `InsurerAdjudication.invoice_id`, `TreatmentPlanAllocation.treatment_plan_id` and `.agreement_id` - and the tool used to refuse on that report alone.
+    // The check now asks the database, so a link with no rows is not a link.
+    countHeld.mockResolvedValue([{ count: 0n }]);
+    linkCount.mockResolvedValue(0);
+    await loadTool();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(console.error).not.toHaveBeenCalledWith('Cleanup refused or failed:', expect.stringContaining('points to one being cleared'));
+    expect(linkCount).toHaveBeenCalled();
+    expect(deleteMany).toHaveBeenCalled();
+  });
 });

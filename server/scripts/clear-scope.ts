@@ -30,19 +30,33 @@ export const KEPT_COUNTERS = (name: string) => name === 'patients';
  * Links from a model that stays to a model that goes. Optional ones are emptied (they would be set to null by the
  * database anyway); a required one means the model that stays must go too, so the cleanup refuses to start.
  */
-export function outsideLinks(): { optional: Array<{ model: string; columns: string[] }>; required: string[] } {
+export interface OutsideLink { model: string; columns: string[]; target: string; required: boolean }
+
+/**
+ * Every link from a model that stays to a model the cleanup deletes. The schema decides which links exist; whether one of them **blocks this clinic** is a
+ * question about rows, and `clear-patient-records.ts` asks it per organisation (#244). A link with no rows is not a link, and a schema-shaped answer to a data
+ * question is how this tool refused every clinic for a week.
+ */
+export function outsideLinkList(): OutsideLink[] {
   const scope = new Set(CLEAR_MODELS);
-  const optional: Array<{ model: string; columns: string[] }> = [];
-  const required: string[] = [];
+  const links: OutsideLink[] = [];
   for (const name of organisationModels()) {
     if (scope.has(name)) continue;
     for (const field of modelInfo(name).fields) {
       if (field.kind !== 'object' || !(field.relationFromFields?.length) || !scope.has(field.type)) continue;
-      if (field.isRequired) required.push(`${name}.${field.relationFromFields.join(',')} -> ${field.type}`);
-      else optional.push({ model: name, columns: field.relationFromFields as string[] });
+      links.push({ model: name, columns: field.relationFromFields as string[], target: field.type, required: Boolean(field.isRequired) });
     }
   }
-  return { optional, required };
+  return links;
+}
+
+/** The same list in the two shapes callers already read: optional links the cleanup nulls, and the required ones as sentences. */
+export function outsideLinks(): { optional: Array<{ model: string; columns: string[] }>; required: string[] } {
+  const links = outsideLinkList();
+  return {
+    optional: links.filter((link) => !link.required).map(({ model, columns }) => ({ model, columns })),
+    required: links.filter((link) => link.required).map((link) => `${link.model}.${link.columns.join(',')} -> ${link.target}`),
+  };
 }
 
 /** Delete order among the cleared models, children first. */

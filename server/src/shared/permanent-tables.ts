@@ -7,9 +7,10 @@
  * list.
  *
  * How the two fit together, because it is easy to read one as a contradiction of the other: the cleanup's list (`scripts/clear-scope.ts`) deliberately
- * contains none of these tables, so the guard does not fire for it - it clears the patient records and leaves the signed e-invoice documents in place,
- * nulling their invoice link rather than deleting them. The guard fires the day someone adds a permanent table back to that list, which is the change
- * that should be loud. A clinic that ends its agreement retires its data through the audited tenant erasure, which is the path that keeps the record of
+ * contains none of these tables, so the guard does not fire for it; a clinic that actually holds one of these rows is refused by name, before any delete,
+ * because the database will not let the cleanup remove it - the e-invoice document cannot be deleted, detached or relinked (immutable-content trigger,
+ * RESTRICT foreign key, source check), and the financial rows raise on every delete. The guard fires the day someone adds a permanent table back to that
+ * list, which is the change that should be loud. A clinic that ends its agreement retires its data through the audited tenant erasure, which is the path that keeps the record of
  * what it deleted.
  *
  * So a path that would touch one is refused, in the tool itself and not only in a test, with the table named and the list named. There is no flag and
