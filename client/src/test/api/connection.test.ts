@@ -42,6 +42,43 @@ describe('connection store + the retry interceptor (026 R28)', () => {
     vi.useRealTimers();
   });
 
+  it('does not call a kept answer an outage: a cache fallback marks saved data, not a restarting service (#249)', async () => {
+    // #249: the fallback branch used to set `restarting`, so a read that threw and was answered from the cache raised the "service unavailable" banner -
+    // "check whether it was saved" - on screens where every request had answered. The two states are now separate, and this is the assertion that keeps them
+    // separate: revert the branch and `service` goes back to 'restarting'.
+    api.defaults.adapter = async (config: any) => ({
+      data: { status: 'success', data: { rows: [] } },
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config,
+      cacheInfo: { source: 'fallback', storedAt: Date.now(), stale: true },
+    });
+
+    await api.get('/billing/invoices');
+
+    const snapshot = getConnectionSnapshot();
+    expect(snapshot.service).toBe('ok');
+    expect(snapshot.data).toBe('saved');
+  });
+
+  it('a network answer puts the page back on live data', async () => {
+    api.defaults.adapter = async (config: any) => ({
+      data: { status: 'success', data: {} },
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config,
+      cacheInfo: { source: 'fallback', storedAt: Date.now(), stale: true },
+    });
+    await api.get('/billing/invoices');
+    expect(getConnectionSnapshot().data).toBe('saved');
+
+    api.defaults.adapter = async (config: any) => ok(config);
+    await api.get('/patients');
+    expect(getConnectionSnapshot().data).toBe('live');
+  });
+
   it('retries a GET at 1, 2, 4, 8, then 15 s, then rejects as service_unavailable', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     let calls = 0;

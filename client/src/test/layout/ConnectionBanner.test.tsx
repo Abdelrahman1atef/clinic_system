@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import ConnectionBanner from '../../layout/ConnectionBanner';
-import { __resetConnectionForTests, setServiceOk, setServiceRestarting } from '../../api/connection';
+import { __resetConnectionForTests, setServiceOk, setServiceRestarting, setServingSavedData } from '../../api/connection';
 import { switchLanguage } from '../setup';
 
 /** 026 (R28, D17, FR-041): *No connection* (offline) takes priority over *Service temporarily unavailable*; both are quiet
@@ -40,6 +40,17 @@ describe('<ConnectionBanner>', () => {
     act(() => setServiceOk());
     act(() => vi.advanceTimersByTime(1000));
     expect(screen.queryByText(/temporarily unavailable/i)).toBeNull();
+  });
+
+  it('says saved data when the page came from a kept copy, and never calls it an outage (#249)', () => {
+    // #249: this state used to render the outage sentence, which told the clinic its work might not have saved. It is not an outage - every request on the
+    // page may have answered - so it gets its own sentence and must not raise the outage one.
+    render(<ConnectionBanner />);
+    act(() => setServingSavedData());
+    expect(screen.getByText(/Showing saved data/i)).toBeInTheDocument();
+    expect(screen.queryByText(/temporarily unavailable/i)).toBeNull();
+    act(() => setServiceOk());
+    expect(screen.queryByText(/Showing saved data/i)).toBeNull();
   });
 
   it('prefers "No connection" over "Service temporarily unavailable" when both are true at once', () => {

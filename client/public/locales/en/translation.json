@@ -556,7 +556,8 @@
   },
   "connection": {
     "offline": "No connection — check your internet. Nothing is lost; this bar disappears once you are back online.",
-    "restarting": "The clinic service is temporarily unavailable. If you were saving something, check whether it was saved before trying again."
+    "restarting": "The clinic service is temporarily unavailable. If you were saving something, check whether it was saved before trying again.",
+    "saved_data": "Showing saved data. This page was loaded from a copy kept on this device; anything you change is still saved to the clinic service."
   },
   "support": {
     "phone": "Phone",

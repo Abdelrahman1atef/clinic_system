@@ -12,7 +12,7 @@ const SERVICE_RECOVERY_DELAY_MS = 1000;
  */
 export default function ConnectionBanner() {
   const { t } = useTranslation();
-  const { online, service } = useConnection();
+  const { online, service, data } = useConnection();
   const [showRestarting, setShowRestarting] = useState(service === 'restarting');
 
   if (service === 'restarting' && !showRestarting) {
@@ -40,6 +40,17 @@ export default function ConnectionBanner() {
       <div data-app-chrome>
         <Alert variant="warning" className="rounded-none">
           {t('connection.restarting')}
+        </Alert>
+      </div>
+    );
+  }
+  // #249: what is on screen came from a kept copy. That is worth saying, and it is not the same sentence as an outage - the old code used the outage one,
+  // which told the clinic its work might not have saved while the service was answering everything else.
+  if (data === 'saved') {
+    return (
+      <div data-app-chrome>
+        <Alert variant="warning" className="rounded-none">
+          {t('connection.saved_data')}
         </Alert>
       </div>
     );

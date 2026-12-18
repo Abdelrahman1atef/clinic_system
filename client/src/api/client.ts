@@ -1,6 +1,6 @@
 import axios, { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import i18n from '../i18n';
-import { setServiceOk, setServiceRestarting, unexpectedErrorMessage } from './connection';
+import { setServiceOk, setServingSavedData, setServiceRestarting, unexpectedErrorMessage } from './connection';
 import { listenForChanges } from './cache/changes';
 import { cachedAdapter, type Adapter, type CacheInfo, type CacheableRequest } from './cache/http';
 import type { PolicyInput } from './cache/policy';
@@ -493,7 +493,9 @@ api.interceptors.response.use(
     // network was unreachable says the service looks down.
     const cacheInfo = (response as AxiosResponse & { cacheInfo?: CacheInfo }).cacheInfo;
     if (!cacheInfo || cacheInfo.source === 'network') setServiceOk();
-    else if (cacheInfo.source === 'fallback') setServiceRestarting();
+    // #249: a kept answer served because the read threw is not an outage. It used to raise the "service unavailable" banner - telling the clinic its work
+    // might not have saved - on screens where every request had answered and the network was fine. It now says what it is.
+    else if (cacheInfo.source === 'fallback') setServingSavedData();
     return response;
   },
   async (error: AxiosError<ErrorEnvelope>) => {
