@@ -6,7 +6,7 @@ Draft deliverable for T126-01, 2026-12-18. Written against master `04730850`. Pa
 
 T126 must answer, per supported edition, what protects the clinic's data at rest on that machine and what does not: database files, WAL, Redis persistence, attachments, temporary exports, caches, logs and crash artifacts (§19.6). The owner decided on 2026-12-16 that the product runs on Windows 10 and 11 in any edition, Home included, so Home is in scope and its gap is part of the answer rather than an edge case.
 
-OD-34 was decided on 2026-12-18: Home is supported, the product requires no volume-encryption state, and the disk may be unencrypted. That settles the qualification question §6 used to raise. What this document still does not do is run the removed-media test it specifies (§7): that needs a physical machine and a disk that can be taken out of it, and neither is here.
+OD-34 was decided on 2026-12-18: Home is supported, the product requires no volume-encryption state, and the disk may be unencrypted. That **supersedes §19.6's encryption-at-rest requirement for the disk** rather than satisfying it, which leaves a master amendment open (§6). What this document still does not do is run the removed-media test it specifies (§7): that needs a physical machine and a disk that can be taken out of it, and neither is here.
 
 ## 2. The surfaces, as they exist in the tree
 
@@ -50,7 +50,7 @@ And the limits that apply to every edition, because they are properties of volum
 
 ## 4. The matrix
 
-**The product requires no encryption state of the disk.** OD-34 was decided on 2026-12-18: Windows Home is a supported edition, the application does not read whether the volume is encrypted, and a clinic may run on an unencrypted disk. So this table no longer asks whether an edition qualifies - every edition qualifies - and answers the question that remains: what protects each surface on each edition, and what protects nothing.
+**The product requires no encryption state of the disk.** OD-34 was decided on 2026-12-18: Windows Home is a supported edition, the application does not read whether the volume is encrypted, and a clinic may run on an unencrypted disk. So this table no longer asks whether an edition qualifies - the decision settled that by superseding the requirement rather than by meeting it - and answers the question that remains: what protects each surface on each edition, and what protects nothing.
 
 Two things protect the data in every configuration and neither is the disk: physical custody of the machine, and the backup, which is encrypted with a key the clinic holds before it ever leaves the host. The disk encryption, where it is on, is a third layer that costs the clinic nothing to enable and that this product neither requires nor can see.
 
@@ -116,7 +116,7 @@ The same test also settles the one assumption the matrix rests on: whether Docke
 ## 8. What this does not decide
 
 - Which edition a clinic runs. That is the clinic's choice within the supported set (`builds.md` §8).
-- Whether Home satisfies SEC-06. Decided: it does, with the condition stated in §5 (OD-34, 2026-12-18).
+- Whether Home satisfies SEC-06. Not the question any more: OD-34 set the minimum protection itself, so §19.6 is superseded for the disk rather than satisfied, and the master amendment in §6 is what records it. The condition the clinic is told is in §5.
 - ARM64. T063 owns it; the encryption surface would be the same, and nothing here may be read as qualifying it.
 - The key hierarchy and custody (T038-01, T038-02), which this document feeds. It says what the platform can protect; it does not design the keys.
 - Anything about the optional cloud backup (WP-11) or the installer (WP-06), which are separate packages.

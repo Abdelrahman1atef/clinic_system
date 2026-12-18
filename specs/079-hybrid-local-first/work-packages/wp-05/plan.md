@@ -12,7 +12,7 @@ Read the edition evidence from WP-03 `builds.md` and answer per edition: what pr
 
 Do not solve Home by pretending it is Pro. The deliverable is the truth per edition plus what the clinic is told.
 
-**SEC-06 on Home was closed by OD-34, on 2026-12-18.** Master `master-plan-r3.md:1819` allows two outcomes where full-volume encryption is unavailable: qualify an approved equivalent, or exclude the configuration. The owner decided that Home is supported and that the product requires no volume-encryption state, which qualifies every supported edition with a stated condition rather than excluding Home. The deliverable writes that condition in the clinic's own sentence and keeps the encrypted backup unchanged.
+**SEC-06 on Home was settled by OD-34 on 2026-12-18, by superseding the requirement rather than meeting it.** Master `master-plan-r3.md:1819` allows two outcomes where full-volume encryption is unavailable: qualify an approved equivalent, or exclude the configuration. The owner chose neither - he set the minimum protection himself, at a level that does not include encryption at rest on the disk - so §19.6 is superseded for the disk and the frozen master needs an amendment, recorded as an open item rather than as done. The deliverable writes the condition in the clinic's own sentence and keeps the encrypted backup unchanged.
 
 ## T036-01: the recovery point
 
