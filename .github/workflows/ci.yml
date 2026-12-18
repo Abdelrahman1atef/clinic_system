@@ -271,6 +271,107 @@ jobs:
           CLINIC_ADDRESS: https://clinic.local
         run: cargo test --all-targets
 
+
+  # 079 (T026-T028): which Redis-compatible server can fill the desktop install's Redis slot.
+  #
+  # Redis has no official Windows build, and the desktop needs one behind sessions, the rate limiter and the BullMQ queues. The candidates are a real Redis (the
+  # baseline) and Garnet, which is MIT and Windows-native. The same script runs against both, so the answer is a comparison rather than an opinion, and the
+  # money question - pay for Memurai Enterprise or not - gets evidence instead of a preference.
+  #
+  # This job **does not fail on divergence**: a case that errors on one server and passes on the other is the result being looked for, and it is printed in the
+  # summary. It fails only when a case errors on both, which is the one outcome that says nothing about compatibility.
+  redis-compat:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - name: The dependencies the script uses (BullMQ and ioredis, the product's own versions)
+        working-directory: server
+        run: npm ci --ignore-scripts
+      - name: A real Redis 7, as the baseline
+        run: docker run -d --name compat-redis -p 6379:6379 mirror.gcr.io/library/redis:7-alpine
+      - name: Garnet, the candidate
+        # The image reference is the one line this job can be wrong about before it ever runs. A failure here fails the job and says "the candidate did not
+        # start" - it must never become a table of divergences, because for a purchase decision "never ran" and "incompatible" are different answers.
+        # `--lua` because the first run of this job measured Garnet with its defaults and every case that used `EVAL` failed with "This instance has Lua scripting
+        # support disabled" - a configuration, not a capability. Measuring the default and calling the server incompatible would have been the same mistake as
+        # measuring a server that never started.
+        run: docker run -d --name compat-garnet -p 6380:6379 ghcr.io/microsoft/garnet:latest --lua
+      - name: Both must be running and answering before any case runs
+        # `docker run -d` exits 0 even when the container starts and dies, so the exit code proves nothing. This asks the container and then asks the server,
+        # and fails with the reason rather than letting seven failed cases stand in for a server that was never there.
+        run: |
+          set -euo pipefail
+          for pair in "compat-redis 6379 baseline" "compat-garnet 6380 candidate"; do
+            set -- $pair
+            name=$1; port=$2; role=$3
+            if [ "$role" = "baseline" ]; then void="the baseline is the measurement, so this run is void"; else void="that candidate cannot be judged on this run"; fi
+            running=$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null || echo false)
+            if [ "$running" != "true" ]; then
+              echo "::error::$name ($role) did not start: $void"
+              docker logs "$name" || true
+              exit 1
+            fi
+            answered=false
+            for i in $(seq 1 30); do
+              if docker run --rm --network host mirror.gcr.io/library/redis:7-alpine redis-cli -h 127.0.0.1 -p "$port" ping 2>/dev/null | grep -q PONG; then answered=true; break; fi
+              sleep 2
+            done
+            if [ "$answered" != "true" ]; then
+              echo "::error::$name ($role) is running but never answered PING on $port: $void"
+              docker logs "$name" || true
+              exit 1
+            fi
+          done
+      - name: The baseline
+        # `pipefail` because `node ... | tee` otherwise reports tee's status and the script's own verdict never reaches the job.
+        run: |
+          set -euo pipefail
+          node desktop/scripts/redis-compat.mjs redis://127.0.0.1:6379 "redis 7" | tee compat-redis.json
+      - name: What Garnet's defaults do, recorded before the candidate is judged
+        # The first run measured this and it is a finding in its own right: a clinic's install cannot depend on a flag nobody set.
+        run: |
+          set -uo pipefail
+          docker run --rm --network host mirror.gcr.io/library/redis:7-alpine redis-cli -h 127.0.0.1 -p 6380 eval "return 1" 0 > compat-garnet-default-eval.txt 2>&1 || true
+          cat compat-garnet-default-eval.txt
+      - name: The candidate
+        # Not `continue-on-error` any more: the servers are proven to be up above, so a non-zero exit here means every case failed - a real compatibility
+        # result, and one the summary must show rather than hide. The job still succeeds, because divergence is what is being measured.
+        run: |
+          set -uo pipefail
+          node desktop/scripts/redis-compat.mjs redis://127.0.0.1:6380 "garnet" > compat-garnet.json 2> compat-garnet.log || echo "CANDIDATE_EXIT=$?" >> compat-garnet.log
+          cat compat-garnet.log
+          cat compat-garnet.json
+      - name: Which operations diverged
+        run: |
+          set -euo pipefail
+          node - <<'JS'
+          const fs = require('fs');
+          const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+          const base = read('compat-redis.json');
+          const cand = fs.existsSync('compat-garnet.json') && fs.statSync('compat-garnet.json').size ? read('compat-garnet.json') : { results: [], label: 'garnet (produced no output)' };
+          const byName = new Map(cand.results.map((r) => [r.name, r]));
+          const lines = base.results.map((r) => {
+            const other = byName.get(r.name);
+            const verdict = !other ? 'MISSING on the candidate' : other.ok === r.ok ? 'same' : other.ok ? 'better on the candidate' : 'DIVERGES';
+            return `| ${r.name} | ${r.ok ? 'ok' : 'fail'} | ${other ? (other.ok ? 'ok' : 'fail') : '-'} | ${verdict} |`;
+          });
+          const caption = `Compared against the baseline **${base.label}** (${base.url}); candidate **${cand.label}**.`;
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n### Redis compatibility\n\n${caption}\n\n| case | ${base.label} | ${cand.label} | verdict |\n| --- | --- | --- | --- |\n${lines.join('\n')}\n`);
+          const diverged = lines.filter((l) => l.includes('DIVERGES') || l.includes('MISSING'));
+          console.log(diverged.length ? diverged.join('\n') : 'no divergence');
+          JS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: redis-compat
+          # `compat-*` and not `compat-*.json`: the defaults probe is a `.txt`, and it is the single fact that changes the answer from "compatible" to
+          # "compatible only with a flag the installer must set" - which is exactly the fact an artifact must not lose.
+          path: compat-*
+
   migrations:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
