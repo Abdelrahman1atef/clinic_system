@@ -42,8 +42,15 @@ describe('server.ts process roles', () => {
     expect(without('if (runsApi(env.PROCESS_ROLE)) {')).not.toContain('app.listen(');
   });
 
-  it('keeps the key check and the Redis check for every role (the API opens sealed secrets too)', () => {
+  it('keeps the key check for every role, and no longer gates start-up on Redis (079 #269)', () => {
+    // The API opens sealed secrets too, so the key check stays outside both role blocks.
     expect(body).toContain('assertStoredKeysResolvable()');
-    expect(body).toContain('checkEvictionPolicy(redisClient)');
+    // The queue lives in the database in the local profile, so a process has to start without Redis. The unconditional `redisClient.ping()` stopped a clinic
+    // install from starting when the database was fine and only the cache was missing - the opposite of what that profile is for - and `checkEvictionPolicy`,
+    // advice about a service the queue no longer needs, went with it. Both come back together if the local profile ever requires Redis again; the function
+    // itself and its own cases stay in `tests/config/redis-options.test.ts`.
+    // The calls, not the names: the comment that explains the removal mentions both, and a test that read the prose would pass on a file that still called them.
+    expect(body).not.toMatch(/checkEvictionPolicy\(/);
+    expect(body).not.toMatch(/await redisClient\.ping\(/);
   });
 });
