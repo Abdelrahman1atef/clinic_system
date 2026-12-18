@@ -66,16 +66,19 @@ it('stops, and converts nothing, when a clinic is in a country it cannot map', a
   const known = await prisma.organization.create({ data: { name: `Known ${Date.now()}`, currency: 'SAR', country: 'EG' } });
   const unknown = await prisma.organization.create({ data: { name: `Unknown ${Date.now()}`, currency: 'SAR', country: 'ZZ' } });
   try {
-    let failure: Error | null = null;
-    await prisma.$transaction(async (tx) => {
-      try {
-        await runMigration((sql) => tx.$executeRawUnsafe(sql));
-      } catch (error) {
-        failure = error as Error;
-        throw error;
-      }
-    }).catch((error) => error);
-    expect(failure?.message).toMatch(/cannot map to a currency/);
+    const failures: Error[] = [];
+    await prisma
+      .$transaction(async (tx) => {
+        try {
+          await runMigration((sql) => tx.$executeRawUnsafe(sql));
+        } catch (error) {
+          failures.push(error as Error);
+          throw error;
+        }
+      })
+      .catch((error) => error);
+    expect(failures).toHaveLength(1);
+    expect(failures[0].message).toMatch(/cannot map to a currency/);
     // And nothing was converted: the known clinic still carries what it had, because the whole migration rolled back.
     const rows = await prisma.organization.findMany({ where: { id: { in: [known.id, unknown.id] } }, select: { currency: true } });
     expect(rows.map((row) => row.currency)).toEqual(['SAR', 'SAR']);
