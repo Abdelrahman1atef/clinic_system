@@ -133,7 +133,7 @@ export const noDeleteProblems = (rows: PrivilegeRow[], tables: readonly string[]
   return problems;
 };
 
-/** `role` reads the tables and holds no INSERT, UPDATE or DELETE on them (the message names the role). */
+/** `role` reads the tables and holds no INSERT, UPDATE, DELETE or TRUNCATE on them (the message names the role). */
 export const readOnlyProblems = (rows: PrivilegeRow[], tables: readonly string[], role: string): string[] => {
   const problems: string[] = [];
   const byTable = new Map(rows.map((r) => [r.relname, r]));
@@ -141,7 +141,7 @@ export const readOnlyProblems = (rows: PrivilegeRow[], tables: readonly string[]
     const row = byTable.get(table);
     if (!row) continue; // a table of a feature not migrated yet
     if (!row.select) problems.push(`${table}: ${role} cannot read it`);
-    const held = (['insert', 'update', 'delete'] as const).filter((p) => row[p]);
+    const held = (['insert', 'update', 'delete', 'truncate'] as const).filter((p) => row[p]);
     if (held.length) problems.push(`${table}: ${role} holds ${held.join(', ').toUpperCase()} (it may only read)`);
   }
   return problems;
@@ -151,10 +151,18 @@ export const readOnlyProblems = (rows: PrivilegeRow[], tables: readonly string[]
  * The bypass role's privileges: append-only on the audit trails and the backup-run record, read-only on the installation-written tables (the rows
  * come from `collectRlsProblems`; empty when the role does not exist on this server).
  */
-export const bypassGrantProblems = (rows: PrivilegeRow[]): string[] => [
-  ...readOnlyProblems(rows, BYPASS_ROLE_READ_ONLY_TABLES, 'clinic_bypass'),
-  ...appendOnlyProblems(rows, [...BYPASS_APPEND_ONLY_TABLES, ...BYPASS_APPEND_ONLY_RECORDS], 'clinic_bypass'),
-];
+export const bypassGrantProblems = (rows: PrivilegeRow[]): string[] => {
+  const byTable = new Map(rows.map((r) => [r.relname, r]));
+  return [
+    ...readOnlyProblems(rows, BYPASS_ROLE_READ_ONLY_TABLES, 'clinic_bypass'),
+    ...appendOnlyProblems(rows, [...BYPASS_APPEND_ONLY_TABLES, ...BYPASS_APPEND_ONLY_RECORDS], 'clinic_bypass'),
+    // The record of backup runs loses TRUNCATE as well (db-roles), and the query reads that privilege instead of asserting it away: a revoke the
+    // audit cannot see is a revoke that can be dropped without anything going red. The two audit trails keep TRUNCATE - see #232.
+    ...BYPASS_APPEND_ONLY_RECORDS.filter((table) => byTable.get(table)?.truncate).map(
+      (table) => `${table}: clinic_bypass holds TRUNCATE (it may only read and append)`,
+    ),
+  ];
+};
 
 /** The application role's privileges are exactly the intended ones (see the constants above). */
 export const grantProblems = (rows: PrivilegeRow[], appRole = 'clinic_app'): string[] => {
@@ -201,7 +209,9 @@ export const collectRlsProblems = async (db: Pick<PrismaClient, '$queryRaw'>, ap
     SELECT c.relname::text,
            has_table_privilege('clinic_bypass', c.oid, 'SELECT') AS "select", has_table_privilege('clinic_bypass', c.oid, 'INSERT') AS "insert",
            has_table_privilege('clinic_bypass', c.oid, 'UPDATE') AS "update", has_table_privilege('clinic_bypass', c.oid, 'DELETE') AS "delete",
-           false AS "truncate", false AS "references", false AS "trigger"
+           has_table_privilege('clinic_bypass', c.oid, 'TRUNCATE') AS "truncate",
+           has_table_privilege('clinic_bypass', c.oid, 'REFERENCES') AS "references",
+           has_table_privilege('clinic_bypass', c.oid, 'TRIGGER') AS "trigger"
       FROM pg_class c
      WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace
        AND EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = 'clinic_bypass')

@@ -34,27 +34,24 @@ describe('db-roles statements', () => {
     expect(roleStatements({}).join(';')).not.toContain('PASSWORD');
   });
 
-  it('narrows the same tables in both routes, so a revoke cannot land in one path only', () => {
-    // #215 and #226: `prisma/roles.sql` is the psql route and `db-roles.ts` is the CLI one, and for a while the freeze and the backup-run record
-    // were narrowed in the CLI only - so an installation that applied the SQL by hand kept the hole the narrowing was written to close. Every list
-    // that says a table is restricted now has to appear as a REVOKE in both files.
-    const statements = roleStatements({}).join('\n');
-    const sql = fs.readFileSync(path.resolve(__dirname, '../../prisma/roles.sql'), 'utf8');
-    const restricted = [
-      ...new Set([
-        'identities',
-        'permissions',
-        '_prisma_migrations',
-        ...PLATFORM_ONLY_TABLES,
-        ...NO_DELETE_TABLES,
-        ...APPEND_ONLY_TABLES,
-        ...BYPASS_APPEND_ONLY_TABLES,
-        ...BYPASS_APPEND_ONLY_RECORDS,
-        ...BYPASS_READ_ONLY_TABLES,
-      ]),
-    ];
-    const missing = restricted.filter((table) => !statements.includes(`public.${table}`) || !new RegExp(`REVOKE[^;]*public\\.${table}`).test(sql));
-    expect(missing).toEqual([]);
+  it('narrows the same tables in both routes: table for table, role for role, privilege for privilege', () => {
+    // #215 and #226. `prisma/roles.sql` is the psql route and `db-roles.ts` is the CLI one, and for a while the freeze and the backup-run record
+    // were narrowed in the CLI only - so an installation that applied the SQL by hand kept the hole the narrowing was written to close. Every test
+    // that proved the freeze held was proving it about the route CI and Docker use.
+    //
+    // The comparison is an equality of the two parsed sets, not one side's list of tables checked against the other: a revoke added by hand to the
+    // SQL route and not to the CLI is the same drift in the other direction, and a list check passes it.
+    const revokes = (text: string): string[] =>
+      [...text.matchAll(/REVOKE\s+([A-Za-z, ]+?)\s+ON\s+TABLE\s+public\.(\w+)\s+FROM\s+([A-Za-z_, ]+?)(?:;|'|$)/g)]
+        .map(([, privileges, table, roles]) => {
+          const list = (value: string) => value.split(',').map((item) => item.trim()).filter(Boolean).sort().join(', ');
+          return `${table} | ${list(roles)} | ${list(privileges)}`;
+        })
+        .sort();
+    const statements = revokes(roleStatements({}).join('\n'));
+    const sql = revokes(fs.readFileSync(path.resolve(__dirname, '../../prisma/roles.sql'), 'utf8'));
+    expect(statements.length).toBeGreaterThan(5); // the walk found the revokes rather than nothing to compare
+    expect(sql).toEqual(statements);
   });
 });
 

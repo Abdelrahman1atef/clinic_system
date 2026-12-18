@@ -203,6 +203,19 @@ describe('bypassGrantProblems (#226)', () => {
     expect(bypassGrantProblems([{ ...run, delete: true }])).toEqual(['backup_runs: clinic_bypass holds DELETE (it may only read and append)']);
     expect(bypassGrantProblems([{ ...run, insert: false }])).toEqual(['backup_runs: clinic_bypass cannot append to it']);
   });
+
+  it('sees the TRUNCATE the grant takes away rather than assuming it away', () => {
+    // The privilege query returned a hard-coded `false` for TRUNCATE, so the revoke this PR relies on was invisible to the audit that is supposed to
+    // notice it being dropped. These three cases are the ones that were not observable before.
+    expect(bypassGrantProblems([row('backup_runs', { update: false, delete: false, truncate: true })])).toEqual([
+      'backup_runs: clinic_bypass holds TRUNCATE (it may only read and append)',
+    ]);
+    expect(bypassGrantProblems([row('installation_states', { insert: false, update: false, delete: false, truncate: true })])).toEqual([
+      'installation_states: clinic_bypass holds TRUNCATE (it may only read)',
+    ]);
+    // The two audit trails keep TRUNCATE, which is a different question and a filed one (#232): this rule must not invent a failure for it.
+    expect(bypassGrantProblems([row('audit_logs', { update: false, delete: false, truncate: true })])).toEqual([]);
+  });
 });
 
 describe('the migrated database and the CLI (C1-14)', () => {
