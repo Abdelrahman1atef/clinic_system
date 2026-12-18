@@ -30,14 +30,19 @@ export interface QueueJob<T> {
   data: T;
   /** Attempts made so far, this one included once it is running. */
   attemptsMade: number;
-  opts: { attempts?: number };
+  opts: { attempts?: number; priority?: number };
 }
+
+/** The states a job can be asked about. `waiting` and `delayed` are the same row in the database driver, split by `start_after`. */
+export type QueueState = 'waiting' | 'active' | 'delayed' | 'failed' | 'completed' | 'prioritized';
 
 export interface QueueCounts {
   waiting: number;
   active: number;
   delayed: number;
   failed: number;
+  /** The hosted profile's priority set; the database driver has no separate set and reports the queued jobs it holds. */
+  prioritized?: number;
 }
 
 export interface WorkerOptions {
@@ -73,6 +78,18 @@ export interface AppQueue<T> {
   getJobState(id: string): Promise<string | undefined>;
   /** How many jobs are in the failed set. */
   getFailedCount(): Promise<number>;
+  /** One job by id, wherever it is - queued, running, done, or in the failed set. */
+  getJob(id: string): Promise<QueueJob<T> | undefined>;
+  /** The jobs in one state (or several), in the backend's own order, between `start` and `end` (inclusive, like BullMQ's ranges). */
+  getJobs(state: QueueState | QueueState[], start?: number, end?: number): Promise<QueueJob<T>[]>;
+  /** The schedule registered for `name`, or undefined. The seam's vocabulary, not a backend's scheduler record. */
+  getJobScheduler(name: string): Promise<{ pattern: string } | undefined>;
+  /** How many schedules are registered on this queue. */
+  getJobSchedulersCount(): Promise<number>;
+  /** Removes the schedule registered for `name`. */
+  removeJobScheduler(name: string): Promise<void>;
+  /** Drops every job this queue holds, in every state (test isolation). `force` is the hosted profile's acknowledgement, not a decision the seam makes. */
+  obliterate(options?: { force?: boolean }): Promise<void>;
   /**
    * Puts a failed job back in the queue **without** touching its attempt count - the console's retry, which means "try this one again now".
    *

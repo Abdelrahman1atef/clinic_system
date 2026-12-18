@@ -76,6 +76,10 @@ const client = async (): Promise<PgBoss> => {
     // One process supervises and schedules in the hosted profile's shape; a clinic install runs one API container, so it does both.
     supervise: true,
     schedule: true,
+    // **The maintenance pass is what makes `deleteAfterSeconds` and the expiry sweep happen at all**, and pg-boss's default is 24 hours - so a dead-letter row
+    // kept for a minute, or a job from a killed worker whose expiry is 15, sits there for a day and every retention test measures the default rather than the
+    // setting. A minute is short enough to be observable and long enough not to be a busy loop.
+    maintenanceIntervalSeconds: 60,
   });
   instance.on('error', (error: Error) => logger.error('pg-boss error', { message: error.message }));
   await instance.start();
@@ -101,7 +105,7 @@ const ensureQueue = async (name: string, settings: QueueSettings): Promise<PgBos
   return instance;
 };
 
-const asJob = <T>(queue: string, row: Pick<JobWithMetadata<T>, 'id' | 'name' | 'data' | 'retryCount' | 'retryLimit'>): QueueJob<T> => ({
+const asJob = <T>(queue: string, row: Pick<JobWithMetadata<T>, 'id' | 'name' | 'data' | 'retryCount' | 'retryLimit'> & { priority?: number }): QueueJob<T> => ({
   id: row.id,
   name: row.name ?? queue,
   data: row.data,
@@ -109,7 +113,7 @@ const asJob = <T>(queue: string, row: Pick<JobWithMetadata<T>, 'id' | 'name' | '
   // `attemptsMade` is this plus one, and the job's own limit is `retryLimit + 1` - read from the job, not from the queue's default, because a module may give one
   // job more attempts than its queue's default (the message queue gives four).
   attemptsMade: row.retryCount + 1,
-  opts: { attempts: row.retryLimit + 1 },
+  opts: { attempts: row.retryLimit + 1, priority: row.priority },
 });
 
 const sendOptions = (options: JobOptions = {}, attempts: number): SendOptions => {
@@ -216,17 +220,71 @@ export const pgQueue = <T>(name: string, defaults: JobOptions = {}): AppQueue<T>
       const [row] = await instance.findJobs<T>(dead, { where: { id: job.id }, limit: 1 });
       if (!row) return;
       const left = Math.max(1, (job.opts.attempts ?? settings.attempts) - job.attemptsMade);
-      await instance.send(name, row.data as object, sendOptions({ attempts: left }, left));
+      // The original id is the singleton key, so a second attempt at the same requeue - the console pressed twice, or this run retried after a crash - is one
+      // job in the live queue rather than two. See `retryFailedFresh` for what the pair of writes does and does not guarantee.
+      await instance.send(name, row.data as object, { ...sendOptions({ attempts: left }, left), singletonKey: job.id });
       await instance.deleteJob(dead, job.id);
     },
     retryFailedFresh: async (job, transform) => {
       const instance = await ensureQueue(name, settings);
       const [row] = await instance.findJobs<T>(dead, { where: { id: job.id }, limit: 1 });
       if (!row) return;
-      // The transformed payload goes out in the send itself, and only then is the dead-letter row removed - so "back in the queue" and "rounds + 1" are one write,
-      // and a crash between the two leaves the job either not requeued or requeued with the count already raised, never the other way round.
-      await instance.send(name, (transform ? transform(row.data) : row.data) as object, sendOptions({ attempts: (job.opts.attempts ?? settings.attempts) }, job.opts.attempts ?? settings.attempts));
+      // The transformed payload goes out **in the send itself**, so "back in the queue" and "rounds + 1" are one write: there is no moment where a job is
+      // requeued with its old count. The dead-letter row is deleted afterwards, and that is the part that is not atomic - a crash between the two leaves the job
+      // in the live queue *and* the dead-letter row still present. Two things bound the damage: the send carries the original job id as its singleton key, so
+      // requeueing the same job again while the copy is still queued is a no-op rather than a second copy, and the leftover row is exactly what the console shows
+      // until someone retries or trims it. It is at-least-once with a deterministic key, not exactly-once, and the caller's work has to be idempotent - which is
+      // the rule every queue handler in this application already follows (rule 4).
+      await instance.send(name, (transform ? transform(row.data) : row.data) as object, {
+        ...sendOptions({ attempts: (job.opts.attempts ?? settings.attempts) }, job.opts.attempts ?? settings.attempts),
+        singletonKey: job.id,
+      });
       await instance.deleteJob(dead, job.id);
+    },
+    getJob: async (id) => {
+      const instance = await ensureQueue(name, settings);
+      for (const queue of [name, dead]) {
+        const [row] = await instance.findJobs<T>(queue, { where: { id }, limit: 1 });
+        if (row) return asJob<T>(name, row);
+      }
+      return undefined;
+    },
+    getJobs: async (state, start = 0, end = -1) => {
+      const instance = await ensureQueue(name, settings);
+      const wanted = Array.isArray(state) ? state : [state];
+      const limit = end < 0 ? 1000 : Math.max(0, end - start + 1);
+      // pg-boss's states are created/retry/active/completed/cancelled/failed; `waiting` and `delayed` are both `created`, split by `start_after`, and a failed job
+      // is a row in the dead-letter queue. Asking for `delayed` therefore returns the queued set - `getJobCounts` is the call that tells the two apart by time,
+      // because it is the one that reads `start_after`.
+      const rows = [];
+      if (wanted.includes('failed')) rows.push(...(await instance.findJobs<T>(dead, { orderBy: { createdOn: 'asc' }, limit })));
+      // The database driver keeps one queued set: `prioritized` is a hosted-profile state with no separate row here, so it reads as `created` with the rest.
+      const live = wanted.filter((s) => s !== 'failed').map((s) => (s === 'waiting' || s === 'delayed' || s === 'prioritized' ? 'created' : s));
+      if (live.length > 0) {
+        const states = [...new Set(live)] as ('created' | 'active' | 'completed')[];
+        const found = await instance.findJobs<T>(name, { limit });
+        rows.push(...found.filter((row) => states.includes(row.state as never)));
+      }
+      return rows.slice(start).map((row) => asJob<T>(name, row));
+    },
+    getJobScheduler: async (jobName) => {
+      const instance = await ensureQueue(name, settings);
+      const [schedule] = await instance.getSchedules(name, jobName);
+      return schedule ? { pattern: schedule.cron } : undefined;
+    },
+    getJobSchedulersCount: async () => {
+      const instance = await ensureQueue(name, settings);
+      return (await instance.getSchedules(name)).length;
+    },
+    removeJobScheduler: async (jobName) => {
+      const instance = await ensureQueue(name, settings);
+      await instance.unschedule(name, jobName);
+    },
+    obliterate: async () => {
+      const instance = await ensureQueue(name, settings);
+      await instance.deleteQueuedJobs(name);
+      await instance.deleteStoredJobs(name);
+      await instance.deleteStoredJobs(dead);
     },
     waitUntilReady: async () => {
       await ensureQueue(name, settings);
@@ -254,10 +312,16 @@ export const pgWorker = <T>(name: string, processor: JobProcessor<T>, options: W
 
   const acquire = async (): Promise<void> => {
     // The shared window, not a local bucket: twenty provider calls a second across every worker, enforced by the same atomic statement the request path uses.
+    //
+    // **A refusal is retried, never slept through.** Sleeping for the window and then proceeding is not a gate: every refused worker wakes at the same instant
+    // and calls the provider together, which is the burst the window exists to prevent. The loop only leaves when a hit is actually granted.
     const window = options.limiter;
     if (!window) return;
-    const result = await hitWindow(`provider:${name}`, window.max, Math.max(1, Math.round(window.duration / 1000)));
-    if (!result.allowed) await new Promise((resolve) => setTimeout(resolve, result.resetSeconds * 1000));
+    for (;;) {
+      const result = await hitWindow(`provider:${name}`, window.max, Math.max(1, Math.round(window.duration / 1000)));
+      if (result.allowed) return;
+      await new Promise((resolve) => setTimeout(resolve, Math.max(50, result.resetSeconds * 1000)));
+    }
   };
 
   const started = (async () => {

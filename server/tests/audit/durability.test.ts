@@ -76,7 +76,7 @@ describe('audit durability (AUDT-01)', () => {
     expect(await reconcileFailedAudit()).toEqual({ retried: 2 });
     // The round is carried in the payload, written by the requeue itself: the first requeue takes the job from no round to round one.
     expect(requeue).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), expect.any(Function));
-    const transform = requeue.mock.calls[0][1] as (data: { entity_id: string }) => { reconcile_rounds: number };
+    const transform = requeue.mock.calls[0][1] as unknown as (data: { entity_id: string }) => { reconcile_rounds: number };
     expect(transform({ entity_id: 'a' })).toEqual({ entity_id: 'a', reconcile_rounds: 1 });
     // And a job another server already moved is skipped, not counted.
     expect(retryFresh).toHaveBeenCalledTimes(2);

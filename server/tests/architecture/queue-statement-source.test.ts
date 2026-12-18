@@ -27,10 +27,30 @@ const relations = (statement: string): string[] => {
 /** A statement is acceptable only when it names relations in the queue's own schema. Unqualified is not acceptable: `search_path` decides, not the statement. */
 const offending = (statement: string): string[] => relations(statement).filter((relation) => !relation.startsWith('pgboss.'));
 
-/** Every SQL string the module hands to a query function, so the classifier runs over what is actually issued rather than over a hand-picked example. */
+/**
+ * Every call the module makes to a query function, and whether it is a shape this test can read.
+ *
+ * **Fail closed.** The first version of this scan looked for a tagged template and silently ignored anything else, so `$queryRawUnsafe(probeSql)` and
+ * `$queryRawUnsafe(String.raw\`…\`)` were invisible to it and the guard stayed green on a statement it could not see. Now every `$queryRaw`/`$executeRaw`
+ * occurrence has to be a plain tagged template with a literal body: the `Unsafe` forms take a string the scan cannot read, and `String.raw` assembles one, so
+ * both are refused by name rather than skipped.
+ */
+const callSites = (text = source): { ok: boolean; at: string }[] => {
+  const found: { ok: boolean; at: string }[] = [];
+  for (const match of text.matchAll(/\$(?:query|execute)Raw(Unsafe)?/g)) {
+    const at = match.index ?? 0;
+    const rest = text.slice(at + match[0].length);
+    // A tagged template: an optional generic argument, then a backtick. Anything else is a string the scan cannot classify.
+    const tagged = /^\s*(?:<[^`]*?>)?\s*`/.test(rest);
+    found.push({ ok: !match[1] && tagged, at: text.slice(at, at + 70).replace(/\s+/g, ' ') });
+  }
+  return found;
+};
+
+/** The bodies of the tagged templates the module issues, which the relation classifier can then judge. */
 const statements = (): string[] => {
   const found: string[] = [];
-  for (const match of source.matchAll(/\$queryRaw(?:Unsafe)?(?:<[^`]*?>)?`([^`]+)`|\$executeRaw(?:Unsafe)?(?:<[^`]*?>)?`([^`]+)`|query\(\s*`([^`]+)`/g)) found.push(match[1] ?? match[2] ?? match[3]);
+  for (const match of source.matchAll(/\$(?:query|execute)Raw(?:<[^`]*?>)?`([^`]+)`/g)) found.push(match[1]);
   return found;
 };
 
@@ -47,6 +67,25 @@ describe('the queue driver asks only for its own schema', () => {
 
   it('hands pg-boss a schema of its own, so its statements cannot leave it', () => {
     expect(source).toMatch(/new PgBoss\(\{[\s\S]*?schema: 'pgboss'/);
+  });
+
+  it('refuses a query call it cannot read, rather than skipping it (fail closed)', () => {
+    // The two statements that got past the first version of this scan, each asserted rejected.
+    const unsafe = callSites('const rows = await db.$queryRawUnsafe(probeSql);');
+    expect(unsafe).toEqual([{ ok: false, at: expect.stringContaining('$queryRawUnsafe') }]);
+    const raw = callSites('const rows = await db.$queryRawUnsafe(String.raw`SELECT 1 FROM public.messages`);');
+    expect(raw.some((site) => !site.ok)).toBe(true);
+    // And the shape that is allowed: a tagged template with a literal body.
+    expect(callSites('await db.$queryRaw`SELECT 1 FROM pgboss.job`')).toEqual([{ ok: true, at: expect.stringContaining('$queryRaw') }]);
+    expect(callSites('await db.$executeRaw`DELETE FROM pgboss.job`')).toEqual([{ ok: true, at: expect.stringContaining('$executeRaw') }]);
+  });
+
+  it('makes every query call in the driver a tagged template it can read', () => {
+    const sites = callSites();
+    expect(sites.length).toBeGreaterThan(0);
+    expect(sites.filter((site) => !site.ok)).toEqual([]);
+    // Named as well as classified, because a reviewer reading the driver should not have to infer it from a regex.
+    expect(source).not.toMatch(/\$queryRawUnsafe|\$executeRawUnsafe|String\.raw/);
   });
 
   it('issues no statement of its own that names anything but pgboss', () => {

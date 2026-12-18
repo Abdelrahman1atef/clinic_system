@@ -15,7 +15,7 @@ const asJob = <T>(job: Job<T>): QueueJob<T> => ({
   name: job.name,
   data: job.data,
   attemptsMade: job.attemptsMade,
-  opts: { attempts: job.opts.attempts },
+  opts: { attempts: job.opts.attempts, priority: job.opts.priority },
 });
 
 const asBullOptions = (options: JobOptions = {}): Record<string, unknown> => {
@@ -62,6 +62,24 @@ export const bullQueue = <T>(name: string, defaultJobOptions: JobOptions = {}): 
       return job ? job.getState() : undefined;
     },
     getFailedCount: async () => (await handle().getJobCounts('failed')).failed ?? 0,
+    getJob: async (id) => {
+      const job = await handle().getJob(id);
+      return job ? asJob(job) : undefined;
+    },
+    getJobs: async (state, start = 0, end = -1) => (await handle().getJobs((Array.isArray(state) ? state : [state]) as never, start, end)).map(asJob),
+    getJobScheduler: async (name) => {
+      const schedulers = await handle().getJobSchedulers(0, -1);
+      const found = schedulers.find((scheduler) => scheduler.id === name || scheduler.name === name);
+      // A scheduler BullMQ knows but reports without a pattern is not a schedule this seam can describe, so it reads as absent rather than as an empty pattern.
+      return found?.pattern ? { pattern: found.pattern } : undefined;
+    },
+    getJobSchedulersCount: async () => handle().getJobSchedulersCount(),
+    removeJobScheduler: async (name) => {
+      await handle().removeJobScheduler(name);
+    },
+    obliterate: async (options) => {
+      await handle().obliterate({ force: options?.force ?? true });
+    },
     retryFailed: async (job) => {
       const found = await handle().getJob(job.id);
       await found?.retry('failed');
