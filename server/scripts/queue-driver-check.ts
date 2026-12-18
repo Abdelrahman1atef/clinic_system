@@ -18,7 +18,7 @@ import path from 'path';
 import { bypassDb } from '../src/config/db-bypass';
 import { pgQueue, pgWorker } from '../src/shared/queue.pg';
 import { JobDeferred, UnrecoverableError } from '../src/shared/queue-errors';
-import type { AppQueue, AppWorker } from '../src/shared/queue-types';
+import type { AppQueue, AppWorker, JobOptions } from '../src/shared/queue-types';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const failures: string[] = [];
@@ -52,13 +52,19 @@ const until = async <T>(what: string, probe: () => Promise<T | undefined | null 
 
 const opened: { queue: AppQueue<Record<string, unknown>>; worker?: AppWorker<Record<string, unknown>> }[] = [];
 
-const openQueue = <T extends Record<string, unknown>>(base: string, defaults = { attempts: 2 }): AppQueue<T> => {
+// `defaults` is `JobOptions`, not the literal `{ attempts: 2 }` TypeScript infers from a default: the retention case passes `removeOnFail`, and an inferred
+// literal type rejected it - a type error nothing caught, because `scripts/` is in neither `tsconfig.json` nor `tsconfig.test.json`.
+const openQueue = <T extends Record<string, unknown>>(base: string, defaults: JobOptions = { attempts: 2 }): AppQueue<T> => {
   const queue = pgQueue<T>(base, defaults);
   opened.push({ queue: queue as unknown as AppQueue<Record<string, unknown>> });
   return queue;
 };
 
-const startWorker = <T extends Record<string, unknown>>(base: string, processor: (job: { data: T; attemptsMade: number; opts: { attempts?: number } }) => Promise<unknown>, defaults = { attempts: 2 }) => {
+const startWorker = <T extends Record<string, unknown>>(
+  base: string,
+  processor: (job: { data: T; attemptsMade: number; opts: { attempts?: number } }) => Promise<unknown>,
+  defaults: JobOptions = { attempts: 2 },
+) => {
   const worker = pgWorker<T>(base, processor as never, { concurrency: 1, queueDefaults: defaults });
   opened.push({ queue: pgQueue<T>(base, defaults) as unknown as AppQueue<Record<string, unknown>>, worker: worker as unknown as AppWorker<Record<string, unknown>> });
 };
@@ -172,9 +178,14 @@ const run = async () => {
     }, { attempts: 1 });
     const id = await queue.add('j', { n: 1 }, { attempts: 1 });
     await until('the job to be deferred once', async () => ran.length === 1);
-    const counts = await queue.getJobCounts('delayed', 'failed');
-    check('the parked job reads as delayed', counts.delayed > 0, counts);
-    check('the park is not a failure', counts.failed === 0, counts);
+    // Polled, not sampled once: `ran` records the attempt before the processor throws, so the first read can land while the job is still `active` and before the
+    // deferral's follow-up row exists - which is how this check failed once on a local run with `{"waiting":0,"active":1,"delayed":0}` (rule 36).
+    const counts = await until('the job to be parked as delayed', async () => {
+      const seen = await queue.getJobCounts('delayed', 'failed');
+      return seen.delayed > 0 ? seen : undefined;
+    });
+    check('the parked job reads as delayed', (counts?.delayed ?? 0) > 0, counts);
+    check('the park is not a failure', counts?.failed === 0, counts);
     check('its state is not failed', (await queue.getJobState(id as string)) !== 'failed');
     await until('the deferred job to run when its window opens', async () => ran.length === 2);
     check('it ran twice, once before its window and once after', ran.join() === '1,1', ran);
