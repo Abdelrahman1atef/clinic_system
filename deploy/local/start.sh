@@ -143,6 +143,14 @@ if [ "$INIT" = "1" ]; then
   if [ -n "${BACKUP_TARGET_DIR:-}" ]; then
     sed -e "s|^BACKUP_TARGET_DIR=.*|BACKUP_TARGET_DIR=${BACKUP_TARGET_DIR}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
   fi
+  # 079 (WP-02 T016-02): this installation's identity, generated once and kept in the file. It names every queue in Redis, so two clinics
+  # restored from one image must not share it. It is not a secret and it is not derivable: a restore onto new hardware brings the database and
+  # not this file, which is why the backup manifest records the id the backup was written under and the run sheet says what to do when they differ.
+  if ! grep -q '^INSTALLATION_ID=..*' "$ENV_FILE"; then
+    INSTALLATION_ID="clinic-$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    sed -e "s|^INSTALLATION_ID=.*|INSTALLATION_ID=${INSTALLATION_ID}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    say "0/6  installation id ${INSTALLATION_ID} written to $ENV_FILE (it names this installation's queue namespace)"
+  fi
   MASTER_KEY_FILE="deploy/secrets/platform-master-key.json"
   printf '{"keys":{"k1":"%s"}}\n' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" >"$MASTER_KEY_FILE"
   chmod 600 "$ENV_FILE"

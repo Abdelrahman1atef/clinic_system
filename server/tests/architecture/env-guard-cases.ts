@@ -16,6 +16,9 @@
 
 export const BASE_ENV: Record<string, string> = {
   DEPLOYMENT_PROFILE: 'hosted',
+  // 079 (WP-02 T016-02): the queue namespace key. Empty means "not set", which is valid for a hosted installation - it falls back to NODE_ENV - and
+  // is refused for a local one, which is why LOCAL_ENV sets it.
+  INSTALLATION_ID: '',
   LOCAL_CONSOLE_ENABLED: 'false',
   APP_ENV: 'production',
   NODE_ENV: 'production',
@@ -68,6 +71,8 @@ export const LOCAL_ENV: Record<string, string> = {
   SELLER_ADDRESS: 'King Fahd Road',
   BACKUP_HEARTBEAT_URL: '',
   BACKUP_HEARTBEAT_FILE: '/var/lib/clinic/backup/last-success',
+  // A local installation must name itself: two clinics restored from one image would otherwise share a queue namespace.
+  INSTALLATION_ID: 'clinic-alnoor-01',
 };
 
 export type EnvCase = { reason: string; env: Record<string, string> };

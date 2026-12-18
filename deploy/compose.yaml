@@ -211,6 +211,8 @@ services:
       # 079 T071-02: the local profile's dead-man switch is a file, and until now nothing in the container could see the path the API requires.
       # `backup.sh` writes this run's outcome there, so it is the record that survives the database being the broken thing.
       BACKUP_HEARTBEAT_FILE: ${BACKUP_HEARTBEAT_FILE:-}
+      # 079 (WP-02 T016-02): the recovery point records which installation it came from, and this container has no `.env` to read it from.
+      INSTALLATION_ID: ${INSTALLATION_ID:-}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
     env_file:
       - path: .env.backup

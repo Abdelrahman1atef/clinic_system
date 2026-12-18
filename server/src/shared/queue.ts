@@ -1,6 +1,6 @@
 import { Queue, type ConnectionOptions } from 'bullmq';
 import { redisConnectionOptions } from './redis-options';
-import { env } from '../config/env';
+import { installationId } from '../config/env';
 
 /**
  * Background jobs run on Bull (BullMQ) over Redis (spec §2). Every queue gets its own connections
@@ -12,8 +12,12 @@ export const queueConnection = (): ConnectionOptions => ({
   enableOfflineQueue: false,
 });
 
-/** Queue names are suffixed by environment so a test run never touches development jobs. */
-export const queueName = (base: string) => `${base}-${env.NODE_ENV}`;
+/**
+ * Queue names are suffixed by the installation, not by the environment (079 WP-02 T016-02): a test run must not touch development jobs, and
+ * two installations must not take each other's. `installationId` answers both - it is the environment name for a hosted or test run, which
+ * is the value these names already carried, and an id of the installation's own for a local one.
+ */
+export const queueName = (base: string) => `${base}-${installationId}`;
 
 /** Every queue the application runs (the base name each module passes to `queueName`). D2 (audit C7-30): `trials` and `subscription-billing` were missing, so their failed jobs never showed in the console or the heartbeat. */
 export const REGISTERED_QUEUES = ['accounting', 'audit', 'billing', 'campaigns', 'communication', 'messages', 'patient-imports', 'usage', 'tenant-lifecycle', 'trials', 'subscription-billing', 'einvoice'] as const;

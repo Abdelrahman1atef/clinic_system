@@ -14,6 +14,8 @@ import { isImageKey } from '../shared/images';
 export interface RestoreManifest {
   tables: Record<string, number>;
   migrations: string[];
+  /** 079 (WP-02 T016-02): the installation the recovery point came from, when the manifest records one. */
+  installationId?: string | null;
 }
 
 export interface VerifyRestoreResult {
@@ -32,7 +34,10 @@ export const loadManifest = (filePath: string): RestoreManifest => {
   if (!raw.tables || typeof raw.tables !== 'object' || !Array.isArray(raw.migrations)) {
     throw new Error(`${filePath} is not a valid manifest (expected { tables, migrations })`);
   }
-  return { tables: raw.tables, migrations: raw.migrations };
+  // Read, never enforced: a manifest written before this field existed has none, and a restore onto a machine with a different id is a step the
+  // operator decides on, not a mismatch to fail on. The run sheet says what that step is.
+  const application = (JSON.parse(fs.readFileSync(filePath, 'utf8')) as { application?: { installation_id?: string | null } }).application;
+  return { tables: raw.tables, migrations: raw.migrations, installationId: application?.installation_id ?? null };
 };
 
 /** Every document/image key the restored data references that the configured storage cannot open. */
@@ -97,6 +102,10 @@ if (require.main === module) {
       const manifest = loadManifest(manifestPath);
       const result = await verifyRestore(manifest);
       const seconds = (result.elapsedMs / 1000).toFixed(1);
+      if (manifest.installationId) {
+        // Named before the verdict, so it is read either way: a clinic restoring onto a replacement host needs to know whose queued work this is.
+        console.log(`verify-restore: this recovery point was written by installation ${manifest.installationId}`);
+      }
       if (result.ok) {
         console.log(`verify-restore: OK — every table, migration and storage key matches the manifest (${seconds}s)`);
       } else {

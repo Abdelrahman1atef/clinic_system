@@ -92,6 +92,9 @@ const main = async () => {
       version: env.APP_VERSION ?? null,
       git_sha: env.GIT_SHA ?? null,
       profile: env.DEPLOYMENT_PROFILE ?? 'hosted',
+      // 079 (WP-02 T016-02): which installation this recovery point came from. A restore brings the database and not the `.env`, so this is the
+      // only place that can say whether the id on the machine matches the one the queued work in the dump was written under.
+      installation_id: env.INSTALLATION_ID || env.NODE_ENV || null,
     },
     // `database` is where the database half lives, and it is also spread at the top level. That is deliberate: the
     // program that reads a manifest is `verify-restore`, it ships inside the backup image, and an image older than the
