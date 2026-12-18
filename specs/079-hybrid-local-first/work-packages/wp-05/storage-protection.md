@@ -86,15 +86,17 @@ The matrix above is for us. This is the sentence a clinic reads, and it is the s
 
 These sentences are the deliverable's product surface. They belong in the support statement and in the installation runbook (WP-06). The first one carries the fact that matters and is the one a support call will be about: on this product, at this decision, the disk may well be unencrypted, and the sentence says so before the clinic has to ask.
 
-## 6. SEC-06: what was decided, and what it means for the record
+## 6. SEC-06: what the decision says, and the amendment it needs
 
-**OD-34 is closed.** The owner decided on 2026-12-18 that Windows Home is a supported edition and that the product does not require a volume-encryption state: the clinic may run on any Windows, encrypted or not. That is the decision the frozen master asked for - it resolves the question `master-plan-r3.md:1819` raises, and it resolves it by qualifying every supported edition with a stated condition rather than by excluding Home or by pretending the condition does not exist.
+**OD-34 set the minimum protection itself.** The owner decided on 2026-12-18 that Windows Home is a supported edition and that the product requires no volume-encryption state: the clinic may run on any Windows, encrypted or not. That is **not an approved equivalent protection** and this document does not claim one - §19.6 says in as many words that backup encryption alone is insufficient, and the encrypted backup is the only protection line the product guarantees here. What the decision does is set the protection floor at a level that does not include encryption at rest on the disk.
 
-So the SEC-06 row is: **Home qualified, Pro and above qualified, condition stated in §5** - the condition being that the machine's disk is not encrypted unless the clinic turns it on, that the application does not read or require that state, and that the layer the product does guarantee is the encrypted backup. The evidence attached to it is this document's matrix plus §7's test; what the test records on an unencrypted machine is "readable", and that is the accepted configuration rather than a failure to close.
+So the honest record is: **`master-plan-r3.md` §19.6 is superseded for the disk by OD-34, and the frozen master is out of step with the decision.** §19.6 requires verified encryption at rest and allows two ways to satisfy it where full-volume encryption is unavailable - an approved equivalent, or excluding the configuration. The owner chose a third: no encryption at rest on the disk, disclosed in the clinic's own sentence. The frozen text does not contain that outcome, so the decision needs a master amendment, and it is recorded here as an open item rather than counted as done. Until the amendment lands, no document may describe a supported edition as "qualified against §19.6" - that would be relabelling a decision the master does not yet carry.
+
+**The open item, on its own line.** Amend `master-plan-r3.md` §19.6 and the T126 line at `:1819` to add the third outcome - a supported configuration whose disk is not encrypted, disclosed - and to record OD-34 as the decision that chose it. Owner: whoever holds change control for the frozen master. Until it lands, SEC-06 reads: decided by the owner, not yet reflected in the frozen master.
 
 What this does not change, and must not be read as changing: **the backup encryption stays exactly as it is.** Every dump, manifest and document is age-encrypted to the clinic's key before it reaches the target (WP-05 T071-01), the private key is not on the host (T038-01), and nothing in this decision makes any of that optional. "Without encryption" was about the disk.
 
-One honest consequence for the support statement: a clinic that loses its machine and has no backup has lost its data, and a clinic whose disk is stolen can be read. The sentence in §5 says both, which is the point of writing it down.
+One honest consequence for the support statement: a clinic whose disk is stolen can be read, and a clinic that loses the machine without a backup has lost its data. The sentence in §5 says both, which is the point of writing it down.
 
 ## 7. The removed-media test, specified and unrun
 
