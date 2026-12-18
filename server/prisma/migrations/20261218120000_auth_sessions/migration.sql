@@ -21,21 +21,21 @@
 --
 -- No foreign key to `users`: platform-admin sessions live in the same table and are keyed by an admin id, and a person deleted mid-session must not take the
 -- migration's referential integrity down with them. The sweep removes what expires; `revokeAllRefreshTokens` removes the rest.
-CREATE TABLE "auth_session_store" (
+CREATE TABLE "auth_sessions" (
   "key" TEXT NOT NULL,
   "kind" TEXT NOT NULL,
   "user_id" TEXT,
   "value" JSONB,
   "counter" INTEGER,
   "expires_at" TIMESTAMPTZ NOT NULL,
-  CONSTRAINT "auth_session_store_pkey" PRIMARY KEY ("key")
+  CONSTRAINT "auth_sessions_pkey" PRIMARY KEY ("key")
 );
 
 -- `revokeAllRefreshTokens` and `countRefreshTokens` both filter on this column for one person.
-CREATE INDEX "auth_session_store_user_id_idx" ON "auth_session_store" ("user_id");
+CREATE INDEX "auth_sessions_user_id_idx" ON "auth_sessions" ("user_id");
 
 -- The sweep deletes by expiry; without this it is a sequential scan of the whole store every five minutes.
-CREATE INDEX "auth_session_store_expires_at_idx" ON "auth_session_store" ("expires_at");
+CREATE INDEX "auth_sessions_expires_at_idx" ON "auth_sessions" ("expires_at");
 
 -- A read that has to answer "is this key live" never wants a row it cannot honour, and the planner can use this for both the filter and the sweep.
-CREATE INDEX "auth_session_store_kind_expires_at_idx" ON "auth_session_store" ("kind", "expires_at");
+CREATE INDEX "auth_sessions_kind_expires_at_idx" ON "auth_sessions" ("kind", "expires_at");

@@ -4,7 +4,7 @@ import { env } from './env';
 /**
  * 079: the client the session and rate-limit stores use.
  *
- * It connects as `app_session_store` - a role with `SELECT/INSERT/UPDATE/DELETE` on `auth_session_store` and `rate_limit_windows` and nothing else. That grant is
+ * It connects as `app_session_store` - a role with `SELECT/INSERT/UPDATE/DELETE` on `auth_sessions` and `rate_limit_windows` and nothing else. That grant is
  * the **enforcement**: a cross-clinic read through these modules is impossible by privilege, not by a validator that has to keep being right, and the SQL guard in
  * the tests is a smoke alarm behind it.
  *

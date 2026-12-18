@@ -54,9 +54,9 @@ describe('the session store in the database', () => {
 
   it('refuses a row past its expiry while the row is still in the table', async () => {
     await store.saveRefreshToken('token-expired', session(), true);
-    await prisma.$executeRawUnsafe(`UPDATE auth_session_store SET expires_at = now() - interval '1 second' WHERE key = $1`, REFRESH_KEY(hashToken('token-expired')));
+    await prisma.$executeRawUnsafe(`UPDATE auth_sessions SET expires_at = now() - interval '1 second' WHERE key = $1`, REFRESH_KEY(hashToken('token-expired')));
     const remaining = await prisma.$queryRawUnsafe<{ n: number }[]>(
-      `SELECT count(*)::int AS n FROM auth_session_store WHERE key = $1`,
+      `SELECT count(*)::int AS n FROM auth_sessions WHERE key = $1`,
       REFRESH_KEY(hashToken('token-expired')),
     );
     // The row is there: the refusal below is the read filter, not a sweep that happened to run.
@@ -97,7 +97,7 @@ describe('the session store in the database', () => {
   it('resets the count when the window has passed, so a lockout cannot become permanent', async () => {
     await store.recordLoginFailure('user-window');
     await prisma.$executeRawUnsafe(
-      `UPDATE auth_session_store SET expires_at = now() - interval '1 second' WHERE key = $1`,
+      `UPDATE auth_sessions SET expires_at = now() - interval '1 second' WHERE key = $1`,
       'login:fail:user-window',
     );
     // A row that outlived its window must count from one again, not from six.
@@ -121,7 +121,7 @@ describe('the session store in the database', () => {
   it('sweeps only what has expired, and reports how many rows went', async () => {
     await store.saveRefreshToken('token-live', session(), true);
     await store.saveRefreshToken('token-dead', session(), true);
-    await prisma.$executeRawUnsafe(`UPDATE auth_session_store SET expires_at = now() - interval '1 second' WHERE key = $1`, REFRESH_KEY(hashToken('token-dead')));
+    await prisma.$executeRawUnsafe(`UPDATE auth_sessions SET expires_at = now() - interval '1 second' WHERE key = $1`, REFRESH_KEY(hashToken('token-dead')));
     expect(await store.sweepExpired(100)).toBe(1);
     expect((await store.peekRefreshToken('token-live'))?.user_id).toBe('user-sessions');
   });

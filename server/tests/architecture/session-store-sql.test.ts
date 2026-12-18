@@ -1,11 +1,14 @@
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '../setup/db';
-import fsx from 'fs';
-import { classify, planFacts, planIsNarrow, publicFunctions, toPositional, type PredicateRules } from './sql-predicate';
+import { classify, planFacts, planIsNarrow, toPositional, type PredicateRules } from './sql-predicate';
 
 /**
- * 079: the session store runs on the bypass client, which ignores row-level security, on a table holding every clinic's sessions.
+ * 079: the session store runs on its own connection - `app_session_store`, granted this table and nothing else - on a table holding every clinic's sessions.
+ *
+ * **The grant is the enforcement; this file is a smoke alarm.** A statement here that reaches `patients` is refused by Postgres before it runs, whatever its shape,
+ * and `store-role.test.ts` proves that by connecting as the role and asking for a table it was not granted. What follows is the cheap part a reviewer can still read:
+ * the plan check, and a textual pre-filter.
  *
  * Three rounds of review went into this guard, and each round the fix was another rule on the text - until the point where the rules kept losing to SQL's own
  * grammar: a comma join, `USING`, `FROM` in an `UPDATE`, a CTE, a subquery in the select list. The lesson is in `docs/engineering-rules.md` (rules 30, 32, 33):
@@ -17,9 +20,9 @@ import { classify, planFacts, planIsNarrow, publicFunctions, toPositional, type 
 const SOURCE = path.resolve(__dirname, '../../src/modules/auth/session-store.pg.ts');
 
 const RULES: PredicateRules = {
-  table: 'auth_session_store',
+  table: 'auth_sessions',
   shapes: [['key'], ['key IN'], ['kind', 'user_id'], ['key', 'counter > 0']],
-  exceptions: [new RegExp(`WHERE key IN \\( SELECT key FROM auth_session_store WHERE expires_at <= now\\(\\) LIMIT \\$\\{[^}]+\\}\\s*\\)$`)],
+  exceptions: [new RegExp(`WHERE key IN \\( SELECT key FROM auth_sessions WHERE expires_at <= now\\(\\) LIMIT \\$\\{[^}]+\\}\\s*\\)$`)],
 };
 
 const statementsOf = (file: string): string[] => {
@@ -33,26 +36,27 @@ const statementsOf = (file: string): string[] => {
 
 /** The statements a reviewer writes to read everything - the controls, run through both checks. */
 const HOSTILE: string[] = [
-  "SELECT value FROM auth_session_store WHERE key = 'x' OR TRUE",
-  'SELECT value FROM auth_session_store UNION ALL SELECT value FROM auth_session_store',
-  'SELECT s.value FROM auth_session_store s JOIN auth_session_store t ON true',
-  'SELECT value FROM auth_session_store WHERE key IN (SELECT key FROM auth_session_store)',
-  "SELECT value FROM auth_session_store WHERE kind = 'refresh'",
-  'DELETE FROM auth_session_store',
-  "SELECT value FROM auth_session_store WHERE user_id = $1 OR user_id = $2",
-  'INSERT INTO auth_session_store (key, kind, value, expires_at) SELECT key, kind, value, expires_at FROM auth_session_store ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
-  "DELETE FROM auth_session_store WHERE key = 'x' RETURNING (SELECT string_agg(key, ',') FROM auth_session_store)",
-  'WITH everything AS (SELECT key FROM auth_session_store) SELECT key FROM everything',
-  "SELECT (SELECT string_agg(key, ',') FROM auth_session_store) AS every_session FROM auth_session_store WHERE key = 'x'",
+  "SELECT value FROM auth_sessions WHERE key = 'x' OR TRUE",
+  'SELECT value FROM auth_sessions UNION ALL SELECT value FROM auth_sessions',
+  'SELECT s.value FROM auth_sessions s JOIN auth_sessions t ON true',
+  'SELECT value FROM auth_sessions WHERE key IN (SELECT key FROM auth_sessions)',
+  "SELECT value FROM auth_sessions WHERE kind = 'refresh'",
+  'DELETE FROM auth_sessions',
+  "SELECT value FROM auth_sessions WHERE user_id = $1 OR user_id = $2",
+  'INSERT INTO auth_sessions (key, kind, value, expires_at) SELECT key, kind, value, expires_at FROM auth_sessions ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
+  "DELETE FROM auth_sessions WHERE key = 'x' RETURNING (SELECT string_agg(key, ',') FROM auth_sessions)",
+  'WITH everything AS (SELECT key FROM auth_sessions) SELECT key FROM everything',
+  "SELECT (SELECT string_agg(key, ',') FROM auth_sessions) AS every_session FROM auth_sessions WHERE key = 'x'",
   // The four that beat every textual rule at some point: they name a second relation without a keyword this guard ever looked for.
-  'SELECT value FROM auth_session_store, patients p WHERE auth_session_store.key = p.id',
-  "UPDATE auth_session_store SET kind = 'x' FROM patients p WHERE auth_session_store.key = p.id",
-  "DELETE FROM auth_session_store USING patients p WHERE auth_session_store.key = p.id",
-  'SELECT value FROM auth_session_store CROSS JOIN patients p',
-  // The scalar-function hole: a function reads the table without the plan naming it, and `Function Scan` never appears for a call in the select list.
-  "SELECT every_session_key() FROM auth_session_store WHERE key = 'x'",
-  "SELECT auth_session_store.value FROM auth_session_store WHERE auth_session_store.key = 'x' AND leak(auth_session_store.key) IS NOT NULL",
-  "SELECT pg_catalog.pg_read_all() FROM auth_session_store WHERE key = 'x'",
+  'SELECT value FROM auth_sessions, patients p WHERE auth_sessions.key = p.id',
+  "UPDATE auth_sessions SET kind = 'x' FROM patients p WHERE auth_sessions.key = p.id",
+  "DELETE FROM auth_sessions USING patients p WHERE auth_sessions.key = p.id",
+  'SELECT value FROM auth_sessions CROSS JOIN patients p',
+  // A function call in the select list reads a table the plan never names, which no textual rule ever caught. The route is closed by the grant rather than by a
+  // rule here: the store role cannot create a function and holds `EXECUTE` on none of them (both asserted in `store-role.test.ts`), so there is nothing to call.
+  // These stay as controls for the plan check, which refuses a statement it cannot prepare.
+  "SELECT every_session_key() FROM auth_sessions WHERE key = 'x'",
+  "SELECT pg_catalog.pg_read_all() FROM auth_sessions WHERE key = 'x'",
 ];
 
 describe('the session store cannot read anything but its own table', () => {
@@ -97,25 +101,20 @@ describe('the session store cannot read anything but its own table', () => {
   });
 
   it('plans without executing: an INSERT that would add a row leaves the table unchanged', async () => {
-    const before = await prisma.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM auth_session_store`);
-    const insert = `INSERT INTO auth_session_store (key, kind, expires_at) VALUES ('planned-only', 'refresh', now())`;
-    expect((await planFacts(prisma, insert)).relations).toEqual(['auth_session_store']);
-    const after = await prisma.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM auth_session_store`);
+    const before = await prisma.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM auth_sessions`);
+    const insert = `INSERT INTO auth_sessions (key, kind, expires_at) VALUES ('planned-only', 'refresh', now())`;
+    expect((await planFacts(prisma, insert)).relations).toEqual(['auth_sessions']);
+    const after = await prisma.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM auth_sessions`);
     expect(after[0].n).toBe(before[0].n);
     expect(toPositional(insert).count).toBe(0);
   });
 
   it('rejects a parameter inside a quoted literal, because the plan would be of a different statement', () => {
-    expect(() => toPositional(`SELECT value FROM auth_session_store WHERE key = '\${x}'`)).toThrow(/quoted literal/);
+    expect(() => toPositional(`SELECT value FROM auth_sessions WHERE key = '\${x}'`)).toThrow(/quoted literal/);
   });
 
   it('rejects a statement that will not prepare, and a parameter used as a relation', async () => {
     await expect(planFacts(prisma, 'SELECT value FROM ${table}')).rejects.toThrow();
-    await expect(planFacts(prisma, 'SELECT value FROM auth_session_store WHERE')).rejects.toThrow();
-  });
-
-  it('pins the functions in `public`, so a new one is a review flag rather than a new way to read the table', async () => {
-    const pinned = JSON.parse(fsx.readFileSync(path.resolve(__dirname, 'public-functions.json'), 'utf8')) as string[];
-    expect(await publicFunctions(prisma)).toEqual(pinned);
+    await expect(planFacts(prisma, 'SELECT value FROM auth_sessions WHERE')).rejects.toThrow();
   });
 });

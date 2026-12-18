@@ -42,10 +42,11 @@ describe('the store role can reach its two tables and nothing else', () => {
     const store = new PrismaClient({ datasources: { db: { url: TEST_STORE_DATABASE_URL } } });
     try {
       await expect(store.$queryRawUnsafe('SELECT count(*) FROM patients')).rejects.toThrow(/permission denied/i);
-      // The other half - that it *can* read its own table - is proven where the table exists: this PR has no migration for it, so the store's own suite (#268's
-      // `tests/auth/session-store.pg.test.ts`) is where a read as the role runs. What this PR can prove is that the connection really is the role.
+      // And it can read its own: the same connection, a table it was granted. `auth_sessions` arrives with this PR's migration, so this is where a read as the role is
+      // proven - #274 could only prove that the connection really is the role, because it has no table to read.
       const [who] = await store.$queryRawUnsafe<{ current_user: string }[]>('SELECT current_user');
       expect(who.current_user).toBe(STORE_ROLE);
+      await expect(store.$queryRawUnsafe('SELECT count(*)::int AS n FROM auth_sessions')).resolves.toBeDefined();
     } finally {
       await store.$disconnect();
     }

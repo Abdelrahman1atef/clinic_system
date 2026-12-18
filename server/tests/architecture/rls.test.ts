@@ -30,6 +30,11 @@ const EXEMPT = new Set([
   // 079 T038-02: custody of the backup key. A key belongs to the installation, not to a tenant, so there is no organisation column for a policy
   // to scope; the application role reads it and cannot write it (db-roles.ts), and the owner's authorized action writes it through the service.
   'backup_key_custody_records',
+  // 079: the session and rate-limit stores are infrastructure, keyed globally, and a session is read by key before any clinic is known - so a policy would either
+  // have to be bypassed to sign anyone in or would break sign-in. Their scope is enforced by the role grant instead (`app_session_store`, these two tables and
+  // nothing else) and by key uniqueness, not by row ownership. Which roles may write them is a grant question too, answered in `cli/db-roles.ts`.
+  'auth_sessions',
+  'rate_limit_windows',
 ]);
 
 /** Exempt tables that may nevertheless carry an `organization_id` column (a conversion link, a nullable platform key). */

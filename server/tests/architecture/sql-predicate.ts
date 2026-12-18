@@ -1,8 +1,11 @@
 /**
- * 079 (rule 30 in `docs/engineering-rules.md`): one predicate classifier, shared by every test that guards SQL running on the bypass client.
+ * 079 (rule 30 in `docs/engineering-rules.md`): one predicate classifier, shared by every test that guards SQL running on the store's own connection.
  *
- * It is standing behind a security claim - "this file cannot read across tenants on a connection that ignores row-level security" - so it **fails closed**: a shape
- * it does not recognise is rejected, not allowed.
+ * **This is a smoke alarm, not the enforcement.** The enforcement is the grant: `app_session_store` holds `SELECT/INSERT/UPDATE/DELETE` on its own tables and
+ * nothing else, so a statement that reaches another table is refused by Postgres whatever it is spelled like. That is why the function allow-list is gone from this
+ * file: six review rounds produced six spellings of the same hole, and each round added a rule the next spelling walked around. A role that can read two tables
+ * fails all of it however the statement is written. What is left here is what a reviewer can still use cheaply - the plan check, and a textual pre-filter that
+ * fails fast with a readable reason - and it **fails closed**: a shape it does not recognise is rejected, not allowed.
  *
  * Four holes found in review, all fixed here rather than in one caller. The first three shared one cause - the guard classified a **prefix** of the statement - and the
  * fourth (a correlated subquery in the select list, which reads another table before the `WHERE` is ever reached) is closed by the rule that subsumes all of them:
@@ -50,13 +53,6 @@ const identityOf = (conjunct: string): string | null => {
   return null;
 };
 
-/**
- * The only functions a guarded statement may call. A scalar function can read a table the plan never names, and `Function Scan` does not appear for a call in the
- * select list - so an unqualified name that is not on this list is a rejection, and so is a qualified one. The list is short because these modules do arithmetic and
- * timestamps, nothing else.
- */
-export const BUILTINS = ['now', 'count', 'ceil', 'extract', 'coalesce', 'greatest', 'to_jsonb'];
-
 export const classify = (statement: string, rules: PredicateRules): Verdict => {
   const text = statement.trim();
   if (/^SELECT 1$/.test(text)) return { ok: true, reason: 'liveness probe' };
@@ -65,15 +61,6 @@ export const classify = (statement: string, rules: PredicateRules): Verdict => {
   for (const exception of rules.exceptions ?? []) {
     if (exception.test(text)) return { ok: true, reason: 'named exception' };
   }
-
-  // Every function call must be a builtin from the list. `\((?!\s*\))` would skip `count(*)`'s argument, so the pattern reads the name before the paren only.
-  // `AS w (` is a table alias and `rate_limit_windows (key, ...)` is an INSERT's column list; neither is a call, so both are removed before the scan.
-  const withoutAliases = statement
-    .replace(/\bINSERT INTO\s+[a-z_][a-z0-9_]*(\s+AS\s+[a-z_][a-z0-9_]*)?\s*\([^)]*\)/gi, 'INSERT INTO t')
-    .replace(/\bAS\s+[a-z_][a-z0-9_]*/gi, '');
-  const calls = [...withoutAliases.matchAll(/\b([a-z_][a-z0-9_]*)\s*\(/g)].map((match) => match[1]).filter((name) => !/^(as|interval|values|in|select|where|and|or|not|case|when|then|else|end|on|conflict|do|update|set|delete|from|into|insert|limit|returning|order|by|asc|desc|union|join|using)$/.test(name));
-  const unknown = calls.filter((name) => !BUILTINS.includes(name));
-  if (unknown.length > 0) return { ok: false, reason: `calls ${unknown.join(', ')}` };
 
   for (const forbidden of ['WITH', 'UNION', 'JOIN', 'OR']) {
     if (new RegExp(`\\b${forbidden}\\b`, 'i').test(text)) return { ok: false, reason: forbidden };
@@ -251,19 +238,4 @@ export const planIsNarrow = (facts: PlanFacts, table: string): Verdict => {
   const others = facts.relations.filter((relation) => relation !== table);
   if (others.length > 0) return { ok: false, reason: `plan names ${others.join(', ')}` };
   return { ok: true, reason: `plan names only ${table}` };
-};
-
-/**
- * The functions a statement could read through. The migrations create 405 of them in `public` (the accounting and immutability guards), so the allow-list is that
- * exact set, pinned in `public-functions.json`: a new name is a review flag rather than a silent new way to read the table.
- */
-export const publicFunctions = async (client: PlanClient): Promise<string[]> => {
-  // Name **and body**: a migration can replace a function's source - including an immutability guard - and a check that pins only names stays green while the
-  // behaviour changes. `proconfig` is included because a function with `search_path` set is a different function.
-  const rows = await client.$transaction((tx) => tx.$queryRawUnsafe<{ signature: string }[]>(
-    `SELECT p.proname || '|' || md5(p.prosrc) || '|' || coalesce(p.proconfig::text, '') AS signature
-     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-     WHERE n.nspname = 'public' ORDER BY 1`,
-  ));
-  return rows.map((row) => row.signature);
 };
