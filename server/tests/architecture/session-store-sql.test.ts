@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { classify, HOSTILE, type PredicateRules } from './sql-predicate';
 
 /**
  * 079: the session store runs on the bypass client, which ignores row-level security, on a table holding every clinic's sessions. The allow-list entry for the file
@@ -15,6 +16,14 @@ import path from 'path';
  */
 const SOURCE = path.resolve(__dirname, '../../src/modules/auth/session-store.pg.ts');
 
+/** One identity predicate, or `kind` with `user_id` for the per-person queries. The classifier is shared with the rate limiter's test (rule 30). */
+const RULES: PredicateRules = {
+  table: 'auth_session_store',
+  shapes: [['key'], ['key IN'], ['kind', 'user_id'], ['key', 'counter > 0']],
+  // The bounded sweep, matched as a whole statement because its predicate carries a LIMIT of its own.
+  exceptions: [new RegExp(`WHERE key IN \\( SELECT key FROM auth_session_store WHERE expires_at <= now\\(\\) LIMIT \\$\\{[^}]+\\}\\s*\\)$`)],
+};
+
 /** Every SQL template handed to `$queryRaw` or `$executeRaw`, whitespace-collapsed. */
 const statementsOf = (file: string): string[] => {
   const text = fs.readFileSync(file, 'utf8');
@@ -25,54 +34,6 @@ const statementsOf = (file: string): string[] => {
   return found;
 };
 
-const EXPIRY = /^expires_at > now\(\)$/;
-/** A parameter as Prisma's tagged template writes it: `${expr}`. The shape is what matters here, not the expression inside. */
-const PARAM = '\\$\\{[^}]+\\}';
-
-/**
- * Whether a statement is narrowed the way this file is allowed to be, and why. Exported shape so the positive controls below exercise the same function the module
- * is checked with: a guard that only exists inside a `filter` callback cannot be tested against the thing it is meant to reject.
- */
-export const classify = (statement: string): { ok: boolean; reason: string } => {
-  if (/^SELECT 1$/.test(statement)) return { ok: true, reason: 'liveness probe' };
-  if (/\bUNION\b/i.test(statement)) return { ok: false, reason: 'UNION' };
-  if (/\bJOIN\b/i.test(statement)) return { ok: false, reason: 'JOIN' };
-  if (/\bOR\b/i.test(statement)) return { ok: false, reason: 'OR' };
-
-  // Named exception, matched against the whole statement because its predicate contains a LIMIT of its own: the bounded sweep.
-  if (new RegExp(`WHERE key IN \\( SELECT key FROM auth_session_store WHERE expires_at <= now\\(\\) LIMIT ${PARAM}\\s*\\)$`).test(statement)) {
-    return { ok: true, reason: 'bounded sweep' };
-  }
-
-  const where = /WHERE ([\s\S]*?)(?:RETURNING|ORDER BY|LIMIT|$)/i.exec(statement);
-  if (!where) {
-    // An upsert with no WHERE is narrowed by its conflict target, which is the primary key.
-    if (/ON CONFLICT \(key\) DO UPDATE/.test(statement)) return { ok: true, reason: 'primary key (upsert)' };
-    return { ok: false, reason: 'no predicate' };
-  }
-  const clause = where[1].trim();
-  // A subquery inside the predicate is a second read this file is not allowed to make, except in the bounded sweep.
-  if (/\(\s*SELECT/i.test(clause) && !/LIMIT/.test(statement)) return { ok: false, reason: 'subquery' };
-
-  const conjuncts = clause.split(/\s+AND\s+/).map((part) => part.trim());
-  const identity: string[] = [];
-  for (const conjunct of conjuncts) {
-    if (EXPIRY.test(conjunct)) continue;
-    if (new RegExp(`^key = ${PARAM}$`).test(conjunct)) identity.push('key');
-    else if (new RegExp(`^key IN \\(${PARAM}(, ${PARAM})*\\)$`).test(conjunct)) identity.push('key IN');
-    else if (/^kind = 'refresh'$/.test(conjunct)) identity.push('kind');
-    else if (new RegExp(`^user_id = ${PARAM}$`).test(conjunct)) identity.push('user_id');
-    else if (/^counter > 0$/.test(conjunct)) identity.push('counter > 0');
-    else return { ok: false, reason: `unexpected predicate: ${conjunct}` };
-  }
-
-  const onlyKey = identity.length === 1 && (identity[0] === 'key' || identity[0] === 'key IN');
-  const kindAndPerson = identity.length === 2 && identity.includes('kind') && identity.includes('user_id');
-  const keyAndCounter = identity.length === 2 && identity.includes('key') && identity.includes('counter > 0');
-  if (onlyKey || kindAndPerson || keyAndCounter) return { ok: true, reason: identity.join(' + ') };
-  return { ok: false, reason: `predicate is ${identity.join(' + ') || 'nothing'}` };
-};
-
 describe('the session store cannot be used for anything broader than one key or one person', () => {
   it('reads the module it is about', () => {
     expect(statementsOf(SOURCE).length).toBeGreaterThan(15);
@@ -80,7 +41,7 @@ describe('the session store cannot be used for anything broader than one key or 
 
   it('narrows every statement in the module to one key or one person', () => {
     const offenders = statementsOf(SOURCE)
-      .map((statement) => ({ statement, verdict: classify(statement) }))
+      .map((statement) => ({ statement, verdict: classify(statement, RULES) }))
       .filter(({ verdict }) => !verdict.ok)
       .map(({ statement, verdict }) => `${verdict.reason}: ${statement}`);
     expect(offenders).toEqual([]);
@@ -104,18 +65,9 @@ describe('the session store cannot be used for anything broader than one key or 
    * lie, so they are asserted here rather than assumed.
    */
   it('rejects the statements a reviewer would write to read everything', () => {
-    const hostile = [
-      "SELECT value FROM auth_session_store WHERE key = 'x' OR TRUE",
-      'SELECT value FROM auth_session_store UNION ALL SELECT value FROM auth_session_store',
-      'SELECT s.value FROM auth_session_store s JOIN auth_session_store t ON true',
-      'SELECT value FROM auth_session_store WHERE key IN (SELECT key FROM auth_session_store)',
-      "SELECT value FROM auth_session_store WHERE kind = 'refresh'",
-      'DELETE FROM auth_session_store',
-      "SELECT value FROM auth_session_store WHERE user_id = $1 OR user_id = $2",
-      "SELECT value FROM auth_session_store WHERE key = $1 AND kind = 'refresh'",
-    ];
-    for (const statement of hostile) {
-      expect({ statement, ...classify(statement) }).toMatchObject({ ok: false });
+    for (const template of HOSTILE) {
+      const statement = template.replace(/\{table\}/g, RULES.table);
+      expect({ statement, ...classify(statement, RULES) }).toMatchObject({ ok: false });
     }
   });
 });
