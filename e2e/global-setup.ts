@@ -164,7 +164,8 @@ function bootstrap(): BootstrapInfo {
   const script = [
     `printf '%s' '${password}' > /tmp/owner-password`,
     'OWNER_PASSWORD_FILE=/tmp/owner-password node dist/cli/bootstrap.js ' +
-      `--org-name "${orgName}" --owner-email "${ownerEmail}" --owner-first-name "Pilot" --owner-last-name "Owner"`,
+      // #250: the country is required now - a clinic is created by this command, so this is the step that names where it is.
+      `--org-name "${orgName}" --country "SA" --owner-email "${ownerEmail}" --owner-first-name "Pilot" --owner-last-name "Owner"`,
   ].join(' && ');
 
   try {

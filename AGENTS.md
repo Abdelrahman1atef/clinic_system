@@ -105,7 +105,7 @@ npm run seed                         # idempotent: org/branch/permissions/system
 # DEV_TIME_TRAVEL=true (server/.env, with NODE_ENV=development)  → 055: a *Dev clock* control in the clinic header moves the API and the browser
                                       #   clock together (`GET/PUT/DELETE /api/v1/dev/clock`, Redis `dev:clock:offset_ms`; DB defaults stay real; no control in admin/)
 npm run typecheck                    # tsc --noEmit (src + tests)
-node dist/cli/bootstrap.js --org-name <name> --owner-email <email> [--branch-name <name>] [OWNER_PASSWORD_FILE=<path>]
+node dist/cli/bootstrap.js --org-name <name> --country <ISO-2> --owner-email <email> [--branch-name <name>] [OWNER_PASSWORD_FILE=<path>]
                                       # production org + branch + Owner, refuses a weak/well-known password and a second run (026)
 node dist/cli/demo-clinic.js [--size small|full] [--reset] [--showcase] [--json]   # fictional bilingual demo clinic, refused in production (026; 033 showcase story + ids for the tour capture)
 node dist/cli/storage-copy.js [--dry-run]                    # local → S3 upload copy + verification (026)
