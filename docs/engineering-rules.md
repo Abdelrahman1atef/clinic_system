@@ -156,7 +156,11 @@ The stores went from "runs on the bypass client" to "refuses to start without it
 
 So "tests green" on a change that touches imports, exports or a type's home is half a claim: say whether `lint-types` has run. Twice in one afternoon a suite went green over a `TS2459` that took the whole CI run down - `WindowResult` imported from a facade that had stopped re-exporting it - and each time the fix was one line and the cost was a full pipeline.
 
-When the local machine cannot hold `tsc --noEmit` (this sandbox has 1.9 GB and the compiler is killed even with a 6 GB heap), say that in the report rather than implying the change compiles.
+The whole project does not have to fit in memory - **a changed file does**. This compiles in about seven seconds and produces the exact `TS2459` when pointed at the pre-fix version of the middleware:
+
+    cd server && npx tsc --noEmit --strict --esModuleInterop --skipLibCheck --target es2022 --module commonjs --moduleResolution node <changed file>
+
+Run it on every file you touch before pushing. "Type check the files you changed" is a rule someone can follow; "this sandbox cannot type check" is an excuse.
 
 ## Approval and evidence boundaries
 
