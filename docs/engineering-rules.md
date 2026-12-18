@@ -162,6 +162,26 @@ The whole project does not have to fit in memory - **a changed file does**. This
 
 Run it on every file you touch before pushing. "Type check the files you changed" is a rule someone can follow; "this sandbox cannot type check" is an excuse.
 
+### 36. A timing assertion polls for the condition; it does not sleep and look
+
+A test that waits a fixed number of seconds and then asserts is asserting on luck, and when it fails it reports the wrong defect. Poll for the condition with a
+deadline that is a multiple of the interval the thing actually runs on, and fail with what was observed.
+
+The number that made this a rule: pg-boss's worker polls every **~2 seconds** (`resolveInterval` in `manager.js` - burst only when a fetch comes back full *and*
+a burst option is set, otherwise the base poll), so a six-second sleep looks generous and is not. A job behind a failing one is claimed at about eight seconds.
+On 2026-12-18 a six-second observation of exactly that was reported as "a terminal failure stops the worker for the whole installation" - a blocker, and a
+candidate reason to change libraries - when nothing was wrong. The same six seconds, written as a test, would have passed on the day and failed on a slower
+machine, or worse, passed for the wrong reason forever.
+
+The shape, which the audit durability cases already had:
+
+    const deadline = Date.now() + 10_000;
+    while (capture.events('audit.write_failed').length === 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+    expect(capture.events('audit.write_failed')).toEqual([...]);
+
+And the order that goes with it: **reproduce, then report, then fix**. A defect claimed without a reproduction is a hypothesis, and reporting it as a blocker
+spends someone else's decision on it.
+
 ## Approval and evidence boundaries
 
 Authorization is scoped. Planning, implementation, source remediation, UI measurement, pilot, push, merge and deployment are separate where required by the owner or approved specification. Do not interpret approval of a plan as permission to execute it. Feature 079's frozen master, work-package dependencies and progress register remain authoritative for that program. Report genuine blockers, known limitations and unresolved decisions; continue authorized reversible work without repeated unnecessary confirmation.
