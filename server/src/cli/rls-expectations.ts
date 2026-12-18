@@ -5,7 +5,7 @@
  * negative cases are tested without a broken database; `collectRlsProblems` reads the rows (it needs only what `clinic_app` itself may read).
  */
 import type { PrismaClient } from '@prisma/client';
-import { APPEND_ONLY_TABLES, BYPASS_APPEND_ONLY_TABLES, NO_DELETE_TABLES, PLATFORM_ONLY_TABLES } from './db-roles';
+import { APPEND_ONLY_TABLES, BYPASS_APPEND_ONLY_RECORDS, BYPASS_APPEND_ONLY_TABLES, BYPASS_READ_ONLY_TABLES, NO_DELETE_TABLES, PLATFORM_ONLY_TABLES } from './db-roles';
 
 export const TENANT_POLICY = 'tenant_isolation';
 export const BYPASS_POLICY = 'rls_bypass';
@@ -28,6 +28,12 @@ export const APP_ROLE_READ_ONLY_TABLES: readonly string[] = [
 ];
 /** Tables the application role may read and append to but never change or delete from (db-roles: REVOKE UPDATE, DELETE - spec §17 rule 1). */
 export const APP_ROLE_APPEND_ONLY_TABLES: readonly string[] = [...APPEND_ONLY_TABLES];
+/**
+ * Tables the bypass role may read but never write (#226). The installation-written tables are the ones that matter: the recovery freeze and the
+ * key custody record are written by CLIs on the owner connection, and `clinic_bypass` is the connection `backup.sh` runs on and the application's
+ * audited client. A revoke dropped from one role left the other connection able to write the row, which is why both are audited now.
+ */
+export const BYPASS_ROLE_READ_ONLY_TABLES: readonly string[] = [...BYPASS_READ_ONLY_TABLES];
 /** Tables the application role reads, inserts into and updates (their bookkeeping columns change) but never deletes from - a signed e-invoice document is a tax record (db-roles: REVOKE DELETE). */
 export const APP_ROLE_NO_DELETE_TABLES: readonly string[] = [...NO_DELETE_TABLES];
 /** Privileges the application role has on no table at all (default privileges grant select, insert, update and delete only). */
@@ -127,8 +133,28 @@ export const noDeleteProblems = (rows: PrivilegeRow[], tables: readonly string[]
   return problems;
 };
 
-/** The bypass role's privileges on the two audit trails (the rows come from `collectRlsProblems`; empty when the role does not exist). */
-export const bypassGrantProblems = (rows: PrivilegeRow[]): string[] => appendOnlyProblems(rows, BYPASS_APPEND_ONLY_TABLES, 'clinic_bypass');
+/** `role` reads the tables and holds no INSERT, UPDATE or DELETE on them (the message names the role). */
+export const readOnlyProblems = (rows: PrivilegeRow[], tables: readonly string[], role: string): string[] => {
+  const problems: string[] = [];
+  const byTable = new Map(rows.map((r) => [r.relname, r]));
+  for (const table of tables) {
+    const row = byTable.get(table);
+    if (!row) continue; // a table of a feature not migrated yet
+    if (!row.select) problems.push(`${table}: ${role} cannot read it`);
+    const held = (['insert', 'update', 'delete'] as const).filter((p) => row[p]);
+    if (held.length) problems.push(`${table}: ${role} holds ${held.join(', ').toUpperCase()} (it may only read)`);
+  }
+  return problems;
+};
+
+/**
+ * The bypass role's privileges: append-only on the audit trails and the backup-run record, read-only on the installation-written tables (the rows
+ * come from `collectRlsProblems`; empty when the role does not exist on this server).
+ */
+export const bypassGrantProblems = (rows: PrivilegeRow[]): string[] => [
+  ...readOnlyProblems(rows, BYPASS_ROLE_READ_ONLY_TABLES, 'clinic_bypass'),
+  ...appendOnlyProblems(rows, [...BYPASS_APPEND_ONLY_TABLES, ...BYPASS_APPEND_ONLY_RECORDS], 'clinic_bypass'),
+];
 
 /** The application role's privileges are exactly the intended ones (see the constants above). */
 export const grantProblems = (rows: PrivilegeRow[], appRole = 'clinic_app'): string[] => {
@@ -169,14 +195,15 @@ export const collectRlsProblems = async (db: Pick<PrismaClient, '$queryRaw'>, ap
            has_table_privilege(${appRole}, c.oid, 'TRUNCATE') AS "truncate", has_table_privilege(${appRole}, c.oid, 'REFERENCES') AS "references",
            has_table_privilege(${appRole}, c.oid, 'TRIGGER') AS "trigger"
       FROM pg_class c WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace ORDER BY c.relname`;
-  // The audited cross-organisation role on the two audit trails (skipped when the role does not exist on this server, e.g. a bare development database).
+  // The audited cross-organisation role, over every table: its two audit trails and the backup-run record are append-only, and the tables the
+  // installation writes are read-only for it (#226). Skipped when the role does not exist on this server (a bare development database).
   const bypassPrivileges = await db.$queryRaw<PrivilegeRow[]>`
     SELECT c.relname::text,
            has_table_privilege('clinic_bypass', c.oid, 'SELECT') AS "select", has_table_privilege('clinic_bypass', c.oid, 'INSERT') AS "insert",
            has_table_privilege('clinic_bypass', c.oid, 'UPDATE') AS "update", has_table_privilege('clinic_bypass', c.oid, 'DELETE') AS "delete",
            false AS "truncate", false AS "references", false AS "trigger"
       FROM pg_class c
-     WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace AND c.relname IN ('audit_logs', 'platform_audit_logs')
+     WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace
        AND EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = 'clinic_bypass')
      ORDER BY c.relname`;
   return [

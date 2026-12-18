@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import fs from 'fs';
 import path from 'path';
-import { APPEND_ONLY_TABLES, BYPASS_APPEND_ONLY_TABLES, BYPASS_GROUP, NO_DELETE_TABLES, PLATFORM_ONLY_TABLES, roleAttributes, roleStatements } from '../../src/cli/db-roles';
+import { APPEND_ONLY_TABLES, BYPASS_APPEND_ONLY_RECORDS, BYPASS_APPEND_ONLY_TABLES, BYPASS_GROUP, BYPASS_READ_ONLY_TABLES, NO_DELETE_TABLES, PLATFORM_ONLY_TABLES, roleAttributes, roleStatements } from '../../src/cli/db-roles';
 import { TEST_APP_DATABASE_URL, TEST_BYPASS_DATABASE_URL, TEST_DATABASE_URL } from '../setup/env';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin } from '../setup/auth';
@@ -32,6 +32,29 @@ describe('db-roles statements', () => {
 
   it('leaves passwords alone when none is given', () => {
     expect(roleStatements({}).join(';')).not.toContain('PASSWORD');
+  });
+
+  it('narrows the same tables in both routes, so a revoke cannot land in one path only', () => {
+    // #215 and #226: `prisma/roles.sql` is the psql route and `db-roles.ts` is the CLI one, and for a while the freeze and the backup-run record
+    // were narrowed in the CLI only - so an installation that applied the SQL by hand kept the hole the narrowing was written to close. Every list
+    // that says a table is restricted now has to appear as a REVOKE in both files.
+    const statements = roleStatements({}).join('\n');
+    const sql = fs.readFileSync(path.resolve(__dirname, '../../prisma/roles.sql'), 'utf8');
+    const restricted = [
+      ...new Set([
+        'identities',
+        'permissions',
+        '_prisma_migrations',
+        ...PLATFORM_ONLY_TABLES,
+        ...NO_DELETE_TABLES,
+        ...APPEND_ONLY_TABLES,
+        ...BYPASS_APPEND_ONLY_TABLES,
+        ...BYPASS_APPEND_ONLY_RECORDS,
+        ...BYPASS_READ_ONLY_TABLES,
+      ]),
+    ];
+    const missing = restricted.filter((table) => !statements.includes(`public.${table}`) || !new RegExp(`REVOKE[^;]*public\\.${table}`).test(sql));
+    expect(missing).toEqual([]);
   });
 });
 

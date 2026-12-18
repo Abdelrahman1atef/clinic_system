@@ -83,8 +83,23 @@ export const APPEND_ONLY_TABLES = ['audit_logs'] as const;
  * The audited cross-organisation role is held to the same rule on both audit trails (the clinic's and the operator's, spec §17 rule 8): both
  * tables have immutability triggers, so no UPDATE or DELETE can succeed for any role today, nothing depends on these privileges, and no code in
  * `src/` or `scripts/` updates or deletes a row of either. SELECT and INSERT stay.
+ *
  */
 export const BYPASS_APPEND_ONLY_TABLES = ['audit_logs', 'platform_audit_logs'] as const;
+/**
+ * T071-02 (079 WP-05): the record of what a backup run did. The same rule as the audit trails and a different reason - a run is appended by the
+ * backup container and never rewritten, so a record cannot be edited into a better one. `clinic_app` is closed out of the table entirely (below);
+ * this is the half that keeps the writing connection honest, and the half `rls-check` was not auditing (#226). TRUNCATE goes too: it skips every
+ * row trigger, which is the one way an append-only table can still be emptied.
+ */
+export const BYPASS_APPEND_ONLY_RECORDS = ['backup_runs'] as const;
+/**
+ * Tables `clinic_bypass` may read and never write: the row that says whether the installation is frozen (T039-01) and the custody record for the
+ * backup key (T038-02). The CLI that writes them runs on the owner connection, and the screen that shows them is a read - so the connection
+ * `backup.sh` and the application's audited client share has no business writing either. Both revokes are below, against `clinic_app` as well,
+ * because a guarantee that holds on one of the two connections the application holds is not a guarantee (#226).
+ */
+export const BYPASS_READ_ONLY_TABLES = ['installation_states', 'backup_key_custody_records'] as const;
 /**
  * 063 hardening (review item h): a signed e-invoice document is a tax record - the application role may read, insert and update its bookkeeping, never delete it
  * (a bug or an injection in the clinic realm cannot remove one). The clinic's own deletion (data lifecycle) removes them through the audited bypass client.
@@ -134,7 +149,6 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     // `clinic_app` only. Code that reaches `bypassDb` could insert a success row; nothing in the application does, and the audit trail is what
     // would show it if something did.
     `DO $$ BEGIN IF to_regclass('public.backup_runs') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_app; END IF; END $$`,
-    `DO $$ BEGIN IF to_regclass('public.backup_runs') IS NOT NULL THEN REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass; END IF; END $$`,
     // T038-02 (079 WP-05): the custody record. Read by the clinic's screen and written only by `cli/custody-record.ts` on the installation's owner
     // connection. Both application roles lose the writes - `clinic_bypass` as well as `clinic_app`, for the reason `installation_states` gives three
     // lines up: the application holds a bypass client, so revoking from one connection would leave the guarantee true of one connection only. Read
@@ -145,6 +159,7 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     // The audit trail is append-only for the application role (spec §17 rule 1).
     ...APPEND_ONLY_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE UPDATE, DELETE ON TABLE public.${table} FROM clinic_app; END IF; END $$`),
     ...BYPASS_APPEND_ONLY_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE UPDATE, DELETE ON TABLE public.${table} FROM clinic_bypass; END IF; END $$`),
+    ...BYPASS_APPEND_ONLY_RECORDS.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.${table} FROM clinic_bypass; END IF; END $$`),
   );
   return statements;
 };

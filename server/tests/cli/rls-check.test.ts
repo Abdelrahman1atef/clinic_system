@@ -171,6 +171,40 @@ describe('grantProblems (C1-14)', () => {
   });
 });
 
+describe('bypassGrantProblems (#226)', () => {
+  const row = (relname: string, patch: Partial<PrivilegeRow> = {}): PrivilegeRow => ({
+    relname,
+    select: true,
+    insert: true,
+    update: true,
+    delete: true,
+    truncate: false,
+    references: false,
+    trigger: false,
+    ...patch,
+  });
+  const readOnly = (table: string) => row(table, { insert: false, update: false, delete: false });
+
+  it('holds clinic_bypass to reading the installation state and the custody record, and names it when a write comes back', () => {
+    expect(bypassGrantProblems([readOnly('installation_states'), readOnly('backup_key_custody_records')])).toEqual([]);
+    expect(bypassGrantProblems([row('installation_states', { insert: false, update: true, delete: false })])).toEqual([
+      'installation_states: clinic_bypass holds UPDATE (it may only read)',
+    ]);
+    expect(bypassGrantProblems([row('backup_key_custody_records', { insert: true, update: false, delete: true })])).toEqual([
+      'backup_key_custody_records: clinic_bypass holds INSERT, DELETE (it may only read)',
+    ]);
+    expect(bypassGrantProblems([{ ...readOnly('installation_states'), select: false }])).toEqual(['installation_states: clinic_bypass cannot read it']);
+  });
+
+  it('holds clinic_bypass to appending backup runs, never rewriting or truncating them', () => {
+    const run = row('backup_runs', { update: false, delete: false });
+    expect(bypassGrantProblems([run])).toEqual([]);
+    expect(bypassGrantProblems([{ ...run, update: true }])).toEqual(['backup_runs: clinic_bypass holds UPDATE (it may only read and append)']);
+    expect(bypassGrantProblems([{ ...run, delete: true }])).toEqual(['backup_runs: clinic_bypass holds DELETE (it may only read and append)']);
+    expect(bypassGrantProblems([{ ...run, insert: false }])).toEqual(['backup_runs: clinic_bypass cannot append to it']);
+  });
+});
+
 describe('the migrated database and the CLI (C1-14)', () => {
   it('has no problem, read as clinic_app (the role rls-check runs as)', async () => {
     const db = new PrismaClient({ datasources: { db: { url: TEST_APP_DATABASE_URL } } });
