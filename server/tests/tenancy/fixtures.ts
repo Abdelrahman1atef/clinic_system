@@ -13,7 +13,7 @@ export interface Tenant extends SeededContext {
  * `seedOrgBranchAdmin` for any number of tenants (its fixed e-mail allows only one) — 049: set up for billing as it is.
  */
 export const seedTenant = async (app: Express, label: string): Promise<Tenant> => {
-  const organization = await prisma.organization.create({ data: { name: `${label} Clinic`, ...setUpBilling() } });
+  const organization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: `${label} Clinic`, ...setUpBilling() } });
   const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: `${label} Main`, code: 'MAIN', is_main: true } });
   const roles = await provisionRoles(organization.id);
   const email = `owner-${label.toLowerCase()}@test.clinic`;

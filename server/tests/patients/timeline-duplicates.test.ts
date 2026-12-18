@@ -122,7 +122,7 @@ describe('patients: numbering, duplicates, timeline, search', () => {
     const after = await request(app).get(`/api/v1/patients/${id}`).set(bearer(token));
     expect(after.body.data.appointments.find((a: { id: string }) => a.id === a2.body.data.id).status).toBe('cancelled');
 
-    const other = await prisma.organization.create({ data: { name: 'Other' } });
+    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'O', code: 'O' } });
     const stranger = await prisma.patient.create({ data: { branch_id: otherBranch.id, patient_number: 'X-1', first_name: 'S', last_name: 'T', phone: '+966500000600' } });
     expect((await request(app).get(`/api/v1/patients/${stranger.id}/timeline`).set(bearer(token))).status).toBe(404);

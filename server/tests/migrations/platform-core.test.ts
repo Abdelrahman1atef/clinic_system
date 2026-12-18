@@ -28,8 +28,8 @@ afterAll(disconnectDb);
 
 describe('platform_core migration', () => {
   it('gives a new organisation a generated, well-formed, unique slug', async () => {
-    const a = await prisma.organization.create({ data: { name: 'Alpha' } });
-    const b = await prisma.organization.create({ data: { name: 'Alpha' } });
+    const a = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Alpha' } });
+    const b = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Alpha' } });
     expect(a.slug).toMatch(SLUG_FORMAT);
     expect(b.slug).toMatch(SLUG_FORMAT);
     expect(a.slug).not.toBe(b.slug);
@@ -38,10 +38,10 @@ describe('platform_core migration', () => {
   });
 
   it('refuses a malformed or duplicate slug', async () => {
-    await prisma.organization.create({ data: { name: 'One', slug: 'one-clinic' } });
-    await expect(prisma.organization.create({ data: { name: 'Two', slug: 'one-clinic' } })).rejects.toThrow();
-    await expect(prisma.organization.create({ data: { name: 'Bad', slug: 'Bad Slug' } })).rejects.toThrow();
-    await expect(prisma.organization.create({ data: { name: 'Bad', slug: '-bad' } })).rejects.toThrow();
+    await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'One', slug: 'one-clinic' } });
+    await expect(prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Two', slug: 'one-clinic' } })).rejects.toThrow();
+    await expect(prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Bad', slug: 'Bad Slug' } })).rejects.toThrow();
+    await expect(prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Bad', slug: '-bad' } })).rejects.toThrow();
   });
 
   it('backfills slugs from the name, deduplicated -2, -3, with a fallback for non-Latin names', async () => {
@@ -109,7 +109,7 @@ describe('platform_core migration', () => {
   });
 
   it('allows one usage row per organisation per day', async () => {
-    const org = await prisma.organization.create({ data: { name: 'Usage' } });
+    const org = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Usage' } });
     const date = new Date('2026-10-12T00:00:00Z');
     await prisma.tenantUsageDaily.create({ data: { organization_id: org.id, date } });
     await expect(prisma.tenantUsageDaily.create({ data: { organization_id: org.id, date } })).rejects.toThrow();

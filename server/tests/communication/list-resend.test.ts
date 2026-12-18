@@ -246,7 +246,7 @@ describe('messages — branch log and resend', () => {
       expect(unknown.body.message).toBe(msg('message.not_found'));
       expect((await resend(receptionist, 'not-a-uuid')).status).toBe(422);
 
-      const other = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000077' } });
+      const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000077' } });
       const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTH' } });
       const foreignPatient = await prisma.patient.create({ data: { branch_id: otherBranch.id, patient_number: 'P-LOG-X', first_name: 'X', last_name: 'Y', phone: '0501110000' } });
       const foreign = await message({ branch_id: otherBranch.id, patient_id: foreignPatient.id, status: 'failed' });

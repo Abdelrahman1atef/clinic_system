@@ -165,7 +165,7 @@ describe('GET /patients/:id/teeth/:toothNumber/history', () => {
       },
     });
     patientId = patient.id;
-    const other = await prisma.organization.create({ data: { name: 'Elsewhere' } });
+    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Elsewhere' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'E', code: 'E' } });
     foreignId = (await prisma.patient.create({ data: { branch_id: otherBranch.id, patient_number: 'X-TH-1', first_name: 'S', last_name: 'T', phone: '+966500004002' } })).id;
 

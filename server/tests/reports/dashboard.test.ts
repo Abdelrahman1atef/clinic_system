@@ -222,7 +222,7 @@ describe('GET /reports/dashboard', () => {
     expect(north.money.revenue_today).toEqual({ total: '0.00', patients: '0.00', insurers: '0.00' });
     expect(north.money.outstanding).toBe('0.00');
 
-    const foreign = await prisma.organization.create({ data: { name: 'Elsewhere', email: 'else@test.clinic', phone: '+966500000777' } });
+    const foreign = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Elsewhere', email: 'else@test.clinic', phone: '+966500000777' } });
     const foreignBranch = await prisma.branch.create({ data: { organization_id: foreign.id, name: 'Far', code: 'FAR' } });
     expect((await dash(ctx.ownerToken, `?branch_id=${foreignBranch.id}`)).status).toBe(404);
     expect((await dash(ctx.ownerToken, '?branch_id=nope')).status).toBe(422);

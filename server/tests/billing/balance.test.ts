@@ -115,7 +115,7 @@ describe('billing: patient balance', () => {
 
   it('an unknown or foreign patient is 404', async () => {
     expect((await get(ctx.accountant.token, 'patients/6f1d2c3b-0000-4000-8000-000000000000/balance')).status).toBe(404);
-    const other = await prisma.organization.create({ data: { name: 'Other org' } });
+    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other org' } });
     const branch = await prisma.branch.create({ data: { organization_id: other.id, name: 'O', code: 'OB' } });
     const stranger = await prisma.patient.create({ data: { branch_id: branch.id, patient_number: 'X-BAL', first_name: 'S', last_name: 'T', phone: '+966500007299' } });
     expect((await get(ctx.accountant.token, `patients/${stranger.id}/balance`)).status).toBe(404);

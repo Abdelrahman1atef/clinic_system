@@ -143,7 +143,7 @@ describe('segment filter evaluation (rules 7–8)', () => {
     const lookalike = { gender: 'female' as const, date_of_birth: '1990-10-08', city: 'Riyadh', tags: ['VIP'], referral_source: 'social_media' as const };
     ids.P06 = (await createPatient('P06', { ...lookalike, status: 'inactive' })).id;
     ids.P07 = (await createPatient('P07', { ...lookalike, status: 'deceased' })).id;
-    const other = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other-seg@test.clinic', phone: '+966500000088' } });
+    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other Clinic', email: 'other-seg@test.clinic', phone: '+966500000088' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTHER' } });
     ids.P08 = (await createPatient('P08', { ...lookalike, branch_id: otherBranch.id })).id;
     for (const p of ['P06', 'P07', 'P08']) await consent(ids[p], true);

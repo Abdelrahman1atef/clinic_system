@@ -43,7 +43,7 @@ describe('patient-import access (§20)', () => {
   });
 
   it('404s an import id from another organisation', async () => {
-    const other = await prisma.organization.create({ data: { name: 'Other Org', email: 'other2@test.clinic', phone: '+966500000333' } });
+    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other Org', email: 'other2@test.clinic', phone: '+966500000333' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTH2', is_main: true } });
     const otherUser = await prisma.user.create({
       data: { organization_id: other.id, branch_id: otherBranch.id, email: 'owner2@test.clinic', password_hash: 'x', first_name: 'O', last_name: 'U' },

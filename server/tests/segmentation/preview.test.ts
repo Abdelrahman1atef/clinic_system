@@ -86,7 +86,7 @@ describe('segment preview and known values', () => {
     await createPatient('K-5', { city: 'Jeddah', nationality: 'JO' });
     await createPatient('K-6', { city: 'Abha' });
     await createPatient('K-7', { city: 'Dammam', country: 'Kuwait', nationality: 'KW', tags: ['Inactive tag'], status: 'inactive' });
-    const other = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other-prev@test.clinic', phone: '+966500000099' } });
+    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other Clinic', email: 'other-prev@test.clinic', phone: '+966500000099' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Elsewhere', code: 'ELSE' } });
     await createPatient('O-1', { city: 'Tabuk', country: 'Oman', nationality: 'OM', tags: ['Foreign'] }, otherBranch.id);
   });

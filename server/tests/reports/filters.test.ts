@@ -31,7 +31,7 @@ describe('report filters (GET /reports/revenue)', () => {
     await resetDb();
     ctx = await seedOrgBranchAdmin();
     token = await loginAs(app);
-    const foreign = await prisma.organization.create({ data: { name: 'Elsewhere', email: 'else@test.clinic', phone: '+966500000888' } });
+    const foreign = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Elsewhere', email: 'else@test.clinic', phone: '+966500000888' } });
     foreignBranchId = (await prisma.branch.create({ data: { organization_id: foreign.id, name: 'Far', code: 'FAR' } })).id;
     foreignUserId = (
       await prisma.user.create({

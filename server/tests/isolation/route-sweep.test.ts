@@ -80,7 +80,7 @@ describe('route sweep: clinic B\'s Owner with clinic A\'s ids (audit TEN-03)', (
     aOrganizationId = demo.organization_id;
 
     // Clinic B: an Owner of a clinic with one branch.
-    const organization = await prisma.organization.create({ data: { name: 'Sweep B', email: 'owner-b@sweep.test', phone: '+966500000002', ...setUpBilling() } });
+    const organization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Sweep B', email: 'owner-b@sweep.test', phone: '+966500000002', ...setUpBilling() } });
     const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main B', code: 'M-B', is_main: true } });
     const roles = await provisionRoles(organization.id);
     const ownerB = await prisma.user.create({

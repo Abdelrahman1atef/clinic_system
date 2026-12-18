@@ -509,7 +509,7 @@ model Organization {
   website                         String?
   tax_id                          String?
   license_number                  String?
-  currency                        String                  @default("SAR")
+  currency                        String                  // #250: no default - chosen at creation; a row without one is a data problem, not riyals
   timezone                        String                  @default("Asia/Riyadh")
   locale                          String                  @default("ar")
   status                          OrganizationStatus      @default(active)
@@ -524,7 +524,7 @@ model Organization {
   /// 027 (MVP v1.22 Â§5): kind of organisation, URL-safe unique slug (never reused), ISO 3166-1 country, last status change.
   type                            OrganizationType        @default(dental_clinic)
   slug                            String                  @unique @default(dbgenerated("('org-'::text || substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12))")) @db.VarChar(40)
-  country                         String                  @default("SA") @db.VarChar(2)
+  country                         String                  @db.VarChar(2) // #250: no default - chosen at creation, same reason as the currency
   /// Owner-selected country-specific medical-rest recommendation template (MVP Â§29).
   visit_document_rest_template_id String?                 @db.VarChar(80)
   status_changed_at               DateTime?

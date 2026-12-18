@@ -268,7 +268,7 @@ describe('segment export (rule 11)', () => {
     const res = await exportCsv(owner, deleted.id);
     expect(res.status).toBe(404);
     expect(jsonOf(res).message).toBe(msg('segment.not_found'));
-    const other = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other-exp@test.clinic', phone: '+966500000055' } });
+    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other Clinic', email: 'other-exp@test.clinic', phone: '+966500000055' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTX' } });
     const foreign = await prisma.savedSegment.create({ data: { organization_id: other.id, name: 'Foreign', filters: VIP, created_by: await staffOf(other.id, otherBranch.id) } });
     expect((await exportCsv(owner, foreign.id)).status).toBe(404);

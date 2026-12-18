@@ -101,7 +101,7 @@ describe('encounters: findings (kinds, catalogue snapshot, rules)', () => {
       expect(refusedInactive.status).toBe(400);
       expect(refusedInactive.body.message).toBe(msg('errors.catalog_item_inactive'));
 
-      const other = await prisma.organization.create({ data: { name: 'Other clinic' } });
+      const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other clinic' } });
       const foreign = await item({ name: 'Foreign', name_ar: 'أجنبي', organization_id: other.id });
       expect((await add({ catalog_item_id: foreign.id })).status).toBe(404);
 

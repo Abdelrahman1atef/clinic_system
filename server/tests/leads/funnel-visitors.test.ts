@@ -30,7 +30,7 @@ describe('platform funnel — visitor steps', () => {
     const now = Date.now();
     const clinic = (name: string, minutes: number | null) =>
       prisma.organization.create({
-        data: { name, signup_at: new Date(now - 60 * 60 * 1000), first_appointment_at: minutes === null ? null : new Date(now - 60 * 60 * 1000 + minutes * 60 * 1000) },
+        data: { currency: 'EGP', country: 'EG', name, signup_at: new Date(now - 60 * 60 * 1000), first_appointment_at: minutes === null ? null : new Date(now - 60 * 60 * 1000 + minutes * 60 * 1000) },
       });
     await clinic('Fast', 10);
     await clinic('Middle', 20);

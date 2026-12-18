@@ -12,7 +12,7 @@ beforeAll(seedReferenceRows);
 afterAll(disconnectDb);
 
 it('requires a separate authorized actor to approve a complete fixed-plan allocation', async () => {
-  const organization = await prisma.organization.create({ data: { name: 'Allocation approval clinic' } });
+  const organization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Allocation approval clinic' } });
   const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main', code: 'MAIN' } });
   const roles = await provisionRoles(organization.id);
   await prisma.tenantFeatureOverride.create({ data: { organization_id: organization.id, key: 'core.accounting', enabled: true,

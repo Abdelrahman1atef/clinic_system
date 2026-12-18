@@ -76,7 +76,7 @@ describe('Embedded Signup', () => {
   });
 
   it('refuses a number another clinic already owns, before calling Meta', async () => {
-    const other = await prisma.organization.create({ data: { name: 'Other' } });
+    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other' } });
     await prisma.tenantChannelSetting.create({ data: { organization_id: other.id, channel: 'whatsapp', provider: 'meta', whatsapp_phone_number_id: '9100009' } });
     const res = await connect();
     expect(res.status).toBe(409);

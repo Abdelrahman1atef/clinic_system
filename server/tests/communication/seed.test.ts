@@ -166,7 +166,7 @@ describe('communication seeding', () => {
   });
 
   it('runs for every existing organisation at boot (provisionAllOrganizations)', async () => {
-    const existing = await prisma.organization.create({ data: { name: 'Before 023', email: 'before@test.clinic', phone: '+966500000055' } });
+    const existing = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Before 023', email: 'before@test.clinic', phone: '+966500000055' } });
     expect(await prisma.messageTemplate.count({ where: { organization_id: existing.id } })).toBe(0);
     await provisionAllOrganizations();
     expect((await templatesOf(existing.id)).map((t) => t.seed_key)).toEqual(SEED_KEYS);

@@ -43,7 +43,7 @@ describe('organization module (FR-010, FR-011, contracts/endpoints.md)', () => {
   });
 
   it('hides other organisations (tenant isolation)', async () => {
-    const other = await prisma.organization.create({ data: { name: 'Other' } });
+    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other' } });
     const res = await request(app).get(`/api/v1/organizations/${other.id}`).set(bearer(token));
     expect(res.status).toBe(404);
   });

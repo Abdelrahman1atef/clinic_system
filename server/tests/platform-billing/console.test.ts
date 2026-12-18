@@ -121,7 +121,7 @@ describe('console billing', () => {
 
 describe('audit C5-18: Set bank transfer under the clinic billing lock', () => {
   it('two simultaneous submits for a clinic without a subscription make one subscription and one first-period invoice', async () => {
-    const organization = await prisma.organization.create({ data: { name: 'Lock Clinic', email: 'lock@clinic.test', phone: '+966500000077', status: 'trialing', trial_ends_at: new Date(Date.now() + 3 * DAY) } });
+    const organization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Lock Clinic', email: 'lock@clinic.test', phone: '+966500000077', status: 'trialing', trial_ends_at: new Date(Date.now() + 3 * DAY) } });
     const body = { plan_id: clinicPlan, cycle: 'yearly', method: 'bank_transfer', reason: 'Double submit' };
     const [a, b] = await Promise.all([as(finance).put(`/tenants/${organization.id}/subscription`, body), as(finance).put(`/tenants/${organization.id}/subscription`, body)]);
     expect([a.status, b.status].every((s) => s === 200 || s === 409)).toBe(true);

@@ -59,7 +59,7 @@ describe('waiting room: calls feed and call mode (rule 26)', () => {
 
   it('another day lists nothing; another organisation\'s branch is not found', async () => {
     expect((await feed(ctx.receptionist.token, '?date=2099-01-01')).body.data.calls).toEqual([]);
-    const otherOrg = await prisma.organization.create({ data: { name: 'Other', slug: `other-feed-${Date.now()}` } });
+    const otherOrg = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other', slug: `other-feed-${Date.now()}` } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: otherOrg.id, name: 'X', code: 'X', country: 'SA' } });
     expect((await feed(ctx.receptionist.token, `?branch_id=${otherBranch.id}`)).status).toBe(404);
   });

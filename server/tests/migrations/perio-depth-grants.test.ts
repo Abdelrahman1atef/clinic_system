@@ -69,7 +69,7 @@ describe('migration perio_depth: permission data step', () => {
   beforeAll(async () => {
     await resetDb();
     one = await seedOrgBranchAdmin();
-    const two = await prisma.organization.create({ data: { name: 'Second Clinic' } });
+    const two = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Second Clinic' } });
     await prisma.role.create({ data: { organization_id: two.id, name: 'Doctor', slug: 'doctor', is_system: true } });
     await prisma.role.create({ data: { organization_id: two.id, name: 'Receptionist', slug: 'receptionist', is_system: true } });
     const custom = await prisma.role.create({ data: { organization_id: one.organizationId, name: 'Custom', slug: 'custom' } });

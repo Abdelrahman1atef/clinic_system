@@ -75,7 +75,7 @@ describe('driverForOrganization', () => {
   });
 
   it('marks the channel error when stored credentials cannot be opened (wrong organisation in the box)', async () => {
-    const other = await prisma.organization.create({ data: { name: 'Other' } });
+    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other' } });
     // A box sealed for another organisation must not open for this one.
     await prisma.tenantChannelSetting.create({
       data: {
@@ -88,7 +88,7 @@ describe('driverForOrganization', () => {
   });
 
   it('keeps two clinics apart: each message leaves under its own identity', async () => {
-    const other = await prisma.organization.create({ data: { name: 'Other' } });
+    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other' } });
     await connect(ctx.organizationId, 'EAAG-first-1111');
     await connect(other.id, 'EAAG-second-2222');
     await (await driverForOrganization(ctx.organizationId, 'whatsapp')).send(message('a'));

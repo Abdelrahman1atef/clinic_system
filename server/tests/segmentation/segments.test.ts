@@ -55,7 +55,7 @@ describe('saved segments', () => {
     await createPatient('S-2', ['vip']);
     await createPatient('S-3', []);
 
-    const other = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other-segs@test.clinic', phone: '+966500000066' } });
+    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other Clinic', email: 'other-segs@test.clinic', phone: '+966500000066' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTHER' } });
     const otherOwner = await prisma.user.create({
       data: { organization_id: other.id, branch_id: otherBranch.id, email: 'owner-other-segs@test.clinic', password_hash: 'x', first_name: 'Other', last_name: 'Owner' },

@@ -66,7 +66,7 @@ export const setUpBilling = () => ({ default_new_consultation_fee: 0, default_fo
 /** Creates one organisation, branch, the six system roles and an active owner user (049: set up unless `setup: false`). */
 export const seedOrgBranchAdmin = async ({ setup = true }: { setup?: boolean } = {}): Promise<SeededContext> => {
   const organization = await prisma.organization.create({
-    data: { name: 'Test Clinic', email: 'org@test.clinic', phone: '+966500000000', ...(setup ? setUpBilling() : {}) },
+    data: { currency: 'EGP', country: 'EG', name: 'Test Clinic', email: 'org@test.clinic', phone: '+966500000000', ...(setup ? setUpBilling() : {}) },
   });
   const branch = await prisma.branch.create({
     data: { organization_id: organization.id, name: 'Main', code: 'MAIN', is_main: true },

@@ -79,7 +79,7 @@ describe('dental: chart', () => {
   });
 
   it('404s for a patient in a foreign organisation', async () => {
-    const foreignOrg = await prisma.organization.create({ data: { name: 'Foreign Clinic' } });
+    const foreignOrg = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Foreign Clinic' } });
     const foreignBranch = await prisma.branch.create({ data: { organization_id: foreignOrg.id, name: 'Main', code: 'MAIN', is_main: true } });
     const foreignPatient = await prisma.patient.create({ data: { branch_id: foreignBranch.id, patient_number: 'P-FOREIGN-1', first_name: 'F', last_name: 'O', phone: '+966500009900' } });
 

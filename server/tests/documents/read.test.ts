@@ -58,7 +58,7 @@ describe('GET /patients/:id/documents, GET /documents/:id, /download (US2)', () 
   });
 
   it('a patient of another organisation returns 404', async () => {
-    const otherOrg = await prisma.organization.create({ data: { name: 'Read Other', email: 'read-other@test.clinic', phone: '+966500003000' } });
+    const otherOrg = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Read Other', email: 'read-other@test.clinic', phone: '+966500003000' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: otherOrg.id, name: 'Main', code: 'MAIN', is_main: true } });
     const otherPatient = await prisma.patient.create({ data: { branch_id: otherBranch.id, patient_number: 'P-READ-OTHER', first_name: 'X', last_name: 'Y', phone: '+966500003001' } });
     const res = await request(app).get(`/api/v1/patients/${otherPatient.id}/documents`).set(bearer(ctx.doctorToken));

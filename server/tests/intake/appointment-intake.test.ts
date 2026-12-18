@@ -281,7 +281,7 @@ describe('PUT / GET /appointments/:appointmentId/intake', () => {
     });
 
     it('answers 404 to a user of another organisation, and to an unknown appointment', async () => {
-      const organization = await prisma.organization.create({ data: { name: 'Foreign Clinic' } });
+      const organization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Foreign Clinic' } });
       const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Foreign', code: 'FOR', is_main: true } });
       const roles = await provisionRoles(organization.id);
       await prisma.user.create({

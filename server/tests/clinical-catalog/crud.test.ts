@@ -110,7 +110,7 @@ describe('clinical catalogue: create / update / deactivate', () => {
   });
 
   it('answers 404 for another organisation entry', async () => {
-    const other = await prisma.organization.create({ data: { name: 'Elsewhere' } });
+    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Elsewhere' } });
     const foreign = await prisma.clinicalCatalogItem.create({ data: { organization_id: other.id, kind: 'sign', code_system: 'local', name: 'Foreign', name_ar: 'أجنبي' } });
     expect((await request(app).put(`/api/v1/clinical-catalog/${foreign.id}`).set(bearer(token)).send({ name_ar: 'x' })).status).toBe(404);
     expect((await request(app).post(`/api/v1/clinical-catalog/${foreign.id}/deactivate`).set(bearer(token))).status).toBe(404);

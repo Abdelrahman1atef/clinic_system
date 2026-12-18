@@ -211,7 +211,7 @@ describe('communication settings', () => {
     });
 
     it('creates the row of a trigger that had none (missing = off)', async () => {
-      const other = await prisma.organization.create({ data: { name: 'No rows', email: 'norows@test.clinic', phone: '+966500000066' } });
+      const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'No rows', email: 'norows@test.clinic', phone: '+966500000066' } });
       const branch = await prisma.branch.create({ data: { organization_id: other.id, name: 'B', code: 'NR' } });
       const ownerRole = await prisma.role.create({ data: { organization_id: other.id, name: 'Owner', slug: 'owner', is_system: true } });
       const perm = await prisma.permission.findUniqueOrThrow({ where: { resource_action: { resource: 'message_templates', action: 'write' } } });

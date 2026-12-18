@@ -38,7 +38,7 @@ describe('organization: services need a diagnosis (051)', () => {
   });
 
   it("the migration switches every existing clinic on once; the rollback sets them back", async () => {
-    const older = await prisma.organization.create({ data: { name: 'Older Clinic', email: 'older-dx@test.clinic', phone: '+966500005298' } });
+    const older = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Older Clinic', email: 'older-dx@test.clinic', phone: '+966500005298' } });
     expect(older.services_need_diagnosis).toBe(false);
     const dir = path.join(__dirname, '../../prisma');
     const folder = fs.readdirSync(path.join(dir, 'migrations')).find((f) => f.endsWith('_services_need_diagnosis_on'));

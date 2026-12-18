@@ -11,7 +11,7 @@ const currentSetting = (client: { $queryRaw: typeof appPrisma.$queryRaw }) =>
 
 describe('withOrganization', () => {
   it('exposes the organisation inside the transaction and returns the callback result', async () => {
-    const org = await prisma.organization.create({ data: { name: 'Scoped' } });
+    const org = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Scoped' } });
     const result = await withOrganization(org.id, async (tx) => {
       const [row] = await currentSetting(tx);
       return row.value;
@@ -20,7 +20,7 @@ describe('withOrganization', () => {
   });
 
   it('leaves nothing behind on a pooled connection after commit', async () => {
-    const org = await prisma.organization.create({ data: { name: 'Scoped' } });
+    const org = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Scoped' } });
     await withOrganization(org.id, async () => undefined);
     // Many sequential reads on the pool: none may see the previous transaction's setting.
     for (let i = 0; i < 10; i++) {
@@ -30,7 +30,7 @@ describe('withOrganization', () => {
   });
 
   it('rolls the work back when the callback throws, and still leaves no setting', async () => {
-    const org = await prisma.organization.create({ data: { name: 'Scoped' } });
+    const org = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Scoped' } });
     await expect(
       withOrganization(org.id, async (tx) => {
         await tx.organization.update({ where: { id: org.id }, data: { name: 'Renamed' } });
@@ -43,8 +43,8 @@ describe('withOrganization', () => {
   });
 
   it('keeps two concurrent organisations apart', async () => {
-    const a = await prisma.organization.create({ data: { name: 'A' } });
-    const b = await prisma.organization.create({ data: { name: 'B' } });
+    const a = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'A' } });
+    const b = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'B' } });
     const read = (id: string) =>
       withOrganization(id, async (tx) => {
         await new Promise((r) => setTimeout(r, 20));

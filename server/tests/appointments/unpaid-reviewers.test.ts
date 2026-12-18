@@ -22,7 +22,7 @@ describe('unpaid admission management notifications', () => {
     const local = await manager(ctx.organizationId, ctx.branchId, ctx.roles.admin);
     await manager(ctx.organizationId, otherBranch.id, ctx.roles.admin);
     await manager(ctx.organizationId, ctx.branchId, ctx.roles.admin, 'inactive');
-    const otherOrg = await prisma.organization.create({ data: { name: 'Other clinic' } });
+    const otherOrg = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other clinic' } });
     const foreignBranch = await prisma.branch.create({ data: { organization_id: otherOrg.id, name: 'Main', code: 'MAIN' } });
     const foreignRole = await prisma.role.create({ data: { organization_id: otherOrg.id, name: 'Owner', slug: 'owner', is_system: true } });
     const foreign = await manager(otherOrg.id, foreignBranch.id, foreignRole.id);

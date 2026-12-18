@@ -42,7 +42,7 @@ let clinicId: string;
 beforeAll(async () => {
   setLimitOverride('platform-signin', 10_000);
   await resetDb();
-  const organization = await prisma.organization.create({ data: { name: 'Sentinel Clinic', slug: 'sentinel' } });
+  const organization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Sentinel Clinic', slug: 'sentinel' } });
   clinicId = organization.id;
   const branch = await prisma.branch.create({ data: { organization_id: clinicId, name: 'Main', code: 'MAIN', is_main: true } });
   const roles = await provisionRoles(clinicId);

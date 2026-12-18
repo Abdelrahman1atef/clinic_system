@@ -185,7 +185,7 @@ describe('POST /documents/upload (US1)', () => {
 
   it('refuses a patient of another organisation with 404', async () => {
     const { prisma } = require('../setup/db');
-    const otherOrg = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other-org@test.clinic', phone: '+966500002000' } });
+    const otherOrg = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other Clinic', email: 'other-org@test.clinic', phone: '+966500002000' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: otherOrg.id, name: 'Main', code: 'MAIN', is_main: true } });
     const otherPatient = await prisma.patient.create({
       data: { branch_id: otherBranch.id, patient_number: 'P-OTHER-ORG', first_name: 'Other', last_name: 'Org', phone: '+966500002001' },

@@ -291,7 +291,7 @@ describe('billing: send the bill while the visit is open (rule 38)', () => {
       });
       expect((await send(ctx.doctor.token, northVisit.id, 'coverage')).status).toBe(404);
 
-      const other = await prisma.organization.create({ data: { name: 'Other Send Clinic', email: 'other-send@test.clinic', phone: '+966500005288' } });
+      const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other Send Clinic', email: 'other-send@test.clinic', phone: '+966500005288' } });
       const branch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTS' } });
       const stranger = await prisma.patient.create({ data: { branch_id: branch.id, patient_number: 'P-SB-OTHER', first_name: 'O', last_name: 'P', phone: '+966500005289' } });
       const strangerDoctor = await staffOf(other.id, branch.id); // C1-08: the other clinic's own doctor, not ours

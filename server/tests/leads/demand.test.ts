@@ -225,7 +225,7 @@ describe('funnel', () => {
   });
 
   it('counts the clinic milestones of converted leads', async () => {
-    const org = await prisma.organization.create({ data: { name: 'Converted clinic', slug: 'converted-clinic' } as never });
+    const org = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Converted clinic', slug: 'converted-clinic' } as never });
     await prisma.organizationStatusChange.create({ data: { organization_id: org.id, to_status: 'trialing', reason: 'test' } });
     await prisma.organizationStatusChange.create({ data: { organization_id: org.id, from_status: 'trialing', to_status: 'active', reason: 'test' } });
     await lead({ status: 'won', organization_id: org.id });
