@@ -54,8 +54,8 @@ if (childMode) {
   });
   await sleep(120000);
   await boss.stop({ graceful: false });
-  // Non-zero when a case failed: unlike the Redis comparison, where divergence is the measurement, here a failed case means the swap does not carry the product.
-process.exit(failed.length === 0 ? 0 : 1);
+  // The child ends on its own exit code: the summary below belongs to the parent, and `failed` is not declared yet on this path.
+  process.exit(0);
 }
 
 const results = [];
@@ -149,14 +149,33 @@ await run('concurrency', 'concurrency uses the configured number, and does not e
   return `8 jobs, peak concurrency ${peak} of the configured 4`;
 });
 
-await run('retention', 'retention: completed jobs do not accumulate', async () => {
+await run('retention', 'retention: every completed job carries the delete deadline it was sent with', async () => {
   await fresh('q_retain');
   await boss.work('q_retain', async () => {});
-  for (let index = 0; index < 3; index += 1) await boss.send('q_retain', {}, { deleteAfterMinutes: 1 });
-  await sleep(3000);
-  const { rows } = await db(`select count(*)::int as n from pgboss.job where name = 'q_retain' and state = 'completed'`);
-  if (rows[0].n > 3) throw new Error(`completed rows piled up: ${rows[0].n}`);
-  return `completed rows kept under a delete policy: ${rows[0].n}`;
+  // `deleteAfterSeconds`, not `deleteAfterMinutes`: the latter does not exist in pg-boss 12 and is ignored without an error, which is how the first version of
+  // this case "passed" with every row carrying the seven-day default. The assertion below is what caught it.
+  for (let index = 0; index < 3; index += 1) await boss.send('q_retain', {}, { deleteAfterSeconds: 60 });
+  // Wait for all three to finish rather than sleeping a fixed time: a poll interval slower than the sleep would leave one row and look like a retention failure.
+  // The count is named, not bounded - an upper bound is satisfied by a queue where nothing ever completes.
+  let completed = 0;
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline) {
+    const counted = await db(`select count(*)::int as n from pgboss.job where name = 'q_retain' and state = 'completed'`);
+    completed = counted.rows[0].n;
+    if (completed === 3) break;
+    await sleep(500);
+  }
+  if (completed !== 3) throw new Error(`expected 3 completed jobs, found ${completed}`);
+  // And the deadline each one carries, in seconds, is the one it was sent with. That value is what decides whether a clinic's database grows for a year; the
+  // deletion itself is pg-boss's maintenance tick, which the killed-worker case already shows running.
+  const { rows } = await db(
+    `select distinct deletion_seconds from pgboss.job where name = 'q_retain' and state = 'completed' order by 1`,
+  );
+  const deadlines = rows.map((row) => row.deletion_seconds);
+  if (deadlines.length !== 1 || deadlines[0] !== 60) {
+    throw new Error(`completed rows carry deletion deadlines ${JSON.stringify(deadlines)}, expected exactly [60]`);
+  }
+  return '3 jobs completed, each carrying the 60s delete deadline it was sent with';
 });
 
 await run('expiry', 'the expiry is set on the queue, and a queue without it gets the 15-minute default', async () => {
@@ -218,18 +237,25 @@ await run('kill', "a worker killed mid-job brings the job back, it is not lost",
 });
 
 await run('twice', 'an active job cannot be claimed by a second worker', async () => {
+  // A control first: the same claim against a queue nobody holds must take the job, or the case below would pass on a claim path that never worked at all.
+  await fresh('q_claim_control');
+  await boss.send('q_claim_control', {});
+  const control = await boss.fetch('q_claim_control');
+  if (control.length !== 1) throw new Error(`the claim took ${control.length} jobs from an unheld queue, so it is not exercising the claim path`);
+  await boss.complete('q_claim_control', control[0].id);
+
   await fresh('q_twice');
   await boss.send('q_twice', {});
   const { rows } = await db(`select id from pgboss.job where name = 'q_twice' and state = 'created'`);
   if (rows.length !== 1) throw new Error(`expected one queued job, found ${rows.length}`);
   const id = rows[0].id;
   const child = await startChild('q_twice');
-  // A second worker's claim only ever matches a job that is still waiting. This is that claim, run while the first worker holds the job.
-  const claim = await db(`update pgboss.job set state = 'active' where id = $1 and state = 'created' returning id`, [id]);
+  // `fetch` is the library's own claim, not SQL written here: it asks pg-boss whether a second worker can take this job while the child holds it.
+  const claimed = await boss.fetch('q_twice');
   child.kill('SIGKILL');
-  if (claim.rowCount !== 0) throw new Error('a second worker claimed an active job - it would run twice');
+  if (claimed.length !== 0) throw new Error(`a second worker claimed ${claimed.length} job(s) that were already active - it would run twice`);
   const still = await db(`select state from pgboss.job where id = $1`, [id]);
-  return `the claim matched nothing; the job stayed ${still.rows[0].state}`;
+  return `the claim returned nothing while the job was ${still.rows[0].state}`;
 });
 
 await boss.stop({ graceful: false });
