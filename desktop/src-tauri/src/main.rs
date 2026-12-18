@@ -1,6 +1,6 @@
 // T021 (079 WP-27): the shell. One window, one address compiled in at build time, no embedded server and no second client.
 //
-// The product is the clinic's own https address; this binary is a container for it. Three rules follow from #200's decisions and are enforced
+// The product is the clinic's own https address; this binary is a container for it. Four rules follow from #200's decisions and are enforced
 // here rather than documented:
 //
 // 1. **The window never navigates off the customer's address, and anything that would is handed to the operating system.** A shell whose window can
@@ -11,7 +11,11 @@
 // 2. **There is no second connection path.** Reception and doctor machines still use a browser against the same server; the shell does not get its
 //    own API route, because a second path would mean a second set of guards.
 // 3. **A machine that does not trust the clinic's certificate yet is told so, and is never repaired silently.** `ca.rs` reads the local authority's
-//    root, shows its fingerprint, and installs it only from a click - see that file for the three rules it is built to.
+//    root, shows its fingerprint, and installs it only from a click - see that file for the rules it is built to.
+// 4. **Nothing slow runs on the thread that draws the window.** A non-async Tauri command runs on the main thread, so the certificate work - a
+//    process start that waits for Windows' consent prompt, a network read, a certificate store listing - would freeze the page that is asking for
+//    the answer. Every command here is `async` and hands its blocking part to `spawn_blocking`, and the window is created before anything is read
+//    from the network: a shell whose purpose is the machine that cannot reach the server must not show nothing while it finds that out.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ca;
@@ -72,68 +76,100 @@ fn unreachable(address: &Url, problem: String) -> CaReport {
 }
 
 /// Read the root again and say what this machine thinks of it. The page's "check again", and what it loads with.
+///
+/// The read, the store listing and the fingerprint all happen on a blocking thread: none of them is the window's work, and the page stays drawn
+/// while they run.
 #[tauri::command]
-fn ca_report(shown: State<'_, Shown>) -> CaReport {
+async fn ca_report(app: tauri::AppHandle) -> CaReport {
     let address = address();
-    let mut held = shown.0.lock().expect("the certificate state is not poisoned");
-    match ca::fetch(&address) {
-        Ok(root) => {
-            let answer = report(&address, &root);
-            *held = Some(root);
-            answer
+    let fallback = address.clone();
+    match tauri::async_runtime::spawn_blocking(move || {
+        let shown = app.state::<Shown>();
+        let mut held = shown.0.lock().expect("the certificate state is not poisoned");
+        match ca::fetch(&address) {
+            Ok(root) => {
+                let answer = report(&address, &root);
+                *held = Some(root);
+                answer
+            }
+            Err(problem) => {
+                *held = None;
+                unreachable(&address, problem)
+            }
         }
-        Err(problem) => {
-            *held = None;
-            unreachable(&address, problem)
-        }
+    })
+    .await
+    {
+        Ok(answer) => answer,
+        Err(error) => unreachable(&fallback, format!("the certificate check stopped before it answered: {error}")),
     }
 }
 
 /// Install the certificate that is on screen. The only path to an install, and it takes what was shown.
+///
+/// Blocking by nature: the elevated command waits for Windows' consent prompt, and a person can take as long as they like to answer it.
 #[tauri::command]
-fn ca_install(app: tauri::AppHandle, shown: State<'_, Shown>) -> Result<CaReport, String> {
+async fn ca_install(app: tauri::AppHandle) -> Result<CaReport, String> {
     let address = address();
-    let root = shown
-        .0
-        .lock()
-        .expect("the certificate state is not poisoned")
-        .clone()
-        .ok_or("there is no certificate on screen, so there is nothing to install")?;
-    let directory = app.path().app_data_dir().map_err(|error| format!("could not find this app's data directory: {error}"))?;
-    ca::install(&root, &directory)?;
-    Ok(report(&address, &root))
+    tauri::async_runtime::spawn_blocking(move || {
+        let shown = app.state::<Shown>();
+        let root = shown
+            .0
+            .lock()
+            .expect("the certificate state is not poisoned")
+            .clone()
+            .ok_or("there is no certificate on screen, so there is nothing to install")?;
+        let directory = app.path().app_data_dir().map_err(|error| format!("could not find this app's data directory: {error}"))?;
+        ca::install(&root, &directory)?;
+        Ok(report(&address, &root))
+    })
+    .await
+    .map_err(|error| format!("the install stopped before it answered: {error}"))?
 }
 
 /// Take it out again, by the same thumbprint the install used.
 #[tauri::command]
-fn ca_remove(shown: State<'_, Shown>) -> Result<CaReport, String> {
+async fn ca_remove(app: tauri::AppHandle) -> Result<CaReport, String> {
     let address = address();
-    let root = shown
-        .0
-        .lock()
-        .expect("the certificate state is not poisoned")
-        .clone()
-        .ok_or("there is no certificate on screen, so there is nothing to remove")?;
-    ca::remove(&root.sha1)?;
-    Ok(report(&address, &root))
+    tauri::async_runtime::spawn_blocking(move || {
+        let shown = app.state::<Shown>();
+        let root = shown
+            .0
+            .lock()
+            .expect("the certificate state is not poisoned")
+            .clone()
+            .ok_or("there is no certificate on screen, so there is nothing to remove")?;
+        ca::remove(&root.sha1)?;
+        Ok(report(&address, &root))
+    })
+    .await
+    .map_err(|error| format!("the removal stopped before it answered: {error}"))?
 }
 
 /// Leave the certificate page for the clinic's address - only once this machine actually trusts the certificate, because the alternative is the
 /// webview's own error page, which is the thing this page exists to replace.
 #[tauri::command]
-fn ca_open(window: tauri::WebviewWindow, shown: State<'_, Shown>) -> Result<CaReport, String> {
+async fn ca_open(window: tauri::WebviewWindow, app: tauri::AppHandle) -> Result<CaReport, String> {
     let address = address();
-    let root = shown
-        .0
-        .lock()
-        .expect("the certificate state is not poisoned")
-        .clone()
-        .ok_or("there is no certificate on screen, so there is nothing to open")?;
-    let answer = report(&address, &root);
-    if answer.state != "trusted" {
+    let target = address.clone();
+    let (answer, trusted) = tauri::async_runtime::spawn_blocking(move || {
+        let shown = app.state::<Shown>();
+        let root = shown
+            .0
+            .lock()
+            .expect("the certificate state is not poisoned")
+            .clone()
+            .ok_or("there is no certificate on screen, so there is nothing to open")?;
+        let answer = report(&address, &root);
+        let trusted = answer.state == "trusted";
+        Ok::<_, String>((answer, trusted))
+    })
+    .await
+    .map_err(|error| format!("the check stopped before it answered: {error}"))??;
+    if !trusted {
         return Ok(answer);
     }
-    window.navigate(address).map_err(|error| format!("could not open the clinic's address: {error}"))?;
+    window.navigate(target).map_err(|error| format!("could not open the clinic's address: {error}"))?;
     Ok(answer)
 }
 
@@ -170,17 +206,10 @@ fn main() {
         .manage(Shown(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![ca_report, ca_install, ca_remove, ca_open])
         .setup(move |app| {
-            // Where the window starts is decided by whether this machine trusts the clinic's certificate: the address when it does, the page
-            // that explains the certificate when it does not. A webview pointed at an untrusted certificate shows its own error page, which says
-            // nothing a clinic can act on - that page is what this branch exists to replace.
-            let root = ca::fetch(&address).ok();
-            let trusted = root.as_ref().and_then(|root| ca::is_trusted(&root.sha1)) == Some(true);
-            if let Some(root) = root {
-                *app.state::<Shown>().0.lock().expect("the certificate state is not poisoned") = Some(root);
-            }
-            let start = if trusted { WebviewUrl::External(address.clone()) } else { WebviewUrl::App("index.html".into()) };
-
-            WebviewWindowBuilder::new(app, "main", start)
+            // The window is created first, always on the certificate page, and the page asks the first question itself. Nothing is read from the
+            // network before there is a window: on a machine whose server is not up, that read is the slow case, and a shell that shows nothing
+            // while it finds out is a shell that looks broken. The page navigates on to the clinic's address as soon as the answer says it may.
+            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Kelan Care")
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(1024.0, 700.0)

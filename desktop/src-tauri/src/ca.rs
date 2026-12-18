@@ -30,6 +30,9 @@ pub const ROOT_PATH: &str = "/local-ca.crt";
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
+/// Name resolution has no timeout of its own in the standard library, so it is given one here: a resolver that hangs must not leave the page
+/// with no answer at all.
+const RESOLVE_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// A root certificate read from the clinic's server, with the two digests the page and the store need.
 #[derive(Clone)]
@@ -68,11 +71,20 @@ pub fn fetch(address: &Url) -> Result<Root, String> {
 pub fn is_trusted(sha1: &str) -> Option<bool> {
     #[cfg(windows)]
     {
-        Some(
-            run("certutil", &["-store".to_string(), "Root".to_string(), sha1.to_string()])
-                .map(|output| output.status.success())
-                .unwrap_or(false),
-        )
+        // The store is listed and searched for the thumbprint, rather than asking certutil about one certificate and reading its exit code.
+        // Those are different questions: an exit code that is zero for a certificate that is not there reads as "trusted", and the page would then
+        // send the clinic to the webview's certificate error - the exact thing this page exists to replace. A listing that does not contain the
+        // thumbprint answers "not trusted", which is the safe direction to be wrong in.
+        let listed = run("certutil", &["-store".to_string(), "Root".to_string()]).ok()?;
+        if !listed.status.success() {
+            return None;
+        }
+        let text: String = String::from_utf8_lossy(&listed.stdout)
+            .to_lowercase()
+            .chars()
+            .filter(|character| !character.is_whitespace())
+            .collect();
+        Some(text.contains(&sha1.to_lowercase()))
     }
     #[cfg(not(windows))]
     {
@@ -132,10 +144,13 @@ fn run_elevated(args: &[String]) -> Result<(), String> {
 /// The elevated command, as (program, arguments). Pure, so the arguments can be asserted on a machine with no Windows on it; the part this
 /// sandbox cannot check is the elevation itself, not the command line.
 pub fn elevated_certutil(args: &[String]) -> Result<(String, Vec<String>), String> {
-    if let Some(bad) = args.iter().find(|arg| arg.contains('\'')) {
-        return Err(format!("an argument contains a quote, which this command cannot carry: {bad}"));
+    if let Some(bad) = args.iter().find(|arg| arg.contains('\'') || arg.contains('"') || arg.contains('\n') || arg.contains('\r')) {
+        return Err(format!("an argument contains a character this command cannot carry: {bad}"));
     }
-    let list = args.iter().map(|arg| format!("'{arg}'")).collect::<Vec<_>>().join(",");
+    // Each element carries its own double quotes, so `Start-Process` joins them into a command line in which a path with a space is still one
+    // argument. Without them the array element is one string here and two arguments in the child, which is what a data folder under a profile
+    // name with a space in it looks like.
+    let list = args.iter().map(|arg| format!("'\"{arg}\"'")).collect::<Vec<_>>().join(",");
     let script = format!(
         "Start-Process -FilePath 'certutil.exe' -ArgumentList {list} -Verb RunAs -Wait -PassThru | Select-Object -ExpandProperty ExitCode"
     );
@@ -182,7 +197,7 @@ fn https_get(host: &str, port: u16, request: &str) -> Result<Vec<u8>, String> {
 }
 
 fn connect(host: &str, port: u16) -> Result<TcpStream, String> {
-    let addresses = (host, port).to_socket_addrs().map_err(|e| format!("could not resolve {host}: {e}"))?;
+    let addresses = resolve_within(host, port)?;
     let mut last = format!("{host} did not resolve to an address");
     for address in addresses {
         match TcpStream::connect_timeout(&address, CONNECT_TIMEOUT) {
@@ -195,6 +210,28 @@ fn connect(host: &str, port: u16) -> Result<TcpStream, String> {
         }
     }
     Err(last)
+}
+
+/// Resolve a name, but not forever.
+///
+/// The work happens on a thread of its own because the standard library offers no timeout for it, and the wait is bounded so a machine whose
+/// resolver is unreachable gets an answer - "resolving took longer than 3s" - rather than a page that never finishes loading.
+fn resolve_within(host: &str, port: u16) -> Result<Vec<std::net::SocketAddr>, String> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let name = host.to_string();
+    std::thread::spawn(move || {
+        let resolved = (name.as_str(), port)
+            .to_socket_addrs()
+            .map(|addresses| addresses.collect::<Vec<_>>())
+            .map_err(|error| error.to_string());
+        let _ = sender.send(resolved);
+    });
+    match receiver.recv_timeout(RESOLVE_TIMEOUT) {
+        Ok(Ok(addresses)) if !addresses.is_empty() => Ok(addresses),
+        Ok(Ok(_)) => Err(format!("{host} did not resolve to an address")),
+        Ok(Err(error)) => Err(format!("could not resolve {host}: {error}")),
+        Err(_) => Err(format!("resolving {host} took longer than {}s", RESOLVE_TIMEOUT.as_secs())),
+    }
 }
 
 /// The certificate accepted for one request, to the one address this build opens, for one path.
@@ -402,10 +439,21 @@ mod tests {
         let (program, argv) = elevated_certutil(&args).unwrap();
         assert_eq!(program, "powershell");
         let script = argv.last().unwrap();
-        assert!(script.contains("'-addstore','-f','Root','C:\\Users\\clinic\\clinic-local-ca.crt'"));
+        assert!(script.contains("'\"-addstore\"','\"-f\"','\"Root\"','\"C:\\Users\\clinic\\clinic-local-ca.crt\"'"));
         assert!(script.contains("-Verb RunAs"));
         assert!(script.contains("-Wait"));
         // An argument that could end the quoting is refused, not escaped into a different command.
         assert!(elevated_certutil(&["-addstore".to_string(), "it's".to_string()]).is_err());
+        assert!(elevated_certutil(&["-addstore".to_string(), "say \"hi\"".to_string()]).is_err());
+    }
+
+    #[test]
+    fn a_path_with_a_space_reaches_certutil_as_one_argument() {
+        // The shape a Windows profile makes: `C:\\Users\\Man Atef\\AppData\\...`. The quotes have to be in the element, not around the list.
+        let args = vec!["-addstore".to_string(), "-f".to_string(), "Root".to_string(), "C:\\Users\\Man Atef\\clinic-local-ca.crt".to_string()];
+        let (_, argv) = elevated_certutil(&args).unwrap();
+        let script = argv.last().unwrap();
+        assert!(script.contains("'\"C:\\Users\\Man Atef\\clinic-local-ca.crt\"'"));
+        assert!(!script.contains("'C:\\Users\\Man Atef"));
     }
 }

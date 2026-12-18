@@ -60,6 +60,11 @@ that would have made the screen useless to its reader.
 lands in the system browser rather than in a second webview. That is the trade: one window means one thing to guard, and a print view in a browser
 tab is a small annoyance next to a second webview nobody is watching. Revisit it only if a clinic complains, not before.
 
+**Nothing slow runs on the thread that draws the window.** Every command is `async` and hands its blocking part to `spawn_blocking`, because a
+non-async Tauri command runs on the main thread: the elevated install waits for Windows' consent prompt, and a page that freezes while it asks for
+that consent is a page nobody can read. The window is also created before anything is read from the network, so a machine whose server is down sees
+the page that explains it instead of a blank frame while the shell finds out.
+
 **The shell has never been run, only compiled.** `desktop-check` proves the crate compiles and the certificate rules hold; it does not open a window.
 A Windows build on a real machine is what proves the window opens at the customer's address and that a link to a lab's portal lands in the system
 browser instead of inside the shell. That sentence stays here until someone has done it, and nothing in this repository may describe the shell as
@@ -72,4 +77,9 @@ working before then.
 - **Run the certificate flow.** No Windows machine and no certificate store: the elevation prompt, the store check and the install itself have never
   been executed. What CI does run is the part that can be run anywhere - the PEM decode, the two digests, both HTTP framings, and the elevated
   command's argument list.
+
+  The Windows run has four things to prove, and the third is the one that can hide: the window opens at the clinic's address; a link to a lab's
+  portal opens in the system browser rather than inside the shell; **with the certificate absent the page says it is not trusted**, because a store
+  check that answers "trusted" for a certificate that is not there sends the clinic straight to the webview error this page exists to replace; and
+  the install, once accepted, is followed by the app opening on its own.
 - **Sign it, or produce the installer.** No Windows machine and no certificate.

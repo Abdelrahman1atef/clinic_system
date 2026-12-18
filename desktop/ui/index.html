@@ -266,6 +266,10 @@
       const invoke = window.__TAURI__?.core?.invoke;
       const el = (id) => document.getElementById(id);
       const states = ['unreachable', 'untrusted', 'unknown', 'trusted'];
+      // The window always opens here, so that a machine whose server is not up sees a window rather than nothing. The page asks the first
+      // question itself, and leaves for the clinic's address the moment the answer is that this machine trusts it - once, so a refusal cannot
+      // turn into a loop.
+      let autoOpened = false;
 
       function render(report) {
         for (const state of states) el(`state-${state}`).hidden = state !== report.state;
@@ -281,6 +285,10 @@
         // Nothing to explain, and nothing to remove, until there is a certificate on screen: the unreachable state has neither.
         el('details').hidden = !report.fingerprint;
         el('remove-row').hidden = report.state !== 'trusted';
+        if (report.state === 'trusted' && !autoOpened) {
+          autoOpened = true;
+          call('ca_open');
+        }
       }
 
       async function call(name) {
