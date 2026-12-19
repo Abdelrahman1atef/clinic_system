@@ -330,6 +330,8 @@ Branch naming: `feat/<feature>-<slice>` or an owner-approved equivalent, from ve
 
 **Version**: 1.5.1 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-12-19
 
+*1.5.1 (2026-12-19)*: PATCH - the database row and the local-infra row name PostgreSQL 16 instead of 15, because 16 is what the harness, every CI service container and the clinic installation now run. No principle or rule changes; the entry exists because a reader of a standing-choice table needs to see when it last moved, which is the same reason 1.4.5 exists for a wording fix.
+
 *1.5.0 (2026-12-15, owner engineering rules)*: expanded engineering workflow and governance via `docs/engineering-rules.md`; feature branches, mandatory PR and CI review, exact-SHA approval, test evidence, privacy, recovery and separate deployment authority. All nine existing principles remain intact. Historical 1.4.x no-PR/disabled-CI allowances are superseded for current integration.
 
 *1.4.6 (2026-11-06)*: review of *Known drift*, as Governance requires when an item is retired: the `Branch.code` entry is removed, because 006 retired it (`@@unique([organization_id, code])`). No principle or rule changes.
