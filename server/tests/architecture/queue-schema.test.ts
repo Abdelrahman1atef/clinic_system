@@ -123,8 +123,9 @@ describe('the queue schema a database queue installs into', () => {
       //
       // **This case runs in CI from the commit that moved the harness to 16** (`deploy/compose.yaml`, 19 December 2026): before it every service container
       // was `postgres:15-alpine` and this body never executed - only the skip line above it did. A red here after that date is this case's own behaviour, not
-      // a pre-existing failure, which is worth knowing before it is blamed on whatever lands next. What still runs on 15, and is the migration itself as a
-      // non-superuser owner, is `tests/rls/managed-owner.test.ts`.
+      // a pre-existing failure, which is worth knowing before it is blamed on whatever lands next. Nothing in this repository runs on 15 any more: every
+      // service container in CI is `postgres:16-alpine`, so `tests/rls/managed-owner.test.ts` - the migration itself, as a non-superuser owner - takes its
+      // own `>= 160000` branch here too.
       const [version] = await admin.$queryRawUnsafe<{ version: number }[]>("SELECT current_setting('server_version_num')::int AS version");
       if (version.version < 160000) {
         console.warn(`queue-schema: skipped on PostgreSQL ${version.version} - CREATEROLE's grant inherits before 16, so this owner could already set the default privileges and the setup's syntax is 16-only`);

@@ -500,7 +500,7 @@ jobs:
         working-directory: server
         run: |
           set -o pipefail
-          node scripts/queue-compat.mjs "postgresql://postgres:queue_compat_password@127.0.0.1:5435/queue_compat" "postgres 15 (the version a clinic installs)" | tee queue-compat.json
+          node scripts/queue-compat.mjs "postgresql://postgres:queue_compat_password@127.0.0.1:5435/queue_compat" "postgres 16 (the version a clinic installs)" | tee queue-compat.json
       - name: Keep the table
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

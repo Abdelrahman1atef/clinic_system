@@ -216,7 +216,7 @@ illustrative `.js` file names):
 | Layer | Standing choice | Notes |
 |---|---|---|
 | Server | Node.js, Express 5, TypeScript 5.9 (`commonjs`, `tsc` → `dist/`) | Entry `server/src/server.ts`, app `server/src/app.ts` |
-| Database | PostgreSQL 15 via Prisma 5 (`prisma` CLI is a runtime dependency: production runs `migrate deploy` and `postinstall` generates the client) | `server/prisma/schema.prisma`; migrations in `server/prisma/migrations/` |
+| Database | PostgreSQL 16 via Prisma 5 (`prisma` CLI is a runtime dependency: production runs `migrate deploy` and `postinstall` generates the client) | `server/prisma/schema.prisma`; migrations in `server/prisma/migrations/` (*1.5.1*: 16, the version the harness, CI and the clinic installation run) |
 | Cache / queue | Redis 7 via `ioredis`; BullMQ for background jobs | BullMQ is introduced by the first feature that needs a queue (audit log or communication) |
 | Validation | `express-validator` | Project decision; spec §2 lists Joi/Zod as alternatives — switching requires a spec amendment |
 | Auth | `jsonwebtoken` + `bcryptjs` | |
@@ -226,7 +226,7 @@ illustrative `.js` file names):
 | API docs | OpenAPI 3.0 via Swagger | Introduced by the first feature that adds a new public module |
 | Testing | Jest 30 + ts-jest + Supertest (server, `clinic_system_test` DB), Vitest + RTL + jsdom (client); *1.2.0*: Playwright end-to-end journey in `e2e/` (tooling only) | Installed by 001; `npm test` in each workspace |
 | Runtime | Node.js 24, pinned by `.nvmrc` and `engines` in both workspaces (*1.2.0*) | Images, CI and local tooling use the same version |
-| Local infra | `docker-compose.yml` (postgres:15-alpine, redis:7-alpine) | |
+| Local infra | `docker-compose.yml` (postgres:16-alpine, redis:7-alpine) | *1.5.1*: 16-alpine, the same major as every CI service container |
 | Deployment | *1.2.0*: container images (API; web application served by the Caddy reverse proxy) and a single-server Compose topology in `deploy/` (MVP v1.21 §3 O1) | Provider-agnostic; managed database/Redis/storage optional |
 | File storage | `FileStorage` port: local disk or S3-compatible bucket (*1.2.0*, MVP v1.21 §16 rule 16) | Files only through authorised endpoints |
 | CI | *1.2.0*: GitHub Actions (`.github/workflows/`) — the checks of MVP v1.21 §3 O10 | `master` receives only green commits (*1.4.2*: local O10 checks, recorded, while CI is disabled by the owner) |
@@ -328,7 +328,7 @@ Branch naming: `feat/<feature>-<slice>` or an owner-approved equivalent, from ve
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.5.0 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-12-15
+**Version**: 1.5.1 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-12-19
 
 *1.5.0 (2026-12-15, owner engineering rules)*: expanded engineering workflow and governance via `docs/engineering-rules.md`; feature branches, mandatory PR and CI review, exact-SHA approval, test evidence, privacy, recovery and separate deployment authority. All nine existing principles remain intact. Historical 1.4.x no-PR/disabled-CI allowances are superseded for current integration.
 

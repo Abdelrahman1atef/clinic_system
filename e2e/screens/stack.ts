@@ -4,7 +4,7 @@
 // `log` and the privileged second factor off (local only), and client/dist served on 5196 with /api proxied (same
 // origin, so the session cookie works as behind Caddy). DEMO_PASSWORD comes from the environment and is never printed.
 //
-// Playwright's globalSetup: returns the teardown. Needs docker compose (postgres:15 as `clinic_postgres`, redis:7) and a
+// Playwright's globalSetup: returns the teardown. Needs docker compose (postgres:16 as `clinic_postgres`, redis:7) and a
 // built client (`npm run build -w client`).
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
