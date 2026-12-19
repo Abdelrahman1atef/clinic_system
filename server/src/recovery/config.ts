@@ -1,0 +1,189 @@
+/**
+ * 079 (WP-06): what `clinic-recovery` reads, and what it hands the shell.
+ *
+ * The service has no configuration file of its own. Everything it needs is already in the installation's `.env` (the one the API reads) plus the tree
+ * the plan names, and a second settings file would be a second place to be wrong about which disk the backups go to.
+ *
+ * Two conversions are the whole substance of this file, and both are the kind that fail silently on a clinic's machine:
+ *
+ *   - every connection string in the `.env` reaches the shell, found rather than listed. #302 added `DATABASE_QUEUE_URL` to the example, and a
+ *     hand-written list of four leaves the fifth pointing at a service that does not exist on this machine;
+ *   - the paths the shell receives are the Git Bash form of the Windows ones. `backup.sh` compares device numbers with `stat` and hands its target to
+ *     `rclone`, and `D:/clinic-backup` is a path neither of them understands the way the operator meant it.
+ */
+
+import path from 'path';
+
+export interface RecoveryConfig {
+  /** The directory holding `deploy/` and `server/`: the versioned install on a clinic machine, the checkout in CI. */
+  bundleRoot: string;
+  installRoot: string;
+  dataRoot: string;
+  envFile: string;
+  uploadsDir: string;
+  secretsDir: string;
+  logsDir: string;
+  recoveryDir: string;
+  rehearsalDir: string;
+  statePath: string;
+  heartbeatPath: string;
+  logPath: string;
+  backupScript: string;
+  checkKeyScript: string;
+  restoreScript: string;
+  restoreDocumentsScript: string;
+  rehearsalRecordScript: string;
+  targetGuardScript: string;
+  manifestJs: string;
+  /** Where `dist/cli/*.js` lives: `restore.sh` runs `db-roles`, `rls-check` and `verify-restore` from it. */
+  appDir: string;
+  bashExe: string;
+  nodeExe: string;
+  pgBinDir: string;
+  hostBinDir: string;
+  /** The clinic's backup disk, as the operator wrote it and as the shell needs it. Both null on a demo installation. */
+  targetWindowsPath: string | null;
+  targetBashPath: string | null;
+  /** The age private key on the clinic's own media. Null when the installation names none. */
+  keyFile: string | null;
+  rehearsalEveryDays: number;
+  backupTimeoutMs: number;
+  rehearsalTimeoutMs: number;
+  keyCheckTimeoutMs: number;
+  installationId: string | null;
+  /** The `.env`, verbatim: what the shell inherits. */
+  env: Record<string, string>;
+}
+
+export interface ResolveInput {
+  env: Record<string, string>;
+  bundleRoot: string;
+  installRoot: string;
+  dataRoot: string;
+  bashExe: string;
+  nodeExe: string;
+  pgBinDir: string;
+  hostBinDir: string;
+}
+
+/** One `KEY=value` per line. Quotes are stripped, a `#` inside a value is part of it, and a CRLF file reads the same as an LF one. */
+export const parseEnvFile = (text: string): Record<string, string> => {
+  const env: Record<string, string> = {};
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed === '' || trimmed.startsWith('#')) continue;
+    const split = trimmed.indexOf('=');
+    if (split < 1) continue;
+    const key = trimmed.slice(0, split).trim();
+    let value = trimmed.slice(split + 1).trim();
+    if (value.length >= 2 && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))) {
+      value = value.slice(1, -1);
+    }
+    env[key] = value;
+  }
+  return env;
+};
+
+/**
+ * `D:\clinic-backup` and `D:/clinic-backup` both mean `/d/clinic-backup` to Git Bash, and a path that is already POSIX is left alone so the same value
+ * can be used on both hosts. A relative path is refused: the service has no working directory an operator could mean by it.
+ */
+export const toBashPath = (value: string): string => {
+  const forward = value.replace(/\\/g, '/');
+  const drive = /^([A-Za-z]):(.*)$/.exec(forward);
+  if (drive) {
+    const rest = drive[2].replace(/^\/+/, '');
+    return `/${drive[1].toLowerCase()}${rest === '' ? '' : `/${rest}`}`;
+  }
+  if (forward.startsWith('/')) return forward;
+  throw new Error(`a path the shell is given must be absolute: ${value}`);
+};
+
+const positiveInteger = (value: string | undefined, name: string, fallback: number): number => {
+  if (value === undefined || value.trim() === '') return fallback;
+  const parsed = Number(value.trim());
+  if (!Number.isInteger(parsed) || parsed < 1) throw new Error(`${name} must be a whole number of at least 1, not "${value}"`);
+  return parsed;
+};
+
+export const resolveConfig = (input: ResolveInput): RecoveryConfig => {
+  const env = input.env;
+  const value = (key: string): string => (env[key] ?? '').trim();
+
+  const backupScript = path.join(input.bundleRoot, 'deploy', 'backup', 'backup.sh');
+  const target = value('BACKUP_TARGET_DIR');
+  const keyFile = value('RECOVERY_KEY_FILE');
+
+  return {
+    bundleRoot: input.bundleRoot,
+    installRoot: input.installRoot,
+    dataRoot: input.dataRoot,
+    envFile: path.join(input.dataRoot, 'Configuration', '.env'),
+    uploadsDir: path.join(input.dataRoot, 'Uploads'),
+    secretsDir: path.join(input.dataRoot, 'Secrets'),
+    logsDir: path.join(input.dataRoot, 'Logs'),
+    recoveryDir: path.join(input.dataRoot, 'Recovery'),
+    rehearsalDir: path.join(input.dataRoot, 'Recovery', 'rehearsals'),
+    statePath: path.join(input.dataRoot, 'Recovery', 'state.json'),
+    // The file the API's readiness reads. Named in the `.env` by the installer; when it is not, the native default: `Recovery`, not `Logs`, because a
+    // service that can rewrite the record of when it last backed up in a directory it owns anyway is a service that can hide its own failure.
+    heartbeatPath: value('BACKUP_HEARTBEAT_FILE') || path.join(input.dataRoot, 'Recovery', 'backup-heartbeat'),
+    logPath: path.join(input.dataRoot, 'Logs', 'clinic-recovery.log'),
+    backupScript,
+    checkKeyScript: path.join(input.bundleRoot, 'deploy', 'backup', 'check-key.sh'),
+    restoreScript: path.join(input.bundleRoot, 'deploy', 'backup', 'restore.sh'),
+    restoreDocumentsScript: path.join(input.bundleRoot, 'deploy', 'backup', 'restore-documents.sh'),
+    rehearsalRecordScript: path.join(input.bundleRoot, 'deploy', 'backup', 'rehearsal-record.sh'),
+    targetGuardScript: path.join(input.bundleRoot, 'deploy', 'backup', 'target-guard.sh'),
+    manifestJs: path.join(input.bundleRoot, 'deploy', 'backup', 'manifest.mjs'),
+    appDir: path.join(input.bundleRoot, 'server'),
+    bashExe: input.bashExe,
+    nodeExe: input.nodeExe,
+    pgBinDir: input.pgBinDir,
+    hostBinDir: input.hostBinDir,
+    targetWindowsPath: target === '' ? null : target,
+    targetBashPath: target === '' ? null : toBashPath(target),
+    keyFile: keyFile === '' ? null : keyFile,
+    rehearsalEveryDays: positiveInteger(value('RECOVERY_REHEARSAL_DAYS'), 'RECOVERY_REHEARSAL_DAYS', 30),
+    // A run that outlives this is not a slow backup, it is a stuck one, and the next hour's slot must not be spent waiting for it.
+    backupTimeoutMs: 45 * 60 * 1000,
+    rehearsalTimeoutMs: 4 * 60 * 60 * 1000,
+    keyCheckTimeoutMs: 5 * 60 * 1000,
+    installationId: value('INSTALLATION_ID') || null,
+    env,
+  };
+};
+
+/**
+ * The environment one child gets: the installation's `.env`, with the values that were facts about a container replaced by facts about this machine.
+ *
+ * The PATH comes first so the scripts call the binaries that shipped with the installation rather than whatever a machine's PATH happens to hold -
+ * a clinic's machine with an old `pg_dump` on it would otherwise produce a dump its own PostgreSQL cannot read.
+ */
+export const buildChildEnv = (config: RecoveryConfig, base: NodeJS.ProcessEnv): Record<string, string> => {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(base)) if (typeof value === 'string') env[key] = value;
+  Object.assign(env, config.env);
+
+  const derived: Record<string, string> = {
+    // `/backups` is the bind mount inside compose. On this machine the target is the disk itself.
+    BACKUP_REMOTE: config.targetBashPath ?? '',
+    // `backup.sh` reads its documents from the API's mount by default; natively the uploads directory is a real one.
+    CLINIC_UPLOAD_DIR: toBashPath(config.uploadsDir),
+    // `node /manifest.mjs` and `sh /target-guard.sh` are paths inside the backup image.
+    MANIFEST_JS: config.manifestJs,
+    TARGET_GUARD: toBashPath(config.targetGuardScript),
+    APP_DIR: config.appDir,
+    // The heartbeat is written by the service after the attempt (see `heartbeat.ts`); the script's own write is superseded a moment later, and
+    // pointing it at the same file keeps the two agreeing rather than fighting over two files.
+    BACKUP_HEARTBEAT_FILE: config.heartbeatPath,
+    STORAGE_DRIVER: config.env.STORAGE_DRIVER || 'local',
+  };
+  Object.assign(env, derived);
+
+  // Windows separates PATH entries with `;`, and this runs only on Windows. The node directory is added because `backup.sh` calls `node` for the
+  // libpq URL, the manifest and `verify-restore`, and a service's PATH does not carry the installer's.
+  const entries = [config.hostBinDir, config.pgBinDir, path.dirname(config.nodeExe), base.PATH ?? ''].filter((entry) => entry !== '');
+  env.PATH = entries.join(';');
+  return env;
+};

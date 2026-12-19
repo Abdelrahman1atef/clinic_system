@@ -258,7 +258,11 @@ pg_restore --list "$WORK/backup.dump" >/dev/null || fail "dump-integrity"
 
 # T036-01: documents with hashes, configuration and key references beside the database counts. A manifest that cannot be
 # built is not a recovery point, so the run fails here rather than uploading a database half that looks complete.
-GIT_SHA="${GIT_SHA:-}" APP_VERSION="${APP_VERSION:-}" node /manifest.mjs "$WORK/db-manifest.json" "$LOCAL_UPLOAD_DIR" "$WORK/manifest.json" || fail "manifest-extended"
+# 079 (WP-06): `/manifest.mjs` is where the file sits inside the backup image. The native installation runs this script from a versioned directory
+# on the clinic's own machine, where there is no `/manifest.mjs` and `/` is not the image's root, so the path is named rather than assumed - the same
+# way `TARGET_GUARD` above is. The default is the image's, so the container and the rehearsal run exactly what they ran before.
+MANIFEST_JS="${MANIFEST_JS:-/manifest.mjs}"
+GIT_SHA="${GIT_SHA:-}" APP_VERSION="${APP_VERSION:-}" node "$MANIFEST_JS" "$WORK/db-manifest.json" "$LOCAL_UPLOAD_DIR" "$WORK/manifest.json" || fail "manifest-extended"
 
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/backup.dump.age" "$WORK/backup.dump" || fail "encrypt-dump"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/manifest.json.age" "$WORK/manifest.json" || fail "encrypt-manifest"

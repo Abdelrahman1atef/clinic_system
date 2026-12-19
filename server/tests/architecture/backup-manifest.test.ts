@@ -130,7 +130,10 @@ describe('the recovery-point manifest', () => {
 
   it('is built before the manifest is encrypted, and a failure stops the run', () => {
     const lines = fs.readFileSync(BACKUP_SH, 'utf8').split('\n');
-    const build = lines.findIndex((line) => line.includes('node /manifest.mjs'));
+    // 079 (WP-06): the script names the file rather than assuming the image's `/manifest.mjs`, because the native installation runs it from a
+    // versioned directory on a clinic's machine. The default is still the image's path, and the order this test is about is unchanged.
+    expect(lines.some((line) => line.includes('MANIFEST_JS="${MANIFEST_JS:-/manifest.mjs}"'))).toBe(true);
+    const build = lines.findIndex((line) => line.includes('node "$MANIFEST_JS"'));
     const encrypt = lines.findIndex((line) => line.includes('encrypt-manifest'));
     expect(build).toBeGreaterThan(-1);
     expect(encrypt).toBeGreaterThan(build);
