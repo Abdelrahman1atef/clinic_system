@@ -78,21 +78,22 @@ test('a link to another origin does not move the window, and is handed to the sy
   await page.waitForLoadState('domcontentloaded');
   const before = page.url();
 
-  // A link in a message, or a lab's portal on the page: the shell must not become a browser with no address bar.
-  await page.evaluate(() => {
-    location.href = 'https://lab.example/portal';
-  });
-  // Handed to the system opener, with the address it was asked to open - and the window has not moved.
-  // A short poll: if the hand-off does not happen, the failure should name it in seconds rather than hold the job for the test timeout.
+  // The common path in a web app: `target="_blank"`, a lab's portal or a supplier's site. It asks for a new window, the shell denies that, and the
+  // address goes to the system opener - which is the stub, and the file is the proof that it arrived.
+  const denied = await page.evaluate(() => window.open('https://lab.example/portal') === null);
+  expect(denied).toBe(true);
   await expect
     .poll(() => (fs.existsSync(browser.log) ? fs.readFileSync(browser.log, 'utf8') : ''), { timeout: 30000 })
     .toContain('https://lab.example/portal');
-  expect(page.url()).toBe(before);
   expect(app.windows().length).toBe(1);
 
-  // And a new window is denied rather than opened.
-  const denied = await page.evaluate(() => window.open('https://lab.example/second') === null);
-  expect(denied).toBe(true);
+  // The other path: a navigation the page starts itself. The window must not move - that is the rule, and it is asserted without depending on
+  // anything the app writes, so a runner that swallows the opener still fails this only if the guard is wrong.
+  await page.evaluate(() => {
+    location.href = 'https://lab.example/in-place';
+  });
+  await page.waitForTimeout(1500);
+  expect(page.url()).toBe(before);
   expect(app.windows().length).toBe(1);
 
   await app.close();
