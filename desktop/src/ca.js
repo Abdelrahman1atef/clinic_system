@@ -257,6 +257,19 @@ function thumbprint(der) {
   return crypto.createHash('sha1').update(der).digest('hex').toUpperCase();
 }
 
+/**
+ * The store entry this app addresses for this clinic: the certificate the install recorded, when the store still holds it, and the served root's
+ * thumbprint otherwise.
+ *
+ * `remove` and the command the page prints both use this, so the button and the command always address the same certificate. That matters in the
+ * case the two differ: a clinic's root re-created after the install leaves the served thumbprint naming nothing, and removing that would delete
+ * nothing while the root the install added stayed trusted.
+ */
+function removalThumbprint(served, record) {
+  if (record !== null && record.inStore && typeof record.thumbprint === 'string') return record.thumbprint;
+  return served === null ? null : served.sha1;
+}
+
 /** The file `certutil` is given, and the file a person can install by hand if elevation is refused. */
 async function writeCertificate(root, directory) {
   await fs.promises.mkdir(directory, { recursive: true });
@@ -285,7 +298,11 @@ async function remove(sha1) {
  * then ignores. `-Wait -PassThru` is what makes the exit code reachable, so a refusal is reported as a refusal instead of a success.
  */
 function elevatedCertutil(args) {
-  const bad = args.find((arg) => arg.includes("'") || arg.includes('"') || arg.includes('\n') || arg.includes('\r'));
+  // Quotes and newlines because they end the quoting; `$` and the backtick because they are what PowerShell expands. Today each argument is
+  // wrapped in a single-quoted literal, where `$` and a backtick are inert - the guard is what keeps that true if the wrapping ever changes, and
+  // refusing them costs nothing a Windows profile name needs.
+  const forbidden = ["'", '"', '$', '`', '\n', '\r'];
+  const bad = args.find((arg) => forbidden.some((character) => arg.includes(character)));
   if (bad !== undefined) throw new Error(`an argument contains a character this command cannot carry: ${bad}`);
   // Each element carries its own double quotes, so `Start-Process` joins them into a command line in which a path with a space is still one
   // argument. Without them the array element is one string here and two arguments in the child, which is what a data folder under a profile name
@@ -321,6 +338,7 @@ module.exports = {
   markerFile,
   readMarker,
   recordInstall,
+  removalThumbprint,
   remove,
   stateOf,
   storeListing,

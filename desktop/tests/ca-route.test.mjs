@@ -31,9 +31,9 @@ test('the shell asks for the path the edge serves the local root on', () => {
   assert.match(block, /file_server/);
 });
 
-test('exactly one request in this shell skips certificate verification, and it is the root fetch', () => {
-  // Named rather than counted loosely: one file, one exact line. A second unverified request anywhere under `src/` fails here, and so does
-  // moving this one somewhere the comment above it would no longer explain it.
+test('one unverified request in each half of the product, and both are the root fetch', () => {
+  // Named rather than counted loosely: one file, one exact line, in the app and in the installer's script. A second unverified request in either
+  // half fails here - and so does moving this one somewhere the comment above it would no longer explain it.
   const files = fs.readdirSync(path.join(root, 'src')).filter((name) => name.endsWith('.js'));
   const found = [];
   for (const name of files) {
@@ -44,15 +44,22 @@ test('exactly one request in this shell skips certificate verification, and it i
       });
   }
   assert.deepEqual(found, [{ file: 'src/ca.js', line: found[0]?.line ?? 0, text: 'rejectUnauthorized: false,' }]);
-  // The request it belongs to asks for the root, at the address compiled into the build - not a URL from the page.
+
+  // The installer's script makes the same one request, in PowerShell, and is held to the same count: a reader who sees "exactly one" in the app
+  // would otherwise be reading a count of one directory.
+  const installer = fs.readFileSync(path.join(root, 'installer/trust-root.ps1.in'), 'utf8');
+  const unverified = installer.split('\n').filter((line) => line.includes('ServerCertificateValidationCallback'));
+  assert.equal(unverified.length, 2, 'set before the one request and cleared after it, and nowhere else');
+  assert.equal(unverified.filter((line) => line.includes('{ $true }')).length, 1);
+  assert.ok(installer.includes('Invoke-WebRequest -Uri "$address/local-ca.crt"'));
+  // Both halves ask for the same path, and both say why skipping verification here is a decision rather than an oversight.
   assert.match(source, /const url = new URL\(CA_ROOT_PATH, address\);/);
   assert.match(source, /https\.request\(/);
-  // And the reason is written down where the flag is: the docblock says this is a trust-on-first-use decision, not an oversight, and the line
-  // above the flag says which request it is.
   const docblock = source.slice(source.indexOf('/**\n * Read the authority'), source.indexOf('async function fetchRoot'));
   assert.match(docblock, /trust-on-first-use/);
   const above = source.slice(source.indexOf('rejectUnauthorized') - 200, source.indexOf('rejectUnauthorized'));
   assert.match(above, /The one unverified request in this build/);
+  assert.match(installer, /The one connection this script cannot verify/);
 });
 
 test('a certificate that is not one is refused before it can reach the store', () => {
@@ -100,6 +107,18 @@ test('the state is the store\'s answer, and the installer\'s record is only a cl
   assert.equal(ca.stateOf(served, 'certsha1:aabb,', null).record, null);
 });
 
+test('removal addresses the certificate the install added, not the one served now', () => {
+  const served = { sha1: 'AABB', sha256: 'AA:BB' };
+  const record = { thumbprint: 'EEFF', inStore: true };
+  // The case this exists for: the clinic's root was re-created after the install. Removing the served thumbprint would delete nothing and leave
+  // the installed root trusted, so the recorded one wins while the store still holds it.
+  assert.equal(ca.removalThumbprint(served, record), 'EEFF');
+  // No record, or one the store no longer holds: the served root is the only certificate this app can name.
+  assert.equal(ca.removalThumbprint(served, null), 'AABB');
+  assert.equal(ca.removalThumbprint(served, { thumbprint: 'EEFF', inStore: false }), 'AABB');
+  assert.equal(ca.removalThumbprint(null, null), null);
+});
+
 test('the elevated command carries the arguments and the consent prompt', () => {
   const args = ['-addstore', '-f', 'Root', 'C:\\Users\\clinic\\clinic-local-ca.crt'];
   const { program, args: argv } = ca.elevatedCertutil(args);
@@ -108,9 +127,12 @@ test('the elevated command carries the arguments and the consent prompt', () => 
   assert.ok(script.includes('\'"-addstore"\',\'"-f"\',\'"Root"\',\'"C:\\Users\\clinic\\clinic-local-ca.crt"\''));
   assert.ok(script.includes('-Verb RunAs'));
   assert.ok(script.includes('-Wait'));
-  // An argument that could end the quoting is refused, not escaped into a different command.
+  // An argument that could end the quoting is refused, not escaped into a different command - and so is anything PowerShell would expand, so a
+  // future change of quoting cannot turn a profile name into a command.
   assert.throws(() => ca.elevatedCertutil(['-addstore', "it's"]), /cannot carry/);
   assert.throws(() => ca.elevatedCertutil(['-addstore', 'say "hi"']), /cannot carry/);
+  assert.throws(() => ca.elevatedCertutil(['-addstore', 'C:\\Users\\a$(calc)\\clinic-local-ca.crt']), /cannot carry/);
+  assert.throws(() => ca.elevatedCertutil(['-addstore', 'C:\\Users\\a`calc\\clinic-local-ca.crt']), /cannot carry/);
 });
 
 test('a path with a space reaches certutil as one argument', () => {

@@ -52,7 +52,9 @@ async function currentReport(problem) {
     address: ADDRESS,
     state,
     fingerprint: served === null ? null : served.sha256,
-    thumbprint: served === null ? null : served.sha1,
+    // The store entry this app addresses for this clinic - the installed one when the store still holds it. The page prints the command that
+    // undoes an install from this value, so it must be the certificate the remove button would take out, not merely the one just served.
+    thumbprint: ca.removalThumbprint(served, record),
     problem: state === 'unreachable' ? (problem ?? 'no certificate could be read from the clinic\'s server') : null,
     record,
   };
@@ -128,11 +130,16 @@ ipcMain.handle('ca:install', async () => {
   return currentReport();
 });
 
-/** Take it out again, by the same thumbprint the install used - and forget the record if it named this certificate. */
+/**
+ * Take it out again, by the thumbprint the install addressed it by - which is the recorded one when the store still holds it, not necessarily the
+ * certificate the server is serving right now.
+ */
 ipcMain.handle('ca:remove', async () => {
   if (shown === null) throw new Error('there is no certificate on screen, so there is nothing to remove');
-  await ca.remove(shown.sha1);
-  ca.forgetInstall(ca.markerFile(), shown.sha1);
+  const marker = ca.readMarker(ca.markerFile());
+  const thumbprint = typeof marker?.thumbprint === 'string' && marker.thumbprint !== '' ? marker.thumbprint : shown.sha1;
+  await ca.remove(thumbprint);
+  ca.forgetInstall(ca.markerFile(), thumbprint);
   return currentReport();
 });
 
