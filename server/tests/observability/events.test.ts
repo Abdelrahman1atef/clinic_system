@@ -33,7 +33,7 @@ describe('event catalogue (FR-005)', () => {
   });
 
   it('marks heartbeat and drill lines synthetic', () => {
-    logEvent('app.heartbeat', { uptime_s: 60, queues: {}, disk_free_pct: null, queue_waiting_max: 0 });
+    logEvent('app.heartbeat', { uptime_s: 60, queues: {}, queues_error: null, disk_free_pct: null, queue_waiting_max: 0 });
     logEvent('drill.error', { requested_by: 'script' });
     expect(capture.lines().map((line) => line.synthetic)).toEqual([true, true]);
   });
