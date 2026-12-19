@@ -167,6 +167,10 @@ test('the window is one window, with no node in the page', () => {
   assert.match(main, /sandbox: true/);
   // Every new window is denied, and a navigation that is not the clinic's address is handed to the system browser instead.
   assert.match(main, /setWindowOpenHandler\(\(\{ url \}\) => \{[\s\S]*?action: 'deny'/);
+  // A permission request with no handler is granted by Chromium, so the window would hand out a camera or a location without asking anyone.
+  assert.match(main, /setPermissionRequestHandler\(\(_webContents, permission, callback\) => \{/);
+  assert.match(main, /const allowed = \['clipboard-sanitized-write', 'fullscreen'\];/);
+  assert.match(main, /callback\(allowed\.includes\(permission\)\)/);
   assert.match(main, /contents\.on\('will-navigate', guard\)/);
   assert.match(main, /contents\.on\('will-redirect', guard\)/);
 });

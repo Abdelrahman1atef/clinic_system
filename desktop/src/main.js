@@ -110,6 +110,15 @@ function createWindow() {
     return { action: 'deny' };
   });
 
+  // Chromium grants a permission request when nothing answers it, so the window would hand out a camera, a microphone or a location to whatever
+  // it happens to be showing. The shell's job is to show the clinic's own page and nothing else, so the answer is no unless a feature needs it:
+  // copying text and going fullscreen are the two a clinic's web app uses, and anything else is added here deliberately, with its reason.
+  contents.session.setPermissionRequestHandler((_webContents, permission, callback) => {
+    const allowed = ['clipboard-sanitized-write', 'fullscreen'];
+    if (!allowed.includes(permission)) log(`refused the ${permission} permission`);
+    callback(allowed.includes(permission));
+  });
+
   // The window always opens on the certificate page, and the page asks the first question itself. Nothing is read from the network before there
   // is a window: on a machine whose server is not up, that read is the slow case, and a shell that shows nothing while it finds out looks broken.
   window.loadFile(path.join(__dirname, '..', 'ui', 'index.html'));
