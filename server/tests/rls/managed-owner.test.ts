@@ -53,11 +53,19 @@ beforeAll(async () => {
   }
   const passwords = { app: TEST_DB_ROLE_PASSWORD, bypass: TEST_DB_ROLE_PASSWORD };
   await ensureRoles(ownerUrl, passwords);
-  execSync('npx prisma migrate deploy', {
-    cwd: path.resolve(__dirname, '../..'),
-    stdio: 'pipe',
-    env: { ...process.env, DATABASE_URL: ownerUrl, DATABASE_MIGRATION_URL: ownerUrl },
-  });
+  try {
+    execSync('npx prisma migrate deploy', {
+      cwd: path.resolve(__dirname, '../..'),
+      stdio: 'pipe',
+      env: { ...process.env, DATABASE_URL: ownerUrl, DATABASE_MIGRATION_URL: ownerUrl },
+    });
+  } catch (err) {
+    // The output is the diagnosis: `execSync` throws "Command failed: npx prisma migrate deploy" and swallows what prisma said, so a migration that a
+    // non-superuser owner cannot apply - `permission denied to change default privileges`, on a statement that a superuser runs happily - reached the
+    // reviewer as a command that failed and nothing else (#288). Prisma names the migration and the error; the step now carries both.
+    const failure = err as { stdout?: string; stderr?: string };
+    throw new Error(`prisma migrate deploy failed as the non-superuser owner ${OWNER}:\n${failure.stdout ?? ''}${failure.stderr ?? ''}`);
+  }
   await ensureRoles(ownerUrl, passwords);
 });
 

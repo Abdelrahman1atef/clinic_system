@@ -117,6 +117,16 @@ describe('the queue schema a database queue installs into', () => {
     scratchUrl.pathname = `/${DATABASE}`;
     const scratch = new PrismaClient({ datasources: { db: { url: scratchUrl.toString() } } });
     try {
+      // **PostgreSQL 16 and later only, and skipped below with the reason.** The condition this case reproduces cannot exist before 16: `CREATEROLE`'s grant
+      // inherits there, so the owner can already act as the roles and `ALTER DEFAULT PRIVILEGES` is permitted. The setup below also uses 16-only grammar
+      // (`WITH ADMIN TRUE, INHERIT FALSE`; on 15 it is `WITH ADMIN OPTION`), so on 15 there is nothing to reproduce and a syntax error to report - and CI's
+      // service containers are `postgres:15-alpine`, which stays as it is because `deploy/compose.yaml` pins 15 for the pilot. What runs on 15 is the
+      // migration itself, as a non-superuser owner, in `tests/rls/managed-owner.test.ts`.
+      const [version] = await admin.$queryRawUnsafe<{ version: number }[]>("SELECT current_setting('server_version_num')::int AS version");
+      if (version.version < 160000) {
+        console.warn(`queue-schema: skipped on PostgreSQL ${version.version} - CREATEROLE's grant inherits before 16, so this owner could already set the default privileges and the setup's syntax is 16-only`);
+        return;
+      }
       await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS ${DATABASE} WITH (FORCE)`);
       await admin.$executeRawUnsafe(`DROP ROLE IF EXISTS ${OWNER}`);
       await admin.$executeRawUnsafe(`CREATE ROLE ${OWNER} LOGIN CREATEROLE CREATEDB NOSUPERUSER NOBYPASSRLS PASSWORD '${PASSWORD}'`);
