@@ -29,6 +29,10 @@ runbook. Decisions R1–R32 in [research.md](./research.md).
   `ERROR_TRACKING_DSN` is set); client runtime `read-excel-file` (lazy chunk); tooling `@playwright/test` (new `e2e/`
   package). Infrastructure images: `node:24-alpine`, `caddy:2-alpine`, `postgres:15-alpine` (+ `age`, `rclone`),
   `redis:7-alpine`, `minio/minio` (staging/E2E/CI only). Complexity Tracking below.
+  > **Amendment, 19 December 2026 - PostgreSQL 16.** The pilot's infrastructure images are now `postgres:16-alpine`. The native Windows
+  > installation ships PostgreSQL 16 from the EDB binaries (EDB's tested table lists 15 on Server 2016/2019 and 16 on 2019/2022), and a clinic on 16
+  > while the harness and CI run 15 would be two databases, one of which nothing tests. The baseline text above stays as the record of what was
+  > decided when; `deploy/compose.yaml`, `docker-compose.yml`, `deploy/compose.e2e.yaml` and the CI service containers carry the change.
 - **Storage**: one migration `20261009120000_pilot_readiness` — enum `PatientImportStatus`, table `patient_imports`,
   `patients.previous_file_number` / `import_id`, four indexes, `patients:import` data step
   ([data-model.md](./data-model.md)). Redis key catalogue changes (hashed tokens, grace/used/revoked-before keys, rate
