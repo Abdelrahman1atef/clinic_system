@@ -57,6 +57,23 @@ describe('the idempotency record (079 #286)', () => {
     expect(runs).toBe(0);
   });
 
+  it('gives the claim back when the operation throws, so a retry runs instead of being told it is in flight', async () => {
+    // Review finding: the row kept its future `expires_at` with `result` NULL after a throw, so every retry inside the retention window polled for two seconds
+    // and then got `IdempotencyInFlight` - untrue, and on a payment path a thirty-day refusal of a transient failure.
+    await expect(
+      rememberOncePostgres(key('throws'), 60, async () => {
+        throw new Error('provider timeout');
+      }),
+    ).rejects.toThrow('provider timeout');
+    const [left] = await storeDb().$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM idempotency_records WHERE "key" = ${key('throws')}`;
+    expect(Number(left.n)).toBe(0);
+
+    let runs = 0;
+    const recovered = await rememberOncePostgres(key('throws'), 60, async () => ({ n: ++runs }));
+    expect(runs).toBe(1);
+    expect(recovered).toEqual({ n: 1 });
+  });
+
   it('keeps a charge and a refund with the same provider key apart', async () => {
     const charge = await rememberOncePostgres(key('op:charge:k1'), 60, async () => ({ kind: 'charge' }));
     const refund = await rememberOncePostgres(key('op:refund:k1'), 60, async () => ({ kind: 'refund' }));

@@ -17,6 +17,11 @@
 CREATE TABLE "idempotency_records" (
   "key" TEXT NOT NULL,
   "result" JSONB,
+  -- The claimant's token, the same idea as `runtime_locks.owner`: the write of the answer and the release after a failure are both conditional on it, so a run
+  -- that outlived its retention cannot overwrite a record another caller has taken over, and a run that threw cannot delete that caller's claim. A token rather
+  -- than the expiry timestamp, because the timestamp goes through a JavaScript `Date` and loses the microseconds Postgres stored - a guard that compares the
+  -- two is a guard that never matches (found by the replay case, which then polled for two seconds and refused a call that had already succeeded).
+  "claim" UUID NOT NULL,
   "created_at" TIMESTAMPTZ NOT NULL DEFAULT now(),
   "expires_at" TIMESTAMPTZ NOT NULL,
   CONSTRAINT "idempotency_records_pkey" PRIMARY KEY ("key")
