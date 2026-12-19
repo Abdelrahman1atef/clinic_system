@@ -130,9 +130,23 @@ describe('the native Windows stack, as a file', () => {
     expect(script).not.toContain('/releases/latest');
     // Not rclone: the recovery lane asked for these two and nothing else, and a downloader with a third name is a decision nobody made.
     expect(code.toLowerCase()).not.toContain('rclone');
-    expect(script).toContain('$size -lt $binary.Minimum');
-    expect(script).toContain('$binary.Name + ' + "' to be the release binary'");
-    // Idempotent: a binary already in place is left alone, so a second run of the installer does not re-download 100 MB.
+    // Verified by digest, not by size. A size floor passes an error page of the right size and cannot tell age 1.4.0 from 1.3.2 - the one
+    // difference that matters here, since 1.4 writes a key format the 1.3 binary in the Docker backup image cannot read.
+    expect(script).toContain('Get-FileHash');
+    expect(script).toContain('$binary.ArchiveSha256');
+    expect(script).toContain('$binary.FileSha256');
+    expect(script).toContain("'f48d8f8f9ebe903ab5027ed067652f2cc1db94bc206976430133b905dcd8e8c7'");
+    expect(script).toContain("'2821a4ed191da07372acd302e5f6feae7a7985e285e1417765ebe74025af45f0'");
+    expect(script).toContain("'224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'");
+    expect(script).not.toContain('Minimum');
+    expect(script).not.toContain('$size -lt');
+    // And the pinned digest is what decides whether an existing binary is kept: an `-AgeVersion` bump replaces it instead of reporting the old
+    // one as already installed, which is the risk the parameter's own comment describes.
+    expect(script).toContain("$existing = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLower()");
+    expect(script).toContain('$existing -eq $binary.FileSha256');
+    expect(script).toContain('is not the pinned release (sha256');
+    expect(script).toContain('Remove-Item -LiteralPath $target -Force');
+    // Idempotent: a binary already in place at the pinned release is left alone, so a second run does not re-download 20 MB.
     expect(script).toContain("if (Test-Path -LiteralPath $target) {");
   });
 
@@ -155,6 +169,19 @@ describe('the native Windows stack, as a file', () => {
     }
     // One writer per installation: the heartbeat is the native service's file here, and `backup.sh` keeps it inside the Docker image.
     expect(script).toContain("'BACKUP_HEARTBEAT_FILE' -Value (Join-Path $recoveryDir 'backup-heartbeat')");
+  });
+
+  it('verifies the PostgreSQL archive by content, and removes what the installer does not install', () => {
+    // The archive is passed in by path, so its name proves nothing: a digest is the only check that the 324 MB unpacked into Program Files is the
+    // build this installer was tested against.
+    expect(script).toContain('[string]$PostgresZipSha256');
+    expect(script).toContain("'3761aee1252a2083679020b5dc79c75df2d567eea708a2cbb9f6ff5402e27101'");
+    expect(script).toContain('$pgDigest -ne $PostgresZipSha256.ToLower()');
+    expect(script).toContain('-PostgresZipSha256 ');
+    // The archive is a full EDB distribution: pgAdmin is 680 MB of its 840 and StackBuilder is a second updater with its own network path. The tree
+    // this installer documents has neither, and a comment that says so while the directory sits there is the defect this removes.
+    expect(script).toContain("foreach ($unused in @('pgAdmin 4', 'StackBuilder', 'doc'))");
+    expect(script).toContain('Remove-Item -LiteralPath $path -Recurse -Force');
   });
 
   it('bounds the archive expansion and names the step it failed in', () => {

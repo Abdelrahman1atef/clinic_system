@@ -10,8 +10,9 @@
     1  the tree           C:\Program Files\Kelancare\Host and C:\ProgramData\Kelancare\*, the layout `windows-layout.ts` asserts against the plan,
                           with a permission per directory: the database service reaches Database, the API accounts reach Uploads and Logs, the
                           recovery accounts reach Recovery and Backups, and Configuration and Secrets are the installer's and the system's
-    2  the binaries       the EDB archive unpacked under Host\pgsql (with a bound, because 324 MB that prints nothing reads as a hang), plus the
-                          two executables the recovery service needs in Host\bin: age, pinned, and WinSW, pinned
+    2  the binaries       the EDB archive, verified by digest and unpacked under Host\pgsql (with a bound, because 324 MB that prints nothing reads
+                          as a hang), with pgAdmin and StackBuilder removed from it, plus the two executables the recovery service needs in
+                          Host\bin: age and WinSW, each pinned to a release tag and verified by digest
     3  the secrets        `deploy/local/start.sh --init --init-only` writes them, into Configuration and Secrets rather than into a checkout,
                           and then every connection string and every path in the file is rewritten for this machine
     4  the cluster        initdb in ProgramData\Database, UTF-8, SCRAM, with the owner password the .env already carries
@@ -58,7 +59,10 @@ param(
   # generates post-quantum keys by default, and a key it writes cannot be read by the 1.3 binary the Docker backup image carries. Pinned to 1.3.2
   # so one installation's keys stay readable on both paths until that decision is taken deliberately.
   [string]$AgeVersion = 'v1.3.2',
-  [string]$WinSwVersion = 'v2.15.0'
+  [string]$WinSwVersion = 'v2.15.0',
+  # The archive this installer was built and tested against, by content. A version number in a filename is a claim; this is the file. If you
+  # downloaded a different EDB build, pass the digest of the file you have - and know that you are then installing a build nobody has run.
+  [string]$PostgresZipSha256 = '3761aee1252a2083679020b5dc79c75df2d567eea708a2cbb9f6ff5402e27101'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -321,6 +325,11 @@ if (-not (Test-Path -LiteralPath $PostgresZip)) { Fail 2 'the EDB binaries zip t
 $pgDir = Join-Path $hostDir 'pgsql'
 $pgBin = Join-Path $pgDir 'bin'
 if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
+  # The file, not the name: 324 MB unpacked into Program Files on the strength of a filename is the same defect as a download checked by its size.
+  $pgDigest = (Get-FileHash -LiteralPath $PostgresZip -Algorithm SHA256).Hash.ToLower()
+  if ($pgDigest -ne $PostgresZipSha256.ToLower()) {
+    Fail 2 ('the PostgreSQL archive to be the one this installer was tested with') ('sha256 ' + $pgDigest + ' at ' + $PostgresZip) ('Expected ' + $PostgresZipSha256 + '. If you downloaded a different EDB build, pass -PostgresZipSha256 ' + $pgDigest + ' - and know that you are installing a build this installer has never been run against.')
+  }
   $size = [math]::Round((Get-Item -LiteralPath $PostgresZip).Length / 1MB)
   Say ('    expanding ' + $PostgresZip + ' (' + $size + ' MB) - bounded at ' + $ExpandTimeoutSeconds + ' seconds')
   # A job with a bound, not a bare Expand-Archive: 324 MB unpacked by PowerShell 5.1 prints nothing while it works, so without a bound the only
@@ -342,24 +351,42 @@ if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
     if ($inner -eq $null) { Fail 2 'the archive to contain bin\initdb.exe' ('nothing under ' + $hostDir) 'The zip is not the EDB binaries archive: it should hold a directory with bin\initdb.exe inside.' }
     Move-Item -LiteralPath $inner.FullName -Destination $pgDir
   }
+  # The archive is a full EDB distribution: pgAdmin is 680 MB of its 840 and StackBuilder is a second updater with its own network path. Neither
+  # is a server, both sit in Program Files under the name a clinic trusts, and the tree this installer documents does not have them.
+  foreach ($unused in @('pgAdmin 4', 'StackBuilder', 'doc')) {
+    $path = Join-Path $pgDir $unused
+    if (Test-Path -LiteralPath $path) {
+      Remove-Item -LiteralPath $path -Recurse -Force
+      Say ('    removed ' + $unused + ' from ' + $pgDir)
+    }
+  }
 }
 $initdb = Join-Path $pgBin 'initdb.exe'
 if (-not (Test-Path -LiteralPath $initdb)) { Fail 2 'bin\initdb.exe under the install root' $pgBin 'The archive expanded somewhere unexpected; check its top-level directory.' }
 Say ('    ' + $initdb)
 
-# The two executables the recovery service runs, in Host\bin so the installer and the services share one copy. Each is pinned to a release and checked
-# by size: a download that returns an error page is still a file that exists, and a 1 KB "age.exe" would fail at the first backup instead of here.
+# The two executables the recovery service runs, in Host\bin so the installer and the services share one copy. Each is pinned to a release tag and
+# verified by digest - the download, and then the file that ends up installed. A size floor was what this had first, and a size floor is not an
+# identity: it passes an error page of the right size, and it cannot tell age 1.4.0 from 1.3.2, which is the one difference that matters here.
+#
+# `FileSha256` is the digest of the installed executable and it is also the version check: an existing file is kept only when it hashes to the pin,
+# so an `-AgeVersion` bump replaces what is there instead of leaving the old one in place and reporting it as already installed.
 $binDir = Join-Path $hostDir 'bin'
 if (-not (Test-Path -LiteralPath $binDir)) { New-Item -ItemType Directory -Path $binDir -Force | Out-Null }
 $pinned = @(
-  @{ Name = 'age'; File = 'age.exe'; Minimum = 5000000; Url = ('https://github.com/FiloSottile/age/releases/download/' + $AgeVersion + '/age-' + $AgeVersion + '-windows-amd64.zip') },
-  @{ Name = 'WinSW'; File = 'WinSW.exe'; Minimum = 500000; Url = ('https://github.com/winsw/winsw/releases/download/' + $WinSwVersion + '/WinSW-x64.exe') }
+  @{ Name = 'age'; File = 'age.exe'; Url = ('https://github.com/FiloSottile/age/releases/download/' + $AgeVersion + '/age-' + $AgeVersion + '-windows-amd64.zip'); Archive = $true; ArchiveSha256 = 'f48d8f8f9ebe903ab5027ed067652f2cc1db94bc206976430133b905dcd8e8c7'; FileSha256 = '2821a4ed191da07372acd302e5f6feae7a7985e285e1417765ebe74025af45f0' },
+  @{ Name = 'WinSW'; File = 'WinSW.exe'; Url = ('https://github.com/winsw/winsw/releases/download/' + $WinSwVersion + '/WinSW-x64.exe'); Archive = $false; ArchiveSha256 = '224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'; FileSha256 = '224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a' }
 )
 foreach ($binary in $pinned) {
   $target = Join-Path $binDir $binary.File
   if (Test-Path -LiteralPath $target) {
-    Say ('    ' + $binary.Name + ' already in ' + $binDir)
-    continue
+    $existing = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLower()
+    if ($existing -eq $binary.FileSha256) {
+      Say ('    ' + $binary.Name + ' already in ' + $binDir + ', at the pinned release')
+      continue
+    }
+    Say ('    ' + $binary.Name + ' in ' + $binDir + ' is not the pinned release (sha256 ' + $existing + '); replacing it')
+    Remove-Item -LiteralPath $target -Force
   }
   Say ('    downloading ' + $binary.Name + ' from ' + $binary.Url)
   $download = $target + '.download'
@@ -368,6 +395,11 @@ foreach ($binary in $pinned) {
   }
   catch {
     Fail 2 ($binary.Name + ' to download') ($_.Exception.Message) 'The URL is pinned to a release tag; a moved release is a change to this script, not to the machine.'
+  }
+  $downloaded = (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash.ToLower()
+  if ($downloaded -ne $binary.ArchiveSha256) {
+    Remove-Item -LiteralPath $download -Force -ErrorAction SilentlyContinue
+    Fail 2 ($binary.Name + ' to be the release it names') ('sha256 ' + $downloaded + ' from ' + $binary.Url) ('Expected ' + $binary.ArchiveSha256 + '. Nothing was installed from it. A release tag that now serves different bytes is a change to this script, not to the machine.')
   }
   if ($binary.Name -eq 'age') {
     $zip = $download + '.zip'
@@ -385,9 +417,13 @@ foreach ($binary in $pinned) {
   else {
     Move-Item -LiteralPath $download -Destination $target -Force
   }
-  $size = (Get-Item -LiteralPath $target).Length
-  if ($size -lt $binary.Minimum) { Fail 2 ($binary.Name + ' to be the release binary') ($size.ToString() + ' bytes at ' + $target) 'The download returned something that is not the release asset: an error page, or a proxy.' }
-  Say ('    ' + $binary.Name + ' -> ' + $target + ' (' + [math]::Round($size / 1MB, 1) + ' MB)')
+  # The installed file, hashed after it is in place: this is the same value the next run compares, so a run that says "installed" and a run that
+  # says "already at the pinned release" are the same claim about the same bytes.
+  $installed = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLower()
+  if ($installed -ne $binary.FileSha256) {
+    Fail 2 ($binary.Name + ' to be the pinned executable once installed') ('sha256 ' + $installed + ' at ' + $target) ('Expected ' + $binary.FileSha256 + '. The archive matched, so this is the extraction or the copy - not the release.')
+  }
+  Say ('    ' + $binary.Name + ' -> ' + $target + ' (' + [math]::Round((Get-Item -LiteralPath $target).Length / 1MB, 1) + ' MB, sha256 verified)')
 }
 
 # 3 - the secrets, in the tree rather than in a checkout

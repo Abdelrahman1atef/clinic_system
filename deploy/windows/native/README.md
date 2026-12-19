@@ -10,7 +10,7 @@ clinic's own machine, with no Docker, no WSL2 and no hypervisor.
 | step | what it does |
 |---|---|
 | 1 | the tree: `C:\Program Files\Kelancare\Host`, `C:\ProgramData\Kelancare\{Database,Uploads,Configuration,Secrets,Logs,Recovery,Backups}`, with a permission per directory - the database service reaches `Database`, the API accounts reach `Uploads` and `Logs`, the recovery accounts reach `Recovery` and `Backups`, `Configuration` is written by the installer and read by the API, `Secrets` is the installer's and the system's |
-| 2 | the binaries: the EDB PostgreSQL archive unpacked under `Host\pgsql`, with a bound on the expansion and the step named if it does not finish; then `Host\bin\age.exe` and `Host\bin\WinSW.exe`, each pinned to a release tag and size-checked |
+| 2 | the binaries: the EDB archive checked against its SHA-256 and unpacked under `Host\pgsql` - `pgAdmin 4`, `StackBuilder` and `doc` removed from it - with a bound on the expansion and the step named if it does not finish; then `Host\bin\age.exe` and `Host\bin\WinSW.exe`, each pinned to a release tag and verified by digest, before and after installation |
 | 3 | the secrets: `start.sh --init --init-only` writes `Configuration\.env` and `Secrets\platform-master-key.json`, then every `postgresql://` value in the file is rewritten for this machine (found, not listed) and the `.env` gets an ACL that is read back |
 | 4 | `initdb` into `ProgramData\Database`, UTF-8, SCRAM, with the owner password the `.env` already carries |
 | 5 | the port, the loopback listen address, and a log directory, so a failed start is readable |
@@ -50,6 +50,9 @@ and then adds its service on top; nothing in it belongs to one caller.
 | `-ApiAccounts` | the account running the script | who may write `Uploads` and `Logs` |
 | `-RecoveryAccounts` | the account running the script | who may write `Recovery` and `Backups` |
 | `-ExpandTimeoutSeconds` | `900` | the bound on the PostgreSQL expansion |
+| `-PostgresZipSha256` | the digest of `postgresql-16.11-1-windows-x64-binaries.zip` | the archive this installer was tested against, by content; a different EDB build is refused unless you pass its digest |
+| `-AgeVersion` | `v1.3.2` | the age release to install; its digest is in the script, so a version without a pinned digest is a change to the script |
+| `-WinSwVersion` | `v2.15.0` | the WinSW release to install |
 
 What a caller can rely on:
 
