@@ -114,7 +114,8 @@ Those are named in the pull request rather than implied to be covered.
 ## What it needs from the installer
 
 - `Host\bin\age.exe` and `Host\bin\WinSW.exe` (the installer's `Host\bin` step), and `Host\bin\rclone.exe` - `backup.sh` writes even a local target
-  through rclone (`copyto`, `lsf`, `delete`), so it is needed with no off-site remote at all;
+  through rclone (`copyto`, `lsf`, `delete`), so it is needed with no off-site remote at all. The CI job does not download any of the three: they are
+  pinned in one place, the installer's step, and a missing one fails the proof at its first step naming that step;
 - `Recovery` and `Backups` created with the recovery account's ACLs (this script re-applies them, but the installer creates the tree);
 - `BACKUP_TARGET_DIR`, `BACKUP_AGE_RECIPIENT`, `RECOVERY_KEY_FILE` and `BACKUP_HEARTBEAT_FILE` in `Configuration\.env`;
 - `server\dist` built from the commit being installed.

@@ -52,6 +52,12 @@ const lastLine = (text: string): string | null => {
 };
 
 export const classifyBackupResult = (result: Pick<ChildResult, 'code' | 'timedOut' | 'stdout' | 'stderr'>): Classification => {
+  if (result.code === null && !result.timedOut) {
+    // The child was terminated rather than finishing: the service was stopped while it ran. That is not a failed backup - nothing said the backup was
+    // wrong - and it is not a success either, so it gets its own outcome and the next run is the one that reports.
+    return { outcome: 'stopped-by-service', reason: 'stopped-by-service', detail: 'the service was stopped while the run was going', documents: 0 };
+  }
+
   if (result.timedOut) {
     return {
       outcome: 'timed-out',

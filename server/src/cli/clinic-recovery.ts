@@ -108,12 +108,14 @@ const main = async (): Promise<number> => {
 
   if (options.command === 'run') {
     const stopping = { value: false };
+    let running: { stop: () => void } | null = null;
     const stop = (signal: string) => {
-      // An orderly stop: the loop finishes the current tick's bookkeeping and exits 0, so WinSW does not read a service that was asked to stop as
-      // one that crashed. A hard terminate (which is what a service stop is on Windows by default) leaves the state file from the previous attempt,
-      // and the next tick records the gap - which is why the state is written after every attempt rather than at exit.
+      // An orderly stop, as far as the platform allows one: the run in progress is terminated (so `pg_dump` and `rclone` are not orphaned mid-backup),
+      // it records itself as `stopped-by-service`, the loop leaves and the process exits 0 so WinSW does not read a stop as a crash. WinSW's
+      // `stoptimeout` is 30 seconds and is what ends the process if even this does not return.
       stopping.value = true;
       log('stop_requested', { signal });
+      if (running) running.stop();
     };
     process.on('SIGTERM', () => stop('SIGTERM'));
     process.on('SIGINT', () => stop('SIGINT'));
@@ -124,6 +126,9 @@ const main = async (): Promise<number> => {
       now: () => new Date(),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       isStopping: () => stopping.value,
+      register: (service) => {
+        running = service;
+      },
       fileExists: defaultFileExists,
       readState,
       writeState,

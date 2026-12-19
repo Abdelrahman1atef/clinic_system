@@ -9,14 +9,17 @@
 
   What this script does, in the order the dependencies have:
 
-    1  the tree        ProgramData\Kelancare\{Recovery,Backups,Logs} exist, and each is given the permissions the recovery account needs: write to
-                       Recovery and Backups, write to Logs, read on Configuration (.env) and Uploads (the documents the backup mirrors)
+    1  the tree        ProgramData\Kelancare\{Recovery,Backups,Logs} exist
     2  the settings    the .env the API reads is corrected for a native installation: the heartbeat moves to Recovery (a service that can rewrite the
                        record of when it last backed up, in a directory it already owns, can hide its own failure), and the key media and the rehearsal
                        cadence are named if they are not
-    3  the host        WinSW is copied to Host\bin\clinic-recovery.exe and given the service definition: node.exe, the CLI, a virtual service account,
-                       a log of its own, and a bounded restart policy
-    4  the service     `clinic-recovery.exe install`, then start, then a wait for the state file it writes on its first tick
+    3  the service     WinSW is copied to Host\bin\clinic-recovery.exe and given the service definition: node.exe, the CLI, a virtual service account,
+                       a log of its own, and a bounded restart policy - and it is registered, which is what creates the account
+    4  the permissions each directory is given only the access the account needs: write to Recovery and Backups, append to Logs, read on Configuration
+                       (.env) and Uploads (the documents the backup mirrors). This is step 4 and not step 1 because `icacls` cannot map a virtual account
+                       that does not exist yet: granting before the service is registered fails on a clean machine and then succeeds on the second run,
+                       which reads as flakiness rather than as a bug
+    5  the start       the service is started and waited for
 
   It is safe to run twice: the directories are created idempotently, the ACLs are re-applied (they are the point), the .env values are set only when
   they are wrong, and an existing service is updated and restarted rather than installed again.
@@ -52,7 +55,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$script:Total = 4
+$script:Total = 5
 $script:LogFile = Join-Path $env:TEMP ('install-recovery-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
 if ($BundleRoot -eq '') { $BundleRoot = $RepoRoot }
@@ -166,37 +169,14 @@ $serviceXml = Join-Path $InstallRoot 'Host\bin\clinic-recovery.xml'
 $nodeExe = (Get-Command node.exe -ErrorAction SilentlyContinue)
 if ($nodeExe -ne $null) { $nodeExePath = $nodeExe.Source } else { $nodeExePath = '' }
 
-# 1 - the tree, and who may write each part of it
-Head 1 'the recovery tree and its permissions'
+# 1 - the tree
+Head 1 'the recovery tree'
 foreach ($dir in @($recoveryDir, $backupsDir, $logsDir)) {
   if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-}
-try {
-  # The service's own directories: it writes them, and nobody else does. The admins and the system keep full control so a person can look and clean.
-  $ownGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
-  foreach ($account in $RecoveryAccounts) { $ownGrants += ($account + ':(OI)(CI)F') }
-  Set-DirectoryAcl -Path $recoveryDir -Grant $ownGrants
-  Set-DirectoryAcl -Path $backupsDir -Grant $ownGrants
-
-  # The logs: the service appends, the admins and the system keep control.
-  $logGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
-  foreach ($account in $RecoveryAccounts) { $logGrants += ($account + ':(OI)(CI)M') }
-  Set-DirectoryAcl -Path $logsDir -Grant $logGrants
-
-  # Read-only where the service only reads: the .env it hands to the shell, and the documents the backup mirrors. A backup service that could write
-  # the uploads could delete a patient's file and back up the absence.
-  $readGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
-  foreach ($account in $RecoveryAccounts) { $readGrants += ($account + ':(OI)R') }
-  if (Test-Path -LiteralPath $configurationDir) { Set-DirectoryAcl -Path $configurationDir -Grant $readGrants }
-  if (Test-Path -LiteralPath $uploadsDir) { Set-DirectoryAcl -Path $uploadsDir -Grant $readGrants }
-}
-catch {
-  Fail 1 'the recovery directories to be given their permissions' ($_.Exception.Message) 'icacls needs an administrator to change these.'
 }
 Say ('    ' + $recoveryDir + '  (the service writes: state, rehearsals, the heartbeat)')
 Say ('    ' + $backupsDir + '  (the service writes: the encrypted backups)')
 Say ('    ' + $logsDir + '  (the service appends its log)')
-Say '    Configuration and Uploads: read only, for the account that runs the service'
 
 # 2 - the settings the service needs in the .env the API also reads
 Head 2 'the installation settings'
@@ -229,7 +209,7 @@ catch {
   Fail 2 'the .env to be corrected for a native installation' ($_.Exception.Message) 'The file is above; the message names the key it could not read.'
 }
 
-# 3 - the service definition
+# 3 - the service definition, and registering it (which is what creates the virtual account)
 Head 3 'the service definition'
 if (-not (Test-Path -LiteralPath $cli)) {
   Fail 3 'the recovery CLI to be built' $cli 'Run npm ci and npm run build in server\ first: the service runs the compiled output, not ts-node.'
@@ -278,8 +258,6 @@ Say ('    node.exe   ' + $nodeExePath)
 Say ('    account    ' + $account)
 Say '    restarts   10s, then 30s, then stop and stay stopped (the failure is then visible as a stopped service, not as a quiet loop)'
 
-# 4 - the service
-Head 4 'the service'
 $existing = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
 if ($existing -ne $null) {
   Say '    clinic-recovery already exists: stopping it to update the definition'
@@ -291,15 +269,51 @@ if ($existing -ne $null) {
 }
 $install = Invoke-Native -Exe $serviceExe -ArgList @('install')
 if ($install.Code -ne 0) {
-  Fail 4 'the service to be installed' ('clinic-recovery.exe install exited ' + $install.Code) 'The message above is WinSW''s own. A service with this name that could not be removed, or a missing .NET Framework, are the two usual causes.'
+  Fail 3 'the service to be installed' ('clinic-recovery.exe install exited ' + $install.Code) 'The message above is WinSW''s own. A service with this name that could not be removed, or a missing .NET Framework, are the two usual causes.'
 }
+$registered = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
+if ($registered -eq $null) {
+  Fail 3 'the service to exist after install' 'no such service' 'The account below cannot be granted anything until the service exists, so this stops here rather than failing at the next step.'
+}
+Say ('    clinic-recovery: ' + $registered.Status)
+
+# 4 - the permissions, now that the account exists
+Head 4 'the permissions'
+try {
+  # The service's own directories: it writes them, and nobody else does. The admins and the system keep full control so a person can look and clean.
+  $ownGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
+  foreach ($granted in $RecoveryAccounts) { $ownGrants += ($granted + ':(OI)(CI)F') }
+  Set-DirectoryAcl -Path $recoveryDir -Grant $ownGrants
+  Set-DirectoryAcl -Path $backupsDir -Grant $ownGrants
+
+  # The logs: the service appends, the admins and the system keep control.
+  $logGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
+  foreach ($granted in $RecoveryAccounts) { $logGrants += ($granted + ':(OI)(CI)M') }
+  Set-DirectoryAcl -Path $logsDir -Grant $logGrants
+
+  # Read-only where the service only reads: the .env it hands to the shell, and the documents the backup mirrors. A backup service that could write
+  # the uploads could delete a patient's file and back up the absence.
+  $readGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
+  foreach ($granted in $RecoveryAccounts) { $readGrants += ($granted + ':(OI)R') }
+  if (Test-Path -LiteralPath $configurationDir) { Set-DirectoryAcl -Path $configurationDir -Grant $readGrants }
+  if (Test-Path -LiteralPath $uploadsDir) { Set-DirectoryAcl -Path $uploadsDir -Grant $readGrants }
+}
+catch {
+  Fail 4 'the recovery directories to be given their permissions' ($_.Exception.Message) 'icacls needs an administrator to change these. If it says it cannot map the account, the service did not register in step 3.'
+}
+Say ('    ' + $recoveryDir + ', ' + $backupsDir + ': full control for ' + ($RecoveryAccounts -join ', '))
+Say ('    ' + $logsDir + ': modify for the same account')
+Say '    Configuration and Uploads: read only, for the account that runs the service'
+
+# 5 - the start
+Head 5 'the start'
 if (-not $NoStart) {
   $start = Invoke-Native -Exe $serviceExe -ArgList @('start') -Quiet
-  if ($start.Code -ne 0) { Fail 4 'the service to start' ($start.Output) ('Look at ' + $logsDir + ' for the service''s own log.') }
+  if ($start.Code -ne 0) { Fail 5 'the service to start' ($start.Output) ('Look at ' + $logsDir + ' for the service''s own log.') }
   $running = Get-Service -Name 'clinic-recovery'
   Say ('    clinic-recovery: ' + $running.Status)
   if ($running.Status -ne 'Running') {
-    Fail 4 'the service to be running' ($running.Status) ('Look at ' + $logsDir + ' for the service''s own log.')
+    Fail 5 'the service to be running' ($running.Status) ('Look at ' + $logsDir + ' for the service''s own log.')
   }
 }
 Say ''
