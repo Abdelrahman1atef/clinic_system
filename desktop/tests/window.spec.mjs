@@ -53,33 +53,29 @@ test('a window opens, on the certificate page, with the address this build was c
   await app.close();
 });
 
-test('a link to another origin never gets a window of its own, and never moves this one', async () => {
+test('a link that is not the clinic address never gets a window of its own, and never moves this one', async () => {
   compile('https://clinic.local');
   const { app, page } = await launch();
   const before = page.url();
 
-  // The common path in a web app: `target="_blank"`, a lab's portal or a supplier's site. It asks for a new window, and the shell denies that.
-  const denied = await page.evaluate(() => window.open('https://lab.example/portal') === null);
+  // A `file://` link, and not an http one, on purpose: this test must not ask the operating system to open anything. A hand-off spawns a child
+  // process that inherits the app's stdout, and Playwright's worker then waits on that pipe for the whole teardown budget - on a runner with no
+  // browser this test failed twice on that wait rather than on a wrong answer. The http hand-off is asserted where it is written, in
+  // `tests/ca-route.test.mjs`, and the decision itself by `decide()` in `tests/address.test.mjs`.
+  const denied = await page.evaluate(() => window.open('file:///etc/passwd') === null);
   expect(denied).toBe(true);
   expect(app.windows().length).toBe(1);
   expect(page.url()).toBe(before);
 
   // The other path: a navigation the page starts itself. The window must not move.
   await page.evaluate(() => {
-    location.href = 'https://lab.example/in-place';
+    location.href = 'file:///etc/passwd';
   });
   await page.waitForTimeout(1500);
   expect(page.url()).toBe(before);
   expect(app.windows().length).toBe(1);
 
-  // And a scheme that opens whatever it names is refused here rather than handed anywhere.
-  const fileDenied = await page.evaluate(() => window.open('file:///etc/passwd') === null);
-  expect(fileDenied).toBe(true);
-  expect(app.windows().length).toBe(1);
-
-  // Killed rather than closed: once this test has asked the app to hand a URL to the operating system, the app's own exit waits on that child
-  // process, and on a runner with no usable browser it waits for the test timeout. Everything above has already been asserted.
-  app.process().kill('SIGKILL');
+  await app.close();
 });
 
 test('the fingerprint on the page is the SHA-256 of the certificate the clinic server served', async () => {
