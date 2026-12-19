@@ -44,18 +44,26 @@ DST_OWNER="postgresql://postgres:$PG_PW@$NAME-dst:5432/$TARGET_DB?schema=public"
 DST_BYPASS="postgresql://clinic_bypass:$BYPASS_PW@$NAME-dst:5432/$TARGET_DB?schema=public"
 
 FAILED=0
-step() { printf '\n[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
+# 079 (#290): every docker call is bounded, and every stage names itself. A daemon that stops answering used to hang this
+# job from its second second until the 60-minute cap, with a log that never printed a stage name; now the call that stalls
+# fails the stage it is in and the log says which one. The limits are per kind of call, not one number: a control-plane
+# call is seconds of work, an image build a minute or two, and a container running a real backup or restore minutes.
+DOCKER_TIMEOUT="${REHEARSAL_DOCKER_TIMEOUT:-120}"
+BUILD_TIMEOUT="${REHEARSAL_BUILD_TIMEOUT:-900}"
+RUN_TIMEOUT="${REHEARSAL_RUN_TIMEOUT:-900}"
+CURRENT_STEP="startup (before the first stage)"
+step() { CURRENT_STEP="$*"; printf '\n[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 pass() { printf '  PASS  %s\n' "$*"; }
 failed() { printf '  FAIL  %s\n' "$*"; FAILED=1; }
 
 remove_all() {
-  docker rm -f "$NAME-src" "$NAME-dst" "$NAME-redis" "$NAME-writer" >/dev/null 2>&1 || true
-  docker volume rm "$NAME-uploads" "$NAME-keys" "$NAME-restored" >/dev/null 2>&1 || true
+  timeout "$DOCKER_TIMEOUT" docker rm -f "$NAME-src" "$NAME-dst" "$NAME-redis" "$NAME-writer" >/dev/null 2>&1 || true
+  timeout "$DOCKER_TIMEOUT" docker volume rm "$NAME-uploads" "$NAME-keys" "$NAME-restored" >/dev/null 2>&1 || true
   # Only the directory this script made: a target the operator pointed at a real disk is theirs to keep.
   if [ "${BACKUP_TARGET_HOST_OURS:-0}" = "1" ] && [ -n "${BACKUP_TARGET_HOST:-}" ]; then
     rm -rf "$BACKUP_TARGET_HOST" >/dev/null 2>&1 || true
   fi
-  docker network rm "$NET" >/dev/null 2>&1 || true
+  timeout "$DOCKER_TIMEOUT" docker network rm "$NET" >/dev/null 2>&1 || true
 }
 cleanup() {
   if [ "${KEEP:-0}" = "1" ]; then
@@ -64,15 +72,25 @@ cleanup() {
     remove_all
   fi
 }
+# `set -e` aborts on the first unbounded failure with no message of its own; this says which stage it was in, so a job
+# killed by a stall is diagnosable from the log alone (the same lesson as the e2e step that died at 33 minutes unnamed).
+on_exit() {
+  local status=$?
+  if [ "$status" != "0" ]; then
+    printf '\n[%s] FAILED in stage: %s (exit %s)\n' "$(date +%H:%M:%S)" "$CURRENT_STEP" "$status"
+  fi
+  cleanup
+}
+step "0. clear anything left by an earlier run"
 remove_all
-trap cleanup EXIT
+trap on_exit EXIT
 
 # The node CLIs inside the image read the server's environment (config/env.ts) — a development set, never production.
 COMMON_ENV=(-e NODE_ENV=development -e APP_ENV=development -e "JWT_SECRET=$JWT" -e "REDIS_HOST=$NAME-redis"
   -e LOG_LEVEL=warn -e "DB_APP_PASSWORD=$APP_PW" -e "DB_BYPASS_PASSWORD=$BYPASS_PW" -e "DB_STORE_PASSWORD=$STORE_PW" -e "DEMO_PASSWORD=Rehearsal-$(rand)"
   -e WHATSAPP_PROVIDER=log -e SMS_PROVIDER=log -e EMAIL_PROVIDER=log -e PRISMA_HIDE_UPDATE_MESSAGE=true
   -e DOTENV_CONFIG_QUIET=true)
-in_image() { docker run --rm --network "$NET" "${COMMON_ENV[@]}" "$@"; }
+in_image() { timeout "$RUN_TIMEOUT" docker run --rm --network "$NET" "${COMMON_ENV[@]}" "$@"; }
 # Runs a script inside the image: the image's own copy, or the file named by an override variable.
 #   run_script <path in the image> <override file or ""> [docker run options…] [-- script arguments…]
 run_script() {
@@ -94,7 +112,7 @@ run_script() {
 
 step "1. build the backup image (BKP-01)"
 START_BUILD=$(date +%s)
-if docker build -q -f deploy/backup/Dockerfile -t "$IMAGE" . >/dev/null; then
+if timeout "$BUILD_TIMEOUT" docker build -q -f deploy/backup/Dockerfile -t "$IMAGE" . >/dev/null; then
   pass "backup image built in $(( $(date +%s) - START_BUILD ))s"
 else
   failed "backup image did not build"
@@ -102,26 +120,35 @@ else
 fi
 
 step "2. disposable source cluster, brand-new target cluster, Redis"
-docker network create "$NET" >/dev/null
-docker run -d --name "$NAME-src" --network "$NET" -e "POSTGRES_PASSWORD=$PG_PW" -e "POSTGRES_DB=$DB" mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984 >/dev/null
-docker run -d --name "$NAME-dst" --network "$NET" -e "POSTGRES_PASSWORD=$PG_PW" -e "POSTGRES_DB=$TARGET_DB" mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984 >/dev/null
-docker run -d --name "$NAME-redis" --network "$NET" mirror.gcr.io/library/redis:7-alpine@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f >/dev/null
-for c in src dst; do
-  for _ in $(seq 1 60); do
-    docker exec "$NAME-$c" pg_isready -U postgres -d postgres >/dev/null 2>&1 && break
+timeout "$DOCKER_TIMEOUT" docker network create "$NET" >/dev/null
+timeout "$DOCKER_TIMEOUT" docker run -d --name "$NAME-src" --network "$NET" -e "POSTGRES_PASSWORD=$PG_PW" -e "POSTGRES_DB=$DB" mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984 >/dev/null
+timeout "$DOCKER_TIMEOUT" docker run -d --name "$NAME-dst" --network "$NET" -e "POSTGRES_PASSWORD=$PG_PW" -e "POSTGRES_DB=$TARGET_DB" mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984 >/dev/null
+timeout "$DOCKER_TIMEOUT" docker run -d --name "$NAME-redis" --network "$NET" mirror.gcr.io/library/redis:7-alpine@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f >/dev/null
+# A poll with a deadline, not a fixed sleep: a cluster that never comes up fails this stage by name instead of surfacing in
+# step 3 as a connection error that says nothing about the cause. Each attempt is bounded too, so a stalled daemon cannot
+# turn sixty attempts into two hours.
+wait_for() { # wait_for <container> <what> <command…> — 60 s deadline
+  local container="$1" what="$2" deadline=$(( $(date +%s) + 60 ))
+  shift 2
+  until timeout "$DOCKER_TIMEOUT" docker exec "$container" "$@" >/dev/null 2>&1; do
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      failed "$container did not become ready within 60s ($what never succeeded)"
+      exit 1
+    fi
     sleep 1
   done
-done
-sleep 2
-docker volume create "$NAME-uploads" >/dev/null
-docker volume create "$NAME-keys" >/dev/null
-docker volume create "$NAME-restored" >/dev/null
+}
+for c in src dst; do wait_for "$NAME-$c" pg_isready pg_isready -U postgres -d postgres; done
+wait_for "$NAME-redis" "redis-cli ping" redis-cli ping
+timeout "$DOCKER_TIMEOUT" docker volume create "$NAME-uploads" >/dev/null
+timeout "$DOCKER_TIMEOUT" docker volume create "$NAME-keys" >/dev/null
+timeout "$DOCKER_TIMEOUT" docker volume create "$NAME-restored" >/dev/null
 # T071-01: the backup target has to be a different filesystem from the data, the way a clinic's USB disk is. Two docker volumes are both
 # on the daemon's data root, so a rehearsal built from them tests the one layout the product refuses - and it passed that way for as long
 # as no guard existed to notice. `REHEARSAL_BACKUP_TARGET_HOST` overrides for a machine with a real second disk; otherwise a tmpfs, which
 # is a different device by construction. If neither is available the rehearsal FAILS: falling back to the data's own device would be a
 # green run that proves nothing, which is the failure this whole task exists to prevent.
-DOCKER_ROOT="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
+DOCKER_ROOT="$(timeout "$DOCKER_TIMEOUT" docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
 if [ -z "$DOCKER_ROOT" ] || [ ! -d "$DOCKER_ROOT" ]; then
   failed "cannot ask Docker where its data lives (docker info), so the backup target cannot be shown to be a different filesystem"
   exit 1
@@ -156,17 +183,17 @@ in_image -e "DATABASE_MIGRATION_URL=$SRC_OWNER" -e "DATABASE_URL=$SRC_APP" -e "D
   sh -c 'node dist/cli/db-roles.js && npx prisma migrate deploy >/dev/null && node dist/cli/db-roles.js' >/dev/null
 in_image -v "$NAME-uploads:/uploads" -e "DATABASE_URL=$SRC_APP" -e "DATABASE_BYPASS_URL=$SRC_BYPASS" -e "DATABASE_SESSION_STORE_URL=$SRC_STORE" -e UPLOAD_DIR=/uploads \
   "$IMAGE" node dist/cli/demo-clinic.js --size small >/dev/null
-docker exec "$NAME-src" psql -U postgres -d "$DB" -X -q -v ON_ERROR_STOP=1 \
+timeout "$DOCKER_TIMEOUT" docker exec "$NAME-src" psql -U postgres -d "$DB" -X -q -v ON_ERROR_STOP=1 \
   -c "UPDATE patients SET photo_key = 'images/rehearsal/photo.png' WHERE id = (SELECT id FROM patients ORDER BY id LIMIT 1)"
 in_image -v "$NAME-uploads:/uploads" "$IMAGE" sh -c 'mkdir -p /uploads/images/rehearsal && printf "rehearsal" > /uploads/images/rehearsal/photo.png'
-PATIENTS=$(docker exec "$NAME-src" psql -U postgres -d "$DB" -X -A -t -c 'SELECT count(*) FROM patients')
+PATIENTS=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-src" psql -U postgres -d "$DB" -X -A -t -c 'SELECT count(*) FROM patients')
 pass "source built ($PATIENTS patients)"
 if in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/rls-check.js >/dev/null; then pass "rls-check on the source as clinic_app"; else failed "rls-check on the source"; fi
 
 step "4. backup.sh while rows are written the whole time (BKP-04)"
 # A real model table (verify-restore compares the schema's models), written about 15 times a second.
 WRITE_SQL="INSERT INTO site_events (id, name, session_id, language, path, occurred_on) VALUES (gen_random_uuid(), 'rehearsal_write', 'rehearsal', 'en', '/', current_date)"
-docker run -d --name "$NAME-writer" --network "$NET" -e "PGPASSWORD=$PG_PW" -e "WRITE_SQL=$WRITE_SQL" mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984 \
+timeout "$DOCKER_TIMEOUT" docker run -d --name "$NAME-writer" --network "$NET" -e "PGPASSWORD=$PG_PW" -e "WRITE_SQL=$WRITE_SQL" mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984 \
   sh -c "while true; do psql -h $NAME-src -U postgres -d $DB -X -q -c \"\$WRITE_SQL\"; sleep 0.05; done" >/dev/null
 sleep 2
 RECIPIENT=$(in_image -v "$NAME-keys:/keys" "$IMAGE" sh -c 'age-keygen -o /keys/key.txt 2>/dev/null; age-keygen -y /keys/key.txt')
@@ -176,8 +203,8 @@ if run_script /backup.sh "${REHEARSAL_BACKUP_SH:-}" -v "$NAME-uploads:/uploads:r
 else
   failed "backup.sh failed"
 fi
-docker rm -f "$NAME-writer" >/dev/null
-WRITES=$(docker exec "$NAME-src" psql -U postgres -d "$DB" -X -A -t -c "SELECT count(*) FROM site_events WHERE name = 'rehearsal_write'")
+timeout "$DOCKER_TIMEOUT" docker rm -f "$NAME-writer" >/dev/null
+WRITES=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-src" psql -U postgres -d "$DB" -X -A -t -c "SELECT count(*) FROM site_events WHERE name = 'rehearsal_write'")
 echo "  rows inserted while the backup ran: $WRITES"
 DUMP=$(in_image -v "$BACKUP_TARGET_HOST:/backups" "$IMAGE" sh -c 'ls /backups/hourly/*.dump.age | head -1')
 [ -n "$DUMP" ] && pass "encrypted dump $DUMP (+ manifest) in the backup remote" || failed "no dump in the backup remote"
@@ -218,14 +245,14 @@ printf '%s\n' "$OUT" | grep -vE 'NOTICE: Config file|^(Covered by|Without row-le
 expect_refusal "the bypass role as the restoring role" "connect as the database owner" \
   -- "$DUMP" --key /keys/key.txt --target "$DST_BYPASS" --force "${RESTORE_ID[@]}" "${RESTORE_WHY[@]}"
 
-OWNERS=$(docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
+OWNERS=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
   "SELECT string_agg(DISTINCT tableowner, ',') FROM pg_tables WHERE schemaname = 'public'")
 [ "$OWNERS" = "postgres" ] && pass "every restored table is owned by the restoring owner role" || failed "restored table owners: $OWNERS"
 
 REHEARSAL_LOG="$(mktemp)"
 step "7. the restored installation is a read-only recovered copy until it is activated (T039-01)"
 # The state is written into the restored database by restore.sh, so this asks the copy itself rather than the script's output.
-MODE=$(docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
+MODE=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
   "SELECT mode FROM installation_states WHERE id = 'installation'" | tr -d '[:space:]')
 [ "$MODE" = "recovered" ] && pass "installation_states says recovered: writes are refused until activation" \
   || failed "installation_states after a restore: '$MODE' (expected recovered)"
@@ -234,7 +261,7 @@ MODE=$(docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
 # The image's own COMMON_ENV carries the Redis this stack runs, so the session purge has somewhere to go; DATABASE_URL names the restored copy.
 if in_image -e "DATABASE_URL=$DST_OWNER" "$IMAGE" \
   node /app/dist/cli/recovery-activate.js --operator rehearsal --reason "rehearsal-local.sh step 7" >"$REHEARSAL_LOG" 2>&1; then
-  ACTIVATED=$(docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
+  ACTIVATED=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
     "SELECT mode || '|' || coalesce(activated_by, '') FROM installation_states WHERE id = 'installation'" | tr -d '[:space:]')
   [ "$ACTIVATED" = "live|rehearsal" ] && pass "recovery-activate turned it live and recorded who did it" \
     || failed "installation_states after activation: '$ACTIVATED' (expected live|rehearsal)"
@@ -261,14 +288,14 @@ MISSING=0
 FILES_LISTED=0
 # A listing that failed, or came back empty, is not "zero missing files": it means no comparison ran, and the row says so rather than
 # inheriting PASS from a number nobody measured.
-if SOURCE_FILES=$(docker run --rm -v "$NAME-uploads:/src:ro" "$IMAGE" sh -c 'cd /src && find . -type f | sed "s|^\./||"'); then
+if SOURCE_FILES=$(timeout "$RUN_TIMEOUT" docker run --rm -v "$NAME-uploads:/src:ro" "$IMAGE" sh -c 'cd /src && find . -type f | sed "s|^\./||"'); then
   FILES_LISTED=$(printf '%s\n' "$SOURCE_FILES" | grep -c . || true)
 else
   SOURCE_FILES=""
 fi
 while IFS= read -r REL; do
   [ -n "$REL" ] || continue
-  docker run --rm -v "$NAME-uploads:/src:ro" -v "$NAME-restored:/dst:ro" "$IMAGE" sh -c "cmp -s \"/src/$REL\" \"/dst/$REL\"" ||
+  timeout "$DOCKER_TIMEOUT" docker run --rm -v "$NAME-uploads:/src:ro" -v "$NAME-restored:/dst:ro" "$IMAGE" sh -c "cmp -s \"/src/$REL\" \"/dst/$REL\"" ||
     MISSING=$((MISSING + 1))
 done <<EOF
 $SOURCE_FILES
@@ -298,7 +325,7 @@ fi
 # Duplicates are measured from the build's own configuration rather than asserted: with no live e-invoice provider there is no submission path,
 # so nothing was submitted and nothing could be submitted twice. A live provider makes this objective unmeasured by a local rehearsal, and the row
 # says that instead of claiming zero.
-EINVOICE_ENVS=$(docker exec "$NAME-src" psql -U postgres -d "$DB" -X -A -t -c \
+EINVOICE_ENVS=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-src" psql -U postgres -d "$DB" -X -A -t -c \
   "SELECT coalesce(string_agg(DISTINCT environment::text, ','), 'none') FROM einvoice_units" 2>/dev/null | tr -d '[:space:]') || EINVOICE_ENVS="query failed"
 # The mapping lives in its own program so the four enum values and the two failure cases are pinned by tests rather than reasoned about here.
 DUPES_OUT=$(sh "$(dirname "$0")/einvoice-submission-basis.sh" "$EINVOICE_ENVS")
