@@ -148,7 +148,9 @@ function Invoke-Native {
   param(
     [string]$Exe,
     [string[]]$ArgList,
-    [string]$WorkDir = ''
+    [string]$WorkDir = '',
+    # A probe answers with its exit code; its one word of output belongs in the log only if it is unexpected.
+    [switch]$Quiet
   )
   $previous = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
@@ -163,7 +165,7 @@ function Invoke-Native {
     $ErrorActionPreference = $previous
   }
   if ($null -eq $lines) { $lines = @() }
-  foreach ($line in $lines) { Say ("    " + $line) }
+  if (-not $Quiet) { foreach ($line in $lines) { Say ("    " + $line) } }
   return [pscustomobject]@{ Code = $code; Output = ($lines -join "`n") }
 }
 
@@ -233,13 +235,21 @@ function Resolve-Installation {
   param([string]$EnvFile, [string]$Requested)
 
   $resolved = [pscustomobject]@{ Name = $Requested; Mode = $script:Mode; Existing = $false; Corrected = $false; Previous = ''; Backup = '' }
-  if ($Requested -match '^(localhost|127(\.\d+){3}|\[?::1\]?)$') {
+  if (Test-LoopbackName -Name $Requested) {
     # A caller can pass this too, and it is refused here rather than three steps later by a script with a less obvious message.
     Fail 1 'the clinic''s own name, not a loopback address' ('-Name ' + $Requested) 'A cookie, a passkey and a certificate are bound to the name; localhost would give the clinic a different origin every time the port changes. Use clinic.local.'
   }
   if (-not (Test-Path -LiteralPath $EnvFile)) { return $resolved }
 
   $resolved.Existing = $true
+  # The e2e suite writes `deploy/.env` and leaves it behind. Adopting it would give this installation the throwaway stack's secrets, its
+  # database name and a heartbeat pointing at an invalid host, so it is recognised and refused instead - by content, because the comment that
+  # writer puts on line 1 was added to it later and an older file does not carry it.
+  $imageTag = Get-EnvValue -File $EnvFile -Key 'IMAGE_TAG'
+  $database = Get-EnvValue -File $EnvFile -Key 'POSTGRES_DB'
+  if ($imageTag -eq 'e2e' -or $database -eq 'clinic_e2e') {
+    Fail 3 'an installation, not the e2e suite''s throwaway stack' ($EnvFile + ' carries IMAGE_TAG=' + $imageTag + ' and POSTGRES_DB=' + $database) ('That file was written by the e2e suite, which leaves it behind. It is not an installation: remove it and the master key beside it, then run this again: Remove-Item ' + $EnvFile + '; Remove-Item ' + (Join-Path (Split-Path -Parent $EnvFile) 'secrets\platform-master-key.json') + ' -ErrorAction SilentlyContinue')
+  }
   if ((Get-EnvValue -File $EnvFile -Key 'BACKUP_AGE_RECIPIENT') -like 'age1*') { $resolved.Mode = 'clinic' } else { $resolved.Mode = 'demo' }
   $clientUrl = Get-EnvValue -File $EnvFile -Key 'CLIENT_URL'
   # The host, and only the host: a scheme, a port, a path and a bracketed IPv6 address all have to come off, and splitting on the first colon
@@ -250,14 +260,25 @@ function Resolve-Installation {
   if ($name -eq '') { return $resolved }
   $resolved.Previous = $name
 
-  if ($name -match '^(localhost|127(\.\d+){3}|\[?::1\]?)$') {
+  if (Test-LoopbackName -Name $name) {
     # CLIENT_URL is not a secret and it is the only key that carries the name, so correcting it is a one-line change - kept, not silent: the
     # file is copied first, the change is printed, and the copy is named in the log and on screen.
     $backup = $EnvFile + '.before-install-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
     Copy-Item -LiteralPath $EnvFile -Destination $backup -Force
     $raw = [System.IO.File]::ReadAllText($EnvFile)
-    $updated = [regex]::Replace($raw, '(?m)^CLIENT_URL=.*$', 'CLIENT_URL=https://' + $Requested)
+    # `(?im)` matches the key whatever case it was written in: the read above is case-insensitive, so a `client_url=` line reaches here, and a
+    # case-sensitive replace would leave it untouched while this run reported that it had corrected it.
+    #
+    # There is no `$` at the end on purpose. `[^\r\n]*` stops at the line ending, and it keeps the `\r` of a CRLF file instead of eating it. A
+    # `$` would not match at all in a CRLF file: .NET's multiline `$` matches before a `\n`, and the character before it there is `\r`, so the
+    # pattern would match nothing and the correction would silently not happen. Probed on both a LF and a CRLF file.
+    $updated = [regex]::Replace($raw, '(?im)^client_url=[^\r\n]*', 'CLIENT_URL=https://' + $Requested)
     [System.IO.File]::WriteAllText($EnvFile, $updated, (New-Object System.Text.UTF8Encoding($false)))
+    # Read it back: a correction that is only announced is the defect this whole function exists to stop.
+    $written = Get-EnvValue -File $EnvFile -Key 'CLIENT_URL'
+    if ($written -ne ('https://' + $Requested)) {
+      Fail 3 ('CLIENT_URL in ' + $EnvFile + ' to be https://' + $Requested + ' after the correction') ('it reads "' + $written + '"') ('The file as it was is at ' + $backup + '; set the line by hand and run this again.')
+    }
     $resolved.Name = $Requested
     $resolved.Corrected = $true
     $resolved.Backup = $backup
@@ -266,6 +287,19 @@ function Resolve-Installation {
 
   $resolved.Name = $name
   return $resolved
+}
+
+# Is this a name a clinic cannot be served on? Asked of `start.sh`, which is the thing that enforces it - not re-implemented here.
+#
+# The reason: two hand-written predicates diverged. The installer's pattern accepted `127.1` and `127.0.0.1.`; `start.sh`'s shell glob
+# `127.*` refused them. So a `CLIENT_URL=http://127.1` passed the installer's own check and died at step 5, which is the same defect as the run
+# that started this. `--is-loopback` exists in `start.sh` for exactly this: one definition, one owner, no second copy to drift.
+function Test-LoopbackName {
+  param([string]$Name)
+  if ($script:Bash -eq '') { return $false }
+  # argv, not a shell string: the name is a value, and a value with a quote in it must not become syntax.
+  $answer = Invoke-Native -Exe $script:Bash -ArgList @('deploy/local/start.sh', '--is-loopback', $Name) -WorkDir $script:RepoRoot -Quiet
+  return ($answer.Code -eq 0)
 }
 
 # Where Docker Desktop's CLI is, or '' when it is not installed. Asked in one place so the installer and the state report cannot disagree.
@@ -554,7 +588,16 @@ if ($composeVersion.Code -ne 0) {
   Fail 2 'docker compose answers with a version' ('exit code ' + $composeVersion.Code) 'Docker Desktop ships the compose plugin; updating Docker Desktop restores it.'
 }
 
-# ---- the installation this run is for: mode and name, before the hosts line depends on either -----------------------------
+# ---- 3. the installation's files -----------------------------------------------------------------------------
+
+Head 3 'The installation''s own files'
+Expect 'deploy/.env exists, every placeholder replaced, and its secrets are never regenerated by a later run - and that it is an installation at all, not the e2e suite''s throwaway stack.'
+
+
+# ---- the installation this run is for: mode and name, decided here, before the hosts line and the stack depend on either ----------
+# The defect this exists for: the hosts line was added for `-Name` first, and only afterwards did the installer read an existing
+# `deploy/.env` and adopt whatever name was there - so any other name was going to fail start.sh's hosts check, and a loopback address was
+# refused outright, which is a value the installer could see the script would reject. One place decides, and the rest read it.
 
 $envFile = Join-Path $script:RepoRoot 'deploy\.env'
 $resolution = Resolve-Installation -EnvFile $envFile -Requested $Name
@@ -572,52 +615,14 @@ elseif ($resolution.Existing -and $resolution.Previous -ne '' -and $resolution.P
 }
 
 # The invariant, asserted rather than assumed: whatever was decided above, the name this run hands to start.sh is one start.sh accepts.
-if ($Name -match '^(localhost|127(\.\d+){3}|\[?::1\]?)$') {
+if (Test-LoopbackName -Name $Name) {
   Fail 3 'the clinic''s address not to be a loopback address' ('"' + $Name + '"') 'start.sh refuses it, so this run would fail at step 5 with a message about the name. Report this line with the log.'
 }
 
-# ---- 3. the clinic's name in the hosts file ------------------------------------------------------------------
-
-Head 3 'The clinic''s name resolves on this machine'
-Expect ("a line naming " + $Name + " in the hosts file, so the browser reaches this machine by name - the API refuses a loopback address.")
-
-$hostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
-Say ("  hosts file: " + $hostsPath)
-$hostsLines = @(Get-Content -LiteralPath $hostsPath -ErrorAction SilentlyContinue)
-$pattern = '^\s*[0-9a-fA-F:\.]+\s+' + [regex]::Escape($Name) + '(\s|$)'
-$present = $false
-foreach ($line in $hostsLines) {
-  if ($line -match $pattern) { $present = $true; break }
-}
-if ($present) {
-  Say ("  " + $Name + " is already in the hosts file; nothing to add")
-}
-else {
-  $backup = Join-Path $script:LogDir ('hosts-backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.txt')
-  Copy-Item -LiteralPath $hostsPath -Destination $backup -Force
-  Say ("  adding one line to the hosts file. The original is copied to: " + $backup)
-  Say ("      " + "127.0.0.1 " + $Name)
-  Add-Content -LiteralPath $hostsPath -Value '' -Encoding ASCII
-  Add-Content -LiteralPath $hostsPath -Value ('# clinic installation ' + (Get-Date -Format 'yyyy-MM-dd') + ' - added by deploy\windows\install-clinic.ps1') -Encoding ASCII
-  Add-Content -LiteralPath $hostsPath -Value ('127.0.0.1 ' + $Name) -Encoding ASCII
-  # Read it back: a write that is only announced is how a hosts file ends up unchanged with a green installer.
-  $reread = @(Get-Content -LiteralPath $hostsPath)
-  $found = $false
-  foreach ($line in $reread) { if ($line -match $pattern) { $found = $true; break } }
-  if (-not $found) {
-    Fail 3 ("the line 127.0.0.1 " + $Name + " in " + $hostsPath) 'the file was written and the line is not in it' ('Add it by hand in Notepad run as Administrator, then run this again. The original is at ' + $backup)
-  }
-  Say ("  to undo this later: delete the two lines starting with '# clinic installation' and '127.0.0.1 " + $Name + "' from " + $hostsPath + ", or restore " + $backup)
-}
-
-# ---- 4. the installation's files -----------------------------------------------------------------------------
-
-Head 4 'The installation''s own files'
-Expect 'deploy/.env exists, every placeholder replaced, and its secrets are never regenerated by a later run.'
 
 $startScript = 'deploy/local/start.sh'
 if (Test-Path -LiteralPath $envFile) {
-  # The mode and the name were decided before step 3, so this step only says what it is leaving alone.
+  # The mode and the name were decided above, so this step only says what it is leaving alone.
   Say ('  using the installation that is already here (' + $envFile + '); its secrets are not regenerated - a new .env over an existing')
   Say '  database is a clinic that cannot reach its own data'
 }
@@ -663,6 +668,40 @@ else {
   if ($script:Mode -eq 'clinic') {
     Write-State @{ key_media = $env:AGE_KEY_OUT; backup_target = $env:BACKUP_TARGET_DIR }
   }
+}
+
+# ---- 4. the clinic's name in the hosts file ------------------------------------------------------------------
+
+Head 4 'The clinic''s name resolves on this machine'
+Expect ("a line naming " + $Name + " in the hosts file, so the browser reaches this machine by name - the API refuses a loopback address.")
+
+$hostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+Say ("  hosts file: " + $hostsPath)
+$hostsLines = @(Get-Content -LiteralPath $hostsPath -ErrorAction SilentlyContinue)
+$pattern = '^\s*[0-9a-fA-F:\.]+\s+' + [regex]::Escape($Name) + '(\s|$)'
+$present = $false
+foreach ($line in $hostsLines) {
+  if ($line -match $pattern) { $present = $true; break }
+}
+if ($present) {
+  Say ("  " + $Name + " is already in the hosts file; nothing to add")
+}
+else {
+  $backup = Join-Path $script:LogDir ('hosts-backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.txt')
+  Copy-Item -LiteralPath $hostsPath -Destination $backup -Force
+  Say ("  adding one line to the hosts file. The original is copied to: " + $backup)
+  Say ("      " + "127.0.0.1 " + $Name)
+  Add-Content -LiteralPath $hostsPath -Value '' -Encoding ASCII
+  Add-Content -LiteralPath $hostsPath -Value ('# clinic installation ' + (Get-Date -Format 'yyyy-MM-dd') + ' - added by deploy\windows\install-clinic.ps1') -Encoding ASCII
+  Add-Content -LiteralPath $hostsPath -Value ('127.0.0.1 ' + $Name) -Encoding ASCII
+  # Read it back: a write that is only announced is how a hosts file ends up unchanged with a green installer.
+  $reread = @(Get-Content -LiteralPath $hostsPath)
+  $found = $false
+  foreach ($line in $reread) { if ($line -match $pattern) { $found = $true; break } }
+  if (-not $found) {
+    Fail 4 ("the line 127.0.0.1 " + $Name + " in " + $hostsPath) 'the file was written and the line is not in it' ('Add it by hand in Notepad run as Administrator, then run this again. The original is at ' + $backup)
+  }
+  Say ("  to undo this later: delete the two lines starting with '# clinic installation' and '127.0.0.1 " + $Name + "' from " + $hostsPath + ", or restore " + $backup)
 }
 
 # ---- 5. the stack ---------------------------------------------------------------------------------------------

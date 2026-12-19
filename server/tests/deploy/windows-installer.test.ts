@@ -1,5 +1,7 @@
 import fs from 'fs';
 import path from 'path';
+import { spawnSync } from 'child_process';
+import os from 'os';
 
 /**
  * 079 (WP-06): the Windows installer, and the six properties the owner's first run depends on.
@@ -213,22 +215,77 @@ describe('the installation is decided once, before anything depends on it', () =
   const body = installer.slice(installer.indexOf('function Resolve-Installation'), installer.indexOf('function Find-Docker'));
   const prePass = at(installer, 'Resolve-Installation -EnvFile $envFile -Requested $Name');
 
-  it('decides the mode and the name before the hosts line, which depends on the name', () => {
-    // The defect: step 3 added the hosts line for `-Name`, and step 4 then adopted whatever name an existing deploy/.env carried - so any
-    // other name was going to fail start.sh's hosts check, and a loopback name was refused outright by start.sh.
-    expect(prePass).toBeLessThan(at(installer, "Head 3 'The clinic''s name resolves on this machine'"));
+  it('decides the mode and the name inside the files step, before the hosts line that depends on the name', () => {
+    // The defect: the hosts line was added for `-Name` first, and only afterwards did the installer read an existing deploy/.env and adopt
+    // whatever name was there - so any other name was going to fail start.sh's hosts check, and a loopback name was refused outright.
+    // The files step is 3 and the hosts step is 4: the name is decided where the installation is, and everything after reads it.
+    expect(prePass).toBeGreaterThan(at(installer, "Head 3 'The installation''s own files'"));
+    expect(prePass).toBeLessThan(at(installer, "Head 4 'The clinic''s name resolves on this machine'"));
     expect(prePass).toBeLessThan(at(installer, 'the line 127.0.0.1 '));
   });
 
+  it('refuses the e2e suite throwaway file, by its content and not by a comment', () => {
+    // That file is written by the e2e suite and left behind. The comment on its first line was added to that writer later, so an older file
+    // does not carry it - his own does not - and anything keyed on the comment would have adopted a throwaway stack as an installation.
+    expect(body).toContain("Get-EnvValue -File $EnvFile -Key 'IMAGE_TAG'");
+    expect(body).toContain("Get-EnvValue -File $EnvFile -Key 'POSTGRES_DB'");
+    expect(body).toContain("$imageTag -eq 'e2e' -or $database -eq 'clinic_e2e'");
+    expect(body).toContain("Fail 3 'an installation, not the e2e suite''s throwaway stack'");
+    expect(body).toContain('Remove-Item');
+    // It refuses before it corrects anything: the file is somebody else's, not one to rewrite.
+    expect(body.indexOf('clinic_e2e')).toBeLessThan(body.indexOf("'.before-install-'"));
+  });
+
   it('corrects a loopback CLIENT_URL instead of adopting it, keeping the file it changed', () => {
-    expect(body).toContain("(localhost|127(\\.\\d+){3}|\\[?::1\\]?)");
     expect(body).toContain("'.before-install-'");
     expect(body).toContain('Copy-Item -LiteralPath $EnvFile -Destination $backup -Force');
     // Byte for byte, not line by line: the file may hold a clinic's Arabic name and its own line endings.
     expect(body).toContain('[System.IO.File]::ReadAllText($EnvFile)');
     expect(body).toContain('[System.IO.File]::WriteAllText($EnvFile');
     // Only the key that carries the name, and only that key.
-    expect(body).toContain("'(?m)^CLIENT_URL=.*$'");
+    expect(body).toContain('[regex]::Replace($raw,');
+  });
+
+  it('rewrites that one line in a file whose endings are CRLF, and matches the key in any case', () => {
+    // The pattern the installer actually uses, run here over the shapes a Windows file comes in. The read that decides to correct is
+    // case-insensitive, so a `client_url=` line reaches the rewrite; without the `i` flag it would be left as it was while the run said it had
+    // been corrected. The rows below hold that.
+    //
+    // The other trap is .NET's alone and the rows here cannot see it: a multiline `$` matches before `\n` in .NET, so in a CRLF file
+    // `[^\r\n]*$` matches nothing and the correction silently does not happen - while in JS a multiline `$` also matches before `\r`, so the
+    // same pattern passes here. Probed in PowerShell 7 against a CRLF file: it failed at step 3, which is how it was found. So the absence of
+    // `$` is asserted directly, below, rather than left to a table that would give it a green.
+    const line = /\$updated = \[regex\]::Replace\(\$raw, '([^']+)'/.exec(installer);
+    expect(line).not.toBeNull();
+    const source = line![1];
+    const flags = /^\(\?([a-z]+)\)/.exec(source)?.[1] ?? '';
+    expect(flags).toContain('i');
+    expect(flags).toContain('m');
+    const pattern = new RegExp(source.replace(/^\(\?[a-z]+\)/, ''), flags);
+    const rewrite = (text: string) => text.replace(pattern, 'CLIENT_URL=https://clinic.local');
+    // No end anchor, and the class that stops at the line ending: that pair is what keeps the `\r` of a CRLF file. See above for why this is
+    // an assertion about the pattern and not a row in the table.
+    expect(source.endsWith('$')).toBe(false);
+    expect(source).toContain('[^\\r\\n]*');
+
+    expect(rewrite('NODE_ENV=production\nCLIENT_URL=http://localhost:3011\nAPP_ENV=production\n')).toBe(
+      'NODE_ENV=production\nCLIENT_URL=https://clinic.local\nAPP_ENV=production\n',
+    );
+    // The carriage return of that line survives, and no other line ending changes: the file may be a clinic's whole configuration.
+    expect(rewrite('NODE_ENV=production\r\nCLIENT_URL=http://localhost:3011\r\nAPP_ENV=production\r\n')).toBe(
+      'NODE_ENV=production\r\nCLIENT_URL=https://clinic.local\r\nAPP_ENV=production\r\n',
+    );
+    expect(rewrite('client_url=http://localhost:3011\n')).toBe('CLIENT_URL=https://clinic.local\n');
+    expect(rewrite('Client_Url=http://localhost:3011\r\n')).toBe('CLIENT_URL=https://clinic.local\r\n');
+    // The pattern replaces the line whatever it holds; the guard that only a loopback value gets here is the branch above it, asserted
+    // separately ('keeps a real name it finds, and never rewrites one').
+  });
+
+  it('reads the line back and fails when it is not what it just claimed to have written', () => {
+    // A correction that is announced and not made is the defect this function exists to stop, so the claim is checked against the file.
+    expect(body).toContain("$written = Get-EnvValue -File $EnvFile -Key 'CLIENT_URL'");
+    expect(body).toContain("if ($written -ne ('https://' + $Requested))");
+    expect(body).toContain('after the correction');
   });
 
   it('parses the host out of a bracketed IPv6 address as well', () => {
@@ -241,6 +298,25 @@ describe('the installation is decided once, before anything depends on it', () =
     const correction = body.slice(body.indexOf('if ($name -match'), body.indexOf('$resolved.Name = $name'));
     expect(correction).toContain('Copy-Item');
     expect(correction).toContain('return $resolved');
+  });
+
+  it('asks start.sh what a loopback name is, instead of keeping a second definition of it', () => {
+    // The defect: two hand-written predicates. This one accepted `127.1` and `127.0.0.1.`; start.sh's shell glob refused them, so a name
+    // that passed here died at step 5. start.sh owns the rule, and this is the installer asking it - one definition, no copy to drift.
+    expect(installer).toContain('function Test-LoopbackName');
+    expect(installer).toContain(
+      "Invoke-Native -Exe $script:Bash -ArgList @('deploy/local/start.sh', '--is-loopback', $Name)",
+    );
+    // Nothing of its own: no alternation pattern, no dotted quad, nowhere in the file.
+    expect(installer).not.toMatch(/\(localhost\|/);
+    expect(installer).not.toMatch(/127\(\\\.\\d\+\)/);
+    // The authority answers for the whole family, not just the dotted quad - and the table below is run against it, not against a string.
+    const start = fs.readFileSync(START, 'utf8');
+    expect(start).toContain('is_loopback_name() {');
+    expect(start).toContain('if is_loopback_name "$NAME"; then');
+    // One definition: one case block, one glob, and every caller goes through the function.
+    expect((start.match(/case "\$normalized" in/g) ?? []).length).toBe(1);
+    expect((start.match(/^\s+localhost \| localhost\. \| 127\.\*/gm) ?? []).length).toBe(1);
   });
 
   it('refuses to hand start.sh a loopback name, whatever was decided above', () => {
@@ -470,5 +546,58 @@ describe('the installer and the shell scripts agree on the words they key on', (
     const override = installer.split('\n').filter((line) => line.includes('compose.local.yaml'));
     expect(override.length).toBeGreaterThan(0);
     for (const line of override) expect(line).toMatch(/\$(script:Mode|mode) -eq 'clinic'/);
+  });
+});
+
+describe('one definition of a name a clinic cannot be served on', () => {
+  /**
+   * The reviewer's table, and the answer is start.sh's, not a copy of it: every row below is run through the script the installer asks. The
+   * inputs are the ones where a regular expression and a shell glob part company - `127.1` and `127.0.0.1.` are covered by `127.*` and not
+   * by a dotted-quad pattern, `LOCALHOST` and `localhost.` are the same host in another spelling, `::ffff:127.0.0.1` is that address mapped
+   * into IPv6, and `0.0.0.0` is not an address a browser can open a clinic at. The last three rows are real names and must stay names:
+   * `localhost.example.com` is the near-miss a substring check would get wrong.
+   */
+  const TABLE: Array<[string, boolean]> = [
+    ['localhost', true],
+    ['LOCALHOST', true],
+    ['localhost.', true],
+    ['127.0.0.1', true],
+    ['127.1', true],
+    ['127.0.0.1.', true],
+    ['::1', true],
+    ['[::1]', true],
+    ['0.0.0.0', true],
+    ['::ffff:127.0.0.1', true],
+    ['clinic.local', false],
+    ['nour.example.com', false],
+    ['localhost.example.com', false],
+  ];
+
+  it.each(TABLE)('start.sh gives %s the verdict %s', (name, loopback) => {
+    const result = spawnSync('sh', [START, '--is-loopback', name], { encoding: 'utf8' });
+    expect({ code: result.status, out: (result.stdout ?? '').trim() }).toEqual({
+      code: loopback ? 0 : 1,
+      out: loopback ? 'loopback' : 'name',
+    });
+  });
+
+  it('answers without reading, writing or starting anything', () => {
+    // It is called by an installer that has not written a byte yet, on a machine that may have no stack at all: a probe that needed
+    // `deploy/.env` or Docker would be a new way for the first step to fail.
+    const result = spawnSync('sh', [START, '--is-loopback', 'clinic.local'], {
+      encoding: 'utf8',
+      cwd: os.tmpdir(),
+    });
+    expect(result.status).toBe(1);
+    expect((result.stdout ?? '').trim()).toBe('name');
+    expect(result.stderr ?? '').toBe('');
+  });
+
+  it('refuses the name at the step that needs it, and names the value it refused', () => {
+    // The message is what a clinic's installer says instead of proceeding: the check that used to be a second pattern is the one that
+    // produced this line, so the two cannot disagree about `127.1`.
+    const start = fs.readFileSync(START, 'utf8');
+    expect(start).toContain('is a loopback address and the API refuses it');
+    expect(start).toContain('if is_loopback_name "$NAME"; then');
   });
 });
