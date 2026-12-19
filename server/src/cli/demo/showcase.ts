@@ -163,11 +163,10 @@ const NO_META = { ip_address: null, user_agent: null };
 const FINDING_ACCESS = { scope: 'all' as const, widen: false, canDiagnose: true };
 
 export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves): Promise<ShowcaseResult> => {
-  // The real server registers the dental chart's clinical hooks when its routes load (dental.routes.ts); a CLI loads no
-  // routes, so without this the showcase's procedures would never reach the chart (no crown, no filling, no chart made
-  // when a visit opens). Loaded here rather than at the top of the file so the generic stories, built before the
-  // showcase, stay exactly as they were.
-  await import('../../modules/dental/dental.hooks');
+  // 079 (#284): the dental chart's clinical hooks are registered by `src/hooks.ts`, which `demo-clinic.ts` imports as its
+  // entry point - the same set the API registers through its routes. This used to be a hand import here, on the reasoning
+  // that a CLI loads no routes; the entry point is the right place for it, and the module registry runs a file once, so
+  // repeating it here would register nothing new.
 
   const actorOf = (id: string) => ({ id, organization_id: ctx.organizationId, branch_id: ctx.branchId });
   const owner = actorOf(ctx.staff.owner);
