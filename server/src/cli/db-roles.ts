@@ -20,7 +20,7 @@ import { expandReferences } from '../config/expand-env';
 export interface RolePasswords {
   app?: string;
   bypass?: string;
-  /** 079: the store role's password - a role that can reach two tables and nothing else. */
+  /** 079: the store role's password - a role that can reach its own store tables (`STORE_TABLES`) and nothing else. */
   store?: string;
   /** 079 (#279): the queue role's password - a role that can reach the `pgboss` schema and nothing else. */
   queue?: string;
@@ -32,7 +32,7 @@ export interface RolePasswords {
  * membership in the bypass group, so it cannot define a function or an operator to read around its own grants.
  */
 export const STORE_ROLE = 'app_session_store';
-export const STORE_TABLES = ['auth_sessions', 'rate_limit_windows', 'runtime_locks'] as const;
+export const STORE_TABLES = ['auth_sessions', 'rate_limit_windows', 'runtime_locks', 'idempotency_records'] as const;
 
 /**
  * 079 (#279): the role the queue connects as. The queue is cross-tenant by nature - one worker drains every clinic's jobs - so it cannot be scoped like the
@@ -161,7 +161,7 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     `DO $$ BEGIN IF current_setting('server_version_num')::int >= 160000 THEN EXECUTE 'GRANT ${BYPASS_GROUP} TO clinic_bypass WITH INHERIT TRUE'; EXECUTE format('GRANT ${BYPASS_GROUP} TO %I WITH INHERIT TRUE', current_user); ELSE GRANT ${BYPASS_GROUP} TO clinic_bypass; EXECUTE format('GRANT ${BYPASS_GROUP} TO %I', current_user); END IF; END $$`,
     `REVOKE ${BYPASS_GROUP} FROM clinic_app`,
     'GRANT USAGE ON SCHEMA public TO clinic_app, clinic_bypass',
-    // 079: the store role gets the schema and two tables, and is deliberately absent from every blanket grant below.
+    // 079: the store role gets the schema and its own tables (`STORE_TABLES`), and is deliberately absent from every blanket grant below.
     `GRANT USAGE ON SCHEMA public TO ${STORE_ROLE}`,
     // 079 (#279): the queue role reaches the queue's schema and nothing in `public`. Every grant is guarded on the schema existing, because a database whose
     // migrations ran before the queue schema did must not fail here - `prisma migrate deploy` runs this file's statements only through `db:roles`, and a bare
@@ -208,7 +208,7 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
          EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', fn.signature, current_user);
        END LOOP;
      END $$`,
-    // The store role gets `EXECUTE` only on a trigger function attached to its own two tables, and on nothing else. If they carry none - which is the position we
+    // The store role gets `EXECUTE` only on a trigger function attached to its own tables, and on nothing else. If they carry none - which is the position we
     // want - it holds no `EXECUTE` in the schema at all.
     // In that position a function call added to the store later fails with `permission denied for function`, which is the right direction and a confusing symptom: the
     // fix is to attach it to a trigger or grant it here, never to give the role `EXECUTE` on the schema.

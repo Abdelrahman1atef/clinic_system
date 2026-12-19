@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import redis from '../../config/redis';
+import { rememberOnce } from '../idempotency';
 import { env } from '../../config/env';
 import { AUTHENTICATION_REQUIRED } from './gateway';
 import type { CardDetails, CardSetupInput, ChargeInput, ChargeResult, CheckoutInput, GatewayEvent, PaymentGateway, RefundInput, RetrievedPayment } from './gateway';
@@ -36,17 +37,14 @@ const SESSION_TTL = 30 * 60;
 const PAYMENT_TTL = 30 * 24 * 60 * 60;
 const sessionKey = (id: string) => `pay:sbx:session:${id}`;
 const paymentKey = (id: string) => `pay:sbx:payment:${id}`;
-/** Audit 2026-10-19 (AUD-11): the first answer to an idempotency key, replayed for the same key (as a real gateway does). */
+/**
+ * Audit 2026-10-19 (AUD-11): the first answer to an idempotency key, replayed for the same key (as a real gateway does).
+ * 079 (#286): through the idempotency seam, so a clinic install keeps this in the database it already has. A repeat call whose
+ * record cannot be read is refused rather than run again - see `shared/idempotency.ts`.
+ */
 const idemKey = (operation: 'charge' | 'refund', key: string) => `pay:sbx:idem:${operation}:${key}`;
-const remembered = async <T>(operation: 'charge' | 'refund', key: string | undefined, run: () => Promise<T>): Promise<T> => {
-  if (!key) return run();
-  const seen = await redis.get(idemKey(operation, key));
-  if (seen) return JSON.parse(seen) as T;
-  const result = await run();
-  // NX: if two calls raced, the first stored answer wins and the second caller gets it on its next try.
-  await redis.set(idemKey(operation, key), JSON.stringify(result), 'EX', PAYMENT_TTL, 'NX');
-  return result;
-};
+const remembered = async <T>(operation: 'charge' | 'refund', key: string | undefined, run: () => Promise<T>): Promise<T> =>
+  key ? rememberOnce(idemKey(operation, key), PAYMENT_TTL, run) : run();
 
 interface Session {
   kind: 'payment' | 'card_setup';
