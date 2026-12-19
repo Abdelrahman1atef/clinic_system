@@ -14,6 +14,9 @@ import { storeDb } from '../config/session-store-db';
  *
  *   * **The database's clock, never the process's.** `now()` decides expiry, so two servers whose clocks disagree cannot disagree about whether a lease is
  *     still live - which is exactly the disagreement that lets two holders in.
+ *   * **The opposite rule lives in `shared/cache.ts`.** A cache that cannot reach its store queries straight through and caches nothing - latency paid,
+ *     correctness kept - because a request must not fail over a cache. A lock is not a cache: it is the thing that stops two billing runs from overlapping, so
+ *     the same absence refuses the operation. If you are here to make this "degrade gracefully" the way the cache does, that is the bug.
  *   * **No fallback and no in-process lock.** The store connects as `app_session_store` and refuses to exist without `DATABASE_SESSION_STORE_URL`; a store that
  *     is unreachable throws and the caller's operation does not proceed. An operation that runs unprotected because the lock store was down is the one failure
  *     mode worse than the operation not running: two billing runs at once is money, and two campaign runners is a duplicate send.

@@ -7,56 +7,94 @@ export interface RememberOptions {
   fresh?: boolean;
 }
 
+/** The four commands the cache uses - `ioredis` satisfies this; a test passes a fake. */
+export interface CacheClient {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string, mode: 'EX', ttl: number): Promise<unknown>;
+  del(...keys: string[]): Promise<unknown>;
+  scan(cursor: string, mode: 'MATCH', pattern: string, mode2: 'COUNT', count: number): Promise<[string, string[]]>;
+}
+
+/** Whether a cache store is configured at all. `CACHE_STORE=none` is the local profile: no Redis, and no cache to miss. */
+const configured = (): boolean => env.CACHE_STORE !== 'none';
+
 /**
  * Small read-through cache on the shared Redis client (spec §8 "Redis Caching Strategy"). A cache failure never
  * fails the request — the loader result is returned regardless. 026 (R17/R25): `CACHE_BYPASS` (development only)
  * skips the cached read so performance timing measures the real query; the value is still written back.
+ *
+ * 079 (#272): **a cache is not a dependency, and it is the one surface that must not fail closed.** With `CACHE_STORE=none` - the local profile, which has no
+ * Redis - every read goes straight to the database and nothing is written: correctness kept, latency paid. A store that is configured but unreachable degrades
+ * the same way, through the catches below, with a logged warning. The opposite rule lives in `shared/lock.ts`, where a missing store refuses the operation,
+ * because a lock that silently does nothing lets two billing runs overlap and a cache that silently does nothing costs a query.
  */
-export const remember = async <T>(
-  key: string,
-  ttlSeconds: number,
-  loader: () => Promise<T>,
-  options: RememberOptions = {}
-): Promise<T> => {
-  if (!options.fresh && !env.CACHE_BYPASS) {
-    try {
-      const hit = await redis.get(key);
-      if (hit) return JSON.parse(hit) as T;
-    } catch (err) {
-      logger.warn('Cache read failed', { key, error: (err as Error).message });
+export const cacheWith = (client: CacheClient, isConfigured: () => boolean = configured) => {
+  const remember = async <T>(key: string, ttlSeconds: number, loader: () => Promise<T>, options: RememberOptions = {}): Promise<T> => {
+    if (!isConfigured()) return loader();
+    if (!options.fresh && !env.CACHE_BYPASS) {
+      try {
+        const hit = await client.get(key);
+        if (hit) return JSON.parse(hit) as T;
+      } catch (err) {
+        logger.warn('Cache read failed', { key, error: (err as Error).message });
+      }
     }
-  }
-  const value = await loader();
-  try {
-    await redis.set(key, JSON.stringify(value), 'EX', ttlSeconds);
-  } catch (err) {
-    logger.warn('Cache write failed', { key, error: (err as Error).message });
-  }
-  return value;
+    const value = await loader();
+    try {
+      await client.set(key, JSON.stringify(value), 'EX', ttlSeconds);
+    } catch (err) {
+      logger.warn('Cache write failed', { key, error: (err as Error).message });
+    }
+    return value;
+  };
+
+  /** Deletes one key (a cache failure is logged, never thrown; with no store there is nothing to delete). */
+  const forget = async (key: string): Promise<void> => {
+    if (!isConfigured()) return;
+    try {
+      await client.del(key);
+    } catch (err) {
+      logger.warn('Cache invalidation failed', { key, error: (err as Error).message });
+    }
+  };
+
+  /** Deletes every key starting with `prefix` (SCAN-based, safe on large keyspaces). */
+  const invalidatePrefix = async (prefix: string): Promise<void> => {
+    if (!isConfigured()) return;
+    try {
+      let cursor = '0';
+      do {
+        const [next, keys] = await client.scan(cursor, 'MATCH', `${prefix}*`, 'COUNT', 200);
+        cursor = next;
+        if (keys.length) await client.del(...keys);
+      } while (cursor !== '0');
+    } catch (err) {
+      logger.warn('Cache invalidation failed', { prefix, error: (err as Error).message });
+    }
+  };
+
+  return { remember, forget, invalidatePrefix };
 };
 
-/** Deletes one key (a cache failure is logged, never thrown). */
-export const forget = async (key: string): Promise<void> => {
-  try {
-    await redis.del(key);
-  } catch (err) {
-    logger.warn('Cache invalidation failed', { key, error: (err as Error).message });
-  }
+/**
+ * `ioredis` as the four commands this module uses, written out rather than cast: if a command's signature drifts, the mismatch is a compile error here instead of a
+ * runtime surprise inside a catch that would swallow it.
+ */
+const redisCacheClient: CacheClient = {
+  get: (key) => redis.get(key),
+  set: (key, value, mode, ttl) => redis.set(key, value, mode, ttl),
+  del: (...keys) => redis.del(...keys),
+  scan: async (cursor, mode, pattern, mode2, count) => {
+    const [next, keys] = await redis.scan(cursor, mode, pattern, mode2, count);
+    return [next, keys];
+  },
 };
 
-/** Deletes every key starting with `prefix` (SCAN-based, safe on large keyspaces). */
-export const invalidatePrefix = async (prefix: string): Promise<void> => {
-  try {
-    let cursor = '0';
-    do {
-      const [next, keys] = await redis.scan(cursor, 'MATCH', `${prefix}*`, 'COUNT', 200);
-      cursor = next;
-      if (keys.length) await redis.del(...keys);
-    } while (cursor !== '0');
-  } catch (err) {
-    logger.warn('Cache invalidation failed', { prefix, error: (err as Error).message });
-  }
-};
+const cache = cacheWith(redisCacheClient);
+
+export const remember = cache.remember;
+export const forget = cache.forget;
+export const invalidatePrefix = cache.invalidatePrefix;
 
 // ---- 026 (R17, FR-014): organisation-first key builders ----------------------------------------------------
 //
