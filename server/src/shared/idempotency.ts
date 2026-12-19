@@ -1,5 +1,4 @@
 import { randomUUID } from 'crypto';
-import { Prisma } from '@prisma/client';
 import redis from '../config/redis';
 import { env } from '../config/env';
 import { storeDb } from '../config/session-store-db';
@@ -46,8 +45,6 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const IN_FLIGHT_WAIT_MS = 2_000;
 const IN_FLIGHT_POLL_MS = 25;
 
-const seconds = (n: number) => Prisma.sql`(${n} * interval '1 second')`;
-
 /**
  * Take the key, run the operation, record its answer. A repeat call returns the recorded answer and does not run it again.
  *
@@ -73,7 +70,7 @@ const attempt = async <T>(key: string, ttlSeconds: number, run: () => Promise<T>
   try {
     claimed = await db.$queryRaw<{ claim: string }[]>`
       INSERT INTO idempotency_records ("key", "claim", "expires_at")
-      VALUES (${key}, gen_random_uuid(), now() + ${seconds(ttlSeconds)})
+      VALUES (${key}, gen_random_uuid(), now() + (${ttlSeconds} * interval '1 second'))
       ON CONFLICT ("key") DO UPDATE SET "expires_at" = EXCLUDED."expires_at", "result" = NULL, "claim" = EXCLUDED."claim"
         WHERE idempotency_records."expires_at" < now()
       RETURNING "claim"`;

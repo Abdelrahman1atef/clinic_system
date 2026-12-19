@@ -17,6 +17,9 @@ const EXEMPT = new Set([
   'gateway_events', 'platform_counters', 'einvoice_chains',
   // 034 (§25 L19): recorded restore drills are a platform record.
   'restore_drills',
+  // 079 (#286): the idempotency record of the sandbox payment path. Keyed globally by the operation's key, not by a clinic - the same infrastructure class as
+  // `runtime_locks` and `rate_limit_windows`, and it holds no tenant data to scope.
+  'idempotency_records',
   // 035 (§6 rule 28, research R3/R13): a person's sign-in spans clinics — no organisation; the application role has no
   // access to it at all (tests/identity/identity.test.ts proves the REVOKE).
   'identities',
