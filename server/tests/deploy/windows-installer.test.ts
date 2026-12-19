@@ -224,6 +224,13 @@ describe('the installation is decided once, before anything depends on it', () =
     expect(prePass).toBeLessThan(at(installer, 'the line 127.0.0.1 '));
   });
 
+  it('records which PostgreSQL the installation runs, read from the compose file rather than remembered', () => {
+    // A support call that has to guess the server major guesses wrong, and the guess matters: a data volume written by 15 cannot be opened by 16, so the
+    // answer is the difference between a one-line fix and a Postgres error nobody can read. Read out of `deploy/compose.yaml`, so it follows the file.
+    expect(installer).toContain("$record += ('- Database: ' + $postgresNow)");
+    expect(installer).toContain("'postgres:(\\d+(?:\\.\\d+)?)-alpine'");
+  });
+
   it('refuses the e2e suite throwaway file, by its content and not by a comment', () => {
     // That file is written by the e2e suite and left behind. The comment on its first line was added to that writer later, so an older file
     // does not carry it - his own does not - and anything keyed on the comment would have adopted a throwaway stack as an installation.

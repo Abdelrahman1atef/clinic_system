@@ -333,3 +333,18 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     }
   });
 });
+describe('the queue compatibility record states the version it measured', () => {
+  it('takes the version from the server, and keeps the label free of one', () => {
+    // The defect this exists for: the step passed the label "postgres 15 (the version a clinic installs)" to the script while the service above it was
+    // `postgres:16-alpine`, and the label was written into `queue-compat.json` and uploaded as the artifact. A measurement that records a version it did
+    // not run on is the one kind of record nobody re-checks.
+    const ci = readWorkflow('ci.yml');
+    const label = /queue-compat\.mjs "[^"]+" "([^"]+)"/.exec(ci)?.[1];
+    expect(label).toBeDefined();
+    expect(label).not.toMatch(/\b\d+\b/);
+    const script = fs.readFileSync(path.resolve(__dirname, '../../scripts/queue-compat.mjs'), 'utf8');
+    expect(script).toContain("current_setting('server_version')");
+    expect(script).toContain('serverVersion');
+    expect(script).toMatch(/JSON\.stringify\(\{ label, serverVersion/);
+  });
+});

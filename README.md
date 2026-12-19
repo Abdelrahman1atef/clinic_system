@@ -5,7 +5,7 @@ built to grow into a multi-tenant healthcare SaaS for multi-specialty clinics. T
 
 | Folder | What it is |
 |---|---|
-| `server/` | Express 5 + Prisma 5 + PostgreSQL 15 + Redis 7 / BullMQ API (`/api/v1`) |
+| `server/` | Express 5 + Prisma 5 + PostgreSQL 16 + Redis 7 / BullMQ API (`/api/v1`) |
 | `client/` | React 19 + Vite + Tailwind 4 clinic app (design-system kit, i18next, RTL) |
 | `admin/` | React 19 + Vite operator console (the super admin dashboard, `admin.<domain>`, feature 027) |
 | `landing/` | Astro + React islands public site (Arabic at `/`, English at `/en/`, features 031, 033, 036) |
@@ -35,7 +35,7 @@ Step-by-step setup of every app (database roles, seed, demo clinic, console, pub
 [`docs/coworker-setup-guide.md`](docs/coworker-setup-guide.md). In short:
 
 ```powershell
-docker compose up -d                 # postgres:15 (host port 5433) + redis:7 (6379)
+docker compose up -d                 # postgres:16 (host port 5433) + redis:7 (6379)
 npm ci                               # root workspaces: client, admin, landing, packages/ui
 cd server; npm ci
 npm run db:roles                     # clinic_app / clinic_bypass roles (row-level security, 028)

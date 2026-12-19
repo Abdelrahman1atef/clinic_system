@@ -7,7 +7,7 @@ full per-feature notes are the `# NNN` blocks of `CLAUDE.md` and each feature's 
 
 | Folder | What | Port (dev) |
 |---|---|---|
-| `server/` | Express 5 + Prisma 5 + PostgreSQL 15 (row-level security) + Redis 7 / BullMQ, Jest | API 5000 |
+| `server/` | Express 5 + Prisma 5 + PostgreSQL 16 (row-level security) + Redis 7 / BullMQ, Jest | API 5000 |
 | `client/` | Clinic app — React 19 + Vite + Tailwind 4, Vitest | 5173 |
 | `admin/` | Operator console (platform realm) — React + Vite | 5174 |
 | `landing/` | Public site — Astro + React islands (Arabic at `/`, English at `/en/`) | 4321 |

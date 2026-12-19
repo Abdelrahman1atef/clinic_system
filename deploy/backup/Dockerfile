@@ -1,11 +1,15 @@
 # syntax=docker/dockerfile:1.7
 # 026 (R20, FR-024–FR-028, contracts/operations.md): the backup/restore image. It carries three things: Postgres
-# client tools (`pg_dump`/`pg_restore`/`psql` — this Alpine release no longer packages a 15.x client; `pg_dump`/
-# `pg_restore` are forward-compatible, so `postgresql16-client` dumping/restoring a Postgres 15 server is the
-# documented, supported pairing), `age` + `rclone` + `curl` for encryption/upload/heartbeat, and the compiled
-# server (`dist/` + the Prisma client) so `restore.sh` can run `verify-restore` itself after a restore. Scheduled
-# by `crond` (`crontab`, hourly) — `backup.sh`/`restore.sh` are also run directly with `docker compose exec backup
-# <script>`.
+# client tools (`pg_dump`/`pg_restore`/`psql`), `age` + `rclone` + `curl` for encryption/upload/heartbeat, and the
+# compiled server (`dist/` + the Prisma client) so `restore.sh` can run `verify-restore` itself after a restore.
+#
+# The client is `postgresql16-client`. This Alpine release no longer packages a 15.x client, and `pg_dump`/
+# `pg_restore` are forward-compatible, so that was the documented, supported pairing against a 15 server; since the
+# harness moved to 16 the two are the same major, and the same argument keeps a 17+ server workable without a new
+# image.
+#
+# Scheduled by `crond` (`crontab`, hourly) — `backup.sh`/`restore.sh` are also run directly with
+# `docker compose exec backup <script>`.
 #
 # Built with the repository root as the build context (`deploy/compose.yaml` backup service: `context: ..`,
 # `dockerfile: deploy/backup/Dockerfile`) — unlike the api/web images, it needs both `server/` and this folder.

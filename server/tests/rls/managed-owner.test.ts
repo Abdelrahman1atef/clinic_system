@@ -2,7 +2,7 @@ import { execSync } from 'child_process';
 import path from 'path';
 import { PrismaClient } from '@prisma/client';
 import { ensureRoles } from '../../src/cli/db-roles';
-import { BYPASS_GROUP } from '../../src/cli/db-roles';
+import { BYPASS_GROUP, QUEUE_ROLE, STORE_ROLE } from '../../src/cli/db-roles';
 import { TEST_DATABASE_URL, TEST_DB_ROLE_PASSWORD } from '../setup/env';
 
 /**
@@ -46,8 +46,17 @@ beforeAll(async () => {
   await admin.$executeRawUnsafe(`CREATE DATABASE ${DATABASE} OWNER ${OWNER}`);
   const [version] = await admin.$queryRaw<{ version: number }[]>`SELECT current_setting('server_version_num')::int AS version`;
   if (version.version >= 160000) {
-    // PG16 CREATEROLE may administer only roles it has ADMIN on. Reproduce managed services' automatic non-inherited grant.
-    await admin.$executeRawUnsafe(`GRANT clinic_app, clinic_bypass, clinic_rls_bypass TO ${OWNER} WITH ADMIN TRUE, INHERIT FALSE`);
+    // PG16 CREATEROLE may administer only roles it has ADMIN on. Reproduce managed services' automatic non-inherited grant - over **every role
+    // db-roles manages**, derived from the module rather than typed here. The list was three names, and `app_session_store` and `app_queue` were
+    // left out: on this cluster those roles exist already, created by another principal, so `ensureRoles` reached `ALTER ROLE app_session_store`
+    // and PG16 refused it with "permission denied to alter role ... Only roles with the CREATEROLE attribute and the ADMIN option". A managed
+    // service that pre-created those two would have done exactly the same, so the simulation was incomplete rather than the product wrong: the
+    // owner that creates a role holds ADMIN on it by PG16's own rule.
+    const managed = ['clinic_app', 'clinic_bypass', BYPASS_GROUP, STORE_ROLE, QUEUE_ROLE];
+    const present = await admin.$queryRawUnsafe<{ rolname: string }[]>(
+      `SELECT rolname FROM pg_roles WHERE rolname IN (${managed.map((role) => `'${role}'`).join(', ')})`,
+    );
+    await admin.$executeRawUnsafe(`GRANT ${present.map((role) => role.rolname).join(', ')} TO ${OWNER} WITH ADMIN TRUE, INHERIT FALSE`);
     const [before] = await owner.$queryRaw<{ usage: boolean }[]>`SELECT pg_has_role(current_user, 'clinic_rls_bypass', 'USAGE') AS usage`;
     inheritedBeforeRepair = before.usage;
   }
