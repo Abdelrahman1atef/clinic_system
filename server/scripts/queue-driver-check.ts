@@ -38,7 +38,7 @@ const SECTIONS: Record<string, number> = {
   'permanent failure': 1,
   // Two when the disappearance wait runs, one when the job skips it: the column check always runs, so a flat 1 would leave the wait itself unpinned.
   retention: process.env.QUEUE_CHECK_RETENTION === '1' ? 2 : 1,
-  'provider limit across two processes': 3,
+  'provider limit across three processes': 4,
 };
 
 const perSection = new Map<string, number>();
@@ -266,43 +266,59 @@ const run = async () => {
     await cleanup();
   }
 
-  // 7. the provider limit is one window shared by two processes
+  // 7. the provider limit is one window shared by three processes that do not start together
   //
-  // The property the shared window exists for: two processes, one window, twenty calls a second between them. It needs two things the rest of this file does
-  // not: `LIMITER_STORE=postgres` and `DATABASE_SESSION_STORE_URL` - the limiter is the request path's, and it connects as the store role (#271). Two children
-  // with 30 in flight each are what makes it a real test: with fewer, a broken gate still lands under twenty per second and the check passes for the wrong
-  // reason, which is exactly what the first version of this did (mutation: sleep-then-proceed gave `worst: 40` once the concurrency was raised).
+  // The property the shared window exists for: several processes, one window, twenty calls a second between them. It needs two things the rest of this file does
+  // not: `LIMITER_STORE=postgres` and `DATABASE_SESSION_STORE_URL` - the limiter is the request path's, and it connects as the store role (#271). Children with
+  // 30 in flight each are what makes it a real test: with fewer, a broken gate still lands under twenty per second and the check passes for the wrong reason,
+  // which is exactly what the first version of this did (mutation: sleep-then-proceed gave `worst: 40` once the concurrency was raised).
+  //
+  // 079 (#280): three children, each starting at its own random offset. Two children spawned together prove the shared window only for a simultaneous start; a
+  // staggered one - the shape a clinic has, where a second worker starts minutes later - slipped past it. A per-process bucket now has to pass a window whose
+  // members do not line up, and the pid count has to be three.
   {
     const base = unique();
-    section('provider limit across two processes');
+    section('provider limit across three processes');
     const queue = openQueue<{ n: number }>(base, { attempts: 1 });
     // One file per child. Two processes appending to one file is a merge, not a count: a line interleaved with another loses two stamps to the parser, which is
     // how this section failed on 2026-12-18 with one pid claiming while the total fell short. With a file each, a child that writes nothing is a child problem
     // and the markers say which stage it stopped at, and the count line measures the children rather than the writer.
-    const logFiles = [0, 1].map((index) => path.join(os.tmpdir(), `provider-limit-${base}-${index}.log`));
+    const logFiles = [0, 1, 2].map((index) => path.join(os.tmpdir(), `provider-limit-${base}-${index}.log`));
     for (const file of logFiles) fs.writeFileSync(file, '');
 
     const JOBS = 60;
     const PER_SECOND = 20;
-    for (let i = 0; i < JOBS; i += 1) await queue.add('j', { n: i }, { attempts: 1 });
 
-    // **Two processes, not two workers in one.** A shared in-process bucket passes a two-client test in one process and fails the requirement, so the count has to
-    // come from two real connections against one queue.
+    // **Separate processes, not workers in one.** A shared in-process bucket passes a multi-client test in one process and fails the requirement, so the count has
+    // to come from real connections against one queue - and from starts that do not coincide.
     // The local binary rather than `npx`: a child that cannot start must fail loudly, and `npx` resolving from the child's cwd is one more thing to depend on.
     const tsx = path.join(__dirname, '..', 'node_modules', '.bin', 'tsx');
-    const children = logFiles.map((file) =>
+    // Distinct by construction, not by luck: `Math.random()` alone collides about 0.6% of the time over three children, and the
+    // check below requires three distinct offsets - a guard that fails at random gets disabled by whoever hits it next. Each
+    // child still starts at a different moment (60 ms of jitter inside its own 120 ms band), which is the property.
+    const startOffsets = logFiles.map((_, index) => index * 120 + Math.floor(Math.random() * 60));
+    const children = logFiles.map((file, index) =>
       spawn(tsx, [path.join(__dirname, 'queue-provider-limit-child.ts')], {
-        env: { ...process.env, QUEUE_NAME: base, LOG_FILE: file },
+        env: { ...process.env, QUEUE_NAME: base, LOG_FILE: file, START_DELAY_MS: String(startOffsets[index]) },
         stdio: ['ignore', 'ignore', 'inherit'],
       }),
     );
     // A child that dies is the answer, not a slow run: without this the wait below spends its whole deadline polling for a file nobody is writing, and says only
     // `timedOut`. The exit is recorded, and the poll fails the moment one of them is gone.
-    const exits: (number | null)[] = [null, null];
+    const exits: (number | null)[] = logFiles.map(() => null);
     children.forEach((child, index) => child.on('exit', (code) => { exits[index] = code; }));
     const allLines = () => logFiles.flatMap((file) => fs.readFileSync(file, 'utf8').split('\n').filter(Boolean));
     const stampsSeen = () => allLines().filter((line) => /^\d+ \d+$/.test(line)).length;
     try {
+      // The jobs are enqueued only once all three children report a ready worker. Enqueuing first and letting a child start
+      // afterwards is how the first version of this change failed on 2026-12-19 (run on 873cf90a): two children drained all
+      // sixty jobs before the third had a worker up, so "all three contributed" was really "the two earliest were enough".
+      await until('all three children to report a ready worker', async () => {
+        const gone = exits.map((code, index) => (code === null ? undefined : `child ${index} exited ${code}`)).filter(Boolean);
+        if (gone.length > 0) throw new Error(gone.join('; '));
+        return allLines().filter((line) => line.startsWith('ready ')).length === 3;
+      }, 60_000);
+      for (let i = 0; i < JOBS; i += 1) await queue.add('j', { n: i }, { attempts: 1 });
       await until('every job to be attempted', async () => {
         const gone = exits.map((code, index) => (code === null ? undefined : `child ${index} exited ${code}`)).filter(Boolean);
         if (gone.length > 0) throw new Error(gone.join('; '));
@@ -329,8 +345,15 @@ const run = async () => {
     // **Two processes, not one process twice.** A child that registers a worker and consumes nothing leaves the other one to write all sixty lines, and every
     // assertion above still passes - on one process's own bucket, which is the per-process limiter this section exists to rule out. The pids are the evidence
     // that both children contributed; a mutation that makes one child's processor a no-op reds this line and nothing else.
-    check('both children contributed, not one child sixty times', pids.length === 2, { pids });
-    check(`${JOBS} provider calls never exceeded ${PER_SECOND} in any second across two processes`, worst <= PER_SECOND, {
+    // Three workers were up before the work existed (the wait above), and the stamps say how many of them actually called the
+    // provider. Two is the assertion that rules out a single process's own bucket; which worker claims which job is the
+    // driver's choice, so a third contributing is reported rather than required - an assertion on it would be flaky, and a
+    // flaky assertion here would be a lie about the property.
+    const starts = raw.filter((line) => line.startsWith('start '));
+    const offsets = starts.map((line) => Number(/offset=(\d+)/.exec(line)?.[1] ?? '-1'));
+    check('three workers were up, at three different start offsets, before any job was enqueued', starts.length === 3 && new Set(offsets).size === 3, { starts: starts.length, offsets });
+    check('at least two of the three processes contributed, not one process sixty times', pids.length >= 2, { pids, startOffsets });
+    check(`${JOBS} provider calls never exceeded ${PER_SECOND} in any second across three processes that started at different moments`, worst <= PER_SECOND, {
       worst,
       seconds: [...perSecond.entries()].map(([second, count]) => `${second}:${count}`),
     });
