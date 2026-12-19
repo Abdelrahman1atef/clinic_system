@@ -27,6 +27,8 @@
 #
 #   deploy/local/start.sh --is-loopback <name>   print `loopback` and exit 0, or `name` and exit 1. The one definition of a name a clinic cannot
 #                                                be served on, for anything that would otherwise keep a second copy of the rule.
+#   deploy/local/start.sh --init --init-only     write deploy/.env and the master key, then stop. The secret generation without a stack: the
+#                                                native Windows installation needs the same secrets and has no Docker to continue into.
 set -eu
 
 say() { printf '%s\n' "$*"; }
@@ -65,6 +67,7 @@ while [ $# -gt 0 ]; do
     --init) INIT=1; shift ;;
     --demo) DEMO=1; shift ;;
     --clinic) CLINIC=1; shift ;;
+    --init-only) INIT_ONLY=1; shift ;;
     --is-loopback)
       # Answers the one question and exits: nothing is read, written or started.
       shift
@@ -252,6 +255,16 @@ if [ -f "$ENV_FILE" ] && ! grep -q '^INSTALLATION_ID=..*' "$ENV_FILE"; then
   fi
   say "0/6  INSTALLATION_ID was not set: added ${NEW_ID} to $ENV_FILE (it names this installation's queue namespace)."
   say "      If this machine is a restore, use the id the backup manifest records instead - docs/operations/backup-restore.md."
+fi
+
+# --- 0c. --init-only: the secrets, and nothing that needs a stack -------------------------------------------------
+# 079 WP-06: the native Windows installation generates the same secrets from the same example and has no Docker to continue into. Stopping here
+# is what lets it use this script rather than a second implementation of the same file - and the four switches, the placeholders and the master
+# key stay defined in one place.
+if [ "${INIT_ONLY:-0}" = "1" ]; then
+  [ "$INIT" = "1" ] || die "--init-only writes the installation's secrets; it means nothing without --init"
+  say "0/6  --init-only: $ENV_FILE is written and nothing was started"
+  exit 0
 fi
 
 # --- 1. the name ------------------------------------------------------------------------------------------------
