@@ -59,6 +59,9 @@ file, and its age is the service's age: a stale heartbeat means *the thing that 
 notice by itself. `backup.sh` still writes the same file inside its run; the service overwrites it a moment later with the same facts. One writer per
 installation once the run is over.
 
+It lives in `Recovery` and not in `Logs` for the same reason. A service that can rewrite the record of when it last backed up, in a directory it already
+writes anyway, can hide its own failure; here the record sits beside the state it can be compared against, and `status` reads both.
+
 ## The five verdicts
 
 | Verdict | What it means | What to do |
