@@ -103,22 +103,25 @@ SAFE_TARGET=$(printf '%s' "$TARGET_URL" | sed -E 's#(://[^:/@]+):[^@]*@#\1:***@#
 # database was refused as "not empty", and `clinic_app\r` is not `clinic_app`, so the guard below let a restore as the application role through.
 PSQL_VALUE=""
 PSQL_ERROR=""
+# The connection string is the FIRST argument here and the LAST one on psql's command line: options come first, the database name comes last, and anything
+# after it is a trailing argument psql ignores.
 psql_value() {
-  local err status
+  local url="$1" err status
+  shift
   err="$(mktemp)"
-  PSQL_VALUE="$(psql -w "$@" 2>"$err")"
+  PSQL_VALUE="$(psql -w "$@" "$url" 2>"$err")"
   status=$?
   PSQL_ERROR="$(tr -d '\r' < "$err")"
   rm -f "$err"
   PSQL_VALUE="$(printf '%s' "$PSQL_VALUE" | tr -d '\r')"
   return "$status"
 }
-psql_value "$TARGET_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c 'SELECT current_user' || refuse "cannot connect to $SAFE_TARGET ($PSQL_ERROR)"
+psql_value "$TARGET_URL" -X -A -t -v ON_ERROR_STOP=1 -c 'SELECT current_user' || refuse "cannot connect to $SAFE_TARGET ($PSQL_ERROR)"
 ROLE="$PSQL_VALUE"
 case "$ROLE" in
   clinic_app | clinic_bypass) refuse "connect as the database owner (the role migrations run as), not $ROLE" ;;
 esac
-psql_value "$TARGET_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S')" || refuse "cannot count the relations in $SAFE_TARGET ($PSQL_ERROR)"
+psql_value "$TARGET_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S')" || refuse "cannot count the relations in $SAFE_TARGET ($PSQL_ERROR)"
 TABLES="$PSQL_VALUE"
 if [ "$TABLES" != "0" ]; then
   [ "$FORCE" = "1" ] || refuse "$SAFE_TARGET is not empty ($TABLES relations) — restore into an empty database, or pass --force to replace it"

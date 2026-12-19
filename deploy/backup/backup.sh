@@ -191,10 +191,15 @@ DUMP_URL="$(libpq_url "$DATABASE_BYPASS_URL")" || fail "database-url"
 # answer would have been a password prompt on stderr. `-w` as well as the caller's flags, because a value this script captures must never be a prompt.
 PSQL_VALUE=""
 PSQL_ERROR=""
+# The connection string is the FIRST argument here and the LAST one on psql's command line, because that is where psql wants it: options come first and
+# the database name comes last, and anything after the database name is a trailing argument psql ignores. Prepending `-w` to a call that already had the
+# URL first therefore produced `psql -w <url> -X -A -t -v ON_ERROR_STOP=1 -c <sql>`, which dropped `-A`, `-t` and `-c` with a warning, read the SQL from
+# a stdin that is now closed by design, and returned nothing - the empty answer that cost a run to read.
 psql_value() {
-  local err status
+  local url="$1" err status
+  shift
   err="$(mktemp)"
-  PSQL_VALUE="$(psql -w "$@" 2>"$err")"
+  PSQL_VALUE="$(psql -w "$@" "$url" 2>"$err")"
   status=$?
   PSQL_ERROR="$(tr -d '\r' < "$err")"
   rm -f "$err"
@@ -244,7 +249,7 @@ case "$DUMP_USERINFO" in
   *) DUMP_PASSWORD_IN_URL=no ;;
 esac
 echo "backup: dump role $DUMP_ROLE, password in the connection string: $DUMP_PASSWORD_IN_URL"
-psql_value "$DUMP_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c "$BYPASS_SQL" || fail_with_detail "rls-bypass-check" "role=$DUMP_ROLE password-in-url=$DUMP_PASSWORD_IN_URL: $PSQL_ERROR"
+psql_value "$DUMP_URL" -X -A -t -v ON_ERROR_STOP=1 -c "$BYPASS_SQL" || fail_with_detail "rls-bypass-check" "role=$DUMP_ROLE password-in-url=$DUMP_PASSWORD_IN_URL: $PSQL_ERROR"
 BYPASS_OK="$PSQL_VALUE"
 case "$BYPASS_OK" in
   ok-*) : ;;

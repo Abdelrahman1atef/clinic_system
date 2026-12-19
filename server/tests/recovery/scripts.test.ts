@@ -82,6 +82,34 @@ describe('the backup shell outside the image', () => {
     }
   });
 
+  it('put the connection string last on psql\'s command line, where psql wants it', () => {
+    // `psql -w <url> -X -A -t -c <sql>` drops everything after the database name - the Windows build says so with a warning and then reads its SQL from a
+    // stdin that is closed by design, so the answer is empty and the reason is "the query returned nothing". The shape is asserted by running the helper
+    // against a psql that prints its own argv, because a text assertion would not see an argument order.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'psql-argv-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'psql'), '#!/bin/sh\nfor a in "$@"; do printf \'%s\\n\' "$a"; done\n', { mode: 0o755 });
+      for (const name of ['backup.sh', 'restore.sh']) {
+        const text = read(name);
+        const start = text.indexOf('psql_value() {');
+        const fn = text.slice(start, text.indexOf('\n}', start) + 2);
+        const run = spawnSync(
+          'bash',
+          ['-c', `${fn}\npsql_value postgresql://clinic_bypass:secret@127.0.0.1:5432/db -X -A -t -v ON_ERROR_STOP=1 -c 'SELECT 1'; printf '%s' "$PSQL_VALUE"`],
+          { env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ''}` }, encoding: 'utf8' },
+        );
+        const argv = (run.stdout ?? '').split('\n');
+        expect({ name, last: argv[argv.length - 1] }).toEqual({ name, last: 'postgresql://clinic_bypass:secret@127.0.0.1:5432/db' });
+        // Every flag is before it, and the value-bearing ones are there at all.
+        const flags = argv.slice(0, -1);
+        expect({ name, has: ['-w', '-X', '-A', '-t', '-v', '-c'].every((flag) => flags.includes(flag)) }).toEqual({ name, has: true });
+        expect({ name, urlTwice: flags.some((arg) => arg.startsWith('postgresql://')) }).toEqual({ name, urlTwice: false });
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('carries psql\'s message into the failure, so the next run says why it could not ask', () => {
     const script = code(read('backup.sh'));
     expect(script).toContain('fail_with_detail "rls-bypass-check" "role=$DUMP_ROLE password-in-url=$DUMP_PASSWORD_IN_URL: $PSQL_ERROR"');
