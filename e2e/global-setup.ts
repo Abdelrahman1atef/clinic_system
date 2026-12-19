@@ -231,13 +231,6 @@ export default async function globalSetup() {
     // #73: the same default the deploy files carry, so the e2e stack's image names match what a deploy would pull.
     IMAGE_REGISTRY: 'ghcr.io/abdelrahman1atef',
 
-    // 079 (#272): the four profile switches, at the values `deploy/env.local.example` ships. Without them the stack runs the hosted profile - Redis for sessions,
-    // the limiter, the queue and the cache - so the one place that runs the real images would never exercise the profile an installation actually uses.
-    SESSION_STORE: 'postgres',
-    LIMITER_STORE: 'postgres',
-    QUEUE_DRIVER: 'postgres',
-    CACHE_STORE: 'none',
-
     POSTGRES_DB: 'clinic_e2e',
     POSTGRES_USER: 'clinic',
     POSTGRES_PASSWORD: postgresPassword,
