@@ -10,8 +10,10 @@
  *     backup and a target written by two runs;
  *   - a slot missed while the machine was off runs once when it comes back, not once per missed hour;
  *   - the heartbeat is written after every attempt from this state, so a service that stopped running goes stale rather than looking healthy;
- *   - a stop is a stop: the current child is terminated, the state is written, and the process exits 0 so WinSW does not read an orderly shutdown as
- *     a crash.
+ *   - a stop is a stop: the running child is held (see `SpawnHooks`) and terminated when the service is asked to stop, so `pg_dump` and `rclone` are
+ *     not left as orphans writing into a backup nobody will finish. The run is recorded as `stopped-by-service`, which is neither a success nor a
+ *     failure: nothing said the backup was wrong, and the next scheduled run is the one that reports. WinSW's `stoptimeout` (30s) is what kills the
+ *     process if even that does not return.
  */
 
 import fs from 'fs';
@@ -50,12 +52,35 @@ export interface TickResult {
 export interface RecoveryService {
   tick: (options?: { daily?: boolean }) => Promise<TickResult>;
   current: () => RecoveryState;
+  /** Terminates the run in progress, if there is one. The run records itself as `stopped-by-service`. */
+  stop: () => void;
 }
 
 export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
   const spawn = deps.spawn ?? spawnChild;
   let state: RecoveryState = deps.readState(deps.config.statePath).state ?? emptyState();
   let busy = false;
+  // The child that is running, if one is. Held so a service stop can end it rather than leaving it to be orphaned by WinSW's own kill.
+  let running: { kill: () => void } | null = null;
+  let stopping = false;
+
+  /** Every spawn goes through here, so the handle is held for every child and not only for the backup. */
+  const spawnHeld: SpawnFn = (input, hooks) =>
+    spawn(input, {
+      onSpawn: (child) => {
+        running = child;
+        if (stopping) child.kill();
+        if (hooks && hooks.onSpawn) hooks.onSpawn(child);
+      },
+    });
+
+  const stop = (): void => {
+    stopping = true;
+    if (running) {
+      running.kill();
+      deps.log('run_terminated', { reason: 'the service was asked to stop' });
+    }
+  };
 
   const persist = (): void => {
     deps.writeState(deps.config.statePath, state);
@@ -100,21 +125,25 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
           startedAt: now,
           daily,
         },
-        spawn,
+        spawnHeld,
       );
 
       state.last_attempt = attempt;
       if (attempt.outcome === 'success') {
         state.last_success = attempt;
         state.consecutive_failures = 0;
+      } else if (attempt.outcome === 'stopped-by-service') {
+        // Neither a success nor a failure. A service stop is not evidence that the backup is broken, and counting it would flip a healthy machine to
+        // `failing` after two ordinary restarts. It is in the state and the log, and the next scheduled run is the one that reports.
+        deps.log('backup_interrupted', { reason: attempt.reason });
       } else {
         state.last_failure = attempt;
         state.consecutive_failures += 1;
       }
       state.target = { path: deps.config.targetWindowsPath, present: deps.fileExists(deps.config.targetWindowsPath), checked_at: deps.now().toISOString() };
       // The heartbeat goes out before the key check and the rehearsal: those can take minutes, and the backup's own outcome is the fact the clinic
-      // reads first.
-      deps.writeHeartbeat(deps.config.heartbeatPath, state);
+      // reads first. An interrupted run writes nothing: there is no outcome to report, and a `failed` heartbeat for an orderly stop is a false alarm.
+      if (attempt.outcome !== 'stopped-by-service') deps.writeHeartbeat(deps.config.heartbeatPath, state);
       deps.log(attempt.outcome === 'success' ? 'backup_finished' : 'backup_failed', {
         outcome: attempt.outcome,
         reason: attempt.reason,
@@ -122,6 +151,12 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
         documents: attempt.documents,
         duration_seconds: attempt.duration_seconds,
       });
+
+      if (attempt.outcome === 'stopped-by-service') {
+        state.schedule.next_due_at = nextDue(deps.now()).due.toISOString();
+        persist();
+        return { ran: true, attempt };
+      }
 
       state.key_check = await checkKey();
       if (daily && rehearsalDue(state, deps.now(), deps.config.rehearsalEveryDays)) {
@@ -155,7 +190,7 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
         now: deps.now,
         previous: state.key_check,
       },
-      spawn,
+      spawnHeld,
     );
     deps.log('key_check', { outcome: record.outcome, reason: record.reason, last_ok_at: record.last_ok_at });
     return record;
@@ -178,17 +213,19 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
       deps.log('rehearsal_skipped', { reason: 'key-absent' });
       return record;
     }
-    const record = await runRehearsal({ config: deps.config, env: buildChildEnv(deps.config, process.env), spawn, now: deps.now, log: deps.log });
+    const record = await runRehearsal({ config: deps.config, env: buildChildEnv(deps.config, process.env), spawn: spawnHeld, now: deps.now, log: deps.log });
     deps.log('rehearsal', { outcome: record.outcome, reason: record.reason });
     return record;
   };
 
-  return { tick, current: () => state };
+  return { tick, current: () => state, stop };
 };
 
 export interface LoopDeps extends ServiceDeps {
   sleep: (ms: number) => Promise<void>;
   isStopping: () => boolean;
+  /** Called once the service exists, so a signal handler can terminate the run in progress instead of waiting for WinSW's timeout. */
+  register?: (service: RecoveryService) => void;
 }
 
 /** The wait between checks: a minute, so a stop is answered inside a minute, and so a clock that jumped is noticed within one. */
@@ -196,6 +233,7 @@ export const LOOP_POLL_MS = 60 * 1000;
 
 export const runServiceLoop = async (deps: LoopDeps): Promise<void> => {
   const service = createRecoveryService(deps);
+  if (deps.register) deps.register(service);
   const initial = service.current();
   if (initial.service_started_at === null) {
     initial.service_started_at = deps.now().toISOString();

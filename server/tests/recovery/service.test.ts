@@ -222,6 +222,69 @@ describe('one tick', () => {
   });
 });
 
+describe('a service stop while a run is going', () => {
+  it('terminates the child, records the interruption, and does not fail the machine', async () => {
+    // The reviewer's finding: the docblock promised this and nothing held the child. WinSW's 30-second stoptimeout would hard-kill node and leave
+    // `pg_dump` and `rclone` orphaned mid-backup, which is a half-written backup on the clinic's disk at the worst moment.
+    let killed = 0;
+    let heartbeats = 0;
+    const state = emptyState();
+    state.last_success = {
+      started_at: '2026-12-19T16:00:00.000Z',
+      finished_at: '2026-12-19T16:04:00.000Z',
+      outcome: 'success',
+      reason: null,
+      detail: null,
+      documents: 2,
+      exit_code: 0,
+      daily: false,
+      duration_seconds: 240,
+    };
+    state.last_attempt = state.last_success;
+    const service = createRecoveryService({
+      config: config(),
+      spawn: (_input, hooks) =>
+        new Promise<ChildResult>((resolve) => {
+          if (hooks && hooks.onSpawn) {
+            hooks.onSpawn({
+              kill: () => {
+                killed += 1;
+                resolve({ code: null, timedOut: false, stdout: 'backup: starting\n', stderr: '' });
+              },
+            });
+          }
+        }),
+      now: () => new Date('2026-12-19T17:00:00Z'),
+      fileExists: () => true,
+      readState: () => ({ state, readable: true, missing: false, error: null }),
+      writeState: (_file, next) => {
+        Object.assign(state, next);
+      },
+      writeHeartbeat: () => {
+        heartbeats += 1;
+        return true;
+      },
+      log: () => undefined,
+    });
+
+    const ticking = service.tick();
+    await new Promise((resolve) => setImmediate(resolve));
+    service.stop();
+    const result = await ticking;
+
+    expect(killed).toBe(1);
+    expect(result.attempt?.outcome).toBe('stopped-by-service');
+    // Nothing said the backup was wrong, so the heartbeat is not rewritten with a failure and the failure count does not move: two ordinary restarts
+    // must not read as a broken clinic.
+    expect(heartbeats).toBe(0);
+    expect(state.consecutive_failures).toBe(0);
+    expect(state.last_failure).toBeNull();
+    expect(state.last_attempt?.outcome).toBe('stopped-by-service');
+    // The slot still moves on, so the loop does not ask again the moment the run is gone.
+    expect(state.schedule.next_due_at).toBe('2026-12-19T18:00:00.000Z');
+  });
+});
+
 describe('the key media', () => {
   it('is checked after a run when it is in the machine, and the date is kept', async () => {
     const h = harness();

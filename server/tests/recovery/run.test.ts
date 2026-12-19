@@ -76,6 +76,14 @@ describe('classifying what the shell said', () => {
     expect(result.detail).toContain('No such file or directory');
   });
 
+  it('is its own outcome when the service was stopped while the run was going', () => {
+    // A child terminated by the service, not by its own bound: no exit code, no timeout. Calling that a failed backup would be a lie about the
+    // backup, and calling it a success would be a lie about the hour.
+    const result = classifyBackupResult({ code: null, timedOut: false, stdout: 'backup: starting 20261219T170000Z\n', stderr: '' });
+    expect(result.outcome).toBe('stopped-by-service');
+    expect(result.reason).toBe('stopped-by-service');
+  });
+
   it('is a timeout, not a failure of the backup, when the service had to kill it', () => {
     const result = classifyBackupResult({ code: null, timedOut: true, stdout: 'backup: starting\n', stderr: '' });
     expect(result.outcome).toBe('timed-out');

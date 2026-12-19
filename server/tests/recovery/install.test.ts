@@ -61,7 +61,17 @@ describe('the recovery scripts a clinic runs', () => {
     expect(code(install)).toContain("Fail 2 'the installation .env to exist'");
   });
 
-  it('give the recovery account what it needs and no more', () => {
+  it('registers the service before it grants anything to its account', () => {
+    // The reviewer's finding: `icacls` cannot map a virtual account that does not exist yet, so granting in step 1 failed on a clean machine and then
+    // worked on the second run, which reads as flakiness rather than as a bug. The order is the fix, so the order is what is asserted.
+    const installAt = install.indexOf("$install = Invoke-Native -Exe $serviceExe -ArgList @('install')");
+    const firstGrantAt = install.indexOf('Set-DirectoryAcl -Path $recoveryDir');
+    expect(installAt).toBeGreaterThan(-1);
+    expect(firstGrantAt).toBeGreaterThan(-1);
+    expect(installAt).toBeLessThan(firstGrantAt);
+  });
+
+  it('gives the recovery account what it needs and no more', () => {
     expect(code(install)).toContain('Set-DirectoryAcl -Path $recoveryDir');
     expect(code(install)).toContain('Set-DirectoryAcl -Path $backupsDir');
     expect(code(install)).toContain('Set-DirectoryAcl -Path $logsDir');

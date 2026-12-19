@@ -152,9 +152,10 @@ export const runRehearsal = async (deps: RehearsalDeps): Promise<Rehearsal> => {
     APP_DIR: deps.config.appDir,
   };
 
-  // The database name is `[a-z0-9_]` by construction, so it needs no quoting and cannot end the shell string it sits in.
+  // `psql.exe` directly, with the connection string as an argv element rather than inside a shell string: a password may contain a `$`, a backtick or
+  // a quote, and a shell would expand or end on it. The database name is `[a-z0-9_]` by construction, so the statement needs no quoting either.
   const psql = (statement: string) =>
-    deps.spawn({ file: deps.config.bashExe, args: ['-c', `psql "${ownerUrl}" -X -q -v ON_ERROR_STOP=1 -c '${statement}'`], env: childEnv, timeoutMs: 60_000 });
+    deps.spawn({ file: path.join(deps.config.pgBinDir, 'psql.exe'), args: [ownerUrl, '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-c', statement], env: childEnv, timeoutMs: 60_000 });
 
   let created = false;
   let restoreCode: number | null = null;

@@ -28,12 +28,20 @@ export interface SpawnInput {
   stdin?: string;
 }
 
-export type SpawnFn = (input: SpawnInput) => Promise<ChildResult>;
+/**
+ * A hook for the one caller that has to be able to stop the child: the service, on its way down. Without it a service stop is a `TerminateProcess` on
+ * node, which leaves `pg_dump` and `rclone` running as orphans and a backup half-written on the clinic's disk - the worst moment to leave one.
+ */
+export interface SpawnHooks {
+  onSpawn?: (child: { kill: () => void }) => void;
+}
+
+export type SpawnFn = (input: SpawnInput, hooks?: SpawnHooks) => Promise<ChildResult>;
 
 /** How long a child gets between the polite kill and the forced one. */
 const KILL_GRACE_MS = 10_000;
 
-export const spawnChild: SpawnFn = (input) =>
+export const spawnChild: SpawnFn = (input, hooks) =>
   new Promise<ChildResult>((resolve, reject) => {
     const child = spawn(input.file, input.args, {
       cwd: input.cwd,
@@ -47,6 +55,8 @@ export const spawnChild: SpawnFn = (input) =>
     if (input.stdin !== undefined) {
       child.stdin?.end(input.stdin);
     }
+
+    if (hooks && hooks.onSpawn) hooks.onSpawn({ kill: () => child.kill() });
 
     let stdout = '';
     let stderr = '';
