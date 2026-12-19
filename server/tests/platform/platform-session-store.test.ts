@@ -17,8 +17,12 @@ const PREFIX = 'test:267:';
 const admin = (name: string) => `${PREFIX}${name}`;
 const sid = (name: string) => `${PREFIX}sid:${name}`;
 
-const session = (adminId: string, sessionId: string): PlatformSession =>
-  ({ sid: sessionId, admin_id: adminId, started_ms: Date.now(), ...({} as Record<string, never>) }) as PlatformSession;
+const session = (adminId: string, sessionId: string): PlatformSession => ({
+  admin_id: adminId,
+  sid: sessionId,
+  issued_at: new Date().toISOString(),
+  user_agent: null,
+});
 
 const clear = async () => {
   await storeDb().$executeRaw`DELETE FROM auth_sessions WHERE key LIKE ${PREFIX + '%'} OR user_id LIKE ${PREFIX + '%'}`;
@@ -97,7 +101,15 @@ describe('the platform realm in the database (079 #267)', () => {
     const results = await Promise.all(Array.from({ length: 10 }, () => store.reserveAttempt(a, 5)));
     const admitted = results.filter((r) => r.lockedForSeconds === 0);
     expect(admitted).toHaveLength(5);
-    expect(results.filter((r) => r.lockedForSeconds > 0).every((r) => r.lockedForSeconds === BASE_LOCK_SECONDS)).toBe(true);
+    // Every refused caller sees the lock's **remaining** time, which is the base duration minus however long ago the first caller set it. Asserting exactly the
+    // base passed on a quiet machine and failed on a loaded runner - the kind of assertion that teaches nothing. What matters is that they all see one and the
+    // same lock: positive, and within a few seconds of the base rather than the base doubled.
+    const refused = results.filter((r) => r.lockedForSeconds > 0);
+    expect(refused).toHaveLength(5);
+    for (const r of refused) {
+      expect(r.lockedForSeconds).toBeGreaterThan(BASE_LOCK_SECONDS - 5);
+      expect(r.lockedForSeconds).toBeLessThanOrEqual(BASE_LOCK_SECONDS);
+    }
     // One escalation step, not one per refused guess: the level is 1, so the next lock is twice the base rather than 32 times it.
     await expire(LOCK_KEY(a));
     for (let i = 0; i < 5; i += 1) await store.recordFailure(a, 5);
