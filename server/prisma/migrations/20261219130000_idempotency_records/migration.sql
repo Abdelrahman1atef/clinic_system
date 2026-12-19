@@ -21,7 +21,7 @@ CREATE TABLE "idempotency_records" (
   -- that outlived its retention cannot overwrite a record another caller has taken over, and a run that threw cannot delete that caller's claim. A token rather
   -- than the expiry timestamp, because the timestamp goes through a JavaScript `Date` and loses the microseconds Postgres stored - a guard that compares the
   -- two is a guard that never matches (found by the replay case, which then polled for two seconds and refused a call that had already succeeded).
-  "claim" UUID NOT NULL,
+  "claim" UUID NOT NULL DEFAULT gen_random_uuid(),
   "created_at" TIMESTAMPTZ NOT NULL DEFAULT now(),
   "expires_at" TIMESTAMPTZ NOT NULL,
   CONSTRAINT "idempotency_records_pkey" PRIMARY KEY ("key")

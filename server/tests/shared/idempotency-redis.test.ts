@@ -23,6 +23,14 @@ jest.mock('../../src/config/redis', () => {
       async del(key: string) {
         return data.delete(key) ? 1 : 0;
       },
+      // The two conditional operations, modelled the way the scripts behave: compare the stored value to the caller's token, then write or delete. A release
+      // passes one argument after the key, a write passes three - which is enough for a fake whose job is the contract, not Lua.
+      async eval(_script: string, _keys: number, key: string, ...args: string[]) {
+        if (data.get(key) !== args[0]) return 0;
+        if (args.length === 1) return data.delete(key) ? 1 : 0;
+        data.set(key, args[1]);
+        return 1;
+      },
     },
   };
 });
@@ -72,6 +80,29 @@ describe('the idempotency record on the hosted profile (079 #286)', () => {
     expect(recovered).toEqual({ n: 1 });
   });
 
+  it('does not delete a claim that is no longer its own when the operation throws', async () => {
+    // The guard the token buys, and the reason a shared sentinel was not enough: with one constant there is no way to tell your claim from somebody else's, so a
+    // failed run would delete the claim of the caller that took over after your TTL ran out.
+    const target = key('takeover-throws');
+    await expect(
+      rememberOnceRedis(target, 60, async () => {
+        data.set(target, 'claim:another-caller');
+        throw new Error('provider timeout');
+      }),
+    ).rejects.toThrow('provider timeout');
+    expect(data.get(target)).toBe('claim:another-caller');
+  });
+
+  it('does not overwrite a claim that is no longer its own when the operation succeeds', async () => {
+    const target = key('takeover-writes');
+    const result = await rememberOnceRedis(target, 60, async () => {
+      data.set(target, 'claim:another-caller');
+      return { n: 1 };
+    });
+    expect(result).toEqual({ n: 1 });
+    expect(data.get(target)).toBe('claim:another-caller');
+  });
+
   it('refuses a second caller while the first is still running', async () => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => {
@@ -94,11 +125,11 @@ describe('the idempotency record on the hosted profile (079 #286)', () => {
     // The sentinel is there and nothing will overwrite it: exactly what a caller sees while another process is mid-operation, and what it must not answer by
     // running the operation itself.
     await rememberOnceRedis(key('stuck'), 60, async () => {
-      // Deliberately leaves the sentinel behind: this call's answer write is what the next line removes.
-      data.set(key('stuck'), '__idempotency_in_flight__');
+      // Deliberately leaves a claim behind: the next line puts one there that nobody will ever answer.
+      data.set(key('stuck'), 'claim:held-by-somebody-else');
       return { n: 1 };
     });
-    data.set(key('stuck'), '__idempotency_in_flight__');
+    data.set(key('stuck'), 'claim:held-by-somebody-else');
     let runs = 0;
     await expect(rememberOnceRedis(key('stuck'), 60, async () => ({ n: ++runs }))).rejects.toBeInstanceOf(IdempotencyInFlight);
     expect(runs).toBe(0);

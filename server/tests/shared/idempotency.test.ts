@@ -40,8 +40,8 @@ describe('the idempotency record (079 #286)', () => {
 
   it('takes over a record whose retention has passed, so the table stays bounded', async () => {
     await storeDb().$executeRaw`
-      INSERT INTO idempotency_records ("key", "result", "expires_at")
-      VALUES (${key('expired')}, ${JSON.stringify({ chargeId: 'old' })}::jsonb, now() - interval '1 second')`;
+      INSERT INTO idempotency_records ("key", "claim", "result", "expires_at")
+      VALUES (${key('expired')}, gen_random_uuid(), ${JSON.stringify({ chargeId: 'old' })}::jsonb, now() - interval '1 second')`;
     let runs = 0;
     const fresh = await rememberOncePostgres(key('expired'), 60, async () => ({ chargeId: 'new', n: ++runs }));
     expect(runs).toBe(1);
@@ -50,8 +50,8 @@ describe('the idempotency record (079 #286)', () => {
 
   it('refuses while another caller holds the key, rather than running the operation twice', async () => {
     await storeDb().$executeRaw`
-      INSERT INTO idempotency_records ("key", "expires_at")
-      VALUES (${key('inflight')}, now() + interval '60 seconds')`;
+      INSERT INTO idempotency_records ("key", "claim", "expires_at")
+      VALUES (${key('inflight')}, gen_random_uuid(), now() + interval '60 seconds')`;
     let runs = 0;
     await expect(rememberOncePostgres(key('inflight'), 60, async () => ({ n: ++runs }))).rejects.toBeInstanceOf(IdempotencyInFlight);
     expect(runs).toBe(0);

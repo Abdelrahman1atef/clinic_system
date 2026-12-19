@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import redis from '../config/redis';
 import { env } from '../config/env';
@@ -126,26 +127,46 @@ const attempt = async <T>(key: string, ttlSeconds: number, run: () => Promise<T>
   }
 };
 
-/** The value a claim writes before the answer exists. A recorded answer is JSON, so it can never equal this string. */
-const PENDING = '__idempotency_in_flight__';
+/**
+ * A claim's value: a prefix and a token, deliberately **not** JSON, so a recorded answer can never be mistaken for a claim (an answer is JSON, and a string
+ * answer arrives quoted).
+ */
+const CLAIM_PREFIX = 'claim:';
 
 /**
- * The hosted profile's path, and it now **claims before it runs**.
+ * The two Redis operations that have to be conditional, and cannot be with `get` then `set`: a run that outlived its TTL must not overwrite the record another
+ * caller has taken over, and a run that threw must not delete that caller's claim. One round trip each, compared inside Redis - the same guard the database path
+ * gets from `WHERE "claim" = $1::uuid`, and the reason the token exists rather than a shared sentinel: with one constant there is no way to tell your claim from
+ * somebody else's.
+ */
+const WRITE_IF_CLAIMED = `if redis.call('get', KEYS[1]) == ARGV[1] then redis.call('set', KEYS[1], ARGV[2], 'EX', ARGV[3]) return 1 else return 0 end`;
+const RELEASE_IF_CLAIMED = `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end`;
+
+/**
+ * The hosted profile's path, and it claims before it runs.
  *
  * It used to be `get` -> `run` -> `set NX`: two concurrent callers both found nothing, both ran the operation, and one `set` lost the race - so the profile
- * production actually runs could still charge twice, which is the whole subject of #286. The claim is a `set NX` of {@link PENDING} **before** the operation,
- * the answer overwrites it afterwards, and a failed operation deletes it, so the next caller runs instead of being told a live claim exists.
- *
- * A second caller polls for the answer and refuses after {@link IN_FLIGHT_WAIT_MS}, exactly as the database path does: the contract is the same on both, and the
- * seam must not offer two behaviours under one name.
+ * production actually runs could still charge twice, which is the whole subject of #286. It claims first, polls for the answer, refuses after the same window
+ * the database path uses, and guards both the write and the release on its own token. The two paths have one contract because they do the same four things.
  */
-export const rememberOnceRedis = async <T>(key: string, ttlSeconds: number, run: () => Promise<T>): Promise<T> => {
-  const claimed = await redis.set(key, PENDING, 'EX', ttlSeconds, 'NX');
+export const rememberOnceRedis = async <T>(key: string, ttlSeconds: number, run: () => Promise<T>): Promise<T> =>
+  attemptRedis(key, ttlSeconds, run, true);
+
+/** `mayRetake` mirrors the database path: a claim can expire or be released between the claim and the read, and retrying that once is correct - retrying it
+ * without a bound would spin forever if a claim could never be taken. */
+const attemptRedis = async <T>(key: string, ttlSeconds: number, run: () => Promise<T>, mayRetake: boolean): Promise<T> => {
+  const token = `${CLAIM_PREFIX}${randomUUID()}`;
+  const claimed = await redis.set(key, token, 'EX', ttlSeconds, 'NX');
   if (claimed !== 'OK') {
     const deadline = Date.now() + IN_FLIGHT_WAIT_MS;
     for (;;) {
       const seen = await redis.get(key);
-      if (seen && seen !== PENDING) return JSON.parse(seen) as T;
+      if (seen === null) {
+        // Released by a failed run, or expired: the key is free again, so this caller takes it - once.
+        if (mayRetake) return attemptRedis(key, ttlSeconds, run, false);
+        throw new IdempotencyInFlight(key);
+      }
+      if (!seen.startsWith(CLAIM_PREFIX)) return JSON.parse(seen) as T;
       if (Date.now() >= deadline) throw new IdempotencyInFlight(key);
       await sleep(IN_FLIGHT_POLL_MS);
     }
@@ -155,10 +176,15 @@ export const rememberOnceRedis = async <T>(key: string, ttlSeconds: number, run:
     result = await run();
   } catch (error) {
     // Give the claim back, for the same reason the database path does: a failed operation must not hold the key for its whole retention window.
-    await redis.del(key).catch(() => undefined);
+    await redis.eval(RELEASE_IF_CLAIMED, 1, key, token).catch(() => undefined);
     throw error;
   }
-  await redis.set(key, JSON.stringify(result), 'EX', ttlSeconds);
+  const written = await redis.eval(WRITE_IF_CLAIMED, 1, key, token, JSON.stringify(result), String(ttlSeconds));
+  if (Number(written) === 0) {
+    // The operation ran, but its claim had expired and another caller took the key - so it may have run twice. Nothing can undo that here; this line is what
+    // stops it being silent.
+    logger.error('idempotency claim was taken over while the operation ran: the operation may have run twice', { key });
+  }
   return result;
 };
 
