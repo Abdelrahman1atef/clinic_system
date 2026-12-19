@@ -31,15 +31,18 @@ describe('the job that runs the local profile sets all four switches (#272)', ()
   it('the queue-driver job sets them, so it runs the profile rather than a mix', () => {
     const job = queueDriverJob();
     const missing = Object.entries(LOCAL_PROFILE)
-      .filter(([name, value]) => !new RegExp(`^\\s*${name}:\\s*${value}\\s*$`, 'm').test(job))
+      // The key may be written quoted or bare: `SESSION_STORE: postgres` and `'SESSION_STORE': postgres` are the same switch, and a case that only saw the
+      // first would pass on a job that set the second.
+      .filter(([name, value]) => !new RegExp(`^\\s*['"]?${name}['"]?:\\s*${value}\\s*$`, 'm').test(job))
       .map(([name]) => name);
     expect(missing).toEqual([]);
   });
 
   it('the e2e stack is back on the hosted profile, which is what its own budget was measured on', () => {
     // Not a wish: the reason the switches are absent, written as an assertion so putting them back is a decision with a test to change rather than a line to
-    // slip in. When the local-profile run is measured and made to fit, this case and the switches go back together.
+    // slip in. When the local-profile run is measured and made to fit, this case and the switches go back together. Quoted or bare, as above: `'SESSION_STORE':
+    // 'postgres'` in that env file would be the same switch and must fail here too.
     const e2e = fs.readFileSync(path.join(ROOT, 'e2e/global-setup.ts'), 'utf8');
-    for (const name of Object.keys(LOCAL_PROFILE)) expect(e2e).not.toMatch(new RegExp(`^\\s*${name}:`, 'm'));
+    for (const name of Object.keys(LOCAL_PROFILE)) expect(e2e).not.toMatch(new RegExp(`^\\s*['"]?${name}['"]?:`, 'm'));
   });
 });
