@@ -21,7 +21,9 @@ beforeEach(() => {
   fs.mkdirSync(path.join(tmp, 'bin'));
   log = path.join(tmp, 'calls.log');
   fs.writeFileSync(log, '');
-  // psql: the role check answers $FAKE_BYPASS_OK; every other call (the snapshot session) is only recorded and produces no dump marker.
+  // psql: the role check answers $FAKE_BYPASS_OK, a verdict rather than a boolean now - `ok-group` is what the query says for a role that is a member
+  // of clinic_rls_bypass with every policy in place, and anything else names the clause that failed. Every other call (the snapshot session) is only
+  // recorded and produces no dump marker.
   fake('psql', `echo "psql $*" >> "$FAKE_LOG"\ncase "$*" in *rolbypassrls*) printf '%s\n' "$FAKE_BYPASS_OK" ;; esac\nexit 0`);
   for (const tool of ['pg_dump', 'pg_restore', 'age', 'rclone', 'curl']) fake(tool, `echo "${tool} $*" >> "$FAKE_LOG"\nexit 0`);
   // T071-01: backup.sh asks the target guard first. Its own suite (tests/architecture/backup-target-guard.test.ts) proves what it decides;
@@ -51,15 +53,19 @@ const run = (bypassOk: string) => {
 
 describe('backup.sh refuses a bypass role that does not bypass (D3 P1)', () => {
   it('fails with a structured alert before any dump, upload or heartbeat when the role check says no', () => {
-    const r = run('f');
+    const r = run('missing-membership:clinic_bypass');
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('"event":"backup_failed"');
     expect(r.stderr).toContain('"reason":"rls-bypass-missing"');
     // The role check, and then only the T071-02 record of the failed run: no snapshot session, no dump, no upload, no heartbeat. The record
     // is written from the EXIT trap, which is exactly the path this test exercises.
+    // The verdict reaches the alert: the sentence the database gave, not a bare reason code.
+    expect(r.stderr).toContain('missing-membership:clinic_bypass');
     const psql = r.calls.filter((c) => c.startsWith('psql'));
     expect(psql).toHaveLength(2);
-    expect(psql[0]).toContain('rolbypassrls');
+    // The call is logged with its whole argument list, which now carries a multi-line query - so the assertion is on the line the log holds: the flags
+    // psql is given, and `-c` with the query on the next line of the same call.
+    expect(psql[0]).toBe('psql -w -X -A -t -v ON_ERROR_STOP=1 -c SELECT CASE');
     expect(psql[1]).toContain('INSERT INTO backup_runs');
     for (const tool of ['pg_dump', 'pg_restore', 'age ', 'rclone', 'curl']) expect(r.calls.some((c) => c.startsWith(tool))).toBe(false);
   });
@@ -72,14 +78,22 @@ describe('backup.sh refuses a bypass role that does not bypass (D3 P1)', () => {
 
   it('checks superuser / BYPASSRLS / group membership AND the presence of every rls_bypass policy in one query', () => {
     const script = fs.readFileSync(SCRIPT, 'utf8');
-    for (const needle of ['r.rolsuper OR r.rolbypassrls', "pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER')", "p.policyname = 'rls_bypass'", 'c.relrowsecurity']) {
+    // The query answers a sentence now, one clause per answer, so the needles are the clauses rather than the old single boolean expression.
+    for (const needle of [
+      'r.rolsuper',
+      'r.rolbypassrls',
+      "pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER')",
+      "p.policyname = 'rls_bypass'",
+      'c.relrowsecurity',
+      "'ok-group'",
+    ]) {
       expect(script).toContain(needle);
     }
     expect(script.indexOf('rls-bypass-missing')).toBeLessThan(script.indexOf('pg_export_snapshot'));
   });
 
   it('goes on to the dump when the role does bypass (the fake dump never writes its marker, so it stops there)', () => {
-    const r = run('t');
+    const r = run('ok-group');
     expect(r.stderr).not.toContain('rls-bypass');
     expect(r.stderr).toContain('"reason":"pg_dump"');
     expect(r.calls.filter((c) => c.startsWith('psql')).length).toBeGreaterThanOrEqual(2); // the role check, then the snapshot session

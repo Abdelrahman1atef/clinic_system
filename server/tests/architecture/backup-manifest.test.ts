@@ -217,6 +217,30 @@ describe('the queries in the backup path read tables that exist', () => {
       found.push(value);
       start.lastIndex = i + 1;
     }
+    // A query that arrives as a variable - `-c "$BYPASS_SQL"`, `-c "$RECORD_SQL"` - is still a query the script runs, and reading only the variable's
+    // name would pass this guard while seeing none of the SQL in it. The value is read from the assignment, so the tables inside it are still checked.
+    for (const value of [...found]) {
+      const reference = /^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/.exec(value.trim());
+      if (!reference) continue;
+      const name = reference[1];
+      const assignment = text.search(new RegExp('(^|\\n)' + name + '="'));
+      if (assignment < 0) continue;
+      const open = text.indexOf('"', assignment);
+      let i = open + 1;
+      let body = '';
+      while (i < text.length) {
+        const ch = text[i];
+        if (ch === '\\' && text[i + 1] === '"') {
+          body += '"';
+          i += 2;
+          continue;
+        }
+        if (ch === '"') break;
+        body += ch;
+        i += 1;
+      }
+      found.push(body);
+    }
     return found;
   };
 

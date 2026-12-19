@@ -84,7 +84,7 @@ const run = (over: { statusFile?: string; TMPDIR?: string; extraEnv?: Record<str
       ...(over.TMPDIR ? { TMPDIR: over.TMPDIR } : {}),
       PATH: `${bin}:${process.env.PATH}`,
       FAKE_LOG: posix(log),
-      FAKE_BYPASS_OK: 'f',
+      FAKE_BYPASS_OK: 'missing-membership:clinic_bypass',
       DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pw@db.example:5432/clinic?schema=public',
       BACKUP_AGE_RECIPIENT: 'age1fake',
       BACKUP_REMOTE: posix(path.join(tmp, 'remote')),
@@ -107,8 +107,9 @@ const spawnRun = (extraEnv: Record<string, string> = {}) => {
       ...process.env,
       PATH: `${bin}:${process.env.PATH}`,
       FAKE_LOG: posix(log),
-      // The bypass check passes, so the run reaches the phase under test rather than failing before it.
-      FAKE_BYPASS_OK: 't',
+      // The bypass check passes, so the run reaches the phase under test rather than failing before it. `ok-group` is the answer the real query
+      // gives a role that is a member of clinic_rls_bypass: the check reads a verdict now, and anything outside `ok-*` stops the run before the dump.
+      FAKE_BYPASS_OK: 'ok-group',
       DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pw@db.example:5432/clinic?schema=public',
       BACKUP_AGE_RECIPIENT: 'age1fake',
       BACKUP_REMOTE: posix(path.join(tmp, 'remote')),
@@ -235,12 +236,14 @@ describe('backup.sh records what the run did (T071-02)', () => {
     ageWritesCiphertext();
     remoteCompletes();
     nodeDefers();
-    const r = run({ extraEnv: { CLINIC_UPLOAD_DIR: posix(uploads), FAKE_BYPASS_OK: 't' } });
+    const r = run({ extraEnv: { CLINIC_UPLOAD_DIR: posix(uploads), FAKE_BYPASS_OK: 'ok-group' } });
     expect(r.status).toBe(0);
     const insert = inserts();
     expect(insert).toHaveLength(1);
     expect(insert[0]).toContain("'success'");
-    expect(insert[0]).toMatch(/, 2\)$/);
+    // The count is the last column of the row, and the connection string is the last argument of the call - psql's own rule, visible in the logged
+    // line: everything after the database name is ignored on Windows, so the URL goes last and the count stays where the row puts it.
+    expect(insert[0]).toMatch(/, 2\) postgresql:/);
     expect(status()).toMatchObject({ outcome: 'success', documents: 2 });
     expect(r.calls.filter((c) => c.includes('files/scan-1.pdf.age'))).toHaveLength(1);
     expect(r.calls.filter((c) => c.includes('files/scan-2.pdf.age'))).toHaveLength(1);
@@ -324,7 +327,7 @@ exit 0`);
       const insert = inserts();
       expect(insert).toHaveLength(1);
       expect(insert[0]).toContain("'stopped-by-signal'");
-      expect(insert[0]).toMatch(/, 1\)$/);
+      expect(insert[0]).toMatch(/, 1\) postgresql:/);
       expect(status().documents).toBe(1);
     } finally {
       killGroup();

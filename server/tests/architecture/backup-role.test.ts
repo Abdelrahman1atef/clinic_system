@@ -16,7 +16,8 @@ describe('backup role (audit AUD-07)', () => {
     // would have made every backup smaller than the database and look complete while it was. The check below is what makes the next person's shortcut loud:
     // the dump's own table of contents has to name the schema, and the exclusion cannot come back on the `pg_dump` line.
     const backup = code(read('backup.sh'));
-    expect(backup).toMatch(/pg_restore --list "\$WORK\/backup\.dump" > "\$WORK\/dump\.list"/);
+    // `-w` joined it: a backup runs from a service with no terminal, so a password prompt does not fail, it waits.
+    expect(backup).toMatch(/pg_restore -w --list "\$WORK\/backup\.dump" > "\$WORK\/dump\.list"/);
     expect(backup).toMatch(/grep -qE '[^']*SCHEMA - pgboss ' "\$WORK\/dump\.list" \|\| fail "queue-schema-missing"/);
     expect(backup).not.toMatch(/pg_dump[^\n]*--exclude-schema/);
   });
@@ -25,7 +26,9 @@ describe('backup role (audit AUD-07)', () => {
     const backup = code(read('backup.sh'));
     expect(backup).toMatch(/DATABASE_BYPASS_URL:\?/);
     expect(backup).toMatch(/pg_dump [^\n]*"\$DUMP_URL"/);
-    expect(backup).toMatch(/psql "\$DUMP_URL"/);
+    // The bypass check goes through `psql_value`, which keeps psql's own status and its stderr; the URL it is handed is still the bypass one, and the
+    // negative below is what keeps the API role out of the dump path.
+    expect(backup).toMatch(/psql_value "\$DUMP_URL"/);
     expect(backup).not.toMatch(/\$DATABASE_URL\b|\$\{DATABASE_URL/);
   });
 
@@ -48,14 +51,20 @@ describe('backup role (audit AUD-07)', () => {
     expect(backup).toMatch(/BEGIN ISOLATION LEVEL REPEATABLE READ/);
     expect(backup).toMatch(/pg_export_snapshot\(\)/);
     expect(backup).toMatch(/pg_dump [^\n]*--snapshot=/);
-    const snapshot = backup.indexOf('pg_export_snapshot()');
-    const dump = backup.indexOf('--snapshot=');
-    const manifest = backup.indexOf('json_build_object');
-    const commit = backup.indexOf('COMMIT;');
-    expect(snapshot).toBeLessThan(dump);
-    expect(dump).toBeLessThan(manifest);
-    expect(manifest).toBeLessThan(commit);
-    expect(backup).toMatch(/\[ -f "\$WORK\/dump\.ok" \] \|\| fail "pg_dump"/);
+    // The order that matters is the session's, not the file's: the dump script is written above the SQL that runs it now (its path is a literal on the
+    // `\!` line, because `cmd.exe` expands nothing), so a file offset no longer says anything about the run. What is asserted is the session's own
+    // sequence - export, then the dump that imports it, then the counts, then the commit - and the snapshot name the dump imports.
+    const session = backup.slice(backup.indexOf('BEGIN ISOLATION LEVEL REPEATABLE READ'), backup.indexOf('COMMIT;'));
+    const at = (needle: string) => {
+      const i = session.indexOf(needle);
+      expect({ needle, found: i > -1 }).toEqual({ needle, found: true });
+      return i;
+    };
+    expect(at('pg_export_snapshot()')).toBeLessThan(at('\\! bash'));
+    expect(at('\\! bash')).toBeLessThan(at('json_build_object'));
+    expect(backup).toMatch(/pg_dump [^\n]*--snapshot="\$BACKUP_SNAPSHOT"/);
+    expect(backup).toContain('\\setenv BACKUP_SNAPSHOT :snapshot');
+    expect(backup).toMatch(/\[ -f "\$WORK\/dump\.ok" \] \|\| fail_with_detail "pg_dump"/);
   });
 
   it('verifies the restored database, not the live one, and never prints its password', () => {

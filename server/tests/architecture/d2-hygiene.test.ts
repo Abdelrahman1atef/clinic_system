@@ -11,7 +11,8 @@ describe('backup.sh edge cases (C7-31)', () => {
   it('lists the dump with pg_restore before it is encrypted and uploaded', () => {
     // One listing, written to a file: the integrity check reads it, and so does the check that the queue's schema is in the archive (#279 part 2 - the check
     // that stops the next permission error being answered with `--exclude-schema`). Piping `pg_restore` into `grep -q` would SIGPIPE it instead.
-    expect(script).toContain('pg_restore --list "$WORK/backup.dump" > "$WORK/dump.list" || fail "dump-integrity"');
+    // `-w`: a backup runs from a service with no terminal, so a password prompt waits instead of failing.
+    expect(script).toContain('pg_restore -w --list "$WORK/backup.dump" > "$WORK/dump.list" || fail "dump-integrity"');
     expect(script).toContain('grep -qE \'^[0-9]+; [0-9]+ [0-9]+ SCHEMA - pgboss \' "$WORK/dump.list" || fail "queue-schema-missing"');
     expect(script.indexOf('dump-integrity')).toBeLessThan(script.indexOf('encrypt-dump'));
   });
