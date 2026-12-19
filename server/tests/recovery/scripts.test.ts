@@ -314,6 +314,92 @@ describe('the backup shell outside the image', () => {
     expect(code(script)).not.toContain('node /app/dist/cli');
   });
 
+  it('restore an empty document set, because a clinic that has never uploaded one has nothing to decrypt', () => {
+    // The other half of the `files/` shape. `backup.sh` copies per document, so a target that has never had a document has no `files/` at all. The
+    // restore fetched into a staging tree that `rclone copy` was left to create - and an empty source copies nothing, so it creates nothing - and the
+    // `find` after it ran on a path that did not exist: a correct restore of a correct backup failed at `documents`. `rehearse-local.sh` writes a
+    // rehearsal document, which is why the Docker drill never saw either half.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'restore-documents-'));
+    try {
+      fs.mkdirSync(path.join(dir, 'bin'));
+      // rclone as it behaves rather than as it is wished to: `copy` of an existing empty directory copies nothing and creates nothing; a source that
+      // is not there is an error, which is the case the script must still refuse.
+      fs.writeFileSync(
+        path.join(dir, 'bin', 'rclone'),
+        '#!/bin/sh\n[ "$1" = copy ] || exit 0\n[ -d "$2" ] || { echo "rclone: error: directory not found" >&2; exit 1; }\n[ -n "$(ls -A "$2")" ] || exit 0\nmkdir -p "$3"\ncp -R "$2/." "$3"\n',
+        { mode: 0o755 },
+      );
+      // No document is ever decrypted here; the stub is there so a change that reaches `age` says so instead of "command not found".
+      fs.writeFileSync(path.join(dir, 'bin', 'age'), '#!/bin/sh\nprintf \'age %s\\n\' "$*" >> "$WORK_AGE_CALLS"\nexit 0\n', { mode: 0o755 });
+      const key = path.join(dir, 'clinic.age.key');
+      fs.writeFileSync(key, 'AGE-SECRET-KEY-1\n');
+      const env = { ...process.env, WORK_AGE_CALLS: path.join(dir, 'age.calls'), PATH: `${path.join(dir, 'bin')}:${process.env.PATH ?? ''}` };
+
+      const empty = path.join(dir, 'files');
+      fs.mkdirSync(empty);
+      const destination = path.join(dir, 'uploads');
+      const ok = spawnSync('sh', [path.join(BACKUP, 'restore-documents.sh'), empty, key, destination], { env, encoding: 'utf8' });
+      // Zero documents is an answer, not a failure: the run says how many it restored, and that is what it restored.
+      expect({ status: ok.status, said: (ok.stdout ?? '').trim().split('\n').pop() }).toEqual({ status: 0, said: `restore-documents: 0 documents restored to ${destination}` });
+      expect(fs.readdirSync(destination)).toEqual([]);
+      expect(fs.existsSync(path.join(dir, 'age.calls'))).toBe(false);
+
+      // And a source that is not there is still refused, by name - the fix must not turn a target that has gone away into an empty one.
+      const gone = spawnSync('sh', [path.join(BACKUP, 'restore-documents.sh'), path.join(dir, 'no-such-files'), key, path.join(dir, 'uploads2')], { env, encoding: 'utf8' });
+      expect(gone.status).not.toBe(0);
+      expect(gone.stderr).toContain('could not read');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('read a directory only after making it or while saying how absence is meant, because empty and never-made are not the same answer', () => {
+    // The class, not the two lines. A `find` or `ls` over a path this code did not create reports two different situations the same way: a clinic with
+    // nothing in it, and a tree that was never made or cannot be read. Both `backup.sh` and `restore-documents.sh` have now failed that way, one on each
+    // side of the same `files/` directory, and the Docker drill cannot catch the third because its fixture always has a document. The list below is the
+    // inventory: every directory read in the scripts the native installation runs, with which of the two it is. A new read has to say, and this fails
+    // until it does.
+    const reads: { file: string; line: string; absence: string; guard: string }[] = [
+      {
+        file: 'backup.sh',
+        line: 'find "$LOCAL_UPLOAD_DIR" -type l',
+        absence: 'guarded: the documents block runs only inside `[ -d "$LOCAL_UPLOAD_DIR" ]`, and the symlink scan tolerates a failing find with `|| true`',
+        guard: 'if [ "$STORAGE_DRIVER" = "local" ] && [ -d "$LOCAL_UPLOAD_DIR" ]; then',
+      },
+      {
+        file: 'backup.sh',
+        line: 'find "$LOCAL_UPLOAD_DIR" -type f',
+        absence: 'guarded: the directory is required by the block, and a find that cannot read it fails the run as `documents-unlistable`',
+        guard: 'fail_files "documents-unlistable"',
+      },
+      {
+        file: 'restore-documents.sh',
+        line: 'find "$WORK/files" -type f',
+        absence: 'created: `mkdir -p "$WORK/files"` before the fetch, and a listing that fails says so',
+        guard: 'mkdir -p "$WORK/files"',
+      },
+    ];
+    // The read still exists, and so does what makes its absence mean one thing rather than two: a guard that is deleted takes the inventory entry with it.
+    for (const { file, line, absence, guard } of reads) {
+      const text = code(read(file));
+      expect({ file, line, absence, found: text.includes(line) && text.includes(guard) }).toEqual({ file, line, absence, found: true });
+    }
+    const scripts = ['backup.sh', 'restore.sh', 'restore-documents.sh', 'check-key.sh', 'target-guard.sh', 'rehearsal-record.sh'];
+    for (const file of scripts) {
+      const unlisted = code(read(file))
+        .split('\n')
+        .filter((line) => /\b(find|ls)\s+"\$/.test(line))
+        .filter((line) => !reads.some((read_) => read_.file === file && line.includes(read_.line)));
+      expect({ file, unlisted }).toEqual({ file, unlisted: [] });
+    }
+
+    // The ordering is the fix, so it is asserted as an ordering: the tree is made before anything fetches into it.
+    const text = code(read('restore-documents.sh'));
+    const mkdirAt = text.indexOf('mkdir -p "$WORK/files"');
+    expect(mkdirAt).toBeGreaterThan(-1);
+    expect(mkdirAt).toBeLessThan(text.indexOf('rclone copy "$SRC" "$WORK/files/"'));
+  });
+
   it('still parses, because a shell script that does not parse is a backup that does not happen', () => {
     for (const name of ['backup.sh', 'restore.sh', 'check-key.sh', 'restore-documents.sh', 'rehearsal-record.sh', 'target-guard.sh']) {
       const result = spawnSync('sh', ['-n', path.join(BACKUP, name)], { encoding: 'utf8' });
