@@ -119,6 +119,15 @@ Safe, and expected: the first run may stop at a step you fix, and the second run
 
 - `deploy\.env` is created once and never overwritten. Its secrets are the installation's; a new file over an existing database is a clinic
   that cannot reach its own data.
+- If `deploy\.env` names a loopback address (`localhost`, `127.0.0.1`, `::1`), the installer corrects `CLIENT_URL` to `https://<name>` and
+  keeps the file as it was at `deploy\.env.before-install-<timestamp>`, because `start.sh` refuses a loopback name by design and the installer
+  must not hand it one. "Loopback" is `start.sh`'s own answer, not a second list kept here: the installer runs
+  `deploy/local/start.sh --is-loopback <name>` and refuses the name when that exits 0. Two hand-written rules had already diverged - the
+  installer accepted `127.1` and `127.0.0.1.`, and the run died at step 5 with a name the script refused.
+- **The e2e suite's file is refused, not adopted.** That suite writes `deploy/.env` and leaves it behind. It is recognised by its content -
+  `IMAGE_TAG=e2e` or `POSTGRES_DB=clinic_e2e` - and not by the comment it writes on line 1, because that comment was added to the writer later
+  and an older file does not carry it. Adopting such a file would give the installation the throwaway stack's secrets, its database name and a
+  heartbeat pointing at an invalid host, so the installer stops at step 3 with the two commands that remove it.
 - A clinic that already has an Owner is not created twice.
 - The hosts entry is only added when it is missing, and the file is copied to the log folder before it is touched.
 - `certutil` runs twice on purpose: the second run is the idempotency check, because the Root store replaces a certificate by thumbprint.

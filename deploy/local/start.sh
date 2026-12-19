@@ -24,10 +24,28 @@
 #                                                one it wants, and --clinic --demo is refused rather than resolved
 #
 # Every run starts the bundled Postgres and Redis (`--profile local-services`): a clinic's own machine has no managed services.
+#
+#   deploy/local/start.sh --is-loopback <name>   print `loopback` and exit 0, or `name` and exit 1. The one definition of a name a clinic cannot
+#                                                be served on, for anything that would otherwise keep a second copy of the rule.
 set -eu
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+# One definition of "a name a clinic cannot be served on", because two of them diverged and cost a real run: the Windows installer carried its
+# own pattern, accepted `127.1`, and handed it to this script, which refused it. `--is-loopback` is how anything else asks this script instead of
+# keeping a second rule: exit 0 and print `loopback`, or exit 1 and print `name`.
+#
+# Lower-cased first, so `LOCALHOST` gets the same answer as `localhost`. `127.*` covers `127.1` and `127.0.0.1.` as well as the dotted quad;
+# `localhost.` is the same host in its absolute form; `::ffff:127.0.0.1` is the same address mapped into IPv6; `0.0.0.0` is not an address a
+# browser can reach a clinic at. A bracketed `[::1]` only arrives from a shell - the installer strips the brackets before it asks.
+is_loopback_name() {
+  normalized="$(printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z')"
+  case "$normalized" in
+    localhost | localhost. | 127.* | 0.0.0.0 | ::1 | "[::1]" | "::ffff:127."*) return 0 ;;
+  esac
+  return 1
+}
 
 ROOT="${CLINIC_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 cd "$ROOT"
@@ -47,6 +65,16 @@ while [ $# -gt 0 ]; do
     --init) INIT=1; shift ;;
     --demo) DEMO=1; shift ;;
     --clinic) CLINIC=1; shift ;;
+    --is-loopback)
+      # Answers the one question and exits: nothing is read, written or started.
+      shift
+      if is_loopback_name "${1:-}"; then
+        echo loopback
+        exit 0
+      fi
+      echo name
+      exit 1
+      ;;
     --) shift; break ;;
     -*) die "$1 is not a flag this script knows: use --init, --demo or --clinic (and the clinic name, without a dash)" ;;
     *) break ;;
@@ -235,9 +263,9 @@ if [ -z "$NAME" ]; then
   NAME="$(sed -n 's/^CLIENT_URL=//p' "$ENV_FILE" | head -1 | tr -d '\r' | sed -e 's#^https\?://##' -e 's#[:/].*$##')"
 fi
 [ -n "$NAME" ] || die "could not read the clinic name from CLIENT_URL in $ENV_FILE: pass it as the first argument"
-case "$NAME" in
-  localhost | 127.* | ::1 | "[::1]") die "$NAME is a loopback address and the API refuses it: use the clinic's own name (for example clinic.local)" ;;
-esac
+if is_loopback_name "$NAME"; then
+  die "$NAME is a loopback address and the API refuses it: use the clinic's own name (for example clinic.local)"
+fi
 
 # The hosts file is /etc/hosts on Linux and C:\Windows\System32\drivers\etc\hosts on Windows; the override is so a test can supply its
 # own file instead of depending on the machine it runs on.

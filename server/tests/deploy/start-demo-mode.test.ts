@@ -183,6 +183,21 @@ describe('a demo installation is still an installation', () => {
     expect(second.stdout).toContain('6/6');
   });
 
+  it('appends to an existing deploy/.env and never rewrites its first line', () => {
+    // The question this answers: a run that writes to the file (EDGE_MODE, INSTALLATION_ID) must not be able to lose a line of it - the e2e
+    // suite's marker sits on line 1 of the files it writes, and a run that dropped it would make that file unidentifiable.
+    const tree = fakeTree();
+    const envFile = path.join(tree.root, 'deploy/.env');
+    fs.writeFileSync(envFile, '# a first line that must survive\nCLIENT_URL=https://clinic.local\nBACKUP_TARGET_DIR=\n');
+    const run = tree.run(['--demo']);
+    expect(run.status).toBe(0);
+    const text = fs.readFileSync(envFile, 'utf8');
+    expect(text.split('\n')[0]).toBe('# a first line that must survive');
+    // and it did write: the two keys it owns are there.
+    expect(text).toContain('EDGE_MODE=local');
+    expect(text).toMatch(/^INSTALLATION_ID=clinic-/m);
+  });
+
   it('refuses to create one over an installation that exists', () => {
     const tree = fakeTree();
     expect(tree.run(['--demo', '--init']).status).toBe(0);
