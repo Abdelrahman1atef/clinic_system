@@ -293,7 +293,10 @@ const run = async () => {
     // to come from real connections against one queue - and from starts that do not coincide.
     // The local binary rather than `npx`: a child that cannot start must fail loudly, and `npx` resolving from the child's cwd is one more thing to depend on.
     const tsx = path.join(__dirname, '..', 'node_modules', '.bin', 'tsx');
-    const startOffsets = logFiles.map(() => Math.floor(Math.random() * 500));
+    // Distinct by construction, not by luck: `Math.random()` alone collides about 0.6% of the time over three children, and the
+    // check below requires three distinct offsets - a guard that fails at random gets disabled by whoever hits it next. Each
+    // child still starts at a different moment (60 ms of jitter inside its own 120 ms band), which is the property.
+    const startOffsets = logFiles.map((_, index) => index * 120 + Math.floor(Math.random() * 60));
     const children = logFiles.map((file, index) =>
       spawn(tsx, [path.join(__dirname, 'queue-provider-limit-child.ts')], {
         env: { ...process.env, QUEUE_NAME: base, LOG_FILE: file, START_DELAY_MS: String(startOffsets[index]) },
