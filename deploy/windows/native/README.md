@@ -10,7 +10,7 @@ clinic's own machine, with no Docker, no WSL2 and no hypervisor.
 | step | what it does |
 |---|---|
 | 1 | the tree: `C:\Program Files\Kelancare\Host`, `C:\ProgramData\Kelancare\{Database,Uploads,Configuration,Secrets,Logs,Recovery,Backups}`, with a permission per directory - the database service reaches `Database`, the API accounts reach `Uploads` and `Logs`, the recovery accounts reach `Recovery` and `Backups`, `Configuration` is written by the installer and read by the API, `Secrets` is the installer's and the system's |
-| 2 | the binaries: the EDB archive checked against its SHA-256 and unpacked under `Host\pgsql` - `pgAdmin 4`, `StackBuilder` and `doc` removed from it - with a bound on the expansion and the step named if it does not finish; then `Host\bin\age.exe` and `Host\bin\WinSW.exe`, each pinned to a release tag and verified by digest, before and after installation |
+| 2 | the binaries: the EDB archive checked against its SHA-256 and unpacked under `Host\pgsql` - `pgAdmin 4`, `StackBuilder` and `doc` removed from it - with a bound on the expansion and the step named if it does not finish; then `Host\bin\age.exe`, `Host\bin\age-keygen.exe`, `Host\bin\rclone.exe` and `Host\bin\WinSW.exe`, each pinned to a release tag and verified by digest, before and after installation |
 | 3 | the secrets: `start.sh --init --init-only` writes `Configuration\.env` and `Secrets\platform-master-key.json`, then every `postgresql://` value in the file is rewritten for this machine (found, not listed) and the `.env` gets an ACL that is read back |
 | 4 | `initdb` into `ProgramData\Database`, UTF-8, SCRAM, with the owner password the `.env` already carries |
 | 5 | the port, the loopback listen address, and a log directory, so a failed start is readable |
@@ -53,6 +53,7 @@ and then adds its service on top; nothing in it belongs to one caller.
 | `-PostgresZipSha256` | the digest of `postgresql-16.11-1-windows-x64-binaries.zip` | the archive this installer was tested against, by content; a different EDB build is refused unless you pass its digest |
 | `-AgeVersion` | `v1.3.2` | the age release to install; its digest is in the script, so a version without a pinned digest is a change to the script |
 | `-WinSwVersion` | `v2.15.0` | the WinSW release to install |
+| `-RcloneVersion` | `v1.76.1` | the rclone release to install; `backup.sh` writes through it even when the target is a local disk |
 
 What a caller can rely on:
 
@@ -63,8 +64,8 @@ What a caller can rely on:
   and then ends, because the API's own service is the caller's to install.
 
 Two things a caller must supply rather than assume: an administrator's PowerShell, and a `server/dist` built from the commit being installed
-(`npm run build`). `Host\bin` holds the two executables the recovery service needs - `age.exe` and `WinSW.exe` - so a service definition does not
-download its own copy, and so that one installation has one version of each.
+(`npm run build`). `Host\bin` holds the executables the recovery service runs - `age.exe`, `age-keygen.exe`, `rclone.exe` and `WinSW.exe` - so a service definition
+does not download its own copy, and so that one installation has one version of each.
 
 ## What is not here yet
 
