@@ -1,0 +1,165 @@
+<#
+  T021 / T029-01 (079 WP-06, WP-27): the clinic's own root certificate, put in this machine's trust store during the install.
+
+  Why here and not at first run: the host side of the product needs elevation anyway, so the installer is already elevated, and this is the one
+  moment a certificate can be trusted without a second Windows prompt for the same install. The app then only reads the store back - it never
+  installs anything by itself except from the page's button, which is the fallback for a machine where this step could not run.
+
+  What it does, in order:
+   1. reads <address>/local-ca.crt from the clinic's own server, over a connection it cannot verify yet - the certificate being fetched is the
+      one that would make it verifiable. That is trust on first use, taken once, at the address compiled into this build;
+   2. refuses anything that is not a certificate, before it touches the store;
+   3. adds it to LocalMachine\Root (already elevated, so no prompt), reads it back out of the store, and only then writes a record with its
+      thumbprint to %ProgramData%\KelanCare\trusted-root.json;
+   4. exits 0 when the store holds it, 1 when it could not be read or added (the install continues; the app's page offers the button), 2 when
+      what the server answered was not a certificate.
+
+  `-Remove` is the uninstaller's half, and it removes **only what this install added**: the record is the only thing that says this product put a
+  certificate there. With no record it removes nothing and exits 3, even when the store happens to hold a certificate for the clinic's address -
+  a machine whose root was installed by hand, or by an earlier product, is not this uninstaller's to change.
+
+  Windows PowerShell 5.1 is what runs this: the certificate validation callback below is the 5.1 way to accept the unverifiable connection, and
+  the store is driven through the .NET certificate API rather than `certutil`, so a failure is an exception with a message rather than an exit
+  code to interpret.
+#>
+param([switch]$Remove)
+
+$ErrorActionPreference = 'Stop'
+$address = '@@CLINIC_ADDRESS@@'
+$markerDirectory = Join-Path $env:ProgramData 'KelanCare'
+$markerFile = Join-Path $markerDirectory 'trusted-root.json'
+
+function Write-Note([string]$message) {
+  Write-Output $message
+}
+
+function Read-Marker {
+  if (-not (Test-Path -LiteralPath $markerFile)) { return $null }
+  try {
+    $raw = Get-Content -LiteralPath $markerFile -Raw -ErrorAction Stop
+    return ($raw | ConvertFrom-Json)
+  } catch {
+    # A record that cannot be read is not a record: treated as absent, which is the safe direction - it removes nothing.
+    Write-Note "the record at $markerFile could not be read, so it is treated as absent"
+    return $null
+  }
+}
+
+function Open-RootStore([string]$mode) {
+  $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('Root', 'LocalMachine')
+  $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]$mode)
+  return $store
+}
+
+function Find-Certificate($store, [string]$thumbprint) {
+  foreach ($certificate in $store.Certificates) {
+    if ($certificate.Thumbprint -eq $thumbprint) { return $certificate }
+  }
+  return $null
+}
+
+if ($Remove) {
+  $record = Read-Marker
+  if ($null -eq $record -or [string]::IsNullOrWhiteSpace($record.thumbprint)) {
+    Write-Note 'no record of a certificate this product installed: nothing was removed'
+    exit 3
+  }
+  $store = Open-RootStore 'ReadWrite'
+  try {
+    $found = Find-Certificate $store $record.thumbprint
+    if ($null -eq $found) {
+      Write-Note "the record names $($record.thumbprint), which this machine's store does not hold: nothing to remove"
+    } else {
+      $store.Remove($found)
+      Write-Note "removed $($record.thumbprint)"
+    }
+  } finally {
+    $store.Close()
+  }
+  Remove-Item -LiteralPath $markerFile -Force -ErrorAction SilentlyContinue
+  exit 0
+}
+
+# The certificate, read from the clinic's own server. Retried for about half a minute: the host side of the product has just been installed and its
+# server may still be starting, and "the service was not up yet" must not become "the clinic has to do this by hand".
+$pem = $null
+$attempts = 10
+for ($attempt = 1; $attempt -le $attempts; $attempt++) {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  # The one connection this script cannot verify: the certificate it is fetching is the one that would make it verifiable. See the header.
+  [Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }
+  try {
+    $response = Invoke-WebRequest -Uri "$address/local-ca.crt" -UseBasicParsing -TimeoutSec 10
+    $pem = [string]$response.Content
+    break
+  } catch {
+    Write-Note "attempt $attempt of $attempts could not read $address/local-ca.crt: $($_.Exception.Message)"
+    Start-Sleep -Seconds 3
+  } finally {
+    [Net.ServicePointManager]::ServerCertificateValidationCallback = $null
+  }
+}
+
+if ([string]::IsNullOrWhiteSpace($pem)) {
+  Write-Note 'the clinic''s server did not answer: no certificate was installed, and the app will offer to install it'
+  exit 1
+}
+
+# Refuse anything that is not a certificate before it can reach the store.
+$base64 = ($pem -replace '-----BEGIN CERTIFICATE-----', '' -replace '-----END CERTIFICATE-----', '') -replace '\s', ''
+try {
+  $der = [Convert]::FromBase64String($base64)
+} catch {
+  Write-Note 'what the server answered is not base64: no certificate was installed'
+  exit 2
+}
+if ($der.Length -eq 0 -or $der[0] -ne 0x30) {
+  Write-Note 'what the server answered is not a DER certificate: no certificate was installed'
+  exit 2
+}
+
+try {
+  $certificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new([byte[]]$der)
+} catch {
+  Write-Note "the bytes could not be read as a certificate: $($_.Exception.Message)"
+  exit 2
+}
+
+$sha256 = ([System.Security.Cryptography.SHA256]::Create().ComputeHash($der) | ForEach-Object { $_.ToString('X2') }) -join ':'
+$thumbprint = $certificate.Thumbprint
+
+$store = Open-RootStore 'ReadWrite'
+try {
+  if ($null -eq (Find-Certificate $store $thumbprint)) {
+    $store.Add($certificate)
+    Write-Note "added $thumbprint"
+  } else {
+    Write-Note "already trusted: $thumbprint"
+  }
+} finally {
+  $store.Close()
+}
+
+# Read it back out of the store rather than trusting the call that added it: the state the app reports is this store's answer, so the record is
+# written only after the store says it holds the certificate.
+$check = Open-RootStore 'ReadOnly'
+try {
+  if ($null -eq (Find-Certificate $check $thumbprint)) {
+    Write-Note "the store does not hold $thumbprint after the install: nothing recorded"
+    exit 1
+  }
+} finally {
+  $check.Close()
+}
+
+New-Item -ItemType Directory -Force -Path $markerDirectory | Out-Null
+$record = [ordered]@{
+  address     = $address
+  thumbprint  = $thumbprint
+  sha256      = $sha256
+  installedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+  by          = 'installer'
+}
+$record | ConvertTo-Json | Set-Content -LiteralPath $markerFile -Encoding UTF8
+Write-Note "trusted $thumbprint ($sha256)"
+exit 0
