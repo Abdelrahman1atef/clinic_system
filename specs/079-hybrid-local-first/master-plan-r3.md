@@ -315,9 +315,8 @@ flowchart TB
             UI["Existing production React application"]
             API["Existing Express API"]
             ACCESS["RBAC and entitlement resolution"]
-            DB["PostgreSQL and Prisma"]
-            REDIS["Redis-compatible service"]
-            WORKERS["BullMQ workers"]
+            DB["PostgreSQL and Prisma (queue, sessions and rate limits included)"]
+            WORKERS["pg-boss workers"]
             STORAGE["Local attachments"]
             STOCK["Stock and financial services"]
             RECOVERY["Local backup and recovery"]
@@ -334,12 +333,10 @@ flowchart TB
         HTTPS --> API
         API --> ACCESS
         API --> DB
-        API --> REDIS
         API --> STORAGE
         API --> STOCK
         STOCK --> DB
         WORKERS --> DB
-        WORKERS --> REDIS
         RECOVERY --> DB
         RECOVERY --> STORAGE
         CONTROL --> DB
@@ -376,8 +373,7 @@ The installation must distinguish:
 
 - Internet unavailable.
 - Clinic host unavailable.
-- Clinic database unavailable.
-- Redis unavailable.
+- Clinic database unavailable, which is also the queue unavailable.
 - Background processing delayed.
 - Cloud backup unavailable.
 - License refresh unavailable.
@@ -507,10 +503,22 @@ Preserve:
 
 Provide a signed Windows host installer and workstation installation option.
 
+> **Amendment, 19 December 2026 - no Redis in the clinic installation.** This section named a "Redis-compatible service" for "queue and security
+> infrastructure". The queue, the session store, the rate-limit window and the locks are rows in the clinic's own PostgreSQL since #269, #271 and
+> #272, and the clinic profile sets `QUEUE_DRIVER=postgres`, `SESSION_STORE=postgres`, `LIMITER_STORE=postgres` and `CACHE_STORE=none`; the
+> `queue-driver` job in `ci.yml` runs exactly that profile with no Redis service at all. A plan that names a service the installation does not run
+> is a service somebody will install, a data directory somebody will back up and a licence somebody will account for, so the row and the `Redis`
+> directory are removed here. The hosted platform keeps Redis, and §7.3's licensing question is the hosted one's - it is not reopened by this.
+> Approved by the owner's agent with the change; `server/src/deploy/windows-layout.ts` and its test move in the same commit.
+>
+> The same amendment reaches two places that are not this table, because a plan corrected in one place and left wrong in another is worse than one
+> nobody has corrected yet: **§6.1's diagram**, where the `Redis-compatible service` node and its two edges are gone and `BullMQ workers` becomes
+> `pg-boss workers`; and **§6.2's failure list**, where "Redis unavailable" is now part of the database's line, because it is one dependency and the
+> old line described a loss a clinic cannot have.
+
 | Component | Responsibility |
 |---|---|
-| PostgreSQL service | Authoritative clinical database |
-| Redis-compatible service | Queue and security infrastructure |
+| PostgreSQL service | Authoritative clinical database, including the queue, the session store and the rate-limit window |
 | Clinic API service | Express application |
 | Clinic worker service | Background processing |
 | HTTPS gateway | Trusted frontend and API access |
@@ -529,7 +537,6 @@ C:\Program Files\Kelancare\
 
 C:\ProgramData\Kelancare\
     Database\
-    Redis\
     Uploads\
     Configuration\
     Secrets\
