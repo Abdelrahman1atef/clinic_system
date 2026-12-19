@@ -35,7 +35,7 @@ Step-by-step setup of every app (database roles, seed, demo clinic, console, pub
 [`docs/coworker-setup-guide.md`](docs/coworker-setup-guide.md). In short:
 
 ```powershell
-docker compose up -d                 # postgres:15 (host port 5433) + redis:7 (6379)
+docker compose up -d                 # postgres:16 (host port 5433) + redis:7 (6379)
 npm ci                               # root workspaces: client, admin, landing, packages/ui
 cd server; npm ci
 npm run db:roles                     # clinic_app / clinic_bypass roles (row-level security, 028)

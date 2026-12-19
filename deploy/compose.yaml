@@ -235,7 +235,7 @@ services:
 
   # ---- local-services profile: a self-contained Postgres + Redis for a VM without managed services ------------
   postgres:
-    image: postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     profiles: ['local-services']
     logging: *default-logging
     environment:
