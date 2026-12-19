@@ -296,7 +296,6 @@ else
   echo "backup: pg_dump failed"
 fi
 DUMP
-export DUMP_SH="$WORK/dump.sh"
 # The manifest `verify-restore` checks a restore against: one row count per base table (via a per-table dynamic
 # query — exact, not the planner's reltuples estimate) and the migrations Prisma has recorded as applied.
 # T036-01: this half is the database's; `manifest.mjs` adds the documents, the configuration, the version and the key
@@ -304,12 +303,19 @@ export DUMP_SH="$WORK/dump.sh"
 # #222: the dump does not background itself any more - the whole body is the background job, and its `wait` is the one in the foreground. A second
 # background/wait pair here would be the same mechanism nested inside itself.
 echo "backup: opening the snapshot"
-psql -X -q -A -t -w -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" "$DUMP_URL" <<'SQL' || fail "manifest"
+# The SQL goes to a file rather than on stdin, for one reason: the `\!` line has to carry the dump script's path as a literal. `\!` passes the rest of the
+# line to `system()` verbatim, and the shell behind that is `sh` on Linux and `cmd.exe` on Windows - one expands `$WORK`, the other does not, so a variable
+# in that line is two different commands on the two platforms. `bash "<path>"` takes the script as an argument, which also means the file needs no execute
+# bit: `bash -c <path>` would have executed it, and a 644 script gives `Permission denied`.
+{
+  cat <<'SQL'
 
 BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
 SELECT pg_export_snapshot() AS snapshot \gset
 \setenv BACKUP_SNAPSHOT :snapshot
-\! bash -c $DUMP_SH
+SQL
+  printf '\\! bash "%s"\n' "$WORK/dump.sh"
+  cat <<'SQL'
 SELECT json_build_object(
   'tables', (
     SELECT coalesce(json_object_agg(t.table_name, t.cnt), '{}'::json)
@@ -338,6 +344,9 @@ SELECT json_build_object(
 ) AS manifest;
 COMMIT;
 SQL
+} > "$WORK/snapshot.sql"
+psql -X -q -A -t -w -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" -f "$WORK/snapshot.sql" "$DUMP_URL" || fail "manifest"
+
 # The tool's own last line, not the word `pg_dump`: this is the second failure in a row whose interesting sentence belonged to a tool and never reached the
 # record.
 [ -f "$WORK/dump.ok" ] || fail_with_detail "pg_dump" "$(tail -1 "$WORK/pg_dump.err" 2>/dev/null || true)"

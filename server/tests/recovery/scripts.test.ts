@@ -136,7 +136,8 @@ describe('the backup shell outside the image', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dump-script-'));
     try {
       fs.mkdirSync(path.join(dir, 'bin'));
-      fs.writeFileSync(path.join(dir, 'dump.sh'), script, { mode: 0o755 });
+      // 0644, which is what `cat > "$WORK/dump.sh"` produces: the mode is not something the script sets, so the fix must not depend on it.
+      fs.writeFileSync(path.join(dir, 'dump.sh'), script, { mode: 0o644 });
       // pg_dump that records its arguments and fails only when asked to.
       fs.writeFileSync(
         path.join(dir, 'bin', 'pg_dump'),
@@ -168,11 +169,22 @@ describe('the backup shell outside the image', () => {
       expect({ marked: fs.existsSync(path.join(dir, 'dump.ok')) }).toEqual({ marked: false });
       expect(bad.stdout).toContain('pg_dump failed');
       expect(fs.readFileSync(path.join(dir, 'pg_dump.err'), 'utf8')).toContain('could not open output file');
+
+    // And what psql does with that line on Linux, where `\!` runs `sh -c '<line>'`: the script is 644, so `bash <path>` runs it and `bash -c <path>`
+    // does not - which is how the Docker drill went red while Windows stayed green.
+    const psqlEnv = { ...process.env, WORK: dir, BACKUP_SNAPSHOT: 'x', DUMP_URL: 'postgresql://u:p@127.0.0.1:5432/db', PATH: `${path.join(dir, 'bin')}:${process.env.PATH ?? ''}` };
+    const asPsqlRunsIt = spawnSync('sh', ['-c', `bash "${path.join(dir, 'dump.sh')}"`], { env: psqlEnv, encoding: 'utf8' });
+    expect({ status: asPsqlRunsIt.status }).toEqual({ status: 0 });
+    const asItWas = spawnSync('sh', ['-c', `bash -c "${path.join(dir, 'dump.sh')}"`], { env: psqlEnv, encoding: 'utf8' });
+    expect({ status: asItWas.status, refused: /[Pp]ermission denied/.test(asItWas.stderr) }).toEqual({ status: 126, refused: true });
+
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-    // And the `\!` line itself has no shell metacharacters for `cmd.exe` to interpret.
-    expect(text).toContain('\\! bash -c $DUMP_SH');
+    // And the `\!` line carries a literal path, so neither `cmd.exe` nor `sh` has to expand anything, and the script is an argument to bash rather than a
+    // command for it: `bash -c <path>` would need the execute bit, and `\!` ignores the failure.
+    expect(text).toContain('printf \'\\\\! bash "%s"\\n\' "$WORK/dump.sh"');
+    expect(code(text)).not.toContain('bash -c $DUMP_SH');
     expect(code(text)).not.toContain('\\! pg_dump');
     expect(code(text)).toContain('fail_with_detail "pg_dump" "$(tail -1 "$WORK/pg_dump.err"');
   });
@@ -196,7 +208,7 @@ describe('the backup shell outside the image', () => {
     }
     // And the two lines that failed are the ones asserted by name, so a reader sees which.
     expect(code(read('backup.sh'))).toContain('psql -X -q -w -v ON_ERROR_STOP=1 -c "$RECORD_SQL" "$DUMP_URL"');
-    expect(code(read('backup.sh'))).toContain('psql -X -q -A -t -w -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" "$DUMP_URL"');
+    expect(code(read('backup.sh'))).toContain('psql -X -q -A -t -w -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" -f "$WORK/snapshot.sql" "$DUMP_URL"');
   });
 
   it('put the connection string last on psql\'s command line, where psql wants it', () => {
@@ -273,7 +285,8 @@ describe('the backup shell outside the image', () => {
       'echo "backup: starting $TS"',
       'cat > "$WORK/dump.sh"',
       'echo "backup: opening the snapshot"',
-      '\\! bash -c $DUMP_SH',
+      'printf \'\\\\! bash "%s"\\n\' "$WORK/dump.sh"',
+      '-f "$WORK/snapshot.sql"',
       'echo "backup: dump and manifest written"',
     ];
     let at = -1;
