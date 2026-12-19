@@ -76,7 +76,21 @@ export const cacheWith = (client: CacheClient, isConfigured: () => boolean = con
   return { remember, forget, invalidatePrefix };
 };
 
-const cache = cacheWith(redis as unknown as CacheClient);
+/**
+ * `ioredis` as the four commands this module uses, written out rather than cast: if a command's signature drifts, the mismatch is a compile error here instead of a
+ * runtime surprise inside a catch that would swallow it.
+ */
+const redisCacheClient: CacheClient = {
+  get: (key) => redis.get(key),
+  set: (key, value, mode, ttl) => redis.set(key, value, mode, ttl),
+  del: (...keys) => redis.del(...keys),
+  scan: async (cursor, mode, pattern, mode2, count) => {
+    const [next, keys] = await redis.scan(cursor, mode, pattern, mode2, count);
+    return [next, keys];
+  },
+};
+
+const cache = cacheWith(redisCacheClient);
 
 export const remember = cache.remember;
 export const forget = cache.forget;

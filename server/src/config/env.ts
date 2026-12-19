@@ -153,6 +153,7 @@ export const env = {
    * 079: where the rate limiter's windows live. Unset keeps Redis, which is what the hosted profile runs; the local profile sets `postgres`, so a clinic request
    * path needs no second service. The seam is `shared/rate-limit.ts`.
    */
+  LIMITER_STORE: (process.env.LIMITER_STORE === 'postgres' ? 'postgres' : 'redis') as 'redis' | 'postgres',
   /**
    * 079 (#272): where the read-through cache lives. Unset keeps Redis, which is what the hosted profile runs; the local profile sets `none`, and then
    * `remember()` queries straight through and caches nothing. **A cache is the one surface that must not fail closed**: an unreachable store costs latency and

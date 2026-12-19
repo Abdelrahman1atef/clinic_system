@@ -135,3 +135,25 @@ describe('restore.sh refuses without each role password (#270)', () => {
     expect({ status, named: out.includes('DB_STORE_PASSWORD is required') }).toEqual({ status: 1, named: true });
   });
 });
+
+/**
+ * 079 (#272): the four store flags are what make "the local profile runs no Redis" a fact about an installation rather than a fact about the tests. The example is
+ * what an operator's `deploy/.env` is built from, so a flag missing here is a clinic that still needs a second service on its request path.
+ */
+describe('the local example runs the local profile (#272)', () => {
+  const value = (name: string): string | undefined => new RegExp(`^${name}=(.*)$`, 'm').exec(example)?.[1];
+
+  it('sets all four store flags to the local values', () => {
+    expect({
+      session: value('SESSION_STORE'),
+      limiter: value('LIMITER_STORE'),
+      queue: value('QUEUE_DRIVER'),
+      cache: value('CACHE_STORE'),
+    }).toEqual({ session: 'postgres', limiter: 'postgres', queue: 'postgres', cache: 'none' });
+  });
+
+  it('and the deployment doc names every one of them', () => {
+    const flags = ['SESSION_STORE', 'LIMITER_STORE', 'QUEUE_DRIVER', 'CACHE_STORE'];
+    expect(flags.filter((name) => !doc.includes(name))).toEqual([]);
+  });
+});
