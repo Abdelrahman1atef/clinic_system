@@ -59,8 +59,11 @@ describe('the native Windows stack, as a file', () => {
     // `--demo` is a decision for this piece, not a property of a clinic installation: the line above the claim says so rather than letting
     // "the same .env as every installation" imply a backup key this piece does not create.
     expect(script).toContain('--demo` is hardcoded in this piece');
-    expect(script).toContain('$env:CLINIC_ENV_FILE = $envFile');
-    expect(script).toContain('$env:CLINIC_MASTER_KEY_FILE = $masterKey');
+    // Converted, not passed through: Git Bash treats the backslashes of `C:\ProgramData\...` as escapes, so `sed` and `chmod` report a file that
+    // does not exist while bash's own redirection beside them writes it - which is how the first real run failed at this step.
+    expect(script).toContain('$env:CLINIC_ENV_FILE = ConvertTo-PosixPath $envFile');
+    expect(script).toContain('$env:CLINIC_MASTER_KEY_FILE = ConvertTo-PosixPath $masterKey');
+    expect(script).toContain('function ConvertTo-PosixPath');
     // Configuration and Secrets, not the checkout: the ACLs below protect a directory, and a checkout is not one.
     expect(script).toContain("$envFile = Join-Path $configurationDir '.env'");
     expect(script).toContain("$masterKey = Join-Path $secretsDir 'platform-master-key.json'");
@@ -137,7 +140,7 @@ describe('the native Windows stack, as a file', () => {
     expect(script).toContain('$script:Total = 8');
     // The secrets exist before initdb, because initdb is given the owner password the file already carries - one source for it, not a second
     // copy in the configuration directory.
-    expect(at(script, '$env:CLINIC_ENV_FILE = $envFile')).toBeLessThan(at(script, "'--pwfile='"));
+    expect(at(script, '$env:CLINIC_ENV_FILE = ConvertTo-PosixPath')).toBeLessThan(at(script, "'--pwfile='"));
     expect(at(script, "'register'")).toBeLessThan(at(script, "'dist/cli/db-roles.js'"));
     expect(at(script, "'prisma', 'migrate', 'deploy'")).toBeLessThan(at(script, '$api = Start-Process'));
   });

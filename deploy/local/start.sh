@@ -41,6 +41,20 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 # Lower-cased first, so `LOCALHOST` gets the same answer as `localhost`. `127.*` covers `127.1` and `127.0.0.1.` as well as the dotted quad;
 # `localhost.` is the same host in its absolute form; `::ffff:127.0.0.1` is the same address mapped into IPv6; `0.0.0.0` is not an address a
 # browser can reach a clinic at. A bracketed `[::1]` only arrives from a shell - the installer strips the brackets before it asks.
+# One key in the .env, rewritten in place. `sed -i` writes its temporary file in the current directory and renames it over the target, which fails
+# across volumes with "Invalid cross-device link" - and a .env in C:\ProgramData with the checkout on D:\ is exactly that, which is how the native
+# Windows installation failed its first run: the file was created, the rewrite was refused, and the line after it still said it had been written.
+# So: the temporary file goes beside the target, the value is passed through awk (a path with an & or a | is a value, not a pattern), and the
+# result is read back before anything claims it.
+set_env_value() {
+  key="$1"
+  value="$2"
+  awk -v k="$key" -v v="$value" 'BEGIN { FS = OFS = "=" } $1 == k { print k "=" v; done = 1; next } { print } END { if (!done) print k "=" v }' \
+    "$ENV_FILE" >"$ENV_FILE.tmp" || die "could not rewrite ${key} in $ENV_FILE"
+  mv "$ENV_FILE.tmp" "$ENV_FILE" || die "could not replace $ENV_FILE after rewriting ${key}"
+  grep -qxF "${key}=${value}" "$ENV_FILE" || die "${key} is not what this run just wrote to $ENV_FILE"
+}
+
 is_loopback_name() {
   normalized="$(printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z')"
   case "$normalized" in
@@ -220,7 +234,7 @@ if [ "$INIT" = "1" ]; then
       say "      $AGE_KEY_OUT is now the ONLY copy of the key that opens these backups. Copy it to a second stick kept somewhere else, and"
       say "      keep the two apart: this script cannot prove you did, so the run sheet has a line for it (docs/operations/local-backup-keys.md)."
     fi
-    sed -e "s|^BACKUP_AGE_RECIPIENT=.*|BACKUP_AGE_RECIPIENT=${RECIPIENT}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    set_env_value BACKUP_AGE_RECIPIENT "$RECIPIENT"
     # T038-01: and it stays off the machine. A key generated above landed on the media; anything that appeared under deploy/secrets during this
     # run is a copy on the host, which is the thing this whole step exists to prevent.
     HOST_KEY="$(grep -rl '^AGE-SECRET-KEY-' deploy/secrets 2>/dev/null | head -1 || true)"
@@ -228,14 +242,14 @@ if [ "$INIT" = "1" ]; then
   fi
   # T071-01: the clinic's backup disk. Passed as `BACKUP_TARGET_DIR=D:/clinic-backup start.sh --init`, and checked before the stack comes up.
   if [ -n "${BACKUP_TARGET_DIR:-}" ]; then
-    sed -e "s|^BACKUP_TARGET_DIR=.*|BACKUP_TARGET_DIR=${BACKUP_TARGET_DIR}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    set_env_value BACKUP_TARGET_DIR "$BACKUP_TARGET_DIR"
   fi
   # 079 (WP-02 T016-02): this installation's identity, generated once and kept in the file. It names every queue in Redis, so two clinics
   # restored from one image must not share it. It is not a secret and it is not derivable: a restore onto new hardware brings the database and
   # not this file, which is why the backup manifest records the id the backup was written under and the run sheet says what to do when they differ.
   if ! grep -q '^INSTALLATION_ID=..*' "$ENV_FILE"; then
     INSTALLATION_ID="clinic-$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-    sed -e "s|^INSTALLATION_ID=.*|INSTALLATION_ID=${INSTALLATION_ID}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    set_env_value INSTALLATION_ID "$INSTALLATION_ID"
     say "0/6  installation id ${INSTALLATION_ID} written to $ENV_FILE (it names this installation's queue namespace)"
   fi
   printf '{"keys":{"k1":"%s"}}\n' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" >"$MASTER_KEY_FILE"
@@ -254,7 +268,7 @@ fi
 if [ -f "$ENV_FILE" ] && ! grep -q '^INSTALLATION_ID=..*' "$ENV_FILE"; then
   NEW_ID="clinic-$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
   if grep -q '^INSTALLATION_ID=' "$ENV_FILE"; then
-    sed -e "s|^INSTALLATION_ID=.*|INSTALLATION_ID=${NEW_ID}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    set_env_value INSTALLATION_ID "$NEW_ID"
   else
     printf 'INSTALLATION_ID=%s\n' "$NEW_ID" >>"$ENV_FILE"
   fi
