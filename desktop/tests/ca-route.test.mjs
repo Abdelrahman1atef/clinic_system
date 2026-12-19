@@ -171,6 +171,8 @@ test('the window is one window, with no node in the page', () => {
   assert.match(main, /setPermissionRequestHandler\(\(_webContents, permission, callback\) => \{/);
   assert.match(main, /const allowed = \['clipboard-sanitized-write', 'fullscreen'\];/);
   assert.match(main, /callback\(allowed\.includes\(permission\)\)/);
+  // And the remove button addresses what the report named: one function, so the command on screen and the certificate deleted cannot differ.
+  assert.match(main, /const thumbprint = ca\.removalThumbprint\(shown, record\);/);
   assert.match(main, /contents\.on\('will-navigate', guard\)/);
   assert.match(main, /contents\.on\('will-redirect', guard\)/);
 });

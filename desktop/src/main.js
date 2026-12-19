@@ -145,8 +145,12 @@ ipcMain.handle('ca:install', async () => {
  */
 ipcMain.handle('ca:remove', async () => {
   if (shown === null) throw new Error('there is no certificate on screen, so there is nothing to remove');
-  const marker = ca.readMarker(ca.markerFile());
-  const thumbprint = typeof marker?.thumbprint === 'string' && marker.thumbprint !== '' ? marker.thumbprint : shown.sha1;
+  // The same function the report uses, against the store as it is now - not the record on its own. A record naming a certificate the store no
+  // longer holds must not send the button after it while the page prints a command for a different one: that is a removal that fails and leaves
+  // the certificate on screen trusted.
+  const { record } = ca.stateOf(shown, await ca.storeListing(), ca.readMarker(ca.markerFile()));
+  const thumbprint = ca.removalThumbprint(shown, record);
+  if (thumbprint === null) throw new Error('there is no certificate on screen, so there is nothing to remove');
   await ca.remove(thumbprint);
   ca.forgetInstall(ca.markerFile(), thumbprint);
   return currentReport();
