@@ -119,6 +119,10 @@ Safe, and expected: the first run may stop at a step you fix, and the second run
 
 - `deploy\.env` is created once and never overwritten. Its secrets are the installation's; a new file over an existing database is a clinic
   that cannot reach its own data.
+- If `deploy\.env` names a loopback address (`localhost`, `127.0.0.1`, `::1`), the installer corrects `CLIENT_URL` to `https://<name>` and
+  keeps the file as it was at `deploy\.env.before-install-<timestamp>`, because `start.sh` refuses a loopback name by design and the installer
+  must not hand it one. A `deploy\.env` like that usually comes from the e2e suite, which writes the file and marks its first line
+  `# clinic-e2e-throwaway-stack`.
 - A clinic that already has an Owner is not created twice.
 - The hosts entry is only added when it is missing, and the file is copied to the log folder before it is touched.
 - `certutil` runs twice on purpose: the second run is the idempotency check, because the Root store replaces a certificate by thumbprint.

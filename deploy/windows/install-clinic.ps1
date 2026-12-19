@@ -223,6 +223,51 @@ function Write-State {
   ($merged | ConvertTo-Json) | Set-Content -LiteralPath $script:StateFile -Encoding ASCII
 }
 
+# Which installation this run is for, decided before anything is written - and the one place a name can change.
+#
+# The defect this exists for: the hosts line was added for `-Name` in step 3, and only in step 4 did the installer read an existing `deploy/.env`
+# and adopt whatever name was there. Any adopted name other than `-Name` was going to fail `start.sh`'s own check - and a loopback address was
+# refused outright, so the installer handed the script a value it could see the script would reject. Both are the same fault: two places
+# deciding one thing, and the later one winning after the earlier one had already acted.
+function Resolve-Installation {
+  param([string]$EnvFile, [string]$Requested)
+
+  $resolved = [pscustomobject]@{ Name = $Requested; Mode = $script:Mode; Existing = $false; Corrected = $false; Previous = ''; Backup = '' }
+  if ($Requested -match '^(localhost|127(\.\d+){3}|\[?::1\]?)$') {
+    # A caller can pass this too, and it is refused here rather than three steps later by a script with a less obvious message.
+    Fail 1 'the clinic''s own name, not a loopback address' ('-Name ' + $Requested) 'A cookie, a passkey and a certificate are bound to the name; localhost would give the clinic a different origin every time the port changes. Use clinic.local.'
+  }
+  if (-not (Test-Path -LiteralPath $EnvFile)) { return $resolved }
+
+  $resolved.Existing = $true
+  if ((Get-EnvValue -File $EnvFile -Key 'BACKUP_AGE_RECIPIENT') -like 'age1*') { $resolved.Mode = 'clinic' } else { $resolved.Mode = 'demo' }
+  $clientUrl = Get-EnvValue -File $EnvFile -Key 'CLIENT_URL'
+  # The host, and only the host: a scheme, a port, a path and a bracketed IPv6 address all have to come off, and splitting on the first colon
+  # turned `https://[::1]:443` into `[`.
+  $name = $clientUrl -replace '^https?://', ''
+  $name = $name -replace '/.*$', ''
+  if ($name -match '^\[([^\]]+)\]') { $name = $Matches[1] } else { $name = ($name -split ':')[0] }
+  if ($name -eq '') { return $resolved }
+  $resolved.Previous = $name
+
+  if ($name -match '^(localhost|127(\.\d+){3}|\[?::1\]?)$') {
+    # CLIENT_URL is not a secret and it is the only key that carries the name, so correcting it is a one-line change - kept, not silent: the
+    # file is copied first, the change is printed, and the copy is named in the log and on screen.
+    $backup = $EnvFile + '.before-install-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+    Copy-Item -LiteralPath $EnvFile -Destination $backup -Force
+    $raw = [System.IO.File]::ReadAllText($EnvFile)
+    $updated = [regex]::Replace($raw, '(?m)^CLIENT_URL=.*$', 'CLIENT_URL=https://' + $Requested)
+    [System.IO.File]::WriteAllText($EnvFile, $updated, (New-Object System.Text.UTF8Encoding($false)))
+    $resolved.Name = $Requested
+    $resolved.Corrected = $true
+    $resolved.Backup = $backup
+    return $resolved
+  }
+
+  $resolved.Name = $name
+  return $resolved
+}
+
 # Where Docker Desktop's CLI is, or '' when it is not installed. Asked in one place so the installer and the state report cannot disagree.
 function Find-Docker {
   $command = Get-Command docker.exe -ErrorAction SilentlyContinue
@@ -509,6 +554,28 @@ if ($composeVersion.Code -ne 0) {
   Fail 2 'docker compose answers with a version' ('exit code ' + $composeVersion.Code) 'Docker Desktop ships the compose plugin; updating Docker Desktop restores it.'
 }
 
+# ---- the installation this run is for: mode and name, before the hosts line depends on either -----------------------------
+
+$envFile = Join-Path $script:RepoRoot 'deploy\.env'
+$resolution = Resolve-Installation -EnvFile $envFile -Requested $Name
+$script:Mode = $resolution.Mode
+$Name = $resolution.Name
+if ($resolution.Existing) {
+  Say ('  an installation already exists (' + $envFile + '); it is a ' + $script:Mode + ' installation and its secrets are not touched')
+}
+if ($resolution.Corrected) {
+  Say ('  ' + $envFile + ' named the clinic "' + $resolution.Previous + '", which start.sh refuses (a loopback address cannot carry a')
+  Say ('  certificate or a cookie). CLIENT_URL is now https://' + $Name + '; the file as it was is kept at ' + $resolution.Backup)
+}
+elseif ($resolution.Existing -and $resolution.Previous -ne '' -and $resolution.Previous -ne $Name) {
+  Say ('  the installation is served on ' + $resolution.Previous + ', not ' + $Name + '; using ' + $resolution.Previous)
+}
+
+# The invariant, asserted rather than assumed: whatever was decided above, the name this run hands to start.sh is one start.sh accepts.
+if ($Name -match '^(localhost|127(\.\d+){3}|\[?::1\]?)$') {
+  Fail 3 'the clinic''s address not to be a loopback address' ('"' + $Name + '"') 'start.sh refuses it, so this run would fail at step 5 with a message about the name. Report this line with the log.'
+}
+
 # ---- 3. the clinic's name in the hosts file ------------------------------------------------------------------
 
 Head 3 'The clinic''s name resolves on this machine'
@@ -548,22 +615,11 @@ else {
 Head 4 'The installation''s own files'
 Expect 'deploy/.env exists, every placeholder replaced, and its secrets are never regenerated by a later run.'
 
-$envFile = Join-Path $script:RepoRoot 'deploy\.env'
 $startScript = 'deploy/local/start.sh'
 if (Test-Path -LiteralPath $envFile) {
-  $existingKey = Get-EnvValue -File $envFile -Key 'BACKUP_AGE_RECIPIENT'
-  if ($existingKey -like 'age1*') { $script:Mode = 'clinic' } else { $script:Mode = 'demo' }
-  Say ('  an installation already exists (' + $envFile + '); it is a ' + $script:Mode + ' installation and it is not touched')
-  Say '  its secrets are not regenerated: a new .env over an existing database is a clinic that cannot reach its own data'
-  $existingName = Get-EnvValue -File $envFile -Key 'CLIENT_URL'
-  if ($existingName -ne '') {
-    $hostPart = $existingName -replace '^https?://', ''
-    $hostPart = $hostPart -replace '[:/].*$', ''
-    if ($hostPart -ne '' -and $hostPart -ne $Name) {
-      Say ('  the installation is served on ' + $hostPart + ', not ' + $Name + '; using ' + $hostPart)
-      $Name = $hostPart
-    }
-  }
+  # The mode and the name were decided before step 3, so this step only says what it is leaving alone.
+  Say ('  using the installation that is already here (' + $envFile + '); its secrets are not regenerated - a new .env over an existing')
+  Say '  database is a clinic that cannot reach its own data'
 }
 else {
   Say ('  no installation yet; deploy/local/start.sh creates ' + $envFile + ' and its secrets')

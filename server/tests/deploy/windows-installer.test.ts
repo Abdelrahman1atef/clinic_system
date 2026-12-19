@@ -186,8 +186,9 @@ describe('the wizard asks for the clinic, and the names never cross a command li
 
   it('writes the arguments file as UTF-8 with no byte order mark, and removes it afterwards', () => {
     const writes = installer.split('\n').filter((line) => line.includes('WriteAllText') && line.includes('UTF8Encoding($false)'));
-    // One for the arguments, one for the password, one for the installation record.
-    expect(writes.length).toBe(3);
+    // One for the arguments, one for the password, one for the installation record, and one for the deploy/.env a loopback name is
+    // corrected in - all four rewritten without a BOM, because every reader of them parses text rather than tolerating a marker.
+    expect(writes.length).toBe(4);
     expect(installer).toContain('Remove-Item -LiteralPath $argsFile');
     expect(installer).toContain('Remove-Item -LiteralPath $passwordFile');
   });
@@ -205,6 +206,56 @@ describe('the wizard asks for the clinic, and the names never cross a command li
     expect(cli).toContain("'--check-args'");
     expect(cli).toContain('BOOTSTRAP_ARGS_FILE');
     expect(cli).toContain('orgNameArHex');
+  });
+});
+
+describe('the installation is decided once, before anything depends on it', () => {
+  const body = installer.slice(installer.indexOf('function Resolve-Installation'), installer.indexOf('function Find-Docker'));
+  const prePass = at(installer, 'Resolve-Installation -EnvFile $envFile -Requested $Name');
+
+  it('decides the mode and the name before the hosts line, which depends on the name', () => {
+    // The defect: step 3 added the hosts line for `-Name`, and step 4 then adopted whatever name an existing deploy/.env carried - so any
+    // other name was going to fail start.sh's hosts check, and a loopback name was refused outright by start.sh.
+    expect(prePass).toBeLessThan(at(installer, "Head 3 'The clinic''s name resolves on this machine'"));
+    expect(prePass).toBeLessThan(at(installer, 'the line 127.0.0.1 '));
+  });
+
+  it('corrects a loopback CLIENT_URL instead of adopting it, keeping the file it changed', () => {
+    expect(body).toContain("(localhost|127(\\.\\d+){3}|\\[?::1\\]?)");
+    expect(body).toContain("'.before-install-'");
+    expect(body).toContain('Copy-Item -LiteralPath $EnvFile -Destination $backup -Force');
+    // Byte for byte, not line by line: the file may hold a clinic's Arabic name and its own line endings.
+    expect(body).toContain('[System.IO.File]::ReadAllText($EnvFile)');
+    expect(body).toContain('[System.IO.File]::WriteAllText($EnvFile');
+    // Only the key that carries the name, and only that key.
+    expect(body).toContain("'(?m)^CLIENT_URL=.*$'");
+  });
+
+  it('parses the host out of a bracketed IPv6 address as well', () => {
+    // `https://[::1]:443` split on the first colon gives `[`, which is not a name and not a loopback either.
+    expect(body).toContain("-match '^\\[([^\\]]+)\\]'");
+  });
+
+  it('keeps a real name it finds, and never rewrites one', () => {
+    // A non-loopback name is adopted as it stands; the copy is only made on the correction path.
+    const correction = body.slice(body.indexOf('if ($name -match'), body.indexOf('$resolved.Name = $name'));
+    expect(correction).toContain('Copy-Item');
+    expect(correction).toContain('return $resolved');
+  });
+
+  it('refuses to hand start.sh a loopback name, whatever was decided above', () => {
+    expect(installer).toContain("Fail 3 'the clinic''s address not to be a loopback address'");
+    expect(at(installer, "Fail 3 'the clinic''s address not to be a loopback address'")).toBeLessThan(
+      at(installer, "Head 5 'The stack comes up'"),
+    );
+    // And a -Name that is itself a loopback is refused at the machine step, before anything is written.
+    expect(installer).toContain("Fail 1 'the clinic''s own name, not a loopback address'");
+  });
+
+  it('no longer adopts the name inside step 4', () => {
+    // The line that caused his run: step 4 reassigning the name after step 3 had used the other one.
+    expect(installer).not.toContain('$Name = $hostPart');
+    expect(installer).toContain('using the installation that is already here');
   });
 });
 
