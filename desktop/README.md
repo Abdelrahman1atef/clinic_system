@@ -129,9 +129,10 @@ from the network, so a machine whose server is down sees the page that explains 
 ## What is proven, and what is not
 
 **A window opens.** `tests/window.spec.mjs` launches the real app with Playwright and reads the page: there is one window, its URL is the
-certificate page, the address on it is the one compiled in, a link to another origin does not move it and is handed to the system browser, and
-against a real self-signed HTTPS server the fingerprint on screen is the SHA-256 of the certificate served. That is the assertion the Tauri shell
-never had - it was compiled in CI and never once ran, so a call that does not exist and a page that renders nothing both shipped green.
+certificate page, the address on it is the one compiled in, a `target="_blank"` link to another origin is denied its window and its address
+arrives at the system opener, an in-page navigation to another origin does not move the window, and against a real self-signed HTTPS server the
+fingerprint on screen is the SHA-256 of the certificate served. That is the assertion the Tauri shell never had - it was compiled in CI and never
+once ran, so a call that does not exist and a page that renders nothing both shipped green.
 
 **A green `desktop-check` is not "the shell works on Windows".** These are the things only a Windows machine can prove, and none of them has been
 done:
@@ -141,6 +142,9 @@ done:
   page says `unknown` instead;
 - the NSIS `customInstall` actually firing inside the installer, and the `-Remove` half during an uninstall;
 - the window on Windows, and what Chromium does with a `target="_blank"` there;
+- **the hand-off for a link the page navigates to itself** (`location.href`): the window test proves that navigation does not move the window, and
+  says nothing about whether the address reaches the system browser. On the CI runner it did not, and that has not been explained - it is on this
+  list rather than assumed to work;
 - signing, and the installer itself.
 
 Until someone has run those, nothing in this repository may describe the shell as working on a clinic's machine.
