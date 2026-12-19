@@ -23,6 +23,7 @@ import {
   type BootstrapInfo,
 } from './env';
 import { E2E_MARKER, assertSafeToWrite } from './guard';
+import { budgetMs, installPhaseSignalHandlers, phase } from './phases';
 
 /**
  * #40: read on every poll, because a retry can re-reserve the port, and no fallback to port 80 - a silent default to the
@@ -73,11 +74,15 @@ function writeEnvFile(vars: Record<string, string>) {
   fs.renameSync(temp, envE2ePath);
 }
 
-function compose(args: string[], options: { allowFailure?: boolean } = {}) {
+function compose(args: string[], options: { allowFailure?: boolean; budgetFor?: string } = {}) {
   try {
     execFileSync('docker', ['compose', ...COMPOSE_ARGS, ...args], {
       cwd: repoRoot,
       stdio: 'inherit',
+      // 079 (#278): a stalled daemon used to hold this call until the job's cap. The budget is the phase's, and `execFileSync`
+      // kills the child on expiry - a JavaScript timer cannot interrupt a synchronous call, so the bound has to be its own.
+      timeout: budgetMs(options.budgetFor ?? 'start the stack'),
+      killSignal: 'SIGKILL',
     });
   } catch (err) {
     if (!options.allowFailure) throw err;
@@ -95,6 +100,8 @@ function composeUp(args: string[]): { ok: boolean; output: string } {
       cwd: repoRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: budgetMs('start the stack'),
+      killSignal: 'SIGKILL',
     });
     process.stdout.write(stdout);
     return { ok: true, output: stdout };
@@ -176,6 +183,8 @@ function bootstrap(): BootstrapInfo {
     execFileSync('docker', ['compose', ...COMPOSE_ARGS, 'exec', '-T', 'api', 'sh', '-c', script], {
       cwd: repoRoot,
       stdio: 'inherit',
+      timeout: budgetMs('bootstrap the first organisation'),
+      killSignal: 'SIGKILL',
     });
   } catch (err) {
     console.warn(`bootstrap: exec reported a failure (verifying directly before giving up): ${(err as Error).message}`);
@@ -192,7 +201,7 @@ function verifyOwnerExists(email: string) {
       'compose', ...COMPOSE_ARGS, 'exec', '-T', 'postgres',
       'psql', '-U', 'clinic', '-d', 'clinic_e2e', '-tAc', `select 1 from users where email = '${email}'`,
     ],
-    { cwd: repoRoot, encoding: 'utf8' },
+    { cwd: repoRoot, encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL' },
   );
   if (out.trim() !== '1') {
     throw new Error(`bootstrap: owner ${email} was not created (psql check returned "${out.trim()}")`);
@@ -207,6 +216,7 @@ function writeMasterKeyFile() {
 }
 
 export default async function globalSetup() {
+  installPhaseSignalHandlers();
   assertSafeToWrite(deployDir); // D1 (OPS-07): never over a real deployment's .env or master key
   writeMasterKeyFile();
   const postgresPassword = randomSecret(24);
@@ -332,19 +342,19 @@ export default async function globalSetup() {
   // Debugging one project against the stack (and the data) a full run left behind: `E2E_KEEP_STACK=true` on that run, then
   // `E2E_REUSE_STACK=true E2E_KEEP_STACK=true npx playwright test --project=<name> --no-deps`. Never for a gate run.
   if (process.env.E2E_REUSE_STACK === 'true' && fs.existsSync(bootstrapInfoPath)) {
-    await waitForReady();
+    await phase('reuse the running stack', waitForReady);
     console.log('E2E_REUSE_STACK=true - reusing the running clinic-e2e stack and its data.');
     return;
   }
   // A fresh database/storage every run — the critical path and its audit-log assertions need deterministic state.
-  compose(['down', '-v', '--remove-orphans'], { allowFailure: true });
+  await phase('reset the stack', () => compose(['down', '-v', '--remove-orphans'], { allowFailure: true }));
   // `migrate` and `api` share one image (the `x-api-image` anchor in compose.yaml) — building both via `up
   // --build` races two builders tagging the same name at once (buildx: "image … already exists"). Building
   // `api` once first avoids the race; `web`'s build is independent.
-  compose(['build', 'api', 'web']);
+  await phase('build the images', () => compose(['build', 'api', 'web'], { budgetFor: 'build the images' }));
   const upArgs = ['up', '-d', 'postgres', 'redis', 'minio', 'mailpit', 'migrate', 'api', 'web'];
   let activePort = webPort;
-  const firstUp = composeUp(upArgs);
+  const firstUp = await phase('start the stack', () => composeUp(upArgs));
   if (!firstUp.ok) {
     if (!/address already in use/i.test(firstUp.output)) throw new Error(`docker compose ${upArgs.join(' ')} failed:\n${firstUp.output}`);
     // #40: the reserved port was taken between its release and docker's bind, or another run was handed the same one. One
@@ -373,7 +383,11 @@ export default async function globalSetup() {
 
   // #40: the reservation above is only worth anything if the mapping landed, so read it back from the daemon rather than
   // trusting that compose substituted the variable. `docker compose port web 80` answers `127.0.0.1:<host port>`.
-  const published = execFileSync('docker', ['compose', ...COMPOSE_ARGS, 'port', 'web', '80'], { encoding: 'utf8' }).trim();
+  const published = execFileSync('docker', ['compose', ...COMPOSE_ARGS, 'port', 'web', '80'], {
+    encoding: 'utf8',
+    timeout: 60_000,
+    killSignal: 'SIGKILL',
+  }).trim();
   const publishedPort = Number(published.split(':').pop());
   if (publishedPort !== activePort) {
     throw new Error(
@@ -383,14 +397,16 @@ export default async function globalSetup() {
   }
 
   // The bucket must exist before the api's own readiness check (which probes storage) can ever pass.
-  await ensureBucket();
-  await waitForReady();
-  const info = bootstrap();
+  await phase('create the storage bucket', ensureBucket);
+  await phase('wait for /health/ready', waitForReady);
+  const info = await phase('bootstrap the first organisation', async () => bootstrap());
   // A specialty's starter content (the dental drug catalogue, services, catalogue entries) is seeded at API boot for the organisations that
   // exist then, and when the console assigns a specialty - not by the bootstrap CLI. The API booted before the bootstrap, so restart it once
   // and the prescriptions journey finds its drugs however the specs are ordered or run in isolation.
-  compose(['restart', 'api']);
-  await waitForReady();
+  await phase('restart the api after bootstrap', async () => {
+    compose(['restart', 'api']);
+    await waitForReady();
+  });
 
   fs.mkdirSync(path.dirname(bootstrapInfoPath), { recursive: true });
   fs.writeFileSync(bootstrapInfoPath, JSON.stringify(info, null, 2), 'utf8');
