@@ -424,6 +424,12 @@ if [ "$STORAGE_DRIVER" = "local" ] && [ -d "$LOCAL_UPLOAD_DIR" ]; then
   # read names — which is why the scratch file's own bytes are checked above, before it is uploaded.
   # The listing is checked before it is believed: a scan that cannot read the target must not pass as a clean one (#206 — the same shape
   # check-key.sh had to lose four times). An unreadable documents target fails the run.
+  # The documents layout exists even when there are no documents. A fresh installation's uploads directory is empty, so the mirror loop copies nothing
+  # and `files/` was never created - and the scan below then listed a directory that did not exist and failed the run. A new clinic's first backup failed,
+  # and every one after it, because nothing ever created the directory. Tolerating "not found" here instead would hide a target that has genuinely gone
+  # away, which is the failure this scan exists to catch.
+  rclone mkdir "$BACKUP_REMOTE/files/" 2>"$WORK/rclone.err" ||
+    fail_with_detail "files-uncreatable" "$(grep -vi 'notice' "$WORK/rclone.err" 2>/dev/null | head -1 || true)"
   if FILES_LISTING="$(rclone lsf -R --files-only "$BACKUP_REMOTE/files/" 2>"$WORK/rclone.err")"; then
     PLAINTEXT="$(printf '%s\n' "$FILES_LISTING" | grep -v '\.age$' | grep -v '^$' || true)"
   else

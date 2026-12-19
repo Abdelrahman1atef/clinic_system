@@ -82,6 +82,47 @@ describe('the backup shell outside the image', () => {
     }
   });
 
+  it('create the documents directory before listing it, so a clinic with no documents can back up', () => {
+    // The scan lists `files/` and fails the run when it cannot - correctly, because a target that has gone away must not pass as a clean one. But the
+    // mirror copies per document, so with zero documents `files/` is never created: a fresh installation's first backup failed, and every one after it,
+    // because nothing ever created the directory. `rehearse-local.sh` writes a rehearsal document, which is why the Docker drill never saw it.
+    const text = code(read('backup.sh'));
+    const scriptLines = text.split('\n');
+    const mkdirAt = scriptLines.findIndex((line) => line.includes('rclone mkdir "$BACKUP_REMOTE/files/"'));
+    // The statement, not just its first line: it ends in `||` and its failure arm is on the next one.
+    const mkdir = scriptLines.slice(mkdirAt, scriptLines[mkdirAt].trimEnd().endsWith('||') ? mkdirAt + 2 : mkdirAt + 1).join('\n');
+    const scan = text.split('\n').find((line) => line.includes('rclone lsf -R --files-only "$BACKUP_REMOTE/files/"'));
+    expect(mkdir).toBeDefined();
+    expect(scan).toBeDefined();
+    expect(text.indexOf(mkdir ?? '')).toBeLessThan(text.indexOf(scan ?? ''));
+    expect(text).toContain('fail_with_detail "files-uncreatable"');
+
+    // And the mechanism, run: a stub rclone that models the target - `mkdir` creates the directory, `lsf` fails when it is not there. With the mkdir the
+    // listing succeeds and is empty; without it the listing fails, which is the defect.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'files-layout-'));
+    try {
+      fs.mkdirSync(path.join(dir, 'bin'));
+      fs.writeFileSync(
+        path.join(dir, 'bin', 'rclone'),
+        '#!/bin/sh\ncase "$1" in\n  mkdir) mkdir -p "$BACKUP_REMOTE/files" ;;\n  lsf) [ -d "$BACKUP_REMOTE/files" ] || { echo "rclone: error listing: directory not found" >&2; exit 1; } ;;\n  *) exit 0 ;;\nesac\n',
+        { mode: 0o755 },
+      );
+      const env = { ...process.env, BACKUP_REMOTE: path.join(dir, 'target'), WORK: dir, PATH: `${path.join(dir, 'bin')}:${process.env.PATH ?? ''}` };
+      // The command inside the `if`, because the `if` itself needs its `then` body to parse.
+      const scanCommand = (scan ?? '').replace(/^\s*if /, '').replace(/; then\s*$/, '');
+      const withMkdir = spawnSync('bash', ['-c', `${mkdir}\n${scanCommand}\nprintf 'listed=%s' "$FILES_LISTING"`], { env, encoding: 'utf8' });
+      expect({ status: withMkdir.status, listed: withMkdir.stdout }).toEqual({ status: 0, listed: 'listed=' });
+      // The positive run created the directory, so the target is cleared before the negative one - otherwise it would be testing a target that exists.
+      fs.rmSync(path.join(dir, 'target'), { recursive: true, force: true });
+      const withoutMkdir = spawnSync('bash', ['-c', scanCommand], { env, encoding: 'utf8' });
+      expect(withoutMkdir.status).not.toBe(0);
+      // rclone's message is redirected into `$WORK/rclone.err`, which is where the failure arm reads it from.
+      expect(fs.readFileSync(path.join(dir, 'rclone.err'), 'utf8')).toContain('directory not found');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('run the dump from a script a cmd.exe `\\!` can start, and mark it only when pg_dump succeeded', () => {
     // `\!` is executed by the C runtime's `system()`: `cmd.exe` on Windows, which has no `touch` and does not expand `$WORK`. The dump is a script with one
     // word on the `\!` line now, and this runs that script - extracted from `backup.sh` - against a stub `pg_dump` and a stub `cygpath`.
