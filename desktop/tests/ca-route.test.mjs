@@ -179,14 +179,20 @@ test('the window is one window, with no node in the page', () => {
   assert.match(main, /contents\.on\('will-redirect', guard\)/);
 });
 
-test('the one hand-off to the system browser is one call, wired to both ways out of the window', () => {
+test('the one hand-off to the system browser is refused first, in that order', () => {
   // The window test can prove that no second window appears and that the window does not move; it cannot prove, on a machine with no browser,
-  // that the address was handed over. So the hand-off is asserted where it is written: one call, in `leave`, behind the decision, and reached
-  // from both the navigation guard and the window-open handler.
+  // that the address was handed over. So the hand-off is asserted where it is written - and asserted as an order, not as the presence of two
+  // strings: a `leave` that hands over first and refuses second satisfies "both are there" and sends `file://` to the opener.
   assert.equal([...main.matchAll(/shell\.openExternal\(/g)].length, 1, 'one call, so there is one place to read');
   const leave = main.slice(main.indexOf('function leave('), main.indexOf('function createWindow('));
-  assert.match(leave, /if \(action !== BROWSER\)/);
-  assert.match(leave, /shell\.openExternal\(url\)/);
+  const guard = leave.indexOf('if (action !== BROWSER)');
+  const call = leave.indexOf('shell.openExternal(');
+  assert.ok(guard !== -1, 'leave refuses what is not http or https');
+  assert.ok(call !== -1, 'leave hands the rest over');
+  assert.ok(guard < call, 'the refusal comes first, so nothing that is not http or https reaches the opener');
+  // And the refusal returns, so the call is not merely skipped over on that path.
+  assert.match(leave.slice(guard), /^if \(action !== BROWSER\) \{[\s\S]*?return;/);
+  // Both ways out of the window reach it, and neither calls the opener itself.
   assert.match(main, /const guard = \(event, url\) => \{[\s\S]*?leave\(url, action\);/);
   assert.match(main, /setWindowOpenHandler\(\(\{ url \}\) => \{[\s\S]*?leave\(url, decide\(ADDRESS, url\)\);/);
 });
