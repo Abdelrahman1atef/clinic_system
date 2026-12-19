@@ -122,8 +122,13 @@ export const postgresPlatformSessions = (): PlatformSessionStore => ({
   },
 
   async revokedBefore(adminId) {
-    const rows = await storeDb().$queryRaw<{ value: number }[]>`
-      SELECT ${INT(Prisma.sql`value`)} AS value FROM auth_sessions
+    // **`::bigint`, not the counter helper's `::int`.** This value is `Date.now()`, epoch milliseconds - 1_797_697_808_043 today, which is out of range for
+    // `integer`. Casting it to int made every read throw `22003 value ... is out of range for type integer`, and because the middleware asks this on every
+    // authenticated platform request, an administrator's next request after any revoke-all was a 500 instead of a refusal for the length of
+    // `ACCESS_TOKEN_TTL_SECONDS` - with the revoke itself having succeeded, so nothing pointed at the cause. The counters below stay `::int`: they are small
+    // numbers and the narrow cast is a check that they stay small.
+    const rows = await storeDb().$queryRaw<{ value: bigint }[]>`
+      SELECT (value#>>'{}')::bigint AS value FROM auth_sessions
        WHERE key = ${REVOKED_BEFORE_KEY(adminId)} AND expires_at > now()`;
     return rows.length === 0 ? null : Number(rows[0].value);
   },

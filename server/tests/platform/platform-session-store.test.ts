@@ -124,6 +124,22 @@ describe('the platform realm in the database (079 #267)', () => {
     expect(rows).toHaveLength(0);
   });
 
+  it('round-trips the epoch-ms it writes, which is a value an int cannot hold', async () => {
+    // The case that would have caught the first version: `markRevokedBefore` writes `Date.now()` - epoch milliseconds - and the read cast it to `integer`, so
+    // it threw `22003 out of range` on the real table. The middleware asks this on every authenticated platform request, so the failure was a 500 on the
+    // administrator's next request after any revoke-all, for the length of the access token's TTL, with the revoke itself having succeeded.
+    const a = admin('revoked');
+    const before = Date.now();
+    await store.markRevokedBefore(a);
+    const read = await store.revokedBefore(a);
+    expect(read).not.toBeNull();
+    expect(typeof read).toBe('number');
+    expect(read as number).toBeGreaterThanOrEqual(before);
+    expect(read as number).toBeLessThanOrEqual(Date.now());
+    // And it is the value in the row, not a rounded one: epoch-ms is ~13 digits, three orders of magnitude past `integer`.
+    expect(String(read)).toHaveLength(13);
+  });
+
   it('revokes every session of an administrator except the one it is told to keep', async () => {
     const a = admin('revoke');
     await store.saveSession('t1', session(a, sid('r1')), true);
