@@ -510,6 +510,11 @@ Provide a signed Windows host installer and workstation installation option.
 > is a service somebody will install, a data directory somebody will back up and a licence somebody will account for, so the row and the `Redis`
 > directory are removed here. The hosted platform keeps Redis, and §7.3's licensing question is the hosted one's - it is not reopened by this.
 > Approved by the owner's agent with the change; `server/src/deploy/windows-layout.ts` and its test move in the same commit.
+>
+> The same amendment reaches two places that are not this table, because a plan corrected in one place and left wrong in another is worse than one
+> nobody has corrected yet: **§6.1's diagram**, where the `Redis-compatible service` node and its two edges are gone and `BullMQ workers` becomes
+> `pg-boss workers`; and **§6.2's failure list**, where "Redis unavailable" is now part of the database's line, because it is one dependency and the
+> old line described a loss a clinic cannot have.
 
 | Component | Responsibility |
 |---|---|
