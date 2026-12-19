@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { DATA_DIRS } from '../../src/deploy/windows-layout';
 
 /**
  * 079 (WP-06): the native Windows installation, and the job that runs it.
@@ -16,7 +17,8 @@ import path from 'path';
  *  3. the secrets come from `start.sh --init --init-only`, and they are written into the tree the plan names rather than into a checkout;
  *  4. every connection string in the file is rewritten, found rather than listed - a fifth `DATABASE_*` key must not need an edit here;
  *  5. the permissions are per directory, the `.env` is closed to everything but the accounts that need it, and both are read back;
- *  6. the order is the order the dependencies have, and a failure names its step.
+ *  6. the order is the order the dependencies have, and a failure names its step;
+ *  7. the binaries the recovery service runs are pinned releases in `Host\bin`, and the two directories it owns are created with its accounts.
  */
 
 const ROOT = path.resolve(__dirname, '../../..');
@@ -113,6 +115,48 @@ describe('the native Windows stack, as a file', () => {
     expect(script).toContain('Everyone');
   });
 
+  it('puts the recovery service\'s two executables in Host\\bin, pinned and size-checked', () => {
+    // The recovery service runs age and WinSW; both arrive from a release asset named by a tag, not from `latest` and not from a package manager,
+    // because a clinic's machine has neither. A download that returns a proxy's error page is still a file that exists, so each one is measured.
+    expect(script).toContain("$binDir = Join-Path $hostDir 'bin'");
+    expect(script).toContain("@{ Name = 'age'; File = 'age.exe'");
+    expect(script).toContain("@{ Name = 'WinSW'; File = 'WinSW.exe'");
+    expect(script).toContain("/releases/download/' + $AgeVersion + '/age-' + $AgeVersion + '-windows-amd64.zip'");
+    expect(script).toContain("/releases/download/' + $WinSwVersion + '/WinSW-x64.exe'");
+    expect(script).toContain('[string]$AgeVersion');
+    expect(script).toContain('[string]$WinSwVersion');
+    // Pinned to a version, not `latest`, and the same rule as the PostgreSQL archive: an install that picks up a new release on the day it runs is
+    // not one anybody tested.
+    expect(script).not.toContain('/releases/latest');
+    // Not rclone: the recovery lane asked for these two and nothing else, and a downloader with a third name is a decision nobody made.
+    expect(code.toLowerCase()).not.toContain('rclone');
+    expect(script).toContain('$size -lt $binary.Minimum');
+    expect(script).toContain('$binary.Name + ' + "' to be the release binary'");
+    // Idempotent: a binary already in place is left alone, so a second run of the installer does not re-download 100 MB.
+    expect(script).toContain("if (Test-Path -LiteralPath $target) {");
+  });
+
+  it('creates the recovery service\'s two directories, with the recovery accounts on them', () => {
+    // The recovery service's state (the backup heartbeat among it) and the local backup target. Its own directories rather than Logs, because a
+    // service that can rewrite the record of when it last backed up can hide its own failure.
+    expect(script).toContain("$recoveryDir = Join-Path $DataRoot 'Recovery'");
+    expect(script).toContain("$backupsDir = Join-Path $DataRoot 'Backups'");
+    expect(script).toContain('Set-DirectoryAcl -Path $recoveryDir');
+    expect(script).toContain('Set-DirectoryAcl -Path $backupsDir');
+    expect(script).toContain('[string[]]$RecoveryAccounts');
+    // One direction, and it is the one that matters: a directory this script creates must be one `windows-layout.ts` - which the plan asserts - names.
+    // An installer that invents a directory writes a clinic's data somewhere nobody backs up. Not the reverse direction: the layout lists `Updates`
+    // and, until #307 merges, `Redis`, and this script creates neither.
+    const created = [...script.matchAll(/\$[a-zA-Z]+Dir = Join-Path \$DataRoot '([^']+)'/g)].map((match) => match[1]);
+    const planned = DATA_DIRS.map((entry) => entry.name);
+    expect(created.length).toBeGreaterThanOrEqual(7);
+    for (const dir of created) {
+      expect(planned).toContain(dir);
+    }
+    // One writer per installation: the heartbeat is the native service's file here, and `backup.sh` keeps it inside the Docker image.
+    expect(script).toContain("'BACKUP_HEARTBEAT_FILE' -Value (Join-Path $recoveryDir 'backup-heartbeat')");
+  });
+
   it('bounds the archive expansion and names the step it failed in', () => {
     // 324 MB unpacked by PowerShell 5.1 prints nothing while it works: without a bound the only thing that ends it is the job timeout, and the
     // run reads as a hang instead of a failure with a step number.
@@ -123,7 +167,7 @@ describe('the native Windows stack, as a file', () => {
   it('runs the steps in the order their dependencies have', () => {
     const steps = [
       'the installation tree',
-      'PostgreSQL binaries',
+      'the binaries',
       'the installation secrets',
       'the database cluster',
       'the server configuration',

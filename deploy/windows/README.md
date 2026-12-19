@@ -140,7 +140,7 @@ Safe, and expected: the first run may stop at a step you fix, and the second run
 - **One address: `clinic.local`.** A per-customer domain is a later piece of work. The clinic's name is yours from step 8; the address it is
   served on is not configurable yet.
 - **A signed-out machine does not recover by itself** - see "After a reboot".
-- **No desktop app.** This installs the server and the web app; the Tauri shell is not part of it yet.
+- **No desktop app.** This installs the server and the web app; the Electron shell in `desktop/` is not part of it yet.
 - **No backups in a demo installation.** By design, and said at every run. `-Clinic` is the installation that has them.
 
 ## Undoing it

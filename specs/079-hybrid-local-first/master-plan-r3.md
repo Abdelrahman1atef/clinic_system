@@ -440,11 +440,30 @@ Windows 11 ARM supports x64 emulation. Windows 10 ARM has more restrictive emula
 | Windows services | Preferred commercial host infrastructure | Installation and recovery |
 | Docker/WSL2 | Isolated laboratory infrastructure | No commercial bundling assumption |
 | Browser client | Required baseline | Secure HTTPS and performance |
-| Tauri 2 | Conditional shell | WebView2, printing and operational benefit |
-| Electron | Conditional fallback | Security and resource consumption |
+| Tauri 2 | Not selected, 19 December 2026 | WebView2, printing and operational benefit |
+| Electron | Selected shell, 19 December 2026 | Security and resource consumption |
 | Native Windows component | Required notification capability | Minimal authenticated integration |
 | Memurai Enterprise | Native Redis candidate | Compatibility and written redistribution rights |
 | Alternative Redis-compatible runtime | Secondary candidate | Full application contract testing |
+
+> **Amendment, 19 December 2026 - the shell is Electron.** The owner authorised the Electron shell for the clinic installation on 19 December 2026,
+> with four conditions: it installs per machine, the local root certificate is installed during the installation and the shell reads the thumbprint
+> back, the PostgreSQL stack and the services are installed by their own installers rather than from inside the shell's installer, and a Playwright
+> `_electron.launch()` check runs on the Windows job. So the candidate being built is Electron, not Tauri, and the row above says so.
+>
+> This does not say the shell is qualified. T023 and T024 still owe T076 the documented observations, OD-18 is still the gate, and WP-21 still
+> repeats the security, printing, RTL, graphics, session and footprint checks on the actual release build. What changed is which candidate those
+> checks will run against, and a plan that names the other one sends the work to a shell nobody is building.
+>
+> The same decision reaches three places that are not this table: **§28's conditional register**, where T021 and T022 read as the Electron shell
+> and its secure integration, and T025 - the Electron *fallback* qualification - is absorbed into them and marked so rather than deleted, because
+> the register's node count and the WP-23 traversal were measured on it; **§29's conditional desktop table**, where the two variant rows become one,
+> the Electron one, at 114 executable tasks - 113 was the number for a shell that needed only qualification, and a shell that is implemented needs
+> T021 and T022, the same arithmetic the Tauri row had; and **`progress-register.md`**, whose release sentence carried the 114-or-113 alternative.
+>
+> `docs/feature079.md` and `review-r3.1.md` keep their Tauri rows: they are a snapshot of the plan as it stood and a record of what was reviewed, and
+> a record edited to agree with a later decision stops being a record. `prototype-scope.md` and the WP-27 prompt keep theirs for the same reason -
+> the prototype note is a cost estimate written before the decision, and the prompt is the instruction the Tauri work was done under.
 
 ### 7.3 Redis licensing and distribution
 
@@ -2580,9 +2599,9 @@ Each independently delivered extension must repeat applicable qualification chec
 
 | ID | Task | Classification | Primary owner | Direct prerequisites |
 |---|---|---|---|---|
-| T021 | Minimal Tauri shell implementation | Conditional | WP-27 | T076 |
-| T022 | Tauri-specific secure integration | Conditional | WP-27 | T021 |
-| T025 | Electron fallback qualification | Conditional | WP-27 | T076 |
+| T021 | Minimal Electron shell implementation | Conditional | WP-27 | T076 |
+| T022 | Electron-specific secure integration | Conditional | WP-27 | T021 |
+| T025 | Electron fallback qualification - absorbed into T021 and T022, 19 December 2026 | Conditional | WP-27 | T076 |
 | T044 | Selective transactional event synchronization | Future | WP-28 | T055 |
 | T056 | Remote-access use-case specification | Future | WP-28 | T055 |
 | T057 | Approved secure remote gateway | Future | WP-28 | T056 |
@@ -2643,8 +2662,7 @@ T023 and T024 supply documented observations to T076, including reproducible fai
 | Release client | Additional direct prerequisite of T050 | Required evidence | Mandatory executable tasks |
 |---|---|---|---:|
 | Baseline meets all mandatory needs | None | OPS-07 and existing gates | 112 |
-| Tauri required | T022 after T021 | FUT-01 on selected build | 114 |
-| Electron required | T025 | FUT-01 on selected build | 113 |
+| Electron required, 19 December 2026 | T022 after T021 | FUT-01 on selected build | 114 |
 
 WP-27 supplies the selected candidate. WP-21 repeats affected security, authentication, performance, printing, bilingual UI, peripherals, graphics, installation, updates and recovery checks with the producing packages. Record results against the actual release build before T050 closes. WP-22 blocks pilot and release if any required evidence is absent. A technology change supersedes affected results and invalidates dependent verification and acceptance through T055. Preserve prior runs, recalculate the applicable edge and repeat qualification before renewed sign-off. Never combine evidence from incompatible candidates.
 
