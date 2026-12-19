@@ -19,6 +19,14 @@ deploy/local/start.sh --demo --init clinic.local    # first run: secrets, no key
 deploy/local/start.sh --demo clinic.local           # every run after that
 ```
 
+**Every run builds the images from this checkout** before starting them, `--init` or not: `up -d` builds an image that does not exist and
+keeps one that does, so a run after `git pull` would otherwise restart the previous release's images and report success. A build with nothing
+changed is a cache hit and takes seconds; the first one is the long part of the run.
+
+Both modes take `--clinic` by name as well (`--clinic --init`, `--clinic`), and `--clinic --demo` is refused rather than resolved: a caller
+should be able to say which installation it wants instead of relying on the default, and an unrecognised flag is refused rather than read as
+the clinic's name.
+
 It says so at every run and in its last line, it refuses `--demo` on an installation that holds a backup key, and it is not what a clinic
 runs. On Windows, `deploy/windows/install-clinic.ps1` drives all of this - the machine checks, the hosts file, the certificate and the first
 clinic and Owner - and its README is the one to read before running anything by hand.
@@ -54,8 +62,9 @@ Five steps, each failing loudly rather than continuing into a half-working insta
    and refuses a different value, because a mode exported for one run would leave the next plain `docker compose up` serving the
    public-CA mode without anyone being told.
 3. **The pilot stack comes up**, by file and with the bundled services: `docker compose -f deploy/compose.yaml --profile
-   local-services --env-file deploy/.env up -d`. A clinic's own machine has no managed Postgres or Redis, so the profile is part of the
-   installation; without it the API has no database to reach. The bare form starts the development stack from the repository root.
+   local-services --env-file deploy/.env up -d`, after `compose build` - the build is what makes a later run an update rather than a restart
+   of the previous release's images. A clinic's own machine has no managed Postgres or Redis, so the profile is part of the installation;
+   without it the API has no database to reach. The bare form starts the development stack from the repository root.
 4. **The local root is trusted** (`deploy/local/trust-root.sh`, idempotent by fingerprint).
 5. **HTTPS answers on the clinic's name** with a certificate this host trusts (`curl https://<name>/health`).
 

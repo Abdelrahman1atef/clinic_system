@@ -32,8 +32,18 @@
 .PARAMETER Name
   The name the clinic is served on. Default clinic.local. Must resolve on this machine; this installer adds it to the hosts file.
 
+.PARAMETER Country
+  The clinic's operating country (default EG). The time zone and the currency come from it unless -Currency or -Timezone is given.
+
+.PARAMETER Currency
+  Override the currency the country would give (ISO 4217, e.g. EGP).
+
+.PARAMETER Timezone
+  Override the time zone the country would give (an IANA name, e.g. Africa/Cairo).
+
 .PARAMETER CheckOnly
-  Run the machine checks and stop. Writes nothing, changes nothing.
+  Report and stop. On a machine with no installation it runs the machine checks; on one that has an installation it reports that
+  installation. It changes nothing either way, and the only file it writes is its own log - the one you send back.
 
 .PARAMETER LogPath
   Where to write the log. Default: %ProgramData%\ClinicInstaller\logs\install-<timestamp>.log
@@ -50,6 +60,8 @@ param(
   [switch]$Clinic,
   [string]$Name = 'clinic.local',
   [string]$Country = 'EG',
+  [string]$Currency = '',
+  [string]$Timezone = '',
   [switch]$CheckOnly,
   [string]$LogPath = ''
 )
@@ -177,6 +189,20 @@ function Get-Utf8Hex {
   return ([System.BitConverter]::ToString([System.Text.Encoding]::UTF8.GetBytes($Text)) -replace '-', '').ToLowerInvariant()
 }
 
+# One question, with the default in brackets, and the three tries a person gets before the installer gives up on a required one.
+function Ask {
+  param([string]$Question, [string]$Default = '', [switch]$Required)
+  for ($attempt = 1; $attempt -le 3; $attempt++) {
+    $shown = $Question
+    if ($Default -ne '') { $shown = $Question + ' [' + $Default + ']' }
+    $answer = Read-Host ('  ' + $shown)
+    if ($answer -ne '') { return $answer.Trim() }
+    if (-not $Required -or $Default -ne '') { return $Default }
+    Say '  this one is required - the clinic is created under this name, and there is no create screen to ask later.'
+  }
+  return $Default
+}
+
 function Read-State {
   if (-not (Test-Path -LiteralPath $script:StateFile)) { return $null }
   try { return (Get-Content -LiteralPath $script:StateFile -Raw | ConvertFrom-Json) }
@@ -285,6 +311,10 @@ if (-not (Test-Admin) -and -not $CheckOnly) {
   if ($Demo) { $relaunch += '-Demo' }
   if ($PSBoundParameters.ContainsKey('Name')) { $relaunch += @('-Name', $Name) }
   if ($PSBoundParameters.ContainsKey('Country')) { $relaunch += @('-Country', $Country) }
+  if ($PSBoundParameters.ContainsKey('Currency')) { $relaunch += @('-Currency', $Currency) }
+  if ($PSBoundParameters.ContainsKey('Timezone')) { $relaunch += @('-Timezone', $Timezone) }
+  # The log path the caller asked for is the one they will look for, and the elevated window is the only one that installs.
+  if ($LogPath -ne '') { $relaunch += @('-LogPath', ('"' + $LogPath + '"')) }
   try {
     $child = Start-Process -FilePath 'powershell.exe' -ArgumentList $relaunch -Verb RunAs -PassThru -Wait
   }
@@ -427,7 +457,7 @@ Say '  the repository files this needs are all present'
 
 if ($CheckOnly) {
   Say ''
-  Say 'CheckOnly: nothing was written and nothing was changed.'
+  Say 'CheckOnly: nothing was changed. The only file it wrote is the log above.'
   $envFileNow = Join-Path $script:RepoRoot 'deploy\.env'
   if (Test-Path -LiteralPath $envFileNow) {
     $healthy = Show-InstallationState -EnvFile $envFileNow
@@ -566,7 +596,7 @@ else {
     Fail 4 'start.sh --init creates deploy/.env with real secrets' ('exit code ' + $init.Code) 'The lines above say which guard refused. Fix that, then run this again - a refused --init leaves no half-installation behind.'
   }
   if (-not (Test-Path -LiteralPath $envFile)) {
-    Fail 4 ('deploy/.env to exist after --init') 'the file is not there' 'Read the output above: start.sh reported success without writing the file, which is a bug worth reporting with the log.'
+    Fail 4 ('deploy/.env to exist after --init') 'the file is not there' 'The output above is what start.sh said. Send the log with it: either a guard refused without saying so, or the file landed somewhere other than deploy/.env.'
   }
   # Read the file back: the placeholders are what makes an installation start and then refuse every write.
   $placeholders = @(Select-String -LiteralPath $envFile -Pattern '^[A-Z0-9_]+=.*GENERATE_ME')
@@ -583,7 +613,8 @@ else {
 
 Head 5 'The stack comes up'
 Expect 'the API and the web server run, the migrations apply, and the run stops at the certificate step if the root is not trusted yet.'
-Say '  the first run builds three images on this machine; that takes 5 to 20 minutes and the log is being written as it goes'
+Say '  this builds the images from this checkout on every run: the first one takes 5 to 20 minutes (the log is written as it goes), and a'
+Say '  later run reuses the build cache and takes seconds - that is what makes running this again the update.'
 Cmd ('bash ' + $startScript + ' --' + $script:Mode + ' ' + $Name)
 
 $up = Invoke-Native -Exe $script:Bash -ArgList @('-c', ($startScript + ' --' + $script:Mode + ' ' + $Name)) -WorkDir $script:RepoRoot
@@ -664,9 +695,15 @@ if ($null -ne $state -and $null -ne $state.PSObject.Properties['bootstrapped'] -
   $bootstrapped = $true
 }
 
+# A demo has a name it can be given by pressing Enter; a clinic installation is the real one, and its name and its Owner's address are
+# required. The same four questions either way.
 $ownerEmail = 'owner@demo.clinic.test'
 $orgName = 'Demo Clinic'
 $orgNameAr = ''
+if ($script:Mode -eq 'clinic') {
+  $ownerEmail = ''
+  $orgName = ''
+}
 if ($null -ne $state) {
   if ($null -ne $state.PSObject.Properties['owner_email'] -and $state.owner_email -ne '') { $ownerEmail = $state.owner_email }
   if ($null -ne $state.PSObject.Properties['org_name'] -and $state.org_name -ne '') { $orgName = $state.org_name }
@@ -679,16 +716,17 @@ if ($bootstrapped) {
 }
 else {
   Say '  Answer four questions. Enter keeps the value in brackets.'
-  $answer = Read-Host ('  clinic name in English [' + $orgName + ']')
-  if ($answer -ne '') { $orgName = $answer.Trim() }
-  $answer = Read-Host ('  clinic name in Arabic, if it has one [' + $orgNameAr + ']')
-  if ($answer -ne '') { $orgNameAr = $answer.Trim() }
+  $orgName = Ask -Question 'clinic name in English' -Default $orgName -Required
+  $orgNameAr = Ask -Question 'clinic name in Arabic, if it has one' -Default $orgNameAr
   if ($orgNameAr -ne '') {
     Say '  (if the console shows boxes instead of Arabic letters, the characters are still right - the check below proves it)'
   }
-  $answer = Read-Host ('  Owner e-mail [' + $ownerEmail + ']')
-  if ($answer -ne '') { $ownerEmail = $answer.Trim() }
-  Say ('  country: ' + $Country + ' (the time zone and currency come from it; -Country changes it)')
+  $ownerEmail = Ask -Question 'Owner e-mail' -Default $ownerEmail -Required
+  while ($ownerEmail -notmatch '@' -or $ownerEmail -notmatch '\.') {
+    Say '  that is not an e-mail address: it needs a name, an @ and a domain.'
+    $ownerEmail = Ask -Question 'Owner e-mail' -Default ''
+  }
+  Say ('  country: ' + $Country + ' - the time zone and the currency come from it unless -Timezone or -Currency is given')
   Say '  the password is typed here, never on a command line, and never written to the log'
 
   $composeArgs = @('-f', (Join-Path $script:RepoRoot 'deploy\compose.yaml'))
@@ -706,6 +744,8 @@ else {
     ownerIsProvider = $true
   }
   if ($orgNameAr -ne '') { $arguments['orgNameAr'] = $orgNameAr }
+  if ($Currency -ne '') { $arguments['currency'] = $Currency }
+  if ($Timezone -ne '') { $arguments['timezone'] = $Timezone }
   $argumentsJson = $arguments | ConvertTo-Json
   # UTF-8 without a byte order mark: the process that reads it parses JSON, and a BOM is a parse error it would report as a bad file.
   [System.IO.File]::WriteAllText($argsFile, $argumentsJson, (New-Object System.Text.UTF8Encoding($false)))
@@ -726,7 +766,7 @@ else {
     }
     $jsonLine = ($check.Output -split "`n" | Where-Object { $_.Trim().StartsWith('{') } | Select-Object -First 1)
     if ($null -eq $jsonLine) {
-      Fail 8 'bootstrap --check-args to print one JSON line' 'no JSON in its output' 'The output above is what it printed instead. This is a bug worth reporting with the log.'
+      Fail 8 'bootstrap --check-args to print one JSON line' 'no JSON in its output' 'The output above is what it printed instead. Send the log with it.'
     }
     $parsed = $jsonLine.Trim() | ConvertFrom-Json
     $mismatch = @()
@@ -737,6 +777,7 @@ else {
       Fail 8 'the names that reached the container to be the ones you typed' ($mismatch -join '; ') 'The installer will not create a clinic under a name you did not type. Send the log: the two hex strings are the whole diagnosis.'
     }
     Say '  the names reached the container byte for byte'
+    Say ('  country ' + $parsed.country + ', time zone ' + $parsed.timezone + ', currency ' + $parsed.currency)
 
     for ($attempt = 1; $attempt -le 3; $attempt++) {
       $secure = Read-Host -AsSecureString ('  password for ' + $ownerEmail + ' (8+ characters, upper, lower and a digit)')

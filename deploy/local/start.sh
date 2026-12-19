@@ -20,6 +20,8 @@
 #                                                that has neither. Refuses to touch a clinic installation, and says in its last line that it
 #                                                makes no backups.
 #   deploy/local/start.sh --demo [clinic-name]   every run of that installation after the first
+#   deploy/local/start.sh --clinic --init [name]  the same as --init: the installation with backups. Accepted by name so a caller says which
+#                                                one it wants, and --clinic --demo is refused rather than resolved
 #
 # Every run starts the bundled Postgres and Redis (`--profile local-services`): a clinic's own machine has no managed services.
 set -eu
@@ -32,16 +34,26 @@ cd "$ROOT"
 
 # `--init` creates the installation and refuses to touch one that exists. `--demo` says this installation has no backups: no key, no backup
 # disk, no backup service - what the Windows installer's first milestone runs, so a machine with no USB stick and no second disk can still be
-# a working installation. Both may be given, in either order; `--demo` alone continues an existing demo installation.
+# a working installation. `--clinic` is the installation with backups, and it is what no flag means: it is accepted by name so a caller can say
+# which one it wants instead of relying on a default, and so that `--clinic --demo` is refused rather than resolved silently.
+#
+# Every flag is parsed here, and an unrecognised one is refused: a caller that invents a flag would otherwise have it read as the clinic's
+# name, and the failure would read as a name that does not resolve.
 INIT=0
 DEMO=0
+CLINIC=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --init) INIT=1; shift ;;
     --demo) DEMO=1; shift ;;
+    --clinic) CLINIC=1; shift ;;
+    --) shift; break ;;
+    -*) die "$1 is not a flag this script knows: use --init, --demo or --clinic (and the clinic name, without a dash)" ;;
     *) break ;;
   esac
 done
+[ "$DEMO" = "1" ] && [ "$CLINIC" = "1" ] && die "--demo and --clinic are two different installations: --demo makes no backups, --clinic needs a backup key on removable media and a backup disk. Choose one"
+
 
 ENV_FILE="deploy/.env"
 COMPOSE_FILE="deploy/compose.yaml"

@@ -161,9 +161,12 @@ describe('the installer is safe to run more than once', () => {
 
 describe('the wizard asks for the clinic, and the names never cross a command line', () => {
   it('asks for the English name, the Arabic name and the Owner e-mail, and keeps a default in brackets', () => {
-    expect(installer).toContain("clinic name in English [");
-    expect(installer).toContain('clinic name in Arabic');
-    expect(installer).toContain('Owner e-mail [');
+    expect(installer).toContain("-Question 'clinic name in English' -Default $orgName -Required");
+    expect(installer).toContain("-Question 'clinic name in Arabic, if it has one'");
+    expect(installer).toContain("-Question 'Owner e-mail' -Default $ownerEmail -Required");
+    // A clinic installation has no defaults to press Enter through: its name and its Owner's address are the real ones.
+    expect(installer).toContain('if ($script:Mode -eq \'clinic\') {');
+    expect(installer).toContain('$ownerEmail = \'\'');
     // The country is a parameter, and the CLI derives the time zone and the currency from it rather than from a default of its own.
     expect(installer).toContain("[string]$Country = 'EG'");
     expect(installer).toContain('country = $Country');
@@ -202,6 +205,75 @@ describe('the wizard asks for the clinic, and the names never cross a command li
     expect(cli).toContain("'--check-args'");
     expect(cli).toContain('BOOTSTRAP_ARGS_FILE');
     expect(cli).toContain('orgNameArHex');
+  });
+});
+
+describe('every flag the installer passes is a flag the script parses', () => {
+  const start = fs.readFileSync(START, 'utf8');
+
+  it('names only modes start.sh knows', () => {
+    // The defect this guards: the installer passed `--clinic`, start.sh did not know it, the loop broke on it, and the flag was read as the
+    // clinic's name - so `--init` never ran and the installer blamed the script for a file it never asked for.
+    for (const flag of ['--init', '--demo', '--clinic']) expect(start).toContain(flag + ')');
+    expect(installer).toContain("$script:Mode = 'demo'");
+    expect(installer).toContain("if ($Clinic) { $script:Mode = 'clinic' }");
+    // And start.sh refuses anything else rather than reading it as the name.
+    expect(start).toContain('is not a flag this script knows');
+  });
+
+  it('says which of the two installations it is asking for, on every call', () => {
+    // Both calls - the installation and the verification - name the mode; a call that leaves it out would silently mean "clinic".
+    const calls = installer.split('\n').filter((line) => line.includes("' --' + $script:Mode"));
+    expect(calls.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('carries the log path the caller asked for through elevation', () => {
+    // The elevated window is the only one that installs, so a -LogPath dropped there is a path nobody gets.
+    expect(installer).toContain("if ($LogPath -ne '') { $relaunch += @('-LogPath'");
+  });
+
+  it('gives a clinic installation the same four answers as a demo, with nothing to press Enter through', () => {
+    expect(installer).toContain("[string]$Country = 'EG'");
+    expect(installer).toContain("[string]$Currency = ''");
+    expect(installer).toContain("[string]$Timezone = ''");
+    expect(installer).toContain("$arguments['currency'] = $Currency");
+    expect(installer).toContain("$arguments['timezone'] = $Timezone");
+    // The country, time zone and currency that will be used are printed from what the container parsed, before the clinic is created.
+    expect(installer).toContain("'  country ' + $parsed.country + ', time zone ' + $parsed.timezone + ', currency ' + $parsed.currency");
+  });
+
+  it('says -CheckOnly writes one file, because it does', () => {
+    expect(installer).toContain('The only file it wrote is the log above.');
+    expect(readme.replace(/\s+/g, ' ')).toContain('It writes one file - its own log');
+    // and the claim it replaced is gone
+    expect(readme).not.toContain('`-CheckOnly` writes nothing');
+  });
+});
+
+describe('the documents and the printed text say what the code now does', () => {
+  // A claim that outlives the fix is the same defect as the claim that started it: every one of these used to say an update was "run this
+  // again" while `up -d` kept the previous release's images. The code now builds; these are the places the promise is written down.
+  const local = fs.readFileSync(path.join(ROOT, 'deploy/local/README.md'), 'utf8');
+
+  it('the installer prints that every run builds, and what that makes a later run', () => {
+    expect(installer).toContain('this builds the images from this checkout on every run');
+    expect(installer).toContain('that is what makes running this again the update');
+  });
+
+  it('the installation record says an update rebuilds the images', () => {
+    expect(installer).toContain('it rebuilds the images');
+    expect(installer).toContain('from that checkout, restarts the containers, applies the migrations');
+  });
+
+  it('the installer README says the same, in the place a person looks for it', () => {
+    expect(readme).toContain('it rebuilds the images from that checkout');
+    // Wrapped prose: the claim, not the line break it happens to fall on.
+    expect(local.replace(/\s+/g, ' ')).toContain('A build with nothing changed is a cache hit');
+  });
+
+  it('the run sheet says every run builds, next to the command it describes', () => {
+    expect(local).toContain('**Every run builds the images from this checkout**');
+    expect(local).toContain('after `compose build`');
   });
 });
 

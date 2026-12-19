@@ -39,6 +39,17 @@ const fakeTree = () => {
   fs.writeFileSync(path.join(root, 'deploy/backup/target-guard.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const hosts = path.join(root, 'hosts');
   fs.writeFileSync(hosts, '127.0.0.1 clinic.local\n');
+  // The clinic path needs the two media and the device answers `--init` asks for; the demo path never reaches them.
+  const keyMedia = path.join(root, 'key-media');
+  const backupDisk = path.join(root, 'backup-disk');
+  fs.mkdirSync(keyMedia, { recursive: true });
+  fs.mkdirSync(backupDisk, { recursive: true });
+  fs.writeFileSync(
+    path.join(bin, 'df'),
+    `#!/bin/sh\ncase "$*" in *key-media*) printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/sdb1 1000 0 1000 0%% /media/key\\n' ;; *) printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/sda1 1000 0 1000 0%% /\\n' ;; esac\nexit 0\n`,
+    { mode: 0o755 },
+  );
+  fs.writeFileSync(path.join(bin, 'lsblk'), `#!/bin/sh\ncase "$*" in *PKNAME*) printf 'sdb\\n' ;; *RM*) printf '1\\n' ;; esac\nexit 0\n`, { mode: 0o755 });
   const log = path.join(root, 'docker.log');
   const dataRoot = path.join(root, 'docker-data');
   fs.mkdirSync(dataRoot, { recursive: true });
@@ -62,7 +73,7 @@ const fakeTree = () => {
     const value = (key: string) => (text.match(new RegExp(`^${key}=(.*)$`, 'm')) ?? [])[1];
     return { file, text, value };
   };
-  return { root, run, env };
+  return { root, run, env, keyMedia, backupDisk };
 };
 
 /** Every service in `deploy/compose.yaml` that has no profile - the ones a plain `up` starts. */
@@ -270,5 +281,50 @@ describe('on Windows, the trust step reports the store instead of refusing', () 
     const adds = result.stderr.split('\n').filter((line) => line.includes('certutil -addstore -f Root'));
     expect(adds).toHaveLength(2);
     expect(adds[0]).toContain('clinic-local-ca.crt');
+  });
+});
+
+describe('--clinic is a mode the script knows, because a caller will name it', () => {
+  // The installer passes `--clinic` for a clinic installation. Before this, the argument loop broke on a flag it did not know and the flag was
+  // then read as the clinic's name: `--init` never ran, deploy/.env was never created, and the failure read as a name that does not resolve.
+
+  it('accepts --clinic --init as the installation with backups', () => {
+    const tree = fakeTree();
+    const run = tree.run(['--clinic', '--init', 'clinic.local'], {
+      AGE_KEY_OUT: path.join(tree.keyMedia, 'clinic-age.key'),
+      BACKUP_TARGET_DIR: tree.backupDisk,
+    });
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    // It really was --init: the secrets are generated and the backup key was asked for.
+    expect(tree.env().value('BACKUP_AGE_RECIPIENT')).toMatch(/^age1/);
+    expect(run.dockerCalls.some((call) => call.includes('age-keygen'))).toBe(true);
+    // And it is the clinic installation: the backup-media override, the backup image, every service.
+    expect(run.dockerCalls.some((call) => call.includes('compose.local.yaml') && call.includes(' up -d'))).toBe(true);
+    expect(run.dockerCalls.some((call) => call.endsWith('build api web backup'))).toBe(true);
+  });
+
+  it('reaches --init rather than reading the flag as the clinic name', () => {
+    // The reproduction: with no AGE_KEY_OUT, --init has to be the thing that refuses.
+    const tree = fakeTree();
+    const run = tree.run(['--clinic', '--init', 'clinic.local']);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('AGE_KEY_OUT is required');
+    expect(run.stderr).not.toContain('does not resolve');
+  });
+
+  it('refuses --clinic --demo instead of choosing one of them', () => {
+    const tree = fakeTree();
+    const run = tree.run(['--clinic', '--demo', '--init']);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('two different installations');
+    expect(run.dockerCalls).toEqual([]);
+  });
+
+  it('refuses a flag it does not know, instead of reading it as the name', () => {
+    const tree = fakeTree();
+    const run = tree.run(['--nonsense']);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('is not a flag this script knows');
   });
 });

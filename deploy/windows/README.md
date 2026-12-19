@@ -22,7 +22,10 @@ powershell -ExecutionPolicy Bypass -File deploy\windows\install-clinic.ps1 -Clin
 ```
 
 That one needs a USB stick (the backup key lives on it, never on this machine) and a disk that is not the system disk (the backup target).
-The installer finds both, creates the two folders, and stops with what to plug in when one is missing.
+The installer finds both, creates the two folders, and stops with what to plug in when one is missing. Its clinic name and Owner e-mail have
+no defaults: it asks for them, because a clinic installation is the real one.
+
+`-Country` (default `EG`), `-Currency` and `-Timezone` decide where the clinic operates; the last two default to whatever the country gives.
 
 To look before you leap:
 
@@ -30,8 +33,8 @@ To look before you leap:
 powershell -ExecutionPolicy Bypass -File deploy\windows\install-clinic.ps1 -CheckOnly
 ```
 
-`-CheckOnly` writes nothing. On a machine with no installation it runs the machine checks and stops. On a machine that already has one it
-reports that installation instead - the version of this checkout, the kind (demo or clinic), the clinic's names and Owner, the containers,
+`-CheckOnly` changes nothing. It writes one file - its own log, the one you would send back - and touches nothing else. On a machine with no
+installation it runs the machine checks and stops. On a machine that already has one it reports that installation instead - the version of this checkout, the kind (demo or clinic), the clinic's names and Owner, the containers,
 whether `/health/ready` answers, the start-up task, and where the record and the logs are - and exits 0 when the clinic answers, 1 when it
 does not. That is the report to send when something looks wrong.
 
