@@ -185,7 +185,10 @@ test('the one hand-off sits inside the branch that allows it, and both ways out 
   //  - one call site, so there is one place to read;
   //  - the call is strictly inside `if (action === BROWSER) { ... }`, the branch that allows the hand-off;
   //  - both ways out of the window reach `leave`, and neither calls the opener itself.
-  // Every placement that hands over what the rule refuses - above the branch, after it, in the dropped path - is outside that block and fails here.
+  // Every *placement of the call* that would hand over what the rule refuses - above the branch, after it, in the dropped path, in an `else` - is
+  // outside that block and fails here. A different *spelling* of the call is outside what any text rule sees: `shell['openExternal'](url)`, or a
+  // helper hoisted inside the branch and called from the refusal path, both pass this test and hand `file://` over. That is a limit of the rule,
+  // not a claim it makes.
   assert.equal([...main.matchAll(/shell\.openExternal\(/g)].length, 1, 'one call, so there is one place to read');
 
   const leave = main.slice(main.indexOf('function leave('), main.indexOf('function createWindow('));
