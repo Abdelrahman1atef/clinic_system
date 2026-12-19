@@ -50,6 +50,8 @@ param(
   [int]$PostgresPort = 5433,
   [string]$ServiceName = 'kelancare-postgres',
   [string]$ServiceAccount = 'NT AUTHORITY\NetworkService',
+  # Only a named account with a password needs one; the built-in accounts (NetworkService, LocalSystem) do not, and `-P` is omitted for them.
+  [string]$ServicePassword = '',
   [int]$ApiPort = 5000,
   [int]$TimeoutSeconds = 300,
   [int]$ExpandTimeoutSeconds = 900,
@@ -543,8 +545,13 @@ foreach ($setting in $settings) { Say ('    ' + $setting) }
 Head 6 'the PostgreSQL service'
 $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($existing -eq $null) {
-  $register = Invoke-Native -Exe (Join-Path $pgBin 'pg_ctl.exe') -ArgList @('register', '-D', $databaseDir, '-N', $ServiceName, '-S', 'auto', '-U', $ServiceAccount, '-P', '')
-  if ($register.Code -ne 0) { Fail 6 ('the PostgreSQL service ' + $ServiceName + ' to be registered') ('pg_ctl register exited ' + $register.Code) 'pg_ctl needs to run as an administrator to create a service.' }
+  # `-P` only when there is a password to give it. PowerShell 5.1 drops an empty argument while it builds a native command line, so `-P ''`
+  # reached pg_ctl as a bare `-P` and it answered "option requires an argument -- P" - which is what step 6 failed with on the first run that
+  # reached it. NetworkService, the default, has no password, so the flag is left out rather than passed empty.
+  $registerArgs = @('register', '-D', $databaseDir, '-N', $ServiceName, '-S', 'auto', '-U', $ServiceAccount)
+  if ($ServicePassword -ne '') { $registerArgs += @('-P', $ServicePassword) }
+  $register = Invoke-Native -Exe (Join-Path $pgBin 'pg_ctl.exe') -ArgList $registerArgs
+  if ($register.Code -ne 0) { Fail 6 ('the PostgreSQL service ' + $ServiceName + ' to be registered') ('pg_ctl register exited ' + $register.Code + ': ' + $register.Output) 'pg_ctl needs to run as an administrator to create a service. A "option requires an argument" here means the arguments were built wrong, not that the account was refused.' }
 }
 else {
   Say ('    ' + $ServiceName + ' already exists: not registered again')

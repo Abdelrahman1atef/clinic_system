@@ -250,6 +250,14 @@ describe('the native Windows stack, as a file', () => {
     expect(script).toContain('  got:      ');
   });
 
+  it('gives pg_ctl a -P only when there is a password to give it', () => {
+    // The first run that reached step 6: `pg_ctl.exe: option requires an argument -- P`. PowerShell 5.1 drops an empty argument while it builds a
+    // native command line, so `-P ''` arrived as a bare `-P`. NetworkService, the default account, has no password, so the flag is omitted.
+    expect(script).toContain('if ($ServicePassword -ne \'\') { $registerArgs += @(\'-P\', $ServicePassword) }');
+    expect(script).not.toContain("'-U', $ServiceAccount, '-P', ''");
+    expect(script).toContain('[string]$ServicePassword');
+  });
+
   it('waits for the API rather than assuming it started, and says what was not ready', () => {
     expect(script).toContain("'/health/ready'");
     expect(script).toContain('function Wait-Http');
