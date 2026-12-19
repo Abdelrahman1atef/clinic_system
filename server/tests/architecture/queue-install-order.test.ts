@@ -65,6 +65,52 @@ const withQueueSchema = async (name: string, body: (url: string) => Promise<void
   }
 };
 
+/**
+ * The migration file, split into the statements it is made of.
+ *
+ * **`$executeRawUnsafe` uses the extended protocol, which carries one statement per message**: handing it the whole file fails with `42601 cannot insert
+ * multiple commands into a prepared statement` before anything runs (the reviewer hit exactly that against PostgreSQL 16.2 - the case this file's first version
+ * could not run in the sandbox it was written in). So the file is split here, respecting `$$` bodies, single-quoted strings and `--` comments, and each
+ * statement is executed on its own.
+ */
+const splitSql = (text: string): string[] => {
+  const out: string[] = [];
+  let current = '';
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '-' && text[i + 1] === '-') {
+      const end = text.indexOf('\n', i);
+      i = end === -1 ? text.length : end + 1;
+      continue;
+    }
+    if (ch === "'") {
+      let j = i + 1;
+      while (j < text.length && !(text[j] === "'" && text[j + 1] !== "'")) j += text[j] === "'" ? 2 : 1;
+      current += text.slice(i, j + 1);
+      i = j + 1;
+      continue;
+    }
+    if (ch === '$' && text[i + 1] === '$') {
+      const end = text.indexOf('$$', i + 2);
+      const stop = end === -1 ? text.length : end + 2;
+      current += text.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    if (ch === ';') {
+      if (current.trim()) out.push(current.trim());
+      current = '';
+      i += 1;
+      continue;
+    }
+    current += ch;
+    i += 1;
+  }
+  if (current.trim()) out.push(current.trim());
+  return out;
+};
+
 const apply = async (url: string, statements: string[]): Promise<void> => {
   const client = new PrismaClient({ datasources: { db: { url } } });
   try {
@@ -96,7 +142,7 @@ describe('the installer, the migration and db:roles grant the queue its objects 
     // This is the case #301 says no suite can see: `ensureRoles` writes the same entries, so the migration's own entry is never the reason a test passes.
     // Here it is the only reason - and the installer's table is created afterwards, which is what makes the default-privilege entry the thing under test.
     await withQueueSchema('queue_install_migration_only', async (url) => {
-      await apply(url, [migrationSql]);
+      await apply(url, splitSql(migrationSql));
       await apply(url, installTable('probe'));
       expect(await canSelect(url, 'probe')).toBe(true);
     });

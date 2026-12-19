@@ -46,6 +46,14 @@ const callSites = (text = source): { ok: boolean; at: string }[] => {
     const tagged = /^\s*(?:<[^`]*?>)?\s*`/.test(rest);
     found.push({ ok: !match[1] && tagged, at: text.slice(at, at + 70).replace(/\s+/g, ' ') });
   }
+  // **pg-boss's own handle, which is where the counts run.** `getDb().executeSql(text, values)` takes a string, so the same fail-closed rule applies to it: the
+  // argument has to be a literal this scan can read - a backtick template with no `${}` in it, or a single-quoted string. A variable is refused by name.
+  for (const match of text.matchAll(/\.executeSql\(\s*/g)) {
+    const at = match.index ?? 0;
+    const rest = text.slice(at + match[0].length);
+    const literal = /^(?:`[^`]*`|'(?:[^'\\]|\\.)*')/.test(rest) && !/^`[^`]*\$\{/.test(rest);
+    found.push({ ok: literal, at: text.slice(at, at + 70).replace(/\s+/g, ' ') });
+  }
   return found;
 };
 
@@ -53,6 +61,8 @@ const callSites = (text = source): { ok: boolean; at: string }[] => {
 const statements = (): string[] => {
   const found: string[] = [];
   for (const match of source.matchAll(/\$(?:query|execute)Raw(?:<[^`]*?>)?`([^`]+)`/g)) found.push(match[1]);
+  // The driver's own two reads, issued through pg-boss's handle on the queue's connection.
+  for (const match of source.matchAll(/\.executeSql\(\s*`([^`]+)`/g)) found.push(match[1]);
   return found;
 };
 
@@ -85,6 +95,11 @@ describe('the queue driver asks only for its own schema', () => {
     expect(unsafe).toEqual([{ ok: false, at: expect.stringContaining('$queryRawUnsafe') }]);
     const raw = callSites('const rows = await db.$queryRawUnsafe(String.raw`SELECT 1 FROM public.messages`);');
     expect(raw.some((site) => !site.ok)).toBe(true);
+    // The same rule for pg-boss's handle: a variable it cannot read is refused, a literal is read.
+    expect(callSites('await db.executeSql(probeSql, [name])').some((site) => !site.ok)).toBe(true);
+    expect(callSites('await db.executeSql(`SELECT count(*) FROM pgboss.job WHERE name = $1`, [name])')).toEqual([
+      { ok: true, at: expect.stringContaining('.executeSql(') },
+    ]);
     // And the shape that is allowed: a tagged template with a literal body.
     expect(callSites('await db.$queryRaw`SELECT 1 FROM pgboss.job`')).toEqual([{ ok: true, at: expect.stringContaining('$queryRaw') }]);
     expect(callSites('await db.$executeRaw`DELETE FROM pgboss.job`')).toEqual([{ ok: true, at: expect.stringContaining('$executeRaw') }]);
@@ -96,12 +111,16 @@ describe('the queue driver asks only for its own schema', () => {
     expect(sites.filter((site) => !site.ok)).toEqual([]);
     // Named as well as classified, because a reviewer reading the driver should not have to infer it from a regex.
     expect(source).not.toMatch(/\$queryRawUnsafe|\$executeRawUnsafe|String\.raw/);
+    // **And the widest connection is not imported at all.** The statements naming `pgboss` used to run through the bypass client, which made the module's claim
+    // true of the SQL and false of the call path; the import is the thing that would bring it back, so the import is what is asserted absent.
+    expect(source).not.toMatch(/from '\.\.\/config\/db-bypass'/);
   });
 
   it('issues no statement of its own that names anything but pgboss', () => {
     const issued = statements();
-    // The counts are the one statement the driver issues itself (pg-boss's `getQueues` answers from the monitor's pass, not from the table). If a future edit
-    // adds another, it is classified by the same rule rather than by being listed here.
+    // The counts are the two statements the driver issues itself (pg-boss's `getQueues` answers from the monitor's pass, not from the table), and since #302
+    // they run on pg-boss's own handle rather than on the bypass client. If a future edit adds another, it is classified by the same rule rather than by
+    // being listed here.
     expect(issued.length).toBeGreaterThan(0);
     const problems = issued.flatMap((statement) => offending(statement).map((relation) => ({ relation, statement: statement.trim().slice(0, 80) })));
     expect(problems).toEqual([]);
