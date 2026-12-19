@@ -10,8 +10,9 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-import { spawnChild } from '../../src/recovery/exec';
-import { buildObjectives, newestDump, rehearsalDue } from '../../src/recovery/rehearsal';
+import { resolveConfig } from '../../src/recovery/config';
+import { spawnChild, type SpawnFn } from '../../src/recovery/exec';
+import { buildObjectives, newestDump, rehearsalDue, runRehearsal } from '../../src/recovery/rehearsal';
 import { emptyState, type Rehearsal } from '../../src/recovery/state';
 
 const RECORDER = path.resolve(__dirname, '../../../deploy/backup/rehearsal-record.sh');
@@ -26,6 +27,64 @@ const rehearsal = (over: Partial<Rehearsal> = {}): Rehearsal => ({
   rpo_seconds: 3600,
   record_path: null,
   ...over,
+});
+
+describe('the psql the rehearsal runs', () => {
+  it('gives it the connection string last, because anything after the database name is a trailing argument', async () => {
+    // `psql <url> -X -q -c <sql>` works where getopt permutes and does nothing where it does not: the Windows build drops the flags, `-c` goes with them,
+    // and `CREATE DATABASE` fails in milliseconds with `scratch-database`. This is the same shape that broke the shell four times; here it is asserted on
+    // the argv the code builds rather than on the source.
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rehearsal-argv-'));
+    try {
+      const target = path.join(root, 'target');
+      fs.mkdirSync(path.join(target, 'hourly'), { recursive: true });
+      fs.writeFileSync(path.join(target, 'hourly', '20261219T170000Z.dump.age'), 'ciphertext');
+      const config = resolveConfig({
+        env: {
+          APP_ENV: 'production',
+          DATABASE_URL: 'postgresql://clinic_app:a@127.0.0.1:5432/clinic_system',
+          DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:b@127.0.0.1:5432/clinic_system',
+          DATABASE_MIGRATION_URL: 'postgresql://postgres:c@127.0.0.1:5432/clinic_system',
+          DB_APP_PASSWORD: 'a',
+          DB_BYPASS_PASSWORD: 'b',
+          DB_STORE_PASSWORD: 'c',
+          BACKUP_TARGET_DIR: target,
+          BACKUP_AGE_RECIPIENT: 'age1example',
+          STORAGE_DRIVER: 'local',
+          RECOVERY_KEY_FILE: path.join(root, 'clinic-age.key'),
+        },
+        bundleRoot: path.join(root, 'bundle'),
+        installRoot: path.join(root, 'install'),
+        dataRoot: root,
+        bashExe: 'bash',
+        nodeExe: 'node',
+        pgBinDir: path.join(root, 'pgsql', 'bin'),
+        hostBinDir: path.join(root, 'bin'),
+      });
+
+      const calls: Array<{ file: string; args: string[] }> = [];
+      const spawn: SpawnFn = async (input) => {
+        calls.push({ file: input.file, args: input.args });
+        return { code: 0, timedOut: false, stdout: '', stderr: '' };
+      };
+
+      await runRehearsal({ config, env: {}, spawn, now: () => new Date('2026-12-19T21:10:21Z'), log: () => undefined });
+
+      const psqlCalls = calls.filter((call) => call.file.endsWith('psql.exe'));
+      expect(psqlCalls.length).toBeGreaterThan(0);
+      for (const call of psqlCalls) {
+        const last = call.args[call.args.length - 1];
+        expect({ url: last.startsWith('postgresql://'), flagsAfter: call.args.slice(0, -1).filter((arg) => arg.startsWith('postgresql://')) }).toEqual({
+          url: true,
+          flagsAfter: [],
+        });
+        expect(call.args).toContain('-c');
+        expect(call.args).toContain('-w');
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('when the rehearsal is due', () => {

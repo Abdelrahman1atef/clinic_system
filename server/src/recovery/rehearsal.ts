@@ -154,8 +154,17 @@ export const runRehearsal = async (deps: RehearsalDeps): Promise<Rehearsal> => {
 
   // `psql.exe` directly, with the connection string as an argv element rather than inside a shell string: a password may contain a `$`, a backtick or
   // a quote, and a shell would expand or end on it. The database name is `[a-z0-9_]` by construction, so the statement needs no quoting either.
+  // The connection string is the LAST argument. psql takes its options before the database name, and a build whose getopt does not permute - the Windows
+  // one - ignores everything after it: `psql <url> -X -q -c <sql>` drops the flags with a warning, never runs the statement, and exits non-zero. That is
+  // how this rehearsal failed at `CREATE DATABASE` in 24 milliseconds on a machine where the shell scripts had already been fixed for the same reason.
+  // `-w` as well, because a supervised child that waits for a password prompt waits until its deadline.
   const psql = (statement: string) =>
-    deps.spawn({ file: path.join(deps.config.pgBinDir, 'psql.exe'), args: [ownerUrl, '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-c', statement], env: childEnv, timeoutMs: 60_000 });
+    deps.spawn({
+      file: path.join(deps.config.pgBinDir, 'psql.exe'),
+      args: ['-X', '-q', '-w', '-v', 'ON_ERROR_STOP=1', '-c', statement, ownerUrl],
+      env: childEnv,
+      timeoutMs: 60_000,
+    });
 
   let created = false;
   let restoreCode: number | null = null;
