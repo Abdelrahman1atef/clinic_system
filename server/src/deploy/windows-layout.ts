@@ -29,8 +29,9 @@ export const INSTALL_DIRS: readonly WindowsDir[] = [
 ];
 
 export const DATA_DIRS: readonly WindowsDir[] = [
-  { name: 'Database', purpose: 'PostgreSQL data directory', writableBy: 'database-service' },
-  { name: 'Redis', purpose: 'the Redis-compatible server\'s persistence', writableBy: 'redis-service' },
+  // No Redis directory: the queue, the session store and the rate-limit window are rows in this database (#269, #271, #272), so a clinic
+  // installation has no second data store to keep, back up or grant. The plan's §7.5 was amended with this file.
+  { name: 'Database', purpose: 'PostgreSQL data directory, the queue and the session store included', writableBy: 'database-service' },
   { name: 'Uploads', purpose: 'patient documents and images', writableBy: 'api-service' },
   { name: 'Configuration', purpose: 'the .env the services read', writableBy: 'installer' },
   { name: 'Secrets', purpose: 'JWT keys, the local CA key, backup encryption key material', writableBy: 'installer' },

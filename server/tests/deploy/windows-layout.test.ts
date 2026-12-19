@@ -84,11 +84,11 @@ describe('the Windows installation layout matches the plan (§7.5)', () => {
     // reach this module or this case goes red.
     const planned = componentTable(lines)
       .map((row) => row.component)
-      .filter((name) => name !== 'PostgreSQL service' && name !== 'Redis-compatible service' && name !== 'Desktop component');
+      .filter((name) => name !== 'PostgreSQL service' && name !== 'Desktop component');
     expect(planned).toHaveLength(SERVICES.length);
     for (const row of componentTable(lines)) {
       const owned = SERVICES.find((service) => row.component.toLowerCase().includes(service.name.replace('clinic-', '')) || row.responsibility.toLowerCase().includes(service.purpose.toLowerCase().slice(0, 12)));
-      if (['PostgreSQL service', 'Redis-compatible service', 'Desktop component'].includes(row.component)) continue;
+      if (['PostgreSQL service', 'Desktop component'].includes(row.component)) continue;
       expect(owned).toBeDefined();
     }
     // And the pair, in both directions: the plan's four rows and the module's four services describe the same set.
@@ -96,6 +96,17 @@ describe('the Windows installation layout matches the plan (§7.5)', () => {
     expect(planned.map((name) => name.replace(/\s+service$|\s+and installation coordinator$/, '').toLowerCase()).sort()).toEqual(
       ['clinic api', 'clinic worker', 'https gateway', 'recovery'].sort(),
     );
+  });
+
+  it('names no Redis anywhere in the installation, because the installation does not run one', () => {
+    // 19 December 2026: the plan's §7.5 named a "Redis-compatible service" and this module carried a `Redis` data directory. Neither is true of a
+    // clinic installation - the queue is pg-boss in the clinic's own database, the session store and the rate-limit window are rows in it, and the
+    // `queue-driver` job in `ci.yml` runs that profile with no Redis service. The absence is asserted here rather than left to a filter above,
+    // because a row that came back would bring a data directory, a backup target and a licence with it.
+    expect(componentTable(lines).map((row) => row.component)).not.toContain('Redis-compatible service');
+    expect(treeUnder(lines, DATA_ROOT)).not.toContain('Redis');
+    expect(DATA_DIRS.map((dir) => dir.name)).not.toContain('Redis');
+    expect(DATA_DIRS.find((dir) => dir.name === 'Database')?.purpose).toContain('queue');
   });
 
   it('carries exactly the behaviours §7.5 requires - an addition to the plan is as visible as a deletion', () => {
