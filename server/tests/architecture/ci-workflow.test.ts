@@ -129,7 +129,10 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
       // whose docker build stalled on `npm ci` inside an image. The last one is the one that cost an evening; the first two
       // are the same class and are bounded for the same reason.
       const fetching = e2e.steps.filter((candidate) =>
-        /^(npm ci|npx playwright install|npx playwright test)\b/.test(candidate.run ?? ''),
+        // #288: the step runs under `stdbuf -oL -eL`, so the command it starts with is a wrapper rather than the tool. The
+        // prefix is allowed by name - a step that buffers its output has cost this job three rounds of diagnosis - and the
+        // assertions below still hold it to a positive timeout inside the job's budget.
+        /^(?:stdbuf\s+-\S+\s+-\S+\s+)?(npm ci|npx playwright install|npx playwright test)\b/.test(candidate.run ?? ''),
       );
       expect({ file, count: fetching.length }).toEqual({ file, count: 3 });
       for (const step of fetching) {
