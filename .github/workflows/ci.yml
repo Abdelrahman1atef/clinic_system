@@ -797,7 +797,12 @@ jobs:
       # ~34 minutes before the job budget killed it and now stops at 33. Nothing is near it - the maximum observed is 14:31 -
       # and what this buys is the diagnosis. On 2026-12-16 the job was killed at its budget, which GitHub reports as
       # `cancelled`; killed at its own timeout the step is named, keeps its logs, and the log-dump step below runs.
-      - run: npx playwright test
+      #
+      # #288: `stdbuf -oL -eL` is not decoration. Playwright's reporters print as tests finish, and a process killed at the step
+      # timeout loses whatever is still in the pipe: the run that hit this cap produced no spec name at all between
+      # `bootstrap complete` and the kill. Line buffering puts each line in the log as it happens, and `globalTimeout` in
+      # playwright.config.ts ends the run itself at 30 minutes so the report is written before the cap rather than after it.
+      - run: stdbuf -oL -eL npx playwright test
         timeout-minutes: 33
         working-directory: e2e
       # #19: the API runs in a container, so its own record of a failure - the request, the error class, the stack - dies

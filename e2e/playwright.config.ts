@@ -17,7 +17,12 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [['html', { open: 'never' }], ['github']] : [['html', { open: 'never' }], ['list']],
+  reporter: process.env.CI
+    ? [['./progress-reporter.ts'], ['html', { open: 'never' }], ['github']]
+    : [['html', { open: 'never' }], ['list']],
+  // #288: a run that hangs has to end by itself. The suite takes about thirteen minutes; the CI step is capped at 33, and the one time it reached that cap
+  // the kill lost the whole run's output and its report. Thirty minutes leaves the step room to finish, flush and write the report it already has.
+  globalTimeout: 30 * 60_000,
   timeout: 60_000,
   expect: { timeout: 15_000 },
   globalSetup: './global-setup.ts',
