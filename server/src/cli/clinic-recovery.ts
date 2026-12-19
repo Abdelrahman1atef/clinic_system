@@ -1,0 +1,216 @@
+#!/usr/bin/env node
+/**
+ * 079 (WP-06): `clinic-recovery`, the fourth Windows service of the native installation.
+ *
+ * In the Docker installation the backup is a `backup` container driven by crond. Natively it is this: a process with its own schedule, its own log, and
+ * a failure that is visible instead of silent. The work itself is still `deploy/backup/*.sh` - this program decides when to run it, what it said, and
+ * what a clinic should be told.
+ *
+ *   clinic-recovery run                the service: schedule, run, record, repeat (WinSW runs this)
+ *   clinic-recovery once [--daily]     one backup now, whatever the schedule says
+ *   clinic-recovery status [--json]    is this installation healthy, and why
+ *   clinic-recovery check-key          prove the key media opens the newest backup, and record the date
+ *   clinic-recovery rehearse           restore the newest backup into a scratch database and verify it
+ *
+ * Every command reads the installation's `.env` (`C:\ProgramData\Kelancare\Configuration\.env` unless `--env-file` names another), and none of them
+ * needs the database to answer.
+ *
+ * Exit codes: `status` is 0 only for a machine that is ok and whose key has not been proven wrong; `once`, `check-key` and `rehearse` are 0 when the
+ * thing they did worked. The installer and the Windows CI job fail on these codes, so they are part of the contract rather than a convenience.
+ */
+
+import fs from 'fs';
+import path from 'path';
+
+import { buildChildEnv, parseEnvFile, resolveConfig, type RecoveryConfig } from '../recovery/config';
+import { spawnChild } from '../recovery/exec';
+import { absentKeyCheck, runKeyCheck } from '../recovery/key-check';
+import { createLogger } from '../recovery/log';
+import { runRehearsal } from '../recovery/rehearsal';
+import { createRecoveryService, defaultFileExists, runServiceLoop } from '../recovery/service';
+import { buildStatus, exitCodeFor, formatStatus } from '../recovery/status';
+import { emptyState, readState, writeState, type RecoveryState } from '../recovery/state';
+import { writeHeartbeat } from '../recovery/heartbeat';
+
+interface Options {
+  command: string;
+  envFile?: string;
+  dataRoot?: string;
+  installRoot?: string;
+  bundleRoot?: string;
+  json: boolean;
+  daily: boolean;
+  key?: string;
+}
+
+const parseArgs = (argv: string[]): Options => {
+  const options: Options = { command: argv[0] ?? 'status', json: false, daily: false };
+  for (let index = 1; index < argv.length; index += 1) {
+    const arg = argv[index];
+    const next = (): string => {
+      const value = argv[index + 1];
+      if (value === undefined) throw new Error(`${arg} needs a value`);
+      index += 1;
+      return value;
+    };
+    if (arg === '--json') options.json = true;
+    else if (arg === '--daily') options.daily = true;
+    else if (arg === '--env-file') options.envFile = next();
+    else if (arg === '--data-root') options.dataRoot = next();
+    else if (arg === '--install-root') options.installRoot = next();
+    else if (arg === '--bundle-root') options.bundleRoot = next();
+    else if (arg === '--key') options.key = next();
+    else throw new Error(`unknown argument: ${arg}`);
+  }
+  return options;
+};
+
+/** Git Bash is a dependency of the native installation (the installer needs it for `start.sh`), and the scripts are shell. */
+const findBash = (): string => {
+  const candidates = [
+    process.env.RECOVERY_BASH ?? '',
+    path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe'),
+    path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'usr', 'bin', 'bash.exe'),
+  ].filter((candidate) => candidate !== '');
+  for (const candidate of candidates) if (fs.existsSync(candidate)) return candidate;
+  return 'bash';
+};
+
+const loadConfig = (options: Options): RecoveryConfig => {
+  const dataRoot = options.dataRoot ?? path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'Kelancare');
+  const installRoot = options.installRoot ?? 'C:\\Program Files\\Kelancare';
+  const bundleRoot = options.bundleRoot ?? path.resolve(__dirname, '..', '..', '..');
+  const envFile = options.envFile ?? path.join(dataRoot, 'Configuration', '.env');
+  let text = '';
+  try {
+    text = fs.readFileSync(envFile, 'utf8');
+  } catch {
+    throw new Error(`the installation's .env is not readable at ${envFile}: this is not an installation, or it was not set up by the installer`);
+  }
+  return resolveConfig({
+    env: parseEnvFile(text),
+    bundleRoot,
+    installRoot,
+    dataRoot,
+    bashExe: findBash(),
+    nodeExe: process.execPath,
+    pgBinDir: process.env.RECOVERY_PG_BIN ?? path.join(installRoot, 'Host', 'pgsql', 'bin'),
+    hostBinDir: path.join(installRoot, 'Host', 'bin'),
+  });
+};
+
+const loadState = (config: RecoveryConfig): RecoveryState => readState(config.statePath).state ?? emptyState();
+
+const main = async (): Promise<number> => {
+  const options = parseArgs(process.argv.slice(2));
+  const config = loadConfig(options);
+  const log = createLogger(config.logPath);
+
+  if (options.command === 'run') {
+    const stopping = { value: false };
+    const stop = (signal: string) => {
+      // An orderly stop: the loop finishes the current tick's bookkeeping and exits 0, so WinSW does not read a service that was asked to stop as
+      // one that crashed. A hard terminate (which is what a service stop is on Windows by default) leaves the state file from the previous attempt,
+      // and the next tick records the gap - which is why the state is written after every attempt rather than at exit.
+      stopping.value = true;
+      log('stop_requested', { signal });
+    };
+    process.on('SIGTERM', () => stop('SIGTERM'));
+    process.on('SIGINT', () => stop('SIGINT'));
+    process.on('SIGBREAK', () => stop('SIGBREAK'));
+
+    await runServiceLoop({
+      config,
+      now: () => new Date(),
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      isStopping: () => stopping.value,
+      fileExists: defaultFileExists,
+      readState,
+      writeState,
+      writeHeartbeat,
+      log,
+    });
+    return 0;
+  }
+
+  if (options.command === 'status') {
+    const report = buildStatus({ config, now: new Date(), read: readState(config.statePath), fileExists: defaultFileExists });
+    process.stdout.write(`${options.json ? JSON.stringify(report, null, 2) : formatStatus(report)}\n`);
+    return exitCodeFor(report);
+  }
+
+  if (options.command === 'once') {
+    const service = createRecoveryService({ config, now: () => new Date(), fileExists: defaultFileExists, readState, writeState, writeHeartbeat, log });
+    const result = await service.tick({ daily: options.daily });
+    if (!result.ran) {
+      process.stderr.write(`clinic-recovery: nothing was run (${result.reason ?? 'unknown'})\n`);
+      return 1;
+    }
+    const attempt = result.attempt;
+    process.stdout.write(
+      `clinic-recovery: ${attempt?.outcome ?? 'unknown'}${attempt?.reason ? ` (${attempt.reason})` : ''}, ${attempt?.documents ?? 0} document(s), ${attempt?.duration_seconds ?? 0}s\n`,
+    );
+    return attempt?.outcome === 'success' ? 0 : 1;
+  }
+
+  if (options.command === 'check-key') {
+    const key = options.key ?? config.keyFile;
+    if (!key) {
+      process.stderr.write('clinic-recovery: no key to check — pass --key <path> or set RECOVERY_KEY_FILE in the .env\n');
+      return 1;
+    }
+    const state = loadState(config);
+    if (!config.targetBashPath) {
+      process.stderr.write('clinic-recovery: this installation has no backup disk to check the key against\n');
+      return 1;
+    }
+    const record = await runKeyCheck(
+      {
+        bash: config.bashExe,
+        script: config.checkKeyScript,
+        keyPath: key,
+        target: config.targetBashPath,
+        env: buildChildEnv(config, process.env),
+        timeoutMs: config.keyCheckTimeoutMs,
+        now: () => new Date(),
+        previous: state.key_check,
+      },
+      spawnChild,
+    );
+    state.key_check = record;
+    writeState(config.statePath, state);
+    process.stdout.write(`clinic-recovery: key ${record.outcome}${record.reason ? ` (${record.reason})` : ''}${record.detail ? ` — ${record.detail}` : ''}\n`);
+    return record.outcome === 'ok' ? 0 : 1;
+  }
+
+  if (options.command === 'rehearse') {
+    const state = loadState(config);
+    if (!config.keyFile) {
+      process.stderr.write('clinic-recovery: this installation names no key media (RECOVERY_KEY_FILE), so nothing can be decrypted and rehearsed\n');
+      return 1;
+    }
+    if (!defaultFileExists(config.keyFile)) {
+      state.key_check = absentKeyCheck(new Date(), config.keyFile, state.key_check);
+      writeState(config.statePath, state);
+      process.stderr.write(`clinic-recovery: the key media is not in the machine (${config.keyFile}), so the rehearsal cannot decrypt anything\n`);
+      return 1;
+    }
+    const record = await runRehearsal({ config, env: buildChildEnv(config, process.env), spawn: spawnChild, now: () => new Date(), log });
+    state.rehearsal = record;
+    writeState(config.statePath, state);
+    process.stdout.write(`clinic-recovery: rehearsal ${record.outcome}${record.reason ? ` (${record.reason})` : ''}${record.record_path ? ` — ${record.record_path}` : ''}\n`);
+    return record.outcome === 'passed' ? 0 : 1;
+  }
+
+  process.stderr.write('usage: clinic-recovery <run|once|status|check-key|rehearse> [--json] [--daily] [--key <path>] [--env-file <path>]\n');
+  return 2;
+};
+
+main()
+  .then((code) => {
+    process.exitCode = code;
+  })
+  .catch((error: Error) => {
+    process.stderr.write(`clinic-recovery: ${error.message}\n`);
+    process.exitCode = 1;
+  });

@@ -1,0 +1,308 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  Installs clinic-recovery: the service that runs the hourly backup, checks the key media and rehearses a restore on this machine.
+
+.DESCRIPTION
+  079 (WP-06). The fourth Windows service of the native installation. In the Docker installation the backup is a `backup` container driven by crond;
+  natively it is this service, running the same `deploy/backup/*.sh` scripts through Git Bash.
+
+  What this script does, in the order the dependencies have:
+
+    1  the tree        ProgramData\Kelancare\{Recovery,Backups,Logs} exist, and each is given the permissions the recovery account needs: write to
+                       Recovery and Backups, write to Logs, read on Configuration (.env) and Uploads (the documents the backup mirrors)
+    2  the settings    the .env the API reads is corrected for a native installation: the heartbeat moves to Recovery (a service that can rewrite the
+                       record of when it last backed up, in a directory it already owns, can hide its own failure), and the key media and the rehearsal
+                       cadence are named if they are not
+    3  the host        WinSW is copied to Host\bin\clinic-recovery.exe and given the service definition: node.exe, the CLI, a virtual service account,
+                       a log of its own, and a bounded restart policy
+    4  the service     `clinic-recovery.exe install`, then start, then a wait for the state file it writes on its first tick
+
+  It is safe to run twice: the directories are created idempotently, the ACLs are re-applied (they are the point), the .env values are set only when
+  they are wrong, and an existing service is updated and restarted rather than installed again.
+
+.PARAMETER WinSwPath
+  The WinSW executable the installer put in Host\bin. WinSW wants one copy named after each service, so this is a template rather than the service.
+
+.PARAMETER RecoveryAccounts
+  The accounts that run the service. A virtual service account by default; the installer passes the same value it gives native-stack.ps1.
+
+.PARAMETER KeyFile
+  The age private key on the clinic's media (for example E:\clinic-key\clinic-age.key). Recorded in the .env as RECOVERY_KEY_FILE. Omit it on a
+  machine where the media is not plugged in yet: the service records the key as absent and `check-key` can be pointed at it later.
+
+.PARAMETER TargetDir
+  The clinic's backup disk. Recorded as BACKUP_TARGET_DIR, the same value `deploy/local/start.sh --init` writes.
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File deploy\windows\recovery\install-recovery-service.ps1 -KeyFile E:\clinic-key\clinic-age.key -TargetDir D:\clinic-backup
+#>
+[CmdletBinding()]
+param(
+  [string]$RepoRoot = '',
+  [string]$InstallRoot = 'C:\Program Files\Kelancare',
+  [string]$DataRoot = 'C:\ProgramData\Kelancare',
+  [string]$BundleRoot = '',
+  [string]$WinSwPath = '',
+  [string]$KeyFile = '',
+  [string]$TargetDir = '',
+  [int]$RehearsalDays = 30,
+  [string[]]$RecoveryAccounts = @('NT SERVICE\clinic-recovery'),
+  [switch]$NoStart
+)
+
+$ErrorActionPreference = 'Stop'
+$script:Total = 4
+$script:LogFile = Join-Path $env:TEMP ('install-recovery-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
+if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
+if ($BundleRoot -eq '') { $BundleRoot = $RepoRoot }
+if ($WinSwPath -eq '') { $WinSwPath = Join-Path $InstallRoot 'Host\bin\WinSW.exe' }
+
+# Well-known SIDs: a Windows machine may name its built-in groups in any language, and `icacls` accepts the SID everywhere.
+$ADMINS = '*S-1-5-32-544'
+$SYSTEM = '*S-1-5-18'
+
+function Say {
+  param([string]$Text)
+  Write-Host $Text
+  Add-Content -LiteralPath $script:LogFile -Value $Text -Encoding ASCII
+}
+
+function Fail {
+  param([int]$Number, [string]$Expected, [string]$Got, [string]$Hint = '')
+  Say ''
+  Say ('=' * 78)
+  Say ('FAILED at step ' + $Number + '/' + $script:Total)
+  Say ('  expected: ' + $Expected)
+  Say ('  got:      ' + $Got)
+  if ($Hint -ne '') { Say ('  next:     ' + $Hint) }
+  Say ('  log:      ' + $script:LogFile)
+  Say ('=' * 78)
+  exit $Number
+}
+
+function Head {
+  param([int]$Number, [string]$Text)
+  Say ''
+  Say ('--- ' + $Number + '/' + $script:Total + '  ' + $Text)
+}
+
+function Invoke-Native {
+  param([string]$Exe, [string[]]$ArgList, [string]$WorkDir = '', [switch]$Quiet)
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  $saved = (Get-Location).Path
+  try {
+    if ($WorkDir -ne '') { Set-Location -LiteralPath $WorkDir }
+    $lines = & $Exe @ArgList 2>&1 | ForEach-Object { "$_" }
+    $code = $LASTEXITCODE
+  }
+  finally {
+    Set-Location -LiteralPath $saved
+    $ErrorActionPreference = $previous
+  }
+  if ($null -eq $lines) { $lines = @() }
+  if (-not $Quiet) { foreach ($line in $lines) { Say ('    ' + $line) } }
+  return [pscustomobject]@{ Code = $code; Output = ($lines -join "`n") }
+}
+
+# Inheritance removed, then the named principals and nobody else. `-Grant` takes `principal:rights` pairs, where rights are F (full), M (modify) or R
+# (read). Not `$args`: that is PowerShell's own automatic variable.
+function Set-DirectoryAcl {
+  param([string]$Path, [string[]]$Grant)
+  $icaclsArgs = @($Path, '/inheritance:r')
+  $first = $true
+  foreach ($entry in $Grant) {
+    if ($first) { $icaclsArgs += '/grant:r' } else { $icaclsArgs += '/grant' }
+    $icaclsArgs += $entry
+    $first = $false
+  }
+  $result = Invoke-Native -Exe 'icacls.exe' -ArgList $icaclsArgs -Quiet
+  if ($result.Code -ne 0) { throw ('icacls ' + $Path + ' failed: ' + $result.Output) }
+}
+
+function Get-DotEnvValue {
+  param([string]$Path, [string]$Key)
+  foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
+    if ($line -match ('^' + [regex]::Escape($Key) + '=(.*)$')) { return $Matches[1].Trim() }
+  }
+  return ''
+}
+
+# One key, set or replaced. No end anchor: .NET's multiline `$` does not match before the `\r` of a CRLF file, so a pattern ending in `$` matches
+# nothing there and the change silently does not happen. The replacement is an evaluator, not a string, because `$` is special in a replacement and a
+# value may contain one.
+function Set-DotEnvValue {
+  param([string]$Path, [string]$Key, [string]$Value)
+  $raw = [System.IO.File]::ReadAllText($Path)
+  $pattern = '(?im)^' + [regex]::Escape($Key) + '=[^\r\n]*'
+  if ([regex]::IsMatch($raw, $pattern)) {
+    $updated = [regex]::Replace($raw, $pattern, { param($match) $Key + '=' + $Value })
+  }
+  else {
+    # A key the file does not carry is appended rather than silently dropped: `env.local.example` may be older than this service.
+    $updated = $raw.TrimEnd("`r", "`n") + "`r`n" + $Key + '=' + $Value + "`r`n"
+  }
+  [System.IO.File]::WriteAllText($Path, $updated, (New-Object System.Text.UTF8Encoding($false)))
+  $check = Get-DotEnvValue -Path $Path -Key $Key
+  if ($check -ne $Value) { throw ($Key + ' reads "' + $check + '" after being set to "' + $Value + '"') }
+}
+
+# ---------------------------------------------------------------------------------------------------------------- the run
+
+Say ('clinic-recovery: install ' + $InstallRoot)
+Say ('                  data    ' + $DataRoot)
+Say ('                  bundle  ' + $BundleRoot)
+
+$recoveryDir = Join-Path $DataRoot 'Recovery'
+$backupsDir = Join-Path $DataRoot 'Backups'
+$logsDir = Join-Path $DataRoot 'Logs'
+$configurationDir = Join-Path $DataRoot 'Configuration'
+$uploadsDir = Join-Path $DataRoot 'Uploads'
+$envFile = Join-Path $configurationDir '.env'
+$cli = Join-Path $BundleRoot 'server\dist\cli\clinic-recovery.js'
+$serviceExe = Join-Path $InstallRoot 'Host\bin\clinic-recovery.exe'
+$serviceXml = Join-Path $InstallRoot 'Host\bin\clinic-recovery.xml'
+$nodeExe = (Get-Command node.exe -ErrorAction SilentlyContinue)
+if ($nodeExe -ne $null) { $nodeExePath = $nodeExe.Source } else { $nodeExePath = '' }
+
+# 1 - the tree, and who may write each part of it
+Head 1 'the recovery tree and its permissions'
+foreach ($dir in @($recoveryDir, $backupsDir, $logsDir)) {
+  if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+}
+try {
+  # The service's own directories: it writes them, and nobody else does. The admins and the system keep full control so a person can look and clean.
+  $ownGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
+  foreach ($account in $RecoveryAccounts) { $ownGrants += ($account + ':(OI)(CI)F') }
+  Set-DirectoryAcl -Path $recoveryDir -Grant $ownGrants
+  Set-DirectoryAcl -Path $backupsDir -Grant $ownGrants
+
+  # The logs: the service appends, the admins and the system keep control.
+  $logGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
+  foreach ($account in $RecoveryAccounts) { $logGrants += ($account + ':(OI)(CI)M') }
+  Set-DirectoryAcl -Path $logsDir -Grant $logGrants
+
+  # Read-only where the service only reads: the .env it hands to the shell, and the documents the backup mirrors. A backup service that could write
+  # the uploads could delete a patient's file and back up the absence.
+  $readGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
+  foreach ($account in $RecoveryAccounts) { $readGrants += ($account + ':(OI)R') }
+  if (Test-Path -LiteralPath $configurationDir) { Set-DirectoryAcl -Path $configurationDir -Grant $readGrants }
+  if (Test-Path -LiteralPath $uploadsDir) { Set-DirectoryAcl -Path $uploadsDir -Grant $readGrants }
+}
+catch {
+  Fail 1 'the recovery directories to be given their permissions' ($_.Exception.Message) 'icacls needs an administrator to change these.'
+}
+Say ('    ' + $recoveryDir + '  (the service writes: state, rehearsals, the heartbeat)')
+Say ('    ' + $backupsDir + '  (the service writes: the encrypted backups)')
+Say ('    ' + $logsDir + '  (the service appends its log)')
+Say '    Configuration and Uploads: read only, for the account that runs the service'
+
+# 2 - the settings the service needs in the .env the API also reads
+Head 2 'the installation settings'
+if (-not (Test-Path -LiteralPath $envFile)) {
+  Fail 2 'the installation .env to exist' $envFile 'Run deploy\windows\native\native-stack.ps1 first: it writes the .env through start.sh, and this step corrects it rather than creating it.'
+}
+$heartbeat = Join-Path $recoveryDir 'backup-heartbeat'
+try {
+  # Recovery, not Logs: the API reads this file to answer /health/ready, and a service that can rewrite the record of when it last backed up in a
+  # directory it already writes can hide its own failure. The API only reads it; the service is its only writer on this machine.
+  if ((Get-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE') -ne $heartbeat) {
+    Set-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE' -Value $heartbeat
+  }
+  if ($TargetDir -ne '') { Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_DIR' -Value $TargetDir }
+  if ($KeyFile -ne '') { Set-DotEnvValue -Path $envFile -Key 'RECOVERY_KEY_FILE' -Value $KeyFile }
+  if ((Get-DotEnvValue -Path $envFile -Key 'RECOVERY_REHEARSAL_DAYS') -eq '') {
+    Set-DotEnvValue -Path $envFile -Key 'RECOVERY_REHEARSAL_DAYS' -Value "$RehearsalDays"
+  }
+  $target = Get-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_DIR'
+  if ($target -eq '') {
+    Say '    BACKUP_TARGET_DIR is empty: this is a demo installation, and the service will refuse to run a backup rather than fail at it'
+  }
+  else {
+    Say ('    BACKUP_TARGET_DIR   ' + $target)
+  }
+  Say ('    BACKUP_HEARTBEAT_FILE ' + (Get-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE'))
+  Say ('    RECOVERY_KEY_FILE   ' + (Get-DotEnvValue -Path $envFile -Key 'RECOVERY_KEY_FILE'))
+}
+catch {
+  Fail 2 'the .env to be corrected for a native installation' ($_.Exception.Message) 'The file is above; the message names the key it could not read.'
+}
+
+# 3 - the service definition
+Head 3 'the service definition'
+if (-not (Test-Path -LiteralPath $cli)) {
+  Fail 3 'the recovery CLI to be built' $cli 'Run npm ci and npm run build in server\ first: the service runs the compiled output, not ts-node.'
+}
+if (-not (Test-Path -LiteralPath $WinSwPath)) {
+  Fail 3 'WinSW in Host\bin' $WinSwPath 'The installer puts WinSW.exe there (deploy\windows\native\native-stack.ps1, the Host\bin step). It is a template: WinSW wants one copy named after each service.'
+}
+if ($nodeExePath -eq '') {
+  Fail 3 'node.exe on the PATH' 'not found' 'The installer installs Node.js; the service runs the CLI with it.'
+}
+try {
+  Copy-Item -LiteralPath $WinSwPath -Destination $serviceExe -Force
+}
+catch {
+  Fail 3 'WinSW to be copied to the service name' ($_.Exception.Message) 'The file may be running: stop the service before reinstalling it.'
+}
+$account = $RecoveryAccounts[0]
+$xml = @"
+<service>
+  <id>clinic-recovery</id>
+  <name>KelanCare recovery</name>
+  <description>Hourly encrypted backups, the key check and the restore rehearsal for this installation.</description>
+  <executable>$nodeExePath</executable>
+  <arguments>"$cli" run --bundle-root "$BundleRoot"</arguments>
+  <workingdirectory>$BundleRoot</workingdirectory>
+  <serviceaccount>
+    <username>$account</username>
+    <password></password>
+  </serviceaccount>
+  <logpath>$logsDir</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>5120</sizeThreshold>
+    <keepFiles>4</keepFiles>
+  </log>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="none"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>30 sec</stoptimeout>
+  <startmode>Automatic</startmode>
+</service>
+"@
+[System.IO.File]::WriteAllText($serviceXml, $xml, (New-Object System.Text.UTF8Encoding($false)))
+Say ('    ' + $serviceXml)
+Say ('    node.exe   ' + $nodeExePath)
+Say ('    account    ' + $account)
+Say '    restarts   10s, then 30s, then stop and stay stopped (the failure is then visible as a stopped service, not as a quiet loop)'
+
+# 4 - the service
+Head 4 'the service'
+$existing = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
+if ($existing -ne $null) {
+  Say '    clinic-recovery already exists: stopping it to update the definition'
+  $stop = Invoke-Native -Exe 'sc.exe' -ArgList @('stop', 'clinic-recovery') -Quiet
+  Start-Sleep -Seconds 2
+  $uninstall = Invoke-Native -Exe $serviceExe -ArgList @('uninstall') -Quiet
+  if ($uninstall.Code -ne 0) { Say ('    uninstall said: ' + $uninstall.Output) }
+  Start-Sleep -Seconds 2
+}
+$install = Invoke-Native -Exe $serviceExe -ArgList @('install')
+if ($install.Code -ne 0) {
+  Fail 4 'the service to be installed' ('clinic-recovery.exe install exited ' + $install.Code) 'The message above is WinSW''s own. A service with this name that could not be removed, or a missing .NET Framework, are the two usual causes.'
+}
+if (-not $NoStart) {
+  $start = Invoke-Native -Exe $serviceExe -ArgList @('start') -Quiet
+  if ($start.Code -ne 0) { Fail 4 'the service to start' ($start.Output) ('Look at ' + $logsDir + ' for the service''s own log.') }
+  $running = Get-Service -Name 'clinic-recovery'
+  Say ('    clinic-recovery: ' + $running.Status)
+  if ($running.Status -ne 'Running') {
+    Fail 4 'the service to be running' ($running.Status) ('Look at ' + $logsDir + ' for the service''s own log.')
+  }
+}
+Say ''
+Say 'clinic-recovery: installed. It writes its state to ' + (Join-Path $recoveryDir 'state.json') + ' and answers `clinic-recovery status`.'
+Say ('log: ' + $script:LogFile)
+exit 0

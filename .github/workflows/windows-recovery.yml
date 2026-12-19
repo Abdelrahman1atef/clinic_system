@@ -1,0 +1,119 @@
+name: Windows recovery
+
+# 079 (WP-06): clinic-recovery, on Windows.
+#
+# `windows-native.yml` proves the stack comes up: PostgreSQL as a service, the schema, the API answering /health/ready. This job proves the fourth
+# service - the one that has to be right on the night nobody is looking - actually does what it says: a real encrypted backup to a second disk, the
+# failure when that disk is gone, the key check, and a restore into a scratch database that verifies against the manifest.
+#
+# It is a separate workflow on purpose. It calls `deploy/windows/native/native-stack.ps1` as one step rather than editing the job that owns it, so the
+# two can land independently: when the stack's own job changes, this one follows through a parameter, not through a merge conflict.
+#
+# It depends on `native-stack.ps1` existing on the base branch. Until that lands, this job is red at its fifth step and says so, which is the honest
+# state of a proof that needs a stack.
+
+on:
+  pull_request:
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+      - 'specs/**'
+  workflow_dispatch:
+
+concurrency:
+  group: windows-recovery-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  recovery:
+    name: the recovery service on Windows
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      # The same archive the installer uses, pinned to a version rather than to `latest`. 16, to match `deploy/compose.yaml` and the native stack.
+      - name: the PostgreSQL binaries
+        shell: pwsh
+        run: |
+          $url = 'https://get.enterprisedb.com/postgresql/postgresql-16.11-1-windows-x64-binaries.zip'
+          $zip = 'C:\pg\postgresql-16.11-1-windows-x64-binaries.zip'
+          New-Item -ItemType Directory -Path 'C:\pg' -Force | Out-Null
+          if (-not (Test-Path -LiteralPath $zip)) {
+            Write-Host "downloading $url"
+            Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          }
+          $size = (Get-Item -LiteralPath $zip).Length
+          Write-Host "the archive is $size bytes"
+          if ($size -lt 100MB) { throw "the archive is $size bytes, which is not the EDB binaries zip" }
+
+      - name: the server, built the way the services run it
+        working-directory: server
+        run: |
+          npm ci
+          npm run build
+
+      # The installer's own script, as one step: its exit code is the step that failed, so a failure here names the installer's step and not this
+      # workflow's. It leaves the cluster running as a service and the API stopped, which is what the recovery proof needs.
+      - name: the native stack
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\native-stack.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip
+          if ($LASTEXITCODE -ne 0) { throw "native-stack.ps1 failed at its step $LASTEXITCODE" }
+
+      # `backup.sh` writes its target through rclone even when the target is a local disk (`copyto`, `lsf`, `delete`), so a native installation needs
+      # it. Pinned, and size-checked: a download that returns an error page must not be unpacked as if it were the archive.
+      - name: rclone, which the backup shell calls
+        shell: pwsh
+        run: |
+          $url = 'https://downloads.rclone.org/v1.76.1/rclone-v1.76.1-windows-amd64.zip'
+          $zip = 'C:\pg\rclone.zip'
+          $dir = 'C:\Program Files\Kelancare\Host\bin'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          if (-not (Test-Path -LiteralPath $zip)) {
+            Write-Host "downloading $url"
+            Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          }
+          $size = (Get-Item -LiteralPath $zip).Length
+          Write-Host "the archive is $size bytes"
+          if ($size -lt 10MB) { throw "the archive is $size bytes, which is not the rclone release" }
+          Expand-Archive -LiteralPath $zip -DestinationPath 'C:\pg\rclone' -Force
+          $exe = Get-ChildItem -Path 'C:\pg\rclone' -Recurse -Filter 'rclone.exe' | Select-Object -First 1
+          if ($null -eq $exe) { throw 'rclone.exe was not in the archive' }
+          Copy-Item -LiteralPath $exe.FullName -Destination (Join-Path $dir 'rclone.exe') -Force
+          & (Join-Path $dir 'rclone.exe') version
+
+      # The proof: a backup, the missing disk, the key, the rehearsal. Its own step numbers are the failure code.
+      - name: the recovery proof
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\prove-recovery.ps1
+          if ($LASTEXITCODE -ne 0) { throw "prove-recovery.ps1 failed at its step $LASTEXITCODE" }
+
+      # A failure has already printed its log; this keeps it readable after the runner is gone.
+      - name: the log, when it failed
+        if: failure()
+        shell: pwsh
+        run: |
+          foreach ($file in @(Get-ChildItem -Path $env:TEMP -Filter '*-recovery-*.log' -ErrorAction SilentlyContinue)) {
+            Write-Host "===== $($file.FullName)"
+            Get-Content -LiteralPath $file.FullName -Tail 200
+          }
+          $recoveryLog = 'C:\ProgramData\Kelancare\Logs\clinic-recovery.log'
+          if (Test-Path -LiteralPath $recoveryLog) {
+            Write-Host '===== clinic-recovery.log'
+            Get-Content -LiteralPath $recoveryLog -Tail 200
+          }
+          $state = 'C:\ProgramData\Kelancare\Recovery\state.json'
+          if (Test-Path -LiteralPath $state) {
+            Write-Host '===== state.json'
+            Get-Content -LiteralPath $state -Raw
+          }
