@@ -1,16 +1,17 @@
-import redis from '../../config/redis';
 import {
   deleteChallenge as sharedDelete, findChallenge as sharedFind, storeChallenge, updateChallenge as sharedUpdate,
 } from '../../shared/challenge';
-import {
-  BASE_LOCK_SECONDS, CHALLENGE_TTL_SECONDS, FAIL_KEY, IDLE_KEY, IDLE_TTL_SECONDS, INVITE_KEY, INVITE_TTL_SECONDS, LOCK_KEY,
-  LOCK_LEVEL_KEY, MAX_LOCK_SECONDS, REFRESH_ADMIN_KEY, REFRESH_KEY, REFRESH_TOKEN_TTL_SECONDS, REVOKED_BEFORE_KEY, STEP_UP_KEY,
-  STEP_UP_TTL_SECONDS, ACCESS_TOKEN_TTL_SECONDS, hashToken, type Challenge, type PlatformSession,
-} from './platform-auth.constants';
+import { CHALLENGE_TTL_SECONDS, type Challenge, type PlatformSession } from './platform-auth.constants';
+import { platformSessionStore } from './session-store';
 
 /**
- * 027 (research R5): the platform realm's Redis state — sessions, idle and step-up markers, attempt counters, challenges
- * and invitations. This module never touches Prisma (administrators are read through `platform-admin`).
+ * 027 (research R5): the platform realm's state — sessions, idle and step-up markers, attempt counters, challenges and invitations. This module never touches
+ * Prisma (administrators are read through `platform-admin`).
+ *
+ * 079 (#267): **everything except the challenges now goes through `platformSessionStore()`**, the seam the clinic realm already has. The hosted profile keeps
+ * Redis unchanged (`session-store.redis.ts` is the code that used to live here, moved); the local profile keeps the same state in the database the clinic
+ * already has, in the same table and under the same role as its own sessions. The challenges stay on Redis in both profiles - they live in `shared/challenge.ts`,
+ * which the clinic sign-in shares, and moving them is its own change rather than a second one hidden inside this one.
  */
 
 // ---- challenges (between the password and the code) --------------------------------------------------------------
@@ -28,162 +29,68 @@ export const updateChallenge = (token: string, challenge: Challenge): Promise<vo
 
 export const deleteChallenge = (token: string) => sharedDelete(NAMESPACE, token);
 
-// ---- sessions ------------------------------------------------------------------------------------------------------
+// ---- sessions, idle, step-up, attempts and invitations: the store decides where they live ---------------------------
 
 /**
- * Audit 2026-10-19 (A11a-1, §25 P1): `armIdle` = false for a refresh rotation — the console refreshes its token on its own
- * every few minutes while the tab is open, and re-arming the idle marker there kept an unattended session alive for the
- * whole refresh lifetime. Only a sign-in and a real request (`touchIdle`) count as activity.
+ * Every function below is a named operation on the seam rather than a Redis call, and that is deliberate: three of them are only correct when they are atomic
+ * (consuming a session, reserving an attempt, locking the account), and a primitive interface would let a caller re-assemble them unsafely. The names are the
+ * ones the service already used, so nothing above this line had to change.
  */
-export const saveSession = async (refreshToken: string, session: PlatformSession, armIdle = true) => {
-  const hash = hashToken(refreshToken);
-  const write = redis
-    .multi()
-    .set(REFRESH_KEY(hash), JSON.stringify(session), 'EX', REFRESH_TOKEN_TTL_SECONDS)
-    .sadd(REFRESH_ADMIN_KEY(session.admin_id), hash)
-    .expire(REFRESH_ADMIN_KEY(session.admin_id), REFRESH_TOKEN_TTL_SECONDS);
-  if (armIdle) write.set(IDLE_KEY(session.sid), '1', 'EX', IDLE_TTL_SECONDS);
-  await write.exec();
-};
+const store = () => platformSessionStore();
+
+/** `armIdle` is false for a refresh rotation: the console refreshes on its own every few minutes, and re-arming the idle marker there kept an unattended
+ * session alive for the whole refresh lifetime (audit A11a-1). Only a sign-in and a real request count as activity. */
+export const saveSession = (refreshToken: string, session: PlatformSession, armIdle = true) => store().saveSession(refreshToken, session, armIdle);
 
 /** Atomically reads and deletes the session of this refresh token (rotation): a second caller gets null. */
-export const consumeSession = async (refreshToken: string): Promise<PlatformSession | null> => {
-  const hash = hashToken(refreshToken);
-  const raw = await redis.getdel(REFRESH_KEY(hash));
-  if (!raw) return null;
-  const session = JSON.parse(raw) as PlatformSession;
-  await redis.srem(REFRESH_ADMIN_KEY(session.admin_id), hash);
-  return session;
-};
+export const consumeSession = (refreshToken: string): Promise<PlatformSession | null> => store().consumeSession(refreshToken);
 
-export const peekSession = async (refreshToken: string): Promise<PlatformSession | null> => {
-  const raw = await redis.get(REFRESH_KEY(hashToken(refreshToken)));
-  return raw ? (JSON.parse(raw) as PlatformSession) : null;
-};
+export const peekSession = (refreshToken: string): Promise<PlatformSession | null> => store().peekSession(refreshToken);
 
-export const endSession = (sid: string) => redis.del(IDLE_KEY(sid), STEP_UP_KEY(sid));
+export const endSession = (sid: string): Promise<void> => store().endSession(sid);
 
 /** Revokes every refresh token of an administrator, optionally keeping one session (`exceptSid`). Returns how many. */
-export const revokeAdminSessions = async (adminId: string, exceptSid?: string): Promise<number> => {
-  const hashes = await redis.smembers(REFRESH_ADMIN_KEY(adminId));
-  let revoked = 0;
-  for (const hash of hashes) {
-    const raw = await redis.get(REFRESH_KEY(hash));
-    if (!raw) {
-      await redis.srem(REFRESH_ADMIN_KEY(adminId), hash);
-      continue;
-    }
-    const session = JSON.parse(raw) as PlatformSession;
-    if (exceptSid && session.sid === exceptSid) continue;
-    await redis.multi().del(REFRESH_KEY(hash)).srem(REFRESH_ADMIN_KEY(adminId), hash).del(IDLE_KEY(session.sid), STEP_UP_KEY(session.sid)).exec();
-    revoked += 1;
-  }
-  return revoked;
-};
+export const revokeAdminSessions = (adminId: string, exceptSid?: string): Promise<number> => store().revokeAdminSessions(adminId, exceptSid);
 
 /** Every access token issued before now is refused on its next use (deactivation, factor reset). */
-export const markRevokedBefore = (adminId: string) => redis.set(REVOKED_BEFORE_KEY(adminId), Date.now(), 'EX', ACCESS_TOKEN_TTL_SECONDS);
+export const markRevokedBefore = (adminId: string): Promise<void> => store().markRevokedBefore(adminId);
 
-export const revokedBefore = async (adminId: string): Promise<number | null> => {
-  const raw = await redis.get(REVOKED_BEFORE_KEY(adminId));
-  return raw ? Number(raw) : null;
-};
-
-// ---- idle and step-up ------------------------------------------------------------------------------------------------
+export const revokedBefore = (adminId: string): Promise<number | null> => store().revokedBefore(adminId);
 
 /** Touches the idle marker; false when it had already expired (the session is idle). */
-export const touchIdle = async (sid: string): Promise<boolean> => (await redis.expire(IDLE_KEY(sid), IDLE_TTL_SECONDS)) === 1;
+export const touchIdle = (sid: string): Promise<boolean> => store().touchIdle(sid);
 
-export const hasIdle = async (sid: string): Promise<boolean> => (await redis.exists(IDLE_KEY(sid))) === 1;
+export const hasIdle = (sid: string): Promise<boolean> => store().hasIdle(sid);
 
-export const setIdle = (sid: string) => redis.set(IDLE_KEY(sid), '1', 'EX', IDLE_TTL_SECONDS);
+export const setIdle = (sid: string): Promise<void> => store().setIdle(sid);
 
-export const grantStepUp = (sid: string) => redis.set(STEP_UP_KEY(sid), '1', 'EX', STEP_UP_TTL_SECONDS);
+export const grantStepUp = (sid: string): Promise<void> => store().grantStepUp(sid);
 
-export const hasStepUp = async (sid: string): Promise<boolean> => (await redis.exists(STEP_UP_KEY(sid))) === 1;
-
-// ---- attempts: one counter shared by password, code and recovery code ---------------------------------------------
-
-/** Locks the account now (15 minutes, doubling per further lock up to 24 hours) and resets the counter; a lock already running is kept as it is. */
-const LOCK_NOW_SCRIPT = `
-local running = redis.call('TTL', KEYS[1])
-if running > 0 then return running end
-local level = redis.call('INCR', KEYS[2]) - 1
-redis.call('EXPIRE', KEYS[2], 604800)
-local seconds = math.min(tonumber(ARGV[2]), tonumber(ARGV[1]) * 2 ^ level)
-redis.call('SET', KEYS[1], '1', 'EX', seconds)
-redis.call('DEL', KEYS[3])
-return seconds
-`;
-
-/** Reserve an attempt and enforce an existing/new lock atomically, so a burst cannot restart the counter after lockNow clears it. */
-const RESERVE_ATTEMPT_SCRIPT = `
-local running = redis.call('TTL', KEYS[1])
-if running > 0 then return {0, running} end
-local attempt = redis.call('INCR', KEYS[3])
-redis.call('EXPIRE', KEYS[3], tonumber(ARGV[3]))
-if attempt <= tonumber(ARGV[1]) then return {attempt, 0} end
-local level = redis.call('INCR', KEYS[2]) - 1
-redis.call('EXPIRE', KEYS[2], 604800)
-local seconds = math.min(tonumber(ARGV[2]), tonumber(ARGV[4]) * 2 ^ level)
-redis.call('SET', KEYS[1], '1', 'EX', seconds)
-redis.call('DEL', KEYS[3])
-return {attempt, seconds}
-`;
-
-/**
- * One Redis script, so a burst of parallel attempts past the limit takes ONE lock step: the first sees no lock and sets it (and raises the level once),
- * every other returns the running lock's time (billing-lane review of C2-06: separate ttl / incr / set calls stacked the level under a burst).
- */
-const lockNow = async (adminId: string): Promise<number> =>
-  Number(await redis.eval(LOCK_NOW_SCRIPT, 3, LOCK_KEY(adminId), LOCK_LEVEL_KEY(adminId), FAIL_KEY(adminId), BASE_LOCK_SECONDS, MAX_LOCK_SECONDS));
+export const hasStepUp = (sid: string): Promise<boolean> => store().hasStepUp(sid);
 
 /** Counts a failure; at `max` the account locks for 15 minutes, doubling per further lock up to 24 hours. */
-export const recordFailure = async (adminId: string, max: number): Promise<{ failures: number; lockedForSeconds: number }> => {
-  const failures = await redis.incr(FAIL_KEY(adminId));
-  await redis.expire(FAIL_KEY(adminId), MAX_LOCK_SECONDS);
-  if (failures < max) return { failures, lockedForSeconds: 0 };
-  return { failures, lockedForSeconds: await lockNow(adminId) };
-};
+export const recordFailure = (adminId: string, max: number): Promise<{ failures: number; lockedForSeconds: number }> => store().recordFailure(adminId, max);
 
 /**
- * C2-06: counts a password attempt BEFORE the password is compared (check-then-act let any number of parallel guesses pass the lock check before the
- * first failure was written). Only the first `max` attempts of a window reach the comparison; one past it locks the account and is refused.
+ * C2-06: counts a password attempt BEFORE the password is compared (check-then-act let any number of parallel guesses pass the lock check before the first
+ * failure was written). Only the first `max` attempts of a window reach the comparison; one past it locks the account and is refused.
  */
-export const reserveAttempt = async (adminId: string, max: number): Promise<{ attempt: number; lockedForSeconds: number }> => {
-  const result = (await redis.eval(
-    RESERVE_ATTEMPT_SCRIPT,
-    3,
-    LOCK_KEY(adminId),
-    LOCK_LEVEL_KEY(adminId),
-    FAIL_KEY(adminId),
-    max,
-    MAX_LOCK_SECONDS,
-    MAX_LOCK_SECONDS,
-    BASE_LOCK_SECONDS
-  )) as [number | string, number | string];
-  return { attempt: Number(result[0]), lockedForSeconds: Number(result[1]) };
-};
+export const reserveAttempt = (adminId: string, max: number): Promise<{ attempt: number; lockedForSeconds: number }> => store().reserveAttempt(adminId, max);
 
 /** A reserved attempt whose password was right is given back (a correct password is not a failure). */
-export const releaseAttempt = async (adminId: string): Promise<void> => {
-  if ((await redis.decr(FAIL_KEY(adminId))) <= 0) await redis.del(FAIL_KEY(adminId));
-};
+export const releaseAttempt = (adminId: string): Promise<void> => store().releaseAttempt(adminId);
 
 /** A reserved attempt whose password was wrong stays counted; the attempt that reaches `max` locks the account. */
-export const settleFailure = async (adminId: string, attempt: number, max: number): Promise<number> => (attempt >= max ? lockNow(adminId) : 0);
+export const settleFailure = (adminId: string, attempt: number, max: number): Promise<number> => store().settleFailure(adminId, attempt, max);
 
-export const lockRemainingSeconds = async (adminId: string): Promise<number> => {
-  const ttl = await redis.ttl(LOCK_KEY(adminId));
-  return ttl > 0 ? ttl : 0;
-};
+export const lockRemainingSeconds = (adminId: string): Promise<number> => store().lockRemainingSeconds(adminId);
 
 /** A successful full sign-in clears the counter and the lock escalation. */
-export const clearFailures = (adminId: string) => redis.del(FAIL_KEY(adminId), LOCK_KEY(adminId), LOCK_LEVEL_KEY(adminId));
+export const clearFailures = (adminId: string): Promise<void> => store().clearFailures(adminId);
 
 // ---- invitations ----------------------------------------------------------------------------------------------------
 
-export const saveInvite = (token: string, adminId: string) => redis.set(INVITE_KEY(hashToken(token)), adminId, 'EX', INVITE_TTL_SECONDS);
+export const saveInvite = (token: string, adminId: string): Promise<void> => store().saveInvite(token, adminId);
 
 /** Single use: read and delete in one step. */
-export const consumeInvite = (token: string) => redis.getdel(INVITE_KEY(hashToken(token)));
+export const consumeInvite = (token: string): Promise<string | null> => store().consumeInvite(token);
