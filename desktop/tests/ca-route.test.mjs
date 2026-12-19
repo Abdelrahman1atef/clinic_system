@@ -169,8 +169,10 @@ test('the window is one window, with no node in the page', () => {
   assert.match(main, /setWindowOpenHandler\(\(\{ url \}\) => \{[\s\S]*?action: 'deny'/);
   // A permission request with no handler is granted by Chromium, so the window would hand out a camera or a location without asking anyone.
   assert.match(main, /setPermissionRequestHandler\(\(_webContents, permission, callback\) => \{/);
-  assert.match(main, /const allowed = \['clipboard-sanitized-write', 'fullscreen'\];/);
-  assert.match(main, /callback\(allowed\.includes\(permission\)\)/);
+  // The check handler defaults to granting, so a page could be told it has a camera the request handler refuses: the same list answers both.
+  assert.match(main, /setPermissionCheckHandler\(\(_webContents, permission\) => PERMISSIONS\.includes\(permission\)\)/);
+  assert.match(main, /const PERMISSIONS = \['clipboard-sanitized-write', 'fullscreen'\];/);
+  assert.match(main, /callback\(PERMISSIONS\.includes\(permission\)\)/);
   // And the remove button addresses what the report named: one function, so the command on screen and the certificate deleted cannot differ.
   assert.match(main, /const thumbprint = ca\.removalThumbprint\(shown, record\);/);
   assert.match(main, /contents\.on\('will-navigate', guard\)/);

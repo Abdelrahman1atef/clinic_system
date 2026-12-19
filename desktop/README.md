@@ -144,3 +144,7 @@ done:
 - signing, and the installer itself.
 
 Until someone has run those, nothing in this repository may describe the shell as working on a clinic's machine.
+
+**Merging this is not WP-27 done.** The completion criterion is that the installer ships it and a Windows job has opened the window, trusted the
+root and read the store back. When that job exists, the window assertion moves there - and that is the moment the piece can be called done, not
+the merge that put it on master.

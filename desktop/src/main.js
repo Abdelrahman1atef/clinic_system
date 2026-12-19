@@ -32,6 +32,14 @@ let shown = null;
 
 const log = (line) => process.stdout.write(`[shell] ${line}\n`);
 
+/**
+ * The only permissions this window grants, by Chromium's names: copying text and going fullscreen, the two a clinic's web app uses today.
+ *
+ * Everything else is refused in both handlers, so the page is never told it holds something it will not be given. A feature that needs another
+ * permission adds it here, deliberately, with its reason.
+ */
+const PERMISSIONS = ['clipboard-sanitized-write', 'fullscreen'];
+
 const reason = (error) => (error instanceof Error ? error.message : String(error));
 
 /** What the certificate page shows, and the whole of what it is given. The page decides nothing; it renders this. */
@@ -114,10 +122,12 @@ function createWindow() {
   // it happens to be showing. The shell's job is to show the clinic's own page and nothing else, so the answer is no unless a feature needs it:
   // copying text and going fullscreen are the two a clinic's web app uses, and anything else is added here deliberately, with its reason.
   contents.session.setPermissionRequestHandler((_webContents, permission, callback) => {
-    const allowed = ['clipboard-sanitized-write', 'fullscreen'];
-    if (!allowed.includes(permission)) log(`refused the ${permission} permission`);
-    callback(allowed.includes(permission));
+    if (!PERMISSIONS.includes(permission)) log(`refused the ${permission} permission`);
+    callback(PERMISSIONS.includes(permission));
   });
+  // The check handler answers `navigator.permissions.query`, and it defaults to granting: without it the page could be told it already has a
+  // camera the request handler will refuse. No capability flows through a check - the request is still the gate - so this is the same list.
+  contents.session.setPermissionCheckHandler((_webContents, permission) => PERMISSIONS.includes(permission));
 
   // The window always opens on the certificate page, and the page asks the first question itself. Nothing is read from the network before there
   // is a window: on a machine whose server is not up, that read is the slow case, and a shell that shows nothing while it finds out looks broken.
