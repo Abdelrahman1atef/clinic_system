@@ -11,7 +11,7 @@
     "build": "tsc && node scripts/copy-locales.cjs",
     "start": "node dist/server.js",
     "lint": "oxlint src",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.scripts.json",
     "test": "jest --runInBand",
     "test:watch": "jest --runInBand --watch",
     "db:roles": "tsx src/cli/db-roles.ts",
