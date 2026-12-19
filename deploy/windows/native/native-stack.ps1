@@ -589,6 +589,15 @@ $roles = Invoke-Native -Exe 'node.exe' -ArgList @('dist/cli/db-roles.js') -WorkD
 if ($roles.Code -ne 0) { Fail 7 'the roles to be created' ('db-roles exited ' + $roles.Code) 'The message above is db-roles'' own; it names the role and the statement.' }
 $migrate = Invoke-Native -Exe 'npx.cmd' -ArgList @('prisma', 'migrate', 'deploy') -WorkDir $serverDir
 if ($migrate.Code -ne 0) { Fail 7 'the migrations to apply' ('prisma migrate deploy exited ' + $migrate.Code) 'The message above is Prisma''s own. A migration that needs an extension this PostgreSQL does not have is the usual cause.' }
+# The same four steps the Docker installation runs, in the same order (`deploy/compose.yaml`, the migrate service): the roles, the migrations, the roles again
+# for the objects the migrations just created, and the queue schema. The queue step is not optional and it is not the migration's: `20261219030000_queue_schema`
+# creates the schema and grants it, but the tables inside it are pg-boss's own, created by `queue-schema.js` as the migration owner. Without it the API starts,
+# connects, and then refuses - pg-boss's `check()` finds no installation and the server exits with "pg-boss is not installed", which is exactly how step 8
+# failed the first time it ran against a database built this way.
+$rolesAgain = Invoke-Native -Exe 'node.exe' -ArgList @('dist/cli/db-roles.js') -WorkDir $serverDir
+if ($rolesAgain.Code -ne 0) { Fail 7 'the roles to be granted on the objects the migrations created' ('db-roles exited ' + $rolesAgain.Code) 'The second run is the one that grants on the tables; the first ran before they existed.' }
+$queueSchema = Invoke-Native -Exe 'node.exe' -ArgList @('dist/cli/queue-schema.js') -WorkDir $serverDir
+if ($queueSchema.Code -ne 0) { Fail 7 'the queue schema to be installed' ('queue-schema exited ' + $queueSchema.Code) 'This runs as the migration owner, which is the role the default privileges are scoped to. A different role here leaves tables that app_queue cannot use.' }
 
 # 8 - the API
 Head 8 'the API'

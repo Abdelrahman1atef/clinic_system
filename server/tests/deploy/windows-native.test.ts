@@ -258,6 +258,27 @@ describe('the native Windows stack, as a file', () => {
     expect(script).toContain('[string]$ServicePassword');
   });
 
+  it('runs the same four database steps the Docker installation runs, in the same order', () => {
+    // Step 8 failed the first time it ran against a database this script built: the API started, connected, and exited with "pg-boss is not installed".
+    // `20261219030000_queue_schema` creates the schema and grants it, but the tables inside it are pg-boss's own, created by `queue-schema.js` - and this
+    // script ran the roles and the migrations and stopped there. The Docker installation runs four steps, so this is held against its own list rather than
+    // against a copy of it: a fifth step added there has to be added here or this case fails.
+    const compose = fs.readFileSync(COMPOSE, 'utf8');
+    const command = /command:\s*\['sh', '-c', '([^']+)'\]/.exec(compose)?.[1] ?? '';
+    const steps = command.split('&&').map((step) => step.trim()).filter(Boolean);
+    expect(steps.length).toBeGreaterThanOrEqual(4);
+    const marker = (step: string): string =>
+      step.includes('db-roles') ? 'dist/cli/db-roles.js' : step.includes('queue-schema') ? 'dist/cli/queue-schema.js' : 'prisma';
+    let previous = -1;
+    for (const step of steps) {
+      const index = script.indexOf(marker(step), previous + 1);
+      expect(index).toBeGreaterThan(previous);
+      previous = index;
+    }
+    // Two role runs, not one: the second grants on the objects the migrations created.
+    expect(script.split("'dist/cli/db-roles.js'").length - 1).toBe(2);
+  });
+
   it('waits for the API rather than assuming it started, and says what was not ready', () => {
     expect(script).toContain("'/health/ready'");
     expect(script).toContain('function Wait-Http');
