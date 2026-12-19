@@ -286,20 +286,25 @@ foreach ($dir in @($hostDir, $databaseDir, $uploadsDir, $configurationDir, $secr
   if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
 }
 try {
-  # The root: administrators and the system, inheriting down, and nothing else. A service that can write Secrets can rewrite its own keys.
-  Set-DirectoryAcl -Path $DataRoot -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
+  # The account doing the installing, named on the directories it has to work in. Not redundant beside Administrators: a process started from a
+  # normal, non-elevated shell carries a filtered token in which BUILTIN\Administrators is deny-only, so an ACL that names Administrators grants
+  # nothing to the person installing. That is how this step's first real run failed one step later - `initdb: error: could not create directory
+  # "C:/ProgramData/Kelancare": File exists`, on a directory that was there all along and that the running user could not read.
+  $installerAccount = $env:USERNAME
+  # The root: administrators, the system and the installer, inheriting down. A service that can write Secrets can rewrite its own keys.
+  Set-DirectoryAcl -Path $DataRoot -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
   # The database: the account the PostgreSQL service runs as, and nobody who does not need it. Written as a variable rather than an `if` inside
   # the array, because parenthesised `if` is not PowerShell 5.1 - and 5.1 is what a clinic's machine has.
   $databaseAccount = $NETWORK_SERVICE
   if ($ServiceAccount -eq 'LocalSystem' -or $ServiceAccount -eq 'NT AUTHORITY\SYSTEM') { $databaseAccount = $SYSTEM }
-  Set-DirectoryAcl -Path $databaseDir -Grant @(($databaseAccount + ':(OI)(CI)F'))
+  Set-DirectoryAcl -Path $databaseDir -Grant @(($databaseAccount + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
   # The uploads and the logs: the accounts that run the API and the worker.
   $apiGrants = @()
   foreach ($account in $ApiAccounts) { $apiGrants += ($account + ':(OI)(CI)M') }
   Set-DirectoryAcl -Path $uploadsDir -Grant $apiGrants
   Set-DirectoryAcl -Path $logsDir -Grant ($apiGrants + @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F')))
   # The configuration: the installer and the system write it, the API accounts read it, and the database service is not on the list at all.
-  $configGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
+  $configGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
   foreach ($account in $ApiAccounts) { $configGrants += ($account + ':(OI)R') }
   Set-DirectoryAcl -Path $configurationDir -Grant $configGrants
   # The recovery service's two: its own state (the backup heartbeat among it) and the local backup target. Kept out of Logs, because a service that
@@ -310,7 +315,7 @@ try {
   Set-DirectoryAcl -Path $backupsDir -Grant $recoveryGrants
   # The secrets: the installer and the system only. The API reads its master key through the path the .env names, and this piece does not need
   # to hand the directory itself to it - when the key must be readable by a service, that is a decision for the piece that installs the service.
-  Set-DirectoryAcl -Path $secretsDir -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
+  Set-DirectoryAcl -Path $secretsDir -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
 }
 catch {
   Fail 1 'the data directory to be given its permissions' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
@@ -318,7 +323,7 @@ catch {
 Say ('    ' + $InstallRoot + '\Host')
 Say ('    ' + $DataRoot + '\{Database,Uploads,Configuration,Secrets,Logs,Recovery,Backups}')
 Say '    Database: the database service. Uploads, Logs: the API accounts. Recovery, Backups: the recovery accounts.'
-Say '    Configuration: the installer writes, the API reads. Secrets: the installer and the system only.'
+Say ('    Configuration: the installer writes, the API reads. Secrets: the installer and the system only. The installer is ' + $env:USERNAME + '.')
 
 # 2 - the binaries
 Head 2 'the binaries'
@@ -508,7 +513,12 @@ else {
   [System.IO.File]::WriteAllText($passwordFile, $ownerPassword)
   $init = Invoke-Native -Exe $initdb -ArgList @('-D', $databaseDir, '-U', 'postgres', ('--pwfile=' + $passwordFile), '-A', 'scram-sha-256', '-E', 'UTF8', '--locale=C')
   Remove-Item -LiteralPath $passwordFile -Force
-  if ($init.Code -ne 0) { Fail 4 ('initdb to create a cluster in ' + $databaseDir) ('exit ' + $init.Code) 'The message above is initdb''s own. A data directory with content in it, or a path the current user cannot write, are the two usual causes.' }
+  if ($init.Code -ne 0) {
+    # "could not create directory <parent>: File exists" is initdb failing to read the parent, not failing to create the child - the message is
+    # about a directory that is there. The cause is a permission on the parent, and the ACL that names Administrators does not reach a filtered
+    # token, which is why step 1 names the installing account as well.
+    Fail 4 ('initdb to create a cluster in ' + $databaseDir) ('exit ' + $init.Code + ' - see the lines above; a "could not create directory ... File exists" naming ' + $DataRoot + ' is a permission on that directory rather than on the cluster') 'The message above is initdb''s own. A data directory with content in it, a path the current user cannot write, or a parent whose ACL does not reach the account running this, are the causes.'
+  }
 }
 
 # 5 - configuration

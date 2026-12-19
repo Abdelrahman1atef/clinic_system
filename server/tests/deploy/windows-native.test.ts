@@ -99,6 +99,17 @@ describe('the native Windows stack, as a file', () => {
     expect(script).toContain('after being set to');
   });
 
+  it('names the installing account, because an ACL that names Administrators does not reach a filtered token', () => {
+    // The first real run of step 4: `initdb: error: could not create directory "C:/ProgramData/Kelancare": File exists` - about a directory that
+    // was there, and that the running user could not read. `BUILTIN\Administrators` is deny-only in a non-elevated process token, so a tree whose
+    // only grant is Administrators is a tree the person installing cannot walk into.
+    expect(script).toContain('$installerAccount = $env:USERNAME');
+    expect(script).toContain("Set-DirectoryAcl -Path $DataRoot -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))");
+    expect(script).toContain("Set-DirectoryAcl -Path $databaseDir -Grant @(($databaseAccount + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))");
+    // And the failure explains itself: initdb's "File exists" on the parent is a permission on the parent, not content in the cluster.
+    expect(script).toContain('is a permission on that directory rather than on the cluster');
+  });
+
   it('gives each directory only the access it needs, and closes the .env', () => {
     expect(script).toContain('function Set-DirectoryAcl');
     expect(script).toContain('function Assert-AclClosed');
