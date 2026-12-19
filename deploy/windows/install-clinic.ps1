@@ -197,6 +197,84 @@ function Write-State {
   ($merged | ConvertTo-Json) | Set-Content -LiteralPath $script:StateFile -Encoding ASCII
 }
 
+# Where Docker Desktop's CLI is, or '' when it is not installed. Asked in one place so the installer and the state report cannot disagree.
+function Find-Docker {
+  $command = Get-Command docker.exe -ErrorAction SilentlyContinue
+  if ($null -ne $command) { return $command.Source }
+  if ($null -ne $env:ProgramFiles -and $env:ProgramFiles -ne '') {
+    $candidate = Join-Path $env:ProgramFiles 'Docker\Docker\resources\bin\docker.exe'
+    if (Test-Path -LiteralPath $candidate) { return $candidate }
+  }
+  return ''
+}
+
+# The state of an installation that already exists, read-only: what -CheckOnly prints on a machine that has one, and what a feedback round
+# needs to send back without running an installation over itself. Nothing here writes, starts or stops anything.
+function Show-InstallationState {
+  param([string]$EnvFile)
+  $state = Read-State
+  $clientUrl = Get-EnvValue -File $EnvFile -Key 'CLIENT_URL'
+  $name = ($clientUrl -replace '^https?://', '') -replace '[:/].*$', ''
+  if ($name -eq '') { $name = $Name }
+  $mode = 'demo'
+  if ((Get-EnvValue -File $EnvFile -Key 'BACKUP_AGE_RECIPIENT') -like 'age1*') { $mode = 'clinic' }
+
+  Say ''
+  Say 'The installation on this machine:'
+  Say ('  version:   ' + $script:Version + '  (this checkout)')
+  Say ('  kind:      ' + $mode + $(if ($mode -eq 'demo') { ' (no backups)' } else { ' (with backups)' }))
+  Say ('  address:   https://' + $name)
+  if ($null -ne $state) {
+    if ($null -ne $state.PSObject.Properties['org_name']) { Say ('  clinic:    ' + $state.org_name + $(if ($null -ne $state.PSObject.Properties['org_name_ar'] -and $state.org_name_ar -ne '') { ' / ' + $state.org_name_ar } else { '' })) }
+    if ($null -ne $state.PSObject.Properties['owner_email']) { Say ('  owner:     ' + $state.owner_email) }
+    if ($null -ne $state.PSObject.Properties['installed_at']) { Say ('  installed: ' + $state.installed_at) }
+  }
+
+  $docker = Find-Docker
+  $ready = $false
+  if ($docker -eq '') {
+    Say '  docker:    not found on this machine'
+  }
+  else {
+    $server = & $docker info --format '{{.ServerVersion}}' 2>&1
+    if ($LASTEXITCODE -ne 0) {
+      Say '  docker:    installed, and not answering (Docker Desktop is not running)'
+    }
+    else {
+      Say ('  docker:    engine ' + (($server | Out-String).Trim()))
+      $composeArgs = @('-f', (Join-Path $script:RepoRoot 'deploy\compose.yaml'))
+      if ($mode -eq 'clinic') { $composeArgs += @('-f', (Join-Path $script:RepoRoot 'deploy\compose.local.yaml')) }
+      $composeArgs += @('--profile', 'local-services', '--env-file', $EnvFile)
+      Say '  containers:'
+      $ps = & $docker @('compose') @composeArgs @('ps') 2>&1
+      foreach ($line in $ps) { Say ('    ' + $line) }
+      $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+      if ($null -ne $curl) {
+        $health = & $curl.Source -fsS ('https://' + $name + '/health/ready') 2>&1
+        if ($LASTEXITCODE -eq 0) {
+          $ready = $true
+          Say ('  health:    ' + (($health | Out-String).Trim()))
+        }
+        else {
+          Say ('  health:    https://' + $name + '/health/ready did not answer: ' + (($health | Out-String).Trim()))
+        }
+      }
+      else {
+        Say '  health:    curl.exe is not on this machine, so this report cannot ask'
+      }
+    }
+  }
+
+  $task = Get-ScheduledTask -TaskName 'Clinic System - start' -ErrorAction SilentlyContinue
+  if ($null -eq $task) { Say '  start-up:  no scheduled task (the clinic starts by hand)' }
+  else { Say ('  start-up:  ' + $task.TaskName + ' (' + $task.State + ')') }
+
+  $record = Join-Path $env:ProgramData 'ClinicInstaller\installation-record.md'
+  Say ('  record:    ' + $record + $(if (Test-Path -LiteralPath $record) { '' } else { ' (not written yet)' }))
+  Say ('  logs:      ' + $script:LogDir)
+  return $ready
+}
+
 # ---- Administrator, before anything is written ----------------------------------------------------------------
 
 if (-not (Test-Admin) -and -not $CheckOnly) {
@@ -349,7 +427,19 @@ Say '  the repository files this needs are all present'
 
 if ($CheckOnly) {
   Say ''
-  Say 'CheckOnly: nothing was written and nothing was changed. Run again without -CheckOnly to install.'
+  Say 'CheckOnly: nothing was written and nothing was changed.'
+  $envFileNow = Join-Path $script:RepoRoot 'deploy\.env'
+  if (Test-Path -LiteralPath $envFileNow) {
+    $healthy = Show-InstallationState -EnvFile $envFileNow
+    Say ''
+    if ($healthy) {
+      Say 'The clinic is running and answers /health/ready.'
+      exit 0
+    }
+    Say 'The clinic is installed and not answering /health/ready. Its log is above; deploy\windows\start-clinic.ps1 starts it by hand.'
+    exit 1
+  }
+  Say 'There is no installation on this machine yet. Run again without -CheckOnly to install one.'
   exit 0
 }
 
@@ -358,13 +448,7 @@ if ($CheckOnly) {
 Head 2 'Docker Desktop is installed and running'
 Expect 'docker info answers with a server version, and docker compose answers with a version.'
 
-$script:Docker = ''
-$dockerCommand = Get-Command docker.exe -ErrorAction SilentlyContinue
-if ($null -ne $dockerCommand) { $script:Docker = $dockerCommand.Source }
-if ($script:Docker -eq '') {
-  $candidate = Join-Path $env:ProgramFiles 'Docker\Docker\resources\bin\docker.exe'
-  if (Test-Path -LiteralPath $candidate) { $script:Docker = $candidate }
-}
+$script:Docker = Find-Docker
 Say ("  docker: " + $(if ($script:Docker -eq '') { 'not found' } else { $script:Docker }))
 if ($script:Docker -eq '') {
   Fail 2 'Docker Desktop installed' 'docker.exe is not on this machine' 'Install Docker Desktop from https://www.docker.com/products/docker-desktop/ (choose the WSL2 backend), start it once, then run this again.'
@@ -818,8 +902,9 @@ $record += '- To start it by hand: powershell -ExecutionPolicy Bypass -File depl
 $record += ''
 $record += '## Updates'
 $record += ''
-$record += '- **Manual.** There is no auto-update. Pull the newer version and run deploy\windows\install-clinic.ps1 again: it keeps deploy\.env,'
-$record += '  the database and the documents, and creates nothing twice.'
+$record += '- **Manual.** There is no auto-update. Pull the newer version and run deploy\\windows\\install-clinic.ps1 again: it rebuilds the images'
+$record += '  from that checkout, restarts the containers, applies the migrations, and keeps deploy\\.env, the database and the'
+$record += '  documents, and creates nothing twice.'
 $record += ''
 $record += '## Undoing the hosts line'
 $record += ''

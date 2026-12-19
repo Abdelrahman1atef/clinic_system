@@ -205,6 +205,38 @@ describe('the wizard asks for the clinic, and the names never cross a command li
   });
 });
 
+describe('the state report behind -CheckOnly, for a feedback round', () => {
+  it('reports an existing installation instead of stopping at the machine checks', () => {
+    expect(installer).toContain('Show-InstallationState -EnvFile');
+    expect(installer).toContain('The clinic is running and answers /health/ready.');
+    // A machine with no installation still gets the machine checks and nothing else.
+    expect(installer).toContain('There is no installation on this machine yet.');
+  });
+
+  it('reads and changes nothing: no write, no start, no stop', () => {
+    const body = installer.slice(installer.indexOf('function Show-InstallationState'), installer.indexOf('# ---- Administrator'));
+    expect(body.length).toBeGreaterThan(500);
+    for (const mutating of [
+      'Set-Content',
+      'Add-Content',
+      'Out-File',
+      'New-Item',
+      'Register-ScheduledTask',
+      'Start-Process',
+      'Remove-Item',
+      'WriteAllText',
+      "' up '",
+      "'stop'",
+    ]) {
+      expect(body).not.toContain(mutating);
+    }
+    // And it asks the things a feedback round needs answered.
+    for (const reading of ['info --format', "'compose'", "'ps'", '/health/ready', 'Get-ScheduledTask', 'installation-record.md']) {
+      expect(body).toContain(reading);
+    }
+  });
+});
+
 describe('the clinic comes back after a reboot, and the installation has a record', () => {
   const boot = fs.readFileSync(path.join(ROOT, 'deploy/windows/start-clinic.ps1'), 'utf8');
 
@@ -311,8 +343,9 @@ describe('the installer and the shell scripts agree on the words they key on', (
     expect(installer).toContain("if ($Clinic) { $script:Mode = 'clinic' }");
     expect(installer).toContain("'--profile', 'local-services'");
     // The backup override is added on the clinic path only, and start.sh does the same: it binds BACKUP_TARGET_DIR with `:?`.
+    // Every place it is added is inside a clinic-only branch - the installation's own compose calls, the bootstrap's, and the state report's.
     const override = installer.split('\n').filter((line) => line.includes('compose.local.yaml'));
-    expect(override.length).toBe(1);
-    expect(override[0]).toContain("$script:Mode -eq 'clinic'");
+    expect(override.length).toBeGreaterThan(0);
+    for (const line of override) expect(line).toMatch(/\$(script:Mode|mode) -eq 'clinic'/);
   });
 });

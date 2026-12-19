@@ -128,6 +128,21 @@ describe('a demo installation needs no backup key and no backup disk', () => {
     expect(run.stdout).toContain('3/6  no backup target');
   });
 
+  it('builds the images from this checkout before starting them, because that is what makes a second run the update', () => {
+    // `up -d` builds an image that does not exist and keeps one that does. Every document says an update is "run this again", so without a
+    // build the run would restart the previous release's images and report success.
+    const tree = fakeTree();
+    const run = tree.run(['--demo', '--init']);
+    expect(run.status).toBe(0);
+    const build = run.dockerCalls.filter((call) => call.includes(' build '));
+    const up = run.dockerCalls.filter((call) => call.includes(' up '));
+    expect(build).toHaveLength(1);
+    expect(up).toHaveLength(1);
+    expect(run.dockerCalls.indexOf(build[0])).toBeLessThan(run.dockerCalls.indexOf(up[0]));
+    // What it builds is what it runs: the api image is the one `migrate` uses too, and the backup service is not part of a demo.
+    expect(build[0].endsWith('build api web')).toBe(true);
+  });
+
   it('starts every service the base file has, apart from the backup service and the profiled ones', () => {
     // The demo names its services instead of `up -d`, because naming nothing would start `backup` with no key and no target. That list has to
     // stay in step with the base file: a service added there and not here would be silently absent from every demo installation.

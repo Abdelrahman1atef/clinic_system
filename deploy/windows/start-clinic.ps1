@@ -82,7 +82,7 @@ Say ('installation: ' + $name + ' (' + $mode + ')')
 $docker = ''
 $dockerCommand = Get-Command docker.exe -ErrorAction SilentlyContinue
 if ($null -ne $dockerCommand) { $docker = $dockerCommand.Source }
-if ($docker -eq '') {
+if ($docker -eq '' -and $null -ne $env:ProgramFiles -and $env:ProgramFiles -ne '') {
   $candidate = Join-Path $env:ProgramFiles 'Docker\Docker\resources\bin\docker.exe'
   if (Test-Path -LiteralPath $candidate) { $docker = $candidate }
 }

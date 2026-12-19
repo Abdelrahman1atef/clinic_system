@@ -292,11 +292,17 @@ else
 fi
 
 # --- 4. the pilot stack, named explicitly -----------------------------------------------------------------------
+# 079 (WP-06): the images are built from this checkout on every run, not only when they are missing. `up -d` builds an image that does not
+# exist and keeps one that does, so the update every document describes - pull, run this again - would have restarted the previous release's
+# images and reported success. A build with nothing changed is a cache hit and takes seconds; the first one is the long part of the run.
 if [ "$DEMO" = "1" ]; then
   # By name, and without `backup`: a demo has no key and no target, so the backup service would run with an empty remote. The three named are
-  # the whole application; `migrate` and the bundled Postgres are dependencies of them, and a test keeps this list and the base file in step.
+  # the whole application; `migrate` shares the api image and the bundled Postgres is a dependency, and a test keeps this list and the base
+  # file in step.
+  compose build api web || die "the images did not build: read the output above (the first build needs the base images from the registry)"
   compose up -d migrate api web || die "the pilot stack did not come up: read the output above, then: docker compose -f $COMPOSE_FILE --env-file $ENV_FILE logs web"
 else
+  compose build api web backup || die "the images did not build: read the output above (the first build needs the base images from the registry)"
   compose up -d || die "the pilot stack did not come up: read the output above, then: docker compose -f $COMPOSE_FILE --env-file $ENV_FILE logs web"
 fi
 say "4/6  pilot stack up ($COMPOSE_FILE)"

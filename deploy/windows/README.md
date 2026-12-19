@@ -30,7 +30,10 @@ To look before you leap:
 powershell -ExecutionPolicy Bypass -File deploy\windows\install-clinic.ps1 -CheckOnly
 ```
 
-`-CheckOnly` runs the machine checks and stops. It writes nothing.
+`-CheckOnly` writes nothing. On a machine with no installation it runs the machine checks and stops. On a machine that already has one it
+reports that installation instead - the version of this checkout, the kind (demo or clinic), the clinic's names and Owner, the containers,
+whether `/health/ready` answers, the start-up task, and where the record and the logs are - and exits 0 when the clinic answers, 1 when it
+does not. That is the report to send when something looks wrong.
 
 ## What it needs
 
@@ -120,7 +123,8 @@ Safe, and expected: the first run may stop at a step you fix, and the second run
 ## What it does not do
 
 - **No code signing.** Windows will warn about an unknown publisher. That is a certificate decision, not a bug.
-- **No auto-update.** Updating is running the installer again from a newer checkout.
+- **No auto-update.** Updating is running the installer again from a newer checkout: it rebuilds the images from that checkout, restarts
+  the containers, applies the migrations, and keeps `deploy\.env`, the database and the documents.
 - **One address: `clinic.local`.** A per-customer domain is a later piece of work. The clinic's name is yours from step 8; the address it is
   served on is not configurable yet.
 - **A signed-out machine does not recover by itself** - see "After a reboot".
