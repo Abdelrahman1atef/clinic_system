@@ -150,7 +150,7 @@ timeout "$DOCKER_TIMEOUT" docker volume create "$NAME-restored" >/dev/null
 # green run that proves nothing, which is the failure this whole task exists to prevent.
 DOCKER_ROOT="$(timeout "$DOCKER_TIMEOUT" docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
 if [ -z "$DOCKER_ROOT" ] || [ ! -d "$DOCKER_ROOT" ]; then
-  failed "cannot ask Docker where its data lives (docker info), so the backup target cannot be shown to be a different filesystem"
+  failed "cannot ask the container engine where its data lives (info), so the backup target cannot be shown to be a different filesystem"
   exit 1
 fi
 BACKUP_TARGET_HOST="${REHEARSAL_BACKUP_TARGET_HOST:-}"

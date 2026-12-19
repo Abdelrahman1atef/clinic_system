@@ -26,8 +26,12 @@ const SCRIPT = path.resolve(__dirname, '../../../deploy/backup/rehearse-local.sh
 const script = fs.readFileSync(SCRIPT, 'utf8');
 const lines = script.split('\n');
 
-/** A line that runs docker: not a comment, not one of the script's own PASS/FAIL/echo messages that mention it. */
-const runsDocker = (line: string) => !line.trimStart().startsWith('#') && !/^(failed|pass|echo|printf)\b/.test(line.trimStart()) && /\bdocker\s/.test(line);
+/**
+ * A line that runs docker: any line carrying the command word outside a comment. The script's own PASS/FAIL messages are
+ * worded so they do not contain it, deliberately - a prefix exclusion here (`echo`, `pass`, `printf`, `failed`) was a hole,
+ * because `echo "checking the daemon" && docker ps` is an unbounded call on a line that starts with `echo`.
+ */
+const runsDocker = (line: string) => !line.trimStart().startsWith('#') && /\bdocker\b/.test(line);
 
 /** Docker invocations with no `timeout "$LIMIT"` immediately in front of them. */
 const unboundedDockerCalls = (text: string): string[] =>
@@ -37,12 +41,19 @@ const unboundedDockerCalls = (text: string): string[] =>
     .filter(({ line }) => runsDocker(line))
     .flatMap(({ line, number }) => {
       const found: string[] = [];
-      for (const match of line.matchAll(/\bdocker\s/g)) {
+      for (const match of line.matchAll(/\bdocker\b/g)) {
         const prefix = line.slice(0, match.index);
         if (!/timeout\s+"?\$?[A-Za-z_][A-Za-z0-9_]*"?\s*$/.test(prefix)) found.push(`${number}: ${line.trim()}`);
       }
       return found;
     });
+
+/** The three limits, as the script defaults them. */
+const LIMITS = ['DOCKER_TIMEOUT', 'BUILD_TIMEOUT', 'RUN_TIMEOUT'];
+const defaultOf = (text: string, name: string): number | null => {
+  const match = text.match(new RegExp(`${name}="\\$\\{REHEARSAL_[A-Z_]+:-([0-9]+)\\}"`));
+  return match ? Number(match[1]) : null;
+};
 
 /** The first `step` line, and whether a `step` comes before the first docker invocation. */
 const firstStepIndex = lines.findIndex((line) => /^step\s+"/.test(line));
@@ -73,6 +84,19 @@ describe('rehearse-local.sh names the stage it stalls in (079 #290)', () => {
     expect(unboundedDockerCalls(script)).toEqual([]);
   });
 
+  // `timeout 0` is the shell's documented way of saying "no limit", not an error, so a bound of zero is the incident again.
+  it('defaults each limit to a positive number of seconds', () => {
+    for (const name of LIMITS) {
+      expect({ name, default: defaultOf(script, name) }).toEqual({ name, default: expect.any(Number) });
+      expect(defaultOf(script, name)!).toBeGreaterThan(0);
+    }
+  });
+
+  it('bites: a zero limit is reported', () => {
+    expect(defaultOf(script.replace('${REHEARSAL_DOCKER_TIMEOUT:-120}', '${REHEARSAL_DOCKER_TIMEOUT:-0}'), 'DOCKER_TIMEOUT')).toBe(0);
+    expect(defaultOf(script, 'DOCKER_TIMEOUT')!).toBeGreaterThan(0);
+  });
+
   it('polls readiness to a deadline instead of waiting on a fixed sleep', () => {
     expect(hasDeadlineWait(script)).toBe(true);
   });
@@ -83,6 +107,12 @@ describe('rehearse-local.sh names the stage it stalls in (079 #290)', () => {
 });
 
 describe('the rehearsal guards bite (rule 3)', () => {
+  it('reports a docker call hidden behind an echo on the same line', () => {
+    const mutated = script.replace('timeout "$DOCKER_TIMEOUT" docker network create "$NET" >/dev/null', 'echo "checking the daemon" && docker ps >/dev/null');
+    expect(mutated).not.toEqual(script);
+    expect(unboundedDockerCalls(mutated).join('\n')).toMatch(/docker ps/);
+  });
+
   it('reports a docker call whose timeout was removed', () => {
     const mutated = script.replace('timeout "$DOCKER_TIMEOUT" docker network create "$NET"', 'docker network create "$NET"');
     expect(mutated).not.toEqual(script);
