@@ -115,7 +115,7 @@ describe('the native Windows stack, as a file', () => {
     expect(script).toContain('Everyone');
   });
 
-  it('puts the recovery service\'s two executables in Host\\bin, pinned and size-checked', () => {
+  it('puts the executables the recovery service runs in Host\\bin, each pinned by digest', () => {
     // The recovery service runs age and WinSW; both arrive from a release asset named by a tag, not from `latest` and not from a package manager,
     // because a clinic's machine has neither. A download that returns a proxy's error page is still a file that exists, so each one is measured.
     expect(script).toContain("$binDir = Join-Path $hostDir 'bin'");
@@ -128,8 +128,9 @@ describe('the native Windows stack, as a file', () => {
     // Pinned to a version, not `latest`, and the same rule as the PostgreSQL archive: an install that picks up a new release on the day it runs is
     // not one anybody tested.
     expect(script).not.toContain('/releases/latest');
-    // Not rclone: the recovery lane asked for these two and nothing else, and a downloader with a third name is a decision nobody made.
-    expect(code.toLowerCase()).not.toContain('rclone');
+    // rclone is here because the recovery lane corrected the instruction: `backup.sh` writes even a local target through it and `check-key.sh` reads
+    // through it, so a clinic with no off-site remote still runs it. The earlier "these two and nothing else" was wrong, and that lane's proof asserts
+    // the file is present - which is how the two lanes report on each other instead of each assuming the other did it.
     // Verified by digest, not by size. A size floor passes an error page of the right size and cannot tell age 1.4.0 from 1.3.2 - the one
     // difference that matters here, since 1.4 writes a key format the 1.3 binary in the Docker backup image cannot read.
     expect(script).toContain('Get-FileHash');
@@ -140,6 +141,18 @@ describe('the native Windows stack, as a file', () => {
     expect(script).toContain("'224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'");
     expect(script).not.toContain('Minimum');
     expect(script).not.toContain('$size -lt');
+    // rclone, for the reason the recovery lane gave: `backup.sh` writes even a local target through it, and `check-key.sh` reads through it, so a
+    // clinic with no off-site remote still runs it. Its proof asserts the file is here and names the installer's step when it is not.
+    expect(script).toContain("@{ Name = 'rclone'; File = 'rclone.exe'");
+    expect(script).toContain("'dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8'");
+    expect(script).toContain("'a85e45ea173c71fba29698c784a2af6173a3baafc522e67b409c3de6c4ad80c7'");
+    expect(script).toContain('[string]$RcloneVersion');
+    expect(script).toContain("'https://github.com/rclone/rclone/releases/download/' + $RcloneVersion + '/rclone-' + $RcloneVersion + '-windows-amd64.zip'");
+    // age-keygen comes out of the same verified archive as age, and the loop that extracts takes the list rather than one name per binary: a second
+    // archive-backed tool would otherwise need its own branch, and that branch would be the place the next one forgot to add itself.
+    expect(script).toContain("Also = @('age-keygen.exe')");
+    expect(script).toContain('foreach ($wanted in (@($binary.File) + $binary.Also))');
+    expect(script).toContain('if ($binary.Archive) {');
     // And the pinned digest is what decides whether an existing binary is kept: an `-AgeVersion` bump replaces it instead of reporting the old
     // one as already installed, which is the risk the parameter's own comment describes.
     expect(script).toContain("$existing = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLower()");

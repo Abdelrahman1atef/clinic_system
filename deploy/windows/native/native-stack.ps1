@@ -11,8 +11,8 @@
                           with a permission per directory: the database service reaches Database, the API accounts reach Uploads and Logs, the
                           recovery accounts reach Recovery and Backups, and Configuration and Secrets are the installer's and the system's
     2  the binaries       the EDB archive, verified by digest and unpacked under Host\pgsql (with a bound, because 324 MB that prints nothing reads
-                          as a hang), with pgAdmin and StackBuilder removed from it, plus the two executables the recovery service needs in
-                          Host\bin: age and WinSW, each pinned to a release tag and verified by digest
+                          as a hang), with pgAdmin and StackBuilder removed from it, plus the three executables the recovery service runs from
+                          Host\bin: age (with age-keygen), rclone and WinSW, each pinned to a release tag and verified by digest
     3  the secrets        `deploy/local/start.sh --init --init-only` writes them, into Configuration and Secrets rather than into a checkout,
                           and then every connection string and every path in the file is rewritten for this machine
     4  the cluster        initdb in ProgramData\Database, UTF-8, SCRAM, with the owner password the .env already carries
@@ -60,6 +60,7 @@ param(
   # so one installation's keys stay readable on both paths until that decision is taken deliberately.
   [string]$AgeVersion = 'v1.3.2',
   [string]$WinSwVersion = 'v2.15.0',
+  [string]$RcloneVersion = 'v1.76.1',
   # The archive this installer was built and tested against, by content. A version number in a filename is a claim; this is the file. If you
   # downloaded a different EDB build, pass the digest of the file you have - and know that you are then installing a build nobody has run.
   [string]$PostgresZipSha256 = '3761aee1252a2083679020b5dc79c75df2d567eea708a2cbb9f6ff5402e27101'
@@ -365,17 +366,22 @@ $initdb = Join-Path $pgBin 'initdb.exe'
 if (-not (Test-Path -LiteralPath $initdb)) { Fail 2 'bin\initdb.exe under the install root' $pgBin 'The archive expanded somewhere unexpected; check its top-level directory.' }
 Say ('    ' + $initdb)
 
-# The two executables the recovery service runs, in Host\bin so the installer and the services share one copy. Each is pinned to a release tag and
+# The three executables the recovery service runs, in Host\bin so the installer and the services share one copy. Each is pinned to a release tag and
 # verified by digest - the download, and then the file that ends up installed. A size floor was what this had first, and a size floor is not an
 # identity: it passes an error page of the right size, and it cannot tell age 1.4.0 from 1.3.2, which is the one difference that matters here.
+#
+# `rclone` is here because `backup.sh` writes even a local target through it - `copyto` for the dump, the manifest and every document, `delete
+# --min-age` for retention, `lsf -R` for the document scan - and `check-key.sh` reads through it. A clinic with no off-site remote still runs it,
+# so it is not an optional tool that happens to be installed.
 #
 # `FileSha256` is the digest of the installed executable and it is also the version check: an existing file is kept only when it hashes to the pin,
 # so an `-AgeVersion` bump replaces what is there instead of leaving the old one in place and reporting it as already installed.
 $binDir = Join-Path $hostDir 'bin'
 if (-not (Test-Path -LiteralPath $binDir)) { New-Item -ItemType Directory -Path $binDir -Force | Out-Null }
 $pinned = @(
-  @{ Name = 'age'; File = 'age.exe'; Url = ('https://github.com/FiloSottile/age/releases/download/' + $AgeVersion + '/age-' + $AgeVersion + '-windows-amd64.zip'); Archive = $true; ArchiveSha256 = 'f48d8f8f9ebe903ab5027ed067652f2cc1db94bc206976430133b905dcd8e8c7'; FileSha256 = '2821a4ed191da07372acd302e5f6feae7a7985e285e1417765ebe74025af45f0' },
-  @{ Name = 'WinSW'; File = 'WinSW.exe'; Url = ('https://github.com/winsw/winsw/releases/download/' + $WinSwVersion + '/WinSW-x64.exe'); Archive = $false; ArchiveSha256 = '224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'; FileSha256 = '224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a' }
+  @{ Name = 'age'; File = 'age.exe'; Also = @('age-keygen.exe'); Archive = $true; ArchiveSha256 = 'f48d8f8f9ebe903ab5027ed067652f2cc1db94bc206976430133b905dcd8e8c7'; FileSha256 = '2821a4ed191da07372acd302e5f6feae7a7985e285e1417765ebe74025af45f0'; Url = ('https://github.com/FiloSottile/age/releases/download/' + $AgeVersion + '/age-' + $AgeVersion + '-windows-amd64.zip') },
+  @{ Name = 'rclone'; File = 'rclone.exe'; Also = @(); Archive = $true; ArchiveSha256 = 'dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8'; FileSha256 = 'a85e45ea173c71fba29698c784a2af6173a3baafc522e67b409c3de6c4ad80c7'; Url = ('https://github.com/rclone/rclone/releases/download/' + $RcloneVersion + '/rclone-' + $RcloneVersion + '-windows-amd64.zip') },
+  @{ Name = 'WinSW'; File = 'WinSW.exe'; Also = @(); Archive = $false; ArchiveSha256 = '224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'; FileSha256 = '224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'; Url = ('https://github.com/winsw/winsw/releases/download/' + $WinSwVersion + '/WinSW-x64.exe') }
 )
 foreach ($binary in $pinned) {
   $target = Join-Path $binDir $binary.File
@@ -401,16 +407,18 @@ foreach ($binary in $pinned) {
     Remove-Item -LiteralPath $download -Force -ErrorAction SilentlyContinue
     Fail 2 ($binary.Name + ' to be the release it names') ('sha256 ' + $downloaded + ' from ' + $binary.Url) ('Expected ' + $binary.ArchiveSha256 + '. Nothing was installed from it. A release tag that now serves different bytes is a change to this script, not to the machine.')
   }
-  if ($binary.Name -eq 'age') {
+  if ($binary.Archive) {
     $zip = $download + '.zip'
     Move-Item -LiteralPath $download -Destination $zip -Force
-    $unpacked = Join-Path $binDir 'age-unpacked'
+    $unpacked = Join-Path $binDir ($binary.Name.ToLower() + '-unpacked')
     Expand-Archive -LiteralPath $zip -DestinationPath $unpacked -Force
-    $inner = Get-ChildItem -LiteralPath $unpacked -Recurse -Filter 'age.exe' | Select-Object -First 1
-    if ($inner -eq $null) { Fail 2 'age.exe inside the age archive' ('nothing named age.exe under ' + $unpacked) 'The pinned archive is not the release asset it names.' }
-    Move-Item -LiteralPath $inner.FullName -Destination $target -Force
-    $keygen = Get-ChildItem -LiteralPath $unpacked -Recurse -Filter 'age-keygen.exe' | Select-Object -First 1
-    if ($keygen -ne $null) { Move-Item -LiteralPath $keygen.FullName -Destination (Join-Path $binDir 'age-keygen.exe') -Force }
+    # Every file this release has to leave behind: the executable the digest checks, and the ones that come with it. `age-keygen` is what creates
+    # the backup key pair, and a service that can encrypt but not make a key is a service nobody can start.
+    foreach ($wanted in (@($binary.File) + $binary.Also)) {
+      $inner = Get-ChildItem -LiteralPath $unpacked -Recurse -Filter $wanted | Select-Object -First 1
+      if ($inner -eq $null) { Fail 2 ($wanted + ' inside the ' + $binary.Name + ' archive') ('nothing named ' + $wanted + ' under ' + $unpacked) 'The pinned archive is not the release asset it names.' }
+      Move-Item -LiteralPath $inner.FullName -Destination (Join-Path $binDir $wanted) -Force
+    }
     Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $unpacked -Recurse -Force -ErrorAction SilentlyContinue
   }
