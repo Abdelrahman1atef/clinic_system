@@ -77,17 +77,31 @@ describe('backup role (audit AUD-07)', () => {
   it('restores without the dump\'s role names, then re-creates the roles and checks row-level security as clinic_app', () => {
     const restore = code(read('restore.sh'));
     expect(restore).toMatch(/pg_restore [^\n]*--no-owner --no-privileges/);
-    const restoreAt = restore.indexOf('pg_restore ');
-    // D3 P1: db-roles runs twice - before pg_restore (the dump's policies are TO clinic_rls_bypass, a role no dump carries) and after it (grants on the restored tables).
-    const rolesBeforeAt = restore.indexOf('node /app/dist/cli/db-roles.js --url "$TARGET_URL"');
-    const rolesAt = restore.lastIndexOf('node /app/dist/cli/db-roles.js --url "$TARGET_URL"');
-    expect(rolesBeforeAt).toBeGreaterThan(-1);
-    expect(rolesBeforeAt).toBeLessThan(restoreAt);
-    const rlsAt = restore.indexOf('DATABASE_URL="$APP_URL" node /app/dist/cli/rls-check.js');
-    const verifyAt = restore.indexOf('/app/dist/cli/verify-restore.js');
+    // Found by what each line must contain, not by its spelling. A test that pins a whole command line as text passes for a command that no longer
+    // exists and fails for one that does - twice in this lane already: `node /manifest.mjs` and `/app/dist/cli/db-roles.js` were both real, both
+    // moved to a variable with the image's path as the default, and both took a test with them. The properties below are the order and the count;
+    // the path is `$APP_DIR`'s business.
+    const lines = restore.split('\n');
+    const offsets: number[] = [];
+    let offset = 0;
+    for (const line of lines) {
+      offsets.push(offset);
+      offset += line.length + 1;
+    }
+    const where = (...needles: string[]): number[] => lines.flatMap((line, index) => (needles.every((needle) => line.includes(needle)) ? [offsets[index]] : []));
+
+    const restoreAt = where('pg_restore ', '--no-owner')[0] ?? -1;
     expect(restoreAt).toBeGreaterThan(-1);
-    expect(rolesAt).toBeGreaterThan(restoreAt);
-    expect(rlsAt).toBeGreaterThan(rolesAt);
+    // D3 P1: db-roles runs exactly twice - before pg_restore (the dump's policies are TO clinic_rls_bypass, a role no dump carries) and after it
+    // (the grants on the restored tables) - and both runs are against the target, never the live database.
+    const rolesAt = where('db-roles.js', '$TARGET_URL');
+    expect(rolesAt).toHaveLength(2);
+    expect(rolesAt[0]).toBeLessThan(restoreAt);
+    expect(rolesAt[1]).toBeGreaterThan(restoreAt);
+    // The row-level check runs as the application role, after the roles exist; the verification runs last of all.
+    const rlsAt = where('rls-check.js', '$APP_URL')[0] ?? -1;
+    const verifyAt = where('verify-restore.js')[0] ?? -1;
+    expect(rlsAt).toBeGreaterThan(rolesAt[1]);
     expect(verifyAt).toBeGreaterThan(rlsAt);
     expect(restore).toMatch(/FILES_DIR="\/uploads"/);
   });
