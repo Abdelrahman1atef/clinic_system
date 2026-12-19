@@ -14,6 +14,9 @@ import { profileRouteGuard } from './shared/profile-routes';
 import { checkReadiness } from './shared/health';
 import { backupFreshness } from './shared/backup-heartbeat';
 import { logEvent } from './shared/log/events';
+// 079 (#284): every hooks module in one import, so a process that loads the API's routes registers exactly the set the CLI
+// entry points import too (`hooks.ts`), and a hook added there is not silently absent from one of them.
+import './hooks';
 
 import authRoutes from './modules/auth/auth.routes';
 import { authFactorRoutes, userFactorRoutes } from './modules/mfa/mfa.routes';

@@ -37,8 +37,10 @@ import { isWeakPassword } from '../shared/weak-passwords';
 import { addDays, nowInZone, parseDate } from '../shared/time';
 import { keepBookingAhead, storyDays } from '../shared/demo-days';
 import { closeAudit } from '../modules/audit/audit.queue';
-// 063 (review item h): a CLI that issues invoices registers the e-invoice seam like the API does (the routes import it too).
-import '../modules/clinic-einvoice/clinic-einvoice.hooks';
+// 079 (#284): the CLI loads the same hooks set the API does. Before this it hand-imported only the e-invoice seam (063),
+// so the demo clinic this command seeds had no check-in desk-payment gate and no dental chart - a different demo from the
+// one every suite that imports `src/app` builds.
+import '../hooks';
 import * as organizationService from '../modules/organization/organization.service';
 import { withBypass } from '../shared/bypass';
 import { runAsOrganization } from '../shared/request-context';
