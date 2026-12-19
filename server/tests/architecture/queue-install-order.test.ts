@@ -100,7 +100,10 @@ describe('the installer, the migration and db:roles grant the queue its objects 
 
   it('grants them from db:roles alone, on a database whose migrations never ran', async () => {
     await withQueueSchema('queue_install_roles_only', async (url) => {
-      await runSql(url, queueEntries.join('\n'));
+      // `roleStatements` returns statements **without** their terminators (every one in `db-roles.ts` ends at `END $$`), which the per-statement
+      // `$executeRawUnsafe` did not need and the simple protocol does: joined with a bare newline the server reads `END $$` then `DO` and reports
+      // `syntax error at or near "DO"`. The terminators are the test's job, because the producer never carried them.
+      await runSql(url, `${queueEntries.join(';\n')};`);
       await runSql(url, installTable('probe'));
       expect(await canSelect(url, 'probe')).toBe(true);
     });
