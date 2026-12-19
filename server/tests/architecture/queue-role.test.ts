@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { QUEUE_ROLE, QUEUE_SCHEMA, roleAttributes, roleStatements } from '../../src/cli/db-roles';
+import { QUEUE_DEFAULT_ROLES, QUEUE_ROLE, QUEUE_SCHEMA, roleAttributes, roleStatements } from '../../src/cli/db-roles';
 import { TEST_APP_DATABASE_URL, TEST_DATABASE_URL, TEST_DB_ROLE_PASSWORD, TEST_QUEUE_DATABASE_URL } from '../setup/env';
 
 /**
@@ -47,41 +47,48 @@ describe('the queue role reaches the queue schema and nothing else (079 #279)', 
     }
   });
 
-  it('can use the queue schema, including a table created after the migration', async () => {
-    // The installer's case, and the one `ALTER DEFAULT PRIVILEGES` exists for: a table created by the migration owner **after** the grant ran. Nothing in
-    // this harness creates pg-boss's own tables (that is the `queue-driver` job's database), so asserting on them would pass while proving nothing.
+  it('is named in the default privileges of the role that creates pg-boss tables', async () => {
+    // 079 (#279) review: without `FOR ROLE`, a default privilege registers for the role that runs the migration - the owner - while the queue connects
+    // as `clinic_app` or `clinic_bypass`. pg-boss then builds its tables as one of those, and `app_queue` would hold nothing on them: a fresh install
+    // broken in exactly the way #288 was, with a boot failure that names no cause. The catalog is the assertion because the entry, not the statement, is
+    // what decides who gets the grant.
     const owner = new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });
+    try {
+      const rows = await owner.$queryRawUnsafe<{ role: string; acl: string }[]>(
+        `SELECT d.defaclrole::regrole::text AS role, d.defaclacl::text AS acl
+           FROM pg_default_acl d JOIN pg_namespace n ON n.oid = d.defaclnamespace
+          WHERE n.nspname = '${QUEUE_SCHEMA}' AND d.defaclobjtype = 'r'`,
+      );
+      for (const connecting of QUEUE_DEFAULT_ROLES) {
+        const entry = rows.find((row) => row.role === connecting);
+        expect({ role: connecting, namesAppQueue: entry?.acl.includes(`${QUEUE_ROLE}=arwd`) ?? false }).toEqual({ role: connecting, namesAppQueue: true });
+      }
+    } finally {
+      await owner.$disconnect();
+    }
+  });
+
+  it('can use a queue table created by the role the queue connects as', async () => {
+    // The table is created by `clinic_app` - the role `shared/queue.pg.ts` connects as today - because that is the creator a fresh install has: pg-boss
+    // builds its tables as the role that connects, not as the owner. Creating it as the owner would prove the one path that never runs.
+    const app = new PrismaClient({ datasources: { db: { url: TEST_APP_DATABASE_URL } } });
     const queue = new PrismaClient({ datasources: { db: { url: TEST_QUEUE_DATABASE_URL } } });
     try {
-      await owner.$executeRawUnsafe('DROP TABLE IF EXISTS pgboss.role_probe');
-      await owner.$executeRawUnsafe('CREATE TABLE pgboss.role_probe (id int PRIMARY KEY, note text)');
+      await app.$executeRawUnsafe('DROP TABLE IF EXISTS pgboss.role_probe');
+      await app.$executeRawUnsafe('CREATE TABLE pgboss.role_probe (id int PRIMARY KEY, note text)');
 
-      // DML as the queue role: all four statements, on a table it does not own.
       await expect(queue.$executeRawUnsafe(`INSERT INTO pgboss.role_probe (id, note) VALUES (1, 'q')`)).resolves.toBeDefined();
       const [row] = await queue.$queryRawUnsafe<{ n: number }[]>('SELECT count(*)::int AS n FROM pgboss.role_probe');
       expect(row.n).toBe(1);
       await expect(queue.$executeRawUnsafe(`UPDATE pgboss.role_probe SET note = 'r' WHERE id = 1`)).resolves.toBeDefined();
       await expect(queue.$executeRawUnsafe('DELETE FROM pgboss.role_probe WHERE id = 1')).resolves.toBeDefined();
 
-      // And it cannot create one itself: the `REVOKE CREATE` is what keeps the installer the only source of objects in this schema.
+      // And it cannot create one itself: the `REVOKE CREATE` keeps the connecting roles the only creators in this schema.
       await expect(queue.$executeRawUnsafe('CREATE TABLE pgboss.role_probe_2 (id int)')).rejects.toThrow(/permission denied/i);
-
-      // The negative half, and the one that makes the positive half mean something: a table created in the same schema by a role whose default
-      // privileges do not name `app_queue` (`clinic_app` grants `clinic_bypass`, from the queue-schema migration) is refused. So the INSERT above
-      // succeeded because of the owner's default privilege, not because the role can write anything it finds in `pgboss`.
-      const app = new PrismaClient({ datasources: { db: { url: TEST_APP_DATABASE_URL } } });
-      try {
-        await app.$executeRawUnsafe('DROP TABLE IF EXISTS pgboss.role_probe_uncovered');
-        await app.$executeRawUnsafe('CREATE TABLE pgboss.role_probe_uncovered (id int)');
-        await expect(queue.$executeRawUnsafe('INSERT INTO pgboss.role_probe_uncovered (id) VALUES (1)')).rejects.toThrow(/permission denied/i);
-      } finally {
-        await app.$executeRawUnsafe('DROP TABLE IF EXISTS pgboss.role_probe_uncovered').catch(() => undefined);
-        await app.$disconnect();
-      }
     } finally {
-      await owner.$executeRawUnsafe('DROP TABLE IF EXISTS pgboss.role_probe, pgboss.role_probe_2').catch(() => undefined);
+      await app.$executeRawUnsafe('DROP TABLE IF EXISTS pgboss.role_probe, pgboss.role_probe_2').catch(() => undefined);
       await queue.$disconnect();
-      await owner.$disconnect();
+      await app.$disconnect();
     }
   });
 });

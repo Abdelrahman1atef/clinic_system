@@ -42,6 +42,8 @@ export const STORE_TABLES = ['auth_sessions', 'rate_limit_windows', 'runtime_loc
  */
 export const QUEUE_ROLE = 'app_queue';
 export const QUEUE_SCHEMA = 'pgboss';
+/** The roles that can connect as the queue today, and therefore the roles that create pg-boss's tables - each needs its own default privilege entry. */
+export const QUEUE_DEFAULT_ROLES = ['clinic_app', 'clinic_bypass'] as const;
 
 /** What the owner connection is, and whether every table under row-level security already carries its `rls_bypass` policy. */
 export interface RoleContext {
@@ -165,6 +167,12 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     // migrations ran before the queue schema did must not fail here - `prisma migrate deploy` runs this file's statements only through `db:roles`, and a bare
     // deploy has no pgboss schema yet.
     `DO $$ BEGIN IF EXISTS (SELECT FROM pg_namespace WHERE nspname = '${QUEUE_SCHEMA}') THEN GRANT USAGE ON SCHEMA ${QUEUE_SCHEMA} TO ${QUEUE_ROLE}; REVOKE CREATE ON SCHEMA ${QUEUE_SCHEMA} FROM ${QUEUE_ROLE}; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${QUEUE_SCHEMA} TO ${QUEUE_ROLE}; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ${QUEUE_SCHEMA} TO ${QUEUE_ROLE}; GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA ${QUEUE_SCHEMA} TO ${QUEUE_ROLE}; END IF; END $$`,
+    // 079 (#279): **`FOR ROLE` is the whole point.** Without it a default privilege registers for the role that runs this file - the owner - while the
+    // queue connects as `clinic_app` or `clinic_bypass`, so pg-boss builds its tables as one of those and `app_queue` would hold nothing on them. Each
+    // connecting role gets its own entry, and the owner keeps one for the installer step that creates the schema's objects as the owner.
+    ...QUEUE_DEFAULT_ROLES.flatMap((role) => [
+      `DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = '${role}') THEN EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE ${role} IN SCHEMA ${QUEUE_SCHEMA} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${QUEUE_ROLE}'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE ${role} IN SCHEMA ${QUEUE_SCHEMA} GRANT USAGE, SELECT ON SEQUENCES TO ${QUEUE_ROLE}'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE ${role} IN SCHEMA ${QUEUE_SCHEMA} GRANT EXECUTE ON FUNCTIONS TO ${QUEUE_ROLE}'; END IF; END $$`,
+    ]),
     `ALTER DEFAULT PRIVILEGES IN SCHEMA ${QUEUE_SCHEMA} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${QUEUE_ROLE}`,
     `ALTER DEFAULT PRIVILEGES IN SCHEMA ${QUEUE_SCHEMA} GRANT USAGE, SELECT ON SEQUENCES TO ${QUEUE_ROLE}`,
     `ALTER DEFAULT PRIVILEGES IN SCHEMA ${QUEUE_SCHEMA} GRANT EXECUTE ON FUNCTIONS TO ${QUEUE_ROLE}`,

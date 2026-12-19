@@ -25,6 +25,16 @@ BEGIN
   END IF;
 END $$;
 
+-- **`FOR ROLE` is the whole point of these three blocks, and leaving it out was a real hole.** Without it the defaults register for the role that runs
+-- this migration (the owner), and today's queue connects as `clinic_app` or `clinic_bypass` (`shared/queue.pg.ts` uses `DATABASE_BYPASS_URL ??
+-- DATABASE_URL`), so pg-boss builds its tables as **that** role - and `app_queue` would have been granted nothing on the tables that appear after this
+-- migration. Only the upgrade path (tables already there, granted by the `ON ALL TABLES` above) would have worked, which is exactly the case a fresh
+-- clinic install is not. Each of the two connecting roles therefore gets its own default entry, and the owner keeps one for the installer step that will
+-- create the schema's objects as the owner (#279 part 2).
+DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'clinic_app') THEN EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_app IN SCHEMA pgboss GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_app IN SCHEMA pgboss GRANT USAGE, SELECT ON SEQUENCES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_app IN SCHEMA pgboss GRANT EXECUTE ON FUNCTIONS TO app_queue'; END IF; END $$;
+DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'clinic_bypass') THEN EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_bypass IN SCHEMA pgboss GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_bypass IN SCHEMA pgboss GRANT USAGE, SELECT ON SEQUENCES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_bypass IN SCHEMA pgboss GRANT EXECUTE ON FUNCTIONS TO app_queue'; END IF; END $$;
+
+-- The owner's own entry: the installer step that creates the schema's objects as the owner (#279 part 2) relies on this one.
 ALTER DEFAULT PRIVILEGES IN SCHEMA pgboss GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_queue;
 ALTER DEFAULT PRIVILEGES IN SCHEMA pgboss GRANT USAGE, SELECT ON SEQUENCES TO app_queue;
 ALTER DEFAULT PRIVILEGES IN SCHEMA pgboss GRANT EXECUTE ON FUNCTIONS TO app_queue;
