@@ -121,8 +121,8 @@ fi
 
 step "2. disposable source cluster, brand-new target cluster, Redis"
 timeout "$DOCKER_TIMEOUT" docker network create "$NET" >/dev/null
-timeout "$DOCKER_TIMEOUT" docker run -d --name "$NAME-src" --network "$NET" -e "POSTGRES_PASSWORD=$PG_PW" -e "POSTGRES_DB=$DB" mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984 >/dev/null
-timeout "$DOCKER_TIMEOUT" docker run -d --name "$NAME-dst" --network "$NET" -e "POSTGRES_PASSWORD=$PG_PW" -e "POSTGRES_DB=$TARGET_DB" mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984 >/dev/null
+timeout "$DOCKER_TIMEOUT" docker run -d --name "$NAME-src" --network "$NET" -e "POSTGRES_PASSWORD=$PG_PW" -e "POSTGRES_DB=$DB" mirror.gcr.io/library/postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93 >/dev/null
+timeout "$DOCKER_TIMEOUT" docker run -d --name "$NAME-dst" --network "$NET" -e "POSTGRES_PASSWORD=$PG_PW" -e "POSTGRES_DB=$TARGET_DB" mirror.gcr.io/library/postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93 >/dev/null
 timeout "$DOCKER_TIMEOUT" docker run -d --name "$NAME-redis" --network "$NET" mirror.gcr.io/library/redis:7-alpine@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f >/dev/null
 # A poll with a deadline, not a fixed sleep: a cluster that never comes up fails this stage by name instead of surfacing in
 # step 3 as a connection error that says nothing about the cause. Each attempt is bounded too, so a stalled daemon cannot
@@ -193,7 +193,7 @@ if in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/rls-check.js >/dev
 step "4. backup.sh while rows are written the whole time (BKP-04)"
 # A real model table (verify-restore compares the schema's models), written about 15 times a second.
 WRITE_SQL="INSERT INTO site_events (id, name, session_id, language, path, occurred_on) VALUES (gen_random_uuid(), 'rehearsal_write', 'rehearsal', 'en', '/', current_date)"
-timeout "$DOCKER_TIMEOUT" docker run -d --name "$NAME-writer" --network "$NET" -e "PGPASSWORD=$PG_PW" -e "WRITE_SQL=$WRITE_SQL" mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984 \
+timeout "$DOCKER_TIMEOUT" docker run -d --name "$NAME-writer" --network "$NET" -e "PGPASSWORD=$PG_PW" -e "WRITE_SQL=$WRITE_SQL" mirror.gcr.io/library/postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93 \
   sh -c "while true; do psql -h $NAME-src -U postgres -d $DB -X -q -c \"\$WRITE_SQL\"; sleep 0.05; done" >/dev/null
 sleep 2
 RECIPIENT=$(in_image -v "$NAME-keys:/keys" "$IMAGE" sh -c 'age-keygen -o /keys/key.txt 2>/dev/null; age-keygen -y /keys/key.txt')

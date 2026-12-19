@@ -80,7 +80,11 @@ numbers (see the 2026-10-12 note in `specs/README.md` and `docs/saas-docs/README
 ## Commands
 
 ```powershell
-docker compose up -d                 # postgres:15 (host port 5433) + redis:7 (6379) — Redis is required at runtime (audit queue)
+docker compose up -d                 # postgres:16 (host port 5433) + redis:7 (6379) — Redis is required at runtime (audit queue)
+                                     # a postgres_data volume written by 15 will not start on 16: the first `up` fails with "database files are
+                                     # incompatible with server", and the only remedy is `docker compose down -v`, which deletes that volume.
+                                     # Nothing else reads it - the local database is recreated and re-migrated on the next `up` - but anything
+                                     # you seeded by hand in it is gone, so check `docker compose ps` before you run it
 
 cd server
 npm run dev                          # nodemon src/server.ts → http://localhost:5000

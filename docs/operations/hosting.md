@@ -239,8 +239,9 @@ One afternoon on a trial instance. Move only when every item passes.
    the owner members, and the migration gives every row-level-security table one permissive `rls_bypass` policy for the
    group; `clinic_app` is never a member. A non-superuser owner never names `SUPERUSER` / `BYPASSRLS` (PostgreSQL
    refuses it), so the same script runs on RDS, Cloud SQL, Azure and a self-managed server. Check: `rls-check` exits 0.
-2. **Version**: the app runs on PostgreSQL 15. The backup image ships `postgresql16-client` (fine for 15 and 16); a 17+
-   server needs that client bumped in `deploy/backup/Dockerfile` (**small change**).
+2. **Version**: the app runs on PostgreSQL 16, and so does the harness (`deploy/compose.yaml`). The backup image ships
+   `postgresql16-client`, so client and server are the same major; a 17+ server needs that client bumped in
+   `deploy/backup/Dockerfile` (**small change**).
 3. **Migrations and isolation**: the `migrate` job (`db-roles` → `prisma migrate deploy` → `db-roles`) succeeds as the
    owner role and `rls-check` exits 0.
 4. **Backup and restore**: `backup.sh` dumps (it uses `pg_dump --snapshot`); `restore.sh` into a fresh instance ends

@@ -116,7 +116,7 @@ jobs:
       # tests/setup/env.ts asserts loopback, port 5434 and a clinic_078_accounting_<name>_test database before it
       # migrates or truncates anything, so the service is published on 5434 and each shard gets its own database.
       postgres:
-        image: mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984
+        image: mirror.gcr.io/library/postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: clinic_ci_owner_password
@@ -201,7 +201,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984
+        image: mirror.gcr.io/library/postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: clinic_ci_owner_password
@@ -475,7 +475,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984
+        image: mirror.gcr.io/library/postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
         env:
           POSTGRES_PASSWORD: queue_compat_password
           POSTGRES_DB: queue_compat
@@ -496,11 +496,12 @@ jobs:
         working-directory: server
         run: npm ci --ignore-scripts
       - name: The seven cases, against the Postgres version a clinic installs
-        # The version is the pinned service above, not whatever is newest: the measurement has to be of the thing that ships.
+        # The version is the pinned service above, not whatever is newest: the measurement has to be of the thing that ships. The label is prose - the
+        # version in the artifact is read from the server by the script, because a label typed here is how this step once recorded 15 about a run on 16.
         working-directory: server
         run: |
           set -o pipefail
-          node scripts/queue-compat.mjs "postgresql://postgres:queue_compat_password@127.0.0.1:5435/queue_compat" "postgres 15 (the version a clinic installs)" | tee queue-compat.json
+          node scripts/queue-compat.mjs "postgresql://postgres:queue_compat_password@127.0.0.1:5435/queue_compat" "the version a clinic installs" | tee queue-compat.json
       - name: Keep the table
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -515,7 +516,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984
+        image: mirror.gcr.io/library/postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
         env:
           POSTGRES_PASSWORD: mysecretpassword
         ports: ['5433:5432']
@@ -575,7 +576,7 @@ jobs:
       # The API's own defaults: Postgres on 5433 and Redis on 6379. Published here so the harness talks to the same ports
       # the operator documentation names.
       postgres:
-        image: mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984
+        image: mirror.gcr.io/library/postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: clinic_ci_owner_password

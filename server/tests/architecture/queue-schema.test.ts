@@ -119,9 +119,13 @@ describe('the queue schema a database queue installs into', () => {
     try {
       // **PostgreSQL 16 and later only, and skipped below with the reason.** The condition this case reproduces cannot exist before 16: `CREATEROLE`'s grant
       // inherits there, so the owner can already act as the roles and `ALTER DEFAULT PRIVILEGES` is permitted. The setup below also uses 16-only grammar
-      // (`WITH ADMIN TRUE, INHERIT FALSE`; on 15 it is `WITH ADMIN OPTION`), so on 15 there is nothing to reproduce and a syntax error to report - and CI's
-      // service containers are `postgres:15-alpine`, which stays as it is because `deploy/compose.yaml` pins 15 for the pilot. What runs on 15 is the
-      // migration itself, as a non-superuser owner, in `tests/rls/managed-owner.test.ts`.
+      // (`WITH ADMIN TRUE, INHERIT FALSE`; on 15 it is `WITH ADMIN OPTION`), so on 15 there is nothing to reproduce and a syntax error to report.
+      //
+      // **This case runs in CI from the commit that moved the harness to 16** (`deploy/compose.yaml`, 19 December 2026): before it every service container
+      // was `postgres:15-alpine` and this body never executed - only the skip line above it did. A red here after that date is this case's own behaviour, not
+      // a pre-existing failure, which is worth knowing before it is blamed on whatever lands next. Nothing in this repository runs on 15 any more: every
+      // service container in CI is `postgres:16-alpine`, so `tests/rls/managed-owner.test.ts` - the migration itself, as a non-superuser owner - takes its
+      // own `>= 160000` branch here too.
       const [version] = await admin.$queryRawUnsafe<{ version: number }[]>("SELECT current_setting('server_version_num')::int AS version");
       if (version.version < 160000) {
         console.warn(`queue-schema: skipped on PostgreSQL ${version.version} - CREATEROLE's grant inherits before 16, so this owner could already set the default privileges and the setup's syntax is 16-only`);

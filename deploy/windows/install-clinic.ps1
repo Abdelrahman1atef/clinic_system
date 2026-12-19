@@ -1013,6 +1013,16 @@ if ($null -ne $stateNow) {
 }
 if ($targetNow -eq '') { $targetNow = Get-EnvValue -File (Join-Path $script:RepoRoot 'deploy\.env') -Key 'BACKUP_TARGET_DIR' }
 
+# Which PostgreSQL this installation runs, read out of the compose file it installs from rather than remembered. A support call that has to guess the
+# server major guesses wrong, and the guess matters: a data volume written by 15 cannot be opened by 16, so the answer is the difference between a
+# one-line fix and a Postgres error nobody can read.
+$postgresNow = 'not read from deploy\compose.yaml'
+$composePath = Join-Path $script:RepoRoot 'deploy\compose.yaml'
+if (Test-Path -LiteralPath $composePath) {
+  $composeText = [System.IO.File]::ReadAllText($composePath)
+  if ($composeText -match 'postgres:(\d+(?:\.\d+)?)-alpine') { $postgresNow = 'PostgreSQL ' + $Matches[1] + ' (postgres:' + $Matches[1] + '-alpine)' }
+}
+
 $record = @()
 $record += '# This installation'
 $record += ''
@@ -1026,6 +1036,7 @@ $record += ('- Address: https://' + $Name)
 $record += ('- Owner sign-in: ' + $ownerNow)
 $record += ('- Installation kind: ' + $script:Mode + $(if ($script:Mode -eq 'demo') { ' (no backups)' } else { ' (backups encrypted to the key below)' }))
 $record += ('- Version installed: ' + $script:Version)
+$record += ('- Database: ' + $postgresNow)
 $record += ('- The installation''s files: deploy\.env (its secrets, never committed), deploy\secrets\platform-master-key.json')
 $record += ''
 $record += '## The machine'

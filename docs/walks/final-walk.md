@@ -75,7 +75,7 @@ Severity guide:
 ### 2.2 Commands (PowerShell, from the repository root; same as `CLAUDE.md`)
 
 ```powershell
-docker compose up -d                                   # postgres:15 (host 5433) + redis:7 (6379); Redis is required
+docker compose up -d                                   # postgres:16 (host 5433) + redis:7 (6379); Redis is required for the hosted profile
 
 cd server
 npm run db:roles                                       # creates clinic_app / clinic_bypass (needs DATABASE_MIGRATION_URL)

@@ -88,7 +88,7 @@ Owner instructions in chat authorize the requested work. Do not require separate
 ## Commands
 
 ```powershell
-docker compose up -d                 # postgres:15 (host port 5433) + redis:7 (6379) — Redis is required at runtime (audit queue)
+docker compose up -d                 # postgres:16 (host port 5433) + redis:7 (6379) - Redis is required for the hosted profile
 
 cd server
 npm run dev                          # nodemon src/server.ts → http://localhost:5000
