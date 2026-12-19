@@ -29,6 +29,7 @@ rand() { od -An -tx1 -N16 /dev/urandom | tr -d ' \n'; }
 PG_PW="$(rand)"
 APP_PW="$(rand)"
 BYPASS_PW="$(rand)"
+STORE_PW="$(rand)"
 JWT="$(rand)$(rand)"
 
 # The production URL shape (deploy/env.production.example) — with Prisma's `?schema=public`, which libpq refuses unless
@@ -36,6 +37,9 @@ JWT="$(rand)$(rand)"
 SRC_OWNER="postgresql://postgres:$PG_PW@$NAME-src:5432/$DB?schema=public"
 SRC_APP="postgresql://clinic_app:$APP_PW@$NAME-src:5432/$DB?schema=public"
 SRC_BYPASS="postgresql://clinic_bypass:$BYPASS_PW@$NAME-src:5432/$DB?schema=public"
+# 079 (#270): the session, rate-limit and lock stores run as `app_session_store`, and the seed touches the locks (the campaign tick), so the role needs a password
+# and the seed needs its URL. Without it the seed refuses to start - deliberately, rather than running the campaign without a lock.
+SRC_STORE="postgresql://app_session_store:$STORE_PW@$NAME-src:5432/$DB?schema=public"
 DST_OWNER="postgresql://postgres:$PG_PW@$NAME-dst:5432/$TARGET_DB?schema=public"
 DST_BYPASS="postgresql://clinic_bypass:$BYPASS_PW@$NAME-dst:5432/$TARGET_DB?schema=public"
 
@@ -65,7 +69,7 @@ trap cleanup EXIT
 
 # The node CLIs inside the image read the server's environment (config/env.ts) — a development set, never production.
 COMMON_ENV=(-e NODE_ENV=development -e APP_ENV=development -e "JWT_SECRET=$JWT" -e "REDIS_HOST=$NAME-redis"
-  -e LOG_LEVEL=warn -e "DB_APP_PASSWORD=$APP_PW" -e "DB_BYPASS_PASSWORD=$BYPASS_PW" -e "DEMO_PASSWORD=Rehearsal-$(rand)"
+  -e LOG_LEVEL=warn -e "DB_APP_PASSWORD=$APP_PW" -e "DB_BYPASS_PASSWORD=$BYPASS_PW" -e "DB_STORE_PASSWORD=$STORE_PW" -e "DEMO_PASSWORD=Rehearsal-$(rand)"
   -e WHATSAPP_PROVIDER=log -e SMS_PROVIDER=log -e EMAIL_PROVIDER=log -e PRISMA_HIDE_UPDATE_MESSAGE=true
   -e DOTENV_CONFIG_QUIET=true)
 in_image() { docker run --rm --network "$NET" "${COMMON_ENV[@]}" "$@"; }
@@ -148,9 +152,9 @@ chown 1000:1000 "$BACKUP_TARGET_HOST" 2>/dev/null || chmod 777 "$BACKUP_TARGET_H
 pass "containers ready (backup target: $BACKUP_TARGET_HOST, a different filesystem from $DOCKER_ROOT)"
 
 step "3. source: roles, migrations, demo clinic, one patient photo"
-in_image -e "DATABASE_MIGRATION_URL=$SRC_OWNER" -e "DATABASE_URL=$SRC_APP" "$IMAGE" \
+in_image -e "DATABASE_MIGRATION_URL=$SRC_OWNER" -e "DATABASE_URL=$SRC_APP" -e "DB_APP_PASSWORD=$APP_PW" -e "DB_BYPASS_PASSWORD=$BYPASS_PW" -e "DB_STORE_PASSWORD=$STORE_PW" "$IMAGE" \
   sh -c 'node dist/cli/db-roles.js && npx prisma migrate deploy >/dev/null && node dist/cli/db-roles.js' >/dev/null
-in_image -v "$NAME-uploads:/uploads" -e "DATABASE_URL=$SRC_APP" -e "DATABASE_BYPASS_URL=$SRC_BYPASS" -e UPLOAD_DIR=/uploads \
+in_image -v "$NAME-uploads:/uploads" -e "DATABASE_URL=$SRC_APP" -e "DATABASE_BYPASS_URL=$SRC_BYPASS" -e "DATABASE_SESSION_STORE_URL=$SRC_STORE" -e UPLOAD_DIR=/uploads \
   "$IMAGE" node dist/cli/demo-clinic.js --size small >/dev/null
 docker exec "$NAME-src" psql -U postgres -d "$DB" -X -q -v ON_ERROR_STOP=1 \
   -c "UPDATE patients SET photo_key = 'images/rehearsal/photo.png' WHERE id = (SELECT id FROM patients ORDER BY id LIMIT 1)"

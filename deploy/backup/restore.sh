@@ -68,6 +68,9 @@ fi
 [ -f "$KEY_FILE" ] || refuse "key file not found: $KEY_FILE"
 [ -n "${DB_APP_PASSWORD:-}" ] || refuse "DB_APP_PASSWORD is required (the restored clinic_app role gets it)"
 [ -n "${DB_BYPASS_PASSWORD:-}" ] || refuse "DB_BYPASS_PASSWORD is required (the restored clinic_bypass role gets it)"
+# 079 (#270): `app_session_store` is a login role the API reaches over its own connection. Without a password here it comes back LOGIN with none, the recovered
+# .env still names one in DATABASE_SESSION_STORE_URL, and sessions, rate limits and locks all fail closed on the installation that was just restored.
+[ -n "${DB_STORE_PASSWORD:-}" ] || refuse "DB_STORE_PASSWORD is required (the restored app_session_store role gets it)"
 
 if [ -z "$MANIFEST_REF" ]; then
   case "$DUMP_REF" in

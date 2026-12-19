@@ -64,6 +64,8 @@ const run = (args: string[], env: Record<string, string> = {}) =>
       FAKE_LOG: posix(log),
       DB_APP_PASSWORD: 'app-pw',
       DB_BYPASS_PASSWORD: 'bypass-pw',
+      // 079 (#270): a restore rebuilds app_session_store too, so its password is as required as the other two.
+      DB_STORE_PASSWORD: 'store-pw',
       ...env,
     },
   });

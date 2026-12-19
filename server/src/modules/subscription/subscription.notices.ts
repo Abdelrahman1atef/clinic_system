@@ -1,6 +1,6 @@
 import i18next from 'i18next';
 import { logger } from '../../config/logger';
-import redis from '../../config/redis';
+import { claimOnce } from '../../shared/lock';
 import { sendMail } from '../../shared/mailer';
 import * as notificationService from '../notification/notification.service';
 import * as repo from './subscription.repository';
@@ -29,7 +29,7 @@ const ACTION_URL = '/admin/subscription';
 export const notifyOwners = async (organization_id: string, notice: BillingNotice, params: Record<string, string | number> = {}, claim?: string): Promise<boolean> => {
   if (claim) {
     try {
-      if ((await redis.set(`billing:notice:${organization_id}:${notice}:${claim}`, '1', 'EX', CLAIM_TTL_SECONDS, 'NX')) !== 'OK') return false;
+      if (!(await claimOnce(`billing:notice:${organization_id}:${notice}:${claim}`, CLAIM_TTL_SECONDS * 1000))) return false;
     } catch (err) {
       logger.warn('Billing notice claim failed', { organization_id, notice, error: (err as Error).message });
       return false;
