@@ -49,13 +49,14 @@ param(
   [switch]$Demo,
   [switch]$Clinic,
   [string]$Name = 'clinic.local',
+  [string]$Country = 'EG',
   [switch]$CheckOnly,
   [string]$LogPath = ''
 )
 
 $ErrorActionPreference = 'Continue'
 
-$script:Total = 9
+$script:Total = 10
 $script:LogFile = ''
 $script:LogDir = ''
 $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -168,6 +169,14 @@ function Get-EnvValue {
   return $hit.Matches[0].Groups[1].Value.Trim()
 }
 
+# A string as the hex of its UTF-8 bytes. The one form of a name that no console code page, pipe or file encoding can change between here
+# and the container, which is what makes "what arrived is what you typed" a check rather than a hope.
+function Get-Utf8Hex {
+  param([string]$Text)
+  if ($null -eq $Text) { $Text = '' }
+  return ([System.BitConverter]::ToString([System.Text.Encoding]::UTF8.GetBytes($Text)) -replace '-', '').ToLowerInvariant()
+}
+
 function Read-State {
   if (-not (Test-Path -LiteralPath $script:StateFile)) { return $null }
   try { return (Get-Content -LiteralPath $script:StateFile -Raw | ConvertFrom-Json) }
@@ -197,6 +206,7 @@ if (-not (Test-Admin) -and -not $CheckOnly) {
   if ($Clinic) { $relaunch += '-Clinic' }
   if ($Demo) { $relaunch += '-Demo' }
   if ($PSBoundParameters.ContainsKey('Name')) { $relaunch += @('-Name', $Name) }
+  if ($PSBoundParameters.ContainsKey('Country')) { $relaunch += @('-Country', $Country) }
   try {
     $child = Start-Process -FilePath 'powershell.exe' -ArgumentList $relaunch -Verb RunAs -PassThru -Wait
   }
@@ -319,6 +329,14 @@ else {
   }
   Say '  an installation already exists, so this is expected to be Docker itself - continuing'
 }
+
+$script:Version = 'unknown'
+$git = Get-Command git.exe -ErrorAction SilentlyContinue
+if ($null -ne $git) {
+  $rev = & $git.Source -C $script:RepoRoot rev-parse --short HEAD 2>&1
+  if ($LASTEXITCODE -eq 0) { $script:Version = (($rev | Out-String).Trim()) }
+}
+Say ('  version: ' + $script:Version)
 
 $required = @('deploy\compose.yaml', 'deploy\env.local.example', 'deploy\local\start.sh', 'deploy\local\trust-root.sh')
 foreach ($relative in $required) {
@@ -472,6 +490,9 @@ else {
     Fail 4 'no GENERATE_ME placeholder left in deploy/.env' ($placeholders.Count.ToString() + ' line(s) still hold one') 'Delete deploy/.env and run this again; a placeholder secret is an installation that starts and then fails on every write.'
   }
   Say '  deploy/.env written, no placeholder left'
+  if ($script:Mode -eq 'clinic') {
+    Write-State @{ key_media = $env:AGE_KEY_OUT; backup_target = $env:BACKUP_TARGET_DIR }
+  }
 }
 
 # ---- 5. the stack ---------------------------------------------------------------------------------------------
@@ -551,97 +572,292 @@ else {
 # ---- 8. the first clinic ---------------------------------------------------------------------------------------
 
 Head 8 'The clinic and its Owner'
-Expect 'a clinic named for this installation, its main branch, and one Owner who can sign in.'
+Expect 'the clinic''s names, the Owner''s e-mail and a password, and the names reaching the container unchanged.'
 
 $state = Read-State
 $bootstrapped = $false
 if ($null -ne $state -and $null -ne $state.PSObject.Properties['bootstrapped'] -and $state.bootstrapped -eq $true) {
   $bootstrapped = $true
 }
+
 $ownerEmail = 'owner@demo.clinic.test'
-if ($null -ne $state -and $null -ne $state.PSObject.Properties['owner_email'] -and $state.owner_email -ne '') { $ownerEmail = $state.owner_email }
+$orgName = 'Demo Clinic'
+$orgNameAr = ''
+if ($null -ne $state) {
+  if ($null -ne $state.PSObject.Properties['owner_email'] -and $state.owner_email -ne '') { $ownerEmail = $state.owner_email }
+  if ($null -ne $state.PSObject.Properties['org_name'] -and $state.org_name -ne '') { $orgName = $state.org_name }
+  if ($null -ne $state.PSObject.Properties['org_name_ar'] -and $state.org_name_ar -ne '') { $orgNameAr = $state.org_name_ar }
+}
 
 if ($bootstrapped) {
   Say ('  a clinic and its Owner already exist (recorded ' + $state.installed_at + '); nothing to create')
-  Say ('  sign in at https://' + $Name + ' as ' + $ownerEmail)
+  Say ('  ' + $orgName + ' - sign in at https://' + $Name + ' as ' + $ownerEmail)
 }
 else {
-  Say ('  the Owner will be ' + $ownerEmail + ' at https://' + $Name)
-  Say '  the password is typed here, never on a command line, and it is not written to the log'
+  Say '  Answer four questions. Enter keeps the value in brackets.'
+  $answer = Read-Host ('  clinic name in English [' + $orgName + ']')
+  if ($answer -ne '') { $orgName = $answer.Trim() }
+  $answer = Read-Host ('  clinic name in Arabic, if it has one [' + $orgNameAr + ']')
+  if ($answer -ne '') { $orgNameAr = $answer.Trim() }
+  if ($orgNameAr -ne '') {
+    Say '  (if the console shows boxes instead of Arabic letters, the characters are still right - the check below proves it)'
+  }
+  $answer = Read-Host ('  Owner e-mail [' + $ownerEmail + ']')
+  if ($answer -ne '') { $ownerEmail = $answer.Trim() }
+  Say ('  country: ' + $Country + ' (the time zone and currency come from it; -Country changes it)')
+  Say '  the password is typed here, never on a command line, and never written to the log'
+
   $composeArgs = @('-f', (Join-Path $script:RepoRoot 'deploy\compose.yaml'))
   if ($script:Mode -eq 'clinic') { $composeArgs += @('-f', (Join-Path $script:RepoRoot 'deploy\compose.local.yaml')) }
   $composeArgs += @('--profile', 'local-services', '--env-file', (Join-Path $script:RepoRoot 'deploy\.env'))
 
+  # The names travel in a file, not on a command line: a command line crosses the console code page, the Docker CLI and `docker compose exec`
+  # before it reaches the process that writes them down, and one mis-decoded byte is a clinic whose name is unreadable in the app.
+  $argsFile = Join-Path $env:TEMP ('clinic-bootstrap-' + [guid]::NewGuid().ToString('N') + '.json')
+  $arguments = [ordered]@{
+    orgName = $orgName
+    ownerEmail = $ownerEmail
+    country = $Country
+    branchName = 'Main'
+    ownerIsProvider = $true
+  }
+  if ($orgNameAr -ne '') { $arguments['orgNameAr'] = $orgNameAr }
+  $argumentsJson = $arguments | ConvertTo-Json
+  # UTF-8 without a byte order mark: the process that reads it parses JSON, and a BOM is a parse error it would report as a bad file.
+  [System.IO.File]::WriteAllText($argsFile, $argumentsJson, (New-Object System.Text.UTF8Encoding($false)))
+
   $created = $false
-  for ($attempt = 1; $attempt -le 3; $attempt++) {
-    $secure = Read-Host -AsSecureString ("  password for " + $ownerEmail + " (8+ characters, upper, lower and a digit)")
-    $again = Read-Host -AsSecureString '  the same password again'
-    $plain = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
-    $plainAgain = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($again))
-    if ($plain -ne $plainAgain) {
-      Say '  the two passwords are different; asking again'
-      continue
+  try {
+    Cmd 'docker compose ... cp <arguments file> api:/tmp/bootstrap-args.json'
+    $copy = Invoke-Native -Exe $script:Docker -ArgList (@('compose') + $composeArgs + @('cp', $argsFile, 'api:/tmp/bootstrap-args.json')) -WorkDir $script:RepoRoot
+    if ($copy.Code -ne 0) {
+      Fail 8 'the arguments file reaches the api container' ('docker compose cp exited ' + $copy.Code) 'The api container must be running: it is the same container that answered /health/ready.'
     }
-    $passwordFile = Join-Path $env:TEMP ('clinic-owner-' + [guid]::NewGuid().ToString('N') + '.txt')
-    # UTF-8 without a byte order mark: the CLI reads this file as utf8 and trims it, so a BOM would become the first character of the
-    # password and the Owner would be unable to sign in with what they typed.
-    [System.IO.File]::WriteAllText($passwordFile, $plain, (New-Object System.Text.UTF8Encoding($false)))
-    $plain = ''
-    $plainAgain = ''
-    try {
-      Cmd 'docker compose ... cp <password file> api:/tmp/owner-password'
-      $copy = Invoke-Native -Exe $script:Docker -ArgList (@('compose') + $composeArgs + @('cp', $passwordFile, 'api:/tmp/owner-password')) -WorkDir $script:RepoRoot
-      if ($copy.Code -ne 0) {
-        Fail 8 'the password file reaches the api container' ('docker compose cp exited ' + $copy.Code) 'The api container must be running: this is the same container that answered /health/ready.'
-      }
-      Cmd 'docker compose ... exec -e OWNER_PASSWORD_FILE=/tmp/owner-password api node dist/cli/bootstrap.js --org-name ... --owner-is-provider'
-      $bootstrapArgs = @('compose') + $composeArgs + @(
-        'exec', '-T', '-e', 'OWNER_PASSWORD_FILE=/tmp/owner-password', 'api',
-        'node', 'dist/cli/bootstrap.js',
-        '--org-name', 'Demo Clinic',
-        '--country', 'EG',
-        '--timezone', 'Africa/Cairo',
-        '--currency', 'EGP',
-        '--branch-name', 'Main',
-        '--owner-email', $ownerEmail,
-        '--owner-first-name', 'Owner',
-        '--owner-last-name', 'Account',
-        '--owner-is-provider'
-      )
-      $result = Invoke-Native -Exe $script:Docker -ArgList $bootstrapArgs -WorkDir $script:RepoRoot
-      if ($result.Output -match 'bootstrap complete') {
-        $created = $true
-      }
-      elseif ($result.Output -match 'already has an active Owner') {
-        Say '  this installation already has a clinic and an Owner; nothing to create'
-        $created = $true
-      }
-      else {
-        Say '  the clinic was not created. The line above starting with "bootstrap refused:" is the reason - a password that is too weak or too'
-        Say '  well known is the usual one. Asking again.'
-      }
+
+    # What arrived, before anything is written: the two names as UTF-8 hex, which is ASCII and therefore the same string in every code page.
+    Cmd 'docker compose ... exec -T -e BOOTSTRAP_ARGS_FILE=... api node dist/cli/bootstrap.js --check-args'
+    $check = Invoke-Native -Exe $script:Docker -ArgList (@('compose') + $composeArgs + @('exec', '-T', '-e', 'BOOTSTRAP_ARGS_FILE=/tmp/bootstrap-args.json', 'api', 'node', 'dist/cli/bootstrap.js', '--check-args')) -WorkDir $script:RepoRoot
+    if ($check.Code -ne 0) {
+      Fail 8 'bootstrap --check-args answers with what it parsed' ('exit code ' + $check.Code) 'The container could not read the arguments file. The lines above are its reason.'
     }
-    finally {
-      Remove-Item -LiteralPath $passwordFile -Force -ErrorAction SilentlyContinue
-      Invoke-Native -Exe $script:Docker -ArgList (@('compose') + $composeArgs + @('exec', '-T', 'api', 'rm', '-f', '/tmp/owner-password')) | Out-Null
+    $jsonLine = ($check.Output -split "`n" | Where-Object { $_.Trim().StartsWith('{') } | Select-Object -First 1)
+    if ($null -eq $jsonLine) {
+      Fail 8 'bootstrap --check-args to print one JSON line' 'no JSON in its output' 'The output above is what it printed instead. This is a bug worth reporting with the log.'
     }
-    if ($created) { break }
+    $parsed = $jsonLine.Trim() | ConvertFrom-Json
+    $mismatch = @()
+    if ($parsed.orgNameHex -ne (Get-Utf8Hex $orgName)) { $mismatch += ('the English name (typed ' + (Get-Utf8Hex $orgName) + ', arrived ' + $parsed.orgNameHex + ')') }
+    if ($parsed.orgNameArHex -ne (Get-Utf8Hex $orgNameAr)) { $mismatch += ('the Arabic name (typed ' + (Get-Utf8Hex $orgNameAr) + ', arrived ' + $parsed.orgNameArHex + ')') }
+    if ($parsed.ownerEmail -ne $ownerEmail.ToLowerInvariant()) { $mismatch += ('the Owner e-mail (typed ' + $ownerEmail + ', arrived ' + $parsed.ownerEmail + ')') }
+    if ($mismatch.Count -gt 0) {
+      Fail 8 'the names that reached the container to be the ones you typed' ($mismatch -join '; ') 'The installer will not create a clinic under a name you did not type. Send the log: the two hex strings are the whole diagnosis.'
+    }
+    Say '  the names reached the container byte for byte'
+
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+      $secure = Read-Host -AsSecureString ('  password for ' + $ownerEmail + ' (8+ characters, upper, lower and a digit)')
+      $again = Read-Host -AsSecureString '  the same password again'
+      $plain = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+      $plainAgain = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($again))
+      if ($plain -ne $plainAgain) {
+        Say '  the two passwords are different; asking again'
+        $plain = ''
+        $plainAgain = ''
+        continue
+      }
+      $passwordFile = Join-Path $env:TEMP ('clinic-owner-' + [guid]::NewGuid().ToString('N') + '.txt')
+      # UTF-8 without a byte order mark: the CLI reads this file as utf8 and trims it, so a BOM would become the first character of the
+      # password and the Owner would be unable to sign in with what they typed.
+      [System.IO.File]::WriteAllText($passwordFile, $plain, (New-Object System.Text.UTF8Encoding($false)))
+      $plain = ''
+      $plainAgain = ''
+      try {
+        Cmd 'docker compose ... cp <password file> api:/tmp/owner-password'
+        $copyPassword = Invoke-Native -Exe $script:Docker -ArgList (@('compose') + $composeArgs + @('cp', $passwordFile, 'api:/tmp/owner-password')) -WorkDir $script:RepoRoot
+        if ($copyPassword.Code -ne 0) {
+          Fail 8 'the password file reaches the api container' ('docker compose cp exited ' + $copyPassword.Code) 'The api container must be running: this is the same container that answered /health/ready.'
+        }
+        Cmd 'docker compose ... exec -e BOOTSTRAP_ARGS_FILE=... -e OWNER_PASSWORD_FILE=... api node dist/cli/bootstrap.js'
+        $result = Invoke-Native -Exe $script:Docker -ArgList (@('compose') + $composeArgs + @(
+          'exec', '-T', '-e', 'BOOTSTRAP_ARGS_FILE=/tmp/bootstrap-args.json', '-e', 'OWNER_PASSWORD_FILE=/tmp/owner-password', 'api',
+          'node', 'dist/cli/bootstrap.js'
+        )) -WorkDir $script:RepoRoot
+        if ($result.Output -match 'bootstrap complete') {
+          $created = $true
+        }
+        elseif ($result.Output -match 'already has an active Owner') {
+          Say '  this installation already has a clinic and an Owner; nothing to create'
+          $created = $true
+        }
+        else {
+          Say '  the clinic was not created. The line above starting with "bootstrap refused:" is the reason - a password that is too weak or'
+          Say '  too well known is the usual one. Asking again.'
+        }
+      }
+      finally {
+        Remove-Item -LiteralPath $passwordFile -Force -ErrorAction SilentlyContinue
+        Invoke-Native -Exe $script:Docker -ArgList (@('compose') + $composeArgs + @('exec', '-T', 'api', 'rm', '-f', '/tmp/owner-password')) | Out-Null
+      }
+      if ($created) { break }
+    }
+    if (-not $created) {
+      Fail 8 'a clinic and its Owner created' 'three attempts, none accepted' 'The refusal line above says why. Run this script again when you have a password that fits, or create the clinic by hand: docs/operations/first-day-setup.md'
+    }
   }
-  if (-not $created) {
-    Fail 8 'a clinic and its Owner created' 'three attempts, none accepted' 'The refusal line above says why. Run this script again when you have a password that fits, or create the clinic by hand: docs/operations/first-day-setup.md'
+  finally {
+    Remove-Item -LiteralPath $argsFile -Force -ErrorAction SilentlyContinue
+    Invoke-Native -Exe $script:Docker -ArgList (@('compose') + $composeArgs + @('exec', '-T', 'api', 'rm', '-f', '/tmp/bootstrap-args.json')) | Out-Null
   }
-  Write-State @{ installed_at = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'); mode = $script:Mode; name = $Name; owner_email = $ownerEmail; bootstrapped = $true; log_path = $script:LogFile }
+
+  Write-State @{
+    installed_at = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+    mode = $script:Mode
+    name = $Name
+    org_name = $orgName
+    org_name_ar = $orgNameAr
+    owner_email = $ownerEmail
+    country = $Country
+    bootstrapped = $true
+    log_path = $script:LogFile
+  }
   Say '  the clinic is created, and its Owner can sign in'
 }
 
-# ---- 9. what is running, and what is not ---------------------------------------------------------------------
+# ---- 9. coming back after a reboot --------------------------------------------------------------------------
 
-Head 9 'What is running, and what is not'
+Head 9 'The clinic comes back after a reboot'
+Expect 'a scheduled task that starts the stack when this user signs in, waits for /health/ready, and writes a log if it does not.'
+
+$taskName = 'Clinic System - start'
+$bootScript = Join-Path $script:RepoRoot 'deploy\windows\start-clinic.ps1'
+if (-not (Test-Path -LiteralPath $bootScript)) {
+  Fail 9 'deploy\windows\start-clinic.ps1 to exist' ($bootScript + ' is missing') 'The repository checkout is incomplete: pull it again.'
+}
+$user = $env:USERDOMAIN + '\' + $env:USERNAME
+Cmd ('Register-ScheduledTask -TaskName "' + $taskName + '" -Trigger (AtLogOn ' + $user + ') -RunLevel Highest')
+try {
+  $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $bootScript + '"')
+  $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+  $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
+  $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+  # -Force: registering again replaces the task instead of failing, which is what a second run of this installer must do.
+  Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Starts the clinic stack and waits for /health/ready. Installed by deploy\windows\install-clinic.ps1.' -Force -ErrorAction Stop | Out-Null
+}
+catch {
+  Fail 9 'the scheduled task to be registered' ($_.Exception.Message) 'Registering a task needs Administrator, which this window is. If a policy blocks it, the clinic still starts by hand: powershell -ExecutionPolicy Bypass -File deploy\windows\start-clinic.ps1'
+}
+# Read it back: a registration that is only announced is the same defect as a hosts line that is only announced.
+$registered = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+if ($null -eq $registered) {
+  Fail 9 ('the task "' + $taskName + '" to exist after registering it') 'Get-ScheduledTask does not list it' 'Send the log: the registration reported success and the task is not there.'
+}
+Say ('  task: ' + $registered.TaskName + ' (' + $registered.State + '), at sign-in of ' + $user)
+Say '  Docker Desktop needs a signed-in user: on a machine nobody signs in to, turn on automatic sign-in for this account, or the clinic'
+Say '  waits at the login screen. There is no Windows service mode for Linux containers, and this installer will not pretend otherwise.'
+
+# ---- 10. the installation record ------------------------------------------------------------------------------
+
+Head 10 'The installation record, what is running, and what is not'
+
+$recordFile = Join-Path $env:ProgramData 'ClinicInstaller\installation-record.md'
+$stateNow = Read-State
+$ownerNow = $ownerEmail
+$orgNow = $orgName
+$orgNowAr = $orgNameAr
+$keyNow = ''
+$targetNow = ''
+if ($null -ne $stateNow) {
+  if ($null -ne $stateNow.PSObject.Properties['owner_email']) { $ownerNow = $stateNow.owner_email }
+  if ($null -ne $stateNow.PSObject.Properties['org_name'] -and $stateNow.org_name -ne '') { $orgNow = $stateNow.org_name }
+  if ($null -ne $stateNow.PSObject.Properties['org_name_ar'] -and $stateNow.org_name_ar -ne '') { $orgNowAr = $stateNow.org_name_ar }
+  if ($null -ne $stateNow.PSObject.Properties['key_media']) { $keyNow = $stateNow.key_media }
+  if ($null -ne $stateNow.PSObject.Properties['backup_target']) { $targetNow = $stateNow.backup_target }
+}
+if ($targetNow -eq '') { $targetNow = Get-EnvValue -File (Join-Path $script:RepoRoot 'deploy\.env') -Key 'BACKUP_TARGET_DIR' }
+
+$record = @()
+$record += '# This installation'
+$record += ''
+$record += ('Written by deploy\windows\install-clinic.ps1 on ' + (Get-Date -Format 'yyyy-MM-dd HH:mm') + '. Running the installer again updates this file; do not edit it by hand.')
+$record += ''
+$record += '## What is here'
+$record += ''
+$record += ('- Clinic: ' + $orgNow)
+if ($orgNowAr -ne '') { $record += ('- Clinic, in Arabic: ' + $orgNowAr) }
+$record += ('- Address: https://' + $Name)
+$record += ('- Owner sign-in: ' + $ownerNow)
+$record += ('- Installation kind: ' + $script:Mode + $(if ($script:Mode -eq 'demo') { ' (no backups)' } else { ' (backups encrypted to the key below)' }))
+$record += ('- Version installed: ' + $script:Version)
+$record += ('- The installation''s files: deploy\.env (its secrets, never committed), deploy\secrets\platform-master-key.json')
+$record += ''
+$record += '## The machine'
+$record += ''
+$record += ('- ' + $caption + ' ' + $os.Major + '.' + $os.Minor + '.' + $os.Build + ', ' + $ramGb + ' GB memory')
+$record += ('- Docker engine ' + $info.Output.Trim())
+$record += ('- Git Bash: ' + $script:Bash)
+$record += ''
+$record += '## Backups'
+$record += ''
+if ($script:Mode -eq 'demo') {
+  $record += '- **None.** This is a demo installation: no backup key, no backup disk, and the backup service is not running.'
+  $record += '- A clinic installation is the one with backups: install with -Clinic, a USB stick for the key and a second disk for the target.'
+}
+else {
+  $record += ('- The backup key is on: ' + $keyNow + ' - the only copy that opens the backups. Keep a second copy, somewhere else.')
+  $record += ('- The backup target is: ' + $targetNow)
+  $record += '- Prove a key opens the newest backup with deploy\backup\check-key.sh before you need it (docs/operations/local-backup-keys.md).'
+}
+$record += ''
+$record += '## Coming back after a reboot'
+$record += ''
+$record += ('- Scheduled task "' + $taskName + '": runs when ' + $user + ' signs in, starts Docker Desktop if it is not running, starts the')
+$record += '  stack, and waits for /health/ready (up to 10 minutes). Its log is in this folder, named boot-<date>.log.'
+$record += '- Docker Desktop has no Windows service mode for Linux containers, so the machine must sign this user in. For a clinic nobody sits'
+$record += '  at, turn on automatic sign-in for this account.'
+$record += '- To start it by hand: powershell -ExecutionPolicy Bypass -File deploy\windows\start-clinic.ps1'
+$record += ''
+$record += '## Updates'
+$record += ''
+$record += '- **Manual.** There is no auto-update. Pull the newer version and run deploy\windows\install-clinic.ps1 again: it keeps deploy\.env,'
+$record += '  the database and the documents, and creates nothing twice.'
+$record += ''
+$record += '## Undoing the hosts line'
+$record += ''
+$record += ('- The installer added a comment line starting with "# clinic installation" and the line "127.0.0.1 ' + $Name + '" to')
+$record += '  C:\Windows\System32\drivers\etc\hosts. Delete both, or restore the hosts-backup-<date>.txt file from this folder.'
+$record += ''
+$record += '## A replacement machine'
+$record += ''
+$record += '1. Windows, Docker Desktop (WSL2 backend) and Git for Windows, as on this one.'
+$record += '2. Clone the repository and check out the version named above.'
+$record += '3. Copy deploy\.env and deploy\secrets\ from this machine, or restore the most recent backup.'
+$record += '4. Run deploy\windows\install-clinic.ps1 - it recognises the existing installation and touches no secret.'
+$record += '5. Restore the database and the documents: docs/operations/backup-restore.md.'
+if ($script:Mode -eq 'clinic') {
+  $record += ''
+  $record += 'The backup key is the only thing that opens those backups. Without it the dumps are unreadable, whatever else survives.'
+}
+$record += ''
+$record += '## If something goes wrong'
+$record += ''
+$record += '- This folder holds every log: install-<date>.log (this installer, with the step that failed) and boot-<date>.log (the start-up).'
+$record += '- The run sheet for the same installation by hand: deploy\local\README.md'
+$record += ''
+
+$recordDir = Split-Path -Parent $recordFile
+if (-not (Test-Path -LiteralPath $recordDir)) { New-Item -ItemType Directory -Path $recordDir -Force | Out-Null }
+[System.IO.File]::WriteAllText($recordFile, ($record -join "`r`n") + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+if (-not (Test-Path -LiteralPath $recordFile)) {
+  Fail 10 'the installation record to be written' ($recordFile + ' is not there') 'Send the log: the folder may not be writable by this account.'
+}
+Say ('  the installation record: ' + $recordFile)
+
 Say ''
 Say ('  The clinic:      https://' + $Name)
-Say ('  Sign in as:      ' + $ownerEmail)
+Say ('  Sign in as:      ' + $ownerNow)
+Say ('  Start-up task:   ' + $taskName + ' (at sign-in of ' + $user + ')')
+Say ('  Record:          ' + $recordFile)
 Say ('  Log:             ' + $script:LogFile)
-Say ('  This record:     ' + $script:StateFile)
 Say ''
 Say '  To stop it:      docker compose -f deploy\compose.yaml --profile local-services --env-file deploy\.env stop'
 Say '  To start again:  powershell -ExecutionPolicy Bypass -File deploy\windows\install-clinic.ps1'

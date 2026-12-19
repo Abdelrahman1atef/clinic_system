@@ -1,7 +1,10 @@
 import bcrypt from 'bcryptjs';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { startAudit, waitForAudit } from '../setup/audit';
-import { runBootstrap, assertStrongOwnerPassword, parseArgs, BootstrapRefusal, type BootstrapArgs } from '../../src/cli/bootstrap';
+import { runBootstrap, assertStrongOwnerPassword, parseArgs, readArgsFile, describeArgs, utf8Hex, BootstrapRefusal, type BootstrapArgs } from '../../src/cli/bootstrap';
 
 const ARGS: BootstrapArgs = {
   orgName: 'Bootstrap Test Clinic',
@@ -107,5 +110,94 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
   it('creates the Owner without *Is provider* by default', async () => {
     const result = await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
     expect((await prisma.user.findUniqueOrThrow({ where: { id: result.owner.id } })).is_provider).toBe(false);
+  });
+});
+
+/**
+ * 079 (WP-06): the arguments file, and why the installer needs it.
+ *
+ * The clinic's Arabic name is typed at a prompt and has to reach this process unchanged. As a command-line argument it crosses a Windows
+ * console code page, the Docker CLI and `docker compose exec` first, and one mis-decoded byte is a clinic whose name is mojibake that nobody
+ * notices until a patient reads it. A JSON file is copied byte for byte, and `--check-args` reports the names as UTF-8 hex so the installer
+ * can compare them without a code page in the way either.
+ */
+describe('bootstrap reads its arguments from a file, for the names a command line cannot carry (079 WP-06)', () => {
+  const ARABIC = 'عيادة تجريبية';
+
+  const writeFile = (content: string, options: { bom?: boolean } = {}): string => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bootstrap-args-'));
+    const file = path.join(dir, 'args.json');
+    fs.writeFileSync(file, (options.bom ? '\uFEFF' : '') + content, 'utf8');
+    return file;
+  };
+  const json = (values: Record<string, unknown>): string => JSON.stringify(values);
+
+  it('reads every field, and keeps the Arabic name byte for byte', () => {
+    const file = writeFile(
+      json({ orgName: 'Nour Clinic', orgNameAr: ARABIC, ownerEmail: 'Owner@Nour.Test', country: 'eg', branchName: 'Main', ownerIsProvider: true })
+    );
+    const args = parseArgs([], readArgsFile(file));
+    expect(args).toMatchObject({
+      orgName: 'Nour Clinic',
+      ownerEmail: 'owner@nour.test',
+      country: 'EG',
+      currency: 'EGP',
+      timezone: 'Africa/Cairo',
+      branchName: 'Main',
+      ownerIsProvider: true,
+    });
+    expect(args.orgNameAr).toBe(ARABIC);
+    // Byte for byte, not "looks the same": the hex is what the installer compares.
+    expect(utf8Hex(args.orgNameAr)).toBe(Buffer.from(ARABIC, 'utf8').toString('hex'));
+    expect(utf8Hex(args.orgNameAr)).toMatch(/^[0-9a-f]+$/);
+  });
+
+  it('lets a flag win over the file, so the file is not a second place a setting hides', () => {
+    const file = writeFile(json({ orgName: 'From File', ownerEmail: 'file@nour.test', country: 'EG' }));
+    const args = parseArgs(['--org-name', 'From Flag', '--owner-email', 'flag@nour.test'], readArgsFile(file));
+    expect(args.orgName).toBe('From Flag');
+    expect(args.ownerEmail).toBe('flag@nour.test');
+    expect(args.country).toBe('EG');
+  });
+
+  it('tolerates the byte order mark a Windows editor writes', () => {
+    const file = writeFile(json({ orgName: 'Nour Clinic', ownerEmail: 'owner@nour.test', country: 'EG' }), { bom: true });
+    expect(parseArgs([], readArgsFile(file)).orgName).toBe('Nour Clinic');
+  });
+
+  it('treats an empty Arabic name as no Arabic name, which is the column null', () => {
+    const file = writeFile(json({ orgName: 'Nour Clinic', orgNameAr: '', ownerEmail: 'owner@nour.test', country: 'EG' }));
+    expect(parseArgs([], readArgsFile(file)).orgNameAr).toBeUndefined();
+  });
+
+  it('refuses a file it cannot read, naming the file rather than the missing argument', () => {
+    // "the clinic's name is required" would send an operator looking at the wrong thing.
+    expect(() => readArgsFile('/nonexistent/bootstrap-args.json')).toThrow(/could not be read/);
+    expect(() => readArgsFile('/nonexistent/bootstrap-args.json')).toThrow(BootstrapRefusal);
+  });
+
+  it('refuses a file that is not JSON, and one that is not an object', () => {
+    const broken = writeFile('orgName: Nour Clinic');
+    expect(() => readArgsFile(broken)).toThrow(/not valid JSON/);
+    const array = writeFile('["Nour Clinic"]');
+    expect(() => readArgsFile(array)).toThrow(/must hold a JSON object/);
+  });
+
+  it('prints what it parsed as ASCII only, the names as hex, so the comparison cannot depend on a code page', () => {
+    const file = writeFile(json({ orgName: 'Nour Clinic', orgNameAr: ARABIC, ownerEmail: 'owner@nour.test', country: 'EG' }));
+    const described = describeArgs(parseArgs([], readArgsFile(file)));
+    const printed = JSON.stringify(described);
+    expect(printed).toMatch(/^[\x20-\x7e]+$/);
+    expect(described.orgNameArHex).toBe(Buffer.from(ARABIC, 'utf8').toString('hex'));
+    expect(described.orgNameHex).toBe(Buffer.from('Nour Clinic', 'utf8').toString('hex'));
+    expect(described.ownerEmail).toBe('owner@nour.test');
+    expect(described.country).toBe('EG');
+  });
+
+  it('keeps the required-field refusals exactly as they were when there is no file', () => {
+    expect(() => parseArgs([])).toThrow(/--org-name is required/);
+    expect(() => parseArgs(['--org-name', 'X'])).toThrow(/--owner-email is required/);
+    expect(() => parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test'])).toThrow(/--country is required/);
+    expect(readArgsFile(undefined)).toEqual({});
   });
 });

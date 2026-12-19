@@ -96,8 +96,8 @@ describe('the installer diagnoses before it writes, and a failure names its step
     expect(installer).toContain('function Cmd');
     // One Head per step, and a Head names the step number out of the total.
     const heads = installer.match(/^Head \d+ '/gm) ?? [];
-    expect(heads).toHaveLength(9);
-    expect(installer).toContain('$script:Total = 9');
+    expect(heads).toHaveLength(10);
+    expect(installer).toContain('$script:Total = 10');
   });
 
   it('reports a failure as the step, the expectation and what it got, and exits with the step number', () => {
@@ -156,6 +156,106 @@ describe('the installer is safe to run more than once', () => {
     expect(installer).not.toContain('--owner-password');
     // The file it writes is UTF-8 without a BOM: a BOM would become the first character of the password.
     expect(installer).toContain('new-object System.Text.UTF8Encoding($false)'.replace('new-object', 'New-Object'));
+  });
+});
+
+describe('the wizard asks for the clinic, and the names never cross a command line', () => {
+  it('asks for the English name, the Arabic name and the Owner e-mail, and keeps a default in brackets', () => {
+    expect(installer).toContain("clinic name in English [");
+    expect(installer).toContain('clinic name in Arabic');
+    expect(installer).toContain('Owner e-mail [');
+    // The country is a parameter, and the CLI derives the time zone and the currency from it rather than from a default of its own.
+    expect(installer).toContain("[string]$Country = 'EG'");
+    expect(installer).toContain('country = $Country');
+  });
+
+  it('never passes a name or an e-mail as a command-line argument', () => {
+    // The reason the arguments file exists: a command line crosses the console code page, the Docker CLI and `docker compose exec` before
+    // the name reaches the process that writes it down. The flags are still accepted by the CLI; the installer does not use them.
+    expect(installer).not.toContain('--org-name');
+    expect(installer).not.toContain('--owner-email');
+    // Two calls to the CLI - the check and the creation - each printed once as the command and run once, and both take their arguments
+    // from the file.
+    expect((installer.match(/dist\/cli\/bootstrap\.js/g) ?? []).length).toBe(4);
+    expect(installer).toContain("'--check-args'");
+    expect(installer).toContain("'-e', 'BOOTSTRAP_ARGS_FILE=/tmp/bootstrap-args.json', '-e', 'OWNER_PASSWORD_FILE=/tmp/owner-password'");
+  });
+
+  it('writes the arguments file as UTF-8 with no byte order mark, and removes it afterwards', () => {
+    const writes = installer.split('\n').filter((line) => line.includes('WriteAllText') && line.includes('UTF8Encoding($false)'));
+    // One for the arguments, one for the password, one for the installation record.
+    expect(writes.length).toBe(3);
+    expect(installer).toContain('Remove-Item -LiteralPath $argsFile');
+    expect(installer).toContain('Remove-Item -LiteralPath $passwordFile');
+  });
+
+  it('checks that what reached the container is what was typed, in hex, before anything is created', () => {
+    const check = at(installer, "'--check-args'");
+    const create = at(installer, "'BOOTSTRAP_ARGS_FILE=/tmp/bootstrap-args.json', '-e', 'OWNER_PASSWORD_FILE=/tmp/owner-password'");
+    expect(check).toBeLessThan(create);
+    expect(installer).toContain('function Get-Utf8Hex');
+    // A comparison that fails names both sides, in the only form no code page can change.
+    expect(installer).toContain('the names that reached the container to be the ones you typed');
+    expect(installer).toContain('$parsed.orgNameArHex -ne (Get-Utf8Hex $orgNameAr)');
+    // And the CLI has to answer it: the flag and the variable are one contract between two files.
+    const cli = fs.readFileSync(path.join(ROOT, 'server/src/cli/bootstrap.ts'), 'utf8');
+    expect(cli).toContain("'--check-args'");
+    expect(cli).toContain('BOOTSTRAP_ARGS_FILE');
+    expect(cli).toContain('orgNameArHex');
+  });
+});
+
+describe('the clinic comes back after a reboot, and the installation has a record', () => {
+  const boot = fs.readFileSync(path.join(ROOT, 'deploy/windows/start-clinic.ps1'), 'utf8');
+
+  it('registers a start-up task, idempotently, and reads it back', () => {
+    expect(installer).toContain('Register-ScheduledTask');
+    // -Force is what makes a second run replace the task instead of failing on it.
+    expect(installer).toContain('-Force');
+    // A registration that is only announced is the same defect as a hosts line that is only announced.
+    expect(installer).toContain('Get-ScheduledTask -TaskName $taskName');
+    expect(installer).toContain('New-ScheduledTaskTrigger -AtLogOn');
+  });
+
+  it('the start-up script waits for /health/ready within a bound, and removes nothing', () => {
+    expect(boot).toContain('/health/ready');
+    expect(boot).toContain('[int]$TimeoutSeconds = 600');
+    expect(boot).toContain('$deadline = (Get-Date).AddSeconds($TimeoutSeconds)');
+    // It starts what is missing and leaves what is running alone: `up -d` with the services named, never `down`, never a volume.
+    expect(boot).toContain("'up', '-d'");
+    // The tokens, not the words: the script's own comment says "no `down`, no volume removal", and a scan that reads prose would pass a
+    // script that also did it.
+    for (const forbidden of ["'down'", 'down -v', 'volume rm', 'volume prune', 'system prune', 'Remove-Item -Recurse']) {
+      expect(boot).not.toContain(forbidden);
+    }
+    // Docker Desktop has no service mode for Linux containers: the script says so rather than pretending a signed-out machine recovers.
+    expect(boot).toContain('signed in');
+    expect(installer).toContain('automatic sign-in');
+  });
+
+  it('writes an installation record that answers what a replacement machine needs', () => {
+    expect(installer).toContain("Join-Path $env:ProgramData 'ClinicInstaller\\installation-record.md'");
+    // The six things the record has to carry, each as its own line of the file it writes.
+    for (const required of [
+      '## What is here',
+      '## Backups',
+      '## Coming back after a reboot',
+      '## Updates',
+      '## Undoing the hosts line',
+      '## A replacement machine',
+    ]) {
+      expect(installer).toContain(required);
+    }
+    // Version installed, the key media, the backup disk, and that updates are manual.
+    expect(installer).toContain('- Version installed: ');
+    expect(installer).toContain('- The backup key is on: ');
+    expect(installer).toContain('- The backup target is: ');
+    expect(installer).toContain('**Manual.** There is no auto-update.');
+    expect(installer).toContain('127.0.0.1 ');
+  });
+
+  it('keeps both new files pure ASCII as well', () => {
+    expect([...boot].filter((character) => character.charCodeAt(0) > 0x7e)).toEqual([]);
   });
 });
 

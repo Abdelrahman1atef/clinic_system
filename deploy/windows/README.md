@@ -57,10 +57,38 @@ store. Everything after that runs in that elevated window.
 | 5 | The stack comes up | the API and web containers run and the migrations apply |
 | 6 | This machine trusts the clinic's certificate authority | `certutil -addstore -f Root` succeeds twice |
 | 7 | HTTPS answers | `start.sh` reaches `6/6`, and `curl` without `-k` returns `/health/ready` |
-| 8 | The clinic and its Owner | `bootstrap complete: org=... branch=... owner=...` |
-| 9 | What is running, where the log is, what is not done | the URL and the sign-in address |
+| 8 | The clinic and its Owner - four questions | the names reach the container byte for byte, and `bootstrap complete: org=... branch=... owner=...` |
+| 9 | The clinic comes back after a reboot | a scheduled task at sign-in, and it waits for `/health/ready` |
+| 10 | The installation record, what is running, what is not done | the record is written and the URL and sign-in address are printed |
 
 Each step prints the command it runs and what a pass looks like before it runs it.
+
+## The four questions
+
+Step 8 asks for the clinic's name in English, the clinic's name in Arabic (Enter if it has none), the Owner's e-mail, and the Owner's
+password twice. Enter keeps the value in brackets, so a re-run proposes what is already there. `-Country` sets the country (default `EG`);
+the time zone and the currency come from it.
+
+**The names never travel on a command line.** They are written to a JSON file, copied into the container, and checked there before anything is
+created: the container prints both names back as UTF-8 hex, and the installer compares that with what you typed. A command line crosses the
+console code page, the Docker CLI and `docker compose exec` first, and one mis-decoded byte is a clinic whose Arabic name is unreadable in the
+app - so the installer refuses rather than creating one. If the console shows boxes instead of Arabic letters, the characters are still right,
+and that check is what proves it.
+
+## After a reboot
+
+Step 9 registers a scheduled task, `Clinic System - start`, which runs when this user signs in: it starts Docker Desktop if it is not
+running, starts the stack, and waits up to ten minutes for `/health/ready`. Its log is `boot-<date>.log` in the log folder.
+
+**Docker Desktop has no Windows service mode for Linux containers**, so the machine has to sign this user in. On a clinic machine nobody sits
+at, turn on automatic sign-in for that account. Left at the login screen, the clinic does not start, and the task is honest about it rather
+than claiming otherwise. `deploy\windows\start-clinic.ps1` is the same start-up by hand.
+
+## The installation record
+
+Step 10 writes `%ProgramData%\ClinicInstaller\installation-record.md`: the clinic's names and address, the version installed, whether it has
+backups and where the key and the backup disk are, the start-up task, that updates are manual, how to undo the hosts line, and what to do on a
+replacement machine. Running the installer again updates it.
 
 ## When something fails
 
@@ -93,7 +121,9 @@ Safe, and expected: the first run may stop at a step you fix, and the second run
 
 - **No code signing.** Windows will warn about an unknown publisher. That is a certificate decision, not a bug.
 - **No auto-update.** Updating is running the installer again from a newer checkout.
-- **One address: `clinic.local`.** A per-customer domain is a later piece of work.
+- **One address: `clinic.local`.** A per-customer domain is a later piece of work. The clinic's name is yours from step 8; the address it is
+  served on is not configurable yet.
+- **A signed-out machine does not recover by itself** - see "After a reboot".
 - **No desktop app.** This installs the server and the web app; the Tauri shell is not part of it yet.
 - **No backups in a demo installation.** By design, and said at every run. `-Clinic` is the installation that has them.
 
