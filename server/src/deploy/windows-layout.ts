@@ -24,7 +24,7 @@ export interface WindowsDir {
 
 export const INSTALL_DIRS: readonly WindowsDir[] = [
   { name: 'Host', purpose: 'the supervisor: service definitions, health, restart policy, port checks', writableBy: 'installer' },
-  { name: 'Desktop', purpose: 'the Tauri shell and its certificate page', writableBy: 'installer' },
+  { name: 'Desktop', purpose: 'the Electron shell and its certificate page', writableBy: 'installer' },
   { name: 'Versions', purpose: 'each installed version side by side, so an upgrade can roll back', writableBy: 'installer' },
 ];
 

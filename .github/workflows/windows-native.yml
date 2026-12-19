@@ -1,0 +1,84 @@
+name: Windows native
+
+# 079 (WP-06): the native Windows installation, on Windows.
+#
+# This is the job that turns "we cannot know until a clinic machine has it" into a red build. It does what the installer will do on a clinic's
+# machine and nothing that needs Docker: the EDB PostgreSQL binaries unpacked under the installation root, a cluster in ProgramData, the
+# PostgreSQL service registered with `pg_ctl register`, the schema from `db-roles` and `prisma migrate deploy`, and the API answering
+# `/health/ready` - which checks the database, the session store and the upload directory.
+#
+# What it does not cover, and cannot: SmartScreen and Defender reputation, antivirus interference, a clinic's browser policies, and how long an
+# install takes on their hardware. Those are named in the WP-06 survey rather than implied to be covered here.
+#
+# It runs on `pull_request` and by dispatch, the same as `ci.yml`, and not on a merge: `ci-main.yml` is what runs after a merge.
+
+on:
+  pull_request:
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+      - 'specs/**'
+  workflow_dispatch:
+
+concurrency:
+  group: windows-native-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: the native stack on Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      # The same archive a clinic's installation uses. Pinned to a version, not to `latest`: an install that picks up a new minor on the day it
+      # runs is not an install anybody tested. 16 to match the harness (`deploy/compose.yaml`).
+      - name: the PostgreSQL binaries
+        shell: pwsh
+        run: |
+          $url = 'https://get.enterprisedb.com/postgresql/postgresql-16.11-1-windows-x64-binaries.zip'
+          $zip = 'C:\pg\postgresql-16.11-1-windows-x64-binaries.zip'
+          New-Item -ItemType Directory -Path 'C:\pg' -Force | Out-Null
+          if (-not (Test-Path -LiteralPath $zip)) {
+            Write-Host "downloading $url"
+            Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          }
+          $size = (Get-Item -LiteralPath $zip).Length
+          Write-Host "the archive is $size bytes"
+          if ($size -lt 100MB) { throw "the archive is $size bytes, which is not the EDB binaries zip" }
+
+      - name: the server, built the way the services run it
+        working-directory: server
+        run: |
+          npm ci
+          npm run build
+
+      # Windows PowerShell 5.1, not pwsh: a clinic's machine has 5.1 and the installer targets it, so the job tests that surface.
+      - name: the native stack
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\native-stack.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip
+
+      # A failure has already printed the log; this keeps it readable after the run is gone.
+      - name: the log, when it failed
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem $env:TEMP -Filter 'native-stack-*.log' | ForEach-Object {
+            Write-Host "=== $($_.FullName)"
+            Get-Content -LiteralPath $_.FullName
+          }
+          $logs = 'C:\ProgramData\Kelancare\Database\log'
+          if (Test-Path -LiteralPath $logs) {
+            Get-ChildItem -LiteralPath $logs -File | ForEach-Object { Write-Host "=== $($_.FullName)"; Get-Content -LiteralPath $_.FullName -Tail 80 }
+          }
+          Get-Service -Name 'kelancare-postgres' -ErrorAction SilentlyContinue | Format-List | Out-String | Write-Host

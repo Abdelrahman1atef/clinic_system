@@ -1,0 +1,324 @@
+import fs from 'fs';
+import path from 'path';
+import { DATA_DIRS } from '../../src/deploy/windows-layout';
+
+/**
+ * 079 (WP-06): the native Windows installation, and the job that runs it.
+ *
+ * `deploy/windows/native/native-stack.ps1` is the first piece of the native path: PostgreSQL from the EDB binaries as a Windows service, the
+ * schema, and the API answering `/health/ready` - with no Docker anywhere. It cannot run here (there is no Windows machine in this environment),
+ * so this suite holds the properties that make it survivable on one, and `.github/workflows/windows-native.yml` runs it on a real Windows runner.
+ *
+ * The properties, each of which a later edit could quietly break:
+ *
+ *  1. it is pure ASCII and declares PowerShell 5.1 - the version a clinic's machine has, and the one that reads a script without a BOM in the
+ *     ANSI code page, so a stray dash is a parse error on the machine and nothing here;
+ *  2. it never runs Docker;
+ *  3. the secrets come from `start.sh --init --init-only`, and they are written into the tree the plan names rather than into a checkout;
+ *  4. every connection string in the file is rewritten, found rather than listed - a fifth `DATABASE_*` key must not need an edit here;
+ *  5. the permissions are per directory, the `.env` is closed to everything but the accounts that need it, and both are read back;
+ *  6. the order is the order the dependencies have, and a failure names its step;
+ *  7. the binaries the recovery service runs are pinned releases in `Host\bin`, and the two directories it owns are created with its accounts.
+ */
+
+const ROOT = path.resolve(__dirname, '../../..');
+const SCRIPT = path.join(ROOT, 'deploy/windows/native/native-stack.ps1');
+const WORKFLOW = path.join(ROOT, '.github/workflows/windows-native.yml');
+const COMPOSE = path.join(ROOT, 'deploy/compose.yaml');
+const EXAMPLE = path.join(ROOT, 'deploy/env.local.example');
+
+const script = fs.readFileSync(SCRIPT, 'utf8');
+const workflow = fs.readFileSync(WORKFLOW, 'utf8');
+
+/** The script's executable lines: the comments explain, they do not run. */
+const code = script
+  .split('\n')
+  .filter((line) => !line.trim().startsWith('#'))
+  .join('\n');
+
+const at = (haystack: string, needle: string): number => {
+  const index = haystack.indexOf(needle);
+  expect(index).toBeGreaterThan(-1);
+  return index;
+};
+
+describe('the native Windows stack, as a file', () => {
+  it('is pure ASCII and declares the PowerShell a clinic has', () => {
+    expect([...script].every((character) => character.charCodeAt(0) < 128)).toBe(true);
+    expect(script.startsWith('#Requires -Version 5.1')).toBe(true);
+  });
+
+  it('never runs Docker', () => {
+    // Prose may say the stack needs none - and does. What must not appear is a way to run it.
+    expect(code.toLowerCase()).not.toContain('docker.exe');
+    expect(code.toLowerCase()).not.toContain("'docker'");
+    expect(code.toLowerCase()).not.toContain('compose');
+    expect(code.toLowerCase()).not.toContain('docker ');
+  });
+
+  it('takes its secrets from start.sh, into the tree the plan names', () => {
+    expect(script).toContain("'--demo', '--init', '--init-only'");
+    // `--demo` is a decision for this piece, not a property of a clinic installation: the line above the claim says so rather than letting
+    // "the same .env as every installation" imply a backup key this piece does not create.
+    expect(script).toContain('--demo` is hardcoded in this piece');
+    // Converted, not passed through: Git Bash treats the backslashes of `C:\ProgramData\...` as escapes, so `sed` and `chmod` report a file that
+    // does not exist while bash's own redirection beside them writes it - which is how the first real run failed at this step.
+    expect(script).toContain('$env:CLINIC_ENV_FILE = ConvertTo-PosixPath $envFile');
+    expect(script).toContain('$env:CLINIC_MASTER_KEY_FILE = ConvertTo-PosixPath $masterKey');
+    expect(script).toContain('function ConvertTo-PosixPath');
+    // Configuration and Secrets, not the checkout: the ACLs below protect a directory, and a checkout is not one.
+    expect(script).toContain("$envFile = Join-Path $configurationDir '.env'");
+    expect(script).toContain("$masterKey = Join-Path $secretsDir 'platform-master-key.json'");
+    expect(script).toContain("already exists: the installation''s secrets are kept");
+  });
+
+  it('rewrites every connection string in the file, found rather than listed', () => {
+    // #302 adds `DATABASE_QUEUE_URL` to the example. A rewrite that names four keys leaves the fifth pointing at the compose service, and the
+    // failure arrives three steps later as a queue that cannot start. So the rule is "every value that starts postgresql://", and the set
+    // rewritten is checked against the set present.
+    expect(script).toContain('function Update-DatabaseUrls');
+    expect(script).toContain("'(?im)^([A-Z0-9_]+)=postgresql://[^\\r\\n]*'");
+    expect(script).toContain('if ($after.Count -ne $found.Count)');
+    expect(script).toContain('$urls = Update-DatabaseUrls');
+    // No enumeration in the executable lines: not one `DATABASE_*` key is named.
+    for (const key of ['DATABASE_URL', 'DATABASE_BYPASS_URL', 'DATABASE_MIGRATION_URL', 'DATABASE_SESSION_STORE_URL', 'DATABASE_QUEUE_URL']) {
+      expect(code).not.toContain(key);
+    }
+    // The password is left alone: it is the one the role was created with, and only the host was ever a fact about Docker.
+    expect(script).toContain("'^(postgresql://[^:]+:[^@]*@)([^/]+)(/.*)$'");
+  });
+
+  it('rewrites the keys that only make sense inside a container', () => {
+    for (const key of ['PLATFORM_MASTER_KEY_FILE', 'UPLOAD_DIR', 'BACKUP_HEARTBEAT_FILE']) {
+      expect(script).toContain("'" + key + "'");
+    }
+    // The two rules the Docker installer learned the hard way: no end anchor, because .NET's multiline `$` does not match before a CRLF's `\r`,
+    // and an evaluator rather than a replacement string, because `$` in a password is a value.
+    expect(script).toContain("'(?im)^' + [regex]::Escape($Key) + '=[^\\r\\n]*'");
+    expect(script).toContain("$Key + '=' + $Value }");
+    expect(script).toContain('after being set to');
+  });
+
+  it('names the installing account, because an ACL that names Administrators does not reach a filtered token', () => {
+    // The first real run of step 4: `initdb: error: could not create directory "C:/ProgramData/Kelancare": File exists` - about a directory that
+    // was there, and that the running user could not read. `BUILTIN\Administrators` is deny-only in a non-elevated process token, so a tree whose
+    // only grant is Administrators is a tree the person installing cannot walk into.
+    expect(script).toContain('$installerAccount = $env:USERNAME');
+    expect(script).toContain("Set-DirectoryAcl -Path $DataRoot -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))");
+    expect(script).toContain("Set-DirectoryAcl -Path $databaseDir -Grant @(($databaseAccount + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))");
+    // And the failure explains itself: initdb's "File exists" on the parent is a permission on the parent, not content in the cluster.
+    expect(script).toContain('is a permission on that directory rather than on the cluster');
+  });
+
+  it('gives each directory only the access it needs, and closes the .env', () => {
+    expect(script).toContain('function Set-DirectoryAcl');
+    expect(script).toContain('function Assert-AclClosed');
+    // Per directory, not one grant over the whole tree: the database account reaches Database, and Configuration is not on its list.
+    expect(script).toContain('Set-DirectoryAcl -Path $databaseDir');
+    expect(script).toContain('Set-DirectoryAcl -Path $configurationDir');
+    expect(script).toContain('Set-DirectoryAcl -Path $secretsDir');
+    expect(script).toContain('$configGrants');
+    // `chmod 600` is a no-op under Git Bash on NTFS, so the file that holds the superuser password, the bypass password and the JWT secret is
+    // given an ACL and the ACL is read back.
+    expect(script).toContain('Set-DirectoryAcl -Path $envFile');
+    expect(script).toContain('Assert-AclClosed -Path $envFile -Step 3');
+    expect(script).toContain('AreAccessRulesProtected');
+    expect(script).toContain('Everyone');
+  });
+
+  it('puts the executables the recovery service runs in Host\\bin, each pinned by digest', () => {
+    // The recovery service runs age and WinSW; both arrive from a release asset named by a tag, not from `latest` and not from a package manager,
+    // because a clinic's machine has neither. A download that returns a proxy's error page is still a file that exists, so each one is measured.
+    expect(script).toContain("$binDir = Join-Path $hostDir 'bin'");
+    expect(script).toContain("@{ Name = 'age'; File = 'age.exe'");
+    expect(script).toContain("@{ Name = 'WinSW'; File = 'WinSW.exe'");
+    expect(script).toContain("/releases/download/' + $AgeVersion + '/age-' + $AgeVersion + '-windows-amd64.zip'");
+    expect(script).toContain("/releases/download/' + $WinSwVersion + '/WinSW-x64.exe'");
+    expect(script).toContain('[string]$AgeVersion');
+    expect(script).toContain('[string]$WinSwVersion');
+    // Pinned to a version, not `latest`, and the same rule as the PostgreSQL archive: an install that picks up a new release on the day it runs is
+    // not one anybody tested.
+    expect(script).not.toContain('/releases/latest');
+    // rclone is here because the recovery lane corrected the instruction: `backup.sh` writes even a local target through it and `check-key.sh` reads
+    // through it, so a clinic with no off-site remote still runs it. The earlier "these two and nothing else" was wrong, and that lane's proof asserts
+    // the file is present - which is how the two lanes report on each other instead of each assuming the other did it.
+    // Verified by digest, not by size. A size floor passes an error page of the right size and cannot tell age 1.4.0 from 1.3.2 - the one
+    // difference that matters here, since 1.4 writes a key format the 1.3 binary in the Docker backup image cannot read.
+    expect(script).toContain('Get-FileHash');
+    expect(script).toContain('$binary.ArchiveSha256');
+    expect(script).toContain('$binary.FileSha256');
+    expect(script).toContain("'f48d8f8f9ebe903ab5027ed067652f2cc1db94bc206976430133b905dcd8e8c7'");
+    expect(script).toContain("'2821a4ed191da07372acd302e5f6feae7a7985e285e1417765ebe74025af45f0'");
+    expect(script).toContain("'224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'");
+    expect(script).not.toContain('Minimum');
+    expect(script).not.toContain('$size -lt');
+    // rclone, for the reason the recovery lane gave: `backup.sh` writes even a local target through it, and `check-key.sh` reads through it, so a
+    // clinic with no off-site remote still runs it. Its proof asserts the file is here and names the installer's step when it is not.
+    expect(script).toContain("@{ Name = 'rclone'; File = 'rclone.exe'");
+    expect(script).toContain("'dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8'");
+    expect(script).toContain("'a85e45ea173c71fba29698c784a2af6173a3baafc522e67b409c3de6c4ad80c7'");
+    expect(script).toContain('[string]$RcloneVersion');
+    expect(script).toContain("'https://github.com/rclone/rclone/releases/download/' + $RcloneVersion + '/rclone-' + $RcloneVersion + '-windows-amd64.zip'");
+    // age-keygen comes out of the same verified archive as age, and the loop that extracts takes the list rather than one name per binary: a second
+    // archive-backed tool would otherwise need its own branch, and that branch would be the place the next one forgot to add itself.
+    expect(script).toContain("Also = @('age-keygen.exe')");
+    expect(script).toContain('foreach ($wanted in (@($binary.File) + $binary.Also))');
+    expect(script).toContain('if ($binary.Archive) {');
+    // And the pinned digest is what decides whether an existing binary is kept: an `-AgeVersion` bump replaces it instead of reporting the old
+    // one as already installed, which is the risk the parameter's own comment describes.
+    expect(script).toContain("$existing = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLower()");
+    expect(script).toContain('$existing -eq $binary.FileSha256');
+    expect(script).toContain('is not the pinned release (sha256');
+    expect(script).toContain('Remove-Item -LiteralPath $target -Force');
+    // Idempotent: a binary already in place at the pinned release is left alone, so a second run does not re-download 20 MB.
+    expect(script).toContain("if (Test-Path -LiteralPath $target) {");
+  });
+
+  it('creates the recovery service\'s two directories, with the recovery accounts on them', () => {
+    // The recovery service's state (the backup heartbeat among it) and the local backup target. Its own directories rather than Logs, because a
+    // service that can rewrite the record of when it last backed up can hide its own failure.
+    expect(script).toContain("$recoveryDir = Join-Path $DataRoot 'Recovery'");
+    expect(script).toContain("$backupsDir = Join-Path $DataRoot 'Backups'");
+    expect(script).toContain('Set-DirectoryAcl -Path $recoveryDir');
+    expect(script).toContain('Set-DirectoryAcl -Path $backupsDir');
+    expect(script).toContain('[string[]]$RecoveryAccounts');
+    // One direction, and it is the one that matters: a directory this script creates must be one `windows-layout.ts` - which the plan asserts - names.
+    // An installer that invents a directory writes a clinic's data somewhere nobody backs up. Not the reverse direction: the layout lists `Updates`
+    // and, until #307 merges, `Redis`, and this script creates neither.
+    const created = [...script.matchAll(/\$[a-zA-Z]+Dir = Join-Path \$DataRoot '([^']+)'/g)].map((match) => match[1]);
+    const planned = DATA_DIRS.map((entry) => entry.name);
+    expect(created.length).toBeGreaterThanOrEqual(7);
+    for (const dir of created) {
+      expect(planned).toContain(dir);
+    }
+    // One writer per installation: the heartbeat is the native service's file here, and `backup.sh` keeps it inside the Docker image.
+    expect(script).toContain("'BACKUP_HEARTBEAT_FILE' -Value (Join-Path $recoveryDir 'backup-heartbeat')");
+  });
+
+  it('verifies the PostgreSQL archive by content, and removes what the installer does not install', () => {
+    // The archive is passed in by path, so its name proves nothing: a digest is the only check that the 324 MB unpacked into Program Files is the
+    // build this installer was tested against.
+    expect(script).toContain('[string]$PostgresZipSha256');
+    expect(script).toContain("'3761aee1252a2083679020b5dc79c75df2d567eea708a2cbb9f6ff5402e27101'");
+    expect(script).toContain('$pgDigest -ne $PostgresZipSha256.ToLower()');
+    expect(script).toContain('-PostgresZipSha256 ');
+    // The archive is a full EDB distribution: pgAdmin is 680 MB of its 840 and StackBuilder is a second updater with its own network path. The tree
+    // this installer documents has neither, and a comment that says so while the directory sits there is the defect this removes.
+    expect(script).toContain("foreach ($unused in @('pgAdmin 4', 'StackBuilder', 'doc'))");
+    expect(script).toContain('Remove-Item -LiteralPath $path -Recurse -Force');
+  });
+
+  it('bounds the archive expansion and names the step it failed in', () => {
+    // 324 MB unpacked by PowerShell 5.1 prints nothing while it works: without a bound the only thing that ends it is the job timeout, and the
+    // run reads as a hang instead of a failure with a step number.
+    expect(script).toContain('Wait-Job -Job $job -Timeout $ExpandTimeoutSeconds');
+    expect(script).toContain('it was still expanding after');
+  });
+
+  it('runs the steps in the order their dependencies have', () => {
+    const steps = [
+      'the installation tree',
+      'the binaries',
+      'the installation secrets',
+      'the database cluster',
+      'the server configuration',
+      'the PostgreSQL service',
+      'the database and its roles',
+      'the API',
+    ];
+    let previous = -1;
+    for (const step of steps) {
+      const index = at(script, 'Head ' + (steps.indexOf(step) + 1) + " '" + step + "'");
+      expect(index).toBeGreaterThan(previous);
+      previous = index;
+    }
+    expect(script).toContain('$script:Total = 8');
+    // The secrets exist before initdb, because initdb is given the owner password the file already carries - one source for it, not a second
+    // copy in the configuration directory.
+    expect(at(script, '$env:CLINIC_ENV_FILE = ConvertTo-PosixPath')).toBeLessThan(at(script, "'--pwfile='"));
+    expect(at(script, "'register'")).toBeLessThan(at(script, "'dist/cli/db-roles.js'"));
+    expect(at(script, "'prisma', 'migrate', 'deploy'")).toBeLessThan(at(script, '$api = Start-Process'));
+  });
+
+  it('fails by step number, with what it expected and what it got', () => {
+    const calls = [...script.matchAll(/Fail (\d+)/g)].map((match) => Number(match[1]));
+    expect(calls.length).toBeGreaterThan(12);
+    for (const step of calls) expect(step).toBeGreaterThanOrEqual(1);
+    for (const step of calls) expect(step).toBeLessThanOrEqual(8);
+    expect(script).toContain("Say ('FAILED at step '");
+    expect(script).toContain('  expected: ');
+    expect(script).toContain('  got:      ');
+  });
+
+  it('gives pg_ctl a -P only when there is a password to give it', () => {
+    // The first run that reached step 6: `pg_ctl.exe: option requires an argument -- P`. PowerShell 5.1 drops an empty argument while it builds a
+    // native command line, so `-P ''` arrived as a bare `-P`. NetworkService, the default account, has no password, so the flag is omitted.
+    expect(script).toContain('if ($ServicePassword -ne \'\') { $registerArgs += @(\'-P\', $ServicePassword) }');
+    expect(script).not.toContain("'-U', $ServiceAccount, '-P', ''");
+    expect(script).toContain('[string]$ServicePassword');
+  });
+
+  it('runs the same four database steps the Docker installation runs, in the same order', () => {
+    // Step 8 failed the first time it ran against a database this script built: the API started, connected, and exited with "pg-boss is not installed".
+    // `20261219030000_queue_schema` creates the schema and grants it, but the tables inside it are pg-boss's own, created by `queue-schema.js` - and this
+    // script ran the roles and the migrations and stopped there. The Docker installation runs four steps, so this is held against its own list rather than
+    // against a copy of it: a fifth step added there has to be added here or this case fails.
+    const compose = fs.readFileSync(COMPOSE, 'utf8');
+    const command = /command:\s*\['sh', '-c', '([^']+)'\]/.exec(compose)?.[1] ?? '';
+    const steps = command.split('&&').map((step) => step.trim()).filter(Boolean);
+    expect(steps.length).toBeGreaterThanOrEqual(4);
+    const marker = (step: string): string =>
+      step.includes('db-roles') ? 'dist/cli/db-roles.js' : step.includes('queue-schema') ? 'dist/cli/queue-schema.js' : 'prisma';
+    let previous = -1;
+    for (const step of steps) {
+      const index = script.indexOf(marker(step), previous + 1);
+      expect(index).toBeGreaterThan(previous);
+      previous = index;
+    }
+    // Two role runs, not one: the second grants on the objects the migrations created.
+    expect(script.split("'dist/cli/db-roles.js'").length - 1).toBe(2);
+  });
+
+  it('waits for the API rather than assuming it started, and says what was not ready', () => {
+    expect(script).toContain("'/health/ready'");
+    expect(script).toContain('function Wait-Http');
+    expect(script).toContain('function Wait-Postgres');
+    expect(script).toContain('api.out.log');
+    expect(script).toContain('api.err.log');
+    expect(script).toContain("log_directory = 'log'");
+  });
+});
+
+describe('the Windows job that runs it', () => {
+  it('runs on windows-latest, on a pull request, and calls the script', () => {
+    expect(workflow).toContain('runs-on: windows-latest');
+    expect(workflow).toContain('pull_request:');
+    expect(workflow).toContain('deploy\\windows\\native\\native-stack.ps1');
+    expect(workflow).toContain('-PostgresZip');
+  });
+
+  it('uses the same PostgreSQL major as the harness', () => {
+    const compose = fs.readFileSync(COMPOSE, 'utf8');
+    const major = /postgres:(\d+)-alpine/.exec(compose)?.[1];
+    expect(major).toBe('16');
+    expect(workflow).toContain('postgresql-' + major + '.');
+    // Pinned to a version, not to `latest`: an install that picks up a new minor on the day it runs is not one anybody tested.
+    expect(workflow).toMatch(/postgresql-\d+\.\d+-\d+-windows-x64-binaries\.zip/);
+  });
+
+  it('builds the server the way the services run it, before the stack starts', () => {
+    expect(at(workflow, 'npm run build')).toBeLessThan(at(workflow, 'native-stack.ps1'));
+    expect(script).toContain('dist\\server.js');
+  });
+
+  it('would cover a connection string added to the example without an edit to the script', () => {
+    // The property #302 needs: whatever `env.local.example` holds, the rewrite covers it. Counted from the example rather than typed here, so a
+    // fifth URL is covered by construction and a key-specific rewrite would fail this case instead of failing on a clinic's machine.
+    const urls = fs
+      .readFileSync(EXAMPLE, 'utf8')
+      .split('\n')
+      .filter((line) => /^[A-Z0-9_]+=postgresql:\/\//.test(line));
+    expect(urls.length).toBeGreaterThanOrEqual(4);
+    expect(script).toContain("'(?im)^([A-Z0-9_]+)=postgresql://[^\\r\\n]*'");
+  });
+});
