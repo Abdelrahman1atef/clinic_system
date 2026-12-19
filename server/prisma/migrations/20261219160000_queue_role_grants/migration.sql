@@ -31,6 +31,9 @@ END $$;
 -- migration. Only the upgrade path (tables already there, granted by the `ON ALL TABLES` above) would have worked, which is exactly the case a fresh
 -- clinic install is not. Each of the two connecting roles therefore gets its own default entry, and the owner keeps one for the installer step that will
 -- create the schema's objects as the owner (#279 part 2).
+-- **These two blocks guard the role, not the schema, and the ordering is the guard.** `20261219030000_queue_schema` creates `pgboss` and runs before
+-- this file, so by the time these execute the schema is there. If the migrations are ever reordered, squashed or renumbered, that safety disappears
+-- silently - `db:roles.ts` checks both conditions for exactly this reason, and this file cannot (it would need the same `EXISTS` on `pg_namespace`).
 DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'clinic_app') THEN EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_app IN SCHEMA pgboss GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_app IN SCHEMA pgboss GRANT USAGE, SELECT ON SEQUENCES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_app IN SCHEMA pgboss GRANT EXECUTE ON FUNCTIONS TO app_queue'; END IF; END $$;
 DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'clinic_bypass') THEN EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_bypass IN SCHEMA pgboss GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_bypass IN SCHEMA pgboss GRANT USAGE, SELECT ON SEQUENCES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_bypass IN SCHEMA pgboss GRANT EXECUTE ON FUNCTIONS TO app_queue'; END IF; END $$;
 
