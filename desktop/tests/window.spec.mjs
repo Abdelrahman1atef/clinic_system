@@ -77,7 +77,9 @@ test('a link to another origin never gets a window of its own, and never moves t
   expect(fileDenied).toBe(true);
   expect(app.windows().length).toBe(1);
 
-  await app.close();
+  // Killed rather than closed: once this test has asked the app to hand a URL to the operating system, the app's own exit waits on that child
+  // process, and on a runner with no usable browser it waits for the test timeout. Everything above has already been asserted.
+  app.process().kill('SIGKILL');
 });
 
 test('the fingerprint on the page is the SHA-256 of the certificate the clinic server served', async () => {
