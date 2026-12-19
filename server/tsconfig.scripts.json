@@ -1,0 +1,23 @@
+{
+  // 079 (#281): `server/scripts/**` was in neither project, so a type error there surfaced only when the script ran
+  // in CI - or never, for a script that never ran. `queue-driver-check.ts` carried one in the very argument that
+  // sets the retention the check exists to prove, and nothing could see it.
+  //
+  // The decision this project writes down, rather than leaving it a side effect of an include list:
+  //   A script MAY import `src/**`. Today's scripts do (`queue-driver-check.ts` imports `src/shared/queue.pg` and
+  //   `src/shared/queue-errors`), `rootDir: "."` permits it, and the alternative - moving every importable piece into
+  //   `src/` and keeping scripts as thin entry points - is a refactor nobody asked for. The rule is the permission,
+  //   and the guard is this project: an import a script cannot resolve fails here.
+  //   The five `.mjs` files in `scripts/` stay untyped on purpose: they are JavaScript, `allowJs`/`checkJs` over them
+  //   would type-check them against their own inferred shapes rather than against `src/`, and the value is in the
+  //   TypeScript scripts. Stated so it is a choice, not an oversight; the guard below fails if `allowJs` is switched
+  //   on without this comment being revised with it.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "types": ["node"]
+  },
+  "include": ["scripts/**/*"]
+}

@@ -52,7 +52,17 @@ async function main() {
       })
     : await prisma.organization.create({
         // 052 (MVP v1.50 §5): a new clinic starts with one free follow-up per consultation (an existing one keeps its choice).
-        data: { name: ORG_NAME, email: 'admin@clinic.com', phone: '+966500000000', free_follow_ups: NEW_CLINIC_FREE_FOLLOW_UPS, services_need_diagnosis: NEW_CLINIC_SERVICES_NEED_DIAGNOSIS },
+        // #250: `currency` and `country` have no database default on purpose (a row without one is a data problem, not
+        // riyals), so the seed states them: this is the Riyadh clinic.
+        data: {
+          name: ORG_NAME,
+          email: 'admin@clinic.com',
+          phone: '+966500000000',
+          currency: 'SAR',
+          country: 'SA',
+          free_follow_ups: NEW_CLINIC_FREE_FOLLOW_UPS,
+          services_need_diagnosis: NEW_CLINIC_SERVICES_NEED_DIAGNOSIS,
+        },
       });
 
   const existingBranch = await prisma.branch.findFirst({ where: { organization_id: org.id, code: BRANCH_CODE } });
