@@ -496,11 +496,12 @@ jobs:
         working-directory: server
         run: npm ci --ignore-scripts
       - name: The seven cases, against the Postgres version a clinic installs
-        # The version is the pinned service above, not whatever is newest: the measurement has to be of the thing that ships.
+        # The version is the pinned service above, not whatever is newest: the measurement has to be of the thing that ships. The label is prose - the
+        # version in the artifact is read from the server by the script, because a label typed here is how this step once recorded 15 about a run on 16.
         working-directory: server
         run: |
           set -o pipefail
-          node scripts/queue-compat.mjs "postgresql://postgres:queue_compat_password@127.0.0.1:5435/queue_compat" "postgres 16 (the version a clinic installs)" | tee queue-compat.json
+          node scripts/queue-compat.mjs "postgresql://postgres:queue_compat_password@127.0.0.1:5435/queue_compat" "the version a clinic installs" | tee queue-compat.json
       - name: Keep the table
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

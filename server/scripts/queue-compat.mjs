@@ -72,6 +72,13 @@ const run = async (key, name, fn) => {
   }
 };
 
+// The version this ran on, read from the server instead of typed by the caller. The CI label used to say "postgres 15" while the service beside it was 16,
+// and the label went into the JSON artifact - a record that states a version nobody measured is worse than a record that states none, because it is read
+// as evidence. The label stays as prose; the version is this.
+const versionRow = await db(`select current_setting('server_version') as server_version`);
+const serverVersion = versionRow.rows[0].server_version;
+process.stderr.write(`server ${serverVersion}\n`);
+
 const boss = new PgBoss({ connectionString: url, supervise: true, superviseIntervalSeconds: 2, schedule: true, max: 10 });
 boss.on('error', () => {});
 await boss.start();
@@ -261,7 +268,7 @@ await run('twice', 'an active job cannot be claimed by a second worker', async (
 await boss.stop({ graceful: false });
 const failed = results.filter((result) => !result.ok);
 process.stdout.write(
-  `${JSON.stringify({ label, queue: 'pg-boss on PostgreSQL', results, failed: failed.map((result) => result.name) }, null, 2)}\n`,
+  `${JSON.stringify({ label, serverVersion, queue: 'pg-boss on PostgreSQL', results, failed: failed.map((result) => result.name) }, null, 2)}\n`,
 );
 // Non-zero when a case failed: unlike the Redis comparison, where divergence is the measurement, here a failed case means the swap does not carry the product.
 process.exit(failed.length === 0 ? 0 : 1);
