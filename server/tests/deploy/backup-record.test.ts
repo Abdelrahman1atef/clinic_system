@@ -68,6 +68,10 @@ beforeEach(() => {
   fs.writeFileSync(log, '');
   fake('psql', `echo "psql $*" >> "$FAKE_LOG"\ncase "$*" in *rolbypassrls*) printf '%s\\n' "$FAKE_BYPASS_OK" ;; esac\nexit 0`);
   for (const tool of ['pg_dump', 'pg_restore', 'age', 'rclone', 'curl']) fake(tool, `echo "${tool} $*" >> "$FAKE_LOG"\nexit 0`);
+  // `pg_restore --list` has to print a table of contents, because backup.sh reads it twice: once as the dump's integrity check and once to prove the queue's
+  // schema is in the archive (#279 part 2 - the check that stops the next permission error from being answered with `--exclude-schema`). A fake that prints
+  // nothing makes the second one fail, which is what this line models.
+  fake('pg_restore', `echo "pg_restore $*" >> "$FAKE_LOG"\nprintf '%s\\n' '5; 2615 16389 SCHEMA - pgboss postgres' '6; 1259 16390 TABLE pgboss queue postgres'\nexit 0`);
   fs.writeFileSync(path.join(tmp, 'target-guard.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));

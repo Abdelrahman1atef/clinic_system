@@ -8,7 +8,7 @@ import { expandReferences } from '../config/expand-env';
 /**
  * 028 (research R1): creates / refreshes the application roles of row-level security through the owner
  * connection — the same statements as prisma/roles.sql, for environments without `psql` (development, the test
- * global setup, the deploy `migrate` job via dist/cli/db-roles.js). `npm run db:roles [-- --url <owner-url>]`; passwords from DB_APP_PASSWORD / DB_BYPASS_PASSWORD.
+ * global setup, the deploy `migrate` job via dist/cli/db-roles.js). `npm run db:roles [-- --url <owner-url>]`; passwords from DB_APP_PASSWORD / DB_BYPASS_PASSWORD / DB_STORE_PASSWORD / DB_QUEUE_PASSWORD.
  *
  * D3 P1 (managed PostgreSQL without a superuser or BYPASSRLS): the cross-organisation roles no longer depend on the `BYPASSRLS`
  * attribute, which managed services refuse to hand out. A NOLOGIN group role `clinic_rls_bypass` has one permissive policy on every
@@ -169,6 +169,12 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     // `EXECUTE`, not the statements themselves: PL/pgSQL parses a block's statements when the block is compiled, so a literal `GRANT ... ON SCHEMA pgboss`
     // fails on a database that has no `pgboss` yet even though the `IF` would have skipped it. Dynamic SQL defers that parse to execution, inside the guard.
     `DO $$ BEGIN IF EXISTS (SELECT FROM pg_namespace WHERE nspname = '${QUEUE_SCHEMA}') THEN EXECUTE 'GRANT USAGE ON SCHEMA ${QUEUE_SCHEMA} TO ${QUEUE_ROLE}'; EXECUTE 'REVOKE CREATE ON SCHEMA ${QUEUE_SCHEMA} FROM ${QUEUE_ROLE}'; EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${QUEUE_SCHEMA} TO ${QUEUE_ROLE}'; EXECUTE 'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ${QUEUE_SCHEMA} TO ${QUEUE_ROLE}'; EXECUTE 'GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA ${QUEUE_SCHEMA} TO ${QUEUE_ROLE}'; END IF; END $$`,
+    // **The backup's role reads the queue's schema, and only reads it.** `deploy/backup/backup.sh` dumps the whole database as `clinic_bypass`; without this
+    // grant pg_dump stops at `pgboss.version` with `42501 permission denied` and no backup is written at all (CI, the first run of #279 part 2). The
+    // alternative was `--exclude-schema=pgboss`, which was rejected: `pgboss` holds schedules, retries and the dead-letter set, and an excluded schema does
+    // not look like a gap in a dump - it looks like a complete backup. Read-only, so the queue stays narrow: `app_queue` still cannot read a clinic table, and
+    // this role still cannot write a job.
+    `DO $$ BEGIN IF EXISTS (SELECT FROM pg_namespace WHERE nspname = '${QUEUE_SCHEMA}') THEN EXECUTE 'GRANT USAGE ON SCHEMA ${QUEUE_SCHEMA} TO clinic_bypass'; EXECUTE 'GRANT SELECT ON ALL TABLES IN SCHEMA ${QUEUE_SCHEMA} TO clinic_bypass'; EXECUTE 'GRANT SELECT ON ALL SEQUENCES IN SCHEMA ${QUEUE_SCHEMA} TO clinic_bypass'; END IF; END $$`,
     // 079 (#279): **`FOR ROLE` is the whole point.** Without it a default privilege registers for the role that runs this file - the owner - while the
     // queue connects as `clinic_app` or `clinic_bypass`, so pg-boss builds its tables as one of those and `app_queue` would hold nothing on them. Each
     // connecting role gets its own entry, and the owner keeps one for the installer step that creates the schema's objects as the owner.
@@ -177,7 +183,7 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     ]),
     // The owner's own entry, guarded like the others: `db:roles` runs **before** the migrations, so on a fresh database the schema does not exist yet and
     // an unguarded `ALTER DEFAULT PRIVILEGES IN SCHEMA pgboss` fails the whole run - which is exactly how this PR first went red on every shard.
-    `DO $$ BEGIN IF EXISTS (SELECT FROM pg_namespace WHERE nspname = '${QUEUE_SCHEMA}') THEN EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA ${QUEUE_SCHEMA} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${QUEUE_ROLE}'; EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA ${QUEUE_SCHEMA} GRANT USAGE, SELECT ON SEQUENCES TO ${QUEUE_ROLE}'; EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA ${QUEUE_SCHEMA} GRANT EXECUTE ON FUNCTIONS TO ${QUEUE_ROLE}'; END IF; END $$`,
+    `DO $$ BEGIN IF EXISTS (SELECT FROM pg_namespace WHERE nspname = '${QUEUE_SCHEMA}') THEN EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA ${QUEUE_SCHEMA} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${QUEUE_ROLE}'; EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA ${QUEUE_SCHEMA} GRANT USAGE, SELECT ON SEQUENCES TO ${QUEUE_ROLE}'; EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA ${QUEUE_SCHEMA} GRANT EXECUTE ON FUNCTIONS TO ${QUEUE_ROLE}'; EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA ${QUEUE_SCHEMA} GRANT SELECT ON TABLES TO clinic_bypass'; EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA ${QUEUE_SCHEMA} GRANT SELECT ON SEQUENCES TO clinic_bypass'; END IF; END $$`,
     ...STORE_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.${table} TO ${STORE_ROLE}; END IF; END $$`),
     // No runtime role may create anything in the schema: a role that can define a function or an operator can read around its own grants, which is exactly how
     // a guarded statement was made to read another table during review. PG15+ removes this from PUBLIC; naming the roles makes it explicit and survives an
@@ -336,13 +342,20 @@ export const ownerConnectionUrl = (
 
 export const main = async () => {
   const ownerUrl = ownerConnectionUrl();
-  const passwords = { app: process.env.DB_APP_PASSWORD, bypass: process.env.DB_BYPASS_PASSWORD, store: process.env.DB_STORE_PASSWORD };
+  const passwords = {
+    app: process.env.DB_APP_PASSWORD,
+    bypass: process.env.DB_BYPASS_PASSWORD,
+    store: process.env.DB_STORE_PASSWORD,
+    // 079 (#279): the queue's own role. Absent here, the role is created without a password and the API's `DATABASE_QUEUE_URL` cannot log in - the queue
+    // refuses to start, which is the intended failure, but only because this line ran.
+    queue: process.env.DB_QUEUE_PASSWORD,
+  };
   const production = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production';
   if (production && (!passwords.app || !passwords.bypass)) {
     throw new Error('DB_APP_PASSWORD and DB_BYPASS_PASSWORD are required in production');
   }
   await ensureRoles(ownerUrl, passwords);
-  console.log(`Database roles clinic_app, clinic_bypass and ${STORE_ROLE} are in place.`);
+  console.log(`Database roles clinic_app, clinic_bypass, ${STORE_ROLE} and ${QUEUE_ROLE} are in place.`);
 };
 
 export const runCli = (): void => {

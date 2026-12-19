@@ -206,6 +206,13 @@ BYPASS_OK="$(psql "$DUMP_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT CASE WHEN r
 echo "backup: starting $TS"
 
 # 043 (audit 2026-10-25 BKP-04): the dump and the manifest read ONE snapshot. A psql session opens a repeatable-read
+# **The queue's schema is in the dump, and this role is granted it for exactly that reason.** #279 part 2 gave the queue its own role and made the installer
+# create the schema's objects as the owner, so `clinic_bypass` holds nothing on them by default and pg_dump stopped at `pgboss.version` with `42501
+# permission denied` - no backup at all (CI, first run of that change). `db-roles` now grants this role `SELECT` on that schema and on what the owner creates
+# there later. The alternative, `--exclude-schema=pgboss`, was rejected on purpose: an excluded schema does not look like a gap in the dump, it looks like a
+# complete backup, and `pgboss` holds schedules, retries and the dead-letter set - a restore that silently started with an empty queue would drop work the
+# clinic was relying on. Read-only, and it does not widen `app_queue` or give this container the owner's credentials (SEC-08).
+#
 # transaction and exports its snapshot; pg_dump (run from that session with `\!`, so the transaction stays open)
 # imports it with --snapshot; the counts then run in the same transaction. Counting in a later session (as before)
 # let a single write between the two fail verify-restore on any working clinic. `\!` never stops psql, so pg_dump
@@ -254,7 +261,13 @@ SQL
 [ -f "$WORK/dump.ok" ] || fail "pg_dump"
 
 # D2 (audit C7-31): a dump that pg_restore cannot even list is not a backup - found now, not on the day it is needed.
-pg_restore --list "$WORK/backup.dump" >/dev/null || fail "dump-integrity"
+# One listing, written down: the integrity check reads it, and so does the schema check below. Piping `pg_restore` into `grep -q` instead would let grep exit
+# early and hand `pg_restore` a SIGPIPE, which under `pipefail` fails the step that was only asking a question.
+pg_restore --list "$WORK/backup.dump" > "$WORK/dump.list" || fail "dump-integrity"
+# **The queue's schema has to be in there.** The integrity check only says the archive reads; it says nothing about what is missing from it, and a missing
+# schema is invisible to a restore. The next person to hit a permission error on this dump will otherwise reach for `--exclude-schema`, which is how a backup
+# quietly stops being one - so the check that makes that loud lives here, in every backup, not only in the rehearsal.
+grep -qE '^[0-9]+; [0-9]+ [0-9]+ SCHEMA - pgboss ' "$WORK/dump.list" || fail "queue-schema-missing"
 
 # T036-01: documents with hashes, configuration and key references beside the database counts. A manifest that cannot be
 # built is not a recovery point, so the run fails here rather than uploading a database half that looks complete.

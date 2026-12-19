@@ -58,11 +58,17 @@ const SPECIFIER = /(?:import\s+(?:type\s+)?(?:[^'";]*?from\s*)?|export\s+(?:type
 
 /** Every package `src` imports, static or dynamic, and the first file that imports it. */
 const imported = new Map<string, string>();
+/** Every file that imports a package - the first one is kept in `imported`, and this keeps all of them. */
+const importers = new Map<string, string[]>();
 for (const file of sources(path.join(SERVER, 'src'))) {
   const source = fs.readFileSync(file, 'utf8');
   for (const match of source.matchAll(SPECIFIER)) {
     const name = packageOf(match[1]);
-    if (name && !imported.has(name)) imported.set(name, path.relative(SERVER, file));
+    if (name) {
+      const at = path.relative(SERVER, file);
+      if (!imported.has(name)) imported.set(name, at);
+      importers.set(name, [...(importers.get(name) ?? []), at]);
+    }
   }
 }
 
@@ -86,8 +92,10 @@ describe('what the server imports at runtime is installed at runtime', () => {
   });
 
   it('reads the imports it claims to read', () => {
-    // The dynamic import in the driver is the one that shipped broken; naming it here keeps the scan from passing while reading nothing.
-    expect(imported.get('pg-boss')).toBe('src/shared/queue.pg.ts');
+    // The dynamic import in the driver is the one that shipped broken; naming it here keeps the scan from passing while reading nothing. There are two
+    // importers of `pg-boss` now - the driver, and the installer that creates the schema as the owner (#279 part 2) - and the map holds one file per package,
+    // so the assertion is about the set rather than about whichever file the scan reached last.
+    expect(importers.get('pg-boss')).toEqual(expect.arrayContaining(['src/shared/queue.pg.ts', 'src/cli/queue-schema.ts']));
     expect(imported.size).toBeGreaterThan(10);
   });
 
