@@ -1,0 +1,137 @@
+import fs from 'fs';
+import path from 'path';
+import { PrismaClient } from '@prisma/client';
+import { TEST_APP_DATABASE_URL, TEST_BYPASS_DATABASE_URL, TEST_DATABASE_URL } from '../setup/env';
+
+/**
+ * 079 (#269, #288): the `pgboss` schema is provisioned by a migration, and both runtime roles can use it.
+ *
+ * The failure this exists for: `shared/queue.pg.ts` awaits `start()`, which builds the schema's tables **as the role that connects** - `clinic_bypass` or
+ * `clinic_app`, never the owner - and nothing created or granted the schema. On a fresh install with `QUEUE_DRIVER=postgres` the first process died at boot
+ * with `permission denied for schema pgboss` and `/health/ready` answered 503; no gate saw it because the `queue-driver` job connected as `postgres`. The
+ * `e2e` job found it the first time it ran the local profile against the real roles.
+ *
+ * **The statements the database cases apply are read out of the migration, never written here.** The harness re-runs `db:roles` on every run but never
+ * re-applies a migration, so a case that only read the grants would stay green for ever after they were deleted from the file - and a case that granted
+ * with its own copy of the statement would pass whether or not the migration still said it. So each case takes the file's statements, undoes them, watches
+ * the role be refused, and applies them again: deleting a statement from the migration reds the case that needed it.
+ *
+ * And the role is checked, not assumed: every database case connects as `clinic_app` or `clinic_bypass` and asserts `current_user`. A case that asked the
+ * owner whether the privilege exists would pass on a database where the roles cannot start the queue at all, which is exactly the state that shipped.
+ */
+const MIGRATION = path.resolve(__dirname, '../../prisma/migrations/20261219030000_queue_schema/migration.sql');
+const migration = fs.readFileSync(MIGRATION, 'utf8');
+
+/**
+ * The two kinds of statement the migration makes about the schema, taken from the file. Matched by their own opening words so a `--` comment cannot supply
+ * one, and each statement is a single line in that file by construction.
+ */
+const schemaGrant = migration.match(/^GRANT USAGE, CREATE ON SCHEMA pgboss [^;]+;$/gm) ?? [];
+const defaultPrivileges = migration.match(/^ALTER DEFAULT PRIVILEGES [^;]+;$/gm) ?? [];
+
+/** The undo of a `GRANT … TO x` statement the migration makes: the same statement read backwards, so the two cannot drift apart. */
+const undo = (statement: string): string =>
+  statement.replace(/\bGRANT\b/, 'REVOKE').replace(/\bTO\b/, 'FROM');
+
+const ROLES = [
+  { role: 'clinic_app', url: TEST_APP_DATABASE_URL },
+  { role: 'clinic_bypass', url: TEST_BYPASS_DATABASE_URL },
+];
+
+const owner = new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });
+const clients = new Map(ROLES.map(({ role, url }) => [role, new PrismaClient({ datasources: { db: { url } } })]));
+
+afterAll(async () => {
+  for (const client of clients.values()) await client.$disconnect();
+  await owner.$disconnect();
+});
+
+describe('the queue schema a database queue installs into', () => {
+  it('is created and granted by the migration, in the file that ships', () => {
+    expect(migration).toMatch(/CREATE SCHEMA IF NOT EXISTS pgboss/);
+    // `CREATE` on the schema is what pg-boss needs: it builds its tables, enum, functions and sequences there itself.
+    expect(schemaGrant).toEqual(['GRANT USAGE, CREATE ON SCHEMA pgboss TO clinic_app, clinic_bypass;']);
+    // And each role on what the other created, because which one starts first depends on how the process is configured. Every object kind pg-boss makes is
+    // named, in both directions.
+    for (const object of ['TABLES', 'SEQUENCES', 'FUNCTIONS', 'TYPES']) {
+      expect(defaultPrivileges).toContain(`ALTER DEFAULT PRIVILEGES FOR ROLE clinic_app IN SCHEMA pgboss GRANT ALL ON ${object} TO clinic_bypass;`);
+      expect(defaultPrivileges).toContain(`ALTER DEFAULT PRIVILEGES FOR ROLE clinic_bypass IN SCHEMA pgboss GRANT ALL ON ${object} TO clinic_app;`);
+    }
+  });
+
+  it('is in the migrated database, which is where the first process finds it', async () => {
+    const [row] = await owner.$queryRawUnsafe<{ schema: string | null }[]>("SELECT to_regnamespace('pgboss')::text AS schema");
+    expect(row.schema).toBe('pgboss');
+  });
+
+  it.each(ROLES.map(({ role, url }) => [role, url] as const))(
+    'lets %s build and use its own objects in pgboss, and refuses it when the migration\u2019s grant is undone',
+    async (role, url) => {
+      const client = new PrismaClient({ datasources: { db: { url } } });
+      const table = `probe_${role}`;
+      try {
+        const [who] = await client.$queryRawUnsafe<{ current_user: string }[]>('SELECT current_user');
+        expect(who.current_user).toBe(role);
+
+        expect(schemaGrant).toHaveLength(1);
+        await owner.$executeRawUnsafe(undo(schemaGrant[0]!));
+        await expect(client.$executeRawUnsafe(`CREATE TABLE pgboss.${table} (id int)`)).rejects.toThrow(/permission denied for schema pgboss/);
+
+        // Back, with the file's own statement: the refusal above is undone only because the migration still grants it.
+        await owner.$executeRawUnsafe(schemaGrant[0]!);
+
+        const [privileges] = await client.$queryRawUnsafe<{ usage: boolean; create: boolean }[]>(
+          `SELECT has_schema_privilege(current_user, 'pgboss', 'USAGE') AS usage, has_schema_privilege(current_user, 'pgboss', 'CREATE') AS "create"`,
+        );
+        expect(privileges).toEqual({ usage: true, create: true });
+
+        await client.$executeRawUnsafe(`CREATE TABLE pgboss.${table} (id int)`);
+        await client.$executeRawUnsafe(`INSERT INTO pgboss.${table} VALUES (1)`);
+        const [counted] = await client.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM pgboss.${table}`);
+        expect(counted.n).toBe(1);
+      } finally {
+        if (schemaGrant.length > 0) await owner.$executeRawUnsafe(schemaGrant[0]!).catch(() => {});
+        await owner.$executeRawUnsafe(`DROP TABLE IF EXISTS pgboss.${table}`).catch(() => {});
+        await client.$disconnect();
+      }
+    },
+  );
+
+  it('lets the second role use what the first one created - the default privileges, in both directions', async () => {
+    const app = clients.get('clinic_app')!;
+    const bypass = clients.get('clinic_bypass')!;
+    const table = 'pgboss.cross_role_probe';
+    try {
+      // pg-boss's tables belong to whichever process started first, and the other role meets tables it does not own. Undone here first, so the case measures
+      // the file rather than a database that was provisioned once: without the statements there is no undo, the first assertion fails, and the case reds.
+      for (const statement of defaultPrivileges) await owner.$executeRawUnsafe(undo(statement));
+      await app.$executeRawUnsafe(`CREATE TABLE ${table} (id int)`);
+      await expect(bypass.$queryRawUnsafe(`SELECT count(*) FROM ${table}`)).rejects.toThrow(/permission denied for table/);
+      await owner.$executeRawUnsafe(`DROP TABLE ${table}`);
+
+      // And applied, exactly as the file has them.
+      expect(defaultPrivileges.length).toBe(8);
+      for (const statement of defaultPrivileges) await owner.$executeRawUnsafe(statement);
+
+      await app.$executeRawUnsafe(`CREATE TABLE ${table} (id int)`);
+      await app.$executeRawUnsafe(`INSERT INTO ${table} VALUES (1)`);
+      await expect(bypass.$queryRawUnsafe(`SELECT count(*) FROM ${table}`)).resolves.toBeDefined();
+      await bypass.$executeRawUnsafe(`INSERT INTO ${table} VALUES (2)`);
+      const [both] = await bypass.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM ${table}`);
+      expect(both.n).toBe(2);
+
+      // The reverse order, which is a worker-only process installing the schema before an API ever runs.
+      await owner.$executeRawUnsafe(`DROP TABLE ${table}`);
+      await bypass.$executeRawUnsafe(`CREATE TABLE ${table} (id int)`);
+      await bypass.$executeRawUnsafe(`INSERT INTO ${table} VALUES (1)`);
+      await expect(app.$queryRawUnsafe(`SELECT count(*) FROM ${table}`)).resolves.toBeDefined();
+      await app.$executeRawUnsafe(`INSERT INTO ${table} VALUES (2)`);
+      const [bothWays] = await app.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM ${table}`);
+      expect(bothWays.n).toBe(2);
+    } finally {
+      // The privileges the undo took away are put back whatever happened above, so the case is independent of the order it runs in.
+      for (const statement of defaultPrivileges) await owner.$executeRawUnsafe(statement).catch(() => {});
+      await owner.$executeRawUnsafe(`DROP TABLE IF EXISTS ${table}`).catch(() => {});
+    }
+  });
+});

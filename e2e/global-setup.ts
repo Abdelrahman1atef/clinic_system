@@ -122,6 +122,10 @@ async function waitForReady() {
     }
     await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS));
   }
+  // #288: the containers are gone by the time anything else could read them. Playwright runs the global teardown even when setup throws, and the teardown
+  // removes the stack - so the `api and web container logs` step in CI found an empty stack and a red run came back as `HTTP 503` with no cause, which is how
+  // a queue that could not create its schema took a person reading the images by hand to find. Printed here, while the stack that failed still exists.
+  compose(['logs', '--no-color', '--tail=200', 'api', 'web'], { allowFailure: true });
   throw new Error(`stack never became ready at ${healthUrl()} (last: ${lastError})`);
 }
 

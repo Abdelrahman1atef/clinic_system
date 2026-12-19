@@ -212,8 +212,12 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5434/clinic_078_accounting_queue_test?schema=public
-      DATABASE_BYPASS_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5434/clinic_078_accounting_queue_test?schema=public
+      # **The connections an installation uses, not the owner's.** All three of these pointed at `postgres` until #288, so the job that proves the queue driver
+      # proved it green as a superuser - and could not see that a real install could not start the queue at all, because pg-boss builds its tables as the role
+      # that connects and nothing created or granted the `pgboss` schema. A gate that runs as the owner inspects nothing about privileges. The owner connection is
+      # kept for the two steps below that need it by design: `db:roles` creates the roles and `prisma migrate deploy` runs as the database owner.
+      DATABASE_URL: postgresql://clinic_app:clinic_ci_role_password@127.0.0.1:5434/clinic_078_accounting_queue_test?schema=public
+      DATABASE_BYPASS_URL: postgresql://clinic_bypass:clinic_ci_role_password@127.0.0.1:5434/clinic_078_accounting_queue_test?schema=public
       DATABASE_MIGRATION_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5434/clinic_078_accounting_queue_test?schema=public
       DB_APP_PASSWORD: clinic_ci_role_password
       DB_BYPASS_PASSWORD: clinic_ci_role_password

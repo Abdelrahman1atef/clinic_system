@@ -69,6 +69,14 @@ describe('the queue driver asks only for its own schema', () => {
     expect(source).toMatch(/new PgBoss\(\{[\s\S]*?schema: 'pgboss'/);
   });
 
+  it('does not let pg-boss create that schema, which a login role cannot do', () => {
+    // #288: pg-boss's install starts with `CREATE SCHEMA IF NOT EXISTS pgboss`, and PostgreSQL checks it against `CREATE` on the *database* before its
+    // `IF NOT EXISTS` short circuit - so `clinic_app` and `clinic_bypass` are refused with `permission denied for database` even when the schema exists and
+    // is granted (measured on PostgreSQL 16, pg-boss 10). `20261219030000_queue_schema` owns the schema; the constructor must not try to make it, and a
+    // driver that left the default `true` would boot nothing on a real installation while every job here stayed green as `postgres`.
+    expect(source).toMatch(/new PgBoss\(\{[\s\S]*?createSchema: false/);
+  });
+
   it('refuses a query call it cannot read, rather than skipping it (fail closed)', () => {
     // The two statements that got past the first version of this scan, each asserted rejected.
     const unsafe = callSites('const rows = await db.$queryRawUnsafe(probeSql);');
