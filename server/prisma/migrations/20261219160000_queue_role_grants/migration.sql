@@ -31,13 +31,14 @@ END $$;
 -- migration. Only the upgrade path (tables already there, granted by the `ON ALL TABLES` above) would have worked, which is exactly the case a fresh
 -- clinic install is not. Each of the two connecting roles therefore gets its own default entry, and the owner keeps one for the installer step that will
 -- create the schema's objects as the owner (#279 part 2).
--- **These two blocks guard the role, not the schema, and the ordering is the guard.** `20261219030000_queue_schema` creates `pgboss` and runs before
--- this file, so by the time these execute the schema is there. If the migrations are ever reordered, squashed or renumbered, that safety disappears
--- silently - `db:roles.ts` checks both conditions for exactly this reason, and this file cannot (it would need the same `EXISTS` on `pg_namespace`).
-DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'clinic_app') THEN EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_app IN SCHEMA pgboss GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_app IN SCHEMA pgboss GRANT USAGE, SELECT ON SEQUENCES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_app IN SCHEMA pgboss GRANT EXECUTE ON FUNCTIONS TO app_queue'; END IF; END $$;
-DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'clinic_bypass') THEN EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_bypass IN SCHEMA pgboss GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_bypass IN SCHEMA pgboss GRANT USAGE, SELECT ON SEQUENCES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_bypass IN SCHEMA pgboss GRANT EXECUTE ON FUNCTIONS TO app_queue'; END IF; END $$;
+-- **Each block guards the role *and* the schema.** `20261219030000_queue_schema` creates `pgboss` and runs before this file, so today the schema is
+-- always there - but that is an ordering argument, and an ordering argument is a comment away from being false: a reorder, a squash or a renumber makes
+-- it silently untrue. The `EXISTS` on `pg_namespace` is the same one `db-roles.ts:168` carries, for the same reason - `ALTER DEFAULT PRIVILEGES ...
+-- IN SCHEMA pgboss` fails outright when `pgboss` is absent, and the migration must not be the thing that turns a reorder into a failed deploy. So the
+-- ordering above is true and no longer load-bearing.
+DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'clinic_app') AND EXISTS (SELECT FROM pg_namespace WHERE nspname = 'pgboss') THEN EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_app IN SCHEMA pgboss GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_app IN SCHEMA pgboss GRANT USAGE, SELECT ON SEQUENCES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_app IN SCHEMA pgboss GRANT EXECUTE ON FUNCTIONS TO app_queue'; END IF; END $$;
+DO $$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'clinic_bypass') AND EXISTS (SELECT FROM pg_namespace WHERE nspname = 'pgboss') THEN EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_bypass IN SCHEMA pgboss GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_bypass IN SCHEMA pgboss GRANT USAGE, SELECT ON SEQUENCES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES FOR ROLE clinic_bypass IN SCHEMA pgboss GRANT EXECUTE ON FUNCTIONS TO app_queue'; END IF; END $$;
 
--- The owner's own entry: the installer step that creates the schema's objects as the owner (#279 part 2) relies on this one.
-ALTER DEFAULT PRIVILEGES IN SCHEMA pgboss GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_queue;
-ALTER DEFAULT PRIVILEGES IN SCHEMA pgboss GRANT USAGE, SELECT ON SEQUENCES TO app_queue;
-ALTER DEFAULT PRIVILEGES IN SCHEMA pgboss GRANT EXECUTE ON FUNCTIONS TO app_queue;
+-- The owner's own entry: the installer step that creates the schema's objects as the owner (#279 part 2) relies on this one. Guarded and dynamic like
+-- the two above - the three statements name the schema, so a database without it must skip them rather than fail.
+DO $$ BEGIN IF EXISTS (SELECT FROM pg_namespace WHERE nspname = 'pgboss') THEN EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA pgboss GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA pgboss GRANT USAGE, SELECT ON SEQUENCES TO app_queue'; EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA pgboss GRANT EXECUTE ON FUNCTIONS TO app_queue'; END IF; END $$;
