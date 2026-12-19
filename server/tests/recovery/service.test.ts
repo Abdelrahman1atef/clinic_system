@@ -196,6 +196,14 @@ describe('one tick', () => {
     expect(backupCalls(h.calls)).toHaveLength(0);
   });
 
+  it('moves the slot on even when it ran nothing, so the loop cannot spin', async () => {
+    // Found by reading the loop rather than by running it: a tick that returns early leaves the schedule pointing at a slot in the past, and a loop
+    // that only waits when it is not due then asks again immediately, for ever. On a demo installation that is a core at 100%.
+    const h = harness({ config: config({ BACKUP_TARGET_DIR: '' }) });
+    await h.service.tick();
+    expect(h.state().schedule.next_due_at).toBe('2026-12-19T18:00:00.000Z');
+  });
+
   it('does not start a second run while one is going, and records that it did not', async () => {
     // A run that has not finished when the next slot arrives is the one case where doing nothing is right: two `pg_dump`s at once is a slower
     // backup and a target written by two runs.

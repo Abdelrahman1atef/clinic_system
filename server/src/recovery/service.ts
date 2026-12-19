@@ -65,14 +65,19 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
     const now = deps.now();
     if (!deps.config.targetWindowsPath) {
       // A demo installation makes no backups. Running the shell anyway would fail at its first required variable and page somebody about an
-      // installation that was never meant to have a backup.
+      // installation that was never meant to have a backup. The slot still moves on: a tick that did nothing must not leave the schedule pointing at
+      // the past, or the loop asks again immediately and spins at full speed on a machine with nothing to do.
       state.last_skip = { at: now.toISOString(), kind: 'backup', reason: 'not-configured' };
+      state.schedule.next_due_at = nextDue(now).due.toISOString();
       persist();
       deps.log('tick_skipped', { reason: 'not-configured' });
       return { ran: false, reason: 'not-configured' };
     }
     if (busy) {
+      // The run that is going will set the slot when it finishes. This one moves it on as well, so a run that outlives its own slot cannot make the
+      // loop ask for another tick every minute until it returns.
       state.last_skip = { at: now.toISOString(), kind: 'backup', reason: 'overlap' };
+      state.schedule.next_due_at = nextDue(now).due.toISOString();
       persist();
       deps.log('tick_skipped', { reason: 'overlap' });
       return { ran: false, reason: 'overlap' };
