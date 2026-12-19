@@ -104,7 +104,7 @@ record_run() {
   # Never let the record itself fail the run: a clinic whose screen is wrong still has its backup, and this trap must not change the exit code.
   if [ -n "${DUMP_URL:-}" ] && command -v psql >/dev/null 2>&1; then
     RECORD_SQL="INSERT INTO backup_runs (id, started_at, outcome, reason, detail, target_kind, documents) VALUES (gen_random_uuid(), to_timestamp(${START_EPOCH:-$NOW_EPOCH}), '${OUTCOME}', NULLIF('${REASON}',''), NULLIF('${DETAIL}',''), CASE WHEN '${BACKUP_REMOTE:-}' LIKE '%:%' THEN 'remote' ELSE 'local' END, ${DOCS})"
-    psql "$DUMP_URL" -X -q -v ON_ERROR_STOP=1 -c "$RECORD_SQL" >/dev/null \
+    psql "$DUMP_URL" -X -q -w -v ON_ERROR_STOP=1 -c "$RECORD_SQL" >/dev/null \
       || echo "{\"event\":\"backup_record_failed\",\"ts\":\"$TS\"}" >&2
   fi
   # The same facts as a file, at the path the local profile already requires (`BACKUP_HEARTBEAT_FILE`, the dead-man switch the API's readiness
@@ -200,8 +200,13 @@ sh "$TARGET_GUARD" "$BACKUP_REMOTE" "$LOCAL_UPLOAD_DIR" || fail "backup-target"
 # is set) - and the manifest below, counted in the same snapshot by the same role, would agree with that empty dump: a green, useless backup.
 # So before anything is dumped the role must really bypass: a superuser or BYPASSRLS, or a member of clinic_rls_bypass while every table under
 # row-level security carries its rls_bypass policy. Otherwise the run fails loudly (no upload, no heartbeat).
-BYPASS_OK="$(psql "$DUMP_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT CASE WHEN r.rolsuper OR r.rolbypassrls THEN true ELSE (EXISTS (SELECT 1 FROM pg_roles g WHERE g.rolname = 'clinic_rls_bypass') AND pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER') AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'rls_bypass'))) END FROM pg_roles r WHERE r.rolname = current_user")" || fail "rls-bypass-check"
+# -w on every psql and pg_dump in this file: a service has no terminal, so a password prompt does not fail, it waits. The 45-minute timeout on
+# windows-latest ended with this run's last output being the target guard's line, and `echo "backup: starting"` comes *after* the check below - so the
+# check below is where it stopped, and a prompt nobody could answer is the shape that stops there without printing anything on stdout.
+echo "backup: target ok; checking the role may read every table"
+BYPASS_OK="$(psql "$DUMP_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c "SELECT CASE WHEN r.rolsuper OR r.rolbypassrls THEN true ELSE (EXISTS (SELECT 1 FROM pg_roles g WHERE g.rolname = 'clinic_rls_bypass') AND pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER') AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'rls_bypass'))) END FROM pg_roles r WHERE r.rolname = current_user")" || fail "rls-bypass-check"
 [ "$BYPASS_OK" = "t" ] || fail "rls-bypass-missing"
+echo "backup: the role may read every table"
 
 echo "backup: starting $TS"
 
@@ -224,12 +229,15 @@ export DUMP_URL WORK
 # references, and writes the one manifest the restore verifies against.
 # #222: the dump does not background itself any more - the whole body is the background job, and its `wait` is the one in the foreground. A second
 # background/wait pair here would be the same mechanism nested inside itself.
-psql "$DUMP_URL" -X -q -A -t -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" <<'SQL' || fail "manifest"
+echo "backup: opening the snapshot"
+psql "$DUMP_URL" -X -q -A -t -w -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" <<'SQL' || fail "manifest"
 
 BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
 SELECT pg_export_snapshot() AS snapshot \gset
 \setenv BACKUP_SNAPSHOT :snapshot
-\! pg_dump -Fc --enable-row-security --snapshot="$BACKUP_SNAPSHOT" --dbname "$DUMP_URL" -f "$WORK/backup.dump" && touch "$WORK/dump.ok"
+\! echo "backup: pg_dump starting"
+\! pg_dump -w -Fc --enable-row-security --snapshot="$BACKUP_SNAPSHOT" --dbname "$DUMP_URL" -f "$WORK/backup.dump" && touch "$WORK/dump.ok"
+\! echo "backup: pg_dump finished"
 SELECT json_build_object(
   'tables', (
     SELECT coalesce(json_object_agg(t.table_name, t.cnt), '{}'::json)
@@ -259,11 +267,12 @@ SELECT json_build_object(
 COMMIT;
 SQL
 [ -f "$WORK/dump.ok" ] || fail "pg_dump"
+echo "backup: dump and manifest written"
 
 # D2 (audit C7-31): a dump that pg_restore cannot even list is not a backup - found now, not on the day it is needed.
 # One listing, written down: the integrity check reads it, and so does the schema check below. Piping `pg_restore` into `grep -q` instead would let grep exit
 # early and hand `pg_restore` a SIGPIPE, which under `pipefail` fails the step that was only asking a question.
-pg_restore --list "$WORK/backup.dump" > "$WORK/dump.list" || fail "dump-integrity"
+pg_restore -w --list "$WORK/backup.dump" > "$WORK/dump.list" || fail "dump-integrity"
 # **The queue's schema has to be in there.** The integrity check only says the archive reads; it says nothing about what is missing from it, and a missing
 # schema is invisible to a restore. The next person to hit a permission error on this dump will otherwise reach for `--exclude-schema`, which is how a backup
 # quietly stops being one - so the check that makes that loud lives here, in every backup, not only in the rehearsal.

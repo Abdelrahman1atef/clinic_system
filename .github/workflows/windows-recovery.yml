@@ -28,8 +28,11 @@ concurrency:
   group: windows-recovery-${{ github.ref }}
   cancel-in-progress: true
 
+# `pull-requests: write` for one thing: the comment the failure step posts. A job log cannot be read without a token, and a red run whose log nobody can
+# read is a red run that costs the next person an hour - which is what happened when the proof went quiet for 44 minutes at step 9.
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   recovery:
@@ -81,6 +84,14 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\test-wait-service.ps1
           if ($LASTEXITCODE -ne 0) { throw "test-wait-service.ps1 failed at its case above" }
 
+      # The proof's stage lines, run rather than read: `Head` is taken out of the script by its AST and called, because the failure it guards is a
+      # silence, and a silence is not caught by asserting text.
+      - name: a stalled proof names its stage
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\test-stages.ps1
+          if ($LASTEXITCODE -ne 0) { throw "test-stages.ps1 failed at its case above" }
+
       # The installer's own script, as one step: its exit code is the step that failed, so a failure here names the installer's step and not this
       # workflow's. It leaves the cluster running as a service and the API stopped, which is what the recovery proof needs.
       - name: the native stack
@@ -96,28 +107,60 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "native-stack.ps1 failed at its step $LASTEXITCODE" }
 
       # The proof: a backup, the missing disk, the key, the rehearsal. Its own step numbers are the failure code.
+      #
+      # The bounds are the reason this can fail honestly here. The clinic defaults are a 45-minute backup and a 45-minute rehearsal against a 75-minute
+      # job, so a child that hangs outlives the job and the job is what dies - silently, with no `Fail N` and no output. Ten minutes each leaves the
+      # proof room to fail at its own step, in its own words, inside this job's budget.
       - name: the recovery proof
         shell: powershell
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\prove-recovery.ps1
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\prove-recovery.ps1 -BackupTimeoutMinutes 10 -RehearsalTimeoutMinutes 10 -KeyCheckTimeoutMinutes 2
           if ($LASTEXITCODE -ne 0) { throw "prove-recovery.ps1 failed at its step $LASTEXITCODE" }
 
-      # A failure has already printed its log; this keeps it readable after the runner is gone.
+      # A failure has already printed its log; this keeps it readable after the runner is gone - and puts it somewhere this lane can read without a
+      # token. The job log needs one; a pull request comment does not. Artifacts would not help: downloading one needs a token too.
       - name: the log, when it failed
         if: failure()
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Nothing in these tails is a secret by design, but the .env is one `Say` away from being printed by a future edit, so the values are redacted
+          # before anything leaves the runner rather than after.
+          function Redact {
+            param([string]$Text)
+            $Text = [regex]::Replace($Text, '(?i)(password|secret|token|apikey|api_key)\s*=\s*[^\s;]+', '$1=***')
+            $Text = [regex]::Replace($Text, '(?i)postgres(ql)?://[^@\s]+@', 'postgresql://***@')
+            return $Text
+          }
+
+          $sections = New-Object System.Collections.Generic.List[string]
           foreach ($file in @(Get-ChildItem -Path $env:TEMP -Filter '*-recovery-*.log' -ErrorAction SilentlyContinue)) {
             Write-Host "===== $($file.FullName)"
-            Get-Content -LiteralPath $file.FullName -Tail 200
+            $tail = @(Get-Content -LiteralPath $file.FullName -Tail 200 -ErrorAction SilentlyContinue)
+            $tail | ForEach-Object { Write-Host $_ }
+            $sections.Add("**" + $file.Name + "**" + [Environment]::NewLine + '```' + [Environment]::NewLine + (Redact ($tail -join [Environment]::NewLine)) + [Environment]::NewLine + '```')
           }
-          $recoveryLog = 'C:\ProgramData\Kelancare\Logs\clinic-recovery.log'
-          if (Test-Path -LiteralPath $recoveryLog) {
-            Write-Host '===== clinic-recovery.log'
-            Get-Content -LiteralPath $recoveryLog -Tail 200
+          foreach ($pair in @(@('clinic-recovery.log', 'C:\ProgramData\Kelancare\Logs\clinic-recovery.log'), @('state.json', 'C:\ProgramData\Kelancare\Recovery\state.json'))) {
+            if (Test-Path -LiteralPath $pair[1]) {
+              Write-Host ("===== " + $pair[0])
+              $tail = @(Get-Content -LiteralPath $pair[1] -Tail 120 -ErrorAction SilentlyContinue)
+              $tail | ForEach-Object { Write-Host $_ }
+              $sections.Add("**" + $pair[0] + "**" + [Environment]::NewLine + '```' + [Environment]::NewLine + (Redact ($tail -join [Environment]::NewLine)) + [Environment]::NewLine + '```')
+            }
           }
-          $state = 'C:\ProgramData\Kelancare\Recovery\state.json'
-          if (Test-Path -LiteralPath $state) {
-            Write-Host '===== state.json'
-            Get-Content -LiteralPath $state -Raw
+
+          # The comment only happens on a pull request from this repository, which is where the token has the scope. A `workflow_dispatch` run has no
+          # pull request to comment on, and the tails are already in the log above.
+          $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $null -ne $event.pull_request) {
+            $body = @(
+              ('**Windows recovery failed on `' + $env:GITHUB_SHA.Substring(0, 8) + '`.** The tails below are the proof''s own log, the service''s log and the state, whichever exist. This is posted here because a job log cannot be read without a token.')
+              ''
+            ) + $sections
+            $file = Join-Path $env:TEMP 'recovery-failure-comment.md'
+            Set-Content -LiteralPath $file -Value ($body -join ([Environment]::NewLine + [Environment]::NewLine)) -Encoding utf8
+            gh pr comment $event.pull_request.number --body-file $file
+            if ($LASTEXITCODE -ne 0) { Write-Host "the comment could not be posted; the tails above are still the record" }
           }
+          exit 1

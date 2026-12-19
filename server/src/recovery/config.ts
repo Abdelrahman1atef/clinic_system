@@ -106,6 +106,15 @@ const positiveInteger = (value: string | undefined, name: string, fallback: numb
   return parsed;
 };
 
+/**
+ * A child's deadline, in minutes, from the `.env`.
+ *
+ * Every one of them is settable because a bound is only right relative to what waits on it. Forty-five minutes is a fair deadline for a backup on a
+ * clinic's disk; inside a seventy-five-minute CI job that also has to prove a restore, it is a deadline that outlives the job, so the job is what fails
+ * and the child never gets to say what went wrong. The proof in `deploy/windows/recovery/` sets both of the long ones small for that reason.
+ */
+const minutes = (value: string | undefined, name: string, fallbackMinutes: number): number => positiveInteger(value, name, fallbackMinutes) * 60 * 1000;
+
 export const resolveConfig = (input: ResolveInput): RecoveryConfig => {
   const env = input.env;
   const value = (key: string): string => (env[key] ?? '').trim();
@@ -146,9 +155,11 @@ export const resolveConfig = (input: ResolveInput): RecoveryConfig => {
     keyFile: keyFile === '' ? null : keyFile,
     rehearsalEveryDays: positiveInteger(value('RECOVERY_REHEARSAL_DAYS'), 'RECOVERY_REHEARSAL_DAYS', 30),
     // A run that outlives this is not a slow backup, it is a stuck one, and the next hour's slot must not be spent waiting for it.
-    backupTimeoutMs: 45 * 60 * 1000,
-    rehearsalTimeoutMs: 4 * 60 * 60 * 1000,
-    keyCheckTimeoutMs: 5 * 60 * 1000,
+    backupTimeoutMs: minutes(value('RECOVERY_BACKUP_TIMEOUT_MINUTES'), 'RECOVERY_BACKUP_TIMEOUT_MINUTES', 45),
+    // Never longer than the backup's own bound: a restore of a dump cannot legitimately take longer than producing it, and the rehearsal is the step
+    // the go-live checklist waits on - a four-hour deadline there is a checklist that hangs rather than a rehearsal that reports. It was four hours.
+    rehearsalTimeoutMs: minutes(value('RECOVERY_REHEARSAL_TIMEOUT_MINUTES'), 'RECOVERY_REHEARSAL_TIMEOUT_MINUTES', 45),
+    keyCheckTimeoutMs: minutes(value('RECOVERY_KEY_CHECK_TIMEOUT_MINUTES'), 'RECOVERY_KEY_CHECK_TIMEOUT_MINUTES', 5),
     installationId: value('INSTALLATION_ID') || null,
     env,
   };

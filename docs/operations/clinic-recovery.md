@@ -84,6 +84,25 @@ The record is a table, one row per objective, with the measurement and the verdi
 unreconciled financial totals, duplicate external submissions and the cloud RPO. They need a person comparing the clinic's books, or an upload path this
 installation does not have. A row that said NOT MEASURED would make every record a failure for a reason nobody can fix, so they are named here instead.
 
+## The deadlines
+
+Every child the service spawns has one, and each is set in the installation's `.env`:
+
+| What | Key | Default |
+|---|---|---|
+| the backup (`backup.sh`, `pg_dump`, `rclone`, `age`) | `RECOVERY_BACKUP_TIMEOUT_MINUTES` | 45 |
+| the rehearsal (`restore.sh`, `restore-documents.sh`) | `RECOVERY_REHEARSAL_TIMEOUT_MINUTES` | 45 |
+| the key check (`check-key.sh`) | `RECOVERY_KEY_CHECK_TIMEOUT_MINUTES` | 5 |
+
+A child that outlives its deadline is killed and recorded as `timed-out`, with the shell's last line as the detail, so the answer names what happened
+rather than going quiet.
+
+The rule these numbers follow, and the reason they are settings rather than constants: **a deadline must be shorter than the budget of whatever waits
+on it.** A run that outlives the thing watching it is a run whose own failure never gets to speak, and the watcher's timeout is what a person sees. The
+rehearsal's deadline was four hours until that was noticed, inside a CI job with a seventy-five-minute budget; the proof in
+`deploy/windows/recovery/prove-recovery.ps1` now passes ten minutes for both long ones, so a stuck child fails at its own step, in its own words,
+before the job does.
+
 ## Where its records are
 
 | What | Where |

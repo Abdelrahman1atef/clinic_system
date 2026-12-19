@@ -23,6 +23,49 @@ const code = (text: string): string =>
     .join('\n');
 
 describe('the backup shell outside the image', () => {
+  it('never lets a database client wait for a password it cannot be given', () => {
+    // A service has no terminal, so a prompt does not fail - it waits. `-w` turns that wait into "no password supplied", which is a message. Every
+    // client in the backup scripts carries it, and this walks them all rather than the one that hung.
+    for (const name of ['backup.sh', 'restore.sh', 'check-key.sh']) {
+      // An invocation, not a mention: the command at the start of a line, after a `\!`, or inside a `$( )`. `fail "pg_dump"` and `command -v psql` are
+      // neither.
+      const invocations = code(read(name))
+        .split('\n')
+        .filter((line) => /^\s*(\\!\s+)?(psql|pg_dump|pg_restore)\s/.test(line) || /\$\((psql|pg_dump|pg_restore)\s/.test(line));
+      for (const line of invocations) {
+        expect({ name, line: line.trim().slice(0, 60), nonInteractive: /\s-w\s|\s--no-password\b/.test(line) }).toEqual({
+          name,
+          line: line.trim().slice(0, 60),
+          nonInteractive: true,
+        });
+      }
+    }
+  });
+
+  it('says what it is doing between the target guard and the dump, so a stall names its own statement', () => {
+    // The run that hung printed the target guard's line and then nothing for forty-five minutes; `backup: starting` comes after the bypass check, so its
+    // absence was the only evidence of where the run stopped. Each phase prints now.
+    const script = code(read('backup.sh'));
+    const order = [
+      'sh "$TARGET_GUARD"',
+      'echo "backup: target ok; checking the role may read every table"',
+      'BYPASS_OK="$(psql',
+      'echo "backup: the role may read every table"',
+      'echo "backup: starting $TS"',
+      'echo "backup: opening the snapshot"',
+      '\\! echo "backup: pg_dump starting"',
+      '\\! pg_dump',
+      '\\! echo "backup: pg_dump finished"',
+      'echo "backup: dump and manifest written"',
+    ];
+    let at = -1;
+    for (const line of order) {
+      const found = script.indexOf(line);
+      expect({ line, found: found > at }).toEqual({ line, found: true });
+      at = found;
+    }
+  });
+
   it('names the manifest path, and defaults it to the one the image has', () => {
     const script = read('backup.sh');
     expect(script).toContain('MANIFEST_JS="${MANIFEST_JS:-/manifest.mjs}"');

@@ -121,7 +121,30 @@ describe('the configuration the service resolves', () => {
     expect(resolve().rehearsalEveryDays).toBe(30);
     expect(resolve({ RECOVERY_REHEARSAL_DAYS: '7' }).rehearsalEveryDays).toBe(7);
     expect(resolve().backupTimeoutMs).toBe(45 * 60 * 1000);
-    expect(resolve().rehearsalTimeoutMs).toBe(4 * 60 * 60 * 1000);
+    // Not four hours: a restore of a dump cannot take longer than making it, and a deadline that outlives the thing waiting on it means the waiter is
+    // what fails. The proof sets both small in CI for the same reason, one level down.
+    expect(resolve().rehearsalTimeoutMs).toBe(45 * 60 * 1000);
+    expect(resolve().keyCheckTimeoutMs).toBe(5 * 60 * 1000);
+  });
+
+  it('never gives the rehearsal a longer deadline than the backup it is restoring', () => {
+    // The relation is the rule; the numbers are one instance of it. A restore that outlives the dump it restores is stuck, and a deadline longer than the
+    // thing waiting on it means the waiter fails instead - which is how four hours inside a seventy-five-minute job went unnoticed.
+    const config = resolve();
+    expect(config.rehearsalTimeoutMs).toBeLessThanOrEqual(config.backupTimeoutMs);
+  });
+
+  it('takes every child deadline from the .env, so a proof can set a bound shorter than its own budget', () => {
+    const short = resolve({ RECOVERY_BACKUP_TIMEOUT_MINUTES: '10', RECOVERY_REHEARSAL_TIMEOUT_MINUTES: '12', RECOVERY_KEY_CHECK_TIMEOUT_MINUTES: '2' });
+    expect(short.backupTimeoutMs).toBe(10 * 60 * 1000);
+    expect(short.rehearsalTimeoutMs).toBe(12 * 60 * 1000);
+    expect(short.keyCheckTimeoutMs).toBe(2 * 60 * 1000);
+  });
+
+  it('refuses a deadline that is not a whole number of minutes, rather than running without one', () => {
+    expect(() => resolve({ RECOVERY_BACKUP_TIMEOUT_MINUTES: 'ten' })).toThrow(/RECOVERY_BACKUP_TIMEOUT_MINUTES/);
+    expect(() => resolve({ RECOVERY_REHEARSAL_TIMEOUT_MINUTES: '0' })).toThrow(/RECOVERY_REHEARSAL_TIMEOUT_MINUTES/);
+    expect(() => resolve({ RECOVERY_KEY_CHECK_TIMEOUT_MINUTES: '1.5' })).toThrow(/RECOVERY_KEY_CHECK_TIMEOUT_MINUTES/);
   });
 
   it('refuses a rehearsal cadence that is not a number, instead of rehearsing never or hourly', () => {

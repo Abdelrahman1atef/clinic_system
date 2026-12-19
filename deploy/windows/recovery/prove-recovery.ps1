@@ -33,11 +33,20 @@ param(
   [string]$BundleRoot = '',
   [string]$TargetDir = 'D:\clinic-backup',
   [string]$KeyMedia = '',
-  [int]$TimeoutSeconds = 600
+  [int]$TimeoutSeconds = 600,
+  # The deadline each child gets, in minutes, written into the installation's .env before anything runs. Ten and two rather than the clinic defaults of
+  # 45 and 5: a bound is only right relative to what waits on it, and what waits on these is a CI job with a 75-minute budget that also has to prove a
+  # restore. At 45 minutes the backup outlived the job and the job was the thing that failed, so nobody ever heard the child say what was wrong.
+  [int]$BackupTimeoutMinutes = 10,
+  [int]$RehearsalTimeoutMinutes = 10,
+  [int]$KeyCheckTimeoutMinutes = 2
 )
 
 $ErrorActionPreference = 'Stop'
 $script:Total = 7
+$script:Started = Get-Date
+$script:StageStarted = $null
+$script:StageNumber = 0
 $script:LogFile = Join-Path $env:TEMP ('prove-recovery-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
 if ($BundleRoot -eq '') { $BundleRoot = $RepoRoot }
@@ -62,10 +71,19 @@ function Fail {
   exit $Number
 }
 
+# Every stage announces itself with the clock, and the stage before it says how long it took. A proof that stalls is then a proof whose log names the stage
+# it stalled in and how long it had been there - which is the question a 44-minute silence at step 9 could not answer from the outside. The log file is in
+# $env:TEMP and the workflow posts its tail to the pull request, because this lane cannot read a job log without a token.
 function Head {
   param([int]$Number, [string]$Text)
+  if ($null -ne $script:StageStarted) {
+    $took = [int]((Get-Date) - $script:StageStarted).TotalSeconds
+    Say ('    (stage ' + $script:StageNumber + ' took ' + $took + 's)')
+  }
+  $script:StageStarted = Get-Date
+  $script:StageNumber = $Number
   Say ''
-  Say ('--- ' + $Number + '/' + $script:Total + '  ' + $Text)
+  Say ('--- ' + $Number + '/' + $script:Total + '  ' + $Text + '    [' + (Get-Date -Format 'HH:mm:ss') + ']')
 }
 
 function Invoke-Native {
@@ -120,10 +138,19 @@ function Invoke-Recovery {
   return Invoke-Native -Exe 'node.exe' -ArgList (@($cli, $Command, '--bundle-root', $BundleRoot) + $ArgList)
 }
 
+# The status, parsed, or a failure that names the step. Every assertion about the verdict reads `Json`, so a status that prints something other than JSON
+# used to reach them as a null: the assertions failed, but with "the verdict to be ok" and an empty value - which reads like the service answered wrongly
+# rather than like the proof could not read the answer at all.
 function Get-RecoveryStatus {
+  param([int]$Step)
   $result = Invoke-Recovery -Command 'status' -ArgList @('--json')
   $parsed = $null
-  try { $parsed = $result.Output | ConvertFrom-Json } catch { $parsed = $null }
+  try {
+    $parsed = $result.Output | ConvertFrom-Json
+  }
+  catch {
+    Fail $Step '`clinic-recovery status --json` to print JSON' ($result.Output + ' (' + $_.Exception.Message + ')') 'A check that cannot read its answer is not a pass, and this is the answer four assertions below are made of.'
+  }
   return [pscustomobject]@{ Code = $result.Code; Json = $parsed; Raw = $result.Output }
 }
 
@@ -182,12 +209,28 @@ catch {
   Fail 1 'the .env to name the recipient, the key and the target' ($_.Exception.Message) 'The file is at ' + $envFile + '.'
 }
 if (-not (Test-Path -LiteralPath $TargetDir)) { New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null }
-$hostCopy = Get-ChildItem -Path $DataRoot, $InstallRoot -Recurse -Filter '*age.key' -ErrorAction SilentlyContinue | Select-Object -First 1
+# `-ErrorAction SilentlyContinue` here made the one check that matters most pass when it could not run: a scan that hit a directory it could not read
+# returned nothing, and nothing reads as "the key is only on the stick". It stops now, and a scan that cannot run is a failure that says so.
+$hostCopy = $null
+try {
+  $hostCopy = Get-ChildItem -Path $DataRoot, $InstallRoot -Recurse -Filter '*age.key' -ErrorAction Stop | Select-Object -First 1
+}
+catch {
+  Fail 1 'the installation to be searchable for a copy of the key' ($_.Exception.Message) 'This is the check that says the private half is only on the clinic''s stick; a search that cannot run is not evidence of that.'
+}
 if ($hostCopy -ne $null) {
   Fail 1 'no copy of the private key under the installation' $hostCopy.FullName 'The private half belongs on the clinic''s media only. This is the check start.sh --init makes too.'
 }
 Say ('    recipient ' + $recipient)
 Say ('    private   ' + $keyFile + ' (outside the installation, as the clinic''s stick is)')
+
+# The deadlines, before anything that has one. Written into the .env rather than passed on a command line, because the CLI reads them from there and so
+# does the service: one file, one answer for both, and the proof states the number it is running under instead of assuming the default.
+Say ''
+Say ('    bounds:  backup ' + $BackupTimeoutMinutes + ' min, rehearsal ' + $RehearsalTimeoutMinutes + ' min, key check ' + $KeyCheckTimeoutMinutes + ' min')
+Set-DotEnvValue -Path $envFile -Key 'RECOVERY_BACKUP_TIMEOUT_MINUTES' -Value ([string]$BackupTimeoutMinutes)
+Set-DotEnvValue -Path $envFile -Key 'RECOVERY_REHEARSAL_TIMEOUT_MINUTES' -Value ([string]$RehearsalTimeoutMinutes)
+Set-DotEnvValue -Path $envFile -Key 'RECOVERY_KEY_CHECK_TIMEOUT_MINUTES' -Value ([string]$KeyCheckTimeoutMinutes)
 
 # 2 - the service, installed
 Head 2 'the service'
@@ -221,7 +264,7 @@ if (-not (Test-Path -LiteralPath $heartbeat)) { Fail 3 'the heartbeat the servic
 $beat = Get-Content -LiteralPath $heartbeat -Raw | ConvertFrom-Json
 if ($beat.outcome -ne 'success') { Fail 3 'the heartbeat to say success' ($beat | ConvertTo-Json -Compress) 'The service records what the run did; a failed outcome here is the run disagreeing with its exit code.' }
 Say ('    heartbeat: ' + (Get-Content -LiteralPath $heartbeat -Raw).Trim())
-$status = Get-RecoveryStatus
+$status = Get-RecoveryStatus -Step 3
 if ($status.Code -ne 0) { Fail 3 '`clinic-recovery status` to exit 0 after a good backup' ('exit ' + $status.Code + ': ' + $status.Raw) 'The state file is at ' + $stateFile + '.' }
 if ($status.Json.verdict -ne 'ok') { Fail 3 'the verdict to be ok' $status.Json.verdict 'The service answered something other than ok after a successful run.' }
 Say ('    status: ' + $status.Json.verdict)
@@ -238,14 +281,14 @@ $failedBeat = Get-Content -LiteralPath $heartbeat -Raw | ConvertFrom-Json
 if ($failedBeat.outcome -ne 'failed') { Fail 4 'the heartbeat to say failed' ($failedBeat | ConvertTo-Json -Compress) 'A failed run that leaves a success heartbeat is a clinic told its data is safe when it is not.' }
 if ($failedBeat.reason -ne 'backup-target') { Fail 4 'the reason to be backup-target' $failedBeat.reason 'The shell names its own refusal; the service carries it through rather than paraphrasing it.' }
 Say ('    heartbeat: outcome=' + $failedBeat.outcome + ' reason=' + $failedBeat.reason)
-$failing = Get-RecoveryStatus
+$failing = Get-RecoveryStatus -Step 4
 if ($failing.Code -eq 0) { Fail 4 'status to fail when the last run failed' 'it exited 0' 'A status that passes on a broken machine is the answer this service exists not to give.' }
 if (($failing.Json.verdict -ne 'failing') -and ($failing.Json.verdict -ne 'blocked')) {
   Fail 4 'the verdict to be failing or blocked' $failing.Json.verdict 'The state file is at ' + $stateFile + '.'
 }
 Say ('    status: ' + $failing.Json.verdict)
 $second = Invoke-Recovery -Command 'once'
-$blocked = Get-RecoveryStatus
+$blocked = Get-RecoveryStatus -Step 4
 if ($blocked.Json.verdict -ne 'blocked') { Fail 4 'two failures in a row to read as blocked' $blocked.Json.verdict 'One missed hour is a hiccup; two is a disk that is not there, and the answer has to say so.' }
 Say ('    status after the second failure: ' + $blocked.Json.verdict)
 New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
@@ -261,8 +304,6 @@ Say ('    recorded at ' + $keyState.last_ok_at)
 
 # 6 - the rehearsal
 Head 6 'the restore rehearsal'
-$before = @()
-try { $before = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age') } catch { $before = @() }
 $rehearse = Invoke-Recovery -Command 'rehearse'
 if ($rehearse.Code -ne 0) { Fail 6 'a restore into a scratch database to verify' ('exit ' + $rehearse.Code + ': ' + $rehearse.Output) 'The rehearsal writes the restore output into its log; the record says which objective failed.' }
 $rehearsal = (Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json).rehearsal
@@ -276,23 +317,59 @@ Say ('    restored in ' + $rehearsal.restore_seconds + 's, newest dump ' + $rehe
 # 7 - the clean-up
 Head 7 'the clean-up'
 $stop = Invoke-Native -Exe 'sc.exe' -ArgList @('stop', 'clinic-recovery') -Quiet
-Start-Sleep -Seconds 3
-$stopped = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
-Say ('    clinic-recovery: ' + $stopped.Status)
+# The stop is asserted, not printed. It used to be a `Say` of `$stopped.Status`, so a service that never stopped - or had already gone - printed an empty
+# line and the step passed, which is the same shape as every other check fixed in this patch. Bounded, because `sc.exe stop` returns while the SCM is
+# still `StopPending`: thirty seconds, then a failure that says what the last state was.
+$stoppedStatus = ''
+for ($attempt = 0; $attempt -lt 30; $attempt++) {
+  Start-Sleep -Seconds 1
+  $stopped = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
+  if ($null -eq $stopped) { $stoppedStatus = 'gone'; break }
+  $stoppedStatus = [string]$stopped.Status
+  if ($stoppedStatus -eq 'Stopped') { break }
+}
+if ($stoppedStatus -ne 'Stopped') {
+  Fail 7 'the service to be stopped' $stoppedStatus 'A service left running holds the state file and the log open, and the clean-up assertions below are about a machine at rest.'
+}
+Say ('    clinic-recovery: ' + $stoppedStatus)
 $scratch = @()
 # Asked of the database itself, with the owner connection string the .env already holds, rather than of the port a second setting names.
 $ownerUrl = Get-DotEnvValue -Path $envFile -Key 'DATABASE_MIGRATION_URL'
+$psqlExe = Join-Path $hostBin '..\pgsql\bin\psql.exe'
+# This path was `..\pgsql` plus a backspace plus `in\psql.exe` in the file for one revision, and the `catch` below turned "psql could not be found" into
+# "there is no scratch database left behind" - a check that could not fail, guarding the one thing step 7 exists for. Both halves are fixed: the path is
+# asserted before it is used, and a psql that cannot answer is a failure rather than an empty answer.
+if (-not (Test-Path -LiteralPath $psqlExe)) {
+  Fail 7 'psql.exe to ask the database about scratch databases' $psqlExe 'Without it this check cannot run, and a check that cannot run is not a pass.'
+}
 try {
-  $dbs = Invoke-Native -Exe (Join-Path $hostBin '..\pgsqlin\psql.exe') -ArgList @($ownerUrl, '-X', '-tAc', "SELECT datname FROM pg_database WHERE datname LIKE 'clinic_rehearsal_%'") -Quiet
-} catch { $dbs = $null }
-if ($dbs -ne $null -and $dbs.Output.Trim() -ne '') { $scratch = @($dbs.Output.Trim() -split "`n") }
+  $dbs = Invoke-Native -Exe $psqlExe -ArgList @($ownerUrl, '-X', '-tAc', "SELECT datname FROM pg_database WHERE datname LIKE 'clinic_rehearsal_%'") -Quiet
+} catch {
+  Fail 7 'the database to answer whether a scratch database is left' ($_.Exception.Message) ('The owner connection string comes from ' + $envFile + '.')
+}
+if ($dbs.Output.Trim() -ne '') { $scratch = @($dbs.Output.Trim() -split "`n") }
 if ($scratch.Count -gt 0) { Fail 7 'the scratch database to be dropped' ($scratch -join ', ') 'A rehearsal that leaves a copy of the clinic''s data behind is a second clinic on the clinic''s disk.' }
 Say '    no scratch database left behind'
-$workspaces = @(Get-ChildItem -LiteralPath $recoveryDir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'rehearsal-*' })
+# Where the rehearsal actually writes, which is `Recovery\rehearsals\rehearsal-<random>` - `rehearsal.ts` makes it with `mkdtempSync` under
+# `config.rehearsalDir`. This scan used to look in `Recovery` itself, one level up, so it could not have found a workspace even when one was there: a
+# check that looks in the wrong directory is as vacuous as one that cannot run, and this one guards the documents decrypted in the clear.
+$rehearsalDir = Join-Path $recoveryDir 'rehearsals'
+if (-not (Test-Path -LiteralPath $rehearsalDir)) {
+  Fail 7 'the rehearsal directory to exist' $rehearsalDir 'Step 6 recorded its rehearsal into it, so its absence means the rehearsal wrote somewhere else.'
+}
+$workspaces = @()
+try {
+  $workspaces = @(Get-ChildItem -LiteralPath $rehearsalDir -Directory -ErrorAction Stop | Where-Object { $_.Name -like 'rehearsal-*' })
+}
+catch {
+  Fail 7 'the rehearsal directory to be searchable for a workspace' ($_.Exception.Message) 'It holds the documents decrypted in the clear, so a scan that cannot look is not evidence that none is left.'
+}
 if ($workspaces.Count -gt 0) { Fail 7 'the rehearsal workspace to be removed' ($workspaces[0].FullName) 'It holds the documents decrypted in the clear.' }
 Say '    no decrypted workspace left behind'
 
 Say ''
+Say ('    (stage ' + $script:StageNumber + ' took ' + [int]((Get-Date) - $script:StageStarted).TotalSeconds + 's)')
 Say 'clinic-recovery: a backup ran, the missing disk failed loudly, the key opened the newest dump, and a restore verified against the manifest.'
+Say ('total: ' + [int]((Get-Date) - $script:Started).TotalSeconds + 's')
 Say ('log: ' + $script:LogFile)
 exit 0

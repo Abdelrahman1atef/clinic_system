@@ -355,7 +355,12 @@ catch {
 }
 Say ('    ' + $recoveryDir + ', ' + $backupsDir + ': full control for ' + ($RecoveryAccounts -join ', '))
 Say ('    ' + $logsDir + ': modify for the same account')
-Say '    Configuration and Uploads: read only, for the account that runs the service'
+# What was granted, not what was meant to be: the read-only grants above are conditional on the directory existing, and a line that claims both either
+# way is a line that can be false.
+$readOnly = @()
+if (Test-Path -LiteralPath $configurationDir) { $readOnly += 'Configuration' }
+if (Test-Path -LiteralPath $uploadsDir) { $readOnly += 'Uploads' }
+Say ('    read only, for the account that runs the service: ' + ($readOnly -join ', '))
 
 # 5 - the start
 Head 5 'the start'

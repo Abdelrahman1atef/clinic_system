@@ -52,9 +52,11 @@ export const spawnChild: SpawnFn = (input, hooks) =>
       shell: false,
     });
 
-    if (input.stdin !== undefined) {
-      child.stdin?.end(input.stdin);
-    }
+    // The pipe is closed either way. Leaving it open when the caller had nothing to say meant a child that reads stdin - `psql` asking for a password the
+    // connection string did not carry - blocked until its deadline instead of failing in a second. That is the forty-five-minute hang on
+    // `windows-latest`: `documents: 0`, no output, and the timeout blamed on the backup rather than on a prompt nobody could answer.
+    if (input.stdin !== undefined) child.stdin?.end(input.stdin);
+    else child.stdin?.end();
 
     if (hooks && hooks.onSpawn) hooks.onSpawn({ kill: () => child.kill() });
 

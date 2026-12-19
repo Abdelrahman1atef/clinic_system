@@ -162,6 +162,138 @@ describe('the recovery scripts a clinic runs', () => {
     expect(code(prove)).toContain("LIKE 'clinic_rehearsal_%'");
     expect(code(prove)).toContain("Where-Object { $_.Name -like 'rehearsal-*' }");
   });
+
+  it('ask the database whether a scratch database is left, and fail if it cannot ask', () => {
+    // The check this guards could not fail for one revision: the psql path in the script held a literal backspace (`..\pgsql<BS>in\psql.exe`), the call
+    // threw, and the `catch` turned "psql is not there" into "there is no scratch database left behind". The path is asserted before use and a psql that
+    // cannot answer is a `Fail 7`, because a check that cannot run is not a pass.
+    expect(code(prove)).toContain("Join-Path $hostBin '..\\pgsql\\bin\\psql.exe'");
+    expect(code(prove)).toContain("if (-not (Test-Path -LiteralPath $psqlExe))");
+    expect(code(prove)).toContain("Fail 7 'psql.exe to ask the database about scratch databases'");
+    expect(code(prove)).toContain("Fail 7 'the database to answer whether a scratch database is left'");
+  });
+
+  it('assert the service is stopped, rather than printing whatever state it is in', () => {
+    // `Say ('clinic-recovery: ' + $stopped.Status)` passed for a service that never stopped and for one that was not there at all, because both print
+    // an empty string. The step's claim is that the machine is at rest before the clean-up assertions run.
+    expect(code(prove)).toContain("Fail 7 'the service to be stopped'");
+    expect(code(prove)).toContain('for ($attempt = 0; $attempt -lt 30; $attempt++)');
+    expect(code(prove)).not.toContain("Say ('    clinic-recovery: ' + $stopped.Status)");
+  });
+
+  it('look for a rehearsal workspace where the rehearsal actually writes one', () => {
+    // The scan looked in `Recovery` while `rehearsal.ts` creates `Recovery\rehearsals\rehearsal-<random>` with `mkdtempSync`, so it could not have found a
+    // workspace even when one was there. A check that looks in the wrong directory passes for the same reason one that cannot run does.
+    const rehearsal = fs.readFileSync(path.join(ROOT, 'server/src/recovery/rehearsal.ts'), 'utf8');
+    expect(rehearsal).toContain("fs.mkdtempSync(path.join(deps.config.rehearsalDir, 'rehearsal-'))");
+    expect(code(prove)).toContain("$rehearsalDir = Join-Path $recoveryDir 'rehearsals'");
+    expect(code(prove)).toContain("Get-ChildItem -LiteralPath $rehearsalDir -Directory -ErrorAction Stop");
+    expect(code(prove)).toContain("Fail 7 'the rehearsal directory to exist'");
+    expect(code(prove)).toContain("Fail 7 'the rehearsal directory to be searchable for a workspace'");
+  });
+
+  it('test every value a silenced error produces, immediately', () => {
+    // `-ErrorAction SilentlyContinue` is allowed only where the nothing it can return is itself the finding: a service that is not there, a state that
+    // never reached Stopped. Anywhere else it is a check that passes because it could not look - the key scan and the workspace scan were both that.
+    const lines = code(prove).split('\n');
+    const silenced = lines
+      .map((line, index) => ({ line, index }))
+      .filter((entry) => entry.line.includes('-ErrorAction SilentlyContinue'));
+    expect(silenced.length).toBeGreaterThan(0);
+    for (const entry of silenced) {
+      const window = lines.slice(entry.index, entry.index + 5).join('\n');
+      expect({ line: entry.line.trim(), tested: /\$null -eq|-eq \$null|Fail \d/.test(window) }).toEqual({
+        line: entry.line.trim(),
+        tested: true,
+      });
+    }
+  });
+
+  it('let every step fail, so no step is only a report', () => {
+    // The floor under the printed-value shape a static test cannot see: each of the seven stages has to own at least one `Fail`, or it is a stage whose
+    // claim nothing can contradict. Step 7's stop used to be exactly that.
+    const text = code(prove);
+    const stages = [...text.matchAll(/^Head (\d) '/gm)].map((match) => ({ number: match[1], index: match.index ?? 0 }));
+    expect(stages).toHaveLength(7);
+    for (const [position, stage] of stages.entries()) {
+      const end = position + 1 < stages.length ? stages[position + 1].index : text.length;
+      const body = text.slice(stage.index, end);
+      expect({ step: stage.number, canFail: new RegExp(`Fail ${stage.number} `).test(body) }).toEqual({ step: stage.number, canFail: true });
+    }
+  });
+
+  it('never swallow an error into a passing check', () => {
+    // The class, not the instance. A `catch` that assigns nothing and carries on turns "this check could not run" into "this check passed" - which is
+    // how a literal backspace in the psql path made step 7's assertion vacuous for every run of this proof. Every catch here has to end in `Fail`,
+    // `Say` or a rethrow, and a future one has to as well.
+    const catches = (text: string): Array<{ line: number; body: string }> => {
+      const found: Array<{ line: number; body: string }> = [];
+      for (const match of text.matchAll(/catch\s*\{/g)) {
+        let depth = 1;
+        let index = (match.index ?? 0) + match[0].length;
+        while (depth > 0 && index < text.length) {
+          if (text[index] === '{') depth += 1;
+          else if (text[index] === '}') depth -= 1;
+          index += 1;
+        }
+        const body = text.slice((match.index ?? 0) + match[0].length, index - 1);
+        found.push({ line: text.slice(0, match.index).split('\n').length, body });
+      }
+      return found;
+    };
+
+    for (const [name, text] of [['prove-recovery.ps1', code(prove)], ['install-recovery-service.ps1', code(install)]] as const) {
+      const vacuous = catches(text).filter((entry) => !/\b(Fail|Say|throw)\b/.test(entry.body));
+      expect({ name, vacuous }).toEqual({ name, vacuous: [] });
+    }
+  });
+
+  it('fail when `status --json` prints something that is not JSON, instead of asserting against a null', () => {
+    expect(code(prove)).toContain('function Get-RecoveryStatus {');
+    expect(code(prove)).toContain('param([int]$Step)');
+    expect(code(prove)).toContain("Fail $Step '`clinic-recovery status --json` to print JSON'");
+    expect(code(prove)).toContain('$status = Get-RecoveryStatus -Step 3');
+    expect(code(prove)).toContain('$failing = Get-RecoveryStatus -Step 4');
+    expect(code(prove)).toContain('$blocked = Get-RecoveryStatus -Step 4');
+  });
+
+  it('search the installation for a copy of the key, and fail when the search cannot run', () => {
+    // `-ErrorAction SilentlyContinue` made the most important check in the file pass when it could not look: no result reads as "the key is only on the
+    // stick".
+    const scan = code(prove).split('\n').find((line) => line.includes("Filter '*age.key'"));
+    expect(scan).toBeDefined();
+    expect(scan).toContain('-ErrorAction Stop');
+    expect(scan).not.toContain('SilentlyContinue');
+    expect(code(prove)).toContain("Fail 1 'the installation to be searchable for a copy of the key'");
+    // And nothing in the proof reads a variable it never sets, which is what the removed `$before` block was.
+    expect(code(prove)).not.toContain('$before');
+  });
+
+  it('carry no control characters, because one of them ate a path', () => {
+    // Found in the proof: a `\b` written into a string became a backspace, so the path named a file that could not exist and the check around it passed
+    // for the wrong reason. Nothing in these files needs a control character other than a newline, a carriage return or a tab.
+    for (const file of ['install-recovery-service.ps1', 'prove-recovery.ps1', 'test-cli-order.ps1', 'test-wait-service.ps1', 'test-stages.ps1']) {
+      const text = fs.readFileSync(path.join(ROOT, 'deploy/windows/recovery', file), 'utf8');
+      const offending = [...text].filter((character) => character.charCodeAt(0) < 32 && !'\n\r\t'.includes(character));
+      expect({ file, offending }).toEqual({ file, offending: [] });
+    }
+  });
+
+  it('write the deadlines it runs its children under, so the proof can be shorter than the job that waits on it', () => {
+    expect(code(prove)).toContain('[int]$BackupTimeoutMinutes = 10');
+    expect(code(prove)).toContain('[int]$RehearsalTimeoutMinutes = 10');
+    expect(code(prove)).toContain('[int]$KeyCheckTimeoutMinutes = 2');
+    expect(code(prove)).toContain("Set-DotEnvValue -Path $envFile -Key 'RECOVERY_BACKUP_TIMEOUT_MINUTES'");
+    expect(code(prove)).toContain("Set-DotEnvValue -Path $envFile -Key 'RECOVERY_REHEARSAL_TIMEOUT_MINUTES'");
+    expect(code(prove)).toContain("Set-DotEnvValue -Path $envFile -Key 'RECOVERY_KEY_CHECK_TIMEOUT_MINUTES'");
+  });
+
+  it('name the stage it is in, with the clock, so a stall is not a silence', () => {
+    expect(code(prove)).toContain("Say ('--- ' + $Number + '/' + $script:Total + '  ' + $Text + '    [' + (Get-Date -Format 'HH:mm:ss') + ']')");
+    expect(code(prove)).toContain("Say ('    (stage ' + $script:StageNumber + ' took ' + $took + 's)')");
+    // And the case for it runs the function rather than reading it: the behaviour is a timestamp, which text cannot assert.
+    expect(workflow).toContain('deploy\\windows\\recovery\\test-stages.ps1');
+  });
 });
 
 describe('the job that runs them', () => {
@@ -194,5 +326,29 @@ describe('the job that runs them', () => {
     expect(workflow).toContain('if: failure()');
     expect(workflow).toContain('clinic-recovery.log');
     expect(workflow).toContain('state.json');
+  });
+
+  it('puts the failure where a lane without a token can read it', () => {
+    // A job log needs a token and an artifact needs one too, so a red run whose log nobody can read costs the next person an hour - which is what a
+    // 44-minute silence at step 9 cost. The comment is the only route out of the runner that this lane can read.
+    expect(workflow).toContain('pull-requests: write');
+    expect(workflow).toContain('gh pr comment');
+    expect(workflow).toContain('GH_TOKEN');
+    // Redacted before it leaves the runner, not after.
+    expect(workflow).toContain('function Redact');
+    expect(workflow).toContain('postgresql://***@');
+  });
+
+  it('gives the proof a bound shorter than the job budget, so the child fails before the job does', () => {
+    // The hierarchy that hid the stall: a 45-minute backup inside a 75-minute job whose proof also has to restore, rehearse and clean up. The job died
+    // and the child never spoke. This asserts the relation, not the number, so a later edit to either side has to keep it true.
+    const budget = /timeout-minutes:\s*(\d+)/.exec(workflow);
+    expect(budget).not.toBeNull();
+    const jobMinutes = Number(budget![1]);
+    const bounds = [...workflow.matchAll(/-(Backup|Rehearsal|KeyCheck)TimeoutMinutes (\d+)/g)].map((match) => Number(match[2]));
+    expect(bounds).toHaveLength(3);
+    for (const minutes of bounds) expect(minutes).toBeLessThan(jobMinutes);
+    // And the proof is told them on its own step, rather than inheriting a default it never states.
+    expect(workflow).toContain('-BackupTimeoutMinutes 10 -RehearsalTimeoutMinutes 10 -KeyCheckTimeoutMinutes 2');
   });
 });

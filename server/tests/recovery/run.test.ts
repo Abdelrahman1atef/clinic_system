@@ -90,6 +90,19 @@ describe('classifying what the shell said', () => {
     expect(result.reason).toBe('timeout');
   });
 
+  it('keeps the last line of stderr in a timeout, because a hang explains itself there', () => {
+    // A forty-five-minute timeout on windows-latest reported only stdout's last line - the target guard's - and read as a silent hang. `psql` asks for a
+    // password on stderr, so a run that is waiting for one says so on the stream the detail used to ignore.
+    const result = classifyBackupResult({
+      code: null,
+      timedOut: true,
+      stdout: 'backup: target ok; checking the role may read every table\n',
+      stderr: 'Password for user clinic_bypass: \n',
+    });
+    expect(result.detail).toContain('checking the role may read every table');
+    expect(result.detail).toContain('Password for user clinic_bypass:');
+  });
+
   it('does not read a success out of a run that printed no ok line', () => {
     // The shell writes `backup: ok <ts>` only after the upload, the retention and the documents mirror. An exit 0 without it is a run that was cut
     // short by something the script could not see, and calling it a success is the false green this whole service exists to avoid.

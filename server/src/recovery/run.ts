@@ -59,10 +59,13 @@ export const classifyBackupResult = (result: Pick<ChildResult, 'code' | 'timedOu
   }
 
   if (result.timedOut) {
+    // Both streams. The line that explains a hang is usually the one that is not on stdout - `psql` asks for a password on stderr, and a timeout that
+    // reported only stdout's last line described a forty-five-minute silence as the last thing the run said before it stopped saying anything.
+    const said = [lastLine(result.stdout), lastLine(result.stderr)].filter((line): line is string => line !== null);
     return {
       outcome: 'timed-out',
       reason: 'timeout',
-      detail: `the run did not finish within its bound and was stopped${lastLine(result.stdout) ? `; last line: ${lastLine(result.stdout)}` : ''}`,
+      detail: `the run did not finish within its bound and was stopped${said.length === 0 ? '' : `; last line: ${said.join(' | last line: ')}`}`,
       documents: 0,
     };
   }
