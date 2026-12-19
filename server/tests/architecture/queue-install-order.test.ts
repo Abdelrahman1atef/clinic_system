@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { PrismaClient } from '@prisma/client';
+import { Client } from 'pg';
 import { QUEUE_ROLE, QUEUE_SCHEMA, roleStatements } from '../../src/cli/db-roles';
 import { TEST_DATABASE_URL, TEST_DB_ROLE_PASSWORD } from '../setup/env';
 
@@ -66,57 +67,21 @@ const withQueueSchema = async (name: string, body: (url: string) => Promise<void
 };
 
 /**
- * The migration file, split into the statements it is made of.
+ * A file of statements, executed as **one message** on `pg`'s simple query protocol.
  *
- * **`$executeRawUnsafe` uses the extended protocol, which carries one statement per message**: handing it the whole file fails with `42601 cannot insert
- * multiple commands into a prepared statement` before anything runs (the reviewer hit exactly that against PostgreSQL 16.2 - the case this file's first version
- * could not run in the sandbox it was written in). So the file is split here, respecting `$$` bodies, single-quoted strings and `--` comments, and each
- * statement is executed on its own.
+ * `$executeRawUnsafe` uses the extended protocol, which carries one statement per message: handing it a whole migration fails with `42601 cannot insert
+ * multiple commands into a prepared statement` before anything runs. The first version of this file split the SQL itself to get around that, which was a
+ * landmine - a hand-written splitter that knows only the untagged `$$` breaks on the tagged bodies this repo already uses (`$fn$` inside `$body$` in
+ * `20261104200000_parent_tenant_guards`), and it fails on the next migration that writes one. So there is no splitter: `pg` is a direct dependency, and its
+ * simple protocol sends a multi-statement string the way `psql` does.
  */
-const splitSql = (text: string): string[] => {
-  const out: string[] = [];
-  let current = '';
-  let i = 0;
-  while (i < text.length) {
-    const ch = text[i];
-    if (ch === '-' && text[i + 1] === '-') {
-      const end = text.indexOf('\n', i);
-      i = end === -1 ? text.length : end + 1;
-      continue;
-    }
-    if (ch === "'") {
-      let j = i + 1;
-      while (j < text.length && !(text[j] === "'" && text[j + 1] !== "'")) j += text[j] === "'" ? 2 : 1;
-      current += text.slice(i, j + 1);
-      i = j + 1;
-      continue;
-    }
-    if (ch === '$' && text[i + 1] === '$') {
-      const end = text.indexOf('$$', i + 2);
-      const stop = end === -1 ? text.length : end + 2;
-      current += text.slice(i, stop);
-      i = stop;
-      continue;
-    }
-    if (ch === ';') {
-      if (current.trim()) out.push(current.trim());
-      current = '';
-      i += 1;
-      continue;
-    }
-    current += ch;
-    i += 1;
-  }
-  if (current.trim()) out.push(current.trim());
-  return out;
-};
-
-const apply = async (url: string, statements: string[]): Promise<void> => {
-  const client = new PrismaClient({ datasources: { db: { url } } });
+const runSql = async (url: string, sql: string): Promise<void> => {
+  const client = new Client({ connectionString: url });
+  await client.connect();
   try {
-    for (const statement of statements) await client.$executeRawUnsafe(statement);
+    await client.query(sql);
   } finally {
-    await client.$disconnect();
+    await client.end();
   }
 };
 
@@ -142,7 +107,7 @@ describe('the installer, the migration and db:roles grant the queue its objects 
     // This is the case #301 says no suite can see: `ensureRoles` writes the same entries, so the migration's own entry is never the reason a test passes.
     // Here it is the only reason - and the installer's table is created afterwards, which is what makes the default-privilege entry the thing under test.
     await withQueueSchema('queue_install_migration_only', async (url) => {
-      await apply(url, splitSql(migrationSql));
+      await runSql(url, migrationSql);
       await apply(url, installTable('probe'));
       expect(await canSelect(url, 'probe')).toBe(true);
     });
