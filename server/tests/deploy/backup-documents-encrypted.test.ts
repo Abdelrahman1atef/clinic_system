@@ -35,7 +35,8 @@ beforeEach(() => {
     `echo "psql $*" >> "$FAKE_LOG"\ncase "$*" in *rolbypassrls*) printf 't\\n' ;; *) touch "$WORK/dump.ok" ;; esac\nexit 0`,
   );
   fake('pg_dump', 'exit 0');
-  fake('pg_restore', 'exit 0');
+  // The table of contents backup.sh reads: the integrity check, and the queue schema it refuses to ship a dump without (#279 part 2).
+  fake('pg_restore', `printf '%s\\n' '5; 2615 16389 SCHEMA - pgboss postgres' '6; 1259 16390 TABLE pgboss queue postgres'`);
   // T071-02: `backup.sh` derives the connection string it records through with `node`, and the fake has to answer that one call - an empty
   // answer would look like "no database to record into" and the row would be skipped for the wrong reason.
   fake('node', `case "$*" in *connection_limit*) printf 'postgresql://clinic_bypass:pw@db.example:5432/clinic\\n' ;; esac\nexit 0`);

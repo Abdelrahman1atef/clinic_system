@@ -11,6 +11,16 @@ const read = (file: string) => fs.readFileSync(path.resolve(__dirname, '../../..
 const code = (text: string) => text.split(/\r?\n/).filter((line) => !line.trim().startsWith('#')).join('\n');
 
 describe('backup role (audit AUD-07)', () => {
+  it('refuses a dump that does not carry the queue schema, instead of quietly shipping a smaller backup', () => {
+    // #279 part 2 review: the first version of this change reached for `--exclude-schema=pgboss` when pg_dump stopped at `pgboss.version` with 42501. That
+    // would have made every backup smaller than the database and look complete while it was. The check below is what makes the next person's shortcut loud:
+    // the dump's own table of contents has to name the schema, and the exclusion cannot come back on the `pg_dump` line.
+    const backup = code(read('backup.sh'));
+    expect(backup).toMatch(/pg_restore --list "\$WORK\/backup\.dump" > "\$WORK\/dump\.list"/);
+    expect(backup).toMatch(/grep -qE '[^']*SCHEMA - pgboss ' "\$WORK\/dump\.list" \|\| fail "queue-schema-missing"/);
+    expect(backup).not.toMatch(/pg_dump[^\n]*--exclude-schema/);
+  });
+
   it('dumps and counts with DATABASE_BYPASS_URL, never the API role', () => {
     const backup = code(read('backup.sh'));
     expect(backup).toMatch(/DATABASE_BYPASS_URL:\?/);
