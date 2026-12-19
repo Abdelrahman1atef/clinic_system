@@ -53,18 +53,43 @@ export const startHeartbeat = (options: HeartbeatOptions = {}): (() => void) => 
   };
   diskFreePct = null;
   refreshDisk();
-  timer = setInterval(() => {
-    void readCounts()
-      .catch(() => ({}))
-      .then((queues) => {
-        // 044 (audit OPS-01): the longest waiting queue, for obs-queue-backlog (the per-queue counts stay in `queues`).
-        const queue_waiting_max = Object.values(queues).reduce<number>((max, counts) => {
+  /**
+   * 079 (#280): `queues: {}` used to mean two different things - no queues registered, and every queue read failed - and
+   * `queue_waiting_max: 0` said "nothing is waiting" in both. The catch that produced it is gone: a failed read now reports
+   * `queues: null`, the error, and `queue_waiting_max: null`, so an alert or a person reading the line can tell "quiet"
+   * from "blind". Failure tolerance is unchanged - a Redis or database outage never stops the heartbeat itself.
+   */
+  const emit = (queues: Record<string, unknown> | null, queuesError: string | null) => {
+    // 044 (audit OPS-01): the longest waiting queue, for obs-queue-backlog (the per-queue counts stay in `queues`).
+    const queue_waiting_max = queues
+      ? Object.values(queues).reduce<number>((max, counts) => {
           const waiting = (counts as { waiting?: unknown } | null)?.waiting;
           return typeof waiting === 'number' && waiting > max ? waiting : max;
-        }, 0);
-        logEvent('app.heartbeat', { uptime_s: Math.round((Date.now() - (startedAt ?? Date.now())) / 1000), queues, disk_free_pct: diskFreePct, queue_waiting_max });
+        }, 0)
+      : null;
+    logEvent(
+      'app.heartbeat',
+      {
+        uptime_s: Math.round((Date.now() - (startedAt ?? Date.now())) / 1000),
+        queues,
+        queues_error: queuesError,
+        disk_free_pct: diskFreePct,
+        queue_waiting_max,
+      },
+      queuesError ? 'warn' : undefined,
+    );
+  };
+  timer = setInterval(() => {
+    void readCounts().then(
+      (queues) => {
+        emit(queues, null);
         refreshDisk();
-      });
+      },
+      (error: unknown) => {
+        emit(null, error instanceof Error ? error.message : String(error));
+        refreshDisk();
+      },
+    );
   }, interval);
   timer.unref?.();
   return stopHeartbeat;

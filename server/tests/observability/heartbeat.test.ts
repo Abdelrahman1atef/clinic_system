@@ -55,9 +55,33 @@ describe('heartbeat (FR-024)', () => {
     expect(capture.events('app.heartbeat')).toHaveLength(0);
   });
 
-  it('tolerates a failing queue-count source', async () => {
-    startHeartbeat({ intervalMs: 60_000, queueCounts: async () => { throw new Error('redis down'); } });
+  // 079 (#280): `queues: {}` meant two things at once - no queues registered, and every queue read failed - and
+  // `queue_waiting_max: 0` said "nothing waiting" in both. A failed read now says so, and the heartbeat keeps running.
+  it('reports a failed queue read as an error, not as an empty queue', async () => {
+    let calls = 0;
+    startHeartbeat({
+      intervalMs: 60_000,
+      queueCounts: async () => {
+        calls += 1;
+        if (calls === 1) throw new Error('queue messages: connection terminated');
+        return { messages: { waiting: 4, active: 0, delayed: 0, failed: 0 } };
+      },
+    });
     await jest.advanceTimersByTimeAsync(60_000);
-    expect(capture.events('app.heartbeat')[0]).toMatchObject({ queues: {} });
+    expect(capture.events('app.heartbeat')[0]).toMatchObject({
+      queues: null,
+      queues_error: 'queue messages: connection terminated',
+      queue_waiting_max: null,
+      level: 'warn',
+    });
+    // The outage does not stop the heartbeat: the next tick reports the real counts again.
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(capture.events('app.heartbeat')[1]).toMatchObject({ queues: { messages: { waiting: 4 } }, queues_error: null, queue_waiting_max: 4 });
+  });
+
+  it('keeps `queues: {}` meaning exactly one thing: no queues are registered', async () => {
+    startHeartbeat({ intervalMs: 60_000, queueCounts: async () => ({}) });
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(capture.events('app.heartbeat')[0]).toMatchObject({ queues: {}, queues_error: null, queue_waiting_max: 0 });
   });
 });
