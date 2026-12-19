@@ -338,6 +338,8 @@ export const env = {
    * fallback: unset, `storeDb()` throws naming this variable and readiness reports the installation as not ready, rather than serving sign-in on a connection that
    * ignores row-level security. The installer sets it; a development machine exports it.
    */
+  /** 079 (#279): the queue's own role. Absent means the queue refuses to start rather than serving on a wider connection. */
+  DATABASE_QUEUE_URL: process.env.DATABASE_QUEUE_URL || undefined,
   DATABASE_SESSION_STORE_URL: process.env.DATABASE_SESSION_STORE_URL || undefined,
   /**
    * 043 (MVP §3 O8; audit 2026-10-25 OPS-01): the dead man's switch `deploy/backup/backup.sh` pings after each successful

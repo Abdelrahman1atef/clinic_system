@@ -22,6 +22,8 @@ export interface RolePasswords {
   bypass?: string;
   /** 079: the store role's password - a role that can reach two tables and nothing else. */
   store?: string;
+  /** 079 (#279): the queue role's password - a role that can reach the `pgboss` schema and nothing else. */
+  queue?: string;
 }
 
 /**
@@ -31,6 +33,15 @@ export interface RolePasswords {
  */
 export const STORE_ROLE = 'app_session_store';
 export const STORE_TABLES = ['auth_sessions', 'rate_limit_windows', 'runtime_locks'] as const;
+
+/**
+ * 079 (#279): the role the queue connects as. The queue is cross-tenant by nature - one worker drains every clinic's jobs - so it cannot be scoped like the
+ * stores, but it does not have to be the bypass role either: every statement it runs comes from pg-boss inside the `pgboss` schema, so `SELECT, INSERT, UPDATE,
+ * DELETE` there and nothing else is the grant that matches what it actually does. `USAGE` on the schema, no `CREATE` on it, and no membership in the bypass
+ * group: a queue that is compromised can read job rows, not a clinic table.
+ */
+export const QUEUE_ROLE = 'app_queue';
+export const QUEUE_SCHEMA = 'pgboss';
 
 /** What the owner connection is, and whether every table under row-level security already carries its `rls_bypass` policy. */
 export interface RoleContext {
@@ -53,13 +64,14 @@ const literal = (value: string): string => `'${value.replace(/'/g, "''")}'`;
  */
 export const roleAttributes = (
   context: RoleContext,
-): Record<'clinic_app' | 'clinic_bypass' | typeof BYPASS_GROUP | typeof STORE_ROLE, string> => {
+): Record<'clinic_app' | 'clinic_bypass' | typeof BYPASS_GROUP | typeof STORE_ROLE | typeof QUEUE_ROLE, string> => {
   if (!context.superuser) {
     return {
       clinic_app: 'LOGIN NOCREATEDB NOCREATEROLE',
       clinic_bypass: 'LOGIN NOCREATEDB NOCREATEROLE',
       [BYPASS_GROUP]: 'NOLOGIN NOCREATEDB NOCREATEROLE',
       [STORE_ROLE]: 'LOGIN NOCREATEDB NOCREATEROLE',
+      [QUEUE_ROLE]: 'LOGIN NOCREATEDB NOCREATEROLE',
     };
   }
   return {
@@ -68,6 +80,7 @@ export const roleAttributes = (
     [BYPASS_GROUP]: 'NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE',
     // 079: `NOCREATEROLE` matters as much as the grants - a role that can create a function or an operator can read around its own privileges.
     [STORE_ROLE]: 'LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE',
+    [QUEUE_ROLE]: 'LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE',
   };
 };
 
@@ -134,10 +147,11 @@ export const groupRoleStatements = (context: RoleContext): string[] => [ensureRo
 export const roleStatements = (passwords: RolePasswords, context: RoleContext = { superuser: true, bypassPolicies: false }): string[] => {
   const attributes = roleAttributes(context);
   const statements: string[] = [...groupRoleStatements(context)];
-  for (const role of ['clinic_app', 'clinic_bypass', STORE_ROLE] as const) statements.push(ensureRole(role, attributes[role]));
+  for (const role of ['clinic_app', 'clinic_bypass', STORE_ROLE, QUEUE_ROLE] as const) statements.push(ensureRole(role, attributes[role]));
   if (passwords.app) statements.push(`ALTER ROLE clinic_app PASSWORD ${literal(passwords.app)}`);
   if (passwords.bypass) statements.push(`ALTER ROLE clinic_bypass PASSWORD ${literal(passwords.bypass)}`);
   if (passwords.store) statements.push(`ALTER ROLE ${STORE_ROLE} PASSWORD ${literal(passwords.store)}`);
+  if (passwords.queue) statements.push(`ALTER ROLE ${QUEUE_ROLE} PASSWORD ${literal(passwords.queue)}`);
   statements.push(
     // D3 P1: who bypasses the tenant policies - the audited client and the migration owner (its data steps read every clinic's rows); never the application role.
     // 068 (MVP v1.67 P58): PG16 CREATEROLE auto-grants ADMIN but INHERIT FALSE; MEMBER is not effective USAGE.
@@ -147,6 +161,13 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     'GRANT USAGE ON SCHEMA public TO clinic_app, clinic_bypass',
     // 079: the store role gets the schema and two tables, and is deliberately absent from every blanket grant below.
     `GRANT USAGE ON SCHEMA public TO ${STORE_ROLE}`,
+    // 079 (#279): the queue role reaches the queue's schema and nothing in `public`. Every grant is guarded on the schema existing, because a database whose
+    // migrations ran before the queue schema did must not fail here - `prisma migrate deploy` runs this file's statements only through `db:roles`, and a bare
+    // deploy has no pgboss schema yet.
+    `DO $$ BEGIN IF EXISTS (SELECT FROM pg_namespace WHERE nspname = '${QUEUE_SCHEMA}') THEN GRANT USAGE ON SCHEMA ${QUEUE_SCHEMA} TO ${QUEUE_ROLE}; REVOKE CREATE ON SCHEMA ${QUEUE_SCHEMA} FROM ${QUEUE_ROLE}; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${QUEUE_SCHEMA} TO ${QUEUE_ROLE}; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ${QUEUE_SCHEMA} TO ${QUEUE_ROLE}; GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA ${QUEUE_SCHEMA} TO ${QUEUE_ROLE}; END IF; END $$`,
+    `ALTER DEFAULT PRIVILEGES IN SCHEMA ${QUEUE_SCHEMA} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${QUEUE_ROLE}`,
+    `ALTER DEFAULT PRIVILEGES IN SCHEMA ${QUEUE_SCHEMA} GRANT USAGE, SELECT ON SEQUENCES TO ${QUEUE_ROLE}`,
+    `ALTER DEFAULT PRIVILEGES IN SCHEMA ${QUEUE_SCHEMA} GRANT EXECUTE ON FUNCTIONS TO ${QUEUE_ROLE}`,
     ...STORE_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.${table} TO ${STORE_ROLE}; END IF; END $$`),
     // No runtime role may create anything in the schema: a role that can define a function or an operator can read around its own grants, which is exactly how
     // a guarded statement was made to read another table during review. PG15+ removes this from PUBLIC; naming the roles makes it explicit and survives an
