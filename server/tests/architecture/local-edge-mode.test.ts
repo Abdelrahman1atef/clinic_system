@@ -237,8 +237,10 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     const tree = fakeTree();
     const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'));
     expect(run.status).toBe(0);
+    // 079 (WP-06): the bundled Postgres and Redis are part of the local installation - `--profile local-services` - because a clinic's own
+    // machine has no managed services, and without the profile `migrate` and the API had no database to reach on a fresh machine.
     expect(run.dockerCalls).toContain(
-      'compose -f deploy/compose.yaml -f deploy/compose.local.yaml --env-file deploy/.env up -d',
+      'compose -f deploy/compose.yaml -f deploy/compose.local.yaml --profile local-services --env-file deploy/.env up -d',
     );
     expect(run.dockerCalls.filter((call) => /(^|\s)compose up\b/.test(call))).toEqual([]);
   });

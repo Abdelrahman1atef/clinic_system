@@ -20,6 +20,13 @@ Every backup is encrypted to one `age` **recipient** (a public key):
 The **private** key is the only thing that opens any of them. It is not on the clinic's machine, not in the repository, and not in
 `deploy/.env` — `.env` holds the public recipient only, so the machine can write backups and cannot read them.
 
+## A demo installation has no key at all
+
+`deploy/local/start.sh --demo` creates an installation with no backup key, no backup target and no backup service, for a machine that has no
+removable media and no second disk. It is not a clinic installation: it makes no backups, it says so in its last line on every run, and it
+refuses `--demo` on an installation that already holds a recipient. Nothing in this page applies to it, and converting one into a clinic
+installation is a fresh `--init` on a fresh database, not a flag.
+
 ## Creating the pair: `AGE_KEY_OUT` is required
 
 `deploy/local/start.sh --init` refuses to run without `AGE_KEY_OUT`, and refuses a path on the same device as the installation:

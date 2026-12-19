@@ -23,6 +23,13 @@
  * not set and the process is interactive, a hidden TTY prompt. Refuses: the organisation already has an active
  * Owner; the password fails rule 7 or is a well-known weak password (shared/weak-passwords.ts) or contains the
  * e-mail's local part; a required argument is missing.
+ *
+ * 079 (WP-06): the same arguments can come from a JSON file named by `BOOTSTRAP_ARGS_FILE`, and a flag still wins over
+ * the file. The installer needs that for the clinic's Arabic name: a name typed at a prompt and passed as a command-line
+ * argument crosses a Windows console code page and `docker compose exec` before it reaches this process, and one
+ * mis-decoded byte is a clinic whose name is mojibake. A file is copied byte for byte. `--check-args` prints what this
+ * process parsed — the two names as UTF-8 hex, so the comparison at the other end never depends on a code page either —
+ * and touches nothing.
  */
 import readline from 'readline';
 import fs from 'fs';
@@ -141,16 +148,81 @@ export const runBootstrap = async (args: BootstrapArgs, password: string) => {
 
 // ---- process entry point (argv parsing, password source, exit codes) --------------------------------------------
 
+/** The subset of `BootstrapArgs` a file may supply. Every field optional: a flag fills the rest, and a flag wins. */
+export interface BootstrapArgsFile {
+  orgName?: string;
+  orgNameAr?: string;
+  country?: string;
+  timezone?: string;
+  currency?: string;
+  branchName?: string;
+  ownerEmail?: string;
+  ownerFirstName?: string;
+  ownerLastName?: string;
+  ownerIsProvider?: boolean;
+}
+
+const ARGS_FILE_STRINGS = [
+  'orgName',
+  'orgNameAr',
+  'country',
+  'timezone',
+  'currency',
+  'branchName',
+  'ownerEmail',
+  'ownerFirstName',
+  'ownerLastName',
+] as const;
+
+/**
+ * 079 (WP-06): read the arguments file, or `{}` when there is none. A file that cannot be read or parsed is refused with its
+ * own path, because the failure it would otherwise produce is "the clinic's name is missing", which sends an operator looking
+ * at the wrong thing.
+ */
+export const readArgsFile = (file: string | undefined): BootstrapArgsFile => {
+  if (!file) return {};
+  let raw: string;
+  try {
+    raw = fs.readFileSync(file, 'utf8');
+  } catch {
+    throw new BootstrapRefusal(`BOOTSTRAP_ARGS_FILE is set to ${file}, which could not be read`);
+  }
+  // A Windows editor writes a byte order mark, and `JSON.parse` refuses it. Strip it rather than failing on a file whose only
+  // problem is the editor that saved it.
+  if (raw.charCodeAt(0) === 0xfeff) raw = raw.slice(1);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    throw new BootstrapRefusal(`BOOTSTRAP_ARGS_FILE (${file}) is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new BootstrapRefusal(`BOOTSTRAP_ARGS_FILE (${file}) must hold a JSON object`);
+  }
+  const from = parsed as Record<string, unknown>;
+  const out: BootstrapArgsFile = {};
+  const strings = out as Record<string, unknown>;
+  for (const key of ARGS_FILE_STRINGS) {
+    const value = from[key];
+    if (typeof value === 'string') strings[key] = value;
+  }
+  if (typeof from.ownerIsProvider === 'boolean') out.ownerIsProvider = from.ownerIsProvider;
+  return out;
+};
+
 /** Exported for `tests/cli/bootstrap.test.ts` — exercises the exact refusal the operator sees for a bad `argv`. */
-export const parseArgs = (argv: string[]): BootstrapArgs => {
+export const parseArgs = (argv: string[], fromFile: BootstrapArgsFile = {}): BootstrapArgs => {
   const value = (name: string): string | undefined => {
     const index = argv.indexOf(`--${name}`);
     return index >= 0 ? argv[index + 1] : undefined;
   };
-  const orgName = value('org-name');
+  // A flag wins over the file: the file is how the installer supplies a name that cannot survive a command line, not a second
+  // place for a setting to hide.
+  const pick = (flag: string, fromArgsFile: string | undefined): string | undefined => value(flag) ?? fromArgsFile;
+  const orgName = pick('org-name', fromFile.orgName);
   // MVP v1.29 §6 rule 26 (audit AUD-04): sign-in e-mails are stored in lower case.
-  const ownerEmail = value('owner-email')?.trim().toLowerCase();
-  const country = (value('country') ?? '').trim().toUpperCase();
+  const ownerEmail = pick('owner-email', fromFile.ownerEmail)?.trim().toLowerCase();
+  const country = (pick('country', fromFile.country) ?? '').trim().toUpperCase();
   if (!orgName) throw new BootstrapRefusal('--org-name is required');
   if (!ownerEmail) throw new BootstrapRefusal('--owner-email is required');
   // #250: a clinic is created here, by CLI, and there is no create endpoint to ask later. So this is the step that has to ask: the country is required, and the
@@ -159,17 +231,19 @@ export const parseArgs = (argv: string[]): BootstrapArgs => {
   if (!country) throw new BootstrapRefusal('--country is required (one of ' + OPERATING_COUNTRY_CODES.join(', ') + ')');
   const countryDefaults = operatingCountry(country);
   if (!countryDefaults) throw new BootstrapRefusal('--country ' + country + ' is not an operating country (one of ' + OPERATING_COUNTRY_CODES.join(', ') + ')');
+  // An empty name is not a name: the file may carry `"orgNameAr": ""` for a clinic that has none, and that is the column's null.
+  const orgNameAr = pick('org-name-ar', fromFile.orgNameAr) || undefined;
   return {
     orgName,
-    orgNameAr: value('org-name-ar'),
+    orgNameAr,
     country,
-    timezone: value('timezone') ?? countryDefaults.timezone,
-    currency: (value('currency') ?? countryDefaults.currency).toUpperCase(),
-    branchName: value('branch-name') ?? 'Main',
+    timezone: pick('timezone', fromFile.timezone) ?? countryDefaults.timezone,
+    currency: (pick('currency', fromFile.currency) ?? countryDefaults.currency).toUpperCase(),
+    branchName: pick('branch-name', fromFile.branchName) ?? 'Main',
     ownerEmail,
-    ownerFirstName: value('owner-first-name') ?? 'Owner',
-    ownerLastName: value('owner-last-name') ?? 'Account',
-    ownerIsProvider: argv.includes('--owner-is-provider'),
+    ownerFirstName: pick('owner-first-name', fromFile.ownerFirstName) ?? 'Owner',
+    ownerLastName: pick('owner-last-name', fromFile.ownerLastName) ?? 'Account',
+    ownerIsProvider: argv.includes('--owner-is-provider') || fromFile.ownerIsProvider === true,
   };
 };
 
@@ -198,9 +272,34 @@ const resolvePassword = async (): Promise<string> => {
 };
 
 // Deliberately no `assertNotProduction` guard — bootstrap is the one command meant to run in production (R10).
+/** UTF-8 bytes of a string, as hex: the one form of a name that no code page can change on the way back to the installer. */
+export const utf8Hex = (value: string | undefined): string => Buffer.from(value ?? '', 'utf8').toString('hex');
+
+/**
+ * What `--check-args` prints: the arguments in ASCII only, the two names as the hex of their UTF-8 bytes. The installer compares that hex
+ * with what was typed, so "the name reached the container intact" is a check and not a hope - and a comparison that never depends on a code
+ * page, because both sides are ASCII.
+ */
+export const describeArgs = (args: BootstrapArgs): Record<string, unknown> => ({
+  orgNameHex: utf8Hex(args.orgName),
+  orgNameArHex: utf8Hex(args.orgNameAr),
+  ownerEmail: args.ownerEmail,
+  country: args.country,
+  currency: args.currency,
+  timezone: args.timezone,
+  branchName: args.branchName,
+  ownerIsProvider: args.ownerIsProvider,
+});
+
 const main = async () => {
   try {
-    const args = parseArgs(process.argv.slice(2));
+    const args = parseArgs(process.argv.slice(2), readArgsFile(process.env.BOOTSTRAP_ARGS_FILE));
+    // 079 (WP-06): what this process parsed, in ASCII only, before anything is written. The installer compares the hex against
+    // what was typed, so "the name reached the container intact" is a check rather than a hope.
+    if (process.argv.includes('--check-args')) {
+      console.log(JSON.stringify(describeArgs(args)));
+      return;
+    }
     const password = await resolvePassword();
     const result = await runBootstrap(args, password);
     console.log(`bootstrap complete: org=${result.organization.name} branch=${result.branch.code} owner=${result.owner.email}`);
