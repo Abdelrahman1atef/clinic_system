@@ -15,7 +15,7 @@ import path from 'path';
 
 import { resolveConfig, type RecoveryConfig } from '../../src/recovery/config';
 import type { ChildResult } from '../../src/recovery/exec';
-import { createRecoveryService, runServiceLoop, type ServiceDeps } from '../../src/recovery/service';
+import { RUN_EVENT, createRecoveryService, runServiceLoop, type ServiceDeps } from '../../src/recovery/service';
 import { emptyState, type RecoveryState } from '../../src/recovery/state';
 
 const OK_LINE = 'backup: ok 20261219T170000Z (hourly/20261219T170000Z.dump.age)';
@@ -224,6 +224,7 @@ describe('one tick', () => {
 
 describe('a service stop while a run is going', () => {
   it('terminates the child, records the interruption, and does not fail the machine', async () => {
+    const events: string[] = [];
     // The reviewer's finding: the docblock promised this and nothing held the child. WinSW's 30-second stoptimeout would hard-kill node and leave
     // `pg_dump` and `rclone` orphaned mid-backup, which is a half-written backup on the clinic's disk at the worst moment.
     let killed = 0;
@@ -264,7 +265,7 @@ describe('a service stop while a run is going', () => {
         heartbeats += 1;
         return true;
       },
-      log: () => undefined,
+      log: (event) => events.push(event),
     });
 
     const ticking = service.tick();
@@ -282,6 +283,31 @@ describe('a service stop while a run is going', () => {
     expect(state.last_attempt?.outcome).toBe('stopped-by-service');
     // The slot still moves on, so the loop does not ask again the moment the run is gone.
     expect(state.schedule.next_due_at).toBe('2026-12-19T18:00:00.000Z');
+    // And the log says one thing, not two: the stop is an interruption, and it is not also a failure. It used to be both, because the run's own line was
+    // a ternary with no third arm.
+    expect(events.filter((event) => event === 'backup_interrupted')).toHaveLength(1);
+    expect(events).not.toContain('backup_failed');
+  });
+
+  it("writes the run's own line from the outcome, so a timed-out run is a failure and not an interruption", async () => {
+    const h = harness({ backup: () => ({ code: null, timedOut: true, stdout: 'backup: starting\n', stderr: '' }) });
+    const result = await h.service.tick();
+
+    expect(result.attempt?.outcome).toBe('timed-out');
+    expect(h.log.filter((event) => event === 'backup_failed')).toHaveLength(1);
+    expect(h.log).not.toContain('backup_interrupted');
+    expect(h.log).not.toContain('backup_finished');
+  });
+
+  it('has a line for every outcome a run can have', () => {
+    // Exhaustive by type: `RUN_EVENT` is a `Record<AttemptOutcome, string>`, so a fifth outcome cannot be added without a decision here. Asserted as a
+    // whole object so the labels themselves are the claim, rather than "some line was written".
+    expect(RUN_EVENT).toEqual({
+      success: 'backup_finished',
+      failed: 'backup_failed',
+      'timed-out': 'backup_failed',
+      'stopped-by-service': 'backup_interrupted',
+    });
   });
 });
 

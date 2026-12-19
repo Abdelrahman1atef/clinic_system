@@ -25,9 +25,30 @@ import { absentKeyCheck, runKeyCheck } from './key-check';
 import { runRehearsal, rehearsalDue } from './rehearsal';
 import { runBackup } from './run';
 import { dailyAt, isDue, nextDue } from './schedule';
-import { emptyState, readState, writeState as writeStateFile, type Attempt, type RecoveryState } from './state';
+import {
+  emptyState,
+  readState,
+  writeState as writeStateFile,
+  type Attempt,
+  type AttemptOutcome,
+  type RecoveryState,
+} from './state';
 
 export type Logger = (event: string, fields?: Record<string, unknown>) => void;
+
+/**
+ * The log line a run leaves, one per run, by what the run was.
+ *
+ * It is a table rather than a ternary because the third case exists: a run stopped by the service is not a failure, and the log said it was. `failed` and
+ * `timed-out` share a line because the shell's own output already says which, and `backup_failed` is the event `backup.sh` writes for both. The type
+ * is `Record<AttemptOutcome, string>`, so a fifth outcome is a compile error here rather than a run that logs `backup_failed` by falling through.
+ */
+export const RUN_EVENT: Record<AttemptOutcome, string> = {
+  success: 'backup_finished',
+  failed: 'backup_failed',
+  'timed-out': 'backup_failed',
+  'stopped-by-service': 'backup_interrupted',
+};
 
 export interface ServiceDeps {
   config: RecoveryConfig;
@@ -134,8 +155,8 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
         state.consecutive_failures = 0;
       } else if (attempt.outcome === 'stopped-by-service') {
         // Neither a success nor a failure. A service stop is not evidence that the backup is broken, and counting it would flip a healthy machine to
-        // `failing` after two ordinary restarts. It is in the state and the log, and the next scheduled run is the one that reports.
-        deps.log('backup_interrupted', { reason: attempt.reason });
+        // `failing` after two ordinary restarts. It is in the state and the log, and the next scheduled run is the one that reports. Its log line is
+        // written below with every other outcome, once, from RUN_EVENT - a stop used to be logged twice, the second time as `backup_failed`.
       } else {
         state.last_failure = attempt;
         state.consecutive_failures += 1;
@@ -144,7 +165,7 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
       // The heartbeat goes out before the key check and the rehearsal: those can take minutes, and the backup's own outcome is the fact the clinic
       // reads first. An interrupted run writes nothing: there is no outcome to report, and a `failed` heartbeat for an orderly stop is a false alarm.
       if (attempt.outcome !== 'stopped-by-service') deps.writeHeartbeat(deps.config.heartbeatPath, state);
-      deps.log(attempt.outcome === 'success' ? 'backup_finished' : 'backup_failed', {
+      deps.log(RUN_EVENT[attempt.outcome], {
         outcome: attempt.outcome,
         reason: attempt.reason,
         detail: attempt.detail,
