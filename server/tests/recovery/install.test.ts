@@ -71,6 +71,18 @@ describe('the recovery scripts a clinic runs', () => {
     expect(installAt).toBeLessThan(firstGrantAt);
   });
 
+  it('names the installing account, because a non-elevated token cannot use Administrators', () => {
+    // A process started from a non-elevated shell carries a token in which BUILTIN\Administrators is deny-only, so an ACL of Administrators and SYSTEM
+    // reads as "no access" to the person doing the install - and to that same person later running `clinic-recovery status`, which reads Recovery and
+    // Configuration. The installer hit this; this is the same fix in the same place.
+    expect(code(install)).toContain('$installerName = $env:USERDOMAIN');
+    expect(code(install)).toContain('if ($installerAccount -ne \'\') { $ownGrants += ($installerAccount');
+    expect(code(install)).toContain('if ($installerAccount -ne \'\') { $logGrants += ($installerAccount');
+    expect(code(install)).toContain('if ($installerAccount -ne \'\') { $readGrants += ($installerAccount');
+    // Resolved before it is granted: an account that cannot be translated would fail icacls and stop the install over a grant nobody needed.
+    expect(code(install)).toContain('Translate([System.Security.Principal.SecurityIdentifier])');
+  });
+
   it('gives the recovery account what it needs and no more', () => {
     expect(code(install)).toContain('Set-DirectoryAcl -Path $recoveryDir');
     expect(code(install)).toContain('Set-DirectoryAcl -Path $backupsDir');
@@ -124,6 +136,17 @@ describe('the job that runs them', () => {
     expect(workflow).toContain('deploy\\windows\\native\\native-stack.ps1');
     expect(workflow).toContain('native-stack.ps1 failed at its step $LASTEXITCODE');
     expect(workflow).toContain('prove-recovery.ps1 failed at its step $LASTEXITCODE');
+  });
+
+  it('checks the installer script is there before calling it, so a missing file names its lane', () => {
+    // `powershell -File <missing>` exits -196608, and a red that reads -196608 sends whoever sees it looking for a numeric bug. The stack script is the
+    // installer's file and lands with #305; until then this job cannot run, and it has to say that rather than fail with a number.
+    const checkAt = workflow.indexOf("if (-not (Test-Path -LiteralPath $stack))");
+    const callAt = workflow.indexOf('-File $stack');
+    expect(checkAt).toBeGreaterThan(-1);
+    expect(callAt).toBeGreaterThan(checkAt);
+    expect(workflow).toContain('belongs to the installer');
+    expect(workflow).not.toContain('-File deploy\\windows\\native\\native-stack.ps1');
   });
 
   it('runs on windows-latest, on a pull request, with a bounded job', () => {

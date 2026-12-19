@@ -279,22 +279,38 @@ Say ('    clinic-recovery: ' + $registered.Status)
 
 # 4 - the permissions, now that the account exists
 Head 4 'the permissions'
+# The account that is running this, named explicitly. A process started from a non-elevated shell carries a token in which BUILTIN\Administrators is
+# deny-only, so an ACL that grants Administrators and SYSTEM reads as "no access" to the person doing the install - and to that same person later
+# running `clinic-recovery status`, which reads Recovery and Configuration. The installer hit this; this is the same fix in the same place.
+$installerAccount = ''
+$installerName = $env:USERDOMAIN + '\' + $env:USERNAME
+try {
+  $null = (New-Object System.Security.Principal.NTAccount($installerName)).Translate([System.Security.Principal.SecurityIdentifier])
+  $installerAccount = $installerName
+  Say ('    installing account ' + $installerAccount + ' (named on every grant below, because a non-elevated token cannot use Administrators)')
+}
+catch {
+  Say ('    installing account ' + $installerName + ' could not be resolved; the grants below name Administrators and SYSTEM only, and the operator will need an elevated shell to read them')
+}
 try {
   # The service's own directories: it writes them, and nobody else does. The admins and the system keep full control so a person can look and clean.
   $ownGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
   foreach ($granted in $RecoveryAccounts) { $ownGrants += ($granted + ':(OI)(CI)F') }
+  if ($installerAccount -ne '') { $ownGrants += ($installerAccount + ':(OI)(CI)F') }
   Set-DirectoryAcl -Path $recoveryDir -Grant $ownGrants
   Set-DirectoryAcl -Path $backupsDir -Grant $ownGrants
 
   # The logs: the service appends, the admins and the system keep control.
   $logGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
   foreach ($granted in $RecoveryAccounts) { $logGrants += ($granted + ':(OI)(CI)M') }
+  if ($installerAccount -ne '') { $logGrants += ($installerAccount + ':(OI)(CI)F') }
   Set-DirectoryAcl -Path $logsDir -Grant $logGrants
 
   # Read-only where the service only reads: the .env it hands to the shell, and the documents the backup mirrors. A backup service that could write
   # the uploads could delete a patient's file and back up the absence.
   $readGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
   foreach ($granted in $RecoveryAccounts) { $readGrants += ($granted + ':(OI)R') }
+  if ($installerAccount -ne '') { $readGrants += ($installerAccount + ':(OI)R') }
   if (Test-Path -LiteralPath $configurationDir) { Set-DirectoryAcl -Path $configurationDir -Grant $readGrants }
   if (Test-Path -LiteralPath $uploadsDir) { Set-DirectoryAcl -Path $uploadsDir -Grant $readGrants }
 }

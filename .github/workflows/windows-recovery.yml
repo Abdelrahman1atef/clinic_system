@@ -70,7 +70,13 @@ jobs:
       - name: the native stack
         shell: powershell
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\native-stack.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip
+          # The file first, by name: `powershell -File <missing>` fails with -196608, which is what a missing file looks like after it has been through
+          # $LASTEXITCODE, and a red that reads -196608 sends whoever sees it looking for a numeric bug instead of at the lane that owns the file.
+          $stack = 'deploy\windows\native\native-stack.ps1'
+          if (-not (Test-Path -LiteralPath $stack)) {
+            throw "$stack is not on this branch. It is the installer's file (the native stack, PR #305), and this job proves the recovery service on top of that stack: it cannot run before that lands. That red belongs to the installer's lane, not to this change."
+          }
+          powershell -NoProfile -ExecutionPolicy Bypass -File $stack -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip
           if ($LASTEXITCODE -ne 0) { throw "native-stack.ps1 failed at its step $LASTEXITCODE" }
 
       # The proof: a backup, the missing disk, the key, the rehearsal. Its own step numbers are the failure code.
