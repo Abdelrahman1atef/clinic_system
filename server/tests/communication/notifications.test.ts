@@ -482,7 +482,7 @@ describe('staff notifications', () => {
     const oldRead = await make(daysAgo(91), true);
     const oldUnread = await make(daysAgo(200), false);
     const recentRead = await make(daysAgo(89), true);
-    expect(await runCleanup(now)).toEqual({ notifications: 1 });
+    expect(await runCleanup(now)).toMatchObject({ notifications: 1 }); // `swept` (claim/lock rows, #270) is 0 here and not what this case is about
     expect((await notificationsOf(drA.id)).map((r) => r.id).sort()).toEqual([oldUnread.id, recentRead.id].sort());
     expect(await prisma.notification.findUnique({ where: { id: oldRead.id } })).toBeNull();
   });

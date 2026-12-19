@@ -128,6 +128,25 @@ describe('the lock store on the database (#270)', () => {
     expect(await locksA.claimOnce(expired, 30_000)).not.toBeNull(); // and a genuinely new claim can be made now
   });
 
+  it('turns a missing store into a rejection the caller can catch, not a synchronous throw', async () => {
+    // The bug this pins: a plain arrow around `storeDb()` throws before its promise exists, so `sweepExpired().catch(...)` at the boot call site never runs and
+    // the process stops - while the comment there promises the opposite. A module loaded without the store must still hand back a promise.
+    const saved = process.env.DATABASE_SESSION_STORE_URL;
+    delete process.env.DATABASE_SESSION_STORE_URL;
+    let mod!: typeof import('../../src/shared/lock');
+    jest.isolateModules(() => {
+      mod = require('../../src/shared/lock') as typeof import('../../src/shared/lock');
+    });
+    try {
+      // Called for its shape, not its result: the call itself must not throw, and the promise it hands back must reject.
+      let call!: Promise<number>;
+      expect(() => { call = mod.sweepExpired(); }).not.toThrow();
+      await expect(call).rejects.toThrow(/DATABASE_SESSION_STORE_URL/);
+    } finally {
+      process.env.DATABASE_SESSION_STORE_URL = saved;
+    }
+  });
+
   it('fails closed: an unreachable store refuses the operation instead of running unprotected', async () => {
     const dead = new PrismaClient({ datasourceUrl: `postgres://app_session_store:${TEST_DB_ROLE_PASSWORD}@127.0.0.1:1/nowhere?connect_timeout=1` });
     try {

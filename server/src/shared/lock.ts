@@ -58,7 +58,7 @@ export const postgresLocks = (client: PrismaClient = storeDb()): LockStore => ({
     const row = rows[0];
     if (!row) return null; // a live holder has it; nothing was written
     if (row.taken_over) {
-      logger.warn(`lock taken over key=${key} owner=${owner} reason=lease-expired (the previous holder crashed or overran its lease)`);
+      logger.warn('Lock taken over after its lease expired: the previous holder crashed or overran', { key, owner });
     }
     return owner;
   },
@@ -121,8 +121,13 @@ export const releaseClaim = (key: string, token: string): Promise<boolean> => lo
  *
  * Until the sweep runs, a claim whose retention has passed still refuses a second taker - the row is still there, and that is deliberate.
  */
-export const sweepExpired = (): Promise<number> =>
-  storeDb().$executeRaw`DELETE FROM runtime_locks WHERE "expires_at" < now()`;
+export const sweepExpired = async (): Promise<number> => {
+  // `async` on purpose: `storeDb()` throws when the store is not configured, and a caller that writes `sweepExpired().catch(...)` must be able to catch it. A plain
+  // arrow throws before the promise exists, the `.catch` never runs, and at boot that reaches the outer catch and stops the process - the opposite of what the
+  // comment at the call site promises.
+  const client = storeDb();
+  return client.$executeRaw`DELETE FROM runtime_locks WHERE "expires_at" < now()`;
+};
 
 /**
  * Audit 2026-10-19 (AUD-11): runs `fn` while holding `key`, always released afterwards; `{ held: false }` when someone else holds it (the caller skips or

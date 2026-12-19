@@ -212,6 +212,7 @@ export default async function globalSetup() {
   // creates both roles with these passwords first).
   const appPassword = randomSecret(24);
   const bypassPassword = randomSecret(24);
+  const storePassword = randomSecret(9);
   const database = (user: string, password: string) => `postgresql://${user}:${password}@postgres:5432/clinic_e2e?schema=public`;
 
   const stackEnv: Record<string, string> = {
@@ -234,6 +235,10 @@ export default async function globalSetup() {
     DATABASE_MIGRATION_URL: database('clinic', postgresPassword),
     DB_APP_PASSWORD: appPassword,
     DB_BYPASS_PASSWORD: bypassPassword,
+    // 079 (#270): the store role. The API and the demo seed both touch the claim/lock rows (the campaign tick takes a lock), and a process without this refuses
+    // the operation rather than running it unprotected - which in the e2e stack means the API never becomes ready.
+    DB_STORE_PASSWORD: storePassword,
+    DATABASE_SESSION_STORE_URL: database('app_session_store', storePassword),
     // 031: signs the public site's bot check — production refuses to start without 32+ characters.
     PUBLIC_CHALLENGE_SECRET: randomSecret(48),
     // 043: production refuses to start without a backup heartbeat; the e2e stack runs no backup, so nothing pings it.

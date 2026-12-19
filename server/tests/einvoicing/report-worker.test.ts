@@ -6,7 +6,7 @@ import { seedCycleContext, type CycleContext } from '../cycle/fixtures';
 import { setSandboxFailure } from '../../src/shared/einvoicing';
 import { nextPause, runReportTick } from '../../src/modules/clinic-einvoice/clinic-einvoice.report';
 import { bustStatus } from '../../src/shared/tenant-status';
-import redis from '../../src/config/redis';
+import { tryLock, unlock } from '../../src/shared/lock';
 
 /**
  * 063 US3 (MVP v1.63 §12 rule 43; spec FR-017..FR-020): pending documents reach ZATCA in chain order; an outage keeps them pending with growing pauses and
@@ -212,11 +212,13 @@ describe('clinic e-invoicing: the reporting run (063)', () => {
   });
 
   it('a run that finds the lock taken does nothing', async () => {
-    await redis.set('einvoice:tick:lock', 'someone-else', 'EX', 30);
+    // #270: the lock is a row in the store now, so another holder is another token in `runtime_locks`, not a redis key.
+    const someoneElse = await tryLock('einvoice:tick:lock', 30_000);
+    expect(someoneElse).not.toBeNull();
     try {
       expect(await runReportTick(new Date())).toMatchObject({ skipped_locked: true });
     } finally {
-      await redis.del('einvoice:tick:lock');
+      await unlock('einvoice:tick:lock', someoneElse as string);
     }
   });
 });
