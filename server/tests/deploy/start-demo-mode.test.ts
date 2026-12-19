@@ -112,6 +112,28 @@ describe('a demo installation needs no backup key and no backup disk', () => {
     expect(run.stdout).toContain('This is a DEMO installation: no backups');
   });
 
+  it('writes the secrets and stops when asked for --init-only, with no Docker on the machine at all', () => {
+    // 079 WP-06: the native Windows installation generates the same secrets from the same example and has no stack to continue into. This is
+    // the case that lets it call this script instead of writing a second copy of the placeholder list - and it must not touch Docker, because
+    // on the machine it exists for there is none.
+    const tree = fakeTree();
+    const run = tree.run(['--demo', '--init', '--init-only']);
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain('--init-only');
+    expect(run.dockerCalls).toEqual([]);
+    const env = tree.env();
+    expect(fs.existsSync(env.file)).toBe(true);
+    for (const line of env.text.split('\n').filter((l) => /^[A-Z0-9_]+=/.test(l))) expect(line).not.toContain('GENERATE_ME');
+    expect(env.value('INSTALLATION_ID')).toMatch(/^clinic-[0-9a-f]{8}$/);
+    // The master key, which the API refuses to start without, is written beside it.
+    expect(fs.existsSync(path.join(tree.root, 'deploy/secrets/platform-master-key.json'))).toBe(true);
+    // And it is a flag about the secrets, not a second way to skip them: without --init it refuses.
+    const bare = tree.run(['--init-only']);
+    expect(bare.status).toBe(1);
+    expect(bare.stderr).toContain('it means nothing without --init');
+  });
+
   it('generates no key: the backup image is never asked for a recipient', () => {
     const tree = fakeTree();
     const run = tree.run(['--demo', '--init']);
