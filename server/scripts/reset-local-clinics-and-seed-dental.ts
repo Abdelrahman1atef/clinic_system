@@ -52,7 +52,10 @@ const reconcileDentalCatalogue = async (organizationId: string) => runAsOrganiza
       categoryByName.set(normalize(category.name), row.id);
     }
 
-    const existingByBranch = new Map<string, Awaited<ReturnType<typeof tx.service.findMany>>>();
+    // The selection, not the model: `findMany()` without a select resolves to full service rows, and the map only ever
+    // holds what this reconciliation reads (079 #281 - the script was outside every tsconfig until this PR).
+    type ServiceRow = { id: string; code: string | null; name: string };
+    const existingByBranch = new Map<string, ServiceRow[]>();
     for (const branch of branches) {
       existingByBranch.set(branch.id, await tx.service.findMany({ where: { organization_id: organizationId, branch_id: branch.id }, select: { id: true, code: true, name: true } }));
     }
