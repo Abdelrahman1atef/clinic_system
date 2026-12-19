@@ -123,6 +123,20 @@ describe('the recovery scripts a clinic runs', () => {
     expect(workflow).toContain('test-wait-service.ps1');
   });
 
+  it('builds every CLI call with the command first, as a parameter rather than an array position', () => {
+    // The runner caught `node <cli> --bundle-root <path> once`, which the CLI refuses because it reads argv[0] as the command - while the service
+    // definition, which writes `run --bundle-root`, worked. The command is now its own parameter, so there is no position left for a flag to take.
+    expect(code(prove)).toContain('param([string]$Command, [string[]]$ArgList = @())');
+    expect(code(prove)).toContain("@($cli, $Command, '--bundle-root', $BundleRoot)");
+    // Every call names a command, and none of them smuggles one in through the flags.
+    const calls = [...code(prove).matchAll(/Invoke-Recovery -Command '([a-z-]+)'/g)].map((match) => match[1]);
+    expect(calls.length).toBeGreaterThan(3);
+    for (const command of calls) expect(['once', 'check-key', 'rehearse', 'status']).toContain(command);
+    expect(code(prove)).not.toContain('Invoke-Recovery -ArgList');
+    // The behaviour is a PowerShell case, run by the workflow against the real parser, because a text assertion is not a test of an order.
+    expect(workflow).toContain('test-cli-order.ps1');
+  });
+
   it('prove the failure a clinic never notices by itself: the disk that is gone', () => {
     expect(code(prove)).toContain('Remove-Item -LiteralPath $TargetDir -Recurse -Force');
     expect(code(prove)).toContain("$failedBeat.reason -ne 'backup-target'");
@@ -133,7 +147,7 @@ describe('the recovery scripts a clinic runs', () => {
   it('prove the backup is real: an encrypted dump, a manifest and a verified restore', () => {
     expect(code(prove)).toContain("-Filter '*.dump.age'");
     expect(code(prove)).toContain("-Filter '*.manifest.json.age'");
-    expect(code(prove)).toContain("Invoke-Recovery -ArgList @('rehearse')");
+    expect(code(prove)).toContain("Invoke-Recovery -Command 'rehearse'");
     expect(code(prove)).toContain('\\*\\*Result: PASSED\\*\\*');
   });
 

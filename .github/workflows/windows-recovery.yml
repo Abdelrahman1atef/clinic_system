@@ -65,6 +65,14 @@ jobs:
           npm ci
           npm run build
 
+      # The proof's own argv, against the real parser: `node <cli> --bundle-root <path> once` is refused because the CLI reads argv[0] as the command,
+      # and that is what the runner caught while the service definition, which writes `run --bundle-root`, worked. Needs the built CLI, not the stack.
+      - name: the proof puts the CLI's command first
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\test-cli-order.ps1
+          if ($LASTEXITCODE -ne 0) { throw "test-cli-order.ps1 failed at its case above" }
+
       # Before the stack, because it needs nothing from it: the installer's wait for the service, against a fake SCM. The installer once read
       # `Get-Service` once and exited 5 on a `StartPending` service that was starting perfectly well; this is the case for the poll that replaced it.
       - name: the installer waits for the service

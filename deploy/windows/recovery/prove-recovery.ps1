@@ -109,14 +109,19 @@ function Set-DotEnvValue {
   if ((Get-DotEnvValue -Path $Path -Key $Key) -ne $Value) { throw ($Key + ' did not take the value ' + $Value) }
 }
 
-# The CLI, run the way the service runs it: node, the compiled file, the bundle it shipped with.
+# The CLI, run the way the service runs it: node, the compiled file, the command, then its flags.
+#
+# The command is its own parameter because it has to be the FIRST argument after the file: the CLI reads `argv[0]` as the command and only looks for
+# flags after it, so a call built flag-first (`--bundle-root <path> once`) is refused with `unknown argument: <path>`. That is exactly what the runner
+# caught in this script while the service definition, which writes `run --bundle-root`, was fine. A separate parameter is the fix that cannot drift:
+# there is no array position left for a flag to occupy.
 function Invoke-Recovery {
-  param([string[]]$ArgList)
-  return Invoke-Native -Exe 'node.exe' -ArgList (@($cli, '--bundle-root', $BundleRoot) + $ArgList)
+  param([string]$Command, [string[]]$ArgList = @())
+  return Invoke-Native -Exe 'node.exe' -ArgList (@($cli, $Command, '--bundle-root', $BundleRoot) + $ArgList)
 }
 
 function Get-RecoveryStatus {
-  $result = Invoke-Native -Exe 'node.exe' -ArgList (@($cli, '--bundle-root', $BundleRoot, 'status', '--json')) -Quiet
+  $result = Invoke-Recovery -Command 'status' -ArgList @('--json')
   $parsed = $null
   try { $parsed = $result.Output | ConvertFrom-Json } catch { $parsed = $null }
   return [pscustomobject]@{ Code = $result.Code; Json = $parsed; Raw = $result.Output }
@@ -201,7 +206,7 @@ Say ('    Recovery ACL: ' + (($recoveryAcl.Access | ForEach-Object { $_.Identity
 
 # 3 - a real backup
 Head 3 'a real backup, to the clinic''s disk'
-$once = Invoke-Recovery -ArgList @('once')
+$once = Invoke-Recovery -Command 'once'
 if ($once.Code -ne 0) {
   Fail 3 'one backup to succeed' ('exit ' + $once.Code) 'The output above is backup.sh''s own; `clinic-recovery status` says the same thing in a sentence.'
 }
@@ -224,7 +229,7 @@ Say ('    status: ' + $status.Json.verdict)
 # 4 - the disk that is not there, which is the failure a clinic never notices by itself
 Head 4 'the disk gone'
 Remove-Item -LiteralPath $TargetDir -Recurse -Force
-$missing = Invoke-Recovery -ArgList @('once')
+$missing = Invoke-Recovery -Command 'once'
 if ($missing.Code -eq 0) {
   Fail 4 'a run to fail when the target is not there' 'it exited 0' 'A backup written to a directory that is not the clinic''s disk is the false success T071-01 exists for.'
 }
@@ -239,7 +244,7 @@ if (($failing.Json.verdict -ne 'failing') -and ($failing.Json.verdict -ne 'block
   Fail 4 'the verdict to be failing or blocked' $failing.Json.verdict 'The state file is at ' + $stateFile + '.'
 }
 Say ('    status: ' + $failing.Json.verdict)
-$second = Invoke-Recovery -ArgList @('once')
+$second = Invoke-Recovery -Command 'once'
 $blocked = Get-RecoveryStatus
 if ($blocked.Json.verdict -ne 'blocked') { Fail 4 'two failures in a row to read as blocked' $blocked.Json.verdict 'One missed hour is a hiccup; two is a disk that is not there, and the answer has to say so.' }
 Say ('    status after the second failure: ' + $blocked.Json.verdict)
@@ -247,7 +252,7 @@ New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
 
 # 5 - the key media
 Head 5 'the key check'
-$check = Invoke-Recovery -ArgList @('check-key')
+$check = Invoke-Recovery -Command 'check-key'
 if ($check.Code -ne 0) { Fail 5 'the key to open the newest backup' ('exit ' + $check.Code + ': ' + $check.Output) 'check-key.sh names its refusal: key-wrong is not a damaged backup.' }
 Say ('    ' + ($check.Output.Trim()))
 $keyState = (Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json).key_check
@@ -258,7 +263,7 @@ Say ('    recorded at ' + $keyState.last_ok_at)
 Head 6 'the restore rehearsal'
 $before = @()
 try { $before = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age') } catch { $before = @() }
-$rehearse = Invoke-Recovery -ArgList @('rehearse')
+$rehearse = Invoke-Recovery -Command 'rehearse'
 if ($rehearse.Code -ne 0) { Fail 6 'a restore into a scratch database to verify' ('exit ' + $rehearse.Code + ': ' + $rehearse.Output) 'The rehearsal writes the restore output into its log; the record says which objective failed.' }
 $rehearsal = (Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json).rehearsal
 if ($rehearsal.outcome -ne 'passed') { Fail 6 'the rehearsal to be recorded as passed' $rehearsal.outcome 'The state is at ' + $stateFile + '.' }
