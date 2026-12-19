@@ -105,6 +105,17 @@ describe('the backup shell outside the image', () => {
     expect(script).toContain('fail_with_detail "rls-bypass-missing" "${BYPASS_OK:-the query returned nothing}');
   });
 
+  it('tell a target that has never had a backup from one it cannot read', () => {
+    // The first native run's key check said `target-unreadable` because the backup before it had failed and there was no `hourly/` directory yet - the
+    // right answer was `target-empty`. The documents listing already made this distinction; the hourly one did not.
+    const script = code(read('check-key.sh'));
+    expect(script).toContain("if ! HOURLY=\"$(list_files \"$TARGET/hourly/\")\"");
+    expect(script).toContain('! printf \'%s\\n\' "$PARENT" | grep -qxF \'hourly/\'');
+    expect(script).toContain('refuse "target-empty: no hourly/ directory under $TARGET yet');
+    // And a listing that fails for a directory that IS there is still unreadable, not empty.
+    expect(script).toContain('refuse "target-unreadable: could not list $TARGET/hourly/ ($HOURLY_MESSAGE)');
+  });
+
   it('says what it is doing between the target guard and the dump, so a stall names its own statement', () => {
     // The run that hung printed the target guard's line and then nothing for forty-five minutes; `backup: starting` comes after the bypass check, so its
     // absence was the only evidence of where the run stopped. Each phase prints now.
