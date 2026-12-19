@@ -126,8 +126,9 @@ const APPROVED: Record<string, string[]> = {
   ],
   'modules/tenant-host/tenant-host.service.ts -> modules/platform-lifecycle/platform-lifecycle.hosts.repository.ts': ['findBySlug'],
   'modules/user/user.repository.ts -> modules/identity/identity.repository.ts': ['enrolmentOf'],
-  // 079 (#269): the seam picks its driver at run time, and the two constructors are all it takes from the database driver - no query, no client, nothing else.
-  'shared/queue.ts -> shared/queue.pg.ts': ['pgQueue', 'pgWorker'],
+  // 079 (#279 part 2): `shared/queue.pg.ts` used to be on this list, because its two count reads went through the bypass client. They run on the queue's own
+  // connection now (`getDb().executeSql`) and the import is gone, so the edge is no longer a bypass path and the entry is not just unused - it is false.
+  // The rule that an entry nobody uses fails is what removed it.
   'shared/tenant-hosts.ts -> modules/platform-lifecycle/platform-lifecycle.hosts.repository.ts': ['HostOwner', 'addressFacts', 'findByActiveDomain', 'findByFormerSlug', 'findBySlug'],
 };
 

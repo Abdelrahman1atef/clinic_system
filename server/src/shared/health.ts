@@ -10,7 +10,7 @@ import { env } from '../config/env';
 import { sessionStore } from '../modules/auth/session-store';
 import { storage } from './storage';
 
-export type HealthDependency = 'database' | 'redis' | 'storage';
+export type HealthDependency = 'database' | 'redis' | 'storage' | 'queue';
 
 let timeoutMs = 2000;
 
@@ -59,6 +59,12 @@ export const checkReadiness = async (): Promise<HealthDependency[]> => {
   return failing;
 };
 
+/**
+ * 079 (#279): a clinic install runs the queue in the database, as `app_queue`. Without that role's URL the queue cannot start at all - and the driver refuses
+ * rather than falling back to a wider connection - so the installation is reported not-ready instead of serving and failing every job.
+ */
+const queueMissing = (): boolean => env.QUEUE_DRIVER === 'postgres' && !env.DATABASE_QUEUE_URL;
+
 const probe = async (): Promise<HealthDependency[]> => {
   const [database, sessions, storageOk] = await Promise.all([
     withTimeout(() => db.pingDatabase()),
@@ -70,5 +76,6 @@ const probe = async (): Promise<HealthDependency[]> => {
   if (!database || (sessionsInDatabase && !sessions)) failing.push('database');
   if (!sessionsInDatabase && !sessions) failing.push('redis');
   if (!storageOk) failing.push('storage');
+  if (queueMissing()) failing.push('queue');
   return failing;
 };

@@ -15,12 +15,29 @@ import { spawn } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { bypassDb } from '../src/config/db-bypass';
+import { Client } from 'pg';
+import { env } from '../src/config/env';
 import { pgQueue, pgWorker } from '../src/shared/queue.pg';
 import { JobDeferred, UnrecoverableError } from '../src/shared/queue-errors';
 import type { AppQueue, AppWorker, JobOptions } from '../src/shared/queue-types';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A row from `pgboss.queue`, read on the connection the driver uses - the queue's own role, which is the only role granted that schema. */
+const queueQueueRow = async (name: string): Promise<{ retention_seconds: number; deletion_seconds: number } | undefined> => {
+  if (!env.DATABASE_QUEUE_URL) throw new Error('DATABASE_QUEUE_URL is not set: the retention check reads pgboss.queue as the queue\'s own role.');
+  const client = new Client({ connectionString: env.DATABASE_QUEUE_URL });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{ retention_seconds: number; deletion_seconds: number }>(
+      'SELECT retention_seconds, deletion_seconds FROM pgboss.queue WHERE name = $1',
+      [name],
+    );
+    return rows[0];
+  } finally {
+    await client.end();
+  }
+};
 const failures: string[] = [];
 let checks = 0;
 
@@ -252,8 +269,10 @@ const run = async () => {
     // `retention_seconds`, not `deletion_seconds`: a dead-letter copy is a queued row with `completed_on` NULL, so its `keep_until` comes from the queue's
     // retention and `deleteAfterSeconds` never touches it. Asserting the column that does not govern it is how the first version of this check passed while
     // nothing was ever deleted.
-    const [row] = await bypassDb.$queryRaw<{ retention_seconds: number; deletion_seconds: number }[]>`
-      SELECT retention_seconds, deletion_seconds FROM pgboss.queue WHERE name = ${`${base}.dead`}`;
+    // **Read as the queue's own role, not through the bypass client.** #279 part 2 moved the driver onto `app_queue` and the installer creates the schema's
+    // objects as the owner, so `clinic_bypass` holds nothing on `pgboss.queue` any more - the first CI run of that change failed here with `42501
+    // permission denied for table queue`. That is the honest read anyway: the question is what the queue's connection can see of its own settings.
+    const row = await queueQueueRow(`${base}.dead`);
     check('the dead-letter queue carries the retention the job asked for', Number(row?.retention_seconds) === 60, row);
 
     if (process.env.QUEUE_CHECK_RETENTION === '1') {

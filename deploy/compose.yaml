@@ -112,7 +112,9 @@ services:
     # 079: that trailing run is load-bearing, not tidy. db-roles revokes EXECUTE from PUBLIC on every function in
     # public and grants it back only to trigger functions, so a guard function a migration just created is callable
     # only after this run. Removing it makes every guarded write fail with "permission denied for function".
-    command: ['sh', '-c', 'node dist/cli/db-roles.js && npx prisma migrate deploy && node dist/cli/db-roles.js']
+    # 079 (#279): and the queue's schema last, as the owner - pg-boss's own objects are created by the installer, because the runtime connects as `app_queue`,
+    # which has no CREATE in `pgboss` and cannot install anything. This is the step that makes `migrate: false` true.
+    command: ['sh', '-c', 'node dist/cli/db-roles.js && npx prisma migrate deploy && node dist/cli/db-roles.js && node dist/cli/queue-schema.js']
     env_file: .env
     mem_limit: ${MIGRATE_MEMORY_LIMIT:-768m}
     security_opt:

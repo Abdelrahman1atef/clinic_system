@@ -128,15 +128,17 @@ if [ "$INIT" = "1" ]; then
   # One value per GENERATE_ME, so the database password in the URLs matches the one in DB_APP_PASSWORD. 079 (#270): the store role's password has two
   # placeholders of its own (`DB_STORE_PASSWORD` and the one inside `DATABASE_SESSION_STORE_URL`), and both are required - the API, the seed and every CLI
   # fail closed without the URL, so a placeholder left here is an installation that starts and then refuses every lock and claim.
-  DB_APP="$(random_hex)"; DB_BYPASS="$(random_hex)"; DB_STORE="$(random_hex)"; POSTGRES="$(random_hex)"
+  DB_APP="$(random_hex)"; DB_BYPASS="$(random_hex)"; DB_STORE="$(random_hex)"; DB_QUEUE="$(random_hex)"; POSTGRES="$(random_hex)"
   JWT="$(random_hex)"; CHALLENGE="$(random_hex)"; REDIS="$(random_hex)"
   sed -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${POSTGRES}|" \
       -e "s|^DB_APP_PASSWORD=.*|DB_APP_PASSWORD=${DB_APP}|" \
       -e "s|^DB_BYPASS_PASSWORD=.*|DB_BYPASS_PASSWORD=${DB_BYPASS}|" \
       -e "s|^DB_STORE_PASSWORD=.*|DB_STORE_PASSWORD=${DB_STORE}|" \
+      -e "s|^DB_QUEUE_PASSWORD=.*|DB_QUEUE_PASSWORD=${DB_QUEUE}|" \
       -e "s|clinic_app:GENERATE_ME|clinic_app:${DB_APP}|" \
       -e "s|clinic_bypass:GENERATE_ME|clinic_bypass:${DB_BYPASS}|" \
       -e "s|app_session_store:GENERATE_ME|app_session_store:${DB_STORE}|" \
+      -e "s|app_queue:GENERATE_ME|app_queue:${DB_QUEUE}|" \
       -e "s|postgres:GENERATE_ME|postgres:${POSTGRES}|" \
       -e "s|^REDIS_PASSWORD=.*|REDIS_PASSWORD=${REDIS}|" \
       -e "s|^JWT_SECRET=.*|JWT_SECRET=${JWT}|" \

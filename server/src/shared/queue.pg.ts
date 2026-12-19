@@ -1,6 +1,5 @@
 import type { JobResult, JobWithMetadata, PgBoss, QueueResult, SendOptions } from 'pg-boss';
 import { env } from '../config/env';
-import { bypassDb } from '../config/db-bypass';
 import { hitWindow } from './rate-limit';
 import { logger } from '../config/logger';
 import { JobDeferred, UnrecoverableError } from './queue-errors';
@@ -67,15 +66,33 @@ const settingsOf = (name: string, defaults: JobOptions = {}): QueueSettings => {
   };
 };
 
+/** The variable the queue's own role is configured through. Named here so the refusal and the health check say the same thing. */
+export const QUEUE_URL_VARIABLE = 'DATABASE_QUEUE_URL';
+
+/** Whether the queue has its own role configured. Readiness reports an installation that does not as not-ready. */
+export const queueRunsOnOwnRole = (): boolean => !!env.DATABASE_QUEUE_URL;
+
 const client = async (): Promise<PgBoss> => {
   if (boss) return boss;
+  // 079 (#279): **the connection is the queue's own role, and there is no fallback.** A fallback to the bypass URL is what the issue exists to end: the queue
+  // would quietly keep the widest connection in the codebase, and the only thing left saying otherwise would be a test that reads this file. Checked before the
+  // dynamic import so the refusal does not depend on the package being loadable.
+  if (!env.DATABASE_QUEUE_URL) {
+    throw new Error(
+      `${QUEUE_URL_VARIABLE} is not set: the queue connects as app_queue, which has DML on pgboss.* and no privilege in public. ` +
+        'Set it to the role\'s connection string (the installer provisions the role and sets this); there is deliberately no fallback to the bypass connection.',
+    );
+  }
   // Loaded on demand: `pg-boss` is ESM-only, and a static import puts it in the module graph of every file that imports the facade - including a Jest run that will
   // never use this driver, which then fails to load the package at all.
   const { PgBoss } = await import('pg-boss');
-  const connectionString = env.DATABASE_BYPASS_URL ?? env.DATABASE_URL;
+  const connectionString = env.DATABASE_QUEUE_URL;
   const instance = new PgBoss({
     connectionString,
     schema: 'pgboss',
+    // **The schema and its objects belong to the installer, not to a runtime process.** `migrate: false` makes pg-boss skip its own installation and use what is
+    // there; `src/cli/queue-schema.ts` is the step that creates it, as the owner, and grants `app_queue` through the owner's default privileges.
+    migrate: false,
     // **The schema belongs to the migration, not to this constructor.** pg-boss's install begins with `CREATE SCHEMA IF NOT EXISTS pgboss`, and PostgreSQL
     // checks that statement against `CREATE` on the *database* before its `IF NOT EXISTS` short circuit - so a login role is refused with `permission denied
     // for database` even when the schema exists and is granted to it (measured on PostgreSQL 16, pg-boss 10). `20261219030000_queue_schema` creates and
@@ -167,12 +184,20 @@ const sendOptions = (options: JobOptions = {}, attempts: number): SendOptions =>
  * the table - and a health screen that says "nothing waiting" while a backlog sits in the table is the one thing this queue must never say.
  *
  * `waiting` is what can run now; a queued job whose `start_after` is still ahead is `delayed`, which is pg-boss's `created` state split by time rather than a
- * state of its own. This is the only statement the driver issues itself, and it names `pgboss.job` and nothing else.
+ * state of its own.
+ *
+ * **These two reads are the driver's own statements, and they run on the queue's connection - not on `bypassDb`.** They used to go through the bypass client,
+ * which made the module's claim true of the statement and false of the call path: the SQL named `pgboss.job` and the connection behind it was the widest one in
+ * the codebase, in the file whose premise is that there is no fallback to it. `getDb()` is pg-boss's own handle on the pool it opened with
+ * `DATABASE_QUEUE_URL`, so the statement and the privilege that runs it are now the same object. `app_queue` has `SELECT` on `pgboss.*`; nothing here could
+ * reach a clinic table even if the SQL said so.
  */
-const liveCounts = async (name: string): Promise<Omit<QueueCounts, 'failed'>> => {
-  const rows = await bypassDb.$queryRaw<{ state: string; deferred: boolean; n: bigint }[]>`
-    SELECT state, (start_after > now()) AS deferred, count(*) AS n
-      FROM pgboss.job WHERE name = ${name} GROUP BY state, deferred`;
+const liveCounts = async (instance: PgBoss, name: string): Promise<Omit<QueueCounts, 'failed'>> => {
+  const { rows } = await instance.getDb().executeSql(
+    `SELECT state, (start_after > now()) AS deferred, count(*) AS n
+       FROM pgboss.job WHERE name = $1 GROUP BY state, deferred`,
+    [name],
+  ) as { rows: { state: string; deferred: boolean; n: string }[] };
   const counts = { waiting: 0, active: 0, delayed: 0 };
   for (const row of rows) {
     const n = Number(row.n);
@@ -184,9 +209,11 @@ const liveCounts = async (name: string): Promise<Omit<QueueCounts, 'failed'>> =>
 };
 
 /** Every row in a dead-letter queue is a job that used up its attempts, whatever state pg-boss gave the copy. */
-const deadLetterSize = async (dead: string): Promise<number> => {
-  const [row] = await bypassDb.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM pgboss.job WHERE name = ${dead}`;
-  return Number(row?.n ?? 0);
+const deadLetterSize = async (instance: PgBoss, dead: string): Promise<number> => {
+  const { rows } = await instance.getDb().executeSql('SELECT count(*) AS n FROM pgboss.job WHERE name = $1', [dead]) as {
+    rows: { n: string }[];
+  };
+  return Number(rows[0]?.n ?? 0);
 };
 
 export const pgQueue = <T>(name: string, defaults: JobOptions = {}): AppQueue<T> => {
@@ -214,16 +241,16 @@ export const pgQueue = <T>(name: string, defaults: JobOptions = {}): AppQueue<T>
       await instance.schedule(name, pattern, { name: jobName } as object, { retryLimit: Math.max(0, (options?.attempts ?? settings.attempts) - 1) });
     },
     getJobCounts: async (...states) => {
-      await ensureQueue(name, settings);
+      const instance = await ensureQueue(name, settings);
       const wanted = states.length ? states : (['waiting', 'active', 'delayed', 'failed'] as (keyof QueueCounts)[]);
       const out: QueueCounts = { waiting: 0, active: 0, delayed: 0, failed: 0 };
       if (wanted.includes('waiting') || wanted.includes('active') || wanted.includes('delayed')) {
-        const counts = await liveCounts(name);
+        const counts = await liveCounts(instance, name);
         out.waiting = counts.waiting;
         out.active = counts.active;
         out.delayed = counts.delayed;
       }
-      if (wanted.includes('failed')) out.failed = await deadLetterSize(dead);
+      if (wanted.includes('failed')) out.failed = await deadLetterSize(instance, dead);
       return out;
     },
     getFailed: async (start, end) => {
@@ -245,7 +272,7 @@ export const pgQueue = <T>(name: string, defaults: JobOptions = {}): AppQueue<T>
     },
     getFailedCount: async () => {
       const instance = await ensureQueue(name, settings);
-      return deadLetterSize(dead);
+      return deadLetterSize(instance, dead);
     },
     retryFailed: async (job) => {
       const instance = await ensureQueue(name, settings);

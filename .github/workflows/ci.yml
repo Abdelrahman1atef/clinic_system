@@ -234,6 +234,10 @@ jobs:
       # The provider limit is the request path's limiter, and in the postgres profile it connects as the store role (#271) - the driver check needs this to
       # exercise the shared window at all.
       DATABASE_SESSION_STORE_URL: postgresql://app_session_store:clinic_ci_role_password@127.0.0.1:5434/clinic_078_accounting_queue_test?schema=public
+      # 079 (#279): the queue's own role. Without it the driver refuses to start - there is no fallback to the bypass connection - so this job proves the
+      # connection an installation actually uses rather than the widest one. `app_queue` holds DML on `pgboss` and nothing in `public`.
+      DB_QUEUE_PASSWORD: clinic_ci_role_password
+      DATABASE_QUEUE_URL: postgresql://app_queue:clinic_ci_role_password@127.0.0.1:5434/clinic_078_accounting_queue_test?schema=public
       # The two checks that need time rather than a moment: a dead-letter row can only be deleted by a maintenance pass that runs after its window, and the
       # provider limit is measured across two child processes.
       QUEUE_CHECK_RETENTION: '1'
@@ -263,6 +267,9 @@ jobs:
           PGPASSWORD=clinic_ci_owner_password createdb -w -h 127.0.0.1 -p 5434 -U postgres clinic_078_accounting_queue_test
           npm run db:roles
           npx prisma migrate deploy
+          # 079 (#279): pg-boss's objects, created by the installer as the owner. The runtime connects as `app_queue`, which has no CREATE in `pgboss` and
+          # cannot install anything - `migrate: false` is true only if this step ran.
+          npx tsx src/cli/queue-schema.ts
         working-directory: server
       # The output is the diagnosis, so the job keeps it whether it passes or fails. Without `tee` a red here is a bare exit code: the check-run output is empty
       # and there is no artifact, which is how a six-minute failure on 2026-12-18 reached the reviewer with nothing in it (`stamps: 0, pids: []` was in the log
