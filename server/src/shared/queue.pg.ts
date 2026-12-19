@@ -76,6 +76,13 @@ const client = async (): Promise<PgBoss> => {
   const instance = new PgBoss({
     connectionString,
     schema: 'pgboss',
+    // **The schema belongs to the migration, not to this constructor.** pg-boss's install begins with `CREATE SCHEMA IF NOT EXISTS pgboss`, and PostgreSQL
+    // checks that statement against `CREATE` on the *database* before its `IF NOT EXISTS` short circuit - so a login role is refused with `permission denied
+    // for database` even when the schema exists and is granted to it (measured on PostgreSQL 16, pg-boss 10). `20261219030000_queue_schema` creates and
+    // grants the schema instead; the other way to satisfy the statement would be `CREATE` on the database for `clinic_app` and `clinic_bypass`, which is the
+    // privilege to make any schema at all. Without the schema this line fails loudly and immediately, which is the right failure: a fresh install either ran
+    // the migrations or has no queue.
+    createSchema: false,
     // One process supervises and schedules in the hosted profile's shape; a clinic install runs one API container, so it does both.
     supervise: true,
     schedule: true,
