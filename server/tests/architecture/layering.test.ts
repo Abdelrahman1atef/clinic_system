@@ -19,6 +19,7 @@ const PRISMA_ALLOWED = [
   /^server\.ts$/, // bootstrap: $connect()
   /^modules\/[^/]+\/[^/]+\.repository\.ts$/,
   /^modules\/auth\/session-store\.pg\.ts$/, // 079: the local session store's SQL layer - tagged templates on the store's own connection (`config/session-store-db.ts`), the shape a repository has, and the one file allowed to speak to that table
+  /^modules\/platform-auth\/session-store\.pg\.ts$/, // 079 (#267): the platform realm's equivalent - the same store, the same connection, the same shape
   /^modules\/[^/]+\/[^/]+\.constants\.ts$/, // enum value arrays
   /^middleware\/error\.middleware\.ts$/, // Prisma error classes
   /^shared\/sequence\.ts$/, // shared numbering helper (spec §7/§9) — a thin repository-shaped wrapper
