@@ -356,6 +356,10 @@ jobs:
           # Several of these names changed in 24.04 (`libasound2t64`, `libgtk-3-0t64`), so each pair is resolved against what this image actually
           # has and then installed in one command that is allowed to fail the step. A library that did not install is why a window would not open,
           # and that has to be said here rather than surfacing two steps later as a Playwright timeout.
+          #
+          # `xdg-utils` is the opener: `shell.openExternal` goes through `xdg-open`, and the window test's stub browser is reached through it. On an
+          # image without it the app's hand-off fails for a reason that has nothing to do with the app, which is how the first two runs of that
+          # test failed.
           packages=()
           for pair in \
             "libnss3 libnss3" \
@@ -372,7 +376,8 @@ jobs:
             "libxfixes3 libxfixes3" \
             "libxrandr2 libxrandr2" \
             "libpango-1.0-0 libpango-1.0-0" \
-            "libcairo2 libcairo2"; do
+            "libcairo2 libcairo2" \
+            "xdg-utils xdg-utils"; do
             set -- $pair
             if apt-cache show "$1" >/dev/null 2>&1; then packages+=("$1"); else packages+=("$2"); fi
           done

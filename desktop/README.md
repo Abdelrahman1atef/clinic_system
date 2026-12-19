@@ -142,9 +142,8 @@ done:
   page says `unknown` instead;
 - the NSIS `customInstall` actually firing inside the installer, and the `-Remove` half during an uninstall;
 - the window on Windows, and what Chromium does with a `target="_blank"` there;
-- **the hand-off for a link the page navigates to itself** (`location.href`): the window test proves that navigation does not move the window, and
-  says nothing about whether the address reaches the system browser. On the CI runner it did not, and that has not been explained - it is on this
-  list rather than assumed to work;
+- **the hand-off for a link the page navigates to itself** (`location.href`): the window test asserts that such a navigation does not move the
+  window, and does not assert that its address reaches the system browser - only the `target="_blank"` path is asserted end to end;
 - signing, and the installer itself.
 
 Until someone has run those, nothing in this repository may describe the shell as working on a clinic's machine.

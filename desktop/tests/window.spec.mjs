@@ -37,7 +37,8 @@ async function launch() {
  * A stand-in for the system browser: it writes the URL it was handed to a file, and exits.
  *
  * The assertion is that the link reached the system opener, and this is the only place in the product where that can be observed without a
- * browser and without reading the app's stdout - which Playwright does not promise to pipe on every runner.
+ * browser. It is reached through `xdg-open`, so the machine needs `xdg-utils` - the CI job installs it, and without it `shell.openExternal` fails
+ * for a reason that has nothing to do with the shell, which is how the first two runs of this test failed.
  */
 function stubBrowser() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'clinic-opener-'));
