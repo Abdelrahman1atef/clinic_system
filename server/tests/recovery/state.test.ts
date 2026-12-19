@@ -71,7 +71,7 @@ describe('the recovery service state file', () => {
 
     const read = readState(file);
     expect(read.readable).toBe(true);
-    expect(read.state.last_attempt?.documents).toBe(3);
+    expect(read.state?.last_attempt?.documents).toBe(3);
   });
 
   it('says it cannot read a corrupt file rather than reporting a healthy empty one', () => {

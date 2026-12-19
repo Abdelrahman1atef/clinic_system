@@ -132,7 +132,7 @@ describe('the answer an operator gets', () => {
     const status = buildStatus({
       config: config({ BACKUP_TARGET_DIR: '' }),
       now: new Date('2026-12-19T17:10:00Z'),
-      read: { state: emptyState(), readable: true, error: null },
+      read: { state: emptyState(), readable: true, missing: false, error: null },
       fileExists: () => false,
     });
     expect(status.verdict).toBe('not-configured');

@@ -96,7 +96,7 @@ export const buildStatus = (input: StatusInput): StatusReport => {
  * A backup nobody can open is not a backup: a proven-wrong key fails the machine even when the runs are succeeding. An absent stick does not, because
  * it is absent by design - the clinic keeps it in a drawer, not in the machine.
  */
-export const exitCodeFor = (report: Pick<StatusReport, 'verdict' | 'key'>): 0 | 1 => {
+export const exitCodeFor = (report: { verdict: Verdict; key: { outcome: StatusReport['key']['outcome'] } }): 0 | 1 => {
   if (report.verdict !== 'ok') return 1;
   if (report.key.outcome === 'failed') return 1;
   return 0;
