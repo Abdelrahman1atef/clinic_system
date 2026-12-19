@@ -145,7 +145,7 @@ export const formatStatus = (report: StatusReport): string => {
     lines.push(
       report.rehearsal.outcome === 'skipped'
         ? `  restore rehearsal: not run (${report.rehearsal.reason ?? 'skipped'}) at ${when}`
-        : `  restore rehearsal: ${report.rehearsal.outcome} at ${when}${report.rehearsal.restore_seconds !== null ? `, restored in ${report.rehearsal.restore_seconds}s` : ''}${report.rehearsal.record_path ? ` (${report.rehearsal.record_path})` : ''}`,
+        : `  restore rehearsal: ${report.rehearsal.outcome} at ${when}${report.rehearsal.restore_seconds !== null ? `, restored in ${report.rehearsal.restore_seconds}s` : ''}${report.rehearsal.record_path ? ` (${report.rehearsal.record_path})` : ''}${report.rehearsal.detail ? ` — ${report.rehearsal.detail}` : ''}`,
     );
   } else {
     lines.push('  restore rehearsal: never run on this machine');

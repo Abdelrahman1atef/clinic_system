@@ -44,7 +44,8 @@ describe('the psql the rehearsal runs', () => {
           APP_ENV: 'production',
           DATABASE_URL: 'postgresql://clinic_app:a@127.0.0.1:5432/clinic_system',
           DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:b@127.0.0.1:5432/clinic_system',
-          DATABASE_MIGRATION_URL: 'postgresql://postgres:c@127.0.0.1:5432/clinic_system',
+          // The installation's own shape: Prisma's `?schema=public`, which libpq refuses with `invalid URI query parameter: schema`.
+          DATABASE_MIGRATION_URL: 'postgresql://postgres:c@127.0.0.1:5432/clinic_system?schema=public',
           DB_APP_PASSWORD: 'a',
           DB_BYPASS_PASSWORD: 'b',
           DB_STORE_PASSWORD: 'c',
@@ -80,7 +81,63 @@ describe('the psql the rehearsal runs', () => {
         });
         expect(call.args).toContain('-c');
         expect(call.args).toContain('-w');
+        // And no URL a psql child sees still carries Prisma's parameters: libpq refuses them before it connects, which is how the rehearsal died in 90ms.
+        expect({ url: last }).toEqual({ url: expect.not.stringContaining('schema=public') });
+        expect({ url: last }).toEqual({ url: expect.not.stringContaining('?') });
       }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('a rehearsal psql refuses', () => {
+  it('records what psql said, not just the word scratch-database', async () => {
+    // `scratch-database` was a bare word for a failure whose message was `invalid URI query parameter: schema`. The line belongs in the record.
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rehearsal-fail-'));
+    try {
+      const target = path.join(root, 'target');
+      fs.mkdirSync(path.join(target, 'hourly'), { recursive: true });
+      fs.writeFileSync(path.join(target, 'hourly', '20261219T170000Z.dump.age'), 'ciphertext');
+      const config = resolveConfig({
+        env: {
+          APP_ENV: 'production',
+          DATABASE_URL: 'postgresql://clinic_app:a@127.0.0.1:5432/clinic_system',
+          DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:b@127.0.0.1:5432/clinic_system',
+          DATABASE_MIGRATION_URL: 'postgresql://postgres:c@127.0.0.1:5432/clinic_system',
+          DB_APP_PASSWORD: 'a',
+          DB_BYPASS_PASSWORD: 'b',
+          DB_STORE_PASSWORD: 'c',
+          BACKUP_TARGET_DIR: target,
+          BACKUP_AGE_RECIPIENT: 'age1example',
+          STORAGE_DRIVER: 'local',
+          RECOVERY_KEY_FILE: path.join(root, 'clinic-age.key'),
+        },
+        bundleRoot: path.join(root, 'bundle'),
+        installRoot: path.join(root, 'install'),
+        dataRoot: root,
+        bashExe: 'bash',
+        nodeExe: 'node',
+        pgBinDir: path.join(root, 'pgsql', 'bin'),
+        hostBinDir: path.join(root, 'bin'),
+      });
+      const spawn: SpawnFn = async (input) =>
+        input.file.endsWith('psql.exe')
+          ? { code: 1, timedOut: false, stdout: '', stderr: 'psql: error: invalid URI query parameter: "schema"\n' }
+          : { code: 0, timedOut: false, stdout: '', stderr: '' };
+      const events: Array<{ event: string; fields?: Record<string, unknown> }> = [];
+
+      const result = await runRehearsal({
+        config,
+        env: {},
+        spawn,
+        now: () => new Date('2026-12-19T21:10:21Z'),
+        log: (event, fields) => events.push({ event, fields }),
+      });
+
+      expect(result.reason).toBe('scratch-database');
+      expect(result.detail).toContain('invalid URI query parameter');
+      expect(events.find((entry) => entry.event === 'rehearsal_failed')?.fields).toMatchObject({ reason: 'scratch-database' });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

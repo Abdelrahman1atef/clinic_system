@@ -83,16 +83,35 @@ export interface RehearsalDeps {
   log: (event: string, fields?: Record<string, unknown>) => void;
 }
 
-const databaseUrlWith = (url: string, database: string): string => {
+/**
+ * The one door a connection string goes through before a psql child sees it. libpq refuses Prisma's query parameters with
+ * `invalid URI query parameter: schema` and exits before it connects - and every URL in the installation's `.env` carries `?schema=public`, because
+ * `deploy/env.local.example` writes it and the installer only rewrites host and port. This was applied to the scratch database and not to the owner
+ * connection, so the rehearsal died in 90 milliseconds on a URL the backup had already learned to strip.
+ */
+export const libpqUrl = (url: string): string => {
   const parsed = new URL(url);
-  parsed.pathname = `/${database}`;
-  // libpq refuses Prisma's query parameters, and `restore.sh` strips them from the target anyway; doing it here keeps the name we create and the name
-  // we restore into the same string.
   for (const key of ['schema', 'connection_limit', 'pool_timeout', 'pgbouncer', 'statement_cache_size', 'socket_timeout']) parsed.searchParams.delete(key);
   return parsed.toString();
 };
 
+const databaseUrlWith = (url: string, database: string): string => {
+  const parsed = new URL(libpqUrl(url));
+  parsed.pathname = `/${database}`;
+  // `restore.sh` strips the target's parameters anyway; doing it here keeps the name we create and the name we restore into the same string.
+  return parsed.toString();
+};
+
 const stamp = (date: Date): string => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+
+/** The last non-empty line of a child's output: the sentence a person can act on, when a tool wrote it. */
+const lastLine = (text: string): string | null => {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  return lines.length === 0 ? null : lines[lines.length - 1];
+};
 
 export const runRehearsal = async (deps: RehearsalDeps): Promise<Rehearsal> => {
   const startedAt = deps.now();
@@ -124,7 +143,8 @@ export const runRehearsal = async (deps: RehearsalDeps): Promise<Rehearsal> => {
     };
   }
 
-  const ownerUrl = (deps.config.env.DATABASE_MIGRATION_URL ?? '').trim();
+  const ownerRaw = (deps.config.env.DATABASE_MIGRATION_URL ?? '').trim();
+  const ownerUrl = ownerRaw === '' ? '' : libpqUrl(ownerRaw);
   if (ownerUrl === '') {
     return {
       started_at: startedAt.toISOString(),
@@ -172,11 +192,16 @@ export const runRehearsal = async (deps: RehearsalDeps): Promise<Rehearsal> => {
   try {
     const create = await psql(`CREATE DATABASE ${database}`);
     if (create.code !== 0) {
+      // psql's own line, not just the code: `scratch-database` was a bare word for a failure whose message was
+      // `invalid URI query parameter: schema`, and that cost a run to read.
+      const said = lastLine(create.stderr) ?? lastLine(create.stdout);
+      deps.log('rehearsal_failed', { reason: 'scratch-database', detail: said });
       return {
         started_at: startedAt.toISOString(),
         finished_at: deps.now().toISOString(),
         outcome: 'failed',
         reason: 'scratch-database',
+        detail: said,
         restore_seconds: null,
         rpo_seconds: null,
         record_path: null,

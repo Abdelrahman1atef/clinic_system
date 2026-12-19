@@ -57,6 +57,8 @@ export interface Rehearsal {
   finished_at: string;
   outcome: 'passed' | 'failed' | 'skipped';
   reason: string | null;
+  /** The tool's own last line, when the reason is a code and the sentence that explains it belonged to psql or restore.sh. */
+  detail?: string | null;
   restore_seconds: number | null;
   rpo_seconds: number | null;
   record_path: string | null;
