@@ -179,19 +179,39 @@ test('the window is one window, with no node in the page', () => {
   assert.match(main, /contents\.on\('will-redirect', guard\)/);
 });
 
-test('the one hand-off to the system browser is refused first, in that order', () => {
+test('the one hand-off sits inside the branch that allows it, and both ways out reach it', () => {
   // The window test can prove that no second window appears and that the window does not move; it cannot prove, on a machine with no browser,
-  // that the address was handed over. So the hand-off is asserted where it is written - and asserted as an order, not as the presence of two
-  // strings: a `leave` that hands over first and refuses second satisfies "both are there" and sends `file://` to the opener.
+  // that the address was handed over. So the hand-off is asserted where it is written, and asserted as a shape rather than as a statement order:
+  //  - one call site, so there is one place to read;
+  //  - the call is strictly inside `if (action === BROWSER) { ... }`, the branch that allows the hand-off;
+  //  - both ways out of the window reach `leave`, and neither calls the opener itself.
+  // Every placement that hands over what the rule refuses - above the branch, after it, in the dropped path - is outside that block and fails here.
   assert.equal([...main.matchAll(/shell\.openExternal\(/g)].length, 1, 'one call, so there is one place to read');
+
   const leave = main.slice(main.indexOf('function leave('), main.indexOf('function createWindow('));
-  const guard = leave.indexOf('if (action !== BROWSER)');
+  const branch = leave.indexOf('if (action === BROWSER)');
   const call = leave.indexOf('shell.openExternal(');
-  assert.ok(guard !== -1, 'leave refuses what is not http or https');
-  assert.ok(call !== -1, 'leave hands the rest over');
-  assert.ok(guard < call, 'the refusal comes first, so nothing that is not http or https reaches the opener');
-  // And the refusal returns, so the call is not merely skipped over on that path.
-  assert.match(leave.slice(guard), /^if \(action !== BROWSER\) \{[\s\S]*?return;/);
+  assert.ok(branch !== -1, 'leave allows the hand-off in one named branch');
+  assert.ok(call !== -1, 'the call is in leave');
+  assert.ok(call > branch, 'the call is after the branch opens');
+
+  // The end of that branch, by matching braces: the call has to be before it, so a call moved out of the branch cannot pass.
+  const opening = leave.indexOf('{', branch);
+  let depth = 0;
+  let branchEnd = -1;
+  for (let index = opening; index < leave.length; index += 1) {
+    if (leave[index] === '{') depth += 1;
+    else if (leave[index] === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        branchEnd = index;
+        break;
+      }
+    }
+  }
+  assert.ok(branchEnd > branch, 'the branch closes');
+  assert.ok(call < branchEnd, 'the hand-off is inside the branch that allows it');
+
   // Both ways out of the window reach it, and neither calls the opener itself.
   assert.match(main, /const guard = \(event, url\) => \{[\s\S]*?leave\(url, action\);/);
   assert.match(main, /setWindowOpenHandler\(\(\{ url \}\) => \{[\s\S]*?leave\(url, decide\(ADDRESS, url\)\);/);

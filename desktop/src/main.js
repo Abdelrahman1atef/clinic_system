@@ -68,16 +68,22 @@ async function currentReport(problem) {
   };
 }
 
-/** The one path out of the window: a link that is not the clinic's address. */
+/**
+ * The one path out of the window: a link that is not the clinic's address.
+ *
+ * Written as a positive branch - the hand-off lives *inside* `action === BROWSER` - so that "only http and https reach the opener" is a property of
+ * the shape rather than of a statement order. `tests/ca-route.test.mjs` asserts that the single call sits inside this block, which fails for a call
+ * above it, after it, or in the dropped path; the refusal-first shape it replaced was one `if` away from handing over exactly what it refused.
+ */
 function leave(url, action) {
-  if (action !== BROWSER) {
-    log(`dropped ${url}: not http or https, so it was not handed to the system browser either`);
+  if (action === BROWSER) {
+    log(`handed ${url} to the system browser`);
+    // The opener performs no scope check of its own, which is why only http and https reach it. A machine with no browser association answers
+    // with an error, and there is nothing useful to do about it in the window.
+    shell.openExternal(url).catch((error) => log(`the system browser did not open ${url}: ${reason(error)}`));
     return;
   }
-  log(`handed ${url} to the system browser`);
-  // The opener performs no scope check of its own, which is why only http and https reach it. A machine with no browser association answers
-  // with an error, and there is nothing useful to do about it in the window.
-  shell.openExternal(url).catch((error) => log(`the system browser did not open ${url}: ${reason(error)}`));
+  log(`dropped ${url}: not http or https, so it was not handed to the system browser either`);
 }
 
 function createWindow() {
