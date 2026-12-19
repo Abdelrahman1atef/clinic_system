@@ -535,6 +535,29 @@ Required behavior:
 - Data-preserving uninstall.
 - Repair and replacement-host recovery.
 
+> **Amendment, 19 December 2026 - the recovery service has a contract, not only a row.** This section names a "Recovery and installation coordinator"
+> for "backup, updates, health and maintenance", and requires "backup before migration" and "repair and replacement-host recovery", but says nothing
+> about what runs the hourly backup on a clinic machine or how a clinic learns that it stopped. In the Docker installation that is a `backup` container
+> driven by `deploy/backup/crontab`; natively it is the `clinic-recovery` service, and the contract it is held to is written here so the code and the
+> plan cannot drift apart:
+>
+> - **Schedule.** Hourly on the UTC hour, and the 02:00 UTC run takes the daily copy - `deploy/backup/crontab`'s rule, restated once, in
+>   `server/src/recovery/schedule.ts`. A slot missed while the machine was off runs once when it comes back, never once per missed hour.
+> - **State.** `ProgramData\Kelancare\Recovery\state.json`, written temp-then-rename after every attempt, and never in the database, because the
+>   database is the thing that may be broken. It carries the last run, the last success, the last failure with the shell's own reason code, the key
+>   check with the date it last answered OK, the rehearsal with its result, and the next due time.
+> - **Health.** The service writes `Recovery\backup-heartbeat` after every attempt, in the shape `/health/ready` already reads. Natively it is that
+>   file's only writer once a run is over, so its age is the service's age: a stale heartbeat means the scheduler is not running, which is the failure
+>   a clinic cannot see for itself. `clinic-recovery status` answers in one verdict - `ok`, `late`, `failing`, `blocked`, `stalled`, `never-run`,
+>   `unreadable` or `not-configured` - and a non-zero exit code for everything but `ok`.
+> - **The work stays shell.** `backup.sh`, `check-key.sh`, `restore.sh`, `restore-documents.sh` and `rehearsal-record.sh` are unchanged apart from the
+>   two paths that named the image (`MANIFEST_JS`, `APP_DIR`); the service runs them through Git Bash rather than reimplementing them.
+> - **The rehearsal is part of the installation.** Monthly, on the daily slot, and only while the clinic's key media is in the machine: a restore into a
+>   scratch database on the same PostgreSQL, verified against the manifest, and recorded through `rehearsal-record.sh`.
+>
+> Approved by the owner's agent with the change. Code: `server/src/recovery/`, `server/src/cli/clinic-recovery.ts`, `deploy/windows/recovery/`, and the
+> job that proves it, `.github/workflows/windows-recovery.yml`. Operator page: `docs/operations/clinic-recovery.md`.
+
 ### 7.6 Supported releases and safe upgrade recovery
 
 T128 inventories direct and transitive components for each architecture, including database, queue runtime, native libraries, installer, fonts, certificates and offline prerequisites. Require a versioned software bill of materials, source and digest verification, signed build provenance, vulnerability triage with accountable remediation deadlines, notices and written redistribution and offline-use evidence. Block shipment on unresolved rights or unaccepted security risk. Repeat on patch, dependency change and end of support.
