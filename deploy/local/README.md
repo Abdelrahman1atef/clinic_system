@@ -12,6 +12,17 @@ sudo AGE_KEY_OUT=/media/clinic-key/clinic-age.key deploy/local/start.sh --init c
 sudo deploy/local/start.sh clinic.local                                                      # every run after that
 ```
 
+A **demo installation** is the same stack with no backups - no key, no backup disk, no backup service - for a machine that has neither:
+
+```sh
+deploy/local/start.sh --demo --init clinic.local    # first run: secrets, no key, then starts
+deploy/local/start.sh --demo clinic.local           # every run after that
+```
+
+It says so at every run and in its last line, it refuses `--demo` on an installation that holds a backup key, and it is not what a clinic
+runs. On Windows, `deploy/windows/install-clinic.ps1` drives all of this - the machine checks, the hosts file, the certificate and the first
+clinic and Owner - and its README is the one to read before running anything by hand.
+
 **`AGE_KEY_OUT` is required by `--init`** (T038-01): it names the file on the clinic's key media where the backup private key is
 written, and the script refuses a path on this machine's own disk. The machine keeps only the public recipient, in `deploy/.env`, so
 it can write backups and cannot read them. Keep two copies in two places, and prove the key with `check-key.sh` before you need it —
@@ -27,10 +38,12 @@ and a bare `docker compose up` from the root starts `docker-compose.yml`, the de
 
 **On Windows** run it from Git Bash (it ships with Git for Windows): steps 1-3 run, step 4 prints the two `certutil` commands and stops
 with "not trusted yet", because installing into the Windows Root store is a manual step this script will not pretend to do for you. Run
-those two commands in an Administrator prompt, then step 5 - the verification - on its own:
+those two commands in an Administrator prompt, then run the same command again - step 4 now finds the root in the store and the run
+continues to step 5, the proof that HTTPS answers:
 
 ```sh
 deploy/local/start.sh clinic.local   # Git Bash: name, mode, stack, then the certutil commands
+deploy/local/start.sh clinic.local   # again, after certutil: ... 5/6 trusted, 6/6 https answered
 ```
 
 Five steps, each failing loudly rather than continuing into a half-working installation:
@@ -40,8 +53,9 @@ Five steps, each failing loudly rather than continuing into a half-working insta
 2. **`EDGE_MODE=local`** in `.env`, which selects `deploy/modes/local.caddy`. The script writes that line into `.env` when it is absent
    and refuses a different value, because a mode exported for one run would leave the next plain `docker compose up` serving the
    public-CA mode without anyone being told.
-3. **The pilot stack comes up**, by file: `docker compose -f deploy/compose.yaml --env-file deploy/.env up -d`. The bare form
-   starts the development stack from the repository root.
+3. **The pilot stack comes up**, by file and with the bundled services: `docker compose -f deploy/compose.yaml --profile
+   local-services --env-file deploy/.env up -d`. A clinic's own machine has no managed Postgres or Redis, so the profile is part of the
+   installation; without it the API has no database to reach. The bare form starts the development stack from the repository root.
 4. **The local root is trusted** (`deploy/local/trust-root.sh`, idempotent by fingerprint).
 5. **HTTPS answers on the clinic's name** with a certificate this host trusts (`curl https://<name>/health`).
 

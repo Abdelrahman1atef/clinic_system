@@ -15,6 +15,13 @@
 #                                                generate the backup key pair onto the media named by AGE_KEY_OUT, write the master key
 #                                                file, then run the five steps (T038-01: the private key is never left on this machine)
 #   deploy/local/start.sh [clinic-name]          every run after that
+#
+#   deploy/local/start.sh --demo --init [name]   a DEMO installation: the same stack with no backups, no key and no backup disk, for a machine
+#                                                that has neither. Refuses to touch a clinic installation, and says in its last line that it
+#                                                makes no backups.
+#   deploy/local/start.sh --demo [clinic-name]   every run of that installation after the first
+#
+# Every run starts the bundled Postgres and Redis (`--profile local-services`): a clinic's own machine has no managed services.
 set -eu
 
 say() { printf '%s\n' "$*"; }
@@ -23,17 +30,34 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 ROOT="${CLINIC_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 cd "$ROOT"
 
+# `--init` creates the installation and refuses to touch one that exists. `--demo` says this installation has no backups: no key, no backup
+# disk, no backup service - what the Windows installer's first milestone runs, so a machine with no USB stick and no second disk can still be
+# a working installation. Both may be given, in either order; `--demo` alone continues an existing demo installation.
+INIT=0
+DEMO=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --init) INIT=1; shift ;;
+    --demo) DEMO=1; shift ;;
+    *) break ;;
+  esac
+done
+
 ENV_FILE="deploy/.env"
 COMPOSE_FILE="deploy/compose.yaml"
 # T071-01: the clinic's backup media is bound only for a local installation, so it lives in an override that this script adds and nothing
 # else does. The base file is also what the backup-restore rehearsal runs in CI, where there is no clinic disk to bind.
 COMPOSE_LOCAL="deploy/compose.local.yaml"
-compose() { docker compose -f "$COMPOSE_FILE" -f "$COMPOSE_LOCAL" --env-file "$ENV_FILE" "$@"; }
-
-INIT=0
-if [ "${1:-}" = "--init" ]; then
-  INIT=1
-  shift
+# 079 (WP-06): a clinic's own machine has no managed services, so the bundled Postgres and Redis are part of every local installation - the
+# `local-services` profile. Without it `migrate` and the API have no database to reach on a fresh machine, and nothing said so: the stack came
+# up and the API exited against a host that does not resolve.
+#
+# A demo installation (`--demo`) does not add the backup-media override: `deploy/compose.local.yaml` binds BACKUP_TARGET_DIR with `:?`, so an
+# installation with no backup disk would have its whole stack refused over a service it does not run.
+if [ "$DEMO" = "1" ]; then
+  compose() { docker compose -f "$COMPOSE_FILE" --profile local-services --env-file "$ENV_FILE" "$@"; }
+else
+  compose() { docker compose -f "$COMPOSE_FILE" -f "$COMPOSE_LOCAL" --profile local-services --env-file "$ENV_FILE" "$@"; }
 fi
 
 # A value that is 48 hex characters from the kernel, without needing openssl (which a Windows Git Bash does not ship).
@@ -43,44 +67,49 @@ random_hex() { LC_ALL=C tr -dc 'a-f0-9' </dev/urandom | head -c 48; }
 if [ "$INIT" = "1" ]; then
   [ -f "$ENV_FILE" ] && die "$ENV_FILE already exists; --init never overwrites an installation's secrets. Delete it yourself if that is what you mean"
   [ -f deploy/env.local.example ] || die "deploy/env.local.example is missing from this checkout"
-  # T038-01: the backup private key must not live on the clinic's own machine. `AGE_KEY_OUT` names where it goes - media the clinic keeps
-  # apart from the host - and both checks run before a single secret is written, so a refused --init leaves no half-installation behind.
-  # The device comparison is the same test the backup target uses (deploy/backup/target-guard.sh): a path on this machine's own disk is
-  # one disk failure away from taking the key with the database it is supposed to recover.
-  [ -n "${AGE_KEY_OUT:-}" ] || die "AGE_KEY_OUT is required: the backup private key must not stay on this machine. Plug in the clinic's key media and name a file on it, e.g. AGE_KEY_OUT=E:/clinic-key/clinic-age.key deploy/local/start.sh --init"
-  # T038-01: an installation that already keeps a private key on its own disk does not get a second one from here. That is the upgrade from
-  # the pre-T038-01 layout, and --init refusing is the one moment anybody is looking at the file: a key on this disk is one disk failure away
-  # from taking the backups with it, and the day it matters is the only day a backup is for. Checked before the destination, because it is a
-  # fact about this machine rather than about the media.
-  HOST_KEY="$(grep -rl '^AGE-SECRET-KEY-' deploy/secrets 2>/dev/null | head -1 || true)"
-  if [ -n "$HOST_KEY" ]; then
-    die "$HOST_KEY is a backup private key on this machine. Move it to the clinic's key media, delete it here, and run --init again — the key that opens the backups must not live on the disk the backups exist to survive"
-  fi
-  KEY_DIR="$(dirname "$AGE_KEY_OUT")"
-  [ -d "$KEY_DIR" ] || die "AGE_KEY_OUT names $KEY_DIR, which does not exist — plug the clinic's key media in first, or create that folder on it"
-  # T038-01 review: "a different filesystem on this machine" is not "off this machine". `df` compares filesystems, so `/home` on its own
-  # partition or LV of the same SSD compared unequal and the key landed on the machine's only disk — the exact thing this step prevents. The
-  # property that matters is removable media, and lsblk states it (RM=1) instead of approximating it.
-  KEY_FS="$(df -P "$KEY_DIR" 2>/dev/null | awk 'NR==2 {print $1}')"
-  if command -v lsblk >/dev/null 2>&1; then
-    KEY_DISK="$(lsblk -no PKNAME "$KEY_FS" 2>/dev/null | head -1 | tr -d ' ' || true)"
-    KEY_RM=""
-    [ -n "$KEY_DISK" ] && KEY_RM="$(lsblk -no RM "/dev/$KEY_DISK" 2>/dev/null | head -1 | tr -d ' ' || true)"
-    if [ -z "$KEY_DISK" ] || [ -z "$KEY_RM" ]; then
-      die "AGE_KEY_OUT is on $KEY_FS and this script could not identify the disk behind it (lsblk answered nothing). It will not write the only copy of the backup key somewhere it cannot name — use a USB stick, and if $KEY_DIR already is one, this is the line to report"
-    fi
-    [ "$KEY_RM" = "1" ] || die "AGE_KEY_OUT is on $KEY_FS, which is disk $KEY_DISK and not removable (RM=$KEY_RM). The backup private key has to live on removable media kept away from this machine, because a disk failure must not take the key with the backups — use a USB stick"
+  if [ "$DEMO" = "1" ]; then
+    # Nothing to check: a demo installation has no backup key and no backup disk, and it says so at every run and in its last line.
+    say "0/6  demo installation: no backup key and no backup disk (see the last line of this run)"
   else
-    # Windows (Git Bash) and macOS have no lsblk. Removability cannot be established here, and pretending otherwise is what this guard exists
-    # to stop, so it says what it cannot see and the coarse check below still refuses the same drive.
-    say "warning: no lsblk on this machine, so this script cannot prove $KEY_DIR is removable media. The run sheet's checklist line (C2) is the confirmation, and a key on the system disk is still refused below."
-  fi
-  # The coarse check stays as a second refusal: same filesystem as the installation is never acceptable, removable or not. And it refuses when
-  # `df` names nothing, because an empty value made the comparison false and let the run through — the same defect one line down from the
-  # warning that promises it will not.
-  [ -n "$KEY_FS" ] || die "AGE_KEY_OUT is on a path this script cannot resolve to a filesystem (df answered nothing for $KEY_DIR), so it cannot tell whether the key would land on this machine's own disk. That is a refusal, not a pass"
-  if [ "$KEY_FS" = "$(df -P "$ROOT" 2>/dev/null | awk 'NR==2 {print $1}')" ]; then
-    die "AGE_KEY_OUT is on the same filesystem as the installation ($KEY_FS, the one behind $ROOT). The private key has to live on removable media kept away from this machine"
+    # T038-01: the backup private key must not live on the clinic's own machine. `AGE_KEY_OUT` names where it goes - media the clinic keeps
+    # apart from the host - and both checks run before a single secret is written, so a refused --init leaves no half-installation behind.
+    # The device comparison is the same test the backup target uses (deploy/backup/target-guard.sh): a path on this machine's own disk is
+    # one disk failure away from taking the key with the database it is supposed to recover.
+    [ -n "${AGE_KEY_OUT:-}" ] || die "AGE_KEY_OUT is required: the backup private key must not stay on this machine. Plug in the clinic's key media and name a file on it, e.g. AGE_KEY_OUT=E:/clinic-key/clinic-age.key deploy/local/start.sh --init"
+    # T038-01: an installation that already keeps a private key on its own disk does not get a second one from here. That is the upgrade from
+    # the pre-T038-01 layout, and --init refusing is the one moment anybody is looking at the file: a key on this disk is one disk failure away
+    # from taking the backups with it, and the day it matters is the only day a backup is for. Checked before the destination, because it is a
+    # fact about this machine rather than about the media.
+    HOST_KEY="$(grep -rl '^AGE-SECRET-KEY-' deploy/secrets 2>/dev/null | head -1 || true)"
+    if [ -n "$HOST_KEY" ]; then
+      die "$HOST_KEY is a backup private key on this machine. Move it to the clinic's key media, delete it here, and run --init again — the key that opens the backups must not live on the disk the backups exist to survive"
+    fi
+    KEY_DIR="$(dirname "$AGE_KEY_OUT")"
+    [ -d "$KEY_DIR" ] || die "AGE_KEY_OUT names $KEY_DIR, which does not exist — plug the clinic's key media in first, or create that folder on it"
+    # T038-01 review: "a different filesystem on this machine" is not "off this machine". `df` compares filesystems, so `/home` on its own
+    # partition or LV of the same SSD compared unequal and the key landed on the machine's only disk — the exact thing this step prevents. The
+    # property that matters is removable media, and lsblk states it (RM=1) instead of approximating it.
+    KEY_FS="$(df -P "$KEY_DIR" 2>/dev/null | awk 'NR==2 {print $1}')"
+    if command -v lsblk >/dev/null 2>&1; then
+      KEY_DISK="$(lsblk -no PKNAME "$KEY_FS" 2>/dev/null | head -1 | tr -d ' ' || true)"
+      KEY_RM=""
+      [ -n "$KEY_DISK" ] && KEY_RM="$(lsblk -no RM "/dev/$KEY_DISK" 2>/dev/null | head -1 | tr -d ' ' || true)"
+      if [ -z "$KEY_DISK" ] || [ -z "$KEY_RM" ]; then
+        die "AGE_KEY_OUT is on $KEY_FS and this script could not identify the disk behind it (lsblk answered nothing). It will not write the only copy of the backup key somewhere it cannot name — use a USB stick, and if $KEY_DIR already is one, this is the line to report"
+      fi
+      [ "$KEY_RM" = "1" ] || die "AGE_KEY_OUT is on $KEY_FS, which is disk $KEY_DISK and not removable (RM=$KEY_RM). The backup private key has to live on removable media kept away from this machine, because a disk failure must not take the key with the backups — use a USB stick"
+    else
+      # Windows (Git Bash) and macOS have no lsblk. Removability cannot be established here, and pretending otherwise is what this guard exists
+      # to stop, so it says what it cannot see and the coarse check below still refuses the same drive.
+      say "warning: no lsblk on this machine, so this script cannot prove $KEY_DIR is removable media. The run sheet's checklist line (C2) is the confirmation, and a key on the system disk is still refused below."
+    fi
+    # The coarse check stays as a second refusal: same filesystem as the installation is never acceptable, removable or not. And it refuses when
+    # `df` names nothing, because an empty value made the comparison false and let the run through — the same defect one line down from the
+    # warning that promises it will not.
+    [ -n "$KEY_FS" ] || die "AGE_KEY_OUT is on a path this script cannot resolve to a filesystem (df answered nothing for $KEY_DIR), so it cannot tell whether the key would land on this machine's own disk. That is a refusal, not a pass"
+    if [ "$KEY_FS" = "$(df -P "$ROOT" 2>/dev/null | awk 'NR==2 {print $1}')" ]; then
+      die "AGE_KEY_OUT is on the same filesystem as the installation ($KEY_FS, the one behind $ROOT). The private key has to live on removable media kept away from this machine"
+    fi
   fi
   umask 077
   mkdir -p deploy/secrets
@@ -107,42 +136,47 @@ if [ "$INIT" = "1" ]; then
     rm -f "$ENV_FILE"
     die "an assignment in $ENV_FILE still holds a GENERATE_ME placeholder and this script has no rule for it; refusing to write an installation with a placeholder secret"
   fi
-  # T038-01: the age key pair the dump is encrypted to. Generated inside the backup image (the host has no `age`, and a Windows Git Bash
-  # has neither `age` nor `openssl`), then the PRIVATE half is moved to AGE_KEY_OUT and the public half is written into .env. Nothing
-  # under deploy/secrets/ keeps a copy: the machine that holds the database does not hold the key that opens its backups.
-  if [ -f "$AGE_KEY_OUT" ]; then
-    RECIPIENT="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir:ro" \
-      --entrypoint sh backup -c "age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")" | tail -1)" \
-      || die "could not read the recipient of the existing key at $AGE_KEY_OUT — is the backup image buildable? (docker compose -f $COMPOSE_FILE build backup)"
-    say "0/6  using the key already at $AGE_KEY_OUT"
+  if [ "$DEMO" = "1" ]; then
+    # The example's BACKUP_AGE_RECIPIENT stays empty: the demo's backup service is not started and nothing is encrypted to a key.
+    :
   else
-    # Generated into the mounted folder, then moved: `mv` across devices copies and unlinks, so no half-written key is left on the media
-    # if the stick is pulled out mid-write.
-    RECIPIENT="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir" \
-      --entrypoint sh backup -c "age-keygen -o /keydir/$(basename "$AGE_KEY_OUT") 2>/dev/null && age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")" | tail -1)" \
-      || die "could not generate the backup key pair - is the backup image buildable? (docker compose -f $COMPOSE_FILE build backup)"
-    case "$RECIPIENT" in
-      age1*) ;;
-      *) rm -f "$AGE_KEY_OUT"; die "the backup image did not return an age recipient (got: $RECIPIENT)" ;;
-    esac
-    # 600 where the filesystem has permissions. On exFAT (the usual Windows stick) chmod does nothing, so the key stays readable to anyone who
-    # plugs the stick in — said here rather than swallowed, because a stick can be lost and the `|| true` used to leave no trace of that.
-    if chmod 600 "$AGE_KEY_OUT" 2>/dev/null; then
-      :
+    # T038-01: the age key pair the dump is encrypted to. Generated inside the backup image (the host has no `age`, and a Windows Git Bash
+    # has neither `age` nor `openssl`), then the PRIVATE half is moved to AGE_KEY_OUT and the public half is written into .env. Nothing
+    # under deploy/secrets/ keeps a copy: the machine that holds the database does not hold the key that opens its backups.
+    if [ -f "$AGE_KEY_OUT" ]; then
+      RECIPIENT="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir:ro" \
+        --entrypoint sh backup -c "age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")" | tail -1)" \
+        || die "could not read the recipient of the existing key at $AGE_KEY_OUT — is the backup image buildable? (docker compose -f $COMPOSE_FILE build backup)"
+      say "0/6  using the key already at $AGE_KEY_OUT"
     else
-      say "warning: could not set 600 on $AGE_KEY_OUT — this filesystem (exFAT, usually) keeps no permissions, so anyone holding the stick can read the key. Physical custody of the stick is the protection; say so on checklist line C2."
+      # Generated into the mounted folder, then moved: `mv` across devices copies and unlinks, so no half-written key is left on the media
+      # if the stick is pulled out mid-write.
+      RECIPIENT="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir" \
+        --entrypoint sh backup -c "age-keygen -o /keydir/$(basename "$AGE_KEY_OUT") 2>/dev/null && age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")" | tail -1)" \
+        || die "could not generate the backup key pair - is the backup image buildable? (docker compose -f $COMPOSE_FILE build backup)"
+      case "$RECIPIENT" in
+        age1*) ;;
+        *) rm -f "$AGE_KEY_OUT"; die "the backup image did not return an age recipient (got: $RECIPIENT)" ;;
+      esac
+      # 600 where the filesystem has permissions. On exFAT (the usual Windows stick) chmod does nothing, so the key stays readable to anyone who
+      # plugs the stick in — said here rather than swallowed, because a stick can be lost and the `|| true` used to leave no trace of that.
+      if chmod 600 "$AGE_KEY_OUT" 2>/dev/null; then
+        :
+      else
+        say "warning: could not set 600 on $AGE_KEY_OUT — this filesystem (exFAT, usually) keeps no permissions, so anyone holding the stick can read the key. Physical custody of the stick is the protection; say so on checklist line C2."
+      fi
+      say "0/6  backup key pair written to $AGE_KEY_OUT (off this machine), recipient recorded in $ENV_FILE"
+      # Said plainly, and said as a limit: the script can prove the key is off this machine, and cannot prove a second copy exists. The run
+      # sheet's checklist line is that confirmation, because a machine cannot check a drawer.
+      say "      $AGE_KEY_OUT is now the ONLY copy of the key that opens these backups. Copy it to a second stick kept somewhere else, and"
+      say "      keep the two apart: this script cannot prove you did, so the run sheet has a line for it (docs/operations/local-backup-keys.md)."
     fi
-    say "0/6  backup key pair written to $AGE_KEY_OUT (off this machine), recipient recorded in $ENV_FILE"
-    # Said plainly, and said as a limit: the script can prove the key is off this machine, and cannot prove a second copy exists. The run
-    # sheet's checklist line is that confirmation, because a machine cannot check a drawer.
-    say "      $AGE_KEY_OUT is now the ONLY copy of the key that opens these backups. Copy it to a second stick kept somewhere else, and"
-    say "      keep the two apart: this script cannot prove you did, so the run sheet has a line for it (docs/operations/local-backup-keys.md)."
+    sed -e "s|^BACKUP_AGE_RECIPIENT=.*|BACKUP_AGE_RECIPIENT=${RECIPIENT}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    # T038-01: and it stays off the machine. A key generated above landed on the media; anything that appeared under deploy/secrets during this
+    # run is a copy on the host, which is the thing this whole step exists to prevent.
+    HOST_KEY="$(grep -rl '^AGE-SECRET-KEY-' deploy/secrets 2>/dev/null | head -1 || true)"
+    [ -z "$HOST_KEY" ] || die "$HOST_KEY holds a copy of the backup private key. Delete it and keep the key on the clinic's media only — this machine may not be able to read its own backups"
   fi
-  sed -e "s|^BACKUP_AGE_RECIPIENT=.*|BACKUP_AGE_RECIPIENT=${RECIPIENT}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
-  # T038-01: and it stays off the machine. A key generated above landed on the media; anything that appeared under deploy/secrets during this
-  # run is a copy on the host, which is the thing this whole step exists to prevent.
-  HOST_KEY="$(grep -rl '^AGE-SECRET-KEY-' deploy/secrets 2>/dev/null | head -1 || true)"
-  [ -z "$HOST_KEY" ] || die "$HOST_KEY holds a copy of the backup private key. Delete it and keep the key on the clinic's media only — this machine may not be able to read its own backups"
   # T071-01: the clinic's backup disk. Passed as `BACKUP_TARGET_DIR=D:/clinic-backup start.sh --init`, and checked before the stack comes up.
   if [ -n "${BACKUP_TARGET_DIR:-}" ]; then
     sed -e "s|^BACKUP_TARGET_DIR=.*|BACKUP_TARGET_DIR=${BACKUP_TARGET_DIR}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
@@ -210,6 +244,12 @@ if ! grep -qiE "^[^#]*[[:space:]]${NAME}([[:space:]]|$)" "$HOSTS_FILE" 2>/dev/nu
 fi
 say "1/6  ${NAME} resolves on this machine"
 
+# `--demo` on an installation that holds a backup key would leave its backups unmounted and its key unused - a clinic installation told it is
+# a demo. Refused rather than resolved silently, because the backups are the reason the key exists.
+if [ "$DEMO" = "1" ] && grep -qE '^BACKUP_AGE_RECIPIENT=age1' "$ENV_FILE" 2>/dev/null; then
+  die "$ENV_FILE holds a backup key recipient, so this is a clinic installation, not a demo: run this script without --demo"
+fi
+
 # --- 2. the edge mode, recorded in the installation's own file --------------------------------------------------
 [ -f "$ENV_FILE" ] || die "no $ENV_FILE: run 'deploy/local/start.sh --init' first, or copy deploy/env.local.example and fill it in"
 if grep -q '^EDGE_MODE=' "$ENV_FILE"; then
@@ -224,31 +264,41 @@ fi
 # T071-01: the backup exists so that losing this machine does not lose the clinic, and a target on the disk the data lives on fails that
 # silently. Checked here, before `up`, because `deploy/compose.local.yaml` binds it and `create_host_path: false` would otherwise refuse
 # with a compose interpolation error instead of an instruction.
-TARGET_DIR="$(sed -n 's/^BACKUP_TARGET_DIR=//p' "$ENV_FILE" | head -1 | tr -d '\r')"
-[ -n "$TARGET_DIR" ] || die "BACKUP_TARGET_DIR is empty in $ENV_FILE: set it to the clinic's backup disk and run again, for example: BACKUP_TARGET_DIR=D:/clinic-backup deploy/local/start.sh --init ${NAME} (forward slashes; a folder on the system disk is refused below)"
-[ -d "$TARGET_DIR" ] || die "$TARGET_DIR does not exist on this machine: attach the backup disk, or point BACKUP_TARGET_DIR at it. A detached disk leaves nothing to write to, and writing to the primary disk instead is the failure this check exists for"
-case "$(uname -s)" in
-  MINGW* | MSYS* | CYGWIN*)
-    # Windows: Docker Desktop reports synthetic device numbers, so the comparison is made on the host, by disk number.
-    powershell -NoProfile -ExecutionPolicy Bypass -File deploy/local/backup-target-check.ps1 -Target "$TARGET_DIR" \
-      || die "the backup target was refused (see the line above): it is on the disk the backup exists to survive, or it cannot be identified"
-    ;;
-  *)
-    # The data's device is the daemon's data root, because the clinic's data is the daemon's named volumes. Asked, not assumed:
-    # /var/lib/docker is right only for a rootful Docker with an untouched daemon.json, and on a host where it does not exist - Docker not
-    # installed yet, rootless Docker, a data-root moved to another disk - a guess would fail the check and blame the backup disk for a target
-    # it never examined.
-    DATA_ROOT="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
-    [ -n "$DATA_ROOT" ] || die "could not ask Docker where its data lives (docker info failed): start Docker Desktop (or the daemon) and run this again. The backup target was not examined, so nothing is known about it yet"
-    [ -d "$DATA_ROOT" ] || die "Docker reports its data root as $DATA_ROOT, which does not exist: the daemon and this shell disagree about the filesystem. Nothing has been checked about the backup target"
-    sh deploy/backup/target-guard.sh "$TARGET_DIR" "$DATA_ROOT" \
-      || die "the backup target was refused (see the line above): attach the backup disk, or point BACKUP_TARGET_DIR at it"
-    ;;
-esac
-say "3/6  the backup target ($TARGET_DIR) is not the disk the data lives on"
+if [ "$DEMO" = "1" ]; then
+  say "3/6  no backup target: a demo installation makes no backups (a clinic installation refuses to run without one)"
+else
+  TARGET_DIR="$(sed -n 's/^BACKUP_TARGET_DIR=//p' "$ENV_FILE" | head -1 | tr -d '\r')"
+  [ -n "$TARGET_DIR" ] || die "BACKUP_TARGET_DIR is empty in $ENV_FILE: set it to the clinic's backup disk and run again, for example: BACKUP_TARGET_DIR=D:/clinic-backup deploy/local/start.sh --init ${NAME} (forward slashes; a folder on the system disk is refused below)"
+  [ -d "$TARGET_DIR" ] || die "$TARGET_DIR does not exist on this machine: attach the backup disk, or point BACKUP_TARGET_DIR at it. A detached disk leaves nothing to write to, and writing to the primary disk instead is the failure this check exists for"
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*)
+      # Windows: Docker Desktop reports synthetic device numbers, so the comparison is made on the host, by disk number.
+      powershell -NoProfile -ExecutionPolicy Bypass -File deploy/local/backup-target-check.ps1 -Target "$TARGET_DIR" \
+        || die "the backup target was refused (see the line above): it is on the disk the backup exists to survive, or it cannot be identified"
+      ;;
+    *)
+      # The data's device is the daemon's data root, because the clinic's data is the daemon's named volumes. Asked, not assumed:
+      # /var/lib/docker is right only for a rootful Docker with an untouched daemon.json, and on a host where it does not exist - Docker not
+      # installed yet, rootless Docker, a data-root moved to another disk - a guess would fail the check and blame the backup disk for a target
+      # it never examined.
+      DATA_ROOT="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
+      [ -n "$DATA_ROOT" ] || die "could not ask Docker where its data lives (docker info failed): start Docker Desktop (or the daemon) and run this again. The backup target was not examined, so nothing is known about it yet"
+      [ -d "$DATA_ROOT" ] || die "Docker reports its data root as $DATA_ROOT, which does not exist: the daemon and this shell disagree about the filesystem. Nothing has been checked about the backup target"
+      sh deploy/backup/target-guard.sh "$TARGET_DIR" "$DATA_ROOT" \
+        || die "the backup target was refused (see the line above): attach the backup disk, or point BACKUP_TARGET_DIR at it"
+      ;;
+  esac
+  say "3/6  the backup target ($TARGET_DIR) is not the disk the data lives on"
+fi
 
 # --- 4. the pilot stack, named explicitly -----------------------------------------------------------------------
-compose up -d || die "the pilot stack did not come up: read the output above, then: docker compose -f $COMPOSE_FILE --env-file $ENV_FILE logs web"
+if [ "$DEMO" = "1" ]; then
+  # By name, and without `backup`: a demo has no key and no target, so the backup service would run with an empty remote. The three named are
+  # the whole application; `migrate` and the bundled Postgres are dependencies of them, and a test keeps this list and the base file in step.
+  compose up -d migrate api web || die "the pilot stack did not come up: read the output above, then: docker compose -f $COMPOSE_FILE --env-file $ENV_FILE logs web"
+else
+  compose up -d || die "the pilot stack did not come up: read the output above, then: docker compose -f $COMPOSE_FILE --env-file $ENV_FILE logs web"
+fi
 say "4/6  pilot stack up ($COMPOSE_FILE)"
 
 # --- 4. the trust store -----------------------------------------------------------------------------------------
@@ -269,6 +319,12 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
     say "6/6  https://${NAME}/health answered, certificate chained to Caddy's local root"
     say ""
     say "The clinic is at https://${NAME}"
+    if [ "$DEMO" = "1" ]; then
+      say ""
+      say "This is a DEMO installation: no backups, no backup key, and the backup service is not running. A clinic installation refuses to"
+      say "run without a key on removable media and a backup disk. For a clinic installation, set AGE_KEY_OUT (a file on a USB stick) and"
+      say "BACKUP_TARGET_DIR (a folder on a different disk) and run: deploy/local/start.sh --init ${NAME}"
+    fi
     exit 0
   fi
   sleep 2

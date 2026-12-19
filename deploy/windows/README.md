@@ -1,0 +1,114 @@
+# Installing the clinic on this Windows machine
+
+One script. It checks the machine, adds the clinic's name to the hosts file, creates the installation's secrets, builds and starts the stack,
+trusts the certificate, proves HTTPS answers, and creates the clinic and its Owner. It runs `deploy/local/start.sh` for the installation
+itself - the same script the run sheet describes by hand - and owns the Windows parts around it.
+
+## Run it
+
+From a clone of this repository, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\windows\install-clinic.ps1
+```
+
+That is the demo installation: the clinic, HTTPS, the Owner, and **no backups** - no backup key, no backup disk. It fits on one machine with
+nothing plugged in, and it says so in its output.
+
+For a clinic installation, with backups:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\windows\install-clinic.ps1 -Clinic
+```
+
+That one needs a USB stick (the backup key lives on it, never on this machine) and a disk that is not the system disk (the backup target).
+The installer finds both, creates the two folders, and stops with what to plug in when one is missing.
+
+To look before you leap:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\windows\install-clinic.ps1 -CheckOnly
+```
+
+`-CheckOnly` runs the machine checks and stops. It writes nothing.
+
+## What it needs
+
+- Windows 10 build 19044 or newer, or Windows 11, 64-bit.
+- Virtualization enabled in the firmware.
+- WSL2 (`wsl --install` in an Administrator PowerShell, then a restart).
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) with the WSL2 backend. The installer starts it if it is installed and not
+  running, and waits up to three minutes.
+- [Git for Windows](https://git-scm.com/download/win) - `deploy/local/start.sh` is a shell script.
+- 12 GB free on the system drive (6 GB is the floor), 8 GB of memory.
+- Ports 80 and 443 free.
+
+The installer asks for Administrator once, at the start, because it writes the hosts file and installs a certificate into the machine's Root
+store. Everything after that runs in that elevated window.
+
+## What it does, in order
+
+| Step | What happens | A pass looks like |
+| --- | --- | --- |
+| 1 | The machine: Windows build, 64-bit, memory, free disk, virtualization, WSL2, Git Bash, ports 80/443, the repository files | every line reports, and nothing refuses |
+| 2 | Docker Desktop | `docker info` answers with a server version |
+| 3 | The clinic's name in `C:\Windows\System32\drivers\etc\hosts` | the line `127.0.0.1 clinic.local` is in the file - read back, not just announced |
+| 4 | The installation's files (`deploy\.env`, its secrets) | the file exists and no `GENERATE_ME` placeholder is left |
+| 5 | The stack comes up | the API and web containers run and the migrations apply |
+| 6 | This machine trusts the clinic's certificate authority | `certutil -addstore -f Root` succeeds twice |
+| 7 | HTTPS answers | `start.sh` reaches `6/6`, and `curl` without `-k` returns `/health/ready` |
+| 8 | The clinic and its Owner | `bootstrap complete: org=... branch=... owner=...` |
+| 9 | What is running, where the log is, what is not done | the URL and the sign-in address |
+
+Each step prints the command it runs and what a pass looks like before it runs it.
+
+## When something fails
+
+The last thing on screen is the step number, what it expected and what it got:
+
+```
+==============================================================================
+FAILED at step 6/9
+  expected: certutil adds the root to the Root store
+  got:      round 1 exited -2146893755
+  next:     The output above is certutil's own reason...
+  log:      C:\ProgramData\ClinicInstaller\logs\install-20261219-131500.log
+==============================================================================
+```
+
+The exit code is the step number, the whole run is in the log file, and the log is the file to send back. Every command's output - including
+Docker's build output - is in it.
+
+## Running it again
+
+Safe, and expected: the first run may stop at a step you fix, and the second run picks up from what is already there.
+
+- `deploy\.env` is created once and never overwritten. Its secrets are the installation's; a new file over an existing database is a clinic
+  that cannot reach its own data.
+- A clinic that already has an Owner is not created twice.
+- The hosts entry is only added when it is missing, and the file is copied to the log folder before it is touched.
+- `certutil` runs twice on purpose: the second run is the idempotency check, because the Root store replaces a certificate by thumbprint.
+
+## What it does not do
+
+- **No code signing.** Windows will warn about an unknown publisher. That is a certificate decision, not a bug.
+- **No auto-update.** Updating is running the installer again from a newer checkout.
+- **One address: `clinic.local`.** A per-customer domain is a later piece of work.
+- **No desktop app.** This installs the server and the web app; the Tauri shell is not part of it yet.
+- **No backups in a demo installation.** By design, and said at every run. `-Clinic` is the installation that has them.
+
+## Undoing it
+
+```powershell
+# stop the clinic (keeps the database and the documents)
+docker compose -f deploy\compose.yaml --profile local-services --env-file deploy\.env stop
+```
+
+- **The hosts entry:** delete the two lines this installer added - the one starting with `# clinic installation` and the `127.0.0.1 clinic.local`
+  line under it - from `C:\Windows\System32\drivers\etc\hosts`, or restore the copy in the log folder (`hosts-backup-<timestamp>.txt`).
+- **The certificate:** `certutil -delstore Root <thumbprint>`, from `certutil -store Root` (look for the entry naming `clinic-local-ca`).
+- **The data:** the database and the documents live in Docker volumes. `docker compose ... down` removes the containers and keeps them.
+  Nothing in this installer removes a volume, and neither should you unless you mean to lose the clinic.
+
+`deploy/local/README.md` is the same installation by hand, step by step, with the expected output at each step - and
+`docs/operations/local-backup-keys.md` is what the backup key is for. They are the reference when a failure message here is not enough.

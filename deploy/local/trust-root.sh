@@ -7,10 +7,11 @@
 # it on every upgrade, and because the root is replaced if the volume is ever recreated.
 #
 # Linux: the root goes into the system store (/usr/local/share/ca-certificates + update-ca-certificates), which is what Chrome, Edge and
-# curl read. Windows is the clinic's first platform and this script does not run there - the same two commands are printed by `--windows`
-# and are in the installer's checklist: `certutil -addstore -f Root <file>` twice, the second a no-op because the store replaces by
-# thumbprint. Firefox keeps its own store on every platform and needs the root imported by hand; that is written down rather than papered
-# over.
+# curl read. Windows is the clinic's first platform and this script installs nothing there - `certutil` does, with the two commands
+# `--windows` prints (`certutil -addstore -f Root <file>` twice, the second a no-op because the store replaces by thumbprint). What it does do
+# on Windows is the second half: ask the Root store whether the root is already in it, so `start.sh` can tell "not installed yet" from
+# "installed" and reach its last step. Firefox keeps its own store on every platform and needs the root imported by hand; that is written down
+# rather than papered over.
 #
 # Exit codes: 0 trusted or already trusted, 1 the root could not be exported (Caddy has not started yet), 2 the host cannot be trusted by
 # this script (wrong platform), 3 the install command failed.
@@ -94,8 +95,30 @@ fi
 
 case "$(uname -s)" in
   Linux) ;;
+  MINGW* | MSYS* | CYGWIN*)
+    # The clinic's first platform, and the second half of the same question the Linux branch asks of the file it installed: is this root in
+    # the store? `certutil` puts it there (the installer runs the two commands), and this is the check that the next `start.sh` makes. Before
+    # this branch existed the script refused on Windows every time, so `start.sh` could never reach its last step - the proof that HTTPS
+    # answers - and the run sheet's instruction to "run it again and do the verification" was one the script could not follow.
+    #
+    # The store is asked by SHA-1 thumbprint because that is what `certutil -store Root` prints; the export is checked by SHA-256 above, so a
+    # file that is not a certificate has already been refused by then.
+    THUMB="$(openssl x509 -in "$OUT" -noout -fingerprint -sha1 2>/dev/null | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f' || true)"
+    if [ -n "$THUMB" ] && certutil -store Root 2>/dev/null | tr -d ' \r' | tr 'A-F' 'a-f' | grep -q "$THUMB"; then
+      echo "already trusted (sha1 ${THUMB} is in the Windows Root store); nothing to do"
+      exit 0
+    fi
+    echo "the root is exported to ${OUT} and is NOT in this machine's Root store yet. In an Administrator command prompt:" >&2
+    echo "" >&2
+    echo "  certutil -addstore -f Root \"${OUT}\"" >&2
+    echo "  certutil -addstore -f Root \"${OUT}\"" >&2
+    echo "" >&2
+    echo "Then run this script again: it will find the root in the store and continue to the HTTPS check. Firefox keeps its own store - import" >&2
+    echo "the same file by hand (Settings, Privacy & Security, Certificates, Authorities, Import)." >&2
+    exit 2
+    ;;
   *)
-    echo "this script installs the root on Linux only (uname -s = $(uname -s)); on Windows run it with --windows" >&2
+    echo "this script installs the root on Linux, and checks it on Windows; on $(uname -s) there is no store it knows (uname -s = $(uname -s))" >&2
     exit 2
     ;;
 esac

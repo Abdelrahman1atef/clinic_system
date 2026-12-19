@@ -1,0 +1,259 @@
+import fs from 'fs';
+import path from 'path';
+import { spawnSync } from 'child_process';
+import os from 'os';
+
+/**
+ * 079 (WP-06): the demo installation - the same stack with no backups.
+ *
+ * The Windows installer's first milestone has to put a working clinic on a machine that has no USB stick for the backup key and no second disk
+ * for the backup target, and the clinic installation refuses both by design (T038-01, T071-01). `--demo` is the third answer: the stack, the
+ * HTTPS, the clinic and its Owner, and no backups - said in its output, and never mistakable for a clinic installation.
+ *
+ * Three properties are asserted, each by running the script rather than by grepping it:
+ *
+ *  - `--demo --init` needs neither `AGE_KEY_OUT` nor `BACKUP_TARGET_DIR`, generates no key, and leaves both of those empty in `deploy/.env`;
+ *  - it starts the application services and not the backup service, and it does not add the backup-media override (`compose.local.yaml` binds
+ *    `BACKUP_TARGET_DIR` with `:?`, which would refuse the whole stack for a service the demo does not run);
+ *  - it is still an installation: a second run continues it, `--demo` on a clinic installation is refused, and the services it starts stay in
+ *    step with the base compose file.
+ *
+ * No Docker and no Windows here: `docker` is a stub that records its arguments, which is the same shape the edge-mode suite uses.
+ */
+
+const repoRoot = path.resolve(__dirname, '../../..');
+
+const fakeTree = () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clinic-demo-'));
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.mkdirSync(path.join(root, 'deploy/local'), { recursive: true });
+  fs.copyFileSync(path.join(repoRoot, 'deploy/local/start.sh'), path.join(root, 'deploy/local/start.sh'));
+  fs.copyFileSync(path.join(repoRoot, 'deploy/env.local.example'), path.join(root, 'deploy/env.local.example'));
+  fs.copyFileSync(path.join(repoRoot, 'deploy/compose.yaml'), path.join(root, 'deploy/compose.yaml'));
+  fs.copyFileSync(path.join(repoRoot, 'deploy/compose.local.yaml'), path.join(root, 'deploy/compose.local.yaml'));
+  // Step 5 of the run is the trust store, and step 6 proves the certificate from inside the web container: both are stubbed, because this
+  // suite is about which installation the script builds, not about Caddy.
+  fs.writeFileSync(path.join(root, 'deploy/local/trust-root.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  fs.mkdirSync(path.join(root, 'deploy/backup'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'deploy/backup/target-guard.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const hosts = path.join(root, 'hosts');
+  fs.writeFileSync(hosts, '127.0.0.1 clinic.local\n');
+  const log = path.join(root, 'docker.log');
+  const dataRoot = path.join(root, 'docker-data');
+  fs.mkdirSync(dataRoot, { recursive: true });
+  // `age-keygen` answers with a recipient because the clinic path needs one; the demo path must never call it, which the log proves.
+  fs.writeFileSync(
+    path.join(bin, 'docker'),
+    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\ncase "$*" in *"info --format"*) printf '%s\\n' '${dataRoot}' ;; *age-keygen*) printf '%s\\n' 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p' ;; esac\nexit 0\n`,
+    { mode: 0o755 },
+  );
+  const run = (args: string[], extraEnv: Record<string, string> = {}) => {
+    const result = spawnSync('sh', [path.join(root, 'deploy/local/start.sh'), ...args], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, CLINIC_ROOT: root, CLINIC_HOSTS_FILE: hosts, ...extraEnv },
+    });
+    const dockerCalls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : [];
+    return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '', dockerCalls };
+  };
+  const env = () => {
+    const file = path.join(root, 'deploy/.env');
+    const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    const value = (key: string) => (text.match(new RegExp(`^${key}=(.*)$`, 'm')) ?? [])[1];
+    return { file, text, value };
+  };
+  return { root, run, env };
+};
+
+/** Every service in `deploy/compose.yaml` that has no profile - the ones a plain `up` starts. */
+const baseServices = (): string[] => {
+  const text = fs.readFileSync(path.join(repoRoot, 'deploy/compose.yaml'), 'utf8');
+  const start = text.indexOf('\nservices:');
+  const end = text.indexOf('\nvolumes:');
+  const block = text.slice(start, end === -1 ? undefined : end);
+  const services: string[] = [];
+  let current: string | null = null;
+  for (const line of block.split('\n')) {
+    const name = /^ {2}([a-z0-9_-]+):\s*$/.exec(line);
+    if (name) {
+      current = name[1];
+      services.push(current);
+      continue;
+    }
+    if (current && /^ {4}profiles:/.test(line)) services.splice(services.lastIndexOf(current), 1);
+  }
+  return services;
+};
+
+describe('a demo installation needs no backup key and no backup disk', () => {
+  it('creates an installation with --demo --init and no AGE_KEY_OUT or BACKUP_TARGET_DIR at all', () => {
+    const tree = fakeTree();
+    const run = tree.run(['--demo', '--init']);
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    const env = tree.env();
+    expect(fs.existsSync(env.file)).toBe(true);
+    for (const line of env.text.split('\n').filter((l) => /^[A-Z0-9_]+=/.test(l))) expect(line).not.toContain('GENERATE_ME');
+    // The two things a clinic installation cannot be without are empty here, on purpose, and the run says so.
+    expect(env.value('BACKUP_AGE_RECIPIENT')).toBe('');
+    expect(env.value('BACKUP_TARGET_DIR')).toBe('');
+    expect(run.stdout).toContain('demo installation: no backup key and no backup disk');
+    expect(run.stdout).toContain('This is a DEMO installation: no backups');
+  });
+
+  it('generates no key: the backup image is never asked for a recipient', () => {
+    const tree = fakeTree();
+    const run = tree.run(['--demo', '--init']);
+    expect(run.status).toBe(0);
+    expect(run.dockerCalls.filter((call) => call.includes('age-keygen'))).toEqual([]);
+    // The clinic path does ask, so an assertion about an absence here is about the flag and not about a broken fixture.
+    const clinic = fakeTree();
+    const refused = clinic.run(['--init']);
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain('AGE_KEY_OUT is required');
+  });
+
+  it('starts the application and not the backup service, without the backup-media override', () => {
+    const tree = fakeTree();
+    const run = tree.run(['--demo', '--init']);
+    expect(run.status).toBe(0);
+    const up = run.dockerCalls.filter((call) => call.includes(' up '));
+    expect(up).toHaveLength(1);
+    expect(up[0]).toContain('-f deploy/compose.yaml');
+    expect(up[0]).not.toContain('compose.local.yaml');
+    expect(up[0]).toContain('--profile local-services');
+    expect(up[0].endsWith('up -d migrate api web')).toBe(true);
+    // Nothing else in the run reaches for the backup override or the backup service either.
+    expect(run.dockerCalls.filter((call) => call.includes('compose.local.yaml'))).toEqual([]);
+    expect(run.stdout).toContain('3/6  no backup target');
+  });
+
+  it('starts every service the base file has, apart from the backup service and the profiled ones', () => {
+    // The demo names its services instead of `up -d`, because naming nothing would start `backup` with no key and no target. That list has to
+    // stay in step with the base file: a service added there and not here would be silently absent from every demo installation.
+    const named = ['migrate', 'api', 'web'];
+    const expected = baseServices().filter((service) => service !== 'backup');
+    expect(expected.sort()).toEqual([...named].sort());
+    // And the list the script actually passes is the same one.
+    const tree = fakeTree();
+    const run = tree.run(['--demo', '--init']);
+    expect(run.status).toBe(0);
+    const up = run.dockerCalls.find((call) => call.includes(' up ')) ?? '';
+    for (const service of expected) expect(up).toContain(` ${service}`);
+  });
+});
+
+describe('a demo installation is still an installation', () => {
+  it('continues on a second run instead of creating a second one', () => {
+    const tree = fakeTree();
+    expect(tree.run(['--demo', '--init']).status).toBe(0);
+    const first = tree.env().text;
+    const second = tree.run(['--demo']);
+    expect(second.stderr).toBe('');
+    expect(second.status).toBe(0);
+    // The file is the installation: the same secrets, not regenerated, and --init is not what the second run does.
+    expect(tree.env().text).toBe(first);
+    expect(second.stdout).not.toContain('created from deploy/env.local.example');
+    expect(second.stdout).toContain('6/6');
+  });
+
+  it('refuses to create one over an installation that exists', () => {
+    const tree = fakeTree();
+    expect(tree.run(['--demo', '--init']).status).toBe(0);
+    const again = tree.run(['--demo', '--init']);
+    expect(again.status).toBe(1);
+    expect(again.stderr).toContain('already exists');
+  });
+
+  it('refuses --demo on an installation that holds a backup key', () => {
+    // A clinic installation told it is a demo would leave its backups unmounted and its key unused, and the backups are the reason the key
+    // exists. Refused, with the command that is right for it.
+    const tree = fakeTree();
+    expect(tree.run(['--demo', '--init']).status).toBe(0);
+    const file = tree.env().file;
+    fs.writeFileSync(
+      file,
+      fs.readFileSync(file, 'utf8').replace(/^BACKUP_AGE_RECIPIENT=.*$/m, 'BACKUP_AGE_RECIPIENT=age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p'),
+    );
+    // Only this run's Docker calls: the first run started the stack, and the question is whether the refused one touches it.
+    fs.writeFileSync(path.join(tree.root, 'docker.log'), '');
+    const run = tree.run(['--demo']);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('this is a clinic installation, not a demo');
+    expect(run.dockerCalls).toEqual([]);
+  });
+
+  it('says on every run what it is not, so a demo cannot be mistaken for a clinic', () => {
+    const tree = fakeTree();
+    tree.run(['--demo', '--init']);
+    const second = tree.run(['--demo']);
+    expect(second.stdout).toContain('no backup target');
+    expect(second.stdout).toContain('This is a DEMO installation');
+    expect(second.stdout).toContain('deploy/local/start.sh --init');
+  });
+});
+
+/**
+ * The Windows half of the trust step, which is what makes the installer's flow possible at all.
+ *
+ * `trust-root.sh` installs nothing on Windows - `certutil` does, elevated, and the installer runs it. What the script has to do there is the
+ * question the next `start.sh` run asks: is this root in the machine's store? Before this, the script refused on Windows unconditionally, so
+ * `start.sh` could never reach its last step (the proof that HTTPS answers) and the run sheet's "run it again and do the verification" was an
+ * instruction the script could not follow.
+ */
+describe('on Windows, the trust step reports the store instead of refusing', () => {
+  const script = path.join(repoRoot, 'deploy/local/trust-root.sh');
+  const THUMB = 'aabbccddeeff00112233445566778899aabbccdd';
+
+  const tree = (stored: boolean) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clinic-trust-'));
+    const bin = path.join(root, 'bin');
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, 'uname'), '#!/bin/sh\necho MINGW64_NT-10.0\n', { mode: 0o755 });
+    // `compose ps` answers with the running web service, and `compose cp` writes the file it is told to write.
+    fs.writeFileSync(
+      path.join(bin, 'docker'),
+      `#!/bin/sh\ncase "$*" in *" ps "*) echo web ;; *" cp "*) for last in "$@"; do :; done; : > "$last" ;; esac\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    fs.writeFileSync(
+      path.join(bin, 'openssl'),
+      `#!/bin/sh\ncase "$*" in *-sha1*) echo "SHA1 Fingerprint=AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD" ;; *) echo "SHA256 Fingerprint=00:11" ;; esac\n`,
+      { mode: 0o755 },
+    );
+    fs.writeFileSync(
+      path.join(bin, 'certutil'),
+      stored
+        ? `#!/bin/sh\necho "Root \\"Trusted Root Certification Authorities\\""\necho "================ Certificate 0 ================"\necho "Cert Hash(sha1): ${THUMB}"\n`
+        : `#!/bin/sh\necho "Root \\"Trusted Root Certification Authorities\\""\necho "================ Certificate 0 ================"\necho "Cert Hash(sha1): 1122334455667788990011223344556677889900"\n`,
+      { mode: 0o755 },
+    );
+    return { root, bin };
+  };
+
+  const run = (stored: boolean) => {
+    const { root, bin } = tree(stored);
+    const result = spawnSync('sh', [script], {
+      encoding: 'utf8',
+      cwd: root,
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, CADDY_COMPOSE_FILE: path.join(root, 'deploy/compose.yaml'), CADDY_ENV_FILE: path.join(root, 'deploy/.env') },
+    });
+    return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+  };
+
+  it('says already trusted when the Root store holds the root, so start.sh can continue to its last step', () => {
+    const result = run(true);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('already trusted');
+    expect(result.stdout).toContain(THUMB);
+  });
+
+  it('names the two certutil commands and the file to run them on when it does not', () => {
+    const result = run(false);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('NOT in this machine');
+    const adds = result.stderr.split('\n').filter((line) => line.includes('certutil -addstore -f Root'));
+    expect(adds).toHaveLength(2);
+    expect(adds[0]).toContain('clinic-local-ca.crt');
+  });
+});
