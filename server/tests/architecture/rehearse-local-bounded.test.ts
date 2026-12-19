@@ -19,7 +19,7 @@ import path from 'path';
  * 4. the readiness waits poll a deadline and fail the stage by name (a bounded call inside an unbounded loop would still
  *    spend an hour, sixty attempts at a time).
  *
- * Rule 3 of `docs/engineering-rules.md` — the gate is proved to bite: each classifier below is run over a mutated copy
+ * Engineering rule 3 (prove every gate is a gate): each classifier below is run over a mutated copy
  * of the real script with the protection removed, and must report the violation.
  */
 const SCRIPT = path.resolve(__dirname, '../../../deploy/backup/rehearse-local.sh');
