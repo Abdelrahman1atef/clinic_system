@@ -22,11 +22,20 @@ const walk = (dir: string): string[] =>
     return entry.isDirectory() ? walk(full) : full.endsWith('.ts') ? [full] : [];
   });
 
-/** Files that import `rememberOnce` from the idempotency module - `rememberOncePostgres`/`rememberOnceRedis` are the two halves behind it. */
+/**
+ * What counts as a caller: the name anywhere in a file, not the import statement that brought it in.
+ *
+ * The first version matched `import { rememberOnce } from '...'`, and a namespace import slipped past it - `import * as idem from './idempotency'` then
+ * `idem.rememberOnce(...)` red nothing, which is exactly the caller the exemption must not inherit. Counting the name is deliberately blunt: a comment that
+ * mentions it reds too, and rewording a comment is cheaper than a caller nobody counted.
+ */
+const CALL = /\brememberOnce\b/;
+
+/** Files that use `rememberOnce` - `rememberOncePostgres`/`rememberOnceRedis` are the two halves behind it, and they live in the module itself. */
 const callers = (): string[] =>
   walk(srcDir)
     .filter((file) => rel(file) !== 'shared/idempotency.ts')
-    .filter((file) => /import\s*\{[^}]*\brememberOnce\b[^}]*\}\s*from\s*'[^']*\/idempotency'/.test(fs.readFileSync(file, 'utf8')))
+    .filter((file) => CALL.test(fs.readFileSync(file, 'utf8')))
     .map(rel)
     .sort();
 
@@ -34,6 +43,16 @@ describe('the idempotency record has one caller, and that is what its RLS exempt
   it('finds the caller it expects, so a scan that matched nothing cannot pass', () => {
     // The positive control: the one caller the exemption was written for.
     expect(callers()).toContain('shared/payments/sandbox.ts');
+  });
+
+  it('counts a namespace import as a caller, not only a named one', () => {
+    // The shape that slipped past the first version: the name never appears in an import clause, only at the call site.
+    const namespace = "import * as idem from './idempotency';\nexport const replay = (k: string, run: () => Promise<unknown>) => idem.rememberOnce(k, 60, run);";
+    expect(CALL.test(namespace)).toBe(true);
+    // And the shape it already caught, so the pattern is not tuned to one of the two.
+    expect(CALL.test("import { rememberOnce } from '../idempotency';")).toBe(true);
+    // The negative control: a file that does not use it is not a caller.
+    expect(CALL.test("import { pgQueue } from './queue.pg';")).toBe(false);
   });
 
   it('has exactly one caller in the application', () => {
