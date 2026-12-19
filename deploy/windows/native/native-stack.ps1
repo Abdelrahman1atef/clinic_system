@@ -140,6 +140,18 @@ function Assert-AclClosed {
   }
 }
 
+# Git Bash cannot see a Windows path. Handed `C:\ProgramData\Kelancare\Configuration\.env`, its `sed` and `chmod` treat the backslashes as escapes
+# and report a file that does not exist - while the shell's own `>` redirection beside them writes the file correctly, because bash translates a
+# path it is given as a word. That is how this failed on its first real run: the .env was created, then `sed -i` could not rename over it ("Invalid
+# cross-device link") and `chmod` could not find it. Everything handed to bash is converted here.
+function ConvertTo-PosixPath {
+  param([string]$Path)
+  if ($Path -match '^([A-Za-z]):(.*)$') {
+    return ('/' + $Matches[1].ToLowerInvariant() + ($Matches[2] -replace '\\', '/'))
+  }
+  return ($Path -replace '\\', '/')
+}
+
 # The .env as process variables, for the two CLIs that read the environment rather than a file.
 function Import-DotEnv {
   param([string]$Path)
@@ -339,8 +351,8 @@ else {
   # without the clinic's key media. It is not a claim that a clinic installation is a demo - that is a decision for the piece that installs the
   # backup service, and `start.sh` writes the mode into the file it generates.
   Say '    start.sh --demo --init --init-only: the same .env, placeholders and master key as every installation (no backup key in this piece)'
-  $env:CLINIC_ENV_FILE = $envFile
-  $env:CLINIC_MASTER_KEY_FILE = $masterKey
+  $env:CLINIC_ENV_FILE = ConvertTo-PosixPath $envFile
+  $env:CLINIC_MASTER_KEY_FILE = ConvertTo-PosixPath $masterKey
   $init = Invoke-Native -Exe $bash -ArgList @('deploy/local/start.sh', '--demo', '--init', '--init-only') -WorkDir $script:RepoRoot
   if ($init.Code -ne 0) { Fail 3 'start.sh --init --init-only to write the installation''s .env' ('exit ' + $init.Code) 'The message above is start.sh''s own; it refuses rather than writing a half installation.' }
 }
