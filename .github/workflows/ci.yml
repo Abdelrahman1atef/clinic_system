@@ -223,6 +223,10 @@ jobs:
       # goes through `hitWindow`, so a clinic install sets both).
       QUEUE_DRIVER: postgres
       LIMITER_STORE: postgres
+      # 079 (#272): the rest of the profile, so this job runs the four switches an installation sets rather than a mix of two. Sessions on Redis with the limiter
+      # on Postgres is a combination no clinic has, and it was what this job proved before.
+      SESSION_STORE: postgres
+      CACHE_STORE: none
       # The provider limit is the request path's limiter, and in the postgres profile it connects as the store role (#271) - the driver check needs this to
       # exercise the shared window at all.
       DATABASE_SESSION_STORE_URL: postgresql://app_session_store:clinic_ci_role_password@127.0.0.1:5434/clinic_078_accounting_queue_test?schema=public
