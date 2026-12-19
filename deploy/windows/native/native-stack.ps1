@@ -8,10 +8,10 @@
   installer will perform on a clinic's machine, in the same order, with the same paths, and nothing here needs Docker.
 
     1  the tree           C:\Program Files\Kelancare\Host and C:\ProgramData\Kelancare\*, the layout `windows-layout.ts` asserts against the plan,
-                          with a permission per directory: the database service reaches Database, the API accounts reach Uploads and Logs, and
-                          Configuration and Secrets are the installer's and the system's
-    2  PostgreSQL         the EDB binaries unpacked under Host\pgsql - no installer, no pgAdmin, no StackBuilder - with a bound, because 324 MB
-                          of archive that prints nothing reads as a hang
+                          with a permission per directory: the database service reaches Database, the API accounts reach Uploads and Logs, the
+                          recovery accounts reach Recovery and Backups, and Configuration and Secrets are the installer's and the system's
+    2  the binaries       the EDB archive unpacked under Host\pgsql (with a bound, because 324 MB that prints nothing reads as a hang), plus the
+                          two executables the recovery service needs in Host\bin: age, pinned, and WinSW, pinned
     3  the secrets        `deploy/local/start.sh --init --init-only` writes them, into Configuration and Secrets rather than into a checkout,
                           and then every connection string and every path in the file is rewritten for this machine
     4  the cluster        initdb in ProgramData\Database, UTF-8, SCRAM, with the owner password the .env already carries
@@ -52,7 +52,13 @@ param(
   [int]$ApiPort = 5000,
   [int]$TimeoutSeconds = 300,
   [int]$ExpandTimeoutSeconds = 900,
-  [string[]]$ApiAccounts = @($env:USERNAME)
+  [string[]]$ApiAccounts = @($env:USERNAME),
+  [string[]]$RecoveryAccounts = @($env:USERNAME),
+  # age and WinSW live in Host\bin for the recovery service. The age version is a key-format decision and it belongs to the backup owner: v1.4.0
+  # generates post-quantum keys by default, and a key it writes cannot be read by the 1.3 binary the Docker backup image carries. Pinned to 1.3.2
+  # so one installation's keys stay readable on both paths until that decision is taken deliberately.
+  [string]$AgeVersion = 'v1.3.2',
+  [string]$WinSwVersion = 'v2.15.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -264,12 +270,14 @@ $uploadsDir = Join-Path $DataRoot 'Uploads'
 $configurationDir = Join-Path $DataRoot 'Configuration'
 $secretsDir = Join-Path $DataRoot 'Secrets'
 $logsDir = Join-Path $DataRoot 'Logs'
+$recoveryDir = Join-Path $DataRoot 'Recovery'
+$backupsDir = Join-Path $DataRoot 'Backups'
 $envFile = Join-Path $configurationDir '.env'
 $masterKey = Join-Path $secretsDir 'platform-master-key.json'
 
 # 1 - the tree, and who may write each part of it
 Head 1 'the installation tree'
-foreach ($dir in @($hostDir, $databaseDir, $uploadsDir, $configurationDir, $secretsDir, $logsDir)) {
+foreach ($dir in @($hostDir, $databaseDir, $uploadsDir, $configurationDir, $secretsDir, $logsDir, $recoveryDir, $backupsDir)) {
   if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
 }
 try {
@@ -289,6 +297,12 @@ try {
   $configGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
   foreach ($account in $ApiAccounts) { $configGrants += ($account + ':(OI)R') }
   Set-DirectoryAcl -Path $configurationDir -Grant $configGrants
+  # The recovery service's two: its own state (the backup heartbeat among it) and the local backup target. Kept out of Logs, because a service that
+  # can rewrite the record of when it last backed up can hide its own failure.
+  $recoveryGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
+  foreach ($account in $RecoveryAccounts) { $recoveryGrants += ($account + ':(OI)(CI)M') }
+  Set-DirectoryAcl -Path $recoveryDir -Grant $recoveryGrants
+  Set-DirectoryAcl -Path $backupsDir -Grant $recoveryGrants
   # The secrets: the installer and the system only. The API reads its master key through the path the .env names, and this piece does not need
   # to hand the directory itself to it - when the key must be readable by a service, that is a decision for the piece that installs the service.
   Set-DirectoryAcl -Path $secretsDir -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
@@ -297,11 +311,12 @@ catch {
   Fail 1 'the data directory to be given its permissions' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
 }
 Say ('    ' + $InstallRoot + '\Host')
-Say ('    ' + $DataRoot + '\{Database,Uploads,Configuration,Secrets,Logs}')
-Say '    Database: the database service. Uploads, Logs: the API accounts. Configuration: the installer writes, the API reads. Secrets: the installer only.'
+Say ('    ' + $DataRoot + '\{Database,Uploads,Configuration,Secrets,Logs,Recovery,Backups}')
+Say '    Database: the database service. Uploads, Logs: the API accounts. Recovery, Backups: the recovery accounts.'
+Say '    Configuration: the installer writes, the API reads. Secrets: the installer and the system only.'
 
-# 2 - the PostgreSQL binaries
-Head 2 'PostgreSQL binaries'
+# 2 - the binaries
+Head 2 'the binaries'
 if (-not (Test-Path -LiteralPath $PostgresZip)) { Fail 2 'the EDB binaries zip to exist' $PostgresZip 'Download it from https://www.enterprisedb.com/download-postgresql-binaries and pass its path as -PostgresZip.' }
 $pgDir = Join-Path $hostDir 'pgsql'
 $pgBin = Join-Path $pgDir 'bin'
@@ -331,6 +346,49 @@ if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
 $initdb = Join-Path $pgBin 'initdb.exe'
 if (-not (Test-Path -LiteralPath $initdb)) { Fail 2 'bin\initdb.exe under the install root' $pgBin 'The archive expanded somewhere unexpected; check its top-level directory.' }
 Say ('    ' + $initdb)
+
+# The two executables the recovery service runs, in Host\bin so the installer and the services share one copy. Each is pinned to a release and checked
+# by size: a download that returns an error page is still a file that exists, and a 1 KB "age.exe" would fail at the first backup instead of here.
+$binDir = Join-Path $hostDir 'bin'
+if (-not (Test-Path -LiteralPath $binDir)) { New-Item -ItemType Directory -Path $binDir -Force | Out-Null }
+$pinned = @(
+  @{ Name = 'age'; File = 'age.exe'; Minimum = 5000000; Url = ('https://github.com/FiloSottile/age/releases/download/' + $AgeVersion + '/age-' + $AgeVersion + '-windows-amd64.zip') },
+  @{ Name = 'WinSW'; File = 'WinSW.exe'; Minimum = 500000; Url = ('https://github.com/winsw/winsw/releases/download/' + $WinSwVersion + '/WinSW-x64.exe') }
+)
+foreach ($binary in $pinned) {
+  $target = Join-Path $binDir $binary.File
+  if (Test-Path -LiteralPath $target) {
+    Say ('    ' + $binary.Name + ' already in ' + $binDir)
+    continue
+  }
+  Say ('    downloading ' + $binary.Name + ' from ' + $binary.Url)
+  $download = $target + '.download'
+  try {
+    Invoke-WebRequest -Uri $binary.Url -OutFile $download -UseBasicParsing -TimeoutSec $ExpandTimeoutSeconds
+  }
+  catch {
+    Fail 2 ($binary.Name + ' to download') ($_.Exception.Message) 'The URL is pinned to a release tag; a moved release is a change to this script, not to the machine.'
+  }
+  if ($binary.Name -eq 'age') {
+    $zip = $download + '.zip'
+    Move-Item -LiteralPath $download -Destination $zip -Force
+    $unpacked = Join-Path $binDir 'age-unpacked'
+    Expand-Archive -LiteralPath $zip -DestinationPath $unpacked -Force
+    $inner = Get-ChildItem -LiteralPath $unpacked -Recurse -Filter 'age.exe' | Select-Object -First 1
+    if ($inner -eq $null) { Fail 2 'age.exe inside the age archive' ('nothing named age.exe under ' + $unpacked) 'The pinned archive is not the release asset it names.' }
+    Move-Item -LiteralPath $inner.FullName -Destination $target -Force
+    $keygen = Get-ChildItem -LiteralPath $unpacked -Recurse -Filter 'age-keygen.exe' | Select-Object -First 1
+    if ($keygen -ne $null) { Move-Item -LiteralPath $keygen.FullName -Destination (Join-Path $binDir 'age-keygen.exe') -Force }
+    Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $unpacked -Recurse -Force -ErrorAction SilentlyContinue
+  }
+  else {
+    Move-Item -LiteralPath $download -Destination $target -Force
+  }
+  $size = (Get-Item -LiteralPath $target).Length
+  if ($size -lt $binary.Minimum) { Fail 2 ($binary.Name + ' to be the release binary') ($size.ToString() + ' bytes at ' + $target) 'The download returned something that is not the release asset: an error page, or a proxy.' }
+  Say ('    ' + $binary.Name + ' -> ' + $target + ' (' + [math]::Round($size / 1MB, 1) + ' MB)')
+}
 
 # 3 - the secrets, in the tree rather than in a checkout
 Head 3 'the installation secrets'
@@ -371,7 +429,9 @@ catch {
 if ($urls.Count -eq 0) { Fail 3 'at least one connection string to rewrite' 'the .env holds none' 'The file is not the one start.sh writes; check CLINIC_ENV_FILE.' }
 Set-DotEnvValue -Path $envFile -Key 'PLATFORM_MASTER_KEY_FILE' -Value $masterKey
 Set-DotEnvValue -Path $envFile -Key 'UPLOAD_DIR' -Value $uploadsDir
-Set-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE' -Value (Join-Path $logsDir 'backup-last-success')
+# The backup heartbeat: the recovery service writes it natively, `backup.sh` writes it inside the Docker image. One writer per installation, and this
+# is the native one's. It sits in Recovery rather than Logs because it is the record a dead scheduler must not be able to hide.
+Set-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE' -Value (Join-Path $recoveryDir 'backup-heartbeat')
 Set-DotEnvValue -Path $envFile -Key 'PORT' -Value "$ApiPort"
 Say ('    ' + $urls.Count + ' connection strings -> 127.0.0.1:' + $PostgresPort)
 Say ('    PLATFORM_MASTER_KEY_FILE -> ' + $masterKey)

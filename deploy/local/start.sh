@@ -49,8 +49,29 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 set_env_value() {
   key="$1"
   value="$2"
-  awk -v k="$key" -v v="$value" 'BEGIN { FS = OFS = "=" } $1 == k { print k "=" v; done = 1; next } { print } END { if (!done) print k "=" v }' \
+  # The value goes through the environment, not `awk -v`: `-v` processes escape sequences in its argument, so `-v v='D:\clinic-backup'` writes
+  # `D:clinic-backup` and `-v v='\\nas\share'` writes something else again. The read-back below would then blame the write for what the
+  # assignment did, which is how this helper spent a run accusing itself. `ENVIRON` is a value, byte for byte.
+  # A .env line is one line: a value that spans two would be read back by the next line of the file, and `grep -qxF` below would find both lines
+  # and report success. Refused here, before anything is written.
+  if [ "$(printf '%s\n' "$value" | wc -l | tr -d ' ')" != "1" ]; then
+    die "${key} cannot be written to $ENV_FILE: its value spans more than one line, and one .env line is one line"
+  fi
+  lines_before="$(wc -l <"$ENV_FILE" | tr -d ' ')"
+  ENV_KEY="$key" ENV_VALUE="$value" awk 'BEGIN { FS = OFS = "="; k = ENVIRON["ENV_KEY"]; v = ENVIRON["ENV_VALUE"] }
+    $1 == k { print k "=" v; done = 1; next } { print } END { if (!done) print k "=" v }' \
     "$ENV_FILE" >"$ENV_FILE.tmp" || die "could not rewrite ${key} in $ENV_FILE"
+  # The file survived the rewrite, not just the line: a rewrite that truncated it and then appended this one key would pass the read-back below
+  # with the rest of the installation gone. A replacement keeps the count, an addition adds exactly one line, and a value carrying a newline
+  # adds more - which is refused here rather than written into a file a shell sources.
+  lines_after="$(wc -l <"$ENV_FILE.tmp" | tr -d ' ')"
+  case "$lines_after" in
+    "$lines_before" | "$((lines_before + 1))") ;;
+    *)
+      rm -f "$ENV_FILE.tmp"
+      die "rewriting ${key} in $ENV_FILE left ${lines_after} lines where ${lines_before} was expected: the value may carry a newline, or the rewrite lost the file"
+      ;;
+  esac
   mv "$ENV_FILE.tmp" "$ENV_FILE" || die "could not replace $ENV_FILE after rewriting ${key}"
   grep -qxF "${key}=${value}" "$ENV_FILE" || die "${key} is not what this run just wrote to $ENV_FILE"
 }
@@ -206,21 +227,39 @@ if [ "$INIT" = "1" ]; then
     # T038-01: the age key pair the dump is encrypted to. Generated inside the backup image (the host has no `age`, and a Windows Git Bash
     # has neither `age` nor `openssl`), then the PRIVATE half is moved to AGE_KEY_OUT and the public half is written into .env. Nothing
     # under deploy/secrets/ keeps a copy: the machine that holds the database does not hold the key that opens its backups.
+    key_existed=0
     if [ -f "$AGE_KEY_OUT" ]; then
-      RECIPIENT="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir:ro" \
-        --entrypoint sh backup -c "age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")" | tail -1)" \
+      key_existed=1
+      # The status of a pipeline is the status of its last command, so `RECIPIENT="$(docker ... | tail -1)" || die` never fires: `tail` exits 0
+      # on an empty stream. The container's output is captured first, so its status survives, and the last line is taken here.
+      key_output="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir:ro" \
+        --entrypoint sh backup -c "age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")")" \
         || die "could not read the recipient of the existing key at $AGE_KEY_OUT — is the backup image buildable? (docker compose -f $COMPOSE_FILE build backup)"
+      RECIPIENT="$(printf '%s\n' "$key_output" | tail -1)"
       say "0/6  using the key already at $AGE_KEY_OUT"
     else
       # Generated into the mounted folder, then moved: `mv` across devices copies and unlinks, so no half-written key is left on the media
       # if the stick is pulled out mid-write.
-      RECIPIENT="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir" \
-        --entrypoint sh backup -c "age-keygen -o /keydir/$(basename "$AGE_KEY_OUT") 2>/dev/null && age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")" | tail -1)" \
+      # Captured first, for the same reason as the branch above: `| tail -1` reports `tail`'s status, not the container's.
+      key_output="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir" \
+        --entrypoint sh backup -c "age-keygen -o /keydir/$(basename "$AGE_KEY_OUT") 2>/dev/null && age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")")" \
         || die "could not generate the backup key pair - is the backup image buildable? (docker compose -f $COMPOSE_FILE build backup)"
-      case "$RECIPIENT" in
-        age1*) ;;
-        *) rm -f "$AGE_KEY_OUT"; die "the backup image did not return an age recipient (got: $RECIPIENT)" ;;
-      esac
+      RECIPIENT="$(printf '%s\n' "$key_output" | tail -1)"
+    fi
+    # One check for both branches: a recipient is what this .env needs, and which branch produced it does not change what a good one looks like.
+    case "$RECIPIENT" in
+      age1*) ;;
+      *)
+        # Only a key this run generated is deleted. An existing key that will not yield a recipient is a broken backup image or the wrong file,
+        # and deleting it would throw away the only thing that opens the backups already on the media.
+        if [ "$key_existed" = "1" ]; then
+          die "the existing key at $AGE_KEY_OUT did not yield an age recipient (got: ${RECIPIENT:-nothing}); the key is left where it is - check the backup image with: docker compose -f $COMPOSE_FILE build backup"
+        fi
+        rm -f "$AGE_KEY_OUT"
+        die "the backup image did not return an age recipient (got: ${RECIPIENT:-nothing})"
+        ;;
+    esac
+    if [ "$key_existed" = "0" ]; then
       # 600 where the filesystem has permissions. On exFAT (the usual Windows stick) chmod does nothing, so the key stays readable to anyone who
       # plugs the stick in — said here rather than swallowed, because a stick can be lost and the `|| true` used to leave no trace of that.
       if chmod 600 "$AGE_KEY_OUT" 2>/dev/null; then

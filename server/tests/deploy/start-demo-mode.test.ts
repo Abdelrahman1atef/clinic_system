@@ -23,7 +23,7 @@ import os from 'os';
 
 const repoRoot = path.resolve(__dirname, '../../..');
 
-const fakeTree = () => {
+const fakeTree = (docker: { failWhen?: string; recipient?: string; preamble?: string } = {}) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clinic-demo-'));
   const bin = path.join(root, 'bin');
   fs.mkdirSync(bin, { recursive: true });
@@ -54,9 +54,15 @@ const fakeTree = () => {
   const dataRoot = path.join(root, 'docker-data');
   fs.mkdirSync(dataRoot, { recursive: true });
   // `age-keygen` answers with a recipient because the clinic path needs one; the demo path must never call it, which the log proves.
+  //
+  // Two knobs, both for the existing-key branch: `failWhen` makes the container fail the way a missing image does - non-zero, no output - and
+  // `preamble` puts a line in front of the recipient so that taking the last line is tested rather than assumed.
+  const recipient = docker.recipient ?? 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p';
+  const failure = docker.failWhen ? `case "$*" in *"${docker.failWhen}"*) exit 7 ;; esac\n` : '';
+  const preamble = docker.preamble ? `printf '%s\\n' '${docker.preamble}'\n` : '';
   fs.writeFileSync(
     path.join(bin, 'docker'),
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\ncase "$*" in *"info --format"*) printf '%s\\n' '${dataRoot}' ;; *age-keygen*) printf '%s\\n' 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p' ;; esac\nexit 0\n`,
+    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\n${failure}case "$*" in *"info --format"*) printf '%s\\n' '${dataRoot}' ;; *age-keygen*) ${preamble}printf '%s\\n' '${recipient}' ;; esac\nexit 0\n`,
     { mode: 0o755 },
   );
   const run = (args: string[], extraEnv: Record<string, string> = {}) => {
@@ -384,5 +390,95 @@ describe('--clinic is a mode the script knows, because a caller will name it', (
     const run = tree.run(['--nonsense']);
     expect(run.status).toBe(1);
     expect(run.stderr).toContain('is not a flag this script knows');
+  });
+});
+
+describe('a failed container is not a recipient, and a path is not an escape sequence', () => {
+  // The reviewer's two findings on 19 December 2026, both of the same shape: a step claiming a state it had not established. `tail` exits 0 on
+  // an empty stream, so `RECIPIENT="$(docker ... | tail -1)" || die` never fired; and `awk -v` processes escapes, so a Windows path was
+  // rewritten on its way into the file and the read-back then accused the write.
+
+  const EXISTING = 'AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ';
+
+  const withExistingKey = (tree: ReturnType<typeof fakeTree>) => {
+    const key = path.join(tree.keyMedia, 'clinic-age.key');
+    fs.writeFileSync(key, EXISTING + '\n');
+    return key;
+  };
+
+  it('stops when the backup image cannot read an existing key, instead of recording an empty recipient', () => {
+    const tree = fakeTree({ failWhen: 'age-keygen' });
+    const key = withExistingKey(tree);
+    const run = tree.run(['--clinic', '--init', 'clinic.local'], { AGE_KEY_OUT: key, BACKUP_TARGET_DIR: tree.backupDisk });
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toContain('could not read the recipient of the existing key');
+    // The sentence that made the bug invisible: the run said it was using a key it had never read.
+    expect(run.stdout).not.toContain('using the key already at');
+    // And nothing claimed the recipient: the example's line is empty, and no rewrite put an empty value there.
+    expect(tree.env().value('BACKUP_AGE_RECIPIENT') ?? '').toBe('');
+    // A key that exists is never deleted because a container failed: it is the only thing that opens the backups on the media.
+    expect(fs.readFileSync(key, 'utf8')).toContain(EXISTING);
+  });
+
+  it('takes the recipient from the last line the container printed', () => {
+    const tree = fakeTree({ preamble: 'progress: reading the key' });
+    const key = withExistingKey(tree);
+    const run = tree.run(['--clinic', '--init', 'clinic.local'], { AGE_KEY_OUT: key, BACKUP_TARGET_DIR: tree.backupDisk });
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain('using the key already at');
+    expect(tree.env().value('BACKUP_AGE_RECIPIENT')).toMatch(/^age1/);
+  });
+
+  it('refuses an existing key that yields something that is not a recipient, and keeps the key', () => {
+    const tree = fakeTree({ recipient: 'error: no such file' });
+    const key = withExistingKey(tree);
+    const run = tree.run(['--clinic', '--init', 'clinic.local'], { AGE_KEY_OUT: key, BACKUP_TARGET_DIR: tree.backupDisk });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('did not yield an age recipient');
+    expect(fs.readFileSync(key, 'utf8')).toContain(EXISTING);
+    expect(tree.env().value('BACKUP_AGE_RECIPIENT') ?? '').toBe('');
+  });
+
+  it('writes a value byte for byte, whatever a shell or awk would do with it', () => {
+    // The helper exists for paths, and a path is where `-v` and a replacement string both go wrong. Run on the function itself, so this is the
+    // awk that writes the file rather than a grep for the awk that should.
+    const script = fs.readFileSync(path.join(repoRoot, 'deploy/local/start.sh'), 'utf8');
+    const start = script.indexOf('set_env_value() {');
+    expect(start).toBeGreaterThan(-1);
+    const end = script.indexOf('\n}\n', start) + 3;
+    const definition = script.slice(start, end);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clinic-env-'));
+    const envFile = path.join(dir, '.env');
+    const original = 'A=1\nBACKUP_TARGET_DIR=\nB=2\n';
+    const write = (value: string) => {
+      fs.writeFileSync(envFile, original);
+      const result = spawnSync(
+        'sh',
+        ['-c', `set -eu\ndie() { printf 'error: %s\\n' "$*" >&2; exit 1; }\nENV_FILE="$1"\n${definition}\nset_env_value BACKUP_TARGET_DIR "$2"`, 'sh', envFile, value],
+        { encoding: 'utf8' },
+      );
+      return { status: result.status, stderr: result.stderr ?? '', text: fs.readFileSync(envFile, 'utf8') };
+    };
+    for (const value of ['D:\\clinic-backup', '\\\\nas\\share\\kelancare', 'D:/clinic backup & more|x', 'D:\\tab\\there']) {
+      const result = write(value);
+      expect(result.stderr).toBe('');
+      expect(result.status).toBe(0);
+      expect(result.text).toBe('A=1\nBACKUP_TARGET_DIR=' + value + '\nB=2\n');
+    }
+    // A value that would add a line to a file a shell sources is refused, and the file is left as it was rather than half-rewritten.
+    const refused = write('first line\nsecond line');
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain('spans more than one line');
+    expect(refused.text).toBe(original);
+    // A key the file does not have is appended, which is the one case that adds exactly one line.
+    fs.writeFileSync(envFile, original);
+    const appended = spawnSync(
+      'sh',
+      ['-c', `set -eu\ndie() { printf 'error: %s\\n' "$*" >&2; exit 1; }\nENV_FILE="$1"\n${definition}\nset_env_value INSTALLATION_ID clinic-0123abcd`, 'sh', envFile],
+      { encoding: 'utf8' },
+    );
+    expect(appended.status).toBe(0);
+    expect(fs.readFileSync(envFile, 'utf8')).toBe(original + 'INSTALLATION_ID=clinic-0123abcd\n');
   });
 });

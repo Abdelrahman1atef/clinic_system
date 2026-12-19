@@ -14,7 +14,7 @@
 - The master baseline and final corrections are approved. WP-23 documentation is authorized. WP-01 execution requires a separate owner decision, which nothing recorded below supplies. No package may execute a proof or modify product code under this authorization.
 - OD-40 approves only the §32 method. Record T014 baseline and T047 full qualification separately. Keep failed measurements, overhead and exclusions.
 - Record a blocked attempt under its proof step with change ID, authorization and repeat run IDs. T015 aggregates POC-001–024 evidence, including any failed and corrected attempts. Do not assign a second T016.
-- For each release record client, build and OD-18 disposition. T050 consumes T022 for Tauri or T025 for Electron plus FUT-01 when required. Mandatory scope becomes 114 or 113 executable tasks respectively. Supersede affected evidence after a technology change and repeat checks through the release gate.
+- For each release record client, build and OD-18 disposition. T050 consumes T022 plus FUT-01 when required. Mandatory scope is 114 executable tasks. Supersede affected evidence after a technology change and repeat checks through the release gate. (Amended 19 December 2026: the shell is Electron, so T022 is the Electron integration, T025 is absorbed into T021 and T022, and the 114-or-113 alternative is 114 - the arithmetic the Tauri row had. See the §7.2 amendment in `master-plan-r3.md`.)
 
 ## Documentation handoff
 
