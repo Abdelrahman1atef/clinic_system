@@ -82,6 +82,82 @@ describe('the backup shell outside the image', () => {
     }
   });
 
+  it('run the dump from a script a cmd.exe `\\!` can start, and mark it only when pg_dump succeeded', () => {
+    // `\!` is executed by the C runtime's `system()`: `cmd.exe` on Windows, which has no `touch` and does not expand `$WORK`. The dump is a script with one
+    // word on the `\!` line now, and this runs that script - extracted from `backup.sh` - against a stub `pg_dump` and a stub `cygpath`.
+    const text = read('backup.sh');
+    const start = text.indexOf(`cat > "$WORK/dump.sh" <<'DUMP'`);
+    expect(start).toBeGreaterThan(-1);
+    const bodyStart = text.indexOf('\n', start) + 1;
+    const bodyEnd = text.indexOf('\nDUMP\n', bodyStart);
+    const script = text.slice(bodyStart, bodyEnd);
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dump-script-'));
+    try {
+      fs.mkdirSync(path.join(dir, 'bin'));
+      fs.writeFileSync(path.join(dir, 'dump.sh'), script, { mode: 0o755 });
+      // pg_dump that records its arguments and fails only when asked to.
+      fs.writeFileSync(
+        path.join(dir, 'bin', 'pg_dump'),
+        '#!/bin/sh\nprintf \'%s\\n\' "$@" > "$WORK/pg_dump.argv"\n[ -f "$WORK/fail" ] && { echo "pg_dump: error: could not open output file" >&2; exit 1; }\nexit 0\n',
+        { mode: 0o755 },
+      );
+      // cygpath that answers with a Windows path, as it does on the runner.
+      fs.writeFileSync(path.join(dir, 'bin', 'cygpath'), '#!/bin/sh\nprintf \'C:\\\\Temp\\\\backup.dump\'\n', { mode: 0o755 });
+
+      const env = {
+        ...process.env,
+        WORK: dir,
+        BACKUP_SNAPSHOT: '00000003-0000001B-1',
+        DUMP_URL: 'postgresql://clinic_bypass:secret@127.0.0.1:5432/db',
+        PATH: `${path.join(dir, 'bin')}:${process.env.PATH ?? ''}`,
+      };
+      const ok = spawnSync('bash', [path.join(dir, 'dump.sh')], { env, encoding: 'utf8' });
+      expect({ code: ok.status, marked: fs.existsSync(path.join(dir, 'dump.ok')) }).toEqual({ code: 0, marked: true });
+      const argv = fs.readFileSync(path.join(dir, 'pg_dump.argv'), 'utf8');
+      // The output path is the native one `cygpath` gave, not the POSIX path from the shell.
+      expect(argv).toContain('C:\\Temp\\backup.dump');
+      expect(argv).not.toContain('/backup.dump\n');
+      expect(argv).toContain('--snapshot=00000003-0000001B-1');
+
+      // And a pg_dump that fails leaves no marker, with its own message kept for the record.
+      fs.rmSync(path.join(dir, 'dump.ok'));
+      fs.writeFileSync(path.join(dir, 'fail'), '');
+      const bad = spawnSync('bash', [path.join(dir, 'dump.sh')], { env, encoding: 'utf8' });
+      expect({ marked: fs.existsSync(path.join(dir, 'dump.ok')) }).toEqual({ marked: false });
+      expect(bad.stdout).toContain('pg_dump failed');
+      expect(fs.readFileSync(path.join(dir, 'pg_dump.err'), 'utf8')).toContain('could not open output file');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    // And the `\!` line itself has no shell metacharacters for `cmd.exe` to interpret.
+    expect(text).toContain('\\! bash -c $DUMP_SH');
+    expect(code(text)).not.toContain('\\! pg_dump');
+    expect(code(text)).toContain('fail_with_detail "pg_dump" "$(tail -1 "$WORK/pg_dump.err"');
+  });
+
+  it('never put a flag after the connection string on any psql line', () => {
+    // The property, not the two instances. On a build whose getopt does not permute - the Windows one - everything after the database name is a trailing
+    // argument, ignored with a warning: a dropped `-c` reads the SQL from a closed stdin and exits 0 having done nothing, and a dropped `-o` writes the
+    // manifest to stdout and never to the file. Both happened here. `rehearse-local.sh` is out of scope on purpose: it runs psql inside the container,
+    // where getopt permutes, and it is not a file the native installation runs.
+    for (const name of ['backup.sh', 'restore.sh', 'check-key.sh']) {
+      const lines = code(read(name))
+        .split('\n')
+        .filter((line) => /(^|\s)psql\s/.test(line) && !line.includes('command -v'));
+      for (const line of lines) {
+        const tokens = line.trim().split(/\s+/);
+        const at = tokens.findIndex((token) => /URL"?$/.test(token) || token.startsWith('postgresql://') || token === '"$url"');
+        if (at < 0) continue;
+        const flagsAfter = tokens.slice(at + 1).filter((token) => token.startsWith('-'));
+        expect({ name, line: line.trim().slice(0, 70), flagsAfter }).toEqual({ name, line: line.trim().slice(0, 70), flagsAfter: [] });
+      }
+    }
+    // And the two lines that failed are the ones asserted by name, so a reader sees which.
+    expect(code(read('backup.sh'))).toContain('psql -X -q -w -v ON_ERROR_STOP=1 -c "$RECORD_SQL" "$DUMP_URL"');
+    expect(code(read('backup.sh'))).toContain('psql -X -q -A -t -w -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" "$DUMP_URL"');
+  });
+
   it('put the connection string last on psql\'s command line, where psql wants it', () => {
     // `psql -w <url> -X -A -t -c <sql>` drops everything after the database name - the Windows build says so with a warning and then reads its SQL from a
     // stdin that is closed by design, so the answer is empty and the reason is "the query returned nothing". The shape is asserted by running the helper
@@ -154,10 +230,9 @@ describe('the backup shell outside the image', () => {
       'psql_value "$DUMP_URL"',
       'echo "backup: the role may read every table"',
       'echo "backup: starting $TS"',
+      'cat > "$WORK/dump.sh"',
       'echo "backup: opening the snapshot"',
-      '\\! echo "backup: pg_dump starting"',
-      '\\! pg_dump',
-      '\\! echo "backup: pg_dump finished"',
+      '\\! bash -c $DUMP_SH',
       'echo "backup: dump and manifest written"',
     ];
     let at = -1;

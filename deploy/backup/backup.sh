@@ -104,7 +104,7 @@ record_run() {
   # Never let the record itself fail the run: a clinic whose screen is wrong still has its backup, and this trap must not change the exit code.
   if [ -n "${DUMP_URL:-}" ] && command -v psql >/dev/null 2>&1; then
     RECORD_SQL="INSERT INTO backup_runs (id, started_at, outcome, reason, detail, target_kind, documents) VALUES (gen_random_uuid(), to_timestamp(${START_EPOCH:-$NOW_EPOCH}), '${OUTCOME}', NULLIF('${REASON}',''), NULLIF('${DETAIL}',''), CASE WHEN '${BACKUP_REMOTE:-}' LIKE '%:%' THEN 'remote' ELSE 'local' END, ${DOCS})"
-    psql "$DUMP_URL" -X -q -w -v ON_ERROR_STOP=1 -c "$RECORD_SQL" >/dev/null \
+    psql -X -q -w -v ON_ERROR_STOP=1 -c "$RECORD_SQL" "$DUMP_URL" >/dev/null \
       || echo "{\"event\":\"backup_record_failed\",\"ts\":\"$TS\"}" >&2
   fi
   # The same facts as a file, at the path the local profile already requires (`BACKUP_HEARTBEAT_FILE`, the dead-man switch the API's readiness
@@ -182,6 +182,11 @@ libpq_url() {
   node -e 'const u = new URL(process.argv[1].replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (all, name) => process.env[name] ?? all)); for (const k of ["schema", "connection_limit", "pool_timeout", "pgbouncer", "statement_cache_size", "socket_timeout"]) u.searchParams.delete(k); process.stdout.write(u.href);' "$1"
 }
 DUMP_URL="$(libpq_url "$DATABASE_BYPASS_URL")" || fail "database-url"
+
+# The rule for every psql line in this directory, because it is silent when broken: THE CONNECTION STRING IS THE LAST ARGUMENT. Options come before it
+# and the database name comes last; on a build of psql whose getopt does not permute - the Windows one - anything after the database name is a trailing
+# argument, ignored with a warning. A dropped `-c` means psql reads its SQL from stdin (closed here, so nothing runs and the exit status is 0, which is
+# how the run record silently never inserted); a dropped `-o` means the output goes to stdout and the manifest file is never written.
 
 # A psql answer as a value, with the carriage return Windows puts on it removed. psql writes its output in text mode there, so
 # `$(psql ... -tA -c ...)` captures `t\r` and `[ "$x" = "t" ]` is false for an answer that is correct - which is how a database that was fine read as
@@ -274,6 +279,24 @@ echo "backup: starting $TS"
 # let a single write between the two fail verify-restore on any working clinic. `\!` never stops psql, so pg_dump
 # leaves a marker file only when it succeeded.
 export DUMP_URL WORK
+# The dump runs from a script rather than from a `\!` line, because `\!` is executed by the C runtime's `system()`: on Windows that is `cmd.exe`, which
+# has no `touch`, does not expand `$WORK`, and mangles the quoting of anything clever. A one-word command with no metacharacters is the only shape that
+# means the same thing to `cmd.exe` and to `sh`. The script is written here, single-quoted, so `$WORK` and `$DUMP_URL` reach it as exported variables.
+cat > "$WORK/dump.sh" <<'DUMP'
+set -eu
+echo "backup: pg_dump starting"
+DEST="$WORK/backup.dump"
+# `pg_dump.exe` is a native binary: a POSIX path from Git Bash is not a path it can open for `-f`, and MSYS's automatic conversion is not something to
+# depend on for an argument this important. `cygpath` exists on Windows and not on Linux, which is exactly the test.
+if command -v cygpath >/dev/null 2>&1; then DEST="$(cygpath -w "$WORK/backup.dump")"; fi
+if pg_dump -w -Fc --enable-row-security --snapshot="$BACKUP_SNAPSHOT" --dbname="$DUMP_URL" -f "$DEST" 2>"$WORK/pg_dump.err"; then
+  echo ok > "$WORK/dump.ok"
+  echo "backup: pg_dump finished"
+else
+  echo "backup: pg_dump failed"
+fi
+DUMP
+export DUMP_SH="$WORK/dump.sh"
 # The manifest `verify-restore` checks a restore against: one row count per base table (via a per-table dynamic
 # query — exact, not the planner's reltuples estimate) and the migrations Prisma has recorded as applied.
 # T036-01: this half is the database's; `manifest.mjs` adds the documents, the configuration, the version and the key
@@ -281,14 +304,12 @@ export DUMP_URL WORK
 # #222: the dump does not background itself any more - the whole body is the background job, and its `wait` is the one in the foreground. A second
 # background/wait pair here would be the same mechanism nested inside itself.
 echo "backup: opening the snapshot"
-psql "$DUMP_URL" -X -q -A -t -w -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" <<'SQL' || fail "manifest"
+psql -X -q -A -t -w -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" "$DUMP_URL" <<'SQL' || fail "manifest"
 
 BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
 SELECT pg_export_snapshot() AS snapshot \gset
 \setenv BACKUP_SNAPSHOT :snapshot
-\! echo "backup: pg_dump starting"
-\! pg_dump -w -Fc --enable-row-security --snapshot="$BACKUP_SNAPSHOT" --dbname "$DUMP_URL" -f "$WORK/backup.dump" && touch "$WORK/dump.ok"
-\! echo "backup: pg_dump finished"
+\! bash -c $DUMP_SH
 SELECT json_build_object(
   'tables', (
     SELECT coalesce(json_object_agg(t.table_name, t.cnt), '{}'::json)
@@ -317,7 +338,9 @@ SELECT json_build_object(
 ) AS manifest;
 COMMIT;
 SQL
-[ -f "$WORK/dump.ok" ] || fail "pg_dump"
+# The tool's own last line, not the word `pg_dump`: this is the second failure in a row whose interesting sentence belonged to a tool and never reached the
+# record.
+[ -f "$WORK/dump.ok" ] || fail_with_detail "pg_dump" "$(tail -1 "$WORK/pg_dump.err" 2>/dev/null || true)"
 echo "backup: dump and manifest written"
 
 # D2 (audit C7-31): a dump that pg_restore cannot even list is not a backup - found now, not on the day it is needed.

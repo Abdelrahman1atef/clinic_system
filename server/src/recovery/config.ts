@@ -194,7 +194,14 @@ export const buildChildEnv = (config: RecoveryConfig, base: NodeJS.ProcessEnv): 
 
   // Windows separates PATH entries with `;`, and this runs only on Windows. The node directory is added because `backup.sh` calls `node` for the
   // libpq URL, the manifest and `verify-restore`, and a service's PATH does not carry the installer's.
-  const entries = [config.hostBinDir, config.pgBinDir, path.dirname(config.nodeExe), base.PATH ?? ''].filter((entry) => entry !== '');
+  //
+  // Git's own directories are added for the same reason, one layer down: `backup.sh` runs `pg_dump` from inside psql with `\!`, and psql executes that
+  // through the C runtime's `system()`, which on Windows is `cmd.exe` - a shell with no `bash`, no `cygpath` and no `touch`. The line names `bash`, and
+  // the child needs to be able to find it. `usr\bin` is where Git keeps those tools; `bin` is where it keeps `bash.exe`.
+  const gitBin = path.dirname(config.bashExe);
+  const entries = [config.hostBinDir, config.pgBinDir, path.dirname(config.nodeExe), gitBin, path.join(gitBin, '..', 'usr', 'bin'), base.PATH ?? ''].filter(
+    (entry) => entry !== '',
+  );
   env.PATH = entries.join(';');
   return env;
 };

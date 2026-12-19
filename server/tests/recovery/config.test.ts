@@ -183,6 +183,17 @@ describe('the environment the shell is given', () => {
     expect(parts.some((part) => part.toLowerCase().includes('nodejs'))).toBe(true);
   });
 
+  it('puts Git on the PATH, because psql runs the dump through cmd.exe, which has no bash', () => {
+    // `backup.sh` runs the dump from inside psql with `\!`, and `\!` is executed by the C runtime's `system()` - `cmd.exe` on Windows. That child needs
+    // `bash` and `cygpath` to exist, and a service's PATH does not carry the installer's. Both of Git's directories are named, from the bash this
+    // installation already decided on rather than from a second assumption about where Git lives.
+    const parts = (buildChildEnv(resolve(), { PATH: 'C:\Windows' }).PATH ?? '').split(';');
+    const bash = resolve().bashExe;
+    const gitBin = path.dirname(bash);
+    expect(parts).toContain(gitBin);
+    expect(parts).toContain(path.join(gitBin, '..', 'usr', 'bin'));
+  });
+
   it('overrides the values that were facts about the container, and leaves the rest of the file as it is', () => {
     const env = buildChildEnv(resolve(), { PATH: 'C:\\Windows' });
     // `/backups` is the bind mount inside compose; on this machine the target is the disk itself.
