@@ -16,10 +16,13 @@ import { BASE_LOCK_SECONDS, FAIL_KEY, LOCK_KEY, LOCK_LEVEL_KEY, MAX_LOCK_SECONDS
  * How far a lock's **remaining** time can read from the duration it was set for.
  *
  * `lockRemainingSeconds` and the refusal path read `expires_at - now()`, and `now()` is the **transaction's** start: a burst that begins together has transactions
- * that started before the first of them set the lock, so the remaining time can read a second *past* the base. This is the bound, derived from the constant
- * rather than written as a number - a literal `900` is what failed on master after passing here (#314), and a second literal would only move the failure.
+ * that started before the first of them set the lock, so the remaining time can read slightly *past* the base. The slack itself is a small constant, not a derived
+ * quantity - what is derived is the base, which comes from `BASE_LOCK_SECONDS` instead of a literal, so changing the base moves the bound with it.
+ *
+ * Ten seconds, because the bound only has to discriminate against a **second** escalation step: that reads twice the base, and ten seconds is three orders of
+ * magnitude below it. Two was enough for the +1 that failed on master (#314) and would have been back in the flake column on a runner three seconds slow.
  */
-const CLOCK_SLACK_SECONDS = 2;
+const CLOCK_SLACK_SECONDS = 10;
 
 const store = postgresPlatformSessions();
 const PREFIX = 'test:267:';
