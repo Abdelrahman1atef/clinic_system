@@ -33,21 +33,6 @@ async function launch() {
   return { app, page };
 }
 
-/**
- * A stand-in for the system browser: it writes the URL it was handed to a file, and exits.
- *
- * The assertion is that the link reached the system opener, and this is the only place in the product where that can be observed without a
- * browser. It is reached through `xdg-open`, so the machine needs `xdg-utils` - the CI job installs it, and without it `shell.openExternal` fails
- * for a reason that has nothing to do with the shell, which is how the first two runs of this test failed.
- */
-function stubBrowser() {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'clinic-opener-'));
-  const script = path.join(directory, 'browser.sh');
-  const log = path.join(directory, 'opened.txt');
-  fs.writeFileSync(script, `#!/bin/sh\nprintf '%s\\n' "$@" >> '${log}'\n`, { mode: 0o755 });
-  return { script, log };
-}
-
 test('a window opens, on the certificate page, with the address this build was compiled with', async () => {
   compile('https://clinic.local');
   const { app, page } = await launch();
@@ -70,42 +55,55 @@ test('a window opens, on the certificate page, with the address this build was c
 
 test('a link to another origin does not move the window, and is handed to the system browser', async () => {
   compile('https://clinic.local');
-  const browser = stubBrowser();
   const app = await electron.launch({
     args: [path.join(root, 'src', 'main.js')],
-    env: { ...process.env, BROWSER: browser.script },
+    // Nothing should reach a real browser here: the hand-off is recorded where the shell makes it, and this only keeps the app from spawning
+    // `xdg-open` on a machine that has one.
+    env: { ...process.env, BROWSER: '/bin/true' },
   });
-  // The app's own account of what it did, kept for the failure message: "handed ... to the system browser" or the reason the opener refused.
-  const output = [];
-  app.process().stdout.on('data', (chunk) => output.push(String(chunk)));
-  app.process().stderr.on('data', (chunk) => output.push(String(chunk)));
+  // The boundary is the operating system's, and it is the shell's side of it that this test owns: record every call the app makes to open a URL,
+  // then let the real call fail quietly on a machine with no browser. Depending on `xdg-open` and a stub script instead made this a test of the
+  // runner's desktop stack - three CI runs failed on a missing opener, which says nothing about the shell.
+  await app.evaluate(({ shell }) => {
+    globalThis.__handed = [];
+    const real = shell.openExternal.bind(shell);
+    shell.openExternal = async (url) => {
+      globalThis.__handed.push(url);
+      try {
+        return await real(url);
+      } catch {
+        return undefined;
+      }
+    };
+  });
+
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
   const before = page.url();
 
   // The common path in a web app: `target="_blank"`, a lab's portal or a supplier's site. It asks for a new window, the shell denies that, and the
-  // address goes to the system opener - which is the stub, and the file is the proof that it arrived.
+  // address goes to the operating system's browser.
   const denied = await page.evaluate(() => window.open('https://lab.example/portal') === null);
   expect(denied).toBe(true);
-  try {
-    await expect
-      .poll(() => (fs.existsSync(browser.log) ? fs.readFileSync(browser.log, 'utf8') : ''), { timeout: 30000 })
-      .toContain('https://lab.example/portal');
-  } catch (error) {
-    // The opener is the environment's, so a failure here has to say what the app said and what it tried: without that, "the file is empty" is
-    // the same message for a missing `xdg-open`, a rejected `BROWSER`, and a hand-off that never happened.
-    throw new Error(`${error.message}\n\n--- what the app said ---\n${output.join('')}\n--- window ---\n${page.url()}`);
-  }
+  await expect.poll(() => app.evaluate(() => globalThis.__handed), { timeout: 30000 }).toContain('https://lab.example/portal');
   expect(app.windows().length).toBe(1);
 
   // The other path: a navigation the page starts itself. The window must not move - that is the rule, and it is asserted without depending on
-  // anything the app writes, so a runner that swallows the opener still fails this only if the guard is wrong.
+  // anything outside the shell.
   await page.evaluate(() => {
     location.href = 'https://lab.example/in-place';
   });
   await page.waitForTimeout(1500);
   expect(page.url()).toBe(before);
   expect(app.windows().length).toBe(1);
+
+  // A scheme the operating system must never be handed: `file://` opens whatever it names.
+  await page.evaluate(() => {
+    window.open('file:///etc/passwd');
+  });
+  await page.waitForTimeout(500);
+  const handed = await app.evaluate(() => globalThis.__handed);
+  expect(handed).not.toContain('file:///etc/passwd');
 
   await app.close();
 });

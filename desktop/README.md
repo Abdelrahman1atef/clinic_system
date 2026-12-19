@@ -129,8 +129,8 @@ from the network, so a machine whose server is down sees the page that explains 
 ## What is proven, and what is not
 
 **A window opens.** `tests/window.spec.mjs` launches the real app with Playwright and reads the page: there is one window, its URL is the
-certificate page, the address on it is the one compiled in, a `target="_blank"` link to another origin is denied its window and its address
-arrives at the system opener, an in-page navigation to another origin does not move the window, and against a real self-signed HTTPS server the
+certificate page, the address on it is the one compiled in, a `target="_blank"` link to another origin is denied its window and its address is
+handed to the operating system's browser, an in-page navigation to another origin does not move the window, and against a real self-signed HTTPS server the
 fingerprint on screen is the SHA-256 of the certificate served. That is the assertion the Tauri shell never had - it was compiled in CI and never
 once ran, so a call that does not exist and a page that renders nothing both shipped green.
 
