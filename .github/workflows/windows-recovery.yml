@@ -65,6 +65,14 @@ jobs:
           npm ci
           npm run build
 
+      # Before the stack, because it needs nothing from it: the installer's wait for the service, against a fake SCM. The installer once read
+      # `Get-Service` once and exited 5 on a `StartPending` service that was starting perfectly well; this is the case for the poll that replaced it.
+      - name: the installer waits for the service
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\test-wait-service.ps1
+          if ($LASTEXITCODE -ne 0) { throw "test-wait-service.ps1 failed at its case above" }
+
       # The installer's own script, as one step: its exit code is the step that failed, so a failure here names the installer's step and not this
       # workflow's. It leaves the cluster running as a service and the API stopped, which is what the recovery proof needs.
       - name: the native stack

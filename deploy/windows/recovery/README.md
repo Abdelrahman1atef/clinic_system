@@ -14,6 +14,7 @@ In the Docker installation that job is a `backup` container driven by `deploy/ba
 | `server/src/cli/clinic-recovery.ts` | the CLI the service runs, and the one an operator runs |
 | `install-recovery-service.ps1` | the tree, its permissions, the `.env` corrections, WinSW, the service |
 | `prove-recovery.ps1` | the proof `windows-recovery.yml` runs: a backup, a missing disk, the key, a rehearsal |
+| `test-wait-service.ps1` | the installer's wait for the service, against a fake SCM: `StartPending` is a wait, `Stopped` fails at once, the bound is the bound |
 | `.github/workflows/windows-recovery.yml` | the job, on `windows-latest`, that runs the proof |
 
 ## The commands

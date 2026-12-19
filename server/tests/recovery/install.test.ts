@@ -104,6 +104,25 @@ describe('the recovery scripts a clinic runs', () => {
     expect(install).toContain('<stoptimeout>30 sec</stoptimeout>');
   });
 
+  it('waits for the service to be running instead of reading the SCM once', () => {
+    // The runner caught this: `Start-Service` and WinSW's `start` both return while the status is still `StartPending`, so the installer read
+    // `Get-Service` once, saw StartPending, and exited 5 with a working service behind it. A state announced before it is established is worse on a
+    // clinic's machine than in CI, because the person installing it has nothing to compare against.
+    expect(code(install)).toContain('function Wait-ServiceState');
+    expect(code(install)).toContain('$waited = Wait-ServiceState -Name');
+    // StartPending is a wait, never a verdict: the only statuses that end the poll are Running and Stopped.
+    expect(code(install)).not.toContain("Status -ne 'Running'");
+    expect(code(install)).toContain("if ($waited.State -eq 'Stopped')");
+    expect(code(install)).toContain("if ($last -eq 'Running')");
+    expect(code(install)).toContain("if ($last -eq 'Stopped')");
+    // A failure shows what it observed and the service's own log, rather than a bare "not running".
+    expect(code(install)).toContain("('the last status was ' + $waited.State)");
+    expect(code(install)).toContain('Get-LogTail -Directory $logsDir');
+    expect(code(install)).toContain('function Get-LogTail');
+    // The behaviour itself is a PowerShell case, run by the workflow, because a text assertion about a loop is not a test of the loop.
+    expect(workflow).toContain('test-wait-service.ps1');
+  });
+
   it('prove the failure a clinic never notices by itself: the disk that is gone', () => {
     expect(code(prove)).toContain('Remove-Item -LiteralPath $TargetDir -Recurse -Force');
     expect(code(prove)).toContain("$failedBeat.reason -ne 'backup-target'");

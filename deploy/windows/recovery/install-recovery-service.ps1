@@ -51,6 +51,7 @@ param(
   [string]$TargetDir = '',
   [int]$RehearsalDays = 30,
   [string[]]$RecoveryAccounts = @('NT SERVICE\clinic-recovery'),
+  [int]$StartTimeoutSeconds = 60,
   [switch]$NoStart
 )
 
@@ -149,6 +150,41 @@ function Set-DotEnvValue {
   [System.IO.File]::WriteAllText($Path, $updated, (New-Object System.Text.UTF8Encoding($false)))
   $check = Get-DotEnvValue -Path $Path -Key $Key
   if ($check -ne $Value) { throw ($Key + ' reads "' + $check + '" after being set to "' + $Value + '"') }
+}
+
+# The SCM answers a start before the service is running: `Start-Service` and WinSW's `start` both return while the status is still `StartPending`.
+# Reading it once is how this script announced a state it had not established - it exited 5 with a working service behind it, and on a slow machine the
+# owner would have seen the same. So: poll with a bound, treat `Stopped` as a failure at once (a service that stopped is broken, not slow), and when
+# the bound runs out say what was observed and show the service's own log rather than a bare "not running".
+function Wait-ServiceState {
+  param([string]$Name, [int]$Seconds)
+  $deadline = (Get-Date).AddSeconds($Seconds)
+  $last = 'not found'
+  while ((Get-Date) -lt $deadline) {
+    $service = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if ($service -eq $null) { return [pscustomobject]@{ State = 'not found'; Ok = $false; Waited = $Seconds } }
+    $last = "$($service.Status)"
+    if ($last -eq 'Running') { return [pscustomobject]@{ State = $last; Ok = $true; Waited = 0 } }
+    if ($last -eq 'Stopped') { return [pscustomobject]@{ State = $last; Ok = $false; Waited = 0 } }
+    Start-Sleep -Milliseconds 500
+  }
+  return [pscustomobject]@{ State = $last; Ok = $false; Waited = $Seconds }
+}
+
+# The last lines of the service's own output, for a failure that has to explain itself. WinSW writes `.out.log` and `.err.log`; the service writes its
+# own JSON log beside them.
+function Get-LogTail {
+  param([string]$Directory, [int]$Lines = 30)
+  $text = ''
+  foreach ($name in @('clinic-recovery.err.log', 'clinic-recovery.out.log', 'clinic-recovery.log')) {
+    $file = Join-Path $Directory $name
+    if (Test-Path -LiteralPath $file) {
+      $tail = (Get-Content -LiteralPath $file -Tail $Lines -ErrorAction SilentlyContinue) -join "`n"
+      if ($tail -ne '') { $text = $text + "`n--- " + $name + "`n" + $tail }
+    }
+  }
+  if ($text -eq '') { $text = '(no log yet in ' + $Directory + ')' }
+  return $text
 }
 
 # ---------------------------------------------------------------------------------------------------------------- the run
@@ -325,12 +361,18 @@ Say '    Configuration and Uploads: read only, for the account that runs the ser
 Head 5 'the start'
 if (-not $NoStart) {
   $start = Invoke-Native -Exe $serviceExe -ArgList @('start') -Quiet
-  if ($start.Code -ne 0) { Fail 5 'the service to start' ($start.Output) ('Look at ' + $logsDir + ' for the service''s own log.') }
-  $running = Get-Service -Name 'clinic-recovery'
-  Say ('    clinic-recovery: ' + $running.Status)
-  if ($running.Status -ne 'Running') {
-    Fail 5 'the service to be running' ($running.Status) ('Look at ' + $logsDir + ' for the service''s own log.')
+  if ($start.Code -ne 0) {
+    Fail 5 'the service to start' ($start.Output) ('The service''s own log follows.' + "`n" + (Get-LogTail -Directory $logsDir))
   }
+  $waited = Wait-ServiceState -Name 'clinic-recovery' -Seconds $StartTimeoutSeconds
+  if ($waited.State -eq 'Stopped') {
+    # Not slow: it started and stopped. Waiting out the timeout would report a broken service as a slow one.
+    Fail 5 'the service to stay running once started' 'it reached Stopped' ('The service''s own log follows.' + "`n" + (Get-LogTail -Directory $logsDir))
+  }
+  if (-not $waited.Ok) {
+    Fail 5 ('the service to reach Running within ' + $StartTimeoutSeconds + ' seconds') ('the last status was ' + $waited.State) ('The service''s own log follows.' + "`n" + (Get-LogTail -Directory $logsDir))
+  }
+  Say ('    clinic-recovery: Running (waited up to ' + $StartTimeoutSeconds + 's for the SCM to say so)')
 }
 Say ''
 Say 'clinic-recovery: installed. It writes its state to ' + (Join-Path $recoveryDir 'state.json') + ' and answers `clinic-recovery status`.'
