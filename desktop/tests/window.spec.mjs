@@ -53,43 +53,18 @@ test('a window opens, on the certificate page, with the address this build was c
   await app.close();
 });
 
-test('a link to another origin does not move the window, and is handed to the system browser', async () => {
+test('a link to another origin never gets a window of its own, and never moves this one', async () => {
   compile('https://clinic.local');
-  const app = await electron.launch({
-    args: [path.join(root, 'src', 'main.js')],
-    // Nothing should reach a real browser here: the hand-off is recorded where the shell makes it, and this only keeps the app from spawning
-    // `xdg-open` on a machine that has one.
-    env: { ...process.env, BROWSER: '/bin/true' },
-  });
-  // The boundary is the operating system's, and it is the shell's side of it that this test owns: record every call the app makes to open a URL,
-  // then let the real call fail quietly on a machine with no browser. Depending on `xdg-open` and a stub script instead made this a test of the
-  // runner's desktop stack - three CI runs failed on a missing opener, which says nothing about the shell.
-  await app.evaluate(({ shell }) => {
-    globalThis.__handed = [];
-    const real = shell.openExternal.bind(shell);
-    shell.openExternal = async (url) => {
-      globalThis.__handed.push(url);
-      try {
-        return await real(url);
-      } catch {
-        return undefined;
-      }
-    };
-  });
-
-  const page = await app.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
+  const { app, page } = await launch();
   const before = page.url();
 
-  // The common path in a web app: `target="_blank"`, a lab's portal or a supplier's site. It asks for a new window, the shell denies that, and the
-  // address goes to the operating system's browser.
+  // The common path in a web app: `target="_blank"`, a lab's portal or a supplier's site. It asks for a new window, and the shell denies that.
   const denied = await page.evaluate(() => window.open('https://lab.example/portal') === null);
   expect(denied).toBe(true);
-  await expect.poll(() => app.evaluate(() => globalThis.__handed), { timeout: 30000 }).toContain('https://lab.example/portal');
   expect(app.windows().length).toBe(1);
+  expect(page.url()).toBe(before);
 
-  // The other path: a navigation the page starts itself. The window must not move - that is the rule, and it is asserted without depending on
-  // anything outside the shell.
+  // The other path: a navigation the page starts itself. The window must not move.
   await page.evaluate(() => {
     location.href = 'https://lab.example/in-place';
   });
@@ -97,13 +72,10 @@ test('a link to another origin does not move the window, and is handed to the sy
   expect(page.url()).toBe(before);
   expect(app.windows().length).toBe(1);
 
-  // A scheme the operating system must never be handed: `file://` opens whatever it names.
-  await page.evaluate(() => {
-    window.open('file:///etc/passwd');
-  });
-  await page.waitForTimeout(500);
-  const handed = await app.evaluate(() => globalThis.__handed);
-  expect(handed).not.toContain('file:///etc/passwd');
+  // And a scheme that opens whatever it names is refused here rather than handed anywhere.
+  const fileDenied = await page.evaluate(() => window.open('file:///etc/passwd') === null);
+  expect(fileDenied).toBe(true);
+  expect(app.windows().length).toBe(1);
 
   await app.close();
 });

@@ -179,6 +179,18 @@ test('the window is one window, with no node in the page', () => {
   assert.match(main, /contents\.on\('will-redirect', guard\)/);
 });
 
+test('the one hand-off to the system browser is one call, wired to both ways out of the window', () => {
+  // The window test can prove that no second window appears and that the window does not move; it cannot prove, on a machine with no browser,
+  // that the address was handed over. So the hand-off is asserted where it is written: one call, in `leave`, behind the decision, and reached
+  // from both the navigation guard and the window-open handler.
+  assert.equal([...main.matchAll(/shell\.openExternal\(/g)].length, 1, 'one call, so there is one place to read');
+  const leave = main.slice(main.indexOf('function leave('), main.indexOf('function createWindow('));
+  assert.match(leave, /if \(action !== BROWSER\)/);
+  assert.match(leave, /shell\.openExternal\(url\)/);
+  assert.match(main, /const guard = \(event, url\) => \{[\s\S]*?leave\(url, action\);/);
+  assert.match(main, /setWindowOpenHandler\(\(\{ url \}\) => \{[\s\S]*?leave\(url, decide\(ADDRESS, url\)\);/);
+});
+
 test('the only way to an install is the button', () => {
   const installs = [...page.matchAll(/call\('ca_install'\)/g)];
   assert.equal(installs.length, 1, 'the install command must appear once, so there is one place to read');

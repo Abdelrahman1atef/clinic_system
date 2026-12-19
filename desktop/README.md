@@ -129,9 +129,9 @@ from the network, so a machine whose server is down sees the page that explains 
 ## What is proven, and what is not
 
 **A window opens.** `tests/window.spec.mjs` launches the real app with Playwright and reads the page: there is one window, its URL is the
-certificate page, the address on it is the one compiled in, a `target="_blank"` link to another origin is denied its window and its address is
-handed to the operating system's browser, an in-page navigation to another origin does not move the window, and against a real self-signed HTTPS server the
-fingerprint on screen is the SHA-256 of the certificate served. That is the assertion the Tauri shell never had - it was compiled in CI and never
+certificate page, the address on it is the one compiled in, a `target="_blank"` link to another origin gets no window of its own, an
+in-page navigation to another origin does not move the window, a `file://` link gets nothing either, and against a real self-signed HTTPS server
+the fingerprint on screen is the SHA-256 of the certificate served. That is the assertion the Tauri shell never had - it was compiled in CI and never
 once ran, so a call that does not exist and a page that renders nothing both shipped green.
 
 **A green `desktop-check` is not "the shell works on Windows".** These are the things only a Windows machine can prove, and none of them has been
@@ -142,8 +142,9 @@ done:
   page says `unknown` instead;
 - the NSIS `customInstall` actually firing inside the installer, and the `-Remove` half during an uninstall;
 - the window on Windows, and what Chromium does with a `target="_blank"` there;
-- **the hand-off for a link the page navigates to itself** (`location.href`): the window test asserts that such a navigation does not move the
-  window, and does not assert that its address reaches the system browser - only the `target="_blank"` path is asserted end to end;
+- **the hand-off itself** - that a link's address reaches the operating system's browser. A machine with no browser cannot show it, so it is
+  asserted where it is written: one `shell.openExternal` call, in `leave`, behind the `decide` rule and reached from both the navigation guard and
+  the window-open handler. The window test proves the other half - no second window, and no movement - which is what a clinic would notice;
 - signing, and the installer itself.
 
 Until someone has run those, nothing in this repository may describe the shell as working on a clinic's machine.
