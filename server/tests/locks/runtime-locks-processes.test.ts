@@ -22,9 +22,10 @@ afterAll(async () => {
 });
 
 /** Runs one probe process and resolves with its one JSON line (and its pid), or rejects with what it wrote to stderr. */
-const probe = (key: string, holdMs = 0): Promise<{ pid: number; took: boolean; line: string }> =>
+const probe = (key: string, holdMs = 0, options: { claim?: boolean } = {}): Promise<{ pid: number; took: boolean; line: string }> =>
   new Promise((resolve, reject) => {
-    const child = spawn(TSX, [PROBE, '--key', key, '--hold-ms', String(holdMs)], { env: process.env });
+    const args = [PROBE, '--key', key, '--hold-ms', String(holdMs), ...(options.claim ? ['--claim'] : [])];
+    const child = spawn(TSX, args, { env: process.env });
     let out = '';
     let err = '';
     child.stdout.on('data', (chunk: Buffer) => {
@@ -48,11 +49,28 @@ describe('two processes, one key (#270)', () => {
     expect(row.n).toBe(1); // one row, the holder's - the racer wrote nothing
   }, 60_000);
 
-  it('lets exactly one of two racing processes claim a notice', async () => {
+  // 079 (#298): this case used to race two probes that call `tryLock` - so it never touched `claimOnce` - and spawned them together with
+  // `Promise.all`. Each child pays node + tsx + Prisma cold start; the winner held 1500 ms and released, so a loser slower than that arrived after
+  // the release, found the key free and legitimately took it. Two winners, decided by how loaded the runner was: it reddened `server-test (1)`
+  // twice on the same sha.
+  //
+  // It now tests what its name says, in the order the lock case above uses: a **claim** is taken by the first process and kept (a claim is never
+  // taken over, only deleted), so the second gets nothing whatever its cold start costs.
+  it('lets exactly one of two processes claim a notice', async () => {
     const key = `${PREFIX}notice`;
-    const [first, second] = await Promise.all([probe(key, 1500), probe(key, 0)]);
-    const winners = [first, second].filter((p) => p.took);
-    expect(winners).toHaveLength(1);
+    const first = await probe(key, 0, { claim: true });
+    expect(first.took).toBe(true);
+    const second = await probe(key, 0, { claim: true });
+    expect(second.took).toBe(false);
+    expect(second.pid).not.toBe(first.pid);
+    const [row] = await store.$queryRawUnsafe<{ n: number; seconds: number }[]>(
+      `SELECT count(*)::int AS n, round(extract(epoch FROM (max("expires_at") - now())))::int AS seconds FROM runtime_locks WHERE "key" = $1`,
+      key,
+    );
+    expect(row.n).toBe(1); // the claim, still there: the loser wrote nothing and the winner never released
+    // And it is a claim's retention, not a lock's: 60 s here against the 30 s the lock path takes. This is what makes the case prove the claim path
+    // rather than mutual exclusion in general - a probe that quietly fell back to `tryLock` would hold 30 s and still pass the assertions above.
+    expect(row.seconds).toBeGreaterThan(45);
   }, 60_000);
 
   it('leaves exactly one winner when two processes race to take over an expired key', async () => {
