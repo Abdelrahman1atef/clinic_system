@@ -26,12 +26,25 @@ function compile(address) {
 
 async function launch() {
   // `BROWSER` points the system opener at a program that exits at once: a CI machine has no browser, and the alternative is xdg-open trying a
-  // dozen of them and keeping the app's own exit waiting. The assertion is that the shell asked the system to open the URL, which its own log
-  // line records - not that a browser window appeared.
+  // dozen of them and keeping the app's own exit waiting.
   const app = await electron.launch({ args: [path.join(root, 'src', 'main.js')], env: { ...process.env, BROWSER: '/bin/true' } });
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
   return { app, page };
+}
+
+/**
+ * A stand-in for the system browser: it writes the URL it was handed to a file, and exits.
+ *
+ * The assertion is that the link reached the system opener, and this is the only place in the product where that can be observed without a
+ * browser and without reading the app's stdout - which Playwright does not promise to pipe on every runner.
+ */
+function stubBrowser() {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'clinic-opener-'));
+  const script = path.join(directory, 'browser.sh');
+  const log = path.join(directory, 'opened.txt');
+  fs.writeFileSync(script, `#!/bin/sh\nprintf '%s\\n' "$@" >> '${log}'\n`, { mode: 0o755 });
+  return { script, log };
 }
 
 test('a window opens, on the certificate page, with the address this build was compiled with', async () => {
@@ -56,9 +69,11 @@ test('a window opens, on the certificate page, with the address this build was c
 
 test('a link to another origin does not move the window, and is handed to the system browser', async () => {
   compile('https://clinic.local');
-  const app = await electron.launch({ args: [path.join(root, 'src', 'main.js')], env: { ...process.env, BROWSER: '/bin/true' } });
-  const lines = [];
-  app.process().stdout.on('data', (chunk) => lines.push(String(chunk)));
+  const browser = stubBrowser();
+  const app = await electron.launch({
+    args: [path.join(root, 'src', 'main.js')],
+    env: { ...process.env, BROWSER: browser.script },
+  });
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
   const before = page.url();
@@ -67,7 +82,11 @@ test('a link to another origin does not move the window, and is handed to the sy
   await page.evaluate(() => {
     location.href = 'https://lab.example/portal';
   });
-  await expect.poll(() => lines.join('')).toContain('handed https://lab.example/portal to the system browser');
+  // Handed to the system opener, with the address it was asked to open - and the window has not moved.
+  // A short poll: if the hand-off does not happen, the failure should name it in seconds rather than hold the job for the test timeout.
+  await expect
+    .poll(() => (fs.existsSync(browser.log) ? fs.readFileSync(browser.log, 'utf8') : ''), { timeout: 30000 })
+    .toContain('https://lab.example/portal');
   expect(page.url()).toBe(before);
   expect(app.windows().length).toBe(1);
 
