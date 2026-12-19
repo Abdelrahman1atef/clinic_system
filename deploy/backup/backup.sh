@@ -206,6 +206,11 @@ BYPASS_OK="$(psql "$DUMP_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT CASE WHEN r
 echo "backup: starting $TS"
 
 # 043 (audit 2026-10-25 BKP-04): the dump and the manifest read ONE snapshot. A psql session opens a repeatable-read
+# **`pgboss` is excluded, and the exclusion is the design rather than a gap.** #279 part 2 gave the queue its own role and made the installer create the
+# schema's objects as the owner, so `clinic_bypass` - the dump role - holds nothing on them; without the flag pg_dump fails with `42501 permission denied
+# for table version` and no backup is written at all (CI, first run of that change). The rows it would have carried are job rows: transient queue state, not
+# clinic data, and a restore starts with an empty queue exactly as a fresh install does. The row counts below are `public` only for the same reason.
+#
 # transaction and exports its snapshot; pg_dump (run from that session with `\!`, so the transaction stays open)
 # imports it with --snapshot; the counts then run in the same transaction. Counting in a later session (as before)
 # let a single write between the two fail verify-restore on any working clinic. `\!` never stops psql, so pg_dump
@@ -222,7 +227,7 @@ psql "$DUMP_URL" -X -q -A -t -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" <<'S
 BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
 SELECT pg_export_snapshot() AS snapshot \gset
 \setenv BACKUP_SNAPSHOT :snapshot
-\! pg_dump -Fc --enable-row-security --snapshot="$BACKUP_SNAPSHOT" --dbname "$DUMP_URL" -f "$WORK/backup.dump" && touch "$WORK/dump.ok"
+\! pg_dump -Fc --enable-row-security --exclude-schema=pgboss --snapshot="$BACKUP_SNAPSHOT" --dbname "$DUMP_URL" -f "$WORK/backup.dump" && touch "$WORK/dump.ok"
 SELECT json_build_object(
   'tables', (
     SELECT coalesce(json_object_agg(t.table_name, t.cnt), '{}'::json)
