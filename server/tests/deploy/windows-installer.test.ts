@@ -327,13 +327,27 @@ describe('the installation is decided once, before anything depends on it', () =
     // false, and the real script returns true for `127.1` and false for `clinic.local`.
     expect(installer).toContain("if ($answer.Code -eq 0 -and $word -eq 'loopback') { return $true }");
     expect(installer).toContain("if ($answer.Code -eq 1 -and $word -eq 'name') { return $false }");
-    expect(installer).toContain("'it exited ' + $answer.Code + ' and said: \"' + $word + '\"'");
+    expect(installer).toContain("'it exited ' + $answer.Code + ' and said: \"' + $answer.Output.Trim() + '\"'");
     expect(installer).toContain('is unchecked');
     // A missing Git Bash is the same case, not a quiet `false`.
     expect(installer).not.toContain("if ($script:Bash -eq '') { return $false }");
     expect(installer).toContain('Git Bash was not found, so the rule that refuses a loopback name could not be asked');
     // And the -Name guard, which runs before anything is written, fails at its own step rather than step 3's.
     expect(installer).toContain('Test-LoopbackName -Name $Requested -Step 1');
+  });
+
+  it('reads the answer word out of the output, not the whole of it and not the last line of it', () => {
+    // `Invoke-Native` merges stderr into stdout, and Git Bash warns on stderr as a matter of routine - a `LANG`/`LC_ALL` naming a locale that is
+    // not installed is the common one. A correct answer therefore arrives as two lines. It is not the last of them either: PowerShell emits a
+    // native command's stderr after its stdout when the two are merged, so the warning lands at the end. Probed in PowerShell 7 - a stand-in
+    // that warns and then answers `loopback` returned true with the warning last, one that warns and answers `name` returned false, and one that
+    // warns and exits 0 without an answer fails at step 3 with the warning in the line.
+    //
+    // These are textual pins, like the two above: PowerShell is not available here or in CI, so the suite holds the shape and the probes above
+    // were run by hand. They are not a behavioural proof.
+    expect(installer).toContain("foreach ($line in ($answer.Output -split '\\r?\\n'))");
+    expect(installer).toContain("if ($trimmed -eq 'loopback' -or $trimmed -eq 'name') { $word = $trimmed }");
+    expect(installer).not.toContain('$spoken[-1]');
   });
 
   it('refuses to hand start.sh a loopback name, whatever was decided above', () => {

@@ -303,13 +303,21 @@ function Test-LoopbackName {
   }
   # argv, not a shell string: the name is a value, and a value with a quote in it must not become syntax.
   $answer = Invoke-Native -Exe $script:Bash -ArgList @('deploy/local/start.sh', '--is-loopback', $Name) -WorkDir $script:RepoRoot -Quiet
-  $word = $answer.Output.Trim()
+  # The answer is one word among the output, not the whole of it and not the last line of it. `Invoke-Native` merges stderr into stdout, and Git
+  # Bash writes routine warnings there - a `LANG`/`LC_ALL` naming a locale that is not installed is the common one - so a correct answer arrives
+  # as two lines. Nor is the answer the last line: PowerShell emits a native command's stderr after its stdout when the two are merged, so the
+  # warning lands at the end. Probed: a stand-in that warns and then answers `loopback` had the warning last. The word is therefore found.
+  $word = ''
+  foreach ($line in ($answer.Output -split '\r?\n')) {
+    $trimmed = $line.Trim()
+    if ($trimmed -eq 'loopback' -or $trimmed -eq 'name') { $word = $trimmed }
+  }
   if ($answer.Code -eq 0 -and $word -eq 'loopback') { return $true }
   if ($answer.Code -eq 1 -and $word -eq 'name') { return $false }
   # Anything else is the probe not having answered: 127 for a script that is not in the checkout, 2 for a syntax error, 1 from a `cd` that
   # failed under `set -e`, a missing Git Bash. A guard that passes because it could not run is worse than no guard, because it is counted as
   # checked - so this fails, and the probe's own words go in the line rather than into a discarded buffer.
-  Fail $Step $question ('it exited ' + $answer.Code + ' and said: "' + $word + '"') ('That is not start.sh answering, so "' + $Name + '" is unchecked. Report this line with the log; do not continue on a name nothing verified.')
+  Fail $Step $question ('it exited ' + $answer.Code + ' and said: "' + $answer.Output.Trim() + '"') ('That is not start.sh answering, so "' + $Name + '" is unchecked. Report this line with the log; do not continue on a name nothing verified.')
 }
 
 # Where Docker Desktop's CLI is, or '' when it is not installed. Asked in one place so the installer and the state report cannot disagree.
