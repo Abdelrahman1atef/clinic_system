@@ -7,6 +7,10 @@
  *
  * The module reads `QUEUE_DRIVER` at import, so each case re-imports it with the environment it is about.
  */
+// A module marker: this file's only imports are type-level, and without it TypeScript treats the file as a global script, so `Health` and `load` collide
+// with the same names in `health-session-store.test.ts` and the suite's `tsc` run fails with TS2300/TS2451 (found by CI on #302).
+export {};
+
 type Health = typeof import('../../src/shared/health');
 
 const load = (driver: 'postgres' | 'redis', queueUrl: string | undefined): Health => {
