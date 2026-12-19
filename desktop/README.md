@@ -7,11 +7,28 @@ One window, one address, compiled in at build time. This is a container for the 
 build serves every one of them; a separate build happens only for a clinic that has its own domain. What is sold per clinic is the **licence**
 (the feature set, WP-07/WP-08), not the binary.
 
-**Why the address is compiled in rather than read from a file.** `ca.rs` makes exactly one request with certificate verification off - the read of
-the local authority's root, over the connection that root is meant to make trustworthy. If the address came from a configuration file, anyone who
-could write that file could point that one unverified request at their own server and offer their own root, leaving only the fingerprint comparison
-- a person at a clinic comparing two SHA-256 strings - between them and an installed certificate. A compiled address means replacing a signed binary
-instead. That is the whole reason, and it is the reason to keep it until something better exists.
+## Why Electron, and what it costs
+
+The shell was a Tauri app, which renders with Windows' WebView2. It is not any more, by the owner's decision of 2026-12-19: WebView2's evergreen
+bootstrapper downloads the runtime, so a clinic machine that is offline, or locked down enough to block the download, may not be able to install
+the product at all. A clinic machine's state is not something this product gets to assume.
+
+Electron carries its own Chromium, so the window opens on any Windows machine whatever it has installed and whether or not it has ever been
+online. The price is honest and worth naming: the installer is around 150 MB instead of a few, the Chromium inside is the one shipped with this
+build rather than the one Windows keeps updated, and a Chromium security update reaches a clinic only when a new build is installed. That is the
+trade the owner chose, and it is the right one for a machine that may never see the internet.
+
+The rules below did not change with the toolkit. They were never about Tauri: they are about one window, one address, and a certificate that is
+shown before it is trusted.
+
+## Why the address is compiled in rather than read from a file
+
+`src/ca.js` makes exactly one request with certificate verification off - the read of the local authority's root, over the connection that root is
+meant to make trustworthy. If the address came from a configuration file, anyone who could write that file could point that one unverified request
+at their own server and offer their own root, leaving only the fingerprint comparison - a person at a clinic comparing two SHA-256 strings -
+between them and an installed certificate. So the address is written into the packaged app by the build (`scripts/embed-address.mjs`), where
+changing it means rebuilding and re-signing rather than editing a settings file. That is the whole reason, and it is the reason to keep it until
+something better exists.
 
 **The planned direction.** T029 (signed installation, trusted HTTPS and pairing) and T031 (installation identity and registration) make the address
 a **verified value bound to the installation identity at pairing** rather than a compiled constant. When that lands, the constant goes and the
@@ -23,79 +40,107 @@ Where the address requirement came from, everything that depends on it, and what
 
 | Path | What it is |
 | --- | --- |
-| `src-tauri/build.rs` | Bakes `CLINIC_ADDRESS` into the binary at build time, and refuses a build without it or with a non-`https` address |
-| `src-tauri/src/main.rs` | The window; navigation away from that address goes to the system browser instead of the shell |
-| `src-tauri/src/ca.rs` | The local certificate authority's root: read from the clinic's own server, fingerprinted, installed only from a click, removable |
-| `src-tauri/tauri.conf.json` | Bundle config: Windows `nsis` and `msi`, no address in it |
-| `scripts/address.mjs` | The address rules, checked before a build is configured, with `tests/address.test.mjs` |
+| `scripts/embed-address.mjs` | The build step: runs the address rules and writes `src/generated/address.json` and the installer's script, refusing a build without `CLINIC_ADDRESS` |
+| `scripts/address.mjs` | The address rules, with `tests/address.test.mjs`; the build step calls this file rather than re-implementing them |
+| `src/address.js` | The address this build opens, read from what the build step wrote - and a refusal to start if this build has none |
+| `src/main.js` | The window, the navigation rule, and the four commands the page can run |
+| `src/navigation.js` | The same-origin comparison and the hand-to-browser decision, as pure functions with tests |
+| `src/ca.js` | The local certificate authority's root: read from the clinic's own server, fingerprinted, installed only from a click, removable |
+| `src/preload.js` | The only bridge to the page: four named commands and nothing else |
+| `installer/installer.nsh` | The NSIS step that trusts the root during the install, while the installer is already elevated |
+| `installer/trust-root.ps1.in` | That step's script, with the address filled in by the build |
 | `ui/index.html` | The certificate page: what a clinic reads when this computer does not trust the clinic's certificate yet |
 
 ## Building one for a customer
 
-The address is baked in, so a different **address** is a different build and a different signature - which for self-hosted clinics means the same build, because they all serve `https://clinic.local`. See the note at the top.
+The address is baked in, so a different **address** is a different build and a different signature - which for self-hosted clinics means the same
+build, because they all serve `https://clinic.local`. See the note at the top.
 
-The build calls `scripts/address.mjs` to check the address, so the rules are the tested ones - and the value compiled in is the normalized one it
-printed, not the string that was typed.
+The build calls `scripts/address.mjs`, so the rules are the tested ones - and the value compiled in is the normalized one it printed, not the
+string that was typed.
 
 ```sh
-# on a Windows machine with Rust, the WebView2 runtime and a code-signing certificate
+# on a Windows machine with node and a code-signing certificate
 set CLINIC_ADDRESS=https://clinic.local
-cargo install tauri-cli --version "^2"
-cargo tauri build
+npm ci
+npm run dist
 ```
 
 The build refuses to start without `CLINIC_ADDRESS`, and refuses anything that is not `https` with an origin and no path. Both refusals are
 deliberate: a wrong address in a shipped binary is a clinic whose product does not open, and the customer cannot fix it.
 
+`npm run dist` produces the NSIS installer (`perMachine`, so it asks for elevation once). The host side of the product is a **separate
+installer** and runs first - two installers rather than one chaining the other, because a chain is a place where a failure cannot be read or
+reported.
+
+## The certificate, during the install
+
+The clinic's server makes its own certificate (`deploy/modes/local.caddy`), and Windows refuses a certificate it has not been told about. The root
+is added to the machine's store **during the install**, while the installer is already elevated (`installer/installer.nsh`), so a clinic answers
+one Windows prompt for the whole product instead of a second one at first run.
+
+1. **The installer's script reads the root from the clinic's own server** at `<address>/local-ca.crt`, over the connection the certificate is
+   meant to make trustworthy, retrying for about half a minute because the host side has just been installed and its server may still be
+   starting. That is the one unverified request in the product, and it is a trust-on-first-use decision.
+2. **It refuses anything that is not a certificate** before touching the store, adds it to `LocalMachine\Root`, and reads it back out of the
+   store before recording anything.
+3. **It writes a record** - `%ProgramData%\KelanCare\trusted-root.json`, with the thumbprint - which is the only thing that says this product put
+   that certificate there.
+4. **It never fails the install.** If the server is not up, the script exits non-zero, NSIS prints the code and carries on, and the app's page is
+   what tells the clinic and offers the button. A clinic with the product and no certificate can be helped; a clinic with no product cannot.
+
+The app then **reads the store back** and says what it found. The record is a claim and never the answer: a record that names a certificate the
+store does not hold is reported as untrusted, and the page says so.
+
+**Uninstalling removes only what this install added.** The uninstaller runs the same script with `-Remove`, which removes the certificate the
+record names. With no record it removes nothing and says so - even when the store holds a certificate for the clinic's address, because a machine
+whose root was installed by hand, or by an earlier product, is not this uninstaller's to change.
+
 ## The certificate page (T029-01, step 2)
 
-The clinic's server makes its own certificate (`deploy/modes/local.caddy`), and Windows refuses a certificate it has not been told about. A webview
-pointed at that address shows its own error page, which says nothing a clinic can act on, so the shell shows its own page instead:
+The window always opens on this page, and the page asks the first question itself, so a machine whose server is not up sees a window rather than
+nothing.
 
-1. **It reads the root from the clinic's own server** at `<address>/local-ca.crt`, over the connection the certificate is meant to make
-   trustworthy. That is the one request in this build that skips verification, it goes to the one address compiled in, and it reads one file.
+1. **It reads the root from the clinic's own server** and shows its fingerprint. When nothing can be read - the server is not running - the page
+   says so and offers no install: there is nothing to show, so there is nothing to install.
 2. **It shows the fingerprint before anything can be installed, and asks for the comparison.** The SHA-256 on screen is over the same bytes that
    would be installed, and it is the value `deploy/local/trust-root.sh` prints on the server. The page says so next to it, and says to stop if the
    two differ: the display alone is decoration, and the comparison is the control.
-3. **It installs only from a click**, through Windows' own consent prompt (`Start-Process -Verb RunAs`), and nothing installs at startup, on a
-   schedule, or as part of an upgrade.
+3. **The button installs only from a click**, through Windows' own consent prompt (`Start-Process -Verb RunAs`). It is the fallback for a machine
+   where the installer's step could not run; nothing installs at startup, on a schedule, or as part of an upgrade.
 4. **It is reversible**: the same page removes the certificate by the same thumbprint, and prints the `certutil -delstore` command for a person who
    would rather do it themselves.
-
-When no certificate can be read at all - the server is not running - the page says so and offers no install: there is nothing to show, so there is
-nothing to install.
 
 **The page is Arabic first.** The person who reads it is standing at a clinic machine in Egypt, most likely does not read English, and is looking at
 a security warning they did not ask for. Every sentence they need - what is wrong, the comparison, the consent, the undo - is in Arabic, with the
 English underneath as a support layer for whoever helps them. The rest of the desktop surface is still English; this page is the one place where
 that would have made the screen useless to its reader.
 
-## Two things the shell does on purpose, and one thing nobody has proven
+## Two things the shell does on purpose
 
 **Denying every new window includes the clinic's own origin**, so a page that opens its own print view or a same-site popup with `target="_blank"`
-lands in the system browser rather than in a second webview. That is the trade: one window means one thing to guard, and a print view in a browser
-tab is a small annoyance next to a second webview nobody is watching. Revisit it only if a clinic complains, not before.
+lands in the system browser rather than in a second window. That is the trade: one window means one thing to guard, and a print view in a browser
+tab is a small annoyance next to a second window nobody is watching. Revisit it only if a clinic complains, not before.
 
-**Nothing slow runs on the thread that draws the window.** Every command is `async` and hands its blocking part to `spawn_blocking`, because a
-non-async Tauri command runs on the main thread: the elevated install waits for Windows' consent prompt, and a page that freezes while it asks for
-that consent is a page nobody can read. The window is also created before anything is read from the network, so a machine whose server is down sees
-the page that explains it instead of a blank frame while the shell finds out.
+**Nothing slow runs on the thread that draws the window.** Every command is `async`, and the certificate work - a process start that waits for
+Windows' consent prompt, a network read, a certificate store listing - happens off the UI thread. The window is created before anything is read
+from the network, so a machine whose server is down sees the page that explains it instead of a blank frame while the shell finds out.
 
-**The shell has never been run, only compiled.** `desktop-check` proves the crate compiles and the certificate rules hold; it does not open a window.
-A Windows build on a real machine is what proves the window opens at the customer's address and that a link to a lab's portal lands in the system
-browser instead of inside the shell. That sentence stays here until someone has done it, and nothing in this repository may describe the shell as
-working before then.
+## What is proven, and what is not
 
-## What this sandbox could not do
+**A window opens.** `tests/window.spec.mjs` launches the real app with Playwright and reads the page: there is one window, its URL is the
+certificate page, the address on it is the one compiled in, a link to another origin does not move it and is handed to the system browser, and
+against a real self-signed HTTPS server the fingerprint on screen is the SHA-256 of the certificate served. That is the assertion the Tauri shell
+never had - it was compiled in CI and never once ran, so a call that does not exist and a page that renders nothing both shipped green.
 
-- **Compile it locally.** There is no Rust toolchain here. The CI `desktop-check` job (ubuntu, WebKitGTK, `cargo check` and `cargo test`) is what
-  proves the crate compiles and that the certificate rules hold; a Windows build is what proves the shell opens.
-- **Run the certificate flow.** No Windows machine and no certificate store: the elevation prompt, the store check and the install itself have never
-  been executed. What CI does run is the part that can be run anywhere - the PEM decode, the two digests, both HTTP framings, and the elevated
-  command's argument list.
+**A green `desktop-check` is not "the shell works on Windows".** These are the things only a Windows machine can prove, and none of them has been
+done:
 
-  The Windows run has four things to prove, and the third is the one that can hide: the window opens at the clinic's address; a link to a lab's
-  portal opens in the system browser rather than inside the shell; **with the certificate absent the page says it is not trusted**, because a store
-  check that answers "trusted" for a certificate that is not there sends the clinic straight to the webview error this page exists to replace; and
-  the install, once accepted, is followed by the app opening on its own.
-- **Sign it, or produce the installer.** No Windows machine and no certificate.
+- the elevated step itself: Windows' consent prompt, and `certutil -addstore` / `-delstore` reaching `LocalMachine\Root`;
+- the store read-back against a real store, and therefore the `trusted` / `untrusted` states - on Linux the store cannot be read at all, and the
+  page says `unknown` instead;
+- the NSIS `customInstall` actually firing inside the installer, and the `-Remove` half during an uninstall;
+- the window on Windows, and what Chromium does with a `target="_blank"` there;
+- signing, and the installer itself.
+
+Until someone has run those, nothing in this repository may describe the shell as working on a clinic's machine.

@@ -11,11 +11,13 @@
       English, and is looking at a security warning they did not ask for; the English is kept as a support layer for whoever helps them, never as the
       only place a fact appears.
 
-      It is shown instead of the clinic's address, because a webview pointed at an untrusted certificate shows its own error page - a message with no
-      next step in it. Everything on this page comes from `src-tauri/src/ca.rs` through the commands in `src-tauri/src/main.rs`: the fingerprint is
-      the one read from the clinic's own server, and the only install on this page is the button, which asks Windows for permission.
+      It is shown instead of the clinic's address, because a window pointed at an untrusted certificate shows its own error page - a message with no
+      next step in it. Everything on this page comes from `src/ca.js` through the commands in `src/main.js`, and the only bridge to them is the
+      four functions `src/preload.js` puts on `window.clinic`: the fingerprint is the one read from the clinic's own server, and the only install
+      on this page is the button, which asks Windows for permission.
 
-      No framework and no build step: Tauri serves this file from the binary, so it is one file that can be read in full by whoever has to trust it.
+      No framework and no build step: the app loads this file from its own package, so it is one file that can be read in full by whoever has to
+      trust it.
     -->
     <style>
       :root {
@@ -228,6 +230,12 @@
 
       <p class="error" id="error" hidden></p>
 
+      <!-- What the installer recorded, when it recorded anything. A claim, shown next to the certificate store's answer and never instead of it. -->
+      <div class="note" id="record" hidden>
+        <p id="record-ar"></p>
+        <p class="en" id="record-en"></p>
+      </div>
+
       <section id="details" hidden>
         <h2>ما الذي يتغيّر، وكيف يمكن التراجع</h2>
         <p class="en">What this changes, and how to undo it</p>
@@ -281,7 +289,14 @@
     </main>
 
     <script>
-      const invoke = window.__TAURI__?.core?.invoke;
+      // The four commands the app exposes through its preload bridge (`src/preload.js`), and nothing else: this page cannot ask for anything that
+      // is not in this object, and there is no channel name it could pass instead.
+      const commands = {
+        ca_report: () => window.clinic?.report(),
+        ca_install: () => window.clinic?.install(),
+        ca_remove: () => window.clinic?.remove(),
+        ca_open: () => window.clinic?.open(),
+      };
       const el = (id) => document.getElementById(id);
       const states = ['unreachable', 'untrusted', 'unknown', 'trusted'];
       // The window always opens here, so that a machine whose server is not up sees a window rather than nothing. The page asks the first
@@ -303,6 +318,26 @@
         // Nothing to explain, and nothing to remove, until there is a certificate on screen: the unreachable state has neither.
         el('details').hidden = !report.fingerprint;
         el('remove-row').hidden = report.state !== 'trusted';
+        // The installer's record, when there is one. It is a claim, and the state above is the certificate store's answer: a record that
+        // disagrees with it is said out loud rather than smoothed over, because a step that announces a state it did not establish is the
+        // failure this page exists to make visible.
+        const record = report.record;
+        if (!record) {
+          el('record').hidden = true;
+        } else {
+          const when = typeof record.installedAt === 'string' ? record.installedAt.slice(0, 19).replace('T', ' ') : 'وقت غير معروف';
+          if (!record.matchesServed) {
+            el('record-ar').textContent = `سجّل المثبّت شهادة ببصمة مختلفة عن التي يقدّمها الخادم الآن (${record.thumbprint ?? 'بلا بصمة'}). اتبع البصمة المعروضة أعلاه، ولا تعتمد على هذا السجل.`;
+            el('record-en').textContent = `The installer recorded a different certificate than the server is serving now (${record.thumbprint ?? 'no thumbprint'}). Follow the fingerprint above; do not rely on that record.`;
+          } else if (record.inStore) {
+            el('record-ar').textContent = `سجّل المثبّت هذه الشهادة في ${when}، ومخزن هذا الكمبيوتر يحتوي عليها الآن.`;
+            el('record-en').textContent = `The installer recorded this certificate on ${when}, and this computer's store holds it now.`;
+          } else {
+            el('record-ar').textContent = `سجّل المثبّت هذه الشهادة في ${when}، لكن مخزن هذا الكمبيوتر لا يحتوي عليها الآن.`;
+            el('record-en').textContent = `The installer recorded this certificate on ${when}, but this computer's store does not hold it now.`;
+          }
+          el('record').hidden = false;
+        }
         if (report.state === 'trusted' && !autoOpened) {
           autoOpened = true;
           call('ca_open');
@@ -313,8 +348,8 @@
         el('error').hidden = true;
         for (const button of document.querySelectorAll('button')) button.disabled = true;
         try {
-          if (!invoke) throw new Error('this page was opened outside the app, so it cannot read the certificate');
-          render(await invoke(name));
+          if (!window.clinic) throw new Error('this page was opened outside the app, so it cannot read the certificate');
+          render(await commands[name]());
         } catch (failure) {
           el('error').textContent = String(failure?.message ?? failure);
           el('error').hidden = false;

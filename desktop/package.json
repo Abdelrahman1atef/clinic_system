@@ -1,0 +1,56 @@
+{
+  "name": "clinic-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "author": "KelanCare",
+  "description": "The desktop shell for a clinic's installation: one window, one address, compiled in at build time.",
+  "main": "src/main.js",
+  "scripts": {
+    "address": "node scripts/embed-address.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:window": "playwright test",
+    "pack": "node scripts/embed-address.mjs && electron-builder --dir",
+    "dist": "node scripts/embed-address.mjs && electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.kelancare.desktop",
+    "productName": "Kelan Care",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "ui/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "installer/generated/trust-root.ps1",
+        "to": "trust-root.ps1"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "resources/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": false,
+      "include": "installer/installer.nsh",
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Kelan Care"
+    }
+  }
+}
