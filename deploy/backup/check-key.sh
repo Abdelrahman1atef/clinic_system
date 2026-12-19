@@ -92,7 +92,7 @@ if ! HOURLY="$(list_files "$TARGET/hourly/")"; then
   # nothing here to open" is the truth about it. `target-unreadable` sends an operator to look at permissions on a target that is only new - which is
   # what the first native run reported, on a machine whose only problem was that the backup had not succeeded yet.
   if PARENT="$(list_dirs "$TARGET/")" && ! printf '%s\n' "$PARENT" | grep -qxF 'hourly/'; then
-    refuse "target-empty: no hourly/ directory under $TARGET yet — this machine has not completed a backup"
+    refuse "target-empty: there is no hourly/ directory under $TARGET, so there is no backup here to open"
   fi
   refuse "target-unreadable: could not list $TARGET/hourly/ ($HOURLY_MESSAGE) — a directory that cannot be read is not an empty one"
 fi

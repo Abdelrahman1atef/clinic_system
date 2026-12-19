@@ -137,8 +137,13 @@ describe('the recovery scripts a clinic runs', () => {
     expect(workflow).toContain('test-cli-order.ps1');
   });
 
-  it('prove the failure a clinic never notices by itself: the disk that is gone', () => {
-    expect(code(prove)).toContain('Remove-Item -LiteralPath $TargetDir -Recurse -Force');
+  it('prove the failure a clinic never notices by itself: the disk that is gone, and comes back with its data', () => {
+    // The disk is moved aside, not deleted: a detached disk returns with its contents, and deleting the directory deleted the dump and manifest that steps
+    // 5 and 6 then open - so the proof failed its own later steps by removing their evidence.
+    expect(code(prove)).toContain('Move-Item -LiteralPath $TargetDir -Destination $targetAside -Force');
+    expect(code(prove)).toContain('Move-Item -LiteralPath $targetAside -Destination $TargetDir -Force');
+    expect(code(prove)).toContain("Fail 4 'the dump to be on the disk when it comes back'");
+    expect(code(prove)).not.toContain('Remove-Item -LiteralPath $TargetDir -Recurse -Force');
     expect(code(prove)).toContain("$failedBeat.reason -ne 'backup-target'");
     expect(code(prove)).toContain("$blocked.Json.verdict -ne 'blocked'");
     expect(code(prove)).toContain("$failing.Code -eq 0");

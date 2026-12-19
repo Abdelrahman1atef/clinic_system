@@ -271,7 +271,13 @@ Say ('    status: ' + $status.Json.verdict)
 
 # 4 - the disk that is not there, which is the failure a clinic never notices by itself
 Head 4 'the disk gone'
-Remove-Item -LiteralPath $TargetDir -Recurse -Force
+# The disk is moved aside, not deleted. A detached disk comes back with its contents; deleting the directory deleted the dump and the manifest that steps 5
+# and 6 then ask the key and the rehearsal to open, so this proof failed its own later steps by removing their evidence. The Docker drill has no
+# disk-gone stage (`rehearse-local.sh` never detaches the target), so this order is exercised here and nowhere else - do not simplify it back to a delete.
+$targetAside = $TargetDir + '.detached'
+if (Test-Path -LiteralPath $targetAside) { Remove-Item -LiteralPath $targetAside -Recurse -Force }
+Move-Item -LiteralPath $TargetDir -Destination $targetAside -Force
+if (Test-Path -LiteralPath $TargetDir) { Fail 4 'the target to be gone while the disk is out' $TargetDir 'A run that still finds its disk is not the case this step exists for.' }
 $missing = Invoke-Recovery -Command 'once'
 if ($missing.Code -eq 0) {
   Fail 4 'a run to fail when the target is not there' 'it exited 0' 'A backup written to a directory that is not the clinic''s disk is the false success T071-01 exists for.'
@@ -291,7 +297,11 @@ $second = Invoke-Recovery -Command 'once'
 $blocked = Get-RecoveryStatus -Step 4
 if ($blocked.Json.verdict -ne 'blocked') { Fail 4 'two failures in a row to read as blocked' $blocked.Json.verdict 'One missed hour is a hiccup; two is a disk that is not there, and the answer has to say so.' }
 Say ('    status after the second failure: ' + $blocked.Json.verdict)
-New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
+# The disk comes back the way a disk comes back: with what was on it.
+Move-Item -LiteralPath $targetAside -Destination $TargetDir -Force
+$restored = @(Get-ChildItem -LiteralPath (Join-Path $TargetDir 'hourly') -Filter '*.dump.age' -ErrorAction SilentlyContinue)
+if ($restored.Count -lt 1) { Fail 4 'the dump to be on the disk when it comes back' $TargetDir 'Steps 5 and 6 open this backup; a target that comes back empty is a disk that lost its data.' }
+Say ('    the disk is back with ' + $restored.Count + ' dump(s)')
 
 # 5 - the key media
 Head 5 'the key check'

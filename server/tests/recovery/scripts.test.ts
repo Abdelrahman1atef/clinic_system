@@ -268,7 +268,7 @@ describe('the backup shell outside the image', () => {
     const script = code(read('check-key.sh'));
     expect(script).toContain("if ! HOURLY=\"$(list_files \"$TARGET/hourly/\")\"");
     expect(script).toContain('! printf \'%s\\n\' "$PARENT" | grep -qxF \'hourly/\'');
-    expect(script).toContain('refuse "target-empty: no hourly/ directory under $TARGET yet');
+    expect(script).toContain('refuse "target-empty: there is no hourly/ directory under $TARGET, so there is no backup here to open"');
     // And a listing that fails for a directory that IS there is still unreadable, not empty.
     expect(script).toContain('refuse "target-unreadable: could not list $TARGET/hourly/ ($HOURLY_MESSAGE)');
   });
