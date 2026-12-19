@@ -134,6 +134,27 @@ describe('a demo installation needs no backup key and no backup disk', () => {
     expect(bare.stderr).toContain('it means nothing without --init');
   });
 
+  it('writes the secrets where the caller says, so an installation can keep them outside a checkout', () => {
+    // 079 WP-06: the native Windows installation keeps its .env in `C:\ProgramData\Kelancare\Configuration` and its master key in `...\Secrets`,
+    // because that is the tree §7.5 names and the tree the ACLs protect. Copying the file there afterwards would leave two files, two permissions
+    // and one of them wrong, so the location is a parameter of the writer rather than a step after it.
+    const tree = fakeTree();
+    const configDir = path.join(tree.root, 'configuration');
+    const secretsDir = path.join(tree.root, 'secrets-dir');
+    fs.mkdirSync(configDir, { recursive: true });
+    fs.mkdirSync(secretsDir, { recursive: true });
+    const envFile = path.join(configDir, '.env');
+    const keyFile = path.join(secretsDir, 'platform-master-key.json');
+    const run = tree.run(['--demo', '--init', '--init-only'], { CLINIC_ENV_FILE: envFile, CLINIC_MASTER_KEY_FILE: keyFile });
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    expect(fs.existsSync(envFile)).toBe(true);
+    expect(fs.existsSync(keyFile)).toBe(true);
+    // And nothing landed in the checkout: a second copy is the thing this replaces.
+    expect(fs.existsSync(path.join(tree.root, 'deploy/.env'))).toBe(false);
+    expect(fs.existsSync(path.join(tree.root, 'deploy/secrets/platform-master-key.json'))).toBe(false);
+  });
+
   it('generates no key: the backup image is never asked for a recipient', () => {
     const tree = fakeTree();
     const run = tree.run(['--demo', '--init']);

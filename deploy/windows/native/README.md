@@ -9,12 +9,12 @@ clinic's own machine, with no Docker, no WSL2 and no hypervisor.
 
 | step | what it does |
 |---|---|
-| 1 | the tree: `C:\Program Files\Kelancare\Host`, `C:\ProgramData\Kelancare\{Database,Uploads,Configuration,Secrets,Logs}` |
-| 2 | the EDB PostgreSQL binaries unpacked under `Host\pgsql` |
-| 3 | `initdb` into `ProgramData\Database`, UTF-8, SCRAM, with an owner password kept in `Configuration` |
-| 4 | the port, the loopback listen address, and a log directory, so a failed start is readable |
-| 5 | `pg_ctl register` as a Windows service, the ACL the service account needs, and a wait for `pg_isready` |
-| 6 | the secrets: `deploy/local/start.sh --init --init-only`, then the three container-shaped keys and the four connection strings rewritten for a machine |
+| 1 | the tree: `C:\Program Files\Kelancare\Host`, `C:\ProgramData\Kelancare\{Database,Uploads,Configuration,Secrets,Logs}`, with a permission per directory - the database service reaches `Database`, the API accounts reach `Uploads` and `Logs`, `Configuration` is written by the installer and read by the API, `Secrets` is the installer's and the system's |
+| 2 | the EDB PostgreSQL binaries unpacked under `Host\pgsql`, with a bound on the expansion and the step named if it does not finish |
+| 3 | the secrets: `start.sh --init --init-only` writes `Configuration\.env` and `Secrets\platform-master-key.json`, then every `postgresql://` value in the file is rewritten for this machine (found, not listed) and the `.env` gets an ACL that is read back |
+| 4 | `initdb` into `ProgramData\Database`, UTF-8, SCRAM, with the owner password the `.env` already carries |
+| 5 | the port, the loopback listen address, and a log directory, so a failed start is readable |
+| 6 | `pg_ctl register` as a Windows service, the ACL the service account needs, and a wait for `pg_isready` |
 | 7 | `db-roles` then `prisma migrate deploy` |
 | 8 | `node dist/server.js` with the `.env`, waiting for `/health/ready` |
 
