@@ -28,6 +28,15 @@
 DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'clinic_app') THEN CREATE ROLE clinic_app NOLOGIN; END IF; END $$;
 DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'clinic_bypass') THEN CREATE ROLE clinic_bypass NOLOGIN; END IF; END $$;
 
+-- **The migration owner has to be a member of both roles, or the default privileges below cannot be set at all.** `deployment.md` promises an operator a
+-- `CREATEROLE`/`CREATEDB` non-superuser owner, and on PostgreSQL 16 that owner holds `ADMIN` on the roles it creates **without inheritance**
+-- (`pg_has_role(owner, 'clinic_app', 'MEMBER')` is true, `inherit_option` false) - and `ALTER DEFAULT PRIVILEGES FOR ROLE clinic_app` is then refused with
+-- `permission denied to change default privileges`, on the first of the eight, so `migrate deploy` stops. Measured on 16.2 with an owner created exactly
+-- as `tests/rls/managed-owner.test.ts` creates one. A plain `GRANT … TO CURRENT_USER` gives the owner what the statement needs and is a no-op
+-- (`NOTICE: already been granted`) when it already holds it; `WITH INHERIT FALSE` is PostgreSQL 16 syntax and the CI services are 15, so the plain form is
+-- the one that works on both.
+GRANT clinic_app, clinic_bypass TO CURRENT_USER;
+
 CREATE SCHEMA IF NOT EXISTS pgboss;
 REVOKE ALL ON SCHEMA pgboss FROM PUBLIC;
 GRANT USAGE, CREATE ON SCHEMA pgboss TO clinic_app, clinic_bypass;

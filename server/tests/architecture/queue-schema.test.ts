@@ -41,9 +41,15 @@ const ROLES = [
 const owner = new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });
 const clients = new Map(ROLES.map(({ role, url }) => [role, new PrismaClient({ datasources: { db: { url } } })]));
 
+/** The maintenance connection, for the case that builds a database of its own. */
+const maintenance = new URL(TEST_DATABASE_URL);
+maintenance.pathname = '/postgres';
+const admin = new PrismaClient({ datasources: { db: { url: maintenance.toString() } } });
+
 afterAll(async () => {
   for (const client of clients.values()) await client.$disconnect();
   await owner.$disconnect();
+  await admin.$disconnect();
 });
 
 describe('the queue schema a database queue installs into', () => {
@@ -96,6 +102,54 @@ describe('the queue schema a database queue installs into', () => {
       }
     },
   );
+
+  it('applies as the CREATEROLE non-superuser owner the deployment doc promises', async () => {
+    // `deployment.md` promises an operator that `DATABASE_MIGRATION_URL` is a `CREATEROLE`/`CREATEDB` non-superuser, and PostgreSQL 16 gives that owner
+    // `ADMIN` on the roles it creates **without inheritance** - so `ALTER DEFAULT PRIVILEGES FOR ROLE clinic_app` is refused with `permission denied to
+    // change default privileges` on the first of the eight, and `migrate deploy` stops there. Nothing in CI ran the migrations as such an owner: the
+    // `migrations` job and the `e2e` stack both use a superuser. This case is that configuration, on a database the owner owns.
+    const OWNER = 'queue_schema_owner';
+    const DATABASE = 'queue_schema_owner_test';
+    const PASSWORD = 'queue_schema_owner_password';
+    const scratchUrl = new URL(TEST_DATABASE_URL);
+    scratchUrl.username = OWNER;
+    scratchUrl.password = PASSWORD;
+    scratchUrl.pathname = `/${DATABASE}`;
+    const scratch = new PrismaClient({ datasources: { db: { url: scratchUrl.toString() } } });
+    try {
+      await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS ${DATABASE} WITH (FORCE)`);
+      await admin.$executeRawUnsafe(`DROP ROLE IF EXISTS ${OWNER}`);
+      await admin.$executeRawUnsafe(`CREATE ROLE ${OWNER} LOGIN CREATEROLE CREATEDB NOSUPERUSER NOBYPASSRLS PASSWORD '${PASSWORD}'`);
+      await admin.$executeRawUnsafe(`CREATE DATABASE ${DATABASE} OWNER ${OWNER}`);
+      // What a managed service leaves behind: administer the roles, but with no inheritance and so no `SET ROLE`.
+      await admin.$executeRawUnsafe(`GRANT clinic_app, clinic_bypass TO ${OWNER} WITH ADMIN TRUE, INHERIT FALSE`);
+
+      // Every statement in the file, applied as that owner. The file is written one statement per line, and the assertion says so: a multi-line statement
+      // would otherwise be skipped silently and this case would pass without applying it.
+      const statements = migration.split('\n').filter((line) => line.trim() !== '' && !line.trim().startsWith('--'));
+      expect(statements.every((statement) => statement.trim().endsWith(';'))).toBe(true);
+      expect(statements.length).toBeGreaterThan(10);
+      for (const statement of statements) await scratch.$executeRawUnsafe(statement);
+
+      // And the result is the guarantee, measured on the database it built: the eight default privileges are set, and the roles can build in the schema.
+      const [acl] = await scratch.$queryRawUnsafe<{ n: number }[]>(
+        "SELECT count(*)::int AS n FROM pg_default_acl WHERE defaclnamespace = 'pgboss'::regnamespace",
+      );
+      expect(acl.n).toBe(8);
+      const appUrl = new URL(TEST_APP_DATABASE_URL);
+      appUrl.pathname = `/${DATABASE}`;
+      const app = new PrismaClient({ datasources: { db: { url: appUrl.toString() } } });
+      try {
+        await app.$executeRawUnsafe('CREATE TABLE pgboss.owner_probe (id int)');
+      } finally {
+        await app.$disconnect();
+      }
+    } finally {
+      await scratch.$disconnect();
+      await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS ${DATABASE} WITH (FORCE)`).catch(() => {});
+      await admin.$executeRawUnsafe(`DROP ROLE IF EXISTS ${OWNER}`).catch(() => {});
+    }
+  });
 
   it('lets the second role use what the first one created - the default privileges, in both directions', async () => {
     const app = clients.get('clinic_app')!;
