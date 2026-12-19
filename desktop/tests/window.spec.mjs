@@ -75,6 +75,10 @@ test('a link to another origin does not move the window, and is handed to the sy
     args: [path.join(root, 'src', 'main.js')],
     env: { ...process.env, BROWSER: browser.script },
   });
+  // The app's own account of what it did, kept for the failure message: "handed ... to the system browser" or the reason the opener refused.
+  const output = [];
+  app.process().stdout.on('data', (chunk) => output.push(String(chunk)));
+  app.process().stderr.on('data', (chunk) => output.push(String(chunk)));
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
   const before = page.url();
@@ -83,9 +87,15 @@ test('a link to another origin does not move the window, and is handed to the sy
   // address goes to the system opener - which is the stub, and the file is the proof that it arrived.
   const denied = await page.evaluate(() => window.open('https://lab.example/portal') === null);
   expect(denied).toBe(true);
-  await expect
-    .poll(() => (fs.existsSync(browser.log) ? fs.readFileSync(browser.log, 'utf8') : ''), { timeout: 30000 })
-    .toContain('https://lab.example/portal');
+  try {
+    await expect
+      .poll(() => (fs.existsSync(browser.log) ? fs.readFileSync(browser.log, 'utf8') : ''), { timeout: 30000 })
+      .toContain('https://lab.example/portal');
+  } catch (error) {
+    // The opener is the environment's, so a failure here has to say what the app said and what it tried: without that, "the file is empty" is
+    // the same message for a missing `xdg-open`, a rejected `BROWSER`, and a hand-off that never happened.
+    throw new Error(`${error.message}\n\n--- what the app said ---\n${output.join('')}\n--- window ---\n${page.url()}`);
+  }
   expect(app.windows().length).toBe(1);
 
   // The other path: a navigation the page starts itself. The window must not move - that is the rule, and it is asserted without depending on
