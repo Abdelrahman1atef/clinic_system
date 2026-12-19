@@ -400,6 +400,76 @@ describe('the backup shell outside the image', () => {
     expect(mkdirAt).toBeLessThan(text.indexOf('rclone copy "$SRC" "$WORK/files/"'));
   });
 
+  it('never hand psql a connection string first, or one libpq refuses - including in the proof, which is code that ships', () => {
+    // The third place the same two rules were broken, and the first the shell and the TypeScript could not see: `prove-recovery.ps1` asked the database
+    // about leftover scratch databases with `@($ownerUrl, '-X', '-tAc', <sql>)` - the URL first, so a Windows psql drops the flags and the query and
+    // reads its SQL from a closed stdin, and the raw `DATABASE_MIGRATION_URL`, which carries `?schema=public` and is refused before connecting. Each
+    // was found by a run rather than by a check, so the check is here now: every `Invoke-Native` array that carries a connection string carries it
+    // last, and the proof has the one door that strips it. What the array actually is, and what the stripped URL is, is asserted by running the proof's
+    // own functions in `deploy/windows/recovery/test-cli-order.ps1` on the Windows job - this is the text-level half that catches a new call site.
+    const proof = fs.readFileSync(path.resolve(__dirname, '../../../deploy/windows/recovery/prove-recovery.ps1'), 'utf8');
+    const arrays: string[][] = [];
+    const marker = '-ArgList @(';
+    for (let at = proof.indexOf(marker); at > -1; at = proof.indexOf(marker, at + marker.length)) {
+      const start = at + marker.length;
+      let depth = 1;
+      let quote = '';
+      let i = start;
+      for (; i < proof.length && depth > 0; i++) {
+        const c = proof[i];
+        if (quote) {
+          if (c === quote) quote = '';
+          continue;
+        }
+        if (c === "'" || c === '"') quote = c;
+        else if (c === '(') depth++;
+        else if (c === ')') depth--;
+      }
+      const body = proof.slice(start, i - 1);
+      const parts: string[] = [];
+      let nested = 0;
+      let inner = '';
+      let element = '';
+      for (const c of body) {
+        if (inner) {
+          element += c;
+          if (c === inner) inner = '';
+          continue;
+        }
+        if (c === "'" || c === '"') {
+          inner = c;
+          element += c;
+          continue;
+        }
+        if (c === '(') nested++;
+        if (c === ')') nested--;
+        if (c === ',' && nested === 0) {
+          parts.push(element.trim());
+          element = '';
+          continue;
+        }
+        element += c;
+      }
+      if (element.trim() !== '') parts.push(element.trim());
+      arrays.push(parts);
+    }
+    // The proof does build arrays: if this ever finds none, the scan has stopped reading the file rather than found nothing wrong.
+    expect(arrays.length).toBeGreaterThan(2);
+    const isUrl = (element: string): boolean => /^\$[A-Za-z_]*[Uu]rl$/.test(element) || /^['"]postgres/.test(element);
+    for (const args of arrays) {
+      const urlAt = args.findIndex(isUrl);
+      if (urlAt < 0) continue;
+      expect({ args: args.join(' '), urlIsLast: urlAt === args.length - 1 }).toEqual({ args: args.join(' '), urlIsLast: true });
+    }
+    // And the URL that reaches psql is the stripped one: one door, the PowerShell twin of `libpqUrl`, with the same list.
+    expect(proof).toContain('function Get-LibpqUrl {');
+    for (const parameter of ['schema', 'connection_limit', 'pool_timeout', 'pgbouncer', 'statement_cache_size', 'socket_timeout']) {
+      expect({ parameter, listed: proof.includes(`'${parameter}'`) }).toEqual({ parameter, listed: true });
+    }
+    expect(proof).toContain('$dbs = Get-RehearsalDatabases -PsqlExe $psqlExe -OwnerUrl $ownerUrl');
+    expect(code(proof)).not.toContain("Invoke-Native -Exe $psqlExe -ArgList @($ownerUrl");
+  });
+
   it('still parses, because a shell script that does not parse is a backup that does not happen', () => {
     for (const name of ['backup.sh', 'restore.sh', 'check-key.sh', 'restore-documents.sh', 'rehearsal-record.sh', 'target-guard.sh']) {
       const result = spawnSync('sh', ['-n', path.join(BACKUP, name)], { encoding: 'utf8' });

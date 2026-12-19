@@ -14,6 +14,11 @@
     2. The captured argv is handed to the real CLI. A correct order reaches the installation and stops at "no .env"; the wrong order is refused as an
        unknown argument. That is the parser's verdict on the script's own array, not an assertion about the text of either.
 
+  The same treatment for the one psql call the proof makes, because it broke both of the rules the shell and the TypeScript already carry: its
+  connection string came first, and it was the raw `DATABASE_MIGRATION_URL` with `?schema=public` on it, which libpq refuses before it connects.
+  `Get-LibpqUrl` and `Get-RehearsalDatabases` are taken out of the proof and called with a stub `Invoke-Native`, so what is asserted is the array the
+  proof builds and the URL it puts in it.
+
   Needs `server\dist\cli\clinic-recovery.js` (the workflow builds it first). Exits 0 when every case holds, 1 otherwise.
 #>
 param(
@@ -109,6 +114,43 @@ finally {
 }
 $wrongText = ($wrongOutput -join "`n")
 Check 'a flag before the command is still refused' ($wrongCode -ne 0 -and $wrongText -match 'unknown argument') ('exit ' + $wrongCode + ': ' + $wrongText.Trim())
+
+# 3 - the argv the proof builds for psql. The same two rules as the shell and the TypeScript, in the last place they were broken: options before the
+# database name, and the connection string through the one door that strips Prisma's parameters. Both are taken out of the proof by their AST and
+# called, so the array asserted here is the array the proof hands the tool.
+Say 'the argv the proof builds for psql'
+$psqlFunctions = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and ($node.Name -eq 'Get-LibpqUrl' -or $node.Name -eq 'Get-RehearsalDatabases') }, $true)
+if ($psqlFunctions.Count -ne 2) {
+  Say ('expected Get-LibpqUrl and Get-RehearsalDatabases in the proof, found ' + $psqlFunctions.Count)
+  exit 1
+}
+foreach ($function in $psqlFunctions) { Invoke-Expression $function.Extent.Text }
+
+Check 'the Prisma schema parameter is stripped' ((Get-LibpqUrl 'postgresql://clinic_owner:p%40ss@127.0.0.1:5432/clinic_system?schema=public') -eq 'postgresql://clinic_owner:p%40ss@127.0.0.1:5432/clinic_system') (Get-LibpqUrl 'postgresql://clinic_owner:p%40ss@127.0.0.1:5432/clinic_system?schema=public')
+Check 'a URL with nothing to strip is left alone' ((Get-LibpqUrl 'postgresql://u:p@127.0.0.1:5432/db') -eq 'postgresql://u:p@127.0.0.1:5432/db')
+Check 'a parameter libpq accepts is kept' ((Get-LibpqUrl 'postgresql://u:p@127.0.0.1:5432/db?schema=public&sslmode=require') -eq 'postgresql://u:p@127.0.0.1:5432/db?sslmode=require') (Get-LibpqUrl 'postgresql://u:p@127.0.0.1:5432/db?schema=public&sslmode=require')
+Check 'an empty connection string stays empty' ((Get-LibpqUrl '') -eq '')
+
+$script:captured = @()
+Get-RehearsalDatabases -PsqlExe 'C:\pgsql\bin\psql.exe' -OwnerUrl 'postgresql://clinic_owner:p@127.0.0.1:5432/clinic_system?schema=public' | Out-Null
+$psqlArgv = @($script:captured)
+$last = ''
+if ($psqlArgv.Count -gt 0) { $last = [string]$psqlArgv[$psqlArgv.Count - 1] }
+$urlBeforeLast = @()
+for ($i = 0; $i -lt ($psqlArgv.Count - 1); $i++) { if ([string]$psqlArgv[$i] -match '^postgres') { $urlBeforeLast += [string]$psqlArgv[$i] } }
+$hasQuery = $false
+foreach ($argument in $psqlArgv) { if ([string]$argument -match 'clinic_rehearsal_%') { $hasQuery = $true } }
+Check 'the connection string is the last argument' ($psqlArgv.Count -gt 0 -and $last -match '^postgres') ($psqlArgv -join ' ')
+Check 'and it is the stripped one, not the .env value' ($last -eq 'postgresql://clinic_owner:p@127.0.0.1:5432/clinic_system') $last
+Check 'no connection string comes before it' ($urlBeforeLast.Count -eq 0) ($urlBeforeLast -join ' ')
+Check 'the options come before it' ($psqlArgv.Count -ge 5 -and [string]$psqlArgv[0] -eq '-X' -and [string]$psqlArgv[3] -eq '-tAc') ($psqlArgv -join ' ')
+Check 'psql cannot wait for a password' ($psqlArgv -contains '-w') ($psqlArgv -join ' ')
+Check 'the query asks the database for the scratch ones' $hasQuery ($psqlArgv -join ' ')
+
+# And an installation whose .env has no owner URL fails here, rather than asking a database named "".
+$threw = $false
+try { Get-RehearsalDatabases -PsqlExe 'C:\pgsql\bin\psql.exe' -OwnerUrl '' | Out-Null } catch { $threw = $true }
+Check 'an empty connection string fails instead of asking nobody' $threw
 
 Say ''
 if ($failures -gt 0) {

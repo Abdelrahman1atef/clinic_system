@@ -113,6 +113,42 @@ function Get-DotEnvValue {
   return ''
 }
 
+# The one door a connection string goes through before psql sees it on this side: the PowerShell twin of `libpqUrl` in
+# `server/src/recovery/rehearsal.ts`, and of the stripping `backup.sh` and `restore.sh` already do. libpq refuses Prisma's query parameters outright -
+# `invalid URI query parameter: schema` - and every `.env` this installation writes carries `?schema=public`, so a proof that handed psql the raw value
+# would fail on a URL the product accepts, and worse, could pass a URL the product rejects. The list is the TypeScript's list, because two lists that
+# drift are two answers to the same question.
+function Get-LibpqUrl {
+  param([string]$Url)
+  # The list lives inside the function so the function is the whole rule: `test-cli-order.ps1` takes it out of this file by its AST and calls it, and a
+  # rule that needs a second thing to be defined first is a rule the next copy of it will get wrong.
+  $refused = @('schema', 'connection_limit', 'pool_timeout', 'pgbouncer', 'statement_cache_size', 'socket_timeout')
+  $queryAt = $Url.IndexOf('?')
+  if ($queryAt -lt 0) { return $Url }
+  $base = $Url.Substring(0, $queryAt)
+  $kept = @()
+  foreach ($pair in $Url.Substring($queryAt + 1).Split('&')) {
+    if ($pair -eq '') { continue }
+    $name = $pair.Split('=')[0]
+    if ($refused -contains $name) { continue }
+    $kept += $pair
+  }
+  if ($kept.Count -eq 0) { return $base }
+  return ($base + '?' + ($kept -join '&'))
+}
+
+# The psql call step 7 asks the database with, as a function for the same reason: two rules live in this argv, and a rule that stays in the line it was
+# fixed in is the rule that comes back. psql takes its options before the database name, and a build whose getopt does not permute - the Windows one -
+# ignores everything after it: a connection string first drops `-X`, `-tAc` and the query, and psql then reads its SQL from a closed stdin and exits
+# having answered nothing. And the raw `DATABASE_MIGRATION_URL` carries `?schema=public`, which libpq refuses before it connects. So the options come
+# first, the URL is the last argument, and it is the URL `Get-LibpqUrl` returns. `-w` as well, because a psql that waits for a password prompt waits.
+function Get-RehearsalDatabases {
+  param([string]$PsqlExe, [string]$OwnerUrl)
+  $url = Get-LibpqUrl $OwnerUrl
+  if ($url -eq '') { throw 'the owner connection string is empty' }
+  return (Invoke-Native -Exe $PsqlExe -ArgList @('-X', '-q', '-w', '-tAc', "SELECT datname FROM pg_database WHERE datname LIKE 'clinic_rehearsal_%'", $url) -Quiet)
+}
+
 function Set-DotEnvValue {
   param([string]$Path, [string]$Key, [string]$Value)
   $raw = [System.IO.File]::ReadAllText($Path)
@@ -352,10 +388,14 @@ $psqlExe = Join-Path $hostBin '..\pgsql\bin\psql.exe'
 if (-not (Test-Path -LiteralPath $psqlExe)) {
   Fail 7 'psql.exe to ask the database about scratch databases' $psqlExe 'Without it this check cannot run, and a check that cannot run is not a pass.'
 }
+# This line put the connection string first and passed the raw `DATABASE_MIGRATION_URL` - both rules broken at once, in the last call site that predated
+# them, and neither the shell rule nor the TypeScript one could reach it. The array is built by `Get-RehearsalDatabases` now, which
+# `test-cli-order.ps1` takes out of this file and calls with a stub, so the order and the stripped URL are asserted rather than read.
+$dbs = $null
 try {
-  $dbs = Invoke-Native -Exe $psqlExe -ArgList @($ownerUrl, '-X', '-tAc', "SELECT datname FROM pg_database WHERE datname LIKE 'clinic_rehearsal_%'") -Quiet
+  $dbs = Get-RehearsalDatabases -PsqlExe $psqlExe -OwnerUrl $ownerUrl
 } catch {
-  Fail 7 'the database to answer whether a scratch database is left' ($_.Exception.Message) ('The owner connection string comes from ' + $envFile + '.')
+  Fail 7 'the database to answer whether a scratch database is left' ($_.Exception.Message) ('The owner connection string comes from ' + $envFile + ', and a check that cannot run is not a pass.')
 }
 if ($dbs.Output.Trim() -ne '') { $scratch = @($dbs.Output.Trim() -split "`n") }
 if ($scratch.Count -gt 0) { Fail 7 'the scratch database to be dropped' ($scratch -join ', ') 'A rehearsal that leaves a copy of the clinic''s data behind is a second clinic on the clinic''s disk.' }
