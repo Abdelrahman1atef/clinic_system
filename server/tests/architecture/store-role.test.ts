@@ -5,7 +5,7 @@ import { TEST_APP_DATABASE_URL, TEST_DATABASE_URL, TEST_DB_ROLE_PASSWORD, TEST_S
 /**
  * 079: the session and rate-limit stores connect as their own role, and **that grant is the enforcement**. Six review rounds went into a test that inspects SQL,
  * and each round found a shape it did not see - a comma join, a CTE, an uppercase statement, `OPERATOR(zz.##)`, a function defined at runtime. A role that can
- * reach two tables fails all of it however the statement is spelled.
+ * reach its own tables fails all of it however the statement is spelled.
  *
  * So this file proves the grant, not the parser: what the role may read, what it may not, and that it cannot create the function or operator that would let it read
  * around its own privileges.
@@ -13,7 +13,7 @@ import { TEST_APP_DATABASE_URL, TEST_DATABASE_URL, TEST_DB_ROLE_PASSWORD, TEST_S
 const statements = roleStatements({ store: 'test-password' });
 const joined = statements.join('\n');
 
-describe('the store role can reach its two tables and nothing else', () => {
+describe('the store role can reach its own tables and nothing else', () => {
   it('is created with no way to escalate: no superuser, no bypass, no createdb, no createrole', () => {
     const attributes = roleAttributes({ superuser: true, bypassPolicies: true })[STORE_ROLE];
     expect(attributes).toContain('NOSUPERUSER');
@@ -22,7 +22,7 @@ describe('the store role can reach its two tables and nothing else', () => {
     expect(attributes).toContain('NOCREATEROLE');
   });
 
-  it('is granted the two store tables, and named in no blanket grant', () => {
+  it('is granted every store table it is named for, and named in no blanket grant', () => {
     for (const table of STORE_TABLES) {
       expect(joined).toMatch(new RegExp(`GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public\\.${table} TO ${STORE_ROLE}`));
     }

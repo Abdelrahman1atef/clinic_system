@@ -17,6 +17,11 @@ const EXEMPT = new Set([
   'gateway_events', 'platform_counters', 'einvoice_chains',
   // 034 (§25 L19): recorded restore drills are a platform record.
   'restore_drills',
+  // 079 (#286): the idempotency record of the sandbox payment path. **The payload is safe today because of who writes it, not because the table has nothing to
+  // scope**: its only caller records a gateway result (`ChargeResult`/`RefundResult` - no patient, no organisation, no copy of the input), and `clinic_app` and
+  // `clinic_bypass` can read every row. The guard that keeps that true is `tests/architecture/idempotency-callers.test.ts`, which reds on a second caller; if
+  // one arrives with tenant data in its answers, this entry is wrong and the table needs RLS and an organisation column.
+  'idempotency_records',
   // 035 (§6 rule 28, research R3/R13): a person's sign-in spans clinics — no organisation; the application role has no
   // access to it at all (tests/identity/identity.test.ts proves the REVOKE).
   'identities',
