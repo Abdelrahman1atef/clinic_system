@@ -98,16 +98,28 @@ role_url() {
 # Audit 2026-10-19: never print the target's password (it reaches terminals and CI logs).
 SAFE_TARGET=$(printf '%s' "$TARGET_URL" | sed -E 's#(://[^:/@]+):[^@]*@#\1:***@#')
 
-# psql writes its output in text mode on Windows, so a captured value ends `\r` and every comparison against it is false - `0\r` is not `0`, and a
-# restore into an empty database was refused as "not empty" for that reason alone.
+# The answer, its stderr and psql's own status. A pipeline would return `tr`'s status, so a psql that could not connect would read as one that answered
+# nothing; and the value has its carriage return removed, because psql writes text mode on Windows - `0\r` is not `0`, so a restore into an empty
+# database was refused as "not empty", and `clinic_app\r` is not `clinic_app`, so the guard below let a restore as the application role through.
+PSQL_VALUE=""
+PSQL_ERROR=""
 psql_value() {
-  psql -w "$@" | tr -d '\r'
+  local err status
+  err="$(mktemp)"
+  PSQL_VALUE="$(psql -w "$@" 2>"$err")"
+  status=$?
+  PSQL_ERROR="$(tr -d '\r' < "$err")"
+  rm -f "$err"
+  PSQL_VALUE="$(printf '%s' "$PSQL_VALUE" | tr -d '\r')"
+  return "$status"
 }
-ROLE="$(psql_value "$TARGET_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c 'SELECT current_user')" || refuse "cannot connect to $SAFE_TARGET"
+psql_value "$TARGET_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c 'SELECT current_user' || refuse "cannot connect to $SAFE_TARGET ($PSQL_ERROR)"
+ROLE="$PSQL_VALUE"
 case "$ROLE" in
   clinic_app | clinic_bypass) refuse "connect as the database owner (the role migrations run as), not $ROLE" ;;
 esac
-TABLES="$(psql_value "$TARGET_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S')")"
+psql_value "$TARGET_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S')" || refuse "cannot count the relations in $SAFE_TARGET ($PSQL_ERROR)"
+TABLES="$PSQL_VALUE"
 if [ "$TABLES" != "0" ]; then
   [ "$FORCE" = "1" ] || refuse "$SAFE_TARGET is not empty ($TABLES relations) — restore into an empty database, or pass --force to replace it"
   TARGET_KEY="$(db_key "$TARGET_URL")"

@@ -161,6 +161,14 @@ jobs:
             $file = Join-Path $env:TEMP 'recovery-failure-comment.md'
             Set-Content -LiteralPath $file -Value ($body -join ([Environment]::NewLine + [Environment]::NewLine)) -Encoding utf8
             gh pr comment $event.pull_request.number --body-file $file
-            if ($LASTEXITCODE -ne 0) { Write-Host "the comment could not be posted; the tails above are still the record" }
+            if ($LASTEXITCODE -eq 0) {
+              Write-Host 'the tails above were posted to the pull request as a comment'
+            }
+            else {
+              Write-Host ('THE COMMENT COULD NOT BE POSTED (gh exited ' + $LASTEXITCODE + '): the tails above are the only record of this failure, and reading a job log needs a token this lane does not have')
+            }
           }
-          exit 1
+          # This step reports, it does not judge. The job is already failing at the step that failed, and a second red here sends the next person chasing
+          # the reporter instead of the defect - which is what it did on its first run. What it must not do is fail quietly, so every path above prints
+          # what it did, and a post that did not happen says so in capitals.
+          exit 0

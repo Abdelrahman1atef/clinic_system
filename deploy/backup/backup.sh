@@ -186,9 +186,20 @@ DUMP_URL="$(libpq_url "$DATABASE_BYPASS_URL")" || fail "database-url"
 # A psql answer as a value, with the carriage return Windows puts on it removed. psql writes its output in text mode there, so
 # `$(psql ... -tA -c ...)` captures `t\r` and `[ "$x" = "t" ]` is false for an answer that is correct - which is how a database that was fine read as
 # `rls-bypass-missing` on the first run of this script on a native installation. Linux never sees a `\r`; stripping one costs nothing.
+# The answer, its stderr and psql's own status. A pipeline would return `tr`'s status instead, so a psql that failed outright looked like a psql that
+# answered nothing: that is how a query that never ran was reported as `rls-bypass-missing` with "the tool gave no message", on a machine where the
+# answer would have been a password prompt on stderr. `-w` as well as the caller's flags, because a value this script captures must never be a prompt.
+PSQL_VALUE=""
+PSQL_ERROR=""
 psql_value() {
-  # `-w` as well as the caller's flags: a value this script captures must never be a prompt, and a helper is the one place that cannot be forgotten.
-  psql -w "$@" | tr -d '\r'
+  local err status
+  err="$(mktemp)"
+  PSQL_VALUE="$(psql -w "$@" 2>"$err")"
+  status=$?
+  PSQL_ERROR="$(tr -d '\r' < "$err")"
+  rm -f "$err"
+  PSQL_VALUE="$(printf '%s' "$PSQL_VALUE" | tr -d '\r')"
+  return "$status"
 }
 
 # #222: the run from here on is ONE background job, waited on in the foreground - the only shape in which a trapped signal is handled at every phase.
@@ -223,10 +234,23 @@ BYPASS_SQL="SELECT CASE
     ELSE 'ok-group'
   END
   FROM pg_roles r WHERE r.rolname = current_user"
-BYPASS_OK="$(psql_value "$DUMP_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c "$BYPASS_SQL")" || fail "rls-bypass-check"
+# What the connection string can authenticate as, never the secret itself. `no password supplied` and `password authentication failed` are different
+# jobs - one is the .env, the other is the role - and after a run that said only "the tool gave no message" this is the line that decides which.
+DUMP_USERINFO="${DUMP_URL#*://}"
+DUMP_USERINFO="${DUMP_USERINFO%%@*}"
+DUMP_ROLE="${DUMP_USERINFO%%:*}"
+case "$DUMP_USERINFO" in
+  *:?*) DUMP_PASSWORD_IN_URL=yes ;;
+  *) DUMP_PASSWORD_IN_URL=no ;;
+esac
+echo "backup: dump role $DUMP_ROLE, password in the connection string: $DUMP_PASSWORD_IN_URL"
+psql_value "$DUMP_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c "$BYPASS_SQL" || fail_with_detail "rls-bypass-check" "role=$DUMP_ROLE password-in-url=$DUMP_PASSWORD_IN_URL: $PSQL_ERROR"
+BYPASS_OK="$PSQL_VALUE"
 case "$BYPASS_OK" in
   ok-*) : ;;
-  *) fail_with_detail "rls-bypass-missing" "$BYPASS_OK" ;;
+  # Both halves in the detail: the verdict the database gave, and what psql said on the way. An empty verdict with psql's message beside it is a
+  # diagnosis; an empty verdict alone is the sentence that cost a run.
+  *) fail_with_detail "rls-bypass-missing" "${BYPASS_OK:-the query returned nothing}${PSQL_ERROR:+ | psql: $PSQL_ERROR}" ;;
 esac
 echo "backup: the role may read every table"
 

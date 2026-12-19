@@ -43,27 +43,54 @@ describe('the backup shell outside the image', () => {
     }
   });
 
-  it('takes the carriage return off a psql answer, because Windows puts one there', () => {
-    // psql writes text mode on Windows, so `$(psql -tA -c ...)` captures `t\r`, `[ "$x" = "t" ]` is false, and a database that was correct read as
-    // `rls-bypass-missing` on the first native run. The function is taken out of each script and run against a stub psql that prints the Windows shape.
+  it('keeps psql\'s own status and its stderr, so a query that never ran is not read as a query that answered nothing', () => {
+    // The helper was a pipeline, so its status was `tr`'s - always 0 - and `|| fail` could never fire. A psql that failed outright then looked exactly
+    // like a psql that returned nothing, and the run reported `rls-bypass-missing` with "the tool gave no message" for a query that never ran. Both
+    // halves are asserted here by running the function against stubs: the status, and the message that was being thrown away.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'psql-value-'));
     try {
-      fs.writeFileSync(path.join(dir, 'psql'), '#!/bin/sh\nprintf \'ok-group\\r\\n\'\n', { mode: 0o755 });
-      for (const name of ['backup.sh', 'restore.sh']) {
+      const stub = (body: string): void => fs.writeFileSync(path.join(dir, 'psql'), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+      const fnOf = (name: string): string => {
         const text = read(name);
         const start = text.indexOf('psql_value() {');
         expect({ name, found: start > -1 }).toEqual({ name, found: true });
-        const fn = text.slice(start, text.indexOf('\n}', start) + 2);
-        // Command substitution, which is how every caller reads it: the trailing newline goes and only the carriage return matters.
-        const run = spawnSync('bash', ['-c', `${fn}\nX="$(psql_value anything)"; printf '%s' "$X"`], {
-          env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ''}` },
-          encoding: 'utf8',
-        });
-        expect({ name, out: run.stdout, code: run.status }).toEqual({ name, out: 'ok-group', code: 0 });
+        return text.slice(start, text.indexOf('\n}', start) + 2);
+      };
+      const runWith = (fn: string, body: string): { status: number | null; value: string; error: string } => {
+        stub(body);
+        const run = spawnSync(
+          'bash',
+          ['-c', `${fn}\npsql_value anything; s=$?\nprintf '%s|%s|%s' "$s" "$PSQL_VALUE" "$PSQL_ERROR"`],
+          { env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ''}` }, encoding: 'utf8' },
+        );
+        const [status, value, error] = (run.stdout ?? '').split('|');
+        return { status: Number(status), value: value ?? '', error: error ?? '' };
+      };
+
+      for (const name of ['backup.sh', 'restore.sh']) {
+        const fn = fnOf(name);
+        // An answer, with the carriage return Windows puts on it.
+        const ok = runWith(fn, "printf 'ok-group\\r\\n'");
+        expect({ name, ...ok }).toEqual({ name, status: 0, value: 'ok-group', error: '' });
+        // A psql that failed: the status is psql's, and its message survives.
+        const bad = runWith(fn, 'echo "psql: error: no password supplied" >&2; exit 2');
+        expect({ name, status: bad.status, value: bad.value }).toEqual({ name, status: 2, value: '' });
+        expect(bad.error).toContain('no password supplied');
       }
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('carries psql\'s message into the failure, so the next run says why it could not ask', () => {
+    const script = code(read('backup.sh'));
+    expect(script).toContain('fail_with_detail "rls-bypass-check" "role=$DUMP_ROLE password-in-url=$DUMP_PASSWORD_IN_URL: $PSQL_ERROR"');
+    // The diagnostic says whether the URL carries a password and never what it is.
+    expect(script).toContain('echo "backup: dump role $DUMP_ROLE, password in the connection string: $DUMP_PASSWORD_IN_URL"');
+    expect(script).not.toMatch(/DUMP_PASSWORD_IN_URL=.*\$DB_BYPASS_PASSWORD/);
+    expect(script).toContain('${PSQL_ERROR:+ | psql: $PSQL_ERROR}');
+    const restore = code(read('restore.sh'));
+    expect(restore).toContain('|| refuse "cannot connect to $SAFE_TARGET ($PSQL_ERROR)"');
   });
 
   it('says which clause of the bypass check failed, not just that it did', () => {
@@ -75,7 +102,7 @@ describe('the backup shell outside the image', () => {
     }
     expect(script).toContain('case "$BYPASS_OK" in');
     expect(script).toContain('ok-*) : ;;');
-    expect(script).toContain('fail_with_detail "rls-bypass-missing" "$BYPASS_OK"');
+    expect(script).toContain('fail_with_detail "rls-bypass-missing" "${BYPASS_OK:-the query returned nothing}');
   });
 
   it('says what it is doing between the target guard and the dump, so a stall names its own statement', () => {
@@ -85,7 +112,7 @@ describe('the backup shell outside the image', () => {
     const order = [
       'sh "$TARGET_GUARD"',
       'echo "backup: target ok; checking the role may read every table"',
-      'BYPASS_OK="$(psql',
+      'psql_value "$DUMP_URL"',
       'echo "backup: the role may read every table"',
       'echo "backup: starting $TS"',
       'echo "backup: opening the snapshot"',
