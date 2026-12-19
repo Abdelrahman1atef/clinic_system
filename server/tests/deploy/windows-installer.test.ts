@@ -319,6 +319,23 @@ describe('the installation is decided once, before anything depends on it', () =
     expect((start.match(/^\s+localhost \| localhost\. \| 127\.\*/gm) ?? []).length).toBe(1);
   });
 
+  it('fails closed when the probe cannot answer, instead of reading it as a name', () => {
+    // The probe answers in three ways, not two: 0 with `loopback`, 1 with `name`, and anything else - 127 for a script that is not in the
+    // checkout, 2 for a syntax error, 1 from a `cd` that failed under `set -e` - which is start.sh not having answered at all. Reading the
+    // last as "a name" is a guard that passes because it could not run, and it is counted as checked. Probed with a stand-in that exits 127
+    // and one that exits 3: both stop at step 3 with the probe's own words in the line; a stand-in that prints `name` and exits 1 returns
+    // false, and the real script returns true for `127.1` and false for `clinic.local`.
+    expect(installer).toContain("if ($answer.Code -eq 0 -and $word -eq 'loopback') { return $true }");
+    expect(installer).toContain("if ($answer.Code -eq 1 -and $word -eq 'name') { return $false }");
+    expect(installer).toContain("'it exited ' + $answer.Code + ' and said: \"' + $word + '\"'");
+    expect(installer).toContain('is unchecked');
+    // A missing Git Bash is the same case, not a quiet `false`.
+    expect(installer).not.toContain("if ($script:Bash -eq '') { return $false }");
+    expect(installer).toContain('Git Bash was not found, so the rule that refuses a loopback name could not be asked');
+    // And the -Name guard, which runs before anything is written, fails at its own step rather than step 3's.
+    expect(installer).toContain('Test-LoopbackName -Name $Requested -Step 1');
+  });
+
   it('refuses to hand start.sh a loopback name, whatever was decided above', () => {
     expect(installer).toContain("Fail 3 'the clinic''s address not to be a loopback address'");
     expect(at(installer, "Fail 3 'the clinic''s address not to be a loopback address'")).toBeLessThan(

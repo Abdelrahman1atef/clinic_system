@@ -235,7 +235,7 @@ function Resolve-Installation {
   param([string]$EnvFile, [string]$Requested)
 
   $resolved = [pscustomobject]@{ Name = $Requested; Mode = $script:Mode; Existing = $false; Corrected = $false; Previous = ''; Backup = '' }
-  if (Test-LoopbackName -Name $Requested) {
+  if (Test-LoopbackName -Name $Requested -Step 1) {
     # A caller can pass this too, and it is refused here rather than three steps later by a script with a less obvious message.
     Fail 1 'the clinic''s own name, not a loopback address' ('-Name ' + $Requested) 'A cookie, a passkey and a certificate are bound to the name; localhost would give the clinic a different origin every time the port changes. Use clinic.local.'
   }
@@ -295,11 +295,21 @@ function Resolve-Installation {
 # `127.*` refused them. So a `CLIENT_URL=http://127.1` passed the installer's own check and died at step 5, which is the same defect as the run
 # that started this. `--is-loopback` exists in `start.sh` for exactly this: one definition, one owner, no second copy to drift.
 function Test-LoopbackName {
-  param([string]$Name)
-  if ($script:Bash -eq '') { return $false }
+  param([string]$Name, [int]$Step = 3)
+  $question = 'start.sh to answer whether "' + $Name + '" is a name a clinic can be served on'
+  if ($script:Bash -eq '') {
+    # Not "not a loopback": the answer was never asked for, and this run must not go on as if it had been.
+    Fail $Step $question 'Git Bash was not found, so the rule that refuses a loopback name could not be asked' 'Report this line with the log: nothing was checked, and the name is unverified.'
+  }
   # argv, not a shell string: the name is a value, and a value with a quote in it must not become syntax.
   $answer = Invoke-Native -Exe $script:Bash -ArgList @('deploy/local/start.sh', '--is-loopback', $Name) -WorkDir $script:RepoRoot -Quiet
-  return ($answer.Code -eq 0)
+  $word = $answer.Output.Trim()
+  if ($answer.Code -eq 0 -and $word -eq 'loopback') { return $true }
+  if ($answer.Code -eq 1 -and $word -eq 'name') { return $false }
+  # Anything else is the probe not having answered: 127 for a script that is not in the checkout, 2 for a syntax error, 1 from a `cd` that
+  # failed under `set -e`, a missing Git Bash. A guard that passes because it could not run is worse than no guard, because it is counted as
+  # checked - so this fails, and the probe's own words go in the line rather than into a discarded buffer.
+  Fail $Step $question ('it exited ' + $answer.Code + ' and said: "' + $word + '"') ('That is not start.sh answering, so "' + $Name + '" is unchecked. Report this line with the log; do not continue on a name nothing verified.')
 }
 
 # Where Docker Desktop's CLI is, or '' when it is not installed. Asked in one place so the installer and the state report cannot disagree.
