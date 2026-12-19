@@ -104,13 +104,17 @@ describe('the production example ships every required database secret (#270)', (
  * missing at a time and asserts it refuses **before** it touches anything - the checks sit above the first tool call, so a real refusal is what comes back.
  */
 describe('restore.sh refuses without each role password (#270)', () => {
-  const run = (env: Record<string, string>) => {
+  const run = (overrides: Record<string, string>) => {
     const key = path.join(os.tmpdir(), `restore-key-${process.pid}.txt`);
     fs.writeFileSync(key, 'AGE-SECRET-KEY-TEST');
+    // The three are deleted from the inherited environment first: a developer or runner that exports one of them would otherwise satisfy the check the case is
+    // about, and the case would pass without testing anything. Only what each case passes in exists.
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    for (const name of ['DB_APP_PASSWORD', 'DB_BYPASS_PASSWORD', 'DB_STORE_PASSWORD']) delete env[name];
     const result = spawnSync(
       'bash',
       [RESTORE, path.join(os.tmpdir(), 'no-such-dump.age'), '--key', key, '--target', 'postgresql://postgres@127.0.0.1:1/x', '--operator', 'test', '--reason', 'test'],
-      { env: { ...process.env, ...env }, encoding: 'utf8' },
+      { env: { ...env, ...overrides }, encoding: 'utf8' },
     );
     fs.rmSync(key, { force: true });
     return { status: result.status, out: `${result.stdout ?? ''}${result.stderr ?? ''}` };

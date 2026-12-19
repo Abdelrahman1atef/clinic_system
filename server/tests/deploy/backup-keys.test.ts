@@ -364,6 +364,8 @@ describe('restore.sh names a wrong key instead of a damaged backup', () => {
       'postgres://owner:pw@db.example:5432/restored', '--operator', 'Dr. Sami', '--reason', 'disk failure'], {
       DB_APP_PASSWORD: 'app-pw',
       DB_BYPASS_PASSWORD: 'bypass-pw',
+      // 079 (#270): a restore rebuilds app_session_store too, so its password is as required as the other two.
+      DB_STORE_PASSWORD: 'store-pw',
     });
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain('could not fetch r2:clinic-backups/hourly/20261217T020000Z.dump.age');
@@ -377,6 +379,8 @@ describe('restore.sh names a wrong key instead of a damaged backup', () => {
       '--operator', 'Dr. Sami', '--reason', 'disk failure'], {
       DB_APP_PASSWORD: 'app-pw',
       DB_BYPASS_PASSWORD: 'bypass-pw',
+      // 079 (#270): a restore rebuilds app_session_store too, so its password is as required as the other two.
+      DB_STORE_PASSWORD: 'store-pw',
     });
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain('wrong.key');
