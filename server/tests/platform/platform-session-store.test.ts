@@ -12,6 +12,18 @@ import { BASE_LOCK_SECONDS, FAIL_KEY, LOCK_KEY, LOCK_LEVEL_KEY, MAX_LOCK_SECONDS
  * Everything runs against the real store role (`app_session_store`) on the same table the clinic realm uses, because the grant is part of what makes the port
  * correct.
  */
+/**
+ * How far a lock's **remaining** time can read from the duration it was set for.
+ *
+ * `lockRemainingSeconds` and the refusal path read `expires_at - now()`, and `now()` is the **transaction's** start: a burst that begins together has transactions
+ * that started before the first of them set the lock, so the remaining time can read slightly *past* the base. The slack itself is a small constant, not a derived
+ * quantity - what is derived is the base, which comes from `BASE_LOCK_SECONDS` instead of a literal, so changing the base moves the bound with it.
+ *
+ * Ten seconds, because the bound only has to discriminate against a **second** escalation step: that reads twice the base, and ten seconds is three orders of
+ * magnitude below it. Two was enough for the +1 that failed on master (#314) and would have been back in the flake column on a runner three seconds slow.
+ */
+const CLOCK_SLACK_SECONDS = 10;
+
 const store = postgresPlatformSessions();
 const PREFIX = 'test:267:';
 const admin = (name: string) => `${PREFIX}${name}`;
@@ -60,7 +72,9 @@ describe('the platform realm in the database (079 #267)', () => {
     for (let i = 0; i < 5; i += 1) results.push(await store.recordFailure(a, 5));
     expect(results.slice(0, 4).map((r) => r.lockedForSeconds)).toEqual([0, 0, 0, 0]);
     expect(results[4].lockedForSeconds).toBe(BASE_LOCK_SECONDS);
-    expect(await store.lockRemainingSeconds(a)).toBeGreaterThan(BASE_LOCK_SECONDS - 5);
+    const remainingAfterLock = await store.lockRemainingSeconds(a);
+    expect(remainingAfterLock).toBeGreaterThan(BASE_LOCK_SECONDS - CLOCK_SLACK_SECONDS);
+    expect(remainingAfterLock).toBeLessThanOrEqual(BASE_LOCK_SECONDS + CLOCK_SLACK_SECONDS);
   });
 
   it('locks for longer on the next burst, and the level survives the lock expiring', async () => {
@@ -91,7 +105,7 @@ describe('the platform realm in the database (079 #267)', () => {
       await expire(LOCK_KEY(a));
       await storeDb().$executeRaw`DELETE FROM auth_sessions WHERE key = ${FAIL_KEY(a)}`;
     }
-    expect(await store.lockRemainingSeconds(a)).toBeLessThanOrEqual(MAX_LOCK_SECONDS);
+    expect(await store.lockRemainingSeconds(a)).toBeLessThanOrEqual(MAX_LOCK_SECONDS + CLOCK_SLACK_SECONDS);
   });
 
   it('lets no more than the limit of a concurrent burst reach the comparison, and takes one lock step', async () => {
@@ -107,8 +121,10 @@ describe('the platform realm in the database (079 #267)', () => {
     const refused = results.filter((r) => r.lockedForSeconds > 0);
     expect(refused).toHaveLength(5);
     for (const r of refused) {
-      expect(r.lockedForSeconds).toBeGreaterThan(BASE_LOCK_SECONDS - 5);
-      expect(r.lockedForSeconds).toBeLessThanOrEqual(BASE_LOCK_SECONDS);
+      // Positive, and the one lock's duration to within the clock's slack: not the base squared, which is what a second escalation step per refused caller would
+      // have produced. The exact one-escalation-step claim is the level assertion below, not this bound.
+      expect(r.lockedForSeconds).toBeGreaterThan(0);
+      expect(r.lockedForSeconds).toBeLessThanOrEqual(BASE_LOCK_SECONDS + CLOCK_SLACK_SECONDS);
     }
     // One escalation step, not one per refused guess: the level is 1, so the next lock is twice the base rather than 32 times it.
     await expire(LOCK_KEY(a));
