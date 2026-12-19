@@ -132,7 +132,8 @@ services:
   api:
     <<: *api-image
     env_file: .env
-    # D3 P10 (audit SEC-08): the running API never holds the owner connection or the role passwords - only `migrate` needs them. `environment`
+    # D3 P10 (audit SEC-08): the running API never holds the owner connection or the app/bypass role passwords - only `migrate` needs them. It does hold
+    # `app_session_store`'s password, inside `DATABASE_SESSION_STORE_URL` (#270): that role is the API's own store connection, not a tenant-wide credential. `environment`
     # wins over `env_file`, so the three are emptied here (config/env.ts reads an empty value as unset); the file stays one file for the operator.
     # Consequence: DATABASE_URL / DATABASE_BYPASS_URL must carry their passwords literally (no ${DB_APP_PASSWORD} reference). The worker of
     # compose.split.yaml does the same.
@@ -203,11 +204,14 @@ services:
       - ALL
     # D3 P10 (audit SEC-08 / C7-24): a minimal environment - the scheduled backup needs the bypass database URL, the age recipient, the remote
     # and the heartbeat, not the API's secrets (JWT, payment, Meta, sealed-key settings). A restore run supplies the rest on demand
-    # (`docker compose run --rm -e DATABASE_MIGRATION_URL -e DB_APP_PASSWORD -e DB_BYPASS_PASSWORD … backup /restore.sh`, backup-restore.md).
+    # (`docker compose run --rm -e DATABASE_MIGRATION_URL -e DB_APP_PASSWORD -e DB_BYPASS_PASSWORD -e DB_STORE_PASSWORD … backup /restore.sh`, backup-restore.md).
     # rclone remotes configured through RCLONE_CONFIG_<REMOTE>_* variables go in deploy/.env.backup (optional, ignored by git and by every image build).
     environment:
       DATABASE_BYPASS_URL: ${DATABASE_BYPASS_URL:-}
       DB_BYPASS_PASSWORD: ${DB_BYPASS_PASSWORD:-}
+      # 079 (#270): a restore re-creates `app_session_store`, and a login role with no password leaves the recovered installation unable to reach its session,
+      # rate-limit and lock store - the three things that fail closed. Empty here means a restore refuses, which is the point.
+      DB_STORE_PASSWORD: ${DB_STORE_PASSWORD:-}
       BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
       BACKUP_REMOTE: ${BACKUP_REMOTE:-}
       BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}

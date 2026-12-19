@@ -69,7 +69,7 @@ trap cleanup EXIT
 
 # The node CLIs inside the image read the server's environment (config/env.ts) — a development set, never production.
 COMMON_ENV=(-e NODE_ENV=development -e APP_ENV=development -e "JWT_SECRET=$JWT" -e "REDIS_HOST=$NAME-redis"
-  -e LOG_LEVEL=warn -e "DB_APP_PASSWORD=$APP_PW" -e "DB_BYPASS_PASSWORD=$BYPASS_PW" -e "DEMO_PASSWORD=Rehearsal-$(rand)"
+  -e LOG_LEVEL=warn -e "DB_APP_PASSWORD=$APP_PW" -e "DB_BYPASS_PASSWORD=$BYPASS_PW" -e "DB_STORE_PASSWORD=$STORE_PW" -e "DEMO_PASSWORD=Rehearsal-$(rand)"
   -e WHATSAPP_PROVIDER=log -e SMS_PROVIDER=log -e EMAIL_PROVIDER=log -e PRISMA_HIDE_UPDATE_MESSAGE=true
   -e DOTENV_CONFIG_QUIET=true)
 in_image() { docker run --rm --network "$NET" "${COMMON_ENV[@]}" "$@"; }
