@@ -1,0 +1,174 @@
+name: Windows recovery
+
+# 079 (WP-06): clinic-recovery, on Windows.
+#
+# `windows-native.yml` proves the stack comes up: PostgreSQL as a service, the schema, the API answering /health/ready. This job proves the fourth
+# service - the one that has to be right on the night nobody is looking - actually does what it says: a real encrypted backup to a second disk, the
+# failure when that disk is gone, the key check, and a restore into a scratch database that verifies against the manifest.
+#
+# It is a separate workflow on purpose. It calls `deploy/windows/native/native-stack.ps1` as one step rather than editing the job that owns it, so the
+# two can land independently: when the stack's own job changes, this one follows through a parameter, not through a merge conflict.
+#
+# It depends on `native-stack.ps1` existing on the base branch. Until that lands, this job is red at its fifth step and says so, which is the honest
+# state of a proof that needs a stack.
+#
+# It also does not download a single binary of its own. `age.exe`, `WinSW.exe` and `rclone.exe` come from the installer's `Host\bin` step, which is the
+# one place that pins them by digest; a second download here, from a second source, would be a second thing to keep current and a size check is not a
+# pin. If one of the three is missing, `prove-recovery.ps1` fails at its first step naming the installer's step, so a red here says whose lane it is.
+
+on:
+  pull_request:
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+      - 'specs/**'
+  workflow_dispatch:
+
+concurrency:
+  group: windows-recovery-${{ github.ref }}
+  cancel-in-progress: true
+
+# `pull-requests: write` for one thing: the comment the failure step posts. A job log cannot be read without a token, and a red run whose log nobody can
+# read is a red run that costs the next person an hour - which is what happened when the proof went quiet for 44 minutes at step 9.
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  recovery:
+    name: the recovery service on Windows
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      # The same archive the installer uses, pinned to a version rather than to `latest`. 16, to match `deploy/compose.yaml` and the native stack.
+      - name: the PostgreSQL binaries
+        shell: pwsh
+        run: |
+          $url = 'https://get.enterprisedb.com/postgresql/postgresql-16.11-1-windows-x64-binaries.zip'
+          $zip = 'C:\pg\postgresql-16.11-1-windows-x64-binaries.zip'
+          New-Item -ItemType Directory -Path 'C:\pg' -Force | Out-Null
+          if (-not (Test-Path -LiteralPath $zip)) {
+            Write-Host "downloading $url"
+            Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          }
+          $size = (Get-Item -LiteralPath $zip).Length
+          Write-Host "the archive is $size bytes"
+          if ($size -lt 100MB) { throw "the archive is $size bytes, which is not the EDB binaries zip" }
+
+      - name: the server, built the way the services run it
+        working-directory: server
+        run: |
+          npm ci
+          npm run build
+
+      # The proof's own argv, against the real parser: `node <cli> --bundle-root <path> once` is refused because the CLI reads argv[0] as the command,
+      # and that is what the runner caught while the service definition, which writes `run --bundle-root`, worked. Needs the built CLI, not the stack.
+      - name: the proof puts the CLI's command first
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\test-cli-order.ps1
+          if ($LASTEXITCODE -ne 0) { throw "test-cli-order.ps1 failed at its case above" }
+
+      # Before the stack, because it needs nothing from it: the installer's wait for the service, against a fake SCM. The installer once read
+      # `Get-Service` once and exited 5 on a `StartPending` service that was starting perfectly well; this is the case for the poll that replaced it.
+      - name: the installer waits for the service
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\test-wait-service.ps1
+          if ($LASTEXITCODE -ne 0) { throw "test-wait-service.ps1 failed at its case above" }
+
+      # The proof's stage lines, run rather than read: `Head` is taken out of the script by its AST and called, because the failure it guards is a
+      # silence, and a silence is not caught by asserting text.
+      - name: a stalled proof names its stage
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\test-stages.ps1
+          if ($LASTEXITCODE -ne 0) { throw "test-stages.ps1 failed at its case above" }
+
+      # The installer's own script, as one step: its exit code is the step that failed, so a failure here names the installer's step and not this
+      # workflow's. It leaves the cluster running as a service and the API stopped, which is what the recovery proof needs.
+      - name: the native stack
+        shell: powershell
+        run: |
+          # The file first, by name: `powershell -File <missing>` fails with -196608, which is what a missing file looks like after it has been through
+          # $LASTEXITCODE, and a red that reads -196608 sends whoever sees it looking for a numeric bug instead of at the lane that owns the file.
+          $stack = 'deploy\windows\native\native-stack.ps1'
+          if (-not (Test-Path -LiteralPath $stack)) {
+            throw "$stack is not on this branch. It is the installer's file (the native stack, PR #305), and this job proves the recovery service on top of that stack: it cannot run before that lands. That red belongs to the installer's lane, not to this change."
+          }
+          powershell -NoProfile -ExecutionPolicy Bypass -File $stack -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip
+          if ($LASTEXITCODE -ne 0) { throw "native-stack.ps1 failed at its step $LASTEXITCODE" }
+
+      # The proof: a backup, the missing disk, the key, the rehearsal. Its own step numbers are the failure code.
+      #
+      # The bounds are the reason this can fail honestly here. The clinic defaults are a 45-minute backup and a 45-minute rehearsal against a 75-minute
+      # job, so a child that hangs outlives the job and the job is what dies - silently, with no `Fail N` and no output. Ten minutes each leaves the
+      # proof room to fail at its own step, in its own words, inside this job's budget.
+      - name: the recovery proof
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\prove-recovery.ps1 -BackupTimeoutMinutes 10 -RehearsalTimeoutMinutes 10 -KeyCheckTimeoutMinutes 2
+          if ($LASTEXITCODE -ne 0) { throw "prove-recovery.ps1 failed at its step $LASTEXITCODE" }
+
+      # A failure has already printed its log; this keeps it readable after the runner is gone - and puts it somewhere this lane can read without a
+      # token. The job log needs one; a pull request comment does not. Artifacts would not help: downloading one needs a token too.
+      - name: the log, when it failed
+        if: failure()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Nothing in these tails is a secret by design, but the .env is one `Say` away from being printed by a future edit, so the values are redacted
+          # before anything leaves the runner rather than after.
+          function Redact {
+            param([string]$Text)
+            $Text = [regex]::Replace($Text, '(?i)(password|secret|token|apikey|api_key)\s*=\s*[^\s;]+', '$1=***')
+            $Text = [regex]::Replace($Text, '(?i)postgres(ql)?://[^@\s]+@', 'postgresql://***@')
+            return $Text
+          }
+
+          $sections = New-Object System.Collections.Generic.List[string]
+          foreach ($file in @(Get-ChildItem -Path $env:TEMP -Filter '*-recovery-*.log' -ErrorAction SilentlyContinue)) {
+            Write-Host "===== $($file.FullName)"
+            $tail = @(Get-Content -LiteralPath $file.FullName -Tail 200 -ErrorAction SilentlyContinue)
+            $tail | ForEach-Object { Write-Host $_ }
+            $sections.Add("**" + $file.Name + "**" + [Environment]::NewLine + '```' + [Environment]::NewLine + (Redact ($tail -join [Environment]::NewLine)) + [Environment]::NewLine + '```')
+          }
+          foreach ($pair in @(@('clinic-recovery.log', 'C:\ProgramData\Kelancare\Logs\clinic-recovery.log'), @('state.json', 'C:\ProgramData\Kelancare\Recovery\state.json'))) {
+            if (Test-Path -LiteralPath $pair[1]) {
+              Write-Host ("===== " + $pair[0])
+              $tail = @(Get-Content -LiteralPath $pair[1] -Tail 120 -ErrorAction SilentlyContinue)
+              $tail | ForEach-Object { Write-Host $_ }
+              $sections.Add("**" + $pair[0] + "**" + [Environment]::NewLine + '```' + [Environment]::NewLine + (Redact ($tail -join [Environment]::NewLine)) + [Environment]::NewLine + '```')
+            }
+          }
+
+          # The comment only happens on a pull request from this repository, which is where the token has the scope. A `workflow_dispatch` run has no
+          # pull request to comment on, and the tails are already in the log above.
+          $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $null -ne $event.pull_request) {
+            $body = @(
+              ('**Windows recovery failed on `' + $env:GITHUB_SHA.Substring(0, 8) + '`.** The tails below are the proof''s own log, the service''s log and the state, whichever exist. This is posted here because a job log cannot be read without a token.')
+              ''
+            ) + $sections
+            $file = Join-Path $env:TEMP 'recovery-failure-comment.md'
+            Set-Content -LiteralPath $file -Value ($body -join ([Environment]::NewLine + [Environment]::NewLine)) -Encoding utf8
+            gh pr comment $event.pull_request.number --body-file $file
+            if ($LASTEXITCODE -eq 0) {
+              Write-Host 'the tails above were posted to the pull request as a comment'
+            }
+            else {
+              Write-Host ('THE COMMENT COULD NOT BE POSTED (gh exited ' + $LASTEXITCODE + '): the tails above are the only record of this failure, and reading a job log needs a token this lane does not have')
+            }
+          }
+          # This step reports, it does not judge. The job is already failing at the step that failed, and a second red here sends the next person chasing
+          # the reporter instead of the defect - which is what it did on its first run. What it must not do is fail quietly, so every path above prints
+          # what it did, and a post that did not happen says so in capitals.
+          exit 0

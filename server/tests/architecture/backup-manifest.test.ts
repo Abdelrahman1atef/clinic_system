@@ -130,7 +130,10 @@ describe('the recovery-point manifest', () => {
 
   it('is built before the manifest is encrypted, and a failure stops the run', () => {
     const lines = fs.readFileSync(BACKUP_SH, 'utf8').split('\n');
-    const build = lines.findIndex((line) => line.includes('node /manifest.mjs'));
+    // 079 (WP-06): the script names the file rather than assuming the image's `/manifest.mjs`, because the native installation runs it from a
+    // versioned directory on a clinic's machine. The default is still the image's path, and the order this test is about is unchanged.
+    expect(lines.some((line) => line.includes('MANIFEST_JS="${MANIFEST_JS:-/manifest.mjs}"'))).toBe(true);
+    const build = lines.findIndex((line) => line.includes('node "$MANIFEST_JS"'));
     const encrypt = lines.findIndex((line) => line.includes('encrypt-manifest'));
     expect(build).toBeGreaterThan(-1);
     expect(encrypt).toBeGreaterThan(build);
@@ -213,6 +216,30 @@ describe('the queries in the backup path read tables that exist', () => {
       }
       found.push(value);
       start.lastIndex = i + 1;
+    }
+    // A query that arrives as a variable - `-c "$BYPASS_SQL"`, `-c "$RECORD_SQL"` - is still a query the script runs, and reading only the variable's
+    // name would pass this guard while seeing none of the SQL in it. The value is read from the assignment, so the tables inside it are still checked.
+    for (const value of [...found]) {
+      const reference = /^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/.exec(value.trim());
+      if (!reference) continue;
+      const name = reference[1];
+      const assignment = text.search(new RegExp('(^|\\n)' + name + '="'));
+      if (assignment < 0) continue;
+      const open = text.indexOf('"', assignment);
+      let i = open + 1;
+      let body = '';
+      while (i < text.length) {
+        const ch = text[i];
+        if (ch === '\\' && text[i + 1] === '"') {
+          body += '"';
+          i += 2;
+          continue;
+        }
+        if (ch === '"') break;
+        body += ch;
+        i += 1;
+      }
+      found.push(body);
     }
     return found;
   };

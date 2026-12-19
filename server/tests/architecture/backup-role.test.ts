@@ -16,7 +16,8 @@ describe('backup role (audit AUD-07)', () => {
     // would have made every backup smaller than the database and look complete while it was. The check below is what makes the next person's shortcut loud:
     // the dump's own table of contents has to name the schema, and the exclusion cannot come back on the `pg_dump` line.
     const backup = code(read('backup.sh'));
-    expect(backup).toMatch(/pg_restore --list "\$WORK\/backup\.dump" > "\$WORK\/dump\.list"/);
+    // `-w` joined it: a backup runs from a service with no terminal, so a password prompt does not fail, it waits.
+    expect(backup).toMatch(/pg_restore -w --list "\$WORK\/backup\.dump" > "\$WORK\/dump\.list"/);
     expect(backup).toMatch(/grep -qE '[^']*SCHEMA - pgboss ' "\$WORK\/dump\.list" \|\| fail "queue-schema-missing"/);
     expect(backup).not.toMatch(/pg_dump[^\n]*--exclude-schema/);
   });
@@ -25,7 +26,9 @@ describe('backup role (audit AUD-07)', () => {
     const backup = code(read('backup.sh'));
     expect(backup).toMatch(/DATABASE_BYPASS_URL:\?/);
     expect(backup).toMatch(/pg_dump [^\n]*"\$DUMP_URL"/);
-    expect(backup).toMatch(/psql "\$DUMP_URL"/);
+    // The bypass check goes through `psql_value`, which keeps psql's own status and its stderr; the URL it is handed is still the bypass one, and the
+    // negative below is what keeps the API role out of the dump path.
+    expect(backup).toMatch(/psql_value "\$DUMP_URL"/);
     expect(backup).not.toMatch(/\$DATABASE_URL\b|\$\{DATABASE_URL/);
   });
 
@@ -48,14 +51,20 @@ describe('backup role (audit AUD-07)', () => {
     expect(backup).toMatch(/BEGIN ISOLATION LEVEL REPEATABLE READ/);
     expect(backup).toMatch(/pg_export_snapshot\(\)/);
     expect(backup).toMatch(/pg_dump [^\n]*--snapshot=/);
-    const snapshot = backup.indexOf('pg_export_snapshot()');
-    const dump = backup.indexOf('--snapshot=');
-    const manifest = backup.indexOf('json_build_object');
-    const commit = backup.indexOf('COMMIT;');
-    expect(snapshot).toBeLessThan(dump);
-    expect(dump).toBeLessThan(manifest);
-    expect(manifest).toBeLessThan(commit);
-    expect(backup).toMatch(/\[ -f "\$WORK\/dump\.ok" \] \|\| fail "pg_dump"/);
+    // The order that matters is the session's, not the file's: the dump script is written above the SQL that runs it now (its path is a literal on the
+    // `\!` line, because `cmd.exe` expands nothing), so a file offset no longer says anything about the run. What is asserted is the session's own
+    // sequence - export, then the dump that imports it, then the counts, then the commit - and the snapshot name the dump imports.
+    const session = backup.slice(backup.indexOf('BEGIN ISOLATION LEVEL REPEATABLE READ'), backup.indexOf('COMMIT;'));
+    const at = (needle: string) => {
+      const i = session.indexOf(needle);
+      expect({ needle, found: i > -1 }).toEqual({ needle, found: true });
+      return i;
+    };
+    expect(at('pg_export_snapshot()')).toBeLessThan(at('\\! bash'));
+    expect(at('\\! bash')).toBeLessThan(at('json_build_object'));
+    expect(backup).toMatch(/pg_dump [^\n]*--snapshot="\$BACKUP_SNAPSHOT"/);
+    expect(backup).toContain('\\setenv BACKUP_SNAPSHOT :snapshot');
+    expect(backup).toMatch(/\[ -f "\$WORK\/dump\.ok" \] \|\| fail_with_detail "pg_dump"/);
   });
 
   it('verifies the restored database, not the live one, and never prints its password', () => {
@@ -77,17 +86,31 @@ describe('backup role (audit AUD-07)', () => {
   it('restores without the dump\'s role names, then re-creates the roles and checks row-level security as clinic_app', () => {
     const restore = code(read('restore.sh'));
     expect(restore).toMatch(/pg_restore [^\n]*--no-owner --no-privileges/);
-    const restoreAt = restore.indexOf('pg_restore ');
-    // D3 P1: db-roles runs twice - before pg_restore (the dump's policies are TO clinic_rls_bypass, a role no dump carries) and after it (grants on the restored tables).
-    const rolesBeforeAt = restore.indexOf('node /app/dist/cli/db-roles.js --url "$TARGET_URL"');
-    const rolesAt = restore.lastIndexOf('node /app/dist/cli/db-roles.js --url "$TARGET_URL"');
-    expect(rolesBeforeAt).toBeGreaterThan(-1);
-    expect(rolesBeforeAt).toBeLessThan(restoreAt);
-    const rlsAt = restore.indexOf('DATABASE_URL="$APP_URL" node /app/dist/cli/rls-check.js');
-    const verifyAt = restore.indexOf('/app/dist/cli/verify-restore.js');
+    // Found by what each line must contain, not by its spelling. A test that pins a whole command line as text passes for a command that no longer
+    // exists and fails for one that does - twice in this lane already: `node /manifest.mjs` and `/app/dist/cli/db-roles.js` were both real, both
+    // moved to a variable with the image's path as the default, and both took a test with them. The properties below are the order and the count;
+    // the path is `$APP_DIR`'s business.
+    const lines = restore.split('\n');
+    const offsets: number[] = [];
+    let offset = 0;
+    for (const line of lines) {
+      offsets.push(offset);
+      offset += line.length + 1;
+    }
+    const where = (...needles: string[]): number[] => lines.flatMap((line, index) => (needles.every((needle) => line.includes(needle)) ? [offsets[index]] : []));
+
+    const restoreAt = where('pg_restore ', '--no-owner')[0] ?? -1;
     expect(restoreAt).toBeGreaterThan(-1);
-    expect(rolesAt).toBeGreaterThan(restoreAt);
-    expect(rlsAt).toBeGreaterThan(rolesAt);
+    // D3 P1: db-roles runs exactly twice - before pg_restore (the dump's policies are TO clinic_rls_bypass, a role no dump carries) and after it
+    // (the grants on the restored tables) - and both runs are against the target, never the live database.
+    const rolesAt = where('db-roles.js', '$TARGET_URL');
+    expect(rolesAt).toHaveLength(2);
+    expect(rolesAt[0]).toBeLessThan(restoreAt);
+    expect(rolesAt[1]).toBeGreaterThan(restoreAt);
+    // The row-level check runs as the application role, after the roles exist; the verification runs last of all.
+    const rlsAt = where('rls-check.js', '$APP_URL')[0] ?? -1;
+    const verifyAt = where('verify-restore.js')[0] ?? -1;
+    expect(rlsAt).toBeGreaterThan(rolesAt[1]);
     expect(verifyAt).toBeGreaterThan(rlsAt);
     expect(restore).toMatch(/FILES_DIR="\/uploads"/);
   });

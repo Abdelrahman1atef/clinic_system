@@ -98,11 +98,31 @@ role_url() {
 # Audit 2026-10-19: never print the target's password (it reaches terminals and CI logs).
 SAFE_TARGET=$(printf '%s' "$TARGET_URL" | sed -E 's#(://[^:/@]+):[^@]*@#\1:***@#')
 
-ROLE="$(psql "$TARGET_URL" -X -A -t -v ON_ERROR_STOP=1 -c 'SELECT current_user')" || refuse "cannot connect to $SAFE_TARGET"
+# The answer, its stderr and psql's own status. A pipeline would return `tr`'s status, so a psql that could not connect would read as one that answered
+# nothing; and the value has its carriage return removed, because psql writes text mode on Windows - `0\r` is not `0`, so a restore into an empty
+# database was refused as "not empty", and `clinic_app\r` is not `clinic_app`, so the guard below let a restore as the application role through.
+PSQL_VALUE=""
+PSQL_ERROR=""
+# The connection string is the FIRST argument here and the LAST one on psql's command line: options come first, the database name comes last, and anything
+# after it is a trailing argument psql ignores.
+psql_value() {
+  local url="$1" err status
+  shift
+  err="$(mktemp)"
+  PSQL_VALUE="$(psql -w "$@" "$url" 2>"$err")"
+  status=$?
+  PSQL_ERROR="$(tr -d '\r' < "$err")"
+  rm -f "$err"
+  PSQL_VALUE="$(printf '%s' "$PSQL_VALUE" | tr -d '\r')"
+  return "$status"
+}
+psql_value "$TARGET_URL" -X -A -t -v ON_ERROR_STOP=1 -c 'SELECT current_user' || refuse "cannot connect to $SAFE_TARGET ($PSQL_ERROR)"
+ROLE="$PSQL_VALUE"
 case "$ROLE" in
   clinic_app | clinic_bypass) refuse "connect as the database owner (the role migrations run as), not $ROLE" ;;
 esac
-TABLES="$(psql "$TARGET_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S')")"
+psql_value "$TARGET_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S')" || refuse "cannot count the relations in $SAFE_TARGET ($PSQL_ERROR)"
+TABLES="$PSQL_VALUE"
 if [ "$TABLES" != "0" ]; then
   [ "$FORCE" = "1" ] || refuse "$SAFE_TARGET is not empty ($TABLES relations) — restore into an empty database, or pass --force to replace it"
   TARGET_KEY="$(db_key "$TARGET_URL")"
@@ -110,6 +130,10 @@ if [ "$TABLES" != "0" ]; then
     [ -n "$LIVE" ] && [ "$(db_key "$(libpq_url "$LIVE" 2>/dev/null || true)")" = "$TARGET_KEY" ] && refuse "$SAFE_TARGET is the database this server runs on — --force never replaces it"
   done
 fi
+
+# 079 (WP-06): `/app` is where the compiled server sits inside the backup image. The native installation restores from a versioned directory on the
+# clinic's own machine, where the CLIs are under `<version>\server\dist\cli`, so the root is named rather than assumed. The default is the image's.
+APP_DIR="${APP_DIR:-/app}"
 
 START="$(date +%s)"
 WORK="$(mktemp -d)"
@@ -156,18 +180,18 @@ decrypt_or_refuse "$WORK/manifest.json.age" "$WORK/manifest.json" "$MANIFEST_REF
 # D3 P1: a dump holds no roles, and its policies are `TO clinic_rls_bypass` - the group role (and the other application roles) must exist in the
 # target before pg_restore, as well as after it (below) for the grants on the restored tables. The data loads before the policies are created.
 echo "restore: application roles (db-roles), before the data"
-node /app/dist/cli/db-roles.js --url "$TARGET_URL"
+node "$APP_DIR/dist/cli/db-roles.js" --url "$TARGET_URL"
 
 echo "restore: pg_restore into $SAFE_TARGET as $ROLE"
-pg_restore --clean --if-exists --no-owner --no-privileges --dbname "$TARGET_URL" "$WORK/backup.dump"
+pg_restore -w --clean --if-exists --no-owner --no-privileges --dbname "$TARGET_URL" "$WORK/backup.dump"
 
 echo "restore: application roles and grants (db-roles)"
-node /app/dist/cli/db-roles.js --url "$TARGET_URL"
+node "$APP_DIR/dist/cli/db-roles.js" --url "$TARGET_URL"
 
 # T039-01: the recovered installation comes up read-only, with every session minted before now refused. The state is written into the
 # RESTORED database (DATABASE_URL names the target for this one process), because it has to travel with the copy it describes.
 echo "restore: arming the recovered installation (read-only until activated)"
-DATABASE_URL="$TARGET_URL" node /app/dist/cli/recovery-arm.js --operator "$OPERATOR" --reason "$REASON" \
+DATABASE_URL="$TARGET_URL" node "$APP_DIR/dist/cli/recovery-arm.js" --operator "$OPERATOR" --reason "$REASON" \
   || refuse "the data is restored into $SAFE_TARGET but the installation was NOT armed as recovered — do not start it until it is (the recovered copy is writable)"
 
 APP_URL="$(role_url clinic_app DB_APP_PASSWORD)"
@@ -175,14 +199,14 @@ BYPASS_URL="$(role_url clinic_bypass DB_BYPASS_PASSWORD)"
 
 STATUS=0
 echo "restore: row-level security as clinic_app (rls-check)"
-DATABASE_URL="$APP_URL" node /app/dist/cli/rls-check.js || STATUS=1
+DATABASE_URL="$APP_URL" node "$APP_DIR/dist/cli/rls-check.js" || STATUS=1
 
 echo "restore: verifying against the manifest (documents in $FILES_DIR)"
 # verify-restore counts through the bypass client — both URLs point at the restored database, never the live one.
 # D3 P10 (SEC-08): the backup container holds a minimal environment, not the API's - so this CLI runs with the development defaults of
 # config/env (no production refusals) and a placeholder JWT_SECRET it never uses; the storage settings (STORAGE_DRIVER, S3_*) come from the
 # environment of the restore run when documents are verified (docs/operations/backup-restore.md).
-env -u NODE_ENV -u APP_ENV JWT_SECRET="${JWT_SECRET:-restore-tooling-unused-placeholder}" LOG_LEVEL=warn   DATABASE_URL="$APP_URL" DATABASE_BYPASS_URL="$BYPASS_URL" UPLOAD_DIR="$FILES_DIR" node /app/dist/cli/verify-restore.js "$WORK/manifest.json" || STATUS=1
+env -u NODE_ENV -u APP_ENV JWT_SECRET="${JWT_SECRET:-restore-tooling-unused-placeholder}" LOG_LEVEL=warn   DATABASE_URL="$APP_URL" DATABASE_BYPASS_URL="$BYPASS_URL" UPLOAD_DIR="$FILES_DIR" node "$APP_DIR/dist/cli/verify-restore.js" "$WORK/manifest.json" || STATUS=1
 
 END="$(date +%s)"
 echo "restore: done in $((END - START))s"

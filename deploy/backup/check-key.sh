@@ -86,8 +86,16 @@ list_dirs() {
   printf '%s' "$OUT"
 }
 
-HOURLY="$(list_files "$TARGET/hourly/")" ||
-  refuse "target-unreadable: could not list $TARGET/hourly/ ($(rclone_message)) — a directory that cannot be read is not an empty one"
+if ! HOURLY="$(list_files "$TARGET/hourly/")"; then
+  HOURLY_MESSAGE="$(rclone_message)"
+  # The distinction the documents listing below already makes: a machine that has never completed a backup has no `hourly/` directory, and "there is
+  # nothing here to open" is the truth about it. `target-unreadable` sends an operator to look at permissions on a target that is only new - which is
+  # what the first native run reported, on a machine whose only problem was that the backup had not succeeded yet.
+  if PARENT="$(list_dirs "$TARGET/")" && ! printf '%s\n' "$PARENT" | grep -qxF 'hourly/'; then
+    refuse "target-empty: there is no hourly/ directory under $TARGET, so there is no backup here to open"
+  fi
+  refuse "target-unreadable: could not list $TARGET/hourly/ ($HOURLY_MESSAGE) — a directory that cannot be read is not an empty one"
+fi
 NEWEST="$(printf '%s\n' "$HOURLY" | grep '\.dump\.age$' | sort | tail -1 || true)"
 [ -n "$NEWEST" ] || refuse "target-empty: no *.dump.age under $TARGET/hourly/ — there is nothing here to open"
 

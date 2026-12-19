@@ -104,7 +104,7 @@ record_run() {
   # Never let the record itself fail the run: a clinic whose screen is wrong still has its backup, and this trap must not change the exit code.
   if [ -n "${DUMP_URL:-}" ] && command -v psql >/dev/null 2>&1; then
     RECORD_SQL="INSERT INTO backup_runs (id, started_at, outcome, reason, detail, target_kind, documents) VALUES (gen_random_uuid(), to_timestamp(${START_EPOCH:-$NOW_EPOCH}), '${OUTCOME}', NULLIF('${REASON}',''), NULLIF('${DETAIL}',''), CASE WHEN '${BACKUP_REMOTE:-}' LIKE '%:%' THEN 'remote' ELSE 'local' END, ${DOCS})"
-    psql "$DUMP_URL" -X -q -v ON_ERROR_STOP=1 -c "$RECORD_SQL" >/dev/null \
+    psql -X -q -w -v ON_ERROR_STOP=1 -c "$RECORD_SQL" "$DUMP_URL" >/dev/null \
       || echo "{\"event\":\"backup_record_failed\",\"ts\":\"$TS\"}" >&2
   fi
   # The same facts as a file, at the path the local profile already requires (`BACKUP_HEARTBEAT_FILE`, the dead-man switch the API's readiness
@@ -183,6 +183,35 @@ libpq_url() {
 }
 DUMP_URL="$(libpq_url "$DATABASE_BYPASS_URL")" || fail "database-url"
 
+# The rule for every psql line in this directory, because it is silent when broken: THE CONNECTION STRING IS THE LAST ARGUMENT. Options come before it
+# and the database name comes last; on a build of psql whose getopt does not permute - the Windows one - anything after the database name is a trailing
+# argument, ignored with a warning. A dropped `-c` means psql reads its SQL from stdin (closed here, so nothing runs and the exit status is 0, which is
+# how the run record silently never inserted); a dropped `-o` means the output goes to stdout and the manifest file is never written.
+
+# A psql answer as a value, with the carriage return Windows puts on it removed. psql writes its output in text mode there, so
+# `$(psql ... -tA -c ...)` captures `t\r` and `[ "$x" = "t" ]` is false for an answer that is correct - which is how a database that was fine read as
+# `rls-bypass-missing` on the first run of this script on a native installation. Linux never sees a `\r`; stripping one costs nothing.
+# The answer, its stderr and psql's own status. A pipeline would return `tr`'s status instead, so a psql that failed outright looked like a psql that
+# answered nothing: that is how a query that never ran was reported as `rls-bypass-missing` with "the tool gave no message", on a machine where the
+# answer would have been a password prompt on stderr. `-w` as well as the caller's flags, because a value this script captures must never be a prompt.
+PSQL_VALUE=""
+PSQL_ERROR=""
+# The connection string is the FIRST argument here and the LAST one on psql's command line, because that is where psql wants it: options come first and
+# the database name comes last, and anything after the database name is a trailing argument psql ignores. Prepending `-w` to a call that already had the
+# URL first therefore produced `psql -w <url> -X -A -t -v ON_ERROR_STOP=1 -c <sql>`, which dropped `-A`, `-t` and `-c` with a warning, read the SQL from
+# a stdin that is now closed by design, and returned nothing - the empty answer that cost a run to read.
+psql_value() {
+  local url="$1" err status
+  shift
+  err="$(mktemp)"
+  PSQL_VALUE="$(psql -w "$@" "$url" 2>"$err")"
+  status=$?
+  PSQL_ERROR="$(tr -d '\r' < "$err")"
+  rm -f "$err"
+  PSQL_VALUE="$(printf '%s' "$PSQL_VALUE" | tr -d '\r')"
+  return "$status"
+}
+
 # #222: the run from here on is ONE background job, waited on in the foreground - the only shape in which a trapped signal is handled at every phase.
 # The comment on `on_signal` says why; the short version is that a shell running a command holds a trapped signal until that command finishes, and
 # this script has several slow ones (`pg_restore --list`, `age`, one `rclone` per document). Backgrounding each of them separately is the same fix
@@ -200,8 +229,40 @@ sh "$TARGET_GUARD" "$BACKUP_REMOTE" "$LOCAL_UPLOAD_DIR" || fail "backup-target"
 # is set) - and the manifest below, counted in the same snapshot by the same role, would agree with that empty dump: a green, useless backup.
 # So before anything is dumped the role must really bypass: a superuser or BYPASSRLS, or a member of clinic_rls_bypass while every table under
 # row-level security carries its rls_bypass policy. Otherwise the run fails loudly (no upload, no heartbeat).
-BYPASS_OK="$(psql "$DUMP_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT CASE WHEN r.rolsuper OR r.rolbypassrls THEN true ELSE (EXISTS (SELECT 1 FROM pg_roles g WHERE g.rolname = 'clinic_rls_bypass') AND pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER') AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'rls_bypass'))) END FROM pg_roles r WHERE r.rolname = current_user")" || fail "rls-bypass-check"
-[ "$BYPASS_OK" = "t" ] || fail "rls-bypass-missing"
+# -w on every psql and pg_dump in this file: a service has no terminal, so a password prompt does not fail, it waits. The 45-minute timeout on
+# windows-latest ended with this run's last output being the target guard's line, and `echo "backup: starting"` comes *after* the check below - so the
+# check below is where it stopped, and a prompt nobody could answer is the shape that stops there without printing anything on stdout.
+echo "backup: target ok; checking the role may read every table"
+# The answer is a sentence, not a boolean: `ok-superuser`, `ok-bypassrls`, `ok-group`, or the clause that failed with the tables that made it fail. A
+# `false` was three different problems in one word, and the run that produced it cost an hour of guessing which.
+BYPASS_SQL="SELECT CASE
+    WHEN r.rolsuper THEN 'ok-superuser'
+    WHEN r.rolbypassrls THEN 'ok-bypassrls'
+    WHEN NOT EXISTS (SELECT 1 FROM pg_roles g WHERE g.rolname = 'clinic_rls_bypass') THEN 'missing-group-role'
+    WHEN NOT pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER') THEN 'missing-membership:' || current_user
+    WHEN EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'rls_bypass')) THEN 'missing-policy:' || (SELECT string_agg(c.relname, ',' ORDER BY c.relname) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'rls_bypass'))
+    ELSE 'ok-group'
+  END
+  FROM pg_roles r WHERE r.rolname = current_user"
+# What the connection string can authenticate as, never the secret itself. `no password supplied` and `password authentication failed` are different
+# jobs - one is the .env, the other is the role - and after a run that said only "the tool gave no message" this is the line that decides which.
+DUMP_USERINFO="${DUMP_URL#*://}"
+DUMP_USERINFO="${DUMP_USERINFO%%@*}"
+DUMP_ROLE="${DUMP_USERINFO%%:*}"
+case "$DUMP_USERINFO" in
+  *:?*) DUMP_PASSWORD_IN_URL=yes ;;
+  *) DUMP_PASSWORD_IN_URL=no ;;
+esac
+echo "backup: dump role $DUMP_ROLE, password in the connection string: $DUMP_PASSWORD_IN_URL"
+psql_value "$DUMP_URL" -X -A -t -v ON_ERROR_STOP=1 -c "$BYPASS_SQL" || fail_with_detail "rls-bypass-check" "role=$DUMP_ROLE password-in-url=$DUMP_PASSWORD_IN_URL: $PSQL_ERROR"
+BYPASS_OK="$PSQL_VALUE"
+case "$BYPASS_OK" in
+  ok-*) : ;;
+  # Both halves in the detail: the verdict the database gave, and what psql said on the way. An empty verdict with psql's message beside it is a
+  # diagnosis; an empty verdict alone is the sentence that cost a run.
+  *) fail_with_detail "rls-bypass-missing" "${BYPASS_OK:-the query returned nothing}${PSQL_ERROR:+ | psql: $PSQL_ERROR}" ;;
+esac
+echo "backup: the role may read every table"
 
 echo "backup: starting $TS"
 
@@ -218,18 +279,43 @@ echo "backup: starting $TS"
 # let a single write between the two fail verify-restore on any working clinic. `\!` never stops psql, so pg_dump
 # leaves a marker file only when it succeeded.
 export DUMP_URL WORK
+# The dump runs from a script rather than from a `\!` line, because `\!` is executed by the C runtime's `system()`: on Windows that is `cmd.exe`, which
+# has no `touch`, does not expand `$WORK`, and mangles the quoting of anything clever. A one-word command with no metacharacters is the only shape that
+# means the same thing to `cmd.exe` and to `sh`. The script is written here, single-quoted, so `$WORK` and `$DUMP_URL` reach it as exported variables.
+cat > "$WORK/dump.sh" <<'DUMP'
+set -eu
+echo "backup: pg_dump starting"
+DEST="$WORK/backup.dump"
+# `pg_dump.exe` is a native binary: a POSIX path from Git Bash is not a path it can open for `-f`, and MSYS's automatic conversion is not something to
+# depend on for an argument this important. `cygpath` exists on Windows and not on Linux, which is exactly the test.
+if command -v cygpath >/dev/null 2>&1; then DEST="$(cygpath -w "$WORK/backup.dump")"; fi
+if pg_dump -w -Fc --enable-row-security --snapshot="$BACKUP_SNAPSHOT" --dbname="$DUMP_URL" -f "$DEST" 2>"$WORK/pg_dump.err"; then
+  echo ok > "$WORK/dump.ok"
+  echo "backup: pg_dump finished"
+else
+  echo "backup: pg_dump failed"
+fi
+DUMP
 # The manifest `verify-restore` checks a restore against: one row count per base table (via a per-table dynamic
 # query — exact, not the planner's reltuples estimate) and the migrations Prisma has recorded as applied.
 # T036-01: this half is the database's; `manifest.mjs` adds the documents, the configuration, the version and the key
 # references, and writes the one manifest the restore verifies against.
 # #222: the dump does not background itself any more - the whole body is the background job, and its `wait` is the one in the foreground. A second
 # background/wait pair here would be the same mechanism nested inside itself.
-psql "$DUMP_URL" -X -q -A -t -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" <<'SQL' || fail "manifest"
+echo "backup: opening the snapshot"
+# The SQL goes to a file rather than on stdin, for one reason: the `\!` line has to carry the dump script's path as a literal. `\!` passes the rest of the
+# line to `system()` verbatim, and the shell behind that is `sh` on Linux and `cmd.exe` on Windows - one expands `$WORK`, the other does not, so a variable
+# in that line is two different commands on the two platforms. `bash "<path>"` takes the script as an argument, which also means the file needs no execute
+# bit: `bash -c <path>` would have executed it, and a 644 script gives `Permission denied`.
+{
+  cat <<'SQL'
 
 BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
 SELECT pg_export_snapshot() AS snapshot \gset
 \setenv BACKUP_SNAPSHOT :snapshot
-\! pg_dump -Fc --enable-row-security --snapshot="$BACKUP_SNAPSHOT" --dbname "$DUMP_URL" -f "$WORK/backup.dump" && touch "$WORK/dump.ok"
+SQL
+  printf '\\! bash "%s"\n' "$WORK/dump.sh"
+  cat <<'SQL'
 SELECT json_build_object(
   'tables', (
     SELECT coalesce(json_object_agg(t.table_name, t.cnt), '{}'::json)
@@ -258,12 +344,18 @@ SELECT json_build_object(
 ) AS manifest;
 COMMIT;
 SQL
-[ -f "$WORK/dump.ok" ] || fail "pg_dump"
+} > "$WORK/snapshot.sql"
+psql -X -q -A -t -w -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" -f "$WORK/snapshot.sql" "$DUMP_URL" || fail "manifest"
+
+# The tool's own last line, not the word `pg_dump`: this is the second failure in a row whose interesting sentence belonged to a tool and never reached the
+# record.
+[ -f "$WORK/dump.ok" ] || fail_with_detail "pg_dump" "$(tail -1 "$WORK/pg_dump.err" 2>/dev/null || true)"
+echo "backup: dump and manifest written"
 
 # D2 (audit C7-31): a dump that pg_restore cannot even list is not a backup - found now, not on the day it is needed.
 # One listing, written down: the integrity check reads it, and so does the schema check below. Piping `pg_restore` into `grep -q` instead would let grep exit
 # early and hand `pg_restore` a SIGPIPE, which under `pipefail` fails the step that was only asking a question.
-pg_restore --list "$WORK/backup.dump" > "$WORK/dump.list" || fail "dump-integrity"
+pg_restore -w --list "$WORK/backup.dump" > "$WORK/dump.list" || fail "dump-integrity"
 # **The queue's schema has to be in there.** The integrity check only says the archive reads; it says nothing about what is missing from it, and a missing
 # schema is invisible to a restore. The next person to hit a permission error on this dump will otherwise reach for `--exclude-schema`, which is how a backup
 # quietly stops being one - so the check that makes that loud lives here, in every backup, not only in the rehearsal.
@@ -271,7 +363,11 @@ grep -qE '^[0-9]+; [0-9]+ [0-9]+ SCHEMA - pgboss ' "$WORK/dump.list" || fail "qu
 
 # T036-01: documents with hashes, configuration and key references beside the database counts. A manifest that cannot be
 # built is not a recovery point, so the run fails here rather than uploading a database half that looks complete.
-GIT_SHA="${GIT_SHA:-}" APP_VERSION="${APP_VERSION:-}" node /manifest.mjs "$WORK/db-manifest.json" "$LOCAL_UPLOAD_DIR" "$WORK/manifest.json" || fail "manifest-extended"
+# 079 (WP-06): `/manifest.mjs` is where the file sits inside the backup image. The native installation runs this script from a versioned directory
+# on the clinic's own machine, where there is no `/manifest.mjs` and `/` is not the image's root, so the path is named rather than assumed - the same
+# way `TARGET_GUARD` above is. The default is the image's, so the container and the rehearsal run exactly what they ran before.
+MANIFEST_JS="${MANIFEST_JS:-/manifest.mjs}"
+GIT_SHA="${GIT_SHA:-}" APP_VERSION="${APP_VERSION:-}" node "$MANIFEST_JS" "$WORK/db-manifest.json" "$LOCAL_UPLOAD_DIR" "$WORK/manifest.json" || fail "manifest-extended"
 
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/backup.dump.age" "$WORK/backup.dump" || fail "encrypt-dump"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/manifest.json.age" "$WORK/manifest.json" || fail "encrypt-manifest"
@@ -337,6 +433,12 @@ if [ "$STORAGE_DRIVER" = "local" ] && [ -d "$LOCAL_UPLOAD_DIR" ]; then
   # read names — which is why the scratch file's own bytes are checked above, before it is uploaded.
   # The listing is checked before it is believed: a scan that cannot read the target must not pass as a clean one (#206 — the same shape
   # check-key.sh had to lose four times). An unreadable documents target fails the run.
+  # The documents layout exists even when there are no documents. A fresh installation's uploads directory is empty, so the mirror loop copies nothing
+  # and `files/` was never created - and the scan below then listed a directory that did not exist and failed the run. A new clinic's first backup failed,
+  # and every one after it, because nothing ever created the directory. Tolerating "not found" here instead would hide a target that has genuinely gone
+  # away, which is the failure this scan exists to catch.
+  rclone mkdir "$BACKUP_REMOTE/files/" 2>"$WORK/rclone.err" ||
+    fail_with_detail "files-uncreatable" "$(grep -vi 'notice' "$WORK/rclone.err" 2>/dev/null | head -1 || true)"
   if FILES_LISTING="$(rclone lsf -R --files-only "$BACKUP_REMOTE/files/" 2>"$WORK/rclone.err")"; then
     PLAINTEXT="$(printf '%s\n' "$FILES_LISTING" | grep -v '\.age$' | grep -v '^$' || true)"
   else

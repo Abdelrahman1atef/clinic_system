@@ -29,10 +29,11 @@ beforeEach(() => {
   fs.writeFileSync(path.join(tmp, 'uploads/report.pdf'), 'pdf');
   log = path.join(tmp, 'calls.log');
   fs.writeFileSync(log, '');
-  // psql: the bypass check answers t; the manifest session creates the dump marker the script insists on.
+  // psql: the bypass check answers a verdict the script acts on - `ok-*` is the only shape it accepts, and a bare `t` is now a refusal with a
+  // sentence, because `t` was three different problems in one word; the manifest session creates the dump marker the script insists on.
   fake(
     'psql',
-    `echo "psql $*" >> "$FAKE_LOG"\ncase "$*" in *rolbypassrls*) printf 't\\n' ;; *) touch "$WORK/dump.ok" ;; esac\nexit 0`,
+    `echo "psql $*" >> "$FAKE_LOG"\ncase "$*" in *rolbypassrls*) printf 'ok-group\\n' ;; *) touch "$WORK/dump.ok" ;; esac\nexit 0`,
   );
   fake('pg_dump', 'exit 0');
   // The table of contents backup.sh reads: the integrity check, and the queue schema it refuses to ship a dump without (#279 part 2).

@@ -1,0 +1,425 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  Proves clinic-recovery on a real Windows machine: a backup to the disk, the failure when the disk is gone, the key check and a restore rehearsal.
+
+.DESCRIPTION
+  079 (WP-06). `.github/workflows/windows-recovery.yml` runs this after `native-stack.ps1` has brought the stack up (PostgreSQL as a service, the
+  schema, the API answering /health/ready). What it adds is the recovery service and, more importantly, the assertions that the service's answer is
+  true rather than merely printed:
+
+    1  the key pair     an age key pair on media outside the installation, the way a clinic keeps it: the recipient in the .env, the private half only
+                        on the "stick" (a directory outside the install root), and nothing on the machine that can open the backups
+    2  the service      installed by install-recovery-service.ps1, with the ACLs read back
+    3  a real backup    `clinic-recovery once` writes an encrypted dump, its manifest, the heartbeat and a state file - and `status` says ok
+    4  the disk gone    the target directory is removed and the next run refuses *before* the dump, records backup-target, flips the heartbeat to
+                        failed, and `status` fails with the disk named. A second failure makes it `blocked`
+    5  the key check    `check-key` proves the private key opens the newest dump and records the date
+    6  the rehearsal    `rehearse` restores into a scratch database, verifies it, writes the record, and drops the scratch database
+    7  the clean-up     the service is stopped and the scratch database is gone
+
+  What this cannot prove, and does not claim: SmartScreen and Defender reputation, how long an install takes on a clinic's hardware, and what the
+  service does across a real reboot (the runner is destroyed instead). Those are named in the README and in the pull request.
+
+.PARAMETER KeyMedia
+  A directory that stands in for the clinic's USB stick. It must not be under the installation root: the point of the test is that the machine cannot
+  open its own backups.
+#>
+[CmdletBinding()]
+param(
+  [string]$RepoRoot = '',
+  [string]$InstallRoot = 'C:\Program Files\Kelancare',
+  [string]$DataRoot = 'C:\ProgramData\Kelancare',
+  [string]$BundleRoot = '',
+  [string]$TargetDir = 'D:\clinic-backup',
+  [string]$KeyMedia = '',
+  [int]$TimeoutSeconds = 600,
+  # The deadline each child gets, in minutes, written into the installation's .env before anything runs. Ten and two rather than the clinic defaults of
+  # 45 and 5: a bound is only right relative to what waits on it, and what waits on these is a CI job with a 75-minute budget that also has to prove a
+  # restore. At 45 minutes the backup outlived the job and the job was the thing that failed, so nobody ever heard the child say what was wrong.
+  [int]$BackupTimeoutMinutes = 10,
+  [int]$RehearsalTimeoutMinutes = 10,
+  [int]$KeyCheckTimeoutMinutes = 2
+)
+
+$ErrorActionPreference = 'Stop'
+$script:Total = 7
+$script:Started = Get-Date
+$script:StageStarted = $null
+$script:StageNumber = 0
+$script:LogFile = Join-Path $env:TEMP ('prove-recovery-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
+if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
+if ($BundleRoot -eq '') { $BundleRoot = $RepoRoot }
+if ($KeyMedia -eq '') { $KeyMedia = Join-Path $env:TEMP 'clinic-key-media' }
+
+function Say {
+  param([string]$Text)
+  Write-Host $Text
+  Add-Content -LiteralPath $script:LogFile -Value $Text -Encoding ASCII
+}
+
+function Fail {
+  param([int]$Number, [string]$Expected, [string]$Got, [string]$Hint = '')
+  Say ''
+  Say ('=' * 78)
+  Say ('FAILED at step ' + $Number + '/' + $script:Total)
+  Say ('  expected: ' + $Expected)
+  Say ('  got:      ' + $Got)
+  if ($Hint -ne '') { Say ('  next:     ' + $Hint) }
+  Say ('  log:      ' + $script:LogFile)
+  Say ('=' * 78)
+  exit $Number
+}
+
+# Every stage announces itself with the clock, and the stage before it says how long it took. A proof that stalls is then a proof whose log names the stage
+# it stalled in and how long it had been there - which is the question a 44-minute silence at step 9 could not answer from the outside. The log file is in
+# $env:TEMP and the workflow posts its tail to the pull request, because this lane cannot read a job log without a token.
+function Head {
+  param([int]$Number, [string]$Text)
+  if ($null -ne $script:StageStarted) {
+    $took = [int]((Get-Date) - $script:StageStarted).TotalSeconds
+    Say ('    (stage ' + $script:StageNumber + ' took ' + $took + 's)')
+  }
+  $script:StageStarted = Get-Date
+  $script:StageNumber = $Number
+  Say ''
+  Say ('--- ' + $Number + '/' + $script:Total + '  ' + $Text + '    [' + (Get-Date -Format 'HH:mm:ss') + ']')
+}
+
+function Invoke-Native {
+  param([string]$Exe, [string[]]$ArgList, [string]$WorkDir = '', [switch]$Quiet)
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  $saved = (Get-Location).Path
+  try {
+    if ($WorkDir -ne '') { Set-Location -LiteralPath $WorkDir }
+    $lines = & $Exe @ArgList 2>&1 | ForEach-Object { "$_" }
+    $code = $LASTEXITCODE
+  }
+  finally {
+    Set-Location -LiteralPath $saved
+    $ErrorActionPreference = $previous
+  }
+  if ($null -eq $lines) { $lines = @() }
+  if (-not $Quiet) { foreach ($line in $lines) { Say ('    ' + $line) } }
+  return [pscustomobject]@{ Code = $code; Output = ($lines -join "`n") }
+}
+
+function Get-DotEnvValue {
+  param([string]$Path, [string]$Key)
+  foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
+    if ($line -match ('^' + [regex]::Escape($Key) + '=(.*)$')) { return $Matches[1].Trim() }
+  }
+  return ''
+}
+
+# The one door a connection string goes through before psql sees it on this side: the PowerShell twin of `libpqUrl` in
+# `server/src/recovery/rehearsal.ts`, and of the stripping `backup.sh` and `restore.sh` already do. libpq refuses Prisma's query parameters outright -
+# `invalid URI query parameter: schema` - and every `.env` this installation writes carries `?schema=public`, so a proof that handed psql the raw value
+# would fail on a URL the product accepts, and worse, could pass a URL the product rejects. The list is the TypeScript's list, because two lists that
+# drift are two answers to the same question.
+function Get-LibpqUrl {
+  param([string]$Url)
+  # The list lives inside the function so the function is the whole rule: `test-cli-order.ps1` takes it out of this file by its AST and calls it, and a
+  # rule that needs a second thing to be defined first is a rule the next copy of it will get wrong.
+  $refused = @('schema', 'connection_limit', 'pool_timeout', 'pgbouncer', 'statement_cache_size', 'socket_timeout')
+  $queryAt = $Url.IndexOf('?')
+  if ($queryAt -lt 0) { return $Url }
+  $base = $Url.Substring(0, $queryAt)
+  $kept = @()
+  foreach ($pair in $Url.Substring($queryAt + 1).Split('&')) {
+    if ($pair -eq '') { continue }
+    $name = $pair.Split('=')[0]
+    if ($refused -contains $name) { continue }
+    $kept += $pair
+  }
+  if ($kept.Count -eq 0) { return $base }
+  return ($base + '?' + ($kept -join '&'))
+}
+
+# The psql call step 7 asks the database with, as a function for the same reason: two rules live in this argv, and a rule that stays in the line it was
+# fixed in is the rule that comes back. psql takes its options before the database name, and a build whose getopt does not permute - the Windows one -
+# ignores everything after it: a connection string first drops `-X`, `-tAc` and the query, and psql then reads its SQL from a closed stdin and exits
+# having answered nothing. And the raw `DATABASE_MIGRATION_URL` carries `?schema=public`, which libpq refuses before it connects. So the options come
+# first, the URL is the last argument, and it is the URL `Get-LibpqUrl` returns. `-w` as well, because a psql that waits for a password prompt waits.
+function Get-RehearsalDatabases {
+  param([string]$PsqlExe, [string]$OwnerUrl)
+  $url = Get-LibpqUrl $OwnerUrl
+  if ($url -eq '') { throw 'the owner connection string is empty' }
+  return (Invoke-Native -Exe $PsqlExe -ArgList @('-X', '-q', '-w', '-tAc', "SELECT datname FROM pg_database WHERE datname LIKE 'clinic_rehearsal_%'", $url) -Quiet)
+}
+
+function Set-DotEnvValue {
+  param([string]$Path, [string]$Key, [string]$Value)
+  $raw = [System.IO.File]::ReadAllText($Path)
+  $pattern = '(?im)^' + [regex]::Escape($Key) + '=[^\r\n]*'
+  if ([regex]::IsMatch($raw, $pattern)) {
+    $updated = [regex]::Replace($raw, $pattern, { param($match) $Key + '=' + $Value })
+  }
+  else {
+    $updated = $raw.TrimEnd("`r", "`n") + "`r`n" + $Key + '=' + $Value + "`r`n"
+  }
+  [System.IO.File]::WriteAllText($Path, $updated, (New-Object System.Text.UTF8Encoding($false)))
+  if ((Get-DotEnvValue -Path $Path -Key $Key) -ne $Value) { throw ($Key + ' did not take the value ' + $Value) }
+}
+
+# The CLI, run the way the service runs it: node, the compiled file, the command, then its flags.
+#
+# The command is its own parameter because it has to be the FIRST argument after the file: the CLI reads `argv[0]` as the command and only looks for
+# flags after it, so a call built flag-first (`--bundle-root <path> once`) is refused with `unknown argument: <path>`. That is exactly what the runner
+# caught in this script while the service definition, which writes `run --bundle-root`, was fine. A separate parameter is the fix that cannot drift:
+# there is no array position left for a flag to occupy.
+function Invoke-Recovery {
+  param([string]$Command, [string[]]$ArgList = @())
+  return Invoke-Native -Exe 'node.exe' -ArgList (@($cli, $Command, '--bundle-root', $BundleRoot) + $ArgList)
+}
+
+# The status, parsed, or a failure that names the step. Every assertion about the verdict reads `Json`, so a status that prints something other than JSON
+# used to reach them as a null: the assertions failed, but with "the verdict to be ok" and an empty value - which reads like the service answered wrongly
+# rather than like the proof could not read the answer at all.
+function Get-RecoveryStatus {
+  param([int]$Step)
+  $result = Invoke-Recovery -Command 'status' -ArgList @('--json')
+  $parsed = $null
+  try {
+    $parsed = $result.Output | ConvertFrom-Json
+  }
+  catch {
+    Fail $Step '`clinic-recovery status --json` to print JSON' ($result.Output + ' (' + $_.Exception.Message + ')') 'A check that cannot read its answer is not a pass, and this is the answer four assertions below are made of.'
+  }
+  return [pscustomobject]@{ Code = $result.Code; Json = $parsed; Raw = $result.Output }
+}
+
+# ---------------------------------------------------------------------------------------------------------------- the run
+
+Say ('clinic-recovery proof: install ' + $InstallRoot)
+Say ('                      data    ' + $DataRoot)
+Say ('                      target  ' + $TargetDir)
+Say ('                      keys    ' + $KeyMedia)
+
+$envFile = Join-Path $DataRoot 'Configuration\.env'
+$hostBin = Join-Path $InstallRoot 'Host\bin'
+$cli = Join-Path $BundleRoot 'server\dist\cli\clinic-recovery.js'
+$recoveryDir = Join-Path $DataRoot 'Recovery'
+$heartbeat = Join-Path $recoveryDir 'backup-heartbeat'
+$stateFile = Join-Path $recoveryDir 'state.json'
+
+# 1 - the key pair, on media that is not the installation
+Head 1 'the key pair, on media outside the installation'
+if (-not (Test-Path -LiteralPath $envFile)) {
+  Fail 1 'the installation .env to exist' $envFile 'Run deploy\windows\native\native-stack.ps1 first: this proof starts from a stack that is already up.'
+}
+$ageKeygen = Join-Path $hostBin 'age-keygen.exe'
+if (-not (Test-Path -LiteralPath $ageKeygen)) {
+  Fail 1 'age-keygen.exe in Host\bin' $ageKeygen 'The installer puts age (v1.3.2, whose keys the Docker backup image can also read) in Host\bin. It is not this script''s to install.'
+}
+if (-not (Test-Path -LiteralPath (Join-Path $hostBin 'rclone.exe'))) {
+  Fail 1 'rclone.exe in Host\bin' (Join-Path $hostBin 'rclone.exe') 'backup.sh writes its target through rclone (copyto, lsf, delete), so a native installation needs it even with a local disk and no off-site remote.'
+}
+if (-not (Test-Path -LiteralPath $cli)) {
+  Fail 1 'the recovery CLI to be built' $cli 'Run npm ci and npm run build in server\ first.'
+}
+if (-not (Test-Path -LiteralPath $KeyMedia)) { New-Item -ItemType Directory -Path $KeyMedia -Force | Out-Null }
+$keyFile = Join-Path $KeyMedia 'clinic-age.key'
+if (Test-Path -LiteralPath $keyFile) { Remove-Item -LiteralPath $keyFile -Force }
+$generated = Invoke-Native -Exe $ageKeygen -ArgList @('-o', $keyFile)
+if ($generated.Code -ne 0) { Fail 1 'an age key pair to be generated' ('age-keygen exited ' + $generated.Code) 'The message above is age''s own.' }
+$recipient = ''
+foreach ($line in $generated.Output -split "`n") {
+  if ($line -match 'public key:\s*(age1[a-z0-9]+)') { $recipient = $Matches[1] }
+}
+if ($recipient -eq '') {
+  $derived = Invoke-Native -Exe $ageKeygen -ArgList @('-y', $keyFile) -Quiet
+  $recipient = $derived.Output.Trim()
+}
+if ($recipient -notlike 'age1*') { Fail 1 'the age recipient to be readable from the key' $recipient 'age-keygen prints it on its own line; this could not find it.' }
+if ($KeyMedia.StartsWith($InstallRoot, [System.StringComparison]::OrdinalIgnoreCase) -or $KeyMedia.StartsWith($DataRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+  Fail 1 'the key media to be outside the installation' $KeyMedia 'A key on the machine that holds the backups is the defect this whole design exists to avoid.'
+}
+try {
+  Set-DotEnvValue -Path $envFile -Key 'BACKUP_AGE_RECIPIENT' -Value $recipient
+  Set-DotEnvValue -Path $envFile -Key 'RECOVERY_KEY_FILE' -Value $keyFile
+  Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_DIR' -Value $TargetDir
+}
+catch {
+  Fail 1 'the .env to name the recipient, the key and the target' ($_.Exception.Message) 'The file is at ' + $envFile + '.'
+}
+if (-not (Test-Path -LiteralPath $TargetDir)) { New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null }
+# `-ErrorAction SilentlyContinue` here made the one check that matters most pass when it could not run: a scan that hit a directory it could not read
+# returned nothing, and nothing reads as "the key is only on the stick". It stops now, and a scan that cannot run is a failure that says so.
+$hostCopy = $null
+try {
+  $hostCopy = Get-ChildItem -Path $DataRoot, $InstallRoot -Recurse -Filter '*age.key' -ErrorAction Stop | Select-Object -First 1
+}
+catch {
+  Fail 1 'the installation to be searchable for a copy of the key' ($_.Exception.Message) 'This is the check that says the private half is only on the clinic''s stick; a search that cannot run is not evidence of that.'
+}
+if ($hostCopy -ne $null) {
+  Fail 1 'no copy of the private key under the installation' $hostCopy.FullName 'The private half belongs on the clinic''s media only. This is the check start.sh --init makes too.'
+}
+Say ('    recipient ' + $recipient)
+Say ('    private   ' + $keyFile + ' (outside the installation, as the clinic''s stick is)')
+
+# The deadlines, before anything that has one. Written into the .env rather than passed on a command line, because the CLI reads them from there and so
+# does the service: one file, one answer for both, and the proof states the number it is running under instead of assuming the default.
+Say ''
+Say ('    bounds:  backup ' + $BackupTimeoutMinutes + ' min, rehearsal ' + $RehearsalTimeoutMinutes + ' min, key check ' + $KeyCheckTimeoutMinutes + ' min')
+Set-DotEnvValue -Path $envFile -Key 'RECOVERY_BACKUP_TIMEOUT_MINUTES' -Value ([string]$BackupTimeoutMinutes)
+Set-DotEnvValue -Path $envFile -Key 'RECOVERY_REHEARSAL_TIMEOUT_MINUTES' -Value ([string]$RehearsalTimeoutMinutes)
+Set-DotEnvValue -Path $envFile -Key 'RECOVERY_KEY_CHECK_TIMEOUT_MINUTES' -Value ([string]$KeyCheckTimeoutMinutes)
+
+# 2 - the service, installed
+Head 2 'the service'
+$install = Invoke-Native -Exe 'powershell.exe' -ArgList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'install-recovery-service.ps1'), '-RepoRoot', $RepoRoot, '-BundleRoot', $BundleRoot, '-InstallRoot', $InstallRoot, '-DataRoot', $DataRoot, '-KeyFile', $keyFile, '-TargetDir', $TargetDir)
+if ($install.Code -ne 0) {
+  Fail 2 'install-recovery-service.ps1 to succeed' ('it exited ' + $install.Code) 'Its own output above names the step that failed.'
+}
+$service = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
+if ($service -eq $null) { Fail 2 'the clinic-recovery service to exist' 'no such service' 'WinSW installs it; the output above is WinSW''s own.' }
+Say ('    clinic-recovery: ' + $service.Status)
+$recoveryAcl = Get-Acl -LiteralPath $recoveryDir
+if (-not $recoveryAcl.AreAccessRulesProtected) {
+  Fail 2 'Recovery to have its inherited permissions removed' 'it still inherits them' 'A directory that inherits a grant is one somebody else controls.'
+}
+Say ('    Recovery ACL: ' + (($recoveryAcl.Access | ForEach-Object { $_.IdentityReference.Value }) -join ', '))
+
+# 3 - a real backup
+Head 3 'a real backup, to the clinic''s disk'
+$once = Invoke-Recovery -Command 'once'
+if ($once.Code -ne 0) {
+  Fail 3 'one backup to succeed' ('exit ' + $once.Code) 'The output above is backup.sh''s own; `clinic-recovery status` says the same thing in a sentence.'
+}
+$hourly = Join-Path $TargetDir 'hourly'
+if (-not (Test-Path -LiteralPath $hourly)) { Fail 3 'an hourly directory under the target' $hourly 'The run reported success without writing one, which is the false success this service exists to prevent.' }
+$dumps = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age')
+$manifests = @(Get-ChildItem -LiteralPath $hourly -Filter '*.manifest.json.age')
+if ($dumps.Count -lt 1) { Fail 3 'an encrypted dump under the target' 'none' 'backup.sh writes hourly/<ts>.dump.age; nothing there means the upload did not happen.' }
+if ($manifests.Count -lt 1) { Fail 3 'a manifest beside the dump' 'none' 'A dump without a manifest cannot be verified, and verify-restore refuses it.' }
+Say ('    ' + $dumps[0].Name + ' (' + [math]::Round($dumps[0].Length / 1KB) + ' KB)')
+if (-not (Test-Path -LiteralPath $heartbeat)) { Fail 3 'the heartbeat the service writes' $heartbeat 'The service writes it after every attempt; its absence means the service did not run the tick.' }
+$beat = Get-Content -LiteralPath $heartbeat -Raw | ConvertFrom-Json
+if ($beat.outcome -ne 'success') { Fail 3 'the heartbeat to say success' ($beat | ConvertTo-Json -Compress) 'The service records what the run did; a failed outcome here is the run disagreeing with its exit code.' }
+Say ('    heartbeat: ' + (Get-Content -LiteralPath $heartbeat -Raw).Trim())
+$status = Get-RecoveryStatus -Step 3
+if ($status.Code -ne 0) { Fail 3 '`clinic-recovery status` to exit 0 after a good backup' ('exit ' + $status.Code + ': ' + $status.Raw) 'The state file is at ' + $stateFile + '.' }
+if ($status.Json.verdict -ne 'ok') { Fail 3 'the verdict to be ok' $status.Json.verdict 'The service answered something other than ok after a successful run.' }
+Say ('    status: ' + $status.Json.verdict)
+
+# 4 - the disk that is not there, which is the failure a clinic never notices by itself
+Head 4 'the disk gone'
+# The disk is moved aside, not deleted. A detached disk comes back with its contents; deleting the directory deleted the dump and the manifest that steps 5
+# and 6 then ask the key and the rehearsal to open, so this proof failed its own later steps by removing their evidence. The Docker drill has no
+# disk-gone stage (`rehearse-local.sh` never detaches the target), so this order is exercised here and nowhere else - do not simplify it back to a delete.
+$targetAside = $TargetDir + '.detached'
+if (Test-Path -LiteralPath $targetAside) { Remove-Item -LiteralPath $targetAside -Recurse -Force }
+Move-Item -LiteralPath $TargetDir -Destination $targetAside -Force
+if (Test-Path -LiteralPath $TargetDir) { Fail 4 'the target to be gone while the disk is out' $TargetDir 'A run that still finds its disk is not the case this step exists for.' }
+$missing = Invoke-Recovery -Command 'once'
+if ($missing.Code -eq 0) {
+  Fail 4 'a run to fail when the target is not there' 'it exited 0' 'A backup written to a directory that is not the clinic''s disk is the false success T071-01 exists for.'
+}
+Say ('    once: exit ' + $missing.Code)
+$failedBeat = Get-Content -LiteralPath $heartbeat -Raw | ConvertFrom-Json
+if ($failedBeat.outcome -ne 'failed') { Fail 4 'the heartbeat to say failed' ($failedBeat | ConvertTo-Json -Compress) 'A failed run that leaves a success heartbeat is a clinic told its data is safe when it is not.' }
+if ($failedBeat.reason -ne 'backup-target') { Fail 4 'the reason to be backup-target' $failedBeat.reason 'The shell names its own refusal; the service carries it through rather than paraphrasing it.' }
+Say ('    heartbeat: outcome=' + $failedBeat.outcome + ' reason=' + $failedBeat.reason)
+$failing = Get-RecoveryStatus -Step 4
+if ($failing.Code -eq 0) { Fail 4 'status to fail when the last run failed' 'it exited 0' 'A status that passes on a broken machine is the answer this service exists not to give.' }
+if (($failing.Json.verdict -ne 'failing') -and ($failing.Json.verdict -ne 'blocked')) {
+  Fail 4 'the verdict to be failing or blocked' $failing.Json.verdict 'The state file is at ' + $stateFile + '.'
+}
+Say ('    status: ' + $failing.Json.verdict)
+$second = Invoke-Recovery -Command 'once'
+$blocked = Get-RecoveryStatus -Step 4
+if ($blocked.Json.verdict -ne 'blocked') { Fail 4 'two failures in a row to read as blocked' $blocked.Json.verdict 'One missed hour is a hiccup; two is a disk that is not there, and the answer has to say so.' }
+Say ('    status after the second failure: ' + $blocked.Json.verdict)
+# The disk comes back the way a disk comes back: with what was on it.
+Move-Item -LiteralPath $targetAside -Destination $TargetDir -Force
+$restored = @(Get-ChildItem -LiteralPath (Join-Path $TargetDir 'hourly') -Filter '*.dump.age' -ErrorAction SilentlyContinue)
+if ($restored.Count -lt 1) { Fail 4 'the dump to be on the disk when it comes back' $TargetDir 'Steps 5 and 6 open this backup; a target that comes back empty is a disk that lost its data.' }
+Say ('    the disk is back with ' + $restored.Count + ' dump(s)')
+
+# 5 - the key media
+Head 5 'the key check'
+$check = Invoke-Recovery -Command 'check-key'
+if ($check.Code -ne 0) { Fail 5 'the key to open the newest backup' ('exit ' + $check.Code + ': ' + $check.Output) 'check-key.sh names its refusal: key-wrong is not a damaged backup.' }
+Say ('    ' + ($check.Output.Trim()))
+$keyState = (Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json).key_check
+if ($keyState.outcome -ne 'ok') { Fail 5 'the state to record the key as proven' $keyState.outcome 'The go-live checklist asks when the key last opened a backup; this is where that date comes from.' }
+Say ('    recorded at ' + $keyState.last_ok_at)
+
+# 6 - the rehearsal
+Head 6 'the restore rehearsal'
+$rehearse = Invoke-Recovery -Command 'rehearse'
+if ($rehearse.Code -ne 0) { Fail 6 'a restore into a scratch database to verify' ('exit ' + $rehearse.Code + ': ' + $rehearse.Output) 'The rehearsal writes the restore output into its log; the record says which objective failed.' }
+$rehearsal = (Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json).rehearsal
+if ($rehearsal.outcome -ne 'passed') { Fail 6 'the rehearsal to be recorded as passed' $rehearsal.outcome 'The state is at ' + $stateFile + '.' }
+if (-not (Test-Path -LiteralPath $rehearsal.record_path)) { Fail 6 'the record to be written' $rehearsal.record_path 'A rehearsal whose result exists only in a JSON file is not evidence a person can keep.' }
+$record = Get-Content -LiteralPath $rehearsal.record_path -Raw
+if ($record -notmatch '\*\*Result: PASSED\*\*') { Fail 6 'the record to say PASSED' $record 'The recorder renders NOT MEASURED for a row nobody judged, and that is a failure of the rehearsal, not of the backup.' }
+Say ('    record: ' + $rehearsal.record_path)
+Say ('    restored in ' + $rehearsal.restore_seconds + 's, newest dump ' + $rehearsal.rpo_seconds + 's old')
+
+# 7 - the clean-up
+Head 7 'the clean-up'
+$stop = Invoke-Native -Exe 'sc.exe' -ArgList @('stop', 'clinic-recovery') -Quiet
+# The stop is asserted, not printed. It used to be a `Say` of `$stopped.Status`, so a service that never stopped - or had already gone - printed an empty
+# line and the step passed, which is the same shape as every other check fixed in this patch. Bounded, because `sc.exe stop` returns while the SCM is
+# still `StopPending`: thirty seconds, then a failure that says what the last state was.
+$stoppedStatus = ''
+for ($attempt = 0; $attempt -lt 30; $attempt++) {
+  Start-Sleep -Seconds 1
+  $stopped = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
+  if ($null -eq $stopped) { $stoppedStatus = 'gone'; break }
+  $stoppedStatus = [string]$stopped.Status
+  if ($stoppedStatus -eq 'Stopped') { break }
+}
+if ($stoppedStatus -ne 'Stopped') {
+  Fail 7 'the service to be stopped' $stoppedStatus 'A service left running holds the state file and the log open, and the clean-up assertions below are about a machine at rest.'
+}
+Say ('    clinic-recovery: ' + $stoppedStatus)
+$scratch = @()
+# Asked of the database itself, with the owner connection string the .env already holds, rather than of the port a second setting names.
+$ownerUrl = Get-DotEnvValue -Path $envFile -Key 'DATABASE_MIGRATION_URL'
+$psqlExe = Join-Path $hostBin '..\pgsql\bin\psql.exe'
+# This path was `..\pgsql` plus a backspace plus `in\psql.exe` in the file for one revision, and the `catch` below turned "psql could not be found" into
+# "there is no scratch database left behind" - a check that could not fail, guarding the one thing step 7 exists for. Both halves are fixed: the path is
+# asserted before it is used, and a psql that cannot answer is a failure rather than an empty answer.
+if (-not (Test-Path -LiteralPath $psqlExe)) {
+  Fail 7 'psql.exe to ask the database about scratch databases' $psqlExe 'Without it this check cannot run, and a check that cannot run is not a pass.'
+}
+# This line put the connection string first and passed the raw `DATABASE_MIGRATION_URL` - both rules broken at once, in the last call site that predated
+# them, and neither the shell rule nor the TypeScript one could reach it. The array is built by `Get-RehearsalDatabases` now, which
+# `test-cli-order.ps1` takes out of this file and calls with a stub, so the order and the stripped URL are asserted rather than read.
+$dbs = $null
+try {
+  $dbs = Get-RehearsalDatabases -PsqlExe $psqlExe -OwnerUrl $ownerUrl
+} catch {
+  Fail 7 'the database to answer whether a scratch database is left' ($_.Exception.Message) ('The owner connection string comes from ' + $envFile + ', and a check that cannot run is not a pass.')
+}
+if ($dbs.Output.Trim() -ne '') { $scratch = @($dbs.Output.Trim() -split "`n") }
+if ($scratch.Count -gt 0) { Fail 7 'the scratch database to be dropped' ($scratch -join ', ') 'A rehearsal that leaves a copy of the clinic''s data behind is a second clinic on the clinic''s disk.' }
+Say '    no scratch database left behind'
+# Where the rehearsal actually writes, which is `Recovery\rehearsals\rehearsal-<random>` - `rehearsal.ts` makes it with `mkdtempSync` under
+# `config.rehearsalDir`. This scan used to look in `Recovery` itself, one level up, so it could not have found a workspace even when one was there: a
+# check that looks in the wrong directory is as vacuous as one that cannot run, and this one guards the documents decrypted in the clear.
+$rehearsalDir = Join-Path $recoveryDir 'rehearsals'
+if (-not (Test-Path -LiteralPath $rehearsalDir)) {
+  Fail 7 'the rehearsal directory to exist' $rehearsalDir 'Step 6 recorded its rehearsal into it, so its absence means the rehearsal wrote somewhere else.'
+}
+$workspaces = @()
+try {
+  $workspaces = @(Get-ChildItem -LiteralPath $rehearsalDir -Directory -ErrorAction Stop | Where-Object { $_.Name -like 'rehearsal-*' })
+}
+catch {
+  Fail 7 'the rehearsal directory to be searchable for a workspace' ($_.Exception.Message) 'It holds the documents decrypted in the clear, so a scan that cannot look is not evidence that none is left.'
+}
+if ($workspaces.Count -gt 0) { Fail 7 'the rehearsal workspace to be removed' ($workspaces[0].FullName) 'It holds the documents decrypted in the clear.' }
+Say '    no decrypted workspace left behind'
+
+Say ''
+Say ('    (stage ' + $script:StageNumber + ' took ' + [int]((Get-Date) - $script:StageStarted).TotalSeconds + 's)')
+Say 'clinic-recovery: a backup ran, the missing disk failed loudly, the key opened the newest dump, and a restore verified against the manifest.'
+Say ('total: ' + [int]((Get-Date) - $script:Started).TotalSeconds + 's')
+Say ('log: ' + $script:LogFile)
+exit 0
