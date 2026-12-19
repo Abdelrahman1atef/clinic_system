@@ -86,7 +86,11 @@ done
 [ "$DEMO" = "1" ] && [ "$CLINIC" = "1" ] && die "--demo and --clinic are two different installations: --demo makes no backups, --clinic needs a backup key on removable media and a backup disk. Choose one"
 
 
-ENV_FILE="deploy/.env"
+# Where the installation's files live. A checkout keeps them beside it; the native Windows installation keeps them in
+# `C:\ProgramData\Kelancare\Configuration` and `...\Secrets`, which is the tree §7.5 names and the tree the ACLs protect, so a copy step would
+# be a second file with a second set of permissions.
+ENV_FILE="${CLINIC_ENV_FILE:-deploy/.env}"
+MASTER_KEY_FILE="${CLINIC_MASTER_KEY_FILE:-deploy/secrets/platform-master-key.json}"
 COMPOSE_FILE="deploy/compose.yaml"
 # T071-01: the clinic's backup media is bound only for a local installation, so it lives in an override that this script adds and nothing
 # else does. The base file is also what the backup-restore rehearsal runs in CI, where there is no clinic disk to bind.
@@ -155,7 +159,7 @@ if [ "$INIT" = "1" ]; then
     fi
   fi
   umask 077
-  mkdir -p deploy/secrets
+  mkdir -p "$(dirname "$MASTER_KEY_FILE")"
   # One value per GENERATE_ME, so the database password in the URLs matches the one in DB_APP_PASSWORD. 079 (#270): the store role's password has two
   # placeholders of its own (`DB_STORE_PASSWORD` and the one inside `DATABASE_SESSION_STORE_URL`), and both are required - the API, the seed and every CLI
   # fail closed without the URL, so a placeholder left here is an installation that starts and then refuses every lock and claim.
@@ -234,7 +238,6 @@ if [ "$INIT" = "1" ]; then
     sed -e "s|^INSTALLATION_ID=.*|INSTALLATION_ID=${INSTALLATION_ID}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
     say "0/6  installation id ${INSTALLATION_ID} written to $ENV_FILE (it names this installation's queue namespace)"
   fi
-  MASTER_KEY_FILE="deploy/secrets/platform-master-key.json"
   printf '{"keys":{"k1":"%s"}}\n' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" >"$MASTER_KEY_FILE"
   chmod 600 "$ENV_FILE"
   # 644, not 600: the API runs as uid 1000 inside its container and a bind mount keeps the host file's owner, so 600 here is a file the API

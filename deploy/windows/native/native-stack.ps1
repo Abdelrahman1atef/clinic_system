@@ -7,21 +7,22 @@
   079 (WP-06). This is the first piece of the native installation, written so the Windows CI job can run it: every step below is a step the
   installer will perform on a clinic's machine, in the same order, with the same paths, and nothing here needs Docker.
 
-  What it does, and what each step proves:
-
-    1  the tree           C:\Program Files\Kelancare\Host and C:\ProgramData\Kelancare\*, the layout `windows-layout.ts` asserts against the plan
-    2  PostgreSQL         the EDB binaries unpacked under Host\pgsql - no installer, no pgAdmin, no StackBuilder
-    3  initdb             a cluster in ProgramData\Database, UTF-8, SCRAM authentication
-    4  configuration      the port, the loopback listen address, and a log directory that makes a failed start readable
-    5  the service        `pg_ctl register` (the documented Windows service path), a non-administrator account, the ACL it needs, and a wait
-    6  the secrets        `deploy/local/start.sh --init --init-only`: the same file, the same placeholders, the same master key as every other
-                          installation - and no second implementation of the list
+    1  the tree           C:\Program Files\Kelancare\Host and C:\ProgramData\Kelancare\*, the layout `windows-layout.ts` asserts against the plan,
+                          with a permission per directory: the database service reaches Database, the API accounts reach Uploads and Logs, and
+                          Configuration and Secrets are the installer's and the system's
+    2  PostgreSQL         the EDB binaries unpacked under Host\pgsql - no installer, no pgAdmin, no StackBuilder - with a bound, because 324 MB
+                          of archive that prints nothing reads as a hang
+    3  the secrets        `deploy/local/start.sh --init --init-only` writes them, into Configuration and Secrets rather than into a checkout,
+                          and then every connection string and every path in the file is rewritten for this machine
+    4  the cluster        initdb in ProgramData\Database, UTF-8, SCRAM, with the owner password the .env already carries
+    5  configuration      the port, the loopback listen address, and a log directory that makes a failed start readable
+    6  the service        `pg_ctl register` (the documented Windows service path), the ACL the account needs, and a wait
     7  the schema         `db-roles` then `prisma migrate deploy`, both of which run natively unchanged
     8  the API            `node dist/server.js` with the .env, waiting for /health/ready, which checks the database, the session store and the
                           upload directory
 
-  What it deliberately does not do yet: install the three Windows services (WinSW), Caddy, backups, updates. Those are the next pieces, and
-  each of them extends this script rather than replacing it.
+  What it deliberately does not do yet: install the three Windows services (WinSW), Caddy, backups, updates. Those are the next pieces, and each
+  of them extends this script rather than replacing it.
 
   It is safe to run twice: the tree is created idempotently, an existing cluster is not re-initialised, an existing .env is never overwritten
   (start.sh refuses), and an existing service is started rather than re-registered.
@@ -31,6 +32,10 @@
 
 .PARAMETER PostgresPort
   Default 5433, not 5432: a machine may already run a PostgreSQL on 5432, and a CI runner often does. A clinic installation uses 5432.
+
+.PARAMETER ApiAccounts
+  The identities that run the API and the worker, and therefore read the .env and write the uploads. Until WinSW installs them as services, that
+  is the account running this script; the installer passes `NT SERVICE\clinic-api` and `NT SERVICE\clinic-worker` instead.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File deploy\windows\native\native-stack.ps1 -PostgresZip C:\pg\postgresql-16-windows-x64-binaries.zip
@@ -45,7 +50,9 @@ param(
   [string]$ServiceName = 'kelancare-postgres',
   [string]$ServiceAccount = 'NT AUTHORITY\NetworkService',
   [int]$ApiPort = 5000,
-  [int]$TimeoutSeconds = 300
+  [int]$TimeoutSeconds = 300,
+  [int]$ExpandTimeoutSeconds = 900,
+  [string[]]$ApiAccounts = @($env:USERNAME)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,6 +60,11 @@ $script:Total = 8
 $script:LogFile = Join-Path $env:TEMP ('native-stack-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
 $script:RepoRoot = $RepoRoot
+
+# The well-known SIDs, because a Windows machine may name its built-in groups in any language and `icacls` accepts the SID everywhere.
+$ADMINS = '*S-1-5-32-544'
+$SYSTEM = '*S-1-5-18'
+$NETWORK_SERVICE = '*S-1-5-20'
 
 function Say {
   param([string]$Text)
@@ -99,6 +111,35 @@ function Invoke-Native {
   return [pscustomobject]@{ Code = $code; Output = ($lines -join "`n") }
 }
 
+# A file's or a directory's permission, said once: inheritance removed, then the named principals and nobody else. `-Grant` takes
+# `principal:rights` pairs, where rights are F (full), M (modify) or R (read). Not `$args`: that is PowerShell's own automatic variable.
+function Set-DirectoryAcl {
+  param([string]$Path, [string[]]$Grant)
+  $icaclsArgs = @($Path, '/inheritance:r')
+  $first = $true
+  foreach ($entry in $Grant) {
+    if ($first) { $icaclsArgs += '/grant:r' } else { $icaclsArgs += '/grant' }
+    $icaclsArgs += $entry
+    $first = $false
+  }
+  $result = Invoke-Native -Exe 'icacls.exe' -ArgList $icaclsArgs -Quiet
+  if ($result.Code -ne 0) { throw ('icacls ' + $Path + ' failed: ' + $result.Output) }
+}
+
+# What the ACL actually says, read back rather than assumed: the inheritance is gone, and nobody who was not named can read it.
+function Assert-AclClosed {
+  param([string]$Path, [string]$Step, [string]$Description)
+  $acl = Get-Acl -LiteralPath $Path
+  if (-not $acl.AreAccessRulesProtected) {
+    Fail $Step ($Description + ' to have inherited permissions removed') ($Path + ' still inherits its permissions') 'An inherited grant is a grant somebody else controls; the installer sets the whole set explicitly.'
+  }
+  foreach ($rule in $acl.Access) {
+    if ($rule.IdentityReference.Value -match '(Everyone|BUILTIN\\Users)$') {
+      Fail $Step ($Description + ' to be readable only by the accounts named') ($rule.IdentityReference.Value + ' has ' + $rule.FileSystemRights + ' on ' + $Path) 'A file holding secrets that Everyone can read is the defect this check exists for.'
+    }
+  }
+}
+
 # The .env as process variables, for the two CLIs that read the environment rather than a file.
 function Import-DotEnv {
   param([string]$Path)
@@ -112,39 +153,52 @@ function Import-DotEnv {
   }
 }
 
-# One key, rewritten in place. No end anchor: .NET's multiline `$` does not match before the `\r` of a CRLF file, so a pattern ending in `$`
-# matches nothing there and the change silently does not happen (the same trap as the installer's CLIENT_URL correction).
-function Set-DotEnvValue {
-  param([string]$Path, [string]$Key, [string]$Value)
-  $raw = [System.IO.File]::ReadAllText($Path)
-  $pattern = '(?im)^' + [regex]::Escape($Key) + '=[^\r\n]*'
-  if (-not [regex]::IsMatch($raw, $pattern)) { throw ($Key + ' is not in ' + $Path) }
-  # A MatchEvaluator, not a replacement string: `$` is special in a replacement, and a password or a path is a value, not a pattern.
-  $updated = [regex]::Replace($raw, $pattern, { param($match) $Key + '=' + $Value })
-  [System.IO.File]::WriteAllText($Path, $updated, (New-Object System.Text.UTF8Encoding($false)))
-  $check = Get-DotEnvValue -Path $Path -Key $Key
-  if ($check -ne $Value) { throw ($Key + ' reads "' + $check + '" after being set to "' + $Value + '"') }
-}
-
-# One connection string, rebuilt rather than patched: the .env carries `postgres:5432` as the host and a password generated for the compose
-# cluster, and both are wrong on a machine. Rebuilding from the parts means the user keeps its password from the .env and the owner gets the one
-# initdb was given, which is the pair that actually matches the roles.
-function Set-DatabaseUrl {
-  param([string]$Path, [string]$Key, [string]$Password, [string]$HostName, [int]$Port)
-  $value = Get-DotEnvValue -Path $Path -Key $Key
-  $match = [regex]::Match($value, '^(postgresql://)([^:]+):([^@]*)@([^/]+)(/.*)$')
-  if (-not $match.Success) { throw ($Key + ' is not a postgresql:// URL: ' + ($value -replace ':[^:@]+@', ':***@')) }
-  $rebuilt = $match.Groups[1].Value + $match.Groups[2].Value + ':' + $Password + '@' + $HostName + ':' + $Port + $match.Groups[5].Value
-  Set-DotEnvValue -Path $Path -Key $Key -Value $rebuilt
-  return ($rebuilt -replace ':[^:@]+@', ':***@')
-}
-
 function Get-DotEnvValue {
   param([string]$Path, [string]$Key)
   foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
     if ($line -match ('^' + [regex]::Escape($Key) + '=(.*)$')) { return $Matches[1].Trim() }
   }
   return ''
+}
+
+# One key, rewritten in place. No end anchor: .NET's multiline `$` does not match before the `\r` of a CRLF file, so a pattern ending in `$`
+# matches nothing there and the change silently does not happen. The replacement is an evaluator, not a string, because `$` is special in a
+# replacement and a password is a value. Both rules are the ones the Docker installer learned the hard way.
+function Set-DotEnvValue {
+  param([string]$Path, [string]$Key, [string]$Value)
+  $raw = [System.IO.File]::ReadAllText($Path)
+  $pattern = '(?im)^' + [regex]::Escape($Key) + '=[^\r\n]*'
+  if (-not [regex]::IsMatch($raw, $pattern)) { throw ($Key + ' is not in ' + $Path) }
+  $updated = [regex]::Replace($raw, $pattern, { param($match) $Key + '=' + $Value })
+  [System.IO.File]::WriteAllText($Path, $updated, (New-Object System.Text.UTF8Encoding($false)))
+  $check = Get-DotEnvValue -Path $Path -Key $Key
+  if ($check -ne $Value) { throw ($Key + ' reads "' + $check + '" after being set to "' + $Value + '"') }
+}
+
+# Every connection string in the file, found rather than listed. The list of `DATABASE_*` keys is not a fact about this installation: #302 added
+# `DATABASE_QUEUE_URL` to the example, and a rewrite that names four keys leaves the fifth pointing at the compose service - which fails as a queue
+# that cannot start, three steps away from the line that caused it. So: every value that starts `postgresql://`, host and port replaced, password
+# left alone (the passwords in the file are the ones the roles were created with; only the host was ever a fact about Docker).
+function Update-DatabaseUrls {
+  param([string]$Path, [string]$HostName, [int]$Port)
+  $raw = [System.IO.File]::ReadAllText($Path)
+  $found = [regex]::Matches($raw, '(?im)^([A-Z0-9_]+)=postgresql://[^\r\n]*')
+  $rewritten = @()
+  foreach ($match in $found) {
+    $key = $match.Groups[1].Value
+    $value = Get-DotEnvValue -Path $Path -Key $key
+    $parts = [regex]::Match($value, '^(postgresql://[^:]+:[^@]*@)([^/]+)(/.*)$')
+    if (-not $parts.Success) { throw ($key + ' is not a postgresql:// URL: ' + ($value -replace ':[^:@]+@', ':***@')) }
+    $newValue = $parts.Groups[1].Value + $HostName + ':' + $Port + $parts.Groups[3].Value
+    Set-DotEnvValue -Path $Path -Key $key -Value $newValue
+    $rewritten += $key
+    Say ('    ' + $key + ' -> ' + ($newValue -replace ':[^:@]+@', ':***@'))
+  }
+  # The set rewritten must equal the set present: a connection string this function could not parse is a step that would fail later with a message
+  # about something else.
+  $after = [regex]::Matches([System.IO.File]::ReadAllText($Path), '(?im)^([A-Z0-9_]+)=postgresql://[^\r\n]*')
+  if ($after.Count -ne $found.Count) { throw ('the file holds ' + $after.Count + ' connection strings after the rewrite and ' + $found.Count + ' before it') }
+  return $rewritten
 }
 
 function Wait-Postgres {
@@ -190,16 +244,49 @@ Say ('native stack: repo ' + $script:RepoRoot)
 Say ('              install ' + $InstallRoot)
 Say ('              data    ' + $DataRoot)
 Say ('              port    ' + $PostgresPort + ' (PostgreSQL), ' + $ApiPort + ' (API)')
+Say ('              API as  ' + ($ApiAccounts -join ', '))
 
-# 1 - the tree
-Head 1 'the installation tree'
 $hostDir = Join-Path $InstallRoot 'Host'
 $databaseDir = Join-Path $DataRoot 'Database'
-foreach ($dir in @($hostDir, $databaseDir, (Join-Path $DataRoot 'Uploads'), (Join-Path $DataRoot 'Configuration'), (Join-Path $DataRoot 'Secrets'), (Join-Path $DataRoot 'Logs'))) {
+$uploadsDir = Join-Path $DataRoot 'Uploads'
+$configurationDir = Join-Path $DataRoot 'Configuration'
+$secretsDir = Join-Path $DataRoot 'Secrets'
+$logsDir = Join-Path $DataRoot 'Logs'
+$envFile = Join-Path $configurationDir '.env'
+$masterKey = Join-Path $secretsDir 'platform-master-key.json'
+
+# 1 - the tree, and who may write each part of it
+Head 1 'the installation tree'
+foreach ($dir in @($hostDir, $databaseDir, $uploadsDir, $configurationDir, $secretsDir, $logsDir)) {
   if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+}
+try {
+  # The root: administrators and the system, inheriting down, and nothing else. A service that can write Secrets can rewrite its own keys.
+  Set-DirectoryAcl -Path $DataRoot -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
+  # The database: the account the PostgreSQL service runs as, and nobody who does not need it. Written as a variable rather than an `if` inside
+  # the array, because parenthesised `if` is not PowerShell 5.1 - and 5.1 is what a clinic's machine has.
+  $databaseAccount = $NETWORK_SERVICE
+  if ($ServiceAccount -eq 'LocalSystem' -or $ServiceAccount -eq 'NT AUTHORITY\SYSTEM') { $databaseAccount = $SYSTEM }
+  Set-DirectoryAcl -Path $databaseDir -Grant @(($databaseAccount + ':(OI)(CI)F'))
+  # The uploads and the logs: the accounts that run the API and the worker.
+  $apiGrants = @()
+  foreach ($account in $ApiAccounts) { $apiGrants += ($account + ':(OI)(CI)M') }
+  Set-DirectoryAcl -Path $uploadsDir -Grant $apiGrants
+  Set-DirectoryAcl -Path $logsDir -Grant ($apiGrants + @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F')))
+  # The configuration: the installer and the system write it, the API accounts read it, and the database service is not on the list at all.
+  $configGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
+  foreach ($account in $ApiAccounts) { $configGrants += ($account + ':(OI)R') }
+  Set-DirectoryAcl -Path $configurationDir -Grant $configGrants
+  # The secrets: the installer and the system only. The API reads its master key through the path the .env names, and this piece does not need
+  # to hand the directory itself to it - when the key must be readable by a service, that is a decision for the piece that installs the service.
+  Set-DirectoryAcl -Path $secretsDir -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
+}
+catch {
+  Fail 1 'the data directory to be given its permissions' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
 }
 Say ('    ' + $InstallRoot + '\Host')
 Say ('    ' + $DataRoot + '\{Database,Uploads,Configuration,Secrets,Logs}')
+Say '    Database: the database service. Uploads, Logs: the API accounts. Configuration: the installer writes, the API reads. Secrets: the installer only.'
 
 # 2 - the PostgreSQL binaries
 Head 2 'PostgreSQL binaries'
@@ -207,8 +294,21 @@ if (-not (Test-Path -LiteralPath $PostgresZip)) { Fail 2 'the EDB binaries zip t
 $pgDir = Join-Path $hostDir 'pgsql'
 $pgBin = Join-Path $pgDir 'bin'
 if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
-  Say ('    expanding ' + $PostgresZip)
-  Expand-Archive -LiteralPath $PostgresZip -DestinationPath $hostDir -Force
+  $size = [math]::Round((Get-Item -LiteralPath $PostgresZip).Length / 1MB)
+  Say ('    expanding ' + $PostgresZip + ' (' + $size + ' MB) - bounded at ' + $ExpandTimeoutSeconds + ' seconds')
+  # A job with a bound, not a bare Expand-Archive: 324 MB unpacked by PowerShell 5.1 prints nothing while it works, so without a bound the only
+  # thing that ends it is the job timeout, and the run reads as a hang instead of a failure with a step number.
+  $started = Get-Date
+  $job = Start-Job -ScriptBlock { param($zip, $destination) Expand-Archive -LiteralPath $zip -DestinationPath $destination -Force } -ArgumentList $PostgresZip, $hostDir
+  if (-not (Wait-Job -Job $job -Timeout $ExpandTimeoutSeconds)) {
+    Stop-Job -Job $job
+    Remove-Job -Job $job -Force
+    Fail 2 ('the archive to expand within ' + $ExpandTimeoutSeconds + ' seconds') ('it was still expanding after ' + $ExpandTimeoutSeconds + ' seconds') 'A larger bound, or more disk. The archive is 324 MB and the runner unpacks it with PowerShell 5.1.'
+  }
+  $expanded = Receive-Job -Job $job
+  foreach ($line in $expanded) { Say ('    ' + $line) }
+  Remove-Job -Job $job -Force
+  Say ('    expanded in ' + [math]::Round(((Get-Date) - $started).TotalSeconds) + ' seconds')
   # The archive carries one top-level directory named after the version; the tree the installer documents is `Host\pgsql`.
   if (-not (Test-Path -LiteralPath $pgBin)) {
     $inner = Get-ChildItem -LiteralPath $hostDir -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'bin\initdb.exe') } | Select-Object -First 1
@@ -220,28 +320,83 @@ $initdb = Join-Path $pgBin 'initdb.exe'
 if (-not (Test-Path -LiteralPath $initdb)) { Fail 2 'bin\initdb.exe under the install root' $pgBin 'The archive expanded somewhere unexpected; check its top-level directory.' }
 Say ('    ' + $initdb)
 
-# 3 - the cluster
-Head 3 'the database cluster'
-$ownerPasswordFile = Join-Path $DataRoot 'Configuration\owner-password.txt'
+# 3 - the secrets, in the tree rather than in a checkout
+Head 3 'the installation secrets'
+$bash = ''
+foreach ($candidate in @((Join-Path $env:ProgramFiles 'Git\bin\bash.exe'), (Join-Path $env:ProgramFiles 'Git\usr\bin\bash.exe'))) {
+  if (Test-Path -LiteralPath $candidate) { $bash = $candidate; break }
+}
+if ($bash -eq '') {
+  $found = Get-Command bash.exe -ErrorAction SilentlyContinue
+  if ($found -ne $null) { $bash = $found.Source }
+}
+if ($bash -eq '') { Fail 3 'Git Bash to be installed' 'bash.exe was not found' 'The installer installs Git for Windows silently; for a by-hand run, install it first.' }
+if (Test-Path -LiteralPath $envFile) {
+  Say ('    ' + $envFile + ' already exists: the installation''s secrets are kept')
+}
+else {
+  # `--demo` is hardcoded in this piece, and it means one thing: no backup key and no backup disk, which is the only mode that can be set up
+  # without the clinic's key media. It is not a claim that a clinic installation is a demo - that is a decision for the piece that installs the
+  # backup service, and `start.sh` writes the mode into the file it generates.
+  Say '    start.sh --demo --init --init-only: the same .env, placeholders and master key as every installation (no backup key in this piece)'
+  $env:CLINIC_ENV_FILE = $envFile
+  $env:CLINIC_MASTER_KEY_FILE = $masterKey
+  $init = Invoke-Native -Exe $bash -ArgList @('deploy/local/start.sh', '--demo', '--init', '--init-only') -WorkDir $script:RepoRoot
+  if ($init.Code -ne 0) { Fail 3 'start.sh --init --init-only to write the installation''s .env' ('exit ' + $init.Code) 'The message above is start.sh''s own; it refuses rather than writing a half installation.' }
+}
+if (-not (Test-Path -LiteralPath $envFile)) { Fail 3 'the .env in the configuration directory' $envFile 'start.sh writes it where CLINIC_ENV_FILE says; its absence means the --init run did not complete.' }
+if (-not (Test-Path -LiteralPath $masterKey)) { Fail 3 'the master key in the secrets directory' $masterKey 'start.sh writes it where CLINIC_MASTER_KEY_FILE says.' }
+
+# The .env is written for a container. Every connection string names the compose service, and three keys name paths that exist only inside an
+# image. Each is rewritten for this machine, and the connection strings are found rather than listed, so a key added to the example is covered
+# without an edit here.
+try {
+  $urls = Update-DatabaseUrls -Path $envFile -HostName '127.0.0.1' -Port $PostgresPort
+}
+catch {
+  Fail 3 'every connection string in the .env to be rewritten for this machine' ($_.Exception.Message) 'The file is above; the message names the key it could not read.'
+}
+if ($urls.Count -eq 0) { Fail 3 'at least one connection string to rewrite' 'the .env holds none' 'The file is not the one start.sh writes; check CLINIC_ENV_FILE.' }
+Set-DotEnvValue -Path $envFile -Key 'PLATFORM_MASTER_KEY_FILE' -Value $masterKey
+Set-DotEnvValue -Path $envFile -Key 'UPLOAD_DIR' -Value $uploadsDir
+Set-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE' -Value (Join-Path $logsDir 'backup-last-success')
+Set-DotEnvValue -Path $envFile -Key 'PORT' -Value "$ApiPort"
+Say ('    ' + $urls.Count + ' connection strings -> 127.0.0.1:' + $PostgresPort)
+Say ('    PLATFORM_MASTER_KEY_FILE -> ' + $masterKey)
+Say ('    UPLOAD_DIR               -> ' + $uploadsDir)
+
+# The file now holds the postgres superuser password, the bypass password and the JWT secret, so its permission is part of the step rather than a
+# detail of it. `chmod 600` under Git Bash on NTFS is a no-op - the file keeps whatever the volume gives it - so this is an ACL, and it is read
+# back: administrators and the system write it, the API accounts read it, nobody inherits anything.
+try {
+  $envGrants = @(($ADMINS + ':F'), ($SYSTEM + ':F'))
+  foreach ($account in $ApiAccounts) { $envGrants += ($account + ':R') }
+  Set-DirectoryAcl -Path $envFile -Grant $envGrants
+  Assert-AclClosed -Path $envFile -Step 3 -Description 'the .env'
+}
+catch {
+  Fail 3 'the .env to be readable only by the accounts that need it' ($_.Exception.Message) 'icacls needs to run as an administrator to change a file permission.'
+}
+$envAcl = (Get-Acl -LiteralPath $envFile).Access | ForEach-Object { $_.IdentityReference.Value }
+Say ('    .env permissions: ' + ($envAcl -join ', '))
+
+# 4 - the cluster, with the owner password the file already carries
+Head 4 'the database cluster'
+$ownerPassword = Get-DotEnvValue -Path $envFile -Key 'POSTGRES_PASSWORD'
+if ($ownerPassword -eq '' -or $ownerPassword -eq 'GENERATE_ME') { Fail 4 'the owner password in the .env' ('it reads "' + $ownerPassword + '"') 'start.sh generates it; an empty or placeholder value means the file is not the one it wrote.' }
 if (Test-Path -LiteralPath (Join-Path $databaseDir 'PG_VERSION')) {
   Say ('    ' + $databaseDir + ' already holds a cluster: not initialised again')
 }
 else {
   $passwordFile = Join-Path $env:TEMP ('pg-superuser-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
-  # A password rather than trust: the owner connection in .env names one, and a cluster that accepts anything is not what a clinic gets.
-  $ownerPassword = [guid]::NewGuid().ToString('N').Substring(0, 24)
   [System.IO.File]::WriteAllText($passwordFile, $ownerPassword)
   $init = Invoke-Native -Exe $initdb -ArgList @('-D', $databaseDir, '-U', 'postgres', ('--pwfile=' + $passwordFile), '-A', 'scram-sha-256', '-E', 'UTF8', '--locale=C')
   Remove-Item -LiteralPath $passwordFile -Force
-  if ($init.Code -ne 0) { Fail 3 ('initdb to create a cluster in ' + $databaseDir) ('exit ' + $init.Code) 'The message above is initdb''s own. A data directory with content in it, or a path the current user cannot write, are the two usual causes.' }
-  # The owner password the .env will carry. It is written by start.sh below as POSTGRES_PASSWORD; this file is how the two agree.
-  [System.IO.File]::WriteAllText($ownerPasswordFile, $ownerPassword, (New-Object System.Text.UTF8Encoding($false)))
+  if ($init.Code -ne 0) { Fail 4 ('initdb to create a cluster in ' + $databaseDir) ('exit ' + $init.Code) 'The message above is initdb''s own. A data directory with content in it, or a path the current user cannot write, are the two usual causes.' }
 }
-if (-not (Test-Path -LiteralPath $ownerPasswordFile)) { Fail 3 'the owner password to be on disk from the initdb run' $ownerPasswordFile ('Re-run with an empty ' + $databaseDir + ' so initdb runs again.') }
-$ownerPassword = ([System.IO.File]::ReadAllText($ownerPasswordFile)).Trim()
 
-# 4 - configuration
-Head 4 'the server configuration'
+# 5 - configuration
+Head 5 'the server configuration'
 $conf = Join-Path $databaseDir 'postgresql.conf'
 $settings = @(
   ('port = ' + $PostgresPort),
@@ -258,26 +413,18 @@ if ($current -notmatch 'native-stack\.ps1') {
 }
 foreach ($setting in $settings) { Say ('    ' + $setting) }
 
-# 5 - the service
-Head 5 'the PostgreSQL service'
-$aclName = 'NETWORK SERVICE'
-if ($ServiceAccount -eq 'LocalSystem' -or $ServiceAccount -eq 'NT AUTHORITY\SYSTEM') { $aclName = 'SYSTEM' }
-# The SID form (S-1-5-20 is NetworkService) works in every language Windows ships; the name form is the fallback.
-$acl = Invoke-Native -Exe 'icacls.exe' -ArgList @($DataRoot, '/grant', '*S-1-5-20:(OI)(CI)F') -Quiet
-if ($acl.Code -ne 0) {
-  $acl = Invoke-Native -Exe 'icacls.exe' -ArgList @($DataRoot, '/grant', ($aclName + ':(OI)(CI)F')) -Quiet
-  if ($acl.Code -ne 0) { Fail 5 ('the data directory to be writable by ' + $aclName) ($acl.Output) 'The service cannot start a cluster it cannot write; the ACL is the reason it would fail, so it is set before the service exists.' }
-}
+# 6 - the service
+Head 6 'the PostgreSQL service'
 $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($existing -eq $null) {
   $register = Invoke-Native -Exe (Join-Path $pgBin 'pg_ctl.exe') -ArgList @('register', '-D', $databaseDir, '-N', $ServiceName, '-S', 'auto', '-U', $ServiceAccount, '-P', '')
-  if ($register.Code -ne 0) { Fail 5 ('the PostgreSQL service ' + $ServiceName + ' to be registered') ('pg_ctl register exited ' + $register.Code) 'pg_ctl needs to run as an administrator to create a service.' }
+  if ($register.Code -ne 0) { Fail 6 ('the PostgreSQL service ' + $ServiceName + ' to be registered') ('pg_ctl register exited ' + $register.Code) 'pg_ctl needs to run as an administrator to create a service.' }
 }
 else {
   Say ('    ' + $ServiceName + ' already exists: not registered again')
 }
 $start = Invoke-Native -Exe 'powershell.exe' -ArgList @('-NoProfile', '-Command', ('Start-Service -Name ' + $ServiceName)) -Quiet
-if ($start.Code -ne 0) { Fail 5 ('the service ' + $ServiceName + ' to start') ($start.Output) ('Look at ' + (Join-Path $databaseDir 'log') + ' for the server''s own message.') }
+if ($start.Code -ne 0) { Fail 6 ('the service ' + $ServiceName + ' to start') ($start.Output) ('Look at ' + (Join-Path $databaseDir 'log') + ' for the server''s own message.') }
 if (-not (Wait-Postgres -BinDir $pgBin -Port $PostgresPort -Seconds $TimeoutSeconds)) {
   $logDir = Join-Path $databaseDir 'log'
   $log = ''
@@ -285,53 +432,9 @@ if (-not (Wait-Postgres -BinDir $pgBin -Port $PostgresPort -Seconds $TimeoutSeco
     $newest = Get-ChildItem -LiteralPath $logDir -File | Sort-Object LastWriteTime | Select-Object -Last 1
     if ($newest -ne $null) { $log = [System.IO.File]::ReadAllText($newest.FullName) }
   }
-  Fail 5 ('PostgreSQL to answer on 127.0.0.1:' + $PostgresPort) ('no answer within ' + $TimeoutSeconds + ' seconds; the service is ' + (Get-Service -Name $ServiceName).Status) ('The server log is above and at ' + $logDir + '. A cluster owned by another account, or a port already taken, are the two usual causes.' + "`n" + $log)
+  Fail 6 ('PostgreSQL to answer on 127.0.0.1:' + $PostgresPort) ('no answer within ' + $TimeoutSeconds + ' seconds; the service is ' + (Get-Service -Name $ServiceName).Status) ('The server log is above and at ' + $logDir + '. A cluster the service account cannot write, or a port already taken, are the two usual causes.' + "`n" + $log)
 }
 Say ('    PostgreSQL answers on 127.0.0.1:' + $PostgresPort)
-
-# 6 - the secrets
-Head 6 'the installation secrets'
-$bash = ''
-foreach ($candidate in @((Join-Path $env:ProgramFiles 'Git\bin\bash.exe'), (Join-Path $env:ProgramFiles 'Git\usr\bin\bash.exe'))) {
-  if (Test-Path -LiteralPath $candidate) { $bash = $candidate; break }
-}
-if ($bash -eq '') {
-  $found = Get-Command bash.exe -ErrorAction SilentlyContinue
-  if ($found -ne $null) { $bash = $found.Source }
-}
-if ($bash -eq '') { Fail 6 'Git Bash to be installed' 'bash.exe was not found' 'The installer installs Git for Windows silently; for a by-hand run, install it first.' }
-$envFile = Join-Path $script:RepoRoot 'deploy\.env'
-if (Test-Path -LiteralPath $envFile) {
-  Say ('    ' + $envFile + ' already exists: the installation''s secrets are kept')
-}
-else {
-  $init = Invoke-Native -Exe $bash -ArgList @('deploy/local/start.sh', '--demo', '--init', '--init-only') -WorkDir $script:RepoRoot
-  if ($init.Code -ne 0) { Fail 6 'start.sh --init --init-only to write deploy\.env' ('exit ' + $init.Code) 'The message above is start.sh''s own; it refuses rather than writing a half installation.' }
-}
-$masterKey = Join-Path $script:RepoRoot 'deploy\secrets\platform-master-key.json'
-if (-not (Test-Path -LiteralPath $masterKey)) { Fail 6 'the master key beside the .env' $masterKey 'start.sh writes it with the secrets; its absence means the --init run did not complete.' }
-
-# The .env is written for a container: three keys name paths that exist only inside one, and the four URLs name the compose service.
-$uploadDir = Join-Path $DataRoot 'Uploads'
-Set-DotEnvValue -Path $envFile -Key 'POSTGRES_PASSWORD' -Value $ownerPassword
-# Each role keeps the password the .env generated for it; only the host, the port and the owner's password change, because those are the three
-# that were facts about the compose stack rather than about the roles.
-$urls = @(
-  @{ Key = 'DATABASE_URL'; Password = (Get-DotEnvValue -Path $envFile -Key 'DB_APP_PASSWORD') },
-  @{ Key = 'DATABASE_BYPASS_URL'; Password = (Get-DotEnvValue -Path $envFile -Key 'DB_BYPASS_PASSWORD') },
-  @{ Key = 'DATABASE_MIGRATION_URL'; Password = $ownerPassword },
-  @{ Key = 'DATABASE_SESSION_STORE_URL'; Password = (Get-DotEnvValue -Path $envFile -Key 'DB_STORE_PASSWORD') }
-)
-foreach ($url in $urls) {
-  $shown = Set-DatabaseUrl -Path $envFile -Key $url.Key -Password $url.Password -HostName '127.0.0.1' -Port $PostgresPort
-  Say ('    ' + $url.Key + ' -> ' + $shown)
-}
-Set-DotEnvValue -Path $envFile -Key 'PLATFORM_MASTER_KEY_FILE' -Value $masterKey
-Set-DotEnvValue -Path $envFile -Key 'UPLOAD_DIR' -Value $uploadDir
-Set-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE' -Value (Join-Path $DataRoot 'Logs\backup-last-success')
-Set-DotEnvValue -Path $envFile -Key 'PORT' -Value "$ApiPort"
-Say ('    PLATFORM_MASTER_KEY_FILE -> ' + $masterKey)
-Say ('    UPLOAD_DIR               -> ' + $uploadDir)
 
 # 7 - the schema
 Head 7 'the database and its roles'
@@ -356,8 +459,8 @@ if ($migrate.Code -ne 0) { Fail 7 'the migrations to apply' ('prisma migrate dep
 
 # 8 - the API
 Head 8 'the API'
-$apiLog = Join-Path $DataRoot 'Logs\api.out.log'
-$apiErr = Join-Path $DataRoot 'Logs\api.err.log'
+$apiLog = Join-Path $logsDir 'api.out.log'
+$apiErr = Join-Path $logsDir 'api.err.log'
 # The env file is quoted as one argument: a path with a space in it would otherwise arrive as two arguments.
 $apiArgs = '--env-file="' + $envFile + '" dist/server.js'
 $api = Start-Process -FilePath 'node.exe' -ArgumentList $apiArgs -WorkingDirectory $serverDir -PassThru -RedirectStandardOutput $apiLog -RedirectStandardError $apiErr
