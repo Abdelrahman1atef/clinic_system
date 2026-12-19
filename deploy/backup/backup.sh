@@ -183,6 +183,14 @@ libpq_url() {
 }
 DUMP_URL="$(libpq_url "$DATABASE_BYPASS_URL")" || fail "database-url"
 
+# A psql answer as a value, with the carriage return Windows puts on it removed. psql writes its output in text mode there, so
+# `$(psql ... -tA -c ...)` captures `t\r` and `[ "$x" = "t" ]` is false for an answer that is correct - which is how a database that was fine read as
+# `rls-bypass-missing` on the first run of this script on a native installation. Linux never sees a `\r`; stripping one costs nothing.
+psql_value() {
+  # `-w` as well as the caller's flags: a value this script captures must never be a prompt, and a helper is the one place that cannot be forgotten.
+  psql -w "$@" | tr -d '\r'
+}
+
 # #222: the run from here on is ONE background job, waited on in the foreground - the only shape in which a trapped signal is handled at every phase.
 # The comment on `on_signal` says why; the short version is that a shell running a command holds a trapped signal until that command finishes, and
 # this script has several slow ones (`pg_restore --list`, `age`, one `rclone` per document). Backgrounding each of them separately is the same fix
@@ -204,8 +212,22 @@ sh "$TARGET_GUARD" "$BACKUP_REMOTE" "$LOCAL_UPLOAD_DIR" || fail "backup-target"
 # windows-latest ended with this run's last output being the target guard's line, and `echo "backup: starting"` comes *after* the check below - so the
 # check below is where it stopped, and a prompt nobody could answer is the shape that stops there without printing anything on stdout.
 echo "backup: target ok; checking the role may read every table"
-BYPASS_OK="$(psql "$DUMP_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c "SELECT CASE WHEN r.rolsuper OR r.rolbypassrls THEN true ELSE (EXISTS (SELECT 1 FROM pg_roles g WHERE g.rolname = 'clinic_rls_bypass') AND pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER') AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'rls_bypass'))) END FROM pg_roles r WHERE r.rolname = current_user")" || fail "rls-bypass-check"
-[ "$BYPASS_OK" = "t" ] || fail "rls-bypass-missing"
+# The answer is a sentence, not a boolean: `ok-superuser`, `ok-bypassrls`, `ok-group`, or the clause that failed with the tables that made it fail. A
+# `false` was three different problems in one word, and the run that produced it cost an hour of guessing which.
+BYPASS_SQL="SELECT CASE
+    WHEN r.rolsuper THEN 'ok-superuser'
+    WHEN r.rolbypassrls THEN 'ok-bypassrls'
+    WHEN NOT EXISTS (SELECT 1 FROM pg_roles g WHERE g.rolname = 'clinic_rls_bypass') THEN 'missing-group-role'
+    WHEN NOT pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER') THEN 'missing-membership:' || current_user
+    WHEN EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'rls_bypass')) THEN 'missing-policy:' || (SELECT string_agg(c.relname, ',' ORDER BY c.relname) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'rls_bypass'))
+    ELSE 'ok-group'
+  END
+  FROM pg_roles r WHERE r.rolname = current_user"
+BYPASS_OK="$(psql_value "$DUMP_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c "$BYPASS_SQL")" || fail "rls-bypass-check"
+case "$BYPASS_OK" in
+  ok-*) : ;;
+  *) fail_with_detail "rls-bypass-missing" "$BYPASS_OK" ;;
+esac
 echo "backup: the role may read every table"
 
 echo "backup: starting $TS"

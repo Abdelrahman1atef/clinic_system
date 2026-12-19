@@ -98,11 +98,16 @@ role_url() {
 # Audit 2026-10-19: never print the target's password (it reaches terminals and CI logs).
 SAFE_TARGET=$(printf '%s' "$TARGET_URL" | sed -E 's#(://[^:/@]+):[^@]*@#\1:***@#')
 
-ROLE="$(psql "$TARGET_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c 'SELECT current_user')" || refuse "cannot connect to $SAFE_TARGET"
+# psql writes its output in text mode on Windows, so a captured value ends `\r` and every comparison against it is false - `0\r` is not `0`, and a
+# restore into an empty database was refused as "not empty" for that reason alone.
+psql_value() {
+  psql -w "$@" | tr -d '\r'
+}
+ROLE="$(psql_value "$TARGET_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c 'SELECT current_user')" || refuse "cannot connect to $SAFE_TARGET"
 case "$ROLE" in
   clinic_app | clinic_bypass) refuse "connect as the database owner (the role migrations run as), not $ROLE" ;;
 esac
-TABLES="$(psql "$TARGET_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S')")"
+TABLES="$(psql_value "$TARGET_URL" -X -A -t -w -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'S')")"
 if [ "$TABLES" != "0" ]; then
   [ "$FORCE" = "1" ] || refuse "$SAFE_TARGET is not empty ($TABLES relations) — restore into an empty database, or pass --force to replace it"
   TARGET_KEY="$(db_key "$TARGET_URL")"

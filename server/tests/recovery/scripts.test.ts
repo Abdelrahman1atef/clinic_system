@@ -9,6 +9,7 @@
 
 import { spawnSync } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 const BACKUP = path.resolve(__dirname, '../../../deploy/backup');
@@ -40,6 +41,41 @@ describe('the backup shell outside the image', () => {
         });
       }
     }
+  });
+
+  it('takes the carriage return off a psql answer, because Windows puts one there', () => {
+    // psql writes text mode on Windows, so `$(psql -tA -c ...)` captures `t\r`, `[ "$x" = "t" ]` is false, and a database that was correct read as
+    // `rls-bypass-missing` on the first native run. The function is taken out of each script and run against a stub psql that prints the Windows shape.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'psql-value-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'psql'), '#!/bin/sh\nprintf \'ok-group\\r\\n\'\n', { mode: 0o755 });
+      for (const name of ['backup.sh', 'restore.sh']) {
+        const text = read(name);
+        const start = text.indexOf('psql_value() {');
+        expect({ name, found: start > -1 }).toEqual({ name, found: true });
+        const fn = text.slice(start, text.indexOf('\n}', start) + 2);
+        // Command substitution, which is how every caller reads it: the trailing newline goes and only the carriage return matters.
+        const run = spawnSync('bash', ['-c', `${fn}\nX="$(psql_value anything)"; printf '%s' "$X"`], {
+          env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ''}` },
+          encoding: 'utf8',
+        });
+        expect({ name, out: run.stdout, code: run.status }).toEqual({ name, out: 'ok-group', code: 0 });
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('says which clause of the bypass check failed, not just that it did', () => {
+    // `false` was three different problems in one word: no membership, a missing policy, or a role that is not there at all. The database answers with
+    // the clause and the tables, and the run carries that sentence into its detail.
+    const script = code(read('backup.sh'));
+    for (const clause of ["'ok-superuser'", "'ok-bypassrls'", "'ok-group'", "'missing-group-role'", "'missing-membership:'", "'missing-policy:'"]) {
+      expect(script).toContain(clause);
+    }
+    expect(script).toContain('case "$BYPASS_OK" in');
+    expect(script).toContain('ok-*) : ;;');
+    expect(script).toContain('fail_with_detail "rls-bypass-missing" "$BYPASS_OK"');
   });
 
   it('says what it is doing between the target guard and the dump, so a stall names its own statement', () => {
