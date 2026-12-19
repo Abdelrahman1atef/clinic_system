@@ -1,5 +1,7 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
+import { spawnSync } from 'child_process';
 
 /**
  * 079 (#270): a new required secret was added to the examples and to CI, and not to the three paths a real install takes - the installer, the restore and the
@@ -13,10 +15,13 @@ const ROOT = path.resolve(__dirname, '../../..');
 const START = path.join(ROOT, 'deploy/local/start.sh');
 const EXAMPLE = path.join(ROOT, 'deploy/env.local.example');
 const DOC = path.join(ROOT, 'docs/operations/deployment.md');
+const PRODUCTION_EXAMPLE = path.join(ROOT, 'deploy/env.production.example');
+const RESTORE = path.join(ROOT, 'deploy/backup/restore.sh');
 
 const startScript = fs.readFileSync(START, 'utf8');
 const example = fs.readFileSync(EXAMPLE, 'utf8');
 const doc = fs.readFileSync(DOC, 'utf8');
+const productionExample = fs.readFileSync(PRODUCTION_EXAMPLE, 'utf8');
 
 /** The `-e "s|pattern|replacement|"` expressions the installer runs over the example, in the order it runs them. */
 const installerRules = (): Array<{ pattern: RegExp; replacement: string }> =>
@@ -65,5 +70,64 @@ describe('the deployment doc lists the database secrets the example ships (#270)
       .filter((name): name is string => !!name && (name.startsWith('DATABASE_') || name.startsWith('DB_')));
     expect(variables.length).toBeGreaterThan(3);
     expect(variables.filter((name) => !doc.includes(name))).toEqual([]);
+  });
+});
+
+/**
+ * The production example is the other half of the same class, and the installer never touches it: an operator copies it and fills `REPLACE_ME` by hand, so a
+ * required secret deleted from it is a secret that operator never knows to set - silently, with a green suite, because nothing reads that file.
+ */
+const REQUIRED_IN_PRODUCTION = [
+  'DB_APP_PASSWORD',
+  'DB_BYPASS_PASSWORD',
+  'DB_STORE_PASSWORD',
+  'DATABASE_URL',
+  'DATABASE_BYPASS_URL',
+  'DATABASE_MIGRATION_URL',
+  'DATABASE_SESSION_STORE_URL',
+];
+
+describe('the production example ships every required database secret (#270)', () => {
+  const assignment = (name: string): string | undefined =>
+    new RegExp(`^${name}=(.*)$`, 'm').exec(productionExample)?.[1];
+
+  it('lists each one, with a placeholder the operator has to fill', () => {
+    const missing = REQUIRED_IN_PRODUCTION.filter((name) => assignment(name) === undefined);
+    expect(missing).toEqual([]); // deleting a required line is the failure this catches
+    const unfilled = REQUIRED_IN_PRODUCTION.filter((name) => !(assignment(name) ?? '').includes('REPLACE_ME'));
+    expect(unfilled).toEqual([]); // and a value that looks settled would be shipped as if it were a real secret
+  });
+});
+
+/**
+ * `restore.sh` rebuilds the roles on the recovered copy, and a login role with no password is a role nothing can use. This runs the script with one password
+ * missing at a time and asserts it refuses **before** it touches anything - the checks sit above the first tool call, so a real refusal is what comes back.
+ */
+describe('restore.sh refuses without each role password (#270)', () => {
+  const run = (env: Record<string, string>) => {
+    const key = path.join(os.tmpdir(), `restore-key-${process.pid}.txt`);
+    fs.writeFileSync(key, 'AGE-SECRET-KEY-TEST');
+    const result = spawnSync(
+      'bash',
+      [RESTORE, path.join(os.tmpdir(), 'no-such-dump.age'), '--key', key, '--target', 'postgresql://postgres@127.0.0.1:1/x', '--operator', 'test', '--reason', 'test'],
+      { env: { ...process.env, ...env }, encoding: 'utf8' },
+    );
+    fs.rmSync(key, { force: true });
+    return { status: result.status, out: `${result.stdout ?? ''}${result.stderr ?? ''}` };
+  };
+
+  it('refuses when DB_APP_PASSWORD is missing', () => {
+    const { status, out } = run({ DB_BYPASS_PASSWORD: 'b', DB_STORE_PASSWORD: 's' });
+    expect({ status, named: out.includes('DB_APP_PASSWORD is required') }).toEqual({ status: 1, named: true });
+  });
+
+  it('refuses when DB_BYPASS_PASSWORD is missing', () => {
+    const { status, out } = run({ DB_APP_PASSWORD: 'a', DB_STORE_PASSWORD: 's' });
+    expect({ status, named: out.includes('DB_BYPASS_PASSWORD is required') }).toEqual({ status: 1, named: true });
+  });
+
+  it('refuses when DB_STORE_PASSWORD is missing', () => {
+    const { status, out } = run({ DB_APP_PASSWORD: 'a', DB_BYPASS_PASSWORD: 'b' });
+    expect({ status, named: out.includes('DB_STORE_PASSWORD is required') }).toEqual({ status: 1, named: true });
   });
 });
