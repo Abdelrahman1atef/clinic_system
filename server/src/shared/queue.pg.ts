@@ -67,15 +67,33 @@ const settingsOf = (name: string, defaults: JobOptions = {}): QueueSettings => {
   };
 };
 
+/** The variable the queue's own role is configured through. Named here so the refusal and the health check say the same thing. */
+export const QUEUE_URL_VARIABLE = 'DATABASE_QUEUE_URL';
+
+/** Whether the queue has its own role configured. Readiness reports an installation that does not as not-ready. */
+export const queueRunsOnOwnRole = (): boolean => !!env.DATABASE_QUEUE_URL;
+
 const client = async (): Promise<PgBoss> => {
   if (boss) return boss;
+  // 079 (#279): **the connection is the queue's own role, and there is no fallback.** A fallback to the bypass URL is what the issue exists to end: the queue
+  // would quietly keep the widest connection in the codebase, and the only thing left saying otherwise would be a test that reads this file. Checked before the
+  // dynamic import so the refusal does not depend on the package being loadable.
+  if (!env.DATABASE_QUEUE_URL) {
+    throw new Error(
+      `${QUEUE_URL_VARIABLE} is not set: the queue connects as app_queue, which has DML on pgboss.* and no privilege in public. ` +
+        'Set it to the role\'s connection string (the installer provisions the role and sets this); there is deliberately no fallback to the bypass connection.',
+    );
+  }
   // Loaded on demand: `pg-boss` is ESM-only, and a static import puts it in the module graph of every file that imports the facade - including a Jest run that will
   // never use this driver, which then fails to load the package at all.
   const { PgBoss } = await import('pg-boss');
-  const connectionString = env.DATABASE_BYPASS_URL ?? env.DATABASE_URL;
+  const connectionString = env.DATABASE_QUEUE_URL;
   const instance = new PgBoss({
     connectionString,
     schema: 'pgboss',
+    // **The schema and its objects belong to the installer, not to a runtime process.** `migrate: false` makes pg-boss skip its own installation and use what is
+    // there; `src/cli/queue-schema.ts` is the step that creates it, as the owner, and grants `app_queue` through the owner's default privileges.
+    migrate: false,
     // **The schema belongs to the migration, not to this constructor.** pg-boss's install begins with `CREATE SCHEMA IF NOT EXISTS pgboss`, and PostgreSQL
     // checks that statement against `CREATE` on the *database* before its `IF NOT EXISTS` short circuit - so a login role is refused with `permission denied
     // for database` even when the schema exists and is granted to it (measured on PostgreSQL 16, pg-boss 10). `20261219030000_queue_schema` creates and

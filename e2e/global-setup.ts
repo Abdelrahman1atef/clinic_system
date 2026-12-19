@@ -243,6 +243,10 @@ export default async function globalSetup() {
     // the operation rather than running it unprotected - which in the e2e stack means the API never becomes ready.
     DB_STORE_PASSWORD: storePassword,
     DATABASE_SESSION_STORE_URL: database('app_session_store', storePassword),
+    // 079 (#279): the queue's own role. `migrate` runs `queue-schema` after the migrations, which creates pg-boss's objects as the owner and grants this role
+    // through the owner's default privileges; the API then starts the queue with `migrate: false` on this connection.
+    DB_QUEUE_PASSWORD: storePassword,
+    DATABASE_QUEUE_URL: database('app_queue', storePassword),
     // 031: signs the public site's bot check — production refuses to start without 32+ characters.
     PUBLIC_CHALLENGE_SECRET: randomSecret(48),
     // 043: production refuses to start without a backup heartbeat; the e2e stack runs no backup, so nothing pings it.

@@ -8,7 +8,7 @@ import { expandReferences } from '../config/expand-env';
 /**
  * 028 (research R1): creates / refreshes the application roles of row-level security through the owner
  * connection — the same statements as prisma/roles.sql, for environments without `psql` (development, the test
- * global setup, the deploy `migrate` job via dist/cli/db-roles.js). `npm run db:roles [-- --url <owner-url>]`; passwords from DB_APP_PASSWORD / DB_BYPASS_PASSWORD.
+ * global setup, the deploy `migrate` job via dist/cli/db-roles.js). `npm run db:roles [-- --url <owner-url>]`; passwords from DB_APP_PASSWORD / DB_BYPASS_PASSWORD / DB_STORE_PASSWORD / DB_QUEUE_PASSWORD.
  *
  * D3 P1 (managed PostgreSQL without a superuser or BYPASSRLS): the cross-organisation roles no longer depend on the `BYPASSRLS`
  * attribute, which managed services refuse to hand out. A NOLOGIN group role `clinic_rls_bypass` has one permissive policy on every
@@ -336,13 +336,20 @@ export const ownerConnectionUrl = (
 
 export const main = async () => {
   const ownerUrl = ownerConnectionUrl();
-  const passwords = { app: process.env.DB_APP_PASSWORD, bypass: process.env.DB_BYPASS_PASSWORD, store: process.env.DB_STORE_PASSWORD };
+  const passwords = {
+    app: process.env.DB_APP_PASSWORD,
+    bypass: process.env.DB_BYPASS_PASSWORD,
+    store: process.env.DB_STORE_PASSWORD,
+    // 079 (#279): the queue's own role. Absent here, the role is created without a password and the API's `DATABASE_QUEUE_URL` cannot log in - the queue
+    // refuses to start, which is the intended failure, but only because this line ran.
+    queue: process.env.DB_QUEUE_PASSWORD,
+  };
   const production = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production';
   if (production && (!passwords.app || !passwords.bypass)) {
     throw new Error('DB_APP_PASSWORD and DB_BYPASS_PASSWORD are required in production');
   }
   await ensureRoles(ownerUrl, passwords);
-  console.log(`Database roles clinic_app, clinic_bypass and ${STORE_ROLE} are in place.`);
+  console.log(`Database roles clinic_app, clinic_bypass, ${STORE_ROLE} and ${QUEUE_ROLE} are in place.`);
 };
 
 export const runCli = (): void => {

@@ -12,8 +12,10 @@ import path from 'path';
  * statement written the way a careless edit would write it, asserted to be **rejected** - otherwise a classifier that accepts everything would pass this file
  * and look like a guarantee.
  *
- * What this does NOT claim: that the connection cannot reach a clinic table. It can, until #279 gives the queue its own role. The sentence being tested is the
- * narrower true one.
+ * **#279 has landed the role, so this is the second line now, not the only one.** The connection is `DATABASE_QUEUE_URL` - `app_queue`, with DML on `pgboss.*`
+ * and nothing in `public` - and `tests/architecture/queue-role.test.ts` proves that by connecting as it and running a query against a clinic table. This file
+ * still has a job: the grant says which tables the role *may* reach, and this says which ones the driver *asks for*. A future statement naming a `public`
+ * table would pass the grant test only if the role were widened, and fail here either way.
  */
 const source = fs.readFileSync(path.resolve(__dirname, '../../src/shared/queue.pg.ts'), 'utf8');
 
