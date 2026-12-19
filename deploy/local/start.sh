@@ -27,6 +27,8 @@
 #
 #   deploy/local/start.sh --is-loopback <name>   print `loopback` and exit 0, or `name` and exit 1. The one definition of a name a clinic cannot
 #                                                be served on, for anything that would otherwise keep a second copy of the rule.
+#   deploy/local/start.sh --init --init-only     write deploy/.env and the master key, then stop. The secret generation without a stack: the
+#                                                native Windows installation needs the same secrets and has no Docker to continue into.
 set -eu
 
 say() { printf '%s\n' "$*"; }
@@ -39,6 +41,41 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 # Lower-cased first, so `LOCALHOST` gets the same answer as `localhost`. `127.*` covers `127.1` and `127.0.0.1.` as well as the dotted quad;
 # `localhost.` is the same host in its absolute form; `::ffff:127.0.0.1` is the same address mapped into IPv6; `0.0.0.0` is not an address a
 # browser can reach a clinic at. A bracketed `[::1]` only arrives from a shell - the installer strips the brackets before it asks.
+# One key in the .env, rewritten in place. `sed -i` writes its temporary file in the current directory and renames it over the target, which fails
+# across volumes with "Invalid cross-device link" - and a .env in C:\ProgramData with the checkout on D:\ is exactly that, which is how the native
+# Windows installation failed its first run: the file was created, the rewrite was refused, and the line after it still said it had been written.
+# So: the temporary file goes beside the target, the value is passed through awk (a path with an & or a | is a value, not a pattern), and the
+# result is read back before anything claims it.
+set_env_value() {
+  key="$1"
+  value="$2"
+  # The value goes through the environment, not `awk -v`: `-v` processes escape sequences in its argument, so `-v v='D:\clinic-backup'` writes
+  # `D:clinic-backup` and `-v v='\\nas\share'` writes something else again. The read-back below would then blame the write for what the
+  # assignment did, which is how this helper spent a run accusing itself. `ENVIRON` is a value, byte for byte.
+  # A .env line is one line: a value that spans two would be read back by the next line of the file, and `grep -qxF` below would find both lines
+  # and report success. Refused here, before anything is written.
+  if [ "$(printf '%s\n' "$value" | wc -l | tr -d ' ')" != "1" ]; then
+    die "${key} cannot be written to $ENV_FILE: its value spans more than one line, and one .env line is one line"
+  fi
+  lines_before="$(wc -l <"$ENV_FILE" | tr -d ' ')"
+  ENV_KEY="$key" ENV_VALUE="$value" awk 'BEGIN { FS = OFS = "="; k = ENVIRON["ENV_KEY"]; v = ENVIRON["ENV_VALUE"] }
+    $1 == k { print k "=" v; done = 1; next } { print } END { if (!done) print k "=" v }' \
+    "$ENV_FILE" >"$ENV_FILE.tmp" || die "could not rewrite ${key} in $ENV_FILE"
+  # The file survived the rewrite, not just the line: a rewrite that truncated it and then appended this one key would pass the read-back below
+  # with the rest of the installation gone. A replacement keeps the count, an addition adds exactly one line, and a value carrying a newline
+  # adds more - which is refused here rather than written into a file a shell sources.
+  lines_after="$(wc -l <"$ENV_FILE.tmp" | tr -d ' ')"
+  case "$lines_after" in
+    "$lines_before" | "$((lines_before + 1))") ;;
+    *)
+      rm -f "$ENV_FILE.tmp"
+      die "rewriting ${key} in $ENV_FILE left ${lines_after} lines where ${lines_before} was expected: the value may carry a newline, or the rewrite lost the file"
+      ;;
+  esac
+  mv "$ENV_FILE.tmp" "$ENV_FILE" || die "could not replace $ENV_FILE after rewriting ${key}"
+  grep -qxF "${key}=${value}" "$ENV_FILE" || die "${key} is not what this run just wrote to $ENV_FILE"
+}
+
 is_loopback_name() {
   normalized="$(printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z')"
   case "$normalized" in
@@ -65,6 +102,7 @@ while [ $# -gt 0 ]; do
     --init) INIT=1; shift ;;
     --demo) DEMO=1; shift ;;
     --clinic) CLINIC=1; shift ;;
+    --init-only) INIT_ONLY=1; shift ;;
     --is-loopback)
       # Answers the one question and exits: nothing is read, written or started.
       shift
@@ -83,7 +121,11 @@ done
 [ "$DEMO" = "1" ] && [ "$CLINIC" = "1" ] && die "--demo and --clinic are two different installations: --demo makes no backups, --clinic needs a backup key on removable media and a backup disk. Choose one"
 
 
-ENV_FILE="deploy/.env"
+# Where the installation's files live. A checkout keeps them beside it; the native Windows installation keeps them in
+# `C:\ProgramData\Kelancare\Configuration` and `...\Secrets`, which is the tree §7.5 names and the tree the ACLs protect, so a copy step would
+# be a second file with a second set of permissions.
+ENV_FILE="${CLINIC_ENV_FILE:-deploy/.env}"
+MASTER_KEY_FILE="${CLINIC_MASTER_KEY_FILE:-deploy/secrets/platform-master-key.json}"
 COMPOSE_FILE="deploy/compose.yaml"
 # T071-01: the clinic's backup media is bound only for a local installation, so it lives in an override that this script adds and nothing
 # else does. The base file is also what the backup-restore rehearsal runs in CI, where there is no clinic disk to bind.
@@ -152,7 +194,7 @@ if [ "$INIT" = "1" ]; then
     fi
   fi
   umask 077
-  mkdir -p deploy/secrets
+  mkdir -p "$(dirname "$MASTER_KEY_FILE")"
   # One value per GENERATE_ME, so the database password in the URLs matches the one in DB_APP_PASSWORD. 079 (#270): the store role's password has two
   # placeholders of its own (`DB_STORE_PASSWORD` and the one inside `DATABASE_SESSION_STORE_URL`), and both are required - the API, the seed and every CLI
   # fail closed without the URL, so a placeholder left here is an installation that starts and then refuses every lock and claim.
@@ -183,21 +225,39 @@ if [ "$INIT" = "1" ]; then
     # T038-01: the age key pair the dump is encrypted to. Generated inside the backup image (the host has no `age`, and a Windows Git Bash
     # has neither `age` nor `openssl`), then the PRIVATE half is moved to AGE_KEY_OUT and the public half is written into .env. Nothing
     # under deploy/secrets/ keeps a copy: the machine that holds the database does not hold the key that opens its backups.
+    key_existed=0
     if [ -f "$AGE_KEY_OUT" ]; then
-      RECIPIENT="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir:ro" \
-        --entrypoint sh backup -c "age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")" | tail -1)" \
+      key_existed=1
+      # The status of a pipeline is the status of its last command, so `RECIPIENT="$(docker ... | tail -1)" || die` never fires: `tail` exits 0
+      # on an empty stream. The container's output is captured first, so its status survives, and the last line is taken here.
+      key_output="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir:ro" \
+        --entrypoint sh backup -c "age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")")" \
         || die "could not read the recipient of the existing key at $AGE_KEY_OUT — is the backup image buildable? (docker compose -f $COMPOSE_FILE build backup)"
+      RECIPIENT="$(printf '%s\n' "$key_output" | tail -1)"
       say "0/6  using the key already at $AGE_KEY_OUT"
     else
       # Generated into the mounted folder, then moved: `mv` across devices copies and unlinks, so no half-written key is left on the media
       # if the stick is pulled out mid-write.
-      RECIPIENT="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir" \
-        --entrypoint sh backup -c "age-keygen -o /keydir/$(basename "$AGE_KEY_OUT") 2>/dev/null && age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")" | tail -1)" \
+      # Captured first, for the same reason as the branch above: `| tail -1` reports `tail`'s status, not the container's.
+      key_output="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir" \
+        --entrypoint sh backup -c "age-keygen -o /keydir/$(basename "$AGE_KEY_OUT") 2>/dev/null && age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")")" \
         || die "could not generate the backup key pair - is the backup image buildable? (docker compose -f $COMPOSE_FILE build backup)"
-      case "$RECIPIENT" in
-        age1*) ;;
-        *) rm -f "$AGE_KEY_OUT"; die "the backup image did not return an age recipient (got: $RECIPIENT)" ;;
-      esac
+      RECIPIENT="$(printf '%s\n' "$key_output" | tail -1)"
+    fi
+    # One check for both branches: a recipient is what this .env needs, and which branch produced it does not change what a good one looks like.
+    case "$RECIPIENT" in
+      age1*) ;;
+      *)
+        # Only a key this run generated is deleted. An existing key that will not yield a recipient is a broken backup image or the wrong file,
+        # and deleting it would throw away the only thing that opens the backups already on the media.
+        if [ "$key_existed" = "1" ]; then
+          die "the existing key at $AGE_KEY_OUT did not yield an age recipient (got: ${RECIPIENT:-nothing}); the key is left where it is - check the backup image with: docker compose -f $COMPOSE_FILE build backup"
+        fi
+        rm -f "$AGE_KEY_OUT"
+        die "the backup image did not return an age recipient (got: ${RECIPIENT:-nothing})"
+        ;;
+    esac
+    if [ "$key_existed" = "0" ]; then
       # 600 where the filesystem has permissions. On exFAT (the usual Windows stick) chmod does nothing, so the key stays readable to anyone who
       # plugs the stick in — said here rather than swallowed, because a stick can be lost and the `|| true` used to leave no trace of that.
       if chmod 600 "$AGE_KEY_OUT" 2>/dev/null; then
@@ -211,7 +271,7 @@ if [ "$INIT" = "1" ]; then
       say "      $AGE_KEY_OUT is now the ONLY copy of the key that opens these backups. Copy it to a second stick kept somewhere else, and"
       say "      keep the two apart: this script cannot prove you did, so the run sheet has a line for it (docs/operations/local-backup-keys.md)."
     fi
-    sed -e "s|^BACKUP_AGE_RECIPIENT=.*|BACKUP_AGE_RECIPIENT=${RECIPIENT}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    set_env_value BACKUP_AGE_RECIPIENT "$RECIPIENT"
     # T038-01: and it stays off the machine. A key generated above landed on the media; anything that appeared under deploy/secrets during this
     # run is a copy on the host, which is the thing this whole step exists to prevent.
     HOST_KEY="$(grep -rl '^AGE-SECRET-KEY-' deploy/secrets 2>/dev/null | head -1 || true)"
@@ -219,17 +279,16 @@ if [ "$INIT" = "1" ]; then
   fi
   # T071-01: the clinic's backup disk. Passed as `BACKUP_TARGET_DIR=D:/clinic-backup start.sh --init`, and checked before the stack comes up.
   if [ -n "${BACKUP_TARGET_DIR:-}" ]; then
-    sed -e "s|^BACKUP_TARGET_DIR=.*|BACKUP_TARGET_DIR=${BACKUP_TARGET_DIR}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    set_env_value BACKUP_TARGET_DIR "$BACKUP_TARGET_DIR"
   fi
   # 079 (WP-02 T016-02): this installation's identity, generated once and kept in the file. It names every queue in Redis, so two clinics
   # restored from one image must not share it. It is not a secret and it is not derivable: a restore onto new hardware brings the database and
   # not this file, which is why the backup manifest records the id the backup was written under and the run sheet says what to do when they differ.
   if ! grep -q '^INSTALLATION_ID=..*' "$ENV_FILE"; then
     INSTALLATION_ID="clinic-$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-    sed -e "s|^INSTALLATION_ID=.*|INSTALLATION_ID=${INSTALLATION_ID}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    set_env_value INSTALLATION_ID "$INSTALLATION_ID"
     say "0/6  installation id ${INSTALLATION_ID} written to $ENV_FILE (it names this installation's queue namespace)"
   fi
-  MASTER_KEY_FILE="deploy/secrets/platform-master-key.json"
   printf '{"keys":{"k1":"%s"}}\n' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" >"$MASTER_KEY_FILE"
   chmod 600 "$ENV_FILE"
   # 644, not 600: the API runs as uid 1000 inside its container and a bind mount keeps the host file's owner, so 600 here is a file the API
@@ -246,12 +305,22 @@ fi
 if [ -f "$ENV_FILE" ] && ! grep -q '^INSTALLATION_ID=..*' "$ENV_FILE"; then
   NEW_ID="clinic-$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
   if grep -q '^INSTALLATION_ID=' "$ENV_FILE"; then
-    sed -e "s|^INSTALLATION_ID=.*|INSTALLATION_ID=${NEW_ID}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    set_env_value INSTALLATION_ID "$NEW_ID"
   else
     printf 'INSTALLATION_ID=%s\n' "$NEW_ID" >>"$ENV_FILE"
   fi
   say "0/6  INSTALLATION_ID was not set: added ${NEW_ID} to $ENV_FILE (it names this installation's queue namespace)."
   say "      If this machine is a restore, use the id the backup manifest records instead - docs/operations/backup-restore.md."
+fi
+
+# --- 0c. --init-only: the secrets, and nothing that needs a stack -------------------------------------------------
+# 079 WP-06: the native Windows installation generates the same secrets from the same example and has no Docker to continue into. Stopping here
+# is what lets it use this script rather than a second implementation of the same file - and the four switches, the placeholders and the master
+# key stay defined in one place.
+if [ "${INIT_ONLY:-0}" = "1" ]; then
+  [ "$INIT" = "1" ] || die "--init-only writes the installation's secrets; it means nothing without --init"
+  say "0/6  --init-only: $ENV_FILE is written and nothing was started"
+  exit 0
 fi
 
 # --- 1. the name ------------------------------------------------------------------------------------------------
