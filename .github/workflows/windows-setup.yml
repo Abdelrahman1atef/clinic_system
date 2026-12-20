@@ -93,7 +93,11 @@ jobs:
           }
           # The claim, checked rather than assumed: if any of these still resolves, the install below would be passing on something the clinic's
           # machine does not have, and this step is the one that has to say so.
-          foreach ($probe in @('git.exe', 'bash.exe', 'node.exe', 'npm.cmd')) {
+          #
+          # `bash.exe` is deliberately not one of the probes: the image carries `C:\Windows\System32\bash.exe` (WSL) and System32 is on the PATH
+          # this step runs with, so it resolves on a machine where Git is genuinely gone. The shell this install needs is Git's, and the line after
+          # this loop asks about that one by its path.
+          foreach ($probe in @('git.exe', 'node.exe', 'npm.cmd')) {
             $found = Get-Command $probe -ErrorAction SilentlyContinue
             if ($found -ne $null) { throw ($probe + ' still resolves to ' + $found.Source + ': this step has not created the condition the install is held to') }
           }

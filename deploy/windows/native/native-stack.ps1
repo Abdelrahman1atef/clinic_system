@@ -909,6 +909,13 @@ try {
   foreach ($account in $readGrants) { $envGrants += ($account + ':R') }
   Set-DirectoryAcl -Path $envFile -Grant $envGrants
   Set-SecretsAcl -Path $secretsDir -ReadAccounts $readGrants
+  # The program and the runtime, here rather than with the gateway's grants in step 9: both are inside Program Files now, a Program Files directory
+  # grants a virtual service account nothing, and this step starts the services a few lines below. A grant that arrives after the first start arrives
+  # too late - the API would exit on a file it cannot read, and the failure would read as a health check that never answered.
+  $programRead = @()
+  foreach ($account in $readGrants) { $programRead += ($account + ':(OI)(CI)RX') }
+  Add-DirectoryGrant -Path $programDir -Grant $programRead
+  Add-DirectoryGrant -Path $runtimeDir -Grant $programRead
 }
 catch {
   Fail 8 'the services to be given the access they need' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
@@ -1088,7 +1095,8 @@ try {
   Add-DirectoryGrant -Path $siteRoot -Grant $gatewayRead
   Add-DirectoryGrant -Path $gatewayDir -Grant $gatewayRead
   Add-DirectoryGrant -Path $binDir -Grant (@($gatewayRead) + $runtimeRead)
-  Add-DirectoryGrant -Path $serverDir -Grant $runtimeRead
+  # `Host\app` and `Host\node` are not here: step 8 grants the API and the worker read on both before it starts them, which is the only place that
+  # can - the accounts do not exist before that step installs the services.
 }
 catch {
   Fail 9 'the services to be able to read what they run' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'

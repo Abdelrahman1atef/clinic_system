@@ -423,6 +423,10 @@ describe('the native stack, as an installation rather than a database', () => {
 describe('the payload the setup carries', () => {
   const installHost = fs.readFileSync(path.join(ROOT, 'deploy/windows/setup/install-host.ps1'), 'utf8');
   const buildPayload = fs.readFileSync(path.join(ROOT, 'deploy/windows/setup/build-payload.ps1'), 'utf8');
+  const setupWorkflow = fs.readFileSync(path.join(ROOT, '.github/workflows/windows-setup.yml'), 'utf8');
+  // The step names, in the order the job runs them. Anchored on the `- name:` lines rather than on prose about them: a comment that mentions a step
+  // is not the step, and a check that cannot tell the two apart proves nothing.
+  const stepNames = [...setupWorkflow.matchAll(/^ {6}- name: (.+)$/gm)].map((match) => match[1].trim());
 
   it("runs the installation with the payload's own runtime, shell, binaries and app", () => {
     // The point of the payload is that a clinic's machine has none of these. If the entry point fell back to the PATH for any of them, the install
@@ -443,6 +447,64 @@ describe('the payload the setup carries', () => {
       expect(installHost).toContain(piece);
     }
     expect(installHost).toContain('postgresql-*-windows-x64-binaries.zip');
+  });
+
+  it('runs the clinic from the installation, not from the payload it was installed out of', () => {
+    // The payload is a download, and the installer deletes it. Both Node services used to take their executable and their working directory from
+    // the payload root, so the first thing an installer that cleaned up after itself would do is stop the API and the worker. The program and the
+    // runtime are copied into Host\app and Host\node, and nothing below that copy reaches back into the payload for either.
+    expect(script).toContain("$programDir = Join-Path $hostDir 'app'");
+    expect(script).toContain("$runtimeDir = Join-Path $hostDir 'node'");
+    expect(script).toContain("$nodeExePath = Join-Path $runtimeDir 'node.exe'");
+    expect(script).toContain('$serverDir = $programDir');
+    expect(script).not.toContain("$serverDir = Join-Path $script:RepoRoot 'server'");
+    expect(script).not.toContain('$nodeExePath = $NodeExe');
+    expect(script).toContain("'dist', 'prisma', 'node_modules'");
+    // Inside Program Files a directory grants a virtual service account nothing, and step 8 starts the services before step 9 runs: the read grants
+    // for the program and the runtime are made in step 8, before the first start, not with the gateway's.
+    expect(script).toContain('Add-DirectoryGrant -Path $runtimeDir -Grant $programRead');
+    expect(at(script, 'Add-DirectoryGrant -Path $runtimeDir')).toBeLessThan(at(script, "-ArgList @('start', $service.Name)"));
+    // And the lane proves it rather than taking the copy's word: the payload is deleted and the services restarted before the clinic is asked for
+    // its address, so an installation still running from where it was unpacked fails on the runner.
+    expect(setupWorkflow).toContain("Remove-Item -LiteralPath 'D:\\payload'");
+    expect(stepNames.indexOf('the payload is deleted, and the clinic still runs')).toBeGreaterThan(
+      stepNames.indexOf('the clinic, installed from the payload')
+    );
+    expect(stepNames.indexOf('the clinic answers, and the services are running')).toBeGreaterThan(
+      stepNames.indexOf('the payload is deleted, and the clinic still runs')
+    );
+  });
+
+  it("checks a pinned binary's companions against their own digest", () => {
+    // `age-keygen.exe` is the tool that generates the key every backup is encrypted to. It sat in the table as a name to be tested for existence
+    // while the README said each file was checked against the same pinned digest: a substituted key generator beside a verified `age.exe` hands over
+    // the clinic's backups. Every companion now carries a digest, in the payload and after the archive is unpacked.
+    expect(script).toContain('AlsoSha256');
+    expect(script).toContain('1549c7049be32695594bedd09bbd352a94b6013a9d5c43364f3c6cd7a09ab61c');
+    expect(script).toContain('Get-CompanionPin');
+    expect(script).toContain('$companionDigest = (Get-FileHash -LiteralPath $companion -Algorithm SHA256).Hash.ToLower()');
+    // A row with a companion and no digest for it is a script defect, not a machine's problem: it throws by name rather than comparing to $null.
+    expect(script).toContain('add it to AlsoSha256 in the pinned table');
+  });
+
+  it('creates the machine it claims, instead of describing one', () => {
+    // A `windows-latest` image ships Git for Windows and Node.js, so a lane that only says "a machine that has nothing" passes on fallbacks a
+    // clinic's machine cannot use: -BashPath and -NodeExe would be arguments nothing had to honour. The step moves Git off the disk and runs on a
+    // PATH with no Node.js, and it fails if either is still reachable afterwards.
+    expect(stepNames).toContain('the machine has no Git and no Node.js');
+    expect(setupWorkflow).toContain('Rename-Item -LiteralPath $git');
+    expect(setupWorkflow).toContain('.off-the-machine');
+    expect(setupWorkflow).toContain("if (Test-Path -LiteralPath 'C:\\Program Files\\Git\\bin\\bash.exe')");
+    for (const probe of ['git.exe', 'node.exe', 'npm.cmd']) { expect(setupWorkflow).toContain(probe); }
+    // Not `bash.exe`: the image carries `C:\Windows\System32\bash.exe` (WSL) and System32 is on the PATH this step runs with, so probing it by name
+    // fails on a machine where Git is genuinely gone. Git's own shell is asked about by its path instead.
+    expect(setupWorkflow).toContain('C:\\Windows\\System32\\bash.exe');
+    expect(setupWorkflow).not.toContain("'bash.exe', 'node.exe'");
+    // The install step runs under that same PATH, and Git is put back before the runner's own post steps need it.
+    const installAt = setupWorkflow.indexOf('- name: the clinic, installed from the payload');
+    expect(setupWorkflow.slice(installAt, installAt + 900)).toContain('PATH:');
+    expect(stepNames).toContain('Git back, for the steps after this');
+    expect(setupWorkflow).toContain('if: always()');
   });
 
   it('stages its binaries through the script that verifies them, rather than a second list', () => {
