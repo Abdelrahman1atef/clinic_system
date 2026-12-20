@@ -202,4 +202,19 @@ it('requires a separate authorized actor to approve a complete fixed-plan alloca
   expect(await prisma.treatmentPlanAllocationLine.count({ where: { organization_id: organization.id } })).toBe(linesBefore);
   expect(await prisma.treatmentPlanAllocation.count({ where: { organization_id: organization.id } })).toBeGreaterThan(0);
 
+  // The exemption, asserted rather than described: while a tenant deletion is running, the same delete goes through. This is the
+  // property that makes a clinic deletable at all - if the guard refused here, no clinic could ever be removed - and it is why the
+  // delete runs inside `appDb.$transaction`: `app.organization_id` is set there and nowhere else, and the trigger's exemption reads it.
+  const startedAt = new Date('2026-12-20T00:00:00Z');
+  await prisma.organization.update({ where: { id: organization.id }, data: { status: 'cancelled' } });
+  await prisma.tenantDeletion.create({ data: { organization_id: organization.id, scheduled_for: startedAt, retention_ends_at: startedAt,
+    scheduled_by_admin_id: owner.userId, scheduled_reason: 'Allocation guard exemption test', owner_confirmed_by_user_id: owner.userId,
+    owner_confirmed_at: startedAt, started_at: startedAt, status: 'running' } });
+  const remainingLines = await prisma.treatmentPlanAllocationLine.count({ where: { organization_id: organization.id } });
+  expect(remainingLines).toBeGreaterThan(0);
+  await expect(runAsOrganization(organization.id, () => appDb.$transaction((tx) =>
+    tx.treatmentPlanAllocationLine.deleteMany({ where: { organization_id: organization.id } }))))
+    .resolves.toMatchObject({ count: remainingLines });
+  expect(await prisma.treatmentPlanAllocationLine.count({ where: { organization_id: organization.id } })).toBe(0);
+
 });
