@@ -21,6 +21,14 @@ export interface StatusInput {
   fileExists: (file: string) => boolean;
 }
 
+/**
+ * #212: T038-01 asks for one key pair held off the host **and** a recovery step, and the go-live checklist's C2 records the date `check-key.sh`
+ * last answered `OK` against the clinic's own disk. A date nobody re-checks is not a step, so the status line carries the interval the clinic
+ * promised - a quarter, the same cadence as the restore drill - and says when the proof is due. It is a reminder, not a verdict: a stale date
+ * does not mean the backups are unreadable, so it changes no exit code.
+ */
+export const KEY_PROOF_INTERVAL_DAYS = 90;
+
 export interface StatusReport {
   verdict: Verdict;
   reasons: string[];
@@ -31,6 +39,10 @@ export interface StatusReport {
   last_success_age_seconds: number | null;
   last_failure: { finished_at: string; age_seconds: number; reason: string; detail: string | null } | null;
   key: { outcome: 'ok' | 'failed' | 'absent' | 'unknown'; last_ok_at: string | null; reason: string | null; key_path: string | null };
+  /** How long ago the key was last proven to open the backups; null when no date is recorded on this machine (#212). */
+  key_proof_age_seconds: number | null;
+  /** True only when a date is recorded and it is older than the promised quarter - a missing date is said in words, not counted as due. */
+  key_proof_due: boolean;
   rehearsal: Rehearsal | null;
   target: { path: string | null; present: boolean };
   heartbeat_path: string;
@@ -82,6 +94,8 @@ export const buildStatus = (input: StatusInput): StatusReport => {
       reason: key?.reason ?? null,
       key_path: key?.key_path ?? input.config.keyFile,
     },
+    key_proof_age_seconds: ageSeconds(key?.last_ok_at ?? null, input.now),
+    key_proof_due: (ageSeconds(key?.last_ok_at ?? null, input.now) ?? 0) > KEY_PROOF_INTERVAL_DAYS * 86400,
     rehearsal: state?.rehearsal ?? null,
     target: { path: target, present: target !== null && input.fileExists(target) },
     heartbeat_path: input.config.heartbeatPath,
@@ -134,10 +148,15 @@ export const formatStatus = (report: StatusReport): string => {
 
   if (state?.last_skip) lines.push(`  last tick skipped: ${state.last_skip.reason} at ${state.last_skip.at}`);
 
+  // #212: the date C2 records, and what to do when it has gone stale. A reminder, so it is a sentence here and not a verdict: a key that has not
+  // been re-proven for a quarter is a step nobody has done, not evidence that the backups are unreadable.
+  const proofDue = report.key_proof_due
+    ? ` — that is more than ${KEY_PROOF_INTERVAL_DAYS} days ago: prove it again against the clinic's own disk with check-key.sh and record the new date in the go-live checklist (C2)`
+    : '';
   lines.push(
     report.key.last_ok_at
-      ? `  key media: last proven to open the backups at ${report.key.last_ok_at}${report.key.outcome === 'failed' ? ` — and it FAILED the last check (${report.key.reason})` : ''}`
-      : `  key media: never proven on this machine${report.key.outcome === 'failed' ? ` — the last check failed (${report.key.reason})` : ''}`,
+      ? `  key media: last proven to open the backups at ${report.key.last_ok_at}${report.key.outcome === 'failed' ? ` — and it FAILED the last check (${report.key.reason})` : ''}${proofDue}`
+      : `  key media: never proven on this machine${report.key.outcome === 'failed' ? ` — the last check failed (${report.key.reason})` : ''} — no date is recorded, so C2 has nothing to point at`,
   );
 
   if (report.rehearsal) {
