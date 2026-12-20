@@ -71,7 +71,11 @@ test('an outside link reaches the system opener as the exact address, and a same
     await expect(page.locator('#served')).toContainText('served over https by Caddy');
     expect(new URL(page.url()).protocol).toBe('https:');
 
-    await page.click('#outside');
+    // `noWaitAfter` because this click starts a navigation the app cancels on purpose: the guard prevents it and hands the address over, so there is
+    // no navigation to settle and Playwright's default wait never returns - the first run of this test timed out at 30 seconds after the click had
+    // already done its work, with the address recorded. Reproduced on Linux in both directions: without the flag the click throws at its timeout,
+    // with it the click returns in under a tenth of a second.
+    await page.click('#outside', { noWaitAfter: true });
 
     // The exact address, character for character - scheme, host, port, path, query. "Something was opened" is the failure this refuses: a hand-off
     // that passes about:blank, a relative path, or the clinic's address itself is a clinic clicking a link that does nothing.
