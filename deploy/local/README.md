@@ -99,6 +99,11 @@ It compares the target's disk with the data's disk (`Get-Partition`, then the di
 target directory does not exist - which is what a detached USB disk looks like. This is the enforcing check on Windows, because Docker
 Desktop reports synthetic device numbers and the container cannot tell two host disks apart.
 
+The script is executed by CI (`.github/workflows/windows-backup-target.yml`) on a real Windows host, against a target on the data's disk
+(exit 3), a target that does not exist (exit 2), a target on a disk of its own (exit 0) and a drive letter Windows exposes as no partition at
+all (exit 4 - the answer a silently failed disk attach would get, which must refuse rather than guess). That proves the check answers
+correctly when it is run; it does not run it on the clinic's own machine, which is still step 6 below and still a person.
+
 **On a Linux host, inside the container**, the same rule is enforced by `deploy/backup/target-guard.sh`, which `backup.sh` runs before it
 touches the database. There it is fatal. On Docker Desktop it prints `backup_target_same_device_unenforceable` and continues, naming the
 PowerShell check as the one that counts.
