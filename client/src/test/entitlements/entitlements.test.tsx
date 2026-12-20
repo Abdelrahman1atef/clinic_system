@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route } from 'react-router-dom';
 import { renderPage } from '../render';
 import { adminUser } from '../mocks/api';
@@ -94,6 +94,8 @@ describe('navigation and route guard for a tool module that is off', () => {
   it('shows the Segments and Campaigns entries when the grant is held', () => {
     adminUser.permissions.push('segmentation:read');
     renderPage(sidebar, { user: adminUser });
+    // #138: marketing is needed monthly, so it sits in the second tier - one click, not gone.
+    fireEvent.click(screen.getByTestId('nav-more'));
     expect(screen.getByRole('link', { name: /Segments/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Campaigns/ })).toBeInTheDocument();
     adminUser.permissions.splice(adminUser.permissions.indexOf('segmentation:read'), 1);

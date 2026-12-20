@@ -1274,7 +1274,9 @@
     "clinic_data": "Clinic data",
     "data_requests": "Data requests",
     "address_domains": "Address and domains",
-    "einvoicing": "E-invoicing"
+    "einvoicing": "E-invoicing",
+    "more": "Everything else",
+    "more_note": "what is needed monthly or at setup"
   },
   "gallery": {
     "title": "Component gallery",
