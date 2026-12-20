@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider } from '../../components/ui';
 import AppShell from '../../layout/AppShell';
-import { adminUser, doctorUser, makeApiError } from '../mocks/api';
+import { adminUser, doctorUser, receptionistUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import * as authApi from '../../api/auth';
 import * as organizationsApi from '../../api/organizations';
@@ -91,6 +91,30 @@ describe('<AppShell>', () => {
     // #138: not in the working-day list, but one click away - an admin does not lose a destination, it moves to the second tier.
     fireEvent.click(screen.getByTestId('nav-more'));
     expect(screen.getByRole('link', { name: 'Users' })).toBeInTheDocument();
+  });
+
+  it('describes the second tier by what it is for, naming no page the viewer may not have (#138)', async () => {
+    // The earlier gloss named "the books, the reports and the settings" to whoever opened the control, and the front desk's second
+    // tier holds none of them. The line is now about the list's purpose, and it only appears when there is a list to summarise.
+    const financeOwner = {
+      ...adminUser,
+      permissions: [...adminUser.permissions, 'reports:read', 'invoices:read', 'payments:read', 'income:read', 'accounting:read', 'cash_counts:read'],
+    };
+    financeOwner.scopes = Object.fromEntries(financeOwner.permissions.map((pair) => [pair, 'all']));
+    await renderShell('/patients', financeOwner);
+    expect(screen.getByTestId('nav-more')).toBeInTheDocument();
+    expect(screen.getByText('what is needed monthly or at setup')).toBeInTheDocument();
+  });
+
+  it('drops that line when the second tier is one entry, as it is for the front desk (#138)', async () => {
+    const frontDesk = {
+      ...receptionistUser,
+      permissions: [...receptionistUser.permissions, 'invoices:read', 'invoices:create', 'payments:read'],
+    };
+    frontDesk.scopes = Object.fromEntries(frontDesk.permissions.map((pair) => [pair, 'all']));
+    await renderShell('/patients', frontDesk);
+    expect(screen.getByTestId('nav-more')).toBeInTheDocument();
+    expect(screen.queryByText('what is needed monthly or at setup')).not.toBeInTheDocument();
   });
 
   it('shows the signed-in user and role in the user menu and offers logout (revoking the session on the API)', async () => {

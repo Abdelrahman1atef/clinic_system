@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sidebarTiers, visibleSections } from '../../layout/navigation';
+import { sidebarTiers, viewerTier, visibleSections } from '../../layout/navigation';
 
 /**
  * 050 (MVP v1.48 §20, §12 rule 37; owner decisions 2026-10-28, D1/D4): the *Billing* section per system role. The Receptionist
@@ -77,22 +77,37 @@ describe('navigation — 050 reception money', () => {
     expect(tiers.daily.map((item) => item.to)).not.toContain('/admin/users');
   });
 
-  it('orders the working day differently for a clinician, a money desk and an owner (#138)', () => {
+  it('orders the working day differently for a clinician and a money desk (#138)', () => {
     const withGrants = (held: string[]) => (pairs: string[]) => pairs.some((pair) => held.includes(pair));
     // The dashboard opens the app, so it is the first item for every viewer; what follows is the viewer's own day.
     const clinician = sidebarTiers(withGrants(['patients:read', 'encounters:read', 'invoices:read', 'treatment_plans:read']));
-    expect(clinician.daily[0].to).toBe('/dashboard');
-    expect(clinician.daily[1].to).toBe('/patients');
+    expect(clinician.daily.slice(0, 2).map((item) => item.to)).toEqual(['/dashboard', '/patients']);
     const money = sidebarTiers(withGrants(['invoices:read', 'payments:read', 'patients:read']));
     expect(money.daily[0].to).toBe('/dashboard');
     expect(money.daily[1].to).toBe('/billing/invoices');
     expect(money.daily.findIndex((item) => item.to === '/billing/invoices')).toBeLessThan(money.daily.findIndex((item) => item.to === '/patients'));
-    const owner = sidebarTiers(withGrants(['patients:read', 'organization:read', 'reports:read', 'invoices:read']));
-    expect(owner.daily[0].to).toBe('/dashboard');
     // And the month settles below the line, whatever grants the viewer holds.
-    for (const tiers of [clinician, money, owner]) {
+    for (const tiers of [clinician, money]) {
       expect(tiers.daily.map((item) => item.to)).not.toEqual(expect.arrayContaining(['/billing/receivables', '/billing/income', '/billing/accounting/advances']));
     }
+  });
+
+  it('orders an owner as an owner, not as the clinician the owner also is (#138)', () => {
+    // The owner column of §20 carries `encounters:read` (config/permissions.ts), so asking the clinical question first answered
+    // "clinician" for every owner and DAILY_RANK.owner never ran. The owner is the holder of `organization:write`, an Owner-only
+    // pair no other role may carry, and the two orders differ where the days differ: an owner reads messages before the treatment
+    // plans, a clinician the other way round. Asserting the whole list is the point - "dashboard first" is true of all three.
+    const withGrants = (held: string[]) => (pairs: string[]) => pairs.some((pair) => held.includes(pair));
+    const ownerGrants = ['patients:read', 'encounters:read', 'invoices:read', 'payments:read', 'cash_counts:read', 'treatment_plans:read', 'messages:read'];
+    expect(viewerTier(withGrants([...ownerGrants, 'organization:write']))).toBe('owner');
+    expect(viewerTier(withGrants(ownerGrants))).toBe('clinician');
+    const order = (held: string[]) => sidebarTiers(withGrants(held)).daily.map((item) => item.to);
+    expect(order([...ownerGrants, 'organization:write'])).toEqual([
+      '/dashboard', '/patients', '/billing/invoices', '/billing/payments', '/billing/cash-summary', '/billing/cash-counts', '/messages', '/treatment-plans',
+    ]);
+    expect(order(ownerGrants)).toEqual([
+      '/dashboard', '/patients', '/billing/invoices', '/billing/payments', '/billing/cash-summary', '/billing/cash-counts', '/treatment-plans', '/messages',
+    ]);
   });
 
   it('shows accounting workspaces only under their read/setup/payroll grants', () => {

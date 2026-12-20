@@ -12,6 +12,13 @@ import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
 /** The navigation itself: grouped links with the inset-bar active state (reference: .sidebar*); `rail` = icons only. */
+/**
+ * #138: the line under the one control. It says what the list behind it is for and names no page, because the list differs by
+ * viewer: the earlier gloss named "the books, the reports and the settings" to a receptionist whose second tier is one entry
+ * they can open and none of those three. A summary of one or two entries is not a summary, so under four the line is dropped.
+ */
+const MORE_NOTE_MIN_ITEMS = 4;
+
 function SidebarNav({ rail, onNavigate, unreadChat }: { rail: boolean; onNavigate?: () => void; unreadChat: number }) {
   const { t } = useTranslation();
   const { canAny, canFullyAny, roles } = usePermissions();
@@ -61,7 +68,9 @@ function SidebarNav({ rail, onNavigate, unreadChat }: { rail: boolean; onNavigat
             {!rail && <span aria-hidden="true" className="w-[10px] shrink-0 text-text-faint">{moreOpen ? '\u2212' : '+'}</span>}
             <span className="text-start">{t('nav.more')}</span>
           </button>
-          {!rail && <div className="mb-ds-1 px-[14px] ps-[26px] text-[11px] font-normal leading-snug text-text-faint">{t('nav.more_note')}</div>}
+          {!rail && tiers.occasional.length >= MORE_NOTE_MIN_ITEMS && (
+            <div className="mb-ds-1 px-[14px] ps-[26px] text-[11px] font-normal leading-snug text-text-faint">{t('nav.more_note')}</div>
+          )}
           {moreOpen && tiers.occasional.map(link)}
         </div>
       )}

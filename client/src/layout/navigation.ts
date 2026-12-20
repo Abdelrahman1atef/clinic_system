@@ -29,84 +29,12 @@ export interface NavItem {
   tier?: 'daily' | 'occasional';
 }
 
-/**
- * #138: a section's items can be shown under a heading of their own, so a long list explains itself instead of asking a person to
- * recognise sixteen names. A group is presentation only: it grants nothing, hides nothing, and every item keeps its own grants - the
- * reachability test proves the set of routes a role can reach is exactly what it was before.
- */
-export interface NavGroup {
-  labelKey: string;
-  items: NavItem[];
-}
-
 export interface NavSection {
   labelKey: string;
   items: NavItem[];
-  /** The same items, arranged under headings. `items` stays the flat list, so grants and reachability are judged there and nowhere else. */
-  groups?: NavGroup[];
 }
 
 /** Sidebar navigation. Later modules append items here; the Sidebar renders what the user may use. */
-/**
- * #138: the finance section's sixteen destinations, under six headings. The owner's condition is that the screen explains itself -
- * "احب تكون بسيطه و موضحه و تتفهم بسرعه" - so a heading says what its items have in common in ordinary words, and the order is the
- * order a desk meets them: money coming in, the day being closed, what insurers still owe, what the doctors are owed, what is waiting
- * for the owner's approval, and the books themselves.
- *
- * Nothing is deleted and no address changes: each item here is the same object as the one in the section's `items`, so a group can
- * never grant access its item does not, and the reachability test compares routes rather than headings.
- */
-export const FINANCE_GROUPS: NavGroup[] = [
-  {
-    labelKey: 'nav.group.money_in',
-    items: [
-      { to: '/billing/invoices', labelKey: 'nav.invoices', icon: Receipt, permissions: ['invoices:read'] },
-      { to: '/billing/payments', labelKey: 'nav.payments', icon: Banknote, permissions: ['payments:read'], fullScope: true },
-      { to: '/billing/collections', labelKey: 'nav.my_collections', icon: HandCoins, permissions: ['payments:read'], narrowScope: true },
-      { to: '/billing/accounting/advances', labelKey: 'accounting.advances.title', icon: Wallet, permissions: ['payments:read'], tier: 'occasional' },
-    ],
-  },
-  {
-    labelKey: 'nav.group.day_close',
-    items: [
-      { to: '/billing/cash-summary', labelKey: 'nav.cash_summary', icon: Coins, permissions: ['payments:read'], fullScope: true },
-      { to: '/billing/cash-counts', labelKey: 'nav.cash_counts', icon: Scale, permissions: ['cash_counts:read'], fullScope: true },
-    ],
-  },
-  {
-    labelKey: 'nav.group.owed_to_us',
-    items: [
-      { to: '/billing/receivables', labelKey: 'nav.receivables', icon: Landmark, permissions: ['income:read'], tier: 'occasional' },
-      { to: '/billing/accounting/payers', labelKey: 'accounting.payer_review.title', icon: FileText, permissions: ['invoices:read'], tier: 'occasional' },
-    ],
-  },
-  {
-    labelKey: 'nav.group.doctor_pay',
-    items: [
-      { to: '/billing/income', labelKey: 'nav.provider_income', icon: Wallet, permissions: ['income:read'], tier: 'occasional' },
-      { to: '/billing/accounting/payroll', labelKey: 'accounting.payroll.title', icon: Wallet, permissions: ['accounting_payroll:read'], tier: 'occasional' },
-    ],
-  },
-  {
-    labelKey: 'nav.group.approvals',
-    items: [
-      { to: '/billing/approvals', labelKey: 'nav.pending_approvals', icon: ShieldCheck, permissions: ['additional_costs:approve'], tier: 'occasional' },
-      { to: '/billing/returns', labelKey: 'nav.return_requests', icon: Undo2, permissions: ['invoices:update'], tier: 'occasional' },
-      { to: '/billing/accounting/allocations', labelKey: 'accounting.allocations.title', icon: Scale, permissions: ['accounting:read'], tier: 'occasional' },
-      { to: '/billing/accounting/review', labelKey: 'accounting.events.title', icon: FileCheck2, permissions: ['accounting:read'], tier: 'occasional' },
-      { to: '/billing/accounting/cost-allocations', labelKey: 'accounting.cost_allocations.title', icon: Scale, permissions: ['accounting:read'], tier: 'occasional' },
-    ],
-  },
-  {
-    labelKey: 'nav.group.books',
-    items: [
-      { to: '/billing/accounting', labelKey: 'accounting.title', icon: BookMarked, permissions: ['accounting:setup'], tier: 'occasional' },
-      { to: '/billing/accounting/operations', labelKey: 'accounting.operations.title', icon: Layers, permissions: ['accounting:read'], tier: 'occasional' },
-      { to: '/billing/accounting/reports', labelKey: 'accounting.reports_workspace.title', icon: ChartColumn, permissions: ['accounting:read'], tier: 'occasional' },
-    ],
-  },
-];
-
 export const NAV_SECTIONS: NavSection[] = [
   {
     labelKey: 'nav.main',
@@ -130,9 +58,6 @@ export const NAV_SECTIONS: NavSection[] = [
     // 050 (MVP v1.48, owner decisions 2026-10-28): the Receptionist sees two — *Invoices* and *My collections*; Owner, Admin and
     // Accountant keep their five; a doctor keeps Invoices, Receivables and Provider income (their own).
     labelKey: 'nav.billing',
-    // #138: the same sixteen destinations, under six headings. The flat `items` below stays the list grants are judged on, and a test
-    // asserts the two are the same set of routes so they cannot drift apart.
-    groups: FINANCE_GROUPS,
     items: [
       { to: '/billing/accounting', labelKey: 'accounting.title', icon: BookMarked, permissions: ['accounting:setup'], tier: 'occasional' },
       { to: '/billing/accounting/review', labelKey: 'accounting.events.title', icon: FileCheck2, permissions: ['accounting:read'], tier: 'occasional' },
@@ -241,8 +166,18 @@ export const visibleWorkspaceTabs = (canAny: (pairs: string[]) => boolean): Work
  */
 export type ViewerTier = 'clinician' | 'money' | 'owner';
 
+/**
+ * The owner is the holder of a grant no other role may carry (`organization:write`, an Owner-only pair in
+ * `server/src/config/permissions.ts`), asked **first**: an owner also holds `encounters:read`, so asking the clinical
+ * question first answered `clinician` for every owner and the owner order never ran. The owner order is also the fallback
+ * for a viewer with none of the money grants, because it is the widest one.
+ */
+export const OWNER_MARKER_PERMISSIONS = ['organization:write'];
+
 export const viewerTier = (canAny: (pairs: string[]) => boolean): ViewerTier =>
-  canAny(['encounters:read']) ? 'clinician' : canAny(['invoices:read', 'payments:read', 'accounting:read']) ? 'money' : 'owner';
+  canAny(OWNER_MARKER_PERMISSIONS) ? 'owner'
+    : canAny(['encounters:read']) ? 'clinician'
+      : canAny(['invoices:read', 'payments:read', 'accounting:read']) ? 'money' : 'owner';
 
 /**
  * The working day, ranked explicitly, per viewer. Written as numbers rather than inherited from the order the items happen to sit in,
@@ -314,10 +249,5 @@ const itemVisible = (item: NavItem, canAny: (pairs: string[]) => boolean, canFul
  * `canFullyAny` (023); a `narrowScope` item shows only below full scope (050); otherwise the item is judged by `canAny` alone.
  */
 export const visibleSections = (canAny: (pairs: string[]) => boolean, canFullyAny: (pairs: string[]) => boolean = canAny): NavSection[] =>
-  NAV_SECTIONS.map((section) => ({
-    ...section,
-    items: section.items.filter((item) => itemVisible(item, canAny, canFullyAny)),
-    groups: section.groups
-      ?.map((group) => ({ ...group, items: group.items.filter((item) => itemVisible(item, canAny, canFullyAny)) }))
-      .filter((group) => group.items.length > 0),
-  })).filter((section) => section.items.length > 0);
+  NAV_SECTIONS.map((section) => ({ ...section, items: section.items.filter((item) => itemVisible(item, canAny, canFullyAny)) }))
+    .filter((section) => section.items.length > 0);
