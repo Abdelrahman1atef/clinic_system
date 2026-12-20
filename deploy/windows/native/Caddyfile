@@ -1,0 +1,82 @@
+# T029-01 / WP-06: the clinic's gateway on its own machine - Caddy as the `clinic-gateway` service.
+#
+# This is the native installation's edge, and it is the same shape `deploy/Caddyfile` + `deploy/modes/local.caddy` give a Docker installation: one
+# site, certified by Caddy's own local authority (`local_certs`, no ACME, no on-demand issuance), the API under `/api/*` and `/health*`, the built
+# clinic app everywhere else with the SPA fallback, and the authority's root served at `/local-ca.crt` for the desktop shell's trust page and for
+# the elevated trust step.
+#
+# What differs is only what a Windows installation makes different: the paths come from the service's environment instead of a container's, and the
+# port is 443 rather than a mapped one. `native-stack.ps1` writes the four values below into the service definition - it does not edit this file, so
+# the file is the same file on every machine and a difference between two installations is a difference in their service definitions.
+#
+# `skip_install_trust` is deliberate and it is not a proof-only line here: the root is installed by the installer, while it is already elevated, and
+# recorded so the uninstaller can remove exactly what it added (`desktop/installer/trust-root.ps1.in`). A service account cannot write the machine's
+# Root store, and a gateway that tried would either fail to start or need an administrator it must not have.
+{
+	storage file_system {
+		root "{$CLINIC_CADDY_DATA}"
+	}
+	# No :80 listener: the clinic has one address, and a redirect server would be a second port to open on a machine whose firewall this
+	# installation does not manage yet.
+	auto_https disable_redirects
+	local_certs
+	skip_install_trust
+	admin off
+	log {
+		format json {
+			time_format iso8601
+			time_key timestamp
+			message_key message
+		}
+	}
+}
+
+https://{$CLINIC_HOST} {
+	encode zstd gzip
+
+	# R11, copied from `deploy/Caddyfile`'s clinic site rather than rewritten: a local installation runs the same application, and two CSPs that
+	# drifted apart would be two products. `wasm-unsafe-eval` is the PDF library's WebAssembly (owner approval 2026-11-04), and the Facebook
+	# sources are the Embedded Signup the clinic app loads.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(self), geolocation=()"
+		Cross-Origin-Opener-Policy "same-origin-allow-popups"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://connect.facebook.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://www.facebook.com https://graph.facebook.com data:; worker-src 'self' blob:; frame-src 'self' blob: https://www.facebook.com https://web.facebook.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	}
+
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@themeInit path /theme-init.js
+	header @themeInit Cache-Control "no-cache"
+	@cairoFonts path /fonts/cairo/*
+	header @cairoFonts Cache-Control "public, max-age=604800"
+
+	# The API, on the loopback address the service binds. `TRUST_PROXY=1` in the installation's .env counts exactly this hop, so the API reads the
+	# clinic's own address from X-Forwarded-For rather than the gateway's.
+	@api path /api/* /health /health/*
+	handle @api {
+		request_header -X-Request-Id
+		reverse_proxy 127.0.0.1:{$CLINIC_API_PORT} {
+			health_uri /health
+			health_interval 5s
+			health_timeout 2s
+		}
+	}
+
+	# The local authority's root: public information, and the file the trust step and the shell's certificate page read. In a hosted installation
+	# there is no such file and this path answers 404 - the check is the file's existence, not a second switch that could disagree with it.
+	handle /local-ca.crt {
+		root * "{$CLINIC_CADDY_DATA}/pki/authorities/local"
+		rewrite * /root.crt
+		file_server
+	}
+
+	# Everything else: the built clinic app, with the SPA fallback for client-side routes.
+	handle {
+		root * "{$CLINIC_SITE_ROOT}"
+		try_files {path} /index.html
+		file_server
+	}
+}

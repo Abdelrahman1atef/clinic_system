@@ -39,11 +39,30 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # The head sha a failure comment names, decided once for every step that posts one. On a `pull_request` event `GITHUB_SHA` is the synthetic
+      # `pull/<n>/merge` commit, so the payload's head is the only sha a comment may name - and two steps that each read it are two places that can
+      # disagree, which is the defect this rule exists for.
+      - name: the head this run is about
+        shell: pwsh
+        run: |
+          $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $null -ne $event.pull_request) {
+            $head = [string] $event.pull_request.head.sha
+            Write-Host "the head this run is about: $head"
+            "CLINIC_HEAD_SHA=$head" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+          else {
+            Write-Host 'not a pull request: no failure comment will name a sha'
+          }
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: server/package-lock.json
+          # Two lockfiles now: the server the services run, and the root one the clinic app is built from.
+          cache-dependency-path: |
+            server/package-lock.json
+            package-lock.json
 
       # The same archive a clinic's installation uses. Pinned to a version, not to `latest`: an install that picks up a new minor on the day it
       # runs is not an install anybody tested. 16 to match the harness (`deploy/compose.yaml`).
@@ -66,6 +85,16 @@ jobs:
         run: |
           npm ci
           npm run build
+
+      # The clinic app the gateway serves, built the way `deploy/web.Dockerfile` builds it - the same workspace and the same `VITE_API_URL`, so the
+      # page the runner serves is the page a clinic's gateway serves. It is a step of its own rather than part of the gateway's: a missing build is
+      # then this step's failure, with the build's own message in it, instead of a step-9 failure that only says the file is not there.
+      - name: the clinic app, built the way the gateway serves it
+        env:
+          VITE_API_URL: /api/v1
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build -w client
 
       # Windows PowerShell 5.1, not pwsh: a clinic's machine has 5.1 and the installer targets it, so the job tests that surface.
       - name: the native stack
@@ -118,6 +147,50 @@ jobs:
           }
           Get-Service -Name 'kelancare-postgres' -ErrorAction SilentlyContinue | Format-List | Out-String | Write-Host
 
+      # The native stack's own log, on the pull request, for the same reason the desktop proof's is: a job log needs a token to read, and the
+      # reviewer does not have one. This is the record that says which step failed and what it expected - without it, a red run of the thing that
+      # installs the clinic is a red run nobody can diagnose from the pull request.
+      - name: the native stack's log, on the pull request
+        if: failure()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          function Redact {
+            param([string]$Text)
+            $Text = [regex]::Replace($Text, '(?i)(password|secret|token|apikey|api_key)\s*=\s*[^\s;]+', '$1=***')
+            $Text = [regex]::Replace($Text, '(?i)postgres(ql)?://[^@\s]+@', 'postgresql://***@')
+            return $Text
+          }
+
+          $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+          if ($env:GITHUB_EVENT_NAME -ne 'pull_request' -or $null -eq $event.pull_request) {
+            Write-Host 'not a pull request: the log above is the only record of this failure'
+            exit 0
+          }
+          $headSha = [string] $env:CLINIC_HEAD_SHA
+          $sections = New-Object System.Collections.Generic.List[string]
+          foreach ($file in @(Get-ChildItem -Path $env:TEMP -Filter 'native-stack-*.log' -ErrorAction SilentlyContinue)) {
+            $tail = @(Get-Content -LiteralPath $file.FullName -Tail 120 -ErrorAction SilentlyContinue)
+            Write-Host "===== $($file.FullName)"
+            $tail | ForEach-Object { Write-Host $_ }
+            $sections.Add('**' + $file.Name + '**' + [Environment]::NewLine + '```' + [Environment]::NewLine + (Redact ($tail -join [Environment]::NewLine)) + [Environment]::NewLine + '```')
+          }
+          if ($sections.Count -eq 0) {
+            Write-Host 'no native-stack log was written: the step that failed did not reach the script'
+            exit 0
+          }
+          $body = @(
+            ('**The native stack failed on `' + $headSha.Substring(0, 8) + '`.** Its own log: the step it reached, and its `FAILED at step n` line with what it expected and what it found. Posted here because a job log cannot be read without a token.')
+            ''
+          ) + $sections
+          $path = Join-Path $env:TEMP 'native-stack-failure-comment.md'
+          Set-Content -LiteralPath $path -Value ($body -join ([Environment]::NewLine + [Environment]::NewLine)) -Encoding utf8
+          gh pr comment $event.pull_request.number --body-file $path
+          if ($LASTEXITCODE -eq 0) { Write-Host 'the tail above was posted to the pull request as a comment' }
+          else { Write-Host ('THE COMMENT COULD NOT BE POSTED (gh exited ' + $LASTEXITCODE + '): the tail above is the only record of this failure') }
+          exit 0
+
       # The desktop proof's own log, where this lane can read it without a token. It prints every step it reached and, on its own failure, a
       # `FAILED (n)` line with what it expected and what it got - and the first two rounds of this proof were read through a job log that needs one.
       - name: the desktop proof's log, on the pull request
@@ -149,13 +222,12 @@ jobs:
 
           $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
           if ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $null -ne $event.pull_request) {
-            # The head, and not `GITHUB_SHA`: on a `pull_request` event that is the synthetic `pull/<n>/merge` commit the runner checked out, and a
-            # comment naming it sends a reader to a sha that is not on the branch - which is a sha a verdict must never name. `GITHUB_HEAD_SHA` is not
-            # a variable GitHub sets (the reference has `GITHUB_HEAD_REF`), so it comes from the payload the runner was handed, in the one branch that
-            # needs it: a `workflow_dispatch` run has no pull request and posts nothing.
-            $head = [string] $event.pull_request.head.sha
+            # The head the job decided once, in `the head this run is about`, and not `GITHUB_SHA`: on a `pull_request` event that is the synthetic
+            # `pull/<n>/merge` commit the runner checked out, and a comment naming it sends a reader to a sha that is not on the branch - which is a
+            # sha a verdict must never name.
+            $headSha = [string] $env:CLINIC_HEAD_SHA
             $body = @(
-              ('**The desktop proof failed on `' + $head.Substring(0, 8) + '`.** The tail below is the proof''s own log: each step it reached, and its `FAILED (n)` line with what it expected and what it got. Posted here because a job log cannot be read without a token.')
+              ('**The desktop proof failed on `' + $headSha.Substring(0, 8) + '`.** The tail below is the proof''s own log: each step it reached, and its `FAILED (n)` line with what it expected and what it got. Posted here because a job log cannot be read without a token.')
               ''
             ) + $sections
             $file = Join-Path $env:TEMP 'desktop-proof-failure-comment.md'
