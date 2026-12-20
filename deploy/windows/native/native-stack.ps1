@@ -112,6 +112,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $script:Total = 9
+$script:Step = 1
 $script:LogFile = Join-Path $env:TEMP ('native-stack-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
 $script:RepoRoot = $RepoRoot
@@ -142,6 +143,7 @@ function Fail {
 
 function Head {
   param([int]$Number, [string]$Text)
+  $script:Step = $Number
   Say ''
   Say ('--- ' + $Number + '/' + $script:Total + '  ' + $Text)
 }
@@ -346,6 +348,15 @@ function Wait-Http {
   return @{ Ok = $false; Body = $last }
 }
 
+# An error no step caught still has to name its step. Without this, a terminating error inside a step exits 1 - and 1 is step 1, the installation
+# tree - so a failure in step 2 reads as "stopped at step 1 of 9" with nothing about what actually threw. That is exactly what the setup did on its
+# first run from an installer: `install-host.ps1 exit: 1`, the log ending at the step 2 banner, and no message anywhere.
+trap {
+  $message = $_.Exception.Message
+  $where = $_.ScriptStackTrace
+  Fail ([int]$script:Step) ('an error no step expected: ' + $message) $where
+}
+
 # ---------------------------------------------------------------------------------------------------------------- the run
 
 Say ('native stack: repo ' + $script:RepoRoot)
@@ -417,7 +428,9 @@ Say ('    Configuration: the installer writes, the API reads. Secrets: the insta
 
 # 2 - the binaries
 Head 2 'the binaries'
-if (-not (Test-Path -LiteralPath $PostgresZip)) { Fail 2 'the EDB binaries zip to exist' $PostgresZip 'Download it from https://www.enterprisedb.com/download-postgresql-binaries and pass its path as -PostgresZip.' }
+if ($PostgresZip -eq '' -or -not (Test-Path -LiteralPath $PostgresZip)) {
+  Fail 2 'the EDB binaries zip to exist' ('-PostgresZip is "' + $PostgresZip + '"') 'Download it from https://www.enterprisedb.com/download-postgresql-binaries and pass its path as -PostgresZip. An empty value binds no path at all, so this is checked before anything is done with it.'
+}
 $pgDir = Join-Path $hostDir 'pgsql'
 $pgBin = Join-Path $pgDir 'bin'
 if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
@@ -431,15 +444,27 @@ if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
   # A job with a bound, not a bare Expand-Archive: 324 MB unpacked by PowerShell 5.1 prints nothing while it works, so without a bound the only
   # thing that ends it is the job timeout, and the run reads as a hang instead of a failure with a step number.
   $started = Get-Date
-  $job = Start-Job -ScriptBlock { param($zip, $destination) Expand-Archive -LiteralPath $zip -DestinationPath $destination -Force } -ArgumentList $PostgresZip, $hostDir
-  if (-not (Wait-Job -Job $job -Timeout $ExpandTimeoutSeconds)) {
-    Stop-Job -Job $job
-    Remove-Job -Job $job -Force
-    Fail 2 ('the archive to expand within ' + $ExpandTimeoutSeconds + ' seconds') ('it was still expanding after ' + $ExpandTimeoutSeconds + ' seconds') 'A larger bound, or more disk. The archive is 324 MB and the runner unpacks it with PowerShell 5.1.'
+  # A job so the expansion can be bounded, and a plain expansion when a job cannot be started at all: `Start-Job` needs to launch a second PowerShell,
+  # and a process started by an installer's `nsExec` can inherit a job object that does not allow it. The bound is what this buys, and losing the
+  # bound is better than losing the installation - the setup's own step is still on screen and the lane's timeout still applies.
+  $job = $null
+  try {
+    $job = Start-Job -ScriptBlock { param($zip, $destination) Expand-Archive -LiteralPath $zip -DestinationPath $destination -Force } -ArgumentList $PostgresZip, $hostDir
   }
-  $expanded = Receive-Job -Job $job
-  foreach ($line in $expanded) { Say ('    ' + $line) }
-  Remove-Job -Job $job -Force
+  catch {
+    Say ('    a background job could not be started (' + $_.Exception.Message + '): expanding in this process instead')
+    Expand-Archive -LiteralPath $PostgresZip -DestinationPath $hostDir -Force
+  }
+  if ($job -ne $null) {
+    if (-not (Wait-Job -Job $job -Timeout $ExpandTimeoutSeconds)) {
+      Stop-Job -Job $job
+      Remove-Job -Job $job -Force
+      Fail 2 ('the archive to expand within ' + $ExpandTimeoutSeconds + ' seconds') ('it was still expanding after ' + $ExpandTimeoutSeconds + ' seconds') 'A larger bound, or more disk. The archive is 324 MB and the runner unpacks it with PowerShell 5.1.'
+    }
+    $expanded = Receive-Job -Job $job
+    foreach ($line in $expanded) { Say ('    ' + $line) }
+    Remove-Job -Job $job -Force
+  }
   Say ('    expanded in ' + [math]::Round(((Get-Date) - $started).TotalSeconds) + ' seconds')
   # The archive carries one top-level directory named after the version; the tree the installer documents is `Host\pgsql`.
   if (-not (Test-Path -LiteralPath $pgBin)) {

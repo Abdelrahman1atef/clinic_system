@@ -121,8 +121,11 @@ $arguments = @(
 )
 Say ''
 Say 'the nine steps the Windows job runs, on this machine:'
-& powershell @arguments
+# Captured rather than left to the console: a child process writes straight to the console handle, and `Start-Transcript` does not record that - which is
+# how a step failed with its message visible nowhere. Everything the nine steps say now goes through this file's own output, and therefore its transcript.
+$native = & powershell @arguments 2>&1 | ForEach-Object { "$_" }
 $code = $LASTEXITCODE
+foreach ($line in $native) { Say ('    ' + $line) }
 if ($code -ne 0) {
   Say ''
   Say ('FAILED at step ' + $code + ' - the step number is the exit code, and the log above says what it expected and what it found.')

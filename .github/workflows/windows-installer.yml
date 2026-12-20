@@ -230,6 +230,21 @@ jobs:
           Write-Host ('trusted root: ' + $record.thumbprint + ' for ' + $record.address)
           if ($record.address -ne 'https://clinic.local') { throw ('the trust record names ' + $record.address) }
 
+      # And when the clinic did not come up, run the entry point by hand from the payload the setup left behind. A silent installer swallows everything
+      # the nine steps said; this prints the failure with the file name in it. The payload is only removed on success, so after a failure it is there.
+      - name: the installation, run by hand, when the setup did not finish it
+        if: always()
+        shell: powershell
+        run: |
+          $payload = Join-Path $env:ProgramFiles 'Kelan Care\resources\payload'
+          if (-not (Test-Path -LiteralPath (Join-Path $payload 'install-host.ps1'))) {
+            Write-Host ('no payload to run at ' + $payload + ': the setup finished, or never carried one')
+            return
+          }
+          Write-Host ('running ' + (Join-Path $payload 'install-host.ps1') + ' by hand')
+          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $payload 'install-host.ps1') -PayloadRoot $payload -ClinicAddress https://clinic.local
+          Write-Host ('install-host.ps1 exited ' + $LASTEXITCODE)
+
       - name: the installation's log, when it failed
         if: failure()
         shell: pwsh
