@@ -287,8 +287,12 @@ describe('the native Windows stack, as a file', () => {
     expect(script).toContain("'/health/ready'");
     expect(script).toContain('function Wait-Http');
     expect(script).toContain('function Wait-Postgres');
-    expect(script).toContain('api.out.log');
-    expect(script).toContain('api.err.log');
+    // The services' own logs, named after the service: the API is no longer a foreground process with a log this script opens, it is
+    // `clinic-api`, and WinSW writes clinic-api.out.log and clinic-api.err.log beside the others in Logs. The rule the case holds - a failure names
+    // the file to read - is unchanged; only the names moved with the process.
+    expect(script).toContain("foreach ($suffix in @('.out.log', '.err.log'))");
+    expect(script).toContain("$path = Join-Path $logsDir ($name + $suffix)");
+    expect(script).toContain("The services' own output is above and in");
     expect(script).toContain("log_directory = 'log'");
   });
 });
@@ -368,6 +372,27 @@ describe('the native stack, as an installation rather than a database', () => {
     expect(script).toContain("'*' + $gatewaySid + ':(OI)(CI)M'");
     expect(script).toContain("'*' + $gatewaySid + ':(OI)(CI)RX'");
     expect(script).toContain("Set-SecretsAcl -Path $secretsDir -ReadAccounts @(('*' + $apiSid)");
+  });
+
+  it('gives the gateway its configuration through Caddy own envfile', () => {
+    // WinSW's <env> entries did not reach the process: `caddy adapt` answered "missing root path" at the storage line, which is what the Caddyfile
+    // says when the placeholder is empty. `--envfile` is Caddy's own flag, the file is four lines this script writes, and the Caddyfile stays one
+    // file that every machine gets.
+    expect(script).toContain('--envfile "$gatewayEnv"');
+    expect(script).toContain("$gatewayEnv = Join-Path $gatewayDir 'clinic.env'");
+    expect(script).not.toContain('<env name="CLINIC_HOST"');
+    // And what was written is printed, because "the file we wrote" and "the file it read" are the two things that can differ.
+    expect(script).toContain("Say ('    ' + $gatewayXml + ':')");
+  });
+
+  it('builds the clinic app in every lane that brings the stack up', () => {
+    // Step 9 serves the built app, so a lane that skips the build fails on a missing index.html and reads as something else - which is how the
+    // recovery lane failed once. Both lanes build it the way the web image does.
+    for (const file of ['windows-native.yml', 'windows-recovery.yml']) {
+      const text = fs.readFileSync(path.join(ROOT, '.github/workflows', file), 'utf8');
+      expect(text).toContain('npm run build -w client');
+      expect(text).toContain('VITE_API_URL: /api/v1');
+    }
   });
 });
 

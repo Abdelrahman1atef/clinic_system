@@ -45,7 +45,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: server/package-lock.json
+          cache-dependency-path: |
+            server/package-lock.json
+            package-lock.json
 
       # The same archive the installer uses, pinned to a version rather than to `latest`. 16, to match `deploy/compose.yaml` and the native stack.
       - name: the PostgreSQL binaries
@@ -67,6 +69,15 @@ jobs:
         run: |
           npm ci
           npm run build
+
+      # The clinic app the gateway serves. This lane is about the recovery service, but it brings the whole stack up first - and the stack's last
+      # step serves the built app, so a lane that skipped it would fail on a missing index.html and read as a recovery problem.
+      - name: the clinic app, built the way the gateway serves it
+        env:
+          VITE_API_URL: /api/v1
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build -w client
 
       # The proof's own argv, against the real parser: `node <cli> --bundle-root <path> once` is refused because the CLI reads argv[0] as the command,
       # and that is what the runner caught while the service definition, which writes `run --bundle-root`, worked. Needs the built CLI, not the stack.

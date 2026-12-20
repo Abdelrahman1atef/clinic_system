@@ -873,6 +873,18 @@ $caddyfileSource = Join-Path $script:RepoRoot 'deploy\windows\native\Caddyfile'
 if (-not (Test-Path -LiteralPath $caddyfileSource)) { Fail 9 'the gateway configuration' $caddyfileSource 'It is deploy\windows\native\Caddyfile in this tree; a payload carries it.' }
 $caddyfile = Join-Path $gatewayDir 'Caddyfile'
 Copy-Item -LiteralPath $caddyfileSource -Destination $caddyfile -Force
+# The four values the Caddyfile reads as {$PLACEHOLDERS}, written to a file Caddy is told to load - not left to the service manager to pass.
+# WinSW's <env> entries did not reach the process: `caddy adapt` answered "missing root path" at the storage line, which is what the Caddyfile says
+# when the placeholder is empty. `--envfile` is Caddy's own flag and it is the same four lines on every machine.
+$gatewayEnv = Join-Path $gatewayDir 'clinic.env'
+$envBody = @(
+  'CLINIC_HOST=' + $clinicHost
+  'CLINIC_API_PORT=' + $ApiPort
+  'CLINIC_CADDY_DATA=' + $caddyData
+  'CLINIC_SITE_ROOT=' + $siteRoot
+) -join "`r`n"
+[System.IO.File]::WriteAllText($gatewayEnv, $envBody + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+Say ('    ' + $gatewayEnv)
 $gatewayExe = Join-Path $hostDir ('bin\' + $GatewayServiceName + '.exe')
 $gatewayXml = Join-Path $hostDir ('bin\' + $GatewayServiceName + '.xml')
 $gatewayAccount = 'NT SERVICE\' + $GatewayServiceName
@@ -884,12 +896,8 @@ $gatewayXmlText = @"
   <name>KelanCare gateway</name>
   <description>The clinic's address: HTTPS on this machine, certified by its own authority, serving the app and the API.</description>
   <executable>$caddyExe</executable>
-  <arguments>run --config "$caddyfile" --adapter caddyfile</arguments>
+  <arguments>run --config "$caddyfile" --adapter caddyfile --envfile "$gatewayEnv"</arguments>
   <workingdirectory>$gatewayDir</workingdirectory>
-  <env name="CLINIC_HOST" value="$clinicHost"/>
-  <env name="CLINIC_API_PORT" value="$ApiPort"/>
-  <env name="CLINIC_CADDY_DATA" value="$caddyData"/>
-  <env name="CLINIC_SITE_ROOT" value="$siteRoot"/>
   <serviceaccount>
     <username>$gatewayAccount</username>
     <password></password>
@@ -908,7 +916,8 @@ $gatewayXmlText = @"
 </service>
 "@
 [System.IO.File]::WriteAllText($gatewayXml, $gatewayXmlText, (New-Object System.Text.UTF8Encoding($false)))
-Say ('    ' + $gatewayXml)
+Say ('    ' + $gatewayXml + ':')
+foreach ($line in @(Get-Content -LiteralPath $gatewayXml -TotalCount 14)) { Say ('      ' + $line) }
 $existingGateway = Get-Service -Name $GatewayServiceName -ErrorAction SilentlyContinue
 if ($existingGateway -ne $null) {
   Say ('    ' + $GatewayServiceName + ' already exists: stopping it to update the definition')
