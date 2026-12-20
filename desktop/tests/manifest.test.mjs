@@ -219,8 +219,8 @@ test('the hand-off test asserts the exact address, that its stub took, and the s
     "const OUTSIDE = 'https://outside.test:8443/outside-target?from=the-window';",
     'shell.openExternal.clinicHandoffRecorder === true',
     'expect(await application.evaluate(() => globalThis.__handed)).toEqual([OUTSIDE])',
-    "await page.click('#inside')",
-    'await expect.poll(() => application.evaluate(() => globalThis.__handed.length)).toBe(1)',
+    "await page.click('#inside', { noWaitAfter: true })",
+    'await expect.poll(() => application.evaluate(() => globalThis.__handed.length), { timeout: 30000 }).toBe(0)',
   ]) {
     assert.ok(spec.includes(assertion), `${assertion} is what makes the hand-off test prove something`);
   }

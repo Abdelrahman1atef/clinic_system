@@ -71,21 +71,24 @@ test('an outside link reaches the system opener as the exact address, and a same
     await expect(page.locator('#served')).toContainText('served over https by Caddy');
     expect(new URL(page.url()).protocol).toBe('https:');
 
-    // `noWaitAfter` because this click starts a navigation the app cancels on purpose: the guard prevents it and hands the address over, so there is
-    // no navigation to settle and Playwright's default wait never returns - the first run of this test timed out at 30 seconds after the click had
-    // already done its work, with the address recorded. Reproduced on Linux in both directions: without the flag the click throws at its timeout,
-    // with it the click returns in under a tenth of a second.
+    // The rule is not "any click opens a browser", so the same-origin half comes first, and it is a real click on a real link in the page Caddy
+    // serves: the window must follow it. Both clicks pass `noWaitAfter` - one of the two navigations is cancelled on purpose by the app, and
+    // Playwright's default wait for it never returns. The first run of this test timed out at 30 seconds after the outside click had already done
+    // its work; the second timed out before the next click could even be attempted, because the cancelled navigation was still pending. What the
+    // click did is asserted below by the address bar rather than by the wait.
+    await page.click('#inside', { noWaitAfter: true });
+    await expect.poll(() => page.url(), { timeout: 30000 }).toContain('from=inside');
+    // Nothing was handed over for a link inside the clinic's own origin.
+    await expect.poll(() => application.evaluate(() => globalThis.__handed.length), { timeout: 30000 }).toBe(0);
+
     await page.click('#outside', { noWaitAfter: true });
 
     // The exact address, character for character - scheme, host, port, path, query. "Something was opened" is the failure this refuses: a hand-off
     // that passes about:blank, a relative path, or the clinic's address itself is a clinic clicking a link that does nothing.
     await expect.poll(() => application.evaluate(() => globalThis.__handed.length), { timeout: 30000 }).toBe(1);
     expect(await application.evaluate(() => globalThis.__handed)).toEqual([OUTSIDE]);
-
-    // And the rule is not "any click opens a browser": a link inside the clinic's own origin stays in the window.
-    await page.click('#inside');
-    await expect.poll(() => page.url(), { timeout: 30000 }).toContain('from=inside');
-    await expect.poll(() => application.evaluate(() => globalThis.__handed.length)).toBe(1);
+    // And the window did not move to it: the address was handed over, not followed.
+    expect(page.url()).toContain('from=inside');
   } finally {
     await application.close();
   }
