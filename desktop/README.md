@@ -168,6 +168,12 @@ machine does, in order, printing each step:
 10. Caddy stopped and the installer run again: `trust-root.ps1` retries, gives up and exits non-zero, the install carries on, nothing is
    trusted or recorded, and the app says the server is not answering instead of pretending - the state a clinic hits when the host install finished
    before its server was up.
+11. **the consent prompt, and why this machine cannot show it**: the proof prints its own token and UAC state - elevated, `EnableLUA`,
+   `ConsentPromptBehaviorAdmin`, `PromptOnSecureDesktop`, session - and asserts the two facts its conclusion rests on: the process is elevated,
+   and the administrator consent prompt is switched off, so nothing was answered on the way in. If a future image runs the job unelevated or turns
+   the prompt back on, this step fails and the conclusion gets read again instead of quietly staying true. What would establish the prompt is a
+   machine with UAC at its default where a non-elevated user starts the installer: the dialog appears, approving it completes the install and the
+   trust step, and cancelling it leaves nothing installed, nothing in the store and no record;
 
 **The first run of it failed at step 1, twice over** - not in the installer or the store, but in how Windows PowerShell reads a program.
 `openssl` writes its progress to stderr, and with `$ErrorActionPreference = 'Stop'` PowerShell 5.1 turns a native program's stderr into a
@@ -238,8 +244,11 @@ and then that the uninstall removed that one and the record, with the first root
 
 **Still not proven:**
 
-- **Windows' consent prompt.** A runner is already elevated, so `customInstall` runs `certutil` without a prompt. The prompt a clinic sees is
-  Windows', it is the second gate, and nothing here has seen it;
+- **Windows' consent prompt.** A GitHub-hosted Windows machine runs the job as an administrator with UAC set to elevate without asking - GitHub
+  documents the first, and the image's own `Configure-BaseImage.ps1` sets `ConsentPromptBehaviorAdmin` to 0 - so `customInstall` runs `certutil`
+  without a prompt and the dialog a clinic sees is never shown. Step 11 prints that machine's values and asserts the premise, so a runner that
+  stops being elevated or starts prompting turns the proof red rather than leaving this paragraph quietly wrong. The prompt is Windows' second
+  gate and nothing here has seen it; what would is a machine with UAC at its default and a non-elevated user starting the installer;
 - **signing**, SmartScreen and Defender reputation, and how long an install takes on a clinic's hardware;
 - **that Windows then launches a browser.** The hand-off is proved on Linux and on the Windows job up to the boundary the app owns: the exact address reaches
   `shell.openExternal`, from a page served over https by the clinic's own Caddy, in the installed app - and a same-origin link does not. The opener

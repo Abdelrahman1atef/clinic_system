@@ -297,7 +297,7 @@ try {
   #    a disconnected clinic - and the `/local-ca.crt` handler `deploy/Caddyfile` serves the authority's root from. The proof used to mint a
   #    self-signed certificate with openssl and serve it as both leaf and root, which meant Windows never had a chain to build; here the leaf is
   #    issued by Caddy's intermediate and the root is the file the installer will trust.
-  Say '--- 1/10  the clinic''s server'
+  Say '--- 1/11  the clinic''s server'
   # The version is not this script's to choose: `deploy/web.Dockerfile` pins the image a clinic runs, and a proof that quietly ran a different
   # Caddy would be proving something nobody deploys.
   $dockerfile = Join-Path $desktop '..\deploy\web.Dockerfile'
@@ -392,7 +392,7 @@ $accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertifica
 
   # 2. The name. `clinic.test` is the stand-in for `clinic.local`: a name on this machine that resolves here, which is what the address rules and
   #    the certificate both need.
-  Say '--- 2/10  the name'
+  Say '--- 2/11  the name'
   if (-not (Select-String -LiteralPath $hosts -Pattern 'clinic\.test' -Quiet)) {
     Add-Content -LiteralPath $hosts -Value '127.0.0.1 clinic.test'
     $hostsEntryAdded = $true
@@ -446,7 +446,7 @@ try {
   if ($probed.Code -ne 0) { Fail 1 'the trust step to read the certificate whatever the server calls it' 'the helper did not return a certificate for every content type; the message above says which' }
 
   # 3. The build. The address is compiled in by the build step, as it is for a clinic, so this is the same command a release uses.
-  Say '--- 3/10  the build'
+  Say '--- 3/11  the build'
   Push-Location $desktop
   try {
     $env:CLINIC_ADDRESS = $Address
@@ -459,7 +459,7 @@ try {
 
   # 4. Before the install: the same build, unpacked, has to say `untrusted` - the store holds no root for the clinic yet - and show the
   #    fingerprint it read from the server. This is the answer Linux cannot give: its store cannot be read, so the page says `unknown` there.
-  Say '--- 4/10  before the install'
+  Say '--- 4/11  before the install'
   # The two digests of the bytes that were served: the SHA-256 the page shows and the SHA-1 the store addresses a certificate by. Computed here,
   # from Caddy's own root file - the file `deploy/Caddyfile` serves at /local-ca.crt - so nothing below can agree with itself by reading a record.
   $base64 = (Get-Content -LiteralPath $rootFile -Raw) -replace '-----BEGIN CERTIFICATE-----', '' -replace '-----END CERTIFICATE-----', '' -replace '\s', ''
@@ -494,7 +494,7 @@ try {
 
   # 5. The install, silently. This is the step under test: the installer is elevated, so `customInstall` runs `trust-root.ps1` without a prompt,
   #    the script reads the root from the address compiled into it and adds it to the machine's store.
-  Say '--- 5/10  the install'
+  Say '--- 5/11  the install'
   $before = @(Get-UninstallEntries)
   $installerOut = Join-Path $env:TEMP ('window-proof-installer-' + $script:Stamp + '.out')
   $installerErr = Join-Path $env:TEMP ('window-proof-installer-' + $script:Stamp + '.err')
@@ -538,7 +538,7 @@ try {
 
   # 5. The store, and the record. The thumbprint is computed here from the served file, not read from the record - a record that agreed with
   #    itself would prove nothing.
-  Say '--- 6/10  the store'
+  Say '--- 6/11  the store'
   $deadline = (Get-Date).AddSeconds(30)
   while ((Get-Date) -lt $deadline -and -not (Test-InStore $thumbprint)) { Start-Sleep -Seconds 2 }
   if (-not (Test-InStore $thumbprint)) {
@@ -578,7 +578,7 @@ try {
 
   # 6. The window. The app is the installed one, not the checkout, and it has to reach the clinic's address on its own: a machine that trusts the
   #    root is a machine that should never see the certificate page again.
-  Say '--- 7/10  the window and the hand-off'
+  Say '--- 7/11  the window and the hand-off'
   $env:CLINIC_APP = $app
   $env:CLINIC_ADDRESS = $Address
   Push-Location $desktop
@@ -589,7 +589,7 @@ try {
   #    root has to end up trusting the new one and nothing else. The record is the only thing that says this product put the old root there, so the
   #    install reads it, removes what it names, and only then adds the root it was served. Without that, the machine trusts a dead authority for
   #    good and nothing in the product ever says so.
-  Say '--- 8/10  the rotation'
+  Say '--- 8/11  the rotation'
   # The state going in, asserted rather than assumed: "the old root is gone" after the rotation means nothing unless the machine was trusting it
   # before. A machine that never had it would satisfy that assertion for free.
   if (-not (Test-InStore $thumbprint)) { Fail 8 'the machine to be trusting the first root before the rotation' "certutil does not list $thumbprint" }
@@ -629,7 +629,7 @@ try {
   Say '  the record names the new root, and a validating client chains to it'
 
   # 9. The undo: an uninstall removes what this install added, and only that.
-  Say '--- 9/10  the undo'
+  Say '--- 9/11  the undo'
   # The state going in: the second root is trusted and the record names it, so "the uninstall removed it" is about this root and not about an empty
   # store. The first root is not mentioned because the rotation removed it - there is nothing of it left for the uninstaller to find, and that is
   # what step 8 established.
@@ -649,7 +649,7 @@ try {
 
   # 9. The state a clinic hits when the host install finished before its server was up: `trust-root.ps1` retries, gives up, exits non-zero, and the
   #    install carries on. Nothing is trusted, nothing is recorded, and the app says the server is not answering instead of pretending.
-  Say '--- 10/10  the server was down'
+  Say '--- 10/11  the server was down'
   if ($caddy -and -not $caddy.HasExited) { Stop-Process -Id $caddy.Id -Force }
   Start-Sleep -Seconds 2
   $again = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
@@ -668,8 +668,29 @@ try {
   $uninstaller = Get-ChildItem -LiteralPath $installedAgain -Filter 'Uninstall*.exe' | Select-Object -First 1
   if ($uninstaller) { Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait | Out-Null }
 
+  # 11. The consent prompt, and why this machine cannot show it. The install runs elevated here because the job user is an administrator and UAC is
+  #     set to elevate without asking, so the prompt a clinic sees is never exercised and a green run says nothing about it. The machine's own values
+  #     are printed as the evidence for that, and the premise of the conclusion is asserted: if a future image runs the job unelevated, or turns the
+  #     prompt back on, this step fails and the conclusion is read again rather than quietly staying true.
+  Say '--- 11/11  the consent prompt'
+  $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+  $elevated = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  $policies = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+  $consent = $policies.ConsentPromptBehaviorAdmin
+  $lua = $policies.EnableLUA
+  $secureDesktop = $policies.PromptOnSecureDesktop
+  $sessionId = (Get-Process -Id $PID).SessionId
+  Say "  elevated token: $elevated; UAC: EnableLUA=$lua ConsentPromptBehaviorAdmin=$consent PromptOnSecureDesktop=$secureDesktop; session $sessionId"
+  if (-not $elevated) { Fail 11 'this machine to be running the proof elevated, which is why the install never asks' 'the token is filtered, so a prompt may have been involved and this run says nothing about it' }
+  if ($consent -ne 0) { Fail 11 'the administrator consent prompt to be switched off on this machine' "ConsentPromptBehaviorAdmin is $consent, so the prompt is either being answered or being shown - neither is this proof's to claim" }
+  Say '  so the prompt a clinic sees is not exercised here: the job user is an administrator, and UAC elevates it without asking. What would'
+  Say '  establish it: a machine with UAC at its default - a prompt for administrators, on the secure desktop - where a non-elevated user starts'
+  Say '  the installer: the dialog appears, approving it completes the install and the trust step, and cancelling it leaves nothing installed,'
+  Say '  nothing in the store and no record.'
+
   Say 'the shell installed, trusted the clinic root, opened the clinic address, handed an outside link to the opener as the exact address and kept a'
-  Say 'same-origin one in the window, gave both back on uninstall, and refused to trust anything when its server was down. log:'
+  Say 'same-origin one in the window, gave both back on uninstall, and refused to trust anything when its server was down. It could not see the UAC'
+  Say 'consent prompt, and step 11 says why and what would. log:'
   Say "  $script:LogFile"
   exit 0
 } finally {
