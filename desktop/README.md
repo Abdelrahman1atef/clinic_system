@@ -173,7 +173,8 @@ fact; a miss prints every key the run added with those values, the Program Files
 output.
 
 The proof writes its own log to `%TEMP%\window-proof-<stamp>.log` and the job's failure step posts its tail to the pull request, redacted the way
-the recovery lane does it, headed by the branch head from `GITHUB_HEAD_SHA` rather than the `pull/<n>/merge` commit the runner checks out. The first
+the recovery lane does it, headed by the branch head from the event payload's `pull_request.head.sha` rather than the `pull/<n>/merge` commit the runner checks out (there
+is no `GITHUB_HEAD_SHA`; the reference has `GITHUB_HEAD_REF`). The first
 two rounds of this proof were read through a job log that needs a token.
 
 **Still not proven:**

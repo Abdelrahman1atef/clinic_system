@@ -95,9 +95,13 @@ test('the Windows proof is wired to the Windows job, and every file it names is 
   // The key, not the comment above it: a mention of the scope is not the scope.
   assert.match(workflow, /^\s+pull-requests: write$/m, 'posting that log to the pull request needs the scope');
   // The comment names the head, not `GITHUB_SHA`: on a `pull_request` event that is the synthetic `pull/<n>/merge` commit, and a sha a verdict must
-  // never name is exactly what a reader would take from it.
-  assert.match(workflow, /GITHUB_HEAD_SHA/, 'the comment names the branch head');
-  assert.doesNotMatch(workflow, /GITHUB_SHA\.Substring/, 'the merge commit is not the head');
+  // never name is exactly what a reader would take from it. The assertion is on the value's source rather than on a variable's name, because the
+  // first version of this rule passed on a workflow that set `$head` from `GITHUB_HEAD_SHA` - a variable GitHub does not set - and so certified a
+  // comment that would still have named the merge commit.
+  const head = [...workflow.matchAll(/^\s*\$head = .*$/gm)];
+  assert.equal(head.length, 1, 'one place decides which sha the comment names');
+  assert.match(head[0][0], /pull_request\.head\.sha/, 'the head comes from the event payload');
+  assert.doesNotMatch(head[0][0], /GITHUB_SHA/, 'GITHUB_SHA on a pull_request event is the merge commit');
   for (const file of ['windows/window-proof.ps1', 'windows/fixture-server.mjs', 'windows/window.spec.mjs', 'windows/untrusted.spec.mjs', 'windows/unreachable.spec.mjs', 'windows/playwright.config.mjs']) {
     assert.ok(exists(file), `${file} is named but missing`);
   }
