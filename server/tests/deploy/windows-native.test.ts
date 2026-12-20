@@ -499,6 +499,21 @@ describe('the payload the setup carries', () => {
     expect(buildPayload).toContain('$bashExe = Join-Path $gitTarget');
   });
 
+  it('sets the module path before it asks for a module, and names the module it cannot load', () => {
+    // Two failures in a row with one cause: a PowerShell started by an installer's `nsExec` inherits a `PSModulePath` that does not point at the
+    // modules Windows PowerShell ships, so `Get-FileHash` was "not recognized" at step 2 and `Get-Acl` "could not be loaded" at step 3. The path is set
+    // explicitly, and the modules are loaded before step 1 so a shell that cannot load them says which one and why - instead of the installation
+    // discovering it three steps later.
+    expect(installHost).toContain('$env:PSModulePath = ');
+    expect(installHost).toContain("Join-Path $PSHOME 'Modules'");
+    expect(installHost).toContain('Import-Module -Name $module -ErrorAction Stop');
+    expect(at(installHost, '$env:PSModulePath = ')).toBeLessThan(at(installHost, 'Import-Module -Name $module'));
+    expect(at(installHost, 'Import-Module -Name $module')).toBeLessThan(at(installHost, '$nativeStack = Join-Path $PayloadRoot'));
+    for (const module of ['Microsoft.PowerShell.Security', 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Management']) {
+      expect(installHost).toContain(module);
+    }
+  });
+
   it('depends on no PowerShell module for the work it does on the machine', () => {
     // The first install from the setup died at step 2 with `The term 'Get-FileHash' is not recognized`: a PowerShell started by an installer's `nsExec`
     // inherits an environment where `Microsoft.PowerShell.Utility` does not autoload, while the same script runs perfectly from a normal shell. A cmdlet

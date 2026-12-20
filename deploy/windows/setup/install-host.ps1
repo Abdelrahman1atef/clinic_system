@@ -40,6 +40,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# The module path, set before anything else, because it is the cause of a whole class of failure here rather than one cmdlet at a time: a PowerShell
+# started by an installer's `nsExec` inherits an environment whose `PSModulePath` does not point at the modules that ship with Windows PowerShell, so
+# `Get-FileHash` was "not recognized" at step 2 and `Get-Acl` "could not be loaded" at step 3 - the same fact, discovered twice, at forty minutes a
+# time. Both directories are named rather than inherited: the engine's own modules, and the ones Windows PowerShell 5.1 ships.
+$env:PSModulePath = (Join-Path $PSHOME 'Modules') + ';' + (Join-Path $env:SystemRoot 'system32\WindowsPowerShell\v1.0\Modules')
 # A transcript, because this runs inside a silent installer where there is nothing on screen: the log is the only account of what happened, and the
 # Windows lane prints it when the clinic does not come up. It is written before anything is checked, so a pre-flight failure leaves one too.
 $setupLog = Join-Path $env:TEMP 'kelancare-setup.log'
@@ -104,6 +109,14 @@ foreach ($piece in @('server', 'server\dist', 'client\dist', 'node', 'bin')) {
 }
 $serverEntry = Join-Path $PayloadRoot 'server\dist\server.js'
 Say ('    server\dist\server.js: ' + (Test-Path -LiteralPath $serverEntry))
+
+# The modules the installation uses, loaded before step 1 rather than discovered at step 3: a pre-flight that names the module is the same shape as the
+# payload check above, and it costs a second instead of a run.
+foreach ($module in @('Microsoft.PowerShell.Security', 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Management')) {
+  try { Import-Module -Name $module -ErrorAction Stop }
+  catch { Fail-Preflight ('the PowerShell module ' + $module) $_.Exception.Message ('The installation needs it and this shell cannot load it. PSModulePath is "' + $env:PSModulePath + '"; the modules are in $PSHOME\Modules and in ' + $env:SystemRoot + '\system32\WindowsPowerShell\v1.0\Modules.') }
+}
+Say ('    modules loaded: Microsoft.PowerShell.Security, Utility, Management (PSModulePath ' + $env:PSModulePath + ')')
 
 $nativeStack = Join-Path $PayloadRoot 'deploy\windows\native\native-stack.ps1'
 $arguments = @(
