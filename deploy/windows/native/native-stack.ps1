@@ -599,6 +599,18 @@ if ($bash -eq '') {
   if ($found -ne $null) { $bash = $found.Source }
 }
 if ($bash -eq '') { Fail 3 'bash.exe to be found' ('-BashPath is "' + $BashPath + '" and nothing on the PATH answers') 'The installer carries a portable Git in its payload and passes -BashPath; a by-hand run needs Git for Windows, which is what deploy/windows/README.md names.' }
+# The shell's own directory on the PATH before it is asked to run anything. `bash.exe` given a script does not read a profile, so it inherits this
+# process's PATH - and `dirname`, `tr`, `grep`, `sed`, `awk`, `od`, `base64`, `chmod` and `openssl`, every one of which `start.sh` uses, live in the
+# portable Git's `usr\bin` and nowhere else. Without this the payload's shell started, could not find `dirname`, computed `start.sh`'s root as empty
+# and reported the installation's `deploy\env.local.example` as missing: one missing coreutil wearing two hats. The path is given in Windows form and
+# the shell converts it, which works the same for the payload's copy and for Git for Windows.
+$bashDir = Split-Path -Parent $bash
+if ($env:PATH -notlike ('*' + $bashDir + '*')) { $env:PATH = $bashDir + ';' + $env:PATH }
+$bashProbe = Invoke-Native -Exe $bash -ArgList @('-c', 'dirname /a/b && pwd') -Quiet
+if ($bashProbe.Code -ne 0 -or $bashProbe.Output -notmatch '(?m)^/a$') {
+  Fail 3 ('the shell to run what the installation carries it for') ('-BashPath is "' + $bash + '"; `bash -c ''dirname /a/b && pwd'' answered ' + $bashProbe.Code + ' with: ' + $bashProbe.Output) 'A shell that starts but cannot find dirname cannot write this installation''s secrets, and the failure would read as a missing deploy\env.local.example rather than as a missing coreutil.'
+}
+Say ('    ' + $bash + ' (dirname, pwd and the rest of usr\bin on its PATH)')
 if (Test-Path -LiteralPath $envFile) {
   Say ('    ' + $envFile + ' already exists: the installation''s secrets are kept')
 }

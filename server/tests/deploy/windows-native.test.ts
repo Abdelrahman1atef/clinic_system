@@ -484,6 +484,18 @@ describe('the payload the setup carries', () => {
     );
   });
 
+  it('proves the payload\'s shell can run the script it is carried for', () => {
+    // The first install from the payload failed at step 3 with `deploy/local/start.sh: line 87: dirname: command not found`, and the next line
+    // reported `deploy/env.local.example is missing from this checkout` - one missing coreutil wearing two hats, because `start.sh` computes its root
+    // with `dirname "$0"` and an empty root makes every path under it missing. The shell's own `usr\bin` goes on the PATH before it is called, and
+    // both scripts ask the question rather than assuming the answer.
+    expect(script).toContain('$bashDir = Split-Path -Parent $bash');
+    expect(script).toContain("$env:PATH = $bashDir + ';' + $env:PATH");
+    expect(script).toContain("'dirname /a/b && pwd'");
+    expect(buildPayload).toContain("'dirname /a/b && pwd'");
+    expect(buildPayload).toContain('$bashExe = Join-Path $gitTarget');
+  });
+
   it("checks a pinned binary's companions against their own digest", () => {
     // `age-keygen.exe` is the tool that generates the key every backup is encrypted to. It sat in the table as a name to be tested for existence
     // while the README said each file was checked against the same pinned digest: a substituted key generator beside a verified `age.exe` hands over

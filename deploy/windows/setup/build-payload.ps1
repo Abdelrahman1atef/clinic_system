@@ -118,7 +118,19 @@ foreach ($unused in @('mingw64', 'cmd')) {
   $path = Join-Path $gitTarget $unused
   if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
 }
-Say ('    ' + (Join-Path $gitTarget 'usr\bin\bash.exe'))
+# The shell has to be able to run the script it is carried for, not merely exist. `dirname`, `tr`, `grep`, `sed`, `awk`, `od`, `base64`, `chmod` and
+# `openssl` all live in `usr\bin`, and a bash given a script does not read a profile - it inherits the PATH it is handed. A shell that cannot find
+# `dirname` computes `start.sh`'s root as empty and reports the installation's `deploy\env.local.example` as missing, which is one missing coreutil
+# wearing two hats. The install puts `usr\bin` on the PATH before it calls this shell; this asks the same question here, where a bad payload should be
+# stopped rather than shipped.
+$bashExe = Join-Path $gitTarget 'usr\bin\bash.exe'
+$previousPath = $env:PATH
+$env:PATH = (Split-Path -Parent $bashExe) + ';' + $env:PATH
+try { $shellProbe = (& $bashExe -c 'dirname /a/b && pwd' 2>&1) } finally { $env:PATH = $previousPath }
+if ($LASTEXITCODE -ne 0 -or (($shellProbe -join "`n") -notmatch '(?m)^/a$')) {
+  throw ('the payload''s shell cannot run the script it is carried for: `dirname /a/b && pwd` answered ' + $LASTEXITCODE + ' with ' + ($shellProbe -join ' / '))
+}
+Say ('    ' + $bashExe + ' (dirname and the rest of usr\bin on its PATH)')
 
 # 4 - the application: the API, its dependencies, and the app the gateway serves
 Step 'the server and the app'
