@@ -664,6 +664,14 @@ jobs:
       TZ: UTC
       # The demo clinic the harness signs in to. A test-only password, created by the seed step below.
       DEMO_PASSWORD: 'WalkDemo2026!x'
+      # 026 (R30): the seed refuses to run unless every message channel is the log-only provider, so that a fictional
+      # recipient in the demo data can never actually be messaged. Without these three the seed stops on
+      # `demo-clinic refused: every message channel provider must be "log" to run the demo clinic (not log: whatsapp,
+      # sms, email)` - which is exactly how the only dispatched run of this job ended on 2026-12-19 (run 50499973693,
+      # step "seed the demo clinic"), before a single case could run.
+      WHATSAPP_PROVIDER: log
+      SMS_PROVIDER: log
+      EMAIL_PROVIDER: log
       RUN_DIR: ${{ github.workspace }}/poc-evidence
       # POC-014 stops and starts the API. `setsid` puts it in its own process group so the stop command can take the
       # whole group down, and the pid file is how the harness finds it.
