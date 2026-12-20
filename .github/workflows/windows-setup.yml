@@ -1,0 +1,120 @@
+name: Windows setup
+
+# 079 (WP-06, #153): the payload one clinic's installation needs, and the installation it produces on a machine that has nothing else.
+#
+# This is the lane the setup is held to: a Windows runner with no Docker, no Git for Windows, no Node.js on a clinic path and no PostgreSQL, builds
+# the payload from a checkout, then installs from the payload alone - `deploy/windows/setup/install-host.ps1`, which is the file the installer runs -
+# and asks the clinic for `/health/ready` over HTTPS with the certificate verified. A step that only built the payload would prove the build; the
+# install and the request are what prove the payload is complete.
+#
+# It runs on `pull_request` and by dispatch, like the other Windows lanes, and not on a merge: `ci-main.yml` is what runs after a merge.
+
+on:
+  pull_request:
+    paths:
+      - 'deploy/windows/**'
+      - 'desktop/installer/**'
+      - 'server/**'
+      - 'client/**'
+      - '.github/workflows/windows-setup.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: windows-setup-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  payload:
+    name: the payload, installed on a machine that has nothing
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            package-lock.json
+
+      # The archive a clinic's installation unpacks, pinned to a version rather than `latest`, the same file `windows-native.yml` uses.
+      - name: the PostgreSQL binaries
+        shell: pwsh
+        run: |
+          $url = 'https://get.enterprisedb.com/postgresql/postgresql-16.11-1-windows-x64-binaries.zip'
+          $zip = 'C:\pg\postgresql-16.11-1-windows-x64-binaries.zip'
+          New-Item -ItemType Directory -Path 'C:\pg' -Force | Out-Null
+          if (-not (Test-Path -LiteralPath $zip)) { Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing }
+          $size = (Get-Item -LiteralPath $zip).Length
+          Write-Host "the archive is $size bytes"
+          if ($size -lt 100MB) { throw "the archive is $size bytes, which is not the EDB binaries zip" }
+
+      - name: the server, built the way the services run it
+        working-directory: server
+        run: |
+          npm ci
+          npm run build
+
+      - name: the clinic app, built the way the gateway serves it
+        env:
+          VITE_API_URL: /api/v1
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build -w client
+
+      # The payload, built by the script that will verify its binaries again on the clinic's machine. The step fails where the build fails, with the
+      # build's own message, rather than leaving the install below to discover a missing file.
+      - name: the payload
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\build-payload.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip -OutputDir D:\payload
+
+      # The installation, from the payload alone: no checkout, no Node.js on the PATH, no Git, no Docker. `install-host.ps1` is the file the
+      # installer runs, so what is proved here is what a clinic's machine will do.
+      - name: the clinic, installed from the payload
+        shell: powershell
+        timeout-minutes: 45
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File D:\payload\install-host.ps1 -PayloadRoot D:\payload
+
+      # The assertion, made again here rather than taken from the install's own log: the clinic answers on its address, with the certificate
+      # verified, and every service it needs is running. A step that trusted the install's word for it would pass on an installation that announced
+      # a state it had not established.
+      - name: the clinic answers, and the services are running
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $ready = Invoke-WebRequest -Uri 'https://clinic.local/health/ready' -UseBasicParsing -TimeoutSec 60
+          Write-Host ("/health/ready: HTTP " + $ready.StatusCode + " " + $ready.Content)
+          if ($ready.StatusCode -ne 200) { throw 'the clinic did not answer 200 on its own address' }
+          $app = Invoke-WebRequest -Uri 'https://clinic.local/' -UseBasicParsing -TimeoutSec 60
+          if ($app.StatusCode -ne 200) { throw 'the app was not served' }
+          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+            $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+            if ($null -eq $service) { throw ($name + ' is not installed') }
+            Write-Host ($name + ': ' + $service.Status)
+            if ($service.Status -ne 'Running') { throw ($name + ' is ' + $service.Status) }
+          }
+          $record = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json' -Raw | ConvertFrom-Json
+          Write-Host ('trusted root: ' + $record.thumbprint + ' for ' + $record.address)
+          if ($record.address -ne 'https://clinic.local') { throw ('the trust record names ' + $record.address) }
+
+      - name: the installation's log, when it failed
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem $env:TEMP -Filter 'native-stack-*.log' -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "=== $($_.FullName)"
+            Get-Content -LiteralPath $_.FullName -Tail 200
+          }
+          foreach ($name in @('clinic-api', 'clinic-worker', 'clinic-gateway')) {
+            foreach ($suffix in @('.out.log', '.err.log')) {
+              $path = Join-Path 'C:\ProgramData\Kelancare\Logs' ($name + $suffix)
+              if (Test-Path -LiteralPath $path) { Write-Host "=== $path"; Get-Content -LiteralPath $path -Tail 80 }
+            }
+          }
