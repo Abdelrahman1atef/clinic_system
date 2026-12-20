@@ -239,9 +239,11 @@ fail. A drill on a fresh archive proves the new key works; it proves nothing abo
    - *`… was not encrypted to this key: <key> does not open it (age: no identity matched)`*, or `key-wrong` from
      `check-key.sh`: the current key does not open this archive. Either the archive was written to another recipient - the rotation
      orphaned it, and the old private key has to be found **before** it is lost - or the key file is not the one you think it is.
-     Stop. Delete nothing.
-   - *Exit 0 but the counts are short of the manifest*: the archive itself is incomplete. That is a failed backup, not a failed
-     drill, and it is worth knowing before the day it is needed.
+     It refuses before anything is loaded, so nothing was restored. Stop. Delete nothing.
+   - *A run that loads the data, arms the recovered copy, and then stops in verification with the per-table counts short of the
+     manifest*: the archive itself is incomplete. The key was right - a wrong key refuses before anything is loaded, which is how
+     the two cases are told apart - so this is a failed backup rather than a failed drill, and it is worth knowing before the day
+     it is needed.
    - *`files-unencrypted`, or documents missing after the restore*: the dump restored and the clinic's files did not. The documents
      half of the target is the one to look at.
    - *`… is not empty (N relations) — restore into an empty database, or pass --force to replace it`*: you pointed the restore at a
