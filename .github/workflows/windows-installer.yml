@@ -137,6 +137,10 @@ jobs:
             if (-not (Test-Path -LiteralPath $path)) { throw ($path + ' is not there: the installation does not carry the program it runs') }
             Write-Host ('  ' + $path)
           }
+          # And the payload the setup carried is gone: the clinic runs from the installation, so a gigabyte beside it is a gigabyte nobody asked for.
+          $carried = Join-Path $env:ProgramFiles 'Kelan Care\resources\payload'
+          if (Test-Path -LiteralPath $carried) { throw ($carried + ' is still there: the setup kept the payload it installed from') }
+          Write-Host 'the payload the setup carried has been removed'
 
       - name: the clinic answers, and the services are running
         shell: powershell

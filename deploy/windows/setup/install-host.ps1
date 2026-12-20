@@ -44,12 +44,22 @@ if ($PayloadRoot -eq '') { $PayloadRoot = $PSScriptRoot }
 $PayloadRoot = (Resolve-Path -LiteralPath $PayloadRoot).Path
 
 function Say([string] $message) { Write-Host $message }
+# The nine steps are exit codes 1 to 9, and the installer reads the code as the step it stopped at. A payload missing a piece never reached step 1,
+# so it gets its own code and its own sentence: "stopped at step 1" would name the installation tree rather than the file that is not there.
 function Fail([string] $what, [string] $detail) {
   Say ''
   Say ('FAILED: ' + $what)
   Say ('  ' + $detail)
   Say ('  payload: ' + $PayloadRoot)
   exit 1
+}
+function Fail-Preflight([string] $what, [string] $detail) {
+  Say ''
+  Say ('FAILED before the first step: ' + $what)
+  Say ('  ' + $detail)
+  Say ('  payload: ' + $PayloadRoot)
+  Say '  This is a fault in the payload, not in this machine: nothing was changed.'
+  exit 10
 }
 
 Say ('the clinic, from the payload in ' + $PayloadRoot)
@@ -73,11 +83,11 @@ $required = @(
 )
 foreach ($item in $required) {
   $full = Join-Path $PayloadRoot $item.Path
-  if (-not (Test-Path -LiteralPath $full)) { Fail ($item.What + ' in the payload') ($full + ' is not there') }
+  if (-not (Test-Path -LiteralPath $full)) { Fail-Preflight ($item.What + ' in the payload') ($full + ' is not there') }
   Say ('    ' + $item.Path)
 }
 $postgres = Get-ChildItem -LiteralPath $PayloadRoot -Filter 'postgresql-*-windows-x64-binaries.zip' -File | Select-Object -First 1
-if ($postgres -eq $null) { Fail 'the PostgreSQL binaries archive in the payload' 'no postgresql-*-windows-x64-binaries.zip in ' + $PayloadRoot }
+if ($postgres -eq $null) { Fail-Preflight 'the PostgreSQL binaries archive in the payload' 'no postgresql-*-windows-x64-binaries.zip in ' + $PayloadRoot }
 Say ('    ' + $postgres.Name)
 
 $nativeStack = Join-Path $PayloadRoot 'deploy\windows\native\native-stack.ps1'

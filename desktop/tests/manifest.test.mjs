@@ -77,6 +77,22 @@ test('the installer installs the clinic itself, from the payload it carries, and
   assert.match(nsh, /The setup stopped at step \$0 of 9/);
   assert.match(nsh, /\$TEMP/);
   assert.match(nsh, /\$\{IfNot\} \$\{Silent\}/);
+  // Three answers, not one: 1-9 are the steps, 10 is the payload failing its own pre-flight check (a file missing from inside the setup, which is a
+  // fault in the download), and a non-numeric `error` is `nsExec` failing to start PowerShell - which must not be read out as "step error of 9".
+  assert.match(nsh, /\$0 == 10/);
+  assert.match(nsh, /fault in the file you downloaded/);
+  assert.match(nsh, /\$0 == "error"/);
+  assert.match(nsh, /could not be started at all/);
+  // And the payload is removed once the clinic is installed, on the strength of the host's own exit code (`$1`, kept because the certificate step
+  // pops into `$0` again).
+  assert.match(nsh, /StrCpy \$1 \$0/);
+  assert.match(nsh, /RMDir \/r "\$INSTDIR\\resources\\payload"/);
+  assert.match(nsh, /\$\{If\} \$1 == 0/);
+  // The entry point's pre-flight failures have a code of their own, so a payload missing a file is never reported as step 1.
+  const installHost = fs.readFileSync(path.resolve(root, '..', 'deploy/windows/setup/install-host.ps1'), 'utf8');
+  assert.match(installHost, /exit 10/);
+  assert.match(installHost, /function Fail-Preflight/);
+  assert.match(installHost, /Fail-Preflight \(\$item\.What/);
 });
 
 test('the installer trusts the certificate while it is elevated, and never fails the install over it', () => {
