@@ -6,7 +6,7 @@
  * plain object can hold is not always a state a start-up can be in. A refusal counts as reachable only when starting the
  * module with that environment produces it.
  *
- * One case per distinct refusal message, which is what the baseline counts: 36 of them, not 36 lines of code — the origin
+ * One case per distinct refusal message, which is what the baseline counts: 35 of them, not 35 lines of code — the origin
  * check alone produces four different messages for four different inputs.
  *
  * `BASE_ENV` is a valid hosted installation that starts with no refusal at all. Each case is that environment with one
@@ -125,16 +125,16 @@ export const sellerCases: EnvCase[] = [
 ];
 
 /**
- * Two refusals a start-up cannot reach: `optional()` fills a default for the variable, so it is never empty by the time
- * the guard reads it, and the origin check reports the default's shape instead. They are kept, and recorded as a class of
- * their own rather than counted as reachable (#178).
+ * #178: the two address refusals are reachable now - the guard asks the environment whether the operator set the address, because `optional()`
+ * fills a loopback default that no start-up can see through. The `CORS_ORIGINS` refusal is gone: `CLIENT_URL` is required and is always an
+ * allowed origin, so "no allowed origin" was a condition a start-up could not be in. The case below proves the gap it covered is still shut.
  */
-export const handBuiltOnlyCases: EnvCase[] = [
+export const addressCases: EnvCase[] = [
   { reason: 'CLIENT_URL required', env: withBase({ CLIENT_URL: '' }) },
-  { reason: 'ADMIN_URL required (parsed configuration)', env: withBase({ ADMIN_URL: '', CORS_ORIGINS: 'https://clinic.alnoor-dental.sa' }) },
+  { reason: 'ADMIN_URL required', env: withBase({ ADMIN_URL: '' }) },
 ];
 
-/** The one site that cannot fire at all (#178). */
-export const neverCase: EnvCase = { reason: 'CORS_ORIGINS or CLIENT_URL required', env: withBase({ CORS_ORIGINS: '' }) };
+/** A hosted installation that adds no extra origin boots: the client address alone is a complete origin list. */
+export const noExtraOriginCase: EnvCase = { reason: 'CORS_ORIGINS not required', env: withBase({ CORS_ORIGINS: '' }) };
 
-export const allCases: EnvCase[] = [...reachableCases, ...sellerCases, ...handBuiltOnlyCases, neverCase];
+export const allCases: EnvCase[] = [...reachableCases, ...sellerCases, ...addressCases];

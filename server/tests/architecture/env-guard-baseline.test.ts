@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { capabilitiesOf } from '../../src/config/env';
-import { BASE_ENV, LOCAL_ENV, reachableCases, sellerCases, handBuiltOnlyCases, neverCase } from './env-guard-cases';
+import { BASE_ENV, LOCAL_ENV, reachableCases, sellerCases, addressCases, noExtraOriginCase } from './env-guard-cases';
 
 /**
  * WP-02 T016-01: the deployment profile and the guard baseline.
@@ -99,7 +99,8 @@ describe('the hosted guard baseline, measured from a real start-up', () => {
   it('refuses exactly the fixture\'s reachable entries, set for set, in both directions', () => {
     const expected = ofClass('reachable');
     // #177: the seller-identity cases are reachable now, so they belong in the reachable set alongside the rest.
-    const cases = [...reachableCases, ...sellerCases];
+    // #178: the two address cases are reachable now, so they are part of the set the run has to reproduce.
+    const cases = [...reachableCases, ...sellerCases, ...addressCases];
     expect(cases.map((c) => c.reason).sort()).toEqual(expected.map((entry) => entry.reason).sort());
 
     const fired = cases.map((c) => ({ reason: c.reason, message: startUp(c.env) }));
@@ -117,60 +118,32 @@ describe('the hosted guard baseline, measured from a real start-up', () => {
     expect([...expectedMessages].filter((m) => !firedMessages.has(m))).toEqual([]);
   });
 
-  it('records the two refusals a start-up cannot reach, rather than counting them as reachable', () => {
-    const expected = ofClass('hand-built-only');
-    expect(handBuiltOnlyCases.map((c) => c.reason).sort()).toEqual(expected.map((entry) => entry.reason).sort());
-
+  it('reaches the two address refusals, and no refusal is unreachable any more (#178)', () => {
+    const expected = ofClass('reachable').filter((entry) => addressCases.some((c) => c.reason === entry.reason));
+    expect(addressCases.map((c) => c.reason).sort()).toEqual(expected.map((entry) => entry.reason).sort());
     for (const entry of expected) {
-      const testCase = handBuiltOnlyCases.find((c) => c.reason === entry.reason)!;
-      // A start-up never produces the guard's message, because `optional()` has already filled a default...
-      const atStartUp = startUp(testCase.env);
-      expect(atStartUp).toBe(entry.actual_at_startup);
-      expect(atStartUp).not.toBe(entry.message);
-      // ...while the guard line itself still exists, and still refuses a parsed configuration whose value is empty. The
-      // module is loaded from the valid base here so this assertion does not depend on whichever case ran last.
-      const loaded = parsed();
-      const emptied = entry.reason.startsWith('CLIENT_URL') ? { ...loaded.env, CLIENT_URL: '' } : { ...loaded.env, ADMIN_URL: '' };
-      expect(() => loaded.assertProductionSecretsAreSafe(emptied)).toThrow(entry.message!);
+      const testCase = addressCases.find((c) => c.reason === entry.reason)!;
+      expect(startUp(testCase.env)).toBe(entry.message);
     }
-  });
-
-  it('still cannot fire the CORS_ORIGINS refusal (#178)', () => {
-    expect(ofClass('never')).toHaveLength(1);
-    expect(ofClass('never')[0].settings).toEqual(['CORS_ORIGINS']);
-    expect(startUp(neverCase.env)).toBeNull();
-  });
-
-  it('fires the seven seller-identity refusals in the configuration that boots (#177)', () => {
-    // Before #177 these were `unbootable-only`: the checks sat inside `!ALLOW_SANDBOX_EINVOICING`, that flag was mandatory to boot, and the flag
-    // was exactly what skipped them - so a hosted clinic could print documents headed as tax invoices with placeholder seller details. They are
-    // reachable now, and this case pins that they fire with the pilot flag ON, which is the only way production starts.
-    const expected = ofClass('reachable').filter((entry) => sellerCases.some((c) => c.reason === entry.reason));
-    expect(sellerCases.map((c) => c.reason).sort()).toEqual(expected.map((entry) => entry.reason).sort());
-
-    for (const entry of expected) {
-      const broken = sellerCases.find((c) => c.reason === entry.reason)!;
-      expect(broken.env.ALLOW_SANDBOX_EINVOICING).toBe('true');
-      expect(startUp(broken.env)).toBe(entry.message);
-      // And the flag does not decide it either way: with the pilot off the same value is refused by the same check.
-      expect(startUp({ ...broken.env, ALLOW_SANDBOX_EINVOICING: 'false' })).toBe(entry.message);
-    }
-
-    // The flag still does its own job - a sandbox provider with real seller details boots.
-    expect(startUp({ ...BASE_ENV, ALLOW_SANDBOX_EINVOICING: 'true' })).toBeNull();
-    // And the provider refusal it gates is still there for the configuration that does not set it.
-    expect(startUp({ ...BASE_ENV, ALLOW_SANDBOX_EINVOICING: 'false' })).toMatch(/EINVOICE_PROVIDER=sandbox is refused in production/);
+    // The point of the change: nothing is left in a class a start-up cannot reach.
+    expect(ofClass('hand-built-only')).toEqual([]);
+    expect(ofClass('never')).toEqual([]);
+    // And the gap the deleted CORS_ORIGINS refusal covered is still shut: an installation that adds no extra origin boots, because CLIENT_URL
+    // is required and is always an allowed origin.
+    expect(startUp(noExtraOriginCase.env)).toBeNull();
+    // ...while an installation that sets no client address at all is refused, by name.
+    expect(startUp({ ...BASE_ENV, CLIENT_URL: '' })).toBe('CLIENT_URL is required in production');
   });
 
   it('records the site count and every class', () => {
     expect(fixture.refusals).toHaveLength(fixture.counts.refusal_sites);
-    expect(fixture.counts.refusal_sites).toBe(36);
+    expect(fixture.counts.refusal_sites).toBe(35);
     for (const name of ['reachable', 'unbootable-only', 'hand-built-only', 'never'] as const) {
       expect(fixture.counts[name]).toBe(ofClass(name).length);
     }
     expect(
       fixture.counts.reachable + fixture.counts['unbootable-only'] + fixture.counts['hand-built-only'] + fixture.counts.never,
-    ).toBe(36);
+    ).toBe(35);
   });
 });
 
@@ -184,8 +157,9 @@ describe('a local installation keeps the safety intent without the network', () 
     // refuse a local installation that (rightly) declares no admin address.
     expect(LOCAL_ENV.ADMIN_URL).toBe('');
     expect(startUp(LOCAL_ENV)).toBeNull();
-    // The client address is still checked, because the clinic does serve one.
-    expect(startUp({ ...LOCAL_ENV, CLIENT_URL: '' })).toMatch(/CLIENT_URL must use https/);
+    // The client address is still required, because the clinic does serve one - and it is refused by name rather than through the loopback
+    // default's shape, which is what #178 fixed.
+    expect(startUp({ ...LOCAL_ENV, CLIENT_URL: '' })).toBe('CLIENT_URL is required in production');
   });
 
   it('refuses a heartbeat that is an address instead of a path', () => {

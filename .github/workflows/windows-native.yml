@@ -112,6 +112,26 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File desktop\windows\window-proof.ps1
 
+      # WP-06 (#153): the installer this run built, kept where a person can download it. Until now the job built
+      # `desktop/dist/KelanCare-Setup-0.1.0.exe` and the runner threw it away: `/actions/runs/<id>/artifacts` was empty and `/releases` was
+      # empty, so "try it on a Windows machine" had nothing to try. This uploads the same file the proof installed two steps above - the
+      # artifact is the build this job proved, not a second build.
+      #
+      # What it is, said plainly because a download with no sentence beside it reads as a working product: the desktop shell alone, compiled
+      # for the proof's own address (`https://clinic.test:8443`, `desktop/windows/window-proof.ps1`), which resolves to nothing on another
+      # machine, and with no host behind it - the database, the API and Caddy are the clinic's installation, and this file does not carry them.
+      # Run on a clinic machine it opens a window that says the server is not answering. `if: always()` because a failed proof is exactly when
+      # the build is worth looking at; `if-no-files-found: warn` because a failure before the build leaves nothing to upload and that is not a
+      # second failure.
+      - name: the installer this run built
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: KelanCare-Setup-windows-x64
+          path: desktop/dist/KelanCare-Setup-*.exe
+          retention-days: 14
+          if-no-files-found: warn
+
       # A failure has already printed the log; this keeps it readable after the run is gone.
       - name: the log, when it failed
         if: failure()
