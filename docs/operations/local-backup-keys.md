@@ -4,8 +4,9 @@ T038-01 (079 WP-05). This is the custody and recovery procedure for the `age` ke
 backups. The hosted procedure is in `docs/operations/backup-restore.md` ("Keys — who holds what"); this page is the one a clinic
 follows, because on its own machine the temptation is to keep the key next to the database.
 
-Scope, stated plainly: one key pair, held off the host, with this recovery step. No key hierarchy and no rotation — see the last
-section for what that means in practice.
+Scope, stated plainly: one key pair in use at a time, held off the host, with this recovery step and a written rotation procedure
+(the last section). There is no key hierarchy — no data key per archive and no re-wrap — so rotating means re-encrypting archives
+yourself, and the procedure says exactly how and what it costs.
 
 ## What the key does
 
@@ -183,12 +184,47 @@ archives nobody can read, which is exactly why `check-key.sh` is a step in the c
 
 What is left in that case: the clinic's paper records, and whatever data survives on the machine itself.
 
-## No rotation in this scope
+## Rotating the key
 
-The prototype ships one key pair for the life of an installation. Rotating would mean re-wrapping the data keys of existing
-archives (WP-05 T038-01's full scope, and T038-02's custody rules), which is deferred — see the deferral issue linked from
-`specs/079-hybrid-local-first/progress-register.md`. The practical consequence today: **keep every key you have ever used.** If a
-key is replaced, archives written under the old one are only openable with the old one.
+The prototype ships one key pair in use at a time, and archives are encrypted straight to that pair — there is no data key per
+archive and no re-wrap (WP-05 T038-01's full scope and T038-02's custody rules are deferred; #239 records the decision they need).
+So a rotation is a procedure you carry out, not a command you run, and its cost is the archives already written.
+
+**Consequence to state before you start.** An archive is openable by the key it was written to and by nothing else. Replacing the
+key does not move old archives with it: until each one is re-encrypted, it needs the old private key, so **keep every key you have
+ever used** until you have re-encrypted every archive that key wrote, and keep a log of which recipient wrote which archive
+(`check-key.sh` and the manifest both print the recipient).
+
+**The routine rotation** (a key that is simply being replaced: age, staff change, a lost stick that never left the building):
+
+1. Make the new pair off the host: `age-keygen -o <new>.key`, copy the recipient line somewhere you will read it from, and put the
+   private key on the new media under the same custody rules as the old one (never on the clinic's machine).
+2. **Open the newest archive with the old key before you switch.** If it does not open now, it will not open afterwards either, and
+   you want to find that out while the old key is still the only thing in play.
+3. Switch the recipient: set `BACKUP_AGE_RECIPIENT` to the new public key and run one backup. Confirm the new run's archive opens
+   with the new private key, and that `check-key.sh` returns `OK`.
+4. Re-encrypt the old archives you intend to keep, one at a time, verifying each:
+   `age -d -i <old>.key archive.tar.gz.age | age -r <new recipient> > archive.tar.gz.age.new`, then restore the result into a
+   scratch directory with `restore.sh` before replacing the original. An archive that has not been re-encrypted is still bound to
+   the old key.
+5. Retire the old key only when every archive it wrote has been re-encrypted and verified, and the drill below passes. Until then it
+   stays in custody.
+
+**A compromised key** (the private key may be in someone else's hands) — the same steps, with two differences, and they matter:
+
+- Every archive written **before** the compromise is readable by whoever holds the key, so treat its contents as disclosed. The dumps
+  carry the database password, the JWT secret, the platform key and the clinic's channel credentials: rotate those secrets after the
+  key rotation, in that order, because the new archives must not be written with values the old archives exposed.
+- Re-encrypting is not enough on its own for archives written after the compromise was possible but before you rotated; the window is
+  "everything written while the key was out of your control".
+
+**The drill, which is the only proof the rotation did not orphan history.** Take an archive written **before** the rotation, restore it
+with the current key, and record the date. A drill on a fresh archive proves the new key works; it does not prove the old archives
+still open.
+
+**What this procedure does not give you:** no automatic re-wrap, no per-archive data key, no key id inside the archive, and nothing in
+the product that checks a rotation was done. Those are the hierarchy decisions #239 records; until they are built, the log and the
+drill are the record, and a rotation nobody wrote down is indistinguishable from a key that was lost.
 
 ## What is not verified here
 

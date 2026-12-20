@@ -88,7 +88,7 @@ In order. Days are engineering days. Three rows are reduced from their register 
 | 3 | WP-06 T029-01, carved out of T029's scope | desktop | Local trusted HTTPS: a certificate authority on the clinic's own machine, a certificate for a real name, the edge serving it, and the machine trusting it. Without it nothing starts, because the guards refuse a non-`https` client address and `COOKIE_SECURE=false` | 3 |
 | 4 | WP-05 T036-01 | both | The recovery-point manifest: tables, documents with hashes, configuration, key references, application version, migrations | 5 |
 | 5 | WP-05 T071-01 | desktop | Local media target, encrypted dump, **encrypted documents mirror**, and the same-device guard | 6 |
-| 6 | WP-05 T038-01, reduced from 6 | desktop | One age key pair held off the host, with a documented recovery step. No hierarchy, no rotation | 2 |
+| 6 | WP-05 T038-01, reduced from 6 | desktop | One age key pair in use at a time, held off the host, with a documented recovery step and a written rotation procedure (re-encrypt by hand; no hierarchy, no re-wrap) | 2 |
 | 7 | WP-05 T039-01 | desktop | Clean-host restore, sessions invalidated, the restored installation read-only until rebinding is approved | 5 |
 | 8 | WP-05 T040-01, reduced from 4 | desktop | One recorded rehearsal: back up a clinic day, restore it, compare the numbers | 3 |
 | | **Total** | | | **30** |
