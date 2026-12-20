@@ -119,6 +119,20 @@ try {
   exit 1
 }
 
+# The body, whichever way `Invoke-WebRequest` decided to hand it over: `Content` is text for some content types and a byte array for others, a byte
+# array cast to a string is "45 45 45 ...", and `RawContent` has been a string in one PowerShell and bytes in another. The certificate is what
+# decides - the first candidate that carries a PEM block is the body - so no content type and no PowerShell version can change what is decoded.
+function Get-BodyText($response) {
+  foreach ($candidate in @($response.Content, $response.RawContent)) {
+    if ($null -eq $candidate) { continue }
+    if ($candidate -is [byte[]]) { $text = [System.Text.Encoding]::ASCII.GetString($candidate) }
+    elseif ($candidate -is [string]) { $text = $candidate }
+    else { continue }
+    if ($text -match 'BEGIN CERTIFICATE') { return $text }
+  }
+  return $null
+}
+
 $pem = $null
 $attempts = 10
 # The callback is cleared in a `finally`, not after the loop: this is the one connection in the product that is not verified, and it stays open for
@@ -127,12 +141,14 @@ try {
   for ($attempt = 1; $attempt -le $attempts; $attempt++) {
     try {
       $response = Invoke-WebRequest -Uri "$address/local-ca.crt" -UseBasicParsing -TimeoutSec 10
-      # The bytes, not the decoded string. `Invoke-WebRequest` hands back `Content` as text for some content types and as a byte array for others, and a
-      # byte array cast to a string is "45 45 45 ..." - which strips to something that decodes as base64 into garbage, and the store is then told the
-      # server did not send a certificate. `RawContent` is the body either way.
-      $raw = $response.RawContent
-      if ($null -eq $raw) { $raw = [System.Text.Encoding]::ASCII.GetBytes([string]$response.Content) }
-      $pem = [System.Text.Encoding]::ASCII.GetString([byte[]] $raw)
+      $pem = Get-BodyText $response
+      if ([string]::IsNullOrWhiteSpace($pem)) {
+        # Answered, but with nothing that is a certificate. Named, with the shape of what did arrive: this is the third thing about this one request
+        # that has cost a run, and each time the message is what ended it.
+        $kind = if ($response.Content -is [byte[]]) { 'bytes' } else { 'text' }
+        Write-Note "the server answered, but with no certificate in it: Content came as $kind, $($response.RawContentLength) bytes"
+        exit 2
+      }
       break
     } catch {
       Write-Note "attempt $attempt of $attempts could not read $address/local-ca.crt: $($_.Exception.Message)"
