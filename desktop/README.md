@@ -198,10 +198,12 @@ others - the fixture that then stood in for the clinic's server labelled it `app
 base64-decodes into garbage and starts `E3`, not the `30` a DER sequence starts with. `RawContent` turned out to be a string in that PowerShell, so casting it to
 bytes failed instead. The body now comes from one helper that accepts either shape from either property - `Content` and `RawContent`, text or bytes -
 and lets the certificate decide: the first candidate that carries a PEM block is the body. The proof reads the same certificate under three
-labels - Caddy's own `application/pkix-cert`, then `application/octet-stream` and `text/plain` from two handlers that set the header - with the
+labels - Caddy's own answer for a `.crt`, then `application/octet-stream` and `text/plain` from two handlers that set the header - with the
 helper extracted from the shipped script, and it asserts the label each request comes back with as well as the certificate it parsed. That second
 assertion is not decoration: without it the probe passes when every request answers the same label, which is what happens the moment the handlers
-that set the labels are removed. Both rejection messages carry evidence - the decoded length and its first bytes, the body's length and its first characters - so a
+that set the labels are removed. Caddy's own answer is the platform's, too - Go's mime table gives `application/pkix-cert` on Linux and
+`application/x-x509-ca-cert` on Windows, which the first Windows run of this probe found - and the probe accepts both for that request while
+requiring the exact label for the two it sets itself. Both rejection messages carry evidence - the decoded length and its first bytes, the body's length and its first characters - so a
 future surprise is a sentence in the log rather than another run.
 
 The compiled method was not enough on its own: `[ClinicTrust]::Accept` evaluates to a `PSMethod`, and 5.1 will not convert that to

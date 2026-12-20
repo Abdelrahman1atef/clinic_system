@@ -387,15 +387,20 @@ try {
   # Each request asserts the label it got as well as the body it parsed: a probe that only checks the certificate passes when every request
   # answers the same label, which is exactly what happens if the handlers that set the labels are removed - the helper would look proved against
   # three content types while it had only ever seen one.
+  # The unlabelled request is whatever the platform's mime table says a `.crt` is: `application/pkix-cert` on Linux, and
+  # `application/x-x509-ca-cert` on Windows, which Go answers from the registry. Both are Caddy's own answer on the platform it runs on, so both
+  # are accepted - and the fact that the same server gives a different label on a different platform is the reason the helper decides by content.
   $labels = @(
-    @{ Query = ''; Type = 'application/pkix-cert' },
-    @{ Query = '?type=octet'; Type = 'application/octet-stream' },
-    @{ Query = '?type=text'; Type = 'text/plain' }
+    @{ Query = ''; Types = @('application/pkix-cert', 'application/x-x509-ca-cert') },
+    @{ Query = '?type=octet'; Types = @('application/octet-stream') },
+    @{ Query = '?type=text'; Types = @('text/plain') }
   )
   foreach ($label in $labels) {
     $response = Invoke-WebRequest -Uri ($args[0] + '/local-ca.crt' + $label.Query) -UseBasicParsing -TimeoutSec 10
     $type = [string] $response.Headers['Content-Type']
-    if ($type -notlike ($label.Type + '*')) { throw "asked for $($label.Type) with '$($label.Query)' and the server answered '$type'" }
+    $accepted = $false
+    foreach ($expected in $label.Types) { if ($type -like ($expected + '*')) { $accepted = $true } }
+    if (-not $accepted) { throw "asked for $($label.Types -join ' or ') with '$($label.Query)' and the server answered '$type'" }
     $text = Get-BodyText $response
     if ([string]::IsNullOrWhiteSpace($text) -or $text -notmatch 'BEGIN CERTIFICATE') {
       $kind = if ($response.Content -is [byte[]]) { 'bytes' } else { 'text' }

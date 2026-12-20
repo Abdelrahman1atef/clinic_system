@@ -24,9 +24,10 @@
 https://{$CLINIC_CADDY_HOST}:{$CLINIC_CADDY_PORT} {
 	# Every path is quoted, and it is not style: `%TEMP%` on a person's Windows profile is a name with a space in it, Caddy's tokenizer splits an
 	# unquoted value on that space, and the proof then cannot start - on the machine this script says it exists for. Quoted, the same paths work.
-	# Three labels for the same bytes. The unlabelled request is Caddy's own answer - `file_server` labels a `.crt` `application/pkix-cert` - and
-	# the two labelled ones are the proof's, so the installer's helper is proved on labels it was not written against. The proof asserts the label
-	# each request comes back with, so removing either `header` line below fails it rather than passing on the certificate alone.
+	# Three labels for the same bytes. The unlabelled request is Caddy's own answer, and it is the platform's: `file_server` asks Go's mime table,
+	# which says `application/pkix-cert` on Linux and `application/x-x509-ca-cert` on Windows (from the registry). The two labelled ones are the
+	# proof's, so the installer's helper is proved on labels it was not written against. The proof asserts the label each request comes back with,
+	# so removing either `header` line below fails it rather than passing on the certificate alone.
 	@octet {
 		path /local-ca.crt
 		query type=octet
