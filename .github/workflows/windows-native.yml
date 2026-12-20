@@ -128,9 +128,12 @@ jobs:
           }
 
           $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+          # The head, not `GITHUB_SHA`: on a `pull_request` event that is the synthetic `pull/<n>/merge` commit GitHub checked out, and a comment
+          # naming it sends a reader to a sha that is not on the branch - which is a sha a verdict must never name.
+          $head = if ($env:GITHUB_HEAD_SHA) { $env:GITHUB_HEAD_SHA } else { $env:GITHUB_SHA }
           if ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $null -ne $event.pull_request) {
             $body = @(
-              ('**The desktop proof failed on `' + $env:GITHUB_SHA.Substring(0, 8) + '`.** The tail below is the proof''s own log: each step it reached, and its `FAILED (n)` line with what it expected and what it got. Posted here because a job log cannot be read without a token.')
+              ('**The desktop proof failed on `' + $head.Substring(0, 8) + '`.** The tail below is the proof''s own log: each step it reached, and its `FAILED (n)` line with what it expected and what it got. Posted here because a job log cannot be read without a token.')
               ''
             ) + $sections
             $file = Join-Path $env:TEMP 'desktop-proof-failure-comment.md'

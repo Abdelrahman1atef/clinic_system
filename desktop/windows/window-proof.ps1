@@ -111,11 +111,37 @@ function Get-UninstallEntries {
   $paths = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
   Get-ItemProperty -Path $paths -ErrorAction SilentlyContinue |
     Where-Object { $_.DisplayName } |
-    ForEach-Object { [pscustomobject] @{ DisplayName = $_.DisplayName; InstallLocation = $_.InstallLocation; Publisher = $_.Publisher; Key = $_.PSChildName } }
+    ForEach-Object {
+      [pscustomobject] @{
+        DisplayName     = $_.DisplayName
+        InstallLocation = $_.InstallLocation
+        UninstallString = $_.UninstallString
+        DisplayIcon     = $_.DisplayIcon
+        Publisher       = $_.Publisher
+        Key             = $_.PSChildName
+      }
+    }
 }
 
 function Find-ProductEntry {
   Get-UninstallEntries | Where-Object { $_.DisplayName -like 'Kelan Care*' } | Select-Object -First 1
+}
+
+# Where the product is, from the entry `electron-builder`'s template writes: that key carries no `InstallLocation`, so the directory comes from a
+# value it does carry. `UninstallString` names the uninstaller inside the install root and `DisplayIcon` names the executable there, both usually
+# quoted and both possibly followed by arguments or an icon index. The first `.exe` in the value ends the path, so a quoted path with spaces and an
+# unquoted one are read the same way. Which value answered is returned with it: the next person will want to know, and the step prints it.
+function Get-InstallRoot([object] $entry) {
+  foreach ($name in @('UninstallString', 'DisplayIcon')) {
+    $value = [string] $entry.$name
+    if ([string]::IsNullOrWhiteSpace($value)) { continue }
+    $match = [regex]::Match($value, '^(?:"([^"]+)"|(.*?\.exe))', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    if (-not $match.Success) { continue }
+    $path = if ($match.Groups[1].Success) { $match.Groups[1].Value } else { $match.Groups[2].Value }
+    $root = Split-Path -Parent $path
+    if ($root) { return [pscustomobject] @{ Root = $root; From = $name; Value = $value } }
+  }
+  return $null
 }
 
 function Cleanup {
@@ -211,7 +237,7 @@ try {
     # What it did leave, rather than a guess at why: the keys it added, the directories a per-machine install would use, and whatever it printed.
     Say '  the installer exited 0 and registered nothing in 120 seconds. What it did leave:'
     $added = @(Get-UninstallEntries | Where-Object { $_.Key -notin $before.Key })
-    if ($added) { foreach ($one in $added) { Say "    added: $($one.DisplayName) | $($one.InstallLocation) | $($one.Key)" } }
+    if ($added) { foreach ($one in $added) { Say "    added: $($one.DisplayName) | $($one.InstallLocation) | uninstall: $($one.UninstallString) | icon: $($one.DisplayIcon) | $($one.Key)" } }
     else { Say '    no uninstall key was added at all' }
     foreach ($name in @('Kelan Care', 'KelanCare', 'clinic-desktop')) {
       foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
@@ -227,11 +253,13 @@ try {
     }
     Fail 5 'the install to register itself' 'no uninstall entry whose DisplayName starts with "Kelan Care", and nothing under Program Files' 'Run the installer without /S on a Windows machine: its details page says which step it stopped at.'
   }
-  $installed = $entry.InstallLocation
-  if (-not $installed) { Fail 5 'the install to name its directory' "the entry $($entry.DisplayName) has no InstallLocation" }
+  $located = Get-InstallRoot $entry
+  if (-not $located) { Fail 5 'the install to name its directory' "the entry $($entry.DisplayName) carries neither a UninstallString nor a DisplayIcon that names a path" "UninstallString: $($entry.UninstallString); DisplayIcon: $($entry.DisplayIcon)" }
+  $installed = $located.Root
+  # The value is a claim about a directory; the executable is the fact. Whatever the key says, this is what makes the root right.
   $app = Join-Path $installed 'Kelan Care.exe'
-  if (-not (Test-Path -LiteralPath $app)) { Fail 5 'the app in the install root' $app }
-  Say "  installed to $installed as $($entry.DisplayName)"
+  if (-not (Test-Path -LiteralPath $app)) { Fail 5 'the app in the install root' $app "the entry's $($located.From) names $($located.Value)" }
+  Say "  installed to $installed as $($entry.DisplayName), from its $($located.From)"
 
   # 5. The store, and the record. The thumbprint is computed here from the served file, not read from the record - a record that agreed with
   #    itself would prove nothing.
@@ -275,7 +303,9 @@ try {
   if (Test-Path -LiteralPath $record) { Fail 9 'no record to have been written' $record }
   $againEntry = Find-ProductEntry
   if (-not $againEntry) { Fail 9 'the product to be installed anyway' 'no uninstall entry after the second install' }
-  $installedAgain = $againEntry.InstallLocation
+  $againLocated = Get-InstallRoot $againEntry
+  if (-not $againLocated) { Fail 9 'the product to be installed anyway' "the entry $($againEntry.DisplayName) names no path" "UninstallString: $($againEntry.UninstallString); DisplayIcon: $($againEntry.DisplayIcon)" }
+  $installedAgain = $againLocated.Root
   $env:CLINIC_APP = Join-Path $installedAgain 'Kelan Care.exe'
   Push-Location $desktop
   try { Run 'npx' @('playwright', 'test', '--config', 'windows/playwright.config.mjs', 'unreachable.spec.mjs') 'the unreachable state' } finally { Pop-Location }

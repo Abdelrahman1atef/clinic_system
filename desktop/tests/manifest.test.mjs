@@ -94,6 +94,10 @@ test('the Windows proof is wired to the Windows job, and every file it names is 
   assert.match(workflow, /-Filter 'window-proof-\*\.log'/, 'the failure step reads the log the proof writes');
   // The key, not the comment above it: a mention of the scope is not the scope.
   assert.match(workflow, /^\s+pull-requests: write$/m, 'posting that log to the pull request needs the scope');
+  // The comment names the head, not `GITHUB_SHA`: on a `pull_request` event that is the synthetic `pull/<n>/merge` commit, and a sha a verdict must
+  // never name is exactly what a reader would take from it.
+  assert.match(workflow, /GITHUB_HEAD_SHA/, 'the comment names the branch head');
+  assert.doesNotMatch(workflow, /GITHUB_SHA\.Substring/, 'the merge commit is not the head');
   for (const file of ['windows/window-proof.ps1', 'windows/fixture-server.mjs', 'windows/window.spec.mjs', 'windows/untrusted.spec.mjs', 'windows/unreachable.spec.mjs', 'windows/playwright.config.mjs']) {
     assert.ok(exists(file), `${file} is named but missing`);
   }
@@ -133,4 +137,17 @@ test('every Playwright run in the Windows proof names the Windows config and one
     assert.match(args, /'--config', 'windows\/playwright\.config\.mjs'/, 'the Windows runner, not the Linux one');
     assert.equal([...args.matchAll(/'[a-z]+\.spec\.mjs'/g)].length, 1, `one spec per run: ${args}`);
   }
+});
+
+test('the Windows proof takes the install root from the uninstall entry, and proves it with the executable', () => {
+  // `electron-builder`'s uninstall key carries no `InstallLocation`: step 5's second run found the entry and then had nothing to read the directory
+  // from. It comes from `UninstallString` (the uninstaller inside the root) with `DisplayIcon` as the fallback, read up to the first `.exe` so a
+  // quoted path with spaces and an unquoted one are read the same way - and then the executable at that directory is what proves it, because a
+  // value is a claim about a directory and the file is the fact.
+  const script = fs.readFileSync(path.join(root, 'windows/window-proof.ps1'), 'utf8');
+  const finder = script.match(/function Get-InstallRoot[\s\S]*?\n}\n/);
+  assert.ok(finder, 'one function reads the directory out of the entry');
+  assert.match(finder[0], /@\('UninstallString', 'DisplayIcon'\)/, 'UninstallString first, DisplayIcon as the fallback');
+  assert.match(finder[0], /Groups\[1\]/, 'a quoted path is read whole, spaces and all');
+  assert.match(script, /\$app = Join-Path \$installed 'Kelan Care\.exe'[\s\S]{0,200}Test-Path -LiteralPath \$app/, 'the directory is proved by the executable');
 });

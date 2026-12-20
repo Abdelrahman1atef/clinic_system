@@ -162,14 +162,19 @@ the verdict. The same script also ran `npx playwright test windows/untrusted.spe
 such file and exits non-zero - a step that reports a failure it never measured. Both are rules in `tests/manifest.test.mjs` now, because neither
 is visible from reading the script on a machine that is not Windows.
 
-**The second run got to step 5 and stopped on a check of mine, not on the installer.** The install exited 0 and the step then looked for an
-uninstall entry by its exact name, found none, and could say nothing else about what the installer had done. Three things changed: the entry is
-waited for up to two minutes, because an NSIS stub can hand the work to an elevated copy of itself and return before that copy is done; the product
-is found by the prefix of the name `electron-builder` writes, since it is that tool's `DisplayName` and not this script's, and the entry is then
-proved by the executable at its `InstallLocation`; and a miss now prints every uninstall key the run added, the Program Files directories it did
-and did not create, and whatever the installer printed. The proof writes its own log to `%TEMP%\window-proof-<stamp>.log` and the job's failure
-step posts its tail to the pull request, redacted the way the recovery lane does it: two rounds of this were read through a job log that needs a
-token.
+**The next two runs were read one round each, and both failures were in this script rather than in the installer.** The first looked for an
+uninstall entry by its exact name: `electron-builder` writes the product name *and the version* (`Kelan Care 0.1.0`), so an exact match could never
+have found it - and the step could say nothing else about what the installer had done. The second found the entry and then read the install root
+from its `InstallLocation`, which that key does not carry. So the entry is now waited for (up to two minutes: an NSIS stub can hand the work to an
+elevated copy of itself and return before that copy is done), found by the prefix of the name, and its directory read from `UninstallString` - the
+uninstaller inside the root - with `DisplayIcon` as the fallback, up to the first `.exe` so a quoted path with spaces is read whole. Which value
+answered is printed. The directory is then proved by the executable at it, because a registry value is a claim about a directory and the file is the
+fact; a miss prints every key the run added with those values, the Program Files directories it did and did not create, and the installer's own
+output.
+
+The proof writes its own log to `%TEMP%\window-proof-<stamp>.log` and the job's failure step posts its tail to the pull request, redacted the way
+the recovery lane does it, headed by the branch head from `GITHUB_HEAD_SHA` rather than the `pull/<n>/merge` commit the runner checks out. The first
+two rounds of this proof were read through a job log that needs a token.
 
 **Still not proven:**
 
