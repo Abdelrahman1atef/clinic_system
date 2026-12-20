@@ -827,30 +827,7 @@ Say ('    ' + $siteRoot + ' (from ' + $ClientDist + ')')
 
 # The gateway's own state: its authority and the certificates it issued. The authority's private key is key material, so it lives under Secrets and
 # is granted to the gateway account alone - a clinic whose gateway key is readable by the API is a key that can sign for the clinic's address.
-$caddyData = Join-Path $secretsDir 'caddy'
-if (-not (Test-Path -LiteralPath $caddyData)) { New-Item -ItemType Directory -Path $caddyData -Force | Out-Null }
-try {
-  Set-SecretsAcl -Path $secretsDir -ReadAccounts @('NT SERVICE\' + $ApiServiceName, 'NT SERVICE\' + $WorkerServiceName, 'NT SERVICE\' + $GatewayServiceName)
-  Set-DirectoryAcl -Path $caddyData -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($env:USERNAME + ':(OI)(CI)F'), ('NT SERVICE\' + $GatewayServiceName + ':(OI)(CI)M'))
-}
-catch {
-  Fail 9 'the gateway to be given the access its own state needs' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
-}
 
-# What the three services have to read, granted explicitly rather than assumed: a virtual service account is not `Users`, and a Program Files
-# directory that inherits its permissions grants a service nothing by default. The gateway reads the app it serves and its own configuration; the
-# API and the worker read the tree they run from and the supervisor they are started by. Added, not set: `Host` inherits from Program Files, and the
-# recovery service's account already reads age and rclone from `Host\bin` on that inheritance.
-try {
-  $gatewayRead = @('NT SERVICE\' + $GatewayServiceName + ':(OI)(CI)RX')
-  Add-DirectoryGrant -Path $siteRoot -Grant $gatewayRead
-  Add-DirectoryGrant -Path $gatewayDir -Grant $gatewayRead
-  Add-DirectoryGrant -Path $binDir -Grant (@($gatewayRead) + @(('NT SERVICE\' + $ApiServiceName + ':(OI)(CI)RX'), ('NT SERVICE\' + $WorkerServiceName + ':(OI)(CI)RX')))
-  Add-DirectoryGrant -Path $serverDir -Grant @(('NT SERVICE\' + $ApiServiceName + ':(OI)(CI)RX'), ('NT SERVICE\' + $WorkerServiceName + ':(OI)(CI)RX'))
-}
-catch {
-  Fail 9 'the services to be able to read what they run' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
-}
 
 # The name, in the hosts file. It is not cosmetic: the API refuses a loopback CLIENT_URL because a passkey's relying party needs a stable name, so an
 # installation that does not resolve its name cannot start at all. Written once and read back, like every other claim this script makes.
@@ -922,6 +899,34 @@ $gatewayInstall = Invoke-Native -Exe $gatewayExe -ArgList @('install')
 if ($gatewayInstall.Code -ne 0) {
   Fail 9 ('the ' + $GatewayServiceName + ' service to be installed') ($GatewayServiceName + '.exe install exited ' + $gatewayInstall.Code) 'The message above is WinSW''s own. A service with this name that could not be removed, or a missing .NET Framework, are the two usual causes.'
 }
+# The gateway's own state, and the grants it needs - here, after the service is installed, because registering it is what creates the virtual
+# account. `icacls` cannot map an account the service control manager has not made yet, and it says so as "No mapping between account names and
+# security IDs was done" on the directory that holds every secret this installation has. That is how the first run of this step failed.
+$caddyData = Join-Path $secretsDir 'caddy'
+if (-not (Test-Path -LiteralPath $caddyData)) { New-Item -ItemType Directory -Path $caddyData -Force | Out-Null }
+try {
+  Set-SecretsAcl -Path $secretsDir -ReadAccounts @('NT SERVICE\' + $ApiServiceName, 'NT SERVICE\' + $WorkerServiceName, 'NT SERVICE\' + $GatewayServiceName)
+  Set-DirectoryAcl -Path $caddyData -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($env:USERNAME + ':(OI)(CI)F'), ('NT SERVICE\' + $GatewayServiceName + ':(OI)(CI)M'))
+}
+catch {
+  Fail 9 'the gateway to be given the access its own state needs' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
+}
+
+# What the three services have to read, granted explicitly rather than assumed: a virtual service account is not `Users`, and a Program Files
+# directory that inherits its permissions grants a service nothing by default. The gateway reads the app it serves and its own configuration; the
+# API and the worker read the tree they run from and the supervisor they are started by. Added, not set: `Host` inherits from Program Files, and the
+# recovery service's account already reads age and rclone from `Host\bin` on that inheritance.
+try {
+  $gatewayRead = @('NT SERVICE\' + $GatewayServiceName + ':(OI)(CI)RX')
+  Add-DirectoryGrant -Path $siteRoot -Grant $gatewayRead
+  Add-DirectoryGrant -Path $gatewayDir -Grant $gatewayRead
+  Add-DirectoryGrant -Path $binDir -Grant (@($gatewayRead) + @(('NT SERVICE\' + $ApiServiceName + ':(OI)(CI)RX'), ('NT SERVICE\' + $WorkerServiceName + ':(OI)(CI)RX')))
+  Add-DirectoryGrant -Path $serverDir -Grant @(('NT SERVICE\' + $ApiServiceName + ':(OI)(CI)RX'), ('NT SERVICE\' + $WorkerServiceName + ':(OI)(CI)RX'))
+}
+catch {
+  Fail 9 'the services to be able to read what they run' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
+}
+
 $gatewayStart = Invoke-Native -Exe 'sc.exe' -ArgList @('start', $GatewayServiceName) -Quiet
 if ($gatewayStart.Code -ne 0 -and $gatewayStart.Output -notmatch '1056') {
   Fail 9 ('the ' + $GatewayServiceName + ' service to start') ($gatewayStart.Output) ('Its own log is in ' + $logsDir + '. Port 443 already taken, and a Caddyfile that does not parse, are the two usual causes.')

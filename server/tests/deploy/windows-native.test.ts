@@ -353,6 +353,10 @@ describe('the native stack, as an installation rather than a database', () => {
     expect(script).toContain('Add-DirectoryGrant -Path $gatewayDir -Grant $gatewayRead');
     expect(script).toContain('Add-DirectoryGrant -Path $binDir');
     expect(script).toContain('Add-DirectoryGrant -Path $serverDir');
+    // And after the install, before the start: registering the service is what creates the virtual account, and `icacls` cannot map an account the
+    // SCM has not made yet. The first run of this step failed on exactly that, at the directory that holds every secret the installation has.
+    expect(at(script, '$gatewayInstall = Invoke-Native')).toBeLessThan(at(script, "Set-SecretsAcl -Path $secretsDir -ReadAccounts @("));
+    expect(at(script, "Set-SecretsAcl -Path $secretsDir -ReadAccounts @(")).toBeLessThan(at(script, '$gatewayStart = Invoke-Native'));
   });
 });
 
