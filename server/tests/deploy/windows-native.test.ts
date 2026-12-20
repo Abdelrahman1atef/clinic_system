@@ -224,7 +224,8 @@ describe('the native Windows stack, as a file', () => {
       'the server configuration',
       'the PostgreSQL service',
       'the database and its roles',
-      'the API',
+      'the API and the worker',
+      'the gateway',
     ];
     let previous = -1;
     for (const step of steps) {
@@ -232,19 +233,22 @@ describe('the native Windows stack, as a file', () => {
       expect(index).toBeGreaterThan(previous);
       previous = index;
     }
-    expect(script).toContain('$script:Total = 8');
+    expect(script).toContain('$script:Total = 9');
     // The secrets exist before initdb, because initdb is given the owner password the file already carries - one source for it, not a second
     // copy in the configuration directory.
     expect(at(script, '$env:CLINIC_ENV_FILE = ConvertTo-PosixPath')).toBeLessThan(at(script, "'--pwfile='"));
     expect(at(script, "'register'")).toBeLessThan(at(script, "'dist/cli/db-roles.js'"));
-    expect(at(script, "'prisma', 'migrate', 'deploy'")).toBeLessThan(at(script, '$api = Start-Process'));
+    // The schema before the services that use it: an API service installed before the migrations starts, fails its boot and restarts until the
+    // failure counter runs out - which is a red service, not a red step.
+    expect(at(script, "'prisma', 'migrate', 'deploy'")).toBeLessThan(at(script, "Head 8 'the API and the worker'"));
+    expect(at(script, "Head 8 'the API and the worker'")).toBeLessThan(at(script, "Head 9 'the gateway'"));
   });
 
   it('fails by step number, with what it expected and what it got', () => {
     const calls = [...script.matchAll(/Fail (\d+)/g)].map((match) => Number(match[1]));
     expect(calls.length).toBeGreaterThan(12);
     for (const step of calls) expect(step).toBeGreaterThanOrEqual(1);
-    for (const step of calls) expect(step).toBeLessThanOrEqual(8);
+    for (const step of calls) expect(step).toBeLessThanOrEqual(9);
     expect(script).toContain("Say ('FAILED at step '");
     expect(script).toContain('  expected: ');
     expect(script).toContain('  got:      ');
@@ -286,6 +290,74 @@ describe('the native Windows stack, as a file', () => {
     expect(script).toContain('api.out.log');
     expect(script).toContain('api.err.log');
     expect(script).toContain("log_directory = 'log'");
+  });
+});
+
+describe('the native stack, as an installation rather than a database', () => {
+  it('runs the API and the worker as two services with two roles', () => {
+    // One installation, two processes: `PROCESS_ROLE=api` runs the HTTP tier and no scheduler, `PROCESS_ROLE=worker` runs the queue and the
+    // schedulers and no routes. One process doing both would start every scheduler once, which is right, and would take sign-in down with the
+    // first job that fails, which is not.
+    expect(script).toContain("Role = 'api'");
+    expect(script).toContain("Role = 'worker'");
+    expect(script).toContain('<env name="PROCESS_ROLE" value="');
+    expect(script).toContain('<env name="WORKER_HEALTH_PORT" value="');
+    // The worker answers for itself: a service in the Running state with a queue it could not open is the failure this waits out.
+    expect(script).toContain("$WorkerHealthPort + '/health'");
+    // The accounts are virtual service accounts, and they are granted after they exist - `icacls` cannot map an account the SCM has not created.
+    expect(script).toContain("'NT SERVICE\\' + $service.Name");
+    expect(at(script, 'Get-Service -Name $service.Name')).toBeLessThan(at(script, 'Set-DirectoryAcl -Path $uploadsDir -Grant $serviceGrants'));
+  });
+
+  it('puts the clinic behind its own gateway, on its own name', () => {
+    // The gateway is Caddy, pinned by content: a binary an installation downloads is a supply-chain question and the answer is the hash. The
+    // version is the one `deploy/web.Dockerfile` pins, which is the one the desktop proof runs.
+    expect(script).toContain("[string]$CaddyZipSha256 = 'ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472'");
+    expect(script).toContain('$caddyDigest -ne $CaddyZipSha256.ToLower()');
+    expect(script).toContain("'deploy\\windows\\native\\Caddyfile'");
+    // The name is in the hosts file and read back: the API refuses a loopback CLIENT_URL, so an installation whose name does not resolve cannot
+    // start at all, and "it was written" is not the same claim as "it resolves".
+    expect(script).toContain("$hostsLine = '127.0.0.1 ' + $clinicHost");
+    expect(script).toContain('the hosts file does not hold the line after it was written');
+    expect(script).toContain("[string]$ClinicAddress = 'https://clinic.local'");
+  });
+
+  it('asserts HTTPS with the certificate verified, not with verification skipped', () => {
+    // The one assertion that covers the chain, the store and the gateway together. `-SkipCertificateCheck` would pass against a certificate nobody
+    // trusts - the state this step exists to leave behind - so it must not appear in this script at all.
+    expect(script).not.toContain('SkipCertificateCheck');
+    expect(script).toContain("$clinicUrl = 'https://' + $clinicHost + '/health/ready'");
+    expect(script).toContain('to answer 200 with the certificate verified');
+    // And the store is read back against the record the trust step wrote: the record alone would only say what the step believed.
+    expect(script).toContain("$markerFile = Join-Path $DataRoot 'trusted-root.json'");
+    expect(script).toContain('$certificate.Thumbprint -eq $record.thumbprint');
+  });
+
+  it('runs the installer\'s own trust step rather than a second copy of it', () => {
+    // The elevated moment the decision names is the install, and the script that does the trusting is the one the desktop installer carries -
+    // generated with this address, exactly as the electron build generates it. A second implementation would drift from the one that records the
+    // thumbprint the uninstaller removes.
+    expect(script).toContain("Join-Path $script:RepoRoot 'desktop\\installer\\trust-root.ps1.in'");
+    expect(script).toContain("-replace '@@CLINIC_ADDRESS@@', $ClinicAddress");
+    // A failed trust step must never fail the install: a clinic with the product and no certificate can be helped, the reverse cannot.
+    expect(script).toContain('the install continues, and the shell');
+    expect(script).toContain('$trustCode = [string]$trust.Code');
+  });
+});
+
+describe('the gateway configuration', () => {
+  it('serves the app, the API and the authority root from one site', () => {
+    const caddyfile = fs.readFileSync(path.join(ROOT, 'deploy/windows/native/Caddyfile'), 'utf8');
+    // The site is the clinic's name, and its certificate comes from Caddy's own authority - the option `deploy/modes/local.caddy` sets for a
+    // disconnected installation. `skip_install_trust` because the elevated install does the trusting, and a service account cannot write the store.
+    expect(caddyfile).toContain('https://{$CLINIC_HOST}');
+    expect(caddyfile).toContain('local_certs');
+    expect(caddyfile).toContain('skip_install_trust');
+    // The API on the loopback port the service binds, and the one path the trust step and the shell read the authority's root from.
+    expect(caddyfile).toContain('reverse_proxy 127.0.0.1:{$CLINIC_API_PORT}');
+    expect(caddyfile).toContain('handle /local-ca.crt');
+    // The SPA fallback, as `deploy/Caddyfile`'s clinic site has it: a client-side route is not a 404.
+    expect(caddyfile).toContain('try_files {path} /index.html');
   });
 });
 

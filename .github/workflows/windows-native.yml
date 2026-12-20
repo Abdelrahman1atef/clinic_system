@@ -43,7 +43,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: server/package-lock.json
+          # Two lockfiles now: the server the services run, and the root one the clinic app is built from.
+          cache-dependency-path: |
+            server/package-lock.json
+            package-lock.json
 
       # The same archive a clinic's installation uses. Pinned to a version, not to `latest`: an install that picks up a new minor on the day it
       # runs is not an install anybody tested. 16 to match the harness (`deploy/compose.yaml`).
@@ -66,6 +69,16 @@ jobs:
         run: |
           npm ci
           npm run build
+
+      # The clinic app the gateway serves, built the way `deploy/web.Dockerfile` builds it - the same workspace and the same `VITE_API_URL`, so the
+      # page the runner serves is the page a clinic's gateway serves. It is a step of its own rather than part of the gateway's: a missing build is
+      # then this step's failure, with the build's own message in it, instead of a step-9 failure that only says the file is not there.
+      - name: the clinic app, built the way the gateway serves it
+        env:
+          VITE_API_URL: /api/v1
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build -w client
 
       # Windows PowerShell 5.1, not pwsh: a clinic's machine has 5.1 and the installer targets it, so the job tests that surface.
       - name: the native stack

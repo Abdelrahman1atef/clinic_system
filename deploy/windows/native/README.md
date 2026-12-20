@@ -5,7 +5,9 @@ clinic's own machine, with no Docker, no WSL2 and no hypervisor.
 
 ## What exists today
 
-`native-stack.ps1` - the first eight steps, run by `.github/workflows/windows-native.yml` on `windows-latest`:
+`native-stack.ps1` - nine steps, run by `.github/workflows/windows-native.yml` on `windows-latest`. A clinic's machine ends the run with the
+database, the API, the worker and the gateway running as Windows services, the app served on `https://clinic.local`, and that address trusted by
+the machine's own store:
 
 | step | what it does |
 |---|---|
@@ -16,7 +18,8 @@ clinic's own machine, with no Docker, no WSL2 and no hypervisor.
 | 5 | the port, the loopback listen address, and a log directory, so a failed start is readable |
 | 6 | `pg_ctl register` as a Windows service, the ACL the service account needs, and a wait for `pg_isready` |
 | 7 | `db-roles` then `prisma migrate deploy` |
-| 8 | `node dist/server.js` with the `.env`, waiting for `/health/ready` |
+| 8 | `clinic-api` and `clinic-worker` as WinSW services, each running `node dist/server.js` with the `.env` and its own `PROCESS_ROLE` - the HTTP tier and the schedulers in two processes - then the accounts' permissions granted (which `icacls` cannot do before the service exists), and `/health/ready` and the worker's `/health` waited for |
+| 9 | the gateway: Caddy 2.11.9 from its release archive, checked by SHA-256, as the `clinic-gateway` service - the clinic's name in the hosts file and read back, the built app served from `Host\web`, HTTPS on 443 from Caddy's own authority, and the elevated trust step, which is the installer's own `desktop/installer/trust-root.ps1` generated with this address. Then `/health/ready` and the app are fetched with the certificate verified, and the Root store is read back against the record the trust step wrote |
 
 Run it by hand on Windows, as an administrator, from the repository root:
 
@@ -47,7 +50,11 @@ and then adds its service on top; nothing in it belongs to one caller.
 | `-PostgresPort` | `5433` | the port the clinic profile uses |
 | `-ApiPort` | `3000` | the port `/health/ready` answers on |
 | `-ServiceAccount` | `NT AUTHORITY\NetworkService` | the account the PostgreSQL service runs as |
-| `-ApiAccounts` | the account running the script | who may write `Uploads` and `Logs` |
+| `-ApiAccounts` | the account running the script | who may write `Uploads` and `Logs` while the install runs; the services' own accounts are granted in step 8, after they exist |
+| `-ClinicAddress` | `https://clinic.local` | the address the installation serves: written into the hosts file, served by the gateway, and the value the shell is compiled with |
+| `-ClientDist` | `client\dist` in the tree | the built app the gateway serves; the installer passes the copy its payload carries |
+| `-TrustScript` | `desktop\installer\trust-root.ps1.in` | the trust step, generated with `-ClinicAddress`; a failure never fails the install |
+| `-CaddyVersion`, `-CaddyZipSha256` | `2.11.9`, its archive's digest | the gateway release, pinned by content like the PostgreSQL archive |
 | `-RecoveryAccounts` | the account running the script | who may write `Recovery` and `Backups` |
 | `-ExpandTimeoutSeconds` | `900` | the bound on the PostgreSQL expansion |
 | `-PostgresZipSha256` | the digest of `postgresql-16.11-1-windows-x64-binaries.zip` | the archive this installer was tested against, by content; a different EDB build is refused unless you pass its digest |
@@ -57,11 +64,11 @@ and then adds its service on top; nothing in it belongs to one caller.
 
 What a caller can rely on:
 
-- **the exit code is the step that failed**, and `0` is all eight done. The console's last lines name the step, what was expected and what was
+- **the exit code is the step that failed**, and `0` is all nine done. The console's last lines name the step, what was expected and what was
   found, so a caller does not have to parse the log to know whether to stop;
 - **it is idempotent**, so a caller may run it before its own work without checking first, and again after a failed attempt;
-- **it leaves the database up and the API stopped**: the cluster is a service and stays running, the API is a foreground process the script waits on
-  and then ends, because the API's own service is the caller's to install.
+- **it leaves the installation running**: the database, the API, the worker and the gateway are services with automatic start and a bounded restart
+  policy, so a caller may finish its own work (the recovery service, the shell) against a clinic that is already answering.
 
 Two things a caller must supply rather than assume: an administrator's PowerShell, and a `server/dist` built from the commit being installed
 (`npm run build`). `Host\bin` holds the executables the recovery service runs - `age.exe`, `age-keygen.exe`, `rclone.exe` and `WinSW.exe` - so a service definition
@@ -69,15 +76,17 @@ does not download its own copy, and so that one installation has one version of 
 
 ## What is not here yet
 
-- the three Node services (`clinic-api`, `clinic-worker`, `clinic-recovery`) as Windows services - `Host\bin\WinSW.exe` is downloaded and pinned
-  here, and the service definitions, the virtual accounts and the restart policy are the next piece;
-- Caddy as the gateway service, and the local certificate authority installed into the machine's Root store;
-- backups on a schedule, the recovery coordinator, updates and rollback;
-- the installer itself: one signed `.exe` that does all of the above without a person reading a command.
+- `clinic-recovery`, the fourth service: `deploy/windows/recovery/install-recovery-service.ps1` installs it, and it is called after this script
+  rather than inside it;
+- backups on a schedule, updates, repair and rollback;
+- the installer itself: one `.exe` that does all of the above without a person reading a command. The pieces are here and each is proved on a
+  runner; what is missing is the payload that carries them and the NSIS step that runs this script during the install.
 
 Each of those extends `native-stack.ps1`; none of them replaces it.
 
 ## What this cannot prove, and does not claim to
 
-The CI job proves the stack comes up on a clean Windows machine. It cannot prove SmartScreen and Defender reputation, antivirus interference on a
-clinic's machine, their browser's certificate policies, or how long an install takes on their hardware. Those are in the WP-06 survey.
+The CI job proves the stack comes up on a clean Windows machine, and that the machine then trusts the address it serves - a request to
+`https://clinic.local/health/ready` with certificate verification on, which no untrusted root passes. It cannot prove SmartScreen and Defender
+reputation, antivirus interference on a clinic's machine, their browser's certificate policies, how a machine with an mDNS responder resolves
+`clinic.local` (the hosts file answers first on Windows), or how long an install takes on their hardware. Those are in the WP-06 survey.

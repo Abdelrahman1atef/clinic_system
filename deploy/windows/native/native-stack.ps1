@@ -19,11 +19,16 @@
     5  configuration      the port, the loopback listen address, and a log directory that makes a failed start readable
     6  the service        `pg_ctl register` (the documented Windows service path), the ACL the account needs, and a wait
     7  the schema         `db-roles` then `prisma migrate deploy`, both of which run natively unchanged
-    8  the API            `node dist/server.js` with the .env, waiting for /health/ready, which checks the database, the session store and the
-                          upload directory
+    8  the API and the      `clinic-api` and `clinic-worker` as WinSW services, each running `node dist/server.js` with the .env and its own
+       worker             PROCESS_ROLE - the HTTP tier and the schedulers in two processes - with the accounts' permissions granted once the
+                          services exist, and /health/ready and the worker's /health waited for
+    9  the gateway        Caddy, pinned by digest, as the `clinic-gateway` service: the clinic's name in the hosts file, the built app served from
+                          the installation, HTTPS on 443 certified by Caddy's own authority, and the elevated trust step - the same
+                          `desktop/installer/trust-root.ps1` the installer runs, generated with this address - then /health/ready and the app
+                          fetched with the certificate verified, and the Root store read back against the record the trust step wrote
 
-  What it deliberately does not do yet: install the three Windows services (WinSW), Caddy, backups, updates. Those are the next pieces, and each
-  of them extends this script rather than replacing it.
+  What it deliberately does not do yet: backups and the recovery service (`deploy/windows/recovery/` installs that one), updates, repair and
+  rollback. Each extends this script rather than replacing it.
 
   It is safe to run twice: the tree is created idempotently, an existing cluster is not re-initialised, an existing .env is never overwritten
   (start.sh refuses), and an existing service is started rather than re-registered.
@@ -55,8 +60,30 @@ param(
   [int]$ApiPort = 5000,
   [int]$TimeoutSeconds = 300,
   [int]$ExpandTimeoutSeconds = 900,
+  # The account running the install, which may write Uploads and Logs while it works. It is not the account the services run as: those are the
+  # virtual accounts `NT SERVICE\clinic-api` and `NT SERVICE\clinic-worker`, and they are granted in step 8, after they exist - `icacls` cannot
+  # map an account the service control manager has not created yet.
   [string[]]$ApiAccounts = @($env:USERNAME),
   [string[]]$RecoveryAccounts = @($env:USERNAME),
+  [string]$ApiServiceName = 'clinic-api',
+  [string]$WorkerServiceName = 'clinic-worker',
+  [string]$GatewayServiceName = 'clinic-gateway',
+  # The port the worker answers its own /health on. The API's port is -ApiPort; a worker has no routes, so a port it can be asked about is the only
+  # answer it gives.
+  [string]$WorkerHealthPort = '5001',
+  # The address this installation serves, compiled into the desktop shell at build time (desktop/address.md) and written into the hosts file here.
+  # `clinic.local` is what deploy/env.local.example sets as CLIENT_URL and what deploy/local/start.sh prints as the hosts line, so the shell and the
+  # installation agree by construction rather than by a second decision.
+  [string]$ClinicAddress = 'https://clinic.local',
+  # The built clinic app the gateway serves. Empty means client\dist in this tree; the installer passes the copy its payload carries.
+  [string]$ClientDist = '',
+  # The trust step, which is the installer's own script rather than a second copy of it: the template is generated with -ClinicAddress and run here,
+  # because this is the elevated moment the decision names. A failure never fails the install.
+  [string]$TrustScript = '',
+  # Caddy, pinned by version and by the digest of the archive: the same release deploy/web.Dockerfile pins and the desktop proof runs.
+  [string]$CaddyVersion = '2.11.9',
+  [string]$CaddyUrl = 'https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip',
+  [string]$CaddyZipSha256 = 'ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472',
   # age and WinSW live in Host\bin for the recovery service. The age version is a key-format decision and it belongs to the backup owner: v1.4.0
   # generates post-quantum keys by default, and a key it writes cannot be read by the 1.3 binary the Docker backup image carries. Pinned to 1.3.2
   # so one installation's keys stay readable on both paths until that decision is taken deliberately.
@@ -69,7 +96,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$script:Total = 8
+$script:Total = 9
 $script:LogFile = Join-Path $env:TEMP ('native-stack-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
 $script:RepoRoot = $RepoRoot
@@ -137,6 +164,16 @@ function Set-DirectoryAcl {
   }
   $result = Invoke-Native -Exe 'icacls.exe' -ArgList $icaclsArgs -Quiet
   if ($result.Code -ne 0) { throw ('icacls ' + $Path + ' failed: ' + $result.Output) }
+}
+
+# The Secrets directory's one ACL, written in one place because it has two callers: the API and the worker are granted read before they start
+# (step 8), and the gateway joins the same set when it exists (step 9). A grant written twice is a grant that a later step wipes - `Set-DirectoryAcl`
+# removes inheritance and replaces the set, so every caller has to name everything that should survive.
+function Set-SecretsAcl {
+  param([string]$Path, [string[]]$ReadAccounts)
+  $grants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($env:USERNAME + ':(OI)(CI)F'))
+  foreach ($account in $ReadAccounts) { $grants += ($account + ':(OI)(CI)R') }
+  Set-DirectoryAcl -Path $Path -Grant $grants
 }
 
 # What the ACL actually says, read back rather than assumed: the inheritance is gone, and nobody who was not named can read it.
@@ -324,7 +361,7 @@ catch {
 }
 Say ('    ' + $InstallRoot + '\Host')
 Say ('    ' + $DataRoot + '\{Database,Uploads,Configuration,Secrets,Logs,Recovery,Backups}')
-Say '    Database: the database service. Uploads, Logs: the API accounts. Recovery, Backups: the recovery accounts.'
+Say '    Database: the database service. Uploads, Logs: the account running this script now, and the API and worker services once step 8 has created them.'
 Say ('    Configuration: the installer writes, the API reads. Secrets: the installer and the system only. The installer is ' + $env:USERNAME + '.')
 
 # 2 - the binaries
@@ -599,25 +636,331 @@ if ($rolesAgain.Code -ne 0) { Fail 7 'the roles to be granted on the objects the
 $queueSchema = Invoke-Native -Exe 'node.exe' -ArgList @('dist/cli/queue-schema.js') -WorkDir $serverDir
 if ($queueSchema.Code -ne 0) { Fail 7 'the queue schema to be installed' ('queue-schema exited ' + $queueSchema.Code) 'This runs as the migration owner, which is the role the default privileges are scoped to. A different role here leaves tables that app_queue cannot use.' }
 
-# 8 - the API
-Head 8 'the API'
-$apiLog = Join-Path $logsDir 'api.out.log'
-$apiErr = Join-Path $logsDir 'api.err.log'
-# The env file is quoted as one argument: a path with a space in it would otherwise arrive as two arguments.
-$apiArgs = '--env-file="' + $envFile + '" dist/server.js'
-$api = Start-Process -FilePath 'node.exe' -ArgumentList $apiArgs -WorkingDirectory $serverDir -PassThru -RedirectStandardOutput $apiLog -RedirectStandardError $apiErr
+# 8 - the API and the worker, as services
+Head 8 'the API and the worker'
+# The two Node services the plan names (`windows-layout.ts`, SERVICES). WinSW is the supervisor step 2 already put in Host\bin; an API in a
+# foreground process dies with the window that started it, which is what this step replaces. The difference between the two services is the whole of
+# the definition: `PROCESS_ROLE=api` runs the HTTP tier and no scheduler, `PROCESS_ROLE=worker` runs the queue and the schedulers and no routes.
+# One installation, two processes, so a scheduler that fails does not take sign-in with it and a restart of one is not a restart of both.
+$nodeExe = (Get-Command node.exe -ErrorAction SilentlyContinue)
+if ($nodeExe -eq $null) { Fail 8 'node.exe on the PATH' 'not found' 'The installer carries the Node runtime and puts it on the machine PATH; this script does not download it.' }
+$nodeExePath = $nodeExe.Source
+$winsw = Join-Path $hostDir 'bin\WinSW.exe'
+if (-not (Test-Path -LiteralPath $winsw)) { Fail 8 'WinSW in Host\bin' $winsw 'Step 2 downloads it and verifies its digest; its absence means step 2 did not complete.' }
+$serverDir = Join-Path $script:RepoRoot 'server'
+if (-not (Test-Path -LiteralPath (Join-Path $serverDir 'dist\server.js'))) { Fail 8 'server\dist to be built' (Join-Path $serverDir 'dist\server.js') 'Run npm ci and npm run build in server\ first: the services run the compiled output, not ts-node.' }
+
+$services = @(
+  @{ Name = $ApiServiceName; Display = 'KelanCare API'; Description = 'The clinic''s API: sign-in, patients, appointments, invoices - everything the app asks for.'; Role = 'api'; Port = 0 },
+  @{ Name = $WorkerServiceName; Display = 'KelanCare worker'; Description = 'The clinic''s background work: the queue, the schedulers and the jobs they run.'; Role = 'worker'; Port = [int]$WorkerHealthPort }
+)
+foreach ($service in $services) {
+  $serviceExe = Join-Path $hostDir ('bin\' + $service.Name + '.exe')
+  $serviceXml = Join-Path $hostDir ('bin\' + $service.Name + '.xml')
+  $serviceAccount = 'NT SERVICE\' + $service.Name
+  try { Copy-Item -LiteralPath $winsw -Destination $serviceExe -Force }
+  catch { Fail 8 ('WinSW to be copied to ' + $service.Name) ($_.Exception.Message) 'The file may be running: stop the service before reinstalling it.' }
+  # The role is the service's own, in its own environment: a clinic that runs one process for both would start the schedulers twice, and two
+  # schedulers on one installation is two of every job.
+  $envLines = '  <env name="PROCESS_ROLE" value="' + $service.Role + '"/>'
+  if ($service.Port -gt 0) { $envLines = $envLines + "`n" + '  <env name="WORKER_HEALTH_PORT" value="' + $service.Port + '"/>' }
+  $xml = @"
+<service>
+  <id>$($service.Name)</id>
+  <name>$($service.Display)</name>
+  <description>$($service.Description)</description>
+  <executable>$nodeExePath</executable>
+  <arguments>--env-file="$envFile" "dist/server.js"</arguments>
+  <workingdirectory>$serverDir</workingdirectory>
+$envLines
+  <serviceaccount>
+    <username>$serviceAccount</username>
+    <password></password>
+  </serviceaccount>
+  <logpath>$logsDir</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>5120</sizeThreshold>
+    <keepFiles>4</keepFiles>
+  </log>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="none"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>30 sec</stoptimeout>
+  <startmode>Automatic</startmode>
+</service>
+"@
+  [System.IO.File]::WriteAllText($serviceXml, $xml, (New-Object System.Text.UTF8Encoding($false)))
+  Say ('    ' + $serviceXml)
+  Say ('    ' + $service.Name + ' runs as ' + $serviceAccount + ', ' + $service.Role)
+  $existing = Get-Service -Name $service.Name -ErrorAction SilentlyContinue
+  if ($existing -ne $null) {
+    Say ('    ' + $service.Name + ' already exists: stopping it to update the definition')
+    Invoke-Native -Exe 'sc.exe' -ArgList @('stop', $service.Name) -Quiet | Out-Null
+    Start-Sleep -Seconds 2
+    $uninstall = Invoke-Native -Exe $serviceExe -ArgList @('uninstall') -Quiet
+    if ($uninstall.Code -ne 0) { Say ('    uninstall said: ' + $uninstall.Output) }
+    Start-Sleep -Seconds 2
+  }
+  $install = Invoke-Native -Exe $serviceExe -ArgList @('install')
+  if ($install.Code -ne 0) {
+    Fail 8 ('the ' + $service.Name + ' service to be installed') ($service.Name + '.exe install exited ' + $install.Code) 'The message above is WinSW''s own. A service with this name that could not be removed, or a missing .NET Framework, are the two usual causes.'
+  }
+  $registered = Get-Service -Name $service.Name -ErrorAction SilentlyContinue
+  if ($registered -eq $null) { Fail 8 ('the ' + $service.Name + ' service to exist after install') 'no such service' 'The account it runs as cannot be granted anything until the service exists, so this stops here rather than failing at the next step.' }
+  Say ('    ' + $service.Name + ': ' + $registered.Status)
+}
+
+# The accounts exist now, and only now: `icacls` cannot map a virtual account that has not been registered, so a grant in step 1 would fail on a
+# clean machine and succeed on the second run - which reads as flakiness rather than as a bug. The recovery service learned this the same way.
+try {
+  $serviceGrants = @()
+  $readGrants = @()
+  foreach ($service in $services) {
+    $serviceGrants += ('NT SERVICE\' + $service.Name + ':(OI)(CI)M')
+    $readGrants += ('NT SERVICE\' + $service.Name)
+  }
+  Set-DirectoryAcl -Path $uploadsDir -Grant $serviceGrants
+  Set-DirectoryAcl -Path $logsDir -Grant ($serviceGrants + @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F')))
+  # The .env is read and never written: a service that can rewrite the file it was started with can change its own database password. The master key
+  # is the one thing an encrypted backup cannot be read without, so it is read and never written here either.
+  $envGrants = @(($ADMINS + ':F'), ($SYSTEM + ':F'), ($env:USERNAME + ':F'))
+  foreach ($account in $readGrants) { $envGrants += ($account + ':R') }
+  Set-DirectoryAcl -Path $envFile -Grant $envGrants
+  Set-SecretsAcl -Path $secretsDir -ReadAccounts $readGrants
+}
+catch {
+  Fail 8 'the services to be given the access they need' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
+}
+$serviceNames = @($services | ForEach-Object { 'NT SERVICE\' + $_.Name })
+Say ('    Uploads, Logs: ' + ($serviceNames -join ', '))
+Say ('    Configuration\.env, Secrets: read only for the same accounts')
+
+foreach ($service in $services) {
+  $start = Invoke-Native -Exe 'sc.exe' -ArgList @('start', $service.Name) -Quiet
+  # 1056 is `sc` saying the service is already running, which is not a failure: this script is safe to run twice.
+  if ($start.Code -ne 0 -and $start.Output -notmatch '1056') {
+    Fail 8 ('the ' + $service.Name + ' service to start') ($start.Output) ('The service''s own log is in ' + $logsDir + '.')
+  }
+}
 $ready = Wait-Http -Url ('http://127.0.0.1:' + $ApiPort + '/health/ready') -Seconds $TimeoutSeconds
 if (-not $ready.Ok) {
   $out = ''
-  if (Test-Path -LiteralPath $apiLog) { $out = [System.IO.File]::ReadAllText($apiLog) }
-  $err = ''
-  if (Test-Path -LiteralPath $apiErr) { $err = [System.IO.File]::ReadAllText($apiErr) }
-  Stop-Process -Id $api.Id -Force -ErrorAction SilentlyContinue
-  Fail 8 ('/health/ready to answer 200 on http://127.0.0.1:' + $ApiPort) ($ready.Body) ('The API''s own output is above and in ' + $apiLog + ' and ' + $apiErr + '. The endpoint names the dependency that is not ready.' + "`n" + $out + "`n" + $err)
+  foreach ($name in @($ApiServiceName, $WorkerServiceName)) {
+    foreach ($suffix in @('.out.log', '.err.log')) {
+      $path = Join-Path $logsDir ($name + $suffix)
+      if (Test-Path -LiteralPath $path) { $out = $out + "`n--- " + $path + "`n" + [System.IO.File]::ReadAllText($path) }
+    }
+  }
+  Fail 8 ('/health/ready to answer 200 on http://127.0.0.1:' + $ApiPort) ($ready.Body) ('The services'' own output is above and in ' + $logsDir + '. The endpoint names the dependency that is not ready.' + $out)
 }
 Say ('    ' + $ready.Body)
-Stop-Process -Id $api.Id -Force -ErrorAction SilentlyContinue
+# The worker answers for itself, on its own port: a worker that started but could not open the queue would otherwise be a service in the Running
+# state and nothing behind it.
+$workerReady = Wait-Http -Url ('http://127.0.0.1:' + $WorkerHealthPort + '/health') -Seconds $TimeoutSeconds
+if (-not $workerReady.Ok) {
+  Fail 8 ('the worker to answer /health on 127.0.0.1:' + $WorkerHealthPort) ($workerReady.Body) ('Its log is in ' + $logsDir + '. A queue role that cannot open the queue exits rather than serving.')
+}
+Say ('    the worker answers /health on 127.0.0.1:' + $WorkerHealthPort)
+
+# 9 - the gateway: the clinic's name, the app, and HTTPS this machine trusts
+Head 9 'the gateway'
+$addressUri = $null
+try { $addressUri = [uri]$ClinicAddress } catch { $addressUri = $null }
+if ($addressUri -eq $null -or $addressUri.Scheme -ne 'https' -or $addressUri.Host -eq '') {
+  Fail 9 'the clinic address to be an https address with a host' ($ClinicAddress) 'The API refuses a non-https CLIENT_URL and a loopback name, so an installation has to serve a name over https. Pass -ClinicAddress.'
+}
+$clinicHost = $addressUri.Host
+$clinicPort = $addressUri.Port
+if ($clinicPort -ne 443) { Fail 9 'the clinic address to be served on 443' ($ClinicAddress) 'The gateway binds 443 for the clinic name; another port is a second port to open on a machine whose firewall this installation does not manage.' }
+
+# The Caddy release `deploy/web.Dockerfile` pins, verified by content: a binary downloaded in an installation is a supply-chain question, and the
+# answer is the hash rather than the URL. Same version the desktop proof runs, so a clinic and the runner are not two different gateways.
+$gatewayDir = Join-Path $hostDir 'gateway'
+if (-not (Test-Path -LiteralPath $gatewayDir)) { New-Item -ItemType Directory -Path $gatewayDir -Force | Out-Null }
+$caddyExe = Join-Path $gatewayDir 'caddy.exe'
+if (-not (Test-Path -LiteralPath $caddyExe)) {
+  $caddyZip = Join-Path $env:TEMP ('caddy-' + $CaddyVersion + '-windows-amd64.zip')
+  if (-not (Test-Path -LiteralPath $caddyZip)) {
+    Say ('    downloading ' + $CaddyUrl)
+    $previousProgress = $ProgressPreference
+    $ProgressPreference = 'SilentlyContinue'
+    try { Invoke-WebRequest -Uri $CaddyUrl -OutFile $caddyZip -UseBasicParsing } finally { $ProgressPreference = $previousProgress }
+  }
+  $caddyDigest = (Get-FileHash -LiteralPath $caddyZip -Algorithm SHA256).Hash.ToLower()
+  if ($caddyDigest -ne $CaddyZipSha256.ToLower()) {
+    Fail 9 ('the Caddy archive to be the one this installer was tested with') ('sha256 ' + $caddyDigest + ' at ' + $caddyZip) ('Expected ' + $CaddyZipSha256 + '. If you downloaded a different Caddy build, pass -CaddyZipSha256 ' + $caddyDigest + ' - and know that you are installing a build this installer has never been run against.')
+  }
+  $expanded = Join-Path $env:TEMP ('caddy-' + $CaddyVersion + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+  New-Item -ItemType Directory -Path $expanded -Force | Out-Null
+  Expand-Archive -LiteralPath $caddyZip -DestinationPath $expanded -Force
+  $unpacked = Join-Path $expanded 'caddy.exe'
+  if (-not (Test-Path -LiteralPath $unpacked)) { Fail 9 'caddy.exe in the archive' $unpacked 'The archive is not the Windows build this script expects.' }
+  Copy-Item -LiteralPath $unpacked -Destination $caddyExe -Force
+  Remove-Item -LiteralPath $expanded -Recurse -Force -ErrorAction SilentlyContinue
+}
+Say ('    ' + $caddyExe + ' (Caddy ' + $CaddyVersion + ')')
+
+# The app the gateway serves, copied into the installation rather than served from a checkout: an installation that serves a folder the person
+# installing it happens to have is an installation that stops working when that folder moves.
+$siteRoot = Join-Path $hostDir 'web'
+if ($ClientDist -eq '') { $ClientDist = Join-Path $script:RepoRoot 'client\dist' }
+if (-not (Test-Path -LiteralPath (Join-Path $ClientDist 'index.html'))) {
+  Fail 9 'the built clinic app' (Join-Path $ClientDist 'index.html') 'Run `npm ci` at the repository root and `npm run build -w client`: the gateway serves the built app, not the sources.'
+}
+if (Test-Path -LiteralPath $siteRoot) { Remove-Item -LiteralPath $siteRoot -Recurse -Force }
+New-Item -ItemType Directory -Path $siteRoot -Force | Out-Null
+Copy-Item -Path (Join-Path $ClientDist '*') -Destination $siteRoot -Recurse -Force
+Say ('    ' + $siteRoot + ' (from ' + $ClientDist + ')')
+
+# The gateway's own state: its authority and the certificates it issued. The authority's private key is key material, so it lives under Secrets and
+# is granted to the gateway account alone - a clinic whose gateway key is readable by the API is a key that can sign for the clinic's address.
+$caddyData = Join-Path $secretsDir 'caddy'
+if (-not (Test-Path -LiteralPath $caddyData)) { New-Item -ItemType Directory -Path $caddyData -Force | Out-Null }
+try {
+  Set-SecretsAcl -Path $secretsDir -ReadAccounts @('NT SERVICE\' + $ApiServiceName, 'NT SERVICE\' + $WorkerServiceName, 'NT SERVICE\' + $GatewayServiceName)
+  Set-DirectoryAcl -Path $caddyData -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($env:USERNAME + ':(OI)(CI)F'), ('NT SERVICE\' + $GatewayServiceName + ':(OI)(CI)M'))
+}
+catch {
+  Fail 9 'the gateway to be given the access its own state needs' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
+}
+
+# The name, in the hosts file. It is not cosmetic: the API refuses a loopback CLIENT_URL because a passkey's relying party needs a stable name, so an
+# installation that does not resolve its name cannot start at all. Written once and read back, like every other claim this script makes.
+$hostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+$hostsLine = '127.0.0.1 ' + $clinicHost
+$hostsText = [System.IO.File]::ReadAllText($hostsPath)
+if ($hostsText -notmatch ('(?im)^\s*[0-9\.]+\s+' + [regex]::Escape($clinicHost) + '\s*$')) {
+  try { [System.IO.File]::AppendAllText($hostsPath, "`r`n" + $hostsLine + "`r`n") }
+  catch { Fail 9 ('the name ' + $clinicHost + ' to be added to this machine') ($_.Exception.Message) ('The file is ' + $hostsPath + '. Writing it needs an administrator.') }
+  Say ('    added to the hosts file: ' + $hostsLine)
+}
+else { Say ('    the hosts file already resolves ' + $clinicHost) }
+if (-not ([System.IO.File]::ReadAllText($hostsPath) -match ('(?im)^\s*[0-9\.]+\s+' + [regex]::Escape($clinicHost) + '\s*$'))) {
+  Fail 9 ('the name ' + $clinicHost + ' to resolve on this machine') 'the hosts file does not hold the line after it was written' ('The file is ' + $hostsPath + '. Adding a line there needs an administrator.')
+}
+
+# The gateway's configuration, and the service that runs it. The Caddyfile comes from the tree rather than from a string in this script, so the file
+# that a person can read and diff is the file the service runs.
+$caddyfileSource = Join-Path $script:RepoRoot 'deploy\windows\native\Caddyfile'
+if (-not (Test-Path -LiteralPath $caddyfileSource)) { Fail 9 'the gateway configuration' $caddyfileSource 'It is deploy\windows\native\Caddyfile in this tree; a payload carries it.' }
+$caddyfile = Join-Path $gatewayDir 'Caddyfile'
+Copy-Item -LiteralPath $caddyfileSource -Destination $caddyfile -Force
+$gatewayExe = Join-Path $hostDir ('bin\' + $GatewayServiceName + '.exe')
+$gatewayXml = Join-Path $hostDir ('bin\' + $GatewayServiceName + '.xml')
+$gatewayAccount = 'NT SERVICE\' + $GatewayServiceName
+try { Copy-Item -LiteralPath $winsw -Destination $gatewayExe -Force }
+catch { Fail 9 ('WinSW to be copied to ' + $GatewayServiceName) ($_.Exception.Message) 'The file may be running: stop the service before reinstalling it.' }
+$gatewayXmlText = @"
+<service>
+  <id>$GatewayServiceName</id>
+  <name>KelanCare gateway</name>
+  <description>The clinic's address: HTTPS on this machine, certified by its own authority, serving the app and the API.</description>
+  <executable>$caddyExe</executable>
+  <arguments>run --config "$caddyfile" --adapter caddyfile</arguments>
+  <workingdirectory>$gatewayDir</workingdirectory>
+  <env name="CLINIC_HOST" value="$clinicHost"/>
+  <env name="CLINIC_API_PORT" value="$ApiPort"/>
+  <env name="CLINIC_CADDY_DATA" value="$caddyData"/>
+  <env name="CLINIC_SITE_ROOT" value="$siteRoot"/>
+  <serviceaccount>
+    <username>$gatewayAccount</username>
+    <password></password>
+  </serviceaccount>
+  <logpath>$logsDir</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>5120</sizeThreshold>
+    <keepFiles>4</keepFiles>
+  </log>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="none"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>30 sec</stoptimeout>
+  <startmode>Automatic</startmode>
+</service>
+"@
+[System.IO.File]::WriteAllText($gatewayXml, $gatewayXmlText, (New-Object System.Text.UTF8Encoding($false)))
+Say ('    ' + $gatewayXml)
+$existingGateway = Get-Service -Name $GatewayServiceName -ErrorAction SilentlyContinue
+if ($existingGateway -ne $null) {
+  Say ('    ' + $GatewayServiceName + ' already exists: stopping it to update the definition')
+  Invoke-Native -Exe 'sc.exe' -ArgList @('stop', $GatewayServiceName) -Quiet | Out-Null
+  Start-Sleep -Seconds 2
+  $gatewayUninstall = Invoke-Native -Exe $gatewayExe -ArgList @('uninstall') -Quiet
+  if ($gatewayUninstall.Code -ne 0) { Say ('    uninstall said: ' + $gatewayUninstall.Output) }
+  Start-Sleep -Seconds 2
+}
+$gatewayInstall = Invoke-Native -Exe $gatewayExe -ArgList @('install')
+if ($gatewayInstall.Code -ne 0) {
+  Fail 9 ('the ' + $GatewayServiceName + ' service to be installed') ($GatewayServiceName + '.exe install exited ' + $gatewayInstall.Code) 'The message above is WinSW''s own. A service with this name that could not be removed, or a missing .NET Framework, are the two usual causes.'
+}
+$gatewayStart = Invoke-Native -Exe 'sc.exe' -ArgList @('start', $GatewayServiceName) -Quiet
+if ($gatewayStart.Code -ne 0 -and $gatewayStart.Output -notmatch '1056') {
+  Fail 9 ('the ' + $GatewayServiceName + ' service to start') ($gatewayStart.Output) ('Its own log is in ' + $logsDir + '. Port 443 already taken, and a Caddyfile that does not parse, are the two usual causes.')
+}
+Say ('    ' + $GatewayServiceName + ' is running as ' + $gatewayAccount)
+
+# The trust step, run here because this is the elevated moment the decision names - and the same script the installer carries, not a second copy of
+# it: the template is generated with this address and run. A failure here never fails the install: a clinic with the product and no certificate can
+# be helped, a clinic with no product cannot. The app's own page offers the button.
+$trustCode = 'not run: no trust script in the tree'
+$trustSource = $TrustScript
+if ($trustSource -eq '') { $trustSource = Join-Path $script:RepoRoot 'desktop\installer\trust-root.ps1.in' }
+if (-not (Test-Path -LiteralPath $trustSource)) {
+  Say ('    no trust script at ' + $trustSource + ': the install continues, and the shell''s own page offers the certificate')
+}
+else {
+  $trustGenerated = Join-Path $gatewayDir 'trust-root.ps1'
+  $trustText = [System.IO.File]::ReadAllText($trustSource) -replace '@@CLINIC_ADDRESS@@', $ClinicAddress
+  [System.IO.File]::WriteAllText($trustGenerated, $trustText, (New-Object System.Text.UTF8Encoding($false)))
+  $trust = Invoke-Native -Exe 'powershell' -ArgList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $trustGenerated)
+  $trustCode = [string]$trust.Code
+  if ($trust.Code -ne 0) {
+    Say ('    the trust step exited ' + $trust.Code + ' (0 = trusted, 1 = could not read or add, 2 = not a certificate): the install continues, and the shell''s page offers the button')
+  }
+}
+
+# HTTPS with verification ON - the one assertion that covers the chain, the store and the gateway together. A request that skipped verification
+# would pass against a certificate nobody trusts, which is the state this step exists to leave behind.
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$clinicUrl = 'https://' + $clinicHost + '/health/ready'
+$verified = Wait-Http -Url $clinicUrl -Seconds $TimeoutSeconds
+if (-not $verified.Ok) {
+  $gatewayLog = Join-Path $logsDir ($GatewayServiceName + '.out.log')
+  $gatewayErr = Join-Path $logsDir ($GatewayServiceName + '.err.log')
+  $detail = ''
+  foreach ($path in @($gatewayLog, $gatewayErr)) {
+    if (Test-Path -LiteralPath $path) { $detail = $detail + "`n--- " + $path + "`n" + [System.IO.File]::ReadAllText($path) }
+  }
+  Fail 9 ($clinicUrl + ' to answer 200 with the certificate verified') ($verified.Body) ('The gateway''s own output is above. A certificate the machine does not trust fails here even though the gateway is running: the trust step above exited ' + $trustCode + '.' + $detail)
+}
+Say ('    ' + $clinicUrl + ' answers with the certificate verified')
+$app = Wait-Http -Url ('https://' + $clinicHost + '/') -Seconds $TimeoutSeconds
+if (-not $app.Ok) { Fail 9 ('the clinic app to be served at https://' + $clinicHost + '/') ($app.Body) ('The gateway serves ' + $siteRoot + '; a missing index.html there is the usual cause.') }
+Say ('    the app is served at https://' + $clinicHost + '/')
+
+# What the machine now trusts, read from the record the trust step wrote and then from the store - the record alone would only say what the step
+# believed. The two have to agree, and the record has to name this address.
+$markerFile = Join-Path $DataRoot 'trusted-root.json'
+if (Test-Path -LiteralPath $markerFile) {
+  $record = (Get-Content -LiteralPath $markerFile -Raw) | ConvertFrom-Json
+  if ($record.address -ne $ClinicAddress) { Fail 9 'the trust record to name this installation''s address' ($record.address) ('The record is ' + $markerFile + '.') }
+  $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('Root', 'LocalMachine')
+  $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadOnly)
+  try {
+    $held = $false
+    foreach ($certificate in $store.Certificates) { if ($certificate.Thumbprint -eq $record.thumbprint) { $held = $true } }
+  }
+  finally { $store.Close() }
+  if (-not $held) { Fail 9 ('the machine''s Root store to hold ' + $record.thumbprint) 'the record names it and the store does not' ('The record is ' + $markerFile + '. A trust step that wrote a record without the store holding the root is the failure this check exists for.') }
+  Say ('    the machine trusts ' + $record.thumbprint + ' (' + $record.sha256 + ')')
+}
+else {
+  Say ('    no trust record at ' + $markerFile + ': the certificate was not installed, and the shell''s page offers the button')
+}
 Say ''
-Say 'native stack: the tree, the database service, the schema and the API all came up without Docker.'
+Say 'native stack: the database, the API, the worker and the gateway are services on this machine, and the clinic answers on its own address over HTTPS the machine trusts.'
+Say ('    the clinic: ' + $ClinicAddress)
 Say ('log: ' + $script:LogFile)
 exit 0

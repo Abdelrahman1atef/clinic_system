@@ -75,3 +75,16 @@ address a **signed configuration value bound to the installation identity at fir
 T031 (installation identity and registration) are exactly that work. The CA fetch then verifies the pinned fingerprint before displaying anything,
 and the compiled constant goes. That is a WP-06/WP-04 change with its own tests, not a one-line edit, and it is the direction `README.md`
 already names.
+
+## 4. The name itself: `.local`, and why it stays
+
+`clinic.local` is a `.local` name, and RFC 6762 reserves that suffix for multicast DNS. Recorded here because it is a choice and not an
+inheritance, and it was asked directly on 2026-12-20 while the gateway was being written:
+
+- **It stays, for now.** On Windows, where this installation lives, the DNS client reads the hosts file before any resolver runs, so the name
+  answers `127.0.0.1` even on a machine with an mDNS responder installed - and `deploy/windows/native/native-stack.ps1` fails its gateway step if it
+  cannot write that line and read it back, so the failure this suffix could cause is a failed install with the line named, never a wrong address.
+- **`.internal` (RFC 8375) is where it moves when the address stops being a build-time constant** - T029/T031, the signed configuration bound to the
+  installation identity, described in section 3 as the smallest safe change. That is one rename, with the shell build, the trust record,
+  `deploy/env.local.example`, `deploy/modes/local.caddy`, `deploy/local/start.sh` and the six server tests together. Doing it before then would move
+  the name twice for a name no clinic ever sees.
