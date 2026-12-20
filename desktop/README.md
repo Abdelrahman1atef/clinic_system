@@ -149,7 +149,10 @@ machine does, in order, printing each step:
    record names the same one and says the installer wrote it;
 7. **the installed app**, from `C:\Program Files`, opened by Playwright: it reads the store, finds the root trusted, and opens the clinic's address
    by itself, landing on the page the fixture serves;
-8. the uninstaller run silently, after which the root and the record are both gone.
+8. the uninstaller run silently, after which the root and the record are both gone;
+9. the fixture stopped and the installer run again: `trust-root.ps1` retries, gives up and exits non-zero, the install carries on, nothing is
+   trusted or recorded, and the app says the server is not answering instead of pretending - the state a clinic hits when the host install finished
+   before its server was up.
 
 **Still not proven:**
 
@@ -160,7 +163,11 @@ machine does, in order, printing each step:
   asserted where it is written: one `shell.openExternal` call, inside `if (action === BROWSER)` in `leave`, reached from both the navigation guard
   and the window-open handler. The window tests prove the other half - no second window, and no movement - which is what a clinic would notice;
 - what Chromium does with a `target="_blank"` on a clinic's own machine, and how a real clinic's server (Caddy, `deploy/modes/local.caddy`) issues
-  its root rather than the fixture's openssl one.
+  its root rather than the fixture's openssl one;
+- **certificate rotation.** A regenerated root has a new thumbprint: the installer adds it and rewrites the record, and the root it replaced stays in
+  `LocalMachine\Root` for good, because the record only ever names the current one and `-Remove` removes only what the record names. Nothing has
+  tested a rotation, and nothing in the product removes the old root. This is a defect, not a gap: it is recorded here and in the PR that added this
+  proof, and it needs a decision - remove the previous record's thumbprint on install, which is what "only what this install added" should mean.
 
 Until someone has run those, nothing in this repository may describe the shell as working on a clinic's machine.
 

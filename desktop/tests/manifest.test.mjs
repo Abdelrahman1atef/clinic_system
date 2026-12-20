@@ -84,7 +84,7 @@ test('the Windows proof is wired to the Windows job, and every file it names is 
   // silently break - a step that runs a script nobody renamed with it fails on Windows, an hour into a job, for a reason that reads as unrelated.
   const workflow = fs.readFileSync(path.join(root, '..', '.github', 'workflows', 'windows-native.yml'), 'utf8');
   assert.match(workflow, /desktop\\windows\\window-proof\.ps1/);
-  for (const file of ['windows/window-proof.ps1', 'windows/fixture-server.mjs', 'windows/window.spec.mjs', 'windows/untrusted.spec.mjs', 'windows/playwright.config.mjs']) {
+  for (const file of ['windows/window-proof.ps1', 'windows/fixture-server.mjs', 'windows/window.spec.mjs', 'windows/untrusted.spec.mjs', 'windows/unreachable.spec.mjs', 'windows/playwright.config.mjs']) {
     assert.ok(exists(file), `${file} is named but missing`);
   }
   // The proof finds the installer by name, so the name is not left to electron-builder's default.

@@ -21,6 +21,8 @@
     7  the window        the installed app, from `C:\Program Files`, opened by Playwright: it finds the root trusted and opens the clinic's
                          address by itself - no click, because a clinic should not have to click anything after an install
     8  the undo          the uninstaller run silently, after which the root and the record are both gone
+    9  the server down   the fixture stopped and the installer run again: `trust-root.ps1` retries, gives up and exits non-zero, the install carries
+                         on, nothing is trusted or recorded, and the app says the server is not answering instead of pretending
 
   It is deliberately a separate script rather than steps in the workflow: the same file is what a person runs on a clinic's machine when something
   looks wrong, and every failure prints what it was doing and what to look at.
@@ -63,6 +65,14 @@ function Wait-For([scriptblock] $condition, [int] $seconds, [string] $what) {
   Fail 91 $what "not true after $seconds seconds"
 }
 
+# The store, as `certutil` prints it: the hash comes out as space-separated byte pairs, so a forty-character `Thumbprint` never appears in that
+# text. Everything below goes through this one function, which strips the whitespace and lowercases - the same normalisation
+# `deploy/local/trust-root.sh` does - so "in the store" and "not in the store" are both answers this can give.
+function Test-InStore([string] $thumbprint) {
+  $listed = ((& certutil -store Root) -join "`n") -replace '\s', ''
+  return $listed.ToLowerInvariant().Contains($thumbprint.ToLowerInvariant())
+}
+
 function Cleanup {
   if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
   if ($hostsEntryAdded) {
@@ -77,7 +87,7 @@ try {
 
   # 1. The certificate, and the server that serves it. One pair of files is the whole fixture: what the shell fetches at /local-ca.crt is the
   #    file that gets installed, so "the store holds what was served" is true by construction rather than by comparison.
-  Say '--- 1/8  the certificate'
+  Say '--- 1/9  the certificate'
   $git = Get-Command git -ErrorAction SilentlyContinue
   if (-not $git) { Fail 1 'git, for the openssl beside it' 'no git on PATH' 'The Windows runner has Git for Windows.' }
   $openssl = Join-Path (Split-Path -Parent (Split-Path -Parent $git.Source)) 'usr\bin\openssl.exe'
@@ -98,7 +108,7 @@ try {
 
   # 2. The name. `clinic.test` is the stand-in for `clinic.local`: a name on this machine that resolves here, which is what the address rules and
   #    the certificate both need.
-  Say '--- 2/8  the name'
+  Say '--- 2/9  the name'
   if (-not (Select-String -LiteralPath $hosts -Pattern 'clinic\.test' -Quiet)) {
     Add-Content -LiteralPath $hosts -Value '127.0.0.1 clinic.test'
     $hostsEntryAdded = $true
@@ -106,7 +116,7 @@ try {
   Say '  clinic.test resolves to 127.0.0.1'
 
   # 3. The build. The address is compiled in by the build step, as it is for a clinic, so this is the same command a release uses.
-  Say '--- 3/8  the build'
+  Say '--- 3/9  the build'
   Push-Location $desktop
   try {
     $env:CLINIC_ADDRESS = $Address
@@ -119,7 +129,7 @@ try {
 
   # 4. Before the install: the same build, unpacked, has to say `untrusted` - the store holds no root for the clinic yet - and show the
   #    fingerprint it read from the server. This is the answer Linux cannot give: its store cannot be read, so the page says `unknown` there.
-  Say '--- 4/8  before the install'
+  Say '--- 4/9  before the install'
   # The two digests of the bytes that were served: the SHA-256 the page shows and the SHA-1 the store addresses a certificate by. Computed here,
   # from the file, so nothing below can agree with itself by reading its own record.
   $base64 = (Get-Content -LiteralPath $certificate -Raw) -replace '-----BEGIN CERTIFICATE-----', '' -replace '-----END CERTIFICATE-----', '' -replace '\s', ''
@@ -132,12 +142,12 @@ try {
   $env:CLINIC_APP = Join-Path $desktop 'dist\win-unpacked\Kelan Care.exe'
   if (-not (Test-Path -LiteralPath $env:CLINIC_APP)) { Fail 4 'the unpacked build' $env:CLINIC_APP 'electron-builder --dir writes dist\win-unpacked.' }
   Push-Location $desktop
-  try { Run 'npx' @('playwright', 'test', 'windows\untrusted.spec.mjs') 'the untrusted state' } finally { Pop-Location }
+  try { Run 'npx' @('playwright', 'test', 'windows/untrusted.spec.mjs') 'the untrusted state' } finally { Pop-Location }
   Say '  it says untrusted, and shows the served fingerprint'
 
   # 5. The install, silently. This is the step under test: the installer is elevated, so `customInstall` runs `trust-root.ps1` without a prompt,
   #    the script reads the root from the address compiled into it and adds it to the machine's store.
-  Say '--- 5/8  the install'
+  Say '--- 5/9  the install'
   $install = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
   if ($install.ExitCode -ne 0) { Fail 5 'the installer' "it exited $($install.ExitCode)" 'Run it without /S on a machine to see the details page.' }
   $uninstallKey = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
@@ -150,8 +160,8 @@ try {
 
   # 5. The store, and the record. The thumbprint is computed here from the served file, not read from the record - a record that agreed with
   #    itself would prove nothing.
-  Say '--- 6/8  the store'
-  Wait-For { ((& certutil -store Root) -join "`n") -match [regex]::Escape($thumbprint) } 30 "certutil to list $thumbprint in LocalMachine\Root"
+  Say '--- 6/9  the store'
+  Wait-For { Test-InStore $thumbprint } 30 "certutil to list $thumbprint in LocalMachine\Root"
   Say '  it is in LocalMachine\Root'
   $record = Join-Path $env:ProgramData 'KelanCare\trusted-root.json'
   if (-not (Test-Path -LiteralPath $record)) { Fail 6 'the installer record' $record 'trust-root.ps1 writes it after it reads the store back.' }
@@ -162,24 +172,44 @@ try {
 
   # 6. The window. The app is the installed one, not the checkout, and it has to reach the clinic's address on its own: a machine that trusts the
   #    root is a machine that should never see the certificate page again.
-  Say '--- 7/8  the window'
+  Say '--- 7/9  the window'
   $env:CLINIC_APP = $app
   $env:CLINIC_ADDRESS = $Address
   Push-Location $desktop
-  try { Run 'npx' @('playwright', 'test', '--config', 'windows\playwright.config.mjs') 'the window test' } finally { Pop-Location }
+  try { Run 'npx' @('playwright', 'test', '--config', 'windows/playwright.config.mjs', 'windows/window.spec.mjs') 'the window test' } finally { Pop-Location }
   Say '  the window opened on the clinic address'
 
   # 7. The undo: an uninstall removes what this install added, and only that.
-  Say '--- 8/8  the undo'
+  Say '--- 8/9  the undo'
   $uninstaller = Get-ChildItem -LiteralPath $installed -Filter 'Uninstall*.exe' | Select-Object -First 1
   if (-not $uninstaller) { Fail 8 'the uninstaller' "no Uninstall*.exe in $installed" }
   $removal = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait -PassThru
   if ($removal.ExitCode -ne 0) { Fail 8 'the uninstaller' "it exited $($removal.ExitCode)" }
-  Wait-For { -not (((& certutil -store Root) -join "`n") -match [regex]::Escape($thumbprint)) } 60 "certutil to stop listing $thumbprint"
+  Wait-For { -not (Test-InStore $thumbprint) } 60 "certutil to stop listing $thumbprint"
   if (Test-Path -LiteralPath $record) { Fail 8 'the record to be removed with the certificate' $record }
   Say '  the root and the record are both gone'
 
-  Say 'the shell installed, trusted the clinic root, opened the clinic address, and gave both back on uninstall.'
+  # 9. The state a clinic hits when the host install finished before its server was up: `trust-root.ps1` retries, gives up, exits non-zero, and the
+  #    install carries on. Nothing is trusted, nothing is recorded, and the app says the server is not answering instead of pretending.
+  Say '--- 9/9  the server was down'
+  if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
+  Start-Sleep -Seconds 2
+  $again = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
+  if ($again.ExitCode -ne 0) { Fail 9 'the install to carry on when the trust step cannot read the server' "it exited $($again.ExitCode)" }
+  if (Test-InStore $thumbprint) { Fail 9 'nothing to have been trusted' 'the root is in the store although the server never answered' }
+  if (Test-Path -LiteralPath $record) { Fail 9 'no record to have been written' $record }
+  $installedAgain = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.DisplayName -eq 'Kelan Care' } | Select-Object -First 1).InstallLocation
+  if (-not $installedAgain) { Fail 9 'the product to be installed anyway' 'no uninstall entry after the second install' }
+  $env:CLINIC_APP = Join-Path $installedAgain 'Kelan Care.exe'
+  Push-Location $desktop
+  try { Run 'npx' @('playwright', 'test', 'windows/unreachable.spec.mjs') 'the unreachable state' } finally { Pop-Location }
+  Say '  the install carried on, nothing was trusted, and the page says the server is not answering'
+  $uninstaller = Get-ChildItem -LiteralPath $installedAgain -Filter 'Uninstall*.exe' | Select-Object -First 1
+  if ($uninstaller) { Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait | Out-Null }
+
+  Say 'the shell installed, trusted the clinic root, opened the clinic address, gave both back on uninstall, and refused to trust anything when its'
+  Say 'server was down.'
   exit 0
 } finally {
   Cleanup
