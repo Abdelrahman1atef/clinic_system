@@ -140,6 +140,40 @@ describe('the answer an operator gets', () => {
     expect(formatStatus(status)).toMatch(/no backup disk|demo/i);
   });
 
+  it('says when the key proof is older than the promised quarter, and does not count a missing date as due (#212)', () => {
+    const proven = (lastOk: string | null) => {
+      const state = emptyState();
+      state.last_tick_at = '2026-12-19T17:04:00.000Z';
+      state.last_attempt = attempt();
+      state.last_success = attempt();
+      state.key_check = { checked_at: '2026-12-19T17:05:00.000Z', outcome: lastOk ? 'ok' : 'absent', reason: null, detail: null,
+        key_path: 'E:/clinic-key/clinic-age.key', last_ok_at: lastOk };
+      return report(state);
+    };
+
+    // Proven ten days ago: a date, no reminder, and the line still says what it is.
+    const fresh = proven('2026-12-09T17:05:00.000Z');
+    expect(fresh.key_proof_age_seconds).toBe(10 * 86400 + 300);
+    expect(fresh.key_proof_due).toBe(false);
+    expect(formatStatus(fresh)).toContain('last proven to open the backups at 2026-12-09T17:05:00.000Z');
+    expect(formatStatus(fresh)).not.toContain('go-live checklist (C2)');
+
+    // Proven a hundred days ago: the reminder names the step and where the date is recorded. It does not change the verdict - a stale date is a
+    // step nobody did, not evidence that the backups cannot be opened.
+    const stale = proven('2026-09-10T17:05:00.000Z');
+    expect(stale.key_proof_due).toBe(true);
+    expect(stale.verdict).toBe(fresh.verdict);
+    expect(stale.exit_code).toBe(fresh.exit_code);
+    expect(formatStatus(stale)).toContain('more than 90 days ago');
+    expect(formatStatus(stale)).toContain('go-live checklist (C2)');
+
+    // No date at all: said in words, and not counted as due, because "never proven" and "proven too long ago" are different facts.
+    const never = proven(null);
+    expect(never.key_proof_age_seconds).toBeNull();
+    expect(never.key_proof_due).toBe(false);
+    expect(formatStatus(never)).toContain('no date is recorded, so C2 has nothing to point at');
+  });
+
   it('is unhealthy when the key was proven wrong, even though the backups themselves are fine', () => {
     // A backup nobody can open is not a backup. The run succeeded, and the machine still cannot be restored from, so `status` is not allowed to say ok.
     const state = emptyState();
