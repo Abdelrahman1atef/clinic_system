@@ -649,9 +649,11 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5433/clinic_system?schema=public
-      # 028: migrations run as the owner, so `prisma migrate deploy` refuses to start without this second connection.
-      DATABASE_MIGRATION_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5433/clinic_system?schema=public
+      # Separate logins on this disposable service, matching the installer. The owner is only needed for setup.
+      DATABASE_URL: postgresql://clinic_app:poc_ci_app_only@127.0.0.1:5433/clinic_system?schema=public
+      DATABASE_BYPASS_URL: postgresql://clinic_bypass:poc_ci_bypass_only@127.0.0.1:5433/clinic_system?schema=public
+      DATABASE_SESSION_STORE_URL: postgresql://app_session_store:poc_ci_store_only@127.0.0.1:5433/clinic_system?schema=public
+      DATABASE_QUEUE_URL: postgresql://app_queue:poc_ci_queue_only@127.0.0.1:5433/clinic_system?schema=public
       REDIS_URL: redis://127.0.0.1:6379
       # `config/env.ts` requires exactly two secrets, DATABASE_URL and JWT_SECRET. This one is generated for the job and
       # signs nothing outside it.
@@ -686,7 +688,18 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - run: npm ci
         working-directory: server
-      - run: npx prisma migrate deploy
+      - name: provision database roles and queue schema
+        env:
+          DATABASE_MIGRATION_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5433/clinic_system?schema=public
+          DB_APP_PASSWORD: poc_ci_app_only
+          DB_BYPASS_PASSWORD: poc_ci_bypass_only
+          DB_STORE_PASSWORD: poc_ci_store_only
+          DB_QUEUE_PASSWORD: poc_ci_queue_only
+        run: |
+          npx tsx src/cli/db-roles.ts
+          npx prisma migrate deploy
+          npx tsx src/cli/db-roles.ts
+          npx tsx src/cli/queue-schema.ts
         working-directory: server
       - name: seed the demo clinic
         run: npx tsx src/cli/demo-clinic.ts --size small
@@ -717,7 +730,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: poc-linux-evidence
-          path: poc-evidence/
+          # Publish the case verdicts, not MFA fixtures, response dumps or the API log.
+          path: |
+            poc-evidence/cases/*/result.json
+            poc-evidence/summary.md
           if-no-files-found: error
       - name: read the case statuses
         if: always()
