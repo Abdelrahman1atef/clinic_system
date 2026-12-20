@@ -208,6 +208,21 @@ test('the rotation step fails on every fact it asserts', () => {
   }
 });
 
+test('the consent-prompt step asserts the premise of its own conclusion', () => {
+  // Step 11 concludes "the prompt is not exercised here" from two facts about the machine it runs on. With either assertion gone the conclusion is
+  // a claim with nothing under it - a future image that prompts, or runs the job unelevated, would print a green line saying the prompt was not
+  // exercised while it was, which is the exact shape this proof exists to refuse. Each string below was removed in turn, alone, and this rule went
+  // red: the elevation assertion, the consent-prompt assertion, and the line that prints the machine's own values as the evidence.
+  const proof = fs.readFileSync(path.join(root, 'windows/window-proof.ps1'), 'utf8');
+  for (const assertion of [
+    "Fail 11 'this machine to be running the proof elevated, which is why the install never asks'",
+    "Fail 11 'the administrator consent prompt to be switched off on this machine'",
+    'UAC: EnableLUA=$lua ConsentPromptBehaviorAdmin=$consent PromptOnSecureDesktop=$secureDesktop',
+  ]) {
+    assert.ok(proof.includes(assertion), `${assertion} is what the consent-prompt conclusion rests on`);
+  }
+});
+
 test('the hand-off test asserts the exact address, that its stub took, and the same-origin half', () => {
   // The hand-off spec runs on Windows only, so nothing local would notice it being hollowed out. Each string below was changed in turn, alone, and
   // this rule went red: the exact-equality assertion loosened to `expect.any(Array)`, the marker read-back replaced with `return true`, the
