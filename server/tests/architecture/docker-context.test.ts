@@ -293,10 +293,11 @@ describe('deploy.sh keeps backups part of the release (043, audit BKP-01)', () =
   });
 
   it('starts the backup service before the new API and aborts when it is not running — never a warning', () => {
-    expect(deploySh).toMatch(/compose up -d "\$\{BUILD_FLAGS\[@\]\}" backup \|\| abort/);
+    // #208: the array is expanded with the `+` form, so an empty BUILD_FLAGS is nothing at all on bash 3.2 rather than an unbound variable.
+    expect(deploySh).toMatch(/compose up -d \$\{BUILD_FLAGS\[@\]\+"\$\{BUILD_FLAGS\[@\]\}"\} backup \|\| abort/);
     expect(deploySh).toMatch(/backup_running \|\| abort/);
     // D1: the API is brought up with `--wait` (it must become healthy) and the backup runs first
-    expect(at('compose up -d "${BUILD_FLAGS[@]}" backup')).toBeLessThan(at('if ! compose up -d "${BUILD_FLAGS[@]}" --wait'));
+    expect(at('compose up -d ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} backup')).toBeLessThan(at('if ! compose up -d ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} --wait'));
     expect(deploySh).not.toMatch(/warning: backup/);
   });
 
