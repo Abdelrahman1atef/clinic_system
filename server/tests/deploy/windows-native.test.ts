@@ -223,7 +223,9 @@ describe('the native Windows stack, as a file', () => {
       'the database cluster',
       'the server configuration',
       'the PostgreSQL service',
-      'the database and its roles',
+      // The program is copied into the installation at the head of this step, before anything runs it: the migrations and the API run from
+      // Host\app, not from the payload they were installed out of.
+      'the program, the database and its roles',
       'the API and the worker',
       'the gateway',
     ];

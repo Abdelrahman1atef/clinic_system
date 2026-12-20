@@ -19,6 +19,10 @@
   What it does is call `native-stack.ps1` with the payload's paths and its exit code: the nine steps, the same nine the Windows job runs on
   every pull request. A failure exits with the step number, which is what the installer shows and what the log file is named after.
 
+  The payload is read and not depended on afterwards. The program and the runtime are copied into the installation (`Host\app`, `Host\node`) and
+  every service points there, so this directory can be deleted once the install has finished - which is what the installer does, and what
+  `.github/workflows/windows-setup.yml` does before it asks the clinic for its address.
+
   It must run as an administrator: the hosts file, the machine's Root store, the services and the Program Files tree all need it.
 
 .EXAMPLE
@@ -102,4 +106,5 @@ if ($code -ne 0) {
 }
 Say ''
 Say ('the clinic is at ' + $ClinicAddress + ' on this machine.')
+Say ('the payload in ' + $PayloadRoot + ' is no longer needed: the program and its runtime are in ' + $InstallRoot + ', and the services run from there.')
 exit 0

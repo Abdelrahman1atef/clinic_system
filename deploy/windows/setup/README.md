@@ -34,11 +34,14 @@ powershell -ExecutionPolicy Bypass -File D:\payload\install-host.ps1 -PayloadRoo
   the secret generation, which is exactly the thing that would drift from the one the tests cover. Pruned to `usr` and `etc`: Git itself is never run
   by this installation.
 - **the server and the app** - the built API with production dependencies only, the Prisma schema and migrations, and the built app the gateway serves.
+  The install copies them into the installation (`Host\app` and `Host\web`, with the runtime in `Host\node`), so the payload is a download and not a
+  place anything runs from: it can be deleted once the install has finished, and `windows-setup.yml` deletes it and restarts the services to prove it.
 - **the installation scripts** - so the payload runs the files CI runs, not a copy of their behaviour.
 - **the EDB archive** - 324 MB, verified by `native-stack.ps1` against its pinned digest before anything is unpacked.
 
-What it costs: several hundred megabytes. That is the price of an installation that needs no internet, no Docker, no Node.js, no Git and no
-PostgreSQL on the clinic's machine, and it is the decision recorded on #153.
+What it costs: several hundred megabytes, and about that much again inside the installation once the program and the runtime are copied in. That is
+the price of an installation that needs no internet, no Docker, no Node.js, no Git and no PostgreSQL on the clinic's machine, and it is the decision
+recorded on #153.
 
 ## What is not here yet
 

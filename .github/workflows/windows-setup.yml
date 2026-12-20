@@ -2,10 +2,14 @@ name: Windows setup
 
 # 079 (WP-06, #153): the payload one clinic's installation needs, and the installation it produces on a machine that has nothing else.
 #
-# This is the lane the setup is held to: a Windows runner with no Docker, no Git for Windows, no Node.js on a clinic path and no PostgreSQL, builds
-# the payload from a checkout, then installs from the payload alone - `deploy/windows/setup/install-host.ps1`, which is the file the installer runs -
-# and asks the clinic for `/health/ready` over HTTPS with the certificate verified. A step that only built the payload would prove the build; the
-# install and the request are what prove the payload is complete.
+# This is the lane the setup is held to: a Windows runner that builds the payload from a checkout, takes Git for Windows off itself and Node.js off
+# its PATH, then installs from the payload alone - `deploy/windows/setup/install-host.ps1`, which is the file the installer runs - deletes the payload
+# the way the installer will, restarts the services and asks the clinic for `/health/ready` over HTTPS with the certificate verified.
+#
+# Each of those three is a condition the lane creates rather than one it assumes. A `windows-latest` image ships Git for Windows and Node.js, so a
+# lane that only said "a machine that has nothing" would pass on fallbacks the clinic's machine cannot use: `-BashPath` and `-NodeExe` would be
+# arguments nothing had to honour. The step that moves Git and empties the PATH is what makes the claim true, and it fails if either is still
+# reachable afterwards.
 #
 # It runs on `pull_request` and by dispatch, like the other Windows lanes, and not on a merge: `ci-main.yml` is what runs after a merge.
 
@@ -73,13 +77,57 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\build-payload.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip -OutputDir D:\payload
 
-      # The installation, from the payload alone: no checkout, no Node.js on the PATH, no Git, no Docker. `install-host.ps1` is the file the
-      # installer runs, so what is proved here is what a clinic's machine will do.
+      # The machine a clinic's is, made here rather than described: Git for Windows moved off the disk, Node.js and npm off the PATH. Both are on
+      # this image by default, and a step that leaves them there cannot tell an installation that carries its own from one that found them.
+      - name: the machine has no Git and no Node.js
+        shell: pwsh
+        env:
+          PATH: 'C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Program Files\PowerShell\7'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($git in @('C:\Program Files\Git', 'C:\Program Files (x86)\Git')) {
+            if (Test-Path -LiteralPath $git) {
+              Rename-Item -LiteralPath $git -NewName ((Split-Path -Leaf $git) + '.off-the-machine')
+              Write-Host "moved $git off the machine"
+            }
+          }
+          # The claim, checked rather than assumed: if any of these still resolves, the install below would be passing on something the clinic's
+          # machine does not have, and this step is the one that has to say so.
+          foreach ($probe in @('git.exe', 'bash.exe', 'node.exe', 'npm.cmd')) {
+            $found = Get-Command $probe -ErrorAction SilentlyContinue
+            if ($found -ne $null) { throw ($probe + ' still resolves to ' + $found.Source + ': this step has not created the condition the install is held to') }
+          }
+          if (Test-Path -LiteralPath 'C:\Program Files\Git\bin\bash.exe') { throw 'Git for Windows is still at C:\Program Files\Git\bin\bash.exe' }
+          Write-Host 'no Git for Windows, no Node.js, no npm on this PATH'
+
+      # The installation, from the payload alone: no checkout, no Node.js, no Git, no Docker. `install-host.ps1` is the file the installer runs, so
+      # what is proved here is what a clinic's machine will do. The PATH is the one the step above emptied, passed again because each step starts
+      # from the job's environment.
       - name: the clinic, installed from the payload
         shell: powershell
         timeout-minutes: 45
+        env:
+          PATH: 'C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Program Files\PowerShell\7'
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File D:\payload\install-host.ps1 -PayloadRoot D:\payload
+
+      # The payload is a download, and the installer deletes it: the clinic has to keep working once it is gone. So it goes now, and the three
+      # services are restarted, before the assertion below asks for the clinic. An installation that still runs from where it was unpacked fails
+      # here, on the runner, rather than on a clinic's machine the day someone tidies up their downloads.
+      - name: the payload is deleted, and the clinic still runs
+        shell: pwsh
+        env:
+          PATH: 'C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Program Files\PowerShell\7'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item -LiteralPath 'D:\payload' -Recurse -Force
+          if (Test-Path -LiteralPath 'D:\payload') { throw 'the payload is still on the machine' }
+          Write-Host 'the payload is gone'
+          foreach ($name in @('clinic-api', 'clinic-worker', 'clinic-gateway')) {
+            Restart-Service -Name $name -Force
+            (Get-Service -Name $name).WaitForStatus('Running', [TimeSpan]::FromSeconds(120))
+            Write-Host ($name + ': ' + (Get-Service -Name $name).Status)
+          }
 
       # The assertion, made again here rather than taken from the install's own log: the clinic answers on its address, with the certificate
       # verified, and every service it needs is running. A step that trusted the install's word for it would pass on an installation that announced
@@ -103,6 +151,19 @@ jobs:
           $record = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json' -Raw | ConvertFrom-Json
           Write-Host ('trusted root: ' + $record.thumbprint + ' for ' + $record.address)
           if ($record.address -ne 'https://clinic.local') { throw ('the trust record names ' + $record.address) }
+
+      # Git back, for the steps after this one: the runner's own post steps (the checkout's among them) run after the job's steps and expect it.
+      # `always()` because the install may be what failed, and a runner left without Git fails the job for a reason that is not this lane's.
+      - name: Git back, for the steps after this
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($moved in @('C:\Program Files\Git.off-the-machine', 'C:\Program Files (x86)\Git.off-the-machine')) {
+            if (Test-Path -LiteralPath $moved) {
+              Rename-Item -LiteralPath $moved -NewName ((Split-Path -Leaf $moved) -replace '\.off-the-machine$', '')
+              Write-Host "restored $moved"
+            }
+          }
 
       - name: the installation's log, when it failed
         if: failure()
