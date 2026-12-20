@@ -125,12 +125,27 @@ describe('the documents mirror is encrypted, and the target is scanned', () => {
     expect(r.stderr).toContain('"reason":"files-unencrypted"');
     expect(r.stderr).toContain('"count":1');
     expect(r.stderr).toContain('"files":["images/rehearsal/photo.png"]');
+    // #211: this is the upgrade case - the plaintext file has its encrypted twin, so it is a leftover of the old mirror, the alert says so,
+    // and it carries the one line that clears the target.
+    expect(r.stderr).toContain('"legacy_mirror":1');
+    expect(r.stderr).toContain('"remedy":"rclone delete --exclude=*.age $BACKUP_REMOTE/files/"');
     // T071-02: the row the clinic's screen reads carries the same reason and the same paths the alert named. `fail_files` has its own reason
     // variable, and without handing it over the alert said `files-unencrypted` while the screen said `unexpected-exit`.
     const insert = r.calls.filter((c) => c.includes('INSERT INTO backup_runs'));
     expect(insert).toHaveLength(1);
     expect(insert[0]).toContain("NULLIF('files-unencrypted','')");
     expect(insert[0]).toContain('photo.png');
+  });
+
+  it('does not call an unpaired plaintext document a mirror leftover (#211)', () => {
+    // A plaintext file with no `.age` twin was not written by the old mirror, so the remedy that clears an upgraded target would delete a
+    // document nobody has explained. It fails the run with the paths and no remedy, which is the case that needs a person.
+    const r = run('images/rehearsal/photo.png.age\nreport.pdf\n');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"reason":"files-unencrypted"');
+    expect(r.stderr).toContain('"files":["report.pdf"]');
+    expect(r.stderr).toContain('"legacy_mirror":0');
+    expect(r.stderr).not.toContain('remedy');
   });
 
   it('records the reason a symlink stopped the run, not `unexpected-exit`', () => {
