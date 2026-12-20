@@ -70,6 +70,49 @@ describe('backup.sh refuses a bypass role that does not bypass (D3 P1)', () => {
     for (const tool of ['pg_dump', 'pg_restore', 'age ', 'rclone', 'curl']) expect(r.calls.some((c) => c.startsWith(tool))).toBe(false);
   });
 
+  it('#206: a psql that exits non-zero is reported as not examined, not as a verdict about the role', () => {
+    // The class #206 names: the check could not examine its subject and said something about the subject instead. Every non-zero status means no
+    // answer was read - 1 a fatal error of psql's own, 2 a connection that went bad, 3 a script error under ON_ERROR_STOP, 127 command not found -
+    // and a role that really does not bypass still answers with a row and exits 0, so it can never reach this path.
+    for (const status of [1, 2, 3, 127]) {
+      fake('psql', `echo "psql $*" >> "$FAKE_LOG"\nexit ${status}`);
+      const r = run('');
+      expect({ status, exit: r.status }).toEqual({ status, exit: 1 });
+      expect({ status, reason: r.stderr.includes('"reason":"rls-bypass-not-examined"') }).toEqual({ status, reason: true });
+      expect({ status, names: r.stderr.includes(`psql exited ${status}`) }).toEqual({ status, names: true });
+      for (const tool of ['pg_dump', 'pg_restore', 'age ', 'rclone', 'curl']) expect(r.calls.some((c) => c.startsWith(tool))).toBe(false);
+    }
+  });
+
+  it('#206: with no psql on PATH at all, the run says psql is not on PATH rather than judging the role', () => {
+    // The branch that decides between the other two, exercised rather than asserted as text: a PATH holding the script's own tools and no psql.
+    const bare = path.join(tmp, 'bare');
+    fs.mkdirSync(bare);
+    const wanted = ['sh', 'mktemp', 'date', 'sed', 'tr', 'head', 'cut', 'grep', 'cat', 'rm', 'mkdir', 'dirname', 'basename', 'sleep', 'sort', 'wc', 'awk', 'chmod', 'ls', 'cp', 'mv', 'touch', 'id', 'uname', 'expr', 'tee'];
+    for (const name of wanted) {
+      const found = ['/bin', '/usr/bin'].map((dir) => path.join(dir, name)).find((candidate) => fs.existsSync(candidate));
+      if (found) fs.symlinkSync(found, path.join(bare, name));
+    }
+    // `node` is wherever this test process is running from - the script reads the connection string with it before the bypass check.
+    fs.symlinkSync(process.execPath, path.join(bare, 'node'));
+    const result = spawnSync('/bin/sh', [posix(SCRIPT)], {
+      env: {
+        ...process.env,
+        PATH: bare,
+        FAKE_LOG: posix(log),
+        DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pw@db.example:5432/clinic?schema=public',
+        BACKUP_AGE_RECIPIENT: 'age1fake',
+        BACKUP_REMOTE: posix(path.join(tmp, 'remote')),
+        TARGET_GUARD: posix(path.join(tmp, 'target-guard.sh')),
+      },
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('"reason":"rls-bypass-not-examined"');
+    expect(result.stderr).toContain('psql is not on PATH');
+    expect(fs.readFileSync(log, 'utf8')).not.toContain('pg_dump');
+  });
+
   it('fails too when the check returns nothing usable', () => {
     const r = run('');
     expect(r.status).toBe(1);

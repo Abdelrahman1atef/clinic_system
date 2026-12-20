@@ -241,7 +241,8 @@ describe('the backup shell outside the image', () => {
 
   it('carries psql\'s message into the failure, so the next run says why it could not ask', () => {
     const script = code(read('backup.sh'));
-    expect(script).toContain('fail_with_detail "rls-bypass-check" "role=$DUMP_ROLE password-in-url=$DUMP_PASSWORD_IN_URL: $PSQL_ERROR"');
+    // #206: a non-zero psql is "the check did not run", not a verdict about the role - and its message travels with it.
+    expect(script).toContain('fail_with_detail "rls-bypass-not-examined" "psql exited $BYPASS_RC, so the dump role\'s bypass was not examined (role=$DUMP_ROLE password-in-url=$DUMP_PASSWORD_IN_URL): $PSQL_ERROR"');
     // The diagnostic says whether the URL carries a password and never what it is.
     expect(script).toContain('echo "backup: dump role $DUMP_ROLE, password in the connection string: $DUMP_PASSWORD_IN_URL"');
     expect(script).not.toMatch(/DUMP_PASSWORD_IN_URL=.*\$DB_BYPASS_PASSWORD/);
