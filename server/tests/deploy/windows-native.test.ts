@@ -397,8 +397,14 @@ describe('the native stack, as an installation rather than a database', () => {
     for (const name of placeholders) {
       expect(script).toContain("'" + name + "='");
     }
-    // And the envfile is the only way they arrive: the service's <env> entries are gone, because they did not reach the process.
+    // And the envfile is the only way they arrive: the service's <env> entries are gone.
     expect(script).toContain('--envfile "$gatewayEnv"');
+    // Written with a value, not only with a key: `$caddyData` is read by the envfile and was assigned further down the script, so the key was there
+    // and the value was $null - no strict mode, so no error, and Caddy got `storage` with no root, which is the same failure as an unset variable.
+    // The placeholder case above would not have caught it; this one does.
+    expect(at(script, "$caddyData = Join-Path")).toBeLessThan(at(script, "CLINIC_CADDY_DATA='"));
+    expect(at(script, "$siteRoot = Join-Path")).toBeLessThan(at(script, "CLINIC_SITE_ROOT='"));
+    expect(at(script, "$ApiPort = ")).toBeGreaterThan(-1);
   });
 
   it('builds the clinic app in every lane that brings the stack up', () => {

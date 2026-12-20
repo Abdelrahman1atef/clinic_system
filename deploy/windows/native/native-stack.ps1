@@ -876,6 +876,10 @@ Copy-Item -LiteralPath $caddyfileSource -Destination $caddyfile -Force
 # The four values the Caddyfile reads as {$PLACEHOLDERS}, written to a file Caddy is told to load - not left to the service manager to pass.
 # WinSW's <env> entries did not reach the process: `caddy adapt` answered "missing root path" at the storage line, which is what the Caddyfile says
 # when the placeholder is empty. `--envfile` is Caddy's own flag and it is the same four lines on every machine.
+# The gateway's own state, created here rather than with its grants below: its path is one of the four values written into clinic.env, and a value
+# written before it is assigned is an empty value in a file Caddy reads - which is the failure this step had, twice, for two different reasons.
+$caddyData = Join-Path $secretsDir 'caddy'
+if (-not (Test-Path -LiteralPath $caddyData)) { New-Item -ItemType Directory -Path $caddyData -Force | Out-Null }
 $gatewayEnv = Join-Path $gatewayDir 'clinic.env'
 $envBody = @(
   'CLINIC_HOST=' + $clinicHost
@@ -934,8 +938,6 @@ if ($gatewayInstall.Code -ne 0) {
 # The gateway's own state, and the grants it needs - here, after the service is installed, because registering it is what creates the virtual
 # account, and after waiting for that account to resolve, because the SCM creates it a moment after `install` returns rather than during it. `icacls` cannot map an account the service control manager has not made yet, and it says so as "No mapping between account names and
 # security IDs was done" on the directory that holds every secret this installation has. That is how the first run of this step failed.
-$caddyData = Join-Path $secretsDir 'caddy'
-if (-not (Test-Path -LiteralPath $caddyData)) { New-Item -ItemType Directory -Path $caddyData -Force | Out-Null }
 try {
   # By SID, as in step 8: the account that was waited for is the one that is granted, and no name is looked up a second time by a tool that may
   # disagree with the one that resolved it.
