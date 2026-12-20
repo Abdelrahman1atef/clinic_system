@@ -141,8 +141,11 @@ test('the Windows proof is wired to the Windows job, and every file it names is 
   assert.match(proof, /CaddySha512/, 'the digest it compares against is the one the release publishes');
   assert.match(proof, /\$digest -ne \$CaddySha512[\s\S]{0,200}?Fail 1/, 'a digest that does not match fails the step');
   // And the version is the image's, read from the Dockerfile rather than trusted to this script.
-  assert.match(proof, /deploy\\web\.Dockerfile[\s\S]{0,200}?FROM\\s\+caddy/, 'the pinned version comes from deploy/web.Dockerfile');
+  assert.match(proof, /deploy\\web\.Dockerfile[\s\S]{0,600}?FROM\\s\+caddy/, 'the pinned version comes from deploy/web.Dockerfile');
   assert.match(proof, /\$pinned -ne \$CaddyVersion[\s\S]{0,160}?Fail 1/, 'and a version that is not the image\'s fails the step');
+  // Step 4's refusal is named, not inferred from the exception's type: a protocol or cipher mismatch throws AuthenticationException too, so the
+  // recording callback's policy errors have to include the chain.
+  assert.match(proof, /RemoteCertificateChainErrors[\s\S]{0,200}?Fail 4/, 'the pre-install refusal is the chain, not just any handshake failure');
   // The proof finds the installer by name, so the name is not left to electron-builder's default.
   assert.equal(build.artifactName, 'KelanCare-Setup-${version}.${ext}');
   // And the Linux runner must not pick up the Windows specs: they need a readable store and an installed app.

@@ -118,6 +118,40 @@ function Wait-For([scriptblock] $condition, [int] $seconds, [string] $what) {
   Fail 91 $what "not true after $seconds seconds"
 }
 
+# The callback that records why a chain was refused and then refuses it: it never returns true, so nothing is trusted by it - it exists to name
+# the fact. A compiled method rather than a scriptblock for the reason the product's own callback is one: Windows PowerShell 5.1 runs the TLS
+# callback on a thread with no runspace, and a scriptblock there throws instead of recording.
+if (-not ('ClinicTrustProbe' -as [type])) {
+  Add-Type -TypeDefinition @'
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
+
+public static class ClinicTrustProbe {
+  public static SslPolicyErrors Errors = SslPolicyErrors.None;
+  public static bool Record(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors errors) {
+    Errors = errors;
+    return false;
+  }
+}
+'@
+}
+
+# The policy errors behind a refusal, from a second handshake with the recording callback. `RemoteCertificateChainErrors` is the fact step 4 needs:
+# an AuthenticationException is also what a protocol or cipher mismatch throws, so the exception's type narrows the answer but does not name it.
+function Get-RefusalErrors([string] $address) {
+  $uri = [uri] $address
+  [ClinicTrustProbe]::Errors = [System.Net.Security.SslPolicyErrors]::None
+  $record = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertificateValidationCallback], [ClinicTrustProbe].GetMethod('Record'))
+  $client = New-Object Net.Sockets.TcpClient
+  try {
+    $client.Connect($uri.Host, $uri.Port)
+    $ssl = New-Object Net.Security.SslStream($client.GetStream(), $false, $record)
+    try { $ssl.AuthenticateAsClient($uri.Host) } catch { } finally { $ssl.Dispose() }
+  } catch {
+  } finally { $client.Close() }
+  return [ClinicTrustProbe]::Errors
+}
+
 # A TLS handshake the way a browser does it: no certificate callback, so the chain has to validate against this machine's own store. It returns
 # whether the client accepted it, the error when it did not, the issuer of the leaf, and the thumbprint of the root the chain was built to - which
 # is the fact that makes "trusted" mean "trusted through Caddy's intermediate to the certificate this install put in the store" rather than "some
@@ -223,6 +257,7 @@ try {
   # The version is not this script's to choose: `deploy/web.Dockerfile` pins the image a clinic runs, and a proof that quietly ran a different
   # Caddy would be proving something nobody deploys.
   $dockerfile = Join-Path $desktop '..\deploy\web.Dockerfile'
+  if (-not (Test-Path -LiteralPath $dockerfile)) { Fail 1 'the image the clinic runs' "$dockerfile is not in this tree, so there is nothing to pin the proof's Caddy to" }
   $pinned = [regex]::Match((Get-Content -LiteralPath $dockerfile -Raw), '(?m)^FROM\s+caddy:([0-9]+\.[0-9]+\.[0-9]+)').Groups[1].Value
   if ($pinned -ne $CaddyVersion) { Fail 1 'the proof to run the Caddy version the image pins' "the proof runs $CaddyVersion and deploy/web.Dockerfile pins '$pinned'" }
   Say "  deploy/web.Dockerfile pins Caddy $pinned"
@@ -314,14 +349,12 @@ $accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertifica
     Show-CaddyOutput
     Fail 1 'Caddy to create its local authority' "there is no root.crt under $env:CLINIC_CADDY_DATA after 60 seconds, and Caddy's own output is above"
   }
-  $deadline = (Get-Date).AddSeconds(60)
-  while ((Get-Date) -lt $deadline) {
-    $client = New-Object Net.Sockets.TcpClient
-    try { $client.Connect('127.0.0.1', $Port); $client.Close(); break } catch { Start-Sleep -Milliseconds 500 }
-  }
   $listening = $false
-  $probe = New-Object Net.Sockets.TcpClient
-  try { $probe.Connect('127.0.0.1', $Port); $listening = $true } catch { $listening = $false } finally { $probe.Close() }
+  $deadline = (Get-Date).AddSeconds(60)
+  while ((Get-Date) -lt $deadline -and -not $listening) {
+    $probe = New-Object Net.Sockets.TcpClient
+    try { $probe.Connect('127.0.0.1', $Port); $listening = $true } catch { Start-Sleep -Milliseconds 500 } finally { $probe.Close() }
+  }
   if (-not $listening) {
     Show-CaddyOutput
     Fail 1 'Caddy to listen on 127.0.0.1' "nothing answered on port $Port after 60 seconds, and Caddy's own output is above"
@@ -416,7 +449,13 @@ try {
   # else - no listener, a name that does not resolve, a protocol mismatch - would satisfy "the handshake did not complete" while establishing
   # nothing, so it fails here instead.
   if (-not $refused.Refused) { Fail 4 'the handshake to fail because the chain is untrusted, not because the server did not answer' $refused.Error }
-  Say "  a validating client refuses it: $($refused.Error)"
+  # And the reason, named rather than inferred: a protocol or cipher mismatch throws the same exception, so the policy errors are read from a
+  # second handshake and the chain has to be among them.
+  $errors = Get-RefusalErrors $Address
+  if ((([int] $errors) -band ([int] [System.Net.Security.SslPolicyErrors]::RemoteCertificateChainErrors)) -eq 0) {
+    Fail 4 'the refusal to be the chain, not the protocol' "the recording callback reported '$errors'"
+  }
+  Say "  a validating client refuses it: $($refused.Error) [$errors]"
 
   # 5. The install, silently. This is the step under test: the installer is elevated, so `customInstall` runs `trust-root.ps1` without a prompt,
   #    the script reads the root from the address compiled into it and adds it to the machine's store.

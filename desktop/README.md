@@ -145,11 +145,15 @@ machine does, in order, printing each step:
 2. `clinic.test` in the hosts file, the entry `deploy/local/start.sh` prints for a real clinic;
 3. `npm run dist` with the address compiled in, producing the NSIS installer a clinic would receive;
 4. **before the install**, that build unpacked says `untrusted` - the store holds no root yet - and shows the fingerprint of the certificate it
-   read, which is the state a clinic sees first and the answer Linux cannot give (its store is unreadable, so it says `unknown`);
+   read, which is the state a clinic sees first and the answer Linux cannot give (its store is unreadable, so it says `unknown`). The same fact is
+   then established at the layer the window uses: a TLS client that validates against this machine's store must **refuse** Caddy's leaf, and the
+   refusal must be the chain - a recording callback has to report `RemoteCertificateChainErrors`, because a protocol or cipher mismatch throws the
+   same exception and would otherwise be read as the right answer;
 5. the installer run silently, which is where `customInstall` fires and `trust-root.ps1` reads the root, adds it to `LocalMachine\Root` and
    writes its record;
 6. `certutil -store Root` lists the thumbprint of the certificate that was served - computed from the file, not read from the record - and the
-   record names the same one and says the installer wrote it;
+   record names the same one and says the installer wrote it. A validating client must now **accept** the same leaf, and the chain it builds - leaf,
+   Caddy's intermediate, root from the store - must end at that exact thumbprint;
 7. **the installed app**, from `C:\Program Files`, opened by Playwright: it reads the store, finds the root trusted, and opens the clinic's address
    by itself, landing on the page Caddy serves;
 8. the uninstaller run silently, after which the root and the record are both gone;
