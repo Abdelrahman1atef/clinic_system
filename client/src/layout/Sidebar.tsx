@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Settings } from 'lucide-react';
 import { Button, Modal, cn } from '../components/ui';
-import { isUnder, visibleSections } from './navigation';
+import { ADMIN_SECTION_ROUTES, isUnder, sidebarTiers, type NavItem } from './navigation';
 import { usePermissions } from '../hooks/usePermissions';
 import { useBillAlerts } from '../components/billing/BillAlerts';
 import { POLL_INTERVAL_MS } from '../components/appointments/todayGroups';
@@ -18,67 +18,53 @@ function SidebarNav({ rail, onNavigate, unreadChat }: { rail: boolean; onNavigat
   const { pathname } = useLocation();
   // 060 (MVP v1.60 §12 rule 40): the Invoices entry carries the number of bills to collect in the active branch.
   const { eligible, count } = useBillAlerts();
-  const sections = visibleSections(canAny, canFullyAny).filter(
-    (section) => !(roles.includes('owner') && section.labelKey === 'nav.administration')
-  );
-
+  // #138, the owner's shape: two tiers. The working day first, in the order this viewer's grants say they work; everything needed
+  // monthly or at setup behind one control, so it is a single line until somebody opens it. Nothing is removed - both tiers are one
+  // click apart - and the grants are judged exactly as before.
+  const tiers = sidebarTiers(canAny, canFullyAny);
+  // 050: an owner reaches the Administration pages through *Clinic settings*, so they stay out of the sidebar for that role.
+  if (roles.includes('owner')) tiers.occasional = tiers.occasional.filter((item) => !ADMIN_SECTION_ROUTES.has(item.to));
+  const onOccasional = tiers.occasional.some((item) => isUnder(pathname, item.to));
+  const [moreOpen, setMoreOpen] = useState(false);
+  useEffect(() => { if (onOccasional) setMoreOpen(true); }, [onOccasional]);
+  const link = (item: NavItem) => {
+    const Icon = item.icon;
+    const label = t(item.labelKey);
+    const alsoActive = item.activeFor?.some((base) => isUnder(pathname, base)) ?? false;
+    const chat = item.to === '/staff-chat';
+    const badge = chat ? unreadChat : eligible && item.to === '/billing/invoices' ? count : 0;
+    return (
+      <NavLink key={item.to} to={item.to} end={item.end} title={label} onClick={onNavigate}
+        className={({ isActive }) => cn(
+          'relative mb-[2px] flex items-center gap-ds-3 rounded-sm py-ds-3 text-md font-medium text-text transition-colors duration-base ease-ds hover:bg-sidebar-hover',
+          rail ? 'justify-center px-0' : 'px-[14px]',
+          (isActive || alsoActive) && 'inset-bar-start bg-primary-light font-bold text-primary')}>
+        <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+        {rail ? <span className="sr-only">{label}</span> : <span className="truncate" title={label}>{label}</span>}
+        {badge > 0 && (
+          <span data-testid={chat ? 'staff-chat-badge' : 'bills-badge'} aria-label={t(chat ? 'staffChat.unread' : 'bill_alerts.badge', { count: badge })}
+            className={cn('min-w-[20px] rounded-pill bg-danger px-[6px] text-center text-[11px] font-bold text-on-primary', rail ? 'absolute end-1 top-1' : 'ms-auto')}>
+            {badge > 99 ? '99+' : badge}
+          </span>
+        )}
+      </NavLink>
+    );
+  };
   return (
     <nav className={cn('flex-1 overflow-y-auto overscroll-contain py-ds-4', rail ? 'px-ds-2' : 'px-[14px]')}>
-      {sections.map((section) => (
-        <div key={section.labelKey}>
-          {rail ? (
-            // The section names stay for screen readers; a rule separates the groups on screen.
-            <div className="mb-ds-2 mt-ds-3 border-t border-border first:mt-0 first:border-t-0">
-              <span className="sr-only">{t(section.labelKey)}</span>
-            </div>
-          ) : (
-            <div className="mb-[10px] mt-ds-5 px-[14px] text-[11px] font-bold uppercase tracking-[0.8px] text-text-faint first:mt-0">
-              {t(section.labelKey)}
-            </div>
-          )}
-          {section.items.map((item) => {
-            const Icon = item.icon;
-            const label = t(item.labelKey);
-            const alsoActive = item.activeFor?.some((base) => isUnder(pathname, base)) ?? false;
-            const chat = item.to === '/staff-chat';
-            const badge = chat ? unreadChat : eligible && item.to === '/billing/invoices' ? count : 0;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                title={rail ? label : undefined}
-                onClick={onNavigate}
-                className={({ isActive }) =>
-                  cn(
-                    'relative mb-[2px] flex items-center gap-ds-3 rounded-sm py-ds-3 text-md font-medium text-text transition-colors duration-base ease-ds hover:bg-sidebar-hover',
-                    rail ? 'justify-center px-0' : 'px-[14px]',
-                    (isActive || alsoActive) && 'inset-bar-start bg-primary-light font-bold text-primary'
-                  )
-                }
-              >
-                <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                {rail ? (
-                  <span className="sr-only">{label}</span>
-                ) : (
-                  <span className="truncate" title={label}>
-                    {label}
-                  </span>
-                )}
-                {badge > 0 && (
-                  <span
-                    data-testid={chat ? 'staff-chat-badge' : 'bills-badge'}
-                    aria-label={t(chat ? 'staffChat.unread' : 'bill_alerts.badge', { count: badge })}
-                    className={cn('min-w-[20px] rounded-pill bg-danger px-[6px] text-center text-[11px] font-bold text-on-primary', rail ? 'absolute end-1 top-1' : 'ms-auto')}
-                  >
-                    {badge > 99 ? '99+' : badge}
-                  </span>
-                )}
-              </NavLink>
-            );
-          })}
+      {tiers.daily.map(link)}
+      {tiers.occasional.length > 0 && (
+        <div className="mt-ds-4 border-t border-border pt-ds-2">
+          <button type="button" data-testid="nav-more" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}
+            className={cn('flex w-full items-baseline gap-ds-2 rounded-sm py-ds-2 text-[13px] font-semibold text-text-muted hover:bg-sidebar-hover',
+              rail ? 'justify-center px-0' : 'px-[14px]')}>
+            {!rail && <span aria-hidden="true" className="w-[10px] shrink-0 text-text-faint">{moreOpen ? '\u2212' : '+'}</span>}
+            <span className="text-start">{t('nav.more')}</span>
+          </button>
+          {!rail && <div className="mb-ds-1 px-[14px] ps-[26px] text-[11px] font-normal leading-snug text-text-faint">{t('nav.more_note')}</div>}
+          {moreOpen && tiers.occasional.map(link)}
         </div>
-      ))}
+      )}
     </nav>
   );
 }

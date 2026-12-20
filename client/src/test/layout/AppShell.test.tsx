@@ -73,8 +73,9 @@ describe('<AppShell>', () => {
 
   it('groups the Owner’s administration links under Clinic settings and highlights the current route', async () => {
     await renderShell('/patients');
-    expect(screen.getByText('Main')).toBeInTheDocument();
-    expect(screen.queryByText('Administration')).not.toBeInTheDocument();
+    // #138: the two tiers replaced the section headings. The working day is the list itself, and everything needed monthly or at setup
+    // sits behind one control - which is where an owner's administration links live now, since they also reach them from Clinic settings.
+    expect(screen.getByTestId('nav-more')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
     const active = screen.getByRole('link', { name: /Patients/ });
     expect(active).toHaveAttribute('aria-current', 'page');
@@ -85,9 +86,10 @@ describe('<AppShell>', () => {
     expect(await screen.findByText('clinic settings page')).toBeInTheDocument();
   });
 
-  it('keeps the Administration links in the sidebar for an Admin with access', async () => {
+  it('keeps the Administration links in the sidebar for an Admin with access, behind the one control', async () => {
     await renderShell('/patients', { ...adminUser, roles: ['admin'] });
-    expect(screen.getByText('Administration')).toBeInTheDocument();
+    // #138: not in the working-day list, but one click away - an admin does not lose a destination, it moves to the second tier.
+    fireEvent.click(screen.getByTestId('nav-more'));
     expect(screen.getByRole('link', { name: 'Users' })).toBeInTheDocument();
   });
 
@@ -155,7 +157,7 @@ describe('<AppShell>', () => {
     await renderShell('/dashboard');
     expect(document.documentElement.dir).toBe('ltr');
     fireEvent.click(screen.getByRole('button', { name: 'Language' }));
-    await screen.findByText('الرئيسية');
+    await screen.findByRole('link', { name: /لوحة القيادة/ });
     expect(document.documentElement.dir).toBe('rtl');
     expect(screen.getByRole('link', { name: /لوحة القيادة/ })).toHaveAttribute('aria-current', 'page');
     await switchLanguage('en');

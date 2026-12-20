@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { visibleSections } from '../../layout/navigation';
+import { sidebarTiers, visibleSections } from '../../layout/navigation';
 
 /**
  * 050 (MVP v1.48 §20, §12 rule 37; owner decisions 2026-10-28, D1/D4): the *Billing* section per system role. The Receptionist
@@ -58,6 +58,41 @@ describe('navigation — 050 reception money', () => {
   it('the Assistant has no billing section at all', () => {
     const { canAny, canFullyAny } = grantsOf({ 'patients:read': 'all' });
     expect(visibleSections(canAny, canFullyAny).some((s) => s.labelKey === 'nav.billing')).toBe(false);
+  });
+
+  it('puts every destination in exactly one tier, and orders the working day by the role the grants describe (#138)', () => {
+    const grants = (pairs: string[]) => (held: string[]) => pairs.some((pair) => held.includes(pair));
+    const owner = ['patients:read', 'invoices:read', 'payments:read', 'income:read', 'accounting:read', 'accounting:setup', 'reports:read',
+      'organization:read', 'users:read', 'segmentation:read', 'cash_counts:read', 'accounting_payroll:read', 'additional_costs:approve', 'invoices:update'];
+    const canAny = grants(owner);
+    const tiers = sidebarTiers(canAny, canAny);
+    const visible = visibleSections(canAny, canAny).flatMap((section) => section.items);
+    // Nothing lost, nothing doubled: the two tiers are exactly the visible items.
+    const tiered = [...tiers.daily, ...tiers.occasional].map((item) => item.to);
+    expect(tiered.sort()).toEqual(visible.map((item) => item.to).sort());
+    expect(new Set(tiered).size).toBe(tiered.length);
+    // The working day holds the things a desk touches; the second tier holds what is monthly or setup.
+    expect(tiers.daily.map((item) => item.to)).toEqual(expect.arrayContaining(['/patients', '/billing/invoices', '/billing/payments', '/billing/cash-summary']));
+    expect(tiers.occasional.map((item) => item.to)).toEqual(expect.arrayContaining(['/reports', '/billing/accounting', '/marketing/segments', '/admin/users']));
+    expect(tiers.daily.map((item) => item.to)).not.toContain('/admin/users');
+  });
+
+  it('orders the working day differently for a clinician, a money desk and an owner (#138)', () => {
+    const withGrants = (held: string[]) => (pairs: string[]) => pairs.some((pair) => held.includes(pair));
+    // The dashboard opens the app, so it is the first item for every viewer; what follows is the viewer's own day.
+    const clinician = sidebarTiers(withGrants(['patients:read', 'encounters:read', 'invoices:read', 'treatment_plans:read']));
+    expect(clinician.daily[0].to).toBe('/dashboard');
+    expect(clinician.daily[1].to).toBe('/patients');
+    const money = sidebarTiers(withGrants(['invoices:read', 'payments:read', 'patients:read']));
+    expect(money.daily[0].to).toBe('/dashboard');
+    expect(money.daily[1].to).toBe('/billing/invoices');
+    expect(money.daily.findIndex((item) => item.to === '/billing/invoices')).toBeLessThan(money.daily.findIndex((item) => item.to === '/patients'));
+    const owner = sidebarTiers(withGrants(['patients:read', 'organization:read', 'reports:read', 'invoices:read']));
+    expect(owner.daily[0].to).toBe('/dashboard');
+    // And the month settles below the line, whatever grants the viewer holds.
+    for (const tiers of [clinician, money, owner]) {
+      expect(tiers.daily.map((item) => item.to)).not.toEqual(expect.arrayContaining(['/billing/receivables', '/billing/income', '/billing/accounting/advances']));
+    }
   });
 
   it('shows accounting workspaces only under their read/setup/payroll grants', () => {

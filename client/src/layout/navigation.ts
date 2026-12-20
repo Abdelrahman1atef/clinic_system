@@ -21,14 +21,92 @@ export interface NavItem {
   narrowScope?: boolean;
   /** Reception walk: the item also shows as current on these paths (and below them) — the workspace tabs. */
   activeFor?: string[];
+  /**
+   * #138, the owner's shape: `daily` is what a working day touches and belongs in the sidebar's first tier, `occasional` is what is
+   * needed monthly or at setup and sits behind one control. Nothing is removed either way - both tiers are one click apart - and the
+   * grants are unchanged, so this is order and grouping only.
+   */
+  tier?: 'daily' | 'occasional';
+}
+
+/**
+ * #138: a section's items can be shown under a heading of their own, so a long list explains itself instead of asking a person to
+ * recognise sixteen names. A group is presentation only: it grants nothing, hides nothing, and every item keeps its own grants - the
+ * reachability test proves the set of routes a role can reach is exactly what it was before.
+ */
+export interface NavGroup {
+  labelKey: string;
+  items: NavItem[];
 }
 
 export interface NavSection {
   labelKey: string;
   items: NavItem[];
+  /** The same items, arranged under headings. `items` stays the flat list, so grants and reachability are judged there and nowhere else. */
+  groups?: NavGroup[];
 }
 
 /** Sidebar navigation. Later modules append items here; the Sidebar renders what the user may use. */
+/**
+ * #138: the finance section's sixteen destinations, under six headings. The owner's condition is that the screen explains itself -
+ * "احب تكون بسيطه و موضحه و تتفهم بسرعه" - so a heading says what its items have in common in ordinary words, and the order is the
+ * order a desk meets them: money coming in, the day being closed, what insurers still owe, what the doctors are owed, what is waiting
+ * for the owner's approval, and the books themselves.
+ *
+ * Nothing is deleted and no address changes: each item here is the same object as the one in the section's `items`, so a group can
+ * never grant access its item does not, and the reachability test compares routes rather than headings.
+ */
+export const FINANCE_GROUPS: NavGroup[] = [
+  {
+    labelKey: 'nav.group.money_in',
+    items: [
+      { to: '/billing/invoices', labelKey: 'nav.invoices', icon: Receipt, permissions: ['invoices:read'] },
+      { to: '/billing/payments', labelKey: 'nav.payments', icon: Banknote, permissions: ['payments:read'], fullScope: true },
+      { to: '/billing/collections', labelKey: 'nav.my_collections', icon: HandCoins, permissions: ['payments:read'], narrowScope: true },
+      { to: '/billing/accounting/advances', labelKey: 'accounting.advances.title', icon: Wallet, permissions: ['payments:read'], tier: 'occasional' },
+    ],
+  },
+  {
+    labelKey: 'nav.group.day_close',
+    items: [
+      { to: '/billing/cash-summary', labelKey: 'nav.cash_summary', icon: Coins, permissions: ['payments:read'], fullScope: true },
+      { to: '/billing/cash-counts', labelKey: 'nav.cash_counts', icon: Scale, permissions: ['cash_counts:read'], fullScope: true },
+    ],
+  },
+  {
+    labelKey: 'nav.group.owed_to_us',
+    items: [
+      { to: '/billing/receivables', labelKey: 'nav.receivables', icon: Landmark, permissions: ['income:read'], tier: 'occasional' },
+      { to: '/billing/accounting/payers', labelKey: 'accounting.payer_review.title', icon: FileText, permissions: ['invoices:read'], tier: 'occasional' },
+    ],
+  },
+  {
+    labelKey: 'nav.group.doctor_pay',
+    items: [
+      { to: '/billing/income', labelKey: 'nav.provider_income', icon: Wallet, permissions: ['income:read'], tier: 'occasional' },
+      { to: '/billing/accounting/payroll', labelKey: 'accounting.payroll.title', icon: Wallet, permissions: ['accounting_payroll:read'], tier: 'occasional' },
+    ],
+  },
+  {
+    labelKey: 'nav.group.approvals',
+    items: [
+      { to: '/billing/approvals', labelKey: 'nav.pending_approvals', icon: ShieldCheck, permissions: ['additional_costs:approve'], tier: 'occasional' },
+      { to: '/billing/returns', labelKey: 'nav.return_requests', icon: Undo2, permissions: ['invoices:update'], tier: 'occasional' },
+      { to: '/billing/accounting/allocations', labelKey: 'accounting.allocations.title', icon: Scale, permissions: ['accounting:read'], tier: 'occasional' },
+      { to: '/billing/accounting/review', labelKey: 'accounting.events.title', icon: FileCheck2, permissions: ['accounting:read'], tier: 'occasional' },
+      { to: '/billing/accounting/cost-allocations', labelKey: 'accounting.cost_allocations.title', icon: Scale, permissions: ['accounting:read'], tier: 'occasional' },
+    ],
+  },
+  {
+    labelKey: 'nav.group.books',
+    items: [
+      { to: '/billing/accounting', labelKey: 'accounting.title', icon: BookMarked, permissions: ['accounting:setup'], tier: 'occasional' },
+      { to: '/billing/accounting/operations', labelKey: 'accounting.operations.title', icon: Layers, permissions: ['accounting:read'], tier: 'occasional' },
+      { to: '/billing/accounting/reports', labelKey: 'accounting.reports_workspace.title', icon: ChartColumn, permissions: ['accounting:read'], tier: 'occasional' },
+    ],
+  },
+];
+
 export const NAV_SECTIONS: NavSection[] = [
   {
     labelKey: 'nav.main',
@@ -37,14 +115,14 @@ export const NAV_SECTIONS: NavSection[] = [
       // the dashboard entry, with the others as tabs across its top (WORKSPACE_TABS, layout/WorkspaceTabs.tsx).
       { to: '/dashboard', labelKey: 'common.dashboard', icon: LayoutDashboard, end: true, activeFor: ['/appointments', '/today', '/waitlist', '/follow-ups', '/encounters'] },
       // 025 (MVP v1.20 §15, FR-040): the reports, right after the dashboard — Reports Read (Owner, Admin, Doctor, Accountant).
-      { to: '/reports', labelKey: 'nav.reports', icon: ChartColumn, permissions: ['reports:read'] },
+      { to: '/reports', labelKey: 'nav.reports', icon: ChartColumn, permissions: ['reports:read'], tier: 'occasional' },
       { to: '/patients', labelKey: 'common.patients', icon: Users, permissions: ['patients:read'] },
       // 023 US3 (contracts/ui.md *Navigation*): the branch's message log — Messages Read at full scope (Owner, Admin,
       // Receptionist); a doctor's summary scope reads only their own patients' history in the patient hub.
       { to: '/messages', labelKey: 'nav.messages', icon: MessageSquareText, permissions: ['messages:read'], fullScope: true },
       { to: '/staff-chat', labelKey: 'staffChat.title', icon: MessagesSquare, permissions: ['staff_chat:read'] },
       { to: '/treatment-plans', labelKey: 'nav.treatment_plans', icon: ClipboardList, permissions: ['treatment_plans:read'] },
-      { to: '/admin/clinical-content', labelKey: 'nav.manage_clinical_options', icon: BookMarked, permissions: CLINICAL_CONTENT_PERMISSIONS },
+      { to: '/admin/clinical-content', labelKey: 'nav.manage_clinical_options', icon: BookMarked, permissions: CLINICAL_CONTENT_PERMISSIONS, tier: 'occasional' },
     ],
   },
   {
@@ -52,17 +130,20 @@ export const NAV_SECTIONS: NavSection[] = [
     // 050 (MVP v1.48, owner decisions 2026-10-28): the Receptionist sees two — *Invoices* and *My collections*; Owner, Admin and
     // Accountant keep their five; a doctor keeps Invoices, Receivables and Provider income (their own).
     labelKey: 'nav.billing',
+    // #138: the same sixteen destinations, under six headings. The flat `items` below stays the list grants are judged on, and a test
+    // asserts the two are the same set of routes so they cannot drift apart.
+    groups: FINANCE_GROUPS,
     items: [
-      { to: '/billing/accounting', labelKey: 'accounting.title', icon: BookMarked, permissions: ['accounting:setup'] },
-      { to: '/billing/accounting/review', labelKey: 'accounting.events.title', icon: FileCheck2, permissions: ['accounting:read'] },
-      { to: '/billing/accounting/allocations', labelKey: 'accounting.allocations.title', icon: Scale, permissions: ['accounting:read'] },
+      { to: '/billing/accounting', labelKey: 'accounting.title', icon: BookMarked, permissions: ['accounting:setup'], tier: 'occasional' },
+      { to: '/billing/accounting/review', labelKey: 'accounting.events.title', icon: FileCheck2, permissions: ['accounting:read'], tier: 'occasional' },
+      { to: '/billing/accounting/allocations', labelKey: 'accounting.allocations.title', icon: Scale, permissions: ['accounting:read'], tier: 'occasional' },
       { to: '/billing/accounting/advances', labelKey: 'accounting.advances.title', icon: Wallet, permissions: ['payments:read'] },
-      { to: '/billing/accounting/payers', labelKey: 'accounting.payer_review.title', icon: FileText, permissions: ['invoices:read'] },
-      { to: '/billing/accounting/payroll', labelKey: 'accounting.payroll.title', icon: Wallet, permissions: ['accounting_payroll:read'] },
-      { to: '/billing/accounting/operations', labelKey: 'accounting.operations.title', icon: Layers, permissions: ['accounting:read'] },
-      { to: '/billing/accounting/reports', labelKey: 'accounting.reports_workspace.title', icon: ChartColumn, permissions: ['accounting:read'] },
+      { to: '/billing/accounting/payers', labelKey: 'accounting.payer_review.title', icon: FileText, permissions: ['invoices:read'], tier: 'occasional' },
+      { to: '/billing/accounting/payroll', labelKey: 'accounting.payroll.title', icon: Wallet, permissions: ['accounting_payroll:read'], tier: 'occasional' },
+      { to: '/billing/accounting/operations', labelKey: 'accounting.operations.title', icon: Layers, permissions: ['accounting:read'], tier: 'occasional' },
+      { to: '/billing/accounting/reports', labelKey: 'accounting.reports_workspace.title', icon: ChartColumn, permissions: ['accounting:read'], tier: 'occasional' },
       // 079 (#136): the queue the monthly close counts - it had an API and no screen, so the count could not be cleared in the app.
-      { to: '/billing/accounting/cost-allocations', labelKey: 'accounting.cost_allocations.title', icon: Scale, permissions: ['accounting:read'] },
+      { to: '/billing/accounting/cost-allocations', labelKey: 'accounting.cost_allocations.title', icon: Scale, permissions: ['accounting:read'], tier: 'occasional' },
       // 022 US2: the invoice list — Invoices Read (a doctor sees their own visits' invoices).
       { to: '/billing/invoices', labelKey: 'nav.invoices', icon: Receipt, permissions: ['invoices:read'] },
       // 050 (§12 rule 37): what I recorded today and the hand-over slip — Payments Read below full scope (the Receptionist's (a)).
@@ -78,54 +159,54 @@ export const NAV_SECTIONS: NavSection[] = [
       // 022 US10: provider income — 050: Income Read (a doctor reads their own, the accounts desk anyone's; never the Receptionist).
       { to: '/billing/income', labelKey: 'nav.provider_income', icon: Wallet, permissions: ['income:read'] },
       // 058: the additional costs waiting for the financial approval - Additional Costs Approve (Owner, Accountant; Admin when granted).
-      { to: '/billing/approvals', labelKey: 'nav.pending_approvals', icon: ShieldCheck, permissions: ['additional_costs:approve'] },
+      { to: '/billing/approvals', labelKey: 'nav.pending_approvals', icon: ShieldCheck, permissions: ['additional_costs:approve'], tier: 'occasional' },
       // v1.63.8 (§12 rule 44): the return requests waiting for a credit note - Invoices Update (Owner, Admin, Accountant).
-      { to: '/billing/returns', labelKey: 'nav.return_requests', icon: Undo2, permissions: ['invoices:update'] },
+      { to: '/billing/returns', labelKey: 'nav.return_requests', icon: Undo2, permissions: ['invoices:update'], tier: 'occasional' },
     ],
   },
   {
     // 024 (contracts/ui.md *Navigation*): patient segments and the campaigns sent from them — Segmentation Read (Owner, Admin).
     labelKey: 'nav.marketing',
     items: [
-      { to: '/marketing/segments', labelKey: 'nav.segments', icon: Filter, permissions: ['segmentation:read'] },
-      { to: '/marketing/campaigns', labelKey: 'nav.campaigns', icon: Megaphone, permissions: ['segmentation:read'] },
+      { to: '/marketing/segments', labelKey: 'nav.segments', icon: Filter, permissions: ['segmentation:read'], tier: 'occasional' },
+      { to: '/marketing/campaigns', labelKey: 'nav.campaigns', icon: Megaphone, permissions: ['segmentation:read'], tier: 'occasional' },
     ],
   },
   {
     labelKey: 'nav.administration',
     items: [
-      { to: '/admin/users', labelKey: 'common.users_management', icon: UserCog, permissions: ['users:read'] },
-      { to: '/admin/roles', labelKey: 'common.roles_management', icon: ShieldCheck, permissions: ['roles:read'] },
-      { to: '/admin/org', labelKey: 'common.settings', icon: Settings, permissions: ['organization:read'] },
-      { to: '/admin/staff-chat', labelKey: 'staffChat.settings', icon: MessagesSquare, permissions: ['staff_chat:manage'] },
-      { to: '/admin/branch', labelKey: 'common.branch_settings', icon: Building2, permissions: ['branches:write'] },
+      { to: '/admin/users', labelKey: 'common.users_management', icon: UserCog, permissions: ['users:read'], tier: 'occasional' },
+      { to: '/admin/roles', labelKey: 'common.roles_management', icon: ShieldCheck, permissions: ['roles:read'], tier: 'occasional' },
+      { to: '/admin/org', labelKey: 'common.settings', icon: Settings, permissions: ['organization:read'], tier: 'occasional' },
+      { to: '/admin/staff-chat', labelKey: 'staffChat.settings', icon: MessagesSquare, permissions: ['staff_chat:manage'], tier: 'occasional' },
+      { to: '/admin/branch', labelKey: 'common.branch_settings', icon: Building2, permissions: ['branches:write'], tier: 'occasional' },
       // 021 US19 (MVP v1.16 §20): the list is maintained by Owner, Admin and Accountant; everyone else only picks from it.
-      { to: '/admin/insurance-companies', labelKey: 'nav.insurance_companies', icon: Umbrella, permissions: ['insurance_companies:write'] },
+      { to: '/admin/insurance-companies', labelKey: 'nav.insurance_companies', icon: Umbrella, permissions: ['insurance_companies:write'], tier: 'occasional' },
       // 022 US1 (contracts/ui.md *Sidebar*): the price list and the billing settings — Services Write (Owner, Admin) edits
       // them; the front desk (Invoices Create) reads the price list (spec US1 scenario 4). Doctors use the procedure dialog.
-      { to: '/admin/billing', labelKey: 'nav.billing_settings', icon: Receipt, permissions: ['billing_settings:write'] },
+      { to: '/admin/billing', labelKey: 'nav.billing_settings', icon: Receipt, permissions: ['billing_settings:write'], tier: 'occasional' },
       // 023 US4 (contracts/ui.md *Navigation*): message templates and automatic messages — Message Templates Write (Owner, Admin).
-      { to: '/admin/communication', labelKey: 'nav.communication', icon: MessagesSquare, permissions: ['message_templates:write'] },
+      { to: '/admin/communication', labelKey: 'nav.communication', icon: MessagesSquare, permissions: ['message_templates:write'], tier: 'occasional' },
       // 040 (MVP v1.36 §3 S7): the clinic's text suggestions for long text fields — Text Suggestions Write (Owner, Admin).
       // 053 (MVP v1.51 §28 RX13): the clinic's drug list for prescriptions — Drug Catalog Write (Owner, Admin).
       // 053 phase 1b (MVP v1.51 §28 RX18): the clinic's prescription sets — Drug Catalog Write (Owner, Admin).
       // v1.63.14 (MVP §29 VD7): the wording of the medical report and the review notice - Visit Documents Wording (Owner, Admin).
       // 028 (FR-022): the plan, its modules and limits — Plan Read (Owner, Admin).
-      { to: '/admin/plan', labelKey: 'nav.plan_usage', icon: Gauge, permissions: ['plan:read'] },
+      { to: '/admin/plan', labelKey: 'nav.plan_usage', icon: Gauge, permissions: ['plan:read'], tier: 'occasional' },
       // 032 (MVP v1.27 §25 part 3): the subscription — plan, payment, card and invoices — Subscription Read (Owner).
-      { to: '/admin/subscription', labelKey: 'nav.subscription', icon: CreditCard, permissions: ['subscription:read'] },
+      { to: '/admin/subscription', labelKey: 'nav.subscription', icon: CreditCard, permissions: ['subscription:read'], tier: 'occasional' },
       // 028 US8 (§25 P46, P51): who from the platform may help, and the sessions so far - Support Access Read (Owner).
-      { to: '/admin/support-access', labelKey: 'nav.support_access', icon: LifeBuoy, permissions: ['support_access:read'] },
+      { to: '/admin/support-access', labelKey: 'nav.support_access', icon: LifeBuoy, permissions: ['support_access:read'], tier: 'occasional' },
       // 034 (MVP v1.30 §25 part 4): the clinic's data (export, deletion — Owner), patients' data requests (Owner, Admin) and the
       // clinic's address and custom domains (Owner changes, Admin reads).
-      { to: '/admin/clinic-data', labelKey: 'nav.clinic_data', icon: Archive, permissions: ['tenant_data:export'] },
-      { to: '/admin/data-requests', labelKey: 'nav.data_requests', icon: FileLock2, permissions: ['data_requests:read'] },
-      { to: '/admin/address', labelKey: 'nav.address_domains', icon: Globe, permissions: ['domains:read'] },
+      { to: '/admin/clinic-data', labelKey: 'nav.clinic_data', icon: Archive, permissions: ['tenant_data:export'], tier: 'occasional' },
+      { to: '/admin/data-requests', labelKey: 'nav.data_requests', icon: FileLock2, permissions: ['data_requests:read'], tier: 'occasional' },
+      { to: '/admin/address', labelKey: 'nav.address_domains', icon: Globe, permissions: ['domains:read'], tier: 'occasional' },
       // 063 (MVP v1.63 §12 rule 43): the clinic's ZATCA e-invoicing - E-invoicing Read (Owner, Admin, Accountant).
-      { to: '/admin/einvoicing', labelKey: 'nav.einvoicing', icon: FileCheck2, permissions: ['einvoicing:read'] },
-      { to: '/admin/audit-logs', labelKey: 'common.audit_log', icon: History, permissions: ['audit_logs:read'] },
+      { to: '/admin/einvoicing', labelKey: 'nav.einvoicing', icon: FileCheck2, permissions: ['einvoicing:read'], tier: 'occasional' },
+      { to: '/admin/audit-logs', labelKey: 'common.audit_log', icon: History, permissions: ['audit_logs:read'], tier: 'occasional' },
       // 021 US14 (clinical_exchange): cohort export — Owner/Admin only.
-      { to: '/admin/clinical-export', labelKey: 'nav.clinical_export', icon: Download, permissions: ['clinical_data:export_cohort'] },
+      { to: '/admin/clinical-export', labelKey: 'nav.clinical_export', icon: Download, permissions: ['clinical_data:export_cohort'], tier: 'occasional' },
     ],
   },
 ];
@@ -151,6 +232,72 @@ export const WORKSPACE_TABS: WorkspaceTab[] = [
 export const visibleWorkspaceTabs = (canAny: (pairs: string[]) => boolean): WorkspaceTab[] =>
   WORKSPACE_TABS.filter((tab) => !tab.permissions || canAny(tab.permissions));
 
+/**
+ * #138, the owner's shape: two tiers instead of one long list. Tier one is the working day, ordered by what this viewer actually
+ * touches - a clinician finds patients first, whoever works the money finds invoices and payments first, an owner gets the oversight
+ * items - derived from the grants already held, with no settings screen. Tier two is what is needed monthly or at setup, and it sits
+ * behind one control so it is a single line until somebody opens it. Nothing is removed: every item stays one click away, and the
+ * grants are judged exactly as before.
+ */
+export type ViewerTier = 'clinician' | 'money' | 'owner';
+
+export const viewerTier = (canAny: (pairs: string[]) => boolean): ViewerTier =>
+  canAny(['encounters:read']) ? 'clinician' : canAny(['invoices:read', 'payments:read', 'accounting:read']) ? 'money' : 'owner';
+
+/**
+ * The working day, ranked explicitly, per viewer. Written as numbers rather than inherited from the order the items happen to sit in,
+ * because "على حسب الاهميه فى اليوم" is a judgement about the day and it has to be visible enough to argue with. Lower is higher.
+ *
+ * The dashboard is first for everybody: it is where the app opens, so it is where the eye starts. Then what that viewer actually does
+ * with the day - a clinician the patients in front of them, whoever works the money today's invoices and payments - and last the
+ * things a day touches but does not start with (messages, the staff room, treatment plans). Anything not named here is not daily
+ * work; it belongs below the line, and `tier: 'occasional'` is what says so.
+ */
+const DAILY_RANK: Record<ViewerTier, Record<string, number>> = {
+  clinician: {
+    '/dashboard': 0, '/patients': 10, '/billing/invoices': 20, '/billing/payments': 30, '/billing/collections': 35,
+    '/billing/cash-summary': 40, '/billing/cash-counts': 50, '/treatment-plans': 60, '/messages': 70, '/staff-chat': 80,
+  },
+  money: {
+    '/dashboard': 0, '/billing/invoices': 10, '/billing/payments': 20, '/billing/collections': 25, '/billing/cash-summary': 30,
+    '/billing/cash-counts': 40, '/patients': 50, '/messages': 60, '/staff-chat': 70, '/treatment-plans': 80,
+  },
+  owner: {
+    '/dashboard': 0, '/patients': 10, '/billing/invoices': 20, '/billing/payments': 30, '/billing/cash-summary': 40,
+    '/billing/cash-counts': 50, '/billing/collections': 55, '/messages': 60, '/staff-chat': 70, '/treatment-plans': 80,
+  },
+};
+
+/** The routes of the Administration section. An owner reaches those through *Clinic settings*, not the sidebar (050). */
+export const ADMIN_SECTION_ROUTES: ReadonlySet<string> = new Set(
+  (NAV_SECTIONS.find((section) => section.labelKey === 'nav.administration')?.items ?? []).map((item) => item.to),
+);
+
+/**
+ * #138: the money that settles over a month rather than during a day. It is occasional work even for the person who owns it - an insurer
+ * payment arrives over weeks, a patient's credit balance is touched rarely, doctor pay is month-end - so it belongs below the line, and
+ * leaving it in the working day is what makes the working day stop meaning "today".
+ */
+const MONTH_END_ROUTES: ReadonlySet<string> = new Set(['/billing/receivables', '/billing/accounting/advances', '/billing/income']);
+
+export interface SidebarTiers {
+  daily: NavItem[];
+  occasional: NavItem[];
+}
+
+/** The two tiers for this viewer, the daily one ordered by the role the grants describe. */
+export const sidebarTiers = (canAny: (pairs: string[]) => boolean, canFullyAny: (pairs: string[]) => boolean = canAny): SidebarTiers => {
+  const visible = visibleSections(canAny, canFullyAny).flatMap((section) => section.items);
+  const ranks = DAILY_RANK[viewerTier(canAny)];
+  // A daily item with no rank is a mistake in the table, not something to guess at: it sorts last, so the mistake shows.
+  const rank = (to: string) => ranks[to] ?? Number.MAX_SAFE_INTEGER;
+  const tierOf = (item: NavItem) => item.tier ?? (MONTH_END_ROUTES.has(item.to) ? 'occasional' : 'daily');
+  return {
+    daily: visible.filter((item) => tierOf(item) === 'daily').sort((a, b) => rank(a.to) - rank(b.to)),
+    occasional: visible.filter((item) => tierOf(item) === 'occasional'),
+  };
+};
+
 /** True when `pathname` is `base` or a page below it (`/encounters/123` is under `/encounters`). */
 export const isUnder = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
@@ -170,4 +317,7 @@ export const visibleSections = (canAny: (pairs: string[]) => boolean, canFullyAn
   NAV_SECTIONS.map((section) => ({
     ...section,
     items: section.items.filter((item) => itemVisible(item, canAny, canFullyAny)),
+    groups: section.groups
+      ?.map((group) => ({ ...group, items: group.items.filter((item) => itemVisible(item, canAny, canFullyAny)) }))
+      .filter((group) => group.items.length > 0),
   })).filter((section) => section.items.length > 0);

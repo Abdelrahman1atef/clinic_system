@@ -1274,7 +1274,19 @@
     "clinic_data": "Clinic data",
     "data_requests": "Data requests",
     "address_domains": "Address and domains",
-    "einvoicing": "E-invoicing"
+    "einvoicing": "E-invoicing",
+    "group": {
+      "money_in": "Money in",
+      "day_close": "Day close",
+      "owed_to_us": "Owed to us",
+      "owed_to_us_note": "what insurers still have to pay",
+      "doctor_pay": "Doctor pay",
+      "approvals": "Approvals",
+      "approvals_note": "waiting for your decision",
+      "books": "The books"
+    },
+    "more": "Everything else",
+    "more_note": "the books, the reports and the settings - what is needed monthly or at setup"
   },
   "gallery": {
     "title": "Component gallery",
