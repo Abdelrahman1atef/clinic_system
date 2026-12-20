@@ -33,19 +33,33 @@ test('the trust step\'s callback type compiles', (t) => {
     return;
   }
 
-  const file = path.join(os.tmpdir(), `clinic-trust-${process.pid}.ps1`);
+  assert.ok(source.trim().length > 0, 'the here-string has a type in it');
+
+  // The C# goes in a `.cs` file and the probe hands it to `Add-Type -TypeDefinition`, the way the product does. Writing it into a `.ps1` and running
+  // that as a script makes PowerShell parse `using System.Net.Security;` as its own `using` statement, so the compiler never sees the type - which is
+  // how the first version of this check failed both jobs.
+  const sourceFile = path.join(os.tmpdir(), `clinic-trust-${process.pid}.cs`);
+  const probeFile = path.join(os.tmpdir(), `clinic-trust-${process.pid}.ps1`);
+  fs.writeFileSync(sourceFile, source);
   // Compiling and assigning are two facts: 5.1 refuses a `PSMethod` where `RemoteCertificateValidationCallback` is wanted, so the delegate is built
   // and the property set here as well.
-  fs.writeFileSync(file, `${source}
-if (-not ('ClinicTrust' -as [type])) { throw 'the type did not load' }
-$accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertificateValidationCallback], [ClinicTrust].GetMethod('Accept'))
-[Net.ServicePointManager]::ServerCertificateValidationCallback = $accept
-[Net.ServicePointManager]::ServerCertificateValidationCallback = $null
-`);
+  fs.writeFileSync(
+    probeFile,
+    [
+      "$ErrorActionPreference = 'Stop'",
+      'Add-Type -TypeDefinition (Get-Content -LiteralPath $args[0] -Raw)',
+      "if (-not ('ClinicTrust' -as [type])) { throw 'the type did not load' }",
+      '$accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertificateValidationCallback], [ClinicTrust].GetMethod(\'Accept\'))',
+      '[Net.ServicePointManager]::ServerCertificateValidationCallback = $accept',
+      '[Net.ServicePointManager]::ServerCertificateValidationCallback = $null',
+      '',
+    ].join('\n'),
+  );
   try {
-    const compiled = spawnSync(shell, ['-NoProfile', '-NonInteractive', '-File', file], { encoding: 'utf8' });
+    const compiled = spawnSync(shell, ['-NoProfile', '-NonInteractive', '-File', probeFile, sourceFile], { encoding: 'utf8' });
     assert.equal(compiled.status, 0, `Add-Type failed: ${(compiled.stderr || compiled.stdout || '').trim()}`);
   } finally {
-    fs.rmSync(file, { force: true });
+    fs.rmSync(sourceFile, { force: true });
+    fs.rmSync(probeFile, { force: true });
   }
 });

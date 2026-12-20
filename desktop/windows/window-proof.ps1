@@ -179,19 +179,28 @@ try {
   # type that does not compile turns that step into ten failed fetches and a store timeout, which reads like the clinic's server being down - so the
   # same definition is compiled here, first, where the compiler's own message is the failure and costs a second rather than an install.
   $definition = [regex]::Match((Get-Content -LiteralPath (Join-Path $desktop 'installer\trust-root.ps1.in') -Raw), "(?s)Add-Type -TypeDefinition @'\r?\n(.*?)\r?\n'@")
-  if (-not $definition.Success) { Fail 1 'the trust step to carry a callback type' 'installer\trust-root.ps1.in has no Add-Type here-string' }
-  $compile = Join-Path $work 'compile-callback.ps1'
+  if (-not $definition.Success -or [string]::IsNullOrWhiteSpace($definition.Groups[1].Value)) {
+    Fail 1 'the trust step to carry a callback type' 'installer\trust-root.ps1.in has no Add-Type here-string, or one with nothing in it'
+  }
+  # The extracted text is the C# the product ships, handed to the same `Add-Type -TypeDefinition` the product calls. It is a `.cs` file and a probe
+  # that reads it, not a `.ps1` containing it: PowerShell parses `using System.Net.Security;` at the top of a script as its own `using` statement and
+  # the compiler never sees the type, which is how the first version of this check failed both jobs.
+  $compileSource = Join-Path $work 'clinic-trust.cs'
+  Set-Content -LiteralPath $compileSource -Value $definition.Groups[1].Value -Encoding ASCII
   # Compiling is one fact; the callback being assignable is another, and Windows PowerShell 5.1 will not convert a `PSMethod` to
   # `RemoteCertificateValidationCallback` - so the delegate is built and assigned here too, with no fetch behind it. Both failures cost a second here
   # instead of a thirteen-minute run that reads like the clinic's server being down.
+  $compile = Join-Path $work 'compile-callback.ps1'
   $probe = @'
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition (Get-Content -LiteralPath $args[0] -Raw)
 if (-not ('ClinicTrust' -as [type])) { throw 'the type did not load' }
 $accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertificateValidationCallback], [ClinicTrust].GetMethod('Accept'))
 [Net.ServicePointManager]::ServerCertificateValidationCallback = $accept
 [Net.ServicePointManager]::ServerCertificateValidationCallback = $null
 '@
-  Set-Content -LiteralPath $compile -Value ($definition.Groups[1].Value + "`n" + $probe) -Encoding ASCII
-  $compiled = Invoke-Native -program 'powershell' -arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $compile)
+  Set-Content -LiteralPath $compile -Value $probe -Encoding ASCII
+  $compiled = Invoke-Native -program 'powershell' -arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $compile, $compileSource)
   if ($compiled.Code -ne 0) { Fail 1 'the trust step''s callback type to compile' 'Add-Type failed; the compiler''s message is above' }
   Say '  the callback type compiles'
 

@@ -108,9 +108,16 @@ public static class ClinicTrust {
 # The delegate, not the method: `[ClinicTrust]::Accept` evaluates to a `PSMethod`, and Windows PowerShell 5.1 will not convert that to
 # `RemoteCertificateValidationCallback` when it assigns the property - it converts scriptblocks and existing delegates, not method references. The
 # type compiling is one fact, the callback being assignable is another, and this is the second one.
-$accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertificateValidationCallback], [ClinicTrust].GetMethod('Accept'))
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-[Net.ServicePointManager]::ServerCertificateValidationCallback = $accept
+try {
+  $accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertificateValidationCallback], [ClinicTrust].GetMethod('Accept'))
+  [Net.ServicePointManager]::ServerCertificateValidationCallback = $accept
+} catch {
+  # Its own message, not the compile's: a type that does not compile and a callback that will not install are different faults with different fixes,
+  # and a log that says which one it was is the difference between a person being able to act and being stuck.
+  Write-Note "the certificate callback could not be installed, so no certificate can be read: $($_.Exception.Message)"
+  exit 1
+}
 
 $pem = $null
 $attempts = 10
