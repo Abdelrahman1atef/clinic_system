@@ -195,9 +195,10 @@ function Get-RefusalErrors([string] $address) {
 # page loaded". The intermediate comes from Caddy's own authority directory, because a leaf on its own cannot be chained to anything.
 function Test-ValidatedHandshake([string] $address) {
   $uri = [uri] $address
-  # `Refused` is the difference this function exists for: a chain that does not validate is an AuthenticationException, and everything else -
-  # a refused connection, a name that does not resolve, a protocol mismatch, a timeout - is the endpoint not answering, which is a different fact
-  # and must not be read as "untrusted".
+  # `Refused` is the difference this function exists for, and the exception's type only narrows it: a chain that does not validate is an
+  # AuthenticationException, and a protocol or cipher mismatch throws the same one, so what names the chain as the reason is the recording
+  # callback's `RemoteCertificateChainErrors` - not this catch. "Not answering" is the socket, the name that does not resolve and the timeout: the
+  # failures that never reach a handshake at all, which is a different fact and must not be read as "untrusted".
   $result = [pscustomobject] @{ Ok = $false; Refused = $false; Error = ''; Issuer = ''; Root = '' }
   $client = New-Object Net.Sockets.TcpClient
   try {
@@ -372,6 +373,10 @@ $accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertifica
     <main id="clinic-page">
       <h1>عيادة الاختبار</h1>
       <p id="served">This page is served over https by Caddy's own local authority.</p>
+      <p id="links">
+        <a id="outside" href="https://outside.test:8443/outside-target?from=the-window">a link that is not the clinic's</a>
+        <a id="inside" href="/?from=inside">a link that is</a>
+      </p>
     </main>
   </body>
 </html>
@@ -573,12 +578,12 @@ try {
 
   # 6. The window. The app is the installed one, not the checkout, and it has to reach the clinic's address on its own: a machine that trusts the
   #    root is a machine that should never see the certificate page again.
-  Say '--- 7/10  the window'
+  Say '--- 7/10  the window and the hand-off'
   $env:CLINIC_APP = $app
   $env:CLINIC_ADDRESS = $Address
   Push-Location $desktop
   try { Run 'npx' @('playwright', 'test', '--config', 'windows/playwright.config.mjs', 'window.spec.mjs') 'the window test' } finally { Pop-Location }
-  Say '  the window opened on the clinic address'
+  Say '  the window opened on the clinic address, and an outside link reached the opener as the exact address while a same-origin one stayed'
 
   # 8. The rotation. A clinic's server can be rebuilt - a Caddy data volume recreated mints a new authority - and the machine that trusted the old
   #    root has to end up trusting the new one and nothing else. The record is the only thing that says this product put the old root there, so the
@@ -663,8 +668,9 @@ try {
   $uninstaller = Get-ChildItem -LiteralPath $installedAgain -Filter 'Uninstall*.exe' | Select-Object -First 1
   if ($uninstaller) { Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait | Out-Null }
 
-  Say 'the shell installed, trusted the clinic root, opened the clinic address, gave both back on uninstall, and refused to trust anything when its'
-  Say "server was down. log: $script:LogFile"
+  Say 'the shell installed, trusted the clinic root, opened the clinic address, handed an outside link to the opener as the exact address and kept a'
+  Say 'same-origin one in the window, gave both back on uninstall, and refused to trust anything when its server was down. log:'
+  Say "  $script:LogFile"
   exit 0
 } finally {
   Cleanup

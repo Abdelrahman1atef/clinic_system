@@ -60,8 +60,8 @@ test('a link that is not the clinic address never gets a window of its own, and 
 
   // A `file://` link, and not an http one, on purpose: this test must not ask the operating system to open anything. A hand-off spawns a child
   // process that inherits the app's stdout, and Playwright's worker then waits on that pipe for the whole teardown budget - on a runner with no
-  // browser this test failed twice on that wait rather than on a wrong answer. The http hand-off is asserted where it is written, in
-  // `tests/ca-route.test.mjs`, and the decision itself by `decide()` in `tests/address.test.mjs`.
+  // browser this test failed twice on that wait rather than on a wrong answer. The http hand-off is the test below, with the opener replaced so
+  // no child is spawned, and the decision itself by `decide()` in `tests/address.test.mjs`.
   const denied = await page.evaluate(() => window.open('file:///etc/passwd') === null);
   expect(denied).toBe(true);
   expect(app.windows().length).toBe(1);
@@ -77,6 +77,42 @@ test('a link that is not the clinic address never gets a window of its own, and 
 
   await app.close();
 });
+
+test('a link that is not the clinic address reaches the opener as the exact address, and does not move the window', async () => {
+  compile('https://clinic.local');
+  const { app, page } = await launch();
+
+  // The opener is replaced before anything is clicked, so no child process is spawned and the http hand-off can be asserted here rather than only
+  // where it is written. The marker is read back because a stub that silently failed to take would leave an empty recording, which is
+  // indistinguishable from "nothing was handed over".
+  const took = await app.evaluate(({ shell }) => {
+    const handed = [];
+    globalThis.__handed = handed;
+    const recorder = (url) => {
+      handed.push(url);
+      return Promise.resolve();
+    };
+    recorder.clinicHandoffRecorder = true;
+    shell.openExternal = recorder;
+    return shell.openExternal.clinicHandoffRecorder === true;
+  });
+  expect(took, 'the recorder must be the app\'s openExternal before the click').toBe(true);
+
+  const before = page.url();
+  const outside = 'https://outside.test:8443/outside-target?from=the-window';
+  await page.evaluate((url) => {
+    location.href = url;
+  }, outside);
+
+  // The exact address, character for character - scheme, host, port, path and query - and not "something was opened".
+  await expect.poll(() => app.evaluate(() => globalThis.__handed)).toEqual([outside]);
+  // And the window stayed where it was: a link that is not the clinic's is handed over, not followed.
+  expect(page.url()).toBe(before);
+  expect(app.windows().length).toBe(1);
+
+  await app.close();
+});
+
 
 test('the fingerprint on the page is the SHA-256 of the certificate the clinic server served', async () => {
   // On Windows the store is readable, so this same server answers "untrusted" instead of "unknown"; a Windows job should assert that case.

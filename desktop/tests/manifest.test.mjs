@@ -208,6 +208,46 @@ test('the rotation step fails on every fact it asserts', () => {
   }
 });
 
+test('the hand-off test asserts the exact address, that its stub took, and the same-origin half', () => {
+  // The hand-off spec runs on Windows only, so nothing local would notice it being hollowed out. Each string below was changed in turn, alone, and
+  // this rule went red: the exact-equality assertion loosened to `expect.any(Array)`, the marker read-back replaced with `return true`, the
+  // same-origin click and its "still one recording" poll deleted, the outside link removed from the page the proof serves, and the constant the
+  // assertion compares against changed. Without them the test can pass having proved that some array exists.
+  const spec = fs.readFileSync(path.join(root, 'windows/window.spec.mjs'), 'utf8');
+  const proof = fs.readFileSync(path.join(root, 'windows/window-proof.ps1'), 'utf8');
+  for (const assertion of [
+    "const OUTSIDE = 'https://outside.test:8443/outside-target?from=the-window';",
+    'shell.openExternal.clinicHandoffRecorder === true',
+    'expect(await application.evaluate(() => globalThis.__handed)).toEqual([OUTSIDE])',
+    "await page.click('#inside', { noWaitAfter: true })",
+    'await expect.poll(() => application.evaluate(() => globalThis.__handed.length), { timeout: 30000 }).toBe(0)',
+    // The one line that separates "handed over" from "handed over and also followed": the window must still be on the same-origin link's address
+    // after the outside click. Deleting it leaves the suite green, which was the finding.
+    "expect(page.url()).toContain('from=inside')",
+  ]) {
+    assert.ok(spec.includes(assertion), `${assertion} is what makes the hand-off test prove something`);
+  }
+  // And the page it clicks on is the one the proof serves: the outside link has to exist, at the address the spec asserts, or the click has
+  // nothing to find and the test fails for a reason nobody can read from the spec alone.
+  for (const link of [
+    '<a id="outside" href="https://outside.test:8443/outside-target?from=the-window">',
+    '<a id="inside" href="/?from=inside">',
+  ]) {
+    assert.ok(proof.includes(link), `${link} must be on the page the proof serves`);
+  }
+
+  // The Linux half of the same fact. Deleting that test left the suite green at 10 pass, because nothing read this file: it runs on every push,
+  // which is what makes it supporting proof rather than the load-bearing one, but a test that can be deleted in silence is a guard that cannot
+  // fail. Deleting the test, and loosening its equality to `expect.any(Array)`, each turned this rule red.
+  const linux = fs.readFileSync(path.join(root, 'tests/window.spec.mjs'), 'utf8');
+  for (const assertion of [
+    "test('a link that is not the clinic address reaches the opener as the exact address, and does not move the window'",
+    'await expect.poll(() => app.evaluate(() => globalThis.__handed)).toEqual([outside])',
+  ]) {
+    assert.ok(linux.includes(assertion), `${assertion} is what makes the Linux hand-off test prove something`);
+  }
+});
+
 test('the Windows proof takes the install root from the uninstall entry, and proves it with the executable', () => {
   // `electron-builder`'s uninstall key carries no `InstallLocation`: step 5's second run found the entry and then had nothing to read the directory
   // from. It comes from `UninstallString` (the uninstaller inside the root) with `DisplayIcon` as the fallback, read up to the first `.exe` so a
