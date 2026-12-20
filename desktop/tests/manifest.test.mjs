@@ -66,6 +66,9 @@ test('the installer trusts the certificate while it is elevated, and never fails
   assert.equal([...script.matchAll(/@@CLINIC_ADDRESS@@/g)].length, 1, 'one placeholder, filled by the build step');
   assert.match(script, /LocalMachine/);
   assert.match(script, /exit 3/, 'with no record of an install this product performed, the uninstall removes nothing');
+  // And the other half of the same rule: a root that replaces the one the record names is removed before the new one is added, so a clinic whose
+  // server was rebuilt ends up trusting exactly one authority rather than that one and a dead one.
+  assert.match(script, /\$previous\.thumbprint -ne \$thumbprint[\s\S]{0,700}?\$replaced\.Remove\(\$old\)/, 'the replaced root is removed from the store');
   // The one fetch that cannot verify its own certificate needs a callback, and on Windows PowerShell 5.1 a scriptblock callback throws on the TLS
   // thread - the handshake then fails with "an unexpected error occurred on a send", which is what the Windows proof got ten times over while the
   // same server answered the app. A compiled static method needs no runspace, and the scriptblock form may not come back.
@@ -146,6 +149,10 @@ test('the Windows proof is wired to the Windows job, and every file it names is 
   // Step 4's refusal is named, not inferred from the exception's type: a protocol or cipher mismatch throws AuthenticationException too, so the
   // recording callback's policy errors have to include the chain.
   assert.match(proof, /RemoteCertificateChainErrors[\s\S]{0,200}?Fail 4/, 'the pre-install refusal is the chain, not just any handshake failure');
+  // The unlabelled request accepts exactly the two labels Caddy gives - `application/pkix-cert` from Linux's mime table and
+  // `application/x-x509-ca-cert` from the Windows registry - rather than a wildcard: a regression where Caddy stopped labelling a `.crt` at all
+  // should fail, and a wildcard would pass it. A machine with no `.crt` entry sends no Content-Type at all, which fails with the empty answer named.
+  assert.match(proof, /@\('application\/pkix-cert', 'application\/x-x509-ca-cert'\)/, 'the accepted labels are the two Caddy actually sends');
   // The proof finds the installer by name, so the name is not left to electron-builder's default.
   assert.equal(build.artifactName, 'KelanCare-Setup-${version}.${ext}');
   // And the Linux runner must not pick up the Windows specs: they need a readable store and an installed app.
@@ -181,6 +188,23 @@ test('every Playwright run in the Windows proof names the Windows config and one
   for (const args of runs) {
     assert.match(args, /'--config', 'windows\/playwright\.config\.mjs'/, 'the Windows runner, not the Linux one');
     assert.equal([...args.matchAll(/'[a-z]+\.spec\.mjs'/g)].length, 1, `one spec per run: ${args}`);
+  }
+});
+
+test('the rotation step fails on every fact it asserts', () => {
+  // A proof's own assertions are as unproven as the product's until a rule pins them: deleting any one of these left the suite green while the step
+  // went on passing. Each string below was removed in turn, alone, and the suite went red - the first-root precondition, the record check before the
+  // rotation, the "genuinely different thumbprint" check, the replaced-root-is-gone assertion, and step 9's second-root precondition. Without them
+  // step 8 can report a rotation it never observed, which is the defect this PR is about wearing the fix's clothes.
+  const proof = fs.readFileSync(path.join(root, 'windows/window-proof.ps1'), 'utf8');
+  for (const assertion of [
+    "Fail 8 'the machine to be trusting the first root before the rotation'",
+    "Fail 8 'the record to name the first root before the rotation'",
+    "Fail 8 'the clinic''s server to have been rebuilt'",
+    "Fail 8 'the replaced root to be removed from the store'",
+    "Fail 9 'the machine to be trusting the second root before the undo'",
+  ]) {
+    assert.ok(proof.includes(assertion), `${assertion} is what makes the step prove something`);
   }
 });
 
