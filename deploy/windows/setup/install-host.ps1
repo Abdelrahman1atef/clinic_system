@@ -45,14 +45,9 @@ $PayloadRoot = (Resolve-Path -LiteralPath $PayloadRoot).Path
 
 function Say([string] $message) { Write-Host $message }
 # The nine steps are exit codes 1 to 9, and the installer reads the code as the step it stopped at. A payload missing a piece never reached step 1,
-# so it gets its own code and its own sentence: "stopped at step 1" would name the installation tree rather than the file that is not there.
-function Fail([string] $what, [string] $detail) {
-  Say ''
-  Say ('FAILED: ' + $what)
-  Say ('  ' + $detail)
-  Say ('  payload: ' + $PayloadRoot)
-  exit 1
-}
+# so it gets its own code and its own sentence: "stopped at step 1" would name the installation tree rather than the file that is not there. There
+# is deliberately no `exit 1` in this file - the only failures before the steps are these, and the only code 1 that reaches the installer is
+# native-stack's own step 1.
 function Fail-Preflight([string] $what, [string] $detail) {
   Say ''
   Say ('FAILED before the first step: ' + $what)
