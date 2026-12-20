@@ -137,8 +137,11 @@ does not exist and a page that renders nothing both shipped green.
 **The installer ships it, and the window opens on Windows.** `windows/window-proof.ps1` runs in the `Windows native` job and does what a clinic's
 machine does, in order, printing each step:
 
-1. a self-signed root for `clinic.test`, made with the openssl beside Git, and a server that serves it at `/local-ca.crt` - the same bytes the
-   installer will install and the app will read;
+1. **the clinic's server, for real**: Caddy 2.11.9 - the version `deploy/web.Dockerfile` pins, downloaded and checked against the digest the
+   release publishes - with `local_certs` and the `/local-ca.crt` handler `deploy/Caddyfile` serves. Its leaf is issued by Caddy's own
+   intermediate, so the chain Windows has to build is a real one; the proof used to serve a self-signed openssl file as both leaf and root, which
+   meant no chain was ever built. `skip_install_trust` is set, because otherwise Caddy installs its own root into the machine's store and step 4
+   could never fail;
 2. `clinic.test` in the hosts file, the entry `deploy/local/start.sh` prints for a real clinic;
 3. `npm run dist` with the address compiled in, producing the NSIS installer a clinic would receive;
 4. **before the install**, that build unpacked says `untrusted` - the store holds no root yet - and shows the fingerprint of the certificate it
@@ -148,9 +151,9 @@ machine does, in order, printing each step:
 6. `certutil -store Root` lists the thumbprint of the certificate that was served - computed from the file, not read from the record - and the
    record names the same one and says the installer wrote it;
 7. **the installed app**, from `C:\Program Files`, opened by Playwright: it reads the store, finds the root trusted, and opens the clinic's address
-   by itself, landing on the page the fixture serves;
+   by itself, landing on the page Caddy serves;
 8. the uninstaller run silently, after which the root and the record are both gone;
-9. the fixture stopped and the installer run again: `trust-root.ps1` retries, gives up and exits non-zero, the install carries on, nothing is
+9. Caddy stopped and the installer run again: `trust-root.ps1` retries, gives up and exits non-zero, the install carries on, nothing is
    trusted or recorded, and the app says the server is not answering instead of pretending - the state a clinic hits when the host install finished
    before its server was up.
 
@@ -187,12 +190,13 @@ PowerShell 5.1 runs the TLS callback on a thread with no runspace, so the callba
 
 **And the fetch read the wrong thing once it worked.** With the callback fixed the request succeeded, and the script then refused its own response:
 `what the server answered is not a DER certificate`. `Invoke-WebRequest` hands back `Content` as text for some content types and as a byte array for
-others - the fixture serves `application/x-pem-file` - and a byte array cast to a string is `45 45 45 ...`, which strips to something that
+others - the fixture that then stood in for the clinic's server labelled it `application/x-pem-file` - and a byte array cast to a string is `45 45 45 ...`, which strips to something that
 base64-decodes into garbage and starts `E3`, not the `30` a DER sequence starts with. `RawContent` turned out to be a string in that PowerShell, so casting it to
 bytes failed instead. The body now comes from one helper that accepts either shape from either property - `Content` and `RawContent`, text or bytes -
-and lets the certificate decide: the first candidate that carries a PEM block is the body. The proof now reads the same certificate under three
-content types - `application/x-pem-file`, `application/octet-stream` and `text/plain`, all served by the fixture - with the helper extracted from the
-shipped script, so a helper that only works on our own label cannot pass. Both rejection messages carry evidence - the decoded length and its first bytes, the body's length and its first characters - so a
+and lets the certificate decide: the first candidate that carries a PEM block is the body. The proof now reads the same certificate under four
+labels - Caddy's own `application/pkix-cert`, `application/octet-stream` and `text/plain` from the same handler, and the unlabelled request - with the
+helper extracted from the shipped script, so a helper that only works on one label cannot pass. `application/pkix-cert` is the label the server that
+matters actually uses: `file_server` takes it from the `.crt` extension, and it is not one of the three the fixture happened to serve. Both rejection messages carry evidence - the decoded length and its first bytes, the body's length and its first characters - so a
 future surprise is a sentence in the log rather than another run.
 
 The compiled method was not enough on its own: `[ClinicTrust]::Accept` evaluates to a `PSMethod`, and 5.1 will not convert that to
@@ -214,8 +218,8 @@ closed set, `installer` or `app`, so the proof may not invent a third value), an
 - **the hand-off itself** - that an outside link's address reaches the operating system's browser. A runner has no browser to hand it to, so it is
   asserted where it is written: one `shell.openExternal` call, inside `if (action === BROWSER)` in `leave`, reached from both the navigation guard
   and the window-open handler. The window tests prove the other half - no second window, and no movement - which is what a clinic would notice;
-- what Chromium does with a `target="_blank"` on a clinic's own machine, and how a real clinic's server (Caddy, `deploy/modes/local.caddy`) issues
-  its root rather than the fixture's openssl one;
+- what Chromium does with a `target="_blank"` on a clinic's own machine, and what a real clinic's Caddy volume contains that the proof's own Caddy
+  run does not - the proof runs the same Caddy version and the same configuration, not the container the clinic will have;
 - **certificate rotation.** A regenerated root has a new thumbprint: the installer adds it and rewrites the record, and the root it replaced stays in
   `LocalMachine\Root` for good, because the record only ever names the current one and `-Remove` removes only what the record names. Nothing has
   tested a rotation, and nothing in the product removes the old root. This is a defect, not a gap: it is recorded here and in the PR that added this

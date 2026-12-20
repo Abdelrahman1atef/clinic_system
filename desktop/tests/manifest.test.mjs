@@ -114,9 +114,20 @@ test('the Windows proof is wired to the Windows job, and every file it names is 
   assert.equal(head.length, 1, 'one place decides which sha the comment names');
   assert.match(head[0][0], /pull_request\.head\.sha/, 'the head comes from the event payload');
   assert.doesNotMatch(head[0][0], /GITHUB_SHA/, 'GITHUB_SHA on a pull_request event is the merge commit');
-  for (const file of ['windows/window-proof.ps1', 'windows/fixture-server.mjs', 'windows/window.spec.mjs', 'windows/untrusted.spec.mjs', 'windows/unreachable.spec.mjs', 'windows/playwright.config.mjs']) {
+  for (const file of ['windows/window-proof.ps1', 'windows/caddy/Caddyfile', 'windows/window.spec.mjs', 'windows/untrusted.spec.mjs', 'windows/unreachable.spec.mjs', 'windows/playwright.config.mjs']) {
     assert.ok(exists(file), `${file} is named but missing`);
   }
+  // The clinic's server in the proof is real Caddy, and two lines decide whether the proof means anything. `skip_install_trust` because Caddy
+  // installs its own root into the machine's store otherwise - on a runner that succeeds, and the pre-install `untrusted` state could never exist.
+  // The digest check because a downloaded binary whose hash is not checked is a URL, not a pin.
+  const caddyfile = fs.readFileSync(path.join(root, 'windows/caddy/Caddyfile'), 'utf8');
+  assert.match(caddyfile, /^\s*local_certs$/m, 'the option deploy/modes/local.caddy sets for a disconnected clinic');
+  assert.match(caddyfile, /^\s*skip_install_trust$/m, 'or step 4 cannot fail, and a step that cannot fail is worse than no step');
+  assert.match(caddyfile, /rewrite \* \/root\.crt/, 'the same file deploy/Caddyfile serves at /local-ca.crt');
+  const digest = proof.indexOf('Get-FileHash');
+  const expand = proof.indexOf('Expand-Archive');
+  assert.ok(digest > 0 && expand > digest, 'the archive is hashed before it is expanded');
+  assert.match(proof, /CaddySha512/, 'the digest it compares against is the one the release publishes');
   // The proof finds the installer by name, so the name is not left to electron-builder's default.
   assert.equal(build.artifactName, 'KelanCare-Setup-${version}.${ext}');
   // And the Linux runner must not pick up the Windows specs: they need a readable store and an installed app.
