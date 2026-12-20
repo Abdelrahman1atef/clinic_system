@@ -1,5 +1,6 @@
 import prisma from '../../config/db';
 import redis from '../../config/redis';
+import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { LIVE, type InstallationState } from './installation-state.rules';
 
@@ -76,6 +77,14 @@ const SESSION_KEY_PATTERNS = ['refresh:*', 'auth:idle:*'];
  * but a restore into a machine whose Redis survived, or a restore that reused the old host's `.env`, would leave them working.
  */
 export const purgeSessions = async (): Promise<number> => {
+  // #310: on a profile whose sessions live in the database (`SESSION_STORE=postgres`) there is no Redis to walk. The call used to open a
+  // connection to a server the profile says does not exist, retry until ioredis gave up, and pay roughly forty seconds of dead time on
+  // every rehearsal - caught, so invisible. The epoch `arm()` writes is the whole fence there, and it is the durable one: the sessions the
+  // restore replaced are in the dumped `auth_sessions` table, which a restore replaces wholesale, and Redis is not part of a backup at all.
+  if (env.SESSION_STORE === 'postgres') {
+    logger.info('recovery-arm: SESSION_STORE=postgres, so there is no Redis session store to purge; the session epoch is the fence');
+    return 0;
+  }
   let deleted = 0;
   for (const pattern of SESSION_KEY_PATTERNS) {
     let cursor = '0';
