@@ -141,6 +141,26 @@ function Fail {
   exit $Number
 }
 
+# A digest that needs no module. `Get-FileHash` lives in `Microsoft.PowerShell.Utility`, which autoloads only when `PSModulePath` is usable - and a
+# PowerShell started by an installer's `nsExec` inherits an environment where it was not: the first install from the setup died at step 2 with
+# "The term 'Get-FileHash' is not recognized" while the same script ran perfectly from a normal shell. A hash function that needs no module cannot fail
+# this way again, and every digest in this script goes through this one.
+function Get-FileDigest {
+  param([string]$Path)
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  $stream = [System.IO.File]::OpenRead($Path)
+  try { $bytes = $sha.ComputeHash($stream) } finally { $stream.Dispose(); $sha.Dispose() }
+  return (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
+}
+
+# An extraction that needs no module either: `Expand-Archive` is in `Microsoft.PowerShell.Archive`, the same trap as `Get-FileHash`. The archive is a
+# zip and .NET can open a zip without PowerShell's module loader being in a fit state.
+function Expand-ZipArchive {
+  param([string]$Path, [string]$Destination)
+  try { [void][System.Reflection.Assembly]::LoadWithPartialName('System.IO.Compression.FileSystem') } catch { }
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($Path, $Destination)
+}
+
 function Head {
   param([int]$Number, [string]$Text)
   $script:Step = $Number
@@ -322,27 +342,44 @@ function Wait-Postgres {
   return $false
 }
 
+# The GET, through .NET rather than `Invoke-WebRequest`: same reason as `Get-FileDigest`. `Invoke-WebRequest` lives in `Microsoft.PowerShell.Utility`, and
+# step 8 waits on this for both services - the one place a module that did not load would look like an API that never came up.
+function Invoke-HttpGet {
+  param([string]$Url, [int]$TimeoutSeconds = 10)
+  $request = [System.Net.WebRequest]::Create($Url)
+  $request.Timeout = $TimeoutSeconds * 1000
+  $request.Method = 'GET'
+  try {
+    $response = $request.GetResponse()
+    $reader = New-Object System.IO.StreamReader($response.GetResponseStream())
+    try { $body = $reader.ReadToEnd() } finally { $reader.Dispose(); $response.Dispose() }
+    return @{ Ok = $true; Status = 200; Body = $body }
+  }
+  catch {
+    $status = 0
+    $body = $_.Exception.Message
+    if ($_.Exception.Response -ne $null) {
+      $status = [int]$_.Exception.Response.StatusCode
+      # A 503 is the API saying which dependency is not ready, which is worth printing once.
+      try {
+        $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+        $body = $reader.ReadToEnd()
+        $reader.Dispose()
+      }
+      catch { }
+    }
+    return @{ Ok = $false; Status = $status; Body = $body }
+  }
+}
+
 function Wait-Http {
   param([string]$Url, [int]$Seconds)
   $deadline = (Get-Date).AddSeconds($Seconds)
   $last = 'no answer'
   while ((Get-Date) -lt $deadline) {
-    try {
-      $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 10
-      if ($response.StatusCode -eq 200) { return @{ Ok = $true; Body = $response.Content } }
-      $last = 'HTTP ' + $response.StatusCode
-    }
-    catch {
-      $last = $_.Exception.Message
-      # A 503 is the API saying which dependency is not ready, which is worth printing once.
-      if ($_.Exception.Response -ne $null) {
-        try {
-          $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
-          $last = 'HTTP ' + [int]$_.Exception.Response.StatusCode + ' ' + $reader.ReadToEnd()
-        }
-        catch { }
-      }
-    }
+    $answer = Invoke-HttpGet -Url $Url
+    if ($answer.Ok) { return @{ Ok = $true; Body = $answer.Body } }
+    $last = if ($answer.Status -gt 0) { 'HTTP ' + $answer.Status + ' ' + $answer.Body } else { $answer.Body }
     Start-Sleep -Seconds 3
   }
   return @{ Ok = $false; Body = $last }
@@ -435,7 +472,7 @@ $pgDir = Join-Path $hostDir 'pgsql'
 $pgBin = Join-Path $pgDir 'bin'
 if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
   # The file, not the name: 324 MB unpacked into Program Files on the strength of a filename is the same defect as a download checked by its size.
-  $pgDigest = (Get-FileHash -LiteralPath $PostgresZip -Algorithm SHA256).Hash.ToLower()
+  $pgDigest = Get-FileDigest $PostgresZip
   if ($pgDigest -ne $PostgresZipSha256.ToLower()) {
     Fail 2 ('the PostgreSQL archive to be the one this installer was tested with') ('sha256 ' + $pgDigest + ' at ' + $PostgresZip) ('Expected ' + $PostgresZipSha256 + '. If you downloaded a different EDB build, pass -PostgresZipSha256 ' + $pgDigest + ' - and know that you are installing a build this installer has never been run against.')
   }
@@ -446,14 +483,19 @@ if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
   $started = Get-Date
   # A job so the expansion can be bounded, and a plain expansion when a job cannot be started at all: `Start-Job` needs to launch a second PowerShell,
   # and a process started by an installer's `nsExec` can inherit a job object that does not allow it. The bound is what this buys, and losing the
-  # bound is better than losing the installation - the setup's own step is still on screen and the lane's timeout still applies.
+  # bound is better than losing the installation - the setup's own step is still on screen and the lane's timeout still applies. Either way the work
+  # is done by .NET, not by `Expand-Archive`, for the reason `Get-FileDigest` exists.
   $job = $null
   try {
-    $job = Start-Job -ScriptBlock { param($zip, $destination) Expand-Archive -LiteralPath $zip -DestinationPath $destination -Force } -ArgumentList $PostgresZip, $hostDir
+    $job = Start-Job -ScriptBlock {
+      param($zip, $destination)
+      try { [void][System.Reflection.Assembly]::LoadWithPartialName('System.IO.Compression.FileSystem') } catch { }
+      [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $destination)
+    } -ArgumentList $PostgresZip, $hostDir
   }
   catch {
     Say ('    a background job could not be started (' + $_.Exception.Message + '): expanding in this process instead')
-    Expand-Archive -LiteralPath $PostgresZip -DestinationPath $hostDir -Force
+    Expand-ZipArchive -Path $PostgresZip -Destination $hostDir
   }
   if ($job -ne $null) {
     if (-not (Wait-Job -Job $job -Timeout $ExpandTimeoutSeconds)) {
@@ -525,7 +567,7 @@ foreach ($binary in $pinned) {
   # substituted binary fails here with the digest named - the same check a download gets, because it is the same question.
   if ($BinariesDir -ne '' -and (Test-Path -LiteralPath (Join-Path $BinariesDir $binary.File))) {
     $local = Join-Path $BinariesDir $binary.File
-    $localDigest = (Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash.ToLower()
+    $localDigest = Get-FileDigest $local
     if ($localDigest -ne $binary.FileSha256) {
       Fail 2 ($binary.Name + ' in the payload to be the pinned release') ('sha256 ' + $localDigest + ' at ' + $local) ('Expected ' + $binary.FileSha256 + '. Nothing was installed from it.')
     }
@@ -534,7 +576,7 @@ foreach ($binary in $pinned) {
       $companion = Join-Path $BinariesDir $wanted
       if (-not (Test-Path -LiteralPath $companion)) { Fail 2 ($wanted + ' beside ' + $binary.Name + ' in the payload') $companion 'The payload carries every file the release leaves behind, not only the one the digest names.' }
       $wantedPin = Get-CompanionPin $binary $wanted
-      $companionDigest = (Get-FileHash -LiteralPath $companion -Algorithm SHA256).Hash.ToLower()
+      $companionDigest = Get-FileDigest $companion
       if ($companionDigest -ne $wantedPin) {
         Fail 2 ($wanted + ' in the payload to be the pinned release') ('sha256 ' + $companionDigest + ' at ' + $companion) ('Expected ' + $wantedPin + '. Nothing was installed from it. A companion of a pinned binary is as load-bearing as the binary.')
       }
@@ -544,7 +586,7 @@ foreach ($binary in $pinned) {
     continue
   }
   if (Test-Path -LiteralPath $target) {
-    $existing = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLower()
+    $existing = Get-FileDigest $target
     if ($existing -eq $binary.FileSha256) {
       Say ('    ' + $binary.Name + ' already in ' + $binDir + ', at the pinned release')
       continue
@@ -555,12 +597,14 @@ foreach ($binary in $pinned) {
   Say ('    downloading ' + $binary.Name + ' from ' + $binary.Url)
   $download = $target + '.download'
   try {
-    Invoke-WebRequest -Uri $binary.Url -OutFile $download -UseBasicParsing -TimeoutSec $ExpandTimeoutSeconds
+    # `WebClient` rather than `Invoke-WebRequest`, for the reason `Get-FileDigest` exists: this path runs when a caller has no -BinariesDir, and it must
+    # not be the one place that depends on a module loading.
+    (New-Object System.Net.WebClient).DownloadFile($binary.Url, $download)
   }
   catch {
     Fail 2 ($binary.Name + ' to download') ($_.Exception.Message) 'The URL is pinned to a release tag; a moved release is a change to this script, not to the machine.'
   }
-  $downloaded = (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash.ToLower()
+  $downloaded = Get-FileDigest $download
   if ($downloaded -ne $binary.ArchiveSha256) {
     Remove-Item -LiteralPath $download -Force -ErrorAction SilentlyContinue
     Fail 2 ($binary.Name + ' to be the release it names') ('sha256 ' + $downloaded + ' from ' + $binary.Url) ('Expected ' + $binary.ArchiveSha256 + '. Nothing was installed from it. A release tag that now serves different bytes is a change to this script, not to the machine.')
@@ -569,7 +613,7 @@ foreach ($binary in $pinned) {
     $zip = $download + '.zip'
     Move-Item -LiteralPath $download -Destination $zip -Force
     $unpacked = Join-Path $binDir ($binary.Name.ToLower() + '-unpacked')
-    Expand-Archive -LiteralPath $zip -DestinationPath $unpacked -Force
+    Expand-ZipArchive -Path $zip -Destination $unpacked
     # Every file this release has to leave behind: the executable the digest checks, and the ones that come with it. `age-keygen` is what creates
     # the backup key pair, and a service that can encrypt but not make a key is a service nobody can start.
     foreach ($wanted in (@($binary.File) + $binary.Also)) {
@@ -580,7 +624,7 @@ foreach ($binary in $pinned) {
       # a companion that comes out of it is the same question as the executable.
       $expected = $binary.FileSha256
       if ($wanted -ne $binary.File) { $expected = Get-CompanionPin $binary $wanted }
-      $movedDigest = (Get-FileHash -LiteralPath (Join-Path $binDir $wanted) -Algorithm SHA256).Hash.ToLower()
+      $movedDigest = Get-FileDigest (Join-Path $binDir $wanted)
       if ($movedDigest -ne $expected) {
         Fail 2 ($wanted + ' to be the pinned executable once extracted') ('sha256 ' + $movedDigest + ' at ' + (Join-Path $binDir $wanted)) ('Expected ' + $expected + '. The archive matched, so this is the extraction.')
       }
@@ -593,7 +637,7 @@ foreach ($binary in $pinned) {
   }
   # The installed file, hashed after it is in place: this is the same value the next run compares, so a run that says "installed" and a run that
   # says "already at the pinned release" are the same claim about the same bytes.
-  $installed = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLower()
+  $installed = Get-FileDigest $target
   if ($installed -ne $binary.FileSha256) {
     Fail 2 ($binary.Name + ' to be the pinned executable once installed') ('sha256 ' + $installed + ' at ' + $target) ('Expected ' + $binary.FileSha256 + '. The archive matched, so this is the extraction or the copy - not the release.')
   }

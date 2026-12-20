@@ -496,6 +496,21 @@ describe('the payload the setup carries', () => {
     expect(buildPayload).toContain('$bashExe = Join-Path $gitTarget');
   });
 
+  it('depends on no PowerShell module for the work it does on the machine', () => {
+    // The first install from the setup died at step 2 with `The term 'Get-FileHash' is not recognized`: a PowerShell started by an installer's `nsExec`
+    // inherits an environment where `Microsoft.PowerShell.Utility` does not autoload, while the same script runs perfectly from a normal shell. A cmdlet
+    // that lives in a module is a step that fails in the one context this suite cannot reproduce, so the work is done by .NET instead: the digests, the
+    // zip extraction and the HTTP GET.
+    const code = script.split('\n').filter((line) => !line.trim().startsWith('#'));
+    for (const cmdlet of ['Get-FileHash', 'Expand-Archive', 'Invoke-WebRequest']) {
+      expect(code.some((line) => line.includes(cmdlet))).toBe(false);
+    }
+    expect(script).toContain('function Get-FileDigest');
+    expect(script).toContain('System.Security.Cryptography.SHA256');
+    expect(script).toContain('System.IO.Compression.ZipFile');
+    expect(script).toContain('System.Net.WebRequest');
+  });
+
   it("checks a pinned binary's companions against their own digest", () => {
     // `age-keygen.exe` is the tool that generates the key every backup is encrypted to. It sat in the table as a name to be tested for existence
     // while the README said each file was checked against the same pinned digest: a substituted key generator beside a verified `age.exe` hands over
