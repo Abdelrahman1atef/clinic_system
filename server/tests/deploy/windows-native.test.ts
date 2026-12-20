@@ -144,7 +144,10 @@ describe('the native Windows stack, as a file', () => {
     // the file is present - which is how the two lanes report on each other instead of each assuming the other did it.
     // Verified by digest, not by size. A size floor passes an error page of the right size and cannot tell age 1.4.0 from 1.3.2 - the one
     // difference that matters here, since 1.4 writes a key format the 1.3 binary in the Docker backup image cannot read.
-    expect(script).toContain('Get-FileHash');
+    // By digest, through the script's own `Get-FileDigest` - not `Get-FileHash`, which is the cmdlet that failed inside the installer's environment
+    // and which a comment in the script still names for that reason.
+    expect(script).toContain('function Get-FileDigest');
+    expect(script).toContain('$binary.ArchiveSha256');
     expect(script).toContain('$binary.ArchiveSha256');
     expect(script).toContain('$binary.FileSha256');
     expect(script).toContain("'f48d8f8f9ebe903ab5027ed067652f2cc1db94bc206976430133b905dcd8e8c7'");
@@ -166,7 +169,7 @@ describe('the native Windows stack, as a file', () => {
     expect(script).toContain('if ($binary.Archive) {');
     // And the pinned digest is what decides whether an existing binary is kept: an `-AgeVersion` bump replaces it instead of reporting the old
     // one as already installed, which is the risk the parameter's own comment describes.
-    expect(script).toContain("$existing = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLower()");
+    expect(script).toContain('$existing = Get-FileDigest $target');
     expect(script).toContain('$existing -eq $binary.FileSha256');
     expect(script).toContain('is not the pinned release (sha256');
     expect(script).toContain('Remove-Item -LiteralPath $target -Force');
@@ -518,7 +521,7 @@ describe('the payload the setup carries', () => {
     expect(script).toContain('AlsoSha256');
     expect(script).toContain('1549c7049be32695594bedd09bbd352a94b6013a9d5c43364f3c6cd7a09ab61c');
     expect(script).toContain('Get-CompanionPin');
-    expect(script).toContain('$companionDigest = (Get-FileHash -LiteralPath $companion -Algorithm SHA256).Hash.ToLower()');
+    expect(script).toContain('$companionDigest = Get-FileDigest $companion');
     // A row with a companion and no digest for it is a script defect, not a machine's problem: it throws by name rather than comparing to $null.
     expect(script).toContain('add it to AlsoSha256 in the pinned table');
   });
