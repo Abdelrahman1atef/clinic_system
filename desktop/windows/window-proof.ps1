@@ -195,9 +195,10 @@ function Get-RefusalErrors([string] $address) {
 # page loaded". The intermediate comes from Caddy's own authority directory, because a leaf on its own cannot be chained to anything.
 function Test-ValidatedHandshake([string] $address) {
   $uri = [uri] $address
-  # `Refused` is the difference this function exists for: a chain that does not validate is an AuthenticationException, and everything else -
-  # a refused connection, a name that does not resolve, a protocol mismatch, a timeout - is the endpoint not answering, which is a different fact
-  # and must not be read as "untrusted".
+  # `Refused` is the difference this function exists for, and the exception's type only narrows it: a chain that does not validate is an
+  # AuthenticationException, and a protocol or cipher mismatch throws the same one, so what names the chain as the reason is the recording
+  # callback's `RemoteCertificateChainErrors` - not this catch. "Not answering" is the socket, the name that does not resolve and the timeout: the
+  # failures that never reach a handshake at all, which is a different fact and must not be read as "untrusted".
   $result = [pscustomobject] @{ Ok = $false; Refused = $false; Error = ''; Issuer = ''; Root = '' }
   $client = New-Object Net.Sockets.TcpClient
   try {
