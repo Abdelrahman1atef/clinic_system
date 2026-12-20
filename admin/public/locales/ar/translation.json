@@ -1,5 +1,6 @@
 {
   "common": {
+      "loading": "جارٍ التحميل…",
     "close": "إغلاق",
     "dismiss": "تجاهل",
     "first_page": "الصفحة الأولى",
