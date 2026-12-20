@@ -115,13 +115,13 @@ export const reachableCases: EnvCase[] = [
 
 /** The seller-identity refusals: reachable only where the process then refuses to start (#177). */
 export const sellerCases: EnvCase[] = [
-  { reason: 'SELLER_NAME must not be a placeholder', env: withBase({ ALLOW_SANDBOX_EINVOICING: 'false', SELLER_NAME: 'Clinic System Co.' }) },
-  { reason: 'SELLER_NAME_AR must not be a placeholder', env: withBase({ ALLOW_SANDBOX_EINVOICING: 'false', SELLER_NAME_AR: 'شركة نظام العيادة' }) },
-  { reason: 'SELLER_VAT_NUMBER must not be a placeholder', env: withBase({ ALLOW_SANDBOX_EINVOICING: 'false', SELLER_VAT_NUMBER: '300000000000003' }) },
-  { reason: 'SELLER_CR_NUMBER must not be a placeholder', env: withBase({ ALLOW_SANDBOX_EINVOICING: 'false', SELLER_CR_NUMBER: '1010000000' }) },
-  { reason: 'SELLER_ADDRESS must not be a placeholder', env: withBase({ ALLOW_SANDBOX_EINVOICING: 'false', SELLER_ADDRESS: 'King Fahd Road' }) },
-  { reason: 'SELLER_VAT_NUMBER must be a 15-digit Saudi VAT number', env: withBase({ ALLOW_SANDBOX_EINVOICING: 'false', SELLER_VAT_NUMBER: '123456789012345' }) },
-  { reason: 'SELLER_CR_NUMBER must be a 10-digit commercial registration number', env: withBase({ ALLOW_SANDBOX_EINVOICING: 'false', SELLER_CR_NUMBER: '123' }) },
+  { reason: 'SELLER_NAME must not be a placeholder', env: withBase({ ALLOW_SANDBOX_EINVOICING: 'true', SELLER_NAME: 'Clinic System Co.' }) },
+  { reason: 'SELLER_NAME_AR must not be a placeholder', env: withBase({ ALLOW_SANDBOX_EINVOICING: 'true', SELLER_NAME_AR: 'شركة نظام العيادة' }) },
+  { reason: 'SELLER_VAT_NUMBER must not be a placeholder', env: withBase({ ALLOW_SANDBOX_EINVOICING: 'true', SELLER_VAT_NUMBER: '300000000000003' }) },
+  { reason: 'SELLER_CR_NUMBER must not be a placeholder', env: withBase({ ALLOW_SANDBOX_EINVOICING: 'true', SELLER_CR_NUMBER: '1010000000' }) },
+  { reason: 'SELLER_ADDRESS must not be a placeholder', env: withBase({ ALLOW_SANDBOX_EINVOICING: 'true', SELLER_ADDRESS: 'King Fahd Road' }) },
+  { reason: 'SELLER_VAT_NUMBER must be a 15-digit Saudi VAT number', env: withBase({ ALLOW_SANDBOX_EINVOICING: 'true', SELLER_VAT_NUMBER: '123456789012345' }) },
+  { reason: 'SELLER_CR_NUMBER must be a 10-digit commercial registration number', env: withBase({ ALLOW_SANDBOX_EINVOICING: 'true', SELLER_CR_NUMBER: '123' }) },
 ];
 
 /**

@@ -73,8 +73,8 @@ Measured 2026-12-17 against `62eceaba` (identical to `fb6b2520` in `server/src`)
 
 | Reachability class | Count | What it means |
 |---|---:|---|
-| Reachable | 26 | A start-up with that one setting changed refuses. This is the set the test reproduces exactly. |
-| Only when the process cannot start | 7 | The seven seller-identity messages: they need `ALLOW_SANDBOX_EINVOICING=false`, and that configuration is then refused at `:556` (#177). |
+| Reachable | 33 | A start-up with that one setting changed refuses. This is the set the test reproduces exactly. |
+| Only when the process cannot start | 0 | Empty since #177: the seven seller-identity messages moved out of `ALLOW_SANDBOX_EINVOICING`, so they fire in the configuration that boots. |
 | No start-up reaches them | 2 | `CLIENT_URL is required` (`:496`) and `ADMIN_URL is required` (`:518`): `optional()` fills a loopback default, so the guard never sees an empty value and the origin check reports the default's shape instead. A plain object can hold the empty string; a start-up cannot (#178). |
 | Never | 1 | `CORS_ORIGINS is required` at `:505`: with `CLIENT_URL` unset, `:496` throws first; with it set, the condition is false (#178). |
 

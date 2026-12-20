@@ -1,18 +1,18 @@
 {
   "captured_at": "d7158fee",
-  "measured_on": "feat/079-wp-02-t016-01, after the reviewer's request-changes on #180",
+  "measured_on": "fix/177-seller-checks-outside-the-pilot-flag, after #177 moved the seller checks out of the flag",
   "note": "Every case is a complete environment passed to a fresh start of server/src/config/env.ts, so a refusal counts as reachable only when a real start-up produces it. The two hand-built-only entries need a plain object the parser cannot produce: optional() fills a loopback default, so the guard never sees an empty value and the origin check reports the default's shape instead.",
   "counts": {
     "refusal_sites": 36,
     "measured_firing": 33,
-    "reachable": 26,
-    "unbootable-only": 7,
+    "reachable": 33,
+    "unbootable-only": 0,
     "hand-built-only": 2,
     "never": 1
   },
   "classes": {
     "reachable": "a start-up with that environment refuses",
-    "unbootable-only": "refuses only when ALLOW_SANDBOX_EINVOICING=false, a configuration the process then refuses to start in (#177)",
+    "unbootable-only": "refuses only when ALLOW_SANDBOX_EINVOICING=false, a configuration the process then refuses to start in (empty since #177: the seller checks run in the configuration that boots)",
     "hand-built-only": "exists in the code but no start-up reaches it; actual_at_startup records what a start-up says instead (#178)",
     "never": "cannot fire in any configuration (#178)"
   },
@@ -288,9 +288,9 @@
       ],
       "line": ":544-553",
       "reason": "SELLER_NAME must not be a placeholder",
-      "class": "unbootable-only",
+      "class": "reachable",
       "measured": true,
-      "message": "SELLER_NAME is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot"
+      "message": "SELLER_NAME is a placeholder in production — set the operator's real details (decision D12)"
     },
     {
       "settings": [
@@ -299,9 +299,9 @@
       ],
       "line": ":544-553",
       "reason": "SELLER_NAME_AR must not be a placeholder",
-      "class": "unbootable-only",
+      "class": "reachable",
       "measured": true,
-      "message": "SELLER_NAME_AR is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot"
+      "message": "SELLER_NAME_AR is a placeholder in production — set the operator's real details (decision D12)"
     },
     {
       "settings": [
@@ -310,9 +310,9 @@
       ],
       "line": ":544-553",
       "reason": "SELLER_VAT_NUMBER must not be a placeholder",
-      "class": "unbootable-only",
+      "class": "reachable",
       "measured": true,
-      "message": "SELLER_VAT_NUMBER is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot"
+      "message": "SELLER_VAT_NUMBER is a placeholder in production — set the operator's real details (decision D12)"
     },
     {
       "settings": [
@@ -321,9 +321,9 @@
       ],
       "line": ":544-553",
       "reason": "SELLER_CR_NUMBER must not be a placeholder",
-      "class": "unbootable-only",
+      "class": "reachable",
       "measured": true,
-      "message": "SELLER_CR_NUMBER is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot"
+      "message": "SELLER_CR_NUMBER is a placeholder in production — set the operator's real details (decision D12)"
     },
     {
       "settings": [
@@ -332,9 +332,9 @@
       ],
       "line": ":544-553",
       "reason": "SELLER_ADDRESS must not be a placeholder",
-      "class": "unbootable-only",
+      "class": "reachable",
       "measured": true,
-      "message": "SELLER_ADDRESS is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot"
+      "message": "SELLER_ADDRESS is a placeholder in production — set the operator's real details (decision D12)"
     },
     {
       "settings": [
@@ -343,7 +343,7 @@
       ],
       "line": ":544-553",
       "reason": "SELLER_VAT_NUMBER must be a 15-digit Saudi VAT number",
-      "class": "unbootable-only",
+      "class": "reachable",
       "measured": true,
       "message": "SELLER_VAT_NUMBER must be a 15-digit Saudi VAT number starting and ending with 3"
     },
@@ -354,7 +354,7 @@
       ],
       "line": ":544-553",
       "reason": "SELLER_CR_NUMBER must be a 10-digit commercial registration number",
-      "class": "unbootable-only",
+      "class": "reachable",
       "measured": true,
       "message": "SELLER_CR_NUMBER must be a 10-digit commercial registration number"
     },
