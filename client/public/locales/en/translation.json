@@ -1,22 +1,5 @@
 {
   "accounting": {
-    "cost_allocations.title": "Cost allocations",
-    "cost_allocations.intro": "An expense that is shared between branches, services or doctors is split here. The monthly close counts every allocation still waiting for approval, so a month cannot be closed while one is on this list. Approving one posts it to the accounts.",
-    "cost_allocations.empty": "Nothing is waiting for approval, so nothing here is holding the month.",
-    "cost_allocations.waiting": "Waiting for approval: {{count}} - the month cannot be closed until these are approved.",
-    "cost_allocations.column.expense": "Expense",
-    "cost_allocations.column.day": "Date",
-    "cost_allocations.column.amount": "Amount",
-    "cost_allocations.column.split": "Split between",
-    "cost_allocations.column.status": "Status",
-    "cost_allocations.status.draft": "Waiting for approval",
-    "cost_allocations.status.approved": "Approved",
-    "cost_allocations.approve": "Approve",
-    "cost_allocations.confirm_approve": "Approve this allocation? It is posted to the accounts and the month can then be closed.",
-    "cost_allocations.approved": "The allocation is approved and posted.",
-    "cost_allocations.load_error": "The cost allocations could not be read.",
-    "cost_allocations.approve_error": "That allocation could not be approved.",
-    "cost_allocations.book_inactive": "The clinic's books are not activated yet, so there is nothing to allocate. Activate them on the accounting setup screen first.",
     "title": "Accounting setup",
     "reports_workspace": {
       "title": "Financial reports and period close",
@@ -457,6 +440,29 @@
       "entry_approved": "Approved",
       "approve_fee": "Approve fee",
       "prepare_fee": "Prepare fee entry"
+    },
+    "cost_allocations": {
+      "title": "Cost allocations",
+      "intro": "An expense that is shared between branches, services or doctors is split here. The monthly close counts every allocation still waiting for approval, so a month cannot be closed while one is on this list. Approving one posts it to the accounts.",
+      "empty": "Nothing is waiting for approval, so nothing here is holding the month.",
+      "waiting": "Waiting for approval: {{count}} - the month cannot be closed until these are approved.",
+      "column": {
+        "expense": "Expense",
+        "day": "Date",
+        "amount": "Amount",
+        "split": "Split between",
+        "status": "Status"
+      },
+      "status": {
+        "draft": "Waiting for approval",
+        "approved": "Approved"
+      },
+      "approve": "Approve",
+      "confirm_approve": "Approve this allocation? It is posted to the accounts and the month can then be closed.",
+      "approved": "The allocation is approved and posted.",
+      "load_error": "The cost allocations could not be read.",
+      "approve_error": "That allocation could not be approved.",
+      "book_inactive": "The clinic's books are not activated yet, so there is nothing to allocate. Activate them on the accounting setup screen first."
     }
   },
   "provider_assets": {

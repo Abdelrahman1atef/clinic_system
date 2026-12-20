@@ -69,7 +69,8 @@ describe('<AccountingCostAllocations>', () => {
     vi.mocked(accounting.getCostAllocations).mockResolvedValue([allocation()]);
     renderPage(<AccountingCostAllocations />);
 
-    expect(await screen.findByText(/في انتظار الموافقة/)).toBeInTheDocument();
+    // The banner, by its own marker: the status column says the same words, and a query for the sentence would match both.
+    expect(await screen.findByTestId('cost-allocations-waiting')).toHaveTextContent('بانتظار الموافقة: 1');
     expect(screen.getByText(/مدينة نصر/)).toBeInTheDocument();
   });
 });
