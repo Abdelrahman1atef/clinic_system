@@ -197,8 +197,16 @@ it('requires a separate authorized actor to approve a complete fixed-plan alloca
   await prisma.tenantDeletion.create({ data: { organization_id: organization.id, scheduled_for: startedAt, retention_ends_at: startedAt,
     scheduled_by_admin_id: owner.userId, scheduled_reason: 'Allocation guard exemption test', owner_confirmed_by_user_id: owner.userId,
     owner_confirmed_at: startedAt, started_at: startedAt, status: 'running' } });
+  // The counts, not "it resolved": `deleteMany` resolves with `{ count: 0 }` too, so a resolved promise would pass on a target that
+  // deleted nothing - and this half exists to prove the rows were actually removable, not that the call was accepted.
+  const linesBefore = await prisma.treatmentPlanAllocationLine.count({ where: { organization_id: organization.id } });
+  const headersBefore = await prisma.treatmentPlanAllocation.count({ where: { organization_id: organization.id } });
+  expect(linesBefore).toBeGreaterThan(0);
+  expect(headersBefore).toBeGreaterThan(0);
   await expect(runAsOrganization(organization.id, () => prisma.treatmentPlanAllocationLine.deleteMany({ where: { organization_id: organization.id } })))
-    .resolves.toBeDefined();
+    .resolves.toMatchObject({ count: linesBefore });
   await expect(runAsOrganization(organization.id, () => prisma.treatmentPlanAllocation.deleteMany({ where: { organization_id: organization.id } })))
-    .resolves.toBeDefined();
+    .resolves.toMatchObject({ count: headersBefore });
+  expect(await prisma.treatmentPlanAllocationLine.count({ where: { organization_id: organization.id } })).toBe(0);
+  expect(await prisma.treatmentPlanAllocation.count({ where: { organization_id: organization.id } })).toBe(0);
 });
