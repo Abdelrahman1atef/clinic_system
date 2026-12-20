@@ -93,9 +93,10 @@ test('the installer installs the clinic itself, from the payload it carries, and
   assert.match(installHost, /exit 10/);
   assert.match(installHost, /function Fail-Preflight/);
   assert.match(installHost, /Fail-Preflight \(\$item\.What/);
-  // And no `exit 1` of its own: the only code 1 that reaches the installer is native-stack's step 1, so an unused failure path cannot be picked up
-  // for a pre-flight case and reintroduce the ambiguity.
-  assert.doesNotMatch(installHost, /exit 1\b/);
+  // And no `exit 1` statement of its own: the only code 1 that reaches the installer is native-stack's step 1, so an unused failure path cannot be
+  // picked up for a pre-flight case and reintroduce the ambiguity. Anchored to a whole line, because the comment above explains the absence by
+  // naming the code.
+  assert.doesNotMatch(installHost, /^\s*exit 1\s*$/m);
 });
 
 test('the installer trusts the certificate while it is elevated, and never fails the install over it', () => {
