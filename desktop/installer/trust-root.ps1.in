@@ -89,7 +89,8 @@ if ($Remove) {
 # send" - which is what the Windows proof saw ten times over before the store was ever touched, while the same server answered the app. A static
 # method needs no runspace.
 if (-not ('ClinicTrust' -as [type])) {
-  Add-Type -TypeDefinition @'
+  try {
+    Add-Type -TypeDefinition @'
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
 
@@ -97,9 +98,19 @@ public static class ClinicTrust {
   public static bool Accept(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors errors) { return true; }
 }
 '@
+  } catch {
+    # Named, not swallowed: a type that does not compile would otherwise show up as ten failed fetches and a store timeout, which reads like the
+    # clinic's server rather than like this file. That is exactly how it arrived the first time.
+    Write-Note "the callback type did not compile, so no certificate can be read: $($_.Exception.Message)"
+    exit 1
+  }
 }
+# The delegate, not the method: `[ClinicTrust]::Accept` evaluates to a `PSMethod`, and Windows PowerShell 5.1 will not convert that to
+# `RemoteCertificateValidationCallback` when it assigns the property - it converts scriptblocks and existing delegates, not method references. The
+# type compiling is one fact, the callback being assignable is another, and this is the second one.
+$accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertificateValidationCallback], [ClinicTrust].GetMethod('Accept'))
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-[Net.ServicePointManager]::ServerCertificateValidationCallback = [ClinicTrust]::Accept
+[Net.ServicePointManager]::ServerCertificateValidationCallback = $accept
 
 $pem = $null
 $attempts = 10

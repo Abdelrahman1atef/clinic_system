@@ -183,7 +183,13 @@ same compiled address - and prints what it says, which turned a silent empty sto
 https://clinic.test:8443/local-ca.crt: The underlying connection was closed: An unexpected error occurred on a send`, ten times. The server was
 answering - the app read the same URL in step 4 - so the fault was the fetch: `ServerCertificateValidationCallback` was a scriptblock, and Windows
 PowerShell 5.1 runs the TLS callback on a thread with no runspace, so the callback threw inside the handshake. It is a compiled static method now
-(`Add-Type`, then `[ClinicTrust]::Accept`), which needs no runspace, and `tests/ca-route.test.mjs` keeps the scriptblock form out.
+(`Add-Type`, then the delegate built from it), which needs no runspace, and `tests/ca-route.test.mjs` keeps the scriptblock form out.
+
+The compiled method was not enough on its own: `[ClinicTrust]::Accept` evaluates to a `PSMethod`, and 5.1 will not convert that to
+`RemoteCertificateValidationCallback` when it assigns the property - it converts scriptblocks and existing delegates, not method references. The
+delegate is built explicitly (`[System.Delegate]::CreateDelegate(...)`) and assigned. Two facts, not one, and the proof now checks both in its first
+second - compile the type, build the delegate, assign it, clear it - instead of discovering the second one six minutes later as a store timeout.
+`desktop/tests/trust-callback.test.mjs` does the same where a PowerShell is on PATH and says so where there is none.
 
 Two things that came out of reading that failure are rules now: a program's output goes through `Say` and not the console, because the first re-run
 arrived with an exit code and no message - the message had gone to the job log and not to the file the pull request gets; and the re-run's result is

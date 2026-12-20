@@ -53,7 +53,8 @@ test('one unverified request in each half of the product, and both are the root 
   // A compiled method, not a scriptblock: Windows PowerShell 5.1 runs the TLS callback on a thread with no runspace, so the scriptblock form throws
   // inside the handshake and the request fails with "an unexpected error occurred on a send" - which is what the Windows proof got, ten attempts
   // running, while the same server answered the app.
-  assert.match(unverified[0], /\[ClinicTrust\]::Accept/, 'the callback is a compiled static method');
+  assert.match(unverified[0], /\$accept\b/, 'the property is set from the delegate, not from the method');
+  assert.match(installer, /CreateDelegate\(\[System\.Net\.Security\.RemoteCertificateValidationCallback\]/, 'a PSMethod will not convert to the delegate on 5.1');
   // `SslPolicyErrors` is in `System.Net.Security`, not `System.Net`: without that using the type does not compile, and the whole trust step dies on a
   // compiler error the install swallows.
   assert.match(installer, /using System\.Net\.Security;/, 'the type definition compiles');

@@ -70,7 +70,7 @@ test('the installer trusts the certificate while it is elevated, and never fails
   // thread - the handshake then fails with "an unexpected error occurred on a send", which is what the Windows proof got ten times over while the
   // same server answered the app. A compiled static method needs no runspace, and the scriptblock form may not come back.
   assert.match(script, /Add-Type -TypeDefinition/, 'the callback is compiled');
-  assert.match(script, /\[ClinicTrust\]::Accept/, 'and installed from the compiled type');
+  assert.match(script, /CreateDelegate\(\[System\.Net\.Security\.RemoteCertificateValidationCallback\]/, 'and installed as a delegate: a PSMethod will not convert on 5.1');
   assert.doesNotMatch(script, /ServerCertificateValidationCallback = \{/, 'a scriptblock callback cannot work here');
 });
 
