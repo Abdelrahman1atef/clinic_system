@@ -208,6 +208,32 @@ test('the rotation step fails on every fact it asserts', () => {
   }
 });
 
+test('the hand-off test asserts the exact address, that its stub took, and the same-origin half', () => {
+  // The hand-off spec runs on Windows only, so nothing local would notice it being hollowed out. Each string below was changed in turn, alone, and
+  // this rule went red: the exact-equality assertion loosened to `expect.any(Array)`, the marker read-back replaced with `return true`, the
+  // same-origin click and its "still one recording" poll deleted, the outside link removed from the page the proof serves, and the constant the
+  // assertion compares against changed. Without them the test can pass having proved that some array exists.
+  const spec = fs.readFileSync(path.join(root, 'windows/window.spec.mjs'), 'utf8');
+  const proof = fs.readFileSync(path.join(root, 'windows/window-proof.ps1'), 'utf8');
+  for (const assertion of [
+    "const OUTSIDE = 'https://outside.test:8443/outside-target?from=the-window';",
+    'shell.openExternal.clinicHandoffRecorder === true',
+    'expect(await application.evaluate(() => globalThis.__handed)).toEqual([OUTSIDE])',
+    "await page.click('#inside')",
+    'await expect.poll(() => application.evaluate(() => globalThis.__handed.length)).toBe(1)',
+  ]) {
+    assert.ok(spec.includes(assertion), `${assertion} is what makes the hand-off test prove something`);
+  }
+  // And the page it clicks on is the one the proof serves: the outside link has to exist, at the address the spec asserts, or the click has
+  // nothing to find and the test fails for a reason nobody can read from the spec alone.
+  for (const link of [
+    '<a id="outside" href="https://outside.test:8443/outside-target?from=the-window">',
+    '<a id="inside" href="/?from=inside">',
+  ]) {
+    assert.ok(proof.includes(link), `${link} must be on the page the proof serves`);
+  }
+});
+
 test('the Windows proof takes the install root from the uninstall entry, and proves it with the executable', () => {
   // `electron-builder`'s uninstall key carries no `InstallLocation`: step 5's second run found the entry and then had nothing to read the directory
   // from. It comes from `UninstallString` (the uninstaller inside the root) with `DisplayIcon` as the fallback, read up to the first `.exe` so a

@@ -130,8 +130,10 @@ from the network, so a machine whose server is down sees the page that explains 
 
 **A window opens, on Linux.** `tests/window.spec.mjs` launches the real app with Playwright and reads the page: there is one window, its URL is the
 certificate page, the address on it is the one compiled in, a `target="_blank"` link that is not the clinic's address gets no window of its own, an
-in-page navigation that is not the clinic's address does not move the window, and against a real self-signed HTTPS server the fingerprint on screen
-is the SHA-256 of the certificate served. That is the assertion the Tauri shell never had - it was compiled in CI and never once ran, so a call that
+in-page navigation that is not the clinic's address does not move the window, a link that is not the clinic's reaches the system opener as the
+exact address - character for character - and against a real self-signed HTTPS server the fingerprint on screen is the SHA-256 of the certificate
+served. The opener is replaced by a recorder in that test, which is also what makes it runnable here: a real hand-off spawns a child process that
+holds the worker's pipe open until the teardown budget runs out. That is the assertion the Tauri shell never had - it was compiled in CI and never once ran, so a call that
 does not exist and a page that renders nothing both shipped green.
 
 **The installer ships it, and the window opens on Windows.** `windows/window-proof.ps1` runs in the `Windows native` job and does what a clinic's
@@ -155,9 +157,15 @@ machine does, in order, printing each step:
    record names the same one and says the installer wrote it. A validating client must now **accept** the same leaf, and the chain it builds - leaf,
    Caddy's intermediate, root from the store - must end at that exact thumbprint;
 7. **the installed app**, from `C:\Program Files`, opened by Playwright: it reads the store, finds the root trusted, and opens the clinic's address
-   by itself, landing on the page Caddy serves;
-8. the uninstaller run silently, after which the root and the record are both gone;
-9. Caddy stopped and the installer run again: `trust-root.ps1` retries, gives up and exits non-zero, the install carries on, nothing is
+   by itself, landing on the page Caddy serves. The same run proves the hand-off: an outside link's address reaches the operating system's opener
+   as the exact address - scheme, host, port, path and query, compared character for character - and a link inside the clinic's own origin stays in
+   the window. The opener is replaced with a recorder for that, and what that leaves unproven is stated below;
+8. **the rotation**: Caddy stopped, its data directory removed and started again - what a rebuilt clinic server does - with the new root required
+   to be a different thumbprint; then the installer over a machine that trusts the replaced root: the store holds the new one and no longer holds
+   the old one, the record names the new one, and a validating client chains to it;
+9. the uninstaller run silently, after which the root and the record are both gone - the first root already gone by the rotation, which the log
+   says out loud so a reader does not have to wonder whether it was missed;
+10. Caddy stopped and the installer run again: `trust-root.ps1` retries, gives up and exits non-zero, the install carries on, nothing is
    trusted or recorded, and the app says the server is not answering instead of pretending - the state a clinic hits when the host install finished
    before its server was up.
 
@@ -233,9 +241,11 @@ and then that the uninstall removed that one and the record, with the first root
 - **Windows' consent prompt.** A runner is already elevated, so `customInstall` runs `certutil` without a prompt. The prompt a clinic sees is
   Windows', it is the second gate, and nothing here has seen it;
 - **signing**, SmartScreen and Defender reputation, and how long an install takes on a clinic's hardware;
-- **the hand-off itself** - that an outside link's address reaches the operating system's browser. A runner has no browser to hand it to, so it is
-  asserted where it is written: one `shell.openExternal` call, inside `if (action === BROWSER)` in `leave`, reached from both the navigation guard
-  and the window-open handler. The window tests prove the other half - no second window, and no movement - which is what a clinic would notice;
+- **that Windows then launches a browser.** The hand-off is proved on Linux and on the Windows job up to the boundary the app owns: the exact address reaches
+  `shell.openExternal`, from a page served over https by the clinic's own Caddy, in the installed app - and a same-origin link does not. The opener
+  itself is replaced with a recorder, because a runner has no browser to hand the address to, so the step after the boundary is stubbed and not
+  observed. If a clinic ever reports that a link in the app does nothing, the first place to look is whether `shell.openExternal` reached the
+  operating system: this proof stops there by design, and there is where the app's guarantee ends;
 - what Chromium does with a `target="_blank"` on a clinic's own machine, and what a real clinic's Caddy volume contains that the proof's own Caddy
   run does not - the proof runs the same Caddy version and the same configuration, not the container the clinic will have;
 - **who notices a rotation, and when.** The product now handles one - step 8 rebuilds Caddy's authority and asserts the replaced root is removed
