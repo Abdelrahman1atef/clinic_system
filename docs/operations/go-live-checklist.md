@@ -147,9 +147,9 @@ Runbook: `docs/operations/billing.md`.
   on the sandbox with `ALLOW_SANDBOX_EINVOICING=true` (044: production refuses the sandbox otherwise, and its documents
   print as *Test document — not a tax invoice*). A real provider needs a code change first (`billing.md`, *E-invoicing*).
 - [ ] `SELLER_NAME` / `SELLER_NAME_AR`, `SELLER_VAT_NUMBER`, `SELLER_CR_NUMBER`, `SELLER_ADDRESS`, `SELLER_CITY` hold the
-  operator's real legal details (placeholders until D12). **Blocker for any real platform invoice**: with
-  `ALLOW_SANDBOX_EINVOICING=true` the start-up check for placeholders is skipped, so the API starts with the fake details
-  (VAT `300000000000003`, "King Fahd Road") on test-marked invoices — do not send those to a paying clinic.
+  operator's real legal details (placeholders until D12). **Blocker for any real platform invoice**: since #177 the
+  start-up check for placeholders runs with or without `ALLOW_SANDBOX_EINVOICING`, so the API refuses to start while
+  they hold the fake details (VAT `300000000000003`, "King Fahd Road") — a start that boots always has real seller data.
 
 ## K. Clinic data lifecycle and addresses (feature 034)
 

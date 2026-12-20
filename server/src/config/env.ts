@@ -693,18 +693,22 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   // 044 (MVP v1.42 rules B15/B16; audit 2026-10-25 FIN-03): production printed "Tax invoice" PDFs from the sandbox provider with
   // placeholder seller data. Real seller data and a real provider — or the pilot flag, which marks every document a test.
   // 079: e-invoicing is an internet submission. With it off there is no document to sign, so no seller details to check.
-  if (caps.einvoicing && !vars.ALLOW_SANDBOX_EINVOICING) {
+  // 079 (#177): the seller-identity checks are not part of the pilot decision. They used to sit inside `!ALLOW_SANDBOX_EINVOICING`, and that flag is
+  // mandatory to boot - `EINVOICE_PROVIDER` has one accepted value, `sandbox`, and production refuses it without the flag - so the seven refusals
+  // below could never fire in a configuration that started. A hosted clinic printed documents headed as tax invoices carrying the placeholder
+  // seller name, VAT number and commercial registration, and nothing objected. The flag now skips only the provider choice, at the end.
+  if (caps.einvoicing) {
     // The city is not checked: the placeholder (Riyadh) is also a real seller's city.
     for (const name of ['SELLER_NAME', 'SELLER_NAME_AR', 'SELLER_VAT_NUMBER', 'SELLER_CR_NUMBER', 'SELLER_ADDRESS'] as const) {
       if (!vars[name].trim() || vars[name] === SELLER_PLACEHOLDERS[name]) {
-        throw new Error(`${name} is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot`);
+        throw new Error(`${name} is a placeholder in production — set the operator's real details (decision D12)`);
       }
     }
     if (!/^3\d{13}3$/.test(vars.SELLER_VAT_NUMBER)) {
       throw new Error('SELLER_VAT_NUMBER must be a 15-digit Saudi VAT number starting and ending with 3');
     }
     if (!/^\d{10}$/.test(vars.SELLER_CR_NUMBER)) throw new Error('SELLER_CR_NUMBER must be a 10-digit commercial registration number');
-    if (vars.EINVOICE_PROVIDER === 'sandbox') {
+    if (vars.EINVOICE_PROVIDER === 'sandbox' && !vars.ALLOW_SANDBOX_EINVOICING) {
       throw new Error('EINVOICE_PROVIDER=sandbox is refused in production — its documents are not tax invoices; onboard with ZATCA or set ALLOW_SANDBOX_EINVOICING=true for a pilot');
     }
   }

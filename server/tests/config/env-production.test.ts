@@ -26,6 +26,13 @@ const BASE = {
   BACKUP_HEARTBEAT_URL: 'https://hc.example.com/ping/0f1e2d3c',
   // 044 (audit FIN-03): the only e-invoicing provider is the sandbox — a production pilot acknowledges it.
   ALLOW_SANDBOX_EINVOICING: 'true',
+  // #177: the seller-identity checks no longer depend on that flag, so the base is a clinic that can actually issue documents - real seller details,
+  // as a hosted installation has. The cases below override these one at a time to prove each refusal.
+  SELLER_NAME: 'Al Noor Dental Clinic',
+  SELLER_NAME_AR: 'عيادة النور لطب الأسنان',
+  SELLER_VAT_NUMBER: '310123456789003',
+  SELLER_CR_NUMBER: '1010123456',
+  SELLER_ADDRESS: 'King Fahd Road, Al Olaya',
   // Audit C7-25 (finish plan B1): the certificate check's token is required in production, with or without clinic addresses.
   TLS_ASK_TOKEN: 't'.repeat(40),
 };

@@ -98,9 +98,11 @@ describe('the hosted guard baseline, measured from a real start-up', () => {
 
   it('refuses exactly the fixture\'s reachable entries, set for set, in both directions', () => {
     const expected = ofClass('reachable');
-    expect(reachableCases.map((c) => c.reason).sort()).toEqual(expected.map((entry) => entry.reason).sort());
+    // #177: the seller-identity cases are reachable now, so they belong in the reachable set alongside the rest.
+    const cases = [...reachableCases, ...sellerCases];
+    expect(cases.map((c) => c.reason).sort()).toEqual(expected.map((entry) => entry.reason).sort());
 
-    const fired = reachableCases.map((c) => ({ reason: c.reason, message: startUp(c.env) }));
+    const fired = cases.map((c) => ({ reason: c.reason, message: startUp(c.env) }));
 
     for (const entry of expected) {
       const got = fired.find((f) => f.reason === entry.reason);
@@ -139,20 +141,24 @@ describe('the hosted guard baseline, measured from a real start-up', () => {
     expect(startUp(neverCase.env)).toBeNull();
   });
 
-  it('fires the seven seller-identity refusals only where the process cannot start (#177)', () => {
-    const expected = ofClass('unbootable-only');
+  it('fires the seven seller-identity refusals in the configuration that boots (#177)', () => {
+    // Before #177 these were `unbootable-only`: the checks sat inside `!ALLOW_SANDBOX_EINVOICING`, that flag was mandatory to boot, and the flag
+    // was exactly what skipped them - so a hosted clinic could print documents headed as tax invoices with placeholder seller details. They are
+    // reachable now, and this case pins that they fire with the pilot flag ON, which is the only way production starts.
+    const expected = ofClass('reachable').filter((entry) => sellerCases.some((c) => c.reason === entry.reason));
     expect(sellerCases.map((c) => c.reason).sort()).toEqual(expected.map((entry) => entry.reason).sort());
 
     for (const entry of expected) {
       const broken = sellerCases.find((c) => c.reason === entry.reason)!;
-      // With the pilot flag off the seller refusal is what stops the start...
+      expect(broken.env.ALLOW_SANDBOX_EINVOICING).toBe('true');
       expect(startUp(broken.env)).toBe(entry.message);
-      // ...and with it on the same broken value starts cleanly, which is the gap #177 records.
-      const { ALLOW_SANDBOX_EINVOICING, ...withoutFlag } = broken.env;
-      expect(startUp({ ...withoutFlag, ALLOW_SANDBOX_EINVOICING: 'true' })).toBeNull();
+      // And the flag does not decide it either way: with the pilot off the same value is refused by the same check.
+      expect(startUp({ ...broken.env, ALLOW_SANDBOX_EINVOICING: 'false' })).toBe(entry.message);
     }
 
-    // The configuration that reaches them cannot boot: a real seller still stops at the provider.
+    // The flag still does its own job - a sandbox provider with real seller details boots.
+    expect(startUp({ ...BASE_ENV, ALLOW_SANDBOX_EINVOICING: 'true' })).toBeNull();
+    // And the provider refusal it gates is still there for the configuration that does not set it.
     expect(startUp({ ...BASE_ENV, ALLOW_SANDBOX_EINVOICING: 'false' })).toMatch(/EINVOICE_PROVIDER=sandbox is refused in production/);
   });
 
