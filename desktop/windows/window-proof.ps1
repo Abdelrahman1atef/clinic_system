@@ -585,6 +585,12 @@ try {
   #    install reads it, removes what it names, and only then adds the root it was served. Without that, the machine trusts a dead authority for
   #    good and nothing in the product ever says so.
   Say '--- 8/10  the rotation'
+  # The state going in, asserted rather than assumed: "the old root is gone" after the rotation means nothing unless the machine was trusting it
+  # before. A machine that never had it would satisfy that assertion for free.
+  if (-not (Test-InStore $thumbprint)) { Fail 8 'the machine to be trusting the first root before the rotation' "certutil does not list $thumbprint" }
+  $beforeRecord = Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
+  if ($beforeRecord.thumbprint -ne $thumbprint) { Fail 8 'the record to name the first root before the rotation' "it names $($beforeRecord.thumbprint)" }
+  Say "  going in: the store holds $thumbprint and the record names it"
   if ($caddy -and -not $caddy.HasExited) { Stop-Process -Id $caddy.Id -Force }
   Start-Sleep -Seconds 2
   Remove-Item -LiteralPath $env:CLINIC_CADDY_DATA -Recurse -Force
@@ -619,6 +625,13 @@ try {
 
   # 9. The undo: an uninstall removes what this install added, and only that.
   Say '--- 9/10  the undo'
+  # The state going in: the second root is trusted and the record names it, so "the uninstall removed it" is about this root and not about an empty
+  # store. The first root is not mentioned because the rotation removed it - there is nothing of it left for the uninstaller to find, and that is
+  # what step 8 established.
+  if (-not (Test-InStore $rotatedThumbprint)) { Fail 9 'the machine to be trusting the second root before the undo' "certutil does not list $rotatedThumbprint" }
+  $undoRecord = Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
+  if ($undoRecord.thumbprint -ne $rotatedThumbprint) { Fail 9 'the record to name the second root before the undo' "it names $($undoRecord.thumbprint)" }
+  Say "  going in: the store holds $rotatedThumbprint and the record names it; the first root was removed by the rotation"
   $uninstaller = Get-ChildItem -LiteralPath $installed -Filter 'Uninstall*.exe' | Select-Object -First 1
   if (-not $uninstaller) { Fail 9 'the uninstaller' "no Uninstall*.exe in $installed" }
   $removal = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait -PassThru

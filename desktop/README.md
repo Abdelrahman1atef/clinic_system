@@ -220,9 +220,12 @@ closed set, `installer` or `app`, so the proof may not invent a third value), an
 **Rotation is handled, and now proved.** A rebuilt Caddy data volume mints a new authority, so the root a machine trusts is not permanent. The
 installer reads this product's record first: if it names a thumbprint the served root does not match, that thumbprint is removed from
 `LocalMachine\Root` and only then is the new root added and recorded - "only what this install added" now means "this product's root, whichever
-one that is today". Step 8 of the proof rebuilds the authority, installs again, and asserts the store holds the new root, does not hold the old one,
-the record names the new one, and a validating client chains to it; step 9 then asserts the uninstall removes the root *the record names*, which
-after a rotation is the second one.
+one that is today". The removal is keyed on the record and nothing else: a root somebody installed by hand is not this install's to remove, and if
+the record is missing or cannot be read, nothing is removed - the new root is added and recorded, and the old one stays. Step 8 of the proof
+asserts the machine is trusting the first root and the record names it *before* it rotates, so "the old one is gone" cannot pass on a machine that
+never had it; it then rebuilds the authority, installs again, and asserts the store holds the new root, does not hold the old one, the record names
+the new one, and a validating client chains to it. Step 9 asserts the same two facts going in - the second root is trusted and the record names it -
+and then that the uninstall removed that one and the record, with the first root already gone by the rotation.
 
 **Still not proven:**
 
