@@ -187,8 +187,11 @@ it('requires a separate authorized actor to approve a complete fixed-plan alloca
   ];
   for (const message of refusals) {
     expect(message).toContain('Treatment plan accounting allocations are immutable');
-    // And it is the guard speaking, not the column error #247 shipped: `record "old" has no field "status"`.
-    expect(message).not.toMatch(/has no field/);
+    // And it is the guard speaking, not a column error: Postgres `23514` (check_violation, what the trigger raises) and never
+    // `42703` (undefined_column, the shape #247 shipped). The code is asserted rather than the wording, because Prisma's message
+    // quotes the surrounding source - a phrase from a comment would match its own assertion.
+    expect(message).toContain('code: "23514"');
+    expect(message).not.toContain('code: "42703"');
   }
 
   // The exemption, in the same place: a running tenant deletion may delete them, so the guard's other half is asserted rather than trusted.
