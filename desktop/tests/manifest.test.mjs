@@ -221,6 +221,9 @@ test('the hand-off test asserts the exact address, that its stub took, and the s
     'expect(await application.evaluate(() => globalThis.__handed)).toEqual([OUTSIDE])',
     "await page.click('#inside', { noWaitAfter: true })",
     'await expect.poll(() => application.evaluate(() => globalThis.__handed.length), { timeout: 30000 }).toBe(0)',
+    // The one line that separates "handed over" from "handed over and also followed": the window must still be on the same-origin link's address
+    // after the outside click. Deleting it leaves the suite green, which was the finding.
+    "expect(page.url()).toContain('from=inside')",
   ]) {
     assert.ok(spec.includes(assertion), `${assertion} is what makes the hand-off test prove something`);
   }
