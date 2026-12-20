@@ -75,7 +75,7 @@ Automated means the runner decides pass or fail from the response it got, and th
 
 | Cases | How |
 |---|---|
-| POC-001 to POC-015, POC-018 to POC-023 | Fully automated over the API, with separate cookie jars per synthetic identity. Each builds its own patient and, where it needs money, its own issued invoice and payment, so a case can be read on its own. POC-012 also sets up the accounting book, because the trial balance answers only against one. |
+| POC-001 to POC-015, POC-018 to POC-023 | Fully automated over the API, with separate cookie jars per synthetic identity. Each builds its own patient and, where it needs money, its own issued invoice and payment, so a case can be read on its own. POC-012 also sets up the accounting book **and activates it with a zero opening**, because the trial balance answers only against an activated book and activation is what posts the opening record (#133). |
 | POC-017 | **Partial**: the functional rows run here with the stack moved onto an internal Docker network that has no gateway, so the application really is without a WAN; the boundary evidence (firewall, resolver, telemetry spool, NTP) is not run and needs your machine and elevation. The case reports `partial` and the run exits 2, never 0. |
 | POC-016 | **Not automated yet** - registered and failing as `not_implemented`. It is being built as its own entry point (`wp016.ps1`) because it needs two organisations and a fixture per role; see below. |
 

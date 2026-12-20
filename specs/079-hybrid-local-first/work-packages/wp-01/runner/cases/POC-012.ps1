@@ -22,6 +22,17 @@ function Invoke-Wp01Case {
     $bookRead = Invoke-Api -Session $owner.Session -Method 'GET' -Path '/api/v1/accounting/book'
     Save-Artifact $Ctx 'POC-012' 'book-read.json' @{ status = $bookRead.Status; body = $bookRead.Body }
 
+    # #133: a book that exists is not a book that records. The ledger answers only once the book is activated, and activation is what posts the
+    # opening record - so this case sets its own precondition here, with a zero opening: exactly what the app's own "Activate with zero opening
+    # balances" sends. Without it the trial balance answers 404 accounting.book_not_activated on all 24 polls, $lagSeconds stays null, and the two
+    # assertions below can never pass on a fresh stack.
+    $bookBody = ConvertFrom-ApiBody $book
+    $bookId = if ($bookBody.data) { $bookBody.data.id } else { $bookBody.id }
+    $opening = Invoke-Api -Session $owner.Session -Method 'POST' -Path '/api/v1/accounting/openings' -Body @{
+        bookId = $bookId; lines = @(); items = @()
+    }
+    Save-Artifact $Ctx 'POC-012' 'opening.json' @{ status = $opening.Status; body = $opening.Body }
+
     # The money: a fresh patient, an issued invoice, a cash payment - the same path POC-011 walks.
     $branches = Invoke-Api -Session $owner.Session -Method 'GET' -Path '/api/v1/branches'
     $branch = @((ConvertFrom-ApiBody $branches).data) | Select-Object -First 1
@@ -72,6 +83,7 @@ function Invoke-Wp01Case {
 
     $assertions = @(
         (New-Assertion 'the accounting book is set up' ($book.Status -eq 200 -or $book.Status -eq 201) '200 or 201' $book.Status),
+        (New-Assertion 'the book is activated with its zero opening' ($opening.Status -eq 200 -or $opening.Status -eq 201) '200 or 201' $opening.Status),
         (New-Assertion 'the payment is accepted' ($payment.Status -eq 200 -or $payment.Status -eq 201) '200 or 201' $payment.Status),
         (New-Assertion 'the receipt reaches the trial balance' ($null -ne $lagSeconds) 'within 120 seconds' $(if ($null -ne $lagSeconds) { "$lagSeconds seconds" } else { 'not seen in 120 seconds' })),
         (New-Assertion 'recovery lag is inside the two-minute budget' ($null -ne $lagSeconds -and $lagSeconds -le 120) 'at most 120 seconds' $lagSeconds),
