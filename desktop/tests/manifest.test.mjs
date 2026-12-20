@@ -66,6 +66,12 @@ test('the installer trusts the certificate while it is elevated, and never fails
   assert.equal([...script.matchAll(/@@CLINIC_ADDRESS@@/g)].length, 1, 'one placeholder, filled by the build step');
   assert.match(script, /LocalMachine/);
   assert.match(script, /exit 3/, 'with no record of an install this product performed, the uninstall removes nothing');
+  // The one fetch that cannot verify its own certificate needs a callback, and on Windows PowerShell 5.1 a scriptblock callback throws on the TLS
+  // thread - the handshake then fails with "an unexpected error occurred on a send", which is what the Windows proof got ten times over while the
+  // same server answered the app. A compiled static method needs no runspace, and the scriptblock form may not come back.
+  assert.match(script, /Add-Type -TypeDefinition/, 'the callback is compiled');
+  assert.match(script, /CreateDelegate\(\[System\.Net\.Security\.RemoteCertificateValidationCallback\]/, 'and installed as a delegate: a PSMethod will not convert on 5.1');
+  assert.doesNotMatch(script, /ServerCertificateValidationCallback = \{/, 'a scriptblock callback cannot work here');
 });
 
 test('the address comes from the build step and from nowhere else', () => {
@@ -77,4 +83,87 @@ test('the address comes from the build step and from nowhere else', () => {
   }
   assert.equal(pkg.scripts.address, 'node scripts/embed-address.mjs');
   assert.match(pkg.scripts.test, /^node --test tests\/\*\.test\.mjs$/);
+});
+
+test('the Windows proof is wired to the Windows job, and every file it names is in the tree', () => {
+  // The proof is only a proof if the job runs it. This is the join between `desktop/` and the workflow, and it is the one thing a rename would
+  // silently break - a step that runs a script nobody renamed with it fails on Windows, an hour into a job, for a reason that reads as unrelated.
+  const workflow = fs.readFileSync(path.join(root, '..', '.github', 'workflows', 'windows-native.yml'), 'utf8');
+  assert.match(workflow, /desktop\\windows\\window-proof\.ps1/);
+  // A red desktop step has to be readable without a token, which means the workflow's failure step posts the proof's own log - and that is only
+  // true while the two agree on its name. The proof has cost three rounds of reading a job log that needs one.
+  const proof = fs.readFileSync(path.join(root, 'windows/window-proof.ps1'), 'utf8');
+  assert.match(proof, /window-proof-' \+ \$script:Stamp \+ '\.log/, 'the proof names its log for the workflow');
+  const say = proof.match(/function Say[\s\S]*?\n}\n/);
+  assert.ok(say, 'one printer, so a line cannot be printed and not logged');
+  assert.match(say[0], /Add-Content -LiteralPath \$script:LogFile/, 'every line the proof prints is also in the log');
+  // Including a program's own output: that is the reason a step failed, and the first re-run of the trust step arrived with an exit code and no
+  // message because the echo went to the console instead of the log.
+  const echo = proof.match(/function Invoke-Native[\s\S]*?\n}\n/);
+  assert.ok(echo, 'the proof runs programs through Invoke-Native');
+  assert.match(echo[0], /Say \"  \$line\"/, 'a program\'s output goes through Say');
+  assert.doesNotMatch(echo[0], /Write-Host/, 'nothing in it prints only to the console');
+  assert.match(workflow, /-Filter 'window-proof-\*\.log'/, 'the failure step reads the log the proof writes');
+  // The key, not the comment above it: a mention of the scope is not the scope.
+  assert.match(workflow, /^\s+pull-requests: write$/m, 'posting that log to the pull request needs the scope');
+  // The comment names the head, not `GITHUB_SHA`: on a `pull_request` event that is the synthetic `pull/<n>/merge` commit, and a sha a verdict must
+  // never name is exactly what a reader would take from it. The assertion is on the value's source rather than on a variable's name, because the
+  // first version of this rule passed on a workflow that set `$head` from `GITHUB_HEAD_SHA` - a variable GitHub does not set - and so certified a
+  // comment that would still have named the merge commit.
+  const head = [...workflow.matchAll(/^\s*\$head = .*$/gm)];
+  assert.equal(head.length, 1, 'one place decides which sha the comment names');
+  assert.match(head[0][0], /pull_request\.head\.sha/, 'the head comes from the event payload');
+  assert.doesNotMatch(head[0][0], /GITHUB_SHA/, 'GITHUB_SHA on a pull_request event is the merge commit');
+  for (const file of ['windows/window-proof.ps1', 'windows/fixture-server.mjs', 'windows/window.spec.mjs', 'windows/untrusted.spec.mjs', 'windows/unreachable.spec.mjs', 'windows/playwright.config.mjs']) {
+    assert.ok(exists(file), `${file} is named but missing`);
+  }
+  // The proof finds the installer by name, so the name is not left to electron-builder's default.
+  assert.equal(build.artifactName, 'KelanCare-Setup-${version}.${ext}');
+  // And the Linux runner must not pick up the Windows specs: they need a readable store and an installed app.
+  const config = fs.readFileSync(path.join(root, 'playwright.config.mjs'), 'utf8');
+  assert.match(config, /testDir: path\.join\(import\.meta\.dirname, 'tests'\)/);
+});
+
+test('the Windows proof reads a program\'s stderr as output, and the exit code as the verdict', () => {
+  // The first run of this proof on the runner died in step 1 with `NativeCommandError` and no `FAILED` line of its own. Windows PowerShell 5.1
+  // turns a native program's stderr into a terminating error while `$ErrorActionPreference` is `Stop`, and openssl, npm and electron-builder all
+  // write progress there. One helper now runs the programs, with the preference relaxed for exactly its own scope and the exit code as the only
+  // verdict; nothing else in the script may redirect stderr, so a new call cannot bring the failure back.
+  const script = fs.readFileSync(path.join(root, 'windows/window-proof.ps1'), 'utf8');
+  const helper = script.match(/function Invoke-Native[\s\S]*?\n}\n/);
+  assert.ok(helper, 'the proof runs programs through Invoke-Native');
+  assert.match(helper[0], /\$ErrorActionPreference = 'Continue'/, 'a program\'s stderr is not an error while it runs');
+  assert.match(helper[0], /2>&1/, 'the stderr is captured as text, not left to terminate the script');
+  assert.match(helper[0], /\$LASTEXITCODE/, 'the exit code is what decides');
+  assert.match(helper[0], /\$code = 127/, 'a program that is not on PATH is answered, not thrown');
+  for (const line of script.split('\n')) {
+    if (line.includes('2>&1')) assert.ok(line.includes('& $program @arguments'), `stderr is redirected outside the helper: ${line.trim()}`);
+  }
+  assert.match(script, /function Run[\s\S]*?Invoke-Native/, 'Run is the helper, so the steps cannot each invent their own rule');
+});
+
+test('every Playwright run in the Windows proof names the Windows config and one spec', () => {
+  // `npx playwright test windows/untrusted.spec.mjs` with no `--config` reads `desktop/tests`, where no such file exists: Playwright finds nothing
+  // to run and exits non-zero, so the step reports a failure it never measured. Each run names the Windows config and the one spec it is about, by
+  // basename, because a CLI filter is a regular expression matched against a path whose separators are the platform's.
+  const script = fs.readFileSync(path.join(root, 'windows/window-proof.ps1'), 'utf8');
+  const runs = [...script.matchAll(/Run 'npx' @\(([^)]*)\)/g)].map((m) => m[1]);
+  assert.equal(runs.length, 3, 'the three states the app can be in: before the install, after it, and with no server');
+  for (const args of runs) {
+    assert.match(args, /'--config', 'windows\/playwright\.config\.mjs'/, 'the Windows runner, not the Linux one');
+    assert.equal([...args.matchAll(/'[a-z]+\.spec\.mjs'/g)].length, 1, `one spec per run: ${args}`);
+  }
+});
+
+test('the Windows proof takes the install root from the uninstall entry, and proves it with the executable', () => {
+  // `electron-builder`'s uninstall key carries no `InstallLocation`: step 5's second run found the entry and then had nothing to read the directory
+  // from. It comes from `UninstallString` (the uninstaller inside the root) with `DisplayIcon` as the fallback, read up to the first `.exe` so a
+  // quoted path with spaces and an unquoted one are read the same way - and then the executable at that directory is what proves it, because a
+  // value is a claim about a directory and the file is the fact.
+  const script = fs.readFileSync(path.join(root, 'windows/window-proof.ps1'), 'utf8');
+  const finder = script.match(/function Get-InstallRoot[\s\S]*?\n}\n/);
+  assert.ok(finder, 'one function reads the directory out of the entry');
+  assert.match(finder[0], /@\('UninstallString', 'DisplayIcon'\)/, 'UninstallString first, DisplayIcon as the fallback');
+  assert.match(finder[0], /Groups\[1\]/, 'a quoted path is read whole, spaces and all');
+  assert.match(script, /\$app = Join-Path \$installed 'Kelan Care\.exe'[\s\S]{0,200}Test-Path -LiteralPath \$app/, 'the directory is proved by the executable');
 });

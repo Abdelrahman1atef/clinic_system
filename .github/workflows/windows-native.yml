@@ -31,7 +31,12 @@ jobs:
   native:
     name: the native stack on Windows
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    # `pull-requests: write` for one thing: the comment the failure step posts. A job log cannot be read without a token, and the desktop proof
+    # has now cost three rounds of reading a red it could not show anyone.
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -68,6 +73,16 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\native-stack.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip
 
+      # T021 (079 WP-27): the desktop shell, installed and opened. This is the assertion the desktop piece exists for and the one `desktop-check`
+      # cannot make on Linux: the NSIS installer's elevated step runs, `certutil` reaches `LocalMachine\Root`, the app reads that store back and
+      # reports trusted, and the window opens on the clinic's address by itself. It runs in this job rather than a Windows job of its own because
+      # the account's Windows runners are shared and this job already has the machine the installer targets.
+      - name: the desktop shell, installed and opened
+        shell: powershell
+        timeout-minutes: 25
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop\windows\window-proof.ps1
+
       # A failure has already printed the log; this keeps it readable after the run is gone.
       - name: the log, when it failed
         if: failure()
@@ -82,3 +97,52 @@ jobs:
             Get-ChildItem -LiteralPath $logs -File | ForEach-Object { Write-Host "=== $($_.FullName)"; Get-Content -LiteralPath $_.FullName -Tail 80 }
           }
           Get-Service -Name 'kelancare-postgres' -ErrorAction SilentlyContinue | Format-List | Out-String | Write-Host
+
+      # The desktop proof's own log, where this lane can read it without a token. It prints every step it reached and, on its own failure, a
+      # `FAILED (n)` line with what it expected and what it got - and the first two rounds of this proof were read through a job log that needs one.
+      - name: the desktop proof's log, on the pull request
+        if: failure()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Same rule as the recovery lane: nothing here is a secret by design, and the values are redacted before anything leaves the runner
+          # rather than after, because a future edit is one `Say` away from printing a .env.
+          function Redact {
+            param([string]$Text)
+            $Text = [regex]::Replace($Text, '(?i)(password|secret|token|apikey|api_key)\s*=\s*[^\s;]+', '$1=***')
+            $Text = [regex]::Replace($Text, '(?i)postgres(ql)?://[^@\s]+@', 'postgresql://***@')
+            return $Text
+          }
+
+          $sections = New-Object System.Collections.Generic.List[string]
+          foreach ($file in @(Get-ChildItem -Path $env:TEMP -Filter 'window-proof-*.log' -ErrorAction SilentlyContinue)) {
+            Write-Host "===== $($file.FullName)"
+            $tail = @(Get-Content -LiteralPath $file.FullName -Tail 200 -ErrorAction SilentlyContinue)
+            $tail | ForEach-Object { Write-Host $_ }
+            $sections.Add("**" + $file.Name + "**" + [Environment]::NewLine + '```' + [Environment]::NewLine + (Redact ($tail -join [Environment]::NewLine)) + [Environment]::NewLine + '```')
+          }
+          if ($sections.Count -eq 0) {
+            Write-Host 'no window-proof log was written: the desktop step did not reach the proof, so there is nothing to post'
+            exit 0
+          }
+
+          $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $null -ne $event.pull_request) {
+            # The head, and not `GITHUB_SHA`: on a `pull_request` event that is the synthetic `pull/<n>/merge` commit the runner checked out, and a
+            # comment naming it sends a reader to a sha that is not on the branch - which is a sha a verdict must never name. `GITHUB_HEAD_SHA` is not
+            # a variable GitHub sets (the reference has `GITHUB_HEAD_REF`), so it comes from the payload the runner was handed, in the one branch that
+            # needs it: a `workflow_dispatch` run has no pull request and posts nothing.
+            $head = [string] $event.pull_request.head.sha
+            $body = @(
+              ('**The desktop proof failed on `' + $head.Substring(0, 8) + '`.** The tail below is the proof''s own log: each step it reached, and its `FAILED (n)` line with what it expected and what it got. Posted here because a job log cannot be read without a token.')
+              ''
+            ) + $sections
+            $file = Join-Path $env:TEMP 'desktop-proof-failure-comment.md'
+            Set-Content -LiteralPath $file -Value ($body -join ([Environment]::NewLine + [Environment]::NewLine)) -Encoding utf8
+            gh pr comment $event.pull_request.number --body-file $file
+            if ($LASTEXITCODE -eq 0) { Write-Host 'the tail above was posted to the pull request as a comment' }
+            else { Write-Host ('THE COMMENT COULD NOT BE POSTED (gh exited ' + $LASTEXITCODE + '): the tail above is the only record of this failure') }
+          }
+          # This step reports, it does not judge: the job is already failing at the step that failed.
+          exit 0

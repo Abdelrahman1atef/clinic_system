@@ -18,9 +18,10 @@
   certificate there. With no record it removes nothing and exits 3, even when the store happens to hold a certificate for the clinic's address -
   a machine whose root was installed by hand, or by an earlier product, is not this uninstaller's to change.
 
-  Windows PowerShell 5.1 is what runs this: the certificate validation callback below is the 5.1 way to accept the unverifiable connection, and
-  the store is driven through the .NET certificate API rather than `certutil`, so a failure is an exception with a message rather than an exit
-  code to interpret.
+  Windows PowerShell 5.1 is what runs this: the certificate validation callback below is a compiled method, because a scriptblock callback throws
+  on the TLS thread where 5.1 has no runspace and the handshake fails with a message about the connection rather than about trust, and the store
+  is driven through the .NET certificate API rather than `certutil`, so a failure is an exception with a message rather than an exit code to
+  interpret.
 #>
 param([switch]$Remove)
 
@@ -82,22 +83,80 @@ if ($Remove) {
 
 # The certificate, read from the clinic's own server. Retried for about half a minute: the host side of the product has just been installed and its
 # server may still be starting, and "the service was not up yet" must not become "the clinic has to do this by hand".
+# The one connection this script cannot verify: the certificate it is fetching is the one that would make it verifiable. See the header. The
+# callback has to be a compiled method and not a scriptblock: Windows PowerShell 5.1 runs the TLS callback on a thread that has no runspace, so a
+# scriptblock there throws inside the handshake and every attempt ends in "The underlying connection was closed: An unexpected error occurred on a
+# send" - which is what the Windows proof saw ten times over before the store was ever touched, while the same server answered the app. A static
+# method needs no runspace.
+if (-not ('ClinicTrust' -as [type])) {
+  try {
+    Add-Type -TypeDefinition @'
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
+
+public static class ClinicTrust {
+  public static bool Accept(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors errors) { return true; }
+}
+'@
+  } catch {
+    # Named, not swallowed: a type that does not compile would otherwise show up as ten failed fetches and a store timeout, which reads like the
+    # clinic's server rather than like this file. That is exactly how it arrived the first time.
+    Write-Note "the callback type did not compile, so no certificate can be read: $($_.Exception.Message)"
+    exit 1
+  }
+}
+# The delegate, not the method: `[ClinicTrust]::Accept` evaluates to a `PSMethod`, and Windows PowerShell 5.1 will not convert that to
+# `RemoteCertificateValidationCallback` when it assigns the property - it converts scriptblocks and existing delegates, not method references. The
+# type compiling is one fact, the callback being assignable is another, and this is the second one.
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+try {
+  $accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertificateValidationCallback], [ClinicTrust].GetMethod('Accept'))
+  [Net.ServicePointManager]::ServerCertificateValidationCallback = $accept
+} catch {
+  # Its own message, not the compile's: a type that does not compile and a callback that will not install are different faults with different fixes,
+  # and a log that says which one it was is the difference between a person being able to act and being stuck.
+  Write-Note "the certificate callback could not be installed, so no certificate can be read: $($_.Exception.Message)"
+  exit 1
+}
+
+# The body, whichever way `Invoke-WebRequest` decided to hand it over: `Content` is text for some content types and a byte array for others, a byte
+# array cast to a string is "45 45 45 ...", and `RawContent` has been a string in one PowerShell and bytes in another. The certificate is what
+# decides - the first candidate that carries a PEM block is the body - so no content type and no PowerShell version can change what is decoded.
+function Get-BodyText($response) {
+  foreach ($candidate in @($response.Content, $response.RawContent)) {
+    if ($null -eq $candidate) { continue }
+    if ($candidate -is [byte[]]) { $text = [System.Text.Encoding]::ASCII.GetString($candidate) }
+    elseif ($candidate -is [string]) { $text = $candidate }
+    else { continue }
+    if ($text -match 'BEGIN CERTIFICATE') { return $text }
+  }
+  return $null
+}
+
 $pem = $null
 $attempts = 10
-for ($attempt = 1; $attempt -le $attempts; $attempt++) {
-  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-  # The one connection this script cannot verify: the certificate it is fetching is the one that would make it verifiable. See the header.
-  [Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }
-  try {
-    $response = Invoke-WebRequest -Uri "$address/local-ca.crt" -UseBasicParsing -TimeoutSec 10
-    $pem = [string]$response.Content
-    break
-  } catch {
-    Write-Note "attempt $attempt of $attempts could not read $address/local-ca.crt: $($_.Exception.Message)"
-    Start-Sleep -Seconds 3
-  } finally {
-    [Net.ServicePointManager]::ServerCertificateValidationCallback = $null
+# The callback is cleared in a `finally`, not after the loop: this is the one connection in the product that is not verified, and it stays open for
+# exactly the length of this block by construction rather than by every path through it reaching the next line.
+try {
+  for ($attempt = 1; $attempt -le $attempts; $attempt++) {
+    try {
+      $response = Invoke-WebRequest -Uri "$address/local-ca.crt" -UseBasicParsing -TimeoutSec 10
+      $pem = Get-BodyText $response
+      if ([string]::IsNullOrWhiteSpace($pem)) {
+        # Answered, but with nothing that is a certificate. Named, with the shape of what did arrive: this is the third thing about this one request
+        # that has cost a run, and each time the message is what ended it.
+        $kind = if ($response.Content -is [byte[]]) { 'bytes' } else { 'text' }
+        Write-Note "the server answered, but with no certificate in it: Content came as $kind, $($response.RawContentLength) bytes"
+        exit 2
+      }
+      break
+    } catch {
+      Write-Note "attempt $attempt of $attempts could not read $address/local-ca.crt: $($_.Exception.Message)"
+      Start-Sleep -Seconds 3
+    }
   }
+} finally {
+  [Net.ServicePointManager]::ServerCertificateValidationCallback = $null
 }
 
 if ([string]::IsNullOrWhiteSpace($pem)) {
@@ -110,11 +169,15 @@ $base64 = ($pem -replace '-----BEGIN CERTIFICATE-----', '' -replace '-----END CE
 try {
   $der = [Convert]::FromBase64String($base64)
 } catch {
-  Write-Note 'what the server answered is not base64: no certificate was installed'
+  Write-Note "what the server answered is not base64: $($base64.Length) characters after the markers were stripped, from $($pem.Length) characters of body"
   exit 2
 }
 if ($der.Length -eq 0 -or $der[0] -ne 0x30) {
-  Write-Note 'what the server answered is not a DER certificate: no certificate was installed'
+  # With what it actually got: a rejection that does not say what arrived costs whoever reads it a run, and this message is the only place the body is
+  # described. Nothing here is secret - it is a public certificate, or the thing that was served instead of one.
+  $head = ($der | Select-Object -First 4 | ForEach-Object { $_.ToString('X2') }) -join ' '
+  $shown = $pem.Substring(0, [Math]::Min(40, $pem.Length)) -replace "`r?`n", ' '
+  Write-Note "what the server answered is not a DER certificate: $($der.Length) bytes starting '$head', from $($pem.Length) characters starting '$shown'"
   exit 2
 }
 

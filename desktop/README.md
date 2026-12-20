@@ -128,27 +128,101 @@ from the network, so a machine whose server is down sees the page that explains 
 
 ## What is proven, and what is not
 
-**A window opens.** `tests/window.spec.mjs` launches the real app with Playwright and reads the page: there is one window, its URL is the
+**A window opens, on Linux.** `tests/window.spec.mjs` launches the real app with Playwright and reads the page: there is one window, its URL is the
 certificate page, the address on it is the one compiled in, a `target="_blank"` link that is not the clinic's address gets no window of its own, an
-in-page navigation that is not the clinic's address does not move the window, and against a real self-signed HTTPS server
-the fingerprint on screen is the SHA-256 of the certificate served. That is the assertion the Tauri shell never had - it was compiled in CI and never
-once ran, so a call that does not exist and a page that renders nothing both shipped green.
+in-page navigation that is not the clinic's address does not move the window, and against a real self-signed HTTPS server the fingerprint on screen
+is the SHA-256 of the certificate served. That is the assertion the Tauri shell never had - it was compiled in CI and never once ran, so a call that
+does not exist and a page that renders nothing both shipped green.
 
-**A green `desktop-check` is not "the shell works on Windows".** These are the things only a Windows machine can prove, and none of them has been
-done:
+**The installer ships it, and the window opens on Windows.** `windows/window-proof.ps1` runs in the `Windows native` job and does what a clinic's
+machine does, in order, printing each step:
 
-- the elevated step itself: Windows' consent prompt, and `certutil -addstore` / `-delstore` reaching `LocalMachine\Root`;
-- the store read-back against a real store, and therefore the `trusted` / `untrusted` states - on Linux the store cannot be read at all, and the
-  page says `unknown` instead;
-- the NSIS `customInstall` actually firing inside the installer, and the `-Remove` half during an uninstall;
-- the window on Windows, and what Chromium does with a `target="_blank"` there;
-- **the hand-off itself** - that a link's address reaches the operating system's browser. A machine with no browser cannot show it, so it is
-  asserted where it is written: one `shell.openExternal` call, in `leave`, behind the `decide` rule and reached from both the navigation guard and
-  the window-open handler. The window test proves the other half - no second window, and no movement - which is what a clinic would notice;
-- signing, and the installer itself.
+1. a self-signed root for `clinic.test`, made with the openssl beside Git, and a server that serves it at `/local-ca.crt` - the same bytes the
+   installer will install and the app will read;
+2. `clinic.test` in the hosts file, the entry `deploy/local/start.sh` prints for a real clinic;
+3. `npm run dist` with the address compiled in, producing the NSIS installer a clinic would receive;
+4. **before the install**, that build unpacked says `untrusted` - the store holds no root yet - and shows the fingerprint of the certificate it
+   read, which is the state a clinic sees first and the answer Linux cannot give (its store is unreadable, so it says `unknown`);
+5. the installer run silently, which is where `customInstall` fires and `trust-root.ps1` reads the root, adds it to `LocalMachine\Root` and
+   writes its record;
+6. `certutil -store Root` lists the thumbprint of the certificate that was served - computed from the file, not read from the record - and the
+   record names the same one and says the installer wrote it;
+7. **the installed app**, from `C:\Program Files`, opened by Playwright: it reads the store, finds the root trusted, and opens the clinic's address
+   by itself, landing on the page the fixture serves;
+8. the uninstaller run silently, after which the root and the record are both gone;
+9. the fixture stopped and the installer run again: `trust-root.ps1` retries, gives up and exits non-zero, the install carries on, nothing is
+   trusted or recorded, and the app says the server is not answering instead of pretending - the state a clinic hits when the host install finished
+   before its server was up.
+
+**The first run of it failed at step 1, twice over** - not in the installer or the store, but in how Windows PowerShell reads a program.
+`openssl` writes its progress to stderr, and with `$ErrorActionPreference = 'Stop'` PowerShell 5.1 turns a native program's stderr into a
+terminating error: the script died with `NativeCommandError` and no `FAILED` line of its own, which is the worst shape a failure can take here.
+Every program now runs through one helper that relaxes the preference for exactly its own scope, reads stderr as text and takes the exit code as
+the verdict. The same script also ran `npx playwright test windows/untrusted.spec.mjs` with no `--config`, which reads `desktop/tests`, finds no
+such file and exits non-zero - a step that reports a failure it never measured. Both are rules in `tests/manifest.test.mjs` now, because neither
+is visible from reading the script on a machine that is not Windows.
+
+**The next two runs were read one round each, and both failures were in this script rather than in the installer.** The first looked for an
+uninstall entry by its exact name: `electron-builder` writes the product name *and the version* (`Kelan Care 0.1.0`), so an exact match could never
+have found it - and the step could say nothing else about what the installer had done. The second found the entry and then read the install root
+from its `InstallLocation`, which that key does not carry. So the entry is now waited for (up to two minutes: an NSIS stub can hand the work to an
+elevated copy of itself and return before that copy is done), found by the prefix of the name, and its directory read from `UninstallString` - the
+uninstaller inside the root - with `DisplayIcon` as the fallback, up to the first `.exe` so a quoted path with spaces is read whole. Which value
+answered is printed. The directory is then proved by the executable at it, because a registry value is a claim about a directory and the file is the
+fact; a miss prints every key the run added with those values, the Program Files directories it did and did not create, and the installer's own
+output.
+
+The proof writes its own log to `%TEMP%\window-proof-<stamp>.log` and the job's failure step posts its tail to the pull request, redacted the way
+the recovery lane does it, headed by the branch head from the event payload's `pull_request.head.sha` rather than the `pull/<n>/merge` commit the runner checks out (there
+is no `GITHUB_HEAD_SHA`; the reference has `GITHUB_HEAD_REF`). The first
+two rounds of this proof were read through a job log that needs a token.
+
+**Step 6 found the defect, and it was in the trust step's fetch.** The install exits 0, registers itself, installs to `C:\Program Files\Kelan Care`,
+and `LocalMachine\Root` did not hold the served thumbprint. On a miss the proof now runs the *installed* `resources\trust-root.ps1` - the same file,
+same compiled address - and prints what it says, which turned a silent empty store into a sentence: `attempt 1 of 10 could not read
+https://clinic.test:8443/local-ca.crt: The underlying connection was closed: An unexpected error occurred on a send`, ten times. The server was
+answering - the app read the same URL in step 4 - so the fault was the fetch: `ServerCertificateValidationCallback` was a scriptblock, and Windows
+PowerShell 5.1 runs the TLS callback on a thread with no runspace, so the callback threw inside the handshake. It is a compiled static method now
+(`Add-Type`, then the delegate built from it), which needs no runspace, and `tests/ca-route.test.mjs` keeps the scriptblock form out.
+
+**And the fetch read the wrong thing once it worked.** With the callback fixed the request succeeded, and the script then refused its own response:
+`what the server answered is not a DER certificate`. `Invoke-WebRequest` hands back `Content` as text for some content types and as a byte array for
+others - the fixture serves `application/x-pem-file` - and a byte array cast to a string is `45 45 45 ...`, which strips to something that
+base64-decodes into garbage and starts `E3`, not the `30` a DER sequence starts with. `RawContent` turned out to be a string in that PowerShell, so casting it to
+bytes failed instead. The body now comes from one helper that accepts either shape from either property - `Content` and `RawContent`, text or bytes -
+and lets the certificate decide: the first candidate that carries a PEM block is the body. The proof now reads the same certificate under three
+content types - `application/x-pem-file`, `application/octet-stream` and `text/plain`, all served by the fixture - with the helper extracted from the
+shipped script, so a helper that only works on our own label cannot pass. Both rejection messages carry evidence - the decoded length and its first bytes, the body's length and its first characters - so a
+future surprise is a sentence in the log rather than another run.
+
+The compiled method was not enough on its own: `[ClinicTrust]::Accept` evaluates to a `PSMethod`, and 5.1 will not convert that to
+`RemoteCertificateValidationCallback` when it assigns the property - it converts scriptblocks and existing delegates, not method references. The
+delegate is built explicitly (`[System.Delegate]::CreateDelegate(...)`) and assigned. Two facts, not one, and the proof now checks both in its first
+second - compile the type, build the delegate, assign it, clear it - instead of discovering the second one six minutes later as a store timeout.
+`desktop/tests/trust-callback.test.mjs` does the same where a PowerShell is on PATH and says so where there is none.
+
+Two things that came out of reading that failure are rules now: a program's output goes through `Say` and not the console, because the first re-run
+arrived with an exit code and no message - the message had gone to the job log and not to the file the pull request gets; and the re-run's result is
+never the install's verdict. It notes whether a record existed before it, removes any record it wrote itself (the record's `by` is the app's own
+closed set, `installer` or `app`, so the proof may not invent a third value), and the step fails with the install's own fact either way.
+
+**Still not proven:**
+
+- **Windows' consent prompt.** A runner is already elevated, so `customInstall` runs `certutil` without a prompt. The prompt a clinic sees is
+  Windows', it is the second gate, and nothing here has seen it;
+- **signing**, SmartScreen and Defender reputation, and how long an install takes on a clinic's hardware;
+- **the hand-off itself** - that an outside link's address reaches the operating system's browser. A runner has no browser to hand it to, so it is
+  asserted where it is written: one `shell.openExternal` call, inside `if (action === BROWSER)` in `leave`, reached from both the navigation guard
+  and the window-open handler. The window tests prove the other half - no second window, and no movement - which is what a clinic would notice;
+- what Chromium does with a `target="_blank"` on a clinic's own machine, and how a real clinic's server (Caddy, `deploy/modes/local.caddy`) issues
+  its root rather than the fixture's openssl one;
+- **certificate rotation.** A regenerated root has a new thumbprint: the installer adds it and rewrites the record, and the root it replaced stays in
+  `LocalMachine\Root` for good, because the record only ever names the current one and `-Remove` removes only what the record names. Nothing has
+  tested a rotation, and nothing in the product removes the old root. This is a defect, not a gap: it is recorded here and in the PR that added this
+  proof, and it needs a decision - remove the previous record's thumbprint on install, which is what "only what this install added" should mean.
 
 Until someone has run those, nothing in this repository may describe the shell as working on a clinic's machine.
 
-**Merging this is not WP-27 done.** The completion criterion is that the installer ships it and a Windows job has opened the window, trusted the
-root and read the store back. When that job exists, the window assertion moves there - and that is the moment the piece can be called done, not
-the merge that put it on master.
+**Merging is not WP-27 done.** The completion criterion is that the installer ships it and a Windows job has opened the window, trusted the root and
+read the store back. The job above is that criterion, step for step - what it does not cover is the list directly above it, and those are the
+prompt, the signature and the browser.

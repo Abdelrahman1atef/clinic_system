@@ -50,7 +50,19 @@ test('one unverified request in each half of the product, and both are the root 
   const installer = fs.readFileSync(path.join(root, 'installer/trust-root.ps1.in'), 'utf8');
   const unverified = installer.split('\n').filter((line) => line.includes('ServerCertificateValidationCallback'));
   assert.equal(unverified.length, 2, 'set before the one request and cleared after it, and nowhere else');
-  assert.equal(unverified.filter((line) => line.includes('{ $true }')).length, 1);
+  // A compiled method, not a scriptblock: Windows PowerShell 5.1 runs the TLS callback on a thread with no runspace, so the scriptblock form throws
+  // inside the handshake and the request fails with "an unexpected error occurred on a send" - which is what the Windows proof got, ten attempts
+  // running, while the same server answered the app.
+  assert.match(unverified[0], /\$accept\b/, 'the property is set from the delegate, not from the method');
+  assert.match(installer, /CreateDelegate\(\[System\.Net\.Security\.RemoteCertificateValidationCallback\]/, 'a PSMethod will not convert to the delegate on 5.1');
+  // `SslPolicyErrors` is in `System.Net.Security`, not `System.Net`: without that using the type does not compile, and the whole trust step dies on a
+  // compiler error the install swallows.
+  assert.match(installer, /using System\.Net\.Security;/, 'the type definition compiles');
+  assert.match(unverified[1], /=\s*\$null/, 'and cleared after the one request');
+  // Cleared in a `finally`, so the window is the block's length by construction: a terminating error inside a `catch` would otherwise leave the one
+  // unverified connection open for the rest of the process.
+  assert.match(installer, /finally \{\s*\r?\n\s*\[Net\.ServicePointManager\]::ServerCertificateValidationCallback = \$null/, 'cleared in a finally');
+  assert.doesNotMatch(installer, /ServerCertificateValidationCallback\s*=\s*\{/, 'the scriptblock form cannot work here');
   assert.ok(installer.includes('Invoke-WebRequest -Uri "$address/local-ca.crt"'));
   // Both halves ask for the same path, and both say why skipping verification here is a decision rather than an oversight.
   assert.match(source, /const url = new URL\(CA_ROOT_PATH, address\);/);
