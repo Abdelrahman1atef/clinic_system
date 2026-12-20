@@ -344,6 +344,33 @@ describe('the job that runs them', () => {
     expect(workflow).toContain('postgresql://***@');
   });
 
+  it('names the branch head in the failure comment, not the merge commit GitHub checks out', () => {
+    // `GITHUB_SHA` on a `pull_request` event is the synthetic `pull/<n>/merge` commit, so a comment headed with it names a sha nobody pushed and sends a
+    // reader to a commit that is not the change - the same class as a check that looks in the wrong directory: precise-looking, pointed at the wrong
+    // thing. The payload carries the real head. `GITHUB_HEAD_SHA` is not a variable, and the desktop lane's first attempt at this guard certified the
+    // wrong sha because it looked for a variable name rather than for the source, so this asserts the source.
+    // The script, not the prose: this file explains the defect in a comment, and a comment that names `GITHUB_SHA` is not a line that reads it.
+    const runLines = workflow
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('#'));
+    const run = runLines.join('\n');
+    const assignments = runLines.filter((line) => /^\s*\$head\s*=/.test(line));
+    expect(assignments).toHaveLength(1);
+    expect(assignments[0]).toMatch(/\$event\.pull_request\.head\.sha/);
+    expect(run).not.toContain('GITHUB_SHA');
+    expect(run).not.toContain('GITHUB_HEAD_SHA');
+    // Inside the branch that only runs for a pull request, and before the comment that uses it: an assignment outside that branch would read the payload
+    // of a `workflow_dispatch`, which has no pull request to name.
+    const branchAt = workflow.indexOf("if ($env:GITHUB_EVENT_NAME -eq 'pull_request'");
+    const headAt = workflow.indexOf('$head = $event.pull_request.head.sha');
+    const commentAt = workflow.indexOf('gh pr comment');
+    expect(branchAt).toBeGreaterThan(-1);
+    expect(headAt).toBeGreaterThan(branchAt);
+    expect(headAt).toBeLessThan(commentAt);
+    // And the header is that sha.
+    expect(workflow).toContain("'**Windows recovery failed on `' + $head.Substring(0, 8)");
+  });
+
   it('gives the proof a bound shorter than the job budget, so the child fails before the job does', () => {
     // The hierarchy that hid the stall: a 45-minute backup inside a 75-minute job whose proof also has to restore, rehearse and clean up. The job died
     // and the child never spoke. This asserts the relation, not the number, so a later edit to either side has to keep it true.
