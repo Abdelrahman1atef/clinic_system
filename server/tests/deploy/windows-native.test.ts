@@ -292,7 +292,9 @@ describe('the native Windows stack, as a file', () => {
     // the file to read - is unchanged; only the names moved with the process.
     expect(script).toContain("foreach ($suffix in @('.out.log', '.err.log'))");
     expect(script).toContain("$path = Join-Path $logsDir ($name + $suffix)");
-    expect(script).toContain("The services' own output is above and in");
+    // The phrase without its apostrophe: the script has it inside a PowerShell single-quoted string, where the apostrophe is doubled, and an
+    // assertion that spells the doubling wrong is an assertion about the quoting rather than about the rule.
+    expect(script).toContain('own output is above and in');
     expect(script).toContain("log_directory = 'log'");
   });
 });
@@ -383,6 +385,20 @@ describe('the native stack, as an installation rather than a database', () => {
     expect(script).not.toContain('<env name="CLINIC_HOST"');
     // And what was written is printed, because "the file we wrote" and "the file it read" are the two things that can differ.
     expect(script).toContain("Say ('    ' + $gatewayXml + ':')");
+  });
+
+  it('gives the gateway every placeholder its Caddyfile reads', () => {
+    // The Caddyfile reads its paths and its name as {$PLACEHOLDERS}, and the script writes the values into clinic.env. Nothing tied the two: rename a
+    // key in the script and every case stays green while Windows fails at step 9 with "missing root path" - which is what the first run of the
+    // gateway did, for a different reason. So the names are read out of the Caddyfile and each one is required in the file the script writes.
+    const caddyfile = fs.readFileSync(path.join(ROOT, 'deploy/windows/native/Caddyfile'), 'utf8');
+    const placeholders = [...new Set([...caddyfile.matchAll(/\{\$([A-Z0-9_]+)\}/g)].map((match) => match[1]))];
+    expect(placeholders.length).toBeGreaterThanOrEqual(4);
+    for (const name of placeholders) {
+      expect(script).toContain("'" + name + "='");
+    }
+    // And the envfile is the only way they arrive: the service's <env> entries are gone, because they did not reach the process.
+    expect(script).toContain('--envfile "$gatewayEnv"');
   });
 
   it('builds the clinic app in every lane that brings the stack up', () => {
