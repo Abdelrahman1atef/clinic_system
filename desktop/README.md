@@ -128,27 +128,42 @@ from the network, so a machine whose server is down sees the page that explains 
 
 ## What is proven, and what is not
 
-**A window opens.** `tests/window.spec.mjs` launches the real app with Playwright and reads the page: there is one window, its URL is the
+**A window opens, on Linux.** `tests/window.spec.mjs` launches the real app with Playwright and reads the page: there is one window, its URL is the
 certificate page, the address on it is the one compiled in, a `target="_blank"` link that is not the clinic's address gets no window of its own, an
-in-page navigation that is not the clinic's address does not move the window, and against a real self-signed HTTPS server
-the fingerprint on screen is the SHA-256 of the certificate served. That is the assertion the Tauri shell never had - it was compiled in CI and never
-once ran, so a call that does not exist and a page that renders nothing both shipped green.
+in-page navigation that is not the clinic's address does not move the window, and against a real self-signed HTTPS server the fingerprint on screen
+is the SHA-256 of the certificate served. That is the assertion the Tauri shell never had - it was compiled in CI and never once ran, so a call that
+does not exist and a page that renders nothing both shipped green.
 
-**A green `desktop-check` is not "the shell works on Windows".** These are the things only a Windows machine can prove, and none of them has been
-done:
+**The installer ships it, and the window opens on Windows.** `windows/window-proof.ps1` runs in the `Windows native` job and does what a clinic's
+machine does, in order, printing each step:
 
-- the elevated step itself: Windows' consent prompt, and `certutil -addstore` / `-delstore` reaching `LocalMachine\Root`;
-- the store read-back against a real store, and therefore the `trusted` / `untrusted` states - on Linux the store cannot be read at all, and the
-  page says `unknown` instead;
-- the NSIS `customInstall` actually firing inside the installer, and the `-Remove` half during an uninstall;
-- the window on Windows, and what Chromium does with a `target="_blank"` there;
-- **the hand-off itself** - that a link's address reaches the operating system's browser. A machine with no browser cannot show it, so it is
-  asserted where it is written: one `shell.openExternal` call, in `leave`, behind the `decide` rule and reached from both the navigation guard and
-  the window-open handler. The window test proves the other half - no second window, and no movement - which is what a clinic would notice;
-- signing, and the installer itself.
+1. a self-signed root for `clinic.test`, made with the openssl beside Git, and a server that serves it at `/local-ca.crt` - the same bytes the
+   installer will install and the app will read;
+2. `clinic.test` in the hosts file, the entry `deploy/local/start.sh` prints for a real clinic;
+3. `npm run dist` with the address compiled in, producing the NSIS installer a clinic would receive;
+4. **before the install**, that build unpacked says `untrusted` - the store holds no root yet - and shows the fingerprint of the certificate it
+   read, which is the state a clinic sees first and the answer Linux cannot give (its store is unreadable, so it says `unknown`);
+5. the installer run silently, which is where `customInstall` fires and `trust-root.ps1` reads the root, adds it to `LocalMachine\Root` and
+   writes its record;
+6. `certutil -store Root` lists the thumbprint of the certificate that was served - computed from the file, not read from the record - and the
+   record names the same one and says the installer wrote it;
+7. **the installed app**, from `C:\Program Files`, opened by Playwright: it reads the store, finds the root trusted, and opens the clinic's address
+   by itself, landing on the page the fixture serves;
+8. the uninstaller run silently, after which the root and the record are both gone.
+
+**Still not proven:**
+
+- **Windows' consent prompt.** A runner is already elevated, so `customInstall` runs `certutil` without a prompt. The prompt a clinic sees is
+  Windows', it is the second gate, and nothing here has seen it;
+- **signing**, SmartScreen and Defender reputation, and how long an install takes on a clinic's hardware;
+- **the hand-off itself** - that an outside link's address reaches the operating system's browser. A runner has no browser to hand it to, so it is
+  asserted where it is written: one `shell.openExternal` call, inside `if (action === BROWSER)` in `leave`, reached from both the navigation guard
+  and the window-open handler. The window tests prove the other half - no second window, and no movement - which is what a clinic would notice;
+- what Chromium does with a `target="_blank"` on a clinic's own machine, and how a real clinic's server (Caddy, `deploy/modes/local.caddy`) issues
+  its root rather than the fixture's openssl one.
 
 Until someone has run those, nothing in this repository may describe the shell as working on a clinic's machine.
 
-**Merging this is not WP-27 done.** The completion criterion is that the installer ships it and a Windows job has opened the window, trusted the
-root and read the store back. When that job exists, the window assertion moves there - and that is the moment the piece can be called done, not
-the merge that put it on master.
+**Merging is not WP-27 done.** The completion criterion is that the installer ships it and a Windows job has opened the window, trusted the root and
+read the store back. The job above is that criterion, step for step - what it does not cover is the list directly above it, and those are the
+prompt, the signature and the browser.

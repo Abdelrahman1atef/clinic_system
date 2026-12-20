@@ -31,7 +31,7 @@ jobs:
   native:
     name: the native stack on Windows
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -67,6 +67,16 @@ jobs:
         shell: powershell
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\native-stack.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip
+
+      # T021 (079 WP-27): the desktop shell, installed and opened. This is the assertion the desktop piece exists for and the one `desktop-check`
+      # cannot make on Linux: the NSIS installer's elevated step runs, `certutil` reaches `LocalMachine\Root`, the app reads that store back and
+      # reports trusted, and the window opens on the clinic's address by itself. It runs in this job rather than a Windows job of its own because
+      # the account's Windows runners are shared and this job already has the machine the installer targets.
+      - name: the desktop shell, installed and opened
+        shell: powershell
+        timeout-minutes: 25
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop\windows\window-proof.ps1
 
       # A failure has already printed the log; this keeps it readable after the run is gone.
       - name: the log, when it failed

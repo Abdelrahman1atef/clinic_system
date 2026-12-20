@@ -78,3 +78,18 @@ test('the address comes from the build step and from nowhere else', () => {
   assert.equal(pkg.scripts.address, 'node scripts/embed-address.mjs');
   assert.match(pkg.scripts.test, /^node --test tests\/\*\.test\.mjs$/);
 });
+
+test('the Windows proof is wired to the Windows job, and every file it names is in the tree', () => {
+  // The proof is only a proof if the job runs it. This is the join between `desktop/` and the workflow, and it is the one thing a rename would
+  // silently break - a step that runs a script nobody renamed with it fails on Windows, an hour into a job, for a reason that reads as unrelated.
+  const workflow = fs.readFileSync(path.join(root, '..', '.github', 'workflows', 'windows-native.yml'), 'utf8');
+  assert.match(workflow, /desktop\\windows\\window-proof\.ps1/);
+  for (const file of ['windows/window-proof.ps1', 'windows/fixture-server.mjs', 'windows/window.spec.mjs', 'windows/untrusted.spec.mjs', 'windows/playwright.config.mjs']) {
+    assert.ok(exists(file), `${file} is named but missing`);
+  }
+  // The proof finds the installer by name, so the name is not left to electron-builder's default.
+  assert.equal(build.artifactName, 'KelanCare-Setup-${version}.${ext}');
+  // And the Linux runner must not pick up the Windows specs: they need a readable store and an installed app.
+  const config = fs.readFileSync(path.join(root, 'playwright.config.mjs'), 'utf8');
+  assert.match(config, /testDir: path\.join\(import\.meta\.dirname, 'tests'\)/);
+});
