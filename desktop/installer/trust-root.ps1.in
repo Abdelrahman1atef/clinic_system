@@ -90,7 +90,7 @@ if ($Remove) {
 # method needs no runspace.
 if (-not ('ClinicTrust' -as [type])) {
   Add-Type -TypeDefinition @'
-using System.Net;
+using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
 
 public static class ClinicTrust {
@@ -103,17 +103,22 @@ public static class ClinicTrust {
 
 $pem = $null
 $attempts = 10
-for ($attempt = 1; $attempt -le $attempts; $attempt++) {
-  try {
-    $response = Invoke-WebRequest -Uri "$address/local-ca.crt" -UseBasicParsing -TimeoutSec 10
-    $pem = [string]$response.Content
-    break
-  } catch {
-    Write-Note "attempt $attempt of $attempts could not read $address/local-ca.crt: $($_.Exception.Message)"
-    Start-Sleep -Seconds 3
+# The callback is cleared in a `finally`, not after the loop: this is the one connection in the product that is not verified, and it stays open for
+# exactly the length of this block by construction rather than by every path through it reaching the next line.
+try {
+  for ($attempt = 1; $attempt -le $attempts; $attempt++) {
+    try {
+      $response = Invoke-WebRequest -Uri "$address/local-ca.crt" -UseBasicParsing -TimeoutSec 10
+      $pem = [string]$response.Content
+      break
+    } catch {
+      Write-Note "attempt $attempt of $attempts could not read $address/local-ca.crt: $($_.Exception.Message)"
+      Start-Sleep -Seconds 3
+    }
   }
+} finally {
+  [Net.ServicePointManager]::ServerCertificateValidationCallback = $null
 }
-[Net.ServicePointManager]::ServerCertificateValidationCallback = $null
 
 if ([string]::IsNullOrWhiteSpace($pem)) {
   Write-Note 'the clinic''s server did not answer: no certificate was installed, and the app will offer to install it'
