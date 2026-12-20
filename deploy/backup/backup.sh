@@ -158,6 +158,11 @@ trap 'on_signal 130' INT
 fail_files() {
   REASON="$1"
   LIST="$2"
+  # #211: how many of these are leftovers from the plaintext mirror an older version wrote. A plaintext path that also exists as
+  # `<path>.age` was left by the old `rclone copy`, and the remedy is to delete it; a plaintext path with no `.age` sibling is a document
+  # this build did not write and the operator has to look at. Both fail the run - the scan is unchanged - but the alert says which one it is,
+  # because an operator's instinct at a failing upgrade is to disable the check rather than clear the target.
+  LEGACY="${3:-0}"
   # T071-02: the same reason and the same paths reach the record. Without this the alert named `files-unencrypted` while the screen showed
   # `unexpected-exit`, which is exactly the disagreement this record exists to prevent.
   FAIL_REASON="$1"
@@ -168,7 +173,15 @@ fail_files() {
   state_set detail "$FAIL_DETAIL"
   MORE=""
   [ "$COUNT" -gt 10 ] && MORE=",\"more\":$((COUNT - 10))"
-  echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$REASON\",\"count\":$COUNT,\"files\":[$NAMES]$MORE}" >&2
+  # Always stated, including zero: "none of these is a mirror leftover" is the answer that tells an operator to look rather than delete.
+  LEGACY_FIELD=",\"legacy_mirror\":${LEGACY:-0}"
+  REMEDY=""
+  # Every plaintext file has an encrypted twin: this target is an upgraded installation, not a leak, and the one line that clears it is worth
+  # more than any explanation. A mixed target gets the count and no remedy, because part of it needs a person.
+  if [ "$LEGACY" = "$COUNT" ] && [ "$COUNT" -gt 0 ] 2>/dev/null; then
+    REMEDY=",\"remedy\":\"rclone delete --exclude=*.age \$BACKUP_REMOTE/files/\""
+  fi
+  echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$REASON\",\"count\":$COUNT,\"files\":[$NAMES]$MORE$LEGACY_FIELD$REMEDY}" >&2
   exit 1
 }
 
@@ -458,10 +471,17 @@ if [ "$STORAGE_DRIVER" = "local" ] && [ -d "$LOCAL_UPLOAD_DIR" ]; then
     fail_with_detail "files-uncreatable" "$(grep -vi 'notice' "$WORK/rclone.err" 2>/dev/null | head -1 || true)"
   if FILES_LISTING="$(rclone lsf -R --files-only "$BACKUP_REMOTE/files/" 2>"$WORK/rclone.err")"; then
     PLAINTEXT="$(printf '%s\n' "$FILES_LISTING" | grep -v '\.age$' | grep -v '^$' || true)"
+    # #211: of those, the ones an older version's plaintext mirror left behind - each has its encrypted twin in the same target.
+    LEGACY=0
+    if [ -n "$PLAINTEXT" ]; then
+      LEGACY="$(printf '%s\n' "$PLAINTEXT" | while IFS= read -r LEGACY_PATH; do
+        printf '%s\n' "$FILES_LISTING" | grep -qxF "$LEGACY_PATH.age" && printf 'x\n'
+      done | wc -l | tr -d ' ')"
+    fi
   else
     fail_with_detail "files-unlistable" "$(grep -vi 'notice' "$WORK/rclone.err" 2>/dev/null | grep -i 'error\|denied\|failed\|not found' | head -1 || true)"
   fi
-  [ -z "$PLAINTEXT" ] || fail_files "files-unencrypted" "$PLAINTEXT"
+  [ -z "$PLAINTEXT" ] || fail_files "files-unencrypted" "$PLAINTEXT" "$LEGACY"
 fi
 
 if [ -n "${BACKUP_HEARTBEAT_URL:-}" ]; then

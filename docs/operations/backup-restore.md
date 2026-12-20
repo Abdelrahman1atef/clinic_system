@@ -43,7 +43,10 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
   **Upgrading an installation that already backed documents up.** Before this change the mirror was a plain `rclone copy`, so a
   target written by an older run holds `files/<path>` in the clear beside the new `files/<path>.age`. The scan refuses that target
   — correctly — and the mirror only ever adds files, so every run fails with `reason: files-unencrypted` until the old copies are
-  gone. The alert names up to ten paths and counts the rest. One line clears them, from the `deploy/` folder:
+  gone. The alert names up to ten paths and counts the rest, and since #211 it also says how many of them are that leftover
+  (`"legacy_mirror":N`, where each plaintext file has its encrypted twin). When every one of them is a leftover the alert carries the
+  remedy line itself; when the count is lower, part of the target is something this build did not write and needs a person. One line
+  clears the leftovers, from the `deploy/` folder:
 
   ```sh
   docker compose run --rm --no-deps backup sh -c 'rclone delete --exclude "*.age" "$BACKUP_REMOTE/files/"'
