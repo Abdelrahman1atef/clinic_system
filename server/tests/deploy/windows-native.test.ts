@@ -357,6 +357,11 @@ describe('the native stack, as an installation rather than a database', () => {
     // SCM has not made yet. The first run of this step failed on exactly that, at the directory that holds every secret the installation has.
     expect(at(script, '$gatewayInstall = Invoke-Native')).toBeLessThan(at(script, "Set-SecretsAcl -Path $secretsDir -ReadAccounts @("));
     expect(at(script, "Set-SecretsAcl -Path $secretsDir -ReadAccounts @(")).toBeLessThan(at(script, '$gatewayStart = Invoke-Native'));
+    // And the grants wait for the account to resolve: a virtual account becomes resolvable a moment after `install` returns, not during it, and the
+    // second run of the gateway step proved that with "No mapping between account names and security IDs was done" on the directory that holds every
+    // secret. Ordering alone was not enough; the wait is the fix.
+    expect(script).toContain('function Wait-Account');
+    expect(at(script, 'Wait-Account -Name')).toBeLessThan(at(script, 'Set-DirectoryAcl -Path $uploadsDir -Grant $serviceGrants'));
   });
 });
 
@@ -396,6 +401,16 @@ describe('the Windows job that runs it', () => {
   it('builds the server the way the services run it, before the stack starts', () => {
     expect(at(workflow, 'npm run build')).toBeLessThan(at(workflow, 'native-stack.ps1'));
     expect(script).toContain('dist\\server.js');
+  });
+
+  it('posts the native stack\'s own log on the pull request when it fails', () => {
+    // A job log needs a token and the reviewer does not have one. The desktop proof has had this step since it cost three rounds of reading a red
+    // nobody could see; the native stack - now the thing that installs the clinic - did not, which is what made a step-9 failure unreadable.
+    const step = workflow.slice(at(workflow, "- name: the native stack's log, on the pull request"));
+    expect(step).toContain("Get-ChildItem -Path $env:TEMP -Filter 'native-stack-*.log'");
+    expect(step).toContain('gh pr comment');
+    expect(step).toContain('function Redact');
+    expect(step).toContain('if: failure()');
   });
 
   it('would cover a connection string added to the example without an edit to the script', () => {

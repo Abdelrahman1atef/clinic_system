@@ -111,6 +111,50 @@ jobs:
           }
           Get-Service -Name 'kelancare-postgres' -ErrorAction SilentlyContinue | Format-List | Out-String | Write-Host
 
+      # The native stack's own log, on the pull request, for the same reason the desktop proof's is: a job log needs a token to read, and the
+      # reviewer does not have one. This is the record that says which step failed and what it expected - without it, a red run of the thing that
+      # installs the clinic is a red run nobody can diagnose from the pull request.
+      - name: the native stack's log, on the pull request
+        if: failure()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          function Redact {
+            param([string]$Text)
+            $Text = [regex]::Replace($Text, '(?i)(password|secret|token|apikey|api_key)\s*=\s*[^\s;]+', '$1=***')
+            $Text = [regex]::Replace($Text, '(?i)postgres(ql)?://[^@\s]+@', 'postgresql://***@')
+            return $Text
+          }
+
+          $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+          if ($env:GITHUB_EVENT_NAME -ne 'pull_request' -or $null -eq $event.pull_request) {
+            Write-Host 'not a pull request: the log above is the only record of this failure'
+            exit 0
+          }
+          $head = [string] $event.pull_request.head.sha
+          $sections = New-Object System.Collections.Generic.List[string]
+          foreach ($file in @(Get-ChildItem -Path $env:TEMP -Filter 'native-stack-*.log' -ErrorAction SilentlyContinue)) {
+            $tail = @(Get-Content -LiteralPath $file.FullName -Tail 120 -ErrorAction SilentlyContinue)
+            Write-Host "===== $($file.FullName)"
+            $tail | ForEach-Object { Write-Host $_ }
+            $sections.Add('**' + $file.Name + '**' + [Environment]::NewLine + '```' + [Environment]::NewLine + (Redact ($tail -join [Environment]::NewLine)) + [Environment]::NewLine + '```')
+          }
+          if ($sections.Count -eq 0) {
+            Write-Host 'no native-stack log was written: the step that failed did not reach the script'
+            exit 0
+          }
+          $body = @(
+            ('**The native stack failed on `' + $head.Substring(0, 8) + '`.** Its own log: the step it reached, and its `FAILED at step n` line with what it expected and what it found. Posted here because a job log cannot be read without a token.')
+            ''
+          ) + $sections
+          $path = Join-Path $env:TEMP 'native-stack-failure-comment.md'
+          Set-Content -LiteralPath $path -Value ($body -join ([Environment]::NewLine + [Environment]::NewLine)) -Encoding utf8
+          gh pr comment $event.pull_request.number --body-file $path
+          if ($LASTEXITCODE -eq 0) { Write-Host 'the tail above was posted to the pull request as a comment' }
+          else { Write-Host ('THE COMMENT COULD NOT BE POSTED (gh exited ' + $LASTEXITCODE + '): the tail above is the only record of this failure') }
+          exit 0
+
       # The desktop proof's own log, where this lane can read it without a token. It prints every step it reached and, on its own failure, a
       # `FAILED (n)` line with what it expected and what it got - and the first two rounds of this proof were read through a job log that needs one.
       - name: the desktop proof's log, on the pull request

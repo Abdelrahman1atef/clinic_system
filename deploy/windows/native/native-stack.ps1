@@ -176,6 +176,25 @@ function Set-SecretsAcl {
   Set-DirectoryAcl -Path $Path -Grant $grants
 }
 
+# A virtual service account is resolvable a moment after the service control manager creates it, not at the instant `install` returns. `icacls`
+# does not wait, and its refusal is about the name rather than about the directory - "No mapping between account names and security IDs was done" -
+# which reads like a permissions problem and is a race. This is the wait, bounded, with the name in the message if it never resolves.
+function Wait-Account {
+  param([string]$Name, [int]$Seconds = 60)
+  $deadline = (Get-Date).AddSeconds($Seconds)
+  while ((Get-Date) -lt $deadline) {
+    try {
+      $account = New-Object System.Security.Principal.NTAccount($Name)
+      $sid = $account.Translate([System.Security.Principal.SecurityIdentifier])
+      return $sid.Value
+    }
+    catch {
+      Start-Sleep -Milliseconds 500
+    }
+  }
+  throw ('the account ' + $Name + ' did not resolve within ' + $Seconds + ' seconds: the service exists, its virtual account does not')
+}
+
 # A grant added to whatever a directory already has, for the one case where removing inheritance would be a regression: `Host` inherits from
 # Program Files, and the recovery service's own account reads age and rclone out of `Host\bin` without this script granting it. Adding is the right
 # shape there; replacing the set is right for the data directories, where the point is that only the named accounts can read them.
@@ -726,6 +745,7 @@ $envLines
 # The accounts exist now, and only now: `icacls` cannot map a virtual account that has not been registered, so a grant in step 1 would fail on a
 # clean machine and succeed on the second run - which reads as flakiness rather than as a bug. The recovery service learned this the same way.
 try {
+  foreach ($service in $services) { $sid = Wait-Account -Name ('NT SERVICE\' + $service.Name) }
   $serviceGrants = @()
   $readGrants = @()
   foreach ($service in $services) {
@@ -900,11 +920,12 @@ if ($gatewayInstall.Code -ne 0) {
   Fail 9 ('the ' + $GatewayServiceName + ' service to be installed') ($GatewayServiceName + '.exe install exited ' + $gatewayInstall.Code) 'The message above is WinSW''s own. A service with this name that could not be removed, or a missing .NET Framework, are the two usual causes.'
 }
 # The gateway's own state, and the grants it needs - here, after the service is installed, because registering it is what creates the virtual
-# account. `icacls` cannot map an account the service control manager has not made yet, and it says so as "No mapping between account names and
+# account, and after waiting for that account to resolve, because the SCM creates it a moment after `install` returns rather than during it. `icacls` cannot map an account the service control manager has not made yet, and it says so as "No mapping between account names and
 # security IDs was done" on the directory that holds every secret this installation has. That is how the first run of this step failed.
 $caddyData = Join-Path $secretsDir 'caddy'
 if (-not (Test-Path -LiteralPath $caddyData)) { New-Item -ItemType Directory -Path $caddyData -Force | Out-Null }
 try {
+  $gatewaySid = Wait-Account -Name ('NT SERVICE\' + $GatewayServiceName)
   Set-SecretsAcl -Path $secretsDir -ReadAccounts @('NT SERVICE\' + $ApiServiceName, 'NT SERVICE\' + $WorkerServiceName, 'NT SERVICE\' + $GatewayServiceName)
   Set-DirectoryAcl -Path $caddyData -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($env:USERNAME + ':(OI)(CI)F'), ('NT SERVICE\' + $GatewayServiceName + ':(OI)(CI)M'))
 }
