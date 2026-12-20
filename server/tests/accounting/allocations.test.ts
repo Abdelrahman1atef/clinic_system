@@ -202,3 +202,4 @@ it('requires a separate authorized actor to approve a complete fixed-plan alloca
   expect(await prisma.treatmentPlanAllocationLine.count({ where: { organization_id: organization.id } })).toBe(linesBefore);
   expect(await prisma.treatmentPlanAllocation.count({ where: { organization_id: organization.id } })).toBeGreaterThan(0);
 
+});
