@@ -343,6 +343,17 @@ describe('the native stack, as an installation rather than a database', () => {
     expect(script).toContain('the install continues, and the shell');
     expect(script).toContain('$trustCode = [string]$trust.Code');
   });
+
+  it('grants the services read access to what they run, rather than assuming Program Files does', () => {
+    // A virtual service account is not `Users`: a directory under Program Files that inherits its permissions grants it nothing. The gateway reads
+    // the app it serves and its own Caddyfile; the API and the worker read the tree they run from and the supervisor the SCM starts them by. Added
+    // rather than set, because `Host` inherits from Program Files and the recovery service's account already reads age and rclone from `Host\bin`.
+    expect(script).toContain('function Add-DirectoryGrant');
+    expect(script).toContain('Add-DirectoryGrant -Path $siteRoot -Grant $gatewayRead');
+    expect(script).toContain('Add-DirectoryGrant -Path $gatewayDir -Grant $gatewayRead');
+    expect(script).toContain('Add-DirectoryGrant -Path $binDir');
+    expect(script).toContain('Add-DirectoryGrant -Path $serverDir');
+  });
 });
 
 describe('the gateway configuration', () => {

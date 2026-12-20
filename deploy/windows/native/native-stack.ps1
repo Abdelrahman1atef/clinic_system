@@ -176,6 +176,18 @@ function Set-SecretsAcl {
   Set-DirectoryAcl -Path $Path -Grant $grants
 }
 
+# A grant added to whatever a directory already has, for the one case where removing inheritance would be a regression: `Host` inherits from
+# Program Files, and the recovery service's own account reads age and rclone out of `Host\bin` without this script granting it. Adding is the right
+# shape there; replacing the set is right for the data directories, where the point is that only the named accounts can read them.
+function Add-DirectoryGrant {
+  param([string]$Path, [string[]]$Grant)
+  if (-not (Test-Path -LiteralPath $Path)) { return }
+  $icaclsArgs = @($Path, '/grant')
+  foreach ($entry in $Grant) { $icaclsArgs += $entry }
+  $result = Invoke-Native -Exe 'icacls.exe' -ArgList $icaclsArgs -Quiet
+  if ($result.Code -ne 0) { throw ('icacls ' + $Path + ' failed: ' + $result.Output) }
+}
+
 # What the ACL actually says, read back rather than assumed: the inheritance is gone, and nobody who was not named can read it.
 function Assert-AclClosed {
   param([string]$Path, [string]$Step, [string]$Description)
@@ -823,6 +835,21 @@ try {
 }
 catch {
   Fail 9 'the gateway to be given the access its own state needs' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
+}
+
+# What the three services have to read, granted explicitly rather than assumed: a virtual service account is not `Users`, and a Program Files
+# directory that inherits its permissions grants a service nothing by default. The gateway reads the app it serves and its own configuration; the
+# API and the worker read the tree they run from and the supervisor they are started by. Added, not set: `Host` inherits from Program Files, and the
+# recovery service's account already reads age and rclone from `Host\bin` on that inheritance.
+try {
+  $gatewayRead = @('NT SERVICE\' + $GatewayServiceName + ':(OI)(CI)RX')
+  Add-DirectoryGrant -Path $siteRoot -Grant $gatewayRead
+  Add-DirectoryGrant -Path $gatewayDir -Grant $gatewayRead
+  Add-DirectoryGrant -Path $binDir -Grant (@($gatewayRead) + @(('NT SERVICE\' + $ApiServiceName + ':(OI)(CI)RX'), ('NT SERVICE\' + $WorkerServiceName + ':(OI)(CI)RX')))
+  Add-DirectoryGrant -Path $serverDir -Grant @(('NT SERVICE\' + $ApiServiceName + ':(OI)(CI)RX'), ('NT SERVICE\' + $WorkerServiceName + ':(OI)(CI)RX'))
+}
+catch {
+  Fail 9 'the services to be able to read what they run' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
 }
 
 # The name, in the hosts file. It is not cosmetic: the API refuses a loopback CLIENT_URL because a passkey's relying party needs a stable name, so an
