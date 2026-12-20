@@ -32,13 +32,19 @@
       {
         "from": "installer/generated/trust-root.ps1",
         "to": "trust-root.ps1"
+      },
+      {
+        "from": "payload",
+        "to": "payload"
       }
     ],
     "win": {
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "resources/icon.png"
@@ -52,6 +58,7 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Kelan Care"
-    }
+    },
+    "compression": "store"
   }
 }

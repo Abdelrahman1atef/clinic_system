@@ -4,3 +4,4 @@ src/generated/
 installer/generated/
 test-results/
 playwright-report/
+payload/

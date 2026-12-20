@@ -1,0 +1,178 @@
+name: Windows installer
+
+# 079 (WP-06, #153): the one file a clinic is given. The payload `windows-setup.yml` proves is packed into an NSIS installer here, with the clinic's
+# address compiled in, and the installer is then downloaded and run on a clean runner - because the thing a person double-clicks is the thing that has
+# to be proved, not the directory the payload lives in.
+#
+# The install is run silently in the second job. What that job asserts is what the setup's own final page would claim: the clinic answers on
+# https://clinic.local with the certificate verified, the app is served, the four services are running, and the trust record names the address.
+#
+# Signing is waived for this build (the owner's call, 2026-12-20): the .exe is unsigned, SmartScreen warns, and the warning is expected. What is not
+# waived is saying what happened - `installer.nsh` names each stage as it runs and shows the failing step in a box when there is one.
+
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'deploy/windows/**'
+      - '.github/workflows/windows-installer.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: the setup, built for the clinic's address
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            package-lock.json
+            desktop/package-lock.json
+
+      # The archive the installation unpacks, pinned to a version rather than `latest`, the same file the other two Windows lanes use.
+      - name: the PostgreSQL binaries
+        shell: pwsh
+        run: |
+          $url = 'https://get.enterprisedb.com/postgresql/postgresql-16.11-1-windows-x64-binaries.zip'
+          $zip = 'C:\pg\postgresql-16.11-1-windows-x64-binaries.zip'
+          New-Item -ItemType Directory -Path 'C:\pg' -Force | Out-Null
+          if (-not (Test-Path -LiteralPath $zip)) { Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing }
+          $size = (Get-Item -LiteralPath $zip).Length
+          Write-Host "the archive is $size bytes"
+          if ($size -lt 100MB) { throw "the archive is $size bytes, which is not the EDB binaries zip" }
+
+      - name: the server, built the way the services run it
+        working-directory: server
+        run: |
+          npm ci
+          npm run build
+
+      - name: the clinic app, built the way the gateway serves it
+        env:
+          VITE_API_URL: /api/v1
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build -w client
+
+      # The payload, built by the script that verifies its own binaries again on the clinic's machine, into the directory the installer packs.
+      - name: the payload
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\build-payload.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip -OutputDir desktop\payload
+
+      # The setup itself. `CLINIC_ADDRESS` is what the shell and the installer are compiled with, and the build refuses without it - one build per
+      # clinic, which is the decision recorded in `desktop/address.md`.
+      - name: the setup, for https://clinic.local
+        working-directory: desktop
+        env:
+          CLINIC_ADDRESS: https://clinic.local
+        run: |
+          npm ci --no-audit --no-fund
+          npm run dist
+
+      - name: what was built
+        shell: pwsh
+        run: |
+          Get-ChildItem -LiteralPath desktop\dist -Filter '*.exe' | ForEach-Object {
+            Write-Host ($_.Name + '  ' + [math]::Round($_.Length / 1MB) + ' MB')
+          }
+          $setup = Get-ChildItem -LiteralPath desktop\dist -Filter '*.exe' | Select-Object -First 1
+          if ($setup -eq $null) { throw 'no .exe in desktop\dist: the setup was not built' }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kelancare-setup
+          path: desktop/dist/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  install:
+    name: the setup, run on a machine that has nothing
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: kelancare-setup
+          path: D:\setup
+
+      - name: run the setup, the way a person does
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
+          if ($setup -eq $null) { throw 'the artifact holds no .exe' }
+          Write-Host ('running ' + $setup.FullName + ' (' + [math]::Round($setup.Length / 1MB) + ' MB)')
+          # The artifact arrives with a zone marker; SmartScreen is what a person sees and what signing would remove, and this lane is not testing
+          # SmartScreen. Unblocked, the setup runs.
+          Unblock-File -LiteralPath $setup.FullName
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru
+          if (-not $process.WaitForExit(5400000)) { throw 'the setup did not finish within 90 minutes' }
+          Write-Host ('the setup exited ' + $process.ExitCode)
+          if ($process.ExitCode -ne 0) { throw ('the setup exited ' + $process.ExitCode) }
+
+      # What the setup says it did, checked from outside it: the shell is where a Start-menu shortcut would point, the program the services run is
+      # inside the installation rather than in the payload the setup carried, and the payload itself is gone with the setup.
+      - name: the shell and the clinic are both installed
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $shell = Join-Path $env:ProgramFiles 'Kelan Care\Kelan Care.exe'
+          if (-not (Test-Path -LiteralPath $shell)) { throw ($shell + ' is not there: the shell was not installed') }
+          Write-Host ('shell: ' + $shell)
+          foreach ($path in @('C:\Program Files\Kelancare\Host\app\dist\server.js', 'C:\Program Files\Kelancare\Host\node\node.exe', 'C:\Program Files\Kelancare\Host\web\index.html')) {
+            if (-not (Test-Path -LiteralPath $path)) { throw ($path + ' is not there: the installation does not carry the program it runs') }
+            Write-Host ('  ' + $path)
+          }
+
+      - name: the clinic answers, and the services are running
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $ready = $null
+          for ($attempt = 0; $attempt -lt 30; $attempt++) {
+            try { $ready = Invoke-WebRequest -Uri 'https://clinic.local/health/ready' -UseBasicParsing -TimeoutSec 30; break } catch { Start-Sleep -Seconds 10 }
+          }
+          if ($ready -eq $null) { throw 'the clinic did not answer on https://clinic.local/health/ready' }
+          Write-Host ("/health/ready: HTTP " + $ready.StatusCode + " " + $ready.Content)
+          if ($ready.StatusCode -ne 200) { throw 'the clinic did not answer 200 on its own address' }
+          $app = Invoke-WebRequest -Uri 'https://clinic.local/' -UseBasicParsing -TimeoutSec 60
+          if ($app.StatusCode -ne 200) { throw 'the app was not served' }
+          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+            $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+            if ($null -eq $service) { throw ($name + ' is not installed') }
+            Write-Host ($name + ': ' + $service.Status)
+            if ($service.Status -ne 'Running') { throw ($name + ' is ' + $service.Status) }
+          }
+          $record = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json' -Raw | ConvertFrom-Json
+          Write-Host ('trusted root: ' + $record.thumbprint + ' for ' + $record.address)
+          if ($record.address -ne 'https://clinic.local') { throw ('the trust record names ' + $record.address) }
+
+      - name: the installation's log, when it failed
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem $env:TEMP -Filter 'native-stack-*.log' -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "=== $($_.FullName)"
+            Get-Content -LiteralPath $_.FullName -Tail 200
+          }
+          foreach ($name in @('clinic-api', 'clinic-worker', 'clinic-gateway')) {
+            foreach ($suffix in @('.out.log', '.err.log')) {
+              $path = Join-Path 'C:\ProgramData\Kelancare\Logs' ($name + $suffix)
+              if (Test-Path -LiteralPath $path) { Write-Host "=== $path"; Get-Content -LiteralPath $path -Tail 80 }
+            }
+          }
