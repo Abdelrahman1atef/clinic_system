@@ -5485,6 +5485,8 @@
     "requestSubmitted": "Request sent for independent approval."
   },
   "invoice": {
+    "not_in_accounts_no_book": "Invoice {{number}} is issued. The accounts did not record it, because the clinic's books are not activated yet. The owner can activate them in Accounting.",
+    "not_in_accounts_before_start": "Invoice {{number}} is issued. The accounts did not record it, because its date is before the day the clinic's books start.",
     "list_count": "Invoices: {{total}}",
     "amount_paid": "Paid amount",
     "visit_date": "Visit date",

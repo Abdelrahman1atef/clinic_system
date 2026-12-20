@@ -2116,11 +2116,12 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
       issued_by: actor.id,
       due_date: invoice.due_date ?? parseDate(addDays(today, settings.payment_terms_days)),
     });
-    await captureIssuedInvoice(tx, { ...invoice, invoice_date: parseDate(today) }, issuedItems, locked.branch_id);
+    // #129: what the ledger did with this invoice, carried back to the desk - an invoice that posts nothing must not look like one that did.
+    const ledger = await captureIssuedInvoice(tx, { ...invoice, invoice_date: parseDate(today) }, issuedItems, locked.branch_id);
     // 063: LAST in the transaction - the e-invoice document(s) and the unit's chain row (a row lock lasts until COMMIT; data-model.md, locking order).
     const einvoice = await runOnIssued({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'invoice', record_id: id, issued_at: now });
     if (einvoice.mode !== 'none') await repo.setInvoiceEInvoice(tx, id, einvoice);
-    return { branch_id: locked.branch_id, status, number, terms: { vat_rate: Number(invoice.vat_rate.toString()).toFixed(2), vat_exempt_reason: invoice.vat_exempt_reason, exempt_lines: exemptLines } };
+    return { branch_id: locked.branch_id, status, number, terms: { vat_rate: Number(invoice.vat_rate.toString()).toFixed(2), vat_exempt_reason: invoice.vat_exempt_reason, exempt_lines: exemptLines }, ledger };
   });
   // 061 (FR-006): the issue records the tax terms it was checked against (the generic middleware records changed columns only).
   void recordInvoice('update', { id, branch_id: issued.branch_id }, { status: { before: 'draft', after: issued.status }, invoice_number: { before: null, after: issued.number }, vat_terms: { before: null, after: issued.terms } }, actor, meta);
@@ -2128,7 +2129,8 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
   // 025 (research R7, FR-032): the branch's dashboard shows the issued invoice at its next read.
   await invalidateDashboard(actor.organization_id, branch_id);
   await admitIfPaid(id, actor, meta);
-  return detailOf(id, actor.organization_id, 'all');
+  // #129: `ledger` rides along with the invoice the desk gets back, so the screen can say whether the accounts recorded it.
+  return { ...(await detailOf(id, actor.organization_id, 'all')), ledger: issued.ledger };
 };
 
 /**

@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { formatMoney } from '../utils/money';
+import { ledgerNotice } from '../utils/ledger-notice';
 import { InvoiceLineDialog } from '../components/billing/InvoiceLineDialog';
 import { PaymentDialog } from '../components/billing/PaymentDialog';
 import EInvoiceBanner from '../components/einvoicing/EInvoiceBanner';
@@ -89,12 +90,14 @@ export default function Invoice() {
   // 061 (MVP v1.61 §12 rule 17): the message of an issue refused because the tax terms changed — shown with a *Refresh* button.
   const [vatChanged, setVatChanged] = useState<{ message: string; lines: string[] } | null>(null);
 
-  const run = async (key: string, action: () => Promise<unknown>, success: string) => {
+  const run = async <T,>(key: string, action: () => Promise<T>, success: string | ((result: T) => { message: string; variant?: 'success' | 'warning' })) => {
     setBusy(key);
     setVatChanged(null);
     try {
-      await action();
-      toast.show({ variant: 'success', message: success });
+      const result = await action();
+      const shown = typeof success === 'string' ? { message: success } : success(result);
+      // #129: a warning under a green tick is the noise problem - the desk learns to dismiss green, and then dismisses the one that matters.
+      toast.show({ variant: shown.variant ?? 'success', message: shown.message });
       await load();
     } catch (err) {
       if (isVatChanged(err)) setVatChanged({ message: err.message, lines: vatChangeLines(err.details, t) });
@@ -271,7 +274,10 @@ export default function Invoice() {
             {isZeroFollowUp && <Badge variant="neutral">{t('invoice.zero_follow_up')}</Badge>}
             <EInvoiceChip einvoice={invoice.einvoice} />
             {canEdit && (
-              <Button size="sm" isLoading={busy === 'issue'} onClick={() => void run('issue', () => invoicesApi.issue(invoice.id), t('invoice.issued'))}>
+              <Button size="sm" isLoading={busy === 'issue'} onClick={() => void run('issue', () => invoicesApi.issue(invoice.id), (issued) => {
+                const notice = ledgerNotice(issued, t);
+                return notice ? { message: notice, variant: 'warning' as const } : { message: t('invoice.issued') };
+              })}>
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                 {t('invoice.actions.issue')}
               </Button>

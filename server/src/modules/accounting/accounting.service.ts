@@ -1031,14 +1031,23 @@ interface IssuedInvoiceLineSnapshot {
   vat_exempt: boolean;
 }
 
+/**
+ * #129: what issuing a document did to the ledger, said out loud instead of returned as a bare `null`.
+ *
+ * `null` used to mean "no source event", which covered two different situations that a person at the desk cannot tell apart and that the screen
+ * said nothing about: the clinic has no activated book (nothing is being recorded at all yet), or the document's own day is before the book's
+ * cutover day (the ledger starts later than this document). Both are legitimate; neither is a reason to issue silently.
+ */
+export type LedgerOutcome = { posted: true } | { posted: false; reason: 'no_active_book' | 'before_cutover' };
+
 /** Snapshot issued invoice tax and payer allocations before the invoice transaction commits. */
 export async function captureIssuedInvoice(
   tx: Prisma.TransactionClient, invoice: IssuedInvoiceSnapshot, lines: readonly IssuedInvoiceLineSnapshot[], branchId: string,
-) {
+): Promise<LedgerOutcome> {
   const book = await findActiveAccountingBook(tx, invoice.organization_id);
-  if (!book?.activated_at) return null;
+  if (!book?.activated_at) return { posted: false, reason: 'no_active_book' };
   const effectiveDay = invoice.invoice_date.toISOString().slice(0, 10);
-  if (effectiveDay < book.cutover_day.toISOString().slice(0, 10)) return null;
+  if (effectiveDay < book.cutover_day.toISOString().slice(0, 10)) return { posted: false, reason: 'before_cutover' };
   const subtotalMinor = decimalMinor(invoice.subtotal, book.minor_digits);
   const earnedByLine = new Map<string, bigint>();
   let earnedMinor = 0n;
@@ -1094,7 +1103,7 @@ export async function captureIssuedInvoice(
     })),
   };
   const payloadHash = createHash('sha256').update(JSON.stringify(payload)).digest('hex');
-  return captureAccountingSource(tx, {
+  await captureAccountingSource(tx, {
     organization_id: invoice.organization_id,
     book_id: book.id,
     source_kind: 'invoice',
@@ -1106,6 +1115,7 @@ export async function captureIssuedInvoice(
     payload,
     payload_hash: payloadHash,
   });
+  return { posted: true };
 }
 
 /** Capture a credit note as an ordered invoice movement, preserving original line tax and earned/deferred evidence. */

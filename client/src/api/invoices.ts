@@ -383,7 +383,11 @@ export const deleteItem = async (itemId: string): Promise<{ id: string }> => (aw
 
 export const refresh = async (id: string): Promise<Invoice> => (await api.post<Invoice>(`/invoices/${id}/refresh`, {})).data;
 
-export const issue = async (id: string): Promise<Invoice> => (await api.post<Invoice>(`/invoices/${id}/issue`, {})).data;
+/** #129: what issuing an invoice did to the accounts, carried back so the desk is not told a half-truth. */
+export type LedgerOutcome = { posted: true } | { posted: false; reason: 'no_active_book' | 'before_cutover' };
+
+export const issue = async (id: string): Promise<Invoice & { ledger?: LedgerOutcome }> =>
+  (await api.post<Invoice & { ledger?: LedgerOutcome }>(`/invoices/${id}/issue`, {})).data;
 
 export const cancel = async (id: string, reason: string): Promise<Invoice> => (await api.post<Invoice>(`/invoices/${id}/cancel`, { reason })).data;
 
