@@ -218,9 +218,40 @@ ever used** until you have re-encrypted every archive that key wrote, and keep a
 - Re-encrypting is not enough on its own for archives written after the compromise was possible but before you rotated; the window is
   "everything written while the key was out of your control".
 
-**The drill, which is the only proof the rotation did not orphan history.** Take an archive written **before** the rotation, restore it
-with the current key, and record the date. A drill on a fresh archive proves the new key works; it does not prove the old archives
-still open.
+## The drill: a person, a command, and an answer that can be no
+
+The drill is the only proof a rotation did not orphan history, so it is written as something a person runs and something that can
+fail. A drill on a fresh archive proves the new key works; it proves nothing about the archives the rotation was supposed to keep.
+
+1. **Pick the archive.** The oldest archive still on the disk that was written **before** the rotation. Note its name and the
+   recipient its manifest records.
+2. **Cheap check first.** `deploy/backup/check-key.sh <private-key-file> <target>` decrypts the newest dump's first block, its
+   manifest and one document, and answers `OK` or refuses with a reason code. It is fast enough to run before anything else.
+3. **Restore it for real, into a scratch database** - never over the clinic's:
+   ```sh
+   deploy/backup/restore.sh <dump> --key <private-key-file> --target <owner-database-url-of-a-scratch-database> \
+     --operator "<your name>" --reason "key rotation drill, <date>"
+   ```
+4. **What success looks like.** It exits 0, prints the elapsed time, and `verify-restore` counts the rows and the documents and
+   finds them equal to the manifest's counts. The recovered copy is left read-only (`installation_states = recovered`), which is
+   itself the evidence that what you have is a restore and not a copy somebody made.
+5. **What failure looks like, and what each one means.**
+   - *`… was not encrypted to this key: <key> does not open it (age: no identity matched)`*, or `key-wrong` from
+     `check-key.sh`: the current key does not open this archive. Either the archive was written to another recipient - the rotation
+     orphaned it, and the old private key has to be found **before** it is lost - or the key file is not the one you think it is.
+     Stop. Delete nothing.
+   - *Exit 0 but the counts are short of the manifest*: the archive itself is incomplete. That is a failed backup, not a failed
+     drill, and it is worth knowing before the day it is needed.
+   - *`files-unencrypted`, or documents missing after the restore*: the dump restored and the clinic's files did not. The documents
+     half of the target is the one to look at.
+   - *`… is not empty (N relations) — restore into an empty database, or pass --force to replace it`*: you pointed the restore at a
+     database that has tables. That refusal is the script protecting a live installation; use a fresh scratch database and run it
+     again.
+6. **Record the answer**: the date, the archive, the recipient that wrote it, who ran it, and what it said. That record is what the
+   go-live checklist's C2 points at, and `clinic-recovery status` says when it is more than 90 days old (#212).
+
+A drill nobody can fail is not a drill. Run it on an archive from before the rotation, with the current key, and accept "no" as an
+answer.
 
 **What this procedure does not give you:** no automatic re-wrap, no per-archive data key, no key id inside the archive, and nothing in
 the product that checks a rotation was done. Those are the hierarchy decisions #239 records; until they are built, the log and the
