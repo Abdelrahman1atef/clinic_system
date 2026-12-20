@@ -176,4 +176,29 @@ it('requires a separate authorized actor to approve a complete fixed-plan alloca
     expect.objectContaining({ account_id: deferred.id, debit_minor: 0n, credit_minor: 4500n }),
   ]));
   expect(agreement.agreed_total.toString()).toBe('90');
+
+  // #255: the guard's own sentence, asserted rather than described. #247's regression turned it into a plpgsql field error
+  // (`record "old" has no field "status"`) and every suite stayed green, because nothing read the message.
+  const refusals = [
+    await runAsOrganization(organization.id, () => prisma.treatmentPlanAllocationLine.deleteMany({ where: { organization_id: organization.id } }))
+      .then(() => null, (error: Error) => error.message),
+    await runAsOrganization(organization.id, () => prisma.treatmentPlanAllocation.deleteMany({ where: { organization_id: organization.id } }))
+      .then(() => null, (error: Error) => error.message),
+  ];
+  for (const message of refusals) {
+    expect(message).toContain('Treatment plan accounting allocations are immutable');
+    // And it is the guard speaking, not a column error wearing the same colour.
+    expect(message).not.toMatch(/has no field|does not exist/);
+  }
+
+  // The exemption, in the same place: a running tenant deletion may delete them, so the guard's other half is asserted rather than trusted.
+  const startedAt = new Date('2026-12-20T00:00:00Z');
+  await prisma.organization.update({ where: { id: organization.id }, data: { status: 'cancelled' } });
+  await prisma.tenantDeletion.create({ data: { organization_id: organization.id, scheduled_for: startedAt, retention_ends_at: startedAt,
+    scheduled_by_admin_id: owner.userId, scheduled_reason: 'Allocation guard exemption test', owner_confirmed_by_user_id: owner.userId,
+    owner_confirmed_at: startedAt, started_at: startedAt, status: 'running' } });
+  await expect(runAsOrganization(organization.id, () => prisma.treatmentPlanAllocationLine.deleteMany({ where: { organization_id: organization.id } })))
+    .resolves.toBeDefined();
+  await expect(runAsOrganization(organization.id, () => prisma.treatmentPlanAllocation.deleteMany({ where: { organization_id: organization.id } })))
+    .resolves.toBeDefined();
 });
