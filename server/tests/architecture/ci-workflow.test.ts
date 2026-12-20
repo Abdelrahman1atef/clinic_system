@@ -12,7 +12,7 @@ import path from 'path';
  */
 const yaml = require('js-yaml') as { safeLoad: (text: string) => unknown };
 
-type Step = { name?: string; uses?: string; run?: string; if?: string; env?: Record<string, string>; with?: Record<string, unknown>; 'timeout-minutes'?: number };
+type Step = { name?: string; uses?: string; run?: string; if?: string; env?: Record<string, string>; with?: Record<string, unknown>; 'timeout-minutes'?: number; 'working-directory'?: string };
 type Job = {
   needs?: string | string[];
   if?: string;
@@ -379,5 +379,28 @@ describe('the queue compatibility record states the version it measured', () => 
     }
     expect(text).toContain('npm audit --audit-level=high');
     expect(text).toContain('npm audit --omit=dev --audit-level=high');
+  });
+
+  // 079 (#193): the server suite runs only in CI, so a red shard has to say which test failed where it is read. The test step writes
+  // Jest's JSON and the step after it turns the failures into annotations - and it is the step that fails the job, including when no
+  // results file was written, because a run that produced none did not finish.
+  it('annotates the failing server tests, and fails the shard on them', () => {
+    const text = readWorkflow('ci.yml');
+    const serverTest = (workflow.jobs as Record<string, Job>)['server-test'];
+    expect(serverTest).toBeDefined();
+    const run = serverTest.steps.find((step) => step.run?.includes('npx jest --shard='));
+    expect(run?.run).toContain('--json');
+    expect(run?.run).toContain('--outputFile=jest-results.json');
+    expect(run?.run).toContain('|| true');
+    const annotate = serverTest.steps.find((step) => step.run?.includes('annotate-jest-failures.mjs'));
+    expect(annotate).toBeDefined();
+    // `always()`: the annotation has to appear even though the step before it is allowed to fail.
+    expect(annotate?.if).toBe('always()');
+    // Tied together, not asserted separately: renaming the results file in one step and not the other has to red this test rather than a run.
+    const resultsFile = /--outputFile=(\S+)/.exec(run?.run ?? '')?.[1];
+    expect(resultsFile).toBe('jest-results.json');
+    expect(annotate?.run).toBe(`node scripts/annotate-jest-failures.mjs ${resultsFile}`);
+    // Both steps read and write that file in the same directory, so they have to run in the same one.
+    expect(annotate?.['working-directory']).toBe(run?.['working-directory']);
   });
 });

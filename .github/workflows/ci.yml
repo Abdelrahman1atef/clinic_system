@@ -186,8 +186,15 @@ jobs:
       # surfaced this, T065). Each of the 3 shards still runs as its own job against its own database.
       # --testTimeout=60000: several suites set a longer budget for their own slow cases; the 20 s config default was what
       # the local gate tripped on. Jest still prints one FAIL line per failing suite and its own summary, not the passing ones.
+      # 079 (#193): `--json` writes what the next step turns into annotations. The test step is allowed to fail so the annotations always
+      # appear - the step below is what fails the job, and it fails for a missing results file too, because a run that produced none did
+      # not finish.
       - name: server tests (shard ${{ matrix.shard }}/3)
-        run: npx jest --shard=${{ matrix.shard }}/3 --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit --testTimeout=60000
+        run: npx jest --shard=${{ matrix.shard }}/3 --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit --testTimeout=60000 --json --outputFile=jest-results.json || true
+        working-directory: server
+      - name: annotate failing tests (shard ${{ matrix.shard }}/3)
+        if: always()
+        run: node scripts/annotate-jest-failures.mjs jest-results.json
         working-directory: server
 
   # 079 (#269): the database queue driver's semantics, which no jest suite can cover.
