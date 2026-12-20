@@ -1,20 +1,20 @@
 {
   "captured_at": "d7158fee",
-  "measured_on": "fix/177-seller-checks-outside-the-pilot-flag, after #177 moved the seller checks out of the flag",
+  "measured_on": "fix/178-reachable-refusals on master 915dc13e, after #177 and #178",
   "note": "Every case is a complete environment passed to a fresh start of server/src/config/env.ts, so a refusal counts as reachable only when a real start-up produces it. The two hand-built-only entries need a plain object the parser cannot produce: optional() fills a loopback default, so the guard never sees an empty value and the origin check reports the default's shape instead.",
   "counts": {
-    "refusal_sites": 36,
-    "measured_firing": 33,
-    "reachable": 33,
+    "refusal_sites": 35,
+    "measured_firing": 35,
+    "reachable": 35,
     "unbootable-only": 0,
-    "hand-built-only": 2,
-    "never": 1
+    "hand-built-only": 0,
+    "never": 0
   },
   "classes": {
     "reachable": "a start-up with that environment refuses",
     "unbootable-only": "refuses only when ALLOW_SANDBOX_EINVOICING=false, a configuration the process then refuses to start in (empty since #177: the seller checks run in the configuration that boots)",
-    "hand-built-only": "exists in the code but no start-up reaches it; actual_at_startup records what a start-up says instead (#178)",
-    "never": "cannot fire in any configuration (#178)"
+    "hand-built-only": "empty since #178: the two address refusals ask the environment, so a start-up reaches them",
+    "never": "empty since #178: the CORS_ORIGINS refusal was deleted - CLIENT_URL is required and is always an allowed origin"
   },
   "refusals": [
     {
@@ -364,32 +364,19 @@
       ],
       "line": ":496",
       "reason": "CLIENT_URL required",
-      "class": "hand-built-only",
-      "measured": false,
-      "message": "CLIENT_URL is required in production",
-      "actual_at_startup": "CLIENT_URL must use https (got http) — set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)"
+      "class": "reachable",
+      "measured": true,
+      "message": "CLIENT_URL is required in production"
     },
     {
       "settings": [
         "ADMIN_URL"
       ],
       "line": ":518",
-      "reason": "ADMIN_URL required (parsed configuration)",
-      "class": "hand-built-only",
-      "measured": false,
-      "message": "ADMIN_URL is required in production",
-      "actual_at_startup": "ADMIN_URL must use https (got http) — set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)"
-    },
-    {
-      "settings": [
-        "CORS_ORIGINS"
-      ],
-      "line": ":505",
-      "reason": "CORS_ORIGINS or CLIENT_URL required",
-      "class": "never",
-      "measured": false,
-      "message": null,
-      "actual_at_startup": null
+      "reason": "ADMIN_URL required",
+      "class": "reachable",
+      "measured": true,
+      "message": "ADMIN_URL is required in production"
     }
   ]
 }

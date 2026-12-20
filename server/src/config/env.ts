@@ -610,7 +610,11 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   if (vars.JWT_SECRET.length < 32 || isKnownExampleSecret(vars.JWT_SECRET)) {
     throw new Error('JWT_SECRET is too short or a known example value — set a strong, unique secret in production');
   }
-  if (!vars.CLIENT_URL || !vars.CLIENT_URL.trim()) {
+  // #178: `optional()` fills a loopback default for both addresses, so "the parsed value is empty" is a state no start-up can be in, and these
+  // refusals could never fire: a hosted installation that never set CLIENT_URL booted with a localhost origin and failed later, at the origin
+  // check, with a message about its shape rather than about the setting it never made. The guard asks the environment whether the operator set
+  // the value; `vars` still carries the value that is checked once it is set.
+  if (!process.env.CLIENT_URL?.trim()) {
     throw new Error('CLIENT_URL is required in production');
   }
   if (!vars.COOKIE_SECURE) {
@@ -618,9 +622,6 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   }
   if (!vars.REDIS_PASSWORD || !vars.REDIS_PASSWORD.trim()) {
     throw new Error('REDIS_PASSWORD is required in production');
-  }
-  if (!vars.CORS_ORIGINS.trim() && !vars.CLIENT_URL.trim()) {
-    throw new Error('CORS_ORIGINS is required in production (no allowed origin would be configured)');
   }
   // Audit C7-27: the production template ships `http://localhost:5174`-style values; refuse them rather than break origins and passkeys quietly.
   if (!vars.ALLOW_LOCAL_ORIGINS) {
@@ -630,9 +631,10 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
     // (profile-design.md §8: ADMIN_URL unset for a local profile).
     const origins: readonly ('CLIENT_URL' | 'ADMIN_URL')[] = caps.console ? ['CLIENT_URL', 'ADMIN_URL'] : ['CLIENT_URL'];
     for (const name of origins) {
-      // An empty value is "required", not "invalid": `:496` and the console's own check say so, and reporting it here as
-      // an unparseable address hid the ADMIN_URL refusal behind a message about its shape (#178).
-      if (!vars[name] || !vars[name].trim()) continue;
+      // An address the operator did not set is "required", not "invalid", and the required checks say so by name: checking the parsed value
+      // here would report `optional()`'s loopback default as a shape problem, which is the defect #178 records. So the question is whether the
+      // environment carries it, not whether the parsed default does.
+      if (!process.env[name]?.trim()) continue;
       const problem = placeholderOriginProblem(vars[name]);
       if (problem) {
         // T029-01: on the clinic's own machine a loopback address is refused too - but the fix is a name that resolves there, not a
@@ -653,7 +655,8 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
     if (!vars.PLATFORM_JWT_SECRET || isKnownExampleSecret(vars.PLATFORM_JWT_SECRET)) {
       throw new Error('PLATFORM_JWT_SECRET is required in production (a strong secret, different from JWT_SECRET)');
     }
-    if (!vars.ADMIN_URL?.trim()) {
+    // #178: the same reason as CLIENT_URL above - the parsed value carries the loopback default, so the operator's own environment is asked.
+    if (!process.env.ADMIN_URL?.trim()) {
       throw new Error('ADMIN_URL is required in production');
     }
     if (!vars.PLATFORM_ALLOWED_IPS.trim()) {
