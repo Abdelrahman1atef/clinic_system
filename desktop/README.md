@@ -177,6 +177,12 @@ the recovery lane does it, headed by the branch head from the event payload's `p
 is no `GITHUB_HEAD_SHA`; the reference has `GITHUB_HEAD_REF`). The first
 two rounds of this proof were read through a job log that needs a token.
 
+**Step 6 is where it stands now**: the install exits 0, registers itself, installs to `C:\Program Files\Kelan Care`, and `LocalMachine\Root` does
+not hold the served thumbprint thirty seconds later. The install's own run of `trust-root.ps1` is swallowed - NSIS prints what it said to a details
+log nobody sees in a silent install - so that step now runs the *installed* `resources\trust-root.ps1` on a miss and prints what it says. If it adds
+the root then, the script is fine and the install did not run it; if it cannot, its message is the reason the store is empty. Either way the next
+failure is a sentence rather than a guess.
+
 **Still not proven:**
 
 - **Windows' consent prompt.** A runner is already elevated, so `customInstall` runs `certutil` without a prompt. The prompt a clinic sees is

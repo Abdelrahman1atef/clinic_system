@@ -264,7 +264,20 @@ try {
   # 5. The store, and the record. The thumbprint is computed here from the served file, not read from the record - a record that agreed with
   #    itself would prove nothing.
   Say '--- 6/9  the store'
-  Wait-For { Test-InStore $thumbprint } 30 "certutil to list $thumbprint in LocalMachine\Root"
+  $deadline = (Get-Date).AddSeconds(30)
+  while ((Get-Date) -lt $deadline -and -not (Test-InStore $thumbprint)) { Start-Sleep -Seconds 2 }
+  if (-not (Test-InStore $thumbprint)) {
+    # The install's own run of the trust step is swallowed: NSIS prints what it said to a details log nobody sees in a silent install, which is how
+    # this failure arrived with no reason attached. So the installed script is run here, unchanged - the same file the install shipped, with the same
+    # address compiled in - and its output printed. If it reads and adds the root now, the script is not the problem and the install did not run it;
+    # if it cannot, its message is the reason the store is empty.
+    $trustStep = Join-Path $installed 'resources\trust-root.ps1'
+    Say '  the root is not in the store. The install''s run of the trust step is swallowed, so here is the installed script''s:'
+    if (-not (Test-Path -LiteralPath $trustStep)) { Fail 6 'the installer to ship the trust step' $trustStep }
+    $rerun = Invoke-Native -program 'powershell' -arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $trustStep)
+    Say "  it exited $($rerun.Code), and the store is $(if (Test-InStore $thumbprint) { 'holding' } else { 'still without' }) the root"
+    Fail 6 "certutil to list $thumbprint in LocalMachine\Root" 'it did not, 30 seconds after an install that exited 0 - the run above says why'
+  }
   Say '  it is in LocalMachine\Root'
   $record = Join-Path $env:ProgramData 'KelanCare\trusted-root.json'
   if (-not (Test-Path -LiteralPath $record)) { Fail 6 'the installer record' $record 'trust-root.ps1 writes it after it reads the store back.' }
