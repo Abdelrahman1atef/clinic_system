@@ -223,7 +223,9 @@ describe('the native Windows stack, as a file', () => {
       'the database cluster',
       'the server configuration',
       'the PostgreSQL service',
-      'the database and its roles',
+      // The program is copied into the installation at the head of this step, before anything runs it: the migrations and the API run from
+      // Host\app, not from the payload they were installed out of.
+      'the program, the database and its roles',
       'the API and the worker',
       'the gateway',
     ];
@@ -240,7 +242,9 @@ describe('the native Windows stack, as a file', () => {
     expect(at(script, "'register'")).toBeLessThan(at(script, "'dist/cli/db-roles.js'"));
     // The schema before the services that use it: an API service installed before the migrations starts, fails its boot and restarts until the
     // failure counter runs out - which is a red service, not a red step.
-    expect(at(script, "'prisma', 'migrate', 'deploy'")).toBeLessThan(at(script, "Head 8 'the API and the worker'"));
+    // The migration command, whichever way it is invoked: `node <prisma cli> migrate deploy`, because a payload has a runtime and no npm and `npx`
+    // is a script in npm's bin directory. The property is that the migrations run before the services that need the tables.
+    expect(at(script, "'migrate', 'deploy'")).toBeLessThan(at(script, "Head 8 'the API and the worker'"));
     expect(at(script, "Head 8 'the API and the worker'")).toBeLessThan(at(script, "Head 9 'the gateway'"));
   });
 
@@ -319,7 +323,12 @@ describe('the native stack, as an installation rather than a database', () => {
     // The gateway is Caddy, pinned by content: a binary an installation downloads is a supply-chain question and the answer is the hash. The
     // version is the one `deploy/web.Dockerfile` pins, which is the one the desktop proof runs.
     expect(script).toContain("[string]$CaddyZipSha256 = 'ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472'");
-    expect(script).toContain('$caddyDigest -ne $CaddyZipSha256.ToLower()');
+    // Pinned in the table, not checked by an inline comparison: Caddy is a release asset like age and rclone, so its archive digest is the row's
+    // `ArchiveSha256` and the download is checked against that, once, for every binary.
+    expect(script).toContain("Name = 'caddy'; File = 'caddy.exe'");
+    expect(script).toContain('ArchiveSha256 = $CaddyZipSha256.ToLower()');
+    expect(script).toContain("FileSha256 = '2622e239c79df700b0eb92cbd950d1edee365e155a7859f358f0e55f002df591'");
+    expect(script).toContain('if ($downloaded -ne $binary.ArchiveSha256)');
     expect(script).toContain("'deploy\\windows\\native\\Caddyfile'");
     // The name is in the hosts file and read back: the API refuses a loopback CLIENT_URL, so an installation whose name does not resolve cannot
     // start at all, and "it was written" is not the same claim as "it resolves".
@@ -358,7 +367,9 @@ describe('the native stack, as an installation rather than a database', () => {
     expect(script).toContain('Add-DirectoryGrant -Path $siteRoot -Grant $gatewayRead');
     expect(script).toContain('Add-DirectoryGrant -Path $gatewayDir -Grant $gatewayRead');
     expect(script).toContain('Add-DirectoryGrant -Path $binDir');
-    expect(script).toContain('Add-DirectoryGrant -Path $serverDir');
+    // What they run is the program and the runtime in the installation, `Host\app` and `Host\node`, not a tree they were installed from.
+    expect(script).toContain('Add-DirectoryGrant -Path $programDir -Grant $programRead');
+    expect(script).toContain('Add-DirectoryGrant -Path $runtimeDir -Grant $programRead');
     // And after the install, before the start: registering the service is what creates the virtual account, and `icacls` cannot map an account the
     // SCM has not made yet. The first run of this step failed on exactly that, at the directory that holds every secret the installation has.
     expect(at(script, '$gatewayInstall = Invoke-Native')).toBeLessThan(at(script, "Set-SecretsAcl -Path $secretsDir -ReadAccounts @("));
@@ -415,6 +426,126 @@ describe('the native stack, as an installation rather than a database', () => {
       expect(text).toContain('npm run build -w client');
       expect(text).toContain('VITE_API_URL: /api/v1');
     }
+  });
+});
+
+describe('the payload the setup carries', () => {
+  const installHost = fs.readFileSync(path.join(ROOT, 'deploy/windows/setup/install-host.ps1'), 'utf8');
+  const buildPayload = fs.readFileSync(path.join(ROOT, 'deploy/windows/setup/build-payload.ps1'), 'utf8');
+  const setupWorkflow = fs.readFileSync(path.join(ROOT, '.github/workflows/windows-setup.yml'), 'utf8');
+  // The step names, in the order the job runs them. Anchored on the `- name:` lines rather than on prose about them: a comment that mentions a step
+  // is not the step, and a check that cannot tell the two apart proves nothing.
+  const stepNames = [...setupWorkflow.matchAll(/^ {6}- name: (.+)$/gm)].map((match) => match[1].trim());
+
+  it("runs the installation with the payload's own runtime, shell, binaries and app", () => {
+    // The point of the payload is that a clinic's machine has none of these. If the entry point fell back to the PATH for any of them, the install
+    // would work on a developer's machine and fail on the one it exists for.
+    expect(installHost).toContain("'-RepoRoot', $PayloadRoot");
+    expect(installHost).toContain("'-BinariesDir', (Join-Path $PayloadRoot 'bin')");
+    expect(installHost).toContain("'-NodeExe', (Join-Path $PayloadRoot 'node\\node.exe')");
+    expect(installHost).toContain("'-BashPath', (Join-Path $PayloadRoot 'git\\usr\\bin\\bash.exe')");
+    expect(installHost).toContain("'-ClientDist', (Join-Path $PayloadRoot 'client\\dist')");
+    expect(installHost).toContain("'-TrustScript', (Join-Path $PayloadRoot 'desktop\\installer\\trust-root.ps1.in')");
+    // The exit code is the step that failed, and it is passed through rather than flattened: the installer shows it, and the log is named after it.
+    expect(installHost).toContain('exit $code');
+  });
+
+  it('names every piece before it runs anything', () => {
+    // A payload missing one file otherwise fails half way through an installation, with a message about that file and nothing about the payload.
+    for (const piece of ['deploy\\windows\\native\\native-stack.ps1', 'node\\node.exe', 'git\\usr\\bin\\bash.exe', 'server\\dist\\server.js', 'client\\dist\\index.html', 'bin\\caddy.exe', 'bin\\WinSW.exe']) {
+      expect(installHost).toContain(piece);
+    }
+    expect(installHost).toContain('postgresql-*-windows-x64-binaries.zip');
+  });
+
+  it('runs the clinic from the installation, not from the payload it was installed out of', () => {
+    // The payload is a download, and the installer deletes it. Both Node services used to take their executable and their working directory from
+    // the payload root, so the first thing an installer that cleaned up after itself would do is stop the API and the worker. The program and the
+    // runtime are copied into Host\app and Host\node, and nothing below that copy reaches back into the payload for either.
+    expect(script).toContain("$programDir = Join-Path $hostDir 'app'");
+    expect(script).toContain("$runtimeDir = Join-Path $hostDir 'node'");
+    expect(script).toContain("$nodeExePath = Join-Path $runtimeDir 'node.exe'");
+    expect(script).toContain('$serverDir = $programDir');
+    expect(script).not.toContain("$serverDir = Join-Path $script:RepoRoot 'server'");
+    expect(script).not.toContain('$nodeExePath = $NodeExe');
+    expect(script).toContain("'dist', 'prisma', 'node_modules'");
+    // Inside Program Files a directory grants a virtual service account nothing, and step 8 starts the services before step 9 runs: the read grants
+    // for the program and the runtime are made in step 8, before the first start, not with the gateway's.
+    expect(script).toContain('Add-DirectoryGrant -Path $runtimeDir -Grant $programRead');
+    expect(at(script, 'Add-DirectoryGrant -Path $runtimeDir')).toBeLessThan(at(script, "-ArgList @('start', $service.Name)"));
+    // And the lane proves it rather than taking the copy's word: the payload is deleted and the services restarted before the clinic is asked for
+    // its address, so an installation still running from where it was unpacked fails on the runner.
+    expect(setupWorkflow).toContain("Remove-Item -LiteralPath 'D:\\payload'");
+    expect(stepNames.indexOf('the payload is deleted, and the clinic still runs')).toBeGreaterThan(
+      stepNames.indexOf('the clinic, installed from the payload')
+    );
+    expect(stepNames.indexOf('the clinic answers, and the services are running')).toBeGreaterThan(
+      stepNames.indexOf('the payload is deleted, and the clinic still runs')
+    );
+  });
+
+  it('proves the payload\'s shell can run the script it is carried for', () => {
+    // The first install from the payload failed at step 3 with `deploy/local/start.sh: line 87: dirname: command not found`, and the next line
+    // reported `deploy/env.local.example is missing from this checkout` - one missing coreutil wearing two hats, because `start.sh` computes its root
+    // with `dirname "$0"` and an empty root makes every path under it missing. The shell's own `usr\bin` goes on the PATH before it is called, and
+    // both scripts ask the question rather than assuming the answer.
+    expect(script).toContain('$bashDir = Split-Path -Parent $bash');
+    expect(script).toContain("$env:PATH = $bashDir + ';' + $env:PATH");
+    expect(script).toContain("'dirname /a/b && pwd'");
+    expect(buildPayload).toContain("'dirname /a/b && pwd'");
+    expect(buildPayload).toContain('$bashExe = Join-Path $gitTarget');
+  });
+
+  it("checks a pinned binary's companions against their own digest", () => {
+    // `age-keygen.exe` is the tool that generates the key every backup is encrypted to. It sat in the table as a name to be tested for existence
+    // while the README said each file was checked against the same pinned digest: a substituted key generator beside a verified `age.exe` hands over
+    // the clinic's backups. Every companion now carries a digest, in the payload and after the archive is unpacked.
+    expect(script).toContain('AlsoSha256');
+    expect(script).toContain('1549c7049be32695594bedd09bbd352a94b6013a9d5c43364f3c6cd7a09ab61c');
+    expect(script).toContain('Get-CompanionPin');
+    expect(script).toContain('$companionDigest = (Get-FileHash -LiteralPath $companion -Algorithm SHA256).Hash.ToLower()');
+    // A row with a companion and no digest for it is a script defect, not a machine's problem: it throws by name rather than comparing to $null.
+    expect(script).toContain('add it to AlsoSha256 in the pinned table');
+  });
+
+  it('creates the machine it claims, instead of describing one', () => {
+    // A `windows-latest` image ships Git for Windows and Node.js, so a lane that only says "a machine that has nothing" passes on fallbacks a
+    // clinic's machine cannot use: -BashPath and -NodeExe would be arguments nothing had to honour. The step moves Git off the disk and runs on a
+    // PATH with no Node.js, and it fails if either is still reachable afterwards.
+    expect(stepNames).toContain('the machine has no Git and no Node.js');
+    expect(setupWorkflow).toContain('Rename-Item -LiteralPath $git');
+    expect(setupWorkflow).toContain('.off-the-machine');
+    expect(setupWorkflow).toContain("if (Test-Path -LiteralPath 'C:\\Program Files\\Git\\bin\\bash.exe')");
+    for (const probe of ['git.exe', 'node.exe', 'npm.cmd']) { expect(setupWorkflow).toContain(probe); }
+    // Not `bash.exe`: the image carries `C:\Windows\System32\bash.exe` (WSL) and System32 is on the PATH this step runs with, so probing it by name
+    // fails on a machine where Git is genuinely gone. Git's own shell is asked about by its path instead.
+    expect(setupWorkflow).toContain('C:\\Windows\\System32\\bash.exe');
+    expect(setupWorkflow).not.toContain("'bash.exe', 'node.exe'");
+    // Node.js is moved by directory, not by PATH entry: the runner prepends the paths `actions/setup-node` wrote to `GITHUB_PATH` to every step's
+    // PATH, so a step that sets its own PATH still has the tool cache on it. That is how this step failed the first time - `node.exe still resolves
+    // to C:\hostedtoolcache\windows\node\...` - and the probe asks with `-All`, because a second copy behind the first is the same defect.
+    expect(setupWorkflow).toContain('hostedtoolcache');
+    expect(setupWorkflow).toContain("$version.Name + '.off-the-machine'");
+    expect(setupWorkflow).toContain('Get-Command $probe -All');
+    // The install step runs under the emptied PATH, and Git and Node are put back before the runner's own post steps need them.
+    const installAt = setupWorkflow.indexOf('- name: the clinic, installed from the payload');
+    expect(setupWorkflow.slice(installAt, installAt + 900)).toContain('PATH:');
+    expect(stepNames).toContain('Git and Node back, for the steps after this');
+    expect(setupWorkflow).toContain('if: always()');
+  });
+
+  it('stages its binaries through the script that verifies them, rather than a second list', () => {
+    // The payload's binaries are the ones native-stack.ps1 pins and verifies - staged by that script with -BinariesOnly, so a version bump is one
+    // edit in one file. A download list here would be the second place to forget it.
+    expect(buildPayload).toContain("'-BinariesOnly'");
+    expect(buildPayload).toContain('deploy\\windows\\native\\native-stack.ps1');
+    for (const tool of ['caddy_', 'age-v', 'rclone-v', 'WinSW-x64']) {
+      expect(buildPayload).not.toContain(tool);
+    }
+    // The one thing it does fetch itself is the portable shell, and that is pinned by digest like the binaries: a payload that installs a shell from
+    // an unpinned URL is the same defect.
+    expect(buildPayload).toContain('PortableGitSha256');
+    expect(buildPayload).toContain('Get-FileHash');
   });
 });
 

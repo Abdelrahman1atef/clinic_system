@@ -1,0 +1,110 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  The clinic's host, installed from the payload this file travels in: no Docker, no internet, one script.
+
+.DESCRIPTION
+  079 (WP-06, #153). This is the entry point a clinic's machine runs, and the payload around it is the whole of what the installation needs:
+
+    bin\      age, age-keygen, rclone, WinSW and caddy, at the releases `deploy\windows\native\native-stack.ps1` pins, checked there against the
+              same digests a download would be
+    node\     the runtime the services run, because a clinic's machine has no Node.js
+    git\      a portable Git, because `deploy/local/start.sh` writes the installation's secrets and is a shell script
+    server\   the built API and the production dependencies it runs with
+    client\   the built clinic app the gateway serves
+    deploy\   the installation scripts themselves - this payload runs the same files the CI job runs, not a copy of their behaviour
+    desktop\  the installer's trust step, so the same script trusts the machine's root here and in the desktop install
+    postgresql-<version>-windows-x64-binaries.zip   the EDB archive the database service is unpacked from
+
+  What it does is call `native-stack.ps1` with the payload's paths and its exit code: the nine steps, the same nine the Windows job runs on
+  every pull request. A failure exits with the step number, which is what the installer shows and what the log file is named after.
+
+  The payload is read and not depended on afterwards. The program and the runtime are copied into the installation (`Host\app`, `Host\node`) and
+  every service points there, so this directory can be deleted once the install has finished - which is what the installer does, and what
+  `.github/workflows/windows-setup.yml` does before it asks the clinic for its address.
+
+  It must run as an administrator: the hosts file, the machine's Root store, the services and the Program Files tree all need it.
+
+.EXAMPLE
+  # from the payload directory, in an elevated PowerShell
+  powershell -ExecutionPolicy Bypass -File install-host.ps1
+#>
+param(
+  # Where the payload is. Empty means the directory this file is in, which is how the installer calls it.
+  [string]$PayloadRoot = '',
+  [string]$InstallRoot = 'C:\Program Files\Kelancare',
+  [string]$DataRoot = 'C:\ProgramData\Kelancare',
+  # The address this installation serves. It is the one the desktop shell was compiled with, so it is a fact about the build rather than a choice
+  # made on this machine - the installer passes the same value the build used.
+  [string]$ClinicAddress = 'https://clinic.local'
+)
+
+$ErrorActionPreference = 'Stop'
+if ($PayloadRoot -eq '') { $PayloadRoot = $PSScriptRoot }
+$PayloadRoot = (Resolve-Path -LiteralPath $PayloadRoot).Path
+
+function Say([string] $message) { Write-Host $message }
+function Fail([string] $what, [string] $detail) {
+  Say ''
+  Say ('FAILED: ' + $what)
+  Say ('  ' + $detail)
+  Say ('  payload: ' + $PayloadRoot)
+  exit 1
+}
+
+Say ('the clinic, from the payload in ' + $PayloadRoot)
+
+# Every piece is named before anything runs, because the alternative is a step that fails half way through with a message about a file nobody can
+# find. The list is the payload's contract, and a payload missing one of these is a build that should not have shipped.
+$required = @(
+  @{ Path = 'deploy\windows\native\native-stack.ps1'; What = 'the installation script' },
+  @{ Path = 'deploy\windows\native\Caddyfile'; What = 'the gateway configuration' },
+  @{ Path = 'deploy\local\start.sh'; What = 'the secret generation' },
+  @{ Path = 'desktop\installer\trust-root.ps1.in'; What = 'the trust step' },
+  @{ Path = 'node\node.exe'; What = 'the Node runtime' },
+  @{ Path = 'git\usr\bin\bash.exe'; What = 'the shell the secret generation runs in' },
+  @{ Path = 'bin\WinSW.exe'; What = 'the service supervisor' },
+  @{ Path = 'bin\caddy.exe'; What = 'the gateway' },
+  @{ Path = 'bin\age.exe'; What = 'the backup encryption tool' },
+  @{ Path = 'bin\age-keygen.exe'; What = 'the backup key generator' },
+  @{ Path = 'bin\rclone.exe'; What = 'the tool the backup writes through' },
+  @{ Path = 'server\dist\server.js'; What = 'the built API' },
+  @{ Path = 'client\dist\index.html'; What = 'the built clinic app' }
+)
+foreach ($item in $required) {
+  $full = Join-Path $PayloadRoot $item.Path
+  if (-not (Test-Path -LiteralPath $full)) { Fail ($item.What + ' in the payload') ($full + ' is not there') }
+  Say ('    ' + $item.Path)
+}
+$postgres = Get-ChildItem -LiteralPath $PayloadRoot -Filter 'postgresql-*-windows-x64-binaries.zip' -File | Select-Object -First 1
+if ($postgres -eq $null) { Fail 'the PostgreSQL binaries archive in the payload' 'no postgresql-*-windows-x64-binaries.zip in ' + $PayloadRoot }
+Say ('    ' + $postgres.Name)
+
+$nativeStack = Join-Path $PayloadRoot 'deploy\windows\native\native-stack.ps1'
+$arguments = @(
+  '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $nativeStack,
+  '-RepoRoot', $PayloadRoot,
+  '-InstallRoot', $InstallRoot,
+  '-DataRoot', $DataRoot,
+  '-PostgresZip', $postgres.FullName,
+  '-BinariesDir', (Join-Path $PayloadRoot 'bin'),
+  '-NodeExe', (Join-Path $PayloadRoot 'node\node.exe'),
+  '-BashPath', (Join-Path $PayloadRoot 'git\usr\bin\bash.exe'),
+  '-ClientDist', (Join-Path $PayloadRoot 'client\dist'),
+  '-TrustScript', (Join-Path $PayloadRoot 'desktop\installer\trust-root.ps1.in'),
+  '-ClinicAddress', $ClinicAddress
+)
+Say ''
+Say 'the nine steps the Windows job runs, on this machine:'
+& powershell @arguments
+$code = $LASTEXITCODE
+if ($code -ne 0) {
+  Say ''
+  Say ('FAILED at step ' + $code + ' - the step number is the exit code, and the log above says what it expected and what it found.')
+  Say ('the installation is at ' + $InstallRoot + ', the data at ' + $DataRoot + ', the log in ' + $env:TEMP)
+  exit $code
+}
+Say ''
+Say ('the clinic is at ' + $ClinicAddress + ' on this machine.')
+Say ('the payload in ' + $PayloadRoot + ' is no longer needed: the program and its runtime are in ' + $InstallRoot + ', and the services run from there.')
+exit 0

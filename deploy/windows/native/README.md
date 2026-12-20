@@ -17,7 +17,7 @@ the machine's own store:
 | 4 | `initdb` into `ProgramData\Database`, UTF-8, SCRAM, with the owner password the `.env` already carries |
 | 5 | the port, the loopback listen address, and a log directory, so a failed start is readable |
 | 6 | `pg_ctl register` as a Windows service, the ACL the service account needs, and a wait for `pg_isready` |
-| 7 | `db-roles` then `prisma migrate deploy` |
+| 7 | the program into the installation: `server\` (the built API, `prisma\` and the production `node_modules`) is copied to `Host\app` and `node.exe` to `Host\node`, stopping the two Node services first on a reinstall so a file in use is not the failure, then `db-roles` and `prisma migrate deploy` run from `Host\app` |
 | 8 | `clinic-api` and `clinic-worker` as WinSW services, each running `node dist/server.js` with the `.env` and its own `PROCESS_ROLE` - the HTTP tier and the schedulers in two processes - then the accounts' permissions granted (which `icacls` cannot do before the service exists), and `/health/ready` and the worker's `/health` waited for |
 | 9 | the gateway: Caddy 2.11.9 from its release archive, checked by SHA-256, as the `clinic-gateway` service - the clinic's name in the hosts file and read back, the built app served from `Host\web`, HTTPS on 443 from Caddy's own authority, and the elevated trust step, which is the installer's own `desktop/installer/trust-root.ps1` generated with this address. Then `/health/ready` and the app are fetched with the certificate verified, and the Root store is read back against the record the trust step wrote |
 
@@ -55,6 +55,10 @@ and then adds its service on top; nothing in it belongs to one caller.
 | `-ClientDist` | `client\dist` in the tree | the built app the gateway serves; the installer passes the copy its payload carries |
 | `-TrustScript` | `desktop\installer\trust-root.ps1.in` | the trust step, generated with `-ClinicAddress`; a failure never fails the install |
 | `-CaddyVersion`, `-CaddyZipSha256` | `2.11.9`, its archive's digest | the gateway release, pinned by content like the PostgreSQL archive |
+| `-BinariesDir` | empty | the payload's copies of age, age-keygen, rclone, WinSW and caddy. Each is still checked against the same pinned digest, so a payload with a substituted binary fails here exactly as a tampered download would - and a companion such as `age-keygen.exe` against its own digest, because the key it generates is what every backup is encrypted to |
+| `-NodeExe` | the PATH | the runtime the services and the migration CLIs run; a clinic's machine has no Node.js, so the payload carries one. It is copied to `Host\node\node.exe` and the services run that copy |
+| `-BashPath` | Git for Windows, then the PATH | the shell `deploy/local/start.sh` runs in to write the installation's secrets; the payload carries a portable Git |
+| `-BinariesOnly` | off | stage the binaries and stop after step 2 - what `deploy/windows/setup/build-payload.ps1` uses, so the payload's binaries are the ones this script pins |
 | `-RecoveryAccounts` | the account running the script | who may write `Recovery` and `Backups` |
 | `-ExpandTimeoutSeconds` | `900` | the bound on the PostgreSQL expansion |
 | `-PostgresZipSha256` | the digest of `postgresql-16.11-1-windows-x64-binaries.zip` | the archive this installer was tested against, by content; a different EDB build is refused unless you pass its digest |
@@ -73,6 +77,10 @@ What a caller can rely on:
 Two things a caller must supply rather than assume: an administrator's PowerShell, and a `server/dist` built from the commit being installed
 (`npm run build`). `Host\bin` holds the executables the recovery service runs - `age.exe`, `age-keygen.exe`, `rclone.exe` and `WinSW.exe` - so a service definition
 does not download its own copy, and so that one installation has one version of each.
+
+Everything a service is pointed at is under `-InstallRoot`: the binaries in `Host\bin`, the app in `Host\web`, the gateway's `Caddyfile` in
+`Host\gateway`, and the API with its runtime in `Host\app` and `Host\node`. Nothing runs from the directory the files were unpacked in, which is
+what lets the installer delete its payload - or a person delete their download - without taking the clinic with it.
 
 ## What is not here yet
 

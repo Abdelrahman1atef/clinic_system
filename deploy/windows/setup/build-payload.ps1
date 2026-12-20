@@ -1,0 +1,194 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  Assemble the payload one clinic's installation needs, so the setup that carries it needs nothing else.
+
+.DESCRIPTION
+  079 (WP-06, #153). The installation is nine steps in `deploy\windows\native\native-stack.ps1`; this builds the directory those steps run against
+  on a machine that has no checkout, no Node.js, no Git, no Docker and no internet.
+
+  What it assembles, and why each piece is here rather than fetched on the clinic's machine:
+
+    bin\        age, age-keygen, rclone, WinSW and caddy. Staged by native-stack.ps1 itself with -BinariesOnly, so the binaries in the payload are
+                the ones that script pins, verified by the digests it verifies - not a second list that could drift from it.
+    node\       node.exe. The services run `node dist/server.js`; a clinic's machine has no Node.js.
+    git\        a portable Git, pruned to `usr` and `etc`. `deploy/local/start.sh` writes the installation's secrets and is a shell script; the
+                alternative is a second implementation of the secret generation, which is exactly what would drift.
+    server\     the built API, the Prisma schema and migrations, and the production dependencies.
+    client\     the built clinic app the gateway serves.
+    deploy\     the installation scripts, so the payload runs the same files the CI job runs.
+    desktop\    the installer's trust step, generated with the clinic's address at install time.
+    postgresql-<version>-windows-x64-binaries.zip   the EDB archive the database service is unpacked from, verified by native-stack.ps1.
+
+  It must run on Windows, as an administrator: staging the binaries runs native-stack's first two steps, and step one sets ACLs.
+
+.PARAMETER PostgresZip
+  The EDB Windows binaries archive the installation unpacks. The CI job has it already; it is the same file native-stack.ps1 verifies.
+
+.PARAMETER OutputDir
+  Where the payload is written. It is emptied first: a payload with a file left over from an earlier build is a payload nobody can account for.
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File deploy\windows\setup\build-payload.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip -OutputDir desktop\payload
+#>
+param(
+  [Parameter(Mandatory = $true)][string]$PostgresZip,
+  [Parameter(Mandatory = $true)][string]$OutputDir,
+  [string]$RepoRoot = '',
+  # The runtime the payload carries. Empty means the one on the PATH, which is the one `actions/setup-node` installed from `.nvmrc`.
+  [string]$NodeExe = '',
+  # A portable Git, pinned by tag and by the digest of the self-extracting archive: a payload that installs a shell from an unpinned URL is the same
+  # defect as an unpinned binary.
+  [string]$PortableGitVersion = 'v2.56.1.windows.2',
+  [string]$PortableGitFile = 'PortableGit-2.56.1.2-64-bit.7z.exe',
+  [string]$PortableGitSha256 = '61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391'
+)
+
+$ErrorActionPreference = 'Stop'
+if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
+$RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
+if (-not (Test-Path -LiteralPath $PostgresZip)) { throw ('the PostgreSQL archive is not at ' + $PostgresZip) }
+
+function Say([string] $message) { Write-Host $message }
+function Step([string] $message) { Write-Host ''; Write-Host ('--- ' + $message) }
+
+$payload = $OutputDir
+if (-not [System.IO.Path]::IsPathRooted($payload)) { $payload = Join-Path (Get-Location).Path $payload }
+if (Test-Path -LiteralPath $payload) { Remove-Item -LiteralPath $payload -Recurse -Force }
+New-Item -ItemType Directory -Path $payload -Force | Out-Null
+Say ('payload: ' + $payload)
+
+# 1 - the binaries, staged by the script that will verify them on the clinic's machine
+Step 'the binaries, staged by native-stack.ps1'
+$scratch = Join-Path $env:TEMP ('payload-stage-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$stageArguments = @(
+  '-NoProfile', '-ExecutionPolicy', 'Bypass',
+  '-File', (Join-Path $RepoRoot 'deploy\windows\native\native-stack.ps1'),
+  '-RepoRoot', $RepoRoot,
+  '-InstallRoot', (Join-Path $scratch 'Install'),
+  '-DataRoot', (Join-Path $scratch 'Data'),
+  '-PostgresZip', (Resolve-Path -LiteralPath $PostgresZip).Path,
+  '-BinariesOnly'
+)
+& powershell @stageArguments
+if ($LASTEXITCODE -ne 0) { throw ('native-stack.ps1 -BinariesOnly exited ' + $LASTEXITCODE + ': the payload was not assembled') }
+$binDir = Join-Path $payload 'bin'
+New-Item -ItemType Directory -Path $binDir -Force | Out-Null
+foreach ($file in @('age.exe', 'age-keygen.exe', 'rclone.exe', 'WinSW.exe', 'caddy.exe')) {
+  $source = Join-Path $scratch ('Install\Host\bin\' + $file)
+  if (-not (Test-Path -LiteralPath $source)) { throw ($file + ' was not staged by native-stack.ps1') }
+  Copy-Item -LiteralPath $source -Destination (Join-Path $binDir $file) -Force
+  Say ('    ' + $file + '  ' + (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLower())
+}
+Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+
+# 2 - the runtime
+Step 'the runtime'
+$nodeSource = $NodeExe
+if ($nodeSource -eq '') {
+  $found = Get-Command node.exe -ErrorAction SilentlyContinue
+  if ($found -ne $null) { $nodeSource = $found.Source }
+}
+if ($nodeSource -eq '' -or -not (Test-Path -LiteralPath $nodeSource)) { throw 'node.exe was not found: pass -NodeExe, or put it on the PATH' }
+New-Item -ItemType Directory -Path (Join-Path $payload 'node') -Force | Out-Null
+Copy-Item -LiteralPath $nodeSource -Destination (Join-Path $payload 'node\node.exe') -Force
+Say ('    node.exe ' + (& (Join-Path $payload 'node\node.exe') --version))
+
+# 3 - the shell the secret generation runs in
+Step 'the portable Git'
+$gitArchive = Join-Path $env:TEMP $PortableGitFile
+if (-not (Test-Path -LiteralPath $gitArchive)) {
+  $url = 'https://github.com/git-for-windows/git/releases/download/' + $PortableGitVersion + '/' + $PortableGitFile
+  Say ('    downloading ' + $url)
+  $previousProgress = $ProgressPreference
+  $ProgressPreference = 'SilentlyContinue'
+  try { Invoke-WebRequest -Uri $url -OutFile $gitArchive -UseBasicParsing } finally { $ProgressPreference = $previousProgress }
+}
+$gitDigest = (Get-FileHash -LiteralPath $gitArchive -Algorithm SHA256).Hash.ToLower()
+if ($gitDigest -ne $PortableGitSha256.ToLower()) {
+  throw ('the portable Git archive is not the release this build pins: sha256 ' + $gitDigest + ' at ' + $gitArchive + ', expected ' + $PortableGitSha256)
+}
+$gitTarget = Join-Path $payload 'git'
+New-Item -ItemType Directory -Path $gitTarget -Force | Out-Null
+# The self-extracting archive takes 7-Zip's switches. `-y` because a payload build must never wait for a dialog.
+& $gitArchive -y ('-o' + $gitTarget) | Out-Null
+if (-not (Test-Path -LiteralPath (Join-Path $gitTarget 'usr\bin\bash.exe'))) { throw ('the portable Git did not unpack a shell into ' + $gitTarget) }
+# `usr` and `etc` are the shell and its tools; `mingw64` is Git itself, which this installation never runs and is most of the archive's size.
+foreach ($unused in @('mingw64', 'cmd')) {
+  $path = Join-Path $gitTarget $unused
+  if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
+}
+# The shell has to be able to run the script it is carried for, not merely exist. `dirname`, `tr`, `grep`, `sed`, `awk`, `od`, `base64`, `chmod` and
+# `openssl` all live in `usr\bin`, and a bash given a script does not read a profile - it inherits the PATH it is handed. A shell that cannot find
+# `dirname` computes `start.sh`'s root as empty and reports the installation's `deploy\env.local.example` as missing, which is one missing coreutil
+# wearing two hats. The install puts `usr\bin` on the PATH before it calls this shell; this asks the same question here, where a bad payload should be
+# stopped rather than shipped.
+$bashExe = Join-Path $gitTarget 'usr\bin\bash.exe'
+$previousPath = $env:PATH
+$env:PATH = (Split-Path -Parent $bashExe) + ';' + $env:PATH
+try { $shellProbe = (& $bashExe -c 'dirname /a/b && pwd' 2>&1) } finally { $env:PATH = $previousPath }
+if ($LASTEXITCODE -ne 0 -or (($shellProbe -join "`n") -notmatch '(?m)^/a$')) {
+  throw ('the payload''s shell cannot run the script it is carried for: `dirname /a/b && pwd` answered ' + $LASTEXITCODE + ' with ' + ($shellProbe -join ' / '))
+}
+Say ('    ' + $bashExe + ' (dirname and the rest of usr\bin on its PATH)')
+
+# 4 - the application: the API, its dependencies, and the app the gateway serves
+Step 'the server and the app'
+$serverSource = Join-Path $RepoRoot 'server'
+$serverTarget = Join-Path $payload 'server'
+foreach ($item in @('dist', 'prisma', 'package.json')) {
+  $source = Join-Path $serverSource $item
+  if (-not (Test-Path -LiteralPath $source)) { throw ($item + ' is not in ' + $serverSource + ': build the server first (npm ci, npm run build)') }
+}
+New-Item -ItemType Directory -Path $serverTarget -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $serverSource 'dist') -Destination (Join-Path $serverTarget 'dist') -Recurse -Force
+Copy-Item -LiteralPath (Join-Path $serverSource 'prisma') -Destination (Join-Path $serverTarget 'prisma') -Recurse -Force
+Copy-Item -LiteralPath (Join-Path $serverSource 'package.json') -Destination (Join-Path $serverTarget 'package.json') -Force
+Copy-Item -LiteralPath (Join-Path $serverSource 'package-lock.json') -Destination (Join-Path $serverTarget 'package-lock.json') -Force
+# Production dependencies only, installed here rather than copied: the build tree carries the test toolchain, which is most of its size and none of
+# what a clinic runs. `prisma generate` runs in the same step, because the client the API imports is generated code.
+Say '    npm ci --omit=dev in the payload (the production dependencies, and the Prisma client)'
+$install = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ('Set-Location -LiteralPath ''' + $serverTarget + '''; npm ci --omit=dev --no-audit --no-fund'))
+& powershell @install
+if ($LASTEXITCODE -ne 0) { throw ('npm ci --omit=dev exited ' + $LASTEXITCODE + ' in the payload: the server has no dependencies to run with') }
+$clientDist = Join-Path $RepoRoot 'client\dist'
+if (-not (Test-Path -LiteralPath (Join-Path $clientDist 'index.html'))) { throw ('the clinic app is not built: ' + $clientDist + ' has no index.html. Run npm run build -w client first.') }
+Copy-Item -LiteralPath $clientDist -Destination (Join-Path $payload 'client\dist') -Recurse -Force
+
+# 5 - the installation scripts themselves
+Step 'the installation scripts'
+foreach ($item in @('deploy\local', 'deploy\windows', 'desktop\installer')) {
+  $source = Join-Path $RepoRoot $item
+  $target = Join-Path $payload $item
+  New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
+  Copy-Item -LiteralPath $source -Destination $target -Recurse -Force
+}
+Copy-Item -LiteralPath (Join-Path $RepoRoot 'deploy\env.local.example') -Destination (Join-Path $payload 'deploy\env.local.example') -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'install-host.ps1') -Destination (Join-Path $payload 'install-host.ps1') -Force
+Say '    deploy\, desktop\installer\, install-host.ps1'
+
+# 6 - the database archive, as it is: native-stack.ps1 verifies it by content before it unpacks anything
+Step 'the database archive'
+Copy-Item -LiteralPath (Resolve-Path -LiteralPath $PostgresZip).Path -Destination (Join-Path $payload (Split-Path -Leaf $PostgresZip)) -Force
+Say ('    ' + (Split-Path -Leaf $PostgresZip))
+
+# 7 - what this payload is, written down where the installation can be asked about later
+Step 'the manifest'
+$manifest = [ordered]@{
+  builtAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+  revision = (& git -C $RepoRoot rev-parse HEAD)
+  node = (& (Join-Path $payload 'node\node.exe') --version)
+  binaries = @{}
+  postgresArchive = Split-Path -Leaf $PostgresZip
+  postgresArchiveSha256 = (Get-FileHash -LiteralPath (Join-Path $payload (Split-Path -Leaf $PostgresZip)) -Algorithm SHA256).Hash.ToLower()
+  portableGit = $PortableGitVersion
+}
+foreach ($file in @('age.exe', 'age-keygen.exe', 'rclone.exe', 'WinSW.exe', 'caddy.exe')) {
+  $manifest.binaries[$file] = (Get-FileHash -LiteralPath (Join-Path $binDir $file) -Algorithm SHA256).Hash.ToLower()
+}
+$manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $payload 'manifest.json') -Encoding UTF8
+
+$bytes = (Get-ChildItem -LiteralPath $payload -Recurse -File | Measure-Object -Property Length -Sum).Sum
+Say ''
+Say ('payload: ' + $payload)
+Say ('         ' + [math]::Round($bytes / 1MB) + ' MB, revision ' + $manifest.revision)

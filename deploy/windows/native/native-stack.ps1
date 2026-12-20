@@ -18,8 +18,9 @@
     4  the cluster        initdb in ProgramData\Database, UTF-8, SCRAM, with the owner password the .env already carries
     5  configuration      the port, the loopback listen address, and a log directory that makes a failed start readable
     6  the service        `pg_ctl register` (the documented Windows service path), the ACL the account needs, and a wait
-    7  the schema         `db-roles` then `prisma migrate deploy`, both of which run natively unchanged
-    8  the API and the      `clinic-api` and `clinic-worker` as WinSW services, each running `node dist/server.js` with the .env and its own
+    7  the program,       the API and the runtime are copied into Host\app and Host\node before anything runs them - the payload is a download the
+       then the schema   installer deletes, so no service is pointed at it - then `db-roles` and `prisma migrate deploy`, run natively unchanged
+    8  the API and the      `clinic-api` and `clinic-worker` as WinSW services, each running `node dist/server.js` from the installation with the .env and its own
        worker             PROCESS_ROLE - the HTTP tier and the schedulers in two processes - with the accounts' permissions granted once the
                           services exist, and /health/ready and the worker's /health waited for
     9  the gateway        Caddy, pinned by digest, as the `clinic-gateway` service: the clinic's name in the hosts file, the built app served from
@@ -84,6 +85,20 @@ param(
   [string]$CaddyVersion = '2.11.9',
   [string]$CaddyUrl = 'https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip',
   [string]$CaddyZipSha256 = 'ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472',
+  # The payload's own copies of the pinned binaries. Empty means "download them from the release tags below", which is what a run from a checkout
+  # does; the installer passes the directory its payload carries and each file is still checked against the same digest, so a payload with a
+  # tampered binary fails here exactly as a tampered download would.
+  [string]$BinariesDir = '',
+  # node.exe: the services and the migration CLIs run with this one. Empty means the PATH; the installer passes the runtime its payload carries,
+  # because a clinic's machine has no Node.js installed and is not going to get one.
+  [string]$NodeExe = '',
+  # bash.exe: `deploy/local/start.sh` writes the installation's secrets and is a shell script. Empty means Git for Windows in its usual place or on
+  # the PATH; the installer passes the copy its payload carries.
+  [string]$BashPath = '',
+  # Stage the binaries and stop, after step 2. It is what the payload build needs: one table of pinned releases, one verification, so the binaries
+  # in the installer are the binaries this script would have downloaded. Pass -InstallRoot and -DataRoot a scratch directory with it - step 1
+  # creates the tree before step 2 runs.
+  [switch]$BinariesOnly,
   # age and WinSW live in Host\bin for the recovery service. The age version is a key-format decision and it belongs to the backup owner: v1.4.0
   # generates post-quantum keys by default, and a key it writes cannot be read by the 1.3 binary the Docker backup image carries. Pinned to 1.3.2
   # so one installation's keys stay readable on both paths until that decision is taken deliberately.
@@ -340,6 +355,11 @@ Say ('              port    ' + $PostgresPort + ' (PostgreSQL), ' + $ApiPort + '
 Say ('              API as  ' + ($ApiAccounts -join ', '))
 
 $hostDir = Join-Path $InstallRoot 'Host'
+# The program: the API and the runtime that runs it, inside the installation. Everything the services are pointed at lives under -InstallRoot - the
+# binaries in Host\bin, the app in Host\web, the gateway's Caddyfile in Host\gateway - and these two were the exception, pointed at whatever
+# directory they were unpacked into. A payload is a download: the installer deletes it once it is done, and a service that runs from it stops.
+$programDir = Join-Path $hostDir 'app'
+$runtimeDir = Join-Path $hostDir 'node'
 $databaseDir = Join-Path $DataRoot 'Database'
 $uploadsDir = Join-Path $DataRoot 'Uploads'
 $configurationDir = Join-Path $DataRoot 'Configuration'
@@ -451,15 +471,53 @@ Say ('    ' + $initdb)
 #
 # `FileSha256` is the digest of the installed executable and it is also the version check: an existing file is kept only when it hashes to the pin,
 # so an `-AgeVersion` bump replaces what is there instead of leaving the old one in place and reporting it as already installed.
+# The pin for one of a binary's companions. A row with a companion and no digest for it is a script defect rather than a machine's problem, so it
+# stops here with the name of the file rather than comparing against $null and passing.
+function Get-CompanionPin {
+  param($Binary, [string]$File)
+  if ($Binary.AlsoSha256 -eq $null -or -not $Binary.AlsoSha256.ContainsKey($File)) {
+    throw ('no pinned digest for ' + $File + ', a companion of ' + $Binary.Name + ': add it to AlsoSha256 in the pinned table')
+  }
+  return $Binary.AlsoSha256[$File].ToLower()
+}
+
 $binDir = Join-Path $hostDir 'bin'
 if (-not (Test-Path -LiteralPath $binDir)) { New-Item -ItemType Directory -Path $binDir -Force | Out-Null }
 $pinned = @(
-  @{ Name = 'age'; File = 'age.exe'; Also = @('age-keygen.exe'); Archive = $true; ArchiveSha256 = 'f48d8f8f9ebe903ab5027ed067652f2cc1db94bc206976430133b905dcd8e8c7'; FileSha256 = '2821a4ed191da07372acd302e5f6feae7a7985e285e1417765ebe74025af45f0'; Url = ('https://github.com/FiloSottile/age/releases/download/' + $AgeVersion + '/age-' + $AgeVersion + '-windows-amd64.zip') },
-  @{ Name = 'rclone'; File = 'rclone.exe'; Also = @(); Archive = $true; ArchiveSha256 = 'dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8'; FileSha256 = 'a85e45ea173c71fba29698c784a2af6173a3baafc522e67b409c3de6c4ad80c7'; Url = ('https://github.com/rclone/rclone/releases/download/' + $RcloneVersion + '/rclone-' + $RcloneVersion + '-windows-amd64.zip') },
-  @{ Name = 'WinSW'; File = 'WinSW.exe'; Also = @(); Archive = $false; ArchiveSha256 = '224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'; FileSha256 = '224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'; Url = ('https://github.com/winsw/winsw/releases/download/' + $WinSwVersion + '/WinSW-x64.exe') }
+  # `AlsoSha256` is the digest of every companion, and it is not decoration: `age-keygen.exe` is the tool that makes the key the clinic's backups
+  # are encrypted to, so a substituted one hands over every backup this installation ever writes. A companion that is only tested for existence is
+  # a hole beside a pinned file - which is why each name in `Also` needs a digest here, and the loop below refuses a row that has one without it.
+  @{ Name = 'age'; File = 'age.exe'; Also = @('age-keygen.exe'); AlsoSha256 = @{ 'age-keygen.exe' = '1549c7049be32695594bedd09bbd352a94b6013a9d5c43364f3c6cd7a09ab61c' }; Archive = $true; ArchiveSha256 = 'f48d8f8f9ebe903ab5027ed067652f2cc1db94bc206976430133b905dcd8e8c7'; FileSha256 = '2821a4ed191da07372acd302e5f6feae7a7985e285e1417765ebe74025af45f0'; Url = ('https://github.com/FiloSottile/age/releases/download/' + $AgeVersion + '/age-' + $AgeVersion + '-windows-amd64.zip') },
+  @{ Name = 'rclone'; File = 'rclone.exe'; Also = @(); AlsoSha256 = @{}; Archive = $true; ArchiveSha256 = 'dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8'; FileSha256 = 'a85e45ea173c71fba29698c784a2af6173a3baafc522e67b409c3de6c4ad80c7'; Url = ('https://github.com/rclone/rclone/releases/download/' + $RcloneVersion + '/rclone-' + $RcloneVersion + '-windows-amd64.zip') },
+  @{ Name = 'WinSW'; File = 'WinSW.exe'; Also = @(); AlsoSha256 = @{}; Archive = $false; ArchiveSha256 = '224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'; FileSha256 = '224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'; Url = ('https://github.com/winsw/winsw/releases/download/' + $WinSwVersion + '/WinSW-x64.exe') },
+  # The gateway's binary, in the same table because it is the same kind of thing: a release asset, pinned by version and checked by content. It is
+  # the release `deploy/web.Dockerfile` pins and the desktop proof runs, so a clinic and the runner are not two different gateways.
+  @{ Name = 'caddy'; File = 'caddy.exe'; Also = @(); AlsoSha256 = @{}; Archive = $true; ArchiveSha256 = $CaddyZipSha256.ToLower(); FileSha256 = '2622e239c79df700b0eb92cbd950d1edee365e155a7859f358f0e55f002df591'; Url = $CaddyUrl }
 )
 foreach ($binary in $pinned) {
   $target = Join-Path $binDir $binary.File
+  # A payload carries these files so the installation needs no network. They are copied only when they hash to the pin, so a payload with a
+  # substituted binary fails here with the digest named - the same check a download gets, because it is the same question.
+  if ($BinariesDir -ne '' -and (Test-Path -LiteralPath (Join-Path $BinariesDir $binary.File))) {
+    $local = Join-Path $BinariesDir $binary.File
+    $localDigest = (Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash.ToLower()
+    if ($localDigest -ne $binary.FileSha256) {
+      Fail 2 ($binary.Name + ' in the payload to be the pinned release') ('sha256 ' + $localDigest + ' at ' + $local) ('Expected ' + $binary.FileSha256 + '. Nothing was installed from it.')
+    }
+    Copy-Item -LiteralPath $local -Destination $target -Force
+    foreach ($wanted in $binary.Also) {
+      $companion = Join-Path $BinariesDir $wanted
+      if (-not (Test-Path -LiteralPath $companion)) { Fail 2 ($wanted + ' beside ' + $binary.Name + ' in the payload') $companion 'The payload carries every file the release leaves behind, not only the one the digest names.' }
+      $wantedPin = Get-CompanionPin $binary $wanted
+      $companionDigest = (Get-FileHash -LiteralPath $companion -Algorithm SHA256).Hash.ToLower()
+      if ($companionDigest -ne $wantedPin) {
+        Fail 2 ($wanted + ' in the payload to be the pinned release') ('sha256 ' + $companionDigest + ' at ' + $companion) ('Expected ' + $wantedPin + '. Nothing was installed from it. A companion of a pinned binary is as load-bearing as the binary.')
+      }
+      Copy-Item -LiteralPath $companion -Destination (Join-Path $binDir $wanted) -Force
+    }
+    Say ('    ' + $binary.Name + ' from the payload, at the pinned release')
+    continue
+  }
   if (Test-Path -LiteralPath $target) {
     $existing = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLower()
     if ($existing -eq $binary.FileSha256) {
@@ -493,6 +551,14 @@ foreach ($binary in $pinned) {
       $inner = Get-ChildItem -LiteralPath $unpacked -Recurse -Filter $wanted | Select-Object -First 1
       if ($inner -eq $null) { Fail 2 ($wanted + ' inside the ' + $binary.Name + ' archive') ('nothing named ' + $wanted + ' under ' + $unpacked) 'The pinned archive is not the release asset it names.' }
       Move-Item -LiteralPath $inner.FullName -Destination (Join-Path $binDir $wanted) -Force
+      # Each file, not only the one the row is named after: the archive is checked by its own digest, so this is the extraction being checked, and
+      # a companion that comes out of it is the same question as the executable.
+      $expected = $binary.FileSha256
+      if ($wanted -ne $binary.File) { $expected = Get-CompanionPin $binary $wanted }
+      $movedDigest = (Get-FileHash -LiteralPath (Join-Path $binDir $wanted) -Algorithm SHA256).Hash.ToLower()
+      if ($movedDigest -ne $expected) {
+        Fail 2 ($wanted + ' to be the pinned executable once extracted') ('sha256 ' + $movedDigest + ' at ' + (Join-Path $binDir $wanted)) ('Expected ' + $expected + '. The archive matched, so this is the extraction.')
+      }
     }
     Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $unpacked -Recurse -Force -ErrorAction SilentlyContinue
@@ -509,17 +575,42 @@ foreach ($binary in $pinned) {
   Say ('    ' + $binary.Name + ' -> ' + $target + ' (' + [math]::Round((Get-Item -LiteralPath $target).Length / 1MB, 1) + ' MB, sha256 verified)')
 }
 
+# The payload build stops here: it needs the binaries this script verified, and nothing after this step can run on a build machine that has no
+# installation to write to. Everything above has already run - the tree is created under -InstallRoot and -DataRoot, so pass it a scratch directory.
+if ($BinariesOnly) {
+  Say ''
+  Say ('binaries staged in ' + $binDir + ': age, age-keygen, rclone, WinSW and caddy, each at the pinned release')
+  Say ('log: ' + $script:LogFile)
+  exit 0
+}
+
 # 3 - the secrets, in the tree rather than in a checkout
 Head 3 'the installation secrets'
 $bash = ''
+# The payload's copy first: a clinic's machine has no Git for Windows, and the installer carries a portable one rather than installing another
+# product to write a secrets file.
+if ($BashPath -ne '' -and (Test-Path -LiteralPath $BashPath)) { $bash = $BashPath }
 foreach ($candidate in @((Join-Path $env:ProgramFiles 'Git\bin\bash.exe'), (Join-Path $env:ProgramFiles 'Git\usr\bin\bash.exe'))) {
+  if ($bash -ne '') { break }
   if (Test-Path -LiteralPath $candidate) { $bash = $candidate; break }
 }
 if ($bash -eq '') {
   $found = Get-Command bash.exe -ErrorAction SilentlyContinue
   if ($found -ne $null) { $bash = $found.Source }
 }
-if ($bash -eq '') { Fail 3 'Git Bash to be installed' 'bash.exe was not found' 'The installer installs Git for Windows silently; for a by-hand run, install it first.' }
+if ($bash -eq '') { Fail 3 'bash.exe to be found' ('-BashPath is "' + $BashPath + '" and nothing on the PATH answers') 'The installer carries a portable Git in its payload and passes -BashPath; a by-hand run needs Git for Windows, which is what deploy/windows/README.md names.' }
+# The shell's own directory on the PATH before it is asked to run anything. `bash.exe` given a script does not read a profile, so it inherits this
+# process's PATH - and `dirname`, `tr`, `grep`, `sed`, `awk`, `od`, `base64`, `chmod` and `openssl`, every one of which `start.sh` uses, live in the
+# portable Git's `usr\bin` and nowhere else. Without this the payload's shell started, could not find `dirname`, computed `start.sh`'s root as empty
+# and reported the installation's `deploy\env.local.example` as missing: one missing coreutil wearing two hats. The path is given in Windows form and
+# the shell converts it, which works the same for the payload's copy and for Git for Windows.
+$bashDir = Split-Path -Parent $bash
+if ($env:PATH -notlike ('*' + $bashDir + '*')) { $env:PATH = $bashDir + ';' + $env:PATH }
+$bashProbe = Invoke-Native -Exe $bash -ArgList @('-c', 'dirname /a/b && pwd') -Quiet
+if ($bashProbe.Code -ne 0 -or $bashProbe.Output -notmatch '(?m)^/a$') {
+  Fail 3 ('the shell to run what the installation carries it for') ('-BashPath is "' + $bash + '"; `bash -c ''dirname /a/b && pwd'' answered ' + $bashProbe.Code + ' with: ' + $bashProbe.Output) 'A shell that starts but cannot find dirname cannot write this installation''s secrets, and the failure would read as a missing deploy\env.local.example rather than as a missing coreutil.'
+}
+Say ('    ' + $bash + ' (dirname, pwd and the rest of usr\bin on its PATH)')
 if (Test-Path -LiteralPath $envFile) {
   Say ('    ' + $envFile + ' already exists: the installation''s secrets are kept')
 }
@@ -637,8 +728,73 @@ if (-not (Wait-Postgres -BinDir $pgBin -Port $PostgresPort -Seconds $TimeoutSeco
 }
 Say ('    PostgreSQL answers on 127.0.0.1:' + $PostgresPort)
 
-# 7 - the schema
-Head 7 'the database and its roles'
+# 7 - the program, then the database and its roles
+Head 7 'the program, the database and its roles'
+# The runtime and the program, once, before anything that runs node: the services, the three migration CLIs and the API all use these paths, and
+# everything after this point uses the installed copies rather than where they came from. A payload carries the runtime because a clinic's machine
+# has no Node.js on it, and `npx` is not a way to run Prisma without npm.
+$runtimeSource = $NodeExe
+if ($runtimeSource -eq '' -or -not (Test-Path -LiteralPath $runtimeSource)) {
+  $found = Get-Command node.exe -ErrorAction SilentlyContinue
+  if ($found -ne $null) { $runtimeSource = $found.Source }
+}
+if ($runtimeSource -eq '' -or -not (Test-Path -LiteralPath $runtimeSource)) {
+  Fail 7 'node.exe, the runtime the services run' ('not found: -NodeExe is "' + $NodeExe + '" and the PATH has none') 'The installer carries the Node runtime in its payload and passes -NodeExe; a by-hand run needs Node.js on the PATH.'
+}
+$serverSource = Join-Path $script:RepoRoot 'server'
+if (-not (Test-Path -LiteralPath (Join-Path $serverSource 'dist\server.js'))) {
+  Fail 7 'server\dist to be built' (Join-Path $serverSource 'dist\server.js') 'Run npm ci and npm run build in server\ first: the services run the compiled output, not ts-node.'
+}
+if (-not (Test-Path -LiteralPath (Join-Path $serverSource 'node_modules'))) {
+  Fail 7 'the server''s dependencies' (Join-Path $serverSource 'node_modules') 'Run npm ci in server\ first: the installation carries the production dependencies with it and has no npm to install them with.'
+}
+
+# On a reinstall these two are running from the copy that is about to be replaced, and a file in use cannot be overwritten: stop them, and say so,
+# rather than failing on a locked file with a message about a path.
+foreach ($name in @($ApiServiceName, $WorkerServiceName)) {
+  $running = Get-Service -Name $name -ErrorAction SilentlyContinue
+  if ($running -ne $null -and $running.Status -ne 'Stopped') {
+    Say ('    stopping ' + $name + ' (' + $running.Status + ') to replace the program it runs')
+    Invoke-Native -Exe 'sc.exe' -ArgList @('stop', $name) -Quiet | Out-Null
+    for ($waited = 0; $waited -lt 30; $waited++) {
+      Start-Sleep -Seconds 1
+      $running = Get-Service -Name $name -ErrorAction SilentlyContinue
+      if ($running -eq $null -or $running.Status -eq 'Stopped') { break }
+    }
+    if ($running -ne $null -and $running.Status -ne 'Stopped') {
+      Fail 7 ($name + ' to stop before its files are replaced') ('it is still ' + $running.Status + ' after 30 seconds') 'Stop the service and run this again; a service whose files are replaced while it runs keeps the old ones.'
+    }
+  }
+}
+
+# `robocopy` rather than `Copy-Item -Recurse`: a production node_modules is tens of thousands of files, and this is the one copier on a clinic's
+# Windows that does a tree that size in one pass. Exit codes below 8 are success - 1 means files were copied.
+New-Item -ItemType Directory -Path $programDir -Force | Out-Null
+New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
+foreach ($item in @('dist', 'prisma', 'node_modules')) {
+  $from = Join-Path $serverSource $item
+  if (-not (Test-Path -LiteralPath $from)) {
+    Fail 7 ($item + ' in the server being installed') $from 'The payload carries dist, prisma and node_modules; a tree without one of them is not installable.'
+  }
+  $into = Join-Path $programDir $item
+  New-Item -ItemType Directory -Path $into -Force | Out-Null
+  # A mirror, not a merge: an upgrade that left the previous version's files beside the new ones is an installation nobody can account for.
+  $copy = Invoke-Native -Exe 'robocopy' -ArgList @($from, $into, '/MIR', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/R:1', '/W:1') -Quiet
+  if ($copy.Code -ge 8) {
+    Fail 7 ($item + ' to be copied into ' + $into) ('robocopy exited ' + $copy.Code + "`n" + $copy.Output) 'The message above is robocopy''s own; a file in use by a running service is the usual cause.'
+  }
+}
+foreach ($file in @('package.json', 'package-lock.json')) {
+  $from = Join-Path $serverSource $file
+  if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from -Destination (Join-Path $programDir $file) -Force }
+}
+Copy-Item -LiteralPath $runtimeSource -Destination (Join-Path $runtimeDir 'node.exe') -Force
+# From here on, the installed copies. Nothing below this line may reach back into the payload for the program or the runtime.
+$nodeExePath = Join-Path $runtimeDir 'node.exe'
+$serverDir = $programDir
+Say ('    the program -> ' + $programDir + ' (dist, prisma, node_modules)')
+Say ('    the runtime -> ' + $nodeExePath + ' (' + (& $nodeExePath --version) + ')')
+
 $env:PATH = $pgBin + ';' + $env:PATH
 $env:PGPASSWORD = $ownerPassword
 $exists = Invoke-Native -Exe (Join-Path $pgBin 'psql.exe') -ArgList @('-h', '127.0.0.1', '-p', "$PostgresPort", '-U', 'postgres', '-d', 'postgres', '-tAc', "SELECT 1 FROM pg_database WHERE datname = 'clinic_system'") -Quiet
@@ -651,20 +807,24 @@ else {
   Say '    clinic_system already exists'
 }
 Import-DotEnv -Path $envFile
-$serverDir = Join-Path $script:RepoRoot 'server'
-if (-not (Test-Path -LiteralPath (Join-Path $serverDir 'dist\server.js'))) { Fail 7 'server\dist to be built' (Join-Path $serverDir 'dist\server.js') 'Run npm ci and npm run build in server\ first: the services run the compiled output, not ts-node.' }
-$roles = Invoke-Native -Exe 'node.exe' -ArgList @('dist/cli/db-roles.js') -WorkDir $serverDir
+# The installed program, which is where the migrations and the API run from - not the tree they were copied out of.
+if (-not (Test-Path -LiteralPath (Join-Path $serverDir 'dist\server.js'))) { Fail 7 'the program to be in the installation' (Join-Path $serverDir 'dist\server.js') 'The copy into Host\app did not land; the line above says whether robocopy refused it.' }
+$roles = Invoke-Native -Exe $nodeExePath -ArgList @('dist/cli/db-roles.js') -WorkDir $serverDir
 if ($roles.Code -ne 0) { Fail 7 'the roles to be created' ('db-roles exited ' + $roles.Code) 'The message above is db-roles'' own; it names the role and the statement.' }
-$migrate = Invoke-Native -Exe 'npx.cmd' -ArgList @('prisma', 'migrate', 'deploy') -WorkDir $serverDir
+# Prisma through node and its own CLI, not through `npx`: a payload has a runtime and no npm, and `npx` is a script in npm's bin directory. The
+# command is the same one `npx prisma migrate deploy` runs.
+$prismaCli = Join-Path $serverDir 'node_modules\prisma\build\index.js'
+if (-not (Test-Path -LiteralPath $prismaCli)) { Fail 7 'the Prisma CLI to be installed' $prismaCli 'Run npm ci in server\ first: the migrations are applied by the CLI that is in its node_modules.' }
+$migrate = Invoke-Native -Exe $nodeExePath -ArgList @($prismaCli, 'migrate', 'deploy') -WorkDir $serverDir
 if ($migrate.Code -ne 0) { Fail 7 'the migrations to apply' ('prisma migrate deploy exited ' + $migrate.Code) 'The message above is Prisma''s own. A migration that needs an extension this PostgreSQL does not have is the usual cause.' }
 # The same four steps the Docker installation runs, in the same order (`deploy/compose.yaml`, the migrate service): the roles, the migrations, the roles again
 # for the objects the migrations just created, and the queue schema. The queue step is not optional and it is not the migration's: `20261219030000_queue_schema`
 # creates the schema and grants it, but the tables inside it are pg-boss's own, created by `queue-schema.js` as the migration owner. Without it the API starts,
 # connects, and then refuses - pg-boss's `check()` finds no installation and the server exits with "pg-boss is not installed", which is exactly how step 8
 # failed the first time it ran against a database built this way.
-$rolesAgain = Invoke-Native -Exe 'node.exe' -ArgList @('dist/cli/db-roles.js') -WorkDir $serverDir
+$rolesAgain = Invoke-Native -Exe $nodeExePath -ArgList @('dist/cli/db-roles.js') -WorkDir $serverDir
 if ($rolesAgain.Code -ne 0) { Fail 7 'the roles to be granted on the objects the migrations created' ('db-roles exited ' + $rolesAgain.Code) 'The second run is the one that grants on the tables; the first ran before they existed.' }
-$queueSchema = Invoke-Native -Exe 'node.exe' -ArgList @('dist/cli/queue-schema.js') -WorkDir $serverDir
+$queueSchema = Invoke-Native -Exe $nodeExePath -ArgList @('dist/cli/queue-schema.js') -WorkDir $serverDir
 if ($queueSchema.Code -ne 0) { Fail 7 'the queue schema to be installed' ('queue-schema exited ' + $queueSchema.Code) 'This runs as the migration owner, which is the role the default privileges are scoped to. A different role here leaves tables that app_queue cannot use.' }
 
 # 8 - the API and the worker, as services
@@ -673,13 +833,11 @@ Head 8 'the API and the worker'
 # foreground process dies with the window that started it, which is what this step replaces. The difference between the two services is the whole of
 # the definition: `PROCESS_ROLE=api` runs the HTTP tier and no scheduler, `PROCESS_ROLE=worker` runs the queue and the schedulers and no routes.
 # One installation, two processes, so a scheduler that fails does not take sign-in with it and a restart of one is not a restart of both.
-$nodeExe = (Get-Command node.exe -ErrorAction SilentlyContinue)
-if ($nodeExe -eq $null) { Fail 8 'node.exe on the PATH' 'not found' 'The installer carries the Node runtime and puts it on the machine PATH; this script does not download it.' }
-$nodeExePath = $nodeExe.Source
 $winsw = Join-Path $hostDir 'bin\WinSW.exe'
 if (-not (Test-Path -LiteralPath $winsw)) { Fail 8 'WinSW in Host\bin' $winsw 'Step 2 downloads it and verifies its digest; its absence means step 2 did not complete.' }
-$serverDir = Join-Path $script:RepoRoot 'server'
-if (-not (Test-Path -LiteralPath (Join-Path $serverDir 'dist\server.js'))) { Fail 8 'server\dist to be built' (Join-Path $serverDir 'dist\server.js') 'Run npm ci and npm run build in server\ first: the services run the compiled output, not ts-node.' }
+# `$serverDir` and `$nodeExePath` are the installed copies, set once above the schema step: the two service definitions point at the installation,
+# and the payload they were installed from may be gone by the time they start.
+if (-not (Test-Path -LiteralPath (Join-Path $serverDir 'dist\server.js'))) { Fail 8 'the program in the installation' (Join-Path $serverDir 'dist\server.js') 'Step 7 copies it into Host\app; its absence means that copy did not land.' }
 
 $services = @(
   @{ Name = $ApiServiceName; Display = 'KelanCare API'; Description = 'The clinic''s API: sign-in, patients, appointments, invoices - everything the app asks for.'; Role = 'api'; Port = 0 },
@@ -763,6 +921,13 @@ try {
   foreach ($account in $readGrants) { $envGrants += ($account + ':R') }
   Set-DirectoryAcl -Path $envFile -Grant $envGrants
   Set-SecretsAcl -Path $secretsDir -ReadAccounts $readGrants
+  # The program and the runtime, here rather than with the gateway's grants in step 9: both are inside Program Files now, a Program Files directory
+  # grants a virtual service account nothing, and this step starts the services a few lines below. A grant that arrives after the first start arrives
+  # too late - the API would exit on a file it cannot read, and the failure would read as a health check that never answered.
+  $programRead = @()
+  foreach ($account in $readGrants) { $programRead += ($account + ':(OI)(CI)RX') }
+  Add-DirectoryGrant -Path $programDir -Grant $programRead
+  Add-DirectoryGrant -Path $runtimeDir -Grant $programRead
 }
 catch {
   Fail 8 'the services to be given the access they need' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
@@ -809,31 +974,12 @@ $clinicHost = $addressUri.Host
 $clinicPort = $addressUri.Port
 if ($clinicPort -ne 443) { Fail 9 'the clinic address to be served on 443' ($ClinicAddress) 'The gateway binds 443 for the clinic name; another port is a second port to open on a machine whose firewall this installation does not manage.' }
 
-# The Caddy release `deploy/web.Dockerfile` pins, verified by content: a binary downloaded in an installation is a supply-chain question, and the
-# answer is the hash rather than the URL. Same version the desktop proof runs, so a clinic and the runner are not two different gateways.
+# The binary step 2 installed and verified, with the release named: Caddy is in the pinned table beside age, rclone and WinSW, because it is the
+# same kind of thing - a release asset this installation carries rather than one it fetches from the internet at install time.
 $gatewayDir = Join-Path $hostDir 'gateway'
 if (-not (Test-Path -LiteralPath $gatewayDir)) { New-Item -ItemType Directory -Path $gatewayDir -Force | Out-Null }
-$caddyExe = Join-Path $gatewayDir 'caddy.exe'
-if (-not (Test-Path -LiteralPath $caddyExe)) {
-  $caddyZip = Join-Path $env:TEMP ('caddy-' + $CaddyVersion + '-windows-amd64.zip')
-  if (-not (Test-Path -LiteralPath $caddyZip)) {
-    Say ('    downloading ' + $CaddyUrl)
-    $previousProgress = $ProgressPreference
-    $ProgressPreference = 'SilentlyContinue'
-    try { Invoke-WebRequest -Uri $CaddyUrl -OutFile $caddyZip -UseBasicParsing } finally { $ProgressPreference = $previousProgress }
-  }
-  $caddyDigest = (Get-FileHash -LiteralPath $caddyZip -Algorithm SHA256).Hash.ToLower()
-  if ($caddyDigest -ne $CaddyZipSha256.ToLower()) {
-    Fail 9 ('the Caddy archive to be the one this installer was tested with') ('sha256 ' + $caddyDigest + ' at ' + $caddyZip) ('Expected ' + $CaddyZipSha256 + '. If you downloaded a different Caddy build, pass -CaddyZipSha256 ' + $caddyDigest + ' - and know that you are installing a build this installer has never been run against.')
-  }
-  $expanded = Join-Path $env:TEMP ('caddy-' + $CaddyVersion + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-  New-Item -ItemType Directory -Path $expanded -Force | Out-Null
-  Expand-Archive -LiteralPath $caddyZip -DestinationPath $expanded -Force
-  $unpacked = Join-Path $expanded 'caddy.exe'
-  if (-not (Test-Path -LiteralPath $unpacked)) { Fail 9 'caddy.exe in the archive' $unpacked 'The archive is not the Windows build this script expects.' }
-  Copy-Item -LiteralPath $unpacked -Destination $caddyExe -Force
-  Remove-Item -LiteralPath $expanded -Recurse -Force -ErrorAction SilentlyContinue
-}
+$caddyExe = Join-Path $binDir 'caddy.exe'
+if (-not (Test-Path -LiteralPath $caddyExe)) { Fail 9 'caddy.exe in Host\bin' $caddyExe 'Step 2 installs and verifies it; its absence means step 2 did not complete.' }
 Say ('    ' + $caddyExe + ' (Caddy ' + $CaddyVersion + ')')
 
 # The app the gateway serves, copied into the installation rather than served from a checkout: an installation that serves a folder the person
@@ -961,7 +1107,8 @@ try {
   Add-DirectoryGrant -Path $siteRoot -Grant $gatewayRead
   Add-DirectoryGrant -Path $gatewayDir -Grant $gatewayRead
   Add-DirectoryGrant -Path $binDir -Grant (@($gatewayRead) + $runtimeRead)
-  Add-DirectoryGrant -Path $serverDir -Grant $runtimeRead
+  # `Host\app` and `Host\node` are not here: step 8 grants the API and the worker read on both before it starts them, which is the only place that
+  # can - the accounts do not exist before that step installs the services.
 }
 catch {
   Fail 9 'the services to be able to read what they run' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'

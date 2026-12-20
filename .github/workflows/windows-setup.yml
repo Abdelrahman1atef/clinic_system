@@ -1,0 +1,217 @@
+name: Windows setup
+
+# 079 (WP-06, #153): the payload one clinic's installation needs, and the installation it produces on a machine that has nothing else.
+#
+# This is the lane the setup is held to: a Windows runner that builds the payload from a checkout, takes Git for Windows off itself and Node.js off
+# its PATH, then installs from the payload alone - `deploy/windows/setup/install-host.ps1`, which is the file the installer runs - deletes the payload
+# the way the installer will, restarts the services and asks the clinic for `/health/ready` over HTTPS with the certificate verified.
+#
+# Each of those three is a condition the lane creates rather than one it assumes. A `windows-latest` image ships Git for Windows and Node.js, so a
+# lane that only said "a machine that has nothing" would pass on fallbacks the clinic's machine cannot use: `-BashPath` and `-NodeExe` would be
+# arguments nothing had to honour. The step that moves Git and empties the PATH is what makes the claim true, and it fails if either is still
+# reachable afterwards.
+#
+# It runs on `pull_request` and by dispatch, like the other Windows lanes, and not on a merge: `ci-main.yml` is what runs after a merge.
+
+on:
+  pull_request:
+    paths:
+      - 'deploy/windows/**'
+      - 'desktop/installer/**'
+      - 'server/**'
+      - 'client/**'
+      - '.github/workflows/windows-setup.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: windows-setup-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  payload:
+    name: the payload, installed on a machine that has nothing
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            package-lock.json
+
+      # The archive a clinic's installation unpacks, pinned to a version rather than `latest`, the same file `windows-native.yml` uses.
+      - name: the PostgreSQL binaries
+        shell: pwsh
+        run: |
+          $url = 'https://get.enterprisedb.com/postgresql/postgresql-16.11-1-windows-x64-binaries.zip'
+          $zip = 'C:\pg\postgresql-16.11-1-windows-x64-binaries.zip'
+          New-Item -ItemType Directory -Path 'C:\pg' -Force | Out-Null
+          if (-not (Test-Path -LiteralPath $zip)) { Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing }
+          $size = (Get-Item -LiteralPath $zip).Length
+          Write-Host "the archive is $size bytes"
+          if ($size -lt 100MB) { throw "the archive is $size bytes, which is not the EDB binaries zip" }
+
+      - name: the server, built the way the services run it
+        working-directory: server
+        run: |
+          npm ci
+          npm run build
+
+      - name: the clinic app, built the way the gateway serves it
+        env:
+          VITE_API_URL: /api/v1
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build -w client
+
+      # The payload, built by the script that will verify its binaries again on the clinic's machine. The step fails where the build fails, with the
+      # build's own message, rather than leaving the install below to discover a missing file.
+      - name: the payload
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\build-payload.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip -OutputDir D:\payload
+
+      # The machine a clinic's is, made here rather than described: Git for Windows and Node.js moved off the disk. Both are on this image, and a
+      # step that leaves them there cannot tell an installation that carries its own from one that found them.
+      #
+      # Moved rather than filtered out of the PATH: the runner keeps the paths `actions/setup-node` wrote to `GITHUB_PATH` and prepends them to the
+      # PATH of every step, so a step that sets its own PATH still has the tool cache on it. That is how the first version of this step failed -
+      # `node.exe still resolves to C:\hostedtoolcache\windows\node\24.24.0\x64\node.exe` - and the fix is the one that works, not a weaker
+      # claim: the directory itself goes, and comes back in the step below with `always()`.
+      - name: the machine has no Git and no Node.js
+        shell: pwsh
+        env:
+          PATH: 'C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Program Files\PowerShell\7'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($git in @('C:\Program Files\Git', 'C:\Program Files (x86)\Git')) {
+            if (Test-Path -LiteralPath $git) {
+              Rename-Item -LiteralPath $git -NewName ((Split-Path -Leaf $git) + '.off-the-machine')
+              Write-Host "moved $git off the machine"
+            }
+          }
+          # The runtime the tool cache installed, by directory rather than by PATH entry: every version it holds, so a cache with two of them is not
+          # a machine with one of them still on the PATH.
+          $nodeRoot = ''
+          if ($env:RUNNER_TOOL_CACHE -ne $null -and $env:RUNNER_TOOL_CACHE -ne '') { $nodeRoot = Join-Path $env:RUNNER_TOOL_CACHE 'node' }
+          if ($nodeRoot -eq '' -or -not (Test-Path -LiteralPath $nodeRoot)) { $nodeRoot = 'C:\hostedtoolcache\windows\node' }
+          if (-not (Test-Path -LiteralPath $nodeRoot)) { throw ('no tool cache to move at ' + $nodeRoot + ': this step cannot create the machine it claims') }
+          foreach ($version in Get-ChildItem -LiteralPath $nodeRoot -Directory) {
+            Rename-Item -LiteralPath $version.FullName -NewName ($version.Name + '.off-the-machine')
+            Write-Host ('moved ' + $version.FullName + ' off the machine')
+          }
+          # The claim, checked rather than assumed: if any of these still resolves, the install below would be passing on something the clinic's
+          # machine does not have, and this step is the one that has to say so.
+          #
+          # `bash.exe` is deliberately not one of the probes: the image carries `C:\Windows\System32\bash.exe` (WSL) and System32 is on the PATH
+          # this step runs with, so it resolves on a machine where Git is genuinely gone. The shell this install needs is Git's, and the line after
+          # this loop asks about that one by its path.
+          foreach ($probe in @('git.exe', 'node.exe', 'npm.cmd')) {
+            # `-All`, because a second copy behind the first is the same defect as the first: the question is whether this machine can run node at
+            # all, not whether the PATH happens to name one of them.
+            $found = @(Get-Command $probe -All -ErrorAction SilentlyContinue)
+            if ($found.Count -gt 0) {
+              $where = (($found | ForEach-Object { $_.Source }) -join ', ')
+              throw ($probe + ' still resolves to ' + $where + ': this step has not created the condition the install is held to')
+            }
+          }
+          if (Test-Path -LiteralPath 'C:\Program Files\Git\bin\bash.exe') { throw 'Git for Windows is still at C:\Program Files\Git\bin\bash.exe' }
+          Write-Host 'no Git for Windows, no Node.js, no npm on this PATH'
+
+      # The installation, from the payload alone: no checkout, no Node.js, no Git, no Docker. `install-host.ps1` is the file the installer runs, so
+      # what is proved here is what a clinic's machine will do. The PATH is the one the step above emptied, passed again because each step starts
+      # from the job's environment.
+      - name: the clinic, installed from the payload
+        shell: powershell
+        timeout-minutes: 45
+        env:
+          PATH: 'C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Program Files\PowerShell\7'
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File D:\payload\install-host.ps1 -PayloadRoot D:\payload
+
+      # The payload is a download, and the installer deletes it: the clinic has to keep working once it is gone. So it goes now, and the three
+      # services are restarted, before the assertion below asks for the clinic. An installation that still runs from where it was unpacked fails
+      # here, on the runner, rather than on a clinic's machine the day someone tidies up their downloads.
+      - name: the payload is deleted, and the clinic still runs
+        shell: pwsh
+        env:
+          PATH: 'C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Program Files\PowerShell\7'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item -LiteralPath 'D:\payload' -Recurse -Force
+          if (Test-Path -LiteralPath 'D:\payload') { throw 'the payload is still on the machine' }
+          Write-Host 'the payload is gone'
+          foreach ($name in @('clinic-api', 'clinic-worker', 'clinic-gateway')) {
+            Restart-Service -Name $name -Force
+            (Get-Service -Name $name).WaitForStatus('Running', [TimeSpan]::FromSeconds(120))
+            Write-Host ($name + ': ' + (Get-Service -Name $name).Status)
+          }
+
+      # The assertion, made again here rather than taken from the install's own log: the clinic answers on its address, with the certificate
+      # verified, and every service it needs is running. A step that trusted the install's word for it would pass on an installation that announced
+      # a state it had not established.
+      - name: the clinic answers, and the services are running
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $ready = Invoke-WebRequest -Uri 'https://clinic.local/health/ready' -UseBasicParsing -TimeoutSec 60
+          Write-Host ("/health/ready: HTTP " + $ready.StatusCode + " " + $ready.Content)
+          if ($ready.StatusCode -ne 200) { throw 'the clinic did not answer 200 on its own address' }
+          $app = Invoke-WebRequest -Uri 'https://clinic.local/' -UseBasicParsing -TimeoutSec 60
+          if ($app.StatusCode -ne 200) { throw 'the app was not served' }
+          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+            $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+            if ($null -eq $service) { throw ($name + ' is not installed') }
+            Write-Host ($name + ': ' + $service.Status)
+            if ($service.Status -ne 'Running') { throw ($name + ' is ' + $service.Status) }
+          }
+          $record = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json' -Raw | ConvertFrom-Json
+          Write-Host ('trusted root: ' + $record.thumbprint + ' for ' + $record.address)
+          if ($record.address -ne 'https://clinic.local') { throw ('the trust record names ' + $record.address) }
+
+      # Git and Node back, for the steps after this one: the runner's own post steps (the checkout's and setup-node's among them) run after the
+      # job's steps and expect both. `always()` because the install may be what failed, and a runner left without them fails the job for a reason
+      # that is not this lane's.
+      - name: Git and Node back, for the steps after this
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($moved in @('C:\Program Files\Git.off-the-machine', 'C:\Program Files (x86)\Git.off-the-machine')) {
+            if (Test-Path -LiteralPath $moved) {
+              Rename-Item -LiteralPath $moved -NewName ((Split-Path -Leaf $moved) -replace '\.off-the-machine$', '')
+              Write-Host "restored $moved"
+            }
+          }
+          $nodeRoot = ''
+          if ($env:RUNNER_TOOL_CACHE -ne $null -and $env:RUNNER_TOOL_CACHE -ne '') { $nodeRoot = Join-Path $env:RUNNER_TOOL_CACHE 'node' }
+          if ($nodeRoot -eq '' -or -not (Test-Path -LiteralPath $nodeRoot)) { $nodeRoot = 'C:\hostedtoolcache\windows\node' }
+          if (Test-Path -LiteralPath $nodeRoot) {
+            foreach ($moved in Get-ChildItem -LiteralPath $nodeRoot -Directory) {
+              if ($moved.Name -like '*.off-the-machine') {
+                Rename-Item -LiteralPath $moved.FullName -NewName ($moved.Name -replace '\.off-the-machine$', '')
+                Write-Host ('restored ' + $moved.FullName)
+              }
+            }
+          }
+
+      - name: the installation's log, when it failed
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem $env:TEMP -Filter 'native-stack-*.log' -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "=== $($_.FullName)"
+            Get-Content -LiteralPath $_.FullName -Tail 200
+          }
+          foreach ($name in @('clinic-api', 'clinic-worker', 'clinic-gateway')) {
+            foreach ($suffix in @('.out.log', '.err.log')) {
+              $path = Join-Path 'C:\ProgramData\Kelancare\Logs' ($name + $suffix)
+              if (Test-Path -LiteralPath $path) { Write-Host "=== $path"; Get-Content -LiteralPath $path -Tail 80 }
+            }
+          }
