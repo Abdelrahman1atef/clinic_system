@@ -149,6 +149,10 @@ test('the Windows proof is wired to the Windows job, and every file it names is 
   // Step 4's refusal is named, not inferred from the exception's type: a protocol or cipher mismatch throws AuthenticationException too, so the
   // recording callback's policy errors have to include the chain.
   assert.match(proof, /RemoteCertificateChainErrors[\s\S]{0,200}?Fail 4/, 'the pre-install refusal is the chain, not just any handshake failure');
+  // The unlabelled request accepts exactly the two labels Caddy gives - `application/pkix-cert` from Linux's mime table and
+  // `application/x-x509-ca-cert` from the Windows registry - rather than a wildcard: a regression where Caddy stopped labelling a `.crt` at all
+  // should fail, and a wildcard would pass it. A machine with no `.crt` entry sends no Content-Type at all, which fails with the empty answer named.
+  assert.match(proof, /@\('application\/pkix-cert', 'application\/x-x509-ca-cert'\)/, 'the accepted labels are the two Caddy actually sends');
   // The proof finds the installer by name, so the name is not left to electron-builder's default.
   assert.equal(build.artifactName, 'KelanCare-Setup-${version}.${ext}');
   // And the Linux runner must not pick up the Windows specs: they need a readable store and an installed app.
