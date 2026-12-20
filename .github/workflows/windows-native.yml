@@ -39,6 +39,22 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # The head sha a failure comment names, decided once for every step that posts one. On a `pull_request` event `GITHUB_SHA` is the synthetic
+      # `pull/<n>/merge` commit, so the payload's head is the only sha a comment may name - and two steps that each read it are two places that can
+      # disagree, which is the defect this rule exists for.
+      - name: the head this run is about
+        shell: pwsh
+        run: |
+          $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $null -ne $event.pull_request) {
+            $head = [string] $event.pull_request.head.sha
+            Write-Host "the head this run is about: $head"
+            "CLINIC_HEAD_SHA=$head" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+          else {
+            Write-Host 'not a pull request: no failure comment will name a sha'
+          }
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
@@ -132,7 +148,7 @@ jobs:
             Write-Host 'not a pull request: the log above is the only record of this failure'
             exit 0
           }
-          $head = [string] $event.pull_request.head.sha
+          $headSha = [string] $env:CLINIC_HEAD_SHA
           $sections = New-Object System.Collections.Generic.List[string]
           foreach ($file in @(Get-ChildItem -Path $env:TEMP -Filter 'native-stack-*.log' -ErrorAction SilentlyContinue)) {
             $tail = @(Get-Content -LiteralPath $file.FullName -Tail 120 -ErrorAction SilentlyContinue)
@@ -145,7 +161,7 @@ jobs:
             exit 0
           }
           $body = @(
-            ('**The native stack failed on `' + $head.Substring(0, 8) + '`.** Its own log: the step it reached, and its `FAILED at step n` line with what it expected and what it found. Posted here because a job log cannot be read without a token.')
+            ('**The native stack failed on `' + $headSha.Substring(0, 8) + '`.** Its own log: the step it reached, and its `FAILED at step n` line with what it expected and what it found. Posted here because a job log cannot be read without a token.')
             ''
           ) + $sections
           $path = Join-Path $env:TEMP 'native-stack-failure-comment.md'
@@ -186,13 +202,12 @@ jobs:
 
           $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
           if ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $null -ne $event.pull_request) {
-            # The head, and not `GITHUB_SHA`: on a `pull_request` event that is the synthetic `pull/<n>/merge` commit the runner checked out, and a
-            # comment naming it sends a reader to a sha that is not on the branch - which is a sha a verdict must never name. `GITHUB_HEAD_SHA` is not
-            # a variable GitHub sets (the reference has `GITHUB_HEAD_REF`), so it comes from the payload the runner was handed, in the one branch that
-            # needs it: a `workflow_dispatch` run has no pull request and posts nothing.
-            $head = [string] $event.pull_request.head.sha
+            # The head the job decided once, in `the head this run is about`, and not `GITHUB_SHA`: on a `pull_request` event that is the synthetic
+            # `pull/<n>/merge` commit the runner checked out, and a comment naming it sends a reader to a sha that is not on the branch - which is a
+            # sha a verdict must never name.
+            $headSha = [string] $env:CLINIC_HEAD_SHA
             $body = @(
-              ('**The desktop proof failed on `' + $head.Substring(0, 8) + '`.** The tail below is the proof''s own log: each step it reached, and its `FAILED (n)` line with what it expected and what it got. Posted here because a job log cannot be read without a token.')
+              ('**The desktop proof failed on `' + $headSha.Substring(0, 8) + '`.** The tail below is the proof''s own log: each step it reached, and its `FAILED (n)` line with what it expected and what it got. Posted here because a job log cannot be read without a token.')
               ''
             ) + $sections
             $file = Join-Path $env:TEMP 'desktop-proof-failure-comment.md'
