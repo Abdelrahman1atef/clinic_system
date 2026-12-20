@@ -62,12 +62,13 @@ function SidebarNav({ rail, onNavigate, unreadChat }: { rail: boolean; onNavigat
       {tiers.daily.map(link)}
       {tiers.occasional.length > 0 && (
         <div className="mt-ds-4 border-t border-border pt-ds-2">
-          <button type="button" data-testid="nav-more" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}
-            className={cn('flex w-full items-baseline gap-ds-2 rounded-sm py-ds-2 text-[13px] font-semibold text-text-muted hover:bg-sidebar-hover',
-              rail ? 'justify-center px-0' : 'px-[14px]')}>
+          {/* The design system's own button, as every other control on this screen: the disclosure is a button, so it is `Button`. */}
+          <Button variant="ghost" size="sm" data-testid="nav-more" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}
+            className={cn('flex w-full items-baseline gap-ds-2 rounded-sm text-[13px] font-semibold text-text-muted hover:bg-sidebar-hover',
+              rail ? 'justify-center px-0' : 'justify-start px-[14px] py-ds-2')}>
             {!rail && <span aria-hidden="true" className="w-[10px] shrink-0 text-text-faint">{moreOpen ? '\u2212' : '+'}</span>}
             <span className="text-start">{t('nav.more')}</span>
-          </button>
+          </Button>
           {!rail && tiers.occasional.length >= MORE_NOTE_MIN_ITEMS && (
             <div className="mb-ds-1 px-[14px] ps-[26px] text-[11px] font-normal leading-snug text-text-faint">{t('nav.more_note')}</div>
           )}
