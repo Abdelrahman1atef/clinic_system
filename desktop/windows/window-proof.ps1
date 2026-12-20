@@ -474,9 +474,9 @@ try {
   # with it, the chain really is untrusted on this machine.
   $refused = Test-ValidatedHandshake $Address
   if ($refused.Ok) { Fail 4 'the chain to be refused before the install' "a validating client accepted it, ending at $($refused.Root)" }
-  # And refused for the right reason: an AuthenticationException is the chain failing to validate, which is the fact this step is about. Anything
-  # else - no listener, a name that does not resolve, a protocol mismatch - would satisfy "the handshake did not complete" while establishing
-  # nothing, so it fails here instead.
+  # And refused for the right reason. The exception's type narrows it: an AuthenticationException is not a refused connection, a name that does not
+  # resolve or a timeout, and each of those fails here. But a protocol or cipher mismatch throws the same exception, so the type alone does not say
+  # the chain was the reason - the recording callback below does, by requiring RemoteCertificateChainErrors among the policy errors.
   if (-not $refused.Refused) { Fail 4 'the handshake to fail because the chain is untrusted, not because the server did not answer' $refused.Error }
   # And the reason, named rather than inferred: a protocol or cipher mismatch throws the same exception, so the policy errors are read from a
   # second handshake and the chain has to be among them.
