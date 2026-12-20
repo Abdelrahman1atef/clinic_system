@@ -183,7 +183,13 @@ function Test-ValidatedHandshake([string] $address) {
     } finally { $ssl.Dispose() }
   } catch {
     $result.Error = $_.Exception.Message
-    $result.Refused = $_.Exception -is [System.Security.Authentication.AuthenticationException]
+    # The inner exceptions, not the outer one: PowerShell wraps a .NET method's exception in a `MethodInvocationException`, so the
+    # `AuthenticationException` is one level down - which is how the first version of this read a chain refusal as "the server did not answer".
+    $inner = $_.Exception
+    while ($null -ne $inner) {
+      if ($inner -is [System.Security.Authentication.AuthenticationException]) { $result.Refused = $true; break }
+      $inner = $inner.InnerException
+    }
   } finally { $client.Close() }
   return $result
 }
