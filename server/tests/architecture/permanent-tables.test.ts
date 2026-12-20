@@ -92,22 +92,13 @@ describe('the list itself (#218)', () => {
 
 describe('every delete path that can reach one of them (#218)', () => {
   /**
-   * A source assertion, and the only shape that can test a script's first statement: there is no unit of a `#!/usr/bin/env tsx` script to call. It
-   * asserts position - the guard is imported, called, and called before the first delete - because a guard that runs after the first `deleteMany` is
-   * a guard that has already lost.
+   * #245: the guards on the two delete-path tools are asserted by running them, in `tests/cli/delete-path-guards.test.ts`.
+   *
+   * They were asserted here by reading the file and checking that the guard's source appeared before the first delete - which a `//`
+   * defeats, so a commented-out guard passed. A case that cannot fail is worse than no case, and this one sat in the file a reviewer
+   * trusts when approving a tool that deletes. The behavioural cases cover both tools: the refusal fires, the delete does not happen,
+   * and the same call succeeds once the refusal's condition is gone.
    */
-  const guarded = (file: string, guard: string, before: string[]) => {
-    const source = read(file);
-    // The whole call, not its first line: `assertNoPermanentTables(clearOrder()` alone would still pass with the declared list changed to anything,
-    // and the declared list is exactly the judgement a reviewer has to read. A change to it has to show up as a change to this test.
-    expect(source).toContain(guard);
-    const at = source.indexOf(guard);
-    for (const needle of before) {
-      const first = source.indexOf(needle);
-      expect(first).toBeGreaterThan(-1);
-      expect(at).toBeLessThan(first);
-    }
-  };
 
   it('the cleanup list carries no permanent table, so the tool does its job and leaves them in place', () => {
     // 079 #218 review: the first version of this change left `EInvoiceDocument` in the cleanup's list, so the guard refused for every organisation on
@@ -134,18 +125,4 @@ describe('every delete path that can reach one of them (#218)', () => {
     expect(() => assertNoPermanentTables(widened)).toThrow(/refused/);
   });
 
-  it('orphan-files refuses a production deployment before it removes a file', () => {
-    guarded('server/src/cli/orphan-files.ts', "assertNotProduction('orphan-files --delete');", ['store.remove(']);
-  });
-
-  it('the demo reset cannot reach the histories at all: it refuses when they exist, before the first delete', () => {
-    // Stronger than the list for this path - the reset refuses a demo that carries either history rather than declaring it, which is why the guard
-    // here is a count and not a declaration.
-    guarded('server/src/cli/demo-clinic.ts', 'const financialRequests = await prisma.careFinancialRequest.count({ where: { organization_id: organizationId } });', ['tx.campaignRecipient.deleteMany']);
-    guarded('server/src/cli/demo-clinic.ts', 'const assignmentHistory = await prisma.careEpisodeAssignmentHistory.count({ where: { organization_id: organizationId } });', ['tx.campaignRecipient.deleteMany']);
-  });
-
-  it('the automated sweep is refused outside a test database, which is the other half of the rule', () => {
-    guarded('server/src/cli/demo-clinic.ts', "assertTestDatabaseOnly('demo:clinic --reset');", ['await resetDemoContent(']);
-  });
 });
