@@ -75,8 +75,8 @@ Measured 2026-12-17 against `62eceaba` (identical to `fb6b2520` in `server/src`)
 |---|---:|---|
 | Reachable | 33 | A start-up with that one setting changed refuses. This is the set the test reproduces exactly. |
 | Only when the process cannot start | 0 | Empty since #177: the seven seller-identity messages moved out of `ALLOW_SANDBOX_EINVOICING`, so they fire in the configuration that boots. |
-| No start-up reaches them | 2 | `CLIENT_URL is required` (`:496`) and `ADMIN_URL is required` (`:518`): `optional()` fills a loopback default, so the guard never sees an empty value and the origin check reports the default's shape instead. A plain object can hold the empty string; a start-up cannot (#178). |
-| Never | 1 | `CORS_ORIGINS is required` at `:505`: with `CLIENT_URL` unset, `:496` throws first; with it set, the condition is false (#178). |
+| No start-up reaches them | 0 | Empty since #178: `CLIENT_URL is required` and `ADMIN_URL is required` now ask the environment whether the operator set the address, instead of reading the loopback default `optional()` fills, so a start-up reaches both. |
+| Never | 0 | Empty since #178: the `CORS_ORIGINS is required` refusal was deleted. `CLIENT_URL` is required and is always an allowed origin, so "no allowed origin" was a condition no start-up could be in; a hosted installation that adds no extra origin boots. |
 
 The count is a count of **messages**, not of lines: the origin check alone produces four different messages for four different inputs.
 
