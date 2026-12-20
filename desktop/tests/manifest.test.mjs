@@ -221,6 +221,11 @@ test('the consent-prompt step asserts the premise of its own conclusion', () => 
   ]) {
     assert.ok(proof.includes(assertion), `${assertion} is what the consent-prompt conclusion rests on`);
   }
+  // The text is not the guard: `if ($false) { Fail 11 '...' }` keeps every string above and asserts nothing, which is a rule that reads the words
+  // and misses the point. So the conditions are pinned too, the way the digest rule pins `$digest -ne $CaddySha512` beside its `Fail`. Each was
+  // replaced with `if ($false)` in turn, alone, and this rule went red; restored, it is green again.
+  assert.match(proof, /if \(-not \$elevated\) \{ Fail 11/, 'the elevation assertion is guarded by the token this process actually holds');
+  assert.match(proof, /if \(\$consent -ne 0\) \{ Fail 11/, 'the consent assertion is guarded by the machine\'s own registry value');
 });
 
 test('the hand-off test asserts the exact address, that its stub took, and the same-origin half', () => {
