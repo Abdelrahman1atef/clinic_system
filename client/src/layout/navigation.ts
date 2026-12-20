@@ -61,6 +61,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/billing/accounting/payroll', labelKey: 'accounting.payroll.title', icon: Wallet, permissions: ['accounting_payroll:read'] },
       { to: '/billing/accounting/operations', labelKey: 'accounting.operations.title', icon: Layers, permissions: ['accounting:read'] },
       { to: '/billing/accounting/reports', labelKey: 'accounting.reports_workspace.title', icon: ChartColumn, permissions: ['accounting:read'] },
+      // 079 (#136): the queue the monthly close counts - it had an API and no screen, so the count could not be cleared in the app.
+      { to: '/billing/accounting/cost-allocations', labelKey: 'accounting.cost_allocations.title', icon: Scale, permissions: ['accounting:read'] },
       // 022 US2: the invoice list — Invoices Read (a doctor sees their own visits' invoices).
       { to: '/billing/invoices', labelKey: 'nav.invoices', icon: Receipt, permissions: ['invoices:read'] },
       // 050 (§12 rule 37): what I recorded today and the hand-over slip — Payments Read below full scope (the Receptionist's (a)).
