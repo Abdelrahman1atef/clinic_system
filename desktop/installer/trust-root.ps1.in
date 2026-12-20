@@ -127,7 +127,12 @@ try {
   for ($attempt = 1; $attempt -le $attempts; $attempt++) {
     try {
       $response = Invoke-WebRequest -Uri "$address/local-ca.crt" -UseBasicParsing -TimeoutSec 10
-      $pem = [string]$response.Content
+      # The bytes, not the decoded string. `Invoke-WebRequest` hands back `Content` as text for some content types and as a byte array for others, and a
+      # byte array cast to a string is "45 45 45 ..." - which strips to something that decodes as base64 into garbage, and the store is then told the
+      # server did not send a certificate. `RawContent` is the body either way.
+      $raw = $response.RawContent
+      if ($null -eq $raw) { $raw = [System.Text.Encoding]::ASCII.GetBytes([string]$response.Content) }
+      $pem = [System.Text.Encoding]::ASCII.GetString([byte[]] $raw)
       break
     } catch {
       Write-Note "attempt $attempt of $attempts could not read $address/local-ca.crt: $($_.Exception.Message)"
@@ -148,11 +153,15 @@ $base64 = ($pem -replace '-----BEGIN CERTIFICATE-----', '' -replace '-----END CE
 try {
   $der = [Convert]::FromBase64String($base64)
 } catch {
-  Write-Note 'what the server answered is not base64: no certificate was installed'
+  Write-Note "what the server answered is not base64: $($base64.Length) characters after the markers were stripped, from $($pem.Length) characters of body"
   exit 2
 }
 if ($der.Length -eq 0 -or $der[0] -ne 0x30) {
-  Write-Note 'what the server answered is not a DER certificate: no certificate was installed'
+  # With what it actually got: a rejection that does not say what arrived costs whoever reads it a run, and this message is the only place the body is
+  # described. Nothing here is secret - it is a public certificate, or the thing that was served instead of one.
+  $head = ($der | Select-Object -First 4 | ForEach-Object { $_.ToString('X2') }) -join ' '
+  $shown = $pem.Substring(0, [Math]::Min(40, $pem.Length)) -replace "`r?`n", ' '
+  Write-Note "what the server answered is not a DER certificate: $($der.Length) bytes starting '$head', from $($pem.Length) characters starting '$shown'"
   exit 2
 }
 

@@ -185,6 +185,13 @@ answering - the app read the same URL in step 4 - so the fault was the fetch: `S
 PowerShell 5.1 runs the TLS callback on a thread with no runspace, so the callback threw inside the handshake. It is a compiled static method now
 (`Add-Type`, then the delegate built from it), which needs no runspace, and `tests/ca-route.test.mjs` keeps the scriptblock form out.
 
+**And the fetch read the wrong thing once it worked.** With the callback fixed the request succeeded, and the script then refused its own response:
+`what the server answered is not a DER certificate`. `Invoke-WebRequest` hands back `Content` as text for some content types and as a byte array for
+others - the fixture serves `application/x-pem-file` - and a byte array cast to a string is `45 45 45 ...`, which strips to something that
+base64-decodes into garbage and starts `E3`, not the `30` a DER sequence starts with. The body is read from `RawContent` now, as bytes, whatever the
+content type says. Both rejection messages carry evidence - the decoded length and its first bytes, the body's length and its first characters - so a
+future surprise is a sentence in the log rather than another run.
+
 The compiled method was not enough on its own: `[ClinicTrust]::Accept` evaluates to a `PSMethod`, and 5.1 will not convert that to
 `RemoteCertificateValidationCallback` when it assigns the property - it converts scriptblocks and existing delegates, not method references. The
 delegate is built explicitly (`[System.Delegate]::CreateDelegate(...)`) and assigned. Two facts, not one, and the proof now checks both in its first
