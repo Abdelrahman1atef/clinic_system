@@ -40,6 +40,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# A transcript, because this runs inside a silent installer where there is nothing on screen: the log is the only account of what happened, and the
+# Windows lane prints it when the clinic does not come up. It is written before anything is checked, so a pre-flight failure leaves one too.
+$setupLog = Join-Path $env:TEMP 'kelancare-setup.log'
+try { Start-Transcript -Path $setupLog -Force | Out-Null } catch { }
+function Stop-SetupLog { try { Stop-Transcript | Out-Null } catch { } }
 if ($PayloadRoot -eq '') { $PayloadRoot = $PSScriptRoot }
 $PayloadRoot = (Resolve-Path -LiteralPath $PayloadRoot).Path
 
@@ -54,6 +59,8 @@ function Fail-Preflight([string] $what, [string] $detail) {
   Say ('  ' + $detail)
   Say ('  payload: ' + $PayloadRoot)
   Say '  This is a fault in the payload, not in this machine: nothing was changed.'
+  Say ('  log: ' + $setupLog)
+  Stop-SetupLog
   exit 10
 }
 
@@ -85,6 +92,19 @@ $postgres = Get-ChildItem -LiteralPath $PayloadRoot -Filter 'postgresql-*-window
 if ($postgres -eq $null) { Fail-Preflight 'the PostgreSQL binaries archive in the payload' 'no postgresql-*-windows-x64-binaries.zip in ' + $PayloadRoot }
 Say ('    ' + $postgres.Name)
 
+# What this payload actually holds, printed rather than assumed: the two lists the installer's lane needs side by side when the program does not land
+# in the installation - this one, and what step 7 copies. One level deep, and the one file that matters named.
+foreach ($piece in @('server', 'server\dist', 'client\dist', 'node', 'bin')) {
+  $path = Join-Path $PayloadRoot $piece
+  if (Test-Path -LiteralPath $path) {
+    $count = @(Get-ChildItem -LiteralPath $path -Force).Count
+    Say ('    ' + $piece + ': ' + $count + ' entries')
+  }
+  else { Say ('    ' + $piece + ': MISSING') }
+}
+$serverEntry = Join-Path $PayloadRoot 'server\dist\server.js'
+Say ('    server\dist\server.js: ' + (Test-Path -LiteralPath $serverEntry))
+
 $nativeStack = Join-Path $PayloadRoot 'deploy\windows\native\native-stack.ps1'
 $arguments = @(
   '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $nativeStack,
@@ -107,9 +127,13 @@ if ($code -ne 0) {
   Say ''
   Say ('FAILED at step ' + $code + ' - the step number is the exit code, and the log above says what it expected and what it found.')
   Say ('the installation is at ' + $InstallRoot + ', the data at ' + $DataRoot + ', the log in ' + $env:TEMP)
+  Say ('  setup log: ' + $setupLog)
+  Stop-SetupLog
   exit $code
 }
 Say ''
 Say ('the clinic is at ' + $ClinicAddress + ' on this machine.')
 Say ('the payload in ' + $PayloadRoot + ' is no longer needed: the program and its runtime are in ' + $InstallRoot + ', and the services run from there.')
+Say ('  setup log: ' + $setupLog)
+Stop-SetupLog
 exit 0

@@ -90,6 +90,15 @@ jobs:
           }
           $setup = Get-ChildItem -LiteralPath desktop\dist -Filter '*.exe' | Select-Object -First 1
           if ($setup -eq $null) { throw 'no .exe in desktop\dist: the setup was not built' }
+          # What the setup carries, counted rather than assumed: a payload that lost `server\dist` on the way in is the failure this line answers.
+          foreach ($piece in @('server', 'server\dist', 'client\dist', 'node', 'bin')) {
+            $path = Join-Path 'desktop\payload' $piece
+            $entries = if (Test-Path -LiteralPath $path) { @(Get-ChildItem -LiteralPath $path -Force).Count } else { 'MISSING' }
+            Write-Host ('payload\' + $piece + ': ' + $entries)
+          }
+          Write-Host ('payload\server\dist\server.js: ' + (Test-Path -LiteralPath 'desktop\payload\server\dist\server.js'))
+          $bytes = (Get-ChildItem -LiteralPath 'desktop\payload' -Recurse -File | Measure-Object -Property Length -Sum).Sum
+          Write-Host ('payload: ' + [math]::Round($bytes / 1MB) + ' MB')
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -123,6 +132,43 @@ jobs:
           if (-not $process.WaitForExit(5400000)) { throw 'the setup did not finish within 90 minutes' }
           Write-Host ('the setup exited ' + $process.ExitCode)
           if ($process.ExitCode -ne 0) { throw ('the setup exited ' + $process.ExitCode) }
+
+      # Both lists, side by side, and the setup's own transcript - printed whether the install worked or not, because a silent installer leaves
+      # nothing else behind and the question "where did the program go" is answered by these three listings or by a second run.
+      - name: what the setup did, in its own words
+        if: always()
+        shell: pwsh
+        run: |
+          $shellRoot = Join-Path $env:ProgramFiles 'Kelan Care'
+          Write-Host '=== what the setup carried'
+          $carried = Join-Path $shellRoot 'resources'
+          if (Test-Path -LiteralPath $carried) {
+            Get-ChildItem -LiteralPath $carried -Force | ForEach-Object { Write-Host ('  ' + $_.Name) }
+            $payloadServer = Join-Path $carried 'payload\server'
+            if (Test-Path -LiteralPath $payloadServer) {
+              Write-Host '  payload\server:'
+              Get-ChildItem -LiteralPath $payloadServer -Force | ForEach-Object { Write-Host ('    ' + $_.Name) }
+              Write-Host ('  payload\server\dist\server.js: ' + (Test-Path -LiteralPath (Join-Path $payloadServer 'dist\server.js')))
+            }
+            else { Write-Host '  payload\server: MISSING (the setup removed the payload, or never had it)' }
+          }
+          else { Write-Host ('  ' + $carried + ' is not there') }
+          Write-Host '=== what the installation holds'
+          $hostRoot = 'C:\Program Files\Kelancare'
+          if (Test-Path -LiteralPath $hostRoot) {
+            Get-ChildItem -LiteralPath $hostRoot -Force | ForEach-Object { Write-Host ('  ' + $_.Name) }
+            $app = Join-Path $hostRoot 'Host\app'
+            if (Test-Path -LiteralPath $app) {
+              Get-ChildItem -LiteralPath $app -Force | ForEach-Object { Write-Host ('    app\' + $_.Name) }
+              Write-Host ('    app\dist\server.js: ' + (Test-Path -LiteralPath (Join-Path $app 'dist\server.js')))
+            }
+            else { Write-Host '    Host\app is not there: step 7 did not copy the program' }
+          }
+          else { Write-Host ('  ' + $hostRoot + ' is not there: no step of the installation ran') }
+          Write-Host '=== the setup''s own log'
+          $setupLog = Join-Path $env:TEMP 'kelancare-setup.log'
+          if (Test-Path -LiteralPath $setupLog) { Get-Content -LiteralPath $setupLog -Tail 400 }
+          else { Write-Host ('  ' + $setupLog + ' was not written: install-host.ps1 did not start') }
 
       # What the setup says it did, checked from outside it: the shell is where a Start-menu shortcut would point, the program the services run is
       # inside the installation rather than in the payload the setup carried, and the payload itself is gone with the setup.
