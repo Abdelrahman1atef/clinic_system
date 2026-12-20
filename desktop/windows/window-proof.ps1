@@ -219,6 +219,36 @@ $accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertifica
   }
   Say '  clinic.test resolves to 127.0.0.1'
 
+  # The trust step's helper, run against the three labels this fixture serves and a real server might: our own is application/x-pem-file, a Caddy in a
+  # clinic may say octet-stream or text/plain. The helper is extracted from the shipped script rather than copied, so what is proved is what ships, and a
+  # helper that only reads our fixture's label would have moved the guessing into the fixture.
+  $helper = [regex]::Match((Get-Content -LiteralPath (Join-Path $desktop 'installer\trust-root.ps1.in') -Raw), "(?s)function Get-BodyText.*?\r?\n}\r?\n")
+  if (-not $helper.Success) { Fail 1 'the trust step to carry Get-BodyText' 'installer\trust-root.ps1.in has no Get-BodyText function' }
+  $helperProbe = Join-Path $work 'probe-body.ps1'
+  $helperProbeBody = @'
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition (Get-Content -LiteralPath $args[1] -Raw)
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertificateValidationCallback], [ClinicTrust].GetMethod('Accept'))
+[Net.ServicePointManager]::ServerCertificateValidationCallback = $accept
+try {
+  foreach ($label in @('', '?type=octet', '?type=text')) {
+    $response = Invoke-WebRequest -Uri ($args[0] + '/local-ca.crt' + $label) -UseBasicParsing -TimeoutSec 10
+    $text = Get-BodyText $response
+    if ([string]::IsNullOrWhiteSpace($text) -or $text -notmatch 'BEGIN CERTIFICATE') {
+      $kind = if ($response.Content -is [byte[]]) { 'bytes' } else { 'text' }
+      throw "no certificate from '$label': Content came as $kind, $($response.RawContentLength) bytes"
+    }
+    Write-Output "  read the certificate from '$label'"
+  }
+} finally {
+  [Net.ServicePointManager]::ServerCertificateValidationCallback = $null
+}
+'@
+  Set-Content -LiteralPath $helperProbe -Value ($helper.Value + "`n" + $helperProbeBody) -Encoding ASCII
+  $probed = Invoke-Native -program 'powershell' -arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $helperProbe, $Address, $compileSource)
+  if ($probed.Code -ne 0) { Fail 1 'the trust step to read the certificate whatever the server calls it' 'the helper did not return a certificate for every content type; the message above says which' }
+
   # 3. The build. The address is compiled in by the build step, as it is for a clinic, so this is the same command a release uses.
   Say '--- 3/9  the build'
   Push-Location $desktop

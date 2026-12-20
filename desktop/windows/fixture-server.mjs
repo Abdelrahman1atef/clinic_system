@@ -33,8 +33,14 @@ const page = `<!doctype html>
 `;
 
 const server = https.createServer({ cert, key }, (request, response) => {
-  if (request.url === '/local-ca.crt') {
-    response.writeHead(200, { 'content-type': 'application/x-pem-file' });
+  const url = new URL(request.url, 'https://clinic.test');
+  if (url.pathname === '/local-ca.crt') {
+    // The same bytes under the labels a clinic's server might use. The installer's trust step has to read the certificate whatever the server calls
+    // it - our fixture is not the only thing that will ever answer this request - so `?type=octet` and `?type=text` exist for the proof to read the
+    // same certificate under three content types, and a helper that only works on this one has moved the guessing into the fixture.
+    const label = url.searchParams.get('type');
+    const contentType = label === 'octet' ? 'application/octet-stream' : label === 'text' ? 'text/plain' : 'application/x-pem-file';
+    response.writeHead(200, { 'content-type': contentType });
     response.end(cert);
     return;
   }

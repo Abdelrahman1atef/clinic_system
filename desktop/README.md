@@ -190,7 +190,9 @@ PowerShell 5.1 runs the TLS callback on a thread with no runspace, so the callba
 others - the fixture serves `application/x-pem-file` - and a byte array cast to a string is `45 45 45 ...`, which strips to something that
 base64-decodes into garbage and starts `E3`, not the `30` a DER sequence starts with. `RawContent` turned out to be a string in that PowerShell, so casting it to
 bytes failed instead. The body now comes from one helper that accepts either shape from either property - `Content` and `RawContent`, text or bytes -
-and lets the certificate decide: the first candidate that carries a PEM block is the body. Both rejection messages carry evidence - the decoded length and its first bytes, the body's length and its first characters - so a
+and lets the certificate decide: the first candidate that carries a PEM block is the body. The proof now reads the same certificate under three
+content types - `application/x-pem-file`, `application/octet-stream` and `text/plain`, all served by the fixture - with the helper extracted from the
+shipped script, so a helper that only works on our own label cannot pass. Both rejection messages carry evidence - the decoded length and its first bytes, the body's length and its first characters - so a
 future surprise is a sentence in the log rather than another run.
 
 The compiled method was not enough on its own: `[ClinicTrust]::Accept` evaluates to a `PSMethod`, and 5.1 will not convert that to
