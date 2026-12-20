@@ -179,7 +179,7 @@ backup_running() {
   services="$(compose ps --status running --services 2>/dev/null)" || return 1
   grep -qx backup <<<"$services"
 }
-compose up -d "${BUILD_FLAGS[@]}" backup || abort "the backup service failed to start"
+compose up -d ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} backup || abort "the backup service failed to start"
 sleep 5
 backup_running || abort "the backup service is not running (docker compose logs backup)"
 
@@ -218,12 +218,12 @@ compose run --rm --no-deps migrate || abort "migration failed"
 
 # D1 (C7-11): `--wait` returns only when the API's own health check (/health/ready) passes; a crash loop, a missing master key or a
 # failed role check fails here instead of reporting "complete" while the clinic sees the maintenance page.
-if ! compose up -d "${BUILD_FLAGS[@]}" --wait --wait-timeout "$WAIT_TIMEOUT" api; then
+if ! compose up -d ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} --wait --wait-timeout "$WAIT_TIMEOUT" api; then
   echo "the API of $TAG did not become healthy within ${WAIT_TIMEOUT}s (docker compose logs api)" >&2
   revert_running
   exit 1
 fi
-compose up -d "${BUILD_FLAGS[@]}" --wait --wait-timeout "$WAIT_TIMEOUT" web || {
+compose up -d ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} --wait --wait-timeout "$WAIT_TIMEOUT" web || {
   echo "the web proxy of $TAG did not become healthy" >&2
   revert_running
   exit 1

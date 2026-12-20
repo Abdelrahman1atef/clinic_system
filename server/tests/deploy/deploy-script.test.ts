@@ -128,6 +128,34 @@ describe('deploy.sh (REL-02)', () => {
     expectCall(r, ' build backup');
   });
 
+  it('#208: the local-images path never expands an empty BUILD_FLAGS bare, which bash 3.2 reads as an unbound variable', () => {
+    // Behaviour: on the local-images path `compose up` gets no flag at all, which is what the array being empty means. A "fix" that set
+    // BUILD_FLAGS=(--build) would make the construct safe and silently turn a deploy that uses the images already on the host into a rebuild,
+    // so that is pinned here.
+    const r = run({ FAIL_MATCH: ' pull ', ALLOW_LOCAL_IMAGES: 'true' });
+    expect(r.status).toBe(0);
+    for (const call of r.calls.filter((c) => /^up -d /.test(c))) expect(call).not.toContain('--no-build');
+    expect(r.calls.filter((c) => c.includes('  '))).toEqual([]);
+
+    // And the construct itself. An empty array expanded under `set -u` is an unbound variable before bash 4.4, and macOS ships 3.2.57 as
+    // /bin/bash - but no bash on this host is 3.2, so the behaviour cannot be demonstrated here. The check is therefore on the script's own
+    // text, which is the only place the construct exists, and it names the line it found. It goes red on the code before this change.
+    //
+    // The rule forbids the **unguarded** expansion rather than pinning one guarded spelling: `${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"}` and
+    // `${BUILD_FLAGS[@]:-}` are both correct and both bash-3.2-safe, and a rule that only accepted the first would fail a change that is
+    // right - which teaches the next person to weaken the rule. So every guarded form is removed from the text first, and anything still
+    // expanding `${BUILD_FLAGS[@]}` afterwards is the bare form, quoted or not.
+    const GUARDED = /\$\{BUILD_FLAGS\[@\]\+"\$\{BUILD_FLAGS\[@\]\}"\}|\$\{BUILD_FLAGS\[@\]:-\}/g;
+    const bare = fs
+      .readFileSync(SCRIPT, 'utf8')
+      .replace(GUARDED, '')
+      .split('\n')
+      .map((line, i) => ({ line: i + 1, text: line }))
+      .filter(({ text }) => text.includes('${BUILD_FLAGS[@]}') || text.includes('${BUILD_FLAGS[@]}"') || /\$\{BUILD_FLAGS\[@\](?!\+|:)/.test(text))
+      .map(({ line, text }) => `deploy.sh:${line}: ${text.trim()}`);
+    expect(bare).toEqual([]);
+  });
+
   it('D3 P6: an empty tag and latest are refused before anything runs', () => {
     for (const tag of ['', 'latest']) {
       const bin = posix(path.join(tmp, 'bin'));
