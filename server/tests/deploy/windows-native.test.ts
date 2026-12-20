@@ -509,10 +509,16 @@ describe('the payload the setup carries', () => {
     // fails on a machine where Git is genuinely gone. Git's own shell is asked about by its path instead.
     expect(setupWorkflow).toContain('C:\\Windows\\System32\\bash.exe');
     expect(setupWorkflow).not.toContain("'bash.exe', 'node.exe'");
-    // The install step runs under that same PATH, and Git is put back before the runner's own post steps need it.
+    // Node.js is moved by directory, not by PATH entry: the runner prepends the paths `actions/setup-node` wrote to `GITHUB_PATH` to every step's
+    // PATH, so a step that sets its own PATH still has the tool cache on it. That is how this step failed the first time - `node.exe still resolves
+    // to C:\hostedtoolcache\windows\node\...` - and the probe asks with `-All`, because a second copy behind the first is the same defect.
+    expect(setupWorkflow).toContain('hostedtoolcache');
+    expect(setupWorkflow).toContain("$version.Name + '.off-the-machine'");
+    expect(setupWorkflow).toContain('Get-Command $probe -All');
+    // The install step runs under the emptied PATH, and Git and Node are put back before the runner's own post steps need them.
     const installAt = setupWorkflow.indexOf('- name: the clinic, installed from the payload');
     expect(setupWorkflow.slice(installAt, installAt + 900)).toContain('PATH:');
-    expect(stepNames).toContain('Git back, for the steps after this');
+    expect(stepNames).toContain('Git and Node back, for the steps after this');
     expect(setupWorkflow).toContain('if: always()');
   });
 

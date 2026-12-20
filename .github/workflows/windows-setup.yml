@@ -77,8 +77,13 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\build-payload.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip -OutputDir D:\payload
 
-      # The machine a clinic's is, made here rather than described: Git for Windows moved off the disk, Node.js and npm off the PATH. Both are on
-      # this image by default, and a step that leaves them there cannot tell an installation that carries its own from one that found them.
+      # The machine a clinic's is, made here rather than described: Git for Windows and Node.js moved off the disk. Both are on this image, and a
+      # step that leaves them there cannot tell an installation that carries its own from one that found them.
+      #
+      # Moved rather than filtered out of the PATH: the runner keeps the paths `actions/setup-node` wrote to `GITHUB_PATH` and prepends them to the
+      # PATH of every step, so a step that sets its own PATH still has the tool cache on it. That is how the first version of this step failed -
+      # `node.exe still resolves to C:\hostedtoolcache\windows\node\24.24.0\x64\node.exe` - and the fix is the one that works, not a weaker
+      # claim: the directory itself goes, and comes back in the step below with `always()`.
       - name: the machine has no Git and no Node.js
         shell: pwsh
         env:
@@ -91,6 +96,16 @@ jobs:
               Write-Host "moved $git off the machine"
             }
           }
+          # The runtime the tool cache installed, by directory rather than by PATH entry: every version it holds, so a cache with two of them is not
+          # a machine with one of them still on the PATH.
+          $nodeRoot = ''
+          if ($env:RUNNER_TOOL_CACHE -ne $null -and $env:RUNNER_TOOL_CACHE -ne '') { $nodeRoot = Join-Path $env:RUNNER_TOOL_CACHE 'node' }
+          if ($nodeRoot -eq '' -or -not (Test-Path -LiteralPath $nodeRoot)) { $nodeRoot = 'C:\hostedtoolcache\windows\node' }
+          if (-not (Test-Path -LiteralPath $nodeRoot)) { throw ('no tool cache to move at ' + $nodeRoot + ': this step cannot create the machine it claims') }
+          foreach ($version in Get-ChildItem -LiteralPath $nodeRoot -Directory) {
+            Rename-Item -LiteralPath $version.FullName -NewName ($version.Name + '.off-the-machine')
+            Write-Host ('moved ' + $version.FullName + ' off the machine')
+          }
           # The claim, checked rather than assumed: if any of these still resolves, the install below would be passing on something the clinic's
           # machine does not have, and this step is the one that has to say so.
           #
@@ -98,8 +113,13 @@ jobs:
           # this step runs with, so it resolves on a machine where Git is genuinely gone. The shell this install needs is Git's, and the line after
           # this loop asks about that one by its path.
           foreach ($probe in @('git.exe', 'node.exe', 'npm.cmd')) {
-            $found = Get-Command $probe -ErrorAction SilentlyContinue
-            if ($found -ne $null) { throw ($probe + ' still resolves to ' + $found.Source + ': this step has not created the condition the install is held to') }
+            # `-All`, because a second copy behind the first is the same defect as the first: the question is whether this machine can run node at
+            # all, not whether the PATH happens to name one of them.
+            $found = @(Get-Command $probe -All -ErrorAction SilentlyContinue)
+            if ($found.Count -gt 0) {
+              $where = (($found | ForEach-Object { $_.Source }) -join ', ')
+              throw ($probe + ' still resolves to ' + $where + ': this step has not created the condition the install is held to')
+            }
           }
           if (Test-Path -LiteralPath 'C:\Program Files\Git\bin\bash.exe') { throw 'Git for Windows is still at C:\Program Files\Git\bin\bash.exe' }
           Write-Host 'no Git for Windows, no Node.js, no npm on this PATH'
@@ -156,9 +176,10 @@ jobs:
           Write-Host ('trusted root: ' + $record.thumbprint + ' for ' + $record.address)
           if ($record.address -ne 'https://clinic.local') { throw ('the trust record names ' + $record.address) }
 
-      # Git back, for the steps after this one: the runner's own post steps (the checkout's among them) run after the job's steps and expect it.
-      # `always()` because the install may be what failed, and a runner left without Git fails the job for a reason that is not this lane's.
-      - name: Git back, for the steps after this
+      # Git and Node back, for the steps after this one: the runner's own post steps (the checkout's and setup-node's among them) run after the
+      # job's steps and expect both. `always()` because the install may be what failed, and a runner left without them fails the job for a reason
+      # that is not this lane's.
+      - name: Git and Node back, for the steps after this
         if: always()
         shell: pwsh
         run: |
@@ -166,6 +187,17 @@ jobs:
             if (Test-Path -LiteralPath $moved) {
               Rename-Item -LiteralPath $moved -NewName ((Split-Path -Leaf $moved) -replace '\.off-the-machine$', '')
               Write-Host "restored $moved"
+            }
+          }
+          $nodeRoot = ''
+          if ($env:RUNNER_TOOL_CACHE -ne $null -and $env:RUNNER_TOOL_CACHE -ne '') { $nodeRoot = Join-Path $env:RUNNER_TOOL_CACHE 'node' }
+          if ($nodeRoot -eq '' -or -not (Test-Path -LiteralPath $nodeRoot)) { $nodeRoot = 'C:\hostedtoolcache\windows\node' }
+          if (Test-Path -LiteralPath $nodeRoot) {
+            foreach ($moved in Get-ChildItem -LiteralPath $nodeRoot -Directory) {
+              if ($moved.Name -like '*.off-the-machine') {
+                Rename-Item -LiteralPath $moved.FullName -NewName ($moved.Name -replace '\.off-the-machine$', '')
+                Write-Host ('restored ' + $moved.FullName)
+              }
             }
           }
 
