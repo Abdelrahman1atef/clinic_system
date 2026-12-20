@@ -61,8 +61,12 @@ describe('navigation — 050 reception money', () => {
   });
 
   it('shows accounting workspaces only under their read/setup/payroll grants', () => {
+    // #136 added a fifth workspace under the same grant: the cost allocations the monthly close counts, so the Owner can see what is holding
+    // the month instead of only reading the number on the close checklist. It sits after the reports, where the other repair-and-review
+    // screens are, and it is granted by `accounting:read` like the three beside it.
     expect(accountingLinksOf({ 'accounting:read': 'financial' })).toEqual([
       '/billing/accounting/review', '/billing/accounting/allocations', '/billing/accounting/operations', '/billing/accounting/reports',
+      '/billing/accounting/cost-allocations',
     ]);
     expect(accountingLinksOf({ 'accounting:setup': 'all' })).toEqual(['/billing/accounting']);
     expect(accountingLinksOf({ 'accounting_payroll:read': 'financial' })).toEqual(['/billing/accounting/payroll']);

@@ -195,3 +195,38 @@ export const resolveAppeal = async (invoiceId: string, input: { resolves_adjudic
   (await api.post(`/insurer-payments/adjudications/${invoiceId}`, input, { headers: { 'Idempotency-Key': key } })).data;
 export const recordInsurerDecision = async (invoiceId: string, input: { decision: Exclude<AdjudicationDecision, 'appeal_upheld'>; amount: string; payer_reason: string; contract_reference: string; invoice_item_id?: string }, key: string) =>
   (await api.post<InsurerAdjudication>(`/insurer-payments/adjudications/${invoiceId}`, input, { headers: { 'Idempotency-Key': key } })).data;
+
+/** 079 (#136): the cost allocations the monthly close counts. A draft is a queue item with no screen until this one. */
+export type CostAllocationDimension = 'branch' | 'department' | 'service' | 'doctor';
+
+export interface CostAllocationLine {
+  id: string;
+  line_number: number;
+  dimension: CostAllocationDimension;
+  dimension_id: string;
+  label_en: string;
+  label_ar: string;
+  weight: string;
+  amount_minor: string;
+}
+
+export interface CostAllocation {
+  id: string;
+  status: 'draft' | 'approved';
+  reason: string;
+  source_effective_day: string;
+  source_amount_minor: string;
+  source_branch_id: string;
+  lines: CostAllocationLine[];
+  source_line: {
+    id: string;
+    effective_day: string;
+    branch_id: string;
+    account: { code: string; name_en: string; name_ar: string };
+    source: { id: string; source_kind: string; source_id: string; event_kind: string } | null;
+  };
+}
+
+export const getCostAllocations = async () => (await api.get<{ items: CostAllocation[] }>('/accounting/cost-allocations', { cache: false })).data.items;
+
+export const approveCostAllocation = async (id: string) => (await api.post<CostAllocation>(`/accounting/cost-allocations/${id}/approve`, {})).data;
