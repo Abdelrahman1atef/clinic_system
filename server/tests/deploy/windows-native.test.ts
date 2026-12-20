@@ -362,6 +362,12 @@ describe('the native stack, as an installation rather than a database', () => {
     // secret. Ordering alone was not enough; the wait is the fix.
     expect(script).toContain('function Wait-Account');
     expect(at(script, 'Wait-Account -Name')).toBeLessThan(at(script, 'Set-DirectoryAcl -Path $uploadsDir -Grant $serviceGrants'));
+    // Granted by the SID the wait returned, not by the name it was asked for: the name lookup is the part that failed twice, because .NET resolving
+    // `NT SERVICE\clinic-gateway` does not mean `icacls` will. `*S-1-5-...` takes the second lookup out of the grant entirely.
+    expect(script).toContain("$serviceGrants += ('*' + $sid + ':(OI)(CI)M')");
+    expect(script).toContain("'*' + $gatewaySid + ':(OI)(CI)M'");
+    expect(script).toContain("'*' + $gatewaySid + ':(OI)(CI)RX'");
+    expect(script).toContain("Set-SecretsAcl -Path $secretsDir -ReadAccounts @(('*' + $apiSid)");
   });
 });
 

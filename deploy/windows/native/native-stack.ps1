@@ -745,12 +745,15 @@ $envLines
 # The accounts exist now, and only now: `icacls` cannot map a virtual account that has not been registered, so a grant in step 1 would fail on a
 # clean machine and succeed on the second run - which reads as flakiness rather than as a bug. The recovery service learned this the same way.
 try {
-  foreach ($service in $services) { $sid = Wait-Account -Name ('NT SERVICE\' + $service.Name) }
+  # The SID the wait returns is the account. `icacls` is given it as `*S-1-5-...` rather than the name, because the name lookup is the thing that
+  # failed twice: .NET's translation resolving `NT SERVICE\clinic-gateway` does not mean `icacls` will, and a grant that names the account is a
+  # grant that depends on a second lookup agreeing with the first.
   $serviceGrants = @()
   $readGrants = @()
   foreach ($service in $services) {
-    $serviceGrants += ('NT SERVICE\' + $service.Name + ':(OI)(CI)M')
-    $readGrants += ('NT SERVICE\' + $service.Name)
+    $sid = Wait-Account -Name ('NT SERVICE\' + $service.Name)
+    $serviceGrants += ('*' + $sid + ':(OI)(CI)M')
+    $readGrants += ('*' + $sid)
   }
   Set-DirectoryAcl -Path $uploadsDir -Grant $serviceGrants
   Set-DirectoryAcl -Path $logsDir -Grant ($serviceGrants + @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F')))
@@ -925,9 +928,13 @@ if ($gatewayInstall.Code -ne 0) {
 $caddyData = Join-Path $secretsDir 'caddy'
 if (-not (Test-Path -LiteralPath $caddyData)) { New-Item -ItemType Directory -Path $caddyData -Force | Out-Null }
 try {
+  # By SID, as in step 8: the account that was waited for is the one that is granted, and no name is looked up a second time by a tool that may
+  # disagree with the one that resolved it.
+  $apiSid = Wait-Account -Name ('NT SERVICE\' + $ApiServiceName)
+  $workerSid = Wait-Account -Name ('NT SERVICE\' + $WorkerServiceName)
   $gatewaySid = Wait-Account -Name ('NT SERVICE\' + $GatewayServiceName)
-  Set-SecretsAcl -Path $secretsDir -ReadAccounts @('NT SERVICE\' + $ApiServiceName, 'NT SERVICE\' + $WorkerServiceName, 'NT SERVICE\' + $GatewayServiceName)
-  Set-DirectoryAcl -Path $caddyData -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($env:USERNAME + ':(OI)(CI)F'), ('NT SERVICE\' + $GatewayServiceName + ':(OI)(CI)M'))
+  Set-SecretsAcl -Path $secretsDir -ReadAccounts @(('*' + $apiSid), ('*' + $workerSid), ('*' + $gatewaySid))
+  Set-DirectoryAcl -Path $caddyData -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($env:USERNAME + ':(OI)(CI)F'), ('*' + $gatewaySid + ':(OI)(CI)M'))
 }
 catch {
   Fail 9 'the gateway to be given the access its own state needs' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
@@ -938,11 +945,12 @@ catch {
 # API and the worker read the tree they run from and the supervisor they are started by. Added, not set: `Host` inherits from Program Files, and the
 # recovery service's account already reads age and rclone from `Host\bin` on that inheritance.
 try {
-  $gatewayRead = @('NT SERVICE\' + $GatewayServiceName + ':(OI)(CI)RX')
+  $gatewayRead = @('*' + $gatewaySid + ':(OI)(CI)RX')
+  $runtimeRead = @(('*' + $apiSid + ':(OI)(CI)RX'), ('*' + $workerSid + ':(OI)(CI)RX'))
   Add-DirectoryGrant -Path $siteRoot -Grant $gatewayRead
   Add-DirectoryGrant -Path $gatewayDir -Grant $gatewayRead
-  Add-DirectoryGrant -Path $binDir -Grant (@($gatewayRead) + @(('NT SERVICE\' + $ApiServiceName + ':(OI)(CI)RX'), ('NT SERVICE\' + $WorkerServiceName + ':(OI)(CI)RX')))
-  Add-DirectoryGrant -Path $serverDir -Grant @(('NT SERVICE\' + $ApiServiceName + ':(OI)(CI)RX'), ('NT SERVICE\' + $WorkerServiceName + ':(OI)(CI)RX'))
+  Add-DirectoryGrant -Path $binDir -Grant (@($gatewayRead) + $runtimeRead)
+  Add-DirectoryGrant -Path $serverDir -Grant $runtimeRead
 }
 catch {
   Fail 9 'the services to be able to read what they run' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
