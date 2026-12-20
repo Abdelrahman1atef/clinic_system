@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import axios from 'axios';
 import api, { ApiError, setTokenGetter, API_BASE_URL, lastInputAt, hasDotSegment } from '../../api/client';
 import { visitDocumentsApi } from '../../api/visit-documents';
+import * as organizationsApi from '../../api/organizations';
+import { getClock } from '../../api/dev-clock';
+import { loadOrganizationHeader } from '../../components/billing/reportHeaders';
 import { switchLanguage } from '../setup';
 
 /**
@@ -143,6 +146,50 @@ describe('api client', () => {
       throw error;
     });
     await expect(api.post('/encounters', {})).rejects.toMatchObject({ status: 409, fieldErrors: {}, details: { encounter_id: 'e9' } });
+  });
+
+  // #249: the measurement the issue asked for, kept as the proof, driven through the two call sites the issue names - the logo and the dev
+  // clock - and through a request the client itself abandons. None of the three may raise the "service unavailable" banner, and an abandoned
+  // read must not be retried five times with waits for an answer nobody wants.
+  it('reads the logo 404 and the dev clock 404 as answers, not as an outage (#249)', async () => {
+    const connection = await import('../../api/connection');
+    connection.setServiceOk();
+    const calls: string[] = [];
+    useAdapter(async (config) => {
+      calls.push(String(config.url));
+      const error: any = new Error('Request failed');
+      error.config = config;
+      error.response = { status: 404, data: { status: 'error', message: 'Not found', error: { code: 'not_found' } }, headers: {}, config };
+      error.isAxiosError = true;
+      throw error;
+    });
+
+    // A clinic with no logo uploaded: the document is built without one rather than failing, and the service is not called unavailable.
+    const header = await loadOrganizationHeader({ id: 'o1', name: 'Kelan', name_ar: 'كلان' }, 'Tax number');
+    expect(header?.logo ?? null).toBeNull();
+    await expect(organizationsApi.fetchLogo('o1')).rejects.toMatchObject({ status: 404 });
+    expect(connection.getConnectionSnapshot().service).toBe('ok');
+
+    // The dev clock is mounted only in development; anywhere else its 404 is the expected answer, not an outage.
+    await expect(getClock()).rejects.toMatchObject({ status: 404 });
+    expect(connection.getConnectionSnapshot().service).toBe('ok');
+    expect(calls.some((url) => url.includes('/dev/clock'))).toBe(true);
+
+    // And a request the client abandons: no response at all, which used to read as "the service is restarting".
+    let readCalls = 0;
+    useAdapter(async (config) => {
+      readCalls += 1;
+      const error: any = new Error('canceled');
+      error.name = 'CanceledError';
+      error.code = 'ERR_CANCELED';
+      error.__CANCEL__ = true;
+      error.isAxiosError = true;
+      error.config = config;
+      throw error;
+    });
+    await expect(api.get('/patients')).rejects.toBeInstanceOf(ApiError);
+    expect(connection.getConnectionSnapshot().service).toBe('ok');
+    expect(readCalls).toBe(1);
   });
 
   it('reports a network failure with the localised message', async () => {

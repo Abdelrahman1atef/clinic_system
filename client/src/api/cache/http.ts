@@ -11,7 +11,7 @@ import { noteWrite } from './changes';
 import { keepsAnswers, resolvePolicy, type PolicyInput } from './policy';
 import { pathOf, resourceOf, routeCacheFor } from './routes';
 import { enterScope } from './store';
-import { isConnectionFailure, runStrategy, stableKey, type CacheSource } from './strategies';
+import { isCancelled, isConnectionFailure, runStrategy, stableKey, type CacheSource } from './strategies';
 
 /** The part of a request the cache reads (the API client's request config satisfies it). */
 export interface CacheableRequest {
@@ -115,6 +115,9 @@ export const cachedAdapter =
         return { data: copyOf(data), status, statusText, headers };
       },
       sizeOf: (snapshot) => (typeof snapshot.data === 'string' ? snapshot.data.length : OBJECT_SIZE),
+      // #249: an answer the caller abandoned is not a reason to serve a kept one - that is how a cancelled request told the clinic it was
+      // reading saved data. A write is unchanged: a cancelled write may still have gone through, so it invalidates as before.
+      canFallBack: (error) => !isCancelled(error) && isConnectionFailure(error),
     });
     const { data, status, statusText, headers } = outcome.value;
     return {
