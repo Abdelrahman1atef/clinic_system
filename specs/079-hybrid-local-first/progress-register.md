@@ -1,6 +1,6 @@
 # Feature 079 · Central progress register
 
-[Frozen Revision 3.1](master-plan-r3.md) §§8, 26, 28, 29 and 40 govern this record. WP-23 maintains it. Owner authorized WP-23 completion and WP-01 specification on 2026-12-15 and settled the WP-01 readiness items on 2026-12-16: execution lead, evidence retention at 12 months and a physical Windows x64 host. The owner withdrew the four-reviewer condition the same day; review is the pull-request review under rule 8 of the engineering rules. Product implementation and testing remain unstarted. The tables below are trace views of the master. Change ownership or dependencies only in the master through approved change control. T032 receives no execution credit.
+[Frozen Revision 3.1](master-plan-r3.md) §§8, 26, 28, 29 and 40 govern this record. WP-23 maintains it. Owner authorized WP-23 completion and WP-01 specification on 2026-12-15 and settled the WP-01 readiness items on 2026-12-16: execution lead, evidence retention at 12 months and a physical Windows x64 host. The owner withdrew the four-reviewer condition the same day; review is the pull-request review under rule 8 of the engineering rules. Implementation is under way: the owner authorized it on 2026-12-16 ("start the plan"), and [docs/feature079.md](../../docs/feature079.md) records that authorization. The tables below are trace views of the master. Change ownership or dependencies only in the master through approved change control. T032 receives no execution credit.
 
 | Scope | Executable | Implemented | Verified | Accepted |
 |---|---:|---:|---:|---:|
@@ -8,6 +8,29 @@
 | Extensions | 22 | 0 | 0 | 0 |
 | Active total | 134 | 0 | 0 | 0 |
 | Conditional and future reservations | 9 | — | — | — |
+
+Those zeros are the task roll-up under §40, and they are correct as **accepted** evidence: a task counts only when every child qualifies with a run record, and the only run records that exist are the six GOV-01 documentation rows. They are not a statement about the code. Work-package state is recorded separately below, because the two questions - what is on master, and what has been accepted - have different answers today.
+
+## Work-package state, 20 December 2026
+
+Checked against master `7f128a9b`. These are packages, not tasks, and "done" means the package's own completion criterion is met with its work on master. Acceptance is a separate column and is empty: nothing here has an `EV-` run record beyond the GOV-01 documentation, and §40 does not let code stand in for evidence.
+
+| State | Packages | Count |
+|---|---|---:|
+| Done by their own criterion, on master | WP-23, WP-27 | 2 |
+| Partial - code on master, criterion not met | WP-01, WP-02, WP-03, WP-05, WP-06 | 5 |
+| Not started - no code | WP-04, WP-07–WP-22, WP-24, WP-25, WP-26, WP-28 | 21 |
+| Accepted | none | 0 |
+
+| Package | What is on master | What its criterion still needs |
+|---|---|---|
+| WP-23 | T001–T005 and T124 as documentation, GOV-01 A–F accepted 2026-12-15 | Nothing outstanding for its own criterion; this register is the artifact it owns, which is why the state above is maintained here |
+| WP-27 | T021 and T022: `desktop/src/` (main, preload, navigation, `ca.js`, `address.js`), the NSIS installer, the elevated trust step, the hand-off, the rotation and the undo, the UAC premise | No `EV-` record: **Implemented and Verified, not Accepted**. See the evidence row below |
+| WP-01 | Specified only: spec, analysis, acceptance, approval, quickstart and the Linux harness | The M1 run. POC-001–024 have no evidence rows and the harness has never been executed since it was committed |
+| WP-02 | T016-01 (`DEPLOYMENT_PROFILE` and its guard set, `server/src/config/env.ts`), T017-01 (cloud-only routes refused), T125-01 (`availability-matrix.md`) | T018, T019, T118, T121, T127, T016-02 and T125-02 are deferred (#143–#146, #182, #183) |
+| WP-03 | T061 (supported Windows builds and editions) | T062–T064 and T128 are deferred (#147): no ARM64 qualification, no edition matrix, and the Redis question is open rather than answered - `deploy/compose.yaml` still runs `redis:7-alpine` under `--profile local-services`, while the native Windows stack (`deploy/windows/native/native-stack.ps1`) installs no Redis at all |
+| WP-05 | T036-01, T038-01, T039-01, T040-01 and T071-01: `deploy/backup/` manifest, age-encrypted dump, documents mirror, `target-guard.sh`, restore and the rehearsal | T038-02, T036-02 and T126; OD-34 leaves live-storage encryption decided rather than qualified, and its incident authority is open |
+| WP-06 | T029-01 (local trusted HTTPS), and beyond the slice: the NSIS installer, the elevated trust step, uninstall, and the native stack with services and ACLs (`deploy/windows/native/native-stack.ps1`) | Signing (no certificate is configured and the build skips it), updates, repair and rollback, pairing, and the T023/T024 qualification |
 
 ## Authorization and applicability
 
@@ -23,6 +46,8 @@
 | WP-23 | Governance documentation prepared by Codex, independently accepted 2026-12-15 | [Specification](work-packages/wp-23/spec.md) · [Child records](work-packages/wp-23/tasks.md) · [GOV-01 checks](work-packages/wp-23/acceptance.md) |
 | WP-01 | [Specified](work-packages/wp-01/spec.md) with [consistency review](work-packages/wp-01/analysis.md); execution lead recorded, four-reviewer condition withdrawn, evidence retention set at 12 months, host confirmed, execution not authorized | [Owner decision](work-packages/wp-01/approval.md) · [Readiness decisions](#wp-01-readiness-decisions) |
 | Remaining packages | No execution assigned | [Ownership baseline](agent-prompts/README.md) |
+
+That last row is about **specification** handoff and it still holds: only WP-01, WP-02, WP-03, WP-05 and WP-23 have documents under `work-packages/`. It is not a statement that no package has been built - WP-02, WP-05, WP-06 and WP-27 have code on master, and the state table above records what each one is missing.
 
 GOV-01 A–F use the [saved-document review](review-r3.1.md) and [frozen fingerprint](work-packages/wp-23/plan.md). Documentation is tracked separately from product progress.
 
@@ -396,5 +421,6 @@ The owner decides. WP-23 records decisions and preserves contributors from the p
 | EV-T004-01-GOV-01-001 WP-23-T004-01 | GOV-01 D | Documentation only 2026-12-15 | 9481fbb2 Windows static review | [Case D](work-packages/wp-23/reconciliation.md) | Reconciliation SHA-256 6db84df525dfff2d461f5c8b9ca1fba2358c4368a5fcddfa00b0ee4bb97b7d2e, 2026-12-15 | Codex 2026-12-15 | /root/independent_review accepted GOV-01 documentation 2026-12-15 | Retain initial red for F |
 | EV-T005-01-GOV-01-001 WP-23-T005-01 | GOV-01 E | Documentation only 2026-12-15 | 9481fbb2 Windows static review | [Case E](work-packages/wp-23/reconciliation.md) | Reconciliation SHA-256 6db84df525dfff2d461f5c8b9ca1fba2358c4368a5fcddfa00b0ee4bb97b7d2e, 2026-12-15 | Codex 2026-12-15 | /root/independent_review accepted GOV-01 documentation 2026-12-15 | Retain initial red for F |
 | EV-T124-01-GOV-01-001 WP-23-T124-01 | GOV-01 F | Documentation only 2026-12-15 | 9481fbb2 Windows static review | [Case F](work-packages/wp-23/reconciliation.md) | Reconciliation SHA-256 6db84df525dfff2d461f5c8b9ca1fba2358c4368a5fcddfa00b0ee4bb97b7d2e, 2026-12-15 | Codex 2026-12-15 | /root/independent_review accepted GOV-01 documentation 2026-12-15 | Retain initial red for F |
+| EV-T021-01-FUT-01-001 WP-27-T021-01 | FUT-01 | 0a11561b 2026-12-20; bfef89ec 2026-12-20 | GitHub-hosted Windows runner, `desktop/windows/window-proof.ps1` end to end: certificate, name, build, the pre-install untrusted state, the install, the store, the window and the hand-off, the rotation, the undo, the server-down case and the consent-prompt premise | **nine steps, success** on 0a11561b; **eleven steps, success** on bfef89ec after the hand-off and consent-prompt steps landed | Run 50615936113 job 156182653179 (native), run 50637368302 job 156249578708; the proof posts its own log to PRs #316 and #325. Merged as `7598c2ec` (#316) and `7f128a9b` (#325) | CI 2026-12-20 | **Not accepted** - no owner acceptance recorded for WP-27, and this row does not supply one | First run record for the shell. The step count changed between the two runs because T022's later commits added the hand-off and the consent-prompt steps; both runs are kept |
 
 These slots reserve identifiers. Governance documents and owner decisions do not establish product verification or acceptance.
