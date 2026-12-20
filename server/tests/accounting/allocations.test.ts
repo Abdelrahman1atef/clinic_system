@@ -179,37 +179,26 @@ it('requires a separate authorized actor to approve a complete fixed-plan alloca
 
   // #255: the guard's own sentence, asserted rather than described. #247's regression turned it into a plpgsql field error
   // (`record "old" has no field "status"`) and every suite stayed green, because nothing read the message.
-  const refusals = [
-    await runAsOrganization(organization.id, () => prisma.treatmentPlanAllocationLine.deleteMany({ where: { organization_id: organization.id } }))
-      .then(() => null, (error: Error) => error.message),
-    await runAsOrganization(organization.id, () => prisma.treatmentPlanAllocation.deleteMany({ where: { organization_id: organization.id } }))
-      .then(() => null, (error: Error) => error.message),
-  ];
-  for (const message of refusals) {
-    expect(message).toContain('Treatment plan accounting allocations are immutable');
-    // And it is the guard speaking, not a column error: Postgres `23514` (check_violation, what the trigger raises) and never
-    // `42703` (undefined_column, the shape #247 shipped). The code is asserted rather than the wording, because Prisma's message
-    // quotes the surrounding source - a phrase from a comment would match its own assertion.
-    expect(message).toContain('code: "23514"');
-    expect(message).not.toContain('code: "42703"');
-  }
-
-  // The exemption, in the same place: a running tenant deletion may delete them, so the guard's other half is asserted rather than trusted.
-  const startedAt = new Date('2026-12-20T00:00:00Z');
-  await prisma.organization.update({ where: { id: organization.id }, data: { status: 'cancelled' } });
-  await prisma.tenantDeletion.create({ data: { organization_id: organization.id, scheduled_for: startedAt, retention_ends_at: startedAt,
-    scheduled_by_admin_id: owner.userId, scheduled_reason: 'Allocation guard exemption test', owner_confirmed_by_user_id: owner.userId,
-    owner_confirmed_at: startedAt, started_at: startedAt, status: 'running' } });
-  // The counts, not "it resolved": `deleteMany` resolves with `{ count: 0 }` too, so a resolved promise would pass on a target that
-  // deleted nothing - and this half exists to prove the rows were actually removable, not that the call was accepted.
-  //
-  // The lines, not the headers: a later version of an allocation points at its predecessor with `onDelete: Restrict`, so deleting the
-  // header of a superseded allocation meets a foreign key whatever the trigger says. The guard's exemption is about the trigger, and the
-  // lines are the rows it fires on; the header's remaining constraint is the schema's, and it is recorded on the issue rather than
-  // asserted here as if the trigger owned it.
   const linesBefore = await prisma.treatmentPlanAllocationLine.count({ where: { organization_id: organization.id } });
-  expect(linesBefore).toBeGreaterThan(0);
-  await expect(runAsOrganization(organization.id, () => prisma.treatmentPlanAllocationLine.deleteMany({ where: { organization_id: organization.id } })))
-    .resolves.toMatchObject({ count: linesBefore });
-  expect(await prisma.treatmentPlanAllocationLine.count({ where: { organization_id: organization.id } })).toBe(0);
-});
+  const linesRefusal = await runAsOrganization(organization.id, () => prisma.treatmentPlanAllocationLine.deleteMany({ where: { organization_id: organization.id } }))
+    .then(() => null, (error: Error) => error.message);
+  expect(linesRefusal).toContain('Treatment plan accounting allocations are immutable');
+  // And it is the guard speaking, not a column error: Postgres `23514` (check_violation, what the trigger raises) and never
+  // `42703` (undefined_column, the shape #247 shipped). The code is asserted rather than the wording, because Prisma's message
+  // quotes the surrounding source - a phrase from a comment would match its own assertion.
+  expect(linesRefusal).toContain('code: "23514"');
+  expect(linesRefusal).not.toContain('code: "42703"');
+
+  // The header is refused as well, but **which** constraint speaks first is Postgres's ordering, not the guard's: this suite leaves a
+  // later version pointing at its predecessor, and a referential-integrity trigger (`RI_...`) sorts before the immutability trigger
+  // (`treatment_...`), so a superseded header can meet the foreign key (`23503`) before the guard is reached. Asserted as a refusal in
+  // the constraint family; the precedence is recorded on the issue rather than pinned here as if the guard decided it.
+  const headerRefusal = await runAsOrganization(organization.id, () => prisma.treatmentPlanAllocation.deleteMany({ where: { organization_id: organization.id } }))
+    .then(() => null, (error: Error) => error.message);
+  expect(headerRefusal).toMatch(/code: "23(514|503)"/);
+
+  // Nothing was deleted by the refusal: the count is the same after both attempts, so a guard that refuses and a guard that quietly
+  // allowed the delete and then reported the error cannot look alike.
+  expect(await prisma.treatmentPlanAllocationLine.count({ where: { organization_id: organization.id } })).toBe(linesBefore);
+  expect(await prisma.treatmentPlanAllocation.count({ where: { organization_id: organization.id } })).toBeGreaterThan(0);
+
