@@ -193,10 +193,11 @@ PowerShell 5.1 runs the TLS callback on a thread with no runspace, so the callba
 others - the fixture that then stood in for the clinic's server labelled it `application/x-pem-file` - and a byte array cast to a string is `45 45 45 ...`, which strips to something that
 base64-decodes into garbage and starts `E3`, not the `30` a DER sequence starts with. `RawContent` turned out to be a string in that PowerShell, so casting it to
 bytes failed instead. The body now comes from one helper that accepts either shape from either property - `Content` and `RawContent`, text or bytes -
-and lets the certificate decide: the first candidate that carries a PEM block is the body. The proof now reads the same certificate under four
-labels - Caddy's own `application/pkix-cert`, `application/octet-stream` and `text/plain` from the same handler, and the unlabelled request - with the
-helper extracted from the shipped script, so a helper that only works on one label cannot pass. `application/pkix-cert` is the label the server that
-matters actually uses: `file_server` takes it from the `.crt` extension, and it is not one of the three the fixture happened to serve. Both rejection messages carry evidence - the decoded length and its first bytes, the body's length and its first characters - so a
+and lets the certificate decide: the first candidate that carries a PEM block is the body. The proof reads the same certificate under three
+labels - Caddy's own `application/pkix-cert`, then `application/octet-stream` and `text/plain` from two handlers that set the header - with the
+helper extracted from the shipped script, and it asserts the label each request comes back with as well as the certificate it parsed. That second
+assertion is not decoration: without it the probe passes when every request answers the same label, which is what happens the moment the handlers
+that set the labels are removed. Both rejection messages carry evidence - the decoded length and its first bytes, the body's length and its first characters - so a
 future surprise is a sentence in the log rather than another run.
 
 The compiled method was not enough on its own: `[ClinicTrust]::Accept` evaluates to a `PSMethod`, and 5.1 will not convert that to

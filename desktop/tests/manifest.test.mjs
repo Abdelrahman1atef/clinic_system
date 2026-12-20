@@ -123,11 +123,26 @@ test('the Windows proof is wired to the Windows job, and every file it names is 
   const caddyfile = fs.readFileSync(path.join(root, 'windows/caddy/Caddyfile'), 'utf8');
   assert.match(caddyfile, /^\s*local_certs$/m, 'the option deploy/modes/local.caddy sets for a disconnected clinic');
   assert.match(caddyfile, /^\s*skip_install_trust$/m, 'or step 4 cannot fail, and a step that cannot fail is worse than no step');
-  assert.match(caddyfile, /rewrite \* \/root\.crt/, 'the same file deploy/Caddyfile serves at /local-ca.crt');
+  // One handler per label and one unlabelled: the proof asserts the label each request comes back with, so removing a `header` line fails it, and
+  // the count keeps the three handlers from collapsing into one that happens to answer everything.
+  assert.equal([...caddyfile.matchAll(/rewrite \* \/root\.crt/g)].length, 3, 'the same file deploy/Caddyfile serves at /local-ca.crt, in each handler');
+  assert.match(caddyfile, /header Content-Type application\/octet-stream/);
+  // Every path substituted into the Caddyfile is quoted. `%TEMP%` on a person's Windows profile is a name with a space in it, Caddy's tokenizer
+  // splits an unquoted value on that space, and the proof then cannot start at all - on the machine this script exists for.
+  // The two that are file paths - the host and the port are a site address, which Caddy takes whole.
+  for (const line of caddyfile.split('\n')) {
+    if (/\{\$CLINIC_CADDY_(DATA|SITE)\}/.test(line)) assert.ok(line.includes('"{$CLINIC_CADDY_'), `a path with a space would split this line: ${line.trim()}`);
+  }
+  assert.match(caddyfile, /header Content-Type text\/plain/);
+  // The digest is checked before the archive is expanded, and a mismatch stops the step rather than being noted.
   const digest = proof.indexOf('Get-FileHash');
   const expand = proof.indexOf('Expand-Archive');
   assert.ok(digest > 0 && expand > digest, 'the archive is hashed before it is expanded');
   assert.match(proof, /CaddySha512/, 'the digest it compares against is the one the release publishes');
+  assert.match(proof, /\$digest -ne \$CaddySha512[\s\S]{0,200}?Fail 1/, 'a digest that does not match fails the step');
+  // And the version is the image's, read from the Dockerfile rather than trusted to this script.
+  assert.match(proof, /deploy\\web\.Dockerfile[\s\S]{0,200}?FROM\\s\+caddy/, 'the pinned version comes from deploy/web.Dockerfile');
+  assert.match(proof, /\$pinned -ne \$CaddyVersion[\s\S]{0,160}?Fail 1/, 'and a version that is not the image\'s fails the step');
   // The proof finds the installer by name, so the name is not left to electron-builder's default.
   assert.equal(build.artifactName, 'KelanCare-Setup-${version}.${ext}');
   // And the Linux runner must not pick up the Windows specs: they need a readable store and an installed app.

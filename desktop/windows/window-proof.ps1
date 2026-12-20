@@ -97,6 +97,18 @@ function Run([string] $program, [string[]] $arguments, [string] $what) {
   if ($ran.Code -ne 0) { Fail 90 $what "$program exited $($ran.Code)" }
 }
 
+# Caddy says why it will not start, in its own files, in the first second. A wait that expires without printing them turns a one-line parse error
+# into a minute of silence and a failure that reads like the authority was slow to be created.
+function Show-CaddyOutput {
+  foreach ($file in @((Join-Path $work 'caddy.log'), (Join-Path $work 'caddy.err'))) {
+    if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -gt 0) {
+      Say "  $file says:"
+      Get-Content -LiteralPath $file -Tail 20 | ForEach-Object { Say "    $_" }
+    }
+  }
+  if ($caddy -and $caddy.HasExited) { Say "  caddy.exe has exited, code $($caddy.ExitCode)" }
+}
+
 function Wait-For([scriptblock] $condition, [int] $seconds, [string] $what) {
   $deadline = (Get-Date).AddSeconds($seconds)
   while ((Get-Date) -lt $deadline) {
@@ -112,7 +124,10 @@ function Wait-For([scriptblock] $condition, [int] $seconds, [string] $what) {
 # page loaded". The intermediate comes from Caddy's own authority directory, because a leaf on its own cannot be chained to anything.
 function Test-ValidatedHandshake([string] $address) {
   $uri = [uri] $address
-  $result = [pscustomobject] @{ Ok = $false; Error = ''; Issuer = ''; Root = '' }
+  # `Refused` is the difference this function exists for: a chain that does not validate is an AuthenticationException, and everything else -
+  # a refused connection, a name that does not resolve, a protocol mismatch, a timeout - is the endpoint not answering, which is a different fact
+  # and must not be read as "untrusted".
+  $result = [pscustomobject] @{ Ok = $false; Refused = $false; Error = ''; Issuer = ''; Root = '' }
   $client = New-Object Net.Sockets.TcpClient
   try {
     $client.Connect($uri.Host, $uri.Port)
@@ -134,6 +149,7 @@ function Test-ValidatedHandshake([string] $address) {
     } finally { $ssl.Dispose() }
   } catch {
     $result.Error = $_.Exception.Message
+    $result.Refused = $_.Exception -is [System.Security.Authentication.AuthenticationException]
   } finally { $client.Close() }
   return $result
 }
@@ -204,27 +220,35 @@ try {
   #    self-signed certificate with openssl and serve it as both leaf and root, which meant Windows never had a chain to build; here the leaf is
   #    issued by Caddy's intermediate and the root is the file the installer will trust.
   Say '--- 1/9  the clinic''s server'
+  # The version is not this script's to choose: `deploy/web.Dockerfile` pins the image a clinic runs, and a proof that quietly ran a different
+  # Caddy would be proving something nobody deploys.
+  $dockerfile = Join-Path $desktop '..\deploy\web.Dockerfile'
+  $pinned = [regex]::Match((Get-Content -LiteralPath $dockerfile -Raw), '(?m)^FROM\s+caddy:([0-9]+\.[0-9]+\.[0-9]+)').Groups[1].Value
+  if ($pinned -ne $CaddyVersion) { Fail 1 'the proof to run the Caddy version the image pins' "the proof runs $CaddyVersion and deploy/web.Dockerfile pins '$pinned'" }
+  Say "  deploy/web.Dockerfile pins Caddy $pinned"
+
   $caddyDir = Join-Path $env:TEMP ('caddy-' + $CaddyVersion)
   $caddyExe = Join-Path $caddyDir 'caddy.exe'
-  if (-not (Test-Path -LiteralPath $caddyExe)) {
-    New-Item -ItemType Directory -Path $caddyDir -Force | Out-Null
-    $zip = Join-Path $env:TEMP ('caddy-' + $CaddyVersion + '-windows-amd64.zip')
-    if (-not (Test-Path -LiteralPath $zip)) {
-      Say "  downloading $CaddyUrl"
-      # The progress bar is a per-chunk write to the host and costs more than the download on a runner.
-      $previousProgress = $ProgressPreference
-      $ProgressPreference = 'SilentlyContinue'
-      try { Invoke-WebRequest -Uri $CaddyUrl -OutFile $zip -UseBasicParsing } finally { $ProgressPreference = $previousProgress }
-    }
-    # The digest, before anything runs it. A downloaded binary in a trust proof is a supply-chain question and the answer is the hash: the one
-    # Caddy publishes for this release, which is the only thing that ties the bytes on this runner to the release the image pins.
-    $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA512).Hash.ToLowerInvariant()
-    if ($digest -ne $CaddySha512.ToLowerInvariant()) {
-      Fail 1 'the Caddy archive to be the release this proof pins' "the file hashes to $digest" "The published digest for $CaddyUrl is $CaddySha512"
-    }
-    Expand-Archive -LiteralPath $zip -DestinationPath $caddyDir -Force
-    Say '  the archive matches the published digest'
+  New-Item -ItemType Directory -Path $caddyDir -Force | Out-Null
+  $zip = Join-Path $env:TEMP ('caddy-' + $CaddyVersion + '-windows-amd64.zip')
+  if (-not (Test-Path -LiteralPath $zip)) {
+    Say "  downloading $CaddyUrl"
+    # The progress bar is a per-chunk write to the host and costs more than the download on a runner.
+    $previousProgress = $ProgressPreference
+    $ProgressPreference = 'SilentlyContinue'
+    try { Invoke-WebRequest -Uri $CaddyUrl -OutFile $zip -UseBasicParsing } finally { $ProgressPreference = $previousProgress }
   }
+  # Hashed every run, not only when the binary is missing: %TEMP% survives between runs on a person's machine, and an unverified caddy.exe left
+  # there by an earlier run would otherwise be executed by a later one. A downloaded binary in a trust proof is a supply-chain question and the
+  # answer is the hash - the one Caddy publishes for this release, which is what ties these bytes to the release the image pins.
+  $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA512).Hash.ToLowerInvariant()
+  if ($digest -ne $CaddySha512.ToLowerInvariant()) {
+    Fail 1 'the Caddy archive to be the release this proof pins' "the file hashes to $digest" "The published digest for $CaddyUrl is $CaddySha512"
+  }
+  if (-not (Test-Path -LiteralPath $caddyExe)) {
+    Expand-Archive -LiteralPath $zip -DestinationPath $caddyDir -Force
+  }
+  Say '  the archive matches the published digest'
   $version = Invoke-Native -program $caddyExe -arguments @('version') -Quiet
   if ($version.Code -ne 0) { Fail 1 'caddy.exe to run' "it exited $($version.Code)" }
   Say "  $($version.Lines[0])"
@@ -284,8 +308,24 @@ $accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertifica
   $rootFile = Join-Path $env:CLINIC_CADDY_DATA 'pki\authorities\local\root.crt'
   $script:CaddyIntermediate = Join-Path $env:CLINIC_CADDY_DATA 'pki\authorities\local\intermediate.crt'
   # The authority is created on the first start, so the root appears a moment after the process does.
-  Wait-For { Test-Path -LiteralPath $rootFile } 60 'Caddy to create its local authority'
-  Wait-For { $client = New-Object Net.Sockets.TcpClient; try { $client.Connect('127.0.0.1', $Port); $client.Close(); $true } catch { $false } } 60 'Caddy to listen'
+  $deadline = (Get-Date).AddSeconds(60)
+  while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $rootFile)) { Start-Sleep -Milliseconds 500 }
+  if (-not (Test-Path -LiteralPath $rootFile)) {
+    Show-CaddyOutput
+    Fail 1 'Caddy to create its local authority' "there is no root.crt under $env:CLINIC_CADDY_DATA after 60 seconds, and Caddy's own output is above"
+  }
+  $deadline = (Get-Date).AddSeconds(60)
+  while ((Get-Date) -lt $deadline) {
+    $client = New-Object Net.Sockets.TcpClient
+    try { $client.Connect('127.0.0.1', $Port); $client.Close(); break } catch { Start-Sleep -Milliseconds 500 }
+  }
+  $listening = $false
+  $probe = New-Object Net.Sockets.TcpClient
+  try { $probe.Connect('127.0.0.1', $Port); $listening = $true } catch { $listening = $false } finally { $probe.Close() }
+  if (-not $listening) {
+    Show-CaddyOutput
+    Fail 1 'Caddy to listen on 127.0.0.1' "nothing answered on port $Port after 60 seconds, and Caddy's own output is above"
+  }
   Say "  Caddy is serving $Address from its own local authority"
 
   # 2. The name. `clinic.test` is the stand-in for `clinic.local`: a name on this machine that resolves here, which is what the address rules and
@@ -311,14 +351,24 @@ Add-Type -TypeDefinition (Get-Content -LiteralPath $args[1] -Raw)
 $accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertificateValidationCallback], [ClinicTrust].GetMethod('Accept'))
 [Net.ServicePointManager]::ServerCertificateValidationCallback = $accept
 try {
-  foreach ($label in @('', '?type=pkix', '?type=octet', '?type=text')) {
-    $response = Invoke-WebRequest -Uri ($args[0] + '/local-ca.crt' + $label) -UseBasicParsing -TimeoutSec 10
+  # Each request asserts the label it got as well as the body it parsed: a probe that only checks the certificate passes when every request
+  # answers the same label, which is exactly what happens if the handlers that set the labels are removed - the helper would look proved against
+  # three content types while it had only ever seen one.
+  $labels = @(
+    @{ Query = ''; Type = 'application/pkix-cert' },
+    @{ Query = '?type=octet'; Type = 'application/octet-stream' },
+    @{ Query = '?type=text'; Type = 'text/plain' }
+  )
+  foreach ($label in $labels) {
+    $response = Invoke-WebRequest -Uri ($args[0] + '/local-ca.crt' + $label.Query) -UseBasicParsing -TimeoutSec 10
+    $type = [string] $response.Headers['Content-Type']
+    if ($type -notlike ($label.Type + '*')) { throw "asked for $($label.Type) with '$($label.Query)' and the server answered '$type'" }
     $text = Get-BodyText $response
     if ([string]::IsNullOrWhiteSpace($text) -or $text -notmatch 'BEGIN CERTIFICATE') {
       $kind = if ($response.Content -is [byte[]]) { 'bytes' } else { 'text' }
-      throw "no certificate from '$label': Content came as $kind, $($response.RawContentLength) bytes"
+      throw "no certificate from '$($label.Query)': Content came as $kind, $($response.RawContentLength) bytes"
     }
-    Write-Output "  read the certificate from '$label'"
+    Write-Output "  read the certificate from '$($label.Query)' as $type"
   }
 } finally {
   [Net.ServicePointManager]::ServerCertificateValidationCallback = $null
@@ -362,6 +412,10 @@ try {
   # with it, the chain really is untrusted on this machine.
   $refused = Test-ValidatedHandshake $Address
   if ($refused.Ok) { Fail 4 'the chain to be refused before the install' "a validating client accepted it, ending at $($refused.Root)" }
+  # And refused for the right reason: an AuthenticationException is the chain failing to validate, which is the fact this step is about. Anything
+  # else - no listener, a name that does not resolve, a protocol mismatch - would satisfy "the handshake did not complete" while establishing
+  # nothing, so it fails here instead.
+  if (-not $refused.Refused) { Fail 4 'the handshake to fail because the chain is untrusted, not because the server did not answer' $refused.Error }
   Say "  a validating client refuses it: $($refused.Error)"
 
   # 5. The install, silently. This is the step under test: the installer is elevated, so `customInstall` runs `trust-root.ps1` without a prompt,
