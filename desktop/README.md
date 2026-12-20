@@ -177,11 +177,18 @@ the recovery lane does it, headed by the branch head from the event payload's `p
 is no `GITHUB_HEAD_SHA`; the reference has `GITHUB_HEAD_REF`). The first
 two rounds of this proof were read through a job log that needs a token.
 
-**Step 6 is where it stands now**: the install exits 0, registers itself, installs to `C:\Program Files\Kelan Care`, and `LocalMachine\Root` does
-not hold the served thumbprint thirty seconds later. The install's own run of `trust-root.ps1` is swallowed - NSIS prints what it said to a details
-log nobody sees in a silent install - so that step now runs the *installed* `resources\trust-root.ps1` on a miss and prints what it says. If it adds
-the root then, the script is fine and the install did not run it; if it cannot, its message is the reason the store is empty. Either way the next
-failure is a sentence rather than a guess.
+**Step 6 found the defect, and it was in the trust step's fetch.** The install exits 0, registers itself, installs to `C:\Program Files\Kelan Care`,
+and `LocalMachine\Root` did not hold the served thumbprint. On a miss the proof now runs the *installed* `resources\trust-root.ps1` - the same file,
+same compiled address - and prints what it says, which turned a silent empty store into a sentence: `attempt 1 of 10 could not read
+https://clinic.test:8443/local-ca.crt: The underlying connection was closed: An unexpected error occurred on a send`, ten times. The server was
+answering - the app read the same URL in step 4 - so the fault was the fetch: `ServerCertificateValidationCallback` was a scriptblock, and Windows
+PowerShell 5.1 runs the TLS callback on a thread with no runspace, so the callback threw inside the handshake. It is a compiled static method now
+(`Add-Type`, then `[ClinicTrust]::Accept`), which needs no runspace, and `tests/ca-route.test.mjs` keeps the scriptblock form out.
+
+Two things that came out of reading that failure are rules now: a program's output goes through `Say` and not the console, because the first re-run
+arrived with an exit code and no message - the message had gone to the job log and not to the file the pull request gets; and the re-run's result is
+never the install's verdict. It notes whether a record existed before it, removes any record it wrote itself (the record's `by` is the app's own
+closed set, `installer` or `app`, so the proof may not invent a third value), and the step fails with the install's own fact either way.
 
 **Still not proven:**
 

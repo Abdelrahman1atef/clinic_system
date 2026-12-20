@@ -66,6 +66,12 @@ test('the installer trusts the certificate while it is elevated, and never fails
   assert.equal([...script.matchAll(/@@CLINIC_ADDRESS@@/g)].length, 1, 'one placeholder, filled by the build step');
   assert.match(script, /LocalMachine/);
   assert.match(script, /exit 3/, 'with no record of an install this product performed, the uninstall removes nothing');
+  // The one fetch that cannot verify its own certificate needs a callback, and on Windows PowerShell 5.1 a scriptblock callback throws on the TLS
+  // thread - the handshake then fails with "an unexpected error occurred on a send", which is what the Windows proof got ten times over while the
+  // same server answered the app. A compiled static method needs no runspace, and the scriptblock form may not come back.
+  assert.match(script, /Add-Type -TypeDefinition/, 'the callback is compiled');
+  assert.match(script, /\[ClinicTrust\]::Accept/, 'and installed from the compiled type');
+  assert.doesNotMatch(script, /ServerCertificateValidationCallback = \{/, 'a scriptblock callback cannot work here');
 });
 
 test('the address comes from the build step and from nowhere else', () => {
@@ -91,6 +97,12 @@ test('the Windows proof is wired to the Windows job, and every file it names is 
   const say = proof.match(/function Say[\s\S]*?\n}\n/);
   assert.ok(say, 'one printer, so a line cannot be printed and not logged');
   assert.match(say[0], /Add-Content -LiteralPath \$script:LogFile/, 'every line the proof prints is also in the log');
+  // Including a program's own output: that is the reason a step failed, and the first re-run of the trust step arrived with an exit code and no
+  // message because the echo went to the console instead of the log.
+  const echo = proof.match(/function Invoke-Native[\s\S]*?\n}\n/);
+  assert.ok(echo, 'the proof runs programs through Invoke-Native');
+  assert.match(echo[0], /Say \"  \$line\"/, 'a program\'s output goes through Say');
+  assert.doesNotMatch(echo[0], /Write-Host/, 'nothing in it prints only to the console');
   assert.match(workflow, /-Filter 'window-proof-\*\.log'/, 'the failure step reads the log the proof writes');
   // The key, not the comment above it: a mention of the scope is not the scope.
   assert.match(workflow, /^\s+pull-requests: write$/m, 'posting that log to the pull request needs the scope');

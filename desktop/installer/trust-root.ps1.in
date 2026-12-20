@@ -18,9 +18,10 @@
   certificate there. With no record it removes nothing and exits 3, even when the store happens to hold a certificate for the clinic's address -
   a machine whose root was installed by hand, or by an earlier product, is not this uninstaller's to change.
 
-  Windows PowerShell 5.1 is what runs this: the certificate validation callback below is the 5.1 way to accept the unverifiable connection, and
-  the store is driven through the .NET certificate API rather than `certutil`, so a failure is an exception with a message rather than an exit
-  code to interpret.
+  Windows PowerShell 5.1 is what runs this: the certificate validation callback below is a compiled method, because a scriptblock callback throws
+  on the TLS thread where 5.1 has no runspace and the handshake fails with a message about the connection rather than about trust, and the store
+  is driven through the .NET certificate API rather than `certutil`, so a failure is an exception with a message rather than an exit code to
+  interpret.
 #>
 param([switch]$Remove)
 
@@ -82,12 +83,27 @@ if ($Remove) {
 
 # The certificate, read from the clinic's own server. Retried for about half a minute: the host side of the product has just been installed and its
 # server may still be starting, and "the service was not up yet" must not become "the clinic has to do this by hand".
+# The one connection this script cannot verify: the certificate it is fetching is the one that would make it verifiable. See the header. The
+# callback has to be a compiled method and not a scriptblock: Windows PowerShell 5.1 runs the TLS callback on a thread that has no runspace, so a
+# scriptblock there throws inside the handshake and every attempt ends in "The underlying connection was closed: An unexpected error occurred on a
+# send" - which is what the Windows proof saw ten times over before the store was ever touched, while the same server answered the app. A static
+# method needs no runspace.
+if (-not ('ClinicTrust' -as [type])) {
+  Add-Type -TypeDefinition @'
+using System.Net;
+using System.Security.Cryptography.X509Certificates;
+
+public static class ClinicTrust {
+  public static bool Accept(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors errors) { return true; }
+}
+'@
+}
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+[Net.ServicePointManager]::ServerCertificateValidationCallback = [ClinicTrust]::Accept
+
 $pem = $null
 $attempts = 10
 for ($attempt = 1; $attempt -le $attempts; $attempt++) {
-  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-  # The one connection this script cannot verify: the certificate it is fetching is the one that would make it verifiable. See the header.
-  [Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }
   try {
     $response = Invoke-WebRequest -Uri "$address/local-ca.crt" -UseBasicParsing -TimeoutSec 10
     $pem = [string]$response.Content
@@ -95,10 +111,9 @@ for ($attempt = 1; $attempt -le $attempts; $attempt++) {
   } catch {
     Write-Note "attempt $attempt of $attempts could not read $address/local-ca.crt: $($_.Exception.Message)"
     Start-Sleep -Seconds 3
-  } finally {
-    [Net.ServicePointManager]::ServerCertificateValidationCallback = $null
   }
 }
+[Net.ServicePointManager]::ServerCertificateValidationCallback = $null
 
 if ([string]::IsNullOrWhiteSpace($pem)) {
   Write-Note 'the clinic''s server did not answer: no certificate was installed, and the app will offer to install it'

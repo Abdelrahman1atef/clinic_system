@@ -78,7 +78,10 @@ function Invoke-Native([string] $program, [string[]] $arguments, [switch] $Quiet
     $lines = @("$program is not on PATH")
     $code = 127
   }
-  if (-not $Quiet) { foreach ($line in $lines) { Write-Host "  $line" } }
+  # Through `Say`, so it lands in the log as well as the console: a program's output is the reason a step failed, and a line that only reaches the
+  # console is missing from the log the pull request gets - which is exactly how the first re-run of the trust step arrived with an exit code and no
+  # message at all.
+  if (-not $Quiet) { foreach ($line in $lines) { Say "  $line" } }
   [pscustomobject] @{ Code = $code; Lines = $lines }
 }
 
@@ -274,9 +277,18 @@ try {
     $trustStep = Join-Path $installed 'resources\trust-root.ps1'
     Say '  the root is not in the store. The install''s run of the trust step is swallowed, so here is the installed script''s:'
     if (-not (Test-Path -LiteralPath $trustStep)) { Fail 6 'the installer to ship the trust step' $trustStep }
+    $recordFile = Join-Path $env:ProgramData 'KelanCare\trusted-root.json'
+    $recordBefore = Test-Path -LiteralPath $recordFile
     $rerun = Invoke-Native -program 'powershell' -arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $trustStep)
-    Say "  it exited $($rerun.Code), and the store is $(if (Test-InStore $thumbprint) { 'holding' } else { 'still without' }) the root"
-    Fail 6 "certutil to list $thumbprint in LocalMachine\Root" 'it did not, 30 seconds after an install that exited 0 - the run above says why'
+    Say "  the re-run exited $($rerun.Code), and the store is $(if (Test-InStore $thumbprint) { 'holding' } else { 'still without' }) the root"
+    # This re-run is the proof's, not the install's, and nothing it writes may be read as evidence about the install. The record's `by` is the app's
+    # own closed set - `installer` or `app` - so the proof may not invent a third value there; it removes what it caused and says so instead. The
+    # verdict below is about the install's run only.
+    if (-not $recordBefore -and (Test-Path -LiteralPath $recordFile)) {
+      Remove-Item -LiteralPath $recordFile -Force
+      Say '  the re-run wrote a record; it is removed, because it is the proof''s and not the install''s'
+    }
+    Fail 6 "certutil to list $thumbprint in LocalMachine\Root" 'it did not, 30 seconds after an install that exited 0. This verdict is the install''s own run; the re-run above is a separate fact about the script'
   }
   Say '  it is in LocalMachine\Root'
   $record = Join-Path $env:ProgramData 'KelanCare\trusted-root.json'
