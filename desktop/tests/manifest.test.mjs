@@ -191,6 +191,23 @@ test('every Playwright run in the Windows proof names the Windows config and one
   }
 });
 
+test('the rotation step fails on every fact it asserts', () => {
+  // A proof's own assertions are as unproven as the product's until a rule pins them: deleting any one of these left the suite green while the step
+  // went on passing. Each string below was removed in turn, alone, and the suite went red - the first-root precondition, the record check before the
+  // rotation, the "genuinely different thumbprint" check, the replaced-root-is-gone assertion, and step 9's second-root precondition. Without them
+  // step 8 can report a rotation it never observed, which is the defect this PR is about wearing the fix's clothes.
+  const proof = fs.readFileSync(path.join(root, 'windows/window-proof.ps1'), 'utf8');
+  for (const assertion of [
+    "Fail 8 'the machine to be trusting the first root before the rotation'",
+    "Fail 8 'the record to name the first root before the rotation'",
+    "Fail 8 'the clinic''s server to have been rebuilt'",
+    "Fail 8 'the replaced root to be removed from the store'",
+    "Fail 9 'the machine to be trusting the second root before the undo'",
+  ]) {
+    assert.ok(proof.includes(assertion), `${assertion} is what makes the step prove something`);
+  }
+});
+
 test('the Windows proof takes the install root from the uninstall entry, and proves it with the executable', () => {
   // `electron-builder`'s uninstall key carries no `InstallLocation`: step 5's second run found the entry and then had nothing to read the directory
   // from. It comes from `UninstallString` (the uninstaller inside the root) with `DisplayIcon` as the fallback, read up to the first `.exe` so a
