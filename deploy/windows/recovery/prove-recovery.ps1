@@ -146,7 +146,14 @@ function Get-RehearsalDatabases {
   param([string]$PsqlExe, [string]$OwnerUrl)
   $url = Get-LibpqUrl $OwnerUrl
   if ($url -eq '') { throw 'the owner connection string is empty' }
-  return (Invoke-Native -Exe $PsqlExe -ArgList @('-X', '-q', '-w', '-tAc', "SELECT datname FROM pg_database WHERE datname LIKE 'clinic_rehearsal_%'", $url) -Quiet)
+  $answer = Invoke-Native -Exe $PsqlExe -ArgList @('-X', '-q', '-w', '-tAc', "SELECT datname FROM pg_database WHERE datname LIKE 'clinic_rehearsal_%'", $url) -Quiet
+  # The exit code is the difference between "no scratch database is left" and "psql never asked": a psql that cannot authenticate prints nothing on
+  # stdout, and an unchecked answer would then read as a clean machine - a check that cannot fail, guarding the one thing step 7 exists for.
+  if ($answer.Code -ne 0) {
+    $said = @($answer.Output -split "`n" | Where-Object { $_.Trim() -ne '' }) | Select-Object -Last 1
+    throw ('psql could not list the scratch databases (exit ' + $answer.Code + ')' + $(if ($null -ne $said) { ': ' + $said } else { '' }))
+  }
+  return $answer
 }
 
 function Set-DotEnvValue {

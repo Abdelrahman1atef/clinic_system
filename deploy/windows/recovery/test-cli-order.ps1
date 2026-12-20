@@ -152,6 +152,28 @@ $threw = $false
 try { Get-RehearsalDatabases -PsqlExe 'C:\pgsql\bin\psql.exe' -OwnerUrl '' | Out-Null } catch { $threw = $true }
 Check 'an empty connection string fails instead of asking nobody' $threw
 
+# A psql that could not ask is not a database with no scratch databases left. The first version read `.Output` and never `.Code`, so an
+# authentication failure - empty stdout, exit 2 - printed `no scratch database left behind` and the step passed on a check that had not run.
+$script:captured = @()
+function Invoke-Native {
+  param([string]$Exe, [string[]]$ArgList, [string]$WorkDir = '', [switch]$Quiet)
+  $script:captured = $ArgList
+  return [pscustomobject]@{ Code = 2; Output = 'psql: error: no password supplied' }
+}
+$failed = $false
+$message = ''
+try { Get-RehearsalDatabases -PsqlExe 'C:\pgsql\bin\psql.exe' -OwnerUrl 'postgresql://clinic_owner:p@127.0.0.1:5432/clinic_system' | Out-Null } catch { $failed = $true; $message = $_.Exception.Message }
+Check 'a psql that could not ask fails the step' $failed
+Check 'and the failure carries what psql said' ($message -match 'no password supplied') $message
+Check 'and the exit code' ($message -match 'exit 2') $message
+
+# Restore the recording stub for anything after this case.
+function Invoke-Native {
+  param([string]$Exe, [string[]]$ArgList, [string]$WorkDir = '', [switch]$Quiet)
+  $script:captured = $ArgList
+  return [pscustomobject]@{ Code = 0; Output = '' }
+}
+
 Say ''
 if ($failures -gt 0) {
   Say ('FAILED: ' + $failures + ' case(s)')
