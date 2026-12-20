@@ -242,7 +242,9 @@ describe('the native Windows stack, as a file', () => {
     expect(at(script, "'register'")).toBeLessThan(at(script, "'dist/cli/db-roles.js'"));
     // The schema before the services that use it: an API service installed before the migrations starts, fails its boot and restarts until the
     // failure counter runs out - which is a red service, not a red step.
-    expect(at(script, "'prisma', 'migrate', 'deploy'")).toBeLessThan(at(script, "Head 8 'the API and the worker'"));
+    // The migration command, whichever way it is invoked: `node <prisma cli> migrate deploy`, because a payload has a runtime and no npm and `npx`
+    // is a script in npm's bin directory. The property is that the migrations run before the services that need the tables.
+    expect(at(script, "'migrate', 'deploy'")).toBeLessThan(at(script, "Head 8 'the API and the worker'"));
     expect(at(script, "Head 8 'the API and the worker'")).toBeLessThan(at(script, "Head 9 'the gateway'"));
   });
 
@@ -321,7 +323,12 @@ describe('the native stack, as an installation rather than a database', () => {
     // The gateway is Caddy, pinned by content: a binary an installation downloads is a supply-chain question and the answer is the hash. The
     // version is the one `deploy/web.Dockerfile` pins, which is the one the desktop proof runs.
     expect(script).toContain("[string]$CaddyZipSha256 = 'ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472'");
-    expect(script).toContain('$caddyDigest -ne $CaddyZipSha256.ToLower()');
+    // Pinned in the table, not checked by an inline comparison: Caddy is a release asset like age and rclone, so its archive digest is the row's
+    // `ArchiveSha256` and the download is checked against that, once, for every binary.
+    expect(script).toContain("Name = 'caddy'; File = 'caddy.exe'");
+    expect(script).toContain('ArchiveSha256 = $CaddyZipSha256.ToLower()');
+    expect(script).toContain("FileSha256 = '2622e239c79df700b0eb92cbd950d1edee365e155a7859f358f0e55f002df591'");
+    expect(script).toContain('if ($downloaded -ne $binary.ArchiveSha256)');
     expect(script).toContain("'deploy\\windows\\native\\Caddyfile'");
     // The name is in the hosts file and read back: the API refuses a loopback CLIENT_URL, so an installation whose name does not resolve cannot
     // start at all, and "it was written" is not the same claim as "it resolves".
@@ -360,7 +367,9 @@ describe('the native stack, as an installation rather than a database', () => {
     expect(script).toContain('Add-DirectoryGrant -Path $siteRoot -Grant $gatewayRead');
     expect(script).toContain('Add-DirectoryGrant -Path $gatewayDir -Grant $gatewayRead');
     expect(script).toContain('Add-DirectoryGrant -Path $binDir');
-    expect(script).toContain('Add-DirectoryGrant -Path $serverDir');
+    // What they run is the program and the runtime in the installation, `Host\app` and `Host\node`, not a tree they were installed from.
+    expect(script).toContain('Add-DirectoryGrant -Path $programDir -Grant $programRead');
+    expect(script).toContain('Add-DirectoryGrant -Path $runtimeDir -Grant $programRead');
     // And after the install, before the start: registering the service is what creates the virtual account, and `icacls` cannot map an account the
     // SCM has not made yet. The first run of this step failed on exactly that, at the directory that holds every secret the installation has.
     expect(at(script, '$gatewayInstall = Invoke-Native')).toBeLessThan(at(script, "Set-SecretsAcl -Path $secretsDir -ReadAccounts @("));
