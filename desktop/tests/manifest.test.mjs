@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -70,7 +71,24 @@ test('the installer installs the clinic itself, from the payload it carries, and
   assert.match(nsh, /!macro customInstall[\s\S]*?\$INSTDIR\\resources\\payload\\install-host\.ps1[\s\S]*?!macroend/);
   // With the address the build was compiled for, from the file the build step writes - not a default the installer carries and a clinic forgets.
   assert.match(nsh, /-ClinicAddress "\$\{CLINIC_ADDRESS\}"/);
-  assert.match(nsh, /!include "\$\{__FILEDIR__\}generated\\address\.nsh"/);
+  // The include, resolved rather than matched: the first version of this line read `${__FILEDIR__}generated` - no separator, because the define does
+  // not carry one - and the case asserted that spelling while the build could not find the file. What has to be true is that the path the line names
+  // is a file in the tree.
+  const includeLine = nsh.match(/!include\s+"([^"]*address\.nsh)"/);
+  assert.ok(includeLine, 'the installer includes the address the build step writes');
+  const generatedNsh = path.join(root, 'installer', 'generated', 'address.nsh');
+  if (!fs.existsSync(generatedNsh)) {
+    execFileSync(process.execPath, [path.join(root, 'scripts', 'embed-address.mjs')], {
+      env: { ...process.env, CLINIC_ADDRESS: 'https://clinic.local' },
+    });
+  }
+  // The define is substituted with the directory of the file that includes it - the whole point being that the define carries no trailing separator,
+  // so a line that writes `${__FILEDIR__}generated` lands on `installergenerated`. Substituting it with '' would hide exactly that, which is how the
+  // first version of this case passed while the build could not find the file.
+  const resolved = path.normalize(
+    includeLine[1].replace('${__FILEDIR__}', path.join(root, 'installer')).replace(/\\/g, path.sep),
+  );
+  assert.ok(fs.existsSync(resolved), `${includeLine[1]} resolves to ${resolved}, which is not a file`);
   // It runs before the certificate step, because the certificate is the gateway's and the gateway is installed by this.
   assert.ok(nsh.indexOf('install-host.ps1') < nsh.indexOf('resources\\trust-root.ps1"'), 'the host installs before the certificate is trusted');
   // What a person reads: the stage, then the step it stopped at, then the log to send. Silent installs (the CI lane) must not block on a box.

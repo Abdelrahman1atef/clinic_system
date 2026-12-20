@@ -16,7 +16,10 @@
 ; number is `nsExec` failing to start PowerShell at all - which the box must not render as "step error of 9".
 
 !include "LogicLib.nsh"
-!include "${__FILEDIR__}generated\address.nsh"
+; `${__FILEDIR__}` is the directory WITHOUT a trailing separator, so the separator is written here. A case resolves this line to a file rather than
+; comparing the string, which is how the first version of it - `${__FILEDIR__}generated` - shipped: it built `installergenerated\address.nsh` and the
+; manifest case happily asserted the broken spelling.
+!include "${__FILEDIR__}\generated\address.nsh"
 
 !macro customInstall
   DetailPrint "Installing the clinic: the database, the services and the gateway on ${CLINIC_ADDRESS}."
