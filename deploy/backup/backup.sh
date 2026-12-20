@@ -254,7 +254,24 @@ case "$DUMP_USERINFO" in
   *) DUMP_PASSWORD_IN_URL=no ;;
 esac
 echo "backup: dump role $DUMP_ROLE, password in the connection string: $DUMP_PASSWORD_IN_URL"
-psql_value "$DUMP_URL" -X -A -t -v ON_ERROR_STOP=1 -c "$BYPASS_SQL" || fail_with_detail "rls-bypass-check" "role=$DUMP_ROLE password-in-url=$DUMP_PASSWORD_IN_URL: $PSQL_ERROR"
+# #206: a check that cannot examine its subject must say so and name the missing input, instead of reporting a verdict about the subject. Before
+# this, every way the bypass query could fail - no psql on PATH, a psql that cannot execute, no server, bad credentials, the query itself erroring
+# - came out as `rls-bypass-check`, which reads as a statement about the dump role, its grants and the policies. The operator then goes and checks
+# the role, none of which is the problem, and learns the check cannot be trusted.
+#
+# There are exactly two answers here, and they are not both verdicts about the role. psql exits 0 only when the query ran and returned: a role
+# that really does not bypass still answers with a row and exits 0, so "wrong role" can never reach the non-zero path. Anything non-zero is the
+# check failing to examine anything - its own status (1 a fatal error of psql's own, 2 a connection that went bad, 3 a script error under
+# ON_ERROR_STOP) and its message are named in the detail. `rls-bypass-check` had no state that belonged to it and is gone; the verdict about the
+# role is `rls-bypass-missing` below, where the answer was read and was not `ok-*`.
+if ! command -v psql >/dev/null 2>&1; then
+  fail_with_detail "rls-bypass-not-examined" "psql is not on PATH, so the dump role's bypass was not examined; no dump, upload or heartbeat was started"
+fi
+BYPASS_RC=0
+psql_value "$DUMP_URL" -X -A -t -v ON_ERROR_STOP=1 -c "$BYPASS_SQL" || BYPASS_RC=$?
+if [ "$BYPASS_RC" != "0" ]; then
+  fail_with_detail "rls-bypass-not-examined" "psql exited $BYPASS_RC, so the dump role's bypass was not examined (role=$DUMP_ROLE password-in-url=$DUMP_PASSWORD_IN_URL): $PSQL_ERROR"
+fi
 BYPASS_OK="$PSQL_VALUE"
 case "$BYPASS_OK" in
   ok-*) : ;;
