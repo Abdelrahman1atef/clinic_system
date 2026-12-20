@@ -154,6 +154,14 @@ machine does, in order, printing each step:
    trusted or recorded, and the app says the server is not answering instead of pretending - the state a clinic hits when the host install finished
    before its server was up.
 
+**The first run of it failed at step 1, twice over** - not in the installer or the store, but in how Windows PowerShell reads a program.
+`openssl` writes its progress to stderr, and with `$ErrorActionPreference = 'Stop'` PowerShell 5.1 turns a native program's stderr into a
+terminating error: the script died with `NativeCommandError` and no `FAILED` line of its own, which is the worst shape a failure can take here.
+Every program now runs through one helper that relaxes the preference for exactly its own scope, reads stderr as text and takes the exit code as
+the verdict. The same script also ran `npx playwright test windows/untrusted.spec.mjs` with no `--config`, which reads `desktop/tests`, finds no
+such file and exits non-zero - a step that reports a failure it never measured. Both are rules in `tests/manifest.test.mjs` now, because neither
+is visible from reading the script on a machine that is not Windows.
+
 **Still not proven:**
 
 - **Windows' consent prompt.** A runner is already elevated, so `customInstall` runs `certutil` without a prompt. The prompt a clinic sees is

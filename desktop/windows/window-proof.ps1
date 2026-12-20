@@ -51,9 +51,31 @@ function Fail([int] $code, [string] $what, [string] $detail = '', [string] $fix 
   exit $code
 }
 
+# One place runs programs, because Windows PowerShell 5.1 turns a native program's stderr into a terminating error while
+# `$ErrorActionPreference` is `Stop` - and openssl, npm and electron-builder all write progress there. The first run of this script died in
+# step 1 on an openssl progress line, with no FAILED of its own: the redirect is what raised it. So the preference is relaxed for exactly the
+# scope of this call, the program's stderr is read as text like its stdout, and its exit code is the only verdict.
+function Invoke-Native([string] $program, [string[]] $arguments, [switch] $Quiet) {
+  if (Get-Command $program -ErrorAction SilentlyContinue) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+      $lines = @(& $program @arguments 2>&1 | ForEach-Object { "$_" })
+      $code = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $previous }
+  } else {
+    # A missing program is a terminating error in PowerShell before any of the above applies, so it is answered here: 127, and a line that
+    # says which program, rather than a stack trace with no step in it.
+    $lines = @("$program is not on PATH")
+    $code = 127
+  }
+  if (-not $Quiet) { foreach ($line in $lines) { Write-Host "  $line" } }
+  [pscustomobject] @{ Code = $code; Lines = $lines }
+}
+
 function Run([string] $program, [string[]] $arguments, [string] $what) {
-  & $program @arguments 2>&1 | ForEach-Object { Write-Host "  $_" }
-  if ($LASTEXITCODE -ne 0) { Fail 90 $what "$program exited $LASTEXITCODE" }
+  $ran = Invoke-Native -program $program -arguments $arguments
+  if ($ran.Code -ne 0) { Fail 90 $what "$program exited $($ran.Code)" }
 }
 
 function Wait-For([scriptblock] $condition, [int] $seconds, [string] $what) {
@@ -69,7 +91,7 @@ function Wait-For([scriptblock] $condition, [int] $seconds, [string] $what) {
 # text. Everything below goes through this one function, which strips the whitespace and lowercases - the same normalisation
 # `deploy/local/trust-root.sh` does - so "in the store" and "not in the store" are both answers this can give.
 function Test-InStore([string] $thumbprint) {
-  $listed = ((& certutil -store Root) -join "`n") -replace '\s', ''
+  $listed = ((Invoke-Native -program 'certutil' -arguments @('-store', 'Root') -Quiet).Lines -join "`n") -replace '\s', ''
   return $listed.ToLowerInvariant().Contains($thumbprint.ToLowerInvariant())
 }
 
@@ -95,9 +117,9 @@ try {
 
   $key = Join-Path $work 'key.pem'
   $certificate = Join-Path $work 'cert.pem'
-  & $openssl req -x509 -newkey rsa:2048 -nodes -keyout $key -out $certificate -days 2 `
-    -subj '/CN=clinic.test' -addext 'subjectAltName=DNS:clinic.test' 2>&1 | Out-Null
-  if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $certificate)) { Fail 1 'openssl to make the root' "openssl exited $LASTEXITCODE" }
+  $made = Invoke-Native -program $openssl -arguments @('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', $key, '-out', $certificate,
+    '-days', '2', '-subj', '/CN=clinic.test', '-addext', 'subjectAltName=DNS:clinic.test') -Quiet
+  if ($made.Code -ne 0 -or -not (Test-Path -LiteralPath $certificate)) { Fail 1 'openssl to make the root' "openssl exited $($made.Code)" }
   Say "  a self-signed root for clinic.test"
 
   $server = Start-Process -FilePath 'node' -PassThru -NoNewWindow `
@@ -142,7 +164,7 @@ try {
   $env:CLINIC_APP = Join-Path $desktop 'dist\win-unpacked\Kelan Care.exe'
   if (-not (Test-Path -LiteralPath $env:CLINIC_APP)) { Fail 4 'the unpacked build' $env:CLINIC_APP 'electron-builder --dir writes dist\win-unpacked.' }
   Push-Location $desktop
-  try { Run 'npx' @('playwright', 'test', 'windows/untrusted.spec.mjs') 'the untrusted state' } finally { Pop-Location }
+  try { Run 'npx' @('playwright', 'test', '--config', 'windows/playwright.config.mjs', 'untrusted.spec.mjs') 'the untrusted state' } finally { Pop-Location }
   Say '  it says untrusted, and shows the served fingerprint'
 
   # 5. The install, silently. This is the step under test: the installer is elevated, so `customInstall` runs `trust-root.ps1` without a prompt,
@@ -176,7 +198,7 @@ try {
   $env:CLINIC_APP = $app
   $env:CLINIC_ADDRESS = $Address
   Push-Location $desktop
-  try { Run 'npx' @('playwright', 'test', '--config', 'windows/playwright.config.mjs', 'windows/window.spec.mjs') 'the window test' } finally { Pop-Location }
+  try { Run 'npx' @('playwright', 'test', '--config', 'windows/playwright.config.mjs', 'window.spec.mjs') 'the window test' } finally { Pop-Location }
   Say '  the window opened on the clinic address'
 
   # 7. The undo: an uninstall removes what this install added, and only that.
@@ -203,7 +225,7 @@ try {
   if (-not $installedAgain) { Fail 9 'the product to be installed anyway' 'no uninstall entry after the second install' }
   $env:CLINIC_APP = Join-Path $installedAgain 'Kelan Care.exe'
   Push-Location $desktop
-  try { Run 'npx' @('playwright', 'test', 'windows/unreachable.spec.mjs') 'the unreachable state' } finally { Pop-Location }
+  try { Run 'npx' @('playwright', 'test', '--config', 'windows/playwright.config.mjs', 'unreachable.spec.mjs') 'the unreachable state' } finally { Pop-Location }
   Say '  the install carried on, nothing was trusted, and the page says the server is not answering'
   $uninstaller = Get-ChildItem -LiteralPath $installedAgain -Filter 'Uninstall*.exe' | Select-Object -First 1
   if ($uninstaller) { Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait | Out-Null }

@@ -93,3 +93,34 @@ test('the Windows proof is wired to the Windows job, and every file it names is 
   const config = fs.readFileSync(path.join(root, 'playwright.config.mjs'), 'utf8');
   assert.match(config, /testDir: path\.join\(import\.meta\.dirname, 'tests'\)/);
 });
+
+test('the Windows proof reads a program\'s stderr as output, and the exit code as the verdict', () => {
+  // The first run of this proof on the runner died in step 1 with `NativeCommandError` and no `FAILED` line of its own. Windows PowerShell 5.1
+  // turns a native program's stderr into a terminating error while `$ErrorActionPreference` is `Stop`, and openssl, npm and electron-builder all
+  // write progress there. One helper now runs the programs, with the preference relaxed for exactly its own scope and the exit code as the only
+  // verdict; nothing else in the script may redirect stderr, so a new call cannot bring the failure back.
+  const script = fs.readFileSync(path.join(root, 'windows/window-proof.ps1'), 'utf8');
+  const helper = script.match(/function Invoke-Native[\s\S]*?\n}\n/);
+  assert.ok(helper, 'the proof runs programs through Invoke-Native');
+  assert.match(helper[0], /\$ErrorActionPreference = 'Continue'/, 'a program\'s stderr is not an error while it runs');
+  assert.match(helper[0], /2>&1/, 'the stderr is captured as text, not left to terminate the script');
+  assert.match(helper[0], /\$LASTEXITCODE/, 'the exit code is what decides');
+  assert.match(helper[0], /\$code = 127/, 'a program that is not on PATH is answered, not thrown');
+  for (const line of script.split('\n')) {
+    if (line.includes('2>&1')) assert.ok(line.includes('& $program @arguments'), `stderr is redirected outside the helper: ${line.trim()}`);
+  }
+  assert.match(script, /function Run[\s\S]*?Invoke-Native/, 'Run is the helper, so the steps cannot each invent their own rule');
+});
+
+test('every Playwright run in the Windows proof names the Windows config and one spec', () => {
+  // `npx playwright test windows/untrusted.spec.mjs` with no `--config` reads `desktop/tests`, where no such file exists: Playwright finds nothing
+  // to run and exits non-zero, so the step reports a failure it never measured. Each run names the Windows config and the one spec it is about, by
+  // basename, because a CLI filter is a regular expression matched against a path whose separators are the platform's.
+  const script = fs.readFileSync(path.join(root, 'windows/window-proof.ps1'), 'utf8');
+  const runs = [...script.matchAll(/Run 'npx' @\(([^)]*)\)/g)].map((m) => m[1]);
+  assert.equal(runs.length, 3, 'the three states the app can be in: before the install, after it, and with no server');
+  for (const args of runs) {
+    assert.match(args, /'--config', 'windows\/playwright\.config\.mjs'/, 'the Windows runner, not the Linux one');
+    assert.equal([...args.matchAll(/'[a-z]+\.spec\.mjs'/g)].length, 1, `one spec per run: ${args}`);
+  }
+});
