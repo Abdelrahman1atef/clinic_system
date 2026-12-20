@@ -125,7 +125,7 @@ type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
  * happened in it. "Rebuilds" (R30) therefore means the same organisation, branch and staff, with fresh content —
  * not a new organisation id; `ensureOrganizationAndStaff` reuses what `--reset` leaves standing.
  */
-const resetDemoContent = async (organizationId: string, branchId: string): Promise<void> => {
+export const resetDemoContent = async (organizationId: string, branchId: string): Promise<void> => {
   // #108: the seed used to write the initial-assignment evidence for every appointment it booked, and that evidence is append-only - a BEFORE
   // DELETE trigger refuses anything but the audited tenant erasure (migration 20261208130000). So the reset could never run on a demo the seed
   // itself built. The fix is upstream, not here: the seed's bookings are marked synthetic, so they write no initial-assignment row and the

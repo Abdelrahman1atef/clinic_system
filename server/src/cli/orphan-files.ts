@@ -21,7 +21,7 @@ export const referencedKeys = async (): Promise<Set<string>> => {
   return keys;
 };
 
-const main = async () => {
+export const main = async () => {
   const args = process.argv.slice(2);
   const olderIdx = args.indexOf('--older-than-days');
   const olderThanDays = olderIdx >= 0 ? Number(args[olderIdx + 1]) : 7;
