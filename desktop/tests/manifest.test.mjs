@@ -114,9 +114,38 @@ test('the Windows proof is wired to the Windows job, and every file it names is 
   assert.equal(head.length, 1, 'one place decides which sha the comment names');
   assert.match(head[0][0], /pull_request\.head\.sha/, 'the head comes from the event payload');
   assert.doesNotMatch(head[0][0], /GITHUB_SHA/, 'GITHUB_SHA on a pull_request event is the merge commit');
-  for (const file of ['windows/window-proof.ps1', 'windows/fixture-server.mjs', 'windows/window.spec.mjs', 'windows/untrusted.spec.mjs', 'windows/unreachable.spec.mjs', 'windows/playwright.config.mjs']) {
+  for (const file of ['windows/window-proof.ps1', 'windows/caddy/Caddyfile', 'windows/window.spec.mjs', 'windows/untrusted.spec.mjs', 'windows/unreachable.spec.mjs', 'windows/playwright.config.mjs']) {
     assert.ok(exists(file), `${file} is named but missing`);
   }
+  // The clinic's server in the proof is real Caddy, and two lines decide whether the proof means anything. `skip_install_trust` because Caddy
+  // installs its own root into the machine's store otherwise - on a runner that succeeds, and the pre-install `untrusted` state could never exist.
+  // The digest check because a downloaded binary whose hash is not checked is a URL, not a pin.
+  const caddyfile = fs.readFileSync(path.join(root, 'windows/caddy/Caddyfile'), 'utf8');
+  assert.match(caddyfile, /^\s*local_certs$/m, 'the option deploy/modes/local.caddy sets for a disconnected clinic');
+  assert.match(caddyfile, /^\s*skip_install_trust$/m, 'or step 4 cannot fail, and a step that cannot fail is worse than no step');
+  // One handler per label and one unlabelled: the proof asserts the label each request comes back with, so removing a `header` line fails it, and
+  // the count keeps the three handlers from collapsing into one that happens to answer everything.
+  assert.equal([...caddyfile.matchAll(/rewrite \* \/root\.crt/g)].length, 3, 'the same file deploy/Caddyfile serves at /local-ca.crt, in each handler');
+  assert.match(caddyfile, /header Content-Type application\/octet-stream/);
+  // Every path substituted into the Caddyfile is quoted. `%TEMP%` on a person's Windows profile is a name with a space in it, Caddy's tokenizer
+  // splits an unquoted value on that space, and the proof then cannot start at all - on the machine this script exists for.
+  // The two that are file paths - the host and the port are a site address, which Caddy takes whole.
+  for (const line of caddyfile.split('\n')) {
+    if (/\{\$CLINIC_CADDY_(DATA|SITE)\}/.test(line)) assert.ok(line.includes('"{$CLINIC_CADDY_'), `a path with a space would split this line: ${line.trim()}`);
+  }
+  assert.match(caddyfile, /header Content-Type text\/plain/);
+  // The digest is checked before the archive is expanded, and a mismatch stops the step rather than being noted.
+  const digest = proof.indexOf('Get-FileHash');
+  const expand = proof.indexOf('Expand-Archive');
+  assert.ok(digest > 0 && expand > digest, 'the archive is hashed before it is expanded');
+  assert.match(proof, /CaddySha512/, 'the digest it compares against is the one the release publishes');
+  assert.match(proof, /\$digest -ne \$CaddySha512[\s\S]{0,200}?Fail 1/, 'a digest that does not match fails the step');
+  // And the version is the image's, read from the Dockerfile rather than trusted to this script.
+  assert.match(proof, /deploy\\web\.Dockerfile[\s\S]{0,600}?FROM\\s\+caddy/, 'the pinned version comes from deploy/web.Dockerfile');
+  assert.match(proof, /\$pinned -ne \$CaddyVersion[\s\S]{0,160}?Fail 1/, 'and a version that is not the image\'s fails the step');
+  // Step 4's refusal is named, not inferred from the exception's type: a protocol or cipher mismatch throws AuthenticationException too, so the
+  // recording callback's policy errors have to include the chain.
+  assert.match(proof, /RemoteCertificateChainErrors[\s\S]{0,200}?Fail 4/, 'the pre-install refusal is the chain, not just any handshake failure');
   // The proof finds the installer by name, so the name is not left to electron-builder's default.
   assert.equal(build.artifactName, 'KelanCare-Setup-${version}.${ext}');
   // And the Linux runner must not pick up the Windows specs: they need a readable store and an installed app.

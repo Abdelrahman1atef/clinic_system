@@ -6,11 +6,13 @@
 .DESCRIPTION
   079 (WP-27). `desktop-check` proves the shell's rules and that a window opens, on Linux. It cannot prove the things a clinic's machine owns: that
   the NSIS installer runs the elevated step that trusts the clinic's root, that `certutil` reaches `LocalMachine\Root`, that the app reads that
-  store back and reports `trusted`, and that the window then opens on the clinic's address. This script does exactly that, against a clinic-shaped
-  fixture, on the runner:
+  store back and reports `trusted`, and that the window then opens on the clinic's address. This script does exactly that, against the clinic's own
+  server - Caddy with its local authority - on the runner:
 
-    1  the certificate   a self-signed root for `clinic.test`, made with the openssl that ships beside Git, and one page served over https by
-                         `fixture-server.mjs` - the same bytes the installer will install and the app will read
+    1  the clinic's server Caddy, at the version `deploy/web.Dockerfile` pins, with `local_certs` - the option `deploy/modes/local.caddy` sets
+                         for a disconnected clinic - and the `/local-ca.crt` handler `deploy/Caddyfile` serves the authority's root from. The site's
+                         leaf is issued by Caddy's own intermediate, so the chain Windows has to build is a real one, not a self-signed file that
+                         is both leaf and root
     2  the name          `127.0.0.1 clinic.test` in the hosts file, which is the entry `deploy/local/start.sh` prints for a real clinic
     3  the build         `npm ci` and `npm run dist` with `CLINIC_ADDRESS` compiled in, producing the NSIS installer a clinic would receive
     4  before the install the same build, unpacked, says `untrusted` on Windows and shows the fingerprint it read - the state a clinic sees first,
@@ -21,7 +23,7 @@
     7  the window        the installed app, from `C:\Program Files`, opened by Playwright: it finds the root trusted and opens the clinic's
                          address by itself - no click, because a clinic should not have to click anything after an install
     8  the undo          the uninstaller run silently, after which the root and the record are both gone
-    9  the server down   the fixture stopped and the installer run again: `trust-root.ps1` retries, gives up and exits non-zero, the install carries
+    9  the server down   Caddy stopped and the installer run again: `trust-root.ps1` retries, gives up and exits non-zero, the install carries
                          on, nothing is trusted or recorded, and the app says the server is not answering instead of pretending
 
   It is deliberately a separate script rather than steps in the workflow: the same file is what a person runs on a clinic's machine when something
@@ -32,13 +34,18 @@
 #>
 param(
   [string] $Address = 'https://clinic.test:8443',
-  [int] $Port = 8443
+  [int] $Port = 8443,
+  # The release `deploy/web.Dockerfile` pins, and the digest Caddy publishes for it: a downloaded binary in a trust proof is a supply-chain
+  # question, and the answer is the hash rather than the URL.
+  [string] $CaddyVersion = '2.11.9',
+  [string] $CaddySha512 = '98753d5d42650383d00619ac70917a217141f9e92314185bf6c1b8b439cfcfdf8393da0ebb4675c8cb3b23d29a19aabe99dc5aca64fa1bfc3a1ba22509b06871',
+  [string] $CaddyUrl = 'https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip'
 )
 
 $ErrorActionPreference = 'Stop'
 $desktop = Split-Path -Parent $PSScriptRoot
 $work = Join-Path $env:TEMP ('clinic-window-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
-$server = $null
+$caddy = $null
 $hostsEntryAdded = $false
 $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
 
@@ -90,6 +97,18 @@ function Run([string] $program, [string[]] $arguments, [string] $what) {
   if ($ran.Code -ne 0) { Fail 90 $what "$program exited $($ran.Code)" }
 }
 
+# Caddy says why it will not start, in its own files, in the first second. A wait that expires without printing them turns a one-line parse error
+# into a minute of silence and a failure that reads like the authority was slow to be created.
+function Show-CaddyOutput {
+  foreach ($file in @((Join-Path $work 'caddy.log'), (Join-Path $work 'caddy.err'))) {
+    if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -gt 0) {
+      Say "  $file says:"
+      Get-Content -LiteralPath $file -Tail 20 | ForEach-Object { Say "    $_" }
+    }
+  }
+  if ($caddy -and $caddy.HasExited) { Say "  caddy.exe has exited, code $($caddy.ExitCode)" }
+}
+
 function Wait-For([scriptblock] $condition, [int] $seconds, [string] $what) {
   $deadline = (Get-Date).AddSeconds($seconds)
   while ((Get-Date) -lt $deadline) {
@@ -97,6 +116,82 @@ function Wait-For([scriptblock] $condition, [int] $seconds, [string] $what) {
     Start-Sleep -Milliseconds 500
   }
   Fail 91 $what "not true after $seconds seconds"
+}
+
+# The callback that records why a chain was refused and then refuses it: it never returns true, so nothing is trusted by it - it exists to name
+# the fact. A compiled method rather than a scriptblock for the reason the product's own callback is one: Windows PowerShell 5.1 runs the TLS
+# callback on a thread with no runspace, and a scriptblock there throws instead of recording.
+if (-not ('ClinicTrustProbe' -as [type])) {
+  Add-Type -TypeDefinition @'
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
+
+public static class ClinicTrustProbe {
+  public static SslPolicyErrors Errors = SslPolicyErrors.None;
+  public static bool Record(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors errors) {
+    Errors = errors;
+    return false;
+  }
+}
+'@
+}
+
+# The policy errors behind a refusal, from a second handshake with the recording callback. `RemoteCertificateChainErrors` is the fact step 4 needs:
+# an AuthenticationException is also what a protocol or cipher mismatch throws, so the exception's type narrows the answer but does not name it.
+function Get-RefusalErrors([string] $address) {
+  $uri = [uri] $address
+  [ClinicTrustProbe]::Errors = [System.Net.Security.SslPolicyErrors]::None
+  $record = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertificateValidationCallback], [ClinicTrustProbe].GetMethod('Record'))
+  $client = New-Object Net.Sockets.TcpClient
+  try {
+    $client.Connect($uri.Host, $uri.Port)
+    $ssl = New-Object Net.Security.SslStream($client.GetStream(), $false, $record)
+    try { $ssl.AuthenticateAsClient($uri.Host) } catch { } finally { $ssl.Dispose() }
+  } catch {
+  } finally { $client.Close() }
+  return [ClinicTrustProbe]::Errors
+}
+
+# A TLS handshake the way a browser does it: no certificate callback, so the chain has to validate against this machine's own store. It returns
+# whether the client accepted it, the error when it did not, the issuer of the leaf, and the thumbprint of the root the chain was built to - which
+# is the fact that makes "trusted" mean "trusted through Caddy's intermediate to the certificate this install put in the store" rather than "some
+# page loaded". The intermediate comes from Caddy's own authority directory, because a leaf on its own cannot be chained to anything.
+function Test-ValidatedHandshake([string] $address) {
+  $uri = [uri] $address
+  # `Refused` is the difference this function exists for: a chain that does not validate is an AuthenticationException, and everything else -
+  # a refused connection, a name that does not resolve, a protocol mismatch, a timeout - is the endpoint not answering, which is a different fact
+  # and must not be read as "untrusted".
+  $result = [pscustomobject] @{ Ok = $false; Refused = $false; Error = ''; Issuer = ''; Root = '' }
+  $client = New-Object Net.Sockets.TcpClient
+  try {
+    $client.Connect($uri.Host, $uri.Port)
+    $ssl = New-Object Net.Security.SslStream($client.GetStream(), $false)
+    try {
+      $ssl.AuthenticateAsClient($uri.Host)
+      $leaf = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($ssl.RemoteCertificate)
+      $result.Issuer = $leaf.Issuer
+      $chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain
+      $chain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+      if ($script:CaddyIntermediate -and (Test-Path -LiteralPath $script:CaddyIntermediate)) {
+        $chain.ChainPolicy.ExtraStore.Add((New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($script:CaddyIntermediate))) | Out-Null
+      }
+      $built = $chain.Build($leaf)
+      if ($built -and $chain.ChainElements.Count -gt 0) {
+        $result.Root = $chain.ChainElements[$chain.ChainElements.Count - 1].Certificate.Thumbprint
+      }
+      $result.Ok = $true
+    } finally { $ssl.Dispose() }
+  } catch {
+    $result.Error = $_.Exception.Message
+    # The inner exceptions, not the outer one: PowerShell wraps a .NET method's exception in a `MethodInvocationException`, so the
+    # `AuthenticationException` is one level down - which is how the first version of this read a chain refusal as "the server did not answer".
+    $inner = $_.Exception
+    while ($null -ne $inner) {
+      if ($inner -is [System.Security.Authentication.AuthenticationException]) { $result.Refused = $true; break }
+      $inner = $inner.InnerException
+    }
+  } finally { $client.Close() }
+  return $result
 }
 
 # The store, as `certutil` prints it: the hash comes out as space-separated byte pairs, so a forty-character `Thumbprint` never appears in that
@@ -148,7 +243,7 @@ function Get-InstallRoot([object] $entry) {
 }
 
 function Cleanup {
-  if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+  if ($caddy -and -not $caddy.HasExited) { Stop-Process -Id $caddy.Id -Force -ErrorAction SilentlyContinue }
   if ($hostsEntryAdded) {
     $kept = Get-Content -LiteralPath $hosts | Where-Object { $_ -notmatch 'clinic\.test' }
     Set-Content -LiteralPath $hosts -Value $kept
@@ -160,20 +255,44 @@ try {
   New-Item -ItemType Directory -Path $work -Force | Out-Null
   Say "log: $script:LogFile"
 
-  # 1. The certificate, and the server that serves it. One pair of files is the whole fixture: what the shell fetches at /local-ca.crt is the
-  #    file that gets installed, so "the store holds what was served" is true by construction rather than by comparison.
-  Say '--- 1/9  the certificate'
-  $git = Get-Command git -ErrorAction SilentlyContinue
-  if (-not $git) { Fail 1 'git, for the openssl beside it' 'no git on PATH' 'The Windows runner has Git for Windows.' }
-  $openssl = Join-Path (Split-Path -Parent (Split-Path -Parent $git.Source)) 'usr\bin\openssl.exe'
-  if (-not (Test-Path -LiteralPath $openssl)) { Fail 1 'the openssl beside git' $openssl }
+  # 1. The clinic's server. Caddy at the version `deploy/web.Dockerfile` pins, with `local_certs` - the option `deploy/modes/local.caddy` sets for
+  #    a disconnected clinic - and the `/local-ca.crt` handler `deploy/Caddyfile` serves the authority's root from. The proof used to mint a
+  #    self-signed certificate with openssl and serve it as both leaf and root, which meant Windows never had a chain to build; here the leaf is
+  #    issued by Caddy's intermediate and the root is the file the installer will trust.
+  Say '--- 1/9  the clinic''s server'
+  # The version is not this script's to choose: `deploy/web.Dockerfile` pins the image a clinic runs, and a proof that quietly ran a different
+  # Caddy would be proving something nobody deploys.
+  $dockerfile = Join-Path $desktop '..\deploy\web.Dockerfile'
+  if (-not (Test-Path -LiteralPath $dockerfile)) { Fail 1 'the image the clinic runs' "$dockerfile is not in this tree, so there is nothing to pin the proof's Caddy to" }
+  $pinned = [regex]::Match((Get-Content -LiteralPath $dockerfile -Raw), '(?m)^FROM\s+caddy:([0-9]+\.[0-9]+\.[0-9]+)').Groups[1].Value
+  if ($pinned -ne $CaddyVersion) { Fail 1 'the proof to run the Caddy version the image pins' "the proof runs $CaddyVersion and deploy/web.Dockerfile pins '$pinned'" }
+  Say "  deploy/web.Dockerfile pins Caddy $pinned"
 
-  $key = Join-Path $work 'key.pem'
-  $certificate = Join-Path $work 'cert.pem'
-  $made = Invoke-Native -program $openssl -arguments @('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', $key, '-out', $certificate,
-    '-days', '2', '-subj', '/CN=clinic.test', '-addext', 'subjectAltName=DNS:clinic.test') -Quiet
-  if ($made.Code -ne 0 -or -not (Test-Path -LiteralPath $certificate)) { Fail 1 'openssl to make the root' "openssl exited $($made.Code)" }
-  Say "  a self-signed root for clinic.test"
+  $caddyDir = Join-Path $env:TEMP ('caddy-' + $CaddyVersion)
+  $caddyExe = Join-Path $caddyDir 'caddy.exe'
+  New-Item -ItemType Directory -Path $caddyDir -Force | Out-Null
+  $zip = Join-Path $env:TEMP ('caddy-' + $CaddyVersion + '-windows-amd64.zip')
+  if (-not (Test-Path -LiteralPath $zip)) {
+    Say "  downloading $CaddyUrl"
+    # The progress bar is a per-chunk write to the host and costs more than the download on a runner.
+    $previousProgress = $ProgressPreference
+    $ProgressPreference = 'SilentlyContinue'
+    try { Invoke-WebRequest -Uri $CaddyUrl -OutFile $zip -UseBasicParsing } finally { $ProgressPreference = $previousProgress }
+  }
+  # Hashed every run, not only when the binary is missing: %TEMP% survives between runs on a person's machine, and an unverified caddy.exe left
+  # there by an earlier run would otherwise be executed by a later one. A downloaded binary in a trust proof is a supply-chain question and the
+  # answer is the hash - the one Caddy publishes for this release, which is what ties these bytes to the release the image pins.
+  $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA512).Hash.ToLowerInvariant()
+  if ($digest -ne $CaddySha512.ToLowerInvariant()) {
+    Fail 1 'the Caddy archive to be the release this proof pins' "the file hashes to $digest" "The published digest for $CaddyUrl is $CaddySha512"
+  }
+  if (-not (Test-Path -LiteralPath $caddyExe)) {
+    Expand-Archive -LiteralPath $zip -DestinationPath $caddyDir -Force
+  }
+  Say '  the archive matches the published digest'
+  $version = Invoke-Native -program $caddyExe -arguments @('version') -Quiet
+  if ($version.Code -ne 0) { Fail 1 'caddy.exe to run' "it exited $($version.Code)" }
+  Say "  $($version.Lines[0])"
 
   # The installer's trust step compiles a C# callback at run time, because Windows PowerShell 5.1 cannot take a scriptblock as the TLS callback. A
   # type that does not compile turns that step into ten failed fetches and a store timeout, which reads like the clinic's server being down - so the
@@ -204,11 +323,49 @@ $accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertifica
   if ($compiled.Code -ne 0) { Fail 1 'the trust step''s callback type to compile' 'Add-Type failed; the compiler''s message is above' }
   Say '  the callback type compiles'
 
-  $server = Start-Process -FilePath 'node' -PassThru -NoNewWindow `
-    -ArgumentList @((Join-Path $PSScriptRoot 'fixture-server.mjs'), '--cert', $certificate, '--key', $key, '--port', "$Port") `
-    -RedirectStandardOutput (Join-Path $work 'server.log') -RedirectStandardError (Join-Path $work 'server.err')
-  Wait-For { $client = New-Object Net.Sockets.TcpClient; try { $client.Connect('127.0.0.1', $Port); $client.Close(); $true } catch { $false } } 30 'the fixture server to listen'
-  Say "  listening on https://127.0.0.1:$Port"
+  # The page Caddy serves, and its authority's storage. Both inside the work directory: the only things this script touches outside it are the
+  # hosts entry step 2 adds and the store the installer writes.
+  $site = Join-Path $work 'site'
+  New-Item -ItemType Directory -Path $site -Force | Out-Null
+  Set-Content -LiteralPath (Join-Path $site 'index.html') -Encoding ASCII -Value @'
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head><meta charset="utf-8" /><title>العيادة</title></head>
+  <body>
+    <main id="clinic-page">
+      <h1>عيادة الاختبار</h1>
+      <p id="served">This page is served over https by Caddy's own local authority.</p>
+    </main>
+  </body>
+</html>
+'@
+  $env:CLINIC_CADDY_DATA = Join-Path $work 'caddy-data'
+  $env:CLINIC_CADDY_SITE = $site
+  $env:CLINIC_CADDY_HOST = ([uri] $Address).Host
+  $env:CLINIC_CADDY_PORT = "$Port"
+  $caddy = Start-Process -FilePath $caddyExe -PassThru -NoNewWindow `
+    -ArgumentList @('run', '--config', (Join-Path $PSScriptRoot 'caddy\Caddyfile'), '--adapter', 'caddyfile') `
+    -RedirectStandardOutput (Join-Path $work 'caddy.log') -RedirectStandardError (Join-Path $work 'caddy.err')
+  $rootFile = Join-Path $env:CLINIC_CADDY_DATA 'pki\authorities\local\root.crt'
+  $script:CaddyIntermediate = Join-Path $env:CLINIC_CADDY_DATA 'pki\authorities\local\intermediate.crt'
+  # The authority is created on the first start, so the root appears a moment after the process does.
+  $deadline = (Get-Date).AddSeconds(60)
+  while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $rootFile)) { Start-Sleep -Milliseconds 500 }
+  if (-not (Test-Path -LiteralPath $rootFile)) {
+    Show-CaddyOutput
+    Fail 1 'Caddy to create its local authority' "there is no root.crt under $env:CLINIC_CADDY_DATA after 60 seconds, and Caddy's own output is above"
+  }
+  $listening = $false
+  $deadline = (Get-Date).AddSeconds(60)
+  while ((Get-Date) -lt $deadline -and -not $listening) {
+    $probe = New-Object Net.Sockets.TcpClient
+    try { $probe.Connect('127.0.0.1', $Port); $listening = $true } catch { Start-Sleep -Milliseconds 500 } finally { $probe.Close() }
+  }
+  if (-not $listening) {
+    Show-CaddyOutput
+    Fail 1 'Caddy to listen on 127.0.0.1' "nothing answered on port $Port after 60 seconds, and Caddy's own output is above"
+  }
+  Say "  Caddy is serving $Address from its own local authority"
 
   # 2. The name. `clinic.test` is the stand-in for `clinic.local`: a name on this machine that resolves here, which is what the address rules and
   #    the certificate both need.
@@ -219,9 +376,10 @@ $accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertifica
   }
   Say '  clinic.test resolves to 127.0.0.1'
 
-  # The trust step's helper, run against the three labels this fixture serves and a real server might: our own is application/x-pem-file, a Caddy in a
-  # clinic may say octet-stream or text/plain. The helper is extracted from the shipped script rather than copied, so what is proved is what ships, and a
-  # helper that only reads our fixture's label would have moved the guessing into the fixture.
+  # The trust step's helper, run against the label Caddy actually uses - `application/pkix-cert`, from the `.crt` extension - and the ones a
+  # different server might: octet-stream and text/plain. The real label is in the set rather than implied by it, and the others stay because a
+  # helper that only works on Caddy's label is the same trap in the other direction. It is extracted from the shipped script rather than copied, so
+  # what is proved is what ships.
   $helper = [regex]::Match((Get-Content -LiteralPath (Join-Path $desktop 'installer\trust-root.ps1.in') -Raw), "(?s)function Get-BodyText.*?\r?\n}\r?\n")
   if (-not $helper.Success) { Fail 1 'the trust step to carry Get-BodyText' 'installer\trust-root.ps1.in has no Get-BodyText function' }
   $helperProbe = Join-Path $work 'probe-body.ps1'
@@ -232,14 +390,29 @@ Add-Type -TypeDefinition (Get-Content -LiteralPath $args[1] -Raw)
 $accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertificateValidationCallback], [ClinicTrust].GetMethod('Accept'))
 [Net.ServicePointManager]::ServerCertificateValidationCallback = $accept
 try {
-  foreach ($label in @('', '?type=octet', '?type=text')) {
-    $response = Invoke-WebRequest -Uri ($args[0] + '/local-ca.crt' + $label) -UseBasicParsing -TimeoutSec 10
+  # Each request asserts the label it got as well as the body it parsed: a probe that only checks the certificate passes when every request
+  # answers the same label, which is exactly what happens if the handlers that set the labels are removed - the helper would look proved against
+  # three content types while it had only ever seen one.
+  # The unlabelled request is whatever the platform's mime table says a `.crt` is: `application/pkix-cert` on Linux, and
+  # `application/x-x509-ca-cert` on Windows, which Go answers from the registry. Both are Caddy's own answer on the platform it runs on, so both
+  # are accepted - and the fact that the same server gives a different label on a different platform is the reason the helper decides by content.
+  $labels = @(
+    @{ Query = ''; Types = @('application/pkix-cert', 'application/x-x509-ca-cert') },
+    @{ Query = '?type=octet'; Types = @('application/octet-stream') },
+    @{ Query = '?type=text'; Types = @('text/plain') }
+  )
+  foreach ($label in $labels) {
+    $response = Invoke-WebRequest -Uri ($args[0] + '/local-ca.crt' + $label.Query) -UseBasicParsing -TimeoutSec 10
+    $type = [string] $response.Headers['Content-Type']
+    $accepted = $false
+    foreach ($expected in $label.Types) { if ($type -like ($expected + '*')) { $accepted = $true } }
+    if (-not $accepted) { throw "asked for $($label.Types -join ' or ') with '$($label.Query)' and the server answered '$type'" }
     $text = Get-BodyText $response
     if ([string]::IsNullOrWhiteSpace($text) -or $text -notmatch 'BEGIN CERTIFICATE') {
       $kind = if ($response.Content -is [byte[]]) { 'bytes' } else { 'text' }
-      throw "no certificate from '$label': Content came as $kind, $($response.RawContentLength) bytes"
+      throw "no certificate from '$($label.Query)': Content came as $kind, $($response.RawContentLength) bytes"
     }
-    Write-Output "  read the certificate from '$label'"
+    Write-Output "  read the certificate from '$($label.Query)' as $type"
   }
 } finally {
   [Net.ServicePointManager]::ServerCertificateValidationCallback = $null
@@ -265,8 +438,8 @@ try {
   #    fingerprint it read from the server. This is the answer Linux cannot give: its store cannot be read, so the page says `unknown` there.
   Say '--- 4/9  before the install'
   # The two digests of the bytes that were served: the SHA-256 the page shows and the SHA-1 the store addresses a certificate by. Computed here,
-  # from the file, so nothing below can agree with itself by reading its own record.
-  $base64 = (Get-Content -LiteralPath $certificate -Raw) -replace '-----BEGIN CERTIFICATE-----', '' -replace '-----END CERTIFICATE-----', '' -replace '\s', ''
+  # from Caddy's own root file - the file `deploy/Caddyfile` serves at /local-ca.crt - so nothing below can agree with itself by reading a record.
+  $base64 = (Get-Content -LiteralPath $rootFile -Raw) -replace '-----BEGIN CERTIFICATE-----', '' -replace '-----END CERTIFICATE-----', '' -replace '\s', ''
   $der = [Convert]::FromBase64String($base64)
   $x509 = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new([byte[]] $der)
   $thumbprint = $x509.Thumbprint
@@ -278,6 +451,22 @@ try {
   Push-Location $desktop
   try { Run 'npx' @('playwright', 'test', '--config', 'windows/playwright.config.mjs', 'untrusted.spec.mjs') 'the untrusted state' } finally { Pop-Location }
   Say '  it says untrusted, and shows the served fingerprint'
+  # The same fact at the layer the window actually uses. A client that validates certificates - no callback, the machine's own store - has to
+  # refuse Caddy's leaf, because the authority that issued it is not trusted here yet. Without this, "untrusted" is a string the page printed;
+  # with it, the chain really is untrusted on this machine.
+  $refused = Test-ValidatedHandshake $Address
+  if ($refused.Ok) { Fail 4 'the chain to be refused before the install' "a validating client accepted it, ending at $($refused.Root)" }
+  # And refused for the right reason: an AuthenticationException is the chain failing to validate, which is the fact this step is about. Anything
+  # else - no listener, a name that does not resolve, a protocol mismatch - would satisfy "the handshake did not complete" while establishing
+  # nothing, so it fails here instead.
+  if (-not $refused.Refused) { Fail 4 'the handshake to fail because the chain is untrusted, not because the server did not answer' $refused.Error }
+  # And the reason, named rather than inferred: a protocol or cipher mismatch throws the same exception, so the policy errors are read from a
+  # second handshake and the chain has to be among them.
+  $errors = Get-RefusalErrors $Address
+  if ((([int] $errors) -band ([int] [System.Net.Security.SslPolicyErrors]::RemoteCertificateChainErrors)) -eq 0) {
+    Fail 4 'the refusal to be the chain, not the protocol' "the recording callback reported '$errors'"
+  }
+  Say "  a validating client refuses it: $($refused.Error) [$errors]"
 
   # 5. The install, silently. This is the step under test: the installer is elevated, so `customInstall` runs `trust-root.ps1` without a prompt,
   #    the script reads the root from the address compiled into it and adds it to the machine's store.
@@ -356,6 +545,12 @@ try {
   if ($written.thumbprint -ne $thumbprint) { Fail 6 'the record to name the certificate that was served' "it names $($written.thumbprint)" }
   if ($written.by -ne 'installer') { Fail 6 'the record to say the installer wrote it' "it says $($written.by)" }
   Say '  the record names it, and says the installer wrote it'
+  # And the chain, which is the thing a self-signed fixture could never prove: a validating client must now accept Caddy's leaf, and the root it
+  # builds the chain to must be the certificate this install put in the store - not some other authority that happened to be there.
+  $accepted = Test-ValidatedHandshake $Address
+  if (-not $accepted.Ok) { Fail 6 'a validating client to accept the clinic address once the root is installed' $accepted.Error }
+  if ($accepted.Root -ne $thumbprint) { Fail 6 'the chain to end at the installed root' "it ended at $($accepted.Root), not $thumbprint" }
+  Say "  a validating client accepts it: $($accepted.Issuer) -> the installed root"
 
   # 6. The window. The app is the installed one, not the checkout, and it has to reach the clinic's address on its own: a machine that trusts the
   #    root is a machine that should never see the certificate page again.
@@ -379,7 +574,7 @@ try {
   # 9. The state a clinic hits when the host install finished before its server was up: `trust-root.ps1` retries, gives up, exits non-zero, and the
   #    install carries on. Nothing is trusted, nothing is recorded, and the app says the server is not answering instead of pretending.
   Say '--- 9/9  the server was down'
-  if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
+  if ($caddy -and -not $caddy.HasExited) { Stop-Process -Id $caddy.Id -Force }
   Start-Sleep -Seconds 2
   $again = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
   if ($again.ExitCode -ne 0) { Fail 9 'the install to carry on when the trust step cannot read the server' "it exited $($again.ExitCode)" }

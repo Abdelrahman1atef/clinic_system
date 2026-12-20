@@ -1,0 +1,63 @@
+# T021 (079 WP-27): the clinic's server, for the Windows proof.
+#
+# This is the real thing, not a stand-in: Caddy 2.11.9 - the version `deploy/web.Dockerfile` pins - with `local_certs`, the global option
+# `deploy/modes/local.caddy` sets for EDGE_MODE=local, and the same `/local-ca.crt` handler `deploy/Caddyfile` serves the authority's root from.
+# The proof used to mint a self-signed openssl certificate and serve it as both leaf and root, which meant Windows never had a chain to build:
+# here the leaf is issued by Caddy's own intermediate, and the root is the file the installer puts in the machine's store.
+#
+# `skip_install_trust` is a proof-only requirement, and step 4 is why it is here: `local_certs` makes Caddy install its own root into the
+# machine's trust store, and on a runner that succeeds - the root would be trusted before the installer ran, and the pre-install `untrusted`
+# state could never be observed. A step that cannot fail is worse than no step. In the real deployment Caddy runs in a Linux container and
+# touches only the container's store, so nothing there needs this line.
+
+{
+	storage file_system {
+		root "{$CLINIC_CADDY_DATA}"
+	}
+	# No :80 listener: the proof has one address, and a redirect server would need a port it cannot bind.
+	auto_https disable_redirects
+	local_certs
+	skip_install_trust
+	admin off
+}
+
+https://{$CLINIC_CADDY_HOST}:{$CLINIC_CADDY_PORT} {
+	# Every path is quoted, and it is not style: `%TEMP%` on a person's Windows profile is a name with a space in it, Caddy's tokenizer splits an
+	# unquoted value on that space, and the proof then cannot start - on the machine this script says it exists for. Quoted, the same paths work.
+	# Three labels for the same bytes. The unlabelled request is Caddy's own answer, and it is the platform's: `file_server` asks Go's mime table,
+	# which says `application/pkix-cert` on Linux and `application/x-x509-ca-cert` on Windows (from the registry). The two labelled ones are the
+	# proof's, so the installer's helper is proved on labels it was not written against. The proof asserts the label each request comes back with,
+	# so removing either `header` line below fails it rather than passing on the certificate alone.
+	@octet {
+		path /local-ca.crt
+		query type=octet
+	}
+	handle @octet {
+		root * "{$CLINIC_CADDY_DATA}/pki/authorities/local"
+		rewrite * /root.crt
+		header Content-Type application/octet-stream
+		file_server
+	}
+	@text {
+		path /local-ca.crt
+		query type=text
+	}
+	handle @text {
+		root * "{$CLINIC_CADDY_DATA}/pki/authorities/local"
+		rewrite * /root.crt
+		header Content-Type text/plain
+		file_server
+	}
+	handle /local-ca.crt {
+		root * "{$CLINIC_CADDY_DATA}/pki/authorities/local"
+		rewrite * /root.crt
+		file_server
+	}
+
+	# Everything else: the clinic's page, the way `deploy/Caddyfile` serves the app - a directory and an SPA fallback.
+	handle {
+		root * "{$CLINIC_CADDY_SITE}"
+		try_files {path} /index.html
+		file_server
+	}
+}
