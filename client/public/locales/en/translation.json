@@ -443,7 +443,7 @@
     },
     "cost_allocations": {
       "title": "Cost allocations",
-      "intro": "An expense that is shared between branches, services or doctors is split here. The monthly close counts every allocation still waiting for approval, so a month cannot be closed while one is on this list. Approving one posts it to the accounts.",
+      "intro": "An expense that is shared between branches, services or doctors is split here. The monthly close counts every allocation still waiting for approval, so a month cannot be closed while one is on this list. Approving one releases the split: it counts in the cost-allocation and profitability reports, and the month can then be closed. Approving writes nothing in the accounts.",
       "empty": "Nothing is waiting for approval, so nothing here is holding the month.",
       "waiting": "Waiting for approval: {{count}} - the month cannot be closed until these are approved.",
       "column": {
@@ -458,8 +458,8 @@
         "approved": "Approved"
       },
       "approve": "Approve",
-      "confirm_approve": "Approve this allocation? It is posted to the accounts and the month can then be closed.",
-      "approved": "The allocation is approved and posted.",
+      "confirm_approve": "Approve this allocation? It releases the split into the cost-allocation and profitability reports, and the month can then be closed. It does not post anything to the accounts.",
+      "approved": "The allocation is approved and released to the reports.",
       "load_error": "The cost allocations could not be read.",
       "approve_error": "That allocation could not be approved.",
       "book_inactive": "The clinic's books are not activated yet, so there is nothing to allocate. Activate them on the accounting setup screen first."
