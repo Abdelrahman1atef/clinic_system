@@ -84,6 +84,16 @@ test('the Windows proof is wired to the Windows job, and every file it names is 
   // silently break - a step that runs a script nobody renamed with it fails on Windows, an hour into a job, for a reason that reads as unrelated.
   const workflow = fs.readFileSync(path.join(root, '..', '.github', 'workflows', 'windows-native.yml'), 'utf8');
   assert.match(workflow, /desktop\\windows\\window-proof\.ps1/);
+  // A red desktop step has to be readable without a token, which means the workflow's failure step posts the proof's own log - and that is only
+  // true while the two agree on its name. The proof has cost three rounds of reading a job log that needs one.
+  const proof = fs.readFileSync(path.join(root, 'windows/window-proof.ps1'), 'utf8');
+  assert.match(proof, /window-proof-' \+ \$script:Stamp \+ '\.log/, 'the proof names its log for the workflow');
+  const say = proof.match(/function Say[\s\S]*?\n}\n/);
+  assert.ok(say, 'one printer, so a line cannot be printed and not logged');
+  assert.match(say[0], /Add-Content -LiteralPath \$script:LogFile/, 'every line the proof prints is also in the log');
+  assert.match(workflow, /-Filter 'window-proof-\*\.log'/, 'the failure step reads the log the proof writes');
+  // The key, not the comment above it: a mention of the scope is not the scope.
+  assert.match(workflow, /^\s+pull-requests: write$/m, 'posting that log to the pull request needs the scope');
   for (const file of ['windows/window-proof.ps1', 'windows/fixture-server.mjs', 'windows/window.spec.mjs', 'windows/untrusted.spec.mjs', 'windows/unreachable.spec.mjs', 'windows/playwright.config.mjs']) {
     assert.ok(exists(file), `${file} is named but missing`);
   }

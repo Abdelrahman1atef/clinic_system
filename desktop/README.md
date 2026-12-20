@@ -162,6 +162,15 @@ the verdict. The same script also ran `npx playwright test windows/untrusted.spe
 such file and exits non-zero - a step that reports a failure it never measured. Both are rules in `tests/manifest.test.mjs` now, because neither
 is visible from reading the script on a machine that is not Windows.
 
+**The second run got to step 5 and stopped on a check of mine, not on the installer.** The install exited 0 and the step then looked for an
+uninstall entry by its exact name, found none, and could say nothing else about what the installer had done. Three things changed: the entry is
+waited for up to two minutes, because an NSIS stub can hand the work to an elevated copy of itself and return before that copy is done; the product
+is found by the prefix of the name `electron-builder` writes, since it is that tool's `DisplayName` and not this script's, and the entry is then
+proved by the executable at its `InstallLocation`; and a miss now prints every uninstall key the run added, the Program Files directories it did
+and did not create, and whatever the installer printed. The proof writes its own log to `%TEMP%\window-proof-<stamp>.log` and the job's failure
+step posts its tail to the pull request, redacted the way the recovery lane does it: two rounds of this were read through a job log that needs a
+token.
+
 **Still not proven:**
 
 - **Windows' consent prompt.** A runner is already elevated, so `customInstall` runs `certutil` without a prompt. The prompt a clinic sees is

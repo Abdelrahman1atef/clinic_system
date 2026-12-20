@@ -42,12 +42,21 @@ $server = $null
 $hostsEntryAdded = $false
 $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
 
-function Say([string] $message) { Write-Host $message }
+# Every line this script prints also goes to a file in %TEMP%, named for the workflow's failure step: the job log needs a token to read and the
+# pull request comment does not. `$work` is deleted in Cleanup, so the log is not in it.
+$script:Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$script:LogFile = Join-Path $env:TEMP ('window-proof-' + $script:Stamp + '.log')
+
+function Say([string] $message) {
+  Write-Host $message
+  Add-Content -LiteralPath $script:LogFile -Value $message -Encoding ASCII
+}
 
 function Fail([int] $code, [string] $what, [string] $detail = '', [string] $fix = '') {
-  Write-Host "FAILED ($code): $what"
-  if ($detail) { Write-Host "  $detail" }
-  if ($fix) { Write-Host "  $fix" }
+  Say "FAILED ($code): $what"
+  if ($detail) { Say "  $detail" }
+  if ($fix) { Say "  $fix" }
+  Say "  log: $script:LogFile"
   exit $code
 }
 
@@ -95,6 +104,20 @@ function Test-InStore([string] $thumbprint) {
   return $listed.ToLowerInvariant().Contains($thumbprint.ToLowerInvariant())
 }
 
+# The uninstall registry, both views: a per-machine install on a 64-bit machine lands in one of these, and which one depends on the installer's
+# own bitness rather than on anything this script decides. `DisplayName` is `electron-builder`'s to write, so the product is found by prefix and
+# the entry is only believed once the executable at its `InstallLocation` is there.
+function Get-UninstallEntries {
+  $paths = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+  Get-ItemProperty -Path $paths -ErrorAction SilentlyContinue |
+    Where-Object { $_.DisplayName } |
+    ForEach-Object { [pscustomobject] @{ DisplayName = $_.DisplayName; InstallLocation = $_.InstallLocation; Publisher = $_.Publisher; Key = $_.PSChildName } }
+}
+
+function Find-ProductEntry {
+  Get-UninstallEntries | Where-Object { $_.DisplayName -like 'Kelan Care*' } | Select-Object -First 1
+}
+
 function Cleanup {
   if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
   if ($hostsEntryAdded) {
@@ -106,6 +129,7 @@ function Cleanup {
 
 try {
   New-Item -ItemType Directory -Path $work -Force | Out-Null
+  Say "log: $script:LogFile"
 
   # 1. The certificate, and the server that serves it. One pair of files is the whole fixture: what the shell fetches at /local-ca.crt is the
   #    file that gets installed, so "the store holds what was served" is true by construction rather than by comparison.
@@ -170,15 +194,44 @@ try {
   # 5. The install, silently. This is the step under test: the installer is elevated, so `customInstall` runs `trust-root.ps1` without a prompt,
   #    the script reads the root from the address compiled into it and adds it to the machine's store.
   Say '--- 5/9  the install'
-  $install = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
+  $before = @(Get-UninstallEntries)
+  $installerOut = Join-Path $env:TEMP ('window-proof-installer-' + $script:Stamp + '.out')
+  $installerErr = Join-Path $env:TEMP ('window-proof-installer-' + $script:Stamp + '.err')
+  $install = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru -RedirectStandardOutput $installerOut -RedirectStandardError $installerErr
   if ($install.ExitCode -ne 0) { Fail 5 'the installer' "it exited $($install.ExitCode)" 'Run it without /S on a machine to see the details page.' }
-  $uninstallKey = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
-    Where-Object { $_.DisplayName -eq 'Kelan Care' } | Select-Object -First 1
-  if (-not $uninstallKey -or -not $uninstallKey.InstallLocation) { Fail 5 'the install to register itself' 'no "Kelan Care" entry in the uninstall registry' }
-  $installed = $uninstallKey.InstallLocation
+  # The NSIS stub can hand the work to an elevated copy of itself and return before that copy has finished, so the entry is waited for rather than
+  # read once: a single read is a race that reports "did not install" for an install that was still running.
+  $deadline = (Get-Date).AddSeconds(120)
+  $entry = $null
+  while ((Get-Date) -lt $deadline -and -not $entry) {
+    $entry = Find-ProductEntry
+    if (-not $entry) { Start-Sleep -Seconds 2 }
+  }
+  if (-not $entry) {
+    # What it did leave, rather than a guess at why: the keys it added, the directories a per-machine install would use, and whatever it printed.
+    Say '  the installer exited 0 and registered nothing in 120 seconds. What it did leave:'
+    $added = @(Get-UninstallEntries | Where-Object { $_.Key -notin $before.Key })
+    if ($added) { foreach ($one in $added) { Say "    added: $($one.DisplayName) | $($one.InstallLocation) | $($one.Key)" } }
+    else { Say '    no uninstall key was added at all' }
+    foreach ($name in @('Kelan Care', 'KelanCare', 'clinic-desktop')) {
+      foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+        $dir = Join-Path $base $name
+        Say "    $(if (Test-Path -LiteralPath $dir) { 'on disk' } else { 'absent ' }): $dir"
+      }
+    }
+    foreach ($file in @($installerOut, $installerErr)) {
+      if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -gt 0) {
+        Say "    $file says:"
+        Get-Content -LiteralPath $file -Tail 40 | ForEach-Object { Say "      $_" }
+      }
+    }
+    Fail 5 'the install to register itself' 'no uninstall entry whose DisplayName starts with "Kelan Care", and nothing under Program Files' 'Run the installer without /S on a Windows machine: its details page says which step it stopped at.'
+  }
+  $installed = $entry.InstallLocation
+  if (-not $installed) { Fail 5 'the install to name its directory' "the entry $($entry.DisplayName) has no InstallLocation" }
   $app = Join-Path $installed 'Kelan Care.exe'
   if (-not (Test-Path -LiteralPath $app)) { Fail 5 'the app in the install root' $app }
-  Say "  installed to $installed"
+  Say "  installed to $installed as $($entry.DisplayName)"
 
   # 5. The store, and the record. The thumbprint is computed here from the served file, not read from the record - a record that agreed with
   #    itself would prove nothing.
@@ -220,9 +273,9 @@ try {
   if ($again.ExitCode -ne 0) { Fail 9 'the install to carry on when the trust step cannot read the server' "it exited $($again.ExitCode)" }
   if (Test-InStore $thumbprint) { Fail 9 'nothing to have been trusted' 'the root is in the store although the server never answered' }
   if (Test-Path -LiteralPath $record) { Fail 9 'no record to have been written' $record }
-  $installedAgain = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
-    Where-Object { $_.DisplayName -eq 'Kelan Care' } | Select-Object -First 1).InstallLocation
-  if (-not $installedAgain) { Fail 9 'the product to be installed anyway' 'no uninstall entry after the second install' }
+  $againEntry = Find-ProductEntry
+  if (-not $againEntry) { Fail 9 'the product to be installed anyway' 'no uninstall entry after the second install' }
+  $installedAgain = $againEntry.InstallLocation
   $env:CLINIC_APP = Join-Path $installedAgain 'Kelan Care.exe'
   Push-Location $desktop
   try { Run 'npx' @('playwright', 'test', '--config', 'windows/playwright.config.mjs', 'unreachable.spec.mjs') 'the unreachable state' } finally { Pop-Location }
@@ -231,7 +284,7 @@ try {
   if ($uninstaller) { Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait | Out-Null }
 
   Say 'the shell installed, trusted the clinic root, opened the clinic address, gave both back on uninstall, and refused to trust anything when its'
-  Say 'server was down.'
+  Say "server was down. log: $script:LogFile"
   exit 0
 } finally {
   Cleanup
