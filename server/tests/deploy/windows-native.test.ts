@@ -418,6 +418,46 @@ describe('the native stack, as an installation rather than a database', () => {
   });
 });
 
+describe('the payload the setup carries', () => {
+  const installHost = fs.readFileSync(path.join(ROOT, 'deploy/windows/setup/install-host.ps1'), 'utf8');
+  const buildPayload = fs.readFileSync(path.join(ROOT, 'deploy/windows/setup/build-payload.ps1'), 'utf8');
+
+  it("runs the installation with the payload's own runtime, shell, binaries and app", () => {
+    // The point of the payload is that a clinic's machine has none of these. If the entry point fell back to the PATH for any of them, the install
+    // would work on a developer's machine and fail on the one it exists for.
+    expect(installHost).toContain("'-RepoRoot', $PayloadRoot");
+    expect(installHost).toContain("'-BinariesDir', (Join-Path $PayloadRoot 'bin')");
+    expect(installHost).toContain("'-NodeExe', (Join-Path $PayloadRoot 'node\\node.exe')");
+    expect(installHost).toContain("'-BashPath', (Join-Path $PayloadRoot 'git\\usr\\bin\\bash.exe')");
+    expect(installHost).toContain("'-ClientDist', (Join-Path $PayloadRoot 'client\\dist')");
+    expect(installHost).toContain("'-TrustScript', (Join-Path $PayloadRoot 'desktop\\installer\\trust-root.ps1.in')");
+    // The exit code is the step that failed, and it is passed through rather than flattened: the installer shows it, and the log is named after it.
+    expect(installHost).toContain('exit $code');
+  });
+
+  it('names every piece before it runs anything', () => {
+    // A payload missing one file otherwise fails half way through an installation, with a message about that file and nothing about the payload.
+    for (const piece of ['deploy\\windows\\native\\native-stack.ps1', 'node\\node.exe', 'git\\usr\\bin\\bash.exe', 'server\\dist\\server.js', 'client\\dist\\index.html', 'bin\\caddy.exe', 'bin\\WinSW.exe']) {
+      expect(installHost).toContain(piece);
+    }
+    expect(installHost).toContain('postgresql-*-windows-x64-binaries.zip');
+  });
+
+  it('stages its binaries through the script that verifies them, rather than a second list', () => {
+    // The payload's binaries are the ones native-stack.ps1 pins and verifies - staged by that script with -BinariesOnly, so a version bump is one
+    // edit in one file. A download list here would be the second place to forget it.
+    expect(buildPayload).toContain("'-BinariesOnly'");
+    expect(buildPayload).toContain('deploy\\windows\\native\\native-stack.ps1');
+    for (const tool of ['caddy_', 'age-v', 'rclone-v', 'WinSW-x64']) {
+      expect(buildPayload).not.toContain(tool);
+    }
+    // The one thing it does fetch itself is the portable shell, and that is pinned by digest like the binaries: a payload that installs a shell from
+    // an unpinned URL is the same defect.
+    expect(buildPayload).toContain('PortableGitSha256');
+    expect(buildPayload).toContain('Get-FileHash');
+  });
+});
+
 describe('the gateway configuration', () => {
   it('serves the app, the API and the authority root from one site', () => {
     const caddyfile = fs.readFileSync(path.join(ROOT, 'deploy/windows/native/Caddyfile'), 'utf8');

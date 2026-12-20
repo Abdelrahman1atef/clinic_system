@@ -55,6 +55,10 @@ and then adds its service on top; nothing in it belongs to one caller.
 | `-ClientDist` | `client\dist` in the tree | the built app the gateway serves; the installer passes the copy its payload carries |
 | `-TrustScript` | `desktop\installer\trust-root.ps1.in` | the trust step, generated with `-ClinicAddress`; a failure never fails the install |
 | `-CaddyVersion`, `-CaddyZipSha256` | `2.11.9`, its archive's digest | the gateway release, pinned by content like the PostgreSQL archive |
+| `-BinariesDir` | empty | the payload's copies of age, age-keygen, rclone, WinSW and caddy. Each is still checked against the same pinned digest, so a payload with a substituted binary fails here exactly as a tampered download would |
+| `-NodeExe` | the PATH | the runtime the services and the migration CLIs run; a clinic's machine has no Node.js, so the payload carries one |
+| `-BashPath` | Git for Windows, then the PATH | the shell `deploy/local/start.sh` runs in to write the installation's secrets; the payload carries a portable Git |
+| `-BinariesOnly` | off | stage the binaries and stop after step 2 - what `deploy/windows/setup/build-payload.ps1` uses, so the payload's binaries are the ones this script pins |
 | `-RecoveryAccounts` | the account running the script | who may write `Recovery` and `Backups` |
 | `-ExpandTimeoutSeconds` | `900` | the bound on the PostgreSQL expansion |
 | `-PostgresZipSha256` | the digest of `postgresql-16.11-1-windows-x64-binaries.zip` | the archive this installer was tested against, by content; a different EDB build is refused unless you pass its digest |
