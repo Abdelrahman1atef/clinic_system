@@ -232,6 +232,17 @@ test('the hand-off test asserts the exact address, that its stub took, and the s
   ]) {
     assert.ok(proof.includes(link), `${link} must be on the page the proof serves`);
   }
+
+  // The Linux half of the same fact. Deleting that test left the suite green at 10 pass, because nothing read this file: it runs on every push,
+  // which is what makes it supporting proof rather than the load-bearing one, but a test that can be deleted in silence is a guard that cannot
+  // fail. Deleting the test, and loosening its equality to `expect.any(Array)`, each turned this rule red.
+  const linux = fs.readFileSync(path.join(root, 'tests/window.spec.mjs'), 'utf8');
+  for (const assertion of [
+    "test('a link that is not the clinic address reaches the opener as the exact address, and does not move the window'",
+    'await expect.poll(() => app.evaluate(() => globalThis.__handed)).toEqual([outside])',
+  ]) {
+    assert.ok(linux.includes(assertion), `${assertion} is what makes the Linux hand-off test prove something`);
+  }
 });
 
 test('the Windows proof takes the install root from the uninstall entry, and proves it with the executable', () => {
