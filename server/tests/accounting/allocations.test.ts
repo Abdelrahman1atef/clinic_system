@@ -98,11 +98,16 @@ it('requires a separate authorized actor to approve a complete fixed-plan alloca
   const packageInvoiceLine = await prisma.invoiceItem.create({ data: { organization_id: organization.id, invoice_id: issuedInvoice.id,
     plan_agreement_id: agreement.id, line_kind: 'plan_agreement', description: 'Fixed treatment package', quantity: 1,
     unit_price: 90, discount: 0, total: 90, patient_share: 90, insurer_share: 0, patient_tax: 0, insurer_tax: 0, vat_exempt: true } });
-  const invoiceEvent = await runAsOrganization(organization.id, () => appDb.$transaction((tx) =>
+  const invoiceOutcome = await runAsOrganization(organization.id, () => appDb.$transaction((tx) =>
     captureIssuedInvoice(tx, issuedInvoice, [packageInvoiceLine], branch.id)));
-  expect(invoiceEvent?.payload).toMatchObject({ earned_minor: '2700', deferred_minor: '6300' });
+  // #129: `captureIssuedInvoice` reports what issuing did to the ledger instead of returning the source event row; the event is read back by
+  // the document it came from, which is the same row this test used to hold in its hand.
+  expect(invoiceOutcome).toEqual({ posted: true });
+  const invoiceEvent = await prisma.accountingSourceEvent.findFirstOrThrow({ where: { organization_id: organization.id,
+    source_kind: 'invoice', source_id: issuedInvoice.id } });
+  expect(invoiceEvent.payload).toMatchObject({ earned_minor: '2700', deferred_minor: '6300' });
   const invoicePosting = await runAsOrganization(organization.id, () => appDb.$transaction((tx) => postIssuedInvoice(tx, {
-    organizationId: organization.id, bookId: book.id, eventId: invoiceEvent!.id, actorId: independentOwner.userId,
+    organizationId: organization.id, bookId: book.id, eventId: invoiceEvent.id, actorId: independentOwner.userId,
   })));
   expect(invoicePosting.review).toBe(false);
   const invoiceJournalLines = await prisma.accountingJournalLine.findMany({ where: { journal_id: invoicePosting.journalId! } });
