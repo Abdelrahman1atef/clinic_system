@@ -66,6 +66,9 @@ test('the installer trusts the certificate while it is elevated, and never fails
   assert.equal([...script.matchAll(/@@CLINIC_ADDRESS@@/g)].length, 1, 'one placeholder, filled by the build step');
   assert.match(script, /LocalMachine/);
   assert.match(script, /exit 3/, 'with no record of an install this product performed, the uninstall removes nothing');
+  // And the other half of the same rule: a root that replaces the one the record names is removed before the new one is added, so a clinic whose
+  // server was rebuilt ends up trusting exactly one authority rather than that one and a dead one.
+  assert.match(script, /\$previous\.thumbprint -ne \$thumbprint[\s\S]{0,700}?\$replaced\.Remove\(\$old\)/, 'the replaced root is removed from the store');
   // The one fetch that cannot verify its own certificate needs a callback, and on Windows PowerShell 5.1 a scriptblock callback throws on the TLS
   // thread - the handshake then fails with "an unexpected error occurred on a send", which is what the Windows proof got ten times over while the
   // same server answered the app. A compiled static method needs no runspace, and the scriptblock form may not come back.

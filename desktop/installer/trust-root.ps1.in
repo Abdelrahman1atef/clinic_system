@@ -14,6 +14,9 @@
    4. exits 0 when the store holds it, 1 when it could not be read or added (the install continues; the app's page offers the button), 2 when
       what the server answered was not a certificate.
 
+  A root that replaces the one this product recorded last time replaces it in the store too: the previous thumbprint is removed before the new one
+  is added, so a clinic whose server was rebuilt trusts exactly one authority - the one it is being served - instead of that one and a dead one.
+
   `-Remove` is the uninstaller's half, and it removes **only what this install added**: the record is the only thing that says this product put a
   certificate there. With no record it removes nothing and exits 3, even when the store happens to hold a certificate for the clinic's address -
   a machine whose root was installed by hand, or by an earlier product, is not this uninstaller's to change.
@@ -190,6 +193,26 @@ try {
 
 $sha256 = ([System.Security.Cryptography.SHA256]::Create().ComputeHash($der) | ForEach-Object { $_.ToString('X2') }) -join ':'
 $thumbprint = $certificate.Thumbprint
+
+# The root this product recorded last time. If the clinic's server has been replaced - a Caddy data volume recreated mints a new authority - the
+# record names a certificate this machine no longer needs to trust, and leaving it in the store means a rotated machine trusts a dead authority for
+# good. So the recorded root is removed when it is not the one that was just served. The record is the only thing that says this product put it
+# there, which is what keeps this from touching a certificate somebody else installed.
+$previous = Read-Marker
+if ($null -ne $previous -and -not [string]::IsNullOrWhiteSpace($previous.thumbprint) -and $previous.thumbprint -ne $thumbprint) {
+  $replaced = Open-RootStore 'ReadWrite'
+  try {
+    $old = Find-Certificate $replaced $previous.thumbprint
+    if ($null -eq $old) {
+      Write-Note "the record named $($previous.thumbprint), which this machine's store no longer holds: nothing to remove"
+    } else {
+      $replaced.Remove($old)
+      Write-Note "removed the replaced root $($previous.thumbprint)"
+    }
+  } finally {
+    $replaced.Close()
+  }
+}
 
 $store = Open-RootStore 'ReadWrite'
 try {

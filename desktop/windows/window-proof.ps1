@@ -22,8 +22,11 @@
     6  the store         `certutil -store Root` holds the thumbprint of the certificate that was served, and the record names it
     7  the window        the installed app, from `C:\Program Files`, opened by Playwright: it finds the root trusted and opens the clinic's
                          address by itself - no click, because a clinic should not have to click anything after an install
-    8  the undo          the uninstaller run silently, after which the root and the record are both gone
-    9  the server down   Caddy stopped and the installer run again: `trust-root.ps1` retries, gives up and exits non-zero, the install carries
+    8  the rotation      Caddy's authority removed and recreated - a new root, as a rebuilt data volume gives a clinic - and the installer run
+                         again: the new root is trusted, the one this product's record named is removed from the store, and the record names the new
+                         one. Without that a rotated machine trusts a dead authority for good
+    9  the undo          the uninstaller run silently, after which the root the record names and the record itself are both gone
+   10  the server down   Caddy stopped and the installer run again: `trust-root.ps1` retries, gives up and exits non-zero, the install carries
                          on, nothing is trusted or recorded, and the app says the server is not answering instead of pretending
 
   It is deliberately a separate script rather than steps in the workflow: the same file is what a person runs on a clinic's machine when something
@@ -99,6 +102,30 @@ function Run([string] $program, [string[]] $arguments, [string] $what) {
 
 # Caddy says why it will not start, in its own files, in the first second. A wait that expires without printing them turns a one-line parse error
 # into a minute of silence and a failure that reads like the authority was slow to be created.
+# Caddy, started against the proof's own config, waiting for the authority it creates on the first start and for the listener. The step number is
+# passed in because this runs twice: once for the install, once for the rotation, and a failure has to say which.
+function Start-Caddy([string] $exe, [int] $step) {
+  $script:caddy = Start-Process -FilePath $exe -PassThru -NoNewWindow `
+    -ArgumentList @('run', '--config', (Join-Path $PSScriptRoot 'caddy\Caddyfile'), '--adapter', 'caddyfile') `
+    -RedirectStandardOutput (Join-Path $work 'caddy.log') -RedirectStandardError (Join-Path $work 'caddy.err')
+  $deadline = (Get-Date).AddSeconds(60)
+  while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $rootFile)) { Start-Sleep -Milliseconds 500 }
+  if (-not (Test-Path -LiteralPath $rootFile)) {
+    Show-CaddyOutput
+    Fail $step 'Caddy to create its local authority' "there is no root.crt under $env:CLINIC_CADDY_DATA after 60 seconds, and Caddy's own output is above"
+  }
+  $listening = $false
+  $deadline = (Get-Date).AddSeconds(60)
+  while ((Get-Date) -lt $deadline -and -not $listening) {
+    $probe = New-Object Net.Sockets.TcpClient
+    try { $probe.Connect('127.0.0.1', $Port); $listening = $true } catch { Start-Sleep -Milliseconds 500 } finally { $probe.Close() }
+  }
+  if (-not $listening) {
+    Show-CaddyOutput
+    Fail $step 'Caddy to listen on 127.0.0.1' "nothing answered on port $Port after 60 seconds, and Caddy's own output is above"
+  }
+}
+
 function Show-CaddyOutput {
   foreach ($file in @((Join-Path $work 'caddy.log'), (Join-Path $work 'caddy.err'))) {
     if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -gt 0) {
@@ -122,7 +149,8 @@ function Wait-For([scriptblock] $condition, [int] $seconds, [string] $what) {
 # the fact. A compiled method rather than a scriptblock for the reason the product's own callback is one: Windows PowerShell 5.1 runs the TLS
 # callback on a thread with no runspace, and a scriptblock there throws instead of recording.
 if (-not ('ClinicTrustProbe' -as [type])) {
-  Add-Type -TypeDefinition @'
+  try {
+    Add-Type -TypeDefinition @'
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
 
@@ -134,22 +162,31 @@ public static class ClinicTrustProbe {
   }
 }
 '@
+  } catch {
+    Fail 1 'the proof''s own recording callback to compile' "Add-Type failed: $($_.Exception.Message)"
+  }
 }
 
 # The policy errors behind a refusal, from a second handshake with the recording callback. `RemoteCertificateChainErrors` is the fact step 4 needs:
 # an AuthenticationException is also what a protocol or cipher mismatch throws, so the exception's type narrows the answer but does not name it.
 function Get-RefusalErrors([string] $address) {
   $uri = [uri] $address
+  # A failure to even attempt the handshake is reported as itself, not as "the chain was not the reason": an empty answer and an error are different
+  # facts and step 4 says which it got.
+  $out = [pscustomobject] @{ Errors = [System.Net.Security.SslPolicyErrors]::None; Error = '' }
   [ClinicTrustProbe]::Errors = [System.Net.Security.SslPolicyErrors]::None
-  $record = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertificateValidationCallback], [ClinicTrustProbe].GetMethod('Record'))
   $client = New-Object Net.Sockets.TcpClient
   try {
+    $record = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertificateValidationCallback], [ClinicTrustProbe].GetMethod('Record'))
     $client.Connect($uri.Host, $uri.Port)
     $ssl = New-Object Net.Security.SslStream($client.GetStream(), $false, $record)
+    # The handshake is expected to fail - the callback refuses - so its exception is the point rather than a problem.
     try { $ssl.AuthenticateAsClient($uri.Host) } catch { } finally { $ssl.Dispose() }
   } catch {
+    $out.Error = $_.Exception.Message
   } finally { $client.Close() }
-  return [ClinicTrustProbe]::Errors
+  $out.Errors = [ClinicTrustProbe]::Errors
+  return $out
 }
 
 # A TLS handshake the way a browser does it: no certificate callback, so the chain has to validate against this machine's own store. It returns
@@ -259,7 +296,7 @@ try {
   #    a disconnected clinic - and the `/local-ca.crt` handler `deploy/Caddyfile` serves the authority's root from. The proof used to mint a
   #    self-signed certificate with openssl and serve it as both leaf and root, which meant Windows never had a chain to build; here the leaf is
   #    issued by Caddy's intermediate and the root is the file the installer will trust.
-  Say '--- 1/9  the clinic''s server'
+  Say '--- 1/10  the clinic''s server'
   # The version is not this script's to choose: `deploy/web.Dockerfile` pins the image a clinic runs, and a proof that quietly ran a different
   # Caddy would be proving something nobody deploys.
   $dockerfile = Join-Path $desktop '..\deploy\web.Dockerfile'
@@ -343,33 +380,14 @@ $accept = [System.Delegate]::CreateDelegate([System.Net.Security.RemoteCertifica
   $env:CLINIC_CADDY_SITE = $site
   $env:CLINIC_CADDY_HOST = ([uri] $Address).Host
   $env:CLINIC_CADDY_PORT = "$Port"
-  $caddy = Start-Process -FilePath $caddyExe -PassThru -NoNewWindow `
-    -ArgumentList @('run', '--config', (Join-Path $PSScriptRoot 'caddy\Caddyfile'), '--adapter', 'caddyfile') `
-    -RedirectStandardOutput (Join-Path $work 'caddy.log') -RedirectStandardError (Join-Path $work 'caddy.err')
   $rootFile = Join-Path $env:CLINIC_CADDY_DATA 'pki\authorities\local\root.crt'
   $script:CaddyIntermediate = Join-Path $env:CLINIC_CADDY_DATA 'pki\authorities\local\intermediate.crt'
-  # The authority is created on the first start, so the root appears a moment after the process does.
-  $deadline = (Get-Date).AddSeconds(60)
-  while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $rootFile)) { Start-Sleep -Milliseconds 500 }
-  if (-not (Test-Path -LiteralPath $rootFile)) {
-    Show-CaddyOutput
-    Fail 1 'Caddy to create its local authority' "there is no root.crt under $env:CLINIC_CADDY_DATA after 60 seconds, and Caddy's own output is above"
-  }
-  $listening = $false
-  $deadline = (Get-Date).AddSeconds(60)
-  while ((Get-Date) -lt $deadline -and -not $listening) {
-    $probe = New-Object Net.Sockets.TcpClient
-    try { $probe.Connect('127.0.0.1', $Port); $listening = $true } catch { Start-Sleep -Milliseconds 500 } finally { $probe.Close() }
-  }
-  if (-not $listening) {
-    Show-CaddyOutput
-    Fail 1 'Caddy to listen on 127.0.0.1' "nothing answered on port $Port after 60 seconds, and Caddy's own output is above"
-  }
+  Start-Caddy $caddyExe 1
   Say "  Caddy is serving $Address from its own local authority"
 
   # 2. The name. `clinic.test` is the stand-in for `clinic.local`: a name on this machine that resolves here, which is what the address rules and
   #    the certificate both need.
-  Say '--- 2/9  the name'
+  Say '--- 2/10  the name'
   if (-not (Select-String -LiteralPath $hosts -Pattern 'clinic\.test' -Quiet)) {
     Add-Content -LiteralPath $hosts -Value '127.0.0.1 clinic.test'
     $hostsEntryAdded = $true
@@ -423,7 +441,7 @@ try {
   if ($probed.Code -ne 0) { Fail 1 'the trust step to read the certificate whatever the server calls it' 'the helper did not return a certificate for every content type; the message above says which' }
 
   # 3. The build. The address is compiled in by the build step, as it is for a clinic, so this is the same command a release uses.
-  Say '--- 3/9  the build'
+  Say '--- 3/10  the build'
   Push-Location $desktop
   try {
     $env:CLINIC_ADDRESS = $Address
@@ -436,7 +454,7 @@ try {
 
   # 4. Before the install: the same build, unpacked, has to say `untrusted` - the store holds no root for the clinic yet - and show the
   #    fingerprint it read from the server. This is the answer Linux cannot give: its store cannot be read, so the page says `unknown` there.
-  Say '--- 4/9  before the install'
+  Say '--- 4/10  before the install'
   # The two digests of the bytes that were served: the SHA-256 the page shows and the SHA-1 the store addresses a certificate by. Computed here,
   # from Caddy's own root file - the file `deploy/Caddyfile` serves at /local-ca.crt - so nothing below can agree with itself by reading a record.
   $base64 = (Get-Content -LiteralPath $rootFile -Raw) -replace '-----BEGIN CERTIFICATE-----', '' -replace '-----END CERTIFICATE-----', '' -replace '\s', ''
@@ -462,15 +480,16 @@ try {
   if (-not $refused.Refused) { Fail 4 'the handshake to fail because the chain is untrusted, not because the server did not answer' $refused.Error }
   # And the reason, named rather than inferred: a protocol or cipher mismatch throws the same exception, so the policy errors are read from a
   # second handshake and the chain has to be among them.
-  $errors = Get-RefusalErrors $Address
-  if ((([int] $errors) -band ([int] [System.Net.Security.SslPolicyErrors]::RemoteCertificateChainErrors)) -eq 0) {
-    Fail 4 'the refusal to be the chain, not the protocol' "the recording callback reported '$errors'"
+  $refusal = Get-RefusalErrors $Address
+  if ($refusal.Error) { Fail 4 'the recording handshake to run' $refusal.Error }
+  if ((([int] $refusal.Errors) -band ([int] [System.Net.Security.SslPolicyErrors]::RemoteCertificateChainErrors)) -eq 0) {
+    Fail 4 'the refusal to be the chain, not the protocol' "the recording callback reported '$($refusal.Errors)'"
   }
-  Say "  a validating client refuses it: $($refused.Error) [$errors]"
+  Say "  a validating client refuses it: $($refused.Error) [$($refusal.Errors)]"
 
   # 5. The install, silently. This is the step under test: the installer is elevated, so `customInstall` runs `trust-root.ps1` without a prompt,
   #    the script reads the root from the address compiled into it and adds it to the machine's store.
-  Say '--- 5/9  the install'
+  Say '--- 5/10  the install'
   $before = @(Get-UninstallEntries)
   $installerOut = Join-Path $env:TEMP ('window-proof-installer-' + $script:Stamp + '.out')
   $installerErr = Join-Path $env:TEMP ('window-proof-installer-' + $script:Stamp + '.err')
@@ -514,7 +533,7 @@ try {
 
   # 5. The store, and the record. The thumbprint is computed here from the served file, not read from the record - a record that agreed with
   #    itself would prove nothing.
-  Say '--- 6/9  the store'
+  Say '--- 6/10  the store'
   $deadline = (Get-Date).AddSeconds(30)
   while ((Get-Date) -lt $deadline -and -not (Test-InStore $thumbprint)) { Start-Sleep -Seconds 2 }
   if (-not (Test-InStore $thumbprint)) {
@@ -554,36 +573,75 @@ try {
 
   # 6. The window. The app is the installed one, not the checkout, and it has to reach the clinic's address on its own: a machine that trusts the
   #    root is a machine that should never see the certificate page again.
-  Say '--- 7/9  the window'
+  Say '--- 7/10  the window'
   $env:CLINIC_APP = $app
   $env:CLINIC_ADDRESS = $Address
   Push-Location $desktop
   try { Run 'npx' @('playwright', 'test', '--config', 'windows/playwright.config.mjs', 'window.spec.mjs') 'the window test' } finally { Pop-Location }
   Say '  the window opened on the clinic address'
 
-  # 7. The undo: an uninstall removes what this install added, and only that.
-  Say '--- 8/9  the undo'
+  # 8. The rotation. A clinic's server can be rebuilt - a Caddy data volume recreated mints a new authority - and the machine that trusted the old
+  #    root has to end up trusting the new one and nothing else. The record is the only thing that says this product put the old root there, so the
+  #    install reads it, removes what it names, and only then adds the root it was served. Without that, the machine trusts a dead authority for
+  #    good and nothing in the product ever says so.
+  Say '--- 8/10  the rotation'
+  if ($caddy -and -not $caddy.HasExited) { Stop-Process -Id $caddy.Id -Force }
+  Start-Sleep -Seconds 2
+  Remove-Item -LiteralPath $env:CLINIC_CADDY_DATA -Recurse -Force
+  Start-Caddy $caddyExe 8
+  $rotatedBase64 = (Get-Content -LiteralPath $rootFile -Raw) -replace '-----BEGIN CERTIFICATE-----', '' -replace '-----END CERTIFICATE-----', '' -replace '\s', ''
+  $rotatedDer = [Convert]::FromBase64String($rotatedBase64)
+  $rotatedX509 = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new([byte[]] $rotatedDer)
+  $rotatedThumbprint = $rotatedX509.Thumbprint
+  if ($rotatedThumbprint -eq $thumbprint) { Fail 8 'the clinic''s server to have been rebuilt' "Caddy served $thumbprint again after its data directory was removed, so there is nothing to rotate" }
+  Say "  the server now serves $rotatedThumbprint, where this machine trusted $thumbprint"
+
+  $reinstall = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
+  if ($reinstall.ExitCode -ne 0) { Fail 8 'the installer, over a machine that trusts the replaced root' "it exited $($reinstall.ExitCode)" }
+  $deadline = (Get-Date).AddSeconds(30)
+  while ((Get-Date) -lt $deadline -and -not (Test-InStore $rotatedThumbprint)) { Start-Sleep -Seconds 2 }
+  if (-not (Test-InStore $rotatedThumbprint)) {
+    Show-CaddyOutput
+    Fail 8 'the new root to be in the store after the install' "certutil does not list $rotatedThumbprint"
+  }
+  # The point of the step: the replaced root is gone, not merely joined by the new one.
+  if (Test-InStore $thumbprint) {
+    Fail 8 'the replaced root to be removed from the store' "$thumbprint is still trusted although this product's record no longer names it" 'trust-root.ps1 removes the thumbprint the previous record named, before it adds the served root.'
+  }
+  Say '  the replaced root is gone from LocalMachine\Root'
+  $written = Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
+  if ($written.thumbprint -ne $rotatedThumbprint) { Fail 8 'the record to name the root that is now served' "it names $($written.thumbprint)" }
+  if ($written.by -ne 'installer') { Fail 8 'the record to say the installer wrote it' "it says $($written.by)" }
+  $rotatedChain = Test-ValidatedHandshake $Address
+  if (-not $rotatedChain.Ok) { Fail 8 'a validating client to accept the rebuilt server' $rotatedChain.Error }
+  if ($rotatedChain.Root -ne $rotatedThumbprint) { Fail 8 'the chain to end at the new root' "it ended at $($rotatedChain.Root)" }
+  Say '  the record names the new root, and a validating client chains to it'
+
+  # 9. The undo: an uninstall removes what this install added, and only that.
+  Say '--- 9/10  the undo'
   $uninstaller = Get-ChildItem -LiteralPath $installed -Filter 'Uninstall*.exe' | Select-Object -First 1
-  if (-not $uninstaller) { Fail 8 'the uninstaller' "no Uninstall*.exe in $installed" }
+  if (-not $uninstaller) { Fail 9 'the uninstaller' "no Uninstall*.exe in $installed" }
   $removal = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait -PassThru
-  if ($removal.ExitCode -ne 0) { Fail 8 'the uninstaller' "it exited $($removal.ExitCode)" }
-  Wait-For { -not (Test-InStore $thumbprint) } 60 "certutil to stop listing $thumbprint"
-  if (Test-Path -LiteralPath $record) { Fail 8 'the record to be removed with the certificate' $record }
+  if ($removal.ExitCode -ne 0) { Fail 9 'the uninstaller' "it exited $($removal.ExitCode)" }
+  # After a rotation the record names the second root, so this is also the check that the undo removes what the record names rather than the first
+  # one it ever saw.
+  Wait-For { -not (Test-InStore $rotatedThumbprint) } 60 "certutil to stop listing $rotatedThumbprint"
+  if (Test-Path -LiteralPath $record) { Fail 9 'the record to be removed with the certificate' $record }
   Say '  the root and the record are both gone'
 
   # 9. The state a clinic hits when the host install finished before its server was up: `trust-root.ps1` retries, gives up, exits non-zero, and the
   #    install carries on. Nothing is trusted, nothing is recorded, and the app says the server is not answering instead of pretending.
-  Say '--- 9/9  the server was down'
+  Say '--- 10/10  the server was down'
   if ($caddy -and -not $caddy.HasExited) { Stop-Process -Id $caddy.Id -Force }
   Start-Sleep -Seconds 2
   $again = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait -PassThru
-  if ($again.ExitCode -ne 0) { Fail 9 'the install to carry on when the trust step cannot read the server' "it exited $($again.ExitCode)" }
-  if (Test-InStore $thumbprint) { Fail 9 'nothing to have been trusted' 'the root is in the store although the server never answered' }
-  if (Test-Path -LiteralPath $record) { Fail 9 'no record to have been written' $record }
+  if ($again.ExitCode -ne 0) { Fail 10 'the install to carry on when the trust step cannot read the server' "it exited $($again.ExitCode)" }
+  if (Test-InStore $rotatedThumbprint) { Fail 10 'nothing to have been trusted' 'the root is in the store although the server never answered' }
+  if (Test-Path -LiteralPath $record) { Fail 10 'no record to have been written' $record }
   $againEntry = Find-ProductEntry
-  if (-not $againEntry) { Fail 9 'the product to be installed anyway' 'no uninstall entry after the second install' }
+  if (-not $againEntry) { Fail 10 'the product to be installed anyway' 'no uninstall entry after the second install' }
   $againLocated = Get-InstallRoot $againEntry
-  if (-not $againLocated) { Fail 9 'the product to be installed anyway' "the entry $($againEntry.DisplayName) names no path" "UninstallString: $($againEntry.UninstallString); DisplayIcon: $($againEntry.DisplayIcon)" }
+  if (-not $againLocated) { Fail 10 'the product to be installed anyway' "the entry $($againEntry.DisplayName) names no path" "UninstallString: $($againEntry.UninstallString); DisplayIcon: $($againEntry.DisplayIcon)" }
   $installedAgain = $againLocated.Root
   $env:CLINIC_APP = Join-Path $installedAgain 'Kelan Care.exe'
   Push-Location $desktop

@@ -217,6 +217,13 @@ arrived with an exit code and no message - the message had gone to the job log a
 never the install's verdict. It notes whether a record existed before it, removes any record it wrote itself (the record's `by` is the app's own
 closed set, `installer` or `app`, so the proof may not invent a third value), and the step fails with the install's own fact either way.
 
+**Rotation is handled, and now proved.** A rebuilt Caddy data volume mints a new authority, so the root a machine trusts is not permanent. The
+installer reads this product's record first: if it names a thumbprint the served root does not match, that thumbprint is removed from
+`LocalMachine\Root` and only then is the new root added and recorded - "only what this install added" now means "this product's root, whichever
+one that is today". Step 8 of the proof rebuilds the authority, installs again, and asserts the store holds the new root, does not hold the old one,
+the record names the new one, and a validating client chains to it; step 9 then asserts the uninstall removes the root *the record names*, which
+after a rotation is the second one.
+
 **Still not proven:**
 
 - **Windows' consent prompt.** A runner is already elevated, so `customInstall` runs `certutil` without a prompt. The prompt a clinic sees is
@@ -227,10 +234,10 @@ closed set, `installer` or `app`, so the proof may not invent a third value), an
   and the window-open handler. The window tests prove the other half - no second window, and no movement - which is what a clinic would notice;
 - what Chromium does with a `target="_blank"` on a clinic's own machine, and what a real clinic's Caddy volume contains that the proof's own Caddy
   run does not - the proof runs the same Caddy version and the same configuration, not the container the clinic will have;
-- **certificate rotation.** A regenerated root has a new thumbprint: the installer adds it and rewrites the record, and the root it replaced stays in
-  `LocalMachine\Root` for good, because the record only ever names the current one and `-Remove` removes only what the record names. Nothing has
-  tested a rotation, and nothing in the product removes the old root. This is a defect, not a gap: it is recorded here and in the PR that added this
-  proof, and it needs a decision - remove the previous record's thumbprint on install, which is what "only what this install added" should mean.
+- **who notices a rotation, and when.** The product now handles one - step 8 rebuilds Caddy's authority and asserts the replaced root is removed
+  from the store - but nothing watches for it: there is no monitoring and no alert, the store is read once when the window starts, and the only
+  thing that reports a mismatch is the page in front of whoever opened the app. On a clinic that opens it every morning that is the same morning;
+  on a machine nobody touches for a week, it is a week.
 
 Until someone has run those, nothing in this repository may describe the shell as working on a clinic's machine.
 
