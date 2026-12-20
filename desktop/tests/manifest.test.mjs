@@ -105,6 +105,11 @@ test('the installer installs the clinic itself, from the payload it carries, and
   // pops into `$0` again).
   assert.match(nsh, /StrCpy \$1 \$0/);
   assert.match(nsh, /RMDir \/r "\$INSTDIR\\resources\\payload"/);
+  // And the answer is written to a file, because under `/S` nothing printed here is visible: `DetailPrint` is suppressed and `nsExec`'s log goes to a
+  // detail view nobody sees. This is the file the Windows lane reads and the one a clinic's support asks for.
+  assert.match(nsh, /kelancare-setup-result\.txt/);
+  assert.match(nsh, /install-host\.ps1 exit: \$1/);
+  assert.match(nsh, /payload: \$INSTDIR\\resources\\payload/);
   assert.match(nsh, /\$\{If\} \$1 == 0/);
   // The entry point's pre-flight failures have a code of their own, so a payload missing a file is never reported as step 1.
   const installHost = fs.readFileSync(path.resolve(root, '..', 'deploy/windows/setup/install-host.ps1'), 'utf8');

@@ -165,6 +165,24 @@ jobs:
             else { Write-Host '    Host\app is not there: step 7 did not copy the program' }
           }
           else { Write-Host ('  ' + $hostRoot + ' is not there: no step of the installation ran') }
+          Write-Host '=== the setup''s own result file'
+          $result = Join-Path $env:TEMP 'kelancare-setup-result.txt'
+          if (Test-Path -LiteralPath $result) { Get-Content -LiteralPath $result } else { Write-Host ('  ' + $result + ' was not written: customInstall did not reach the end') }
+          Write-Host '=== the pieces the payload has to carry'
+          $payloadRoot = Join-Path $shellRoot 'resources\payload'
+          if (Test-Path -LiteralPath $payloadRoot) {
+            foreach ($piece in @('deploy\windows\native\native-stack.ps1', 'deploy\windows\native\Caddyfile', 'deploy\local\start.sh', 'desktop\installer\trust-root.ps1.in', 'node\node.exe', 'git\usr\bin\bash.exe', 'bin\WinSW.exe', 'bin\caddy.exe', 'bin\age.exe', 'bin\age-keygen.exe', 'bin\rclone.exe', 'server\dist\server.js', 'client\dist\index.html')) {
+              $present = Test-Path -LiteralPath (Join-Path $payloadRoot $piece)
+              Write-Host ('  ' + $piece + ': ' + $(if ($present) { 'present' } else { 'MISSING' }))
+            }
+            Get-ChildItem -LiteralPath $payloadRoot -Filter 'postgresql-*-windows-x64-binaries.zip' -File | ForEach-Object { Write-Host ('  ' + $_.Name + ': present') }
+          }
+          else { Write-Host ('  ' + $payloadRoot + ' is not there') }
+          Write-Host '=== the installation''s own log, if it wrote one'
+          Get-ChildItem $env:TEMP -Filter 'native-stack-*.log' -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host ('--- ' + $_.FullName)
+            Get-Content -LiteralPath $_.FullName -Tail 120
+          }
           Write-Host '=== the setup''s own log'
           $setupLog = Join-Path $env:TEMP 'kelancare-setup.log'
           if (Test-Path -LiteralPath $setupLog) { Get-Content -LiteralPath $setupLog -Tail 400 }

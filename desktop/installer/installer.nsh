@@ -54,6 +54,19 @@
   Pop $0
   DetailPrint "trust-root.ps1 exited $0 (0 = trusted, 1 = could not read or add, 2 = not a certificate; the app will offer the button)"
 
+  ; Under `/S` none of the lines above is visible: `DetailPrint` is suppressed in silent mode and `nsExec`'s log goes to a detail view nobody sees. So
+  ; the answer is also written to a file on the machine - the one the Windows lane reads when an install leaves no clinic, and the one a clinic's
+  ; support will ask for after a setup that did not work. It names the two exit codes, the address and the payload path, so the next question is
+  ; answerable without the machine.
+  FileOpen $2 "$TEMP\kelancare-setup-result.txt" w
+  FileWrite $2 "Kelan Care setup$\r$\n"
+  FileWrite $2 "clinic: ${CLINIC_ADDRESS}$\r$\n"
+  FileWrite $2 "payload: $INSTDIR\resources\payload$\r$\n"
+  FileWrite $2 "install-host.ps1 exit: $1$\r$\n"
+  FileWrite $2 "trust-root.ps1 exit: $0$\r$\n"
+  FileClose $2
+  DetailPrint "The result of this setup is in $TEMP\kelancare-setup-result.txt"
+
   ; The payload has done its job once the clinic is installed: the program and its runtime are in `C:\Program Files\Kelancare\Host\app` and
   ; `Host\node`, the app is in `Host\web` and the gateway's configuration in `Host\gateway`. A gigabyte left beside them is a gigabyte the clinic
   ; never asked to keep, and on a laptop it is the first thing anyone notices.
