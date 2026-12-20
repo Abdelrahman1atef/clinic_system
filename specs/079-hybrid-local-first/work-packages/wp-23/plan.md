@@ -2,7 +2,7 @@
 
 ## Baseline
 
-Clinic HEAD `1071e0b001b977208a3c4469fe39bfccdd0184e2` on master. The owner snapshot and Feature 079 directory were already untracked. The frozen master is a working-copy artifact. Its SHA-256 over saved bytes is `b1d483c24a39da7da0d9e5b0f9fec5dc4ef04a3a609bac38e22bc921a1d7338d`. Recheck both commit and file fingerprint at handoff. Preserve the owner's files and report divergence before using a different baseline.
+Clinic HEAD `1071e0b001b977208a3c4469fe39bfccdd0184e2` on master. The owner snapshot and Feature 079 directory were already untracked. The frozen master is a working-copy artifact. Its SHA-256 over saved bytes is `766cc9dd0864a23f7d84298173b0926d1f7c5aeb81c95c96719ce95be68f4d21`. Recheck both commit and file fingerprint at handoff. #209 re-recorded it: the three entries that paired macOS with Linux are split (FR-077 macOS, FR-077a Linux for internal use, the class-B scope row and the preserve bullet likewise), no class, gap reference or conditional entry moved, and the fingerprint above is the file after that change. Preserve the owner's files and report divergence before using a different baseline.
 
 ## Operating sequence
 
