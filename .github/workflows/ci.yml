@@ -100,9 +100,12 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
         working-directory: server
       - run: npm audit --omit=dev --audit-level=high
-      - run: npm audit || true
+      # 079 (#119): a high advisory on a dev-only path is still an advisory in this repository, and the two `|| true` lines here meant
+      # nothing could fail on one. They are gates now: high and critical fail wherever they appear, moderate stays reported and does not
+      # block. `ws` moved to 8.23.4 through the root override to make this true, which is what #119 found.
+      - run: npm audit --audit-level=high
         working-directory: server
-      - run: npm audit || true
+      - run: npm audit --audit-level=high
 
   server-test:
     if: github.event_name != 'schedule'
