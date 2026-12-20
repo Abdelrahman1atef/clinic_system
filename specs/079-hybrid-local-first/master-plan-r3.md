@@ -142,7 +142,8 @@ Independent extensions remain part of the master plan. Their classification allo
 | Live cloud synchronization | B |
 | Independent writable multi-site databases | B |
 | Remote clinical access | B |
-| macOS and Linux implementations | B |
+| macOS implementation | B |
+| Linux implementation (internal and development use only) | B |
 | Native Android and iOS applications | B |
 | Database or ORM replacement | B |
 
@@ -709,7 +710,8 @@ Each requirement references its principal gap records. Detailed acceptance and e
 | FR-074 | Introduce selective cloud projections where approved | B | G38 |
 | FR-075 | Support separately authorized remote clinical access | B | G38 |
 | FR-076 | Design independently writable multi-site synchronization | B | G38 |
-| FR-077 | Implement macOS and Linux clients where approved | B | G39 |
+| FR-077 | Implement a macOS client where approved | B | G39 |
+| FR-077a | Implement a Linux client for internal and development use | B | G39 |
 | FR-078 | Implement native mobile applications | B | G39 |
 | FR-079 | Evaluate alternative database or queue infrastructure | B | G40 |
 | FR-080 | Implement live Dental Shop integration | B | G64 |
@@ -3448,7 +3450,8 @@ Code implementation alone does not establish completion.
 - Remote clinical access.
 - Cross-organization financial consolidation.
 - Full Dental Shop commercial integration.
-- macOS and Linux implementations.
+- macOS implementation.
+- Linux implementation (internal and development use only).
 - Native mobile applications.
 - Additional unsupported clinical specialties.
 - Infrastructure replacement justified by future evidence.
