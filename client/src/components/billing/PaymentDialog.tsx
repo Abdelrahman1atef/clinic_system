@@ -13,6 +13,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { formatMoney } from '../../utils/money';
 import { Alert, Button, Input, Modal, SegmentedControl, Skeleton } from '../ui';
+import { ledgerNotice } from '../../utils/ledger-notice';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { ReportMenu } from '../reports/ReportMenu';
 import { loadOrganizationHeader, patientHeaderOf } from './reportHeaders';
@@ -68,6 +69,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, ticketVisit, on
   const [vatStale, setVatStale] = useState(false);
   // 063 T061: the ways forward of an issue the e-invoicing refused (the citizen's ID, the certificate).
   const [einvoiceFix, setEinvoiceFix] = useState<EInvoiceFix[] | null>(null);
+  const [ledgerNote, setLedgerNote] = useState<string | null>(null);
   const [vatLines, setVatLines] = useState<string[]>([]);
   const [saved, setSaved] = useState<paymentsApi.RecordedPayment | null>(null);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
@@ -139,6 +141,8 @@ export function PaymentDialog({ open, invoiceId, invoice: given, ticketVisit, on
       if (invoice.status === 'draft') {
         const now = await invoicesApi.issue(invoice.id);
         setIssued(now);
+        // #129: taking the payment is not the moment to discover the accounts recorded nothing - say it here, before the dialog closes.
+        setLedgerNote(ledgerNotice(now, t));
         if (Number(now.patient_balance) <= 0) return;
         // The amount left as pre-filled follows what the issued invoice says is due.
         if (draftNothingDue || amount === invoice.patient_balance) payAmount = now.patient_balance;
@@ -235,6 +239,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, ticketVisit, on
       {!invoice && !loadError && <Skeleton className="h-24 w-full" />}
       {invoice && issuedOnly && (
         <div className="flex flex-col gap-ds-4">
+          {ledgerNote && <div data-testid="ledger-notice"><Alert variant="warning">{ledgerNote}</Alert></div>}
           <Alert variant="success">
             <span className="flex items-center gap-ds-2">
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -270,6 +275,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, ticketVisit, on
       )}
       {invoice && saved && (
         <div className="flex flex-col gap-ds-4" data-testid="payment-saved">
+          {ledgerNote && <div data-testid="ledger-notice"><Alert variant="warning">{ledgerNote}</Alert></div>}
           <Alert variant="success">
             <span className="flex items-center gap-ds-2">
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -301,6 +307,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, ticketVisit, on
       )}
       {invoice && !saved && !issuedOnly && (
         <form id="payment-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
+          {ledgerNote && <Alert variant="warning">{ledgerNote}</Alert>}
           {banner && <Alert variant="error">{banner}</Alert>}
           {banner && einvoiceFix && <RefusalActions fix={einvoiceFix} patientId={invoice.patient.id} onLeave={onClose} />}
           {vatStale && vatLines.length > 0 && (

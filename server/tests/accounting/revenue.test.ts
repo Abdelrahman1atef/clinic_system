@@ -224,10 +224,13 @@ describe('accounting revenue postings', () => {
       plan_agreement_id: null, treatment_phase_id: null, line_kind: 'procedure', total: { toString: () => '100.00' },
       patient_share: { toString: () => '60.00' }, insurer_share: { toString: () => '40.00' },
       patient_tax: { toString: () => '6.00' }, insurer_tax: { toString: () => '4.00' }, vat_exempt: false };
-    const invoiceEvent = await runAsOrganization(organization.id, () => appDb.$transaction((tx) =>
-      captureIssuedInvoice(tx, issuedInvoice, [issuedLine], branch.id)));
+    // #129: the outcome says what the ledger did; the source event is read back by the document it came from.
+    expect(await runAsOrganization(organization.id, () => appDb.$transaction((tx) =>
+      captureIssuedInvoice(tx, issuedInvoice, [issuedLine], branch.id)))).toEqual({ posted: true });
+    const invoiceEvent = await prisma.accountingSourceEvent.findFirstOrThrow({ where: { organization_id: organization.id,
+      source_kind: 'invoice', source_id: issuedInvoice.id } });
     const invoiceJournal = await runAsOrganization(organization.id, () => appDb.$transaction((tx) =>
-      postIssuedInvoice(tx, { organizationId: organization.id, bookId: book.id, eventId: invoiceEvent!.id, actorId: actor.id })));
+      postIssuedInvoice(tx, { organizationId: organization.id, bookId: book.id, eventId: invoiceEvent.id, actorId: actor.id })));
     expect(invoiceJournal.review).toBe(false);
     expect(await prisma.accountingJournalLine.findMany({ where: { journal_id: invoiceJournal.journalId! } })).toEqual(expect.arrayContaining([
       expect.objectContaining({ account_id: patientAr.id, debit_minor: 6600n, credit_minor: 0n }),
@@ -236,17 +239,19 @@ describe('accounting revenue postings', () => {
       expect.objectContaining({ account_id: taxPayable.id, debit_minor: 0n, credit_minor: 1000n }),
     ]));
     const deliveredAndBilled = await prisma.accountingJournalLine.findMany({ where: { organization_id: organization.id,
-      journal: { event_id: { in: [first!.id, invoiceEvent!.id] } } } });
+      journal: { event_id: { in: [first!.id, invoiceEvent.id] } } } });
     expect(deliveredAndBilled.filter((line) => line.account_id === revenue.id).reduce((sum, line) => sum + line.credit_minor - line.debit_minor, 0n)).toBe(10000n);
     expect(deliveredAndBilled.filter((line) => line.account_id === deferredService.id).reduce((sum, line) => sum + line.debit_minor - line.credit_minor, 0n)).toBe(0n);
 
     const preDeliveryInvoice = { ...issuedInvoice, id: 'invoice-before-delivery', patient_total: { toString: () => '110.00' }, insurer_total: { toString: () => '0.00' } };
     const plannedLine = { ...issuedLine, id: 'invoice-line-before-delivery', procedure_id: null, planned_procedure_id: 'planned-procedure-fixture',
       patient_share: { toString: () => '100.00' }, insurer_share: { toString: () => '0.00' }, patient_tax: { toString: () => '10.00' }, insurer_tax: { toString: () => '0.00' } };
-    const preDeliveryEvent = await runAsOrganization(organization.id, () => appDb.$transaction((tx) =>
-      captureIssuedInvoice(tx, preDeliveryInvoice, [plannedLine], branch.id)));
+    expect(await runAsOrganization(organization.id, () => appDb.$transaction((tx) =>
+      captureIssuedInvoice(tx, preDeliveryInvoice, [plannedLine], branch.id)))).toEqual({ posted: true });
+    const preDeliveryEvent = await prisma.accountingSourceEvent.findFirstOrThrow({ where: { organization_id: organization.id,
+      source_kind: 'invoice', source_id: preDeliveryInvoice.id } });
     const preDeliveryJournal = await runAsOrganization(organization.id, () => appDb.$transaction((tx) =>
-      postIssuedInvoice(tx, { organizationId: organization.id, bookId: book.id, eventId: preDeliveryEvent!.id, actorId: actor.id })));
+      postIssuedInvoice(tx, { organizationId: organization.id, bookId: book.id, eventId: preDeliveryEvent.id, actorId: actor.id })));
     expect(await prisma.accountingJournalLine.findMany({ where: { organization_id: organization.id, journal_id: preDeliveryJournal.journalId! } })).toEqual(expect.arrayContaining([
       expect.objectContaining({ account_id: deferredService.id, debit_minor: 0n, credit_minor: 10000n }),
       expect.objectContaining({ account_id: taxPayable.id, debit_minor: 0n, credit_minor: 1000n }),
