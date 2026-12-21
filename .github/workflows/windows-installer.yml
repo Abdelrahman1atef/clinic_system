@@ -424,19 +424,23 @@ jobs:
                 $buffer = $buffer -band ((1 -shl $bits) - 1)
               }
             }
-            $hmac = New-Object System.Security.Cryptography.HMACSHA1 (,$keyBytes.ToArray())
-            $counterBytes = [BitConverter]::GetBytes($Step); [Array]::Reverse($counterBytes)
+            # The key is assigned rather than passed to a constructor: `New-Object ... (,$array)` depends on how PowerShell binds an array argument, and this
+            # step is a security check - it should not depend on that.
+            $hmac = [System.Security.Cryptography.HMACSHA1]::new()
+            $hmac.Key = $keyBytes.ToArray()
+            $counterBytes = [BitConverter]::GetBytes([int64]$Step)
+            [Array]::Reverse($counterBytes)
             $digest = $hmac.ComputeHash($counterBytes)
             $offset = $digest[$digest.Length - 1] -band 0x0F
             $binary = (((($digest[$offset] -band 0x7F) -shl 24) -bor ($digest[$offset + 1] -shl 16) -bor ($digest[$offset + 2] -shl 8) -bor $digest[$offset + 3]) % 1000000)
-            return @{ code = $binary.ToString('000000'); bytes = $keyBytes.Count }
+            return @{ code = $binary.ToString('000000'); bytes = $keyBytes.Count; digest = (($digest | ForEach-Object { $_.ToString('x2') }) -join '') }
           }
 
           # The implementation is checked against the RFC's own vector before it is used on the clinic's secret: secret "12345678901234567890", T=59s, the
           # code is 287082. If that fails, the lane's arithmetic is wrong and no code it computes can be trusted - which is a different fault from the API
           # refusing a correct one, and the step must not confuse them.
           $vector = Get-TotpCode 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ' 1
-          if ($vector.code -ne '287082') { throw ('the lane''s own TOTP implementation is wrong: the RFC 6238 vector gave ' + $vector.code + ' instead of 287082, from ' + $vector.bytes + ' key bytes') }
+          if ($vector.code -ne '287082') { throw ('the lane''s own TOTP implementation is wrong: the RFC 6238 vector gave ' + $vector.code + ' instead of 287082, from ' + $vector.bytes + ' key bytes, digest ' + $vector.digest + ' (expected 75a48a19d4cbe100644e8ac1397eea747a2d33ab)') }
           Write-Host 'the lane''s TOTP matches the RFC 6238 test vector (287082 at T=59s)'
 
           Write-Host ('the decoded key is ' + $keyBytes.Count + ' bytes from a ' + $secret.Length + ' character secret')
