@@ -206,10 +206,14 @@ test('the wizard checks the rules it states, in one place, and the lane runs the
   // No plugin: the compiler that builds this is NSIS 3.0.4.1 (electron-builder's), and its StrFunc has no `${Using:}` form - which is how the first
   // version of this page compiled locally and failed the build. The compile job is the real check; this one keeps the dependency from creeping back.
   for (const file of ['installer/clinic-page.nsh', 'installer/installer.nsh']) {
-    const text = fs.readFileSync(path.join(root, file), 'utf8');
-    // The prose may name the plugin to explain why it is not used; the code may not use it.
-    assert.equal(/^\s*!include\s+"StrFunc\.nsh"/m.test(text), false, `${file} must not include a plugin the build's NSIS may not have`);
-    assert.equal(text.includes('${Using:'), false, `${file} must not use the form only newer StrFunc has`);
+    // The prose may name the plugin to explain why it is not used; the code may not use it. Comments are `;` lines, as they are everywhere in NSIS.
+    const code = fs
+      .readFileSync(path.join(root, file), 'utf8')
+      .split('\n')
+      .filter((line) => !line.trim().startsWith(';'))
+      .join('\n');
+    assert.equal(/^\s*!include\s+"StrFunc\.nsh"/m.test(code), false, `${file} must not include a plugin the build's NSIS may not have`);
+    assert.equal(code.includes('${Using:'), false, `${file} must not use the form only newer StrFunc has`);
   }
   assert.ok(exists('installer/harness.nsi'), 'the script the compile job runs');
   assert.match(fs.readFileSync(path.join(root, 'installer/harness.nsi'), 'utf8'), /!include "installer\.nsh"/);
