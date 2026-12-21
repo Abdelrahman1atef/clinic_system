@@ -435,6 +435,9 @@ jobs:
               break
             } catch {
               $reason = $_.Exception.Message
+              $body = ''
+              try { $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream()); $body = $reader.ReadToEnd() } catch { }
+              Write-Host ('step ' + $skew + ' was refused: ' + $reason + ' ' + $body)
             }
           }
           if ($confirm -eq $null) { throw ('no code for the current, previous or next step was accepted: ' + $reason) }
