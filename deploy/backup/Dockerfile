@@ -21,7 +21,12 @@ RUN apk add --no-cache openssl
 COPY server/package.json server/package-lock.json ./
 COPY server/prisma ./prisma
 # Same fetch retries and timeout as `server/Dockerfile`: same registry, same silence when it stalls.
-RUN npm ci --fetch-retries=5 --fetch-timeout=120000
+# #341: and the same overall bound - the per-request timeout does not bound the install.
+RUN timeout -k 15 300 npm ci --fetch-retries=5 --fetch-timeout=120000; code=$?; \
+    if [ "$code" -eq 124 ] || [ "$code" -eq 137 ] || [ "$code" -eq 143 ]; then \
+      echo "npm ci did not finish within 300s: the package registry stalled (#341)" >&2; \
+    fi; \
+    exit "$code"
 COPY server/tsconfig.json server/tsconfig.test.json ./
 COPY server/scripts ./scripts
 COPY server/src ./src
@@ -33,7 +38,12 @@ RUN apk add --no-cache openssl postgresql16-client age rclone curl bash
 WORKDIR /app
 COPY server/package.json server/package-lock.json ./
 COPY server/prisma ./prisma
-RUN npm ci --omit=dev --fetch-retries=5 --fetch-timeout=120000 && npm cache clean --force
+RUN timeout -k 15 300 npm ci --omit=dev --fetch-retries=5 --fetch-timeout=120000; code=$?; \
+    if [ "$code" -eq 124 ] || [ "$code" -eq 137 ] || [ "$code" -eq 143 ]; then \
+      echo "npm ci --omit=dev did not finish within 300s: the package registry stalled (#341)" >&2; \
+    fi; \
+    [ "$code" -eq 0 ] && npm cache clean --force; \
+    exit "$code"
 COPY --from=build /app/dist ./dist
 
 COPY deploy/backup/backup.sh /backup.sh
