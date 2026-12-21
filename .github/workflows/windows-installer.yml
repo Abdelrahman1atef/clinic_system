@@ -413,15 +413,31 @@ jobs:
             $buffer = ($buffer -shl 5) -bor $index; $bits += 5
             if ($bits -ge 8) { $bits -= 8; $keyBytes.Add([byte](($buffer -shr $bits) -band 0xFF)) }
           }
-          $counter = [int64][math]::Floor(([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) / 30)
-          $counterBytes = [BitConverter]::GetBytes($counter); [Array]::Reverse($counterBytes)
+          $baseStep = [int64][math]::Floor(([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) / 30)
           $hmac = New-Object System.Security.Cryptography.HMACSHA1 (,$keyBytes.ToArray())
-          $digest = $hmac.ComputeHash($counterBytes)
-          $offset = $digest[$digest.Length - 1] -band 0x0F
-          $code = (((($digest[$offset] -band 0x7F) -shl 24) -bor ($digest[$offset + 1] -shl 16) -bor ($digest[$offset + 2] -shl 8) -bor $digest[$offset + 3]) % 1000000).ToString('000000')
+          $codes = @{}
+          # The current step, the one before and the one after: the server accepts any of the three (+-1 step of skew), and computing all three here removes
+          # the one failure this step can have that is not the store's - a code minted a second before a thirty-second boundary, or a clock a step apart.
+          foreach ($skew in @(-1, 0, 1)) {
+            $counterBytes = [BitConverter]::GetBytes([int64]($baseStep + $skew)); [Array]::Reverse($counterBytes)
+            $digest = $hmac.ComputeHash($counterBytes)
+            $offset = $digest[$digest.Length - 1] -band 0x0F
+            $codes[$skew] = (((($digest[$offset] -band 0x7F) -shl 24) -bor ($digest[$offset + 1] -shl 16) -bor ($digest[$offset + 2] -shl 8) -bor $digest[$offset + 3]) % 1000000).ToString('000000')
+          }
+          Write-Host ('the secret is ' + $secret.Length + ' characters; codes for steps ' + ($baseStep - 1) + '..' + ($baseStep + 1) + ': ' + ($codes[-1] + ', ' + $codes[0] + ', ' + $codes[1]))
 
-          $confirmBody = @{ challenge_token = $challengeToken; code = $code } | ConvertTo-Json
-          $confirm = (Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/confirm' -Method POST -ContentType 'application/json' -Body $confirmBody -UseBasicParsing -TimeoutSec 60).Content | ConvertFrom-Json
+          $confirm = $null
+          foreach ($skew in @(0, -1, 1)) {
+            $confirmBody = @{ challenge_token = $challengeToken; code = $codes[$skew] } | ConvertTo-Json
+            try {
+              $confirm = (Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/confirm' -Method POST -ContentType 'application/json' -Body $confirmBody -UseBasicParsing -TimeoutSec 60).Content | ConvertFrom-Json
+              $acceptedBody = $confirmBody
+              break
+            } catch {
+              $reason = $_.Exception.Message
+            }
+          }
+          if ($confirm -eq $null) { throw ('no code for the current, previous or next step was accepted: ' + $reason) }
           if ($confirm.data.token -eq $null) { throw ('the enrolment was confirmed and answered without a session: ' + ($confirm | ConvertTo-Json -Compress)) }
           if (($confirm.data.recovery_codes | Measure-Object).Count -lt 1) { throw 'the enrolment answered without recovery codes, which are the way back in when the phone is lost' }
           Write-Host 'the Owner enrolled a second factor and signed in, offline, at the first sitting'
@@ -429,7 +445,7 @@ jobs:
           # Single use: the same challenge token again must be refused, which is the whole point of consuming it.
           $replay = $null
           try {
-            Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/confirm' -Method POST -ContentType 'application/json' -Body $confirmBody -UseBasicParsing -TimeoutSec 60 | Out-Null
+            Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/confirm' -Method POST -ContentType 'application/json' -Body $acceptedBody -UseBasicParsing -TimeoutSec 60 | Out-Null
           } catch {
             $replay = $_.Exception.Response.StatusCode.value__
           }
