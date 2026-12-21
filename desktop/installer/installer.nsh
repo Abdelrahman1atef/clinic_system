@@ -24,11 +24,12 @@
 ; The installation the payload builds: `native-stack.ps1`'s own defaults, which the clinic's services run from. Defined before the page, because the
 ; page asks the installed CLI whether this computer already has an Owner.
 !define CLINIC_HOST "C:\Program Files\Kelancare\Host"
+; The installation `native-stack.ps1` builds, of which `Host` is one folder - what an uninstall has to remove to leave no program behind.
+!define CLINIC_ROOT "C:\Program Files\Kelancare"
 ; The clinic's own configuration, the same file the services are started with.
 !define CLINIC_ENV "C:\ProgramData\Kelancare\Configuration\.env"
 ; Written when this setup created the Owner - a cache of the answer, never the answer itself.
 !define OWNER_MARKER "C:\ProgramData\Kelancare\Configuration\owner-created.txt"
-
 !include "${__FILEDIR__}\clinic-page.nsh"
 
 ; The clinic's details, checked by the same function the page uses, without a window: the Windows lane runs the compiled setup with
@@ -221,7 +222,7 @@ Function CreateOwnerStep
     !insertmacro AppendResultLine "clinic: not created - the setup received no answers"
     SetErrorLevel 1
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed and running, but no clinic was created, because the setup did not receive the clinic's name and the Owner's sign-in.$\r$\n$\r$\nRun this setup again; it will ask for them. If it does not ask, send us this message and the file kelancare-setup-result.txt from your temporary folder."
+      MessageBox MB_ICONSTOP|MB_OK "Kelan Care Server is installed and running, but no clinic was created, because the setup did not receive the clinic's name and the Owner's sign-in.$\r$\n$\r$\nRun this setup again; it will ask for them. If it does not ask, send us this message and the file kelancare-setup-result.txt from your temporary folder."
     ${EndIf}
     Return
   ${EndIf}
@@ -249,13 +250,13 @@ Function CreateOwnerStep
     !insertmacro AppendResultLine "clinic: not created - creating it did not finish within five minutes"
     !insertmacro AppendResultLine "$7"
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed, but the clinic was not created: the step that creates it did not finish within five minutes.$\r$\n$\r$\nSend us the file kelancare-setup-result.txt from your temporary folder - it holds what that step was given and what it said."
+      MessageBox MB_ICONSTOP|MB_OK "Kelan Care Server is installed, but the clinic was not created: the step that creates it did not finish within five minutes.$\r$\n$\r$\nSend us the file kelancare-setup-result.txt from your temporary folder - it holds what that step was given and what it said."
     ${EndIf}
   ${ElseIf} $0 == 3
     DetailPrint "The clinic was not created: the setup could not find the clinic's runtime or the file that creates it."
     !insertmacro AppendResultLine "clinic: not created - the runtime or create-owner.ps1 was missing"
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed, but the clinic itself was not created: the files the setup needs to create it are missing.$\r$\n$\r$\nSend us the file kelancare-setup-result.txt from your temporary folder, and the log named kelancare-setup.log beside it."
+      MessageBox MB_ICONSTOP|MB_OK "Kelan Care Server is installed, but the clinic itself was not created: the files the setup needs to create it are missing.$\r$\n$\r$\nSend us the file kelancare-setup-result.txt from your temporary folder, and the log named kelancare-setup.log beside it."
     ${EndIf}
   ${Else}
     DetailPrint "The clinic was not created: create-owner.ps1 exited $0."
@@ -264,7 +265,7 @@ Function CreateOwnerStep
     !insertmacro AppendResultLine "clinic: not created - create-owner.ps1 exited $0, and it said:"
     !insertmacro AppendResultLine "$7"
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed, but the clinic was not created.$\r$\n$\r$\nThe usual reason is the password: it needs at least 8 characters with a capital letter, a small letter and a digit, and it cannot be one everybody knows.$\r$\n$\r$\nRun this setup again and choose another password. The reason the setup was given is in kelancare-setup.log in your temporary folder."
+      MessageBox MB_ICONSTOP|MB_OK "Kelan Care Server is installed, but the clinic was not created.$\r$\n$\r$\nThe usual reason is the password: it needs at least 8 characters with a capital letter, a small letter and a digit, and it cannot be one everybody knows.$\r$\n$\r$\nRun this setup again and choose another password. The reason the setup was given is in kelancare-setup.log in your temporary folder."
     ${EndIf}
   ${EndIf}
 FunctionEnd
@@ -276,10 +277,15 @@ FunctionEnd
   ; `DetailPrint` is suppressed in silent mode and `nsExec`'s log goes to a detail view nobody sees - so this file is the only account a silent install
   ; leaves. It is what the Windows lane reads when an install leaves no clinic, and what a clinic's support will ask for after a setup that did not work.
   FileOpen $6 "$TEMP\kelancare-setup-result.txt" w
-  FileWrite $6 "Kelan Care setup$\r$\n"
+  FileWrite $6 "Kelan Care Server setup$\r$\n"
   FileWrite $6 "clinic: ${CLINIC_ADDRESS}$\r$\n"
   FileWrite $6 "payload: $INSTDIR\resources\payload$\r$\n"
   FileSeek $6 0 END
+
+  ; The name changed from `Kelan Care` to `Kelan Care Server`, so this setup installs into a different folder from the one an earlier build used.
+  ; Removing the old folder here, before anything is written, is what stops a machine carrying two copies of the same product - the second one being
+  ; the app the clinic thought it had replaced.
+  !insertmacro RemoveOldInstallFolder
 
   DetailPrint "Installing the clinic: the database, the services and the gateway on ${CLINIC_ADDRESS}."
   DetailPrint "This takes a few minutes. Leave the setup running until it says it has finished."
@@ -294,17 +300,17 @@ FunctionEnd
     DetailPrint "The setup is incomplete: install-host.ps1 exited 10, its own check of the files it carries."
     ; Silent (the CI lane installs this way) must never block on a box nobody is there to dismiss.
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed, but the clinic could not be started.$\r$\n$\r$\nThe setup found that a file it carries is missing or incomplete, before it changed anything on this machine. That is a fault in the file you downloaded, not in your computer.$\r$\n$\r$\nDownload the setup again, and if it says the same thing send us this message - there is a log in your temporary folder ($TEMP) named native-stack-*.log."
+      MessageBox MB_ICONSTOP|MB_OK "Kelan Care Server is installed, but the clinic could not be started.$\r$\n$\r$\nThe setup found that a file it carries is missing or incomplete, before it changed anything on this machine. That is a fault in the file you downloaded, not in your computer.$\r$\n$\r$\nDownload the setup again, and if it says the same thing send us this message - there is a log in your temporary folder ($TEMP) named native-stack-*.log."
     ${EndIf}
   ${ElseIf} $0 == "error"
     DetailPrint "The installation could not be started at all: nsExec could not run PowerShell."
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed, but the clinic could not be started.$\r$\n$\r$\nThe setup could not run the program that installs it - Windows did not let it start. Nothing on this machine was changed.$\r$\n$\r$\nRestart the computer and run the setup again. If it says the same thing, send us this message."
+      MessageBox MB_ICONSTOP|MB_OK "Kelan Care Server is installed, but the clinic could not be started.$\r$\n$\r$\nThe setup could not run the program that installs it - Windows did not let it start. Nothing on this machine was changed.$\r$\n$\r$\nRestart the computer and run the setup again. If it says the same thing, send us this message."
     ${EndIf}
   ${Else}
     DetailPrint "The clinic did not start: install-host.ps1 exited $0, which is the step of nine it stopped at."
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed, but the clinic itself did not start.$\r$\n$\r$\nThe setup stopped at step $0 of 9. Nothing you did caused it and nothing is lost - the same setup can be run again once the cause is fixed.$\r$\n$\r$\nThere is a log in your temporary folder ($TEMP) named native-stack-*.log. Send it to us and we will tell you what to do next."
+      MessageBox MB_ICONSTOP|MB_OK "Kelan Care Server is installed, but the clinic itself did not start.$\r$\n$\r$\nThe setup stopped at step $0 of 9. Nothing you did caused it and nothing is lost - the same setup can be run again once the cause is fixed.$\r$\n$\r$\nThere is a log in your temporary folder ($TEMP) named native-stack-*.log. Send it to us and we will tell you what to do next."
     ${EndIf}
   ${EndIf}
 
@@ -336,12 +342,238 @@ FunctionEnd
   FileClose $6
 !macroend
 
+; The folder this product used before it was called `Kelan Care Server`, and the two shortcuts that pointed into it.
+;
+; Two names exist in the world: an installation made before the rename, and this one. A machine that keeps the old folder is a machine where the app
+; the clinic was told was removed is still there - with its own copy of the payload beside it - and that is exactly what made the last uninstall
+; untrustworthy. It is removed only when the folder is recognisably ours (its own uninstaller is inside it), so nothing else on the machine can be
+; caught by it, and never when it is the folder this uninstaller is running from.
+!macro RemoveOldInstallFolder
+  ${If} "$PROGRAMFILES64\Kelan Care" != "$INSTDIR"
+  ${AndIf} ${FileExists} "$PROGRAMFILES64\Kelan Care\Uninstall Kelan Care.exe"
+    DetailPrint "Removing the folder the earlier name used: $PROGRAMFILES64\Kelan Care"
+    RMDir /r "$PROGRAMFILES64\Kelan Care"
+    Delete "$SMPROGRAMS\Kelan Care.lnk"
+    Delete "$DESKTOP\Kelan Care.lnk"
+  ${EndIf}
+!macroend
+
+; One of the four services this installation created, stopped and deregistered before the files it runs from are removed.
+;
+; Each is a WinSW service, so its own executable deregisters it (`uninstall`), and WinSW stops it first. `sc.exe stop` runs before that because a
+; service that is slow to stop should be asked before it is taken away rather than killed mid-write, and `sc.exe delete` is the fallback for a
+; machine whose `bin` folder is already gone: the registration is the thing that must not outlive the product, whatever happened to the file.
+!macro StopClinicService SERVICE LABEL
+  DetailPrint "Stopping ${LABEL} (${SERVICE})..."
+  nsExec::ExecToLog 'sc.exe stop "${SERVICE}"'
+  Pop $0
+  ${If} ${FileExists} "${CLINIC_HOST}\bin\${SERVICE}.exe"
+    nsExec::ExecToStack '"${CLINIC_HOST}\bin\${SERVICE}.exe" uninstall'
+    Pop $0
+    Pop $2
+    DetailPrint "${SERVICE}: its own uninstall exited $0"
+    FileWrite $9 "${SERVICE}: uninstall exited $0 - $2$\r$\n"
+  ${Else}
+    nsExec::ExecToStack 'sc.exe delete "${SERVICE}"'
+    Pop $0
+    Pop $2
+    DetailPrint "${SERVICE}: no service program left to ask; sc.exe delete exited $0"
+    FileWrite $9 "${SERVICE}: sc.exe delete exited $0 - $2$\r$\n"
+  ${EndIf}
+  FileSeek $9 0 END
+!macroend
+
+
+; 079 (#153, #356): the uninstaller asks about the clinic's data, once, and **keep is the default**.
+;
+; He uninstalled it and nothing asked him anything: the files stayed and the uninstaller said nothing about them. So the question exists, and it is built so
+; that a person cannot delete a clinic by clicking through: the box starts unticked, and the word has to be typed as well. The destructive answer names what
+; is lost in the words of what a person loses - patients, visits, invoices, the documents they uploaded - not "the data directory".
+;
+; `customUnWelcomePage` is the hook electron-builder's uninstaller offers in place of its welcome page, and this is where the question goes: before anything
+; is stopped or removed. A silent uninstall never sees a page, so it keeps, and says so in the result file.
+!ifdef BUILD_UNINSTALLER
+; Every variable here belongs to the uninstaller's pass: electron-builder includes `uninstaller.nsh`, which expands `customUnInstall`, in this pass only
+; (`installer.nsi` line 130). Declared outside the `!ifdef` they would be memory the setup never uses, which this compiler reports as `warning 6001` - and
+; both passes compile with `-WX`, so the setup would not build at all.
+; #153/#356: whether this uninstaller was run by the installer replacing an older version (`--updated`), which is not an uninstall.
+Var ClinicUpgrade
+; "" = keep the clinic's data (the default), "delete" = the person asked for it on the uninstall page, and typed the word.
+Var ClinicDataChoice
+Var DataPageDialog
+Var DataDeleteCheck
+Var DataDeleteWordField
+Var DataDeleteWord
+
+; The page's header text lives in a function of its own, defined by the macro electron-builder expands rather than written where it is read: the
+; custom include goes at the top of the generated script, before `!include "MUI2.nsh"`, so `MUI_HEADER_TEXT` does not exist yet at this point in the
+; compile. The macro is expanded when the uninstaller's pages are inserted, which is after MUI2 - the same reason `clinic-page.nsh` does it this way.
+!macro customUnWelcomePage
+  Function un.DataPageHeader
+    !insertmacro MUI_HEADER_TEXT "Remove Kelan Care Server" "The clinic's data stays on this computer unless you say otherwise here."
+  FunctionEnd
+  UninstPage custom un.DataPageCreate un.DataPageLeave
+!macroend
+
+Function un.DataPageCreate
+  Call un.DataPageHeader
+  nsDialogs::Create 1018
+  Pop $DataPageDialog
+  ${If} $DataPageDialog == error
+    Abort
+  ${EndIf}
+
+  ${NSD_CreateLabel} 0 0 100% 26u "Removing the program does not remove the clinic's data. The patients, the visits, the invoices and the documents you uploaded stay in C:\ProgramData\Kelancare, so installing Kelan Care Server again on this computer finds them where you left them, with the same sign-in."
+  Pop $0
+
+  ${NSD_CreateLabel} 0 30u 100% 12u "Keeping them is what this setup does unless you tick the box below."
+  Pop $0
+
+  ${NSD_CreateCheckbox} 0 46u 100% 12u "Delete the clinic's data from this computer as well"
+  Pop $DataDeleteCheck
+
+  ${NSD_CreateLabel} 0 62u 100% 20u "That deletes the patients, the visits, the invoices and the uploaded documents, and there is no copy of them anywhere else. If you are sure, type DELETE in the box."
+  Pop $0
+
+  ${NSD_CreateText} 0 84u 40% 13u ""
+  Pop $DataDeleteWordField
+  EnableWindow $DataDeleteWordField 0
+
+  ${NSD_OnClick} $DataDeleteCheck un.DataDeleteToggled
+
+  nsDialogs::Show
+FunctionEnd
+
+Function un.DataDeleteToggled
+  ${NSD_GetState} $DataDeleteCheck $0
+  ${If} $0 == ${BST_CHECKED}
+    EnableWindow $DataDeleteWordField 1
+  ${Else}
+    EnableWindow $DataDeleteWordField 0
+    ${NSD_SetText} $DataDeleteWordField ""
+  ${EndIf}
+FunctionEnd
+
+Function un.DataPageLeave
+  StrCpy $ClinicDataChoice ""
+  ${NSD_GetState} $DataDeleteCheck $0
+  ${If} $0 == ${BST_CHECKED}
+    ${NSD_GetText} $DataDeleteWordField $DataDeleteWord
+    ${If} $DataDeleteWord != "DELETE"
+      MessageBox MB_ICONEXCLAMATION|MB_OK "To delete the clinic's data, type DELETE in the box - the whole word, in capitals.$\r$\n$\r$\nIf you would rather keep it, untick the box: the data stays on this computer and installing again finds it."
+      Abort
+    ${EndIf}
+    MessageBox MB_ICONEXCLAMATION|MB_YESNO|MB_DEFBUTTON2 "Delete the clinic's data?$\r$\n$\r$\nThis deletes the patients, the visits, the invoices and the documents that were uploaded, and the clinic's own settings and secrets with them. There is no copy of them anywhere else, and this cannot be undone." /SD IDNO IDYES unDataDeleteConfirmed
+    Return
+    unDataDeleteConfirmed:
+    StrCpy $ClinicDataChoice "delete"
+  ${EndIf}
+FunctionEnd
+!endif
+
 !macro customUnInstall
-  ; Without the marker a reinstall asks for the clinic's details again, which is right: after an uninstall nobody can tell from here whether the
-  ; clinic's data survived, and `bootstrap.js` answers "already exists" if it did.
-  Delete "${OWNER_MARKER}"
+  ; The uninstall's own account, for the same reason the setup keeps one: a silent uninstall shows nobody anything, and "it left the services
+  ; running" is answered by a file rather than by a person remembering what they clicked.
+  FileOpen $9 "$TEMP\kelancare-uninstall-result.txt" w
+  FileWrite $9 "Kelan Care Server uninstall$\r$\n"
+  FileWrite $9 "install: $INSTDIR$\r$\n"
+  FileSeek $9 0 END
+
+  ; **An upgrade is not an uninstall.** electron-builder's installer runs the previous version's uninstaller with `/S /KEEP_APP_DATA --updated _?=<dir>` and
+  ; then installs over it, so everything destructive below has to be able to tell the two apart - the rotation step in the Windows lane failed precisely
+  ; because it could not, wiping the database binaries and the runtime the new install then had to rebuild. `GetParameters` and a nine-character scan,
+  ; for the same reason the installer's own `/VALIDATEANSWERS` check is hand-written: the compiler that builds this is NSIS 3.0.4.1, whose StrFunc has no
+  ; `${Using:}` form.
+  StrCpy $ClinicUpgrade ""
+  ${GetParameters} $R9
+  StrCpy $R6 0
+  StrLen $R7 $R9
+  ${Do}
+    ${If} $R6 >= $R7
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $R5 "$R9" 9 $R6
+    ${If} $R5 == "--updated"
+      StrCpy $ClinicUpgrade "1"
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R6 $R6 + 1
+  ${Loop}
+
+  ; 1. The four services, stopped and deregistered either way: an upgrade replaces them, and a service whose file is about to change must not be running.
+  ;    In this order: the gateway talks to the API, the API and the worker talk to the database, so the gateway goes first and the database last.
+  DetailPrint "Stopping the clinic's services before anything is removed..."
+  !insertmacro StopClinicService "clinic-gateway" "the gateway"
+  !insertmacro StopClinicService "clinic-worker" "the background work"
+  !insertmacro StopClinicService "clinic-api" "the clinic's API"
+  !insertmacro StopClinicService "kelancare-postgres" "the database"
+
+  ; 2. The program itself - the API, the runtime, the database's binaries, the gateway: the tree `native-stack.ps1` installed, which the setup's own folder
+  ;    does not contain. Not during an upgrade, where the new version installs over it. Removed only when it is recognisably the clinic's, so a folder
+  ;    somebody else put there is left alone.
+  ${If} $ClinicUpgrade == "1"
+    DetailPrint "This is an upgrade, not an uninstall: the clinic's program stays where the new version expects it."
+    FileWrite $9 "installation: kept - the setup is replacing it, not removing it$\r$\n"
+    FileSeek $9 0 END
+  ${ElseIf} ${FileExists} "${CLINIC_ROOT}\Host\bin\WinSW.exe"
+  ${AndIf} ${FileExists} "${CLINIC_ROOT}\Host\app\dist\server.js"
+    DetailPrint "Removing the clinic's installation: ${CLINIC_ROOT}"
+    RMDir /r "${CLINIC_ROOT}"
+    FileWrite $9 "installation: removed ${CLINIC_ROOT}$\r$\n"
+    FileSeek $9 0 END
+  ${Else}
+    DetailPrint "The clinic's installation is not where this product puts it (${CLINIC_ROOT}); nothing there was removed."
+    FileWrite $9 "installation: not found at ${CLINIC_ROOT}, nothing removed there$\r$\n"
+    FileSeek $9 0 END
+  ${EndIf}
+
+  ; 3. The name this installation put in the hosts file, and only that line: the script reads the file, removes the lines that resolve the clinic's own name
+  ;    from loopback, and says how many it removed. Not during an upgrade - the setup that follows needs the name to resolve for its own trust step.
+  ${If} $ClinicUpgrade == "1"
+    DetailPrint "This is an upgrade: the clinic's name stays in the hosts file for the version replacing this one."
+    FileWrite $9 "hosts: kept - an upgrade re-writes it$\r$\n"
+    FileSeek $9 0 END
+  ${Else}
+    DetailPrint "Removing the clinic's name from the hosts file, if this installation added it..."
+    nsExec::ExecToStack 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\remove-clinic-host.ps1" -ClinicAddress "${CLINIC_ADDRESS}"'
+    Pop $0
+    Pop $2
+    DetailPrint "remove-clinic-host.ps1 exited $0 (0 = removed, 3 = there was no line to remove, 1 = the file could not be written): $2"
+    FileWrite $9 "hosts: exit $0 - $2$\r$\n"
+    FileSeek $9 0 END
+  ${EndIf}
+
+  ; 4. The certificate this install added, if it added one. Last of the machine's state, because it is the only step whose failure is harmless.
   DetailPrint "Removing the certificate this install added, if it added one..."
   nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\trust-root.ps1" -Remove'
   Pop $0
   DetailPrint "trust-root.ps1 -Remove exited $0 (0 = removed, 3 = no record of one this product added, so nothing was removed)"
+
+  ; 5. The folder the earlier name used, so an installation made before the rename does not survive this one.
+  !insertmacro RemoveOldInstallFolder
+
+  ; Without the marker a reinstall asks for the clinic's details again, which is right: after an uninstall nobody can tell from here whether the
+  ; clinic's data survived, and `bootstrap.js` answers "already exists" if it did.
+  Delete "${OWNER_MARKER}"
+
+  ; 6. The clinic's data. **Kept unless the person ticked the box and typed the word on the page** - and then all of it goes: the database, the uploads, the
+  ;    configuration and the secrets. Leaving a clinic's signing secrets on a machine it is being given away with is worse than making it set up again.
+  ${If} $ClinicUpgrade == "1"
+    FileWrite $9 "data: kept - an upgrade keeps the clinic's data$\r$\n"
+    FileSeek $9 0 END
+  ${ElseIf} $ClinicDataChoice == "delete"
+    DetailPrint "Deleting the clinic's data: C:\ProgramData\Kelancare"
+    RMDir /r "C:\ProgramData\Kelancare"
+    FileWrite $9 "data: deleted C:\ProgramData\Kelancare at the person's request$\r$\n"
+    FileSeek $9 0 END
+    DetailPrint "The clinic's data was deleted."
+  ${Else}
+    FileWrite $9 "data: kept in C:\ProgramData\Kelancare$\r\n"
+    FileSeek $9 0 END
+    DetailPrint "The clinic's data was kept in C:\ProgramData\Kelancare."
+  ${EndIf}
+
+  ;    A silent uninstall never sees the page, so `$ClinicDataChoice` stays empty and the clinic keeps its data - which is what a person who scripted the
+  ;    uninstall would have to have asked for on purpose, and cannot have.
+  FileClose $9
 !macroend

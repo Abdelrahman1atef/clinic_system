@@ -478,7 +478,7 @@ try {
   $sha256 = ([System.Security.Cryptography.SHA256]::Create().ComputeHash($der)) | ForEach-Object { $_.ToString('X2') }
   $env:CLINIC_FINGERPRINT = $sha256 -join ':'
   Say "  the served root is $thumbprint, $($sha256 -join ':')"
-  $env:CLINIC_APP = Join-Path $desktop 'dist\win-unpacked\Kelan Care.exe'
+  $env:CLINIC_APP = Join-Path $desktop 'dist\win-unpacked\Kelan Care Server.exe'
   if (-not (Test-Path -LiteralPath $env:CLINIC_APP)) { Fail 4 'the unpacked build' $env:CLINIC_APP 'electron-builder --dir writes dist\win-unpacked.' }
   Push-Location $desktop
   try { Run 'npx' @('playwright', 'test', '--config', 'windows/playwright.config.mjs', 'untrusted.spec.mjs') 'the untrusted state' } finally { Pop-Location }
@@ -523,7 +523,7 @@ try {
     $added = @(Get-UninstallEntries | Where-Object { $_.Key -notin $before.Key })
     if ($added) { foreach ($one in $added) { Say "    added: $($one.DisplayName) | $($one.InstallLocation) | uninstall: $($one.UninstallString) | icon: $($one.DisplayIcon) | $($one.Key)" } }
     else { Say '    no uninstall key was added at all' }
-    foreach ($name in @('Kelan Care', 'KelanCare', 'clinic-desktop')) {
+    foreach ($name in @('Kelan Care Server', 'Kelan Care', 'KelanCare', 'clinic-desktop')) {
       foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
         $dir = Join-Path $base $name
         Say "    $(if (Test-Path -LiteralPath $dir) { 'on disk' } else { 'absent ' }): $dir"
@@ -541,7 +541,7 @@ try {
   if (-not $located) { Fail 5 'the install to name its directory' "the entry $($entry.DisplayName) carries neither a UninstallString nor a DisplayIcon that names a path" "UninstallString: $($entry.UninstallString); DisplayIcon: $($entry.DisplayIcon)" }
   $installed = $located.Root
   # The value is a claim about a directory; the executable is the fact. Whatever the key says, this is what makes the root right.
-  $app = Join-Path $installed 'Kelan Care.exe'
+  $app = Join-Path $installed 'Kelan Care Server.exe'
   if (-not (Test-Path -LiteralPath $app)) { Fail 5 'the app in the install root' $app "the entry's $($located.From) names $($located.Value)" }
   Say "  installed to $installed as $($entry.DisplayName), from its $($located.From)"
 
@@ -670,7 +670,7 @@ try {
   $againLocated = Get-InstallRoot $againEntry
   if (-not $againLocated) { Fail 10 'the product to be installed anyway' "the entry $($againEntry.DisplayName) names no path" "UninstallString: $($againEntry.UninstallString); DisplayIcon: $($againEntry.DisplayIcon)" }
   $installedAgain = $againLocated.Root
-  $env:CLINIC_APP = Join-Path $installedAgain 'Kelan Care.exe'
+  $env:CLINIC_APP = Join-Path $installedAgain 'Kelan Care Server.exe'
   Push-Location $desktop
   try { Run 'npx' @('playwright', 'test', '--config', 'windows/playwright.config.mjs', 'unreachable.spec.mjs') 'the unreachable state' } finally { Pop-Location }
   Say '  the install carried on, nothing was trusted, and the page says the server is not answering'

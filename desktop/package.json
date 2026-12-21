@@ -19,7 +19,7 @@
   },
   "build": {
     "appId": "app.kelancare.desktop",
-    "productName": "Kelan Care",
+    "productName": "Kelan Care Server",
     "directories": {
       "output": "dist"
     },
@@ -36,6 +36,10 @@
       {
         "from": "installer/create-owner.ps1",
         "to": "create-owner.ps1"
+      },
+      {
+        "from": "installer/remove-clinic-host.ps1",
+        "to": "remove-clinic-host.ps1"
       },
       {
         "from": "payload",
@@ -61,7 +65,7 @@
       "runAfterFinish": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Kelan Care"
+      "shortcutName": "Kelan Care Server"
     },
     "compression": "store"
   }

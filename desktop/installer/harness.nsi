@@ -23,11 +23,22 @@ InstallDir "$TEMP\kelancare-compile-check"
 
 !ifdef BUILD_UNINSTALLER
   ; The pass that writes the uninstaller: its own pages, and none of the installer's.
-  !insertmacro MUI_UNPAGE_WELCOME
+  ; The real page, inserted the way electron-builder inserts it. `MUI_UNPAGE_WELCOME` here instead was the harness skipping the one page that had never
+  ; been compiled: a page defined under `BUILD_UNINSTALLER` and referenced only from a macro nothing expanded is a page no compiler has read.
+  !ifmacrodef customUnWelcomePage
+    !insertmacro customUnWelcomePage
+  !else
+    !insertmacro MUI_UNPAGE_WELCOME
+  !endif
   !insertmacro MUI_UNPAGE_INSTFILES
   !insertmacro MUI_LANGUAGE "English"
   Section "Install"
     WriteUninstaller "${__FILEDIR__}\compile-check-uninstaller.exe"
+  SectionEnd
+
+  ; The uninstall itself, which electron-builder compiles in this pass only (`installer.nsi` includes `uninstaller.nsh` under `BUILD_UNINSTALLER`).
+  Section "Uninstall"
+    !insertmacro customUnInstall
   SectionEnd
 !else
   Function .onInit
@@ -46,6 +57,8 @@ InstallDir "$TEMP\kelancare-compile-check"
   SectionEnd
 !endif
 
+; This pass writes the uninstaller and never contains one: electron-builder compiles the uninstall section in the other pass and embeds the result.
+; `WriteUninstaller` needs a section to point at, so this is an empty one, and the uninstall macro is deliberately not expanded here - which is exactly
+; the difference that let the uninstaller's page go uncompiled.
 Section "Uninstall"
-  !insertmacro customUnInstall
 SectionEnd

@@ -51,6 +51,27 @@ Where the address requirement came from, everything that depends on it, and what
 | `installer/trust-root.ps1.in` | That step's script, with the address filled in by the build |
 | `ui/index.html` | The certificate page: what a clinic reads when this computer does not trust the clinic's certificate yet |
 
+## What runs on the clinic's machine
+
+Four Windows services, which is what the setup starts and what an uninstall stops before it removes anything:
+
+| Service | What it is |
+| --- | --- |
+| `clinic-api` | The clinic's API on port 5000: sign-in, patients, appointments, invoices - everything the app asks for |
+| `clinic-worker` | The background work: the queue, the reminders and the jobs that run on a timer. No routes, so it answers its own `/health` on 5001 |
+| `kelancare-postgres` | PostgreSQL 16 on port 5433, holding the clinic's data |
+| `clinic-gateway` | **Caddy**, the small web server the clinic's name points at |
+
+**Caddy is the clinic's front door.** It answers on the name the build compiled in (`https://clinic.local`), holds the certificate that name is served
+with, and passes each request either to the API or to the built app's files. It is here rather than a hand-written server because it is the same server
+the hosted deployment runs, because it issues and renews its own certificate without the internet, and because it is the one process on the machine
+that listens on port 443 - the API itself is never exposed on a port a browser could reach directly.
+
+An uninstall stops and removes those four services, removes the installation (including the database's binaries and the Node runtime), removes the
+line this installation added to the hosts file, and **keeps the clinic's data** in `C:\ProgramData\Kelancare`: the patients, the visits, the invoices
+and the uploaded documents. Installing again on the same machine finds them where they were, which is why keeping is not a question in this version -
+deleting a clinic's data on the way out needs its own deliberate answer, and that is #367.
+
 ## Building one for a customer
 
 The address is baked in, so a different **address** is a different build and a different signature - which for self-hosted clinics means the same
