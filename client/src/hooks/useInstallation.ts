@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import i18n from 'i18next';
 import * as authApi from '../api/auth';
+import { setLocalLogHint } from '../api/connection';
 
 /**
  * 079 (#358): what this installation is, asked once by the screens that are shown before anyone signs in.
@@ -21,7 +23,11 @@ export function useInstallation(): authApi.InstallationFacts | null {
     void Promise.resolve()
       .then(() => authApi.installation())
       .then((answer) => {
-        if (live && answer) setFacts(answer);
+        if (live && answer) {
+          setFacts(answer);
+          // 079 (#358): a clinic's own machine keeps its server errors in a file and has nobody to send them to, so the sentence under a 5xx names it.
+          setLocalLogHint(answer.profile === 'local' ? i18n.t('errors.local_log_hint') : null);
+        }
       })
       .catch(() => {
         /* no answer: no offer */

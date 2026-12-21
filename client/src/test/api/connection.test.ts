@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import axios from 'axios';
 import api, { ApiError, setTokenGetter } from '../../api/client';
-import { getConnectionSnapshot, __resetConnectionForTests } from '../../api/connection';
+import { getConnectionSnapshot, setLocalLogHint, unexpectedErrorMessage, __resetConnectionForTests } from '../../api/connection';
 
 /**
  * 026 (R28, D17, FR-041/FR-042): the connection store + the interceptor's retry behaviour.
@@ -167,5 +167,21 @@ describe('connection store + the retry interceptor (026 R28)', () => {
     api.defaults.adapter = async (config) => ok(config);
     await api.get('/patients');
     expect(getConnectionSnapshot().service).toBe('ok');
+  });
+});
+
+describe("the sentence under a server error (#358)", () => {
+  afterEach(() => setLocalLogHint(null));
+
+  it("names the installation's own record on a clinic's machine", () => {
+    setLocalLogHint('The details are in C:\\ProgramData\\Kelancare\\Logs\\clinic-errors.log');
+    const message = unexpectedErrorMessage('WDEZCSNF');
+    expect(message).toContain('WDEZ-CSNF');
+    expect(message).toContain('C:\\ProgramData\\Kelancare\\Logs\\clinic-errors.log');
+  });
+
+  it('adds nothing where the installation has not said it is local', () => {
+    setLocalLogHint(null);
+    expect(unexpectedErrorMessage('WDEZCSNF')).not.toContain('clinic-errors.log');
   });
 });

@@ -40,6 +40,8 @@ let service: ServiceState = 'ok';
 let data: DataState = 'live';
 let snapshot: ConnectionSnapshot = { online, service, data };
 let supportContact: SupportContact | null = null;
+// 079 (#358): on a clinic's own machine there is nobody to contact, so the line under a server error names the file the installation keeps instead.
+let localLogHint: string | null = null;
 
 const listeners = new Set<() => void>();
 const publish = () => {
@@ -105,6 +107,11 @@ export const setSupportContact = (contact: SupportContact | null) => {
 
 export const currentSupportContact = (): SupportContact | null => supportContact;
 
+/** 079 (#358): the sentence a local installation adds to a server error - where its own record of the fault is. */
+export const setLocalLogHint = (hint: string | null) => {
+  localLogHint = hint;
+};
+
 /** One line combining whichever channels are configured, or `null` when none are (FR-056: "with none configured
  * the line is hidden"). Used wherever an unexpected error is shown as plain text (the API interceptor, the crash
  * screen) — `Help.tsx` renders the same contact as separate clickable links instead. */
@@ -126,8 +133,11 @@ export const unexpectedErrorMessage = (reference?: string): string => {
   const base = reference
     ? i18n.t('errors.unexpected_with_reference', { reference: formatReference(reference) })
     : i18n.t('errors.unexpected');
+  // The contact first when there is one; the file on a clinic's own machine, where there is not.
   const line = supportContactLine();
-  return line ? `${base} ${line}` : base;
+  const hint = localLogHint;
+  const extra = [line, hint].filter(Boolean).join(' ');
+  return extra ? `${base} ${extra}` : base;
 };
 
 /** Test-only: restores the quiet defaults (online, service ok, no support contact) between tests — module state

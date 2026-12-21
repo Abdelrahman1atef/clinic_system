@@ -8,6 +8,7 @@ import { currentContext } from '../shared/request-context';
 import { stripQuery } from '../shared/redact';
 import { logEvent } from '../shared/log/events';
 import { errorFields } from '../shared/log/error-fields';
+import { recordLocalError } from '../shared/local-error-log';
 import { routeOf } from '../shared/log/route';
 
 interface HttpishError extends Error {
@@ -96,7 +97,17 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
 
   // 029 (R10, FR-013, FR-017): method, route pattern and status only — never the request body, query values or
   // headers; the error itself is reduced to its class, a scrubbed first message line and stack frames.
-  logEvent('http.error', { method: req.method, route: routeOf(req), status: 500, ...errorFields(err) });
+  const fields = errorFields(err);
+  logEvent('http.error', { method: req.method, route: routeOf(req), status: 500, ...fields });
+  // 079 (#358): on a clinic's own machine, one line in a file a person can send. The reference in the sentence on screen and the line here are the same
+  // reference, which is the whole point of keeping it.
+  recordLocalError({
+    at: new Date(),
+    reference: currentContext()?.requestId,
+    route: routeOf(req),
+    errorClass: fields.error_class,
+    message: err instanceof Error ? err.message.split('\n')[0] : String(err),
+  });
   // 026 (D7, FR-020): a truly unexpected 500 is also forwarded to error tracking when one is configured, tagged
   // with the same reference the response and the log line carry.
   const ctx = currentContext();
