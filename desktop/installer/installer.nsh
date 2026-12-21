@@ -30,6 +30,8 @@
 !define CLINIC_ENV "C:\ProgramData\Kelancare\Configuration\.env"
 ; Written when this setup created the Owner - a cache of the answer, never the answer itself.
 !define OWNER_MARKER "C:\ProgramData\Kelancare\Configuration\owner-created.txt"
+; #153/#356: whether this uninstaller was run by the installer replacing an older version (`--updated`), which is not an uninstall.
+Var ClinicUpgrade
 
 !include "${__FILEDIR__}\clinic-page.nsh"
 
@@ -392,21 +394,69 @@ FunctionEnd
   FileWrite $9 "install: $INSTDIR$\r$\n"
   FileSeek $9 0 END
 
-  ; 1. The four services, before anything they run from is removed. In this order: the API and the worker talk to the database, the gateway talks to
-  ;    the API, so the gateway goes first and the database last - and every one of them is stopped before its program is taken away.
+  ; **An upgrade is not an uninstall.** electron-builder's installer runs the previous version's uninstaller with `/S /KEEP_APP_DATA --updated _?=<dir>` and
+  ; then installs over it, so everything destructive below has to be able to tell the two apart - the rotation step in the Windows lane failed precisely
+  ; because it could not, wiping the database binaries and the runtime the new install then had to rebuild. `GetParameters` and a nine-character scan,
+  ; for the same reason the installer's own `/VALIDATEANSWERS` check is hand-written: the compiler that builds this is NSIS 3.0.4.1, whose StrFunc has no
+  ; `${Using:}` form.
+  StrCpy $ClinicUpgrade ""
+  ${GetParameters} $R9
+  StrCpy $R6 0
+  StrLen $R7 $R9
+  ${Do}
+    ${If} $R6 >= $R7
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $R5 "$R9" 9 $R6
+    ${If} $R5 == "--updated"
+      StrCpy $ClinicUpgrade "1"
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R6 $R6 + 1
+  ${Loop}
+
+  ; 1. The four services, stopped and deregistered either way: an upgrade replaces them, and a service whose file is about to change must not be running.
+  ;    In this order: the gateway talks to the API, the API and the worker talk to the database, so the gateway goes first and the database last.
   DetailPrint "Stopping the clinic's services before anything is removed..."
   !insertmacro StopClinicService "clinic-gateway" "the gateway"
   !insertmacro StopClinicService "clinic-worker" "the background work"
   !insertmacro StopClinicService "clinic-api" "the clinic's API"
   !insertmacro StopClinicService "kelancare-postgres" "the database"
 
-  ; 2. The program itself is **not** removed here, and that is a decision the Windows lane made for us: an upgrade runs this uninstaller before it installs,
-  ;    so deleting the clinic's tree here wipes the database binaries and the runtime the new install then has to rebuild - the rotation step proved it by
-  ;    failing exactly there (`the new root to be in the store after the install`). Removing the program is the installer's job on an upgrade and the
-  ;    uninstaller's own file list on a removal; the folder that is left when a person uninstalls deliberately is tracked in #370's follow-up.
-  DetailPrint "Leaving the clinic's installation in place; this uninstaller stops the services and removes what it added."
-  FileWrite $9 "installation: left in place at ${CLINIC_ROOT}$\r$\n"
-  FileSeek $9 0 END
+  ; 2. The program itself - the API, the runtime, the database's binaries, the gateway: the tree `native-stack.ps1` installed, which the setup's own folder
+  ;    does not contain. Not during an upgrade, where the new version installs over it. Removed only when it is recognisably the clinic's, so a folder
+  ;    somebody else put there is left alone.
+  ${If} $ClinicUpgrade == "1"
+    DetailPrint "This is an upgrade, not an uninstall: the clinic's program stays where the new version expects it."
+    FileWrite $9 "installation: kept - the setup is replacing it, not removing it$\r$\n"
+    FileSeek $9 0 END
+  ${ElseIf} ${FileExists} "${CLINIC_ROOT}\Host\bin\WinSW.exe"
+  ${AndIf} ${FileExists} "${CLINIC_ROOT}\Host\app\dist\server.js"
+    DetailPrint "Removing the clinic's installation: ${CLINIC_ROOT}"
+    RMDir /r "${CLINIC_ROOT}"
+    FileWrite $9 "installation: removed ${CLINIC_ROOT}$\r$\n"
+    FileSeek $9 0 END
+  ${Else}
+    DetailPrint "The clinic's installation is not where this product puts it (${CLINIC_ROOT}); nothing there was removed."
+    FileWrite $9 "installation: not found at ${CLINIC_ROOT}, nothing removed there$\r$\n"
+    FileSeek $9 0 END
+  ${EndIf}
+
+  ; 3. The name this installation put in the hosts file, and only that line: the script reads the file, removes the lines that resolve the clinic's own name
+  ;    from loopback, and says how many it removed. Not during an upgrade - the setup that follows needs the name to resolve for its own trust step.
+  ${If} $ClinicUpgrade == "1"
+    DetailPrint "This is an upgrade: the clinic's name stays in the hosts file for the version replacing this one."
+    FileWrite $9 "hosts: kept - an upgrade re-writes it$\r$\n"
+    FileSeek $9 0 END
+  ${Else}
+    DetailPrint "Removing the clinic's name from the hosts file, if this installation added it..."
+    nsExec::ExecToStack 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\remove-clinic-host.ps1" -ClinicAddress "${CLINIC_ADDRESS}"'
+    Pop $0
+    Pop $2
+    DetailPrint "remove-clinic-host.ps1 exited $0 (0 = removed, 3 = there was no line to remove, 1 = the file could not be written): $2"
+    FileWrite $9 "hosts: exit $0 - $2$\r$\n"
+    FileSeek $9 0 END
+  ${EndIf}
 
   ; 4. The certificate this install added, if it added one. Last of the machine's state, because it is the only step whose failure is harmless.
   DetailPrint "Removing the certificate this install added, if it added one..."
@@ -423,12 +473,17 @@ FunctionEnd
 
   ; 6. The clinic's data, which this uninstall does not touch, said in the words of what a person would lose rather than in the name of a folder.
   ;    Keep is not a default here because there is no choice to make in this version: deleting a clinic's patients by a click on the way out is a
-  ;    decision that needs its own page and its own deliberate answer, and that is filed rather than half-built (#366).
-  ${IfNot} ${Silent}
-    MessageBox MB_OK|MB_ICONINFORMATION "Kelan Care Server has been removed from this computer.$\r$\n$\r$\nThe clinic's data has been kept: the patients, the visits, the invoices and the documents you uploaded are still in C:\ProgramData\Kelancare. Installing Kelan Care Server again on this computer finds them where you left them, with the same sign-in.$\r$\n$\r$\nIf you are sure you will never need them, delete that folder yourself after reading this - it is the only copy."
+  ;    decision that needs its own page and its own deliberate answer, and that is filed as #367 rather than half-built.
+  ${If} $ClinicUpgrade == "1"
+    FileWrite $9 "data: kept in C:\ProgramData\Kelancare$\r$\n"
+    FileSeek $9 0 END
+  ${Else}
+    ${IfNot} ${Silent}
+      MessageBox MB_OK|MB_ICONINFORMATION "Kelan Care Server has been removed from this computer.$\r$\n$\r$\nThe clinic's data has been kept: the patients, the visits, the invoices and the documents you uploaded are still in C:\ProgramData\Kelancare. Installing Kelan Care Server again on this computer finds them where you left them, with the same sign-in.$\r$\n$\r$\nIf you are sure you will never need them, delete that folder yourself after reading this - it is the only copy."
+    ${EndIf}
+    FileWrite $9 "data: kept in C:\ProgramData\Kelancare$\r$\n"
+    FileSeek $9 0 END
+    DetailPrint "The clinic's data was kept in C:\ProgramData\Kelancare."
   ${EndIf}
-  FileWrite $9 "data: kept in C:\ProgramData\Kelancare$\r$\n"
-  FileSeek $9 0 END
-  DetailPrint "The clinic's data was kept in C:\ProgramData\Kelancare."
   FileClose $9
 !macroend
