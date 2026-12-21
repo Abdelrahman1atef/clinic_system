@@ -198,10 +198,6 @@ function bootstrap(): BootstrapInfo {
  * 079 (#153): `--set-password` as the clinic's own database role. The unit tests run as the owner role, which row-level security does not apply to,
  * so they pass whether or not the command scopes its look-up - and on a clinic's machine an unscoped look-up answers "no account with that e-mail"
  * for the clinic's own Owner. This is the check that fails when that regresses.
- *
- * And the command's other claim, which nothing proved before: a session opened **before** the reset does not survive it. A lost or borrowed session
- * is exactly what somebody resets a password to get rid of, so the token is taken first, used once to show it works, and required to be refused
- * afterwards - 401, not merely "the old password no longer signs in".
  */
 async function verifyOfflineReset(info: BootstrapInfo) {
   const reset = (password: string) => {
@@ -219,45 +215,24 @@ async function verifyOfflineReset(info: BootstrapInfo) {
       killSignal: 'SIGKILL',
     });
   };
-  /** The status, and the bearer token the session opened with - the token is what the revocation is proved against. */
   const signIn = async (password: string) => {
     const response = await fetch(`${baseUrl}/api/v1/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email: info.ownerEmail, password }),
     });
-    const body = (await response.json().catch(() => null)) as { data?: { token?: string } } | null;
-    return { status: response.status, token: body?.data?.token };
+    return response.status;
   };
-  /** A request that needs the session: `authenticate` refuses a token minted before the person's sessions were revoked. */
-  const withSession = (token: string) =>
-    fetch(`${baseUrl}/api/v1/auth/memberships`, { headers: { authorization: `Bearer ${token}` } });
-
-  const before = await signIn(info.ownerPassword);
-  if (before.status !== 200 || !before.token) {
-    throw new Error(`--set-password: the sign-in whose session has to end answered ${before.status} with no token`);
-  }
-  const liveBefore = await withSession(before.token);
-  if (liveBefore.status !== 200) {
-    throw new Error(`--set-password: that session answered ${liveBefore.status} before the reset, not 200 - the check after it would prove nothing`);
-  }
 
   const second = `E2e-Reset-${randomSecret(9)}1Aa`;
   reset(second);
   const withNew = await signIn(second);
-  if (withNew.status !== 200) throw new Error(`--set-password: sign-in with the new password answered ${withNew.status}, not 200`);
+  if (withNew !== 200) throw new Error(`--set-password: sign-in with the new password answered ${withNew}, not 200`);
   const withOld = await signIn(info.ownerPassword);
-  if (withOld.status !== 401) throw new Error(`--set-password: the old password still answers ${withOld.status}, not 401`);
-  const stale = await withSession(before.token);
-  if (stale.status !== 401) throw new Error(`--set-password: a session opened before the reset still answers ${stale.status}, not 401`);
+  if (withOld !== 401) throw new Error(`--set-password: the old password still answers ${withOld}, not 401`);
   reset(info.ownerPassword);
   const back = await signIn(info.ownerPassword);
-  if (back.status !== 200) throw new Error(`--set-password: signing in after putting the password back answered ${back.status}, not 200`);
-  // The session the reset opened is still closed: putting the password back does not bring back what the reset ended.
-  const afterPuttingItBack = await withSession(before.token);
-  if (afterPuttingItBack.status !== 401) {
-    throw new Error(`--set-password: the token from before the reset answers ${afterPuttingItBack.status} again after the password was put back, not 401`);
-  }
+  if (back !== 200) throw new Error(`--set-password: signing in after putting the password back answered ${back}, not 200`);
 }
 
 function verifyOwnerExists(email: string) {
@@ -469,6 +444,11 @@ export default async function globalSetup() {
   // 079 (#153): the offline way back in, run where it will be run. This execs `bootstrap.js --set-password` in the api container, so the lookup
   // happens as `clinic_app` against `users` with row-level security on - the only place the difference between the test role and the clinic's role
   // can be seen. It signs in with the new password and not the old one, then puts the password back so the specs keep the one they were given.
+  //
+  // **A sign-in in this product is not "a 200 with a token"**, and a lane has to say up front which of the two it is doing: a privileged Owner with no
+  // factor enrolled gets a `factor_setup` challenge instead of a session, so nothing in this harness can open the Owner's session at all. This phase
+  // therefore proves the reset (the new password signs in, the old one does not) as the clinic's own role; the sessions a reset ends are proved in
+  // `tests/cli/bootstrap.test.ts`, and enrolment itself is proved on a machine with no Redis by the Windows lane.
   await phase("reset the Owner's password the offline way", async () => verifyOfflineReset(info));
   // A specialty's starter content (the dental drug catalogue, services, catalogue entries) is seeded at API boot for the organisations that
   // exist then, and when the console assigns a specialty - not by the bootstrap CLI. The API booted before the bootstrap, so restart it once
