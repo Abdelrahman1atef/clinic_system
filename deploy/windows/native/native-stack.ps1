@@ -250,9 +250,19 @@ function Get-LaunchDirectory {
     Say ('    the folder has characters outside ASCII: the database programs run from its short name ' + $short)
     return $short
   }
-  $junction = Join-Path $FallbackParent 'pgsql'
+  # The junction's own path has to be ASCII, and the data root is not always the one it looks like: a clinic can point the data somewhere with Arabic in
+  # it, and then a link made there is as unreadable to these programs as the folder it points at. So the parent is chosen from ASCII candidates - the
+  # data root when it is, the machine's ProgramData when it is not - and there is no silent third option.
+  $parent = $null
+  foreach ($candidate in @($FallbackParent, (Join-Path $env:ProgramData 'Kelancare\Host'))) {
+    if ($candidate -and ($candidate -match '^[\x20-\x7E]*$')) { $parent = $candidate; break }
+  }
+  if ($null -eq $parent) {
+    Fail 2 'a folder the database programs can be started from' ($Path + ' has characters outside ASCII and no ASCII place to link it from') 'The database programs read their own path in the system code page, so they cannot run from a folder whose path has characters outside it. Choose a folder whose path uses the machine''s own alphabet.'
+  }
+  $junction = Join-Path $parent 'pgsql'
   if (-not (Test-Path -LiteralPath $junction)) {
-    if (-not (Test-Path -LiteralPath $FallbackParent)) { New-Item -ItemType Directory -Path $FallbackParent -Force | Out-Null }
+    if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
     New-Item -ItemType Junction -Path $junction -Target $Path | Out-Null
   }
   Say ('    the folder has characters outside ASCII and this disk has no short names: the database programs run through ' + $junction)
