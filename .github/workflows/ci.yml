@@ -763,7 +763,9 @@ jobs:
               if (!result) continue;
               if (result.status === "pass") { passed += 1; console.log(id + " pass"); continue; }
               if (result.status === "partial") { console.log("::warning::" + id + " partial - a part of this case was not run"); continue; }
-              console.log("::error::" + id + " " + result.status);
+              // The note is the case's own words about why: a skipped case and a failed case both fail this job, but a
+              // reader has to be able to tell them apart without opening the artifact.
+              console.log("::error::" + id + " " + result.status + (result.note ? " - " + result.note : ""));
               bad += 1;
             }
             for (const id of NOT_COVERED) {

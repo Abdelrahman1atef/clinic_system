@@ -109,7 +109,8 @@ case instead of by eye:
 `status` is one of `pass`, `partial`, `fail`, `inconclusive`, `not_implemented`, `skipped`. The same rules the runner
 enforces apply here: a `pass` has to rest on an assertion, a `partial` needs a passing assertion and a part marked
 `not_run`, and any failed assertion turns a `pass` or a `partial` into a `fail`. Exit status: 0 all passed, 2 a case is
-partial and none failed, 1 a case failed. The driver stops at the first failure.
+partial and none failed, 1 a case failed, was inconclusive, or did not run. The driver does not stop at the first
+failure: every case is attempted, so one run reports the shape of the whole set rather than the first thing that broke.
 
 ## How this differs from the Windows run, and why it matters
 

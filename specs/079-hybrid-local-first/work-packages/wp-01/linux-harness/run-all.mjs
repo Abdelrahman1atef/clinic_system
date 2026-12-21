@@ -3,8 +3,13 @@
  *
  * Run order is the order in the manual run and it matters: POC-001 to POC-004 leave the owner's token and the patient id,
  * POC-005 to POC-007 leave the checked-in visit and the encounter, and the invoice cases spend what the encounter cases
- * created. Like the PowerShell runner, it stops at the first failing case: a failure is the thing a person has to read
- * first, and continuing past it would build the rest of the run on a state that is already wrong.
+ * created.
+ *
+ * It does **not** stop at the first failing case, which is where it differs from `wp01.ps1`. A case that fails is
+ * recorded and the run carries on, so one bad assertion cannot hide every case behind it; a case whose prerequisites are
+ * missing is written as `skipped` rather than guessed at, and a case that throws keeps the results built before it. The
+ * exit status is still honest - any `fail`, `inconclusive` or `skipped` is a non-zero exit - so a run that reports the
+ * whole shape still fails when part of it did.
  *
  * Every id in the runner's own case order gets a result file. The ten this harness does not cover are written as
  * `not_implemented`, which is the runner's convention for a case with no implementation (`wp01.ps1` writes exactly that
@@ -19,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BASE, RUN_DIR, call, caseResult, sleep, waitForReady, writeCase } from './lib.mjs';
+import { BASE, PRODUCED, RUN_DIR, call, caseResult, sleep, waitForReady, writeCase } from './lib.mjs';
 
 /** The runner's case order, all twenty-three ids. */
 const CASE_ORDER = [
@@ -83,11 +88,11 @@ function runnerCaseOrder() {
 }
 
 const ORDER = [
-  ['./cases-a.mjs', 'POC-001 to POC-004'],
-  ['./cases-b.mjs', 'POC-005 to POC-007'],
-  ['./cases-d.mjs', 'POC-008'],
-  ['./cases-e.mjs', 'POC-009'],
-  ['./cases-c.mjs', 'POC-010 and POC-011'],
+  { module: './cases-a.mjs', label: 'POC-001 to POC-004', ids: ['POC-001', 'POC-002', 'POC-003', 'POC-004'] },
+  { module: './cases-b.mjs', label: 'POC-005 to POC-007', ids: ['POC-005', 'POC-006', 'POC-007'] },
+  { module: './cases-d.mjs', label: 'POC-008', ids: ['POC-008'] },
+  { module: './cases-e.mjs', label: 'POC-009', ids: ['POC-009'] },
+  { module: './cases-c.mjs', label: 'POC-010 and POC-011', ids: ['POC-010', 'POC-011'] },
 ];
 
 /**
@@ -109,7 +114,7 @@ async function restartApi() {
   }
   for (let attempt = 0; attempt < 30; attempt += 1) {
     try {
-      await call('GET', '/health/live', { timeoutMs: 1500 });
+      await call('GET', '/health', { timeoutMs: 1500 });
     } catch {
       break;
     }
@@ -126,7 +131,30 @@ async function restartApi() {
     : { ok: false, reason: `the API never reported ready after the restart (last status ${ready.status})` };
 }
 
-function writeSummary(byId, stopped) {
+function writeSummary(byId) {
+  const covered = CASE_ORDER.filter((id) => COVERED.has(id));
+  const skipped = covered.filter((id) => byId.get(id)?.status === 'skipped');
+  const broken = covered.filter((id) => ['fail', 'inconclusive'].includes(byId.get(id)?.status));
+  const failures = [
+    ...(skipped.length
+      ? ['## Did not run', '', `- ${skipped.join(', ')} - skipped, so nothing about them was checked either way.`, '']
+      : []),
+    ...(broken.length
+      ? [
+        '## What did not pass',
+        '',
+        ...broken.map((id) => {
+          const result = byId.get(id);
+          const first = (result.assertions ?? []).find((a) => a.ok === false);
+          const detail = first
+            ? `${first.name}: expected ${JSON.stringify(first.expected)}, got ${JSON.stringify(first.actual)}`
+            : (result.note ?? '');
+          return `- **${id} ${result.status}** - ${detail}`;
+        }),
+        '',
+      ]
+      : []),
+  ];
   const lines = [
     '# WP-01 Linux harness',
     '',
@@ -140,18 +168,21 @@ function writeSummary(byId, stopped) {
       return `| ${result.case} | ${result.status} | ${(result.note ?? '').replace(/\|/g, '/')} |`;
     }),
     '',
-    stopped ? `The run stopped at ${stopped.case}: a failure is read first.` : 'No covered case failed.',
+    'Every covered case was attempted. This run does not stop at the first failure: one bad assertion would otherwise hide',
+    'every case behind it, and the point of the run is the shape of the whole set, not the first thing that broke.',
     '',
     'A `partial` case has a half that passed and a half that was not run; its `parts` say which is which. It is not a pass.',
     'A `not_implemented` case has no Linux implementation; it exists in the PowerShell runner only.',
+    'A `skipped` case did not run at all - its prerequisites were not there - so nothing about it was checked either way.',
     '',
+    ...failures,
   ];
   fs.writeFileSync(path.join(RUN_DIR, 'summary.md'), lines.join('\n'));
 }
 
 async function main() {
   if (process.argv.includes('--list')) {
-    for (const [module, label] of ORDER) console.log(module, label);
+    for (const { module, label } of ORDER) console.log(module, label);
     console.log('./audit.mjs POC-014');
     console.log('./cases-f.mjs POC-015');
     console.log(`not implemented here: ${CASE_ORDER.filter((id) => !COVERED.has(id)).map((id) => `${id} (${UNPORTED[id]})`).join(', ')}`);
@@ -204,47 +235,59 @@ async function main() {
     );
   }
 
-  let stopped = null;
-  for (const [module, label] of ORDER) {
-    if (stopped) break;
+  // A case whose module threw, or which a module never returned, is written as `skipped` rather than left missing: a
+  // reader has to be able to tell "did not run" from "ran and failed" and from "has no Linux implementation at all".
+  const skippedBecause = (id, reason) =>
+    record(
+      caseResult({
+        id,
+        status: 'skipped',
+        note: `This case did not run: ${reason}. Nothing about it was checked, so it is neither a pass nor a failure.`,
+      }),
+    );
+
+  const runGroup = async (label, ids, run) => {
     console.log(`-- ${label}`);
-    const run = (await import(module)).default;
-    for (const result of await run()) {
-      const written = record(result);
-      if (written.status === 'fail' || written.status === 'inconclusive') {
-        stopped = written;
-        break;
-      }
+    let failure = null;
+    try {
+      for (const result of await run()) record(result);
+    } catch (err) {
+      failure = err;
+      console.error(`the ${label} run threw before it returned every case: ${err?.stack ?? err}`);
     }
-  }
+    // Results the module built but never returned - the ones before the throw - are still evidence.
+    for (const result of PRODUCED.splice(0)) if (!byId.has(result.case)) record(result);
+    for (const id of ids) {
+      if (byId.has(id)) continue;
+      skippedBecause(id, failure ? `${label} stopped on an error: ${failure.message}` : `${label} returned no result for it`);
+    }
+  };
 
-  if (!stopped) {
-    console.log('-- POC-014');
+  for (const { module, label, ids } of ORDER) {
+    await runGroup(label, ids, async () => {
+      const loaded = await import(module);
+      return loaded.default();
+    });
+  }
+  await runGroup('POC-014', ['POC-014'], async () => {
     const audit = (await import('./audit.mjs')).default;
-    const written = record(await audit({ restart: restartApi }));
-    if (written.status === 'fail' || written.status === 'inconclusive') stopped = written;
-  }
-
-  if (!stopped) {
-    console.log('-- POC-015');
+    return [await audit({ restart: restartApi })];
+  });
+  await runGroup('POC-015', ['POC-015'], async () => {
     const last = (await import('./cases-f.mjs')).default;
-    for (const result of await last()) {
-      const written = record(result);
-      if (written.status === 'fail' || written.status === 'inconclusive') {
-        stopped = written;
-        break;
-      }
-    }
-  }
+    return last();
+  });
 
-  writeSummary(byId, stopped);
+  writeSummary(byId);
   const covered = [...byId.values()].filter((r) => COVERED.has(r.case));
   const count = (status) => covered.filter((r) => r.status === status).length;
+  const skipped = count('skipped');
   console.log(
-    `${covered.length} covered case(s): ${count('pass')} pass, ${count('partial')} partial, ${count('fail')} fail. ` +
-      `${byId.size - covered.length} not implemented on Linux. Evidence: ${RUN_DIR}`,
+    `${covered.length} covered case(s): ${count('pass')} pass, ${count('partial')} partial, ${count('fail')} fail, ` +
+      `${count('inconclusive')} inconclusive, ${skipped} skipped. ${byId.size - covered.length} not implemented on Linux. ` +
+      `Evidence: ${RUN_DIR}`,
   );
-  if (count('fail') > 0 || count('inconclusive') > 0) return 1;
+  if (count('fail') > 0 || count('inconclusive') > 0 || skipped > 0) return 1;
   if (count('partial') > 0) return 2;
   return 0;
 }

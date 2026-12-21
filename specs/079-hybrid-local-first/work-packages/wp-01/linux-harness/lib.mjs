@@ -223,6 +223,15 @@ export const assertion = (name, ok, expected = null, actual = null) => ({ name, 
 
 export const part = (name, status, note = null) => ({ name, status, note });
 
+/**
+ * Every result a case constructs, in the order it was constructed.
+ *
+ * A module returns its results as one array (`return [await poc001(), await poc002(), ...]`), so a case that throws in the
+ * middle takes the results before it down with the module - they were built and never handed back. The driver drains this
+ * instead, so a case that finished keeps its evidence even when the case after it throws.
+ */
+export const PRODUCED = [];
+
 export function caseResult({ id, status, note = '', parts = [], assertions = [], facts = {} }) {
   const failed = assertions.filter((a) => a.ok === false);
   let settled = status;
@@ -239,7 +248,9 @@ export function caseResult({ id, status, note = '', parts = [], assertions = [],
       );
     }
   }
-  return { case: id, status: settled, note, parts, assertions, facts, at: new Date().toISOString() };
+  const result = { case: id, status: settled, note, parts, assertions, facts, at: new Date().toISOString() };
+  PRODUCED.push(result);
+  return result;
 }
 
 /** Writes `cases/<ID>/result.json` under RUN_DIR and prints one line, the way the runner prints one line per case. */
