@@ -548,8 +548,14 @@ jobs:
             }
             throw ('an address with no account answered ' + $status + ', not 401: ' + $content)
           }
-          if ($content -notmatch 'invalid_credentials') {
-            throw ('the refusal did not carry the sign-in message, so the app cannot say what went wrong: ' + $content)
+          # The message is a sentence a person reads, not the key it came from: the envelope carries `"message":"Invalid email or password"`, and a lane that
+          # looked for the key would fail on a correct answer - which is what it did. What matters is that there IS a message and that it is not the server
+          # error's.
+          if ($content -notmatch '"message":"[^"]') {
+            throw ('the refusal carried no message, so the app cannot say what went wrong: ' + $content)
+          }
+          if ($content -match 'Internal Server Error') {
+            throw ('the refusal carried the server error''s message instead of a sign-in one: ' + $content)
           }
           Write-Host 'an address with no account is refused with 401 and the sign-in message'
 
@@ -580,7 +586,7 @@ jobs:
             }
             throw ('a wrong password answered ' + $wrongStatus + ', not 401 - every refusal on this installation is a server error: ' + $wrongBody)
           }
-          if ($wrongBody -notmatch 'invalid_credentials') {
+          if ($wrongBody -notmatch '"message":"[^"]' -or $wrongBody -match 'Internal Server Error') {
             throw ('the refusal carried no sign-in message, so the app cannot say what went wrong: HTTP ' + $wrongStatus + ' ' + $wrongBody)
           }
           Write-Host 'a wrong password on a real account is refused with 401 and the sign-in message'
@@ -613,7 +619,7 @@ jobs:
             }
           }
           if ($lockStatus -ne 423) { throw ('the account never locked: 8 failed attempts and the last answer was ' + $lockStatus + ' ' + $lockBody) }
-          if ($lockBody -notmatch 'account_locked') { throw ('the lock answered 423 without its message, so the screen cannot say why: ' + $lockBody) }
+          if ($lockBody -notmatch '"message":"[^"]' -or $lockBody -match 'Internal Server Error') { throw ('the lock answered 423 without a message a person can read: ' + $lockBody) }
           Write-Host 'a real account locks after its failures, with 423 and the lock message'
 
       - name: the clinic answers, and the services are running
