@@ -102,6 +102,18 @@ $passwordUtf8 = Join-Path $env:TEMP 'kelancare-owner-password.utf8.txt'
 [System.IO.File]::WriteAllText($passwordUtf8, $password, (New-Object System.Text.UTF8Encoding($false)))
 $password = ''
 
+# 079 (#153): what this run was given, written before anything can hang. A child that never exits leaves no verdict, and the question that matters is
+# whether the configuration reached it - so the file, its size and its key count are recorded first, where a timeout cannot erase them.
+$envKeys = -1
+$envBytes = -1
+try {
+  $envBytes = (Get-Item -LiteralPath $EnvFile -ErrorAction Stop).Length
+  $envKeys = @(Get-Content -LiteralPath $EnvFile | Where-Object { $_ -match '^\s*[A-Za-z_][A-Za-z0-9_]*=' }).Count
+} catch {
+  $envKeys = -1
+}
+Write-Result ('the configuration this run was given: ' + $EnvFile + ', ' + $envBytes + ' bytes, ' + $envKeys + ' keys, QUEUE_DRIVER before the call = "' + $env:QUEUE_DRIVER + '"')
+
 $saved = (Get-Location).Path
 try {
   # A report from an earlier run must not be read as this run's: the file is this run's account or nothing.
