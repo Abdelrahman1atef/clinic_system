@@ -55,8 +55,9 @@ if (profileHasNoRedis) {
   const duplicate = redisClient.duplicate.bind(redisClient);
   (redisClient as unknown as { duplicate: (...args: unknown[]) => unknown }).duplicate = (...args: unknown[]) => {
     const copy = duplicate(...(args as []));
-    (copy as { sendCommand: typeof refuse }).sendCommand = refuse;
-    (copy as { connect: typeof refuse }).connect = refuse;
+    const overrides = copy as unknown as { sendCommand: typeof refuse; connect: typeof refuse };
+    overrides.sendCommand = refuse;
+    overrides.connect = refuse;
     return copy;
   };
   (redisClient as unknown as { connect: typeof refuse }).connect = refuse;
