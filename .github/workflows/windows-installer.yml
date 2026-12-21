@@ -403,6 +403,11 @@ jobs:
           $secret = $setup.data.secret
           if ([string]::IsNullOrEmpty($secret)) { throw ('the enrolment answered without a secret: ' + ($setup | ConvertTo-Json -Compress)) }
 
+          # The one diagnostic that separates the two remaining faults: ask again for the same challenge. If the store holds one pending secret, the answer is
+          # the same string; if it is a different one, the claim is not holding and the fault is in the store's insert-and-read, nowhere near the code.
+          $setupAgain = (Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/setup' -Method POST -ContentType 'application/json' -Body $setupBody -UseBasicParsing -TimeoutSec 60).Content | ConvertFrom-Json
+          Write-Host ('a second /factor/setup for the same challenge returned the same secret: ' + ($setupAgain.data.secret -eq $secret))
+
           # RFC 6238, SHA-1, six digits, thirty seconds - computed here so the lane needs no phone and no network.
           $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
           $keyBytes = New-Object System.Collections.Generic.List[byte]
