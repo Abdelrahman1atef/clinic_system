@@ -182,7 +182,7 @@ foreach ($file in @('dist\server.js', 'dist\cli\bootstrap.js', 'node_modules\pri
 }
 $pruned = 0
 $freed = 0
-foreach ($pattern in @('test', 'tests', '__tests__', 'docs', 'example', 'examples')) {
+foreach ($pattern in @('test', 'tests', '__tests__')) {
   foreach ($dir in @(Get-ChildItem -LiteralPath $nodeModules -Recurse -Directory -Filter $pattern -ErrorAction SilentlyContinue)) {
     # Never inside a package's own `dist` or `lib`: a build can name a folder `test` and import it, and the guard for that is the run the lane does.
     if ($dir.FullName -match '\\(dist|lib|build)\\') { continue }
@@ -192,7 +192,7 @@ foreach ($pattern in @('test', 'tests', '__tests__', 'docs', 'example', 'example
     $freed += $size
   }
 }
-foreach ($file in @(Get-ChildItem -LiteralPath $nodeModules -Recurse -File -Include '*.md', '*.map' -ErrorAction SilentlyContinue)) {
+foreach ($file in @(Get-ChildItem -LiteralPath $nodeModules -Recurse -File -Filter '*.map' -ErrorAction SilentlyContinue)) {
   $freed += $file.Length
   Remove-Item -LiteralPath $file.FullName -Force -ErrorAction SilentlyContinue
   $pruned++

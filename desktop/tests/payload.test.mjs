@@ -28,13 +28,16 @@ test('the installation holds a program, not a checkout', () => {
   // A source map is the source a build was compiled from. It is not what a clinic runs, and it is the only way a build's sources still reach the
   // installation once the program is compiled.
   // Both trees: the program's `dist` and the app's. Two removals, one per tree, rather than one shared comment about source maps.
-  assert.equal([...payloadScript.matchAll(/-Filter '\*\.map'/g)].length, 2, 'server\\dist and client\\dist each lose their source maps');
+  // Three: the program, the app, and the dependencies' own maps. The program and the app are asserted by path below.
+  assert.equal([...payloadScript.matchAll(/-Filter '\*\.map'/g)].length, 3, 'the program, the app and node_modules lose their source maps');
   assert.match(payloadScript, /Get-ChildItem -LiteralPath \(Join-Path \$serverTarget 'dist'\)[^\n]*-Filter '\*\.map'/);
   assert.match(payloadScript, /Get-ChildItem -LiteralPath \(Join-Path \$payload 'client\\dist'\)[^\n]*-Filter '\*\.map'/);
   // And a package's own tests, examples and readme: `npm ci --omit=dev` installs them, nothing that runs imports them, and they are the difference
   // between a runtime and a checkout.
-  assert.match(payloadScript, /foreach \(\$pattern in @\('test', 'tests', '__tests__', 'docs', 'example', 'examples'\)\)/);
-  assert.match(payloadScript, /-Include '\*\.md', '\*\.map'/);
+  assert.match(payloadScript, /foreach \(\$pattern in @\('test', 'tests', '__tests__'\)\)/);
+  // Source maps only, and only test folders: `docs`, `example` and `*.md` were in the first version of this prune and it took a package's own build output
+  // (`node_modules\prisma\build\index.js`), which the post-check caught. What a prune may touch is a folder nothing imports and a file nothing reads.
+  assert.match(payloadScript, /-Filter '\*\.map'/);
   // The guard on that prune: what the installation runs is checked afterwards, so a folder named `test` that a package imports is a build that stops
   // rather than an installation that fails on a clinic's machine.
   assert.match(payloadScript, /'dist\\server\.js', 'dist\\cli\\bootstrap\.js', 'node_modules\\prisma\\build\\index\.js'/);
