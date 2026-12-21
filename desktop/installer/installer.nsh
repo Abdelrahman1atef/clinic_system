@@ -34,6 +34,10 @@
 ; The clinic's details, checked by the same function the page uses, without a window: the Windows lane runs the compiled setup with
 ; `/VALIDATEANSWERS` and one set of answers per case, and reads which field was refused from a file rather than from a box nobody can click. It is
 ; the only way to prove the page's refusals in a lane, and it runs in seconds because it stops before anything is installed.
+; Everything from here to the install macro belongs to the pass that installs: electron-builder compiles this script twice, and in the uninstaller's pass
+; these functions are never called - which is `warning 6010`, and that compile treats a warning as an error.
+!ifndef BUILD_UNINSTALLER
+
 Function ValidateAnswersFromEnvironment
   ReadEnvStr $ClinicNameEn "KELANCARE_CLINIC_NAME"
   ReadEnvStr $ClinicNameAr "KELANCARE_CLINIC_NAME_AR"
@@ -245,6 +249,8 @@ Function CreateOwnerStep
     ${EndIf}
   ${EndIf}
 FunctionEnd
+
+!endif
 
 !macro customInstall
   ; The result file starts here, before anything can fail, and every step appends to it. Under `/S` none of the lines this macro prints is visible -

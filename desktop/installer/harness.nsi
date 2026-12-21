@@ -22,7 +22,10 @@ InstallDir "$TEMP\kelancare-compile-check"
 !include "MUI2.nsh"
 
 !ifdef BUILD_UNINSTALLER
-  ; The pass that writes the uninstaller: no pages, and none of the page's functions are compiled.
+  ; The pass that writes the uninstaller: its own pages, and none of the installer's.
+  !insertmacro MUI_UNPAGE_WELCOME
+  !insertmacro MUI_UNPAGE_INSTFILES
+  !insertmacro MUI_LANGUAGE "English"
   Section "Install"
     WriteUninstaller "${__FILEDIR__}\compile-check-uninstaller.exe"
   SectionEnd
@@ -37,6 +40,8 @@ InstallDir "$TEMP\kelancare-compile-check"
   !insertmacro MUI_LANGUAGE "English"
 
   Section "Install"
+    ; The real setup writes the uninstaller it ships, which is also what makes the uninstall section below valid.
+    WriteUninstaller "${__FILEDIR__}\compile-check-uninstaller.exe"
     !insertmacro customInstall
   SectionEnd
 !endif

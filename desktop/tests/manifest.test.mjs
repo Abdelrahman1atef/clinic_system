@@ -231,6 +231,11 @@ test('the wizard checks the rules it states, in one place, and the lane runs the
   );
   // And both passes: the page failed in the uninstaller's, which has no MUI2 at all.
   assert.match(harness, /!ifdef BUILD_UNINSTALLER/);
+  // The compile job passes `-WX`, because electron-builder's does: a function nothing calls in the uninstaller's pass, and a variable nothing sets, are
+  // both warnings there and both were failures in the build. A harness without the flag passes on code the build refuses.
+  const workflow = fs.readFileSync(path.join(root, '../.github/workflows/windows-installer.yml'), 'utf8');
+  assert.match(workflow, /makensis -V2 -WX -NOCD installer\/harness\.nsi/);
+  assert.match(workflow, /makensis -V2 -WX -NOCD -DBUILD_UNINSTALLER installer\/harness\.nsi/);
   // What the harness writes is a build artefact, not the product: it writes into the installer folder, and the folder's ignore file covers both files.
   // The first version wrote `compile-check.exe` into whatever directory makensis was run from, and it was committed to the repo root.
   assert.match(harness, /OutFile "\$\{__FILEDIR__\}\\compile-check\.exe"/);

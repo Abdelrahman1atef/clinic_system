@@ -34,6 +34,12 @@
   ${Loop}
 !macroend
 
+; Everything below belongs to the pass that installs: electron-builder compiles this script twice, and the uninstaller's pass has neither MUI2 nor the
+; page, so anything declared here would be a variable nothing sets or a function nothing calls - `warning 6001` and `warning 6010`, and that compile
+; treats a warning as an error.
+!ifndef BUILD_UNINSTALLER
+
+; The page's own variables.
 Var ClinicPageDialog
 Var ClinicNameEnField
 Var ClinicNameArField
@@ -177,9 +183,6 @@ FunctionEnd
   FunctionEnd
 !macroend
 
-; Everything the page needs to exist at run time, and nothing that the uninstaller's pass would fail to compile: electron-builder compiles this script
-; twice, and the second pass has no MUI2 at all.
-!ifndef BUILD_UNINSTALLER
 
 Function ClinicPageCreate
   ; A clinic that already has an Owner is not asked again: the answers would be ignored, and a person who typed them would believe they had changed
