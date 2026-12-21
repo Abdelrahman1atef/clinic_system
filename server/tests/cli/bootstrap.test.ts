@@ -98,6 +98,17 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
       expect((await request(app).get('/api/v1/auth/status').set('Authorization', `Bearer ${before.body.data.token}`)).status).toBe(401);
     });
 
+    it('refuses an account sign-in already refuses, instead of setting a password that changes nothing', async () => {
+      const result = await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
+      // Sign-in refuses an identity that is not active (`auth.service.provePassword`), so this has to refuse too - and say so, rather than answer
+      // "password set" to somebody who then cannot sign in with it.
+      await prisma.identity.updateMany({ where: { email: ARGS.ownerEmail }, data: { status: 'suspended' } });
+      await expect(runSetPassword(ARGS.ownerEmail, 'Recovered-Pass123')).rejects.toThrow(/sign-in refuses it/);
+      const identity = await prisma.identity.findFirstOrThrow({ where: { email: ARGS.ownerEmail } });
+      expect(await bcrypt.compare('Recovered-Pass123', identity.password_hash as string)).toBe(false);
+      expect(result.owner.email).toBe(ARGS.ownerEmail);
+    });
+
     it('refuses an e-mail no account has, an account that is not the Owner, and a weak password', async () => {
       const result = await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
       await expect(runSetPassword('nobody@bootstrap-test.clinic', 'Recovered-Pass123')).rejects.toThrow(/no account/);
@@ -109,11 +120,13 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
       await expect(runSetPassword(ARGS.ownerEmail, 'weak')).rejects.toThrow(BootstrapRefusal);
     });
 
-    it('reads the flag, and refuses it without a value', () => {
+    it('reads the flag, refuses it without a value, and refuses anything else on the line', () => {
       expect(setPasswordTarget(['--set-password', 'owner@clinic.test'])).toBe('owner@clinic.test');
       expect(setPasswordTarget(['--org-name', 'x'])).toBeNull();
       expect(() => setPasswordTarget(['--set-password'])).toThrow(BootstrapRefusal);
       expect(() => setPasswordTarget(['--set-password', '--org-name', 'x'])).toThrow(BootstrapRefusal);
+      // A flag that is accepted and ignored is a person believing they asked for something.
+      expect(() => setPasswordTarget(['--set-password', 'owner@clinic.test', '--org-name', 'x'])).toThrow(/also given --org-name x/);
     });
   });
 

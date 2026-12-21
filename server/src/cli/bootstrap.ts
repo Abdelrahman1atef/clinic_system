@@ -39,6 +39,10 @@ import * as organizationService from '../modules/organization/organization.servi
 import * as branchService from '../modules/branch/branch.service';
 import * as userRepository from '../modules/user/user.repository';
 import * as roleRepository from '../modules/role/role.repository';
+// 035 (MVP v1.31 §6 rules 28-33): the password is the person's, not the clinic's - it lives on `identities`, which the clinic's own database role
+// cannot even read. So a reset goes through the identity module, exactly as the in-app change does, and the membership is only what says which clinic
+// and whether this person is its Owner.
+import * as identityService from '../modules/identity/identity.service';
 import * as auditService from '../modules/audit/audit.service';
 // The offline reset ends the sessions the old password opened; the auth service owns that, and it is the only import here that reaches past the
 // repositories - `revokeUser` is two statements about tokens and is not worth a second implementation.
@@ -168,6 +172,10 @@ export const setPasswordTarget = (argv: string[]): string | null => {
   if (at === -1) return null;
   const value = argv[at + 1];
   if (value === undefined || value.startsWith('--')) throw new BootstrapRefusal('--set-password needs the Owner\'s e-mail after it');
+  // Nothing else on the line: `--set-password x --org-name y` used to accept the first and silently ignore the second, and a flag that is ignored is a
+  // person believing they asked for something.
+  const rest = argv.filter((arg) => arg !== '--set-password' && arg !== value);
+  if (rest.length > 0) throw new BootstrapRefusal('--set-password takes one thing, the Owner\'s e-mail, and it was also given ' + rest.join(' '));
   return value;
 };
 
@@ -366,30 +374,51 @@ export const countOwners = async (): Promise<number> =>
  * Refuses: an e-mail no account has; an account that is not its clinic's Owner (this is not a general password-setting tool); a password that fails
  * the same rules the first Owner's had to pass - rule 7, not a well-known password, not containing the e-mail's local part.
  */
+/**
+ * The one place an Owner's password is written again: the rules, the hash, the sessions it ends, and the audit row that says it happened without
+ * saying what it was. Both ways back in - the local administrator and the recovery code that comes next - go through here, so they cannot drift apart.
+ *
+ * Who the person is, is decided on the platform-level read (`identityService`, the audited bypass client); which clinic, and whether they own it, is
+ * decided inside `runAsOrganization`. On a clinic's machine the application connects as `clinic_app`, and `users` carries row-level security - so a
+ * bare `prisma.user.findFirst` by e-mail answers zero rows, and this command would tell a locked-out clinic that its own Owner does not exist. The
+ * test suite cannot see that: it connects as the owner role, which the policies do not apply to.
+ */
 export const runSetPassword = async (email: string, password: string) => {
   const normalized = email.trim().toLowerCase();
   if (normalized === '') throw new BootstrapRefusal('--set-password needs the Owner\'s e-mail');
-  const user = await prisma.user.findFirst({ where: { email: normalized }, select: { id: true, email: true, organization_id: true, branch_id: true } });
-  if (!user) throw new BootstrapRefusal('no account on this installation has the e-mail ' + normalized);
-  const ownerRole = await roleRepository.findBySlug(user.organization_id, 'owner');
-  const assigned = ownerRole === null ? null : await prisma.userRole.findUnique({ where: { user_id_role_id: { user_id: user.id, role_id: ownerRole.id } } });
-  if (assigned === null) throw new BootstrapRefusal(normalized + ' is not the Owner of its clinic - this sets an Owner\'s password, and nobody else\'s');
+  const identity = await identityService.findByEmail(normalized);
+  if (!identity) throw new BootstrapRefusal('no account on this installation has the e-mail ' + normalized);
+  // Sign-in refuses an identity that is not active (`auth.service.provePassword`), so a password set here would change nothing while saying it had.
+  if (identity.status !== 'active') {
+    throw new BootstrapRefusal('the account ' + normalized + ' is ' + identity.status + ', and sign-in refuses it. Setting its password would change nothing - the account has to be restored first.');
+  }
+  // This is the Owner's way back in, not a general password tool: a staff member's password is reset by their clinic's administrator in the app.
+  const owners = (await identityService.membershipsOf(identity.id)).filter((m) => m.user_roles.some((r) => r.role.slug === 'owner'));
+  if (owners.length === 0) throw new BootstrapRefusal(normalized + ' is not the Owner of its clinic - this sets an Owner\'s password, and nobody else\'s');
+  if (owners.length > 1) throw new BootstrapRefusal(normalized + ' is the Owner of ' + owners.length + ' clinics on this installation, and this command sets one password at a time.');
+  const membership = owners[0];
+  if (membership.status !== 'active') {
+    throw new BootstrapRefusal("the Owner's place in " + membership.organization.name + ' is ' + membership.status + ', and sign-in refuses it. Restore it first.');
+  }
   assertStrongOwnerPassword(password, normalized);
-  await prisma.user.update({ where: { id: user.id }, data: { password_hash: await bcrypt.hash(password, HASH_ROUNDS) } });
-  // A reset is what someone does when they cannot get in; a session somebody else holds must not outlive it.
-  await authService.revokeUser(user.id);
-  await auditService.record({
-    organization_id: user.organization_id,
-    branch_id: user.branch_id,
-    user_id: null,
-    system_actor: true,
-    action: 'update',
-    entity_type: 'user',
-    entity_id: user.id,
-    description: 'owner password reset (offline, from this machine)',
-    changes: null,
-  });
-  return { email: user.email };
+  await identityService.setPassword(identity.id, await bcrypt.hash(password, HASH_ROUNDS));
+  // A reset is what someone does when they cannot get in; a session somebody else holds must not outlive it. The password is the person's, so every
+  // clinic of theirs follows.
+  await authService.revokeIdentity(identity.id);
+  await runAsOrganization(membership.organization_id, () =>
+    auditService.record({
+      organization_id: membership.organization_id,
+      branch_id: membership.branch_id,
+      user_id: null,
+      system_actor: true,
+      action: 'update',
+      entity_type: 'user',
+      entity_id: membership.id,
+      description: 'owner password reset (offline, from this machine)',
+      changes: null,
+    }),
+  );
+  return { email: normalized };
 };
 
 const main = async () => {
