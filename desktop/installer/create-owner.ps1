@@ -109,8 +109,19 @@ try {
   $env:BOOTSTRAP_ARGS_FILE = $jsonFile
   $env:OWNER_PASSWORD_FILE = $passwordUtf8
   Set-Location -LiteralPath $WorkDir
-  $output = & $NodeExe ("--env-file=" + $EnvFile) $BootstrapScript ("--report-file=" + $ReportFile) 2>&1 | ForEach-Object { "$_" }
-  $code = $LASTEXITCODE
+  # Windows PowerShell 5.1 turns a native command's stderr into a *terminating* error while `$ErrorActionPreference` is 'Stop', and node writes a
+  # one-line banner to stderr on every run ("injected env (N) from .env"). That killed this script at this line, before bootstrap was asked anything,
+  # and the setup reported "bootstrap refused" for a command that had never run. The preference is relaxed for this one call and put back after it.
+  $strict = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $output = & $NodeExe ("--env-file=" + $EnvFile) $BootstrapScript ("--report-file=" + $ReportFile) 2>&1 | ForEach-Object { "$_" }
+    $code = $LASTEXITCODE
+  }
+  finally {
+    $ErrorActionPreference = $strict
+  }
+  if ($null -eq $code) { $code = 1 }
 }
 finally {
   Set-Location -LiteralPath $saved
@@ -145,5 +156,5 @@ $reason = $null
 if ($report -ne $null -and $report.refused) { $reason = $report.refused }
 if (-not $reason) { $reason = ($output | Where-Object { $_ -match 'bootstrap refused' } | Select-Object -First 1) }
 if (-not $reason) { $reason = $text.Trim() }
-Write-Result ('the clinic was not created: ' + $reason)
+Write-Result ('the clinic was not created (bootstrap.js exited ' + $code + '): ' + $reason)
 exit 1

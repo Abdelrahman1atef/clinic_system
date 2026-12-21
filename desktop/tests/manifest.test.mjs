@@ -186,6 +186,12 @@ test('the script that creates the Owner hands the CLI what it expects, and maps 
   assert.doesNotMatch(script, /-match 'already has an active Owner'/, 'nor is "already exists"');
   assert.match(script, /exit 2/);
   assert.match(script, /exit 3/);
+  // Windows PowerShell 5.1 turns a native command's stderr into a terminating error under `$ErrorActionPreference = 'Stop'`, and node writes a banner
+  // to stderr on every run. That killed this script before bootstrap was asked anything, and the setup reported "bootstrap refused" for a command that
+  // had never run - so the preference is relaxed around the one native call, and this is what keeps it that way.
+  assert.match(script, /\$ErrorActionPreference = 'Continue'/);
+  assert.match(script, /\$ErrorActionPreference = \$strict/);
+  assert.match(script, /bootstrap\.js exited ' \+ \$code/);
   // Nothing here needs a PowerShell module: this runs in the same kind of shell the installation does.
   const code = script.split('\n').filter((line) => !line.trim().startsWith('#'));
   for (const cmdlet of ['Get-FileHash', 'ConvertTo-Json', 'Import-Module']) {
