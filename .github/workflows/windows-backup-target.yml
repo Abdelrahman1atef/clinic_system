@@ -1,0 +1,85 @@
+name: Windows backup target check
+
+# 079 (T071-01, #204): `deploy/local/backup-target-check.ps1` is the enforcing same-disk gate on Windows - the container guard cannot make
+# that call on Docker Desktop, where two host disks can report the same synthetic device number. The script has been in the run sheet's
+# acceptance since it was written and had never been executed anywhere, so its answer was a claim rather than a measurement: nothing proved
+# that it refuses a target on the data's disk, or that it allows one on a disk of its own.
+#
+# This job executes it on a real Windows host, against the arrangements it exists to tell apart. The pass case needs a second disk; the
+# runner may or may not have one, so the job makes one - a small VHD attached by diskpart, which gives Windows a disk number of its own and
+# costs nothing to create. Nothing here downloads anything.
+#
+# What this does not cover: the clinic's own machine. Step 6 of the run sheet is still a person running the same command on the PC the
+# backup will be written from, and this job cannot stand in for that. It can only prove the check answers correctly when it is run.
+
+on:
+  pull_request:
+    # Run when the guard or this job changes, and nothing else: the job executes exactly one file from the repository
+    # (`deploy/local/backup-target-check.ps1`) and reads none besides, so a README typo in that directory does not need a Windows runner.
+    paths:
+      - 'deploy/local/backup-target-check.ps1'
+      - '.github/workflows/windows-backup-target.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: windows-backup-target-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backup-target:
+    name: the backup target check on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # A disk of its own, so the pass case is measured rather than assumed. 256 MB is the smallest diskpart will take.
+      - name: a second disk for the pass case
+        shell: pwsh
+        run: |
+          $vhd = 'C:\backup-disk.vhdx'
+          @"
+          create vdisk file="$vhd" maximum=256 type=expandable
+          select vdisk file="$vhd"
+          attach vdisk
+          create partition primary
+          format fs=ntfs quick label=clinicbackup
+          assign letter=B
+          "@ | Set-Content -Path 'C:\diskpart.txt' -Encoding ASCII
+          diskpart /s C:\diskpart.txt
+          if ($LASTEXITCODE -ne 0) { throw "diskpart failed to attach a second disk" }
+          Get-Partition -DriveLetter B | Format-Table -AutoSize
+
+      - name: the four arrangements
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path 'C:\clinic-backup' -Force | Out-Null
+          New-Item -ItemType Directory -Path 'B:\clinic-backup' -Force | Out-Null
+          # A drive letter Windows does not expose as a partition: `subst` maps Z: onto a directory, so `Get-Partition` has no disk to
+          # return and the check must answer 4 rather than guessing. It is also the shape a VHD takes when the attach silently failed, which
+          # is the case that would otherwise leave a green job with nothing proved.
+          subst Z: C:\clinic-backup
+          if ($LASTEXITCODE -ne 0) { throw "subst failed to map Z:" }
+          $cases = @(
+            @{ why = 'the target is on the data disk, which must refuse'; target = 'C:\clinic-backup'; expect = 3 },
+            @{ why = 'the target does not exist, as when the disk is unplugged'; target = 'D:\no-such-disk'; expect = 2 },
+            @{ why = 'the target is on a disk of its own, which must pass'; target = 'B:\clinic-backup'; expect = 0 },
+            @{ why = 'the target has no disk Windows can name, which must refuse rather than guess'; target = 'Z:\'; expect = 4 }
+          )
+          $failed = @()
+          foreach ($case in $cases) {
+            Write-Host "== $($case.why): $($case.target)"
+            & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\local\backup-target-check.ps1 -Target $case.target
+            $code = $LASTEXITCODE
+            Write-Host "   exit $code (expected $($case.expect))"
+            if ($code -ne $case.expect) {
+              $failed += "$($case.why): expected exit $($case.expect), got $code"
+              Write-Host "::error::$($case.why): expected exit $($case.expect), got $code"
+            }
+          }
+          subst Z: /d
+          if ($failed.Count -gt 0) { throw ($failed -join '; ') }
+          Write-Host 'backup-target-check: all four arrangements answered as they should'
