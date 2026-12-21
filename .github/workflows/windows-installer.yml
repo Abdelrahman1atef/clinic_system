@@ -372,15 +372,75 @@ jobs:
             throw 'the clinic answers, but the setup did not report creating its Owner - the result file printed above is what it said'
           }
 
+          # The second factor is on by default and that is the right default, so a brand-new Owner does not get a session from the password alone: the answer
+          # is 200 with a `factor_setup` challenge, which is what the app's own login screen navigates to. This step proves the whole of that on the machine
+          # that has no Redis - the challenge is stored, the enrolment runs, the first code signs the Owner in, and the challenge cannot be used twice.
           $body = @{ email = 'owner@elnasr.clinic'; password = 'Nasr-Clinic-2026' } | ConvertTo-Json
           try {
             $response = Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/login' -Method POST -ContentType 'application/json' -Body $body -UseBasicParsing -TimeoutSec 60
           } catch {
             throw ('the clinic is ready and the setup reported an Owner, and the sign-in was refused: ' + $_.Exception.Message)
           }
-          $payload = $response.Content | ConvertFrom-Json
-          if ($payload.data.token -eq $null) { throw ('the sign-in answered ' + $response.StatusCode + ' without a session: ' + $response.Content) }
-          Write-Host 'the Owner signs in with the password the setup was given'
+          $login = $response.Content | ConvertFrom-Json
+          if ($login.data.challenge -ne 'factor_setup') {
+            throw ('the sign-in answered ' + $response.StatusCode + ' with no factor_setup challenge, so this is not the first sign-in of a new Owner: ' + $response.Content)
+          }
+          $challengeToken = $login.data.challenge_token
+          if ([string]::IsNullOrEmpty($challengeToken)) { throw ('the sign-in asked for a second factor and gave no challenge token: ' + $response.Content) }
+          Write-Host 'the Owner''s password was accepted, and the clinic asked for the second factor it must enrol'
+
+          # The challenge had to be stored for any of this to work: with no store, the login answered 500 from `storeChallenge`.
+          $apiLog = 'C:\ProgramData\Kelancare\Logs\clinic-api.out.log'
+          $since = Get-Date
+          if (Test-Path -LiteralPath $apiLog) {
+            $redis = Get-Content -LiteralPath $apiLog | Select-String -Pattern 'ENOTFOUND redis|RedisNotInProfileError'
+            if ($redis) { throw ('the sign-in path still reaches for a Redis that is not there: ' + ($redis | Select-Object -Last 1)) }
+          }
+
+          # Enrolment: the challenge buys the secret, and the first code proves the factor and opens the session.
+          $setupBody = @{ challenge_token = $challengeToken } | ConvertTo-Json
+          $setup = (Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/setup' -Method POST -ContentType 'application/json' -Body $setupBody -UseBasicParsing -TimeoutSec 60).Content | ConvertFrom-Json
+          $secret = $setup.data.secret
+          if ([string]::IsNullOrEmpty($secret)) { throw ('the enrolment answered without a secret: ' + ($setup | ConvertTo-Json -Compress)) }
+
+          # RFC 6238, SHA-1, six digits, thirty seconds - computed here so the lane needs no phone and no network.
+          $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+          $keyBytes = New-Object System.Collections.Generic.List[byte]
+          $buffer = 0; $bits = 0
+          foreach ($ch in $secret.ToUpper().TrimEnd('=').ToCharArray()) {
+            $index = $alphabet.IndexOf($ch)
+            if ($index -lt 0) { continue }
+            $buffer = ($buffer -shl 5) -bor $index; $bits += 5
+            if ($bits -ge 8) { $bits -= 8; $keyBytes.Add([byte](($buffer -shr $bits) -band 0xFF)) }
+          }
+          $counter = [int64][math]::Floor(([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) / 30)
+          $counterBytes = [BitConverter]::GetBytes($counter); [Array]::Reverse($counterBytes)
+          $hmac = New-Object System.Security.Cryptography.HMACSHA1 (,$keyBytes.ToArray())
+          $digest = $hmac.ComputeHash($counterBytes)
+          $offset = $digest[$digest.Length - 1] -band 0x0F
+          $code = (((($digest[$offset] -band 0x7F) -shl 24) -bor ($digest[$offset + 1] -shl 16) -bor ($digest[$offset + 2] -shl 8) -bor $digest[$offset + 3]) % 1000000).ToString('000000')
+
+          $confirmBody = @{ challenge_token = $challengeToken; code = $code } | ConvertTo-Json
+          $confirm = (Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/confirm' -Method POST -ContentType 'application/json' -Body $confirmBody -UseBasicParsing -TimeoutSec 60).Content | ConvertFrom-Json
+          if ($confirm.data.token -eq $null) { throw ('the enrolment was confirmed and answered without a session: ' + ($confirm | ConvertTo-Json -Compress)) }
+          if (($confirm.data.recovery_codes | Measure-Object).Count -lt 1) { throw 'the enrolment answered without recovery codes, which are the way back in when the phone is lost' }
+          Write-Host 'the Owner enrolled a second factor and signed in, offline, at the first sitting'
+
+          # Single use: the same challenge token again must be refused, which is the whole point of consuming it.
+          $replay = $null
+          try {
+            Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/confirm' -Method POST -ContentType 'application/json' -Body $confirmBody -UseBasicParsing -TimeoutSec 60 | Out-Null
+          } catch {
+            $replay = $_.Exception.Response.StatusCode.value__
+          }
+          if ($replay -eq $null) { throw 'the challenge token was accepted twice: a used challenge must not open a second session' }
+          Write-Host ('the same challenge token again was refused with HTTP ' + $replay)
+
+          if (Test-Path -LiteralPath $apiLog) {
+            $redis = Get-Content -LiteralPath $apiLog | Select-String -Pattern 'ENOTFOUND redis|RedisNotInProfileError'
+            if ($redis) { throw ('the sign-in path still reaches for a Redis that is not there: ' + ($redis | Select-Object -Last 1)) }
+          }
+          Write-Host 'no Redis was asked for at any point on the sign-in path'
 
       - name: the clinic answers, and the services are running
         shell: powershell

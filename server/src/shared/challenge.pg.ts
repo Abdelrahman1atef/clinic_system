@@ -39,7 +39,7 @@ export const postgresChallenges = (client: PrismaClient = storeDb()): ChallengeS
   },
 
   async find(key) {
-    const rows = await client.$queryRaw<{ payload: unknown }[]>`
+    const rows = await client.$queryRaw<{ payload: object }[]>`
       SELECT payload FROM challenges WHERE key = ${key} AND expires_at > now()`;
     return rows.length === 0 ? null : rows[0].payload;
   },
@@ -54,7 +54,7 @@ export const postgresChallenges = (client: PrismaClient = storeDb()): ChallengeS
   async consume(key) {
     // **One statement, and it has to stay one.** A read followed by a delete lets two concurrent callers both see the challenge, which is the race this function
     // exists to close - the same guarantee `GETDEL` gave. Do not "simplify" this into a SELECT and a DELETE.
-    const rows = await client.$queryRaw<{ payload: unknown }[]>`
+    const rows = await client.$queryRaw<{ payload: object }[]>`
       DELETE FROM challenges WHERE key = ${key} AND expires_at > now() RETURNING payload`;
     return rows.length === 0 ? null : rows[0].payload;
   },

@@ -603,6 +603,13 @@ export const assertNoDeveloperSwitches = (vars: typeof env = env): void => {
   if (vars.DEV_QUICK_LOGIN_ANY_ADDRESS) throw new Error('DEV_QUICK_LOGIN_ANY_ADDRESS is refused outside development');
   if (vars.DEV_TIME_TRAVEL) throw new Error('DEV_TIME_TRAVEL is refused outside development — it moves the clock');
   if (vars.NODE_ENV === 'development') throw new Error('NODE_ENV=development with APP_ENV=' + vars.APP_ENV + ' is refused — stack traces would reach the browser; set NODE_ENV=production');
+  // #360: the second factor is a setting for the local profile only, and the narrowest reading of "a clinic install". A clinic's Owner enrols a TOTP factor at
+  // the first sign-in, which needs no network - but if that enrolment cannot be completed on a particular machine, the installation that may turn the
+  // requirement off is the one whose sessions already live in its own database. A hosted deployment keeps the hard refusal: it has mail, it has staff, and
+  // turning the factor off there is the thing this rule exists to prevent.
+  if (!vars.MFA_ENFORCE_PRIVILEGED && vars.SESSION_STORE !== 'postgres') {
+    throw new Error('MFA_ENFORCE_PRIVILEGED=false is refused unless this installation runs the local profile (SESSION_STORE=postgres) — Owners and Admins must use a second factor');
+  }
   // #360: `MFA_ENFORCE_PRIVILEGED=false` is no longer refused here. It is still on by default in production, and `server.ts` warns at boot when it is off, but a
   // refusal made the one policy with no seam the one policy a clinic could not resolve without a new build.
 };
