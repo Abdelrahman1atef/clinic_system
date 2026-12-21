@@ -188,6 +188,48 @@ function Invoke-Native {
   return [pscustomobject]@{ Code = $code; Output = ($lines -join "`n") }
 }
 
+# A program started by its bare name, from its own directory. PostgreSQL's `initdb` starts itself a second time with a restricted token, and builds
+# that command line from argv in the system's ANSI code page: a folder with Arabic in its path reaches the second process as question marks, and it
+# dies with `invalid binary "...\\initdb.exe": No such file or directory` (error code 2) before it has read an argument. argv[0] is the only part of
+# that line that names the folder, so it is given as a bare name and the working directory carries the directory instead - a relative, ASCII name is
+# resolved through the process's own directory, which Windows keeps in Unicode and never converts.
+function Invoke-Bare {
+  param([string]$Name, [string[]]$ArgList, [string]$WorkDir)
+  $quoted = @()
+  foreach ($argument in $ArgList) {
+    if ($argument -match '[ \t"]') { $quoted += ('"' + ($argument -replace '"', '\"') + '"') } else { $quoted += $argument }
+  }
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  $saved = (Get-Location).Path
+  try {
+    Set-Location -LiteralPath $WorkDir
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName = $Name
+    $info.Arguments = ($quoted -join ' ')
+    $info.WorkingDirectory = $WorkDir
+    $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.CreateNoWindow = $true
+    $process = [System.Diagnostics.Process]::Start($info)
+    $out = $process.StandardOutput.ReadToEnd()
+    $err = $process.StandardError.ReadToEnd()
+    $process.WaitForExit()
+    $code = $process.ExitCode
+  }
+  finally {
+    Set-Location -LiteralPath $saved
+    $ErrorActionPreference = $previous
+  }
+  $lines = @()
+  foreach ($block in @($out, $err)) {
+    if ($block -ne '') { foreach ($line in ($block -split "`r?`n")) { if ($line -ne '') { $lines += $line } } }
+  }
+  foreach ($line in $lines) { Say ('    ' + $line) }
+  return [pscustomobject]@{ Code = $code; Output = ($lines -join "`n") }
+}
+
 # A file's or a directory's permission, said once: inheritance removed, then the named principals and nobody else. `-Grant` takes
 # `principal:rights` pairs, where rights are F (full), M (modify) or R (read). Not `$args`: that is PowerShell's own automatic variable.
 function Set-DirectoryAcl {
@@ -739,15 +781,21 @@ if (Test-Path -LiteralPath (Join-Path $databaseDir 'PG_VERSION')) {
   Say ('    ' + $databaseDir + ' already holds a cluster: not initialised again')
 }
 else {
-  $passwordFile = Join-Path $env:TEMP ('pg-superuser-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
+  # The password file lives under Secrets rather than the temporary folder, which is named after the account and can have Arabic in it too: every
+  # argument on this command line has to be ASCII for the same reason argv[0] does. It is deleted as soon as initdb has read it.
+  $passwordFile = Join-Path $secretsDir ('pg-superuser-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
   [System.IO.File]::WriteAllText($passwordFile, $ownerPassword)
-  $init = Invoke-Native -Exe $initdb -ArgList @('-D', $databaseDir, '-U', 'postgres', ('--pwfile=' + $passwordFile), '-A', 'scram-sha-256', '-E', 'UTF8', '--locale=C')
-  Remove-Item -LiteralPath $passwordFile -Force
+  try {
+    $init = Invoke-Bare -Name 'initdb.exe' -WorkDir $pgBin -ArgList @('-D', $databaseDir, '-U', 'postgres', ('--pwfile=' + $passwordFile), '-A', 'scram-sha-256', '-E', 'UTF8', '--locale=C')
+  }
+  finally {
+    Remove-Item -LiteralPath $passwordFile -Force -ErrorAction SilentlyContinue
+  }
   if ($init.Code -ne 0) {
     # "could not create directory <parent>: File exists" is initdb failing to read the parent, not failing to create the child - the message is
     # about a directory that is there. The cause is a permission on the parent, and the ACL that names Administrators does not reach a filtered
     # token, which is why step 1 names the installing account as well.
-    Fail 4 ('initdb to create a cluster in ' + $databaseDir) ('exit ' + $init.Code + ' - see the lines above; a "could not create directory ... File exists" naming ' + $DataRoot + ' is a permission on that directory rather than on the cluster') 'The message above is initdb''s own. A data directory with content in it, a path the current user cannot write, or a parent whose ACL does not reach the account running this, are the causes.'
+    Fail 4 ('initdb to create a cluster in ' + $databaseDir) ('exit ' + $init.Code + ' - see the lines above; a "could not create directory ... File exists" naming ' + $DataRoot + ' is a permission on that directory rather than on the cluster') 'The message above is initdb''s own. A data directory with content in it, a path the current user cannot write, or a parent whose ACL does not reach the account running this, are the causes. A folder whose path has characters outside the system''s ANSI code page is a fourth: initdb starts itself again with a restricted token, and "invalid binary ... No such file or directory" is that second process not finding its own program file.'
   }
 }
 

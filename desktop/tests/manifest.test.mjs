@@ -645,3 +645,17 @@ test('the folder file the installer writes can be read back by the script it han
     'and the caller stops with a message instead of using it',
   );
 });
+
+test('initdb is started by a name that does not carry the folder the clinic chose', () => {
+  // The chosen-folder run failed at step 4 with `invalid binary "D:\\Programing\\????? ?????\\Kelan Care Server\\Host\\pgsql\\bin\\initdb.exe":
+  // No such file or directory` and error code 2, on a file step 2 had just proved was there. initdb starts itself a second time with a restricted token
+  // and builds that command line from argv in the ANSI code page, so the only way to keep the folder out of it is to keep it out of argv[0] - a bare
+  // name and a working directory, which Windows keeps in Unicode. The password file moved out of the temporary folder for the same reason: that folder
+  // is named after the account.
+  const script = fs.readFileSync(path.join(root, '..', 'deploy/windows/native/native-stack.ps1'), 'utf8');
+  assert.match(script, /function Invoke-Bare[\s\S]*?\$info\.FileName = \$Name/, 'the program is started by name, with the directory as the working directory');
+  assert.match(script, /Invoke-Bare -Name 'initdb\.exe' -WorkDir \$pgBin/, 'step 4 starts initdb that way');
+  assert.equal(/-Exe \$initdb/.test(script), false, 'and no longer hands initdb its own path in argv[0]');
+  assert.match(script, /\$passwordFile = Join-Path \$secretsDir/, 'the password file is under Secrets, whose path is not named after the account');
+  assert.equal(/Join-Path \$env:TEMP \('pg-superuser/.test(script), false, 'and not in the temporary folder');
+});
