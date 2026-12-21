@@ -431,9 +431,12 @@ jobs:
             $counterBytes = [BitConverter]::GetBytes([int64]$Step)
             [Array]::Reverse($counterBytes)
             $digest = $hmac.ComputeHash($counterBytes)
-            $offset = $digest[$digest.Length - 1] -band 0x0F
-            $binary = (((($digest[$offset] -band 0x7F) -shl 24) -bor ($digest[$offset + 1] -shl 16) -bor ($digest[$offset + 2] -shl 8) -bor $digest[$offset + 3]) % 1000000)
-            return @{ code = $binary.ToString('000000'); bytes = $keyBytes.Count; digest = (($digest | ForEach-Object { $_.ToString('x2') }) -join '') }
+            # Dynamic truncation with multiplication rather than shifts: the digest was already correct when the code was not, so the shifts are what this
+            # stops depending on. Everything is [int64], so nothing here can overflow into a sign bit either.
+            $offset = [int]$digest[$digest.Length - 1] -band 0x0F
+            $binary = ([int64]$digest[$offset] -band 0x7F) * 16777216 + [int64]$digest[$offset + 1] * 65536 + [int64]$digest[$offset + 2] * 256 + [int64]$digest[$offset + 3]
+            $code = ($binary % 1000000).ToString('000000')
+            return @{ code = $code; bytes = $keyBytes.Count; digest = (($digest | ForEach-Object { $_.ToString('x2') }) -join '') }
           }
 
           # The implementation is checked against the RFC's own vector before it is used on the clinic's secret: secret "12345678901234567890", T=59s, the
