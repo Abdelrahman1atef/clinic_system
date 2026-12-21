@@ -333,6 +333,10 @@ test('the harness compiles the uninstaller\'s page, which is the pass that page 
   // `warning 6010` that says the page was not compiled.
   assert.match(nsh, /!macro customUnWelcomePage[\s\S]{0,400}?UninstPage custom un\.DataPageCreate un\.DataPageLeave/);
   assert.doesNotMatch(nsh, /^\s*Page custom un\.DataPage/m, 'the uninstaller page is an UninstPage');
+  // And the folder the uninstall works on is set in the uninstaller too. `ResolveClinicPaths` is called from the page and from the install, so a
+  // `customUnInstall` that does not call it runs on empty strings: `RMDir /r ""` removes nothing and reports success, and the file it writes names a
+  // folder that does not exist. The compiler says the same thing as `warning 6001: Variable "ClinicRoot" ... never set`.
+  assert.match(nsh, /!macro customUnInstall[\s\S]{0,700}?!insertmacro ResolveClinicPaths/);
 });
 
 test('the clinic page asks the database whether an Owner exists, and a silent install with no answers is not a success', () => {

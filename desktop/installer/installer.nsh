@@ -474,6 +474,10 @@ FunctionEnd
 !endif
 
 !macro customUnInstall
+  ; The folder this installation is in, read from the uninstaller's own `$INSTDIR` - which is the folder the uninstaller was copied into, so it is the
+  ; installation and not wherever the person happened to run it from. Without this the whole uninstall works on empty strings: `RMDir /r ""` removes
+  ; nothing and reports success, and the file it writes names a folder that does not exist.
+  !insertmacro ResolveClinicPaths
   ; The uninstall's own account, for the same reason the setup keeps one: a silent uninstall shows nobody anything, and "it left the services
   ; running" is answered by a file rather than by a person remembering what they clicked.
   FileOpen $9 "$TEMP\kelancare-uninstall-result.txt" w
@@ -517,11 +521,11 @@ FunctionEnd
     DetailPrint "This is an upgrade, not an uninstall: the clinic's program stays where the new version expects it."
     FileWrite $9 "installation: kept - the setup is replacing it, not removing it$\r$\n"
     FileSeek $9 0 END
-  ${ElseIf} ${FileExists} "${CLINIC_ROOT}\Host\bin\WinSW.exe"
-  ${AndIf} ${FileExists} "${CLINIC_ROOT}\Host\app\dist\server.js"
-    DetailPrint "Removing the clinic's installation: ${CLINIC_ROOT}"
-    RMDir /r "${CLINIC_ROOT}"
-    FileWrite $9 "installation: removed ${CLINIC_ROOT}$\r$\n"
+  ${ElseIf} ${FileExists} "$ClinicRoot\Host\bin\WinSW.exe"
+  ${AndIf} ${FileExists} "$ClinicRoot\Host\app\dist\server.js"
+    DetailPrint "Removing the clinic's installation: $ClinicRoot"
+    RMDir /r "$ClinicRoot"
+    FileWrite $9 "installation: removed $ClinicRoot$\r$\n"
     FileSeek $9 0 END
   ${Else}
     DetailPrint "The clinic's installation is not where this product puts it (${CLINIC_ROOT}); nothing there was removed."
@@ -575,6 +579,5 @@ FunctionEnd
   ${EndIf}
 
   ;    A silent uninstall never sees the page, so `$ClinicDataChoice` stays empty and the clinic keeps its data - which is what a person who scripted the
-  ;    uninstall would have to have asked for on purpose, and cannot have.
-  FileClose $9
+  ;    uninstall would have to have asked for on purpose, and cannot have.  FileClose $9
 !macroend
