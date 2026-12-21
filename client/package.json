@@ -50,7 +50,7 @@
     "@vitest/coverage-v8": "^5.1.0",
     "autoprefixer": "^10.6.1",
     "fflate": "^0.8.3",
-    "jsdom": "^26.1.0",
+    "jsdom": "^31.3.0",
     "nodemon": "^3.1.14",
     "oxlint": "^1.81.0",
     "postcss": "^8.5.28",
