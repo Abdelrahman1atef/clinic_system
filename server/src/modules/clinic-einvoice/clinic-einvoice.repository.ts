@@ -255,6 +255,13 @@ export const findRecipients = (organization_id: string, roles: readonly string[]
 export const findOrganizationLocale = async (organization_id: string): Promise<string> =>
   (await prisma.organization.findUnique({ where: { id: organization_id }, select: { locale: true } }))?.locale ?? 'ar';
 
+/**
+ * #190: the clinic's own time zone, for a notice that is "once a day" - the day is the clinic's day, not UTC's. Falls back to UTC only for an organisation
+ * that has none, which no clinic created through setup can be (the wizard asks the country and the country decides the zone).
+ */
+export const findOrganizationTimeZone = async (organization_id: string): Promise<string> =>
+  (await prisma.organization.findUnique({ where: { id: organization_id }, select: { timezone: true } }))?.timezone ?? 'UTC';
+
 /** The clinic's live onboarded unit with its expiry, for the 30 / 7 day notices (reads no secret). */
 export const findOnboardedUnitExpiry = (organization_id: string) =>
   prisma.eInvoiceUnit.findFirst({ where: { organization_id, status: 'onboarded', branch_id: null }, orderBy: { created_at: 'desc' }, select: { id: true, certificate_expires_at: true } });

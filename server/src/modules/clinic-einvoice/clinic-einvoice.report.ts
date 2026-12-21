@@ -7,6 +7,14 @@ import * as repo from './clinic-einvoice.repository';
 import { gatewayFor, productionCredentialsOf } from './clinic-einvoice.onboarding';
 import { notifyEInvoice } from './clinic-einvoice.notices';
 import { EXPIRY_NOTICE_DAYS, type Environment } from './clinic-einvoice.constants';
+import { dateInZone } from '../../shared/time';
+
+/**
+ * #190: the "once a day" refusal notice is once per **clinic** day. The claim used to be the UTC date, so a clinic in Riyadh - three hours ahead - could be
+ * told twice within a quarter of an hour (a refusal at 02:50 local, another at 03:05 local, on either side of UTC midnight) and a clinic behind UTC could
+ * miss a day's notice entirely. The day is the one the clinic works in, from the organisation's own zone.
+ */
+export const refusalClaim = (unitId: string, now: Date, timeZone: string): string => `${unitId}:${dateInZone(now, timeZone)}`;
 
 /**
  * 063 US3 (MVP v1.63 §12 rule 43; spec FR-017..FR-020): the reporting run. Pending documents are sent to ZATCA in chain order, oldest first, one clinic at a
@@ -65,7 +73,7 @@ const reportOne = async (organization_id: string, doc: Due, creds: UnitCredentia
       if (paused.count === 0) return 'continue';
       await repo.createAttempt({ organization_id, document_id: doc.id, action, outcome: 'unauthorized', message: answer.message?.slice(0, 500) });
       result.postponed += 1;
-      await notifyEInvoice(organization_id, 'certificate_refused', {}, `${doc.unit_id}:${now.toISOString().slice(0, 10)}`);
+      await notifyEInvoice(organization_id, 'certificate_refused', {}, refusalClaim(doc.unit_id, now, await repo.findOrganizationTimeZone(organization_id)));
       return 'stop';
     }
     const refused = await repo.updateDocument(doc.id, organization_id, { status: 'rejected', next_attempt_at: null, attempts: doc.attempts + 1, zatca_message: answer.message ?? null });
