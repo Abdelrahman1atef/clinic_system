@@ -277,6 +277,42 @@ test('the wizard checks the rules it states, in one place, and the lane runs the
   assert.match(nsh, /SetErrorLevel 1/);
 });
 
+test('the harness compiles the uninstaller\'s page, which is the pass that page lives in', () => {
+  // The page that asks about the clinic's data exists only under `BUILD_UNINSTALLER`, and electron-builder reaches it through `customUnWelcomePage`.
+  // A harness that inserts `MUI_UNPAGE_WELCOME` itself compiles neither the macro nor the functions it names, so the page ships having never been read
+  // by a compiler - and `nsDialogs`, `UninstPage` and `MUI_HEADER_TEXT` are three ways that can fail in the build while the check stays green.
+  const harness = fs
+    .readFileSync(path.join(root, 'installer/harness.nsi'), 'utf8')
+    .split('\n')
+    .filter((line) => !line.trim().startsWith(';'))
+    .join('\n');
+  assert.match(
+    harness,
+    /!ifmacrodef customUnWelcomePage[\s\S]{0,200}?!insertmacro customUnWelcomePage[\s\S]{0,200}?!insertmacro MUI_UNPAGE_WELCOME/,
+    'the harness inserts the real uninstaller page when the build would',
+  );
+  // And the uninstall macro in the pass electron-builder puts it in. `installer.nsi` includes `uninstaller.nsh` under `BUILD_UNINSTALLER` only, so a
+  // harness that expands it in both passes is more permissive than the build: it would let an uninstaller-only variable sit in the setup's memory, which
+  // this compiler reports as `warning 6001` and the build refuses.
+  const uninstallerPass = harness.slice(harness.indexOf('!ifdef BUILD_UNINSTALLER'));
+  assert.match(uninstallerPass, /Section "Uninstall"[\s\S]{0,200}?!insertmacro customUnInstall/);
+  assert.equal([...harness.matchAll(/!insertmacro customUnInstall/g)].length, 1, 'the uninstall is expanded once, in the uninstaller\'s pass');
+  // The setup's pass points `WriteUninstaller` at an empty section: the uninstall itself is not in that pass, which is the whole distinction.
+  assert.match(harness, /Section "Uninstall"\r?\nSectionEnd/);
+
+  const nsh = fs.readFileSync(path.join(root, build.nsis.include), 'utf8');
+  // The uninstaller's own variables, declared in the uninstaller's pass: outside the `!ifdef` they are memory the setup never uses, and `-WX` turns
+  // that into a build that fails on a page nobody has changed.
+  const page = nsh.indexOf('!ifdef BUILD_UNINSTALLER');
+  for (const name of ['ClinicUpgrade', 'ClinicDataChoice']) {
+    assert.ok(nsh.indexOf(`Var ${name}`) > page, `Var ${name} is declared in the uninstaller's pass`);
+  }
+  // `Page custom` in an uninstaller script compiles a page for a setup that never runs, and leaves the uninstaller's function unreferenced - the
+  // `warning 6010` that says the page was not compiled.
+  assert.match(nsh, /!macro customUnWelcomePage[\s\S]{0,400}?UninstPage custom un\.DataPageCreate un\.DataPageLeave/);
+  assert.doesNotMatch(nsh, /^\s*Page custom un\.DataPage/m, 'the uninstaller page is an UninstPage');
+});
+
 test('the clinic page asks the database whether an Owner exists, and a silent install with no answers is not a success', () => {
   const page = fs.readFileSync(path.join(root, 'installer/clinic-page.nsh'), 'utf8');
   const nsh = fs.readFileSync(path.join(root, build.nsis.include), 'utf8');

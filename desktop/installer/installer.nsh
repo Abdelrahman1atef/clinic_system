@@ -30,11 +30,6 @@
 !define CLINIC_ENV "C:\ProgramData\Kelancare\Configuration\.env"
 ; Written when this setup created the Owner - a cache of the answer, never the answer itself.
 !define OWNER_MARKER "C:\ProgramData\Kelancare\Configuration\owner-created.txt"
-; #153/#356: whether this uninstaller was run by the installer replacing an older version (`--updated`), which is not an uninstall.
-Var ClinicUpgrade
-; "" = keep the clinic's data (the default), "delete" = the person asked for it on the uninstall page, and typed the word.
-Var ClinicDataChoice
-
 !include "${__FILEDIR__}\clinic-page.nsh"
 
 ; The clinic's details, checked by the same function the page uses, without a window: the Windows lane runs the compiled setup with
@@ -398,17 +393,30 @@ FunctionEnd
 ; `customUnWelcomePage` is the hook electron-builder's uninstaller offers in place of its welcome page, and this is where the question goes: before anything
 ; is stopped or removed. A silent uninstall never sees a page, so it keeps, and says so in the result file.
 !ifdef BUILD_UNINSTALLER
+; Every variable here belongs to the uninstaller's pass: electron-builder includes `uninstaller.nsh`, which expands `customUnInstall`, in this pass only
+; (`installer.nsi` line 130). Declared outside the `!ifdef` they would be memory the setup never uses, which this compiler reports as `warning 6001` - and
+; both passes compile with `-WX`, so the setup would not build at all.
+; #153/#356: whether this uninstaller was run by the installer replacing an older version (`--updated`), which is not an uninstall.
+Var ClinicUpgrade
+; "" = keep the clinic's data (the default), "delete" = the person asked for it on the uninstall page, and typed the word.
+Var ClinicDataChoice
 Var DataPageDialog
 Var DataDeleteCheck
 Var DataDeleteWordField
 Var DataDeleteWord
 
+; The page's header text lives in a function of its own, defined by the macro electron-builder expands rather than written where it is read: the
+; custom include goes at the top of the generated script, before `!include "MUI2.nsh"`, so `MUI_HEADER_TEXT` does not exist yet at this point in the
+; compile. The macro is expanded when the uninstaller's pages are inserted, which is after MUI2 - the same reason `clinic-page.nsh` does it this way.
 !macro customUnWelcomePage
-  Page custom un.DataPageCreate un.DataPageLeave
+  Function un.DataPageHeader
+    !insertmacro MUI_HEADER_TEXT "Remove Kelan Care Server" "The clinic's data stays on this computer unless you say otherwise here."
+  FunctionEnd
+  UninstPage custom un.DataPageCreate un.DataPageLeave
 !macroend
 
 Function un.DataPageCreate
-  !insertmacro MUI_HEADER_TEXT "Remove Kelan Care Server" "The clinic's data stays on this computer unless you say otherwise here."
+  Call un.DataPageHeader
   nsDialogs::Create 1018
   Pop $DataPageDialog
   ${If} $DataPageDialog == error
@@ -565,7 +573,7 @@ FunctionEnd
     DetailPrint "The clinic's data was kept in C:\ProgramData\Kelancare."
   ${EndIf}
 
-  ;    Keep is not a default here because there is no choice to make in this version: deleting a clinic's patients by a click on the way out is a
-  ;    decision that needs its own page and its own deliberate answer, and that is filed as #367 rather than half-built.
+  ;    A silent uninstall never sees the page, so `$ClinicDataChoice` stays empty and the clinic keeps its data - which is what a person who scripted the
+  ;    uninstall would have to have asked for on purpose, and cannot have.
   FileClose $9
 !macroend
