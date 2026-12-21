@@ -418,6 +418,7 @@ jobs:
             $buffer = ($buffer -shl 5) -bor $index; $bits += 5
             if ($bits -ge 8) { $bits -= 8; $keyBytes.Add([byte](($buffer -shr $bits) -band 0xFF)) }
           }
+          Write-Host ('the decoded key is ' + $keyBytes.Count + ' bytes from a ' + $secret.Length + ' character secret')
           $baseStep = [int64][math]::Floor(([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) / 30)
           $hmac = New-Object System.Security.Cryptography.HMACSHA1 (,$keyBytes.ToArray())
           $codes = @{}
@@ -439,7 +440,7 @@ jobs:
               $acceptedBody = $confirmBody
               break
             } catch {
-              $reason = $_.Exception.Message
+              $reason = ('HTTP ' + $_.Exception.Response.StatusCode.value__ + ': ' + $_.Exception.Message)
               $body = ''
               try { $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream()); $body = $reader.ReadToEnd() } catch { }
               Write-Host ('step ' + $skew + ' was refused: ' + $reason + ' ' + $body)
