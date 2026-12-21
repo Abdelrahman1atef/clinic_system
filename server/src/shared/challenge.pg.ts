@@ -26,6 +26,11 @@ const UPDATE = `${INSERT} ON CONFLICT (key) DO UPDATE SET payload = EXCLUDED.pay
 export const postgresChallenges = (client: PrismaClient = storeDb()): ChallengeStore => ({
   kind: 'postgres',
 
+  /**
+   * Replaces whatever is under the key, with a fresh lifetime. **This is not Redis `SET` and it is not interchangeable with it**: the upsert overwrites a live
+   * challenge rather than leaving it, which is what the sign-in wants - the screen that mints a factor secret must be able to refresh it - but a caller that needs
+   * "keep the first one" wants `storeIfAbsent`, and a caller that needs "only if this token is still mine" wants `consume` first.
+   */
   async store(key, payload, ttlSeconds) {
     await client.$executeRawUnsafe(UPDATE, key, JSON.stringify(payload), ttlSeconds);
   },
