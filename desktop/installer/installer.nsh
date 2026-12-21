@@ -32,6 +32,8 @@
 !define OWNER_MARKER "C:\ProgramData\Kelancare\Configuration\owner-created.txt"
 ; #153/#356: whether this uninstaller was run by the installer replacing an older version (`--updated`), which is not an uninstall.
 Var ClinicUpgrade
+; "" = keep the clinic's data (the default), "delete" = the person asked for it on the uninstall page, and typed the word.
+Var ClinicDataChoice
 
 !include "${__FILEDIR__}\clinic-page.nsh"
 
@@ -386,6 +388,81 @@ FunctionEnd
   FileSeek $9 0 END
 !macroend
 
+
+; 079 (#153, #356): the uninstaller asks about the clinic's data, once, and **keep is the default**.
+;
+; He uninstalled it and nothing asked him anything: the files stayed and the uninstaller said nothing about them. So the question exists, and it is built so
+; that a person cannot delete a clinic by clicking through: the box starts unticked, and the word has to be typed as well. The destructive answer names what
+; is lost in the words of what a person loses - patients, visits, invoices, the documents they uploaded - not "the data directory".
+;
+; `customUnWelcomePage` is the hook electron-builder's uninstaller offers in place of its welcome page, and this is where the question goes: before anything
+; is stopped or removed. A silent uninstall never sees a page, so it keeps, and says so in the result file.
+!ifdef BUILD_UNINSTALLER
+Var DataPageDialog
+Var DataDeleteCheck
+Var DataDeleteWordField
+Var DataDeleteWord
+
+!macro customUnWelcomePage
+  Page custom un.DataPageCreate un.DataPageLeave
+!macroend
+
+Function un.DataPageCreate
+  !insertmacro MUI_HEADER_TEXT "Remove Kelan Care Server" "The clinic's data stays on this computer unless you say otherwise here."
+  nsDialogs::Create 1018
+  Pop $DataPageDialog
+  ${If} $DataPageDialog == error
+    Abort
+  ${EndIf}
+
+  ${NSD_CreateLabel} 0 0 100% 26u "Removing the program does not remove the clinic's data. The patients, the visits, the invoices and the documents you uploaded stay in C:\ProgramData\Kelancare, so installing Kelan Care Server again on this computer finds them where you left them, with the same sign-in."
+  Pop $0
+
+  ${NSD_CreateLabel} 0 30u 100% 12u "Keeping them is what this setup does unless you tick the box below."
+  Pop $0
+
+  ${NSD_CreateCheckbox} 0 46u 100% 12u "Delete the clinic's data from this computer as well"
+  Pop $DataDeleteCheck
+
+  ${NSD_CreateLabel} 0 62u 100% 20u "That deletes the patients, the visits, the invoices and the uploaded documents, and there is no copy of them anywhere else. If you are sure, type DELETE in the box."
+  Pop $0
+
+  ${NSD_CreateText} 0 84u 40% 13u ""
+  Pop $DataDeleteWordField
+  EnableWindow $DataDeleteWordField 0
+
+  ${NSD_OnClick} $DataDeleteCheck un.DataDeleteToggled
+
+  nsDialogs::Show
+FunctionEnd
+
+Function un.DataDeleteToggled
+  ${NSD_GetState} $DataDeleteCheck $0
+  ${If} $0 == ${BST_CHECKED}
+    EnableWindow $DataDeleteWordField 1
+  ${Else}
+    EnableWindow $DataDeleteWordField 0
+    ${NSD_SetText} $DataDeleteWordField ""
+  ${EndIf}
+FunctionEnd
+
+Function un.DataPageLeave
+  StrCpy $ClinicDataChoice ""
+  ${NSD_GetState} $DataDeleteCheck $0
+  ${If} $0 == ${BST_CHECKED}
+    ${NSD_GetText} $DataDeleteWordField $DataDeleteWord
+    ${If} $DataDeleteWord != "DELETE"
+      MessageBox MB_ICONEXCLAMATION|MB_OK "To delete the clinic's data, type DELETE in the box - the whole word, in capitals.$\r$\n$\r$\nIf you would rather keep it, untick the box: the data stays on this computer and installing again finds it."
+      Abort
+    ${EndIf}
+    MessageBox MB_ICONEXCLAMATION|MB_YESNO|MB_DEFBUTTON2 "Delete the clinic's data?$\r$\n$\r$\nThis deletes the patients, the visits, the invoices and the documents that were uploaded, and the clinic's own settings and secrets with them. There is no copy of them anywhere else, and this cannot be undone." /SD IDNO IDYES unDataDeleteConfirmed
+    Return
+    unDataDeleteConfirmed:
+    StrCpy $ClinicDataChoice "delete"
+  ${EndIf}
+FunctionEnd
+!endif
+
 !macro customUnInstall
   ; The uninstall's own account, for the same reason the setup keeps one: a silent uninstall shows nobody anything, and "it left the services
   ; running" is answered by a file rather than by a person remembering what they clicked.
@@ -471,19 +548,24 @@ FunctionEnd
   ; clinic's data survived, and `bootstrap.js` answers "already exists" if it did.
   Delete "${OWNER_MARKER}"
 
-  ; 6. The clinic's data, which this uninstall does not touch, said in the words of what a person would lose rather than in the name of a folder.
-  ;    Keep is not a default here because there is no choice to make in this version: deleting a clinic's patients by a click on the way out is a
-  ;    decision that needs its own page and its own deliberate answer, and that is filed as #367 rather than half-built.
+  ; 6. The clinic's data. **Kept unless the person ticked the box and typed the word on the page** - and then all of it goes: the database, the uploads, the
+  ;    configuration and the secrets. Leaving a clinic's signing secrets on a machine it is being given away with is worse than making it set up again.
   ${If} $ClinicUpgrade == "1"
-    FileWrite $9 "data: kept in C:\ProgramData\Kelancare$\r$\n"
+    FileWrite $9 "data: kept - an upgrade keeps the clinic's data$\r$\n"
     FileSeek $9 0 END
+  ${ElseIf} $ClinicDataChoice == "delete"
+    DetailPrint "Deleting the clinic's data: C:\ProgramData\Kelancare"
+    RMDir /r "C:\ProgramData\Kelancare"
+    FileWrite $9 "data: deleted C:\ProgramData\Kelancare at the person's request$\r$\n"
+    FileSeek $9 0 END
+    DetailPrint "The clinic's data was deleted."
   ${Else}
-    ${IfNot} ${Silent}
-      MessageBox MB_OK|MB_ICONINFORMATION "Kelan Care Server has been removed from this computer.$\r$\n$\r$\nThe clinic's data has been kept: the patients, the visits, the invoices and the documents you uploaded are still in C:\ProgramData\Kelancare. Installing Kelan Care Server again on this computer finds them where you left them, with the same sign-in.$\r$\n$\r$\nIf you are sure you will never need them, delete that folder yourself after reading this - it is the only copy."
-    ${EndIf}
-    FileWrite $9 "data: kept in C:\ProgramData\Kelancare$\r$\n"
+    FileWrite $9 "data: kept in C:\ProgramData\Kelancare$\r\n"
     FileSeek $9 0 END
     DetailPrint "The clinic's data was kept in C:\ProgramData\Kelancare."
   ${EndIf}
+
+  ;    Keep is not a default here because there is no choice to make in this version: deleting a clinic's patients by a click on the way out is a
+  ;    decision that needs its own page and its own deliberate answer, and that is filed as #367 rather than half-built.
   FileClose $9
 !macroend

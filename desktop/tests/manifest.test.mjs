@@ -325,7 +325,15 @@ test('the installer trusts the certificate while it is elevated, and never fails
   assert.match(nsh, /!macro customUnInstall[\s\S]*?trust-root\.ps1" -Remove[\s\S]*?!macroend/);
   // NSIS is a poor place to read a failure: the exit code is printed and the install carries on, because a clinic with the product and no
   // certificate can be helped and a clinic with no product cannot.
-  assert.doesNotMatch(nsh, /Abort/);
+  // The rule is about the install, not the whole file: the uninstaller's data page uses `Abort` to hold the page until the word is typed, which is a page
+  // callback and cannot fail an install. The install's own macros must never abort.
+  const pageStart = nsh.indexOf('the uninstaller asks about the clinic');
+  const installPass = nsh.slice(
+    nsh.indexOf('!macro customInstall'),
+    pageStart > 0 ? pageStart : nsh.indexOf('!macro customUnInstall'),
+  );
+  assert.ok(installPass.length > 0, 'the install macro is there');
+  assert.doesNotMatch(installPass, /Abort/);
   const script = fs.readFileSync(path.join(root, 'installer/trust-root.ps1.in'), 'utf8');
   assert.equal([...script.matchAll(/@@CLINIC_ADDRESS@@/g)].length, 1, 'one placeholder, filled by the build step');
   assert.match(script, /LocalMachine/);
