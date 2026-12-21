@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import api, { clearSession, currentCacheScope, setActiveBranchHeader, setTokenGetter } from '../../../api/client';
+import api, { ApiError, clearSession, currentCacheScope, setActiveBranchHeader, setTokenGetter } from '../../../api/client';
 import { cachedAdapter, type AdapterResponse, type CacheableRequest } from '../../../api/cache/http';
 import { cacheStats } from '../../../api/cache/store';
 
@@ -42,6 +42,23 @@ describe('069 the API client keeps listed reads', () => {
     await api.get('/patients');
     await api.get('/patients');
     expect(network).toHaveBeenCalledTimes(2);
+  });
+
+  // #249: a read the client cancelled is not a reason to serve a kept answer - the caller abandoned the request, so it gets the cancellation
+  // and the screen is never told it is reading saved data. Defence for a path no caller reaches today: the reads that carry an AbortSignal are
+  // not cached routes, and this is what keeps the line true the day one of them is.
+  it('does not answer a cancelled read with the kept answer (#249)', async () => {
+    await api.get('/services', { cache: 'live' });
+    const cancelled: any = new Error('canceled');
+    cancelled.name = 'CanceledError';
+    cancelled.code = 'ERR_CANCELED';
+    cancelled.__CANCEL__ = true;
+    cancelled.isAxiosError = true;
+    network.mockImplementationOnce(async (config) => {
+      cancelled.config = config;
+      throw cancelled;
+    });
+    await expect(api.get('/services', { cache: 'live' })).rejects.toBeInstanceOf(ApiError);
   });
 
   it('a saved change to the resource makes the next read ask again', async () => {
