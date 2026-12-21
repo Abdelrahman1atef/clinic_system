@@ -41,7 +41,7 @@ describe('staff chat', () => {
     const outgoing = { ...message, id: 'm2', sender_id: adminUser.id, body: 'I can help' };
     vi.mocked(api.send).mockRejectedValueOnce(new Error('Connection interrupted')).mockResolvedValueOnce(outgoing);
     renderPage(<StaffChat />, { route: '/staff-chat', path: '/staff-chat' });
-    await user.click(await screen.findByRole('button', { name: 'Dina Doctor 1 unread' }));
+    await user.click(await screen.findByRole('button', { name: /Dina Doctor\s*1 unread/ }));
     expect(await screen.findByText(message.body)).toHaveAttribute('dir', 'auto');
     await waitFor(() => expect(api.markRead).toHaveBeenCalledWith('chat1', message.id, expect.any(AbortSignal)));
     const field = screen.getByRole('textbox', { name: 'Message' });

@@ -14,6 +14,9 @@ afterEach(() => {
 
 describe('motion', () => {
   it('counts as reduced without matchMedia, and follows the preference otherwise', () => {
+    // jsdom 31 provides `matchMedia` where 26 did not, so "without matchMedia" has to be said rather than assumed: the case is about a browser that has
+    // no such API at all, and the environment now having one would otherwise make this pass for the wrong reason - or, as it did, fail.
+    vi.stubGlobal('matchMedia', undefined);
     expect(reducedMotion()).toBe(true);
     prefersReduced(false);
     expect(reducedMotion()).toBe(false);

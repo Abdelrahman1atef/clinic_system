@@ -1,6 +1,18 @@
 import axios, { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios';
 
 /**
+ * jsdom 31 provides `matchMedia` where 26 did not, and the client was written and tested against a browser that has none: `useMediaQuery` returns its
+ * fallback, which is what every page test here expects. With the API present, jsdom answers `matches: false` to every query, so a component that asks
+ * for a wide viewport renders its narrow variant as well - `Encounter` then shows two "Not invoiced" badges and the case that names one of them fails.
+ * Removed once, here, so the suite describes the browser it described before; a test that wants a media query stubs its own.
+ */
+// Guarded, because a few suites here run in the node environment (`@vitest-environment node`, the PDF report among them) where there is no window at all -
+// and an unguarded line at the top of a setup file that loads in both is a `ReferenceError: window is not defined` in exactly those files.
+if (typeof window !== 'undefined') {
+  Object.defineProperty(window, 'matchMedia', { value: undefined, writable: true, configurable: true });
+}
+
+/**
  * Fail fast when a client test reaches a real API adapter without an explicit
  * mock. The production retry policy turns an unmocked jsdom XHR into up to 30
  * seconds of retries per read, and jsdom emits a NetworkError for every try.
