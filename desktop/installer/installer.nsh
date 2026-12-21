@@ -117,10 +117,11 @@ FunctionEnd
   !insertmacro ClinicHeaderFunction
 !macroend
 
+; One handle, opened at the start of the install and closed at the end: the file is written in order and nothing re-opens it. Opening it again
+; for every line looked simpler and was wrong in the build - the result file came back with the beginnings of earlier lines overwritten, so the
+; one account a silent install leaves was unreadable exactly when it was needed. `$6` is the handle and nothing else may use it.
 !macro AppendResultLine LINE
-  FileOpen $2 "$TEMP\kelancare-setup-result.txt" a
-  FileWrite $2 "${LINE}$\r$\n"
-  FileClose $2
+  FileWrite $6 "${LINE}$\r$\n"
 !macroend
 
 ; 079 (#153): is there an Owner on this computer? The database answers, not a file: a marker left behind by a clinic whose Owner was deleted, or whose
@@ -256,11 +257,10 @@ FunctionEnd
   ; The result file starts here, before anything can fail, and every step appends to it. Under `/S` none of the lines this macro prints is visible -
   ; `DetailPrint` is suppressed in silent mode and `nsExec`'s log goes to a detail view nobody sees - so this file is the only account a silent install
   ; leaves. It is what the Windows lane reads when an install leaves no clinic, and what a clinic's support will ask for after a setup that did not work.
-  FileOpen $2 "$TEMP\kelancare-setup-result.txt" w
-  FileWrite $2 "Kelan Care setup$\r$\n"
-  FileWrite $2 "clinic: ${CLINIC_ADDRESS}$\r$\n"
-  FileWrite $2 "payload: $INSTDIR\resources\payload$\r$\n"
-  FileClose $2
+  FileOpen $6 "$TEMP\kelancare-setup-result.txt" w
+  FileWrite $6 "Kelan Care setup$\r$\n"
+  FileWrite $6 "clinic: ${CLINIC_ADDRESS}$\r$\n"
+  FileWrite $6 "payload: $INSTDIR\resources\payload$\r$\n"
 
   DetailPrint "Installing the clinic: the database, the services and the gateway on ${CLINIC_ADDRESS}."
   DetailPrint "This takes a few minutes. Leave the setup running until it says it has finished."
@@ -314,6 +314,7 @@ FunctionEnd
     RMDir /r "$INSTDIR\resources\payload"
     DetailPrint "The files the setup carried have been removed; the clinic runs from its own installation."
   ${EndIf}
+  FileClose $6
 !macroend
 
 !macro customUnInstall
