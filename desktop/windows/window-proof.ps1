@@ -451,6 +451,15 @@ try {
   try {
     $env:CLINIC_ADDRESS = $Address
     Run 'npm' @('ci', '--no-audit', '--no-fund') 'npm ci in desktop'
+    # The setup carries the clinic's payload, and this proof does not build one: it proves the shell - the installer's elevated step, the store, the
+    # window. A placeholder is what keeps `npm run dist` from failing on a missing `extraResources` source, and the line printed below says what the
+    # build this proof installs therefore cannot do. Without it the lane read `file source doesn't exist from=...desktop\payload` and went green,
+    # having installed a setup whose `customInstall` runs an `install-host.ps1` that is not in it. The setup that installs a clinic is
+    # `windows-installer.yml`'s, and that lane runs the .exe it built on a clean machine.
+    $placeholder = Join-Path $desktop 'payload'
+    if (-not (Test-Path -LiteralPath $placeholder)) { New-Item -ItemType Directory -Path $placeholder -Force | Out-Null }
+    Set-Content -LiteralPath (Join-Path $placeholder 'README.txt') -Value 'assembled by deploy/windows/setup/build-payload.ps1; this proof builds the shell, not the clinic' -Encoding ASCII
+    Say '  a placeholder payload: this setup proves the shell, not the clinic (that is windows-installer.yml)'
     Run 'npm' @('run', 'dist') 'electron-builder'
   } finally { Pop-Location }
   $installer = Get-ChildItem -LiteralPath (Join-Path $desktop 'dist') -Filter 'KelanCare-Setup-*.exe' | Select-Object -First 1

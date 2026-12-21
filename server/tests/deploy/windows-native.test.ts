@@ -144,7 +144,10 @@ describe('the native Windows stack, as a file', () => {
     // the file is present - which is how the two lanes report on each other instead of each assuming the other did it.
     // Verified by digest, not by size. A size floor passes an error page of the right size and cannot tell age 1.4.0 from 1.3.2 - the one
     // difference that matters here, since 1.4 writes a key format the 1.3 binary in the Docker backup image cannot read.
-    expect(script).toContain('Get-FileHash');
+    // By digest, through the script's own `Get-FileDigest` - not `Get-FileHash`, which is the cmdlet that failed inside the installer's environment
+    // and which a comment in the script still names for that reason.
+    expect(script).toContain('function Get-FileDigest');
+    expect(script).toContain('$binary.ArchiveSha256');
     expect(script).toContain('$binary.ArchiveSha256');
     expect(script).toContain('$binary.FileSha256');
     expect(script).toContain("'f48d8f8f9ebe903ab5027ed067652f2cc1db94bc206976430133b905dcd8e8c7'");
@@ -166,7 +169,7 @@ describe('the native Windows stack, as a file', () => {
     expect(script).toContain('if ($binary.Archive) {');
     // And the pinned digest is what decides whether an existing binary is kept: an `-AgeVersion` bump replaces it instead of reporting the old
     // one as already installed, which is the risk the parameter's own comment describes.
-    expect(script).toContain("$existing = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLower()");
+    expect(script).toContain('$existing = Get-FileDigest $target');
     expect(script).toContain('$existing -eq $binary.FileSha256');
     expect(script).toContain('is not the pinned release (sha256');
     expect(script).toContain('Remove-Item -LiteralPath $target -Force');
@@ -496,6 +499,36 @@ describe('the payload the setup carries', () => {
     expect(buildPayload).toContain('$bashExe = Join-Path $gitTarget');
   });
 
+  it('sets the module path before it asks for a module, and names the module it cannot load', () => {
+    // Two failures in a row with one cause: a PowerShell started by an installer's `nsExec` inherits a `PSModulePath` that does not point at the
+    // modules Windows PowerShell ships, so `Get-FileHash` was "not recognized" at step 2 and `Get-Acl` "could not be loaded" at step 3. The path is set
+    // explicitly, and the modules are loaded before step 1 so a shell that cannot load them says which one and why - instead of the installation
+    // discovering it three steps later.
+    expect(installHost).toContain('$env:PSModulePath = ');
+    expect(installHost).toContain("Join-Path $PSHOME 'Modules'");
+    expect(installHost).toContain('Import-Module -Name $module -ErrorAction Stop');
+    expect(at(installHost, '$env:PSModulePath = ')).toBeLessThan(at(installHost, 'Import-Module -Name $module'));
+    expect(at(installHost, 'Import-Module -Name $module')).toBeLessThan(at(installHost, '$nativeStack = Join-Path $PayloadRoot'));
+    for (const module of ['Microsoft.PowerShell.Security', 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Management']) {
+      expect(installHost).toContain(module);
+    }
+  });
+
+  it('depends on no PowerShell module for the work it does on the machine', () => {
+    // The first install from the setup died at step 2 with `The term 'Get-FileHash' is not recognized`: a PowerShell started by an installer's `nsExec`
+    // inherits an environment where `Microsoft.PowerShell.Utility` does not autoload, while the same script runs perfectly from a normal shell. A cmdlet
+    // that lives in a module is a step that fails in the one context this suite cannot reproduce, so the work is done by .NET instead: the digests, the
+    // zip extraction and the HTTP GET.
+    const code = script.split('\n').filter((line) => !line.trim().startsWith('#'));
+    for (const cmdlet of ['Get-FileHash', 'Expand-Archive', 'Invoke-WebRequest']) {
+      expect(code.some((line) => line.includes(cmdlet))).toBe(false);
+    }
+    expect(script).toContain('function Get-FileDigest');
+    expect(script).toContain('System.Security.Cryptography.SHA256');
+    expect(script).toContain('System.IO.Compression.ZipFile');
+    expect(script).toContain('System.Net.WebRequest');
+  });
+
   it("checks a pinned binary's companions against their own digest", () => {
     // `age-keygen.exe` is the tool that generates the key every backup is encrypted to. It sat in the table as a name to be tested for existence
     // while the README said each file was checked against the same pinned digest: a substituted key generator beside a verified `age.exe` hands over
@@ -503,7 +536,7 @@ describe('the payload the setup carries', () => {
     expect(script).toContain('AlsoSha256');
     expect(script).toContain('1549c7049be32695594bedd09bbd352a94b6013a9d5c43364f3c6cd7a09ab61c');
     expect(script).toContain('Get-CompanionPin');
-    expect(script).toContain('$companionDigest = (Get-FileHash -LiteralPath $companion -Algorithm SHA256).Hash.ToLower()');
+    expect(script).toContain('$companionDigest = Get-FileDigest $companion');
     // A row with a companion and no digest for it is a script defect, not a machine's problem: it throws by name rather than comparing to $null.
     expect(script).toContain('add it to AlsoSha256 in the pinned table');
   });

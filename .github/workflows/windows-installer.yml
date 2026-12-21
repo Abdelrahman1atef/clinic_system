@@ -1,0 +1,261 @@
+name: Windows installer
+
+# 079 (WP-06, #153): the one file a clinic is given. The payload `windows-setup.yml` proves is packed into an NSIS installer here, with the clinic's
+# address compiled in, and the installer is then downloaded and run on a clean runner - because the thing a person double-clicks is the thing that has
+# to be proved, not the directory the payload lives in.
+#
+# The install is run silently in the second job. What that job asserts is what the setup's own final page would claim: the clinic answers on
+# https://clinic.local with the certificate verified, the app is served, the four services are running, and the trust record names the address.
+#
+# Signing is waived for this build (the owner's call, 2026-12-20): the .exe is unsigned, SmartScreen warns, and the warning is expected. What is not
+# waived is saying what happened - `installer.nsh` names each stage as it runs and shows the failing step in a box when there is one.
+
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'deploy/windows/**'
+      - '.github/workflows/windows-installer.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: the setup, built for the clinic's address
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            package-lock.json
+            desktop/package-lock.json
+
+      # The archive the installation unpacks, pinned to a version rather than `latest`, the same file the other two Windows lanes use.
+      - name: the PostgreSQL binaries
+        shell: pwsh
+        run: |
+          $url = 'https://get.enterprisedb.com/postgresql/postgresql-16.11-1-windows-x64-binaries.zip'
+          $zip = 'C:\pg\postgresql-16.11-1-windows-x64-binaries.zip'
+          New-Item -ItemType Directory -Path 'C:\pg' -Force | Out-Null
+          if (-not (Test-Path -LiteralPath $zip)) { Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing }
+          $size = (Get-Item -LiteralPath $zip).Length
+          Write-Host "the archive is $size bytes"
+          if ($size -lt 100MB) { throw "the archive is $size bytes, which is not the EDB binaries zip" }
+
+      - name: the server, built the way the services run it
+        working-directory: server
+        run: |
+          npm ci
+          npm run build
+
+      - name: the clinic app, built the way the gateway serves it
+        env:
+          VITE_API_URL: /api/v1
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build -w client
+
+      # The payload, built by the script that verifies its own binaries again on the clinic's machine, into the directory the installer packs.
+      - name: the payload
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\build-payload.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip -OutputDir desktop\payload
+
+      # The setup itself. `CLINIC_ADDRESS` is what the shell and the installer are compiled with, and the build refuses without it - one build per
+      # clinic, which is the decision recorded in `desktop/address.md`.
+      - name: the setup, for https://clinic.local
+        working-directory: desktop
+        env:
+          CLINIC_ADDRESS: https://clinic.local
+        run: |
+          npm ci --no-audit --no-fund
+          npm run dist
+
+      - name: what was built
+        shell: pwsh
+        run: |
+          Get-ChildItem -LiteralPath desktop\dist -Filter '*.exe' | ForEach-Object {
+            Write-Host ($_.Name + '  ' + [math]::Round($_.Length / 1MB) + ' MB')
+          }
+          $setup = Get-ChildItem -LiteralPath desktop\dist -Filter '*.exe' | Select-Object -First 1
+          if ($setup -eq $null) { throw 'no .exe in desktop\dist: the setup was not built' }
+          # What the setup carries, counted rather than assumed: a payload that lost `server\dist` on the way in is the failure this line answers.
+          foreach ($piece in @('server', 'server\dist', 'client\dist', 'node', 'bin')) {
+            $path = Join-Path 'desktop\payload' $piece
+            $entries = if (Test-Path -LiteralPath $path) { @(Get-ChildItem -LiteralPath $path -Force).Count } else { 'MISSING' }
+            Write-Host ('payload\' + $piece + ': ' + $entries)
+          }
+          Write-Host ('payload\server\dist\server.js: ' + (Test-Path -LiteralPath 'desktop\payload\server\dist\server.js'))
+          $bytes = (Get-ChildItem -LiteralPath 'desktop\payload' -Recurse -File | Measure-Object -Property Length -Sum).Sum
+          Write-Host ('payload: ' + [math]::Round($bytes / 1MB) + ' MB')
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kelancare-setup
+          path: desktop/dist/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  install:
+    name: the setup, run on a machine that has nothing
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: kelancare-setup
+          path: D:\setup
+
+      - name: run the setup, the way a person does
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
+          if ($setup -eq $null) { throw 'the artifact holds no .exe' }
+          Write-Host ('running ' + $setup.FullName + ' (' + [math]::Round($setup.Length / 1MB) + ' MB)')
+          # The artifact arrives with a zone marker; SmartScreen is what a person sees and what signing would remove, and this lane is not testing
+          # SmartScreen. Unblocked, the setup runs.
+          Unblock-File -LiteralPath $setup.FullName
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru
+          if (-not $process.WaitForExit(5400000)) { throw 'the setup did not finish within 90 minutes' }
+          Write-Host ('the setup exited ' + $process.ExitCode)
+          if ($process.ExitCode -ne 0) { throw ('the setup exited ' + $process.ExitCode) }
+
+      # Both lists, side by side, and the setup's own transcript - printed whether the install worked or not, because a silent installer leaves
+      # nothing else behind and the question "where did the program go" is answered by these three listings or by a second run.
+      - name: what the setup did, in its own words
+        if: always()
+        shell: pwsh
+        run: |
+          $shellRoot = Join-Path $env:ProgramFiles 'Kelan Care'
+          Write-Host '=== what the setup carried'
+          $carried = Join-Path $shellRoot 'resources'
+          if (Test-Path -LiteralPath $carried) {
+            Get-ChildItem -LiteralPath $carried -Force | ForEach-Object { Write-Host ('  ' + $_.Name) }
+            $payloadServer = Join-Path $carried 'payload\server'
+            if (Test-Path -LiteralPath $payloadServer) {
+              Write-Host '  payload\server:'
+              Get-ChildItem -LiteralPath $payloadServer -Force | ForEach-Object { Write-Host ('    ' + $_.Name) }
+              Write-Host ('  payload\server\dist\server.js: ' + (Test-Path -LiteralPath (Join-Path $payloadServer 'dist\server.js')))
+            }
+            else { Write-Host '  payload\server: MISSING (the setup removed the payload, or never had it)' }
+          }
+          else { Write-Host ('  ' + $carried + ' is not there') }
+          Write-Host '=== what the installation holds'
+          $hostRoot = 'C:\Program Files\Kelancare'
+          if (Test-Path -LiteralPath $hostRoot) {
+            Get-ChildItem -LiteralPath $hostRoot -Force | ForEach-Object { Write-Host ('  ' + $_.Name) }
+            $app = Join-Path $hostRoot 'Host\app'
+            if (Test-Path -LiteralPath $app) {
+              Get-ChildItem -LiteralPath $app -Force | ForEach-Object { Write-Host ('    app\' + $_.Name) }
+              Write-Host ('    app\dist\server.js: ' + (Test-Path -LiteralPath (Join-Path $app 'dist\server.js')))
+            }
+            else { Write-Host '    Host\app is not there: step 7 did not copy the program' }
+          }
+          else { Write-Host ('  ' + $hostRoot + ' is not there: no step of the installation ran') }
+          Write-Host '=== the setup''s own result file'
+          $result = Join-Path $env:TEMP 'kelancare-setup-result.txt'
+          if (Test-Path -LiteralPath $result) { Get-Content -LiteralPath $result } else { Write-Host ('  ' + $result + ' was not written: customInstall did not reach the end') }
+          Write-Host '=== the pieces the payload has to carry'
+          $payloadRoot = Join-Path $shellRoot 'resources\payload'
+          if (Test-Path -LiteralPath $payloadRoot) {
+            foreach ($piece in @('deploy\windows\native\native-stack.ps1', 'deploy\windows\native\Caddyfile', 'deploy\local\start.sh', 'desktop\installer\trust-root.ps1.in', 'node\node.exe', 'git\usr\bin\bash.exe', 'bin\WinSW.exe', 'bin\caddy.exe', 'bin\age.exe', 'bin\age-keygen.exe', 'bin\rclone.exe', 'server\dist\server.js', 'client\dist\index.html')) {
+              $present = Test-Path -LiteralPath (Join-Path $payloadRoot $piece)
+              Write-Host ('  ' + $piece + ': ' + $(if ($present) { 'present' } else { 'MISSING' }))
+            }
+            Get-ChildItem -LiteralPath $payloadRoot -Filter 'postgresql-*-windows-x64-binaries.zip' -File | ForEach-Object { Write-Host ('  ' + $_.Name + ': present') }
+          }
+          else { Write-Host ('  ' + $payloadRoot + ' is not there') }
+          Write-Host '=== the installation''s own log, if it wrote one'
+          Get-ChildItem $env:TEMP -Filter 'native-stack-*.log' -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host ('--- ' + $_.FullName)
+            Get-Content -LiteralPath $_.FullName -Tail 120
+          }
+          Write-Host '=== the setup''s own log'
+          $setupLog = Join-Path $env:TEMP 'kelancare-setup.log'
+          if (Test-Path -LiteralPath $setupLog) { Get-Content -LiteralPath $setupLog -Tail 400 }
+          else { Write-Host ('  ' + $setupLog + ' was not written: install-host.ps1 did not start') }
+
+      # What the setup says it did, checked from outside it: the shell is where a Start-menu shortcut would point, the program the services run is
+      # inside the installation rather than in the payload the setup carried, and the payload itself is gone with the setup.
+      - name: the shell and the clinic are both installed
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $shell = Join-Path $env:ProgramFiles 'Kelan Care\Kelan Care.exe'
+          if (-not (Test-Path -LiteralPath $shell)) { throw ($shell + ' is not there: the shell was not installed') }
+          Write-Host ('shell: ' + $shell)
+          foreach ($path in @('C:\Program Files\Kelancare\Host\app\dist\server.js', 'C:\Program Files\Kelancare\Host\node\node.exe', 'C:\Program Files\Kelancare\Host\web\index.html')) {
+            if (-not (Test-Path -LiteralPath $path)) { throw ($path + ' is not there: the installation does not carry the program it runs') }
+            Write-Host ('  ' + $path)
+          }
+          # And the payload the setup carried is gone: the clinic runs from the installation, so a gigabyte beside it is a gigabyte nobody asked for.
+          $carried = Join-Path $env:ProgramFiles 'Kelan Care\resources\payload'
+          if (Test-Path -LiteralPath $carried) { throw ($carried + ' is still there: the setup kept the payload it installed from') }
+          Write-Host 'the payload the setup carried has been removed'
+
+      - name: the clinic answers, and the services are running
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $ready = $null
+          for ($attempt = 0; $attempt -lt 30; $attempt++) {
+            try { $ready = Invoke-WebRequest -Uri 'https://clinic.local/health/ready' -UseBasicParsing -TimeoutSec 30; break } catch { Start-Sleep -Seconds 10 }
+          }
+          if ($ready -eq $null) { throw 'the clinic did not answer on https://clinic.local/health/ready' }
+          Write-Host ("/health/ready: HTTP " + $ready.StatusCode + " " + $ready.Content)
+          if ($ready.StatusCode -ne 200) { throw 'the clinic did not answer 200 on its own address' }
+          $app = Invoke-WebRequest -Uri 'https://clinic.local/' -UseBasicParsing -TimeoutSec 60
+          if ($app.StatusCode -ne 200) { throw 'the app was not served' }
+          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+            $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+            if ($null -eq $service) { throw ($name + ' is not installed') }
+            Write-Host ($name + ': ' + $service.Status)
+            if ($service.Status -ne 'Running') { throw ($name + ' is ' + $service.Status) }
+          }
+          $record = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json' -Raw | ConvertFrom-Json
+          Write-Host ('trusted root: ' + $record.thumbprint + ' for ' + $record.address)
+          if ($record.address -ne 'https://clinic.local') { throw ('the trust record names ' + $record.address) }
+
+      # And when the clinic did not come up, run the entry point by hand from the payload the setup left behind. A silent installer swallows everything
+      # the nine steps said; this prints the failure with the file name in it. The payload is only removed on success, so after a failure it is there.
+      - name: the installation, run by hand, when the setup did not finish it
+        if: always()
+        shell: powershell
+        run: |
+          $payload = Join-Path $env:ProgramFiles 'Kelan Care\resources\payload'
+          if (-not (Test-Path -LiteralPath (Join-Path $payload 'install-host.ps1'))) {
+            Write-Host ('no payload to run at ' + $payload + ': the setup finished, or never carried one')
+            return
+          }
+          Write-Host ('running ' + (Join-Path $payload 'install-host.ps1') + ' by hand')
+          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $payload 'install-host.ps1') -PayloadRoot $payload -ClinicAddress https://clinic.local
+          Write-Host ('install-host.ps1 exited ' + $LASTEXITCODE)
+
+      - name: the installation's log, when it failed
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem $env:TEMP -Filter 'native-stack-*.log' -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "=== $($_.FullName)"
+            Get-Content -LiteralPath $_.FullName -Tail 200
+          }
+          foreach ($name in @('clinic-api', 'clinic-worker', 'clinic-gateway')) {
+            foreach ($suffix in @('.out.log', '.err.log')) {
+              $path = Join-Path 'C:\ProgramData\Kelancare\Logs' ($name + $suffix)
+              if (Test-Path -LiteralPath $path) { Write-Host "=== $path"; Get-Content -LiteralPath $path -Tail 80 }
+            }
+          }

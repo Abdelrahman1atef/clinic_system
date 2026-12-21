@@ -390,6 +390,14 @@ jobs:
       - name: A window opens
         working-directory: desktop
         run: xvfb-run -a npx playwright test
+      # The setup carries the clinic's payload, and the payload is assembled on Windows by `deploy/windows/setup/build-payload.ps1`. This job proves
+      # the packaging config, not the payload, so a placeholder stands in for it - a directory that is not there is a config that names a file
+      # which is not in the tree, which is exactly what this step is here to catch on Linux rather than on the Windows runner.
+      - name: The payload the setup carries, stood in for
+        working-directory: desktop
+        run: |
+          mkdir -p payload
+          printf 'assembled by deploy/windows/setup/build-payload.ps1; this stands in for it when only the packaging config is being proved\n' > payload/README.txt
       # Packaging is where a config names a file that is not in the tree, and that failure otherwise shows up on the Windows machine that builds
       # the installer. `--dir` packs the app without a target, which is enough to prove the config and the files it includes.
       - name: The app packages

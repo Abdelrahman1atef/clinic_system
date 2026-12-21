@@ -40,16 +40,33 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# The module path, set before anything else, because it is the cause of a whole class of failure here rather than one cmdlet at a time: a PowerShell
+# started by an installer's `nsExec` inherits an environment whose `PSModulePath` does not point at the modules that ship with Windows PowerShell, so
+# `Get-FileHash` was "not recognized" at step 2 and `Get-Acl` "could not be loaded" at step 3 - the same fact, discovered twice, at forty minutes a
+# time. Both directories are named rather than inherited: the engine's own modules, and the ones Windows PowerShell 5.1 ships.
+$env:PSModulePath = (Join-Path $PSHOME 'Modules') + ';' + (Join-Path $env:SystemRoot 'system32\WindowsPowerShell\v1.0\Modules')
+# A transcript, because this runs inside a silent installer where there is nothing on screen: the log is the only account of what happened, and the
+# Windows lane prints it when the clinic does not come up. It is written before anything is checked, so a pre-flight failure leaves one too.
+$setupLog = Join-Path $env:TEMP 'kelancare-setup.log'
+try { Start-Transcript -Path $setupLog -Force | Out-Null } catch { }
+function Stop-SetupLog { try { Stop-Transcript | Out-Null } catch { } }
 if ($PayloadRoot -eq '') { $PayloadRoot = $PSScriptRoot }
 $PayloadRoot = (Resolve-Path -LiteralPath $PayloadRoot).Path
 
 function Say([string] $message) { Write-Host $message }
-function Fail([string] $what, [string] $detail) {
+# The nine steps are exit codes 1 to 9, and the installer reads the code as the step it stopped at. A payload missing a piece never reached step 1,
+# so it gets its own code and its own sentence: "stopped at step 1" would name the installation tree rather than the file that is not there. There
+# is deliberately no `exit 1` in this file - the only failures before the steps are these, and the only code 1 that reaches the installer is
+# native-stack's own step 1.
+function Fail-Preflight([string] $what, [string] $detail) {
   Say ''
-  Say ('FAILED: ' + $what)
+  Say ('FAILED before the first step: ' + $what)
   Say ('  ' + $detail)
   Say ('  payload: ' + $PayloadRoot)
-  exit 1
+  Say '  This is a fault in the payload, not in this machine: nothing was changed.'
+  Say ('  log: ' + $setupLog)
+  Stop-SetupLog
+  exit 10
 }
 
 Say ('the clinic, from the payload in ' + $PayloadRoot)
@@ -73,12 +90,33 @@ $required = @(
 )
 foreach ($item in $required) {
   $full = Join-Path $PayloadRoot $item.Path
-  if (-not (Test-Path -LiteralPath $full)) { Fail ($item.What + ' in the payload') ($full + ' is not there') }
+  if (-not (Test-Path -LiteralPath $full)) { Fail-Preflight ($item.What + ' in the payload') ($full + ' is not there') }
   Say ('    ' + $item.Path)
 }
 $postgres = Get-ChildItem -LiteralPath $PayloadRoot -Filter 'postgresql-*-windows-x64-binaries.zip' -File | Select-Object -First 1
-if ($postgres -eq $null) { Fail 'the PostgreSQL binaries archive in the payload' 'no postgresql-*-windows-x64-binaries.zip in ' + $PayloadRoot }
+if ($postgres -eq $null) { Fail-Preflight 'the PostgreSQL binaries archive in the payload' 'no postgresql-*-windows-x64-binaries.zip in ' + $PayloadRoot }
 Say ('    ' + $postgres.Name)
+
+# What this payload actually holds, printed rather than assumed: the two lists the installer's lane needs side by side when the program does not land
+# in the installation - this one, and what step 7 copies. One level deep, and the one file that matters named.
+foreach ($piece in @('server', 'server\dist', 'client\dist', 'node', 'bin')) {
+  $path = Join-Path $PayloadRoot $piece
+  if (Test-Path -LiteralPath $path) {
+    $count = @(Get-ChildItem -LiteralPath $path -Force).Count
+    Say ('    ' + $piece + ': ' + $count + ' entries')
+  }
+  else { Say ('    ' + $piece + ': MISSING') }
+}
+$serverEntry = Join-Path $PayloadRoot 'server\dist\server.js'
+Say ('    server\dist\server.js: ' + (Test-Path -LiteralPath $serverEntry))
+
+# The modules the installation uses, loaded before step 1 rather than discovered at step 3: a pre-flight that names the module is the same shape as the
+# payload check above, and it costs a second instead of a run.
+foreach ($module in @('Microsoft.PowerShell.Security', 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Management')) {
+  try { Import-Module -Name $module -ErrorAction Stop }
+  catch { Fail-Preflight ('the PowerShell module ' + $module) $_.Exception.Message ('The installation needs it and this shell cannot load it. PSModulePath is "' + $env:PSModulePath + '"; the modules are in $PSHOME\Modules and in ' + $env:SystemRoot + '\system32\WindowsPowerShell\v1.0\Modules.') }
+}
+Say ('    modules loaded: Microsoft.PowerShell.Security, Utility, Management (PSModulePath ' + $env:PSModulePath + ')')
 
 $nativeStack = Join-Path $PayloadRoot 'deploy\windows\native\native-stack.ps1'
 $arguments = @(
@@ -96,15 +134,22 @@ $arguments = @(
 )
 Say ''
 Say 'the nine steps the Windows job runs, on this machine:'
-& powershell @arguments
+# Captured rather than left to the console: a child process writes straight to the console handle, and `Start-Transcript` does not record that - which is
+# how a step failed with its message visible nowhere. Everything the nine steps say now goes through this file's own output, and therefore its transcript.
+$native = & powershell @arguments 2>&1 | ForEach-Object { "$_" }
 $code = $LASTEXITCODE
+foreach ($line in $native) { Say ('    ' + $line) }
 if ($code -ne 0) {
   Say ''
   Say ('FAILED at step ' + $code + ' - the step number is the exit code, and the log above says what it expected and what it found.')
   Say ('the installation is at ' + $InstallRoot + ', the data at ' + $DataRoot + ', the log in ' + $env:TEMP)
+  Say ('  setup log: ' + $setupLog)
+  Stop-SetupLog
   exit $code
 }
 Say ''
 Say ('the clinic is at ' + $ClinicAddress + ' on this machine.')
 Say ('the payload in ' + $PayloadRoot + ' is no longer needed: the program and its runtime are in ' + $InstallRoot + ', and the services run from there.')
+Say ('  setup log: ' + $setupLog)
+Stop-SetupLog
 exit 0
