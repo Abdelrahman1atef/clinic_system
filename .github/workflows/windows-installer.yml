@@ -107,6 +107,126 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # 079 (#153): the installer, compiled by the compiler the build actually uses. This exists because the first version of the wizard's page compiled
+  # on a developer's machine and failed in the build: the page used NSIS 3.06.1's StrFunc and electron-builder downloads 3.0.4.1, whose StrFunc has no
+  # `${Using:}` form at all. A check with a different compiler is a check that reads a spelling.
+  #
+  # The URL is electron-builder's own default (app-builder-lib, nsisOptions: nsis-3.0.4.1, and its note that the 3.0.4.2 bundle is broken). It runs
+  # before the Windows job because it takes a minute and fails there instead of twenty minutes into a build.
+  compile:
+    name: the installer compiles, under the NSIS the build uses
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: the NSIS electron-builder downloads
+        run: |
+          set -euo pipefail
+          curl -sSL -o nsis.7z https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z
+          # The digest electron-builder publishes for this archive in its own nsisOptions (SHA-512, base64). A check that decides whether the installer
+          # compiles must not take whatever the network hands it: the whole point is that this job and the build are the same compiler.
+          expected='VKMiizYdmNdJOWpRGz4trl4lD++BvYP2irAXpMilheUP0pc93iKlWAoP843Vlraj8YG19CVn0j+dCo/hURz9+Q=='
+          actual=$(openssl dgst -sha512 -binary nsis.7z | base64 -w0)
+          if [ "$actual" != "$expected" ]; then
+            echo "the NSIS archive is not the release electron-builder pins: sha512 $actual" >&2
+            exit 1
+          fi
+          7z x -y -onsis nsis.7z > /dev/null
+          chmod +x nsis/linux/makensis
+          echo "compiler: $(NSISDIR=$PWD/nsis nsis/linux/makensis -VERSION)"
+      - name: the address the installer carries, generated the way the build generates it
+        working-directory: desktop
+        env:
+          CLINIC_ADDRESS: https://clinic.local
+        run: node scripts/embed-address.mjs
+      # Both passes electron-builder runs: once with BUILD_UNINSTALLER to produce the uninstaller, once without to produce the setup. The page that
+      # failed in the build failed in the first of them, and a harness that compiles only the second would have said the installer was fine.
+      # `-WX` because electron-builder's own compile treats a warning as an error, and two of the failures this check exists to catch were warnings:
+      # a function nothing calls in the uninstaller's pass, and a variable nothing sets. Without the flag the harness would pass and the build would not.
+      - name: compile the installer, and the page it asks
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD installer/harness.nsi
+          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DBUILD_UNINSTALLER installer/harness.nsi
+          rm -f installer/compile-check.exe installer/compile-check-uninstaller.exe
+
+  # 079 (#153): the page's refusals, proved without a person clicking them. A silent install skips every page, so the wizard's own checks were the one
+  # part of this setup nothing exercised - and the first version of it stated a rule it did not check. `/VALIDATEANSWERS` runs the same
+  # `ValidateClinicAnswers` the page runs, from the environment, writes which field was refused, and leaves before installing anything. Each case
+  # below is one thing a person can actually type wrong, plus one set of answers that must be accepted, so a validator that refuses everything fails
+  # here too.
+  validate:
+    name: the wizard's answers, checked the way the page checks them
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: kelancare-setup
+          path: D:\setup
+
+      - name: six answers a person can type wrong, and one that is right
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
+          if ($setup -eq $null) { throw 'the artifact holds no .exe' }
+          Unblock-File -LiteralPath $setup.FullName
+          $resultFile = Join-Path $env:TEMP 'kelancare-validate-result.txt'
+
+          # One case: the answers go in the environment, the setup answers in a file, and the exit code says whether they were accepted.
+          function Test-Answers([string]$Name, [hashtable]$Values, [bool]$Accepted, [string]$Field) {
+            Remove-Item Env:\KELANCARE_CLINIC_NAME, Env:\KELANCARE_CLINIC_NAME_AR, Env:\KELANCARE_CLINIC_COUNTRY, Env:\KELANCARE_OWNER_EMAIL, Env:\KELANCARE_OWNER_PASSWORD, Env:\KELANCARE_OWNER_PASSWORD_AGAIN -ErrorAction SilentlyContinue
+            foreach ($key in $Values.Keys) { Set-Item -Path ('Env:' + $key) -Value $Values[$key] }
+            Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
+            $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S','/VALIDATEANSWERS' -PassThru -Wait
+            if (-not (Test-Path -LiteralPath $resultFile)) { throw ($Name + ': the setup wrote no answer to ' + $resultFile) }
+            $lines = Get-Content -LiteralPath $resultFile
+            Write-Host ('--- ' + $Name)
+            $lines | ForEach-Object { Write-Host ('    ' + $_) }
+            $verdict = ($lines | Where-Object { $_ -like 'result: *' }) -replace 'result: ', ''
+            if ($Accepted) {
+              if ($process.ExitCode -ne 0) { throw ($Name + ': accepted answers exited ' + $process.ExitCode) }
+              if ($verdict -ne 'accepted') { throw ($Name + ': the answers should have been accepted, the setup said ' + $verdict) }
+              return
+            }
+            if ($process.ExitCode -eq 0) { throw ($Name + ': refused answers exited 0, so a setup run would carry on and create a clinic it cannot sign in to') }
+            if ($verdict -ne 'refused') { throw ($Name + ': the answers should have been refused, the setup said ' + $verdict) }
+            $refusedField = ($lines | Where-Object { $_ -like 'field: *' }) -replace 'field: ', ''
+            $sentence = ($lines | Where-Object { $_ -like 'sentence: *' }) -replace 'sentence: ', ''
+            if ($refusedField -ne $Field) { throw ($Name + ': refused ' + $refusedField + ', expected ' + $Field) }
+            if ([string]::IsNullOrWhiteSpace($sentence)) { throw ($Name + ': refused with no sentence for the person to read') }
+          }
+
+          $good = @{
+            KELANCARE_CLINIC_NAME = 'El Nasr Dental Clinic'
+            KELANCARE_CLINIC_NAME_AR = 'عيادة النصر للأسنان'
+            KELANCARE_CLINIC_COUNTRY = 'EG'
+            KELANCARE_OWNER_EMAIL = 'owner@elnasr.clinic'
+            KELANCARE_OWNER_PASSWORD = 'Nasr-Clinic-2026'
+          }
+          Test-Answers 'answers that are right' $good $true ''
+
+          $none = @{}
+          Test-Answers 'no answers at all' $none $false "the clinic's name"
+
+          $noEmail = $good.Clone(); $noEmail.Remove('KELANCARE_OWNER_EMAIL')
+          Test-Answers 'a clinic name and no e-mail' $noEmail $false "the Owner's e-mail"
+
+          $noAt = $good.Clone(); $noAt['KELANCARE_OWNER_EMAIL'] = 'owner.elnasr.clinic'
+          Test-Answers 'an e-mail with no @ in it' $noAt $false "the Owner's e-mail"
+
+          $mismatch = $good.Clone(); $mismatch['KELANCARE_OWNER_PASSWORD_AGAIN'] = 'Nasr-Clinic-2027'
+          Test-Answers 'two passwords that are not the same' $mismatch $false "the Owner's password"
+
+          $short = $good.Clone(); $short['KELANCARE_OWNER_PASSWORD'] = 'aaaaaaaa'
+          Test-Answers 'eight small letters, which is long enough and not enough' $short $false "the Owner's password"
+
+          $noDigit = $good.Clone(); $noDigit['KELANCARE_OWNER_PASSWORD'] = 'Abcdefgh'
+          Test-Answers 'a capital letter and no digit' $noDigit $false "the Owner's password"
+
   install:
     name: the setup, run on a machine that has nothing
     needs: build
@@ -120,6 +240,14 @@ jobs:
 
       - name: run the setup, the way a person does
         shell: pwsh
+        # A silent install skips the wizard page, so the clinic's answers come from the environment - the same five values the page collects, and the
+        # same code path creates the clinic. The password is one the product accepts: 8+, upper, lower, a digit, and not a well-known one.
+        env:
+          KELANCARE_CLINIC_NAME: El Nasr Dental Clinic
+          KELANCARE_CLINIC_NAME_AR: عيادة النصر للأسنان
+          KELANCARE_CLINIC_COUNTRY: EG
+          KELANCARE_OWNER_EMAIL: owner@elnasr.clinic
+          KELANCARE_OWNER_PASSWORD: Nasr-Clinic-2026
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
@@ -168,6 +296,13 @@ jobs:
           Write-Host '=== the setup''s own result file'
           $result = Join-Path $env:TEMP 'kelancare-setup-result.txt'
           if (Test-Path -LiteralPath $result) { Get-Content -LiteralPath $result } else { Write-Host ('  ' + $result + ' was not written: customInstall did not reach the end') }
+          # The step that creates the Owner leaves its own one-line answer, and the report bootstrap.js wrote says whether it thought it succeeded. Both
+          # are printed here: when the clinic is missing, the reason is in one of these two files and nowhere else.
+          foreach ($name in @('kelancare-owner-result.txt', 'kelancare-bootstrap-result.json')) {
+            $path = Join-Path $env:TEMP $name
+            Write-Host ('=== ' + $name)
+            if (Test-Path -LiteralPath $path) { Get-Content -LiteralPath $path -Raw | Write-Host } else { Write-Host '  not written' }
+          }
           Write-Host '=== the pieces the payload has to carry'
           $payloadRoot = Join-Path $shellRoot 'resources\payload'
           if (Test-Path -LiteralPath $payloadRoot) {
@@ -205,6 +340,47 @@ jobs:
           $carried = Join-Path $env:ProgramFiles 'Kelan Care\resources\payload'
           if (Test-Path -LiteralPath $carried) { throw ($carried + ' is still there: the setup kept the payload it installed from') }
           Write-Host 'the payload the setup carried has been removed'
+
+      # The whole point of the wizard: a setup that leaves a clinic nobody can sign in to is a setup that failed. This signs in as the Owner the setup
+      # created, over the clinic's own address with the certificate verified, and requires a session back.
+      - name: the Owner the setup created can sign in
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+          # The setup's own account of what it did, printed whether or not it is right: it is the only record a silent install leaves.
+          $resultPath = Join-Path $env:TEMP 'kelancare-setup-result.txt'
+          Write-Host '=== the setup''s own result file'
+          if (Test-Path -LiteralPath $resultPath) {
+            Get-Content -LiteralPath $resultPath | ForEach-Object { Write-Host ('  ' + $_) }
+          } else {
+            Write-Host ('  ' + $resultPath + ' was not written: customInstall did not reach its end')
+          }
+
+          # The clinic has to be answering before "the sign-in failed" means anything. An API still starting, an Owner who was never created, and an
+          # Owner who cannot sign in are three different faults, and a step that reports one of them for all three sends the reader to the wrong place.
+          $ready = $null
+          for ($attempt = 0; $attempt -lt 30; $attempt++) {
+            try { $ready = Invoke-WebRequest -Uri 'https://clinic.local/health/ready' -UseBasicParsing -TimeoutSec 30; break } catch { Start-Sleep -Seconds 10 }
+          }
+          if ($ready -eq $null) { throw 'the clinic never answered /health/ready, so the Owner was never asked to sign in: this says nothing about the sign-in' }
+          Write-Host ('/health/ready: HTTP ' + $ready.StatusCode)
+
+          $result = Get-Content -LiteralPath $resultPath -Raw
+          if ($result -notmatch 'clinic: created for owner@elnasr\.clinic') {
+            throw 'the clinic answers, but the setup did not report creating its Owner - the result file printed above is what it said'
+          }
+
+          $body = @{ email = 'owner@elnasr.clinic'; password = 'Nasr-Clinic-2026' } | ConvertTo-Json
+          try {
+            $response = Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/login' -Method POST -ContentType 'application/json' -Body $body -UseBasicParsing -TimeoutSec 60
+          } catch {
+            throw ('the clinic is ready and the setup reported an Owner, and the sign-in was refused: ' + $_.Exception.Message)
+          }
+          $payload = $response.Content | ConvertFrom-Json
+          if ($payload.data.token -eq $null) { throw ('the sign-in answered ' + $response.StatusCode + ' without a session: ' + $response.Content) }
+          Write-Host 'the Owner signs in with the password the setup was given'
 
       - name: the clinic answers, and the services are running
         shell: powershell

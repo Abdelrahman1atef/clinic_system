@@ -52,8 +52,13 @@ test('the installer is a per-machine NSIS build, and every file it names is in t
   // thing the setup carries: the binaries, the runtime, the shell and the server the clinic's services run, assembled by `build-payload.ps1`.
   assert.deepEqual(build.extraResources, [
     { from: 'installer/generated/trust-root.ps1', to: 'trust-root.ps1' },
+    { from: 'installer/create-owner.ps1', to: 'create-owner.ps1' },
     { from: 'payload', to: 'payload' },
   ]);
+  // The script that creates the clinic's Owner travels with the setup, because the runtime it calls travels in the payload and neither is on the
+  // machine before this runs.
+  assert.ok(exists('installer/create-owner.ps1'));
+  assert.ok(exists('installer/clinic-page.nsh'));
   assert.ok(exists('installer/trust-root.ps1.in'));
   // Stored rather than re-compressed: the payload is a gigabyte of archives, a Node runtime and a portable Git, so compression buys the download
   // nothing it does not already have and costs the build and the install minutes each.
@@ -120,6 +125,195 @@ test('the installer installs the clinic itself, from the payload it carries, and
   // picked up for a pre-flight case and reintroduce the ambiguity. Anchored to a whole line, because the comment above explains the absence by
   // naming the code.
   assert.doesNotMatch(installHost, /^\s*exit 1\s*$/m);
+});
+
+test('the setup asks for the clinic, and creates its Owner before it finishes', () => {
+  // The first version of this setup installed a clinic nobody could sign in to: the services came up, the app loaded, and the login screen had no
+  // account behind it. The page is the answer to both complaints at once - the setup says what it is about to do, and it creates the account.
+  const nsh = fs.readFileSync(path.join(root, build.nsis.include), 'utf8');
+  const page = fs.readFileSync(path.join(root, 'installer/clinic-page.nsh'), 'utf8');
+  assert.match(nsh, /!include "\$\{__FILEDIR__\}\\clinic-page\.nsh"/);
+  assert.match(nsh, /!macro customPageAfterChangeDir[\s\S]*?Page custom ClinicPageCreate ClinicPageLeave[\s\S]*?!macroend/);
+  // The five answers, and each refusal names the field: a clinic name in English, a country, the Owner's e-mail, and the password twice.
+  for (const field of ['ClinicNameEnField', 'ClinicCountryField', 'ClinicOwnerEmailField', 'ClinicPasswordField', 'ClinicPasswordAgainField']) {
+    assert.match(page, new RegExp('\\$\\{' + 'NSD_GetText' + '\\} \\$' + field));
+  }
+  assert.match(page, /The clinic needs a name in English/);
+  assert.match(page, /The two passwords are not the same/);
+  assert.match(page, /has no @ in it/);
+  // The values go to a file rather than a command line, and the password to its own file.
+  assert.match(page, /kelancare-clinic\.txt/);
+  assert.match(page, /kelancare-owner-password\.txt/);
+  // And the install runs it, after the services are up (the CLI talks to the API) and before the certificate step.
+  assert.match(nsh, /!macro customInstall[\s\S]*?install-host\.ps1[\s\S]*?Call CreateOwnerStep[\s\S]*?trust-root\.ps1[\s\S]*?!macroend/);
+  assert.match(nsh, /create-owner\.ps1" -ValuesFile/);
+  assert.match(nsh, /-BootstrapScript "\$\{CLINIC_HOST\}\\app\\dist\\cli\\bootstrap\.js"/);
+  assert.match(nsh, /-EnvFile "C:\\ProgramData\\Kelancare\\Configuration\\\.env"/);
+  // Silent installs skip the page, so they take the same five values from the environment - and a silent run with none of them says so rather than
+  // installing a clinic nobody can sign in to.
+  for (const variable of ['KELANCARE_CLINIC_NAME', 'KELANCARE_CLINIC_NAME_AR', 'KELANCARE_CLINIC_COUNTRY', 'KELANCARE_OWNER_EMAIL', 'KELANCARE_OWNER_PASSWORD']) {
+    assert.match(nsh, new RegExp(variable));
+  }
+  assert.match(nsh, /a silent install was given no KELANCARE_\* values/);
+  // The step reads what the script said, not only its exit code: a result file that says "refused, see the log" sends a clinic to a file it cannot
+  // read, and under `/S` the child's output goes nowhere a person will look.
+  assert.match(nsh, /nsExec::ExecToStack \/TIMEOUT=\d+ 'powershell[^']*create-owner\.ps1/);
+  // Bounded, like the Owner question: a child that never exits would otherwise burn the job's ninety-minute wait and print nothing.
+  assert.match(nsh, /\$0 == "timeout"/);
+  assert.match(nsh, /Pop \$7/);
+  assert.match(nsh, /create-owner\.ps1 exited \$0, and it said:/);
+  // The four answers the script can give, each with its own sentence.
+  for (const code of ['$0 == 0', '$0 == 2', '$0 == 3']) { assert.ok(nsh.includes(code), `${code} is handled`); }
+  assert.match(nsh, /The clinic was created\. Its Owner signs in as/);
+  assert.match(nsh, /already exist on this computer/);
+});
+
+test('the script that creates the Owner hands the CLI what it expects, and maps its answers', () => {
+  const script = fs.readFileSync(path.join(root, 'installer/create-owner.ps1'), 'utf8');
+  // The two variables the CLI already understands, and the `.env` the API itself is started with: `dotenv` reads the working directory, so the CLI
+  // runs from the installation's app directory with the same file the service uses.
+  assert.match(script, /BOOTSTRAP_ARGS_FILE/);
+  assert.match(script, /OWNER_PASSWORD_FILE/);
+  assert.match(script, /"--env-file="/);
+  assert.match(script, /Set-Location -LiteralPath \$WorkDir/);
+  // UTF-8 without a byte order mark, because a BOM becomes the first character of the password and the Owner cannot sign in with what they typed.
+  assert.match(script, /UTF8Encoding\(\$false\)/);
+  // Success is the exit code and the report the CLI wrote, never a phrase in the CLI's output: a log line that contains a sentence is not an account
+  // of what happened, and this is the step that decides whether the setup tells a clinic its Owner was created.
+  assert.match(script, /\[string\]\$ReportFile/);
+  assert.match(script, /"--report-file="/);
+  assert.match(script, /\$report\.ok -eq \$true/);
+  assert.match(script, /\$report\.alreadyExists -eq \$true/);
+  assert.doesNotMatch(script, /-match 'bootstrap complete'/, 'the success of the CLI is not a phrase to match');
+  assert.doesNotMatch(script, /-match 'already has an active Owner'/, 'nor is "already exists"');
+  assert.match(script, /exit 2/);
+  assert.match(script, /exit 3/);
+  // Windows PowerShell 5.1 turns a native command's stderr into a terminating error under `$ErrorActionPreference = 'Stop'`, and node writes a banner
+  // to stderr on every run. That killed this script before bootstrap was asked anything, and the setup reported "bootstrap refused" for a command that
+  // had never run - so the preference is relaxed around the one native call, and this is what keeps it that way.
+  assert.match(script, /\$ErrorActionPreference = 'Continue'/);
+  assert.match(script, /\$ErrorActionPreference = \$strict/);
+  assert.match(script, /bootstrap\.js exited ' \+ \$code/);
+  // Nothing here needs a PowerShell module: this runs in the same kind of shell the installation does.
+  const code = script.split('\n').filter((line) => !line.trim().startsWith('#'));
+  for (const cmdlet of ['Get-FileHash', 'ConvertTo-Json', 'Import-Module']) {
+    assert.equal(code.some((line) => line.includes(cmdlet)), false, `${cmdlet} would need a module`);
+  }
+});
+
+test('the wizard checks the rules it states, in one place, and the lane runs the same function', () => {
+  // The page said "8 characters, a capital, a small letter and a digit" and checked the length only: `aaaaaaaa` passed the page, the whole install
+  // ran, and `bootstrap.js` refused at the end - the failure the page exists to prevent, while the page said it had prevented it. The three classes
+  // are checked here, in the function both the page and the lane call.
+  const page = fs.readFileSync(path.join(root, 'installer/clinic-page.nsh'), 'utf8');
+  const nsh = fs.readFileSync(path.join(root, build.nsis.include), 'utf8');
+  assert.match(page, /Function ValidateClinicAnswers/);
+  for (const set of ['ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz', '0123456789']) {
+    assert.ok(page.includes(`!insertmacro IsInSet "${set}" "$R1" $R9`), `${set} is one of the three classes the label promises`);
+  }
+  for (const sentence of ['has no capital letter', 'has no small letter', 'has no digit']) {
+    assert.ok(page.includes(sentence), `${sentence} is a refusal a person can read`);
+  }
+  // The page refuses through the shared function, and the sentence it shows is the one that function produced.
+  assert.match(page, /Function ClinicPageLeave[\s\S]*?Call ValidateClinicAnswers[\s\S]*?\$\{If\} \$ClinicError != ""[\s\S]*?MessageBox MB_ICONEXCLAMATION\|MB_OK "\$ClinicError"[\s\S]*?Abort[\s\S]*?\$\{EndIf\}/);
+  // No plugin: the compiler that builds this is NSIS 3.0.4.1 (electron-builder's), and its StrFunc has no `${Using:}` form - which is how the first
+  // version of this page compiled locally and failed the build. The compile job is the real check; this one keeps the dependency from creeping back.
+  for (const file of ['installer/clinic-page.nsh', 'installer/installer.nsh']) {
+    // The prose may name the plugin to explain why it is not used; the code may not use it. Comments are `;` lines, as they are everywhere in NSIS.
+    const code = fs
+      .readFileSync(path.join(root, file), 'utf8')
+      .split('\n')
+      .filter((line) => !line.trim().startsWith(';'))
+      .join('\n');
+    assert.equal(/^\s*!include\s+"StrFunc\.nsh"/m.test(code), false, `${file} must not include a plugin the build's NSIS may not have`);
+    assert.equal(code.includes('${Using:'), false, `${file} must not use the form only newer StrFunc has`);
+  }
+  assert.ok(exists('installer/harness.nsi'), 'the script the compile job runs');
+  const harnessText = fs.readFileSync(path.join(root, 'installer/harness.nsi'), 'utf8');
+  // The comments explain the order and name both files, so the order is read from the code.
+  const harness = harnessText
+    .split('\n')
+    .filter((line) => !line.trim().startsWith(';'))
+    .join('\n');
+  assert.match(harness, /!include "installer\.nsh"/);
+  // The order is the point: electron-builder includes a custom include before MUI2, so the page may not use a macro MUI2 defines at the point it is
+  // written. A harness that includes MUI2 first cannot see that - the build failed on `MUI_HEADER_TEXT` while this harness said everything was fine.
+  assert.ok(
+    harness.indexOf('!include "installer.nsh"') < harness.indexOf('!include "MUI2.nsh"'),
+    'the harness includes the installer before MUI2, as the build does',
+  );
+  // And both passes: the page failed in the uninstaller's, which has no MUI2 at all.
+  assert.match(harness, /!ifdef BUILD_UNINSTALLER/);
+  // The compile job passes `-WX`, because electron-builder's does: a function nothing calls in the uninstaller's pass, and a variable nothing sets, are
+  // both warnings there and both were failures in the build. A harness without the flag passes on code the build refuses.
+  const workflow = fs.readFileSync(path.join(root, '../.github/workflows/windows-installer.yml'), 'utf8');
+  assert.match(workflow, /makensis -V2 -WX -NOCD installer\/harness\.nsi/);
+  assert.match(workflow, /makensis -V2 -WX -NOCD -DBUILD_UNINSTALLER installer\/harness\.nsi/);
+  // What the harness writes is a build artefact, not the product: it writes into the installer folder, and the folder's ignore file covers both files.
+  // The first version wrote `compile-check.exe` into whatever directory makensis was run from, and it was committed to the repo root.
+  assert.match(harness, /OutFile "\$\{__FILEDIR__\}\\compile-check\.exe"/);
+  const ignore = fs.readFileSync(path.join(root, '.gitignore'), 'utf8');
+  for (const artefact of ['installer/compile-check.exe', 'installer/compile-check-uninstaller.exe']) {
+    assert.ok(ignore.includes(artefact), `${artefact} is ignored`);
+  }
+  // And nothing built is tracked at all: a 76 KB installer binary in the tree is a file nobody can read in review.
+  try {
+    const tracked = execFileSync('git', ['ls-files', '*.exe'], { cwd: root, encoding: 'utf8' }).trim();
+    assert.equal(tracked, '', `no .exe is tracked, found: ${tracked}`);
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('not found')) return;
+    throw err;
+  }
+  assert.match(page, /!ifndef BUILD_UNINSTALLER/, 'the page is compiled only in the pass that has MUI2');
+  // The lane drives the same function from the environment: `/VALIDATEANSWERS` writes which field was refused and leaves before installing
+  // anything, so the refusals are proved against the compiled setup rather than by a person clicking them.
+  assert.match(nsh, /!macro customInit[\s\S]*?\/VALIDATEANSWERS[\s\S]*?Call ValidateAnswersFromEnvironment[\s\S]*?Quit[\s\S]*?!macroend/);
+  assert.match(nsh, /Function ValidateAnswersFromEnvironment[\s\S]*?Call ValidateClinicAnswers[\s\S]*?kelancare-validate-result\.txt/);
+  assert.match(nsh, /field: \$ClinicErrorField/);
+  // A refusal exits non-zero: a setup run that carries on after one creates a clinic nobody can sign in to.
+  assert.match(nsh, /SetErrorLevel 1/);
+});
+
+test('the clinic page asks the database whether an Owner exists, and a silent install with no answers is not a success', () => {
+  const page = fs.readFileSync(path.join(root, 'installer/clinic-page.nsh'), 'utf8');
+  const nsh = fs.readFileSync(path.join(root, build.nsis.include), 'utf8');
+  // The page is skipped when the clinic already has an Owner - the answers would be ignored and the person would think they had changed the
+  // Owner's password. The answer comes from the database, through the CLI the previous install left behind: a marker left by a clinic whose Owner
+  // was deleted, or whose database was restored from before the Owner existed, is exactly the case where trusting a file reports a successful
+  // install with nobody able to sign in.
+  assert.match(page, /Function ClinicPageCreate[\s\S]*?Call AskHasOwner[\s\S]*?\$2 == 0[\s\S]*?Abort[\s\S]*?\$\{EndIf\}/);
+  assert.match(nsh, /Function AskHasOwner[\s\S]*?--has-owner[\s\S]*?FunctionEnd/);
+  assert.match(nsh, /Function AskHasOwner[\s\S]*?\$2 != 0[\s\S]*?\$2 != 1[\s\S]*?StrCpy \$2 "2"/, 'cannot tell is its own answer');
+  // The question is bounded, and the answer is taken off the stack: a page that waits on a database connect looks hung, and a stack that grows by one
+  // string on every page create is a crash on the tenth page with nothing pointing at it.
+  assert.match(nsh, /nsExec::ExecToStack \/TIMEOUT=\d+ '"/);
+  assert.match(nsh, /nsExec::ExecToStack \/TIMEOUT=\d+[\s\S]{0,400}?Pop \$2[\s\S]{0,300}?Pop \$R0/);
+  // The step asks the same question before it asks a person anything, and deletes a stale marker rather than believing it.
+  assert.match(nsh, /Function CreateOwnerStep[\s\S]*?Call AskHasOwner[\s\S]*?\$2 == 0[\s\S]*?Call WriteOwnerMarker[\s\S]*?Return/);
+  assert.match(nsh, /\$2 == 1[\s\S]{0,120}?Delete "\$\{OWNER_MARKER\}"/);
+  // "Already exists" is the same fact however it was learned - from the database before the step, or from the CLI during it - so the marker is
+  // written on both, and the uninstaller removes it.
+  assert.match(nsh, /\$0 == 2[\s\S]{0,300}?Call WriteOwnerMarker/);
+  assert.match(nsh, /!macro customUnInstall[\s\S]*?Delete "\$\{OWNER_MARKER\}"/);
+  // The silent run with no values writes its line, and then says it failed: a setup that installs a clinic nobody can sign in to has not succeeded.
+  assert.match(nsh, /a silent install was given no KELANCARE_\* values"[\s\S]{0,200}?SetErrorLevel 1/);
+  // The result file is one handle (nothing re-opens it, which is what corrupted it), and every write pushes its buffer out: a setup killed half way
+  // through still leaves what it had reached, which is the only reason the file exists.
+  assert.match(nsh, /!macro AppendResultLine LINE[\s\S]{0,600}?FileWrite \$6[\s\S]{0,600}?FileSeek \$6 0 END/);
+  assert.match(nsh, /FileOpen \$6 "\$TEMP\\kelancare-setup-result\.txt" w/);
+});
+
+test('the flag the script passes and the flag the CLI reads are the same flag', () => {
+  // This is the defect that got through: `create-owner.ps1` builds one token, `--report-file=<path>`, and the CLI read only the two-token form. No
+  // report was written, the script's success branch requires one, and an install that created the clinic reported that it had not. Both sides are
+  // checked against each other here so neither can drift again.
+  const script = fs.readFileSync(path.join(root, 'installer/create-owner.ps1'), 'utf8');
+  const cli = fs.readFileSync(path.join(root, '../server/src/cli/bootstrap.ts'), 'utf8');
+  assert.match(script, /\("--report-file=" \+ \$ReportFile\)/);
+  assert.match(cli, /arg\.startsWith\('--report-file='\)/, 'the CLI reads the spelling the script passes');
+  assert.match(cli, /argv\.indexOf\('--report-file'\)/, 'and the two-token spelling a person types');
+  // The other flag the setup passes is the question the page asks, and it is answered with a code rather than a sentence.
+  assert.match(cli, /export const hasOwnerFlag/);
 });
 
 test('the installer trusts the certificate while it is elevated, and never fails the install over it', () => {

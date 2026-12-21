@@ -3,34 +3,293 @@
 ; 1. The clinic itself: the database, the API, the worker, the gateway, the name and the certificate - the payload's own entry point,
 ;    `install-host.ps1`, which is the same file `.github/workflows/windows-setup.yml` runs on a runner with Git and Node taken off it. It runs here
 ;    because this is the one moment the installer is elevated, and because a second elevation for the same product reads as broken.
-; 2. The certificate, again, from `resources\trust-root.ps1`: the host's step 9 already trusts the root it generated, and this is the same script
-;    with the same address. It is idempotent, and running it here is what covers an installation whose gateway came up after step 9 gave up on it.
+; 2. The clinic and its Owner: `bootstrap.js` through `create-owner.ps1`, with the answers the wizard page collected (`clinic-page.nsh`). Without this
+;    the setup installs a clinic nobody can sign in to - which is what the first version of it did, and what the Owner found at the login screen.
+; 3. The certificate, from `resources\trust-root.ps1`: the host's step 9 already trusts the root it generated, and this is the same script with the
+;    same address. It is idempotent, and running it here is what covers an installation whose gateway came up after step 9 gave up on it.
 ;
 ; A failure in (1) means there is no clinic: the shell would open onto nothing. NSIS is a poor place to read a failure and report it, but it is the
 ; only place that can say so while the person is still looking at the setup, so it says it in one box - which step, what that means, and the log to
 ; send - and then finishes. It does not abort: a clinic with the product and no services can be helped by running the same setup again, and the
 ; script it runs is idempotent, while an install that stops half way leaves a person with nothing to open and nothing to send.
 ;
-; The exit code is the language, and it has three kinds of answer rather than one: 1-9 are the nine steps, 10 is the payload failing its own
+; The exit codes are the language, and they have three kinds of answer rather than one: 1-9 are the nine steps, 10 is the payload failing its own
 ; pre-flight check (a file missing from inside the setup, which is a fault in the download and never in the machine), and anything that is not a
 ; number is `nsExec` failing to start PowerShell at all - which the box must not render as "step error of 9".
 
 !include "LogicLib.nsh"
-; `${__FILEDIR__}` is the directory WITHOUT a trailing separator, so the separator is written here. A case resolves this line to a file rather than
-; comparing the string, which is how the first version of it - `${__FILEDIR__}generated` - shipped: it built `installergenerated\address.nsh` and the
-; manifest case happily asserted the broken spelling.
+!include "FileFunc.nsh"
 !include "${__FILEDIR__}\generated\address.nsh"
 
+; The installation the payload builds: `native-stack.ps1`'s own defaults, which the clinic's services run from. Defined before the page, because the
+; page asks the installed CLI whether this computer already has an Owner.
+!define CLINIC_HOST "C:\Program Files\Kelancare\Host"
+; The clinic's own configuration, the same file the services are started with.
+!define CLINIC_ENV "C:\ProgramData\Kelancare\Configuration\.env"
+; Written when this setup created the Owner - a cache of the answer, never the answer itself.
+!define OWNER_MARKER "C:\ProgramData\Kelancare\Configuration\owner-created.txt"
+
+!include "${__FILEDIR__}\clinic-page.nsh"
+
+; The clinic's details, checked by the same function the page uses, without a window: the Windows lane runs the compiled setup with
+; `/VALIDATEANSWERS` and one set of answers per case, and reads which field was refused from a file rather than from a box nobody can click. It is
+; the only way to prove the page's refusals in a lane, and it runs in seconds because it stops before anything is installed.
+; Everything from here to the install macro belongs to the pass that installs: electron-builder compiles this script twice, and in the uninstaller's pass
+; these functions are never called - which is `warning 6010`, and that compile treats a warning as an error.
+!ifndef BUILD_UNINSTALLER
+
+Function ValidateAnswersFromEnvironment
+  ReadEnvStr $ClinicNameEn "KELANCARE_CLINIC_NAME"
+  ReadEnvStr $ClinicNameAr "KELANCARE_CLINIC_NAME_AR"
+  ReadEnvStr $ClinicCountry "KELANCARE_CLINIC_COUNTRY"
+  ReadEnvStr $ClinicOwnerEmail "KELANCARE_OWNER_EMAIL"
+  ReadEnvStr $ClinicPassword "KELANCARE_OWNER_PASSWORD"
+  ReadEnvStr $ClinicPasswordAgain "KELANCARE_OWNER_PASSWORD_AGAIN"
+  ; One password unless the case is about the two not matching, which is why there is a sixth variable at all.
+  ${If} $ClinicPasswordAgain == ""
+    StrCpy $ClinicPasswordAgain $ClinicPassword
+  ${EndIf}
+  Call ValidateClinicAnswers
+
+  FileOpen $0 "$TEMP\kelancare-validate-result.txt" w
+  ${If} $ClinicError == ""
+    FileWrite $0 "result: accepted$\r$\n"
+  ${Else}
+    FileWrite $0 "result: refused$\r$\n"
+    FileWrite $0 "field: $ClinicErrorField$\r$\n"
+    ; The sentence is written whole except its blank line: the file is read line by line, and a sentence that is itself three lines would be
+    ; read as three facts.
+    StrCpy $1 $ClinicError 400
+    StrCpy $3 0
+    StrLen $4 $1
+    ${Do}
+      ${If} $3 >= $4
+        ${ExitDo}
+      ${EndIf}
+      StrCpy $5 "$1" 2 $3
+      ${If} $5 == "$\r$\n"
+        StrCpy $1 $1 $3
+        ${ExitDo}
+      ${EndIf}
+      IntOp $3 $3 + 1
+    ${Loop}
+    FileWrite $0 "sentence: $1$\r$\n"
+  ${EndIf}
+  FileClose $0
+FunctionEnd
+
+!macro customInit
+  ; `/VALIDATEANSWERS` is not an installation: it answers, writes the answer, and leaves. It is checked before anything else in `.onInit` so it
+  ; cannot touch an installed clinic on a runner that already has one.
+  ; Found by looking, not by a plugin: the same reason as `IsInSet` in the page - the compiler that builds this is NSIS 3.0.4.1, and its StrFunc has no
+  ; `${Using:}` form. Sixteen characters, one position at a time.
+  ${GetParameters} $R9
+  StrCpy $R8 ""
+  StrCpy $R6 0
+  StrLen $R7 $R9
+  ${Do}
+    ${If} $R6 >= $R7
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $R5 "$R9" 16 $R6
+    ${If} $R5 == "/VALIDATEANSWERS"
+      StrCpy $R8 "1"
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R6 $R6 + 1
+  ${Loop}
+  ${If} $R8 != ""
+    Call ValidateAnswersFromEnvironment
+    ${If} $ClinicError == ""
+      SetErrorLevel 0
+    ${Else}
+      SetErrorLevel 1
+    ${EndIf}
+    Quit
+  ${EndIf}
+!macroend
+
+; The wizard's one page. Silent installs skip it, and `CreateOwnerStep` then takes the same five values from the environment.
+!macro customPageAfterChangeDir
+  Page custom ClinicPageCreate ClinicPageLeave
+  ; The page's header text is a function defined here, not in the page's own file: this macro is expanded after MUI2 has been included, and the page's
+  ; file is compiled before it.
+  !insertmacro ClinicHeaderFunction
+!macroend
+
+; One handle, opened at the start of the install and closed at the end: the file is written in order and nothing re-opens it. Opening it again
+; for every line looked simpler and was wrong in the build - the result file came back with the beginnings of earlier lines overwritten, so the
+; one account a silent install leaves was unreadable exactly when it was needed. `$6` is the handle and nothing else may use it.
+!macro AppendResultLine LINE
+  FileWrite $6 "${LINE}$\r$\n"
+  ; `FileWrite` buffers: without this, the file only reaches the disk when the handle closes, and a setup killed half way through - the case this file
+  ; exists for - leaves nothing at all. Seeking to the end it is already at pushes the buffer out and keeps the single handle.
+  FileSeek $6 0 END
+!macroend
+
+; 079 (#153): is there an Owner on this computer? The database answers, not a file: a marker left behind by a clinic whose Owner was deleted, or whose
+; database was restored from a backup taken before the Owner existed, is exactly the case where trusting the file would skip the page and report a
+; successful install with nobody able to sign in.
+;
+; 0 = an Owner exists, 1 = none, 2 = cannot tell (no runtime yet, no database, or it is not up). "Cannot tell" is not "exists": a first install has no
+; runtime to ask with, and its page must appear.
+Function AskHasOwner
+  ${IfNot} ${FileExists} "${CLINIC_HOST}\node\node.exe"
+    StrCpy $2 "2"
+    Return
+  ${EndIf}
+  ; Bounded: on a repair install whose database is down, the connect is a timeout rather than an answer, and the page must not look hung while it
+  ; waits. A timeout lands in the same branch as any other failure - "cannot tell", which shows the page.
+  nsExec::ExecToStack /TIMEOUT=15000 '"${CLINIC_HOST}\node\node.exe" "--env-file=${CLINIC_ENV}" "${CLINIC_HOST}\app\dist\cli\bootstrap.js" --has-owner'
+  Pop $2
+  ; The output too: `ExecToStack` leaves it on the stack, and a stack that grows by one string on every page create is a defect that shows up as a
+  ; crash on the tenth page and nowhere else.
+  Pop $R0
+  ${If} $2 != 0
+  ${AndIf} $2 != 1
+    StrCpy $2 "2"
+  ${EndIf}
+FunctionEnd
+
+; Writes the two files `create-owner.ps1` reads. The page has already written them when it ran; a silent install writes them here from the
+; environment, so the same code path creates the clinic either way.
+Function WriteClinicValues
+  ${If} $ClinicCountry == ""
+    StrCpy $ClinicCountry "EG"
+  ${EndIf}
+  Delete "$ClinicValuesFile"
+  Delete "$ClinicPasswordFile"
+  FileOpen $0 "$ClinicValuesFile" w
+  FileWrite $0 "$ClinicNameEn$\r$\n"
+  FileWrite $0 "$ClinicNameAr$\r$\n"
+  FileWrite $0 "$ClinicCountry$\r$\n"
+  FileWrite $0 "$ClinicOwnerEmail$\r$\n"
+  FileClose $0
+  FileOpen $0 "$ClinicPasswordFile" w
+  FileWrite $0 "$ClinicPassword"
+  FileClose $0
+FunctionEnd
+
+; The clinic and its Owner. Called after the host install has succeeded - the API it talks to is the one that install just started.
+; What the page reads as a cache. It says only that an Owner was created and for which address - no secret, and nothing a reader of the clinic's data
+; folder does not already have.
+Function WriteOwnerMarker
+  CreateDirectory "C:\ProgramData\Kelancare\Configuration"
+  FileOpen $3 "${OWNER_MARKER}" w
+  FileWrite $3 "owner: $ClinicOwnerEmail$\r$\n"
+  FileClose $3
+FunctionEnd
+
+Function CreateOwnerStep
+  StrCpy $ClinicValuesFile "$TEMP\kelancare-clinic.txt"
+  StrCpy $ClinicPasswordFile "$TEMP\kelancare-owner-password.txt"
+  ; A clinic that already has an Owner is not asked for one again, and nothing is changed: `bootstrap.js` refuses a second Owner anyway, and a person
+  ; who typed these answers would believe they had set the Owner's password. The answer comes from the database; the marker is only what the page
+  ; leaves behind, and a stale one is deleted here rather than believed.
+  Call AskHasOwner
+  ${If} $2 == 0
+    DetailPrint "A clinic with its Owner is already on this computer; nothing was created and nothing was changed."
+    !insertmacro AppendResultLine "clinic: already existed - an Owner is on this computer, and nothing was changed"
+    Call WriteOwnerMarker
+    Return
+  ${EndIf}
+  ${If} $2 == 1
+    Delete "${OWNER_MARKER}"
+  ${EndIf}
+  ${If} ${Silent}
+    ReadEnvStr $ClinicNameEn "KELANCARE_CLINIC_NAME"
+    ReadEnvStr $ClinicNameAr "KELANCARE_CLINIC_NAME_AR"
+    ReadEnvStr $ClinicCountry "KELANCARE_CLINIC_COUNTRY"
+    ReadEnvStr $ClinicOwnerEmail "KELANCARE_OWNER_EMAIL"
+    ReadEnvStr $ClinicPassword "KELANCARE_OWNER_PASSWORD"
+    ${If} $ClinicNameEn == ""
+    ${OrIf} $ClinicOwnerEmail == ""
+    ${OrIf} $ClinicPassword == ""
+      DetailPrint "No clinic was created: this setup ran silently and was given no KELANCARE_CLINIC_NAME, KELANCARE_OWNER_EMAIL and KELANCARE_OWNER_PASSWORD."
+      !insertmacro AppendResultLine "clinic: not created - a silent install was given no KELANCARE_* values"
+      ; A setup that installs a clinic nobody can sign in to has not succeeded, and must not tell whatever is watching it that it did.
+      SetErrorLevel 1
+      Return
+    ${EndIf}
+    Call WriteClinicValues
+  ${EndIf}
+
+  ${If} $ClinicNameEn == ""
+  ${OrIf} $ClinicOwnerEmail == ""
+  ${OrIf} $ClinicPassword == ""
+    DetailPrint "No clinic was created: the setup did not receive the clinic's name, the Owner's e-mail and password."
+    !insertmacro AppendResultLine "clinic: not created - the setup received no answers"
+    SetErrorLevel 1
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed and running, but no clinic was created, because the setup did not receive the clinic's name and the Owner's sign-in.$\r$\n$\r$\nRun this setup again; it will ask for them. If it does not ask, send us this message and the file kelancare-setup-result.txt from your temporary folder."
+    ${EndIf}
+    Return
+  ${EndIf}
+
+  DetailPrint "Creating the clinic and its Owner..."
+  ; The answer is read, not just the exit code: the reason a clinic was not created is the only useful thing this step can leave behind, and under
+  ; `/S` the child's output goes nowhere a person will look. `$7` is that output and nothing else uses it.
+  nsExec::ExecToStack /TIMEOUT=300000 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\create-owner.ps1" -ValuesFile "$ClinicValuesFile" -PasswordFile "$ClinicPasswordFile" -ReportFile "$TEMP\kelancare-bootstrap-result.json" -NodeExe "${CLINIC_HOST}\node\node.exe" -BootstrapScript "${CLINIC_HOST}\app\dist\cli\bootstrap.js" -EnvFile "C:\ProgramData\Kelancare\Configuration\.env" -WorkDir "${CLINIC_HOST}\app"'
+  Pop $0
+  Pop $7
+  Delete "$ClinicValuesFile"
+  Delete "$ClinicPasswordFile"
+  ${If} $0 == 0
+    DetailPrint "The clinic was created. Its Owner signs in as $ClinicOwnerEmail."
+    !insertmacro AppendResultLine "clinic: created for $ClinicOwnerEmail"
+    Call WriteOwnerMarker
+  ${ElseIf} $0 == 2
+    DetailPrint "A clinic and its Owner already exist on this computer; nothing was created."
+    !insertmacro AppendResultLine "clinic: already existed"
+    Call WriteOwnerMarker
+  ${ElseIf} $0 == "timeout"
+    DetailPrint "The clinic was not created: creating it did not finish within five minutes."
+    ; A hang is a failure with a name, not silence: the job's own wait is ninety minutes, and a step that says nothing for ninety minutes is the same
+    ; step as one that failed with no reason.
+    !insertmacro AppendResultLine "clinic: not created - creating it did not finish within five minutes"
+    !insertmacro AppendResultLine "$7"
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed, but the clinic was not created: the step that creates it did not finish within five minutes.$\r$\n$\r$\nSend us the file kelancare-setup-result.txt from your temporary folder - it holds what that step was given and what it said."
+    ${EndIf}
+  ${ElseIf} $0 == 3
+    DetailPrint "The clinic was not created: the setup could not find the clinic's runtime or the file that creates it."
+    !insertmacro AppendResultLine "clinic: not created - the runtime or create-owner.ps1 was missing"
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed, but the clinic itself was not created: the files the setup needs to create it are missing.$\r$\n$\r$\nSend us the file kelancare-setup-result.txt from your temporary folder, and the log named kelancare-setup.log beside it."
+    ${EndIf}
+  ${Else}
+    DetailPrint "The clinic was not created: create-owner.ps1 exited $0."
+    ; What it said, in the file that reports the failure. A result file that says "refused, see the log" sends a clinic to a file it cannot read; the
+    ; reason belongs where the failure is, and create-owner.ps1 already prints the one sentence that matters.
+    !insertmacro AppendResultLine "clinic: not created - create-owner.ps1 exited $0, and it said:"
+    !insertmacro AppendResultLine "$7"
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed, but the clinic was not created.$\r$\n$\r$\nThe usual reason is the password: it needs at least 8 characters with a capital letter, a small letter and a digit, and it cannot be one everybody knows.$\r$\n$\r$\nRun this setup again and choose another password. The reason the setup was given is in kelancare-setup.log in your temporary folder."
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+!endif
+
 !macro customInstall
+  ; The result file starts here, before anything can fail, and every step appends to it. Under `/S` none of the lines this macro prints is visible -
+  ; `DetailPrint` is suppressed in silent mode and `nsExec`'s log goes to a detail view nobody sees - so this file is the only account a silent install
+  ; leaves. It is what the Windows lane reads when an install leaves no clinic, and what a clinic's support will ask for after a setup that did not work.
+  FileOpen $6 "$TEMP\kelancare-setup-result.txt" w
+  FileWrite $6 "Kelan Care setup$\r$\n"
+  FileWrite $6 "clinic: ${CLINIC_ADDRESS}$\r$\n"
+  FileWrite $6 "payload: $INSTDIR\resources\payload$\r$\n"
+  FileSeek $6 0 END
+
   DetailPrint "Installing the clinic: the database, the services and the gateway on ${CLINIC_ADDRESS}."
   DetailPrint "This takes a few minutes. Leave the setup running until it says it has finished."
-  DetailPrint "Step 1 of 2: the clinic's services..."
+  DetailPrint "Step 1 of 3: the clinic's services..."
   nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}"'
   Pop $0
-  ; Kept, because the certificate step below pops into $0 again and the payload is removed on the strength of this answer.
+  ; Kept, because the steps below pop into $0 again and the payload is removed on the strength of this answer.
   StrCpy $1 $0
   ${If} $0 == 0
-    DetailPrint "The clinic is installed and answering on ${CLINIC_ADDRESS}."
+    DetailPrint "The clinic's services are installed and answering on ${CLINIC_ADDRESS}."
   ${ElseIf} $0 == 10
     DetailPrint "The setup is incomplete: install-host.ps1 exited 10, its own check of the files it carries."
     ; Silent (the CI lane installs this way) must never block on a box nobody is there to dismiss.
@@ -49,22 +308,22 @@
     ${EndIf}
   ${EndIf}
 
-  DetailPrint "Step 2 of 2: trusting the clinic's certificate..."
+  ; Only when the clinic came up: `bootstrap.js` needs the API that step 1 started.
+  ${If} $1 == 0
+    DetailPrint "Step 2 of 3: the clinic and its Owner..."
+    Call CreateOwnerStep
+  ${Else}
+    DetailPrint "Step 2 of 3 skipped: there is no clinic to create an Owner for."
+    !insertmacro AppendResultLine "clinic: not created - the services did not come up"
+  ${EndIf}
+
+  DetailPrint "Step 3 of 3: trusting the clinic's certificate..."
   nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\trust-root.ps1"'
   Pop $0
   DetailPrint "trust-root.ps1 exited $0 (0 = trusted, 1 = could not read or add, 2 = not a certificate; the app will offer the button)"
 
-  ; Under `/S` none of the lines above is visible: `DetailPrint` is suppressed in silent mode and `nsExec`'s log goes to a detail view nobody sees. So
-  ; the answer is also written to a file on the machine - the one the Windows lane reads when an install leaves no clinic, and the one a clinic's
-  ; support will ask for after a setup that did not work. It names the two exit codes, the address and the payload path, so the next question is
-  ; answerable without the machine.
-  FileOpen $2 "$TEMP\kelancare-setup-result.txt" w
-  FileWrite $2 "Kelan Care setup$\r$\n"
-  FileWrite $2 "clinic: ${CLINIC_ADDRESS}$\r$\n"
-  FileWrite $2 "payload: $INSTDIR\resources\payload$\r$\n"
-  FileWrite $2 "install-host.ps1 exit: $1$\r$\n"
-  FileWrite $2 "trust-root.ps1 exit: $0$\r$\n"
-  FileClose $2
+  !insertmacro AppendResultLine "install-host.ps1 exit: $1"
+  !insertmacro AppendResultLine "trust-root.ps1 exit: $0"
   DetailPrint "The result of this setup is in $TEMP\kelancare-setup-result.txt"
 
   ; The payload has done its job once the clinic is installed: the program and its runtime are in `C:\Program Files\Kelancare\Host\app` and
@@ -74,9 +333,13 @@
     RMDir /r "$INSTDIR\resources\payload"
     DetailPrint "The files the setup carried have been removed; the clinic runs from its own installation."
   ${EndIf}
+  FileClose $6
 !macroend
 
 !macro customUnInstall
+  ; Without the marker a reinstall asks for the clinic's details again, which is right: after an uninstall nobody can tell from here whether the
+  ; clinic's data survived, and `bootstrap.js` answers "already exists" if it did.
+  Delete "${OWNER_MARKER}"
   DetailPrint "Removing the certificate this install added, if it added one..."
   nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\trust-root.ps1" -Remove'
   Pop $0
