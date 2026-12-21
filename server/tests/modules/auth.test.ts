@@ -28,6 +28,19 @@ describe('auth module — envelope, credentials and token handling (FR-006..FR-0
     expect(res.body).toMatchObject({ status: 'error', message: msg('errors.invalid_credentials') });
   });
 
+  // 079 (#153): the Owner typed an address with no account and the clinic answered 500 with a reference, which reads as a broken product. This is the
+  // path that has to be identical to a wrong password: the same status and the same message, or the shape of the failure tells an attacker which
+  // addresses exist. It runs here because this suite has a database and answers in a minute.
+  it('answers an address with no account exactly as it answers a wrong password', async () => {
+    const unknown = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: `nobody-${Date.now()}@example.invalid`, password: 'Wrong1234' });
+    expect(unknown.status).toBe(401);
+    expect(unknown.body).toMatchObject({ status: 'error', message: msg('errors.invalid_credentials') });
+    const wrong = await request(app).post('/api/v1/auth/login').send({ email: ADMIN_EMAIL, password: 'Wrong1234' });
+    expect({ status: unknown.status, message: unknown.body.message }).toEqual({ status: wrong.status, message: wrong.body.message });
+  });
+
   it('rejects an inactive account with 403', async () => {
     await prisma.user.updateMany({ where: { email: ADMIN_EMAIL }, data: { status: 'inactive' } });
     const res = await request(app).post('/api/v1/auth/login').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
