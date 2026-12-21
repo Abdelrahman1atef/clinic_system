@@ -334,14 +334,35 @@ describe('deploy.sh keeps backups part of the release (043, audit BKP-01)', () =
     return { boundSeconds: bound ? Number(bound[2]) : null, killsAfter: Boolean(bound?.[1]) };
   };
 
+  /**
+   * A Dockerfile as the builder reads it: a line ending in `\` continues the instruction, so the instruction begins at the
+   * first of those lines. Without this, `RUN \` followed by `npm ci` on the next line is invisible to a per-line match - the
+   * step is real, the bound is missing, and the case passes over it (the reviewer named this gap on #384).
+   */
+  const instructions = (text: string): { line: number; text: string }[] => {
+    const out: { line: number; text: string }[] = [];
+    let buffer = '';
+    let start = 0;
+    text.split('\n').forEach((raw, index) => {
+      const trimmed = raw.replace(/\s+$/, '');
+      if (buffer === '') start = index + 1;
+      const segment = trimmed.replace(/\\$/, '').trim();
+      buffer += buffer === '' ? segment : ` ${segment}`;
+      if (trimmed.endsWith('\\')) return;
+      out.push({ line: start, text: buffer });
+      buffer = '';
+    });
+    if (buffer !== '') out.push({ line: start, text: buffer });
+    return out;
+  };
+
   /** Every `RUN` that installs from the registry, with the bound it carries. */
-  const installSteps = (file: string): { line: number; text: string; boundSeconds: number | null; killsAfter: boolean }[] =>
-    fs
-      .readFileSync(file, 'utf8')
-      .split('\n')
-      .map((text, index) => ({ line: index + 1, text }))
+  const installStepsIn = (text: string): { line: number; text: string; boundSeconds: number | null; killsAfter: boolean }[] =>
+    instructions(text)
       .filter((entry) => /^RUN\b/.test(entry.text) && /\bnpm ci\b/.test(entry.text))
       .map((entry) => ({ ...entry, ...boundOf(entry.text) }));
+
+  const installSteps = (file: string) => installStepsIn(fs.readFileSync(file, 'utf8'));
 
   /** The e2e build phase's own budget, so "bounded" means bounded inside the phase rather than inside the job. */
   const buildPhaseBudgetSeconds = (): number => {
@@ -363,15 +384,13 @@ describe('deploy.sh keeps backups part of the release (043, audit BKP-01)', () =
     // A walk that found nothing would pass silently, which is the failure mode this case exists for.
     expect(dockerfiles.length).toBeGreaterThanOrEqual(3);
     const offenders = dockerfiles.flatMap((file) =>
-      fs
-        .readFileSync(file, 'utf8')
-        .split('\n')
+      instructions(fs.readFileSync(file, 'utf8'))
         // `^RUN npm ci` stopped matching the moment the step was wrapped in `timeout`, which is how a guard stops
         // guarding without anything going red: the line is still an install, so the match is on the install rather than on
-        // the word that used to start the line (#341).
-        .filter((line) => /^RUN\b.*\bnpm ci\b/.test(line))
-        .filter((line) => !line.includes('--fetch-retries=') || !line.includes('--fetch-timeout='))
-        .map((line) => `${path.relative(repoRoot, file)}: ${line}`),
+        // the word that used to start the line (#341). It reads whole instructions for the same reason.
+        .filter((entry) => /^RUN\b.*\bnpm ci\b/.test(entry.text))
+        .filter((entry) => !entry.text.includes('--fetch-retries=') || !entry.text.includes('--fetch-timeout='))
+        .map((entry) => `${path.relative(repoRoot, file)}:${entry.line}: ${entry.text}`),
     );
     expect(offenders).toEqual([]);
   });
@@ -401,12 +420,18 @@ describe('deploy.sh keeps backups part of the release (043, audit BKP-01)', () =
     }
   });
 
-  it('bites: an install with no bound, and one that cannot fit the phase, are both reported', () => {
+  it('bites: an install with no bound, a continued one, and one that cannot fit the phase, are all reported', () => {
     // The shape this change replaced, and the shape a later edit might put back.
     const unbounded = 'RUN npm ci --fetch-retries=5 --fetch-timeout=120000';
     expect(boundOf(unbounded)).toEqual({ boundSeconds: null, killsAfter: false });
 
-    // And the bound removed from the line that is actually in the file, not from a string written here.
+    // The gap the reviewer named: the instruction starts on the `RUN` line and the install is on the next one.
+    const continued = 'FROM node:24-alpine AS build\nRUN \\\n    npm ci --fetch-retries=5 --fetch-timeout=120000\n';
+    const found = installStepsIn(continued);
+    expect(found.map((step) => step.line)).toEqual([2]);
+    expect(found[0].boundSeconds).toBeNull();
+
+    // And the bound removed from the instruction that is actually in the file, not from a string written here.
     const real = installSteps(path.join(repoRoot, 'server/Dockerfile'))[0];
     expect(real.boundSeconds).not.toBeNull();
     const stripped = real.text.replace(/timeout\s+-k\s+\d+\s+\d+\s+/, '');
