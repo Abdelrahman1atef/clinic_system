@@ -697,3 +697,118 @@ jobs:
               if (Test-Path -LiteralPath $path) { Write-Host "=== $path"; Get-Content -LiteralPath $path -Tail 80 }
             }
           }
+
+  # 079 (#153, #356): the folder a clinic chooses, and the uninstall that follows it.
+  #
+  # The directory page is a control that changes a label unless something proves the rest of the installation follows it: the four services must run
+  # from the chosen folder, and an uninstall must leave nothing of them behind. Both are checked here, on a path with a space and an Arabic segment,
+  # because those are the paths a person on this machine actually uses - and because a path is the one input that can quietly install one thing and
+  # register another.
+  #
+  # The install is silent (`/S`), so the wizard page is skipped and the five clinic answers come from the environment, exactly as in the job above.
+  location:
+    name: the setup, into the folder the clinic chose
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: kelancare-setup
+          path: D:\setup
+
+      - name: run the setup into a folder with a space and an Arabic name in it
+        shell: pwsh
+        env:
+          KELANCARE_CLINIC_NAME: El Nasr Dental Clinic
+          KELANCARE_CLINIC_NAME_AR: عيادة النصر للأسنان
+          KELANCARE_CLINIC_COUNTRY: EG
+          KELANCARE_OWNER_EMAIL: owner@elnasr.clinic
+          KELANCARE_OWNER_PASSWORD: Nasr-Clinic-2026
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
+          if ($setup -eq $null) { throw 'the artifact holds no .exe' }
+          Unblock-File -LiteralPath $setup.FullName
+          # `/D=` must be the last parameter and must carry no quotes, even with a space in the path - so the argument line is built as one string
+          # rather than as an array PowerShell would quote for us.
+          $target = 'D:\Programing\عيادة النصر\Kelan Care Server'
+          $line = '/S /D=' + $target
+          Write-Host ('running ' + $setup.FullName + ' with ' + $line)
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList $line -PassThru
+          if (-not $process.WaitForExit(5400000)) { throw 'the setup did not finish within 90 minutes' }
+          Write-Host ('the setup exited ' + $process.ExitCode)
+          if ($process.ExitCode -ne 0) { throw ('the setup exited ' + $process.ExitCode) }
+          if (-not (Test-Path -LiteralPath $target)) { throw ('nothing was installed into ' + $target) }
+          Set-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Value $target
+
+      - name: the four services run from the folder that was chosen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
+          # What the setup says it did, before anything is asserted about it. A silent install shows nobody anything and a failed host install finishes rather
+          # than aborting, so "the setup exited 0 and the folder exists" says nothing about whether the clinic was installed.
+          Write-Host '=== the setup''s own result file'
+          $result = Join-Path $env:TEMP 'kelancare-setup-result.txt'
+          if (Test-Path -LiteralPath $result) { Get-Content -LiteralPath $result } else { Write-Host ('  ' + $result + ' was not written') }
+          Write-Host '=== the installation''s own log'
+          $nativeLog = Get-ChildItem -LiteralPath $env:TEMP -Filter 'native-stack-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if ($nativeLog) { Get-Content -LiteralPath $nativeLog.FullName -Tail 60 | ForEach-Object { Write-Host ('  ' + $_) } } else { Write-Host '  no native-stack log' }
+          $expected = Join-Path $target 'Host'
+          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+            $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $name + "'")
+            if ($null -eq $service) { throw ($name + ' is not installed') }
+            Write-Host ($name + ': ' + $service.State + ' from ' + $service.PathName)
+            if ($service.State -ne 'Running') { throw ($name + ' is ' + $service.State) }
+            # A service's PathName arrives quoted; the comparison is on the path, not on the quotes around it.
+            $path = $service.PathName.Trim('"')
+            if ($path -notlike ($expected + '*')) { throw ($name + ' runs from ' + $path + ', not from ' + $expected) }
+          }
+          # And the shell itself is in the chosen folder, not in Program Files: the point of the page is that both follow the answer.
+          $shell = Join-Path $target 'Kelan Care Server.exe'
+          if (-not (Test-Path -LiteralPath $shell)) { throw ('the app is not at ' + $shell) }
+          if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Kelan Care Server')) { throw 'the app was also installed into Program Files' }
+
+      - name: the clinic answers on the chosen installation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ready = $null
+          for ($attempt = 0; $attempt -lt 30; $attempt++) {
+            try { $ready = Invoke-WebRequest -Uri 'https://clinic.local/health/ready' -UseBasicParsing -TimeoutSec 30; break } catch { Start-Sleep -Seconds 10 }
+          }
+          if ($ready -eq $null) { throw 'the clinic did not answer on https://clinic.local/health/ready' }
+          Write-Host ('/health/ready: HTTP ' + $ready.StatusCode)
+          if ($ready.StatusCode -ne 200) { throw 'the clinic did not answer 200 on its own address' }
+
+      - name: uninstall, and nothing of it is left behind
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
+          $uninstaller = Join-Path $target 'Uninstall Kelan Care Server.exe'
+          if (-not (Test-Path -LiteralPath $uninstaller)) { throw ('there is no uninstaller at ' + $uninstaller) }
+          $process = Start-Process -FilePath $uninstaller -ArgumentList '/S' -PassThru
+          if (-not $process.WaitForExit(1800000)) { throw 'the uninstall did not finish within 30 minutes' }
+          Write-Host ('the uninstall exited ' + $process.ExitCode)
+          # The uninstall's own account, which is what a person is asked for when they say it left something running.
+          $result = Join-Path $env:TEMP 'kelancare-uninstall-result.txt'
+          if (Test-Path -LiteralPath $result) { Write-Host '=== kelancare-uninstall-result.txt'; Get-Content -LiteralPath $result } else { Write-Host 'no kelancare-uninstall-result.txt was written' }
+          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+            $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $name + "'")
+            if ($null -ne $service) { throw ($name + ' is still installed after the uninstall') }
+          }
+          if (Test-Path -LiteralPath $target) { throw ('the installation is still at ' + $target) }
+          if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Kelancare')) { throw 'the old fixed installation is still in Program Files' }
+          $hosts = Get-Content -LiteralPath (Join-Path $env:SystemRoot 'System32\drivers\etc\hosts')
+          $line = $hosts | Where-Object { $_ -match '^\s*127\.0\.0\.1\s+clinic\.local\s*$' }
+          if ($line) { throw ('the hosts file still resolves clinic.local: ' + $line) }
+          # And the data is still there, which is the other half of the promise: a clinic that installs again finds its patients.
+          $data = 'C:\ProgramData\Kelancare'
+          if (-not (Test-Path -LiteralPath $data)) { throw 'the uninstall removed the clinic's data' }
+          $database = Join-Path $data 'Database'
+          if (-not (Test-Path -LiteralPath $database)) { throw 'the clinic's database directory is gone' }
+          $count = (Get-ChildItem -LiteralPath $database -Force | Measure-Object).Count
+          Write-Host ('the clinic's data is still there: ' + $count + ' entries in ' + $database)
+          if ($count -eq 0) { throw 'the clinic's database directory is empty' }
