@@ -4,7 +4,9 @@ import os from 'os';
 import path from 'path';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { startAudit, waitForAudit } from '../setup/audit';
-import { runBootstrap, countOwners, hasOwnerFlag, reportFilePath, BootstrapAlreadyExists, assertStrongOwnerPassword, parseArgs, readArgsFile, describeArgs, utf8Hex, BootstrapRefusal, type BootstrapArgs } from '../../src/cli/bootstrap';
+import request from 'supertest';
+import app from '../../src/app';
+import { runBootstrap, runSetPassword, setPasswordTarget, countOwners, hasOwnerFlag, reportFilePath, BootstrapAlreadyExists, assertStrongOwnerPassword, parseArgs, readArgsFile, describeArgs, utf8Hex, BootstrapRefusal, type BootstrapArgs } from '../../src/cli/bootstrap';
 
 const ARGS: BootstrapArgs = {
   orgName: 'Bootstrap Test Clinic',
@@ -73,6 +75,60 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
     // 079 (#153): the setup reads this as exit code 2 - "a clinic is already here" - rather than as a failure, so it is a class of its own and not
     // a sentence for the installer to match.
     await expect(runBootstrap({ ...ARGS, ownerEmail: 'second-owner@bootstrap-test.clinic' }, 'An0ther-Clinic-Secure!')).rejects.toBeInstanceOf(BootstrapAlreadyExists);
+  });
+
+  // 079 (#153): a clinic's machine has no mail relay, so "forgot password" - a link, e-mailed - reaches nobody. This is the way back in, from the
+  // machine itself, and it is proved the only way that matters: the Owner signs in with the new password and not with the old one.
+  describe('--set-password (the offline way back in)', () => {
+    it('sets the Owner\'s password, and the Owner signs in with it and not with the old one', async () => {
+      await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
+      const changed = await runSetPassword(ARGS.ownerEmail, 'Recovered-Pass123');
+      expect(changed.email).toBe(ARGS.ownerEmail);
+
+      expect((await request(app).post('/api/v1/auth/login').send({ email: ARGS.ownerEmail, password: 'Recovered-Pass123' })).status).toBe(200);
+      expect((await request(app).post('/api/v1/auth/login').send({ email: ARGS.ownerEmail, password: 'Tr0ub4dor-Strong!' })).status).toBe(401);
+    });
+
+    it('ends the sessions the old password opened', async () => {
+      await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
+      const before = await request(app).post('/api/v1/auth/login').send({ email: ARGS.ownerEmail, password: 'Tr0ub4dor-Strong!' });
+      expect(before.status).toBe(200);
+      await runSetPassword(ARGS.ownerEmail, 'Recovered-Pass123');
+      // The token minted before the reset is refused on its next use, which is what a reset means for a session somebody else holds.
+      expect((await request(app).get('/api/v1/auth/status').set('Authorization', `Bearer ${before.body.data.token}`)).status).toBe(401);
+    });
+
+    it('refuses an account sign-in already refuses, instead of setting a password that changes nothing', async () => {
+      const result = await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
+      // Sign-in refuses an identity that is not active (`auth.service.provePassword`), so this has to refuse too - and say so, rather than answer
+      // "password set" to somebody who then cannot sign in with it.
+      // `inactive` is the one status that is not `active` (schema: IdentityStatus), and sign-in refuses it.
+      await prisma.identity.updateMany({ where: { email: ARGS.ownerEmail }, data: { status: 'inactive' } });
+      await expect(runSetPassword(ARGS.ownerEmail, 'Recovered-Pass123')).rejects.toThrow(/sign-in refuses it/);
+      const identity = await prisma.identity.findFirstOrThrow({ where: { email: ARGS.ownerEmail } });
+      expect(await bcrypt.compare('Recovered-Pass123', identity.password_hash as string)).toBe(false);
+      expect(result.owner.email).toBe(ARGS.ownerEmail);
+    });
+
+    it('refuses an e-mail no account has, an account that is not the Owner, and a weak password', async () => {
+      const result = await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
+      await expect(runSetPassword('nobody@bootstrap-test.clinic', 'Recovered-Pass123')).rejects.toThrow(/no account/);
+      // A staff member who is not the Owner is not a password this command sets: it is the Owner's way back in, not a general tool.
+      const staff = await prisma.user.create({
+        data: { organization_id: result.organization.id, branch_id: result.branch.id, email: 'reception@bootstrap-test.clinic', first_name: 'Reception', last_name: 'Desk', password_hash: await bcrypt.hash('Whatever-Pass123', 10) },
+      });
+      await expect(runSetPassword(staff.email, 'Recovered-Pass123')).rejects.toThrow(/not the Owner/);
+      await expect(runSetPassword(ARGS.ownerEmail, 'weak')).rejects.toThrow(BootstrapRefusal);
+    });
+
+    it('reads the flag, refuses it without a value, and refuses anything else on the line', () => {
+      expect(setPasswordTarget(['--set-password', 'owner@clinic.test'])).toBe('owner@clinic.test');
+      expect(setPasswordTarget(['--org-name', 'x'])).toBeNull();
+      expect(() => setPasswordTarget(['--set-password'])).toThrow(BootstrapRefusal);
+      expect(() => setPasswordTarget(['--set-password', '--org-name', 'x'])).toThrow(BootstrapRefusal);
+      // A flag that is accepted and ignored is a person believing they asked for something.
+      expect(() => setPasswordTarget(['--set-password', 'owner@clinic.test', '--org-name', 'x'])).toThrow(/also given --org-name x/);
+    });
   });
 
   it('refuses a password that fails rule 7 (too short / missing a character class)', () => {

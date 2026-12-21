@@ -194,6 +194,47 @@ function bootstrap(): BootstrapInfo {
   return { orgName, ownerEmail, ownerPassword: password };
 }
 
+/**
+ * 079 (#153): `--set-password` as the clinic's own database role. The unit tests run as the owner role, which row-level security does not apply to,
+ * so they pass whether or not the command scopes its look-up - and on a clinic's machine an unscoped look-up answers "no account with that e-mail"
+ * for the clinic's own Owner. This is the check that fails when that regresses.
+ */
+async function verifyOfflineReset(info: BootstrapInfo) {
+  const reset = (password: string) => {
+    const script = [
+      `printf '%s' '${password}' > /tmp/owner-password`,
+      `OWNER_PASSWORD_FILE=/tmp/owner-password node dist/cli/bootstrap.js --set-password "${info.ownerEmail}"`,
+      // The password is on disk in the container only for as long as the command needs it. A credential left behind is the kind of thing that turns
+      // up in a log or in a support bundle.
+      'rm -f /tmp/owner-password',
+    ].join(' && ');
+    execFileSync('docker', ['compose', ...COMPOSE_ARGS, 'exec', '-T', 'api', 'sh', '-c', script], {
+      cwd: repoRoot,
+      stdio: 'inherit',
+      timeout: budgetMs("reset the Owner's password"),
+      killSignal: 'SIGKILL',
+    });
+  };
+  const signIn = async (password: string) => {
+    const response = await fetch(`${baseUrl}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: info.ownerEmail, password }),
+    });
+    return response.status;
+  };
+
+  const second = `E2e-Reset-${randomSecret(9)}1Aa`;
+  reset(second);
+  const withNew = await signIn(second);
+  if (withNew !== 200) throw new Error(`--set-password: sign-in with the new password answered ${withNew}, not 200`);
+  const withOld = await signIn(info.ownerPassword);
+  if (withOld !== 401) throw new Error(`--set-password: the old password still answers ${withOld}, not 401`);
+  reset(info.ownerPassword);
+  const back = await signIn(info.ownerPassword);
+  if (back !== 200) throw new Error(`--set-password: signing in after putting the password back answered ${back}, not 200`);
+}
+
 function verifyOwnerExists(email: string) {
   const out = execFileSync(
     'docker',
@@ -400,6 +441,10 @@ export default async function globalSetup() {
   await phase('create the storage bucket', ensureBucket);
   await phase('wait for /health/ready', waitForReady);
   const info = await phase('bootstrap the first organisation', async () => bootstrap());
+  // 079 (#153): the offline way back in, run where it will be run. This execs `bootstrap.js --set-password` in the api container, so the lookup
+  // happens as `clinic_app` against `users` with row-level security on - the only place the difference between the test role and the clinic's role
+  // can be seen. It signs in with the new password and not the old one, then puts the password back so the specs keep the one they were given.
+  await phase("reset the Owner's password the offline way", async () => verifyOfflineReset(info));
   // A specialty's starter content (the dental drug catalogue, services, catalogue entries) is seeded at API boot for the organisations that
   // exist then, and when the console assigns a specialty - not by the bootstrap CLI. The API booted before the bootstrap, so restart it once
   // and the prescriptions journey finds its drugs however the specs are ordered or run in isolation.
