@@ -447,28 +447,18 @@ jobs:
           Write-Host 'the lane''s TOTP matches the RFC 6238 test vector (287082 at T=59s)'
 
           Write-Host ('the decoded key is ' + $keyBytes.Count + ' bytes from a ' + $secret.Length + ' character secret')
+          # One code, computed immediately before the request, which is what a person does. The server accepts the step before and after as well, so a boundary
+          # crossed between this line and the request is covered by its window; there is no need for the step to try three codes itself.
           $baseStep = [int64][math]::Floor(([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) / 30)
-          $codes = @{}
-          # The current step, the one before and the one after: the server accepts any of the three (one step of skew).
-          foreach ($skew in @(-1, 0, 1)) { $codes[$skew] = (Get-TotpCode $secret ($baseStep + $skew)).code }
+          $code = (Get-TotpCode $secret $baseStep).code
+          Write-Host ('the secret is ' + $secret.Length + ' characters; the code for step ' + $baseStep + ' is ' + $code)
 
-          Write-Host ('the secret is ' + $secret.Length + ' characters; codes for steps ' + ($baseStep - 1) + '..' + ($baseStep + 1) + ': ' + ($codes[-1] + ', ' + $codes[0] + ', ' + $codes[1]))
-
-          $confirm = $null
-          foreach ($skew in @(0, -1, 1)) {
-            $confirmBody = @{ challenge_token = $challengeToken; code = $codes[$skew] } | ConvertTo-Json
-            try {
-              $confirm = (Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/confirm' -Method POST -ContentType 'application/json' -Body $confirmBody -UseBasicParsing -TimeoutSec 60).Content | ConvertFrom-Json
-              $acceptedBody = $confirmBody
-              break
-            } catch {
-              $reason = ('HTTP ' + $_.Exception.Response.StatusCode.value__ + ': ' + $_.Exception.Message)
-              $body = ''
-              try { $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream()); $body = $reader.ReadToEnd() } catch { }
-              Write-Host ('step ' + $skew + ' was refused: ' + $reason + ' ' + $body)
-            }
+          $confirmBody = @{ challenge_token = $challengeToken; code = $code } | ConvertTo-Json
+          try {
+            $confirm = (Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/confirm' -Method POST -ContentType 'application/json' -Body $confirmBody -UseBasicParsing -TimeoutSec 60).Content | ConvertFrom-Json
+          } catch {
+            throw ('the enrolment was refused: ' + $_.Exception.Message + ' (the code sent was ' + $code + ')')
           }
-          if ($confirm -eq $null) { throw ('no code for the current, previous or next step was accepted: ' + $reason) }
           if ($confirm.data.token -eq $null) { throw ('the enrolment was confirmed and answered without a session: ' + ($confirm | ConvertTo-Json -Compress)) }
           if (($confirm.data.recovery_codes | Measure-Object).Count -lt 1) { throw 'the enrolment answered without recovery codes, which are the way back in when the phone is lost' }
           Write-Host 'the Owner enrolled a second factor and signed in, offline, at the first sitting'
@@ -476,7 +466,7 @@ jobs:
           # Single use: the same challenge token again must be refused, which is the whole point of consuming it.
           $replay = $null
           try {
-            Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/confirm' -Method POST -ContentType 'application/json' -Body $acceptedBody -UseBasicParsing -TimeoutSec 60 | Out-Null
+            Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/confirm' -Method POST -ContentType 'application/json' -Body $confirmBody -UseBasicParsing -TimeoutSec 60 | Out-Null
           } catch {
             $replay = $_.Exception.Response.StatusCode.value__
           }
