@@ -17,5 +17,8 @@
     "test:admin": "npm test -w admin",
     "lint:web": "npm run lint -w client && npm run lint -w admin && npm run lint -w landing && npm run lint -w packages/ui",
     "test:landing": "npm test -w landing"
+  },
+  "overrides": {
+    "ws": "^8.23.4"
   }
 }

@@ -347,4 +347,37 @@ describe('the queue compatibility record states the version it measured', () => 
     expect(script).toContain('serverVersion');
     expect(script).toMatch(/JSON\.stringify\(\{ label, serverVersion/);
   });
+
+  // 079 (#119): a high advisory on a dev-only path had no gate at all - the two full audits ended in `|| true`, so nothing could fail on
+  // one. No audit step may be neutered again, and the gate that includes dev dependencies has to be there by name.
+  it('lets no audit step be swallowed, and gates dev dependencies too', () => {
+    const text = readWorkflow('ci.yml');
+    // A step, not a line: `|| true` is one way to disarm an audit and `continue-on-error: true` on the line below is another, so the
+    // assertion reads the whole step. The command's behaviour is npm's and it has been shown to fail; the workflow is the only part
+    // that can be quietly switched off.
+    const steps: string[][] = [];
+    let step: { indent: number; lines: string[] } | null = null;
+    for (const line of text.split('\n')) {
+      if (!line.trim()) { step?.lines.push(line); continue; }
+      const indent = line.length - line.trimStart().length;
+      if (/^\s*- /.test(line)) {
+        if (step) steps.push(step.lines);
+        step = { indent, lines: [line] };
+      } else if (step && indent > step.indent) step.lines.push(line);
+      else {
+        if (step) steps.push(step.lines);
+        step = null;
+      }
+    }
+    if (step) steps.push(step.lines);
+    const auditSteps = steps.filter((lines) => lines.some((line) => line.includes('npm audit')));
+    expect(auditSteps.length).toBeGreaterThanOrEqual(4);
+    for (const lines of auditSteps) {
+      const body = lines.join('\n');
+      expect(body).not.toContain('|| true');
+      expect(body).not.toMatch(/continue-on-error:\s*true/);
+    }
+    expect(text).toContain('npm audit --audit-level=high');
+    expect(text).toContain('npm audit --omit=dev --audit-level=high');
+  });
 });
