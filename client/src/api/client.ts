@@ -3,6 +3,7 @@ import i18n from '../i18n';
 import { setServiceOk, setServingSavedData, setServiceRestarting, unexpectedErrorMessage } from './connection';
 import { listenForChanges } from './cache/changes';
 import { cachedAdapter, type Adapter, type CacheInfo, type CacheableRequest } from './cache/http';
+import { isCancelled } from './cache/strategies';
 import type { PolicyInput } from './cache/policy';
 import { clear as clearDataCache } from './cache/store';
 
@@ -402,6 +403,10 @@ const readRetryable = (config?: InternalAxiosRequestConfig) => {
   return method === 'get' || method === 'head';
 };
 const isServiceRestarting = (error: AxiosError) => {
+  // #249: a request the client itself cancelled - an unmount, a newer request replacing an older one, a navigation - was never asked of the
+  // service and has no response, so without this it read as an outage: the banner appeared on a screen where every request had answered, and
+  // the read was retried five times with waits for an answer nobody wanted any more.
+  if (isCancelled(error)) return false;
   const status = error.response?.status;
   return !error.response || status === 502 || status === 503 || status === 504;
 };

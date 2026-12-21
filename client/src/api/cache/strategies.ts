@@ -32,6 +32,16 @@ export class CacheMissError extends Error {
  * (a deploy restarting the API). A refusal (401, 403, 404, 409, 422 ...) is a real answer and is never hidden.
  * Accepts both a raw HTTP error (`response.status`) and the API client's `ApiError` (`status`, 0 = no network).
  */
+/**
+ * #249: the client abandoned this request - an unmount, a newer request replacing an older one, a navigation - so its failure says nothing
+ * about the service. Axios marks its own cancellations `__CANCEL__`; the code is there for the shapes that only carry that.
+ */
+export const isCancelled = (error: unknown): boolean => {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as { __CANCEL__?: boolean; code?: string };
+  return err.__CANCEL__ === true || err.code === 'ERR_CANCELED';
+};
+
 export const isConnectionFailure = (error: unknown): boolean => {
   if (!error || typeof error !== 'object') return false;
   const err = error as { isAxiosError?: boolean; response?: { status?: number }; status?: unknown };
