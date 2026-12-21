@@ -216,7 +216,22 @@ test('the wizard checks the rules it states, in one place, and the lane runs the
     assert.equal(code.includes('${Using:'), false, `${file} must not use the form only newer StrFunc has`);
   }
   assert.ok(exists('installer/harness.nsi'), 'the script the compile job runs');
-  assert.match(fs.readFileSync(path.join(root, 'installer/harness.nsi'), 'utf8'), /!include "installer\.nsh"/);
+  const harnessText = fs.readFileSync(path.join(root, 'installer/harness.nsi'), 'utf8');
+  // The comments explain the order and name both files, so the order is read from the code.
+  const harness = harnessText
+    .split('\n')
+    .filter((line) => !line.trim().startsWith(';'))
+    .join('\n');
+  assert.match(harness, /!include "installer\.nsh"/);
+  // The order is the point: electron-builder includes a custom include before MUI2, so the page may not use a macro MUI2 defines at the point it is
+  // written. A harness that includes MUI2 first cannot see that - the build failed on `MUI_HEADER_TEXT` while this harness said everything was fine.
+  assert.ok(
+    harness.indexOf('!include "installer.nsh"') < harness.indexOf('!include "MUI2.nsh"'),
+    'the harness includes the installer before MUI2, as the build does',
+  );
+  // And both passes: the page failed in the uninstaller's, which has no MUI2 at all.
+  assert.match(harness, /!ifdef BUILD_UNINSTALLER/);
+  assert.match(page, /!ifndef BUILD_UNINSTALLER/, 'the page is compiled only in the pass that has MUI2');
   // The lane drives the same function from the environment: `/VALIDATEANSWERS` writes which field was refused and leaves before installing
   // anything, so the refusals are proved against the compiled setup rather than by a person clicking them.
   assert.match(nsh, /!macro customInit[\s\S]*?\/VALIDATEANSWERS[\s\S]*?Call ValidateAnswersFromEnvironment[\s\S]*?Quit[\s\S]*?!macroend/);

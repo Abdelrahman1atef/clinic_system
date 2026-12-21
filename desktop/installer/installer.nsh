@@ -108,6 +108,9 @@ FunctionEnd
 ; The wizard's one page. Silent installs skip it, and `CreateOwnerStep` then takes the same five values from the environment.
 !macro customPageAfterChangeDir
   Page custom ClinicPageCreate ClinicPageLeave
+  ; The page's header text is a function defined here, not in the page's own file: this macro is expanded after MUI2 has been included, and the page's
+  ; file is compiled before it.
+  !insertmacro ClinicHeaderFunction
 !macroend
 
 !macro AppendResultLine LINE

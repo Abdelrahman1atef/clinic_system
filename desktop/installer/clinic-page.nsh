@@ -168,6 +168,19 @@ FunctionEnd
 
 ; The countries the product runs in (`server/src/shared/operating-countries.ts`). The country decides the time zone and the currency, so it is asked
 ; rather than guessed; Egypt is first because the clinic this build is for is there.
+; The wizard's header text lives in a function of its own, and that function is defined by a macro `customPageAfterChangeDir` expands rather than
+; written here. electron-builder puts a custom include at the top of the script it generates - before `!include "MUI2.nsh"` - so `MUI_HEADER_TEXT` does
+; not exist yet at this point in the compile. A macro expanded later does exist by then, and the function it defines is compiled there.
+!macro ClinicHeaderFunction
+  Function ClinicPageHeader
+    !insertmacro MUI_HEADER_TEXT "The clinic" "Its name, its country, and the sign-in for its Owner."
+  FunctionEnd
+!macroend
+
+; Everything the page needs to exist at run time, and nothing that the uninstaller's pass would fail to compile: electron-builder compiles this script
+; twice, and the second pass has no MUI2 at all.
+!ifndef BUILD_UNINSTALLER
+
 Function ClinicPageCreate
   ; A clinic that already has an Owner is not asked again: the answers would be ignored, and a person who typed them would believe they had changed
   ; the Owner's password. The answer comes from the clinic's own database, through the CLI the previous install left behind - so an installation
@@ -177,7 +190,7 @@ Function ClinicPageCreate
   ${If} $2 == 0
     Abort
   ${EndIf}
-  !insertmacro MUI_HEADER_TEXT "The clinic" "Its name, its country, and the sign-in for its Owner."
+  Call ClinicPageHeader
   nsDialogs::Create 1018
   Pop $ClinicPageDialog
   ${If} $ClinicPageDialog == error
@@ -302,3 +315,5 @@ Function ClinicPageLeave
   FileWrite $0 "$ClinicPassword"
   FileClose $0
 FunctionEnd
+
+!endif

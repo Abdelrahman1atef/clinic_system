@@ -1,15 +1,17 @@
 ; 079 (#153): a script whose only job is to compile the real `installer.nsh` and `clinic-page.nsh` without building anything, on a machine that is not
 ; Windows.
 ;
-; It exists because a compile check that uses a different compiler than the build is not a check. The first version of the wizard's page was written
-; against NSIS 3.06.1's StrFunc (`${Using:StrFunc} StrLoc`) and compiled perfectly on a developer's machine - while the build failed with
-; `Invalid command: "${Using:StrFunc}"`, because electron-builder downloads NSIS 3.0.4.1 and that StrFunc has no such form. So the CI job that runs
-; this compiles it with the compiler electron-builder downloads, from the same URL its own documentation names
-; (app-builder-lib's nsisOptions: nsis-3.0.4.1, and its note says the 3.0.4.2 bundle is known-broken).
+; It exists because a compile check that differs from the build is not a check. Two things made the first version of the wizard's page fail in the build
+; and compile everywhere else, and this file reproduces both:
 ;
-; Nothing here runs: no section does any work that matters, and the pages are declared only because the macros that add them have to be compiled.
+; 1. The compiler. electron-builder downloads NSIS 3.0.4.1 (its own default, from the URL its nsisOptions names), whose StrFunc has no `${Using:}`
+;    form - while 3.06.1, which a developer is likely to have, does. The job that runs this downloads the same 3.0.4.1.
+; 2. The order. electron-builder's generated script includes a custom include at the top, *before* `!include "MUI2.nsh"`, so nothing in the page may
+;    use a macro MUI2 defines at the point it is written - `MUI_HEADER_TEXT` is one. A harness that includes MUI2 first cannot see that, so this one
+;    includes the custom include first, exactly as the build does.
+;
+; And it compiles twice, because electron-builder does: once with `BUILD_UNINSTALLER` to produce the uninstaller, once without to produce the setup.
 Unicode true
-!include "MUI2.nsh"
 !addincludedir "${__FILEDIR__}"
 
 Name "Kelan Care installer compile check"
@@ -17,20 +19,27 @@ OutFile "compile-check.exe"
 InstallDir "$TEMP\kelancare-compile-check"
 
 !include "installer.nsh"
+!include "MUI2.nsh"
 
-Function .onInit
-  !insertmacro customInit
-FunctionEnd
+!ifdef BUILD_UNINSTALLER
+  ; The pass that writes the uninstaller: no pages, and none of the page's functions are compiled.
+  Section "Install"
+    WriteUninstaller "${__FILEDIR__}\compile-check-uninstaller.exe"
+  SectionEnd
+!else
+  Function .onInit
+    !insertmacro customInit
+  FunctionEnd
 
-!insertmacro MUI_PAGE_WELCOME
-!insertmacro customPageAfterChangeDir
-!insertmacro MUI_PAGE_INSTFILES
-!insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "English"
+  !insertmacro MUI_PAGE_WELCOME
+  !insertmacro customPageAfterChangeDir
+  !insertmacro MUI_PAGE_INSTFILES
+  !insertmacro MUI_LANGUAGE "English"
 
-Section "Install"
-  !insertmacro customInstall
-SectionEnd
+  Section "Install"
+    !insertmacro customInstall
+  SectionEnd
+!endif
 
 Section "Uninstall"
   !insertmacro customUnInstall

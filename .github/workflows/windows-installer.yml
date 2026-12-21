@@ -131,12 +131,15 @@ jobs:
         env:
           CLINIC_ADDRESS: https://clinic.local
         run: node scripts/embed-address.mjs
+      # Both passes electron-builder runs: once with BUILD_UNINSTALLER to produce the uninstaller, once without to produce the setup. The page that
+      # failed in the build failed in the first of them, and a harness that compiles only the second would have said the installer was fine.
       - name: compile the installer, and the page it asks
         working-directory: desktop
         run: |
           set -euo pipefail
           NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -NOCD installer/harness.nsi
-          rm -f installer/compile-check.exe
+          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -NOCD -DBUILD_UNINSTALLER installer/harness.nsi
+          rm -f installer/compile-check.exe installer/compile-check-uninstaller.exe
 
   # 079 (#153): the page's refusals, proved without a person clicking them. A silent install skips every page, so the wizard's own checks were the one
   # part of this setup nothing exercised - and the first version of it stated a rule it did not check. `/VALIDATEANSWERS` runs the same
