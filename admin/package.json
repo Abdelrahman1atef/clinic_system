@@ -18,7 +18,8 @@
     "typecheck": "tsc -b",
     "preview": "vite preview --port 5174"
   },
-  "bundleSizeBudgetKb": 200,
+  "bundleSizeBudgetKb": 165,
+  "bundleSizeBudgetKbNote": "155.0 KB measured 2026-12-20 (#120: every page but the sign-in form is a route-level chunk). 165 leaves 10 KB for ordinary work and trips the moment a page goes back into the first download. Do not raise it to make a change pass - take the page out of the first download instead.",
   "dependencies": {
     "@clinic/ui": "*",
     "@simplewebauthn/browser": "14.0.0",

@@ -1,8 +1,8 @@
-import { Fragment, useEffect } from 'react';
+import { Fragment, Suspense, useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { LogOut, ShieldCheck } from 'lucide-react';
-import { Badge, Button, cn } from '@clinic/ui';
+import { Badge, Button, Skeleton, cn } from '@clinic/ui';
 import { useAuth } from '../context/AuthContext';
 import LanguageToggle from './LanguageToggle';
 import ThemeMenu from './ThemeMenu';
@@ -70,7 +70,12 @@ export default function AppShell() {
         </nav>
         <main id="app-main" className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-ds-5 md:p-ds-7">
           <div className="mx-auto max-w-content">
-            <Outlet />
+            {/* 026 (FR-040): a page is its own chunk, so the frame - header, menu, the page you came from - stays put while the next
+                one loads, instead of the whole screen falling back to the shell-level placeholder. The placeholder is the guard's own
+                skeleton: an empty box looks like a click that was ignored. */}
+            <Suspense fallback={<div className="p-ds-7"><Skeleton className="h-8 w-48" /></div>}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
       </div>

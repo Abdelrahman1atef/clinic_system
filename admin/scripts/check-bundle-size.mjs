@@ -8,6 +8,9 @@
 //
 // With no `--budget-kb`, the budget is `bundleSizeBudgetKb` from `admin/package.json` (T066 lowers it there
 // once the real first-load size is measured), falling back to 380 if that field is absent.
+//
+// #120: measured 155.0 KB on 2026-12-20, when every page but the sign-in form became a route-level chunk. The budget
+// is 165 KB, so ordinary work has 10 KB of room and putting one page back into the first download trips the check.
 
 import fs from 'node:fs';
 import path from 'node:path';
