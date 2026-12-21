@@ -99,6 +99,8 @@ interface Harness {
   now: Date;
   setNow: (iso: string) => void;
   setKey: (present: boolean) => void;
+  /** Another process (`clinic-recovery once`) writing the state file while this service still holds the copy it started with. */
+  writeBehind: (state: RecoveryState) => void;
   log: string[];
 }
 
@@ -133,6 +135,9 @@ const harness = (
     },
     setKey: (present: boolean) => {
       holder.key = present;
+    },
+    writeBehind: (state: RecoveryState) => {
+      holder.state = state;
     },
     log,
   };
@@ -186,6 +191,23 @@ describe('one tick', () => {
     expect(recovered.state().consecutive_failures).toBe(0);
     // The last failure is kept: it is what the screen shows beside the newest good backup, and clearing it would hide a disk that failed an hour ago.
     expect(recovered.state().last_failure?.reason).toBe('backup-target');
+  });
+
+  // #351: the service holds the state it read when it started, and `clinic-recovery once` is a second process writing the same file. A run's increment
+  // written by that second process used to be overwritten by this one's older copy - so two failures in a row read as one, and `blocked` (the state that
+  // tells a clinic its backups have stopped) never arrived.
+  it('adds this run\'s failure to the one already on the file, not to the copy it started with (#351)', async () => {
+    const failed = { code: 1, timedOut: false, stdout: '', stderr: '{"event":"backup_failed","ts":"20261219T170000Z","reason":"backup-target"}\n' };
+    const h = harness({ backup: () => failed });
+    const earlier = { started_at: '2026-12-19T16:59:00.000Z', finished_at: '2026-12-19T16:59:05.000Z', outcome: 'failed' as const, reason: 'backup-target', detail: null, documents: 0, exit_code: 1, daily: false, duration_seconds: 5 };
+    // A `once` run, between this service's start and this tick: one failure on the file.
+    h.writeBehind({ ...emptyState(), consecutive_failures: 1, last_attempt: earlier, last_failure: earlier });
+
+    await h.service.tick();
+
+    expect(h.state().consecutive_failures).toBe(2);
+    // And the newest attempt is the one this tick just made, not the older one the file carried.
+    expect(h.state().last_attempt?.finished_at).not.toBe(earlier.finished_at);
   });
 
   it('refuses to start on an installation that has no backup disk, and says which', async () => {

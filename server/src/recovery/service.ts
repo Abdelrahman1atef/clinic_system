@@ -27,6 +27,7 @@ import { runBackup } from './run';
 import { dailyAt, isDue, nextDue } from './schedule';
 import {
   emptyState,
+  mergeState,
   readState,
   writeState as writeStateFile,
   type Attempt,
@@ -149,6 +150,9 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
         spawnHeld,
       );
 
+      // #351: fold in what the file holds now before recording this run's outcome, so a `once` run's increment is not written back over by this process's
+      // older copy - two failures in a row must read as two, or `blocked` never arrives on a machine whose disk has gone.
+      state = mergeState(state, deps.readState(deps.config.statePath).state);
       state.last_attempt = attempt;
       if (attempt.outcome === 'success') {
         state.last_success = attempt;

@@ -11,15 +11,7 @@ import os from 'os';
 import path from 'path';
 
 import { heartbeatFrom, writeHeartbeat } from '../../src/recovery/heartbeat';
-import {
-  BLOCKED_AFTER_FAILURES,
-  emptyState,
-  readState,
-  verdictOf,
-  writeState,
-  type Attempt,
-  type RecoveryState,
-} from '../../src/recovery/state';
+import { BLOCKED_AFTER_FAILURES, emptyState, readState, verdictOf, writeState, type Attempt, type RecoveryState, mergeState } from '../../src/recovery/state';
 import { backupFreshness, setBackupFreshnessCacheMs } from '../../src/shared/backup-heartbeat';
 
 const NOW = new Date('2026-12-19T17:05:00Z');
@@ -201,5 +193,51 @@ describe('the heartbeat the service writes for /health/ready', () => {
     const heartbeat = heartbeatFrom(state);
     expect(heartbeat?.outcome).toBe('failed');
     expect(heartbeat?.reason).toBe('timeout');
+  });
+});
+// #351: two writers, one state file. These are the rules the fold follows, on their own.
+describe('folding another writer\'s state in (#351)', () => {
+  const attempt = (at: string, outcome: 'failed' | 'success' = 'failed') => ({
+    started_at: at, finished_at: at, outcome, reason: 'backup-target', detail: null, documents: 0, exit_code: 1, daily: false, duration_seconds: 1,
+  });
+
+  it('never loses a failure the other writer counted', () => {
+    const mine = { ...emptyState(), consecutive_failures: 1 };
+    const theirs = { ...emptyState(), consecutive_failures: 2, last_attempt: attempt('2026-12-19T18:00:00.000Z') };
+    expect(mergeState(mine, theirs).consecutive_failures).toBe(2);
+    // and it does not invent one either
+    expect(mergeState(theirs, mine).consecutive_failures).toBe(2);
+  });
+
+  it('keeps the newer attempt, whichever copy it came from', () => {
+    const older = { ...emptyState(), last_attempt: attempt('2026-12-19T17:00:00.000Z'), last_failure: attempt('2026-12-19T17:00:00.000Z') };
+    const newer = { ...emptyState(), last_attempt: attempt('2026-12-19T18:00:00.000Z'), last_failure: attempt('2026-12-19T18:00:00.000Z') };
+    expect(mergeState(older, newer).last_attempt?.finished_at).toBe('2026-12-19T18:00:00.000Z');
+    expect(mergeState(newer, older).last_attempt?.finished_at).toBe('2026-12-19T18:00:00.000Z');
+  });
+
+  it('takes the counter with the attempt when the newer one is a success', () => {
+    // A `once` run that succeeded resets the count, and the file it wrote says so. Keeping this process's stale 3 would make the next scheduled failure read
+    // as 4 - the one that blocks - one failure after a backup that worked.
+    const mine = {
+      ...emptyState(),
+      consecutive_failures: 3,
+      last_attempt: attempt('2026-12-19T17:04:00.000Z'),
+      last_failure: attempt('2026-12-19T17:04:00.000Z'),
+    };
+    const theirs = {
+      ...emptyState(),
+      consecutive_failures: 0,
+      last_attempt: attempt('2026-12-19T18:00:00.000Z', 'success'),
+      last_success: attempt('2026-12-19T18:00:00.000Z', 'success'),
+    };
+    expect(mergeState(mine, theirs).consecutive_failures).toBe(0);
+    // The same holds when the newer copy is this process's: the success is newer, so its zero is the answer from either side.
+    expect(mergeState(theirs, mine).consecutive_failures).toBe(0);
+  });
+
+  it('changes nothing when the file could not be read', () => {
+    const mine = { ...emptyState(), consecutive_failures: 3 };
+    expect(mergeState(mine, null)).toEqual(mine);
   });
 });
