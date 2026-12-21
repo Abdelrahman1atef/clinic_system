@@ -103,8 +103,13 @@ Function AskHasOwner
     StrCpy $2 "2"
     Return
   ${EndIf}
-  nsExec::ExecToStack '"${CLINIC_HOST}\node\node.exe" "--env-file=${CLINIC_ENV}" "${CLINIC_HOST}\app\dist\cli\bootstrap.js" --has-owner'
+  ; Bounded: on a repair install whose database is down, the connect is a timeout rather than an answer, and the page must not look hung while it
+  ; waits. A timeout lands in the same branch as any other failure - "cannot tell", which shows the page.
+  nsExec::ExecToStack /TIMEOUT=15000 '"${CLINIC_HOST}\node\node.exe" "--env-file=${CLINIC_ENV}" "${CLINIC_HOST}\app\dist\cli\bootstrap.js" --has-owner'
   Pop $2
+  ; The output too: `ExecToStack` leaves it on the stack, and a stack that grows by one string on every page create is a defect that shows up as a
+  ; crash on the tenth page and nowhere else.
+  Pop $R0
   ${If} $2 != 0
   ${AndIf} $2 != 1
     StrCpy $2 "2"

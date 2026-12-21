@@ -222,6 +222,10 @@ test('the clinic page asks the database whether an Owner exists, and a silent in
   assert.match(page, /Function ClinicPageCreate[\s\S]*?Call AskHasOwner[\s\S]*?\$2 == 0[\s\S]*?Abort[\s\S]*?\$\{EndIf\}/);
   assert.match(nsh, /Function AskHasOwner[\s\S]*?--has-owner[\s\S]*?FunctionEnd/);
   assert.match(nsh, /Function AskHasOwner[\s\S]*?\$2 != 0[\s\S]*?\$2 != 1[\s\S]*?StrCpy \$2 "2"/, 'cannot tell is its own answer');
+  // The question is bounded, and the answer is taken off the stack: a page that waits on a database connect looks hung, and a stack that grows by one
+  // string on every page create is a crash on the tenth page with nothing pointing at it.
+  assert.match(nsh, /nsExec::ExecToStack \/TIMEOUT=\d+ '"/);
+  assert.match(nsh, /nsExec::ExecToStack \/TIMEOUT=\d+[\s\S]{0,400}?Pop \$2[\s\S]{0,300}?Pop \$R0/);
   // The step asks the same question before it asks a person anything, and deletes a stale marker rather than believing it.
   assert.match(nsh, /Function CreateOwnerStep[\s\S]*?Call AskHasOwner[\s\S]*?\$2 == 0[\s\S]*?Call WriteOwnerMarker[\s\S]*?Return/);
   assert.match(nsh, /\$2 == 1[\s\S]{0,120}?Delete "\$\{OWNER_MARKER\}"/);
