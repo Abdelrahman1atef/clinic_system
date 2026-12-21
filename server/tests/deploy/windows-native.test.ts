@@ -495,7 +495,11 @@ describe('the payload the setup carries', () => {
     expect(script).toContain('$bashDir = Split-Path -Parent $bash');
     expect(script).toContain("$env:PATH = $bashDir + ';' + $env:PATH");
     expect(script).toContain("'dirname /a/b && pwd'");
-    expect(buildPayload).toContain("'dirname /a/b && pwd'");
+    // 079 (#359): the payload build's probe runs every tool the pruned shell must still hold, by name - the payload it carries is smaller now, and the claim
+    // that the smaller shell works is only worth the run.
+    expect(buildPayload).toContain('dirname /a/b && pwd');
+    expect(buildPayload).toMatch(/openssl version/);
+    expect(buildPayload).toMatch(/chmod --version/);
     expect(buildPayload).toContain('$bashExe = Join-Path $gitTarget');
   });
 

@@ -114,9 +114,22 @@ New-Item -ItemType Directory -Path $gitTarget -Force | Out-Null
 & $gitArchive -y ('-o' + $gitTarget) | Out-Null
 if (-not (Test-Path -LiteralPath (Join-Path $gitTarget 'usr\bin\bash.exe'))) { throw ('the portable Git did not unpack a shell into ' + $gitTarget) }
 # `usr` and `etc` are the shell and its tools; `mingw64` is Git itself, which this installation never runs and is most of the archive's size.
+#
+# 079 (#359): the setup is 696 MB and most of what a clinic waits for is a documentation set it will never open. What goes is the shell's paperwork -
+# manual pages, HTML and text docs, the translations of every message it can print, the terminal database, the vim runtime and the Perl library - none of
+# which `deploy/local/start.sh` or any script it calls reads. What stays is `usr\bin` (bash, the coreutils, openssl) and the DLLs in `usr\lib` they load,
+# and the probe below asks the pruned shell to run the script it is carried for rather than trusting the list.
 foreach ($unused in @('mingw64', 'cmd')) {
   $path = Join-Path $gitTarget $unused
   if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
+}
+foreach ($unused in @('usr\share\man', 'usr\share\doc', 'usr\share\info', 'usr\share\locale', 'usr\share\vim', 'usr\share\vim9', 'usr\share\terminfo', 'usr\share\perl5', 'usr\lib\perl5')) {
+  $path = Join-Path $gitTarget $unused
+  if (Test-Path -LiteralPath $path) {
+    $freed = (Get-ChildItem -LiteralPath $path -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+    Remove-Item -LiteralPath $path -Recurse -Force
+    Say ('    - ' + $unused + ' (' + [math]::Round($freed / 1MB) + ' MB)')
+  }
 }
 # The shell has to be able to run the script it is carried for, not merely exist. `dirname`, `tr`, `grep`, `sed`, `awk`, `od`, `base64`, `chmod` and
 # `openssl` all live in `usr\bin`, and a bash given a script does not read a profile - it inherits the PATH it is handed. A shell that cannot find
@@ -126,9 +139,12 @@ foreach ($unused in @('mingw64', 'cmd')) {
 $bashExe = Join-Path $gitTarget 'usr\bin\bash.exe'
 $previousPath = $env:PATH
 $env:PATH = (Split-Path -Parent $bashExe) + ';' + $env:PATH
-try { $shellProbe = (& $bashExe -c 'dirname /a/b && pwd' 2>&1) } finally { $env:PATH = $previousPath }
+# 079 (#359): and every tool the pruned tree is supposed to still hold, by name, because a removal list is a claim about a shell and the only way to
+# check a claim about a shell is to run it. `openssl` is the one that writes the installation's secrets, so a payload that lost it must stop here.
+$probeScript = 'dirname /a/b && pwd && tr -d "\r" </dev/null; printf x | base64 >/dev/null; openssl version >/dev/null; chmod --version >/dev/null'
+try { $shellProbe = (& $bashExe -c $probeScript 2>&1) } finally { $env:PATH = $previousPath }
 if ($LASTEXITCODE -ne 0 -or (($shellProbe -join "`n") -notmatch '(?m)^/a$')) {
-  throw ('the payload''s shell cannot run the script it is carried for: `dirname /a/b && pwd` answered ' + $LASTEXITCODE + ' with ' + ($shellProbe -join ' / '))
+  throw ('the payload''s shell cannot run the script it is carried for: `' + $probeScript + '` answered ' + $LASTEXITCODE + ' with ' + ($shellProbe -join ' / '))
 }
 Say ('    ' + $bashExe + ' (dirname and the rest of usr\bin on its PATH)')
 
@@ -144,16 +160,58 @@ New-Item -ItemType Directory -Path $serverTarget -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $serverSource 'dist') -Destination (Join-Path $serverTarget 'dist') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $serverSource 'prisma') -Destination (Join-Path $serverTarget 'prisma') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $serverSource 'package.json') -Destination (Join-Path $serverTarget 'package.json') -Force
+# The lockfile comes in here and leaves again after `npm ci`, which is the only thing that reads it: `npm ci` refuses to run without one, and nothing at
+# run time reads one. A lockfile left in the installation is what makes a program's folder look like somebody's checkout (#357).
 Copy-Item -LiteralPath (Join-Path $serverSource 'package-lock.json') -Destination (Join-Path $serverTarget 'package-lock.json') -Force
+# And no source maps, in the program or in the app: a `.map` is the source the build was compiled from, which is not what a clinic runs, and the two
+# trees are the only place a build's sources could still reach `Program Files`.
+$maps = @(Get-ChildItem -LiteralPath (Join-Path $serverTarget 'dist') -Recurse -File -Filter '*.map' -ErrorAction SilentlyContinue)
+foreach ($map in $maps) { Remove-Item -LiteralPath $map.FullName -Force }
+if ($maps.Count -gt 0) { Say ('    - ' + $maps.Count + ' source map(s) from server\dist') }
 # Production dependencies only, installed here rather than copied: the build tree carries the test toolchain, which is most of its size and none of
 # what a clinic runs. `prisma generate` runs in the same step, because the client the API imports is generated code.
 Say '    npm ci --omit=dev in the payload (the production dependencies, and the Prisma client)'
 $install = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ('Set-Location -LiteralPath ''' + $serverTarget + '''; npm ci --omit=dev --no-audit --no-fund'))
 & powershell @install
 if ($LASTEXITCODE -ne 0) { throw ('npm ci --omit=dev exited ' + $LASTEXITCODE + ' in the payload: the server has no dependencies to run with') }
+# 079 (#357, #359): `--omit=dev` still installs every package's own tests, examples and readme - the files a package's author kept for other developers,
+# which nothing that runs imports. They are removed here, and the installation is checked for what it must still hold afterwards rather than trusted.
+$nodeModules = Join-Path $serverTarget 'node_modules'
+foreach ($file in @('dist\server.js', 'dist\cli\bootstrap.js', 'node_modules\prisma\build\index.js')) {
+  if (-not (Test-Path -LiteralPath (Join-Path $serverTarget $file))) { throw ('npm ci --omit=dev did not install something the installation runs: ' + $file) }
+}
+$pruned = 0
+$freed = 0
+foreach ($pattern in @('test', 'tests', '__tests__')) {
+  foreach ($dir in @(Get-ChildItem -LiteralPath $nodeModules -Recurse -Directory -Filter $pattern -ErrorAction SilentlyContinue)) {
+    # Never inside a package's own `dist` or `lib`: a build can name a folder `test` and import it, and the guard for that is the run the lane does.
+    if ($dir.FullName -match '\\(dist|lib|build)\\') { continue }
+    $size = (Get-ChildItem -LiteralPath $dir.FullName -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+    Remove-Item -LiteralPath $dir.FullName -Recurse -Force -ErrorAction SilentlyContinue
+    $pruned++
+    $freed += $size
+  }
+}
+foreach ($file in @(Get-ChildItem -LiteralPath $nodeModules -Recurse -File -Filter '*.map' -ErrorAction SilentlyContinue)) {
+  $freed += $file.Length
+  Remove-Item -LiteralPath $file.FullName -Force -ErrorAction SilentlyContinue
+  $pruned++
+}
+Say ('    - ' + $pruned + ' test, docs and map file(s) from node_modules (' + [math]::Round($freed / 1MB) + ' MB)')
+# And the lockfile leaves with them: it was an input to the install above, and it is not part of the program.
+$payloadLock = Join-Path $serverTarget 'package-lock.json'
+if (Test-Path -LiteralPath $payloadLock) { Remove-Item -LiteralPath $payloadLock -Force }
+# And what the installation must still be able to do. Asked twice, because the two answers mean different things and the lane that hit this needed to know
+# which: before the prune, an absent file is `npm ci` not having installed it; after, it is this loop having taken it.
+foreach ($file in @('dist\server.js', 'dist\cli\bootstrap.js', 'node_modules\prisma\build\index.js')) {
+  if (-not (Test-Path -LiteralPath (Join-Path $serverTarget $file))) { throw ('the prune removed something the installation runs: ' + $file) }
+}
 $clientDist = Join-Path $RepoRoot 'client\dist'
 if (-not (Test-Path -LiteralPath (Join-Path $clientDist 'index.html'))) { throw ('the clinic app is not built: ' + $clientDist + ' has no index.html. Run npm run build -w client first.') }
 Copy-Item -LiteralPath $clientDist -Destination (Join-Path $payload 'client\dist') -Recurse -Force
+$clientMaps = @(Get-ChildItem -LiteralPath (Join-Path $payload 'client\dist') -Recurse -File -Filter '*.map' -ErrorAction SilentlyContinue)
+foreach ($map in $clientMaps) { Remove-Item -LiteralPath $map.FullName -Force }
+if ($clientMaps.Count -gt 0) { Say ('    - ' + $clientMaps.Count + ' source map(s) from client\dist') }
 
 # 5 - the installation scripts themselves
 Step 'the installation scripts'
@@ -165,6 +223,11 @@ foreach ($item in @('deploy\local', 'deploy\windows', 'desktop\installer')) {
 }
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'deploy\env.local.example') -Destination (Join-Path $payload 'deploy\env.local.example') -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'install-host.ps1') -Destination (Join-Path $payload 'install-host.ps1') -Force
+# 079 (#357): and not the script that built this payload. `deploy\windows\setup\build-payload.ps1` is a build tool - it downloads a portable Git and runs
+# `npm ci` - and it was travelling in every setup because the whole `deploy\windows` tree was copied. The installation runs `install-host.ps1` and
+# `deploy\windows\native\*`; this is the one file in that tree that is not for it.
+$buildScript = Join-Path $payload 'deploy\windows\setup\build-payload.ps1'
+if (Test-Path -LiteralPath $buildScript) { Remove-Item -LiteralPath $buildScript -Force }
 Say '    deploy\, desktop\installer\, install-host.ps1'
 
 # 6 - the database archive, as it is: native-stack.ps1 verifies it by content before it unpacks anything
@@ -188,6 +251,15 @@ foreach ($file in @('age.exe', 'age-keygen.exe', 'rclone.exe', 'WinSW.exe', 'cad
 }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $payload 'manifest.json') -Encoding UTF8
 
+# 079 (#359): where the megabytes are, by name. A size nobody can break down is a number a person has to take on trust, and the next question after
+# "it is 696 MB" is always "of what".
+Say ''
+Say 'what the setup carries, largest first:'
+$byEntry = Get-ChildItem -LiteralPath $payload -Force | ForEach-Object {
+  $size = if ($_.PSIsContainer) { (Get-ChildItem -LiteralPath $_.FullName -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum } else { $_.Length }
+  [pscustomobject]@{ Name = $_.Name; MB = [math]::Round($size / 1MB) }
+}
+$byEntry | Sort-Object MB -Descending | ForEach-Object { Say ('  ' + $_.Name.PadRight(48) + $_.MB + ' MB') }
 $bytes = (Get-ChildItem -LiteralPath $payload -Recurse -File | Measure-Object -Property Length -Sum).Sum
 Say ''
 Say ('payload: ' + $payload)
