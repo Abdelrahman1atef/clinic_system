@@ -282,7 +282,9 @@ jobs:
           }
           else { Write-Host ('  ' + $carried + ' is not there') }
           Write-Host '=== what the installation holds'
-          $hostRoot = 'C:\Program Files\Kelancare'
+          # 079 (#373): the clinic follows the folder the person chose, and on this path that is the shell's own folder - `-InstallRoot "$INSTDIR"`. The old
+          # fixed path is asserted absent below, because a clinic that installs in two places is worse than one that installs in the wrong one.
+          $hostRoot = Join-Path $env:ProgramFiles 'Kelan Care Server'
           if (Test-Path -LiteralPath $hostRoot) {
             Get-ChildItem -LiteralPath $hostRoot -Force | ForEach-Object { Write-Host ('  ' + $_.Name) }
             $app = Join-Path $hostRoot 'Host\app'
@@ -332,10 +334,15 @@ jobs:
           $shell = Join-Path $env:ProgramFiles 'Kelan Care Server\Kelan Care Server.exe'
           if (-not (Test-Path -LiteralPath $shell)) { throw ($shell + ' is not there: the shell was not installed') }
           Write-Host ('shell: ' + $shell)
-          foreach ($path in @('C:\Program Files\Kelancare\Host\app\dist\server.js', 'C:\Program Files\Kelancare\Host\node\node.exe', 'C:\Program Files\Kelancare\Host\web\index.html')) {
+          # The clinic lives inside the shell's folder, because the setup passes its own `$INSTDIR` as the installation root: on this path that is
+          # `Program Files\Kelan Care Server`, and the program the services run is under `Host` in it.
+          $installed = Join-Path $env:ProgramFiles 'Kelan Care Server'
+          foreach ($relative in @('Host\app\dist\server.js', 'Host\node\node.exe', 'Host\web\index.html')) {
+            $path = Join-Path $installed $relative
             if (-not (Test-Path -LiteralPath $path)) { throw ($path + ' is not there: the installation does not carry the program it runs') }
             Write-Host ('  ' + $path)
           }
+          if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Kelancare')) { throw 'the old fixed C:\Program Files\Kelancare exists: the clinic installed in two places' }
           # And the payload the setup carried is gone: the clinic runs from the installation, so a gigabyte beside it is a gigabyte nobody asked for.
           $carried = Join-Path $env:ProgramFiles 'Kelan Care\resources\payload'
           if (Test-Path -LiteralPath $carried) { throw ($carried + ' is still there: the setup kept the payload it installed from') }
