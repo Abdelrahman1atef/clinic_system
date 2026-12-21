@@ -132,7 +132,7 @@ describe('<AlertsBell> — notifications (023 US7)', () => {
     expect(panel.getByText('3 unread')).toBeInTheDocument();
 
     const booked = within(panel.getByTestId('notification-n1'));
-    expect(booked.getByRole('link', { name: /Unread: New appointment.*booked Sara Ali.*5 minutes ago/ })).toHaveAttribute('href', '/appointments?date=2026-10-09&appointment=a1');
+    expect(booked.getByRole('link', { name: /Unread:\s*New appointment.*booked Sara Ali.*5 minutes ago/ })).toHaveAttribute('href', '/appointments?date=2026-10-09&appointment=a1');
     expect(booked.getByText('New appointment')).toHaveClass('font-semibold');
     expect(panel.getByTestId('notification-n2')).toHaveTextContent('2 hours ago');
     expect(panel.getByTestId('notification-n4')).toHaveAttribute('data-read', 'true');
@@ -244,7 +244,7 @@ describe('<AlertsBell> — notifications (023 US7)', () => {
     expect(panel.getByRole('heading', { name: 'الإشعارات' })).toBeInTheDocument();
     expect(panel.getByText('إشعاران غير مقروءين')).toBeInTheDocument();
     expect(panel.getByRole('heading', { name: 'التنبيهات' })).toBeInTheDocument();
-    expect(within(panel.getByTestId('notification-n1')).getByRole('link', { name: /غير مقروء: موعد جديد/ })).toBeInTheDocument();
+    expect(within(panel.getByTestId('notification-n1')).getByRole('link', { name: /غير مقروء:\s*موعد جديد/ })).toBeInTheDocument();
     await userEvent.click(panel.getByRole('button', { name: 'تعليم الكل كمقروء' }));
     expect(await screen.findByRole('button', { name: 'التنبيهات: 2' })).toBeInTheDocument();
   });
