@@ -358,7 +358,20 @@ export const pgQueue = <T>(name: string, defaults: JobOptions = {}): AppQueue<T>
       const instance = await ensureQueue(name, settings);
       await instance.deleteStoredJobs(dead);
     },
-    close: async () => undefined,
+    /**
+     * 079 (#153): pg-boss is a process-wide singleton with a supervisor, a scheduler and a maintenance pass, all of them timers - and until this was written,
+     * closing a queue did nothing at all. So a command that finished its work never exited: `bootstrap.js` created the clinic, printed it, disconnected
+     * Prisma and Redis, and then sat there because pg-boss was still watching a database nobody needed watched. The Windows setup waited on that process
+     * forever, which is a setup that hangs instead of finishing.
+     *
+     * Stopping the instance is the whole of it, and it is safe because only the CLIs call this: the API runs until it is stopped and never closes a queue.
+     */
+    close: async () => {
+      const instance = boss;
+      boss = null;
+      created.clear();
+      if (instance) await instance.stop({ graceful: false }).catch(() => undefined);
+    },
   };
 };
 
