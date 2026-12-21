@@ -19,6 +19,13 @@ export interface CacheClient {
 const configured = (): boolean => env.CACHE_STORE !== 'none';
 
 /**
+ * #360: the same question, for the modules that keep their own cache beside this one (`entitlement.service`, `announcement.service`). They called `redis`
+ * directly and were the reason a clinic with no Redis could not sign in: the call sat through ioredis's reconnects and `POST /auth/login` outlived its client's
+ * timeout. A module with its own cache asks this before it touches the client, so the answer is "compute it, do not cache it" rather than "wait".
+ */
+export const cacheConfigured = (): boolean => configured();
+
+/**
  * Small read-through cache on the shared Redis client (spec §8 "Redis Caching Strategy"). A cache failure never
  * fails the request — the loader result is returned regardless. 026 (R17/R25): `CACHE_BYPASS` (development only)
  * skips the cached read so performance timing measures the real query; the value is still written back.

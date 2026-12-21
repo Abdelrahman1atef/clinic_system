@@ -1,6 +1,6 @@
 import redis from '../../config/redis';
 import { logger } from '../../config/logger';
-import { cacheKey } from '../../shared/cache';
+import { cacheConfigured, cacheKey } from '../../shared/cache';
 import { FEATURE_KEYS, MODULES, SUB_FEATURES } from '../../config/modules';
 import * as entitlementRepository from './entitlement.repository';
 
@@ -142,20 +142,24 @@ export const resolve = async (organizationId: string): Promise<Entitlements> => 
   } catch (err) {
     logger.warn('Entitlement stamp read failed', { error: (err as Error).message });
   }
-  try {
-    const [v, hit] = await redis.mget(VERSION_KEY, key);
-    version = v ?? '0';
-    if (hit && stamp) {
-      const cached = JSON.parse(hit) as { v: string; stamp?: string; value: Entitlements };
-      // `stamp` is required to be truthy: an entry written during a failed stamp read holds `stamp: ''`, and matching
-      // two empty stamps would serve that entry for the rest of the TTL.
-      if (cached.v === version && cached.stamp === stamp) return cached.value;
+  // #360: the local profile has no Redis. Asking first is what keeps this off the sign-in path's critical time: without it the read waited through ioredis's
+  // reconnects against a host that does not resolve, and the sign-in outlived its client's timeout. With no store the value is computed and not cached.
+  if (cacheConfigured()) {
+    try {
+      const [v, hit] = await redis.mget(VERSION_KEY, key);
+      version = v ?? '0';
+      if (hit && stamp) {
+        const cached = JSON.parse(hit) as { v: string; stamp?: string; value: Entitlements };
+        // `stamp` is required to be truthy: an entry written during a failed stamp read holds `stamp: ''`, and matching
+        // two empty stamps would serve that entry for the rest of the TTL.
+        if (cached.v === version && cached.stamp === stamp) return cached.value;
+      }
+    } catch (err) {
+      logger.warn('Entitlement cache read failed', { error: (err as Error).message });
     }
-  } catch (err) {
-    logger.warn('Entitlement cache read failed', { error: (err as Error).message });
   }
   const value = compute(await entitlementRepository.findInputs(organizationId, new Date()), new Date());
-  if (stamp) {
+  if (stamp && cacheConfigured()) {
     try {
       await redis.set(key, JSON.stringify({ v: version, stamp, value }), 'EX', TTL_SECONDS);
     } catch (err) {
@@ -167,6 +171,7 @@ export const resolve = async (organizationId: string): Promise<Entitlements> => 
 
 /** Clears one organisation's cached resolution (plan, override, specialty or status change). */
 export const bust = async (organizationId: string): Promise<void> => {
+  if (!cacheConfigured()) return;
   try {
     await redis.del(keyOf(organizationId));
   } catch (err) {
@@ -176,6 +181,7 @@ export const bust = async (organizationId: string): Promise<void> => {
 
 /** Clears every organisation's resolution (a global flag changed) by bumping the version key. */
 export const bustAll = async (): Promise<void> => {
+  if (!cacheConfigured()) return;
   try {
     await redis.incr(VERSION_KEY);
   } catch (err) {

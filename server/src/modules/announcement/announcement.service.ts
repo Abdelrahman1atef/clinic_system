@@ -2,7 +2,7 @@ import type { AnnouncementRoles, AnnouncementSeverity, Prisma } from '@prisma/cl
 import redis from '../../config/redis';
 import { logger } from '../../config/logger';
 import { AppError, notFound } from '../../shared/errors';
-import { cacheKey } from '../../shared/cache';
+import { cacheConfigured, cacheKey } from '../../shared/cache';
 import * as repo from './announcement.repository';
 
 /**
@@ -199,22 +199,28 @@ const computeFor = async (organizationId: string, now: Date): Promise<Cached[]> 
 export const activeFor = async (organizationId: string, now: Date = new Date()): Promise<Cached[]> => {
   const key = cacheKey(organizationId, 'announcements');
   let version = '0';
-  try {
-    const [v, hit] = await redis.mget(VERSION_KEY, key);
-    version = v ?? '0';
-    if (hit) {
-      const cached = JSON.parse(hit) as { v: string; at: number; value: Cached[] };
-      // A window can open or close inside the TTL, so a hit is also dropped when an entry's end has passed.
-      if (cached.v === version && cached.value.every((a) => new Date(a.ends_at) > now) && now.getTime() - cached.at < CACHE_TTL_SECONDS * 1000) return cached.value;
+  // #360: same rule as `entitlement.service.resolve` - the local profile has no Redis, so the cache is skipped rather than waited on. This call is on the
+  // sign-in path (`auth.service` builds the session's announcements), which is where the missing service became a sign-in that never answered.
+  if (cacheConfigured()) {
+    try {
+      const [v, hit] = await redis.mget(VERSION_KEY, key);
+      version = v ?? '0';
+      if (hit) {
+        const cached = JSON.parse(hit) as { v: string; at: number; value: Cached[] };
+        // A window can open or close inside the TTL, so a hit is also dropped when an entry's end has passed.
+        if (cached.v === version && cached.value.every((a) => new Date(a.ends_at) > now) && now.getTime() - cached.at < CACHE_TTL_SECONDS * 1000) return cached.value;
+      }
+    } catch (err) {
+      logger.warn('Announcement cache read failed', { error: (err as Error).message });
     }
-  } catch (err) {
-    logger.warn('Announcement cache read failed', { error: (err as Error).message });
   }
   const value = await computeFor(organizationId, now);
-  try {
-    await redis.set(key, JSON.stringify({ v: version, at: now.getTime(), value }), 'EX', CACHE_TTL_SECONDS);
-  } catch (err) {
-    logger.warn('Announcement cache write failed', { error: (err as Error).message });
+  if (cacheConfigured()) {
+    try {
+      await redis.set(key, JSON.stringify({ v: version, at: now.getTime(), value }), 'EX', CACHE_TTL_SECONDS);
+    } catch (err) {
+      logger.warn('Announcement cache write failed', { error: (err as Error).message });
+    }
   }
   return value;
 };
