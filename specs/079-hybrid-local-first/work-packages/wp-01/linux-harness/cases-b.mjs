@@ -88,6 +88,11 @@ async function poc006(owner) {
     // The board's card carries the provider's id and not their e-mail, so the id is what POC-007 resolves to an account.
     const providerId = pick?.provider?.id ?? null;
     if (providerId) writeFixture('checkin-provider-id.txt', providerId);
+    // And the patient the appointment is for. The board may hand back any of its cards, not the patient POC-004 created,
+    // and the visit has to name the appointment's own patient: sending another one is refused with
+    // `The patient does not match the appointment`.
+    const appointmentPatientId = pick?.patient?.id ?? null;
+    if (appointmentPatientId) writeFixture('checkin-patient-id.txt', appointmentPatientId);
   }
   return caseResult({
     id: 'POC-006',
@@ -115,7 +120,8 @@ async function poc006(owner) {
 }
 
 async function poc007(owner) {
-  const patientId = requireFixture('patient-id.txt', 'POC-004 creates the patient');
+  // The patient on the appointment, not the patient POC-004 created: the board may hand back any of its cards.
+  const patientId = requireFixture('checkin-patient-id.txt', 'POC-006 checks in an appointment and records whose it is');
   const appointmentId = requireFixture('checkin-appointment-id.txt', 'POC-006 checks the visit in');
   const reception = (await signIn('reception')).token;
 
