@@ -97,6 +97,28 @@ export const emptyState = (): RecoveryState => ({
   last_skip: null,
 });
 
+/**
+ * #351: two writers, one state file. The service holds the state it read when it started, and `clinic-recovery once` is a second process reading and
+ * writing the same file - so a `once` run's increment could be written back over by the service's older copy, and two failures in a row read as one.
+ * `blocked` arrives at `BLOCKED_AFTER_FAILURES`, so a lost increment is the difference between `failing` and the state that tells a clinic its backups
+ * have stopped.
+ *
+ * Folding the file's copy in before writing fixes that without a lock: the newer attempt wins by its own `finished_at`, the failure counter never goes
+ * backwards, and a success still resets it to zero, because a success is evidence the backup works.
+ */
+export const mergeState = (mine: RecoveryState, theirs: RecoveryState | null | undefined): RecoveryState => {
+  if (!theirs) return mine;
+  const finished = (attempt: Attempt | null) => (attempt ? Date.parse(attempt.finished_at) || 0 : 0);
+  const newer = finished(theirs.last_attempt) > finished(mine.last_attempt);
+  return {
+    ...mine,
+    last_attempt: newer ? theirs.last_attempt : mine.last_attempt,
+    last_failure: newer ? theirs.last_failure : mine.last_failure,
+    last_success: newer ? theirs.last_success : mine.last_success,
+    consecutive_failures: Math.max(mine.consecutive_failures, theirs.consecutive_failures),
+  };
+};
+
 export interface StateRead {
   state: RecoveryState | null;
   readable: boolean;
