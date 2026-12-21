@@ -10,6 +10,8 @@
 ; silent run with none of them says so in its result file rather than installing a clinic nobody can sign in to.
 
 !include "nsDialogs.nsh"
+!include "WinMessages.nsh"
+; `EM_SETPASSWORDCHAR`, for the show-password box (#371).
 !include "LogicLib.nsh"
 
 ; 079 (#153): is this one character in this set? Written here rather than taken from a plugin, because the compiler that builds this installer is not the
@@ -47,6 +49,7 @@ Var ClinicCountryField
 Var ClinicOwnerEmailField
 Var ClinicPasswordField
 Var ClinicPasswordAgainField
+Var ClinicShowPassword
 Var ClinicNameEn
 Var ClinicNameAr
 Var ClinicCountry
@@ -261,10 +264,35 @@ Function ClinicPageCreate
   ${NSD_CreatePassword} 42% 122u 58% 13u "$ClinicPasswordAgain"
   Pop $ClinicPasswordAgainField
 
-  ${NSD_CreateLabel} 0 144u 100% 26u "The password needs at least 8 characters, with a capital letter, a small letter and a digit. It is not sent anywhere, and it is not written to any log."
+  ; #371: a password field with no way to see what was typed, on the screen that creates the only account on the machine. The Owner asked for it after
+  ; mistyping his own address and having no way to check either field. It reveals **both** fields or neither: a toggle that showed one and not the other
+  ; would let the two disagree while the person is comparing them, which is the one thing this page must not do.
+  ${NSD_CreateCheckbox} 42% 138u 58% 12u "Show the password"
+  Pop $ClinicShowPassword
+  ${NSD_OnClick} $ClinicShowPassword RevealPassword
+
+  ${NSD_CreateLabel} 0 154u 100% 26u "The password needs at least 8 characters, with a capital letter, a small letter and a digit. It is not sent anywhere, and it is not written to any log."
   Pop $0
 
   nsDialogs::Show
+FunctionEnd
+
+/**
+ * #371: show or hide both password fields together. `EM_SETPASSWORDCHAR` with 0 removes the mask; the mask comes back as the black circle Windows itself uses
+ * (0x25CF), so the field looks the way it did before the box was ticked. `InvalidateRect` is what makes the change visible without the person clicking again -
+ * the control repaints only when it is asked to.
+ */
+Function RevealPassword
+  ${NSD_GetState} $ClinicShowPassword $0
+  ${If} $0 == ${BST_CHECKED}
+    SendMessage $ClinicPasswordField ${EM_SETPASSWORDCHAR} 0 0
+    SendMessage $ClinicPasswordAgainField ${EM_SETPASSWORDCHAR} 0 0
+  ${Else}
+    SendMessage $ClinicPasswordField ${EM_SETPASSWORDCHAR} 0x25CF 0
+    SendMessage $ClinicPasswordAgainField ${EM_SETPASSWORDCHAR} 0x25CF 0
+  ${EndIf}
+  System::Call 'user32::InvalidateRect(p $ClinicPasswordField, p 0, i 1)'
+  System::Call 'user32::InvalidateRect(p $ClinicPasswordAgainField, p 0, i 1)'
 FunctionEnd
 
 Function ClinicPageLeave
