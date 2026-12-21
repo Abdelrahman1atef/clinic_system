@@ -3,7 +3,7 @@ import i18next from 'i18next';
 import type { PlatformRole, SupportSessionEndReason, SupportSessionMode, SupportSessionStatus } from '@prisma/client';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
-import redis from '../../config/redis';
+import redis, { redisConfigured } from '../../config/redis';
 import { platformCan } from '../../config/platform-permissions';
 import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
 import { sendMail } from '../../shared/mailer';
@@ -200,6 +200,9 @@ export const open = async (actor: Actor, id: string) => {
   if (!row) throw notFound('errors.not_found');
   if (row.platform_admin_id !== actor.id) throw forbidden('errors.platform_forbidden');
   if (!liveNow(row)) throw conflict('errors.support_session_not_active');
+  // #370: the handoff code is the one part of a support session that has to live in a shared store for sixty seconds. A console forced on for a local
+  // installation (`LOCAL_CONSOLE_ENABLED`) has no Redis to put it in, so the operator is told that plainly instead of the route answering with a 500.
+  if (!redisConfigured()) throw new AppError(503, 'errors.support_session_no_store');
   const code = crypto.randomBytes(32).toString('base64url');
   await redis.set(handoffKey(code), row.id, 'EX', HANDOFF_TTL_SECONDS);
   return { row, url: `${env.CLIENT_URL.replace(/\/$/, '')}/support-session#code=${code}` };
@@ -210,6 +213,7 @@ export const open = async (actor: Actor, id: string) => {
  * the target, and answers with the acted-as user's login payload and a token that ends with the session.
  */
 export const exchange = async (code: string, ctx: authService.SessionContext) => {
+  if (!redisConfigured()) throw new AppError(503, 'errors.support_session_no_store');
   const id = await redis.getdel(handoffKey(code));
   if (!id) throw notFound('errors.route_not_found');
   const row = await repo.findById(id);

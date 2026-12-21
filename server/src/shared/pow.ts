@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import redis from '../config/redis';
+import redis, { redisConfigured } from '../config/redis';
 import { env } from '../config/env';
 
 /**
@@ -63,6 +63,9 @@ export const verifySolution = async (solution: Partial<Solution> | undefined, no
   if (expires_at <= now) return false;
   if (!sameHex(sign({ id, salt, challenge, max_number, expires_at }), signature)) return false;
   if (sha256(`${salt}${number}`) !== challenge) return false;
+  // #370: a used puzzle is recorded nowhere on a profile with no Redis, so a second use could not be caught. Refused rather than accepted twice - and the
+  // public site is not served there at all (`capabilities.publicSite` is false on a local profile), so this costs no one a form they can reach.
+  if (!redisConfigured()) return false;
   const ttl = Math.max(1, Math.ceil((expires_at - now) / 1000));
   return (await redis.set(USED_KEY(id), '1', 'EX', ttl, 'NX')) === 'OK';
 };
