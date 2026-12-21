@@ -477,6 +477,42 @@ jobs:
           if ($redis) { throw ('the sign-in path still reaches for a Redis that is not there: ' + ($redis | Select-Object -Last 1)) }
           Write-Host 'no Redis was asked for at any point on the sign-in path'
 
+          # And the first thing a clinic does once its Owner is in: invite a colleague. That path kept the invitation link in Redis and threw on a machine with
+          # no Redis, so the invite answered 500 - the same class as the counter in the error handler. The address here has no account, which is the ordinary
+          # case for an invitation.
+          $auth = @{ Authorization = ('Bearer ' + $confirm.data.token) }
+          $roles = (Invoke-WebRequest -Uri 'https://clinic.local/api/v1/roles' -Headers $auth -UseBasicParsing -TimeoutSec 60).Content | ConvertFrom-Json
+          $roleId = ($roles.data | Where-Object { $_.slug -ne 'owner' } | Select-Object -First 1).id
+          if ($roleId -eq $null) { throw ('no role to invite with: ' + ($roles | ConvertTo-Json -Compress)) }
+          $branches = (Invoke-WebRequest -Uri 'https://clinic.local/api/v1/branches' -Headers $auth -UseBasicParsing -TimeoutSec 60).Content | ConvertFrom-Json
+          $branchId = ($branches.data | Select-Object -First 1).id
+          if ($branchId -eq $null) { throw ('no branch to invite into: ' + ($branches | ConvertTo-Json -Compress)) }
+          $invite = @{
+            first_name = 'Nour'; last_name = 'Hassan'; role_ids = @($roleId); branch_id = $branchId
+            email = ('nour-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '@elnasr.clinic')
+          } | ConvertTo-Json
+          $inviteStatus = 0
+          $inviteBody = ''
+          try {
+            $inviteResponse = Invoke-WebRequest -Uri 'https://clinic.local/api/v1/users/invitations' -Method POST -Headers $auth -ContentType 'application/json' -Body $invite -UseBasicParsing -TimeoutSec 60
+            $inviteStatus = [int]$inviteResponse.StatusCode
+            $inviteBody = $inviteResponse.Content
+          } catch [System.Net.WebException] {
+            $inviteStatus = [int]$_.Exception.Response.StatusCode
+            $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+            $inviteBody = $reader.ReadToEnd()
+          }
+          Write-Host ('inviting a colleague (' + $invite + '): HTTP ' + $inviteStatus)
+          if ($inviteStatus -ne 201 -and $inviteStatus -ne 200) {
+            if (Test-Path -LiteralPath $apiLog) {
+              Write-Host '=== the API log, last 40 lines'
+              Get-Content -LiteralPath $apiLog -Tail 40 | ForEach-Object { Write-Host ('  ' + $_) }
+            }
+            throw ('inviting a colleague answered ' + $inviteStatus + ': ' + $inviteBody)
+          }
+          Write-Host 'a colleague can be invited on a machine with no Redis'
+
+
       # A clinic's Owner typed an address that has no account and the screen answered a 500 with a reference instead of "wrong e-mail or password".
       # A mistyped address must not look like a broken product, and the sign-in path must not throw on a person who does not exist: this is the answer
       # on a real installation, in the same job that proves the sign-in works at all.
