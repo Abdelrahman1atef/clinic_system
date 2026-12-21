@@ -301,6 +301,55 @@ describe('deploy.sh keeps backups part of the release (043, audit BKP-01)', () =
     expect(deploySh).not.toMatch(/warning: backup/);
   });
 
+  // A walk rather than a list, for the reason the `npm ci` case below gives: a named list is a guard that stops covering
+  // the file somebody adds tomorrow.
+  const skipDirectories = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.next', 'playwright-report', 'test-results']);
+  const dockerfilesIn = (root: string): string[] => {
+    const found: string[] = [];
+    const seen = new Set<string>();
+    const walk = (directory: string) => {
+      // `statSync` rather than the dirent: a checkout can reach its own directories through a symlink, and a walk that
+      // silently skips those finds one Dockerfile out of four and passes.
+      const real = fs.realpathSync(directory);
+      if (seen.has(real)) return;
+      seen.add(real);
+      for (const entry of fs.readdirSync(directory)) {
+        if (skipDirectories.has(entry)) continue;
+        const full = path.join(directory, entry);
+        // A dangling symlink is not a Dockerfile and must not fail this case; anything that can be stat'd is walked.
+        const stat = fs.existsSync(full) ? fs.statSync(full) : null;
+        if (stat?.isDirectory()) walk(full);
+        else if (stat && !entry.includes('dockerignore') && (entry === 'Dockerfile' || entry.endsWith('.Dockerfile'))) {
+          found.push(full);
+        }
+      }
+    };
+    walk(root);
+    return found;
+  };
+
+  /** The overall bound in front of `npm ci` on a line, when there is one: `timeout -k 15 300 npm ci …`. */
+  const boundOf = (text: string): { boundSeconds: number | null; killsAfter: boolean } => {
+    const bound = /timeout\s+(-k\s+\d+\s+)?(\d+)\s+npm ci\b/.exec(text);
+    return { boundSeconds: bound ? Number(bound[2]) : null, killsAfter: Boolean(bound?.[1]) };
+  };
+
+  /** Every `RUN` that installs from the registry, with the bound it carries. */
+  const installSteps = (file: string): { line: number; text: string; boundSeconds: number | null; killsAfter: boolean }[] =>
+    fs
+      .readFileSync(file, 'utf8')
+      .split('\n')
+      .map((text, index) => ({ line: index + 1, text }))
+      .filter((entry) => /^RUN\b/.test(entry.text) && /\bnpm ci\b/.test(entry.text))
+      .map((entry) => ({ ...entry, ...boundOf(entry.text) }));
+
+  /** The e2e build phase's own budget, so "bounded" means bounded inside the phase rather than inside the job. */
+  const buildPhaseBudgetSeconds = (): number => {
+    const found = /^  'build the images': (\d+),$/m.exec(fs.readFileSync(path.join(repoRoot, 'e2e/phases.ts'), 'utf8'));
+    if (!found) throw new Error('e2e/phases.ts no longer budgets "build the images": point this case at the phase it became');
+    return Number(found[1]);
+  };
+
   // 2026-12-16: run 49847577180's e2e job stalled on `RUN npm ci` in the api image for 33 minutes with no output and was
   // killed by the job's budget. npm's default fetch retries wait far longer than a build should, so every `npm ci` in an
   // image says how long it is willing to wait; without this, a registry stall is silence rather than an error.
@@ -310,37 +359,63 @@ describe('deploy.sh keeps backups part of the release (043, audit BKP-01)', () =
   // because it reads as coverage. It walks the repository now: no list to maintain, and an image added tomorrow is checked
   // the day it appears.
   it('every RUN npm ci in every Dockerfile carries explicit fetch retries and a timeout', () => {
-    const skip = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.next', 'playwright-report', 'test-results']);
-    const dockerfiles: string[] = [];
-    const seen = new Set<string>();
-    const walk = (directory: string) => {
-      // `statSync` rather than the dirent: a checkout can reach its own directories through a symlink, and a walk that
-      // silently skips those finds one Dockerfile out of four and passes.
-      const real = fs.realpathSync(directory);
-      if (seen.has(real)) return;
-      seen.add(real);
-      for (const entry of fs.readdirSync(directory)) {
-        if (skip.has(entry)) continue;
-        const full = path.join(directory, entry);
-        // A dangling symlink is not a Dockerfile and must not fail this case; anything that can be stat'd is walked.
-        const stat = fs.existsSync(full) ? fs.statSync(full) : null;
-        if (stat?.isDirectory()) walk(full);
-        else if (stat && !entry.includes('dockerignore') && (entry === 'Dockerfile' || entry.endsWith('.Dockerfile'))) {
-          dockerfiles.push(full);
-        }
-      }
-    };
-    walk(repoRoot);
+    const dockerfiles = dockerfilesIn(repoRoot);
     // A walk that found nothing would pass silently, which is the failure mode this case exists for.
     expect(dockerfiles.length).toBeGreaterThanOrEqual(3);
     const offenders = dockerfiles.flatMap((file) =>
       fs
         .readFileSync(file, 'utf8')
         .split('\n')
-        .filter((line) => /^RUN npm ci\b/.test(line))
+        // `^RUN npm ci` stopped matching the moment the step was wrapped in `timeout`, which is how a guard stops
+        // guarding without anything going red: the line is still an install, so the match is on the install rather than on
+        // the word that used to start the line (#341).
+        .filter((line) => /^RUN\b.*\bnpm ci\b/.test(line))
         .filter((line) => !line.includes('--fetch-retries=') || !line.includes('--fetch-timeout='))
         .map((line) => `${path.relative(repoRoot, file)}: ${line}`),
     );
     expect(offenders).toEqual([]);
+  });
+
+  // #341: the fetch flags bound one request, not the install. On 2026-12-20 the api image's `RUN npm ci` sat for the e2e
+  // build phase's whole 900s budget - run 50666216279, job 156340797737, `#31 [api build 6/10] RUN npm ci` and then nothing
+  // for fifteen minutes - so a stalled registry cost the phase, and the phase's own timeout was the only thing that
+  // reported it. A whole build of both images takes 79-119s on the observed runs.
+  it('every RUN npm ci is bounded by `timeout`, and one image fits inside the e2e build phase', () => {
+    const installs = dockerfilesIn(repoRoot).flatMap((file) => installSteps(file).map((step) => ({ file, ...step })));
+    const where = (step: { file: string; line: number }) => `${path.relative(repoRoot, step.file)}:${step.line}`;
+    // The walk has to find the installs it judges - three today (api build, api runtime, web build) - or the case passes
+    // over every image in the repository without looking at one.
+    expect(installs.length).toBeGreaterThanOrEqual(3);
+
+    expect(installs.filter((step) => step.boundSeconds === null).map(where)).toEqual([]);
+    // SIGTERM alone lets a process that ignores it outlive its bound, so the grace is part of the bound.
+    expect(installs.filter((step) => !step.killsAfter).map(where)).toEqual([]);
+
+    // The sum, per image: one image's installs run one after another, so the phase pays for all of them. The reserve keeps
+    // the compile and the export inside the same budget.
+    const budget = buildPhaseBudgetSeconds();
+    const perImage = new Map<string, number>();
+    for (const step of installs) perImage.set(step.file, (perImage.get(step.file) ?? 0) + (step.boundSeconds ?? 0));
+    for (const [file, total] of perImage) {
+      expect({ image: path.relative(repoRoot, file), total, fits: total <= budget - 120 }).toMatchObject({ fits: true });
+    }
+  });
+
+  it('bites: an install with no bound, and one that cannot fit the phase, are both reported', () => {
+    // The shape this change replaced, and the shape a later edit might put back.
+    const unbounded = 'RUN npm ci --fetch-retries=5 --fetch-timeout=120000';
+    expect(boundOf(unbounded)).toEqual({ boundSeconds: null, killsAfter: false });
+
+    // And the bound removed from the line that is actually in the file, not from a string written here.
+    const real = installSteps(path.join(repoRoot, 'server/Dockerfile'))[0];
+    expect(real.boundSeconds).not.toBeNull();
+    const stripped = real.text.replace(/timeout\s+-k\s+\d+\s+\d+\s+/, '');
+    expect(stripped).not.toEqual(real.text);
+    expect(boundOf(stripped).boundSeconds).toBeNull();
+
+    // A bound that is longer than the phase can afford: two installs at 900s cannot both finish inside it.
+    const budget = buildPhaseBudgetSeconds();
+    expect(boundOf('RUN timeout -k 15 900 npm ci --fetch-retries=5 --fetch-timeout=120000').boundSeconds).toBe(900);
+    expect(900 * 2).toBeGreaterThan(budget - 120);
   });
 });

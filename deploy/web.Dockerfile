@@ -14,7 +14,12 @@ COPY landing/package.json landing/package.json
 COPY packages/ui/package.json packages/ui/package.json
 # Same fetch retries and timeout as `server/Dockerfile`: the same registry, the same failure mode, and the same silence when
 # it stalls (run 49847577180 stalled the api build; the web build in that run finished only because it got further first).
-RUN npm ci --fetch-retries=5 --fetch-timeout=120000
+# #341: and the same overall bound, for the same reason - the per-request timeout does not bound the install.
+RUN timeout -k 15 300 npm ci --fetch-retries=5 --fetch-timeout=120000; code=$?; \
+    if [ "$code" -eq 124 ] || [ "$code" -eq 137 ] || [ "$code" -eq 143 ]; then \
+      echo "npm ci did not finish within 300s: the package registry stalled (#341)" >&2; \
+    fi; \
+    exit "$code"
 COPY client client
 COPY admin admin
 COPY landing landing
