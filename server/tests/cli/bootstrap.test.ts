@@ -47,6 +47,23 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
   // 079 (#153): the setup asks the CLI three questions, and every one of them is read here in the spelling the setup uses. The report flag is the one
   // that got this wrong: `create-owner.ps1` passes one token, `--report-file=<path>`, and a reader that only understood two silently wrote no report
   // while the script's success branch required one - so an install that created the clinic said it had not.
+  // #130: the rule is proved on its own elsewhere; this is the call. A clinic's own installation holds one organisation, and the command that could make a
+  // second is refused - not by a check somebody remembers to write, but by the one the command runs before it creates anything.
+  it('refuses a second organisation on a single-tenant installation, and creates one where it is not', async () => {
+    const singleTenant = { singleTenant: true };
+    const first = await runBootstrap(ARGS, 'Tr0ub4dor-Strong!', singleTenant);
+    expect(first.organization.name).toBe(ARGS.orgName);
+
+    await expect(runBootstrap({ ...ARGS, orgName: 'Second Clinic', ownerEmail: 'second@bootstrap-test.clinic' }, 'Tr0ub4dor-Strong!', singleTenant)).rejects.toBeInstanceOf(BootstrapRefusal);
+    // Refused before anything was written: the installation still holds exactly the one clinic.
+    expect(await prisma.organization.count()).toBe(1);
+
+    // And the flag is what decides it: a hosted deployment is not single-tenant, so the same call makes the second one.
+    const second = await runBootstrap({ ...ARGS, orgName: 'Second Clinic', ownerEmail: 'second@bootstrap-test.clinic' }, 'Tr0ub4dor-Strong!', { singleTenant: false });
+    expect(second.organization.name).toBe('Second Clinic');
+    expect(await prisma.organization.count()).toBe(2);
+  });
+
   it('reads every flag the setup passes, in the spelling it passes', () => {
     expect(reportFilePath(['--report-file=C:\\Temp\\kelancare-bootstrap-result.json'])).toBe('C:\\Temp\\kelancare-bootstrap-result.json');
     expect(reportFilePath(['--report-file', 'C:\\Temp\\kelancare-bootstrap-result.json'])).toBe('C:\\Temp\\kelancare-bootstrap-result.json');

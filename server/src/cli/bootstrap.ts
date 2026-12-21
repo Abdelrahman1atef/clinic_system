@@ -49,7 +49,7 @@ import * as auditService from '../modules/audit/audit.service';
 import * as authService from '../modules/auth/auth.service';
 import { closeAudit } from '../modules/audit/audit.queue';
 import prisma from '../config/db';
-import { capabilities } from '../config/env';
+import { capabilities, type DeploymentCapabilities } from '../config/env';
 import { withBypass } from '../shared/bypass';
 import { runAsOrganization } from '../shared/request-context';
 import redis from '../config/redis';
@@ -114,13 +114,19 @@ export const refuseSecondOrganization = (held: number): void => {
 };
 
 /** The core of the command — no process I/O, so it is directly testable. */
-export const runBootstrap = async (args: BootstrapArgs, password: string) => {
+export const runBootstrap = async (
+  args: BootstrapArgs,
+  password: string,
+  // #130: the profile is a parameter, the way `installationFacts` takes its capabilities: the rule is the same for every profile, and a test has to be able
+  // to run the command as the installation it is about.
+  caps: Pick<DeploymentCapabilities, 'singleTenant'> = capabilities,
+) => {
   assertStrongOwnerPassword(password, args.ownerEmail);
 
   // #130: a clinic's own installation holds one organisation - the product has no owner-facing way to make a second, and the console that provisions
   // tenants is not served on that profile. This command is the one path that could, by being run again with another name, so it is refused here rather than
   // left true by accident. A hosted deployment is not single-tenant and is unaffected.
-  if (capabilities.singleTenant) refuseSecondOrganization(await withBypass('bootstrap', (client) => client.organization.count()));
+  if (caps.singleTenant) refuseSecondOrganization(await withBypass('bootstrap', (client) => client.organization.count()));
 
   // 028: the organisation is looked up by name before any organisation is known — the audited bypass client (a CLI).
   const existing = await withBypass('bootstrap', (client) => client.organization.findFirst({ where: { name: args.orgName } }));
