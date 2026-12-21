@@ -395,29 +395,32 @@ export const runSetPassword = async (email: string, password: string) => {
   // This is the Owner's way back in, not a general password tool: a staff member's password is reset by their clinic's administrator in the app.
   const owners = (await identityService.membershipsOf(identity.id)).filter((m) => m.user_roles.some((r) => r.role.slug === 'owner'));
   if (owners.length === 0) throw new BootstrapRefusal(normalized + ' is not the Owner of its clinic - this sets an Owner\'s password, and nobody else\'s');
-  if (owners.length > 1) throw new BootstrapRefusal(normalized + ' is the Owner of ' + owners.length + ' clinics on this installation, and this command sets one password at a time.');
-  const membership = owners[0];
-  if (membership.status !== 'active') {
-    throw new BootstrapRefusal("the Owner's place in " + membership.organization.name + ' is ' + membership.status + ', and sign-in refuses it. Restore it first.');
+  for (const membership of owners) {
+    if (membership.status !== 'active') {
+      throw new BootstrapRefusal("the Owner's place in " + membership.organization.name + ' is ' + membership.status + ', and sign-in refuses it. Restore it first.');
+    }
   }
   assertStrongOwnerPassword(password, normalized);
+  // One password, wherever this person signs in: the password is theirs, not a clinic's, so an Owner of two clinics on this installation is reset
+  // once rather than refused - and every clinic they own gets an audit row saying it happened.
   await identityService.setPassword(identity.id, await bcrypt.hash(password, HASH_ROUNDS));
-  // A reset is what someone does when they cannot get in; a session somebody else holds must not outlive it. The password is the person's, so every
-  // clinic of theirs follows.
+  // A reset is what someone does when they cannot get in; a session somebody else holds must not outlive it.
   await authService.revokeIdentity(identity.id);
-  await runAsOrganization(membership.organization_id, () =>
-    auditService.record({
-      organization_id: membership.organization_id,
-      branch_id: membership.branch_id,
-      user_id: null,
-      system_actor: true,
-      action: 'update',
-      entity_type: 'user',
-      entity_id: membership.id,
-      description: 'owner password reset (offline, from this machine)',
-      changes: null,
-    }),
-  );
+  for (const membership of owners) {
+    await runAsOrganization(membership.organization_id, () =>
+      auditService.record({
+        organization_id: membership.organization_id,
+        branch_id: membership.branch_id,
+        user_id: null,
+        system_actor: true,
+        action: 'update',
+        entity_type: 'user',
+        entity_id: membership.id,
+        description: 'owner password reset (offline, from this machine)',
+        changes: null,
+      }),
+    );
+  }
   return { email: normalized };
 };
 

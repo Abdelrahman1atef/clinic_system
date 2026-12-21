@@ -204,6 +204,9 @@ async function verifyOfflineReset(info: BootstrapInfo) {
     const script = [
       `printf '%s' '${password}' > /tmp/owner-password`,
       `OWNER_PASSWORD_FILE=/tmp/owner-password node dist/cli/bootstrap.js --set-password "${info.ownerEmail}"`,
+      // The password is on disk in the container only for as long as the command needs it. A credential left behind is the kind of thing that turns
+      // up in a log or in a support bundle.
+      'rm -f /tmp/owner-password',
     ].join(' && ');
     execFileSync('docker', ['compose', ...COMPOSE_ARGS, 'exec', '-T', 'api', 'sh', '-c', script], {
       cwd: repoRoot,
