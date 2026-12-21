@@ -101,11 +101,18 @@ describe('rate limits (R8, D5, FR-007)', () => {
     const multi = jest.spyOn(redis, 'multi').mockImplementation(() => {
       throw new Error('ECONNREFUSED');
     });
-    const res = await request(app).post('/api/v1/auth/login').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
-    expect(res.status).not.toBe(503);
-    expect(JSON.stringify(res.body)).not.toContain('service_unavailable');
-    multi.mockRestore();
-    spy.mockRestore();
+    try {
+      // A refusal is the case this rule is about: a wrong password with the cache down must still be a refusal, not a login outage. A *correct* password with
+      // the cache down is a different rule and answers 503 on purpose - "never hand out a session we cannot revoke" (auth.service.ts:136) - so this asks the
+      // question that has an answer here, and the restore happens in a `finally` so a red cannot poison the rest of the shard.
+      const refused = await request(app).post('/api/v1/auth/login').send({ email: ADMIN_EMAIL, password: 'Not-The-Password-1' });
+      expect(refused.status).not.toBe(503);
+      expect(JSON.stringify(refused.body)).not.toContain('service_unavailable');
+      expect(refused.status).toBe(401);
+    } finally {
+      multi.mockRestore();
+      spy.mockRestore();
+    }
   });
 
   it('the general api bucket fails open when Redis is down (an unrelated 401 still answers, not 503)', async () => {
