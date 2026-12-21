@@ -436,6 +436,9 @@ try {
   $databaseAccount = $NETWORK_SERVICE
   if ($ServiceAccount -eq 'LocalSystem' -or $ServiceAccount -eq 'NT AUTHORITY\SYSTEM') { $databaseAccount = $SYSTEM }
   Set-DirectoryAcl -Path $databaseDir -Grant @(($databaseAccount + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
+  # The engine itself: it lives beside the data now, and the account the database service runs as has to be able to read and run it. Inheritable, so the
+  # binaries the next step unpacks into this directory are covered without a second pass over 324 MB of files.
+  Set-DirectoryAcl -Path (Join-Path $DataRoot 'Host') -Grant @(($databaseAccount + ':(OI)(CI)RX'), ($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
   # The uploads and the logs: the accounts that run the API and the worker.
   $apiGrants = @()
   foreach ($account in $ApiAccounts) { $apiGrants += ($account + ':(OI)(CI)M') }
