@@ -10,13 +10,14 @@ import { platformSessionStore } from './session-store';
  *
  * 079 (#267): **everything except the challenges now goes through `platformSessionStore()`**, the seam the clinic realm already has. The hosted profile keeps
  * Redis unchanged (`session-store.redis.ts` is the code that used to live here, moved); the local profile keeps the same state in the database the clinic
- * already has, in the same table and under the same role as its own sessions. The challenges stay on Redis in both profiles - they live in `shared/challenge.ts`,
- * which the clinic sign-in shares, and moving them is its own change rather than a second one hidden inside this one.
+ * already has, in the same table and under the same role as its own sessions. The challenges went with that seam in #360: they live in `shared/challenge.ts`,
+ * which the clinic sign-in shares, and `CHALLENGE_STORE=postgres` puts them in the database on the same profile - so nothing here is left on a Redis a clinic's
+ * machine does not have (#313).
  */
 
 // ---- challenges (between the password and the code) --------------------------------------------------------------
 // 028: the store itself lives in `shared/challenge.ts` (the clinic sign-in uses it too); the platform keeps its
-// namespace, so the Redis keys are unchanged.
+// namespace, so a Redis key keeps its name where there is a Redis, and the local profile keeps the same row in the database.
 
 const NAMESPACE = 'platform';
 
