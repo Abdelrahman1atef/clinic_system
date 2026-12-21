@@ -26,6 +26,9 @@ const defaultFixture = (method: string, target: string): { data: unknown; status
   if (/\/encounters$/.test(target)) return { data: emptyPage };
   if (/\/patients\/[^/]+\/microbiology-samples$/.test(target)) return { data: [] };
   if (/\/api\/public\/tenant-host$/.test(target)) return { data: { main: true } };
+  // 079 (#358): the sign-in screen asks what the installation is before it offers a trial. A hosted answer, so a page test sees the screen a clinic on the
+  // platform sees; a test that needs a clinic's own machine mocks it itself.
+  if (/\/auth\/installation$/.test(target)) return { data: { profile: 'hosted', trial: true, signup: true } };
   return undefined;
 };
 axios.defaults.adapter = async (config: InternalAxiosRequestConfig) => {

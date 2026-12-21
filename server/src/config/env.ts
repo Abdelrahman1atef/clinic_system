@@ -457,7 +457,7 @@ export const env = {
   BANK_TRANSFER_DUE_DAYS: intIn('BANK_TRANSFER_DUE_DAYS', 1, 90, 14),
 } as const;
 
-/** 079 (WP-02 T016-01): what this installation is, and the four things that follow from it. */
+/** 079 (WP-02 T016-01): what this installation is, and the five things that follow from it. */
 export type DeploymentProfile = 'hosted' | 'local';
 export type DeploymentCapabilities = {
   /** The central operator console (many tenants). A clinic has one. */
@@ -468,6 +468,13 @@ export type DeploymentCapabilities = {
   einvoicing: boolean;
   /** Where the backup's dead-man switch lives: an external monitor, or a file on the clinic's own disk. */
   heartbeat: 'external' | 'file';
+  /**
+   * A trial, which exists to turn a hosted clinic into a paying one: a banner counting down the days and a *start a free
+   * trial* link beside the sign-in form. A machine the clinic bought and runs itself has neither a way to buy from it nor
+   * a subscription behind it - the Owner complaint was exactly that ("a trial banner, on an offline product with no way
+   * to buy"), so the local profile has no trial at all. `hosted` keeps it, because there it means something.
+   */
+  trial: boolean;
 };
 
 /**
@@ -481,6 +488,7 @@ export const capabilitiesOf = (vars: Pick<typeof env, 'DEPLOYMENT_PROFILE' | 'LO
     publicSite: !local,
     einvoicing: !local,
     heartbeat: local ? 'file' : 'external',
+    trial: !local,
   };
 };
 

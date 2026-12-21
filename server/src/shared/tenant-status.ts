@@ -1,6 +1,7 @@
 import type { OrganizationStatus, StatusCause } from '@prisma/client';
 import { cacheKey, remember } from './cache';
 import redis from '../config/redis';
+import { capabilities, type DeploymentCapabilities } from '../config/env';
 import { runAsOrganization } from './request-context';
 import { logger } from '../config/logger';
 import * as organizationRepository from '../modules/organization/organization.repository';
@@ -47,12 +48,22 @@ export interface TrialFacts {
 /**
  * The banner a signed-in user sees: past due and cancelled are for Owners; suspended is for everyone. 028: an Owner of a
  * trialing clinic sees *Trial — N days left*, and during the grace after a trial *Trial ended — contact us*.
+ *
+ * 079: except where the installation has no trial. A clinic's own machine was bought, not trialled, and the two trial
+ * banners are the only ones that ask the Owner to do something the installation cannot do (choose a plan, pay) - so on
+ * the local profile neither is shown, and `past_due` and the rest still are, because a suspended or cancelled clinic is
+ * a fact whatever it was installed on.
  */
-export const bannerOf = (status: OrganizationStatus, isOwner: boolean, trial?: TrialFacts): TenantBanner | null => {
+export const bannerOf = (
+  status: OrganizationStatus,
+  isOwner: boolean,
+  trial?: TrialFacts,
+  caps: Pick<DeploymentCapabilities, 'trial'> = capabilities,
+): TenantBanner | null => {
   if (status === 'suspended') return 'suspended';
-  if (status === 'past_due' && isOwner) return trial?.cause === 'trial_ended' ? 'trial_ended' : 'past_due';
+  if (status === 'past_due' && isOwner) return trial?.cause === 'trial_ended' && caps.trial ? 'trial_ended' : 'past_due';
   if (status === 'cancelled' && isOwner) return 'cancelled';
-  if (status === 'trialing' && isOwner && trial?.endsAt) return 'trial';
+  if (status === 'trialing' && isOwner && trial?.endsAt && caps.trial) return 'trial';
   return null;
 };
 
