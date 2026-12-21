@@ -177,6 +177,9 @@ if ($LASTEXITCODE -ne 0) { throw ('npm ci --omit=dev exited ' + $LASTEXITCODE + 
 # 079 (#357, #359): `--omit=dev` still installs every package's own tests, examples and readme - the files a package's author kept for other developers,
 # which nothing that runs imports. They are removed here, and the installation is checked for what it must still hold afterwards rather than trusted.
 $nodeModules = Join-Path $serverTarget 'node_modules'
+foreach ($file in @('dist\server.js', 'dist\cli\bootstrap.js', 'node_modules\prisma\build\index.js')) {
+  if (-not (Test-Path -LiteralPath (Join-Path $serverTarget $file))) { throw ('npm ci --omit=dev did not install something the installation runs: ' + $file) }
+}
 $pruned = 0
 $freed = 0
 foreach ($pattern in @('test', 'tests', '__tests__', 'docs', 'example', 'examples')) {
@@ -198,9 +201,10 @@ Say ('    - ' + $pruned + ' test, docs and map file(s) from node_modules (' + [m
 # And the lockfile leaves with them: it was an input to the install above, and it is not part of the program.
 $payloadLock = Join-Path $serverTarget 'package-lock.json'
 if (Test-Path -LiteralPath $payloadLock) { Remove-Item -LiteralPath $payloadLock -Force }
-# And what the installation must still be able to do, after all of that: the two programs the services run and the CLI the setup calls.
-foreach ($required in @('dist\server.js', 'dist\cli\bootstrap.js', 'node_modules\prisma\build\index.js')) {
-  if (-not (Test-Path -LiteralPath (Join-Path $serverTarget $required))) { throw ('the prune removed something the installation runs: ' + $required) }
+# And what the installation must still be able to do. Asked twice, because the two answers mean different things and the lane that hit this needed to know
+# which: before the prune, an absent file is `npm ci` not having installed it; after, it is this loop having taken it.
+foreach ($file in @('dist\server.js', 'dist\cli\bootstrap.js', 'node_modules\prisma\build\index.js')) {
+  if (-not (Test-Path -LiteralPath (Join-Path $serverTarget $file))) { throw ('the prune removed something the installation runs: ' + $file) }
 }
 $clientDist = Join-Path $RepoRoot 'client\dist'
 if (-not (Test-Path -LiteralPath (Join-Path $clientDist 'index.html'))) { throw ('the clinic app is not built: ' + $clientDist + ' has no index.html. Run npm run build -w client first.') }
