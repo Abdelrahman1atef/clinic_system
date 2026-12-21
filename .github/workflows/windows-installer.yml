@@ -732,12 +732,12 @@ jobs:
           Unblock-File -LiteralPath $setup.FullName
           # `/D=` must be the last parameter and must carry no quotes, even with a space in the path - so the argument line is built as one string
           # rather than as an array PowerShell would quote for us.
-          # On C:, where 8.3 names are created, so this job exercises the short-name route - the other route has its own job below. Creation is turned on
-          # explicitly rather than assumed: a runner that had it off would make this job silently test the junction route instead, and then nothing would
-          # be testing the short name at all.
-          fsutil 8dot3name set C: 0
-          New-Item -ItemType Directory -Path 'C:\Programing' -Force | Out-Null
-          $target = 'C:\Programing\عيادة النصر\Kelan Care Server'
+          # The worst case on purpose: an Arabic folder on a disk with 8.3 names turned off and the ones already there stripped. The database engine does
+          # not live in this folder - it lives with the clinic's data - so nothing here depends on a short name existing.
+          fsutil 8dot3name set D: 1
+          New-Item -ItemType Directory -Path 'D:\Programing' -Force | Out-Null
+          fsutil 8dot3name strip /s /f D:\Programing 2>&1 | ForEach-Object { Write-Host $_ }
+          $target = 'D:\Programing\عيادة النصر\Kelan Care Server'
           $line = '/S /D=' + $target
           Write-Host ('running ' + $setup.FullName + ' with ' + $line)
           $process = Start-Process -FilePath $setup.FullName -ArgumentList $line -PassThru
@@ -760,16 +760,14 @@ jobs:
           Write-Host '=== the installation''s own log'
           $nativeLog = Get-ChildItem -LiteralPath $env:TEMP -Filter 'native-stack-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if ($nativeLog) { Get-Content -LiteralPath $nativeLog.FullName -Tail 60 | ForEach-Object { Write-Host ('  ' + $_) } } else { Write-Host '  no native-stack log' }
-          # Which of the two launch routes the database programs took. A folder with characters outside ASCII cannot be their own path - they read it in
-          # the system code page - so they run from its short name where the disk has one, and through a junction where it does not. The installation
-          # says which in its log, and the lane records it rather than assuming: the short-name route is the one this job can produce, and the junction
-          # route is the one the next job produces on purpose.
-          if ($nativeLog) {
-            $logText = Get-Content -LiteralPath $nativeLog.FullName -Raw
-            if ($logText -match 'run from its short name') { Write-Host 'launch route: the folder''s short name' }
-            elseif ($logText -match 'run through') { throw 'the installation took the junction route on a disk where short names exist, so the short-name route is not tested by anything' }
-            else { throw 'the installation did not say which launch route the database programs took' }
+          # The database engine lives with the clinic's data, on every install: PostgreSQL reads its own path in the system code page, and the folder the
+          # clinic chooses may have Arabic in it. The chosen folder holds the app, the services and the gateway.
+          $engine = 'C:\ProgramData\Kelancare\Host\pgsql'
+          foreach ($part in @('bin\initdb.exe', 'bin\pg_ctl.exe', 'share\postgres.bki')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $engine $part))) { throw ('the database engine is missing ' + $part + ' under ' + $engine) }
           }
+          Write-Host ('the database engine is at ' + $engine)
+          if (Test-Path -LiteralPath (Join-Path $target 'Host\pgsql')) { throw ('the database engine was also installed into ' + $target + ', where it cannot run') }
           $expected = Join-Path $target 'Host'
           foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
             $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $name + "'")
@@ -783,8 +781,9 @@ jobs:
             $exePath = if ($path.StartsWith('"')) { ($path -split '"')[1] } else { ($path -split ' ')[0] }
             if (-not (Test-Path -LiteralPath $exePath)) { throw ($name + ' runs from ' + $exePath + ', which is not there') }
             $leaf = Split-Path $exePath -Leaf
-            $same = Get-ChildItem -LiteralPath $expected -Filter $leaf -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($null -eq $same) { throw ($name + ' runs ' + $leaf + ', which is not in ' + $expected) }
+            $searchFrom = if ($name -eq 'kelancare-postgres') { $engine } else { $expected }
+            $same = Get-ChildItem -LiteralPath $searchFrom -Filter $leaf -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($null -eq $same) { throw ($name + ' runs ' + $leaf + ', which is not in ' + $searchFrom) }
             if ((Get-FileHash -LiteralPath $exePath).Hash -ne (Get-FileHash -LiteralPath $same.FullName).Hash) { throw ($name + ' runs ' + $exePath + ', which is not the ' + $leaf + ' in ' + $expected) }
           }
           # And the shell itself is in the chosen folder, not in Program Files: the point of the page is that both follow the answer.
@@ -835,89 +834,3 @@ jobs:
           Write-Host ('the clinic's data is still there: ' + $count + ' entries in ' + $database)
           if ($count -eq 0) { throw 'the clinic's database directory is empty' }
 
-  # The route most clinic machines will actually take.
-  #
-  # Windows stopped creating 8.3 names on non-system volumes by default, so on such a disk a folder with Arabic in its path cannot be reached by a short
-  # name at all, and the installation makes a junction instead. Until this job that route had never run on a real machine - and every round of this work
-  # has been a program that reads its own path through the ANSI code page, so the route with no test is the route that costs a night.
-  location-no-short-names:
-    name: the setup, into a folder the disk has no short names for
-    needs: build
-    runs-on: windows-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: kelancare-setup
-          path: D:\setup
-
-      - name: turn 8.3 names off on the disk, and take away the ones already there
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          # Creation first, then the names that already exist: `strip` only removes what is there now, and a folder made afterwards must not get one.
-          fsutil 8dot3name set D: 1
-          fsutil 8dot3name query D:
-          New-Item -ItemType Directory -Path 'D:\Programing' -Force | Out-Null
-          fsutil 8dot3name strip /s /f D:\Programing 2>&1 | ForEach-Object { Write-Host $_ }
-          # And say plainly whether the disk can still produce a short name for a new folder, because the rest of this job depends on it not being able to.
-          $probe = 'D:\Programing\probe-8dot3'
-          New-Item -ItemType Directory -Path $probe -Force | Out-Null
-          $short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($probe).ShortPath
-          Write-Host ('a new folder on this disk reports its short path as ' + $short)
-          Remove-Item -LiteralPath $probe -Force
-
-      - name: run the setup into an Arabic folder on that disk
-        shell: pwsh
-        env:
-          KELANCARE_CLINIC_NAME: El Nasr Dental Clinic
-          KELANCARE_CLINIC_NAME_AR: عيادة النصر للأسنان
-          KELANCARE_CLINIC_COUNTRY: EG
-          KELANCARE_OWNER_EMAIL: owner@elnasr.clinic
-          KELANCARE_OWNER_PASSWORD: Nasr-Clinic-2026
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
-          if ($setup -eq $null) { throw 'the artifact holds no .exe' }
-          Unblock-File -LiteralPath $setup.FullName
-          $target = 'D:\Programing\عيادة النصر\Kelan Care Server'
-          $line = '/S /D=' + $target
-          Write-Host ('running ' + $setup.FullName + ' with ' + $line)
-          $process = Start-Process -FilePath $setup.FullName -ArgumentList $line -PassThru
-          if (-not $process.WaitForExit(5400000)) { throw 'the setup did not finish within 90 minutes' }
-          Write-Host ('the setup exited ' + $process.ExitCode)
-          if ($process.ExitCode -ne 0) { throw ('the setup exited ' + $process.ExitCode) }
-          if (-not (Test-Path -LiteralPath $target)) { throw ('nothing was installed into ' + $target) }
-
-      - name: the installation took the junction route, and the clinic answers on its own address
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $target = 'D:\Programing\عيادة النصر\Kelan Care Server'
-          Write-Host '=== the setup''s own result file'
-          $result = Join-Path $env:TEMP 'kelancare-setup-result.txt'
-          if (Test-Path -LiteralPath $result) { Get-Content -LiteralPath $result } else { Write-Host ('  ' + $result + ' was not written') }
-          $nativeLog = Get-ChildItem -LiteralPath $env:TEMP -Filter 'native-stack-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          if ($null -eq $nativeLog) { throw 'the installation wrote no native-stack log, so nothing here can be checked' }
-          Get-Content -LiteralPath $nativeLog.FullName -Tail 60 | ForEach-Object { Write-Host ('  ' + $_) }
-          $logText = Get-Content -LiteralPath $nativeLog.FullName -Raw
-          # The point of the job: on a disk with no short names, the junction is the route, and the installation must say it took it.
-          if ($logText -notmatch 'run through') { throw 'the installation did not report the junction route; on a disk with no short names there is no other route for a folder with Arabic in its path' }
-          $link = 'C:\ProgramData\Kelancare\Host\pgsql'
-          if (-not (Test-Path -LiteralPath $link)) { throw ('there is no link at ' + $link) }
-          $item = Get-Item -LiteralPath $link -Force
-          if (-not ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { throw ($link + ' is not a link') }
-          Write-Host ($link + ' is a link to ' + $item.Target)
-          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
-            $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $name + "'")
-            if ($null -eq $service) { throw ($name + ' is not installed') }
-            Write-Host ($name + ': ' + $service.State + ' from ' + $service.PathName)
-            if ($service.State -ne 'Running') { throw ($name + ' is ' + $service.State) }
-          }
-          $ready = $null
-          for ($i = 0; $i -lt 60; $i++) {
-            try { $ready = Invoke-WebRequest -Uri 'https://clinic.local/health/ready' -UseBasicParsing -TimeoutSec 30; break } catch { Start-Sleep -Seconds 10 }
-          }
-          if ($ready -eq $null) { throw 'the clinic did not answer on https://clinic.local/health/ready' }
-          Write-Host ('/health/ready: HTTP ' + $ready.StatusCode)
-          if ($ready.StatusCode -ne 200) { throw 'the clinic did not answer 200 on its own address' }

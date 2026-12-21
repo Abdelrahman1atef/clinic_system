@@ -70,7 +70,6 @@ test('the installer is a per-machine NSIS build, and every file it names is in t
     // 079 (#356): the uninstall's own step - the line this installation put in the hosts file, removed again. It ships beside the trust script for the
     // same reason: it runs from the installation, with the address the build compiled in, while the setup is still there to run it.
     { from: 'installer/remove-clinic-host.ps1', to: 'remove-clinic-host.ps1' },
-    { from: 'installer/remove-launch-link.ps1', to: 'remove-launch-link.ps1' },
     { from: 'payload', to: 'payload' },
   ]);
   // The script that creates the clinic's Owner travels with the setup, because the runtime it calls travels in the payload and neither is on the
@@ -656,17 +655,21 @@ test('the database programs are started from a path that can be written in ANSI'
   const script = fs.readFileSync(path.join(root, '..', 'deploy/windows/native/native-stack.ps1'), 'utf8');
   // A bare name was tried first and is not enough: initdb works out where its own share directory is from the path it was started with, so a name with no
   // directory gives an empty prefix - `initdb: error: file "/share/postgres.bki" does not exist`. It is started by its full path in the launch directory.
-  assert.match(script, /Invoke-Native -Exe \(Join-Path \$pgLaunch 'initdb\.exe'\)/, 'initdb is started by its full path');
+  assert.match(script, /Invoke-Native -Exe \(Join-Path \$pgBin 'initdb\.exe'\)/, 'initdb is started by its full path');
   assert.equal(/Invoke-Bare/.test(script), false, 'and the bare-name launcher is gone, not left beside it');
   // And the directory the PostgreSQL programs are started from is one that can be written in ANSI, because they find their own program files and each
   // other with stat(): an Arabic folder reaches them as question marks and they report their own executable as missing. Every place that starts one
   // uses that directory, not the one the clinic chose.
-  assert.match(script, /function Get-LaunchDirectory[\s\S]*?ShortPath[\s\S]*?ItemType Junction/, 'a short name first, a junction where the disk has none');
+  // The engine lives with the clinic's data on every install, at an ASCII path, because PostgreSQL reads its own path in the system code page and the folder
+  // the clinic chooses may have Arabic in it. Unconditional: one behaviour, one install to keep green.
+  assert.match(script, /\$pgDir = Join-Path \$pgParent 'pgsql'/, 'the engine is under the data root');
+  assert.match(script, /\$pgParent = Join-Path \$DataRoot 'Host'/, 'and the data root is where it lives');
+  assert.equal(/Get-LaunchDirectory/.test(script), false, 'no launch directory: the junction could never have worked, and a mechanism that cannot work is not a fallback');
   for (const exe of ['pg_ctl.exe', 'psql.exe', 'createdb.exe']) {
-    assert.ok(script.includes(`Join-Path $pgLaunch '${exe}'`), `${exe} is started from the launch directory`);
+    assert.ok(script.includes(`Join-Path $pgBin '${exe}'`), `${exe} is started from the launch directory`);
   }
-  assert.match(script, /Invoke-Native -Exe \(Join-Path \$pgLaunch 'initdb\.exe'\)/, 'initdb too');
-  assert.match(script, /Wait-Postgres -BinDir \$pgLaunch/, 'and the readiness probe');
+  assert.match(script, /Invoke-Native -Exe \(Join-Path \$pgBin 'initdb\.exe'\)/, 'initdb too');
+  assert.match(script, /Wait-Postgres -BinDir \$pgBin/, 'and the readiness probe');
   assert.equal(/-Exe \$initdb/.test(script), false, 'and the folder the clinic chose is not what it is started from');
   assert.match(script, /\$passwordFile = Join-Path \$secretsDir/, 'the password file is under Secrets, whose path is not named after the account');
   assert.equal(/Join-Path \$env:TEMP \('pg-superuser/.test(script), false, 'and not in the temporary folder');

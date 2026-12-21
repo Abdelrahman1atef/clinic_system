@@ -10,7 +10,7 @@
     1  the tree           C:\Program Files\Kelancare\Host and C:\ProgramData\Kelancare\*, the layout `windows-layout.ts` asserts against the plan,
                           with a permission per directory: the database service reaches Database, the API accounts reach Uploads and Logs, the
                           recovery accounts reach Recovery and Backups, and Configuration and Secrets are the installer's and the system's
-    2  the binaries       the EDB archive, verified by digest and unpacked under Host\pgsql (with a bound, because 324 MB that prints nothing reads
+    2  the binaries       the EDB archive, verified by digest and unpacked into C:\ProgramData\Kelancare\Host\pgsql (with a bound, because 324 MB that prints nothing reads
                           as a hang), with pgAdmin and StackBuilder removed from it, plus the three executables the recovery service runs from
                           Host\bin: age (with age-keygen), rclone and WinSW, each pinned to a release tag and verified by digest
     3  the secrets        `deploy/local/start.sh --init --init-only` writes them, into Configuration and Secrets rather than into a checkout,
@@ -186,39 +186,6 @@ function Invoke-Native {
   if ($null -eq $lines) { $lines = @() }
   if (-not $Quiet) { foreach ($line in $lines) { Say ('    ' + $line) } }
   return [pscustomobject]@{ Code = $code; Output = ($lines -join "`n") }
-}
-
-# The directory the PostgreSQL programs are started from. They are not run from the path the clinic chose when that path has characters outside the
-# system's ANSI code page: `initdb`, `pg_ctl` and `postgres` find their own program files, and each other, by stat()-ing an ANSI path, so an Arabic
-# folder reaches them as question marks and they report their own executable as missing - `initdb: error: program "postgres" is needed by initdb but was
-# not found in the same directory as "D:/.../initdb.exe"` on a directory that holds both. A short (8.3) name of the same directory is ASCII and needs
-# nothing created; where the volume has no short names, a junction under the data root is made instead, and named in the log so an uninstall can find it.
-function Get-LaunchDirectory {
-  param([string]$Path, [string]$FallbackParent)
-  if ($Path -match '^[\x20-\x7E]*$') { return $Path }
-  $short = $null
-  try { $short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($Path).ShortPath } catch { $short = $null }
-  if ($short -and $short -match '^[\x20-\x7E]*$') {
-    Say ('    the folder has characters outside ASCII: the database programs run from its short name ' + $short)
-    return $short
-  }
-  # The junction's own path has to be ASCII, and the data root is not always the one it looks like: a clinic can point the data somewhere with Arabic in
-  # it, and then a link made there is as unreadable to these programs as the folder it points at. So the parent is chosen from ASCII candidates - the
-  # data root when it is, the machine's ProgramData when it is not - and there is no silent third option.
-  $parent = $null
-  foreach ($candidate in @($FallbackParent, (Join-Path $env:ProgramData 'Kelancare\Host'))) {
-    if ($candidate -and ($candidate -match '^[\x20-\x7E]*$')) { $parent = $candidate; break }
-  }
-  if ($null -eq $parent) {
-    Fail 2 'a folder the database programs can be started from' ($Path + ' has characters outside ASCII and no ASCII place to link it from') 'The database programs read their own path in the system code page, so they cannot run from a folder whose path has characters outside it. Choose a folder whose path uses the machine''s own alphabet.'
-  }
-  $junction = Join-Path $parent 'pgsql'
-  if (-not (Test-Path -LiteralPath $junction)) {
-    if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
-    New-Item -ItemType Junction -Path $junction -Target $Path | Out-Null
-  }
-  Say ('    the folder has characters outside ASCII and this disk has no short names: the database programs run through ' + $junction)
-  return $junction
 }
 
 # A file's or a directory's permission, said once: inheritance removed, then the named principals and nobody else. `-Grant` takes
@@ -453,7 +420,7 @@ $masterKey = Join-Path $secretsDir 'platform-master-key.json'
 
 # 1 - the tree, and who may write each part of it
 Head 1 'the installation tree'
-foreach ($dir in @($hostDir, $databaseDir, $uploadsDir, $configurationDir, $secretsDir, $logsDir, $recoveryDir, $backupsDir)) {
+foreach ($dir in @($hostDir, (Join-Path $DataRoot 'Host'), $databaseDir, $uploadsDir, $configurationDir, $secretsDir, $logsDir, $recoveryDir, $backupsDir)) {
   if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
 }
 try {
@@ -501,7 +468,12 @@ Head 2 'the binaries'
 if ($PostgresZip -eq '' -or -not (Test-Path -LiteralPath $PostgresZip)) {
   Fail 2 'the EDB binaries zip to exist' ('-PostgresZip is "' + $PostgresZip + '"') 'Download it from https://www.enterprisedb.com/download-postgresql-binaries and pass its path as -PostgresZip. An empty value binds no path at all, so this is checked before anything is done with it.'
 }
-$pgDir = Join-Path $hostDir 'pgsql'
+# The database engine lives with the clinic's data, not with the program: `C:\ProgramData\Kelancare\Host\pgsql`. PostgreSQL on Windows reads its own
+# path in the system code page - it re-executes itself, finds its siblings with stat() and works out its share directory from the path it was started with -
+# so it cannot live in a folder whose path has Arabic in it, and the folder the clinic chooses may. Unconditional rather than conditional, because one
+# behaviour is one install to keep green, and because the engine's lifetime is the data's lifetime: the data page already keeps or deletes that.
+$pgParent = Join-Path $DataRoot 'Host'
+$pgDir = Join-Path $pgParent 'pgsql'
 $pgBin = Join-Path $pgDir 'bin'
 if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
   # The file, not the name: 324 MB unpacked into Program Files on the strength of a filename is the same defect as a download checked by its size.
@@ -524,11 +496,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
       param($zip, $destination)
       try { [void][System.Reflection.Assembly]::LoadWithPartialName('System.IO.Compression.FileSystem') } catch { }
       [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $destination)
-    } -ArgumentList $PostgresZip, $hostDir
+    } -ArgumentList $PostgresZip, $pgParent
   }
   catch {
     Say ('    a background job could not be started (' + $_.Exception.Message + '): expanding in this process instead')
-    Expand-ZipArchive -Path $PostgresZip -Destination $hostDir
+    Expand-ZipArchive -Path $PostgresZip -Destination $pgParent
   }
   if ($job -ne $null) {
     if (-not (Wait-Job -Job $job -Timeout $ExpandTimeoutSeconds)) {
@@ -541,10 +513,10 @@ if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
     Remove-Job -Job $job -Force
   }
   Say ('    expanded in ' + [math]::Round(((Get-Date) - $started).TotalSeconds) + ' seconds')
-  # The archive carries one top-level directory named after the version; the tree the installer documents is `Host\pgsql`.
+  # The archive carries one top-level directory named after the version; the tree the installer documents is the data root's `Host\pgsql`.
   if (-not (Test-Path -LiteralPath $pgBin)) {
-    $inner = Get-ChildItem -LiteralPath $hostDir -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'bin\initdb.exe') } | Select-Object -First 1
-    if ($inner -eq $null) { Fail 2 'the archive to contain bin\initdb.exe' ('nothing under ' + $hostDir) 'The zip is not the EDB binaries archive: it should hold a directory with bin\initdb.exe inside.' }
+    $inner = Get-ChildItem -LiteralPath $pgParent -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'bin\initdb.exe') } | Select-Object -First 1
+    if ($inner -eq $null) { Fail 2 'the archive to contain bin\initdb.exe' ('nothing under ' + $pgParent) 'The zip is not the EDB binaries archive: it should hold a directory with bin\initdb.exe inside.' }
     Move-Item -LiteralPath $inner.FullName -Destination $pgDir
   }
   # The archive is a full EDB distribution: pgAdmin is 680 MB of its 840 and StackBuilder is a second updater with its own network path. Neither
@@ -559,8 +531,6 @@ if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
 }
 $initdb = Join-Path $pgBin 'initdb.exe'
 if (-not (Test-Path -LiteralPath $initdb)) { Fail 2 'bin\initdb.exe under the install root' $pgBin 'The archive expanded somewhere unexpected; check its top-level directory.' }
-# Where the programs are started from, which is the same directory unless the clinic's folder is not ASCII: see Get-LaunchDirectory.
-$pgLaunch = Get-LaunchDirectory -Path $pgBin -FallbackParent (Join-Path $DataRoot 'Host')
 Say ('    ' + $initdb)
 
 # The three executables the recovery service runs, in Host\bin so the installer and the services share one copy. Each is pinned to a release tag and
@@ -781,7 +751,7 @@ else {
   try {
     # Started by its full path in the launch directory, which is always ASCII: initdb works out where its own share directory is from the path it was
     # started with, so a bare name is not enough - `initdb: error: file "/share/postgres.bki" does not exist` is what an empty prefix looks like.
-    $init = Invoke-Native -Exe (Join-Path $pgLaunch 'initdb.exe') -ArgList @('-D', $databaseDir, '-U', 'postgres', ('--pwfile=' + $passwordFile), '-A', 'scram-sha-256', '-E', 'UTF8', '--locale=C')
+    $init = Invoke-Native -Exe (Join-Path $pgBin 'initdb.exe') -ArgList @('-D', $databaseDir, '-U', 'postgres', ('--pwfile=' + $passwordFile), '-A', 'scram-sha-256', '-E', 'UTF8', '--locale=C')
   }
   finally {
     Remove-Item -LiteralPath $passwordFile -Force -ErrorAction SilentlyContinue
@@ -821,7 +791,7 @@ if ($existing -eq $null) {
   # reached it. NetworkService, the default, has no password, so the flag is left out rather than passed empty.
   $registerArgs = @('register', '-D', $databaseDir, '-N', $ServiceName, '-S', 'auto', '-U', $ServiceAccount)
   if ($ServicePassword -ne '') { $registerArgs += @('-P', $ServicePassword) }
-  $register = Invoke-Native -Exe (Join-Path $pgLaunch 'pg_ctl.exe') -ArgList $registerArgs
+  $register = Invoke-Native -Exe (Join-Path $pgBin 'pg_ctl.exe') -ArgList $registerArgs
   if ($register.Code -ne 0) { Fail 6 ('the PostgreSQL service ' + $ServiceName + ' to be registered') ('pg_ctl register exited ' + $register.Code + ': ' + $register.Output) 'pg_ctl needs to run as an administrator to create a service. A "option requires an argument" here means the arguments were built wrong, not that the account was refused.' }
 }
 else {
@@ -829,7 +799,7 @@ else {
 }
 $start = Invoke-Native -Exe 'powershell.exe' -ArgList @('-NoProfile', '-Command', ('Start-Service -Name ' + $ServiceName)) -Quiet
 if ($start.Code -ne 0) { Fail 6 ('the service ' + $ServiceName + ' to start') ($start.Output) ('Look at ' + (Join-Path $databaseDir 'log') + ' for the server''s own message.') }
-if (-not (Wait-Postgres -BinDir $pgLaunch -Port $PostgresPort -Seconds $TimeoutSeconds)) {
+if (-not (Wait-Postgres -BinDir $pgBin -Port $PostgresPort -Seconds $TimeoutSeconds)) {
   $logDir = Join-Path $databaseDir 'log'
   $log = ''
   if (Test-Path -LiteralPath $logDir) {
@@ -907,11 +877,11 @@ $serverDir = $programDir
 Say ('    the program -> ' + $programDir + ' (dist, prisma, node_modules)')
 Say ('    the runtime -> ' + $nodeExePath + ' (' + (& $nodeExePath --version) + ')')
 
-$env:PATH = $pgLaunch + ';' + $env:PATH
+$env:PATH = $pgBin + ';' + $env:PATH
 $env:PGPASSWORD = $ownerPassword
-$exists = Invoke-Native -Exe (Join-Path $pgLaunch 'psql.exe') -ArgList @('-h', '127.0.0.1', '-p', "$PostgresPort", '-U', 'postgres', '-d', 'postgres', '-tAc', "SELECT 1 FROM pg_database WHERE datname = 'clinic_system'") -Quiet
+$exists = Invoke-Native -Exe (Join-Path $pgBin 'psql.exe') -ArgList @('-h', '127.0.0.1', '-p', "$PostgresPort", '-U', 'postgres', '-d', 'postgres', '-tAc', "SELECT 1 FROM pg_database WHERE datname = 'clinic_system'") -Quiet
 if ($exists.Output.Trim() -ne '1') {
-  $create = Invoke-Native -Exe (Join-Path $pgLaunch 'createdb.exe') -ArgList @('-h', '127.0.0.1', '-p', "$PostgresPort", '-U', 'postgres', 'clinic_system')
+  $create = Invoke-Native -Exe (Join-Path $pgBin 'createdb.exe') -ArgList @('-h', '127.0.0.1', '-p', "$PostgresPort", '-U', 'postgres', 'clinic_system')
   if ($create.Code -ne 0) { Fail 7 'the clinic_system database to exist' ('createdb exited ' + $create.Code) 'The message above is createdb''s own.' }
   Say '    clinic_system created'
 }
