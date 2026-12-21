@@ -15,7 +15,7 @@ Unicode true
 !addincludedir "${__FILEDIR__}"
 
 Name "Kelan Care installer compile check"
-OutFile "compile-check.exe"
+OutFile "${__FILEDIR__}\compile-check.exe"
 InstallDir "$TEMP\kelancare-compile-check"
 
 !include "installer.nsh"

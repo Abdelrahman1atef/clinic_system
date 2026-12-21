@@ -231,6 +231,21 @@ test('the wizard checks the rules it states, in one place, and the lane runs the
   );
   // And both passes: the page failed in the uninstaller's, which has no MUI2 at all.
   assert.match(harness, /!ifdef BUILD_UNINSTALLER/);
+  // What the harness writes is a build artefact, not the product: it writes into the installer folder, and the folder's ignore file covers both files.
+  // The first version wrote `compile-check.exe` into whatever directory makensis was run from, and it was committed to the repo root.
+  assert.match(harness, /OutFile "\$\{__FILEDIR__\}\\compile-check\.exe"/);
+  const ignore = fs.readFileSync(path.join(root, '.gitignore'), 'utf8');
+  for (const artefact of ['installer/compile-check.exe', 'installer/compile-check-uninstaller.exe']) {
+    assert.ok(ignore.includes(artefact), `${artefact} is ignored`);
+  }
+  // And nothing built is tracked at all: a 76 KB installer binary in the tree is a file nobody can read in review.
+  try {
+    const tracked = execFileSync('git', ['ls-files', '*.exe'], { cwd: root, encoding: 'utf8' }).trim();
+    assert.equal(tracked, '', `no .exe is tracked, found: ${tracked}`);
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('not found')) return;
+    throw err;
+  }
   assert.match(page, /!ifndef BUILD_UNINSTALLER/, 'the page is compiled only in the pass that has MUI2');
   // The lane drives the same function from the environment: `/VALIDATEANSWERS` writes which field was refused and leaves before installing
   // anything, so the refusals are proved against the compiled setup rather than by a person clicking them.

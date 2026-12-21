@@ -62,7 +62,7 @@ Function ValidateAnswersFromEnvironment
       ${If} $3 >= $4
         ${ExitDo}
       ${EndIf}
-      StrCpy $5 "$1" 4 $3
+      StrCpy $5 "$1" 2 $3
       ${If} $5 == "$\r$\n"
         StrCpy $1 $1 $3
         ${ExitDo}

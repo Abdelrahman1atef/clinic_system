@@ -123,6 +123,14 @@ jobs:
         run: |
           set -euo pipefail
           curl -sSL -o nsis.7z https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z
+          # The digest electron-builder publishes for this archive in its own nsisOptions (SHA-512, base64). A check that decides whether the installer
+          # compiles must not take whatever the network hands it: the whole point is that this job and the build are the same compiler.
+          expected='VKMiizYdmNdJOWpRGz4trl4lD++BvYP2irAXpMilheUP0pc93iKlWAoP843Vlraj8YG19CVn0j+dCo/hURz9+Q=='
+          actual=$(openssl dgst -sha512 -binary nsis.7z | base64 -w0)
+          if [ "$actual" != "$expected" ]; then
+            echo "the NSIS archive is not the release electron-builder pins: sha512 $actual" >&2
+            exit 1
+          fi
           7z x -y -onsis nsis.7z > /dev/null
           chmod +x nsis/linux/makensis
           echo "compiler: $(NSISDIR=$PWD/nsis nsis/linux/makensis -VERSION)"

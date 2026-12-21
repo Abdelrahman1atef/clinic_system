@@ -5,3 +5,6 @@ installer/generated/
 test-results/
 playwright-report/
 payload/
+# The two binaries `installer/harness.nsi` writes when the compile job runs it. Nothing uses them; they are not the product.
+installer/compile-check.exe
+installer/compile-check-uninstaller.exe
