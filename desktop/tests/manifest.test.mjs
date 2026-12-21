@@ -289,6 +289,10 @@ test('the clinic page asks the database whether an Owner exists, and a silent in
   assert.match(nsh, /!macro customUnInstall[\s\S]*?Delete "\$\{OWNER_MARKER\}"/);
   // The silent run with no values writes its line, and then says it failed: a setup that installs a clinic nobody can sign in to has not succeeded.
   assert.match(nsh, /a silent install was given no KELANCARE_\* values"[\s\S]{0,200}?SetErrorLevel 1/);
+  // The result file is one handle (nothing re-opens it, which is what corrupted it), and every write pushes its buffer out: a setup killed half way
+  // through still leaves what it had reached, which is the only reason the file exists.
+  assert.match(nsh, /!macro AppendResultLine LINE[\s\S]{0,600}?FileWrite \$6[\s\S]{0,600}?FileSeek \$6 0 END/);
+  assert.match(nsh, /FileOpen \$6 "\$TEMP\\kelancare-setup-result\.txt" w/);
 });
 
 test('the flag the script passes and the flag the CLI reads are the same flag', () => {

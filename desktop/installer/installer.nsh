@@ -122,6 +122,9 @@ FunctionEnd
 ; one account a silent install leaves was unreadable exactly when it was needed. `$6` is the handle and nothing else may use it.
 !macro AppendResultLine LINE
   FileWrite $6 "${LINE}$\r$\n"
+  ; `FileWrite` buffers: without this, the file only reaches the disk when the handle closes, and a setup killed half way through - the case this file
+  ; exists for - leaves nothing at all. Seeking to the end it is already at pushes the buffer out and keeps the single handle.
+  FileSeek $6 0 END
 !macroend
 
 ; 079 (#153): is there an Owner on this computer? The database answers, not a file: a marker left behind by a clinic whose Owner was deleted, or whose
@@ -267,6 +270,7 @@ FunctionEnd
   FileWrite $6 "Kelan Care setup$\r$\n"
   FileWrite $6 "clinic: ${CLINIC_ADDRESS}$\r$\n"
   FileWrite $6 "payload: $INSTDIR\resources\payload$\r$\n"
+  FileSeek $6 0 END
 
   DetailPrint "Installing the clinic: the database, the services and the gateway on ${CLINIC_ADDRESS}."
   DetailPrint "This takes a few minutes. Leave the setup running until it says it has finished."
