@@ -415,9 +415,18 @@ jobs:
           foreach ($ch in $secret.ToUpper().TrimEnd('=').ToCharArray()) {
             $index = $alphabet.IndexOf($ch)
             if ($index -lt 0) { continue }
-            $buffer = ($buffer -shl 5) -bor $index; $bits += 5
-            if ($bits -ge 8) { $bits -= 8; $keyBytes.Add([byte](($buffer -shr $bits) -band 0xFF)) }
+            # Masked to the twelve bits that can ever be pending. Without the mask the accumulator grows past int32 after six characters, PowerShell promotes
+            # it to a double, and -shr/-band on that silently produce the wrong bytes - a decode that returns 20 bytes of nonsense and codes the server
+            # refuses, with nothing anywhere reporting an error.
+            $buffer = (($buffer -shl 5) -bor $index) -band 0xFFF
+            $bits += 5
+            if ($bits -ge 8) {
+              $bits -= 8
+              $keyBytes.Add([byte](($buffer -shr $bits) -band 0xFF))
+              $buffer = $buffer -band ((1 -shl $bits) - 1)
+            }
           }
+          if ($keyBytes.Count -ne 20) { throw ('the base32 decode produced ' + $keyBytes.Count + ' bytes from a 32 character secret; it must be 20') }
           Write-Host ('the decoded key is ' + $keyBytes.Count + ' bytes from a ' + $secret.Length + ' character secret')
           $baseStep = [int64][math]::Floor(([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) / 30)
           $hmac = New-Object System.Security.Cryptography.HMACSHA1 (,$keyBytes.ToArray())
