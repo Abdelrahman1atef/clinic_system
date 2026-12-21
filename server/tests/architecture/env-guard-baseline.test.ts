@@ -70,6 +70,8 @@ describe('the deployment profile derives its capabilities in one place', () => {
       einvoicing: true,
       heartbeat: 'external',
       trial: true,
+      // #130: a hosted deployment is a platform holding many clinics; only a clinic's own machine is single-tenant.
+      singleTenant: false,
     });
   });
 
@@ -82,6 +84,8 @@ describe('the deployment profile derives its capabilities in one place', () => {
       // 079 (#358): and no trial. A machine the clinic bought has no subscription behind it and no way to buy from it, so a
       // banner counting down the days is an advertisement for something this installation cannot do.
       trial: false,
+      // #130: and one clinic. A machine the clinic bought runs that clinic, and there is no owner-facing way to make a second organisation.
+      singleTenant: true,
     });
   });
 
@@ -92,6 +96,8 @@ describe('the deployment profile derives its capabilities in one place', () => {
       einvoicing: false,
       heartbeat: 'file',
       trial: false,
+      // #130: the console is a page on that machine, not a second clinic behind it.
+      singleTenant: true,
     });
   });
 });

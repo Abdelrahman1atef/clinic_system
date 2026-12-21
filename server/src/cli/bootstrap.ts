@@ -49,6 +49,7 @@ import * as auditService from '../modules/audit/audit.service';
 import * as authService from '../modules/auth/auth.service';
 import { closeAudit } from '../modules/audit/audit.queue';
 import prisma from '../config/db';
+import { capabilities } from '../config/env';
 import { withBypass } from '../shared/bypass';
 import { runAsOrganization } from '../shared/request-context';
 import redis from '../config/redis';
@@ -99,9 +100,27 @@ export const assertStrongOwnerPassword = (password: string, email: string): void
   }
 };
 
+/**
+ * #130: the rule, on its own so it can be checked without a database. A single-tenant installation holds one organisation; a clinic installs this for its own
+ * clinic, and there is no owner-facing way to make a second. This command is the one path that could, by being run again with another name.
+ */
+export const refuseSecondOrganization = (held: number): void => {
+  if (held > 0) {
+    throw new BootstrapRefusal(
+      'this installation is single-tenant: it already holds an organisation, and a clinic installs this for its own clinic - a second organisation is not a ' +
+        'shape it has (see #130)',
+    );
+  }
+};
+
 /** The core of the command — no process I/O, so it is directly testable. */
 export const runBootstrap = async (args: BootstrapArgs, password: string) => {
   assertStrongOwnerPassword(password, args.ownerEmail);
+
+  // #130: a clinic's own installation holds one organisation - the product has no owner-facing way to make a second, and the console that provisions
+  // tenants is not served on that profile. This command is the one path that could, by being run again with another name, so it is refused here rather than
+  // left true by accident. A hosted deployment is not single-tenant and is unaffected.
+  if (capabilities.singleTenant) refuseSecondOrganization(await withBypass('bootstrap', (client) => client.organization.count()));
 
   // 028: the organisation is looked up by name before any organisation is known — the audited bypass client (a CLI).
   const existing = await withBypass('bootstrap', (client) => client.organization.findFirst({ where: { name: args.orgName } }));

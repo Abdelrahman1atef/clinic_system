@@ -475,6 +475,13 @@ export type DeploymentCapabilities = {
    * to buy"), so the local profile has no trial at all. `hosted` keeps it, because there it means something.
    */
   trial: boolean;
+  /**
+   * #130: **one clinic per installation.** A clinic installs this on its own Windows machine for its own clinic, so an installation that can hold two
+   * organisations is a shape the product does not have - there is no owner-facing route that creates one, and the console that provisions tenants is not
+   * served on that profile. The flag exists because the bootstrap command *can* be run twice on the same machine, and "there is only ever one" has to be
+   * enforced somewhere a person can read it rather than left true by accident.
+   */
+  singleTenant: boolean;
 };
 
 /**
@@ -489,6 +496,7 @@ export const capabilitiesOf = (vars: Pick<typeof env, 'DEPLOYMENT_PROFILE' | 'LO
     einvoicing: !local,
     heartbeat: local ? 'file' : 'external',
     trial: !local,
+    singleTenant: local,
   };
 };
 
