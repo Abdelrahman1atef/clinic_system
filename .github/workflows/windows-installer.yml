@@ -555,16 +555,35 @@ jobs:
 
           # And the same answer for a wrong password on an account that does exist. The 500 he saw came from the error handler, not from the sign-in, so on
           # that machine every refusal was a server error - this is the assertion that fails if anything in the response path starts throwing again.
+          # This is the refusal he actually hit: his own Owner address, a mistyped password. It is a different branch of the sign-in from the unknown address
+          # above - `recordLoginFailure(identity.id)` and `lockRemainingSeconds(identity.id)` with a real user id, and the lock that follows LOGIN_MAX_FAILURES -
+          # so it needs its own request, its own status and its own body. The status alone is not enough: a 500 whose body nobody reads looks like a refusal in
+          # a log, which is how the last run's empty string hid a good 401.
           $wrong = @{ email = 'owner@elnasr.clinic'; password = 'Not-The-Password-1' } | ConvertTo-Json
           $wrongStatus = 0
+          $wrongBody = ''
           try {
             $wrongResponse = Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/login' -Method POST -ContentType 'application/json' -Body $wrong -UseBasicParsing -TimeoutSec 60
             $wrongStatus = [int]$wrongResponse.StatusCode
+            $wrongBody = $wrongResponse.Content
           } catch [System.Net.WebException] {
             $wrongStatus = [int]$_.Exception.Response.StatusCode
+            $wrongBody = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { (New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd() }
           }
           Write-Host ('login with a wrong password on an account that exists: HTTP ' + $wrongStatus)
-          if ($wrongStatus -ne 401) { throw ('a wrong password answered ' + $wrongStatus + ', not 401 - every refusal on this installation is a server error') }
+          Write-Host $wrongBody
+          if ($wrongStatus -ne 401) {
+            $apiLog = 'C:\ProgramData\Kelancare\Logs\clinic-api.out.log'
+            if (Test-Path -LiteralPath $apiLog) {
+              Write-Host '=== the API log, last 40 lines'
+              Get-Content -LiteralPath $apiLog -Tail 40 | ForEach-Object { Write-Host ('  ' + $_) }
+            }
+            throw ('a wrong password answered ' + $wrongStatus + ', not 401 - every refusal on this installation is a server error: ' + $wrongBody)
+          }
+          if ($wrongBody -notmatch 'invalid_credentials') {
+            throw ('the refusal carried no sign-in message, so the app cannot say what went wrong: HTTP ' + $wrongStatus + ' ' + $wrongBody)
+          }
+          Write-Host 'a wrong password on a real account is refused with 401 and the sign-in message'
 
       - name: the clinic answers, and the services are running
         shell: powershell
