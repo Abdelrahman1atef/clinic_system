@@ -11,6 +11,9 @@ import { registeredRoutes, routeKey } from '../setup/routes';
 type Route = { method: string; path: string };
 
 const PUBLIC: Route[] = [
+  // 079 (#358): what the sign-in screen asks before anybody signs in - whether this installation has a trial and a sign-up.
+  // Nothing about a clinic, and the same answer for every visitor.
+  { method: 'get', path: '/api/v1/auth/installation' },
   { method: 'post', path: '/api/v1/auth/login' },
   { method: 'post', path: '/api/v1/auth/refresh' },
   // 026 (R2): logout no longer needs a JWT — the cookie plus the cross-site check (requireSameSiteRequest) guard it.

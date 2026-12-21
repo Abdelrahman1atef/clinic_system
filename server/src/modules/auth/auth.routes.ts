@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import crypto from 'crypto';
-import { login, refresh, logout, forgotPassword, resetPassword, changePassword, tenantStatus, redeemHandoff, peekHandoff, choose, memberships, switchClinic } from './auth.controller';
+import { login, refresh, logout, forgotPassword, resetPassword, changePassword, tenantStatus, installation, redeemHandoff, peekHandoff, choose, memberships, switchClinic } from './auth.controller';
 import { validateLogin, validateRefresh, validateLogout, validateForgotPassword, validateResetPassword, validateChangePassword, validateHandoff, validateChoose, validateSwitch } from './auth.validator';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { authenticate } from '../../middleware/auth.middleware';
@@ -38,6 +38,9 @@ const supportExchangeLimit = rateLimit({ bucket: 'support-exchange', limit: 10, 
 // cross-site check (026 R2) instead of a JWT — the cookie itself is the credential.
 // Audit 2026-10-19 (A1-3): a sign-in is JSON only, and a refresh passes the cross-site check before it takes a slot of the
 // address's refresh limit — a page on another site can no longer use up either for the whole clinic.
+// 079 (#358): what the sign-in screen asks before anyone signs in - whether this installation has a trial and a sign-up.
+// Public by nature, like the sign-in itself: no session, no cookie, and nothing about any clinic.
+router.get('/installation', installation);
 router.post('/login', requireJsonBody, signinLimit, validateLogin, validateRequest, login);
 router.post('/refresh', requireOwnOrigin, refreshLimit, validateRefresh, validateRequest, refresh);
 router.post('/logout', requireOwnOrigin, validateLogout, validateRequest, logout);

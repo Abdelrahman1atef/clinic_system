@@ -46,6 +46,20 @@ describe('<Login>', () => {
     expect(field).toHaveAttribute('type', 'password');
   });
 
+  // 079 (#358): the trial offer is a hosted clinic's, and a clinic's own machine says so.
+  it('offers a free trial where the installation has one', async () => {
+    vi.mocked(authApi.installation).mockResolvedValue({ profile: 'hosted', trial: true, signup: true });
+    renderAnonymous(<Login />, '/login');
+    expect(await screen.findByRole('link', { name: 'Start a free trial' })).toHaveAttribute('href', '/signup');
+  });
+
+  it('does not offer a free trial on a clinic\'s own machine', async () => {
+    vi.mocked(authApi.installation).mockResolvedValue({ profile: 'local', trial: false, signup: false });
+    renderAnonymous(<Login />, '/login');
+    await waitFor(() => expect(authApi.installation).toHaveBeenCalled());
+    expect(screen.queryByRole('link', { name: 'Start a free trial' })).toBeNull();
+  });
+
   it('links to the forgot-password page', () => {
     renderAnonymous(<Login />, '/login');
     expect(screen.getByRole('link', { name: 'Forgot your password?' })).toHaveAttribute('href', '/forgot-password');

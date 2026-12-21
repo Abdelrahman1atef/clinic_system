@@ -266,4 +266,17 @@ export interface TenantStatusResult {
   announcements?: { id: string; title: string; body: string; ends_at: string }[];
 }
 
+/**
+ * 079 (#358): what this installation is, asked before anyone signs in - a trial and a self-service sign-up, or one clinic's
+ * own machine. The sign-in screen offers *start a free trial* only where the installation has one: on a clinic's own
+ * machine the sign-up route is refused, so the link would lead to a page that cannot work.
+ */
+export interface InstallationFacts {
+  profile: 'hosted' | 'local';
+  trial: boolean;
+  signup: boolean;
+}
+
+export const installation = async (): Promise<InstallationFacts> => (await api.get<InstallationFacts>('/auth/installation')).data;
+
 export const tenantStatus = async (): Promise<TenantStatusResult> => (await api.get<TenantStatusResult>('/auth/status')).data;

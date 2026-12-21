@@ -7,6 +7,7 @@ import { readCookie, setSessionCookie, clearSessionCookie, SESSION_COOKIE_NAME }
 import { isAppError } from '../../shared/errors';
 import * as auditService from '../audit/audit.service';
 import { isHandoff } from './auth.handoff';
+import { capabilities, env, type DeploymentCapabilities, type DeploymentProfile } from '../../config/env';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -138,6 +139,22 @@ export const logout = async (req: Request, res: Response) => {
 };
 
 /** 027: the clinic app polls this while a banner shows, and after a refused change. */
+/**
+ * 079 (#358): what the sign-in screen needs to know about this installation before anyone has signed in - whether it has a
+ * trial and a self-service sign-up, or is one clinic's own machine.
+ *
+ * It is a public answer on purpose: the screen that offers *start a free trial* is shown before a session exists. It says
+ * nothing about a clinic, only about the installation the person is already talking to, and it is derived from
+ * `capabilitiesOf` so the screen and the routes cannot disagree about what this installation is.
+ */
+export const installationFacts = (
+  profile: DeploymentProfile,
+  caps: Pick<DeploymentCapabilities, 'trial' | 'publicSite'>,
+): { profile: DeploymentProfile; trial: boolean; signup: boolean } => ({ profile, trial: caps.trial, signup: caps.publicSite });
+
+export const installation = async (_req: Request, res: Response) =>
+  successResponse(res, installationFacts(env.DEPLOYMENT_PROFILE, capabilities));
+
 export const tenantStatus = async (req: Request, res: Response) => successResponse(res, await authService.tenantStatusFor(currentUser(req), (req as Request & { language?: string }).language?.toLowerCase().startsWith('ar') ? 'ar' : 'en'));
 
 export const forgotPassword = async (req: Request, res: Response) => {

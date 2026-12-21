@@ -69,6 +69,7 @@ describe('the deployment profile derives its capabilities in one place', () => {
       publicSite: true,
       einvoicing: true,
       heartbeat: 'external',
+      trial: true,
     });
   });
 
@@ -78,6 +79,9 @@ describe('the deployment profile derives its capabilities in one place', () => {
       publicSite: false,
       einvoicing: false,
       heartbeat: 'file',
+      // 079 (#358): and no trial. A machine the clinic bought has no subscription behind it and no way to buy from it, so a
+      // banner counting down the days is an advertisement for something this installation cannot do.
+      trial: false,
     });
   });
 
@@ -87,6 +91,7 @@ describe('the deployment profile derives its capabilities in one place', () => {
       publicSite: false,
       einvoicing: false,
       heartbeat: 'file',
+      trial: false,
     });
   });
 });

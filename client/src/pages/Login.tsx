@@ -8,6 +8,7 @@ import { expiryReason } from '../api/client';
 import { isChallenge, type FactorChallenge } from '../api/mfa';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { useTenantHost } from '../hooks/useTenantHost';
+import { useInstallation } from '../hooks/useInstallation';
 import AuthLayout from '../layout/AuthLayout';
 import ClinicChooser from '../components/auth/ClinicChooser';
 import { Alert, Button, Input } from '../components/ui';
@@ -36,6 +37,8 @@ export default function Login() {
   // 034 (§25 L13): a clinic's own address shows its name and logo; an address nobody holds says so.
   const host = useTenantHost();
   const brand = host.kind === 'clinic' ? host.brand : null;
+  // 079 (#358): a clinic's own machine has no trial and no sign-up, so the offer below is not made there.
+  const installation = useInstallation();
   // 035 (MVP v1.31 §6 rule 29): a person in several clinics with none to open by itself chooses one.
   const [choice, setChoice] = useState<authApi.ClinicChoice['choose'] | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
@@ -223,13 +226,16 @@ export default function Login() {
           <Link to="/forgot-password" state={{ email }} className="text-primary hover:underline">
             {t('login.forgot_password')}
           </Link>
-          {/* 031 US4: a new clinic starts its own trial. */}
-          <span className="text-text-secondary">
-            {t('login.new_clinic')}{' '}
-            <Link to="/signup" className="font-semibold text-primary hover:underline">
-              {t('login.start_trial')}
-            </Link>
-          </span>
+          {/* 031 US4: a new clinic starts its own trial - where this installation has one. On a clinic's own machine the
+              sign-up route is refused, so the offer would be a link to a page that cannot work (#358). */}
+          {installation?.signup && (
+            <span className="text-text-secondary">
+              {t('login.new_clinic')}{' '}
+              <Link to="/signup" className="font-semibold text-primary hover:underline">
+                {t('login.start_trial')}
+              </Link>
+            </span>
+          )}
         </>
       }
       below={

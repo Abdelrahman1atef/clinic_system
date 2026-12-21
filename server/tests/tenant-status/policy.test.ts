@@ -35,6 +35,21 @@ describe('tenant status policy (pure rules)', () => {
     expect(bannerOf(status, false)).toBe(bannerOther);
   });
 
+  // 079 (#358): the two trial banners are the only ones that ask the Owner to do something a clinic's own machine cannot do -
+  // choose a plan, pay - so the local profile shows neither. Everything else still shows, because a suspended or cancelled
+  // clinic is a fact whatever it was installed on.
+  it('shows no trial banner where the installation has no trial', () => {
+    const endsAt = new Date(Date.now() + 5 * 86_400_000);
+    const local = { trial: false };
+    expect(bannerOf('trialing', true, { endsAt }, local)).toBeNull();
+    expect(bannerOf('past_due', true, { cause: 'trial_ended', endsAt }, local)).toBe('past_due');
+    expect(bannerOf('suspended', true, { endsAt }, local)).toBe('suspended');
+    expect(bannerOf('cancelled', true, { endsAt }, local)).toBe('cancelled');
+    // And the hosted profile is untouched: the same clinic on the platform sees the countdown.
+    expect(bannerOf('trialing', true, { endsAt }, { trial: true })).toBe('trial');
+    expect(bannerOf('past_due', true, { cause: 'trial_ended', endsAt }, { trial: true })).toBe('trial_ended');
+  });
+
   it('lists exactly the statuses whose jobs run', () => {
     expect([...JOB_STATUSES].sort()).toEqual(['active', 'past_due', 'trialing']);
     expect(ALL.filter(canRunJobs).sort()).toEqual([...JOB_STATUSES].sort());
