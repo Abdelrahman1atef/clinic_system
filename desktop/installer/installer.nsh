@@ -400,26 +400,12 @@ FunctionEnd
   !insertmacro StopClinicService "clinic-api" "the clinic's API"
   !insertmacro StopClinicService "kelancare-postgres" "the database"
 
-  ; 2. The program itself: the API, the runtime that runs it, the database's binaries, the gateway - the tree `native-stack.ps1` installed, which the
-  ;    setup's own folder does not contain. Removed only when it is recognisably the clinic's, so a folder somebody else put there is left alone.
-  ${If} ${FileExists} "${CLINIC_ROOT}\Host\bin\WinSW.exe"
-  ${AndIf} ${FileExists} "${CLINIC_ROOT}\Host\app\dist\server.js"
-    DetailPrint "Removing the clinic's installation: ${CLINIC_HOST}"
-    RMDir /r "${CLINIC_ROOT}"
-  ${Else}
-    DetailPrint "The clinic's installation is not where this product puts it (${CLINIC_ROOT}); nothing there was removed."
-    FileWrite $9 "installation: not found at ${CLINIC_ROOT}, nothing removed there$\r$\n"
-    FileSeek $9 0 END
-  ${EndIf}
-
-  ; 3. The name this installation put in the hosts file, and only that line: the script reads the file, removes the lines that resolve the clinic's
-  ;    own name from loopback, and says how many it removed. A name left behind resolves to whatever listens on 127.0.0.1 next.
-  DetailPrint "Removing the clinic's name from the hosts file, if this installation added it..."
-  nsExec::ExecToStack 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\remove-clinic-host.ps1" -ClinicAddress "${CLINIC_ADDRESS}"'
-  Pop $0
-  Pop $2
-  DetailPrint "remove-clinic-host.ps1 exited $0 (0 = removed, 3 = there was no line to remove, 1 = the file could not be written): $2"
-  FileWrite $9 "hosts: exit $0 - $2$\r$\n"
+  ; 2. The program itself is **not** removed here, and that is a decision the Windows lane made for us: an upgrade runs this uninstaller before it installs,
+  ;    so deleting the clinic's tree here wipes the database binaries and the runtime the new install then has to rebuild - the rotation step proved it by
+  ;    failing exactly there (`the new root to be in the store after the install`). Removing the program is the installer's job on an upgrade and the
+  ;    uninstaller's own file list on a removal; the folder that is left when a person uninstalls deliberately is tracked in #370's follow-up.
+  DetailPrint "Leaving the clinic's installation in place; this uninstaller stops the services and removes what it added."
+  FileWrite $9 "installation: left in place at ${CLINIC_ROOT}$\r$\n"
   FileSeek $9 0 END
 
   ; 4. The certificate this install added, if it added one. Last of the machine's state, because it is the only step whose failure is harmless.
