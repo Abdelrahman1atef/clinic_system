@@ -296,6 +296,13 @@ jobs:
           Write-Host '=== the setup''s own result file'
           $result = Join-Path $env:TEMP 'kelancare-setup-result.txt'
           if (Test-Path -LiteralPath $result) { Get-Content -LiteralPath $result } else { Write-Host ('  ' + $result + ' was not written: customInstall did not reach the end') }
+          # The step that creates the Owner leaves its own one-line answer, and the report bootstrap.js wrote says whether it thought it succeeded. Both
+          # are printed here: when the clinic is missing, the reason is in one of these two files and nowhere else.
+          foreach ($name in @('kelancare-owner-result.txt', 'kelancare-bootstrap-result.json')) {
+            $path = Join-Path $env:TEMP $name
+            Write-Host ('=== ' + $name)
+            if (Test-Path -LiteralPath $path) { Get-Content -LiteralPath $path -Raw | Write-Host } else { Write-Host '  not written' }
+          }
           Write-Host '=== the pieces the payload has to carry'
           $payloadRoot = Join-Path $shellRoot 'resources\payload'
           if (Test-Path -LiteralPath $payloadRoot) {

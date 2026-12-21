@@ -155,6 +155,11 @@ test('the setup asks for the clinic, and creates its Owner before it finishes', 
     assert.match(nsh, new RegExp(variable));
   }
   assert.match(nsh, /a silent install was given no KELANCARE_\* values/);
+  // The step reads what the script said, not only its exit code: a result file that says "refused, see the log" sends a clinic to a file it cannot
+  // read, and under `/S` the child's output goes nowhere a person will look.
+  assert.match(nsh, /nsExec::ExecToStack 'powershell[^']*create-owner\.ps1/);
+  assert.match(nsh, /Pop \$7/);
+  assert.match(nsh, /create-owner\.ps1 exited \$0, and it said:/);
   // The four answers the script can give, each with its own sentence.
   for (const code of ['$0 == 0', '$0 == 2', '$0 == 3']) { assert.ok(nsh.includes(code), `${code} is handled`); }
   assert.match(nsh, /The clinic was created\. Its Owner signs in as/);

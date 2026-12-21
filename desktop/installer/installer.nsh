@@ -224,8 +224,11 @@ Function CreateOwnerStep
   ${EndIf}
 
   DetailPrint "Creating the clinic and its Owner..."
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\create-owner.ps1" -ValuesFile "$ClinicValuesFile" -PasswordFile "$ClinicPasswordFile" -ReportFile "$TEMP\kelancare-bootstrap-result.json" -NodeExe "${CLINIC_HOST}\node\node.exe" -BootstrapScript "${CLINIC_HOST}\app\dist\cli\bootstrap.js" -EnvFile "C:\ProgramData\Kelancare\Configuration\.env" -WorkDir "${CLINIC_HOST}\app"'
+  ; The answer is read, not just the exit code: the reason a clinic was not created is the only useful thing this step can leave behind, and under
+  ; `/S` the child's output goes nowhere a person will look. `$7` is that output and nothing else uses it.
+  nsExec::ExecToStack 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\create-owner.ps1" -ValuesFile "$ClinicValuesFile" -PasswordFile "$ClinicPasswordFile" -ReportFile "$TEMP\kelancare-bootstrap-result.json" -NodeExe "${CLINIC_HOST}\node\node.exe" -BootstrapScript "${CLINIC_HOST}\app\dist\cli\bootstrap.js" -EnvFile "C:\ProgramData\Kelancare\Configuration\.env" -WorkDir "${CLINIC_HOST}\app"'
   Pop $0
+  Pop $7
   Delete "$ClinicValuesFile"
   Delete "$ClinicPasswordFile"
   ${If} $0 == 0
@@ -243,8 +246,11 @@ Function CreateOwnerStep
       MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed, but the clinic itself was not created: the files the setup needs to create it are missing.$\r$\n$\r$\nSend us the file kelancare-setup-result.txt from your temporary folder, and the log named kelancare-setup.log beside it."
     ${EndIf}
   ${Else}
-    DetailPrint "The clinic was not created: bootstrap.js refused, and its own line in the log says why."
-    !insertmacro AppendResultLine "clinic: not created - bootstrap refused (see kelancare-setup.log)"
+    DetailPrint "The clinic was not created: create-owner.ps1 exited $0."
+    ; What it said, in the file that reports the failure. A result file that says "refused, see the log" sends a clinic to a file it cannot read; the
+    ; reason belongs where the failure is, and create-owner.ps1 already prints the one sentence that matters.
+    !insertmacro AppendResultLine "clinic: not created - create-owner.ps1 exited $0, and it said:"
+    !insertmacro AppendResultLine "$7"
     ${IfNot} ${Silent}
       MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed, but the clinic was not created.$\r$\n$\r$\nThe usual reason is the password: it needs at least 8 characters with a capital letter, a small letter and a digit, and it cannot be one everybody knows.$\r$\n$\r$\nRun this setup again and choose another password. The reason the setup was given is in kelancare-setup.log in your temporary folder."
     ${EndIf}
