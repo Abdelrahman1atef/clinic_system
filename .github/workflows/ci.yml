@@ -742,6 +742,10 @@ jobs:
           if-no-files-found: error
       - name: read the case statuses
         if: always()
+        # The script below is passed to `node -e` inside single quotes, so an apostrophe anywhere in it - including in a
+        # comment - ends the string and the whole step dies with `Expected '}', got '<eof>'`. That is exactly how runs
+        # 50725764047, 50726736198 and 50727103362 failed while the harness itself was passing 12 of 13 cases. No
+        # apostrophes in there.
         run: |
           # Only pass is green. partial is a warning, not a failure: it is a half that was not run, and POC-001 and
           # POC-014 are partial on Linux by construction. Everything else - fail, inconclusive, skipped, not_implemented
@@ -768,7 +772,7 @@ jobs:
               if (!result) continue;
               if (result.status === "pass") { passed += 1; console.log(id + " pass"); continue; }
               if (result.status === "partial") { console.log("::warning::" + id + " partial - a part of this case was not run"); continue; }
-              // The note is the case's own words about why: a skipped case and a failed case both fail this job, but a
+              // The note is the case own words about why a skipped case and a failed case both fail this job, and a
               // reader has to be able to tell them apart without opening the artifact.
               console.log("::error::" + id + " " + result.status + (result.note ? " - " + result.note : ""));
               bad += 1;
