@@ -311,16 +311,51 @@ const writeReport = (path: string | null, body: Record<string, unknown>): void =
   }
 };
 
-/** `--report-file <path>`, or null. Read from argv before parsing, because a refusal happens before the arguments are valid. */
-const reportFilePath = (argv: string[]): string | null => {
+/**
+ * `--report-file <path>` or `--report-file=<path>`, or null. Read from argv before parsing, because a refusal happens before the arguments are valid.
+ *
+ * Both spellings, because the caller that matters builds one token: `create-owner.ps1` passes `("--report-file=" + $ReportFile)`, and reading only the
+ * two-token form meant no report was ever written - while that script's success branch requires one, so an install that created the clinic reported
+ * that it had not. A reader that accepts one spelling and silently ignores the other is the same failure as a page that states a rule it never checks.
+ */
+export const reportFilePath = (argv: string[]): string | null => {
+  const inline = argv.find((arg) => arg.startsWith('--report-file='));
+  if (inline !== undefined) {
+    const value = inline.slice('--report-file='.length);
+    return value === '' ? null : value;
+  }
   const at = argv.indexOf('--report-file');
   if (at === -1) return null;
   const value = argv[at + 1];
   return value === undefined || value.startsWith('--') ? null : value;
 };
 
+/** 079 (#153): `--has-owner`, the question the setup asks before it asks a person anything. */
+export const hasOwnerFlag = (argv: string[]): boolean => argv.includes('--has-owner');
+
+/**
+ * 079 (#153): how many Owners this installation has, asked of the database rather than of a file. The setup uses it to decide whether to show its page
+ * at all, and it is what stops a stale marker from making an install report success with nobody able to sign in.
+ */
+export const countOwners = async (): Promise<number> =>
+  withBypass('has-owner', (client) => client.user.count({ where: { user_roles: { some: { role: { slug: 'owner' } } } } }));
+
 const main = async () => {
-  const reportFile = reportFilePath(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const reportFile = reportFilePath(argv);
+  // 079 (#153): `--has-owner` answers a question and stops. Three answers, because "I cannot tell" is not "there is none": a first install has no
+  // database to ask, and the setup must show its page rather than treat that as a clinic that already exists.
+  if (hasOwnerFlag(argv)) {
+    try {
+      const owners = await countOwners();
+      console.log(`owners: ${owners}`);
+      process.exitCode = owners > 0 ? 0 : 1;
+    } catch (err) {
+      console.error(`cannot tell: ${err instanceof Error ? err.message : String(err)}`);
+      process.exitCode = 2;
+    }
+    return;
+  }
   try {
     const args = parseArgs(process.argv.slice(2), readArgsFile(process.env.BOOTSTRAP_ARGS_FILE));
     // 079 (WP-06): what this process parsed, in ASCII only, before anything is written. The installer compares the hex against

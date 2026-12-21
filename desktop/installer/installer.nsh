@@ -20,10 +20,16 @@
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 !include "${__FILEDIR__}\generated\address.nsh"
-!include "${__FILEDIR__}\clinic-page.nsh"
 
-; The installation the payload builds: `native-stack.ps1`'s own defaults, which the clinic's services run from.
+; The installation the payload builds: `native-stack.ps1`'s own defaults, which the clinic's services run from. Defined before the page, because the
+; page asks the installed CLI whether this computer already has an Owner.
 !define CLINIC_HOST "C:\Program Files\Kelancare\Host"
+; The clinic's own configuration, the same file the services are started with.
+!define CLINIC_ENV "C:\ProgramData\Kelancare\Configuration\.env"
+; Written when this setup created the Owner - a cache of the answer, never the answer itself.
+!define OWNER_MARKER "C:\ProgramData\Kelancare\Configuration\owner-created.txt"
+
+!include "${__FILEDIR__}\clinic-page.nsh"
 
 ; The clinic's details, checked by the same function the page uses, without a window: the Windows lane runs the compiled setup with
 ; `/VALIDATEANSWERS` and one set of answers per case, and reads which field was refused from a file rather than from a box nobody can click. It is
@@ -86,6 +92,25 @@ FunctionEnd
   FileClose $2
 !macroend
 
+; 079 (#153): is there an Owner on this computer? The database answers, not a file: a marker left behind by a clinic whose Owner was deleted, or whose
+; database was restored from a backup taken before the Owner existed, is exactly the case where trusting the file would skip the page and report a
+; successful install with nobody able to sign in.
+;
+; 0 = an Owner exists, 1 = none, 2 = cannot tell (no runtime yet, no database, or it is not up). "Cannot tell" is not "exists": a first install has no
+; runtime to ask with, and its page must appear.
+Function AskHasOwner
+  ${IfNot} ${FileExists} "${CLINIC_HOST}\node\node.exe"
+    StrCpy $2 "2"
+    Return
+  ${EndIf}
+  nsExec::ExecToStack '"${CLINIC_HOST}\node\node.exe" "--env-file=${CLINIC_ENV}" "${CLINIC_HOST}\app\dist\cli\bootstrap.js" --has-owner'
+  Pop $2
+  ${If} $2 != 0
+  ${AndIf} $2 != 1
+    StrCpy $2 "2"
+  ${EndIf}
+FunctionEnd
+
 ; Writes the two files `create-owner.ps1` reads. The page has already written them when it ran; a silent install writes them here from the
 ; environment, so the same code path creates the clinic either way.
 Function WriteClinicValues
@@ -106,15 +131,30 @@ Function WriteClinicValues
 FunctionEnd
 
 ; The clinic and its Owner. Called after the host install has succeeded - the API it talks to is the one that install just started.
+; What the page reads as a cache. It says only that an Owner was created and for which address - no secret, and nothing a reader of the clinic's data
+; folder does not already have.
+Function WriteOwnerMarker
+  CreateDirectory "C:\ProgramData\Kelancare\Configuration"
+  FileOpen $3 "${OWNER_MARKER}" w
+  FileWrite $3 "owner: $ClinicOwnerEmail$\r$\n"
+  FileClose $3
+FunctionEnd
+
 Function CreateOwnerStep
   StrCpy $ClinicValuesFile "$TEMP\kelancare-clinic.txt"
   StrCpy $ClinicPasswordFile "$TEMP\kelancare-owner-password.txt"
   ; A clinic that already has an Owner is not asked for one again, and nothing is changed: `bootstrap.js` refuses a second Owner anyway, and a person
-  ; who typed these answers would believe they had set the Owner's password. The marker is written below, by the install that created the Owner.
-  ${If} ${FileExists} "C:\ProgramData\Kelancare\Configuration\owner-created.txt"
+  ; who typed these answers would believe they had set the Owner's password. The answer comes from the database; the marker is only what the page
+  ; leaves behind, and a stale one is deleted here rather than believed.
+  Call AskHasOwner
+  ${If} $2 == 0
     DetailPrint "A clinic with its Owner is already on this computer; nothing was created and nothing was changed."
-    !insertmacro AppendResultLine "clinic: already existed - not asked again, and not changed"
+    !insertmacro AppendResultLine "clinic: already existed - an Owner is on this computer, and nothing was changed"
+    Call WriteOwnerMarker
     Return
+  ${EndIf}
+  ${If} $2 == 1
+    Delete "${OWNER_MARKER}"
   ${EndIf}
   ${If} ${Silent}
     ReadEnvStr $ClinicNameEn "KELANCARE_CLINIC_NAME"
@@ -154,15 +194,11 @@ Function CreateOwnerStep
   ${If} $0 == 0
     DetailPrint "The clinic was created. Its Owner signs in as $ClinicOwnerEmail."
     !insertmacro AppendResultLine "clinic: created for $ClinicOwnerEmail"
-    ; The record that makes this page a once-only page. It says only that an Owner was created and for which address - no secret, and nothing that
-    ; would help someone who can read it, since they can already read the clinic's data folder.
-    CreateDirectory "C:\ProgramData\Kelancare\Configuration"
-    FileOpen $3 "C:\ProgramData\Kelancare\Configuration\owner-created.txt" w
-    FileWrite $3 "owner: $ClinicOwnerEmail$\r$\n"
-    FileClose $3
+    Call WriteOwnerMarker
   ${ElseIf} $0 == 2
     DetailPrint "A clinic and its Owner already exist on this computer; nothing was created."
     !insertmacro AppendResultLine "clinic: already existed"
+    Call WriteOwnerMarker
   ${ElseIf} $0 == 3
     DetailPrint "The clinic was not created: the setup could not find the clinic's runtime or the file that creates it."
     !insertmacro AppendResultLine "clinic: not created - the runtime or create-owner.ps1 was missing"
@@ -245,7 +281,7 @@ FunctionEnd
 !macro customUnInstall
   ; Without the marker a reinstall asks for the clinic's details again, which is right: after an uninstall nobody can tell from here whether the
   ; clinic's data survived, and `bootstrap.js` answers "already exists" if it did.
-  Delete "C:\ProgramData\Kelancare\Configuration\owner-created.txt"
+  Delete "${OWNER_MARKER}"
   DetailPrint "Removing the certificate this install added, if it added one..."
   nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\trust-root.ps1" -Remove'
   Pop $0

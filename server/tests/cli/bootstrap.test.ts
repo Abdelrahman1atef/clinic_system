@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { startAudit, waitForAudit } from '../setup/audit';
-import { runBootstrap, BootstrapAlreadyExists, assertStrongOwnerPassword, parseArgs, readArgsFile, describeArgs, utf8Hex, BootstrapRefusal, type BootstrapArgs } from '../../src/cli/bootstrap';
+import { runBootstrap, countOwners, hasOwnerFlag, reportFilePath, BootstrapAlreadyExists, assertStrongOwnerPassword, parseArgs, readArgsFile, describeArgs, utf8Hex, BootstrapRefusal, type BootstrapArgs } from '../../src/cli/bootstrap';
 
 const ARGS: BootstrapArgs = {
   orgName: 'Bootstrap Test Clinic',
@@ -40,6 +40,25 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
     const stored = await prisma.user.findUniqueOrThrow({ where: { id: result.owner.id } });
     const matches = await bcrypt.compare('Tr0ub4dor-Strong!', stored.password_hash);
     expect(matches).toBe(true);
+  });
+
+  // 079 (#153): the setup asks the CLI three questions, and every one of them is read here in the spelling the setup uses. The report flag is the one
+  // that got this wrong: `create-owner.ps1` passes one token, `--report-file=<path>`, and a reader that only understood two silently wrote no report
+  // while the script's success branch required one - so an install that created the clinic said it had not.
+  it('reads every flag the setup passes, in the spelling it passes', () => {
+    expect(reportFilePath(['--report-file=C:\\Temp\\kelancare-bootstrap-result.json'])).toBe('C:\\Temp\\kelancare-bootstrap-result.json');
+    expect(reportFilePath(['--report-file', 'C:\\Temp\\kelancare-bootstrap-result.json'])).toBe('C:\\Temp\\kelancare-bootstrap-result.json');
+    // An unrelated flag is not a report path, and a flag with nothing after it is not one either.
+    expect(reportFilePath(['--env-file=C:\\ProgramData\\Kelancare\\Configuration\\.env'])).toBeNull();
+    expect(reportFilePath(['--report-file'])).toBeNull();
+    expect(hasOwnerFlag(['--has-owner'])).toBe(true);
+    expect(hasOwnerFlag(['--report-file=x'])).toBe(false);
+  });
+
+  it('answers whether this installation has an Owner, which is what the setup asks before it shows its page', async () => {
+    expect(await countOwners()).toBe(0);
+    await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
+    expect(await countOwners()).toBe(1);
   });
 
   it('records a bootstrap audit entry', async () => {

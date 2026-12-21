@@ -135,9 +135,11 @@ FunctionEnd
 ; rather than guessed; Egypt is first because the clinic this build is for is there.
 Function ClinicPageCreate
   ; A clinic that already has an Owner is not asked again: the answers would be ignored, and a person who typed them would believe they had changed
-  ; the Owner's password. The marker is written by the install that created the Owner, so an installation whose Owner was never created - the state
-  ; the first version of this setup left behind - still gets the page and can be fixed by running the setup again.
-  ${If} ${FileExists} "C:\ProgramData\Kelancare\Configuration\owner-created.txt"
+  ; the Owner's password. The answer comes from the clinic's own database, through the CLI the previous install left behind - so an installation
+  ; whose Owner was never created, or whose Owner has since been deleted, still gets the page and can be put right by running the setup again. With
+  ; no installation to ask (a first install, or one whose database is down) the page appears, which is the safe answer.
+  Call AskHasOwner
+  ${If} $2 == 0
     Abort
   ${EndIf}
   !insertmacro MUI_HEADER_TEXT "The clinic" "Its name, its country, and the sign-in for its Owner."

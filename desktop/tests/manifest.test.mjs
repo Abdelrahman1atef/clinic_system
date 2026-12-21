@@ -212,18 +212,38 @@ test('the wizard checks the rules it states, in one place, and the lane runs the
   assert.match(nsh, /SetErrorLevel 1/);
 });
 
-test('the clinic page appears once, and a silent install with no answers is not a success', () => {
+test('the clinic page asks the database whether an Owner exists, and a silent install with no answers is not a success', () => {
   const page = fs.readFileSync(path.join(root, 'installer/clinic-page.nsh'), 'utf8');
   const nsh = fs.readFileSync(path.join(root, build.nsis.include), 'utf8');
   // The page is skipped when the clinic already has an Owner - the answers would be ignored and the person would think they had changed the
-  // Owner's password - and it is not skipped when the clinic exists without one, which is the state the first version of this setup left behind.
-  assert.match(page, /Function ClinicPageCreate[\s\S]*?\$\{FileExists\} "C:\\ProgramData\\Kelancare\\Configuration\\owner-created\.txt"[\s\S]*?Abort[\s\S]*?\$\{EndIf\}/);
-  assert.match(nsh, /owner-created\.txt" w/);
-  assert.match(nsh, /Function CreateOwnerStep[\s\S]*?\$\{FileExists\} "C:\\ProgramData\\Kelancare\\Configuration\\owner-created\.txt"[\s\S]*?Return/);
-  // Uninstalling forgets the marker, so a reinstall asks again rather than skipping a page whose answers no longer exist.
-  assert.match(nsh, /!macro customUnInstall[\s\S]*?Delete "C:\\ProgramData\\Kelancare\\Configuration\\owner-created\.txt"/);
+  // Owner's password. The answer comes from the database, through the CLI the previous install left behind: a marker left by a clinic whose Owner
+  // was deleted, or whose database was restored from before the Owner existed, is exactly the case where trusting a file reports a successful
+  // install with nobody able to sign in.
+  assert.match(page, /Function ClinicPageCreate[\s\S]*?Call AskHasOwner[\s\S]*?\$2 == 0[\s\S]*?Abort[\s\S]*?\$\{EndIf\}/);
+  assert.match(nsh, /Function AskHasOwner[\s\S]*?--has-owner[\s\S]*?FunctionEnd/);
+  assert.match(nsh, /Function AskHasOwner[\s\S]*?\$2 != 0[\s\S]*?\$2 != 1[\s\S]*?StrCpy \$2 "2"/, 'cannot tell is its own answer');
+  // The step asks the same question before it asks a person anything, and deletes a stale marker rather than believing it.
+  assert.match(nsh, /Function CreateOwnerStep[\s\S]*?Call AskHasOwner[\s\S]*?\$2 == 0[\s\S]*?Call WriteOwnerMarker[\s\S]*?Return/);
+  assert.match(nsh, /\$2 == 1[\s\S]{0,120}?Delete "\$\{OWNER_MARKER\}"/);
+  // "Already exists" is the same fact however it was learned - from the database before the step, or from the CLI during it - so the marker is
+  // written on both, and the uninstaller removes it.
+  assert.match(nsh, /\$0 == 2[\s\S]{0,300}?Call WriteOwnerMarker/);
+  assert.match(nsh, /!macro customUnInstall[\s\S]*?Delete "\$\{OWNER_MARKER\}"/);
   // The silent run with no values writes its line, and then says it failed: a setup that installs a clinic nobody can sign in to has not succeeded.
   assert.match(nsh, /a silent install was given no KELANCARE_\* values"[\s\S]{0,200}?SetErrorLevel 1/);
+});
+
+test('the flag the script passes and the flag the CLI reads are the same flag', () => {
+  // This is the defect that got through: `create-owner.ps1` builds one token, `--report-file=<path>`, and the CLI read only the two-token form. No
+  // report was written, the script's success branch requires one, and an install that created the clinic reported that it had not. Both sides are
+  // checked against each other here so neither can drift again.
+  const script = fs.readFileSync(path.join(root, 'installer/create-owner.ps1'), 'utf8');
+  const cli = fs.readFileSync(path.join(root, '../server/src/cli/bootstrap.ts'), 'utf8');
+  assert.match(script, /\("--report-file=" \+ \$ReportFile\)/);
+  assert.match(cli, /arg\.startsWith\('--report-file='\)/, 'the CLI reads the spelling the script passes');
+  assert.match(cli, /argv\.indexOf\('--report-file'\)/, 'and the two-token spelling a person types');
+  // The other flag the setup passes is the question the page asks, and it is answered with a code rather than a sentence.
+  assert.match(cli, /export const hasOwnerFlag/);
 });
 
 test('the installer trusts the certificate while it is elevated, and never fails the install over it', () => {
