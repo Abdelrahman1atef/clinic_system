@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+
+/**
+ * 079 (#357, #359): what the setup carries, and how big it is.
+ *
+ * He walked `Program Files` and reported `Host\app` with `node_modules` in it, then downloaded a 696 MB setup that took five to ten minutes. Both are
+ * the same question asked from two sides: what is in the file he double-clicks, and what is in the folder afterwards. The answers live in one place -
+ * `deploy/windows/setup/build-payload.ps1`, the only thing that decides what travels - so the cases below read it.
+ *
+ * They assert the decisions, not the spellings: a lockfile is not copied, a build's sources do not travel, a package's own tests and readmes are not
+ * shipped, and the prune cannot remove something the installation runs without the build stopping.
+ */
+const root = path.resolve(import.meta.dirname, '..', '..');
+const payloadScript = fs.readFileSync(path.join(root, 'deploy/windows/setup/build-payload.ps1'), 'utf8');
+
+test('the installation holds a program, not a checkout', () => {
+  // A lockfile is a build record. Nothing at run time reads one, and one in the folder is what makes a program look like somebody's working copy.
+  assert.doesNotMatch(payloadScript, /Copy-Item[^\n]*package-lock\.json[^\n]*-Destination[^\n]*\$serverTarget/, 'the lockfile does not travel');
+  // `package.json` does: the server is an ES module tree and Node reads it to start.
+  assert.match(payloadScript, /Copy-Item[^\n]*'package\.json'[^\n]*-Destination[^\n]*\$serverTarget/);
+  // A source map is the source a build was compiled from. It is not what a clinic runs, and it is the only way a build's sources still reach the
+  // installation once the program is compiled.
+  // Both trees: the program's `dist` and the app's. Two removals, one per tree, rather than one shared comment about source maps.
+  assert.equal([...payloadScript.matchAll(/-Filter '\*\.map'/g)].length, 2, 'server\\dist and client\\dist each lose their source maps');
+  assert.match(payloadScript, /Get-ChildItem -LiteralPath \(Join-Path \$serverTarget 'dist'\)[^\n]*-Filter '\*\.map'/);
+  assert.match(payloadScript, /Get-ChildItem -LiteralPath \(Join-Path \$payload 'client\\dist'\)[^\n]*-Filter '\*\.map'/);
+  // And a package's own tests, examples and readme: `npm ci --omit=dev` installs them, nothing that runs imports them, and they are the difference
+  // between a runtime and a checkout.
+  assert.match(payloadScript, /foreach \(\$pattern in @\('test', 'tests', '__tests__', 'docs', 'example', 'examples'\)\)/);
+  assert.match(payloadScript, /-Include '\*\.md', '\*\.map'/);
+  // The guard on that prune: what the installation runs is checked afterwards, so a folder named `test` that a package imports is a build that stops
+  // rather than an installation that fails on a clinic's machine.
+  assert.match(payloadScript, /'dist\\server\.js', 'dist\\cli\\bootstrap\.js', 'node_modules\\prisma\\build\\index\.js'/);
+  assert.match(payloadScript, /the prune removed something the installation runs/);
+  // The build tool does not travel to the clinic: `build-payload.ps1` downloads a portable Git and runs `npm ci`, and it was in every setup because
+  // the whole `deploy\windows` tree was copied.
+  assert.match(payloadScript, /Remove-Item -LiteralPath \$buildScript -Force/);
+});
+
+test('the portable Git is pruned to the shell the installation runs, and proved after pruning', () => {
+  // 696 MB, and most of what a clinic waits for is a documentation set it will never open.
+  for (const gone of ['usr\\share\\man', 'usr\\share\\doc', 'usr\\share\\locale', 'usr\\lib\\perl5']) {
+    assert.ok(payloadScript.includes(`'${gone}'`), `${gone} is not carried`);
+  }
+  // The removal list is a claim about a shell, and the only way to check a claim about a shell is to run it - every tool `deploy/local/start.sh`
+  // needs, by name, including the one that writes the installation's secrets.
+  assert.match(payloadScript, /\$probeScript = 'dirname \/a\/b && pwd && tr[^']*base64[^']*openssl version[^']*chmod --version >\/dev\/null'/);
+  assert.match(payloadScript, /if \(\$LASTEXITCODE -ne 0/);
+});
+
+test('the payload build says where the megabytes are', () => {
+  // "It is 696 MB" is answered next by "of what", and a number nobody can break down is one a person has to take on trust.
+  assert.match(payloadScript, /what the setup carries, largest first:/);
+  assert.match(payloadScript, /Sort-Object MB -Descending/);
+});
