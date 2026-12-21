@@ -438,7 +438,10 @@ try {
   Set-DirectoryAcl -Path $databaseDir -Grant @(($databaseAccount + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
   # The engine itself: it lives beside the data now, and the account the database service runs as has to be able to read and run it. Inheritable, so the
   # binaries the next step unpacks into this directory are covered without a second pass over 324 MB of files.
-  Set-DirectoryAcl -Path (Join-Path $DataRoot 'Host') -Grant @(($databaseAccount + ':(OI)(CI)RX'), ($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
+  # The recovery service runs `psql` and `pg_dump` out of this directory too, so it is granted read and run beside the database account.
+  $engineGrants = @(($databaseAccount + ':(OI)(CI)RX'), ($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
+  foreach ($account in $RecoveryAccounts) { $engineGrants += ($account + ':(OI)(CI)RX') }
+  Set-DirectoryAcl -Path (Join-Path $DataRoot 'Host') -Grant $engineGrants
   # The uploads and the logs: the accounts that run the API and the worker.
   $apiGrants = @()
   foreach ($account in $ApiAccounts) { $apiGrants += ($account + ':(OI)(CI)M') }

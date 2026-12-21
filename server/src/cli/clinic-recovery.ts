@@ -94,10 +94,16 @@ const loadConfig = (options: Options): RecoveryConfig => {
     dataRoot,
     bashExe: findBash(),
     nodeExe: process.execPath,
-    pgBinDir: process.env.RECOVERY_PG_BIN ?? path.join(installRoot, 'Host', 'pgsql', 'bin'),
+    // The database engine lives with the clinic's data: PostgreSQL reads its own path in the system code page, so it cannot live in a folder whose path has
+    // Arabic in it, and the folder the clinic chooses may. The install root is still checked, because an installation made before that change has it there -
+    // and an installation that names the directory itself wins over both.
+    pgBinDir: process.env.RECOVERY_PG_BIN ?? firstExisting([path.join(dataRoot, 'Host', 'pgsql', 'bin'), path.join(installRoot, 'Host', 'pgsql', 'bin')], path.join(dataRoot, 'Host', 'pgsql', 'bin')),
     hostBinDir: path.join(installRoot, 'Host', 'bin'),
   });
 };
+
+/** The first directory of the list that exists, or the fallback when none does - a directory that is not there is not an answer. */
+const firstExisting = (candidates: string[], fallback: string): string => candidates.find((candidate) => fs.existsSync(candidate)) ?? fallback;
 
 const loadState = (config: RecoveryConfig): RecoveryState => readState(config.statePath).state ?? emptyState();
 
