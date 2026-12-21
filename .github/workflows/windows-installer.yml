@@ -267,7 +267,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          $shellRoot = Join-Path $env:ProgramFiles 'Kelan Care'
+          $shellRoot = Join-Path $env:ProgramFiles 'Kelan Care Server'
           Write-Host '=== what the setup carried'
           $carried = Join-Path $shellRoot 'resources'
           if (Test-Path -LiteralPath $carried) {
@@ -329,7 +329,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $shell = Join-Path $env:ProgramFiles 'Kelan Care\Kelan Care.exe'
+          $shell = Join-Path $env:ProgramFiles 'Kelan Care Server\Kelan Care Server.exe'
           if (-not (Test-Path -LiteralPath $shell)) { throw ($shell + ' is not there: the shell was not installed') }
           Write-Host ('shell: ' + $shell)
           foreach ($path in @('C:\Program Files\Kelancare\Host\app\dist\server.js', 'C:\Program Files\Kelancare\Host\node\node.exe', 'C:\Program Files\Kelancare\Host\web\index.html')) {

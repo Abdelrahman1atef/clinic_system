@@ -53,6 +53,9 @@ test('the installer is a per-machine NSIS build, and every file it names is in t
   assert.deepEqual(build.extraResources, [
     { from: 'installer/generated/trust-root.ps1', to: 'trust-root.ps1' },
     { from: 'installer/create-owner.ps1', to: 'create-owner.ps1' },
+    // 079 (#356): the uninstall's own step - the line this installation put in the hosts file, removed again. It ships beside the trust script for the
+    // same reason: it runs from the installation, with the address the build compiled in, while the setup is still there to run it.
+    { from: 'installer/remove-clinic-host.ps1', to: 'remove-clinic-host.ps1' },
     { from: 'payload', to: 'payload' },
   ]);
   // The script that creates the clinic's Owner travels with the setup, because the runtime it calls travels in the payload and neither is on the
@@ -539,5 +542,5 @@ test('the Windows proof takes the install root from the uninstall entry, and pro
   assert.ok(finder, 'one function reads the directory out of the entry');
   assert.match(finder[0], /@\('UninstallString', 'DisplayIcon'\)/, 'UninstallString first, DisplayIcon as the fallback');
   assert.match(finder[0], /Groups\[1\]/, 'a quoted path is read whole, spaces and all');
-  assert.match(script, /\$app = Join-Path \$installed 'Kelan Care\.exe'[\s\S]{0,200}Test-Path -LiteralPath \$app/, 'the directory is proved by the executable');
+  assert.match(script, /\$app = Join-Path \$installed 'Kelan Care Server\.exe'[\s\S]{0,200}Test-Path -LiteralPath \$app/, 'the directory is proved by the executable');
 });
