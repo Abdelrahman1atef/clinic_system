@@ -499,8 +499,10 @@ jobs:
             $inviteBody = $inviteResponse.Content
           } catch [System.Net.WebException] {
             $inviteStatus = [int]$_.Exception.Response.StatusCode
-            $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
-            $inviteBody = $reader.ReadToEnd()
+            # `Invoke-WebRequest` consumes the error response's stream before the catch runs, so reading the stream gives an empty body - which is what this
+            # lane hit: a 401 whose body it could not see, failing an assertion about a refusal that was correct. `ErrorDetails.Message` is the body PowerShell
+            # kept; the stream is the fallback for when it did not.
+            $inviteBody = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { (New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd() }
           }
           Write-Host ('inviting a colleague (' + $invite + '): HTTP ' + $inviteStatus)
           if ($inviteStatus -ne 201 -and $inviteStatus -ne 200) {
@@ -531,8 +533,8 @@ jobs:
             $content = $response.Content
           } catch [System.Net.WebException] {
             $status = [int]$_.Exception.Response.StatusCode
-            $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
-            $content = $reader.ReadToEnd()
+            # The same read as the invitation step above: the body PowerShell kept, not the stream it already consumed.
+            $content = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { (New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd() }
           }
           Write-Host ('login with an address that has no account (' + $unknown + '): HTTP ' + $status)
           Write-Host $content
