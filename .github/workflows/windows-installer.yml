@@ -409,36 +409,42 @@ jobs:
           Write-Host ('a second /factor/setup for the same challenge returned the same secret: ' + ($setupAgain.data.secret -eq $secret))
 
           # RFC 6238, SHA-1, six digits, thirty seconds - computed here so the lane needs no phone and no network.
-          $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-          $keyBytes = New-Object System.Collections.Generic.List[byte]
-          $buffer = 0; $bits = 0
-          foreach ($ch in $secret.ToUpper().TrimEnd('=').ToCharArray()) {
-            $index = $alphabet.IndexOf($ch)
-            if ($index -lt 0) { continue }
-            # Masked to the twelve bits that can ever be pending. Without the mask the accumulator grows past int32 after six characters, PowerShell promotes
-            # it to a double, and -shr/-band on that silently produce the wrong bytes - a decode that returns 20 bytes of nonsense and codes the server
-            # refuses, with nothing anywhere reporting an error.
-            $buffer = (($buffer -shl 5) -bor $index) -band 0xFFF
-            $bits += 5
-            if ($bits -ge 8) {
-              $bits -= 8
-              $keyBytes.Add([byte](($buffer -shr $bits) -band 0xFF))
-              $buffer = $buffer -band ((1 -shl $bits) - 1)
+          function Get-TotpCode([string]$Secret, [int64]$Step) {
+            $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+            $keyBytes = New-Object System.Collections.Generic.List[byte]
+            $buffer = 0; $bits = 0
+            foreach ($ch in $Secret.ToUpper().TrimEnd('=').ToCharArray()) {
+              $index = $alphabet.IndexOf($ch)
+              if ($index -lt 0) { continue }
+              $buffer = (($buffer -shl 5) -bor $index) -band 0xFFF
+              $bits += 5
+              if ($bits -ge 8) {
+                $bits -= 8
+                $keyBytes.Add([byte](($buffer -shr $bits) -band 0xFF))
+                $buffer = $buffer -band ((1 -shl $bits) - 1)
+              }
             }
-          }
-          if ($keyBytes.Count -ne 20) { throw ('the base32 decode produced ' + $keyBytes.Count + ' bytes from a 32 character secret; it must be 20') }
-          Write-Host ('the decoded key is ' + $keyBytes.Count + ' bytes from a ' + $secret.Length + ' character secret')
-          $baseStep = [int64][math]::Floor(([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) / 30)
-          $hmac = New-Object System.Security.Cryptography.HMACSHA1 (,$keyBytes.ToArray())
-          $codes = @{}
-          # The current step, the one before and the one after: the server accepts any of the three (+-1 step of skew), and computing all three here removes
-          # the one failure this step can have that is not the store's - a code minted a second before a thirty-second boundary, or a clock a step apart.
-          foreach ($skew in @(-1, 0, 1)) {
-            $counterBytes = [BitConverter]::GetBytes([int64]($baseStep + $skew)); [Array]::Reverse($counterBytes)
+            $hmac = New-Object System.Security.Cryptography.HMACSHA1 (,$keyBytes.ToArray())
+            $counterBytes = [BitConverter]::GetBytes($Step); [Array]::Reverse($counterBytes)
             $digest = $hmac.ComputeHash($counterBytes)
             $offset = $digest[$digest.Length - 1] -band 0x0F
-            $codes[$skew] = (((($digest[$offset] -band 0x7F) -shl 24) -bor ($digest[$offset + 1] -shl 16) -bor ($digest[$offset + 2] -shl 8) -bor $digest[$offset + 3]) % 1000000).ToString('000000')
+            $binary = (((($digest[$offset] -band 0x7F) -shl 24) -bor ($digest[$offset + 1] -shl 16) -bor ($digest[$offset + 2] -shl 8) -bor $digest[$offset + 3]) % 1000000)
+            return @{ code = $binary.ToString('000000'); bytes = $keyBytes.Count }
           }
+
+          # The implementation is checked against the RFC's own vector before it is used on the clinic's secret: secret "12345678901234567890", T=59s, the
+          # code is 287082. If that fails, the lane's arithmetic is wrong and no code it computes can be trusted - which is a different fault from the API
+          # refusing a correct one, and the step must not confuse them.
+          $vector = Get-TotpCode 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ' 1
+          if ($vector.code -ne '287082') { throw ('the lane''s own TOTP implementation is wrong: the RFC 6238 vector gave ' + $vector.code + ' instead of 287082, from ' + $vector.bytes + ' key bytes') }
+          Write-Host 'the lane''s TOTP matches the RFC 6238 test vector (287082 at T=59s)'
+
+          Write-Host ('the decoded key is ' + $keyBytes.Count + ' bytes from a ' + $secret.Length + ' character secret')
+          $baseStep = [int64][math]::Floor(([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) / 30)
+          $codes = @{}
+          # The current step, the one before and the one after: the server accepts any of the three (one step of skew).
+          foreach ($skew in @(-1, 0, 1)) { $codes[$skew] = (Get-TotpCode $secret ($baseStep + $skew)).code }
+
           Write-Host ('the secret is ' + $secret.Length + ' characters; codes for steps ' + ($baseStep - 1) + '..' + ($baseStep + 1) + ': ' + ($codes[-1] + ', ' + $codes[0] + ', ' + $codes[1]))
 
           $confirm = $null

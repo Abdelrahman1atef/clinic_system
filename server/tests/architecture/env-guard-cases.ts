@@ -49,6 +49,9 @@ export const BASE_ENV: Record<string, string> = {
   PAYMENT_GATEWAY: 'none',
   ALLOW_SANDBOX_BILLING: 'false',
   EDGE_MODE: 'caddy',
+  // #360: stated rather than inherited. `tests/setup/env.ts` sets it false so that the thousands of sign-ins that are not about the factor keep working, and a
+  // fixture that leaves it out is then not the complete environment this file promises to describe - it is the harness's environment with a production NODE_ENV.
+  MFA_ENFORCE_PRIVILEGED: 'true',
   WHATSAPP_PROVIDER: 'none',
   SMS_PROVIDER: 'none',
   EMAIL_PROVIDER: 'none',
@@ -73,6 +76,8 @@ export const LOCAL_ENV: Record<string, string> = {
   BACKUP_HEARTBEAT_FILE: '/var/lib/clinic/backup/last-success',
   // A local installation must name itself: two clinics restored from one image would otherwise share a queue namespace.
   INSTALLATION_ID: 'clinic-alnoor-01',
+  // #360: and its sessions live in its own database, which is what "local profile" means and what the second-factor setting is allowed to depend on.
+  SESSION_STORE: 'postgres',
 };
 
 export type EnvCase = { reason: string; env: Record<string, string> };
