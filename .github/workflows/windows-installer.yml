@@ -515,6 +515,19 @@ jobs:
           }
           Write-Host 'an address with no account is refused with 401 and the sign-in message'
 
+          # And the same answer for a wrong password on an account that does exist. The 500 he saw came from the error handler, not from the sign-in, so on
+          # that machine every refusal was a server error - this is the assertion that fails if anything in the response path starts throwing again.
+          $wrong = @{ email = 'owner@elnasr.clinic'; password = 'Not-The-Password-1' } | ConvertTo-Json
+          $wrongStatus = 0
+          try {
+            $wrongResponse = Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/login' -Method POST -ContentType 'application/json' -Body $wrong -UseBasicParsing -TimeoutSec 60
+            $wrongStatus = [int]$wrongResponse.StatusCode
+          } catch [System.Net.WebException] {
+            $wrongStatus = [int]$_.Exception.Response.StatusCode
+          }
+          Write-Host ('login with a wrong password on an account that exists: HTTP ' + $wrongStatus)
+          if ($wrongStatus -ne 401) { throw ('a wrong password answered ' + $wrongStatus + ', not 401 - every refusal on this installation is a server error') }
+
       - name: the clinic answers, and the services are running
         shell: powershell
         run: |

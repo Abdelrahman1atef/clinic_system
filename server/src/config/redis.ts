@@ -20,6 +20,14 @@ import { logger } from './logger';
  */
 const profileHasNoRedis = env.CACHE_STORE === 'none';
 
+/**
+ * #371: whether this installation has a Redis at all. A caller that can do its job without one asks this before it touches the client, so that "there is no
+ * Redis here" is a decision it made rather than an exception thrown at it from inside a library call - which is what turned every 4xx into a 500 on the
+ * Owner's machine: a counter in the error handler called `multi()`, the refusal arrived as a rejection inside ioredis's pipeline, and the answer the person
+ * got was a reference number instead of "wrong e-mail or password".
+ */
+export const redisConfigured = (): boolean => !profileHasNoRedis;
+
 /** Thrown instead of opening a socket when the profile has no Redis. The message is for a log line, and it names the profile and the reason. */
 export class RedisNotInProfileError extends Error {
   constructor() {
