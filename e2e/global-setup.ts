@@ -198,6 +198,10 @@ function bootstrap(): BootstrapInfo {
  * 079 (#153): `--set-password` as the clinic's own database role. The unit tests run as the owner role, which row-level security does not apply to,
  * so they pass whether or not the command scopes its look-up - and on a clinic's machine an unscoped look-up answers "no account with that e-mail"
  * for the clinic's own Owner. This is the check that fails when that regresses.
+ *
+ * And the command's other claim, which nothing proved before: a session opened **before** the reset does not survive it. A lost or borrowed session
+ * is exactly what somebody resets a password to get rid of, so the token is taken first, used once to show it works, and required to be refused
+ * afterwards - 401, not merely "the old password no longer signs in".
  */
 async function verifyOfflineReset(info: BootstrapInfo) {
   const reset = (password: string) => {
@@ -215,24 +219,45 @@ async function verifyOfflineReset(info: BootstrapInfo) {
       killSignal: 'SIGKILL',
     });
   };
+  /** The status, and the bearer token the session opened with - the token is what the revocation is proved against. */
   const signIn = async (password: string) => {
     const response = await fetch(`${baseUrl}/api/v1/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email: info.ownerEmail, password }),
     });
-    return response.status;
+    const body = (await response.json().catch(() => null)) as { data?: { token?: string } } | null;
+    return { status: response.status, token: body?.data?.token };
   };
+  /** A request that needs the session: `authenticate` refuses a token minted before the person's sessions were revoked. */
+  const withSession = (token: string) =>
+    fetch(`${baseUrl}/api/v1/auth/memberships`, { headers: { authorization: `Bearer ${token}` } });
+
+  const before = await signIn(info.ownerPassword);
+  if (before.status !== 200 || !before.token) {
+    throw new Error(`--set-password: the sign-in whose session has to end answered ${before.status} with no token`);
+  }
+  const liveBefore = await withSession(before.token);
+  if (liveBefore.status !== 200) {
+    throw new Error(`--set-password: that session answered ${liveBefore.status} before the reset, not 200 - the check after it would prove nothing`);
+  }
 
   const second = `E2e-Reset-${randomSecret(9)}1Aa`;
   reset(second);
   const withNew = await signIn(second);
-  if (withNew !== 200) throw new Error(`--set-password: sign-in with the new password answered ${withNew}, not 200`);
+  if (withNew.status !== 200) throw new Error(`--set-password: sign-in with the new password answered ${withNew.status}, not 200`);
   const withOld = await signIn(info.ownerPassword);
-  if (withOld !== 401) throw new Error(`--set-password: the old password still answers ${withOld}, not 401`);
+  if (withOld.status !== 401) throw new Error(`--set-password: the old password still answers ${withOld.status}, not 401`);
+  const stale = await withSession(before.token);
+  if (stale.status !== 401) throw new Error(`--set-password: a session opened before the reset still answers ${stale.status}, not 401`);
   reset(info.ownerPassword);
   const back = await signIn(info.ownerPassword);
-  if (back !== 200) throw new Error(`--set-password: signing in after putting the password back answered ${back}, not 200`);
+  if (back.status !== 200) throw new Error(`--set-password: signing in after putting the password back answered ${back.status}, not 200`);
+  // The session the reset opened is still closed: putting the password back does not bring back what the reset ended.
+  const afterPuttingItBack = await withSession(before.token);
+  if (afterPuttingItBack.status !== 401) {
+    throw new Error(`--set-password: the token from before the reset answers ${afterPuttingItBack.status} again after the password was put back, not 401`);
+  }
 }
 
 function verifyOwnerExists(email: string) {
