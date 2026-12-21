@@ -156,7 +156,10 @@ async function poc004() {
   if (search.status >= 400) search = await call('GET', `/api/v1/patients/search?search=${encodeURIComponent(searchTerm)}`, { token: owner });
   if (search.status >= 400) search = await call('GET', `/api/v1/patients?search=${encodeURIComponent(searchTerm)}&take=10`, { token: owner });
   const matches = itemsOf(search).filter((p) => p.id === patientId);
-  const fileNumber = matches[0]?.file_number ?? null;
+  // The product calls it `patient_number` - `data-request.service.ts` maps it to `patient_file_number` for a data
+  // request - and `patientRepository.search` selects every scalar column, so the search row carries it. The harness read
+  // `file_number`, which no row has: the assertion failed on a field name, not on a missing file number.
+  const fileNumber = matches[0]?.patient_number ?? null;
   const reread = patientId ? await call('GET', `/api/v1/patients/${patientId}`, { token: owner }) : { status: 0 };
   saveArtifact('POC-004', 'patient-create.json', { create: create.json, search: search.json, reread: reread.json });
   if (patientId) writeFixture('patient-id.txt', patientId);

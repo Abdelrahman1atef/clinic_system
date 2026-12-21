@@ -42,10 +42,12 @@ export DEMO_PASSWORD='…'            # the password the demo clinic was seeded 
 node specs/079-hybrid-local-first/work-packages/wp-01/linux-harness/run-all.mjs
 ```
 
-The database has to hold the demo clinic (`owner@`, `reception@`, `doctor1@`, `doctor2@demo.clinic.test`). Seed it with:
+The database has to hold the demo clinic (`owner@`, `reception@`, `doctor1@`, `doctor2@demo.clinic.test`). Seed it with
+`--showcase`, which is what books appointments onto *today's* board - the generic seed books tomorrow or later, and POC-006
+has nothing to check in without it:
 
 ```bash
-cd server && DEMO_PASSWORD='…' npx tsx src/cli/demo-clinic.ts --size small
+cd server && DEMO_PASSWORD='…' npx tsx src/cli/demo-clinic.ts --size small --showcase
 ```
 
 Environment:

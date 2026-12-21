@@ -702,7 +702,12 @@ jobs:
           npx tsx src/cli/queue-schema.ts
         working-directory: server
       - name: seed the demo clinic
-        run: npx tsx src/cli/demo-clinic.ts --size small
+        # `--showcase` is what puts appointments on *today's* board: the generic seed books every appointment tomorrow or
+        # later on purpose (`slotOf` adds a day, so a fixed 09:00 start is never in the past), which leaves
+        # `/appointments/today` empty and POC-006 with nothing to check in - it failed that way on run 50724824400 with
+        # `today has a scheduled appointment that has not been checked in: expected "an appointment id", got null`.
+        # The showcase books tomorrow, runs the real check-in and desk flows, then moves the day onto today.
+        run: npx tsx src/cli/demo-clinic.ts --size small --showcase
         working-directory: server
       - name: start the API
         run: |
