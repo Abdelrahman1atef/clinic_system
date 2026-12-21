@@ -57,7 +57,7 @@ afterAll(async () => {
   await disconnectDb();
 });
 beforeEach(async () => {
-  const keys = await redis.keys('tenant-export:link:*');
+  const keys = await redis.keys('tenant-export:challenge:*');
   if (keys.length) await redis.del(...keys);
 });
 

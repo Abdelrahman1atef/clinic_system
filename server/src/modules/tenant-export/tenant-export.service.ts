@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import type { TenantExport } from '@prisma/client';
-import redis from '../../config/redis';
+import { consumeChallenge, storeChallenge } from '../../shared/challenge';
 import { logger } from '../../config/logger';
 import { AppError, notFound } from '../../shared/errors';
 import { storage } from '../../shared/storage';
@@ -132,7 +132,12 @@ export const runExport = async (exportId: string): Promise<void> => {
   });
 };
 
-const tokenKey = (token: string) => `tenant-export:link:${crypto.createHash('sha256').update(token).digest('hex')}`;
+/**
+ * #370: the link lives in the challenge store, not in a raw Redis call. On a hosted deployment that is the same Redis; on a clinic's own machine it is the
+ * database, because that machine has no Redis - and `redis.set` here meant that exporting the clinic's data on its own machine failed at the first step,
+ * with a `RedisNotInProfileError` inside the route that mints the link.
+ */
+const LINK_NAMESPACE = 'tenant-export';
 
 /** A single-use download URL valid 5 minutes, for a signed-in Owner (§25 L3). */
 export const downloadLink = (actor: ExportActor, exportId: string) =>
@@ -142,15 +147,22 @@ export const downloadLink = (actor: ExportActor, exportId: string) =>
     if (row.status === 'expired' || (row.expires_at && row.expires_at < new Date())) throw new AppError(410, 'errors.tenant_export_expired', { code: 'tenant_export_expired' });
     if (row.status !== 'ready' || !row.storage_key) throw new AppError(409, 'errors.tenant_export_not_ready', { code: 'tenant_export_not_ready' });
     const token = crypto.randomBytes(32).toString('base64url');
-    await redis.set(tokenKey(token), JSON.stringify({ exportId, organizationId: actor.organization_id, userId: actor.user_id, branchId: actor.branch_id ?? null, ses: actor.session_id ?? null, minted_ms: Date.now() }), 'EX', LINK_TTL_SECONDS);
+    await storeChallenge(
+      LINK_NAMESPACE,
+      token,
+      { exportId, organizationId: actor.organization_id, userId: actor.user_id, branchId: actor.branch_id ?? null, ses: actor.session_id ?? null, minted_ms: Date.now() },
+      LINK_TTL_SECONDS,
+    );
     return { url: `/api/v1/tenant-exports/download?token=${token}`, expires_in: LINK_TTL_SECONDS };
   });
 
 /** Opens the archive for a download token (consumed on use). */
 export const download = async (token: string, meta: Meta) => {
-  const raw = await redis.getdel(tokenKey(token));
-  if (!raw) throw notFound('errors.tenant_export_not_found');
-  const claim = JSON.parse(raw) as { exportId: string; organizationId: string; userId: string | null; branchId: string | null; ses?: string | null; minted_ms?: number };
+  const claim = await consumeChallenge<{ exportId: string; organizationId: string; userId: string | null; branchId: string | null; ses?: string | null; minted_ms?: number }>(
+    LINK_NAMESPACE,
+    token,
+  );
+  if (!claim) throw notFound('errors.tenant_export_not_found');
   // C1-17: the link dies with the session that minted it (signed out, idle, revoked): the token alone is not enough. A link minted for a clinic user
   // always carries its session; one minted without a user (the console) has none to check.
   if (claim.userId && !(await sessionIsLive(claim.userId, claim.ses ?? undefined, claim.minted_ms ?? 0))) throw notFound('errors.tenant_export_not_found');

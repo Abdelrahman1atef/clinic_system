@@ -36,7 +36,6 @@ const SAFE: Entry[] = [
 
 /** Reachable on a clinic's machine and not yet proved safe - each one names the issue that tracks it. */
 const DEBT: Entry[] = [
-  { file: 'modules/tenant-export/tenant-export.service.ts', reason: '#370: the export link is minted in Redis, so exporting the clinic\'s data on its own machine would fail' },
   { file: 'modules/support-session/support-session.service.ts', reason: '#370: a support session on a clinic\'s machine has no Redis; not proved safe' },
   { file: 'modules/message/message.fairness.ts', reason: '#370: the per-channel fairness counters live in Redis; not proved safe on a clinic\'s machine' },
   { file: 'modules/entitlement/entitlement.service.ts', reason: '#370: guarded by `cacheConfigured()` since #361, kept here until a lane proves the path without Redis' },
