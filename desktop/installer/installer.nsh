@@ -439,7 +439,7 @@ Function un.DataPageCreate
   ${NSD_CreateLabel} 0 0 100% 26u "Removing the program does not remove the clinic's data. The patients, the visits, the invoices and the documents you uploaded stay in C:\ProgramData\Kelancare, so installing Kelan Care Server again on this computer finds them where you left them, with the same sign-in."
   Pop $0
 
-  ${NSD_CreateLabel} 0 30u 100% 12u "Keeping them is what this setup does unless you tick the box below."
+  ${NSD_CreateLabel} 0 30u 100% 22u "Keeping them is what this setup does unless you tick the box below. The program's own folder goes either way, and so does the link the database programs were started through."
   Pop $0
 
   ${NSD_CreateCheckbox} 0 46u 100% 12u "Delete the clinic's data from this computer as well"
@@ -534,6 +534,15 @@ FunctionEnd
     FileSeek $9 0 END
   ${ElseIf} ${FileExists} "$ClinicRoot\Host\bin\WinSW.exe"
   ${AndIf} ${FileExists} "$ClinicRoot\Host\app\dist\server.js"
+    ; Before the tree, because the tree is what the link points at: a link removed afterwards is a link to nothing, and `RMDir /r` on the folder it
+    ; lives in would walk into it. Only a link is removed; a real directory there is somebody else's and the script says so.
+    DetailPrint "Removing the link the database programs were started through, if this installation made one..."
+    nsExec::ExecToStack 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\remove-launch-link.ps1"'
+    Pop $0
+    Pop $2
+    DetailPrint "remove-launch-link.ps1 exited $0 (0 = removed, 3 = no link, 4 = not a link, 1 = could not be removed): $2"
+    FileWrite $9 "launch link: exit $0 - $2$\r$\n"
+    FileSeek $9 0 END
     DetailPrint "Removing the clinic's installation: $ClinicRoot"
     RMDir /r "$ClinicRoot"
     FileWrite $9 "installation: removed $ClinicRoot$\r$\n"

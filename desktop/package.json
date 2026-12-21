@@ -42,6 +42,10 @@
         "to": "remove-clinic-host.ps1"
       },
       {
+        "from": "installer/remove-launch-link.ps1",
+        "to": "remove-launch-link.ps1"
+      },
+      {
         "from": "payload",
         "to": "payload"
       }

@@ -70,6 +70,7 @@ test('the installer is a per-machine NSIS build, and every file it names is in t
     // 079 (#356): the uninstall's own step - the line this installation put in the hosts file, removed again. It ships beside the trust script for the
     // same reason: it runs from the installation, with the address the build compiled in, while the setup is still there to run it.
     { from: 'installer/remove-clinic-host.ps1', to: 'remove-clinic-host.ps1' },
+    { from: 'installer/remove-launch-link.ps1', to: 'remove-launch-link.ps1' },
     { from: 'payload', to: 'payload' },
   ]);
   // The script that creates the clinic's Owner travels with the setup, because the runtime it calls travels in the payload and neither is on the
