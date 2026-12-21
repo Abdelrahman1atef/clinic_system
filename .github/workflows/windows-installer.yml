@@ -585,6 +585,37 @@ jobs:
           }
           Write-Host 'a wrong password on a real account is refused with 401 and the sign-in message'
 
+          # And the one statement on that path that has never executed anywhere: `lockAccount` writes a `login_lock` row once the counter reaches
+          # LOGIN_MAX_FAILURES (5). If he mistyped his password more than a handful of times, that is the only write on the branch he hit that nothing has
+          # ever proved - so it is proved here, with the status of every attempt printed. It runs after every step that signs in as the Owner, because it
+          # locks that account on purpose.
+          $lockStatus = 0
+          $lockBody = ''
+          for ($attempt = 1; $attempt -le 8; $attempt++) {
+            $lockStatus = 0
+            try {
+              $lockResponse = Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/login' -Method POST -ContentType 'application/json' -Body $wrong -UseBasicParsing -TimeoutSec 60
+              $lockStatus = [int]$lockResponse.StatusCode
+              $lockBody = $lockResponse.Content
+            } catch [System.Net.WebException] {
+              $lockStatus = [int]$_.Exception.Response.StatusCode
+              $lockBody = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { (New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd() }
+            }
+            Write-Host ('  failed attempt ' + $attempt + ': HTTP ' + $lockStatus + ' ' + $lockBody)
+            if ($lockStatus -eq 423) { break }
+            if ($lockStatus -ne 401) {
+              $apiLog = 'C:\ProgramData\Kelancare\Logs\clinic-api.out.log'
+              if (Test-Path -LiteralPath $apiLog) {
+                Write-Host '=== the API log, last 40 lines'
+                Get-Content -LiteralPath $apiLog -Tail 40 | ForEach-Object { Write-Host ('  ' + $_) }
+              }
+              throw ('failed attempt ' + $attempt + ' answered ' + $lockStatus + ', which is neither 401 nor the lock: ' + $lockBody)
+            }
+          }
+          if ($lockStatus -ne 423) { throw ('the account never locked: 8 failed attempts and the last answer was ' + $lockStatus + ' ' + $lockBody) }
+          if ($lockBody -notmatch 'account_locked') { throw ('the lock answered 423 without its message, so the screen cannot say why: ' + $lockBody) }
+          Write-Host 'a real account locks after its failures, with 423 and the lock message'
+
       - name: the clinic answers, and the services are running
         shell: powershell
         run: |
