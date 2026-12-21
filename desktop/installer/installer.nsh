@@ -112,6 +112,8 @@ FunctionEnd
 
 ; The wizard's one page. Silent installs skip it, and `CreateOwnerStep` then takes the same five values from the environment.
 !macro customPageAfterChangeDir
+  ; The directory page runs before this page, so `ClinicPageCreate` reads `$INSTDIR` there - in a function, because a macro at the top of this one is expanded
+  ; at script scope and NSIS refuses `StrCpy` there ("not valid outside Section or Function").
   Page custom ClinicPageCreate ClinicPageLeave
   ; The page's header text is a function defined here, not in the page's own file: this macro is expanded after MUI2 has been included, and the page's
   ; file is compiled before it.
@@ -526,7 +528,6 @@ FunctionEnd
     FileWrite $9 "installation: not found at ${CLINIC_ROOT}, nothing removed there$\r$\n"
     FileSeek $9 0 END
   ${EndIf}
-
   ; 3. The name this installation put in the hosts file, and only that line: the script reads the file, removes the lines that resolve the clinic's own name
   ;    from loopback, and says how many it removed. Not during an upgrade - the setup that follows needs the name to resolve for its own trust step.
   ${If} $ClinicUpgrade == "1"
