@@ -172,7 +172,9 @@ test('the setup asks for the clinic, and creates its Owner before it finishes', 
   // And the install runs it, after the services are up (the CLI talks to the API) and before the certificate step.
   assert.match(nsh, /!macro customInstall[\s\S]*?install-host\.ps1[\s\S]*?Call CreateOwnerStep[\s\S]*?trust-root\.ps1[\s\S]*?!macroend/);
   assert.match(nsh, /create-owner\.ps1" -ValuesFile/);
-  assert.match(nsh, /-BootstrapScript "\$\{CLINIC_HOST\}\\app\\dist\\cli\\bootstrap\.js"/);
+  // The folder the clinic chose, at run time: the setup hands the CLI the same path the services are registered with, so the Owner is created in the
+  // installation that exists rather than in the one the product used to put in Program Files.
+  assert.match(nsh, /-BootstrapScript "\$ClinicHost\\app\\dist\\cli\\bootstrap\.js"/);
   assert.match(nsh, /-EnvFile "C:\\ProgramData\\Kelancare\\Configuration\\\.env"/);
   // Silent installs skip the page, so they take the same five values from the environment - and a silent run with none of them says so rather than
   // installing a clinic nobody can sign in to.
