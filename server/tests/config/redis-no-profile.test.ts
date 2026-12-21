@@ -28,4 +28,14 @@ describe('the Redis client on a profile that has none (#360)', () => {
   it('still has opened no socket after the refusals', () => {
     expect(redis.status).toBe('wait');
   });
+
+  it('refuses a duplicated client and an explicit connect, rather than dialling', async () => {
+    // `duplicate()` copies the options and not the instance-level override, so without the fix on it a duplicated client would attempt a connection - the
+    // reviewer's point, and the reason this case exists.
+    const copy = redis.duplicate();
+    await expect(copy.get('org:any:anything')).rejects.toBeInstanceOf(RedisNotInProfileError);
+    expect(copy.status).toBe('wait');
+    await expect(redis.connect()).rejects.toBeInstanceOf(RedisNotInProfileError);
+    expect(redis.status).toBe('wait');
+  });
 });

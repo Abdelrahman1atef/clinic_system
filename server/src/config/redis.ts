@@ -47,15 +47,30 @@ if (profileHasNoRedis) {
   // Every ioredis command - `get`, `mget`, `set`, `del`, `scan`, `duplicate()`'s children - goes through `sendCommand`, so one override turns the whole client
   // into the refusal above. It rejects rather than throwing, so a caller that forgot a `try` gets an unhandled rejection it can see, not a synchronous throw
   // from inside a library call.
-  (redisClient as unknown as { sendCommand: () => Promise<never> }).sendCommand = () => Promise.reject(new RedisNotInProfileError());
-} else {
-  redisClient.on('connect', () => {
-    logger.info('Redis client connected');
-  });
-
-  redisClient.on('error', (err) => {
-    logger.error('Redis client error', { error: err.message });
-  });
+  const refuse = (): Promise<never> => Promise.reject(new RedisNotInProfileError());
+  (redisClient as unknown as { sendCommand: typeof refuse }).sendCommand = refuse;
+  // `duplicate()` builds a new instance from the options and copies nothing else, so the override above would not reach it and a duplicated client would dial.
+  // `connect()` is the same door from the other side: an explicit connect on a profile with no Redis is a caller asking for a socket, and the honest answer is
+  // the same refusal rather than a connection attempt whose failure arrives as an event.
+  const duplicate = redisClient.duplicate.bind(redisClient);
+  (redisClient as unknown as { duplicate: (...args: unknown[]) => unknown }).duplicate = (...args: unknown[]) => {
+    const copy = duplicate(...(args as []));
+    (copy as { sendCommand: typeof refuse }).sendCommand = refuse;
+    (copy as { connect: typeof refuse }).connect = refuse;
+    return copy;
+  };
+  (redisClient as unknown as { connect: typeof refuse }).connect = refuse;
 }
+
+// Registered on both profiles, deliberately. On a profile with no Redis nothing should emit an `error` - every command is refused before a socket exists - but an
+// EventEmitter that emits `error` with no listener throws, and a fix whose whole point is "never hang" must not replace the hang with a crash on the one path it
+// did not predict. On the hosted profile these are the lines that were always here.
+redisClient.on('connect', () => {
+  logger.info('Redis client connected');
+});
+
+redisClient.on('error', (err) => {
+  logger.error('Redis client error', { error: err.message });
+});
 
 export default redisClient;
