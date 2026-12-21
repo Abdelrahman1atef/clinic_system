@@ -139,6 +139,14 @@ test('the setup asks for the clinic, and creates its Owner before it finishes', 
     assert.match(page, new RegExp('\\$\\{' + 'NSD_GetText' + '\\} \\$' + field));
   }
   assert.match(page, /The clinic needs a name in English/);
+  // 079 (#371): a password field with no way to see what was typed, on the screen that creates the only account on the machine. The toggle reveals both fields
+  // or neither - one revealed and one masked would let the two disagree while the person is comparing them.
+  assert.match(page, /\$\{NSD_CreateCheckbox\}[^\n]*Show the password/);
+  assert.match(page, /\$\{NSD_OnClick\} \$ClinicShowPassword RevealPassword/);
+  assert.match(page, /EM_SETPASSWORDCHAR/);
+  for (const field of ['ClinicPasswordField', 'ClinicPasswordAgainField']) {
+    assert.match(page, new RegExp('SendMessage \\$' + field + ' \\$\\{EM_SETPASSWORDCHAR\\} 0 0'));
+  }
   assert.match(page, /The two passwords are not the same/);
   assert.match(page, /has no @ in it/);
   // The values go to a file rather than a command line, and the password to its own file.
