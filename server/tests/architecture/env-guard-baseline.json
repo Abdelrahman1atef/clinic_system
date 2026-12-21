@@ -62,11 +62,11 @@
         "NODE_ENV",
         "MFA_ENFORCE_PRIVILEGED"
       ],
-      "line": ":480",
-      "reason": "MFA_ENFORCE_PRIVILEGED=false refused",
+      "line": ":610",
+      "reason": "MFA_ENFORCE_PRIVILEGED=false is refused unless this installation runs the local profile",
       "class": "reachable",
       "measured": true,
-      "message": "MFA_ENFORCE_PRIVILEGED=false is refused outside development — Owners and Admins must use a second factor"
+      "message": "MFA_ENFORCE_PRIVILEGED=false is refused unless this installation runs the local profile (SESSION_STORE=postgres) — Owners and Admins must use a second factor"
     },
     {
       "settings": [

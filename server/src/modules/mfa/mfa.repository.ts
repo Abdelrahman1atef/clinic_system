@@ -1,6 +1,5 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
-import redis from '../../config/redis';
 import { storeChallengeIfAbsent, findChallenge, deleteChallenge } from '../../shared/challenge';
 import * as identityRepository from '../identity/identity.repository';
 import { AppError } from '../../shared/errors';
@@ -91,12 +90,12 @@ export type PendingSecretStore = {
   claim: (userId: string, secret: string) => Promise<boolean>;
 };
 
-const redisPendingStore: PendingSecretStore = {
+const challengePendingStore: PendingSecretStore = {
   find: findPending,
   claim: (userId, secret) => storeChallengeIfAbsent(PENDING_NAMESPACE, userId, { pending_secret: secret }, PENDING_TTL_SECONDS),
 };
 
-export const pendingSecretFor = async (userId: string, mint: () => string, store: PendingSecretStore = redisPendingStore): Promise<string> => {
+export const pendingSecretFor = async (userId: string, mint: () => string, store: PendingSecretStore = challengePendingStore): Promise<string> => {
   const held = await store.find(userId);
   if (held) return held;
   const candidate = mint();
@@ -113,7 +112,11 @@ export const deletePending = (userId: string) => deleteChallenge(PENDING_NAMESPA
 // ---- the "wrong code" e-mail is throttled: one per 15 minutes per user ---------------------------------------------
 
 const FAILED_MAIL_SECONDS = 15 * 60;
+/** The namespace the throttle's keys live in; the challenge store's key is `<namespace>:challenge:<sha256>` and never the raw user id. */
+const FAILED_MAIL_NAMESPACE = 'mfa-failed-mail';
 
 /** True for the first caller in the window — that caller sends the e-mail. */
 export const claimFailureMail = async (userId: string): Promise<boolean> =>
-  (await redis.set(`mfa:failed-mail:${userId}`, '1', 'EX', FAILED_MAIL_SECONDS, 'NX')) === 'OK';
+  // #360: this was a raw `redis.set(... 'NX')`, which on a profile with no Redis threw instead of throttling - a wrong code became a 500 rather than a message.
+  // The challenge store's `storeIfAbsent` is the same operation with a seam under it, so it throttles on both profiles.
+  storeChallengeIfAbsent(FAILED_MAIL_NAMESPACE, userId, { at: Date.now() }, FAILED_MAIL_SECONDS);

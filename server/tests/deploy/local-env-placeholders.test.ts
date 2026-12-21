@@ -143,17 +143,18 @@ describe('restore.sh refuses without each role password (#270)', () => {
 describe('the local example runs the local profile (#272)', () => {
   const value = (name: string): string | undefined => new RegExp(`^${name}=(.*)$`, 'm').exec(example)?.[1];
 
-  it('sets all four store flags to the local values', () => {
+  it('sets all five store flags to the local values', () => {
     expect({
       session: value('SESSION_STORE'),
       limiter: value('LIMITER_STORE'),
+      challenge: value('CHALLENGE_STORE'),
       queue: value('QUEUE_DRIVER'),
       cache: value('CACHE_STORE'),
-    }).toEqual({ session: 'postgres', limiter: 'postgres', queue: 'postgres', cache: 'none' });
+    }).toEqual({ session: 'postgres', limiter: 'postgres', challenge: 'postgres', queue: 'postgres', cache: 'none' });
   });
 
   it('and the deployment doc names every one of them', () => {
-    const flags = ['SESSION_STORE', 'LIMITER_STORE', 'QUEUE_DRIVER', 'CACHE_STORE'];
+    const flags = ['SESSION_STORE', 'LIMITER_STORE', 'CHALLENGE_STORE', 'QUEUE_DRIVER', 'CACHE_STORE'];
     expect(flags.filter((name) => !doc.includes(name))).toEqual([]);
   });
 });

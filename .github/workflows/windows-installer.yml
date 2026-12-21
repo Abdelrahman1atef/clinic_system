@@ -372,15 +372,110 @@ jobs:
             throw 'the clinic answers, but the setup did not report creating its Owner - the result file printed above is what it said'
           }
 
+          # The second factor is on by default and that is the right default, so a brand-new Owner does not get a session from the password alone: the answer
+          # is 200 with a `factor_setup` challenge, which is what the app's own login screen navigates to. This step proves the whole of that on the machine
+          # that has no Redis - the challenge is stored, the enrolment runs, the first code signs the Owner in, and the challenge cannot be used twice.
           $body = @{ email = 'owner@elnasr.clinic'; password = 'Nasr-Clinic-2026' } | ConvertTo-Json
           try {
             $response = Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/login' -Method POST -ContentType 'application/json' -Body $body -UseBasicParsing -TimeoutSec 60
           } catch {
             throw ('the clinic is ready and the setup reported an Owner, and the sign-in was refused: ' + $_.Exception.Message)
           }
-          $payload = $response.Content | ConvertFrom-Json
-          if ($payload.data.token -eq $null) { throw ('the sign-in answered ' + $response.StatusCode + ' without a session: ' + $response.Content) }
-          Write-Host 'the Owner signs in with the password the setup was given'
+          $login = $response.Content | ConvertFrom-Json
+          if ($login.data.challenge -ne 'factor_setup') {
+            throw ('the sign-in answered ' + $response.StatusCode + ' with no factor_setup challenge, so this is not the first sign-in of a new Owner: ' + $response.Content)
+          }
+          $challengeToken = $login.data.challenge_token
+          if ([string]::IsNullOrEmpty($challengeToken)) { throw ('the sign-in asked for a second factor and gave no challenge token: ' + $response.Content) }
+          Write-Host 'the Owner''s password was accepted, and the clinic asked for the second factor it must enrol'
+
+          # The challenge had to be stored for any of this to work: with no store, the login answered 500 from `storeChallenge`.
+          $apiLog = 'C:\ProgramData\Kelancare\Logs\clinic-api.out.log'
+          # A missing log is a failure, not a skip: this step's whole claim is that the log carries no Redis error, and a step that checks nothing when the file
+          # is absent would pass by not looking.
+          if (-not (Test-Path -LiteralPath $apiLog)) { throw ('the API wrote no log at ' + $apiLog + ', so "the sign-in never reached for Redis" cannot be shown') }
+          $redis = Get-Content -LiteralPath $apiLog | Select-String -Pattern 'ENOTFOUND redis|RedisNotInProfileError'
+          if ($redis) { throw ('the sign-in path still reaches for a Redis that is not there: ' + ($redis | Select-Object -Last 1)) }
+
+          # Enrolment: the challenge buys the secret, and the first code proves the factor and opens the session.
+          $setupBody = @{ challenge_token = $challengeToken } | ConvertTo-Json
+          $setup = (Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/setup' -Method POST -ContentType 'application/json' -Body $setupBody -UseBasicParsing -TimeoutSec 60).Content | ConvertFrom-Json
+          $secret = $setup.data.secret
+          if ([string]::IsNullOrEmpty($secret)) { throw ('the enrolment answered without a secret: ' + ($setup | ConvertTo-Json -Compress)) }
+
+          # The one diagnostic that separates the two remaining faults: ask again for the same challenge. If the store holds one pending secret, the answer is
+          # the same string; if it is a different one, the claim is not holding and the fault is in the store's insert-and-read, nowhere near the code.
+          $setupAgain = (Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/setup' -Method POST -ContentType 'application/json' -Body $setupBody -UseBasicParsing -TimeoutSec 60).Content | ConvertFrom-Json
+          Write-Host ('a second /factor/setup for the same challenge returned the same secret: ' + ($setupAgain.data.secret -eq $secret))
+
+          # RFC 6238, SHA-1, six digits, thirty seconds - computed here so the lane needs no phone and no network.
+          function Get-TotpCode([string]$Secret, [int64]$Step) {
+            $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+            $keyBytes = New-Object System.Collections.Generic.List[byte]
+            $buffer = 0; $bits = 0
+            foreach ($ch in $Secret.ToUpper().TrimEnd('=').ToCharArray()) {
+              $index = $alphabet.IndexOf($ch)
+              if ($index -lt 0) { continue }
+              $buffer = (($buffer -shl 5) -bor $index) -band 0xFFF
+              $bits += 5
+              if ($bits -ge 8) {
+                $bits -= 8
+                $keyBytes.Add([byte](($buffer -shr $bits) -band 0xFF))
+                $buffer = $buffer -band ((1 -shl $bits) - 1)
+              }
+            }
+            # The key is assigned rather than passed to a constructor: `New-Object ... (,$array)` depends on how PowerShell binds an array argument, and this
+            # step is a security check - it should not depend on that.
+            $hmac = [System.Security.Cryptography.HMACSHA1]::new()
+            $hmac.Key = $keyBytes.ToArray()
+            $counterBytes = [BitConverter]::GetBytes([int64]$Step)
+            [Array]::Reverse($counterBytes)
+            $digest = $hmac.ComputeHash($counterBytes)
+            # Dynamic truncation with multiplication rather than shifts: the digest was already correct when the code was not, so the shifts are what this
+            # stops depending on. Everything is [int64], so nothing here can overflow into a sign bit either.
+            $offset = [int]$digest[$digest.Length - 1] -band 0x0F
+            $binary = ([int64]$digest[$offset] -band 0x7F) * 16777216 + [int64]$digest[$offset + 1] * 65536 + [int64]$digest[$offset + 2] * 256 + [int64]$digest[$offset + 3]
+            $code = ($binary % 1000000).ToString('000000')
+            return @{ code = $code; bytes = $keyBytes.Count; digest = (($digest | ForEach-Object { $_.ToString('x2') }) -join '') }
+          }
+
+          # The implementation is checked against the RFC's own vector before it is used on the clinic's secret: secret "12345678901234567890", T=59s, the
+          # code is 287082. If that fails, the lane's arithmetic is wrong and no code it computes can be trusted - which is a different fault from the API
+          # refusing a correct one, and the step must not confuse them.
+          $vector = Get-TotpCode 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ' 1
+          if ($vector.code -ne '287082') { throw ('the lane''s own TOTP implementation is wrong: the RFC 6238 vector gave ' + $vector.code + ' instead of 287082, from ' + $vector.bytes + ' key bytes, digest ' + $vector.digest + ' (expected 75a48a19d4cbe100644e8ac1397eea747a2d33ab)') }
+          Write-Host 'the lane''s TOTP matches the RFC 6238 test vector (287082 at T=59s)'
+
+          Write-Host ('the decoded key is ' + $keyBytes.Count + ' bytes from a ' + $secret.Length + ' character secret')
+          # One code, computed immediately before the request, which is what a person does. The server accepts the step before and after as well, so a boundary
+          # crossed between this line and the request is covered by its window; there is no need for the step to try three codes itself.
+          $baseStep = [int64][math]::Floor(([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) / 30)
+          $code = (Get-TotpCode $secret $baseStep).code
+          Write-Host ('the secret is ' + $secret.Length + ' characters; the code for step ' + $baseStep + ' is ' + $code)
+
+          $confirmBody = @{ challenge_token = $challengeToken; code = $code } | ConvertTo-Json
+          try {
+            $confirm = (Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/confirm' -Method POST -ContentType 'application/json' -Body $confirmBody -UseBasicParsing -TimeoutSec 60).Content | ConvertFrom-Json
+          } catch {
+            throw ('the enrolment was refused: ' + $_.Exception.Message + ' (the code sent was ' + $code + ')')
+          }
+          if ($confirm.data.token -eq $null) { throw ('the enrolment was confirmed and answered without a session: ' + ($confirm | ConvertTo-Json -Compress)) }
+          if (($confirm.data.recovery_codes | Measure-Object).Count -lt 1) { throw 'the enrolment answered without recovery codes, which are the way back in when the phone is lost' }
+          Write-Host 'the Owner enrolled a second factor and signed in, offline, at the first sitting'
+
+          # Single use: the same challenge token again must be refused, which is the whole point of consuming it.
+          $replay = $null
+          try {
+            Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/factor/confirm' -Method POST -ContentType 'application/json' -Body $confirmBody -UseBasicParsing -TimeoutSec 60 | Out-Null
+          } catch {
+            $replay = $_.Exception.Response.StatusCode.value__
+          }
+          if ($replay -eq $null) { throw 'the challenge token was accepted twice: a used challenge must not open a second session' }
+          Write-Host ('the same challenge token again was refused with HTTP ' + $replay)
+
+          $redis = Get-Content -LiteralPath $apiLog | Select-String -Pattern 'ENOTFOUND redis|RedisNotInProfileError'
+          if ($redis) { throw ('the sign-in path still reaches for a Redis that is not there: ' + ($redis | Select-Object -Last 1)) }
+          Write-Host 'no Redis was asked for at any point on the sign-in path'
 
       - name: the clinic answers, and the services are running
         shell: powershell
