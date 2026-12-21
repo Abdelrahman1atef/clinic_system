@@ -52,8 +52,13 @@ test('the installer is a per-machine NSIS build, and every file it names is in t
   // thing the setup carries: the binaries, the runtime, the shell and the server the clinic's services run, assembled by `build-payload.ps1`.
   assert.deepEqual(build.extraResources, [
     { from: 'installer/generated/trust-root.ps1', to: 'trust-root.ps1' },
+    { from: 'installer/create-owner.ps1', to: 'create-owner.ps1' },
     { from: 'payload', to: 'payload' },
   ]);
+  // The script that creates the clinic's Owner travels with the setup, because the runtime it calls travels in the payload and neither is on the
+  // machine before this runs.
+  assert.ok(exists('installer/create-owner.ps1'));
+  assert.ok(exists('installer/clinic-page.nsh'));
   assert.ok(exists('installer/trust-root.ps1.in'));
   // Stored rather than re-compressed: the payload is a gigabyte of archives, a Node runtime and a portable Git, so compression buys the download
   // nothing it does not already have and costs the build and the install minutes each.
@@ -120,6 +125,61 @@ test('the installer installs the clinic itself, from the payload it carries, and
   // picked up for a pre-flight case and reintroduce the ambiguity. Anchored to a whole line, because the comment above explains the absence by
   // naming the code.
   assert.doesNotMatch(installHost, /^\s*exit 1\s*$/m);
+});
+
+test('the setup asks for the clinic, and creates its Owner before it finishes', () => {
+  // The first version of this setup installed a clinic nobody could sign in to: the services came up, the app loaded, and the login screen had no
+  // account behind it. The page is the answer to both complaints at once - the setup says what it is about to do, and it creates the account.
+  const nsh = fs.readFileSync(path.join(root, build.nsis.include), 'utf8');
+  const page = fs.readFileSync(path.join(root, 'installer/clinic-page.nsh'), 'utf8');
+  assert.match(nsh, /!include "\$\{__FILEDIR__\}\\clinic-page\.nsh"/);
+  assert.match(nsh, /!macro customPageAfterChangeDir[\s\S]*?Page custom ClinicPageCreate ClinicPageLeave[\s\S]*?!macroend/);
+  // The five answers, and each refusal names the field: a clinic name in English, a country, the Owner's e-mail, and the password twice.
+  for (const field of ['ClinicNameEnField', 'ClinicCountryField', 'ClinicOwnerEmailField', 'ClinicPasswordField', 'ClinicPasswordAgainField']) {
+    assert.match(page, new RegExp('\\$\\{' + 'NSD_GetText' + '\\} \\$' + field));
+  }
+  assert.match(page, /The clinic needs a name in English/);
+  assert.match(page, /The two passwords are not the same/);
+  assert.match(page, /has no @ in it/);
+  // The values go to a file rather than a command line, and the password to its own file.
+  assert.match(page, /kelancare-clinic\.txt/);
+  assert.match(page, /kelancare-owner-password\.txt/);
+  // And the install runs it, after the services are up (the CLI talks to the API) and before the certificate step.
+  assert.match(nsh, /!macro customInstall[\s\S]*?install-host\.ps1[\s\S]*?Call CreateOwnerStep[\s\S]*?trust-root\.ps1[\s\S]*?!macroend/);
+  assert.match(nsh, /create-owner\.ps1" -ValuesFile/);
+  assert.match(nsh, /-BootstrapScript "\$\{CLINIC_HOST\}\\app\\dist\\cli\\bootstrap\.js"/);
+  assert.match(nsh, /-EnvFile "C:\\ProgramData\\Kelancare\\Configuration\\\.env"/);
+  // Silent installs skip the page, so they take the same five values from the environment - and a silent run with none of them says so rather than
+  // installing a clinic nobody can sign in to.
+  for (const variable of ['KELANCARE_CLINIC_NAME', 'KELANCARE_CLINIC_NAME_AR', 'KELANCARE_CLINIC_COUNTRY', 'KELANCARE_OWNER_EMAIL', 'KELANCARE_OWNER_PASSWORD']) {
+    assert.match(nsh, new RegExp(variable));
+  }
+  assert.match(nsh, /a silent install was given no KELANCARE_\* values/);
+  // The four answers the script can give, each with its own sentence.
+  for (const code of ['$0 == 0', '$0 == 2', '$0 == 3']) { assert.ok(nsh.includes(code), `${code} is handled`); }
+  assert.match(nsh, /The clinic was created\. Its Owner signs in as/);
+  assert.match(nsh, /already exist on this computer/);
+});
+
+test('the script that creates the Owner hands the CLI what it expects, and maps its answers', () => {
+  const script = fs.readFileSync(path.join(root, 'installer/create-owner.ps1'), 'utf8');
+  // The two variables the CLI already understands, and the `.env` the API itself is started with: `dotenv` reads the working directory, so the CLI
+  // runs from the installation's app directory with the same file the service uses.
+  assert.match(script, /BOOTSTRAP_ARGS_FILE/);
+  assert.match(script, /OWNER_PASSWORD_FILE/);
+  assert.match(script, /"--env-file="/);
+  assert.match(script, /Set-Location -LiteralPath \$WorkDir/);
+  // UTF-8 without a byte order mark, because a BOM becomes the first character of the password and the Owner cannot sign in with what they typed.
+  assert.match(script, /UTF8Encoding\(\$false\)/);
+  assert.match(script, /bootstrap complete/);
+  assert.match(script, /already has an active Owner/);
+  assert.match(script, /exit 2/);
+  assert.match(script, /exit 3/);
+  // Nothing here needs a PowerShell module: this runs in the same kind of shell the installation does.
+  const code = script.split('\n').filter((line) => !line.trim().startsWith('#'));
+  for (const cmdlet of ['Get-FileHash', 'ConvertTo-Json', 'Import-Module']) {
+    assert.equal(code.some((line) => line.includes(cmdlet)), false, `${cmdlet} would need a module`);
+  }
 });
 
 test('the installer trusts the certificate while it is elevated, and never fails the install over it', () => {

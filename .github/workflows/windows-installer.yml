@@ -120,6 +120,14 @@ jobs:
 
       - name: run the setup, the way a person does
         shell: pwsh
+        # A silent install skips the wizard page, so the clinic's answers come from the environment - the same five values the page collects, and the
+        # same code path creates the clinic. The password is one the product accepts: 8+, upper, lower, a digit, and not a well-known one.
+        env:
+          KELANCARE_CLINIC_NAME: El Nasr Dental Clinic
+          KELANCARE_CLINIC_NAME_AR: عيادة النصر للأسنان
+          KELANCARE_CLINIC_COUNTRY: EG
+          KELANCARE_OWNER_EMAIL: owner@elnasr.clinic
+          KELANCARE_OWNER_PASSWORD: Nasr-Clinic-2026
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
@@ -205,6 +213,24 @@ jobs:
           $carried = Join-Path $env:ProgramFiles 'Kelan Care\resources\payload'
           if (Test-Path -LiteralPath $carried) { throw ($carried + ' is still there: the setup kept the payload it installed from') }
           Write-Host 'the payload the setup carried has been removed'
+
+      # The whole point of the wizard: a setup that leaves a clinic nobody can sign in to is a setup that failed. This signs in as the Owner the setup
+      # created, over the clinic's own address with the certificate verified, and requires a session back.
+      - name: the Owner the setup created can sign in
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $result = Get-Content -LiteralPath (Join-Path $env:TEMP 'kelancare-setup-result.txt') -Raw
+          Write-Host $result
+          if ($result -notmatch 'clinic: created for owner@elnasr\.clinic') { throw 'the setup did not report that it created the clinic and its Owner' }
+          $body = @{ email = 'owner@elnasr.clinic'; password = 'Nasr-Clinic-2026' } | ConvertTo-Json
+          $response = Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/login' -Method POST -ContentType 'application/json' -Body $body -UseBasicParsing -TimeoutSec 60
+          Write-Host ('sign-in: HTTP ' + $response.StatusCode)
+          if ($response.StatusCode -ne 200) { throw 'the Owner the setup created could not sign in' }
+          $payload = $response.Content | ConvertFrom-Json
+          if ($payload.data.token -eq $null) { throw ('the sign-in answered without a session: ' + $response.Content) }
+          Write-Host 'the Owner signs in with the password the setup was given'
 
       - name: the clinic answers, and the services are running
         shell: powershell
