@@ -229,7 +229,7 @@ Function CreateOwnerStep
   DetailPrint "Creating the clinic and its Owner..."
   ; The answer is read, not just the exit code: the reason a clinic was not created is the only useful thing this step can leave behind, and under
   ; `/S` the child's output goes nowhere a person will look. `$7` is that output and nothing else uses it.
-  nsExec::ExecToStack /TIMEOUT=120000 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\create-owner.ps1" -ValuesFile "$ClinicValuesFile" -PasswordFile "$ClinicPasswordFile" -ReportFile "$TEMP\kelancare-bootstrap-result.json" -NodeExe "${CLINIC_HOST}\node\node.exe" -BootstrapScript "${CLINIC_HOST}\app\dist\cli\bootstrap.js" -EnvFile "C:\ProgramData\Kelancare\Configuration\.env" -WorkDir "${CLINIC_HOST}\app"'
+  nsExec::ExecToStack /TIMEOUT=300000 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\create-owner.ps1" -ValuesFile "$ClinicValuesFile" -PasswordFile "$ClinicPasswordFile" -ReportFile "$TEMP\kelancare-bootstrap-result.json" -NodeExe "${CLINIC_HOST}\node\node.exe" -BootstrapScript "${CLINIC_HOST}\app\dist\cli\bootstrap.js" -EnvFile "C:\ProgramData\Kelancare\Configuration\.env" -WorkDir "${CLINIC_HOST}\app"'
   Pop $0
   Pop $7
   Delete "$ClinicValuesFile"
@@ -243,13 +243,13 @@ Function CreateOwnerStep
     !insertmacro AppendResultLine "clinic: already existed"
     Call WriteOwnerMarker
   ${ElseIf} $0 == "timeout"
-    DetailPrint "The clinic was not created: creating it did not finish within two minutes."
+    DetailPrint "The clinic was not created: creating it did not finish within five minutes."
     ; A hang is a failure with a name, not silence: the job's own wait is ninety minutes, and a step that says nothing for ninety minutes is the same
     ; step as one that failed with no reason.
-    !insertmacro AppendResultLine "clinic: not created - creating it did not finish within two minutes"
+    !insertmacro AppendResultLine "clinic: not created - creating it did not finish within five minutes"
     !insertmacro AppendResultLine "$7"
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed, but the clinic was not created: the step that creates it did not finish within two minutes.$\r$\n$\r$\nSend us the file kelancare-setup-result.txt from your temporary folder - it holds what that step was given and what it said."
+      MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed, but the clinic was not created: the step that creates it did not finish within five minutes.$\r$\n$\r$\nSend us the file kelancare-setup-result.txt from your temporary folder - it holds what that step was given and what it said."
     ${EndIf}
   ${ElseIf} $0 == 3
     DetailPrint "The clinic was not created: the setup could not find the clinic's runtime or the file that creates it."
