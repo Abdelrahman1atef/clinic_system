@@ -13,6 +13,7 @@
  *   --owner-email <email>        required
  *   --owner-first-name <name>    optional, default "Owner"
  *   --owner-last-name <name>     optional, default "Account"
+ *   --set-password <email>       instead of creating: set this clinic Owner's password again, from this machine (079, #153)
  *   --owner-is-provider          optional flag: the Owner also treats patients (049, MVP v1.47 §5 SR8 — created with
  *                                *Is provider*, so a solo doctor-owner books and starts visits without visiting *Users*)
  *
@@ -39,6 +40,9 @@ import * as branchService from '../modules/branch/branch.service';
 import * as userRepository from '../modules/user/user.repository';
 import * as roleRepository from '../modules/role/role.repository';
 import * as auditService from '../modules/audit/audit.service';
+// The offline reset ends the sessions the old password opened; the auth service owns that, and it is the only import here that reaches past the
+// repositories - `revokeUser` is two statements about tokens and is not worth a second implementation.
+import * as authService from '../modules/auth/auth.service';
 import { closeAudit } from '../modules/audit/audit.queue';
 import prisma from '../config/db';
 import { withBypass } from '../shared/bypass';
@@ -154,6 +158,18 @@ export const runBootstrap = async (args: BootstrapArgs, password: string) => {
 };
 
 // ---- process entry point (argv parsing, password source, exit codes) --------------------------------------------
+
+/**
+ * 079 (#153): `--set-password <email>`, or null when the flag is not there. Read from the same argv the rest of this CLI parses, so one command has
+ * one set of arguments and an unknown flag is still refused.
+ */
+export const setPasswordTarget = (argv: string[]): string | null => {
+  const at = argv.indexOf('--set-password');
+  if (at === -1) return null;
+  const value = argv[at + 1];
+  if (value === undefined || value.startsWith('--')) throw new BootstrapRefusal('--set-password needs the Owner\'s e-mail after it');
+  return value;
+};
 
 /** The subset of `BootstrapArgs` a file may supply. Every field optional: a flag fills the rest, and a flag wins. */
 export interface BootstrapArgsFile {
@@ -340,6 +356,42 @@ export const hasOwnerFlag = (argv: string[]): boolean => argv.includes('--has-ow
 export const countOwners = async (): Promise<number> =>
   withBypass('has-owner', (client) => client.user.count({ where: { user_roles: { some: { role: { slug: 'owner' } } } } }));
 
+/**
+ * 079 (#153): the offline way back in.
+ *
+ * A clinic's machine has no mail relay (`EMAIL_PROVIDER=none`), so "forgot password" - which builds a link and e-mails it - reaches nobody: an Owner
+ * who loses the password has no way in short of a support call. This is the way back, run from the machine itself, by someone who is already an
+ * administrator on it: it sets a new password for the clinic's Owner and ends every session that password had opened.
+ *
+ * Refuses: an e-mail no account has; an account that is not its clinic's Owner (this is not a general password-setting tool); a password that fails
+ * the same rules the first Owner's had to pass - rule 7, not a well-known password, not containing the e-mail's local part.
+ */
+export const runSetPassword = async (email: string, password: string) => {
+  const normalized = email.trim().toLowerCase();
+  if (normalized === '') throw new BootstrapRefusal('--set-password needs the Owner\'s e-mail');
+  const user = await prisma.user.findFirst({ where: { email: normalized }, select: { id: true, email: true, organization_id: true, branch_id: true } });
+  if (!user) throw new BootstrapRefusal('no account on this installation has the e-mail ' + normalized);
+  const ownerRole = await roleRepository.findBySlug(user.organization_id, 'owner');
+  const assigned = ownerRole === null ? null : await prisma.userRole.findUnique({ where: { user_id_role_id: { user_id: user.id, role_id: ownerRole.id } } });
+  if (assigned === null) throw new BootstrapRefusal(normalized + ' is not the Owner of its clinic - this sets an Owner\'s password, and nobody else\'s');
+  assertStrongOwnerPassword(password, normalized);
+  await prisma.user.update({ where: { id: user.id }, data: { password_hash: await bcrypt.hash(password, HASH_ROUNDS) } });
+  // A reset is what someone does when they cannot get in; a session somebody else holds must not outlive it.
+  await authService.revokeUser(user.id);
+  await auditService.record({
+    organization_id: user.organization_id,
+    branch_id: user.branch_id,
+    user_id: null,
+    system_actor: true,
+    action: 'update',
+    entity_type: 'user',
+    entity_id: user.id,
+    description: 'owner password reset (offline, from this machine)',
+    changes: null,
+  });
+  return { email: user.email };
+};
+
 const main = async () => {
   const argv = process.argv.slice(2);
   const reportFile = reportFilePath(argv);
@@ -357,7 +409,18 @@ const main = async () => {
     return;
   }
   try {
-    const args = parseArgs(process.argv.slice(2), readArgsFile(process.env.BOOTSTRAP_ARGS_FILE));
+    const argv = process.argv.slice(2);
+    // 079 (#153): `--set-password <email>` is the other thing this one command does, and it is read before anything else because it is not a
+    // bootstrap: there is no clinic to create, no `--org-name` to require, and a machine whose clinic already exists is exactly the machine that
+    // needs it. The password comes from the same place a bootstrap's does - `OWNER_PASSWORD_FILE`, or a prompt.
+    const setFor = setPasswordTarget(argv);
+    if (setFor !== null) {
+      const password = await resolvePassword();
+      const changed = await runSetPassword(setFor, password);
+      console.log(`password set: ${changed.email}`);
+      return;
+    }
+    const args = parseArgs(argv, readArgsFile(process.env.BOOTSTRAP_ARGS_FILE));
     // 079 (WP-06): what this process parsed, in ASCII only, before anything is written. The installer compares the hex against
     // what was typed, so "the name reached the container intact" is a check rather than a hope.
     if (process.argv.includes('--check-args')) {
