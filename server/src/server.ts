@@ -86,6 +86,14 @@ const startServer = async () => {
     const mailWarning = platformMailWarning({ production: isProduction, smtpHost: env.SMTP_HOST });
     if (mailWarning) logger.warn('Platform e-mail is not configured', { detail: mailWarning });
 
+    // #360: the second factor for Owners and Admins is on by default everywhere, including production. When an installation turns it off deliberately - the
+    // setting exists so a clinic whose Owner cannot complete an enrolment has a way out that is not a code change - the log says so, once, at boot.
+    if (!env.MFA_ENFORCE_PRIVILEGED) {
+      logger.warn('The second factor is not required for Owners and Admins', {
+        detail: 'MFA_ENFORCE_PRIVILEGED=false: an Owner or Admin signs in with a password alone unless their organisation requires a factor. Turn it back on when the enrolment can be completed.',
+      });
+    }
+
     logger.info('Process role', { role: env.PROCESS_ROLE, http: runsApi(env.PROCESS_ROLE), workers: runsWorkers(env.PROCESS_ROLE) });
 
     // D3 P3: the start-up chores that touch every organisation belong to the process that owns the jobs - an `api` process skips them,

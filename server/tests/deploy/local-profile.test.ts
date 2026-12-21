@@ -16,7 +16,7 @@ import path from 'path';
 const ROOT = path.resolve(__dirname, '../../..');
 const CI = fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8');
 
-const LOCAL_PROFILE = { SESSION_STORE: 'postgres', LIMITER_STORE: 'postgres', QUEUE_DRIVER: 'postgres', CACHE_STORE: 'none' };
+const LOCAL_PROFILE = { SESSION_STORE: 'postgres', LIMITER_STORE: 'postgres', CHALLENGE_STORE: 'postgres', QUEUE_DRIVER: 'postgres', CACHE_STORE: 'none' };
 
 /** The `queue-driver` job's own block: from its key to the next top-level job. */
 const queueDriverJob = (): string => {

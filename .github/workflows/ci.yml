@@ -237,6 +237,7 @@ jobs:
       # goes through `hitWindow`, so a clinic install sets both).
       QUEUE_DRIVER: postgres
       LIMITER_STORE: postgres
+      CHALLENGE_STORE: postgres
       # 079 (#272): the rest of the profile, so this job runs the four switches an installation sets rather than a mix of two. Sessions on Redis with the limiter
       # on Postgres is a combination no clinic has, and it was what this job proved before.
       SESSION_STORE: postgres

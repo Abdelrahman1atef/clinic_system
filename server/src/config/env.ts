@@ -161,6 +161,12 @@ export const env = {
    * same absence refuses the operation.
    */
   CACHE_STORE: (process.env.CACHE_STORE === 'none' ? 'none' : 'redis') as 'redis' | 'none',
+  /**
+   * 079 (#360): where the sign-in's challenges live - the five-minute single-use token between a password and the second factor. Unset keeps Redis, which is what
+   * the hosted profile runs; the local profile sets `postgres`, so a clinic's Owner can finish a first sign-in on a machine that has no Redis. The seam is
+   * `shared/challenge.ts`.
+   */
+  CHALLENGE_STORE: (process.env.CHALLENGE_STORE === 'postgres' ? 'postgres' : 'redis') as 'redis' | 'postgres',
   /** Spec §6 rule 8: lock after N consecutive failures for M minutes. */
   LOGIN_MAX_FAILURES: parseInt(optional('LOGIN_MAX_FAILURES', '5'), 10),
   LOGIN_LOCK_MINUTES: parseInt(optional('LOGIN_LOCK_MINUTES', '15'), 10),
@@ -356,11 +362,14 @@ export const env = {
   WEBAUTHN_RP_NAME: optional('WEBAUTHN_RP_NAME', 'Clinic platform'),
   /**
    * Whether holding the `owner` or `admin` role makes the second factor mandatory (MVP v1.23 §6 rule 22, SC-005).
-   * On unless turned off — and in production it is always on whatever the variable says; the test harness sets it to
-   * `false` so the thousands of sign-ins that are not about the factor keep working. An enrolled factor and the
-   * organisation's *require for everyone* setting always apply.
+   *
+   * On unless turned off, **in production too** — but it is a setting, not a constant, and #360 is why. It used to be `production ? true : flag(...)`, with a
+   * start-up refusal on top, so an installation could not turn it off even deliberately: every other store and policy in this tree has a seam and this one had
+   * none, which meant a support case had no setting to change. The default is unchanged and the start-up warns loudly when it is off; what changed is that a
+   * clinic whose Owner cannot complete an enrolment has a way out that is not a code change. The test harness sets it to `false` so the thousands of sign-ins
+   * that are not about the factor keep working. An enrolled factor and the organisation's *require for everyone* setting always apply.
    */
-  MFA_ENFORCE_PRIVILEGED: nodeEnv === 'production' ? true : flag('MFA_ENFORCE_PRIVILEGED', true),
+  MFA_ENFORCE_PRIVILEGED: flag('MFA_ENFORCE_PRIVILEGED', true),
 
   // ---- 029 (FR-027, contracts/config.md): the logging drill script — never set in the API's own environment ---------
   /** A platform operator's access token; only the drill script (`src/cli/log-drill.ts`) reads this. */
@@ -594,7 +603,8 @@ export const assertNoDeveloperSwitches = (vars: typeof env = env): void => {
   if (vars.DEV_QUICK_LOGIN_ANY_ADDRESS) throw new Error('DEV_QUICK_LOGIN_ANY_ADDRESS is refused outside development');
   if (vars.DEV_TIME_TRAVEL) throw new Error('DEV_TIME_TRAVEL is refused outside development — it moves the clock');
   if (vars.NODE_ENV === 'development') throw new Error('NODE_ENV=development with APP_ENV=' + vars.APP_ENV + ' is refused — stack traces would reach the browser; set NODE_ENV=production');
-  if (!vars.MFA_ENFORCE_PRIVILEGED) throw new Error('MFA_ENFORCE_PRIVILEGED=false is refused outside development — Owners and Admins must use a second factor');
+  // #360: `MFA_ENFORCE_PRIVILEGED=false` is no longer refused here. It is still on by default in production, and `server.ts` warns at boot when it is off, but a
+  // refusal made the one policy with no seam the one policy a clinic could not resolve without a new build.
 };
 
 export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => {
