@@ -51,12 +51,25 @@ function Read-TextFile([string]$Path) {
   $bytes = [System.IO.File]::ReadAllBytes($Path)
   if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { return [System.Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2) }
   if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { return [System.Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3) }
-  return [System.Text.Encoding]::UTF8.GetString($bytes)
+  # No mark: UTF-16 can still be recognised by its shape, because text written that way has a zero in every odd byte. The installer writes the mark
+  # now, so this is for a file written by something else that did not - and it is the check that would have caught the NULs the first time.
+  if ($bytes.Length -ge 2 -and ($bytes.Length % 2) -eq 0) {
+    $odd = 0
+    for ($i = 1; $i -lt $bytes.Length; $i += 2) { if ($bytes[$i] -eq 0) { $odd++ } }
+    if ($odd -eq ($bytes.Length / 2)) { return [System.Text.Encoding]::Unicode.GetString($bytes) }
+  }
+  $text = [System.Text.Encoding]::UTF8.GetString($bytes)
+  # A file that decodes to text with NULs in it is a file this cannot read. Handing back the text anyway is how a path full of NULs gets used for ten
+  # minutes of work before anything notices, so it refuses instead and the installer says which file it could not read.
+  if ($text.IndexOf([char]0) -ge 0) { return $null }
+  return $text
 }
 
 if ($InstallRootFile -ne '') {
   if (-not (Test-Path -LiteralPath $InstallRootFile)) { Write-Host ('the folder to install into was not written: ' + $InstallRootFile); exit 3 }
-  $fromFile = (Read-TextFile $InstallRootFile).Trim()
+  $fromFile = Read-TextFile $InstallRootFile
+  if ($null -eq $fromFile) { Write-Host ('the file naming the folder to install into could not be read: ' + $InstallRootFile); exit 3 }
+  $fromFile = $fromFile.Trim()
   if ($fromFile -eq '') { Write-Host ('the file naming the folder to install into is empty: ' + $InstallRootFile); exit 3 }
   $InstallRoot = $fromFile
 }

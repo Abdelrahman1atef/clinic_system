@@ -614,3 +614,34 @@ test('the Windows proof takes the install root from the uninstall entry, and pro
   assert.match(finder[0], /Groups\[1\]/, 'a quoted path is read whole, spaces and all');
   assert.match(script, /\$app = Join-Path \$installed 'Kelan Care Server\.exe'[\s\S]{0,200}Test-Path -LiteralPath \$app/, 'the directory is proved by the executable');
 });
+
+test('the folder file the installer writes can be read back by the script it hands it to', () => {
+  // The chosen-folder job failed at step 4 on both paths, first with the folder arriving through the console's code page, and then, once the path
+  // stopped travelling on the command line, with the folder arriving as text with a NUL between every letter. `FileWriteUTF16LE` converts and writes
+  // the characters but writes no byte order mark, and the reader sniffs for one: without it the file falls into the UTF-8 branch, the path is not
+  // empty so every check on it passes, and every directory built from it does not exist. The two halves are written in different languages in
+  // different files, so the pair is what is checked here.
+  const code = (file) =>
+    fs
+      .readFileSync(path.join(root, file), 'utf8')
+      .split('\n')
+      .filter((line) => !line.trim().startsWith(';'))
+      .join('\n');
+  assert.match(
+    code('installer/installer.nsh'),
+    /FileWriteByte\s+\$8\s+0xFF\s*\n\s*FileWriteByte\s+\$8\s+0xFE\s*\n\s*FileWriteUTF16LE\s+\$8\s+"\$INSTDIR"/,
+    'the mark is written before the path, by hand, because the writer does not write one',
+  );
+  // The script is in the repository, not in the desktop package: the installer runs it out of the payload it carries.
+  const host = fs.readFileSync(path.join(root, '..', 'deploy/windows/setup/install-host.ps1'), 'utf8');
+  const reader = host.match(/function Read-TextFile[\s\S]*?\n}\n/);
+  assert.ok(reader, 'one function reads the file');
+  assert.match(reader[0], /0xFF[\s\S]{0,80}0xFE/, 'a marked file is read as UTF-16');
+  assert.match(reader[0], /\$bytes\[\$i\] -eq 0/, 'an unmarked file written as UTF-16 is recognised by the zero in every odd byte');
+  assert.match(reader[0], /IndexOf\(\[char\]0\)[\s\S]{0,80}return \$null/, 'text with NULs in it is refused rather than handed back');
+  assert.match(
+    host,
+    /\$fromFile = Read-TextFile \$InstallRootFile\s*\n\s*if \(\$null -eq \$fromFile\)[\s\S]{0,200}exit 3/,
+    'and the caller stops with a message instead of using it',
+  );
+});

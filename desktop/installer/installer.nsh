@@ -296,6 +296,11 @@ FunctionEnd
   ; `D:\Programing\????? ?????\Kelan Care Server`, and the install failed at step 4 because that directory does not exist. UTF-16, like the clinic's own
   ; answers, and for the same reason.
   FileOpen $8 "$TEMP\kelancare-install-root.txt" w
+  ; The byte order mark is written by hand, because FileWriteUTF16LE converts and writes the characters but writes no mark of its own - and the reader
+  ; at the other end sniffs for one. Without it the file is taken for UTF-8, the path comes back with a NUL between every letter, and it is not empty:
+  ; every check passes and every directory built from it does not exist.
+  FileWriteByte $8 0xFF
+  FileWriteByte $8 0xFE
   FileWriteUTF16LE $8 "$INSTDIR"
   FileClose $8
   nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}" -InstallRootFile "$TEMP\kelancare-install-root.txt"'
