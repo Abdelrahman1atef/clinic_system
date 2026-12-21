@@ -42,6 +42,9 @@ const mocksOfRedis = (): { file: string; source: string }[] => {
 /**
  * The keys of the object a `jest.mock('.../config/redis', factory)` call returns. Read by scanning the factory rather than by running it: a factory may
  * close over test state and running it here would be a second execution of somebody else's mock.
+ *
+ * **It reads the first such call in a file and no more.** Every file that mocks this module today has one, so the limit costs nothing now; a file that grew a
+ * second would have it unchecked, which is the kind of thing that is worth saying out loud rather than leaving to be discovered.
  */
 const keysOfMock = (source: string): string[] => {
   const at = source.search(/jest\.mock\(\s*['"][^'"]*config\/redis['"]/);
@@ -114,9 +117,26 @@ describe('every hand-written mock of config/redis is a superset of the module (#
     expect(missing).toEqual([]);
   });
 
+  it('and invents none, so a mock cannot describe an export the module does not have', () => {
+    // The other direction. A superset check alone passes a mock that also carries a name the module never exported - and that mock then satisfies a test
+    // that imports something which does not exist, which is the same defect as the one that started this: a second definition nothing compares.
+    // `__esModule` is the one key a factory must add, because it is how the module system is told this is an ES module.
+    const invented = mocksOfRedis().flatMap(({ file, source }) => {
+      const keys = keysOfMock(source);
+      return keys.filter((key) => key !== '__esModule' && !exports.includes(key)).map((key) => `${file}: ${key}`);
+    });
+    expect(invented).toEqual([]);
+  });
+
   it('reads the keys it claims to read', () => {
-    // The scanner is the weak part of this test, so it is checked on a shape it must understand rather than trusted.
+    // The scanner is the weak part of this test, so it is checked on both shapes it must understand rather than trusted: an object-bodied factory, and the
+    // block-bodied one that sets something up and returns the object (which is how `idempotency-redis.test.ts` writes its mock).
     expect(keysOfMock(`jest.mock('../../src/config/redis', () => ({ __esModule: true, default: { get: () => null }, redisConfigured: () => true }));`))
       .toEqual(['__esModule', 'default', 'redisConfigured']);
+    expect(keysOfMock(`jest.mock('../../src/config/redis', () => {
+      const store = new Map<string, string>();
+      // A reason line with an apostrophe in it, which is what broke the first version of this scanner.
+      return { __esModule: true, default: { store }, RedisNotInProfileError: class extends Error {} };
+    }));`)).toEqual(['__esModule', 'default', 'RedisNotInProfileError']);
   });
 });
