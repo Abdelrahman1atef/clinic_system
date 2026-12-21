@@ -33,6 +33,11 @@ param(
   # Where the payload is. Empty means the directory this file is in, which is how the installer calls it.
   [string]$PayloadRoot = '',
   [string]$InstallRoot = 'C:\Program Files\Kelancare',
+  # 079 (#373): the folder to install into, written by the installer as UTF-16 and read here. A path with an Arabic segment arrived through the console's
+  # code page as `D:\Programing\????? ?????\Kelan Care Server` - the directory the setup was told to use, mis-decoded, which then failed at step 4. The
+  # clinic's own Arabic name already travels in a file for exactly this reason (`create-owner.ps1`); the installation folder travels the same way now, and a
+  # file is read with the encoding it was written with rather than the one the console happens to be in.
+  [string]$InstallRootFile = '',
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
   # The address this installation serves. It is the one the desktop shell was compiled with, so it is a fact about the build rather than a choice
   # made on this machine - the installer passes the same value the build used.
@@ -40,6 +45,21 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Read a file the installer wrote, whatever encoding it used: UTF-16 when it says so with a byte order mark, UTF-8 otherwise. Nothing here needs a module.
+function Read-TextFile([string]$Path) {
+  $bytes = [System.IO.File]::ReadAllBytes($Path)
+  if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { return [System.Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2) }
+  if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { return [System.Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3) }
+  return [System.Text.Encoding]::UTF8.GetString($bytes)
+}
+
+if ($InstallRootFile -ne '') {
+  if (-not (Test-Path -LiteralPath $InstallRootFile)) { Write-Host ('the folder to install into was not written: ' + $InstallRootFile); exit 3 }
+  $fromFile = (Read-TextFile $InstallRootFile).Trim()
+  if ($fromFile -eq '') { Write-Host ('the file naming the folder to install into is empty: ' + $InstallRootFile); exit 3 }
+  $InstallRoot = $fromFile
+}
 # The module path, set before anything else, because it is the cause of a whole class of failure here rather than one cmdlet at a time: a PowerShell
 # started by an installer's `nsExec` inherits an environment whose `PSModulePath` does not point at the modules that ship with Windows PowerShell, so
 # `Get-FileHash` was "not recognized" at step 2 and `Get-Acl` "could not be loaded" at step 3 - the same fact, discovered twice, at forty minutes a
