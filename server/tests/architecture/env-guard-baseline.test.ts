@@ -192,7 +192,9 @@ describe('a local installation keeps the safety intent without the network', () 
   it('still refuses every developer switch', () => {
     expect(startUp({ ...LOCAL_ENV, DEV_QUICK_LOGIN: 'true' })).toMatch(/DEV_QUICK_LOGIN is refused/);
     expect(startUp({ ...LOCAL_ENV, DEV_TIME_TRAVEL: 'true' })).toMatch(/DEV_TIME_TRAVEL is refused/);
-    expect(startUp({ ...LOCAL_ENV, NODE_ENV: 'staging', MFA_ENFORCE_PRIVILEGED: 'false' })).toMatch(/MFA_ENFORCE_PRIVILEGED=false is refused/);
+    // #360: built from the hosted environment, not the local one. The local profile may now turn the factor off deliberately (SESSION_STORE=postgres), which is
+    // the whole point of the setting having a seam; the refusal that remains is the hosted one.
+    expect(startUp({ ...BASE_ENV, NODE_ENV: 'staging', MFA_ENFORCE_PRIVILEGED: 'false' })).toMatch(/MFA_ENFORCE_PRIVILEGED=false is refused/);
   });
 
   it('still refuses the shared refusals: secrets and cookies', () => {

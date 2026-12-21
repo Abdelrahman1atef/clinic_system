@@ -30,6 +30,7 @@ const buildApp = () => {
 const withEnv = async (value: string, fn: () => Promise<void>) => {
   const previous = process.env.NODE_ENV;
   const previousAppEnv = process.env.APP_ENV;
+  const previousMfa = process.env.MFA_ENFORCE_PRIVILEGED;
   process.env.NODE_ENV = value;
   // Audit SEC-13: NODE_ENV=production now also demands production-strength secrets (the test env's JWT_SECRET is a known example). This test is
   // about what the error handler shows, not about those refusals (tests/config/env-production.test.ts), so it runs as the staging copy,
@@ -42,11 +43,15 @@ const withEnv = async (value: string, fn: () => Promise<void>) => {
     // 'false', not deleted: the config's dotenv load fills a missing variable from server/.env again, but never overrides one that is set
     process.env.DEV_QUICK_LOGIN = 'false';
     process.env.DEV_TIME_TRAVEL = 'false';
+    // #360: and the second factor, which the harness sets false for the sign-in suites. A production-shaped environment states it, as a deployment does.
+    process.env.MFA_ENFORCE_PRIVILEGED = 'true';
   }
   jest.resetModules();
   try {
     await fn();
   } finally {
+    if (previousMfa === undefined) delete process.env.MFA_ENFORCE_PRIVILEGED;
+    else process.env.MFA_ENFORCE_PRIVILEGED = previousMfa;
     process.env.NODE_ENV = previous;
     if (previousAppEnv === undefined) delete process.env.APP_ENV;
     else process.env.APP_ENV = previousAppEnv;

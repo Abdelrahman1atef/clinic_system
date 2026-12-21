@@ -92,9 +92,9 @@ export const reachableCases: EnvCase[] = [
   { reason: 'DEV_QUICK_LOGIN_ANY_ADDRESS refused', env: withBase({ DEV_QUICK_LOGIN_ANY_ADDRESS: 'true' }) },
   { reason: 'DEV_TIME_TRAVEL refused', env: withBase({ DEV_TIME_TRAVEL: 'true' }) },
   { reason: 'NODE_ENV=development refused with APP_ENV not development', env: withBase({ NODE_ENV: 'development' }) },
-  // MFA_ENFORCE_PRIVILEGED is forced true when NODE_ENV=production, so the only environment that can hold it false is a
-  // non-production NODE_ENV that is still production-like: APP_ENV=production with NODE_ENV=staging.
-  { reason: 'MFA_ENFORCE_PRIVILEGED=false refused', env: withBase({ NODE_ENV: 'staging', MFA_ENFORCE_PRIVILEGED: 'false' }) },
+  // #360: the factor may be turned off only on the local profile (SESSION_STORE=postgres). Everywhere else a start-up that is told to run without it is refused,
+  // and the hosted environment here is the one that proves it.
+  { reason: 'MFA_ENFORCE_PRIVILEGED=false is refused unless this installation runs the local profile', env: withBase({ NODE_ENV: 'staging', MFA_ENFORCE_PRIVILEGED: 'false' }) },
   { reason: 'ALLOW_LOG_CHANNELS / ALLOW_LOCAL_ORIGINS refused with APP_ENV=production', env: withBase({ ALLOW_LOG_CHANNELS: 'true' }) },
   { reason: 'JWT_SECRET too short or a known example value', env: withBase({ JWT_SECRET: 'short' }) },
   { reason: 'COOKIE_SECURE must be true', env: withBase({ COOKIE_SECURE: 'false' }) },

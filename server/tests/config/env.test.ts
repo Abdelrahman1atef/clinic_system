@@ -224,6 +224,10 @@ describe('logging settings (029 T002)', () => {
   it('defaults outside development and test to info', () => {
     process.env.NODE_ENV = 'production';
     process.env.JWT_SECRET = saved.JWT_SECRET ?? 'test-secret-not-for-production';
+    // #360: the harness sets MFA_ENFORCE_PRIVILEGED=false so sign-ins in other suites do not demand a factor; a production-shaped load states it, as a real
+    // deployment does, or the guard refuses the environment for a reason this test is not about.
+    const mfa = process.env.MFA_ENFORCE_PRIVILEGED;
+    process.env.MFA_ENFORCE_PRIVILEGED = 'true';
     // APP_ENV defaults to production only from NODE_ENV=production; staging keeps the production refusals out of the way.
     const appEnv = process.env.APP_ENV;
     process.env.APP_ENV = 'staging';
@@ -232,6 +236,8 @@ describe('logging settings (029 T002)', () => {
     } finally {
       if (appEnv === undefined) delete process.env.APP_ENV;
       else process.env.APP_ENV = appEnv;
+      if (mfa === undefined) delete process.env.MFA_ENFORCE_PRIVILEGED;
+      else process.env.MFA_ENFORCE_PRIVILEGED = mfa;
     }
   });
 
@@ -251,6 +257,10 @@ describe('logging settings (029 T002)', () => {
   it('never asks git outside development', () => {
     process.env.NODE_ENV = 'production';
     process.env.JWT_SECRET = saved.JWT_SECRET ?? 'test-secret-not-for-production';
+    // #360: the harness sets MFA_ENFORCE_PRIVILEGED=false so sign-ins in other suites do not demand a factor; a production-shaped load states it, as a real
+    // deployment does, or the guard refuses the environment for a reason this test is not about.
+    const mfa = process.env.MFA_ENFORCE_PRIVILEGED;
+    process.env.MFA_ENFORCE_PRIVILEGED = 'true';
     // APP_ENV defaults to production only from NODE_ENV=production; keep staging to skip the production refusals.
     const appEnv = process.env.APP_ENV;
     process.env.APP_ENV = 'staging';
@@ -259,6 +269,8 @@ describe('logging settings (029 T002)', () => {
     } finally {
       if (appEnv === undefined) delete process.env.APP_ENV;
       else process.env.APP_ENV = appEnv;
+      if (mfa === undefined) delete process.env.MFA_ENFORCE_PRIVILEGED;
+      else process.env.MFA_ENFORCE_PRIVILEGED = mfa;
     }
   });
 
