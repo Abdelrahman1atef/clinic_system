@@ -657,7 +657,16 @@ test('initdb is started by a name that does not carry the folder the clinic chos
   // A bare name is resolved against the process's current directory, which `Set-Location` does not change - the first version of this set only
   // PowerShell's location and failed on the ordinary path with "The system cannot find the file specified".
   assert.match(script, /\[System\.Environment\]::CurrentDirectory = \$WorkDir/, 'the process current directory is set as well as the location');
-  assert.match(script, /Invoke-Bare -Name 'initdb\.exe' -WorkDir \$pgBin/, 'step 4 starts initdb that way');
+  // And the directory the PostgreSQL programs are started from is one that can be written in ANSI, because they find their own program files and each
+  // other with stat(): an Arabic folder reaches them as question marks and they report their own executable as missing. Every place that starts one
+  // uses that directory, not the one the clinic chose.
+  assert.match(script, /function Get-LaunchDirectory[\s\S]*?ShortPath[\s\S]*?ItemType Junction/, 'a short name first, a junction where the disk has none');
+  for (const exe of ['pg_ctl.exe', 'psql.exe', 'createdb.exe']) {
+    assert.ok(script.includes(`Join-Path $pgLaunch '${exe}'`), `${exe} is started from the launch directory`);
+  }
+  assert.match(script, /Invoke-Bare -Name 'initdb\.exe' -WorkDir \$pgLaunch/, 'initdb too');
+  assert.match(script, /Wait-Postgres -BinDir \$pgLaunch/, 'and the readiness probe');
+  assert.match(script, /Invoke-Bare -Name 'initdb\.exe' -WorkDir \$pgLaunch/, 'step 4 starts initdb that way');
   assert.equal(/-Exe \$initdb/.test(script), false, 'and no longer hands initdb its own path in argv[0]');
   assert.match(script, /\$passwordFile = Join-Path \$secretsDir/, 'the password file is under Secrets, whose path is not named after the account');
   assert.equal(/Join-Path \$env:TEMP \('pg-superuser/.test(script), false, 'and not in the temporary folder');

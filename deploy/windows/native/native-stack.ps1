@@ -236,6 +236,29 @@ function Invoke-Bare {
   return [pscustomobject]@{ Code = $code; Output = ($lines -join "`n") }
 }
 
+# The directory the PostgreSQL programs are started from. They are not run from the path the clinic chose when that path has characters outside the
+# system's ANSI code page: `initdb`, `pg_ctl` and `postgres` find their own program files, and each other, by stat()-ing an ANSI path, so an Arabic
+# folder reaches them as question marks and they report their own executable as missing - `initdb: error: program "postgres" is needed by initdb but was
+# not found in the same directory as "D:/.../initdb.exe"` on a directory that holds both. A short (8.3) name of the same directory is ASCII and needs
+# nothing created; where the volume has no short names, a junction under the data root is made instead, and named in the log so an uninstall can find it.
+function Get-LaunchDirectory {
+  param([string]$Path, [string]$FallbackParent)
+  if ($Path -match '^[\x20-\x7E]*$') { return $Path }
+  $short = $null
+  try { $short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($Path).ShortPath } catch { $short = $null }
+  if ($short -and $short -match '^[\x20-\x7E]*$') {
+    Say ('    the folder has characters outside ASCII: the database programs run from its short name ' + $short)
+    return $short
+  }
+  $junction = Join-Path $FallbackParent 'pgsql'
+  if (-not (Test-Path -LiteralPath $junction)) {
+    if (-not (Test-Path -LiteralPath $FallbackParent)) { New-Item -ItemType Directory -Path $FallbackParent -Force | Out-Null }
+    New-Item -ItemType Junction -Path $junction -Target $Path | Out-Null
+  }
+  Say ('    the folder has characters outside ASCII and this disk has no short names: the database programs run through ' + $junction)
+  return $junction
+}
+
 # A file's or a directory's permission, said once: inheritance removed, then the named principals and nobody else. `-Grant` takes
 # `principal:rights` pairs, where rights are F (full), M (modify) or R (read). Not `$args`: that is PowerShell's own automatic variable.
 function Set-DirectoryAcl {
@@ -574,6 +597,8 @@ if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
 }
 $initdb = Join-Path $pgBin 'initdb.exe'
 if (-not (Test-Path -LiteralPath $initdb)) { Fail 2 'bin\initdb.exe under the install root' $pgBin 'The archive expanded somewhere unexpected; check its top-level directory.' }
+# Where the programs are started from, which is the same directory unless the clinic's folder is not ASCII: see Get-LaunchDirectory.
+$pgLaunch = Get-LaunchDirectory -Path $pgBin -FallbackParent (Join-Path $DataRoot 'Host')
 Say ('    ' + $initdb)
 
 # The three executables the recovery service runs, in Host\bin so the installer and the services share one copy. Each is pinned to a release tag and
@@ -792,7 +817,7 @@ else {
   $passwordFile = Join-Path $secretsDir ('pg-superuser-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
   [System.IO.File]::WriteAllText($passwordFile, $ownerPassword)
   try {
-    $init = Invoke-Bare -Name 'initdb.exe' -WorkDir $pgBin -ArgList @('-D', $databaseDir, '-U', 'postgres', ('--pwfile=' + $passwordFile), '-A', 'scram-sha-256', '-E', 'UTF8', '--locale=C')
+    $init = Invoke-Bare -Name 'initdb.exe' -WorkDir $pgLaunch -ArgList @('-D', $databaseDir, '-U', 'postgres', ('--pwfile=' + $passwordFile), '-A', 'scram-sha-256', '-E', 'UTF8', '--locale=C')
   }
   finally {
     Remove-Item -LiteralPath $passwordFile -Force -ErrorAction SilentlyContinue
@@ -832,7 +857,7 @@ if ($existing -eq $null) {
   # reached it. NetworkService, the default, has no password, so the flag is left out rather than passed empty.
   $registerArgs = @('register', '-D', $databaseDir, '-N', $ServiceName, '-S', 'auto', '-U', $ServiceAccount)
   if ($ServicePassword -ne '') { $registerArgs += @('-P', $ServicePassword) }
-  $register = Invoke-Native -Exe (Join-Path $pgBin 'pg_ctl.exe') -ArgList $registerArgs
+  $register = Invoke-Native -Exe (Join-Path $pgLaunch 'pg_ctl.exe') -ArgList $registerArgs
   if ($register.Code -ne 0) { Fail 6 ('the PostgreSQL service ' + $ServiceName + ' to be registered') ('pg_ctl register exited ' + $register.Code + ': ' + $register.Output) 'pg_ctl needs to run as an administrator to create a service. A "option requires an argument" here means the arguments were built wrong, not that the account was refused.' }
 }
 else {
@@ -840,7 +865,7 @@ else {
 }
 $start = Invoke-Native -Exe 'powershell.exe' -ArgList @('-NoProfile', '-Command', ('Start-Service -Name ' + $ServiceName)) -Quiet
 if ($start.Code -ne 0) { Fail 6 ('the service ' + $ServiceName + ' to start') ($start.Output) ('Look at ' + (Join-Path $databaseDir 'log') + ' for the server''s own message.') }
-if (-not (Wait-Postgres -BinDir $pgBin -Port $PostgresPort -Seconds $TimeoutSeconds)) {
+if (-not (Wait-Postgres -BinDir $pgLaunch -Port $PostgresPort -Seconds $TimeoutSeconds)) {
   $logDir = Join-Path $databaseDir 'log'
   $log = ''
   if (Test-Path -LiteralPath $logDir) {
@@ -918,11 +943,11 @@ $serverDir = $programDir
 Say ('    the program -> ' + $programDir + ' (dist, prisma, node_modules)')
 Say ('    the runtime -> ' + $nodeExePath + ' (' + (& $nodeExePath --version) + ')')
 
-$env:PATH = $pgBin + ';' + $env:PATH
+$env:PATH = $pgLaunch + ';' + $env:PATH
 $env:PGPASSWORD = $ownerPassword
-$exists = Invoke-Native -Exe (Join-Path $pgBin 'psql.exe') -ArgList @('-h', '127.0.0.1', '-p', "$PostgresPort", '-U', 'postgres', '-d', 'postgres', '-tAc', "SELECT 1 FROM pg_database WHERE datname = 'clinic_system'") -Quiet
+$exists = Invoke-Native -Exe (Join-Path $pgLaunch 'psql.exe') -ArgList @('-h', '127.0.0.1', '-p', "$PostgresPort", '-U', 'postgres', '-d', 'postgres', '-tAc', "SELECT 1 FROM pg_database WHERE datname = 'clinic_system'") -Quiet
 if ($exists.Output.Trim() -ne '1') {
-  $create = Invoke-Native -Exe (Join-Path $pgBin 'createdb.exe') -ArgList @('-h', '127.0.0.1', '-p', "$PostgresPort", '-U', 'postgres', 'clinic_system')
+  $create = Invoke-Native -Exe (Join-Path $pgLaunch 'createdb.exe') -ArgList @('-h', '127.0.0.1', '-p', "$PostgresPort", '-U', 'postgres', 'clinic_system')
   if ($create.Code -ne 0) { Fail 7 'the clinic_system database to exist' ('createdb exited ' + $create.Code) 'The message above is createdb''s own.' }
   Say '    clinic_system created'
 }
