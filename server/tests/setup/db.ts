@@ -4,7 +4,7 @@ import { truncateTables } from './truncate';
 import { closeAudit, drainAudit } from '../../src/modules/audit/audit.queue';
 import { closeMessages } from '../../src/modules/message/message.queue';
 import { closeCampaigns } from '../../src/modules/campaign/campaign.queue';
-import redis from '../../src/config/redis';
+import redis, { redisConfigured } from '../../src/config/redis';
 import appPrisma from '../../src/config/db';
 import bypassPrisma from '../../src/config/db-bypass';
 import { resetOutbox } from '../../src/shared/mailer';
@@ -23,7 +23,9 @@ export const resetDb = async () => {
   // (`tests/platform/auth.test.ts` under load, 2026-10-20).
   await settlePlatformAudit();
   // Sessions, lockout counters and reset tokens live in the isolated worktree Redis DB (loopback port 6381, DB 0) — start clean.
-  await redis.flushdb();
+  // #387: unless this file is running the profile a clinic's machine runs (`CACHE_STORE=none`), where there is no Redis to
+  // flush and the client refuses rather than pretending - the database reset below is the part every suite needs.
+  if (redisConfigured()) await redis.flushdb();
   resetOutbox();
   await drainAudit();
   const tables = await prisma.$queryRawUnsafe<{ tablename: string }[]>(
