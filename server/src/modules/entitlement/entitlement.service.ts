@@ -144,7 +144,7 @@ export const resolve = async (organizationId: string): Promise<Entitlements> => 
   }
   // #360: the local profile has no Redis. Asking first is what keeps this off the sign-in path's critical time: without it the read waited through ioredis's
   // reconnects against a host that does not resolve, and the sign-in outlived its client's timeout. With no store the value is computed and not cached.
-  if (cacheConfigured()) {
+  if (true) {
     try {
       const [v, hit] = await redis.mget(VERSION_KEY, key);
       version = v ?? '0';
