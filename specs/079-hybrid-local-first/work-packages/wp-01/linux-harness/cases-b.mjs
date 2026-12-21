@@ -85,6 +85,9 @@ async function poc006(owner) {
   if (appointmentId) {
     writeFixture('checkin-appointment-id.txt', appointmentId);
     if (actor) writeFixture('checkin-actor.txt', actor);
+    // The board's card carries the provider's id and not their e-mail, so the id is what POC-007 resolves to an account.
+    const providerId = pick?.provider?.id ?? null;
+    if (providerId) writeFixture('checkin-provider-id.txt', providerId);
   }
   return caseResult({
     id: 'POC-006',
@@ -102,6 +105,7 @@ async function poc006(owner) {
       appointment_number: pick?.appointment?.appointment_number ?? null,
       provider_email: providerEmail,
       provider_actor: actor,
+      provider_id: pick?.provider?.id ?? null,
       cards_before: cards0.length,
       first_check_in: { status: first.status, error: errorOf(first) },
       second_check_in: { status: second.status, error: errorOf(second) },
@@ -113,8 +117,27 @@ async function poc006(owner) {
 async function poc007(owner) {
   const patientId = requireFixture('patient-id.txt', 'POC-004 creates the patient');
   const appointmentId = requireFixture('checkin-appointment-id.txt', 'POC-006 checks the visit in');
-  const assigned = readFixture('checkin-actor.txt');
   const reception = (await signIn('reception')).token;
+
+  // The appointment's own provider, resolved from the id the board's card carries: a visit can only be started by the
+  // person it belongs to, and the demo clinic's provider accounts are the ones this harness knows how to sign in as.
+  let assigned = readFixture('checkin-actor.txt');
+  if (!assigned) {
+    const providerId = readFixture('checkin-provider-id.txt');
+    if (providerId) {
+      const user = await call('GET', `/api/v1/users/${providerId}`, { token: owner });
+      assigned = actorForEmail(dataOf(user)?.email ?? null);
+      if (assigned) writeFixture('checkin-actor.txt', assigned);
+    }
+  }
+
+  // The desk-payment gate holds an arrival at `awaiting_payment`, and a visit cannot start from there. Admitting without
+  // payment is the desk's own documented action (`POST /appointments/:id/admit-unpaid`), and it takes a reason - so the
+  // gate is passed the way a receptionist passes it, not by reaching around it.
+  const admit = await call('POST', `/api/v1/appointments/${appointmentId}/admit-unpaid`, {
+    token: reception,
+    body: { reason: 'Synthetic proof: admitted at the desk without payment' },
+  });
   const candidates = [...new Set([assigned, 'doctor2', 'doctor1', 'owner'].filter(Boolean))];
   const attempts = [];
   let encounterId = null;
@@ -152,6 +175,7 @@ async function poc007(owner) {
       appointment_id: appointmentId,
       patient_id: patientId,
       assigned_provider_actor: assigned,
+      admit_without_payment: { status: admit.status, error: errorOf(admit) },
       attempts,
       created_by: createdBy,
       encounter_id: encounterId,
