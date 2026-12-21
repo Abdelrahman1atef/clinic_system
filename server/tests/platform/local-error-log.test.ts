@@ -54,9 +54,14 @@ describe('the line a clinic sends', () => {
 
   it('never throws when the file cannot be written', () => {
     // A directory that cannot exist under a file: the failure a clinic would see is a permission on its own disk, and it must not change the answer the
-    // person is reading.
-    const blocked = path.join(tempFile(), 'nested', 'clinic-errors.log');
+    // person is reading. The file is created first, because `mkdirSync` with `recursive` creates every missing directory on the way - a path under a
+    // file that does not exist yet is a path it happily makes, and the first version of this test passed a path like that and called it a failure.
+    const blocking = tempFile();
+    fs.writeFileSync(blocking, '');
+    const blocked = path.join(blocking, 'nested', 'clinic-errors.log');
     expect(recordLocalError(facts, { profile: 'local', file: blocked })).toBe(false);
+    // And the same answer when the folder itself is missing and cannot be made for another reason: a path with a file where a directory has to be.
+    expect(fs.existsSync(blocked)).toBe(false);
   });
 
   it('is the file the setup names, in the folder the installation keeps its logs in', () => {
