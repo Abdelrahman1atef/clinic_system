@@ -216,6 +216,26 @@ describe('folding another writer\'s state in (#351)', () => {
     expect(mergeState(newer, older).last_attempt?.finished_at).toBe('2026-12-19T18:00:00.000Z');
   });
 
+  it('takes the counter with the attempt when the newer one is a success', () => {
+    // A `once` run that succeeded resets the count, and the file it wrote says so. Keeping this process's stale 3 would make the next scheduled failure read
+    // as 4 - the one that blocks - one failure after a backup that worked.
+    const mine = {
+      ...emptyState(),
+      consecutive_failures: 3,
+      last_attempt: attempt('2026-12-19T17:04:00.000Z'),
+      last_failure: attempt('2026-12-19T17:04:00.000Z'),
+    };
+    const theirs = {
+      ...emptyState(),
+      consecutive_failures: 0,
+      last_attempt: attempt('2026-12-19T18:00:00.000Z', 'success'),
+      last_success: attempt('2026-12-19T18:00:00.000Z', 'success'),
+    };
+    expect(mergeState(mine, theirs).consecutive_failures).toBe(0);
+    // The same holds when the newer copy is this process's: the success is newer, so its zero is the answer from either side.
+    expect(mergeState(theirs, mine).consecutive_failures).toBe(0);
+  });
+
   it('changes nothing when the file could not be read', () => {
     const mine = { ...emptyState(), consecutive_failures: 3 };
     expect(mergeState(mine, null)).toEqual(mine);

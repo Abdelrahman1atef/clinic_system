@@ -115,7 +115,10 @@ export const mergeState = (mine: RecoveryState, theirs: RecoveryState | null | u
     last_attempt: newer ? theirs.last_attempt : mine.last_attempt,
     last_failure: newer ? theirs.last_failure : mine.last_failure,
     last_success: newer ? theirs.last_success : mine.last_success,
-    consecutive_failures: Math.max(mine.consecutive_failures, theirs.consecutive_failures),
+    // The counter travels with the attempt that set it: the writer that finished the newer attempt computed it from a state that already included the other
+    // copy. Keeping the larger of the two would keep this process's stale count over a newer success, and a `once` run that worked would leave the next
+    // failure reading as the one that blocks - a false "your backups have stopped" one failure after a backup that worked.
+    consecutive_failures: newer ? theirs.consecutive_failures : mine.consecutive_failures,
   };
 };
 
