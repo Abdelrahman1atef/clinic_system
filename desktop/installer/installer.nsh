@@ -298,9 +298,7 @@ FunctionEnd
   FileOpen $8 "$TEMP\kelancare-install-root.txt" w
   FileWriteUTF16LE $8 "$INSTDIR"
   FileClose $8
-  ; `-PayloadRoot` is not passed either: the script's own `$PSScriptRoot` is the payload it sits in, and a second Arabic path on this command line would be
-  ; the same defect twice. The address stays - it is ASCII, and it is a fact about the build rather than a path.
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -ClinicAddress "${CLINIC_ADDRESS}" -InstallRootFile "$TEMP\kelancare-install-root.txt"'
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}" -InstallRootFile "$TEMP\kelancare-install-root.txt"'
   Pop $0
   ; Kept, because the steps below pop into $0 again and the payload is removed on the strength of this answer.
   StrCpy $1 $0

@@ -70,7 +70,10 @@ $env:PSModulePath = (Join-Path $PSHOME 'Modules') + ';' + (Join-Path $env:System
 $setupLog = Join-Path $env:TEMP 'kelancare-setup.log'
 try { Start-Transcript -Path $setupLog -Force | Out-Null } catch { }
 function Stop-SetupLog { try { Stop-Transcript | Out-Null } catch { } }
-if ($PayloadRoot -eq '') { $PayloadRoot = $PSScriptRoot }
+# The payload is the directory this script is in. The installer passes it too, and on a path with an Arabic segment that argument arrives mis-decoded - so a
+# passed root that is not a directory here is the argument, not the payload, and the script's own location is the answer: a path a script can see for itself
+# does not cross a code page.
+if ($PayloadRoot -eq '' -or -not (Test-Path -LiteralPath $PayloadRoot -PathType Container)) { $PayloadRoot = $PSScriptRoot }
 $PayloadRoot = (Resolve-Path -LiteralPath $PayloadRoot).Path
 
 function Say([string] $message) { Write-Host $message }
