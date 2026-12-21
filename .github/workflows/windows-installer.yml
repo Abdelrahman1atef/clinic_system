@@ -477,6 +477,151 @@ jobs:
           if ($redis) { throw ('the sign-in path still reaches for a Redis that is not there: ' + ($redis | Select-Object -Last 1)) }
           Write-Host 'no Redis was asked for at any point on the sign-in path'
 
+          # And the first thing a clinic does once its Owner is in: invite a colleague. That path kept the invitation link in Redis and threw on a machine with
+          # no Redis, so the invite answered 500 - the same class as the counter in the error handler. The address here has no account, which is the ordinary
+          # case for an invitation.
+          $auth = @{ Authorization = ('Bearer ' + $confirm.data.token) }
+          $roles = (Invoke-WebRequest -Uri 'https://clinic.local/api/v1/roles' -Headers $auth -UseBasicParsing -TimeoutSec 60).Content | ConvertFrom-Json
+          $roleId = ($roles.data | Where-Object { $_.slug -ne 'owner' } | Select-Object -First 1).id
+          if ($roleId -eq $null) { throw ('no role to invite with: ' + ($roles | ConvertTo-Json -Compress)) }
+          $branches = (Invoke-WebRequest -Uri 'https://clinic.local/api/v1/branches' -Headers $auth -UseBasicParsing -TimeoutSec 60).Content | ConvertFrom-Json
+          $branchId = ($branches.data | Select-Object -First 1).id
+          if ($branchId -eq $null) { throw ('no branch to invite into: ' + ($branches | ConvertTo-Json -Compress)) }
+          $invite = @{
+            first_name = 'Nour'; last_name = 'Hassan'; role_ids = @($roleId); branch_id = $branchId
+            email = ('nour-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '@elnasr.clinic')
+          } | ConvertTo-Json
+          $inviteStatus = 0
+          $inviteBody = ''
+          try {
+            $inviteResponse = Invoke-WebRequest -Uri 'https://clinic.local/api/v1/users/invitations' -Method POST -Headers $auth -ContentType 'application/json' -Body $invite -UseBasicParsing -TimeoutSec 60
+            $inviteStatus = [int]$inviteResponse.StatusCode
+            $inviteBody = $inviteResponse.Content
+          } catch [System.Net.WebException] {
+            $inviteStatus = [int]$_.Exception.Response.StatusCode
+            # `Invoke-WebRequest` consumes the error response's stream before the catch runs, so reading the stream gives an empty body - which is what this
+            # lane hit: a 401 whose body it could not see, failing an assertion about a refusal that was correct. `ErrorDetails.Message` is the body PowerShell
+            # kept; the stream is the fallback for when it did not.
+            $inviteBody = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { (New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd() }
+          }
+          Write-Host ('inviting a colleague (' + $invite + '): HTTP ' + $inviteStatus)
+          if ($inviteStatus -ne 201 -and $inviteStatus -ne 200) {
+            if (Test-Path -LiteralPath $apiLog) {
+              Write-Host '=== the API log, last 40 lines'
+              Get-Content -LiteralPath $apiLog -Tail 40 | ForEach-Object { Write-Host ('  ' + $_) }
+            }
+            throw ('inviting a colleague answered ' + $inviteStatus + ': ' + $inviteBody)
+          }
+          Write-Host 'a colleague can be invited on a machine with no Redis'
+
+
+      # A clinic's Owner typed an address that has no account and the screen answered a 500 with a reference instead of "wrong e-mail or password".
+      # A mistyped address must not look like a broken product, and the sign-in path must not throw on a person who does not exist: this is the answer
+      # on a real installation, in the same job that proves the sign-in works at all.
+      - name: an address with no account is refused, not broken
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $unknown = 'nobody-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '@example.invalid'
+          $body = @{ email = $unknown; password = 'Nasr-Clinic-2026' } | ConvertTo-Json
+          $status = 0
+          $content = ''
+          try {
+            $response = Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/login' -Method POST -ContentType 'application/json' -Body $body -UseBasicParsing -TimeoutSec 60
+            $status = [int]$response.StatusCode
+            $content = $response.Content
+          } catch [System.Net.WebException] {
+            $status = [int]$_.Exception.Response.StatusCode
+            # The same read as the invitation step above: the body PowerShell kept, not the stream it already consumed.
+            $content = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { (New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd() }
+          }
+          Write-Host ('login with an address that has no account (' + $unknown + '): HTTP ' + $status)
+          Write-Host $content
+          # A 500 is the fault this step exists for: it carries a reference instead of a message, and the person reading the screen has no way to tell
+          # a typo from an outage. The API log is printed beside it so the reference in the answer can be found.
+          if ($status -ne 401) {
+            $apiLog = 'C:\ProgramData\Kelancare\Logs\clinic-api.out.log'
+            if (Test-Path -LiteralPath $apiLog) {
+              Write-Host '=== the API log, last 40 lines'
+              Get-Content -LiteralPath $apiLog -Tail 40 | ForEach-Object { Write-Host ('  ' + $_) }
+            }
+            throw ('an address with no account answered ' + $status + ', not 401: ' + $content)
+          }
+          # The message is a sentence a person reads, not the key it came from: the envelope carries `"message":"Invalid email or password"`, and a lane that
+          # looked for the key would fail on a correct answer - which is what it did. What matters is that there IS a message and that it is not the server
+          # error's.
+          if ($content -notmatch '"message":"[^"]') {
+            throw ('the refusal carried no message, so the app cannot say what went wrong: ' + $content)
+          }
+          if ($content -match 'Internal Server Error') {
+            throw ('the refusal carried the server error''s message instead of a sign-in one: ' + $content)
+          }
+          Write-Host 'an address with no account is refused with 401 and the sign-in message'
+
+          # And the same answer for a wrong password on an account that does exist. The 500 he saw came from the error handler, not from the sign-in, so on
+          # that machine every refusal was a server error - this is the assertion that fails if anything in the response path starts throwing again.
+          # This is the refusal he actually hit: his own Owner address, a mistyped password. It is a different branch of the sign-in from the unknown address
+          # above - `recordLoginFailure(identity.id)` and `lockRemainingSeconds(identity.id)` with a real user id, and the lock that follows LOGIN_MAX_FAILURES -
+          # so it needs its own request, its own status and its own body. The status alone is not enough: a 500 whose body nobody reads looks like a refusal in
+          # a log, which is how the last run's empty string hid a good 401.
+          $wrong = @{ email = 'owner@elnasr.clinic'; password = 'Not-The-Password-1' } | ConvertTo-Json
+          $wrongStatus = 0
+          $wrongBody = ''
+          try {
+            $wrongResponse = Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/login' -Method POST -ContentType 'application/json' -Body $wrong -UseBasicParsing -TimeoutSec 60
+            $wrongStatus = [int]$wrongResponse.StatusCode
+            $wrongBody = $wrongResponse.Content
+          } catch [System.Net.WebException] {
+            $wrongStatus = [int]$_.Exception.Response.StatusCode
+            $wrongBody = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { (New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd() }
+          }
+          Write-Host ('login with a wrong password on an account that exists: HTTP ' + $wrongStatus)
+          Write-Host $wrongBody
+          if ($wrongStatus -ne 401) {
+            $apiLog = 'C:\ProgramData\Kelancare\Logs\clinic-api.out.log'
+            if (Test-Path -LiteralPath $apiLog) {
+              Write-Host '=== the API log, last 40 lines'
+              Get-Content -LiteralPath $apiLog -Tail 40 | ForEach-Object { Write-Host ('  ' + $_) }
+            }
+            throw ('a wrong password answered ' + $wrongStatus + ', not 401 - every refusal on this installation is a server error: ' + $wrongBody)
+          }
+          if ($wrongBody -notmatch '"message":"[^"]' -or $wrongBody -match 'Internal Server Error') {
+            throw ('the refusal carried no sign-in message, so the app cannot say what went wrong: HTTP ' + $wrongStatus + ' ' + $wrongBody)
+          }
+          Write-Host 'a wrong password on a real account is refused with 401 and the sign-in message'
+
+          # And the one statement on that path that has never executed anywhere: `lockAccount` writes a `login_lock` row once the counter reaches
+          # LOGIN_MAX_FAILURES (5). If he mistyped his password more than a handful of times, that is the only write on the branch he hit that nothing has
+          # ever proved - so it is proved here, with the status of every attempt printed. It runs after every step that signs in as the Owner, because it
+          # locks that account on purpose.
+          $lockStatus = 0
+          $lockBody = ''
+          for ($attempt = 1; $attempt -le 8; $attempt++) {
+            $lockStatus = 0
+            try {
+              $lockResponse = Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/login' -Method POST -ContentType 'application/json' -Body $wrong -UseBasicParsing -TimeoutSec 60
+              $lockStatus = [int]$lockResponse.StatusCode
+              $lockBody = $lockResponse.Content
+            } catch [System.Net.WebException] {
+              $lockStatus = [int]$_.Exception.Response.StatusCode
+              $lockBody = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { (New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd() }
+            }
+            Write-Host ('  failed attempt ' + $attempt + ': HTTP ' + $lockStatus + ' ' + $lockBody)
+            if ($lockStatus -eq 423) { break }
+            if ($lockStatus -ne 401) {
+              $apiLog = 'C:\ProgramData\Kelancare\Logs\clinic-api.out.log'
+              if (Test-Path -LiteralPath $apiLog) {
+                Write-Host '=== the API log, last 40 lines'
+                Get-Content -LiteralPath $apiLog -Tail 40 | ForEach-Object { Write-Host ('  ' + $_) }
+              }
+              throw ('failed attempt ' + $attempt + ' answered ' + $lockStatus + ', which is neither 401 nor the lock: ' + $lockBody)
+            }
+          }
+          if ($lockStatus -ne 423) { throw ('the account never locked: 8 failed attempts and the last answer was ' + $lockStatus + ' ' + $lockBody) }
+          if ($lockBody -notmatch '"message":"[^"]' -or $lockBody -match 'Internal Server Error') { throw ('the lock answered 423 without a message a person can read: ' + $lockBody) }
+          Write-Host 'a real account locks after its failures, with 423 and the lock message'
+
       - name: the clinic answers, and the services are running
         shell: powershell
         run: |

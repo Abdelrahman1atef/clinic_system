@@ -14,6 +14,31 @@ afterAll(disconnectDb);
 
 const settleCounters = () => new Promise((resolve) => setTimeout(resolve, 50));
 
+/**
+ * #371: the Owner typed an address with no account and got a 500 with a reference, because this counter ran inside `errorResponse` on a machine with no Redis
+ * and the refusal came back as a rejection inside ioredis's pipeline. A counter may never be able to change an answer, so on the profile that has no Redis it
+ * is not asked for at all - and this is the case that fails if that guard is ever removed.
+ */
+describe('the counter on a profile with no Redis', () => {
+  it('is not asked for, and cannot change the answer a handler was given', async () => {
+    const saved = { ...process.env };
+    jest.resetModules();
+    process.env.CACHE_STORE = 'none';
+    try {
+      const fresh = await import('../../src/shared/platform-errors');
+      const redisModule = await import('../../src/config/redis');
+      expect(redisModule.redisConfigured()).toBe(false);
+      expect(() => fresh.countServerError()).not.toThrow();
+      // And the refusal is still the refusal: nothing inside the counter reaches the answer.
+      const fakeRes = { status: () => fakeRes, setHeader: () => fakeRes, type: () => fakeRes, send: () => fakeRes, json: () => fakeRes, req: undefined } as never;
+      expect(() => errorResponse(fakeRes, 401, 'errors.invalid_credentials')).not.toThrow();
+    } finally {
+      process.env = saved;
+      jest.resetModules();
+    }
+  });
+});
+
 describe('errors in the last hour', () => {
   it('sums the last 60 minutes and ignores older ones', async () => {
     const now = new Date('2026-10-12T12:30:00Z');

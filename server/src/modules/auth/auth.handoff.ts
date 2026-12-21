@@ -1,6 +1,6 @@
 import crypto from 'crypto';
-import redis from '../../config/redis';
 import { env } from '../../config/env';
+import { consumeChallenge, findChallenge, storeChallenge } from '../../shared/challenge';
 import { AppError } from '../../shared/errors';
 import { originForOrganization, resolveHost } from '../../shared/tenant-hosts';
 
@@ -9,7 +9,7 @@ import { originForOrganization, resolveHost } from '../../shared/tenant-hosts';
  * address opens no session there: it answers a hand-over — a 32-byte single-use code, kept hashed in Redis for 60
  * seconds and bound to the user and to the address they belong to — and that address redeems it for the session.
  */
-const KEY_PREFIX = 'auth:handoff:';
+const NAMESPACE = 'auth:handoff';
 export const HANDOFF_TTL_SECONDS = 60;
 
 export interface Handoff {
@@ -27,7 +27,11 @@ const originOf = (value: string | null | undefined): string | null => {
   }
 };
 
-const keyOf = (code: string) => `${KEY_PREFIX}${crypto.createHash('sha256').update(code).digest('hex')}`;
+/**
+ * #371: the code lives in the challenge store - the same Redis on a hosted deployment, and the database on a clinic's own machine, which has no Redis at all.
+ * A raw `redis.set` here threw from inside the sign-in, so signing in on another clinic's address answered a 500 instead of handing the person over.
+ */
+interface HandoffRecord { user_id: string; origin: string }
 
 /** True when `origin` is the address of a clinic other than `organizationId` (the main address never is). */
 export const isForeignHost = async (origin: string | null | undefined, organizationId: string): Promise<boolean> => {
@@ -41,7 +45,7 @@ export const handoffFor = async (user: { id: string; organization_id: string }, 
   if (!(await isForeignHost(origin, user.organization_id))) return null;
   const target = (await originForOrganization(user.organization_id)) ?? (originOf(env.CLIENT_URL) as string);
   const code = crypto.randomBytes(32).toString('base64url');
-  await redis.set(keyOf(code), JSON.stringify({ user_id: user.id, origin: target }), 'EX', HANDOFF_TTL_SECONDS);
+  await storeChallenge<HandoffRecord>(NAMESPACE, code, { user_id: user.id, origin: target }, HANDOFF_TTL_SECONDS);
   return { handoff: { url: `${target}/auth/handoff#code=${code}`, expires_in: HANDOFF_TTL_SECONDS } };
 };
 
@@ -51,16 +55,14 @@ export const handoffFor = async (user: { id: string; organization_id: string }, 
  * spent or expired is the same one answer as for redeeming; nothing is consumed and nothing changes.
  */
 export const peekHandoff = async (code: string, origin: string | null | undefined): Promise<string> => {
-  const raw = await redis.get(keyOf(code));
-  const stored = raw ? (JSON.parse(raw) as { user_id: string; origin: string }) : null;
+  const stored = await findChallenge<HandoffRecord>(NAMESPACE, code);
   if (!stored || originOf(origin) !== stored.origin) throw new AppError(401, 'errors.handoff_invalid', { code: 'handoff_invalid' });
   return stored.user_id;
 };
 
 /** Consumes a code on the address it was minted for; anything else (spent, expired, other address) is one answer. */
 export const consumeHandoff = async (code: string, origin: string | null | undefined): Promise<string> => {
-  const raw = await redis.getdel(keyOf(code));
-  const stored = raw ? (JSON.parse(raw) as { user_id: string; origin: string }) : null;
+  const stored = await consumeChallenge<HandoffRecord>(NAMESPACE, code);
   if (!stored || originOf(origin) !== stored.origin) throw new AppError(401, 'errors.handoff_invalid', { code: 'handoff_invalid' });
   return stored.user_id;
 };

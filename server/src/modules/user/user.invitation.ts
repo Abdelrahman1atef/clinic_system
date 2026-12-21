@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import i18next from 'i18next';
-import redis from '../../config/redis';
+import { consumeChallenge, deleteChallenge, findChallenge, storeChallenge } from '../../shared/challenge';
 import { sendMail } from '../../shared/mailer';
 import { appUrlFor } from '../../shared/app-url';
 
@@ -11,15 +11,21 @@ import { appUrlFor } from '../../shared/app-url';
  */
 export const INVITATION_TTL_HOURS = 72;
 const TTL_SECONDS = INVITATION_TTL_HOURS * 60 * 60;
-const tokenKey = (hash: string) => `invite:${hash}`;
-const userKey = (userId: string) => `invite:user:${userId}`;
+/**
+ * #371: the link lives in the challenge store, not in a raw Redis call. Hosted, that is the same Redis; on a clinic's own machine it is the database, because
+ * that machine has no Redis - and `redis.get` here threw `RedisNotInProfileError` from inside the invite, which is how a clinic inviting its first colleague
+ * got a 500. The reverse index (the person's current link, so a new one kills the old) uses the same store.
+ */
+const NAMESPACE = 'invite';
+const USER_NAMESPACE = 'invite-user';
 
 const hashOf = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
 
 /** Kills the user's current link, if any. */
 export const revokeInvitation = async (userId: string) => {
-  const previous = await redis.get(userKey(userId));
-  await redis.del(userKey(userId), ...(previous ? [tokenKey(previous)] : []));
+  const previous = await findChallenge<{ hash: string }>(USER_NAMESPACE, userId);
+  await deleteChallenge(USER_NAMESPACE, userId);
+  if (previous) await deleteChallenge(NAMESPACE, previous.hash);
 };
 
 /** A new single-use token for the user (the previous one stops working). */
@@ -27,7 +33,8 @@ export const issueInvitation = async (userId: string): Promise<string> => {
   await revokeInvitation(userId);
   const token = crypto.randomBytes(32).toString('base64url');
   const hash = hashOf(token);
-  await redis.multi().set(tokenKey(hash), userId, 'EX', TTL_SECONDS).set(userKey(userId), hash, 'EX', TTL_SECONDS).exec();
+  await storeChallenge(NAMESPACE, hash, { user_id: userId }, TTL_SECONDS);
+  await storeChallenge(USER_NAMESPACE, userId, { hash }, TTL_SECONDS);
   return token;
 };
 
@@ -36,16 +43,18 @@ export const issueInvitation = async (userId: string): Promise<string> => {
  * user (audit 2026-10-19 — read-then-delete let both set a password and sign in). `null` when it is not on file.
  */
 export const takeInvitation = async (token: string): Promise<string | null> => {
-  const userId = await redis.getdel(tokenKey(hashOf(token)));
-  if (userId) await redis.del(userKey(userId));
-  return userId;
+  const record = await consumeChallenge<{ user_id: string }>(NAMESPACE, hashOf(token));
+  if (!record) return null;
+  await deleteChallenge(USER_NAMESPACE, record.user_id);
+  return record.user_id;
 };
 
 /**
  * 035 (§6 rule 32): the link's user without spending it — a person who already has an account proves their password
  * first, and a mistyped password must not cost them the link. Taking it (above) stays the single-use step.
  */
-export const peekInvitation = (token: string): Promise<string | null> => redis.get(tokenKey(hashOf(token)));
+export const peekInvitation = async (token: string): Promise<string | null> =>
+  (await findChallenge<{ user_id: string }>(NAMESPACE, hashOf(token)))?.user_id ?? null;
 
 /** 035 (§6 rule 33): the old address is told that the sign-in e-mail changed (in the clinic's language). */
 export const sendSignInEmailNotice = async (oldEmail: string, newEmail: string, locale: string | null | undefined) => {

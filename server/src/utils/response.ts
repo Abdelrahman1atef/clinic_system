@@ -156,7 +156,15 @@ export const errorResponse = <E = unknown>(
   params?: Record<string, string | number>
 ) => {
   // 027: every server error answer is counted for the console's "errors in the last hour" tile.
-  if (status >= 500) countServerError();
+  // #371: and the counter is fenced, because this line runs while an answer is being written: a counter that throws here rewrites the status the handler was
+  // given, which on a clinic's machine turned every 4xx into a 500 with a reference. Whatever the counter does, this function answers what it was asked to.
+  if (status >= 500) {
+    try {
+      countServerError();
+    } catch (err) {
+      logger.warn('Could not count a server error', { error: (err as Error).message });
+    }
+  }
   // 029 (FR-011): one place covers every 403 refusal as a named security event, whatever middleware or service
   // produced it — never a second event per refusal (role/entitlement/tenant-status/support/platform/step-up).
   if (status === 403) logAccessDenied(res, messageKey);
