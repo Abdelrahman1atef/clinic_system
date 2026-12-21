@@ -1,4 +1,8 @@
-jest.mock('../../src/config/redis', () => ({ __esModule: true, default: {} }));
+jest.mock('../../src/config/redis', () => ({ __esModule: true,
+    // #370: the real module's other exports, so a caller that starts importing one is not undefined here.
+    redisConfigured: () => true,
+    RedisNotInProfileError: class extends Error {},
+    default: {} }));
 jest.mock('../../src/config/db', () => ({ __esModule: true, default: {} }));
 
 import { pendingSecretFor, type PendingSecretStore } from '../../src/modules/mfa/mfa.repository';

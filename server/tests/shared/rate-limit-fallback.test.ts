@@ -12,6 +12,9 @@ import request from 'supertest';
  */
 jest.mock('../../src/config/redis', () => ({
   __esModule: true,
+    // #370: the real module's other exports, so a caller that starts importing one is not undefined here.
+    redisConfigured: () => true,
+    RedisNotInProfileError: class extends Error {},
   default: {
     eval: () => Promise.reject(new Error('connect ECONNREFUSED 127.0.0.1:6379')),
     multi: () => {

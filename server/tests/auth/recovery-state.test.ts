@@ -95,7 +95,11 @@ describe('epochRefuses: a token minted before the restore is over', () => {
 
 // The repository module opens the database and Redis clients on import; this test is about what it exports, not what it connects to.
 jest.mock('../../src/config/db', () => ({ __esModule: true, default: { $queryRaw: jest.fn(), $executeRaw: jest.fn() } }));
-jest.mock('../../src/config/redis', () => ({ __esModule: true, default: { scan: jest.fn(), del: jest.fn() } }));
+jest.mock('../../src/config/redis', () => ({ __esModule: true,
+    // #370: the real module's other exports, so a caller that starts importing one is not undefined here.
+    redisConfigured: () => true,
+    RedisNotInProfileError: class extends Error {},
+    default: { scan: jest.fn(), del: jest.fn() } }));
 
 describe('the module the middleware imports from really exports what it uses', () => {
   it('re-exports every rule the global freeze and the auth middleware import', async () => {

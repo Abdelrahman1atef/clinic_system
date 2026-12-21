@@ -17,7 +17,11 @@ const executeRaw = jest.fn();
 
 jest.mock('../../src/config/env', () => ({ env: { SESSION_STORE: 'postgres' } }));
 jest.mock('../../src/config/logger', () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
-jest.mock('../../src/config/redis', () => ({ __esModule: true, default: { scan: (...a: unknown[]) => scan(...a), del: (...a: unknown[]) => del(...a) } }));
+jest.mock('../../src/config/redis', () => ({ __esModule: true,
+    // #370: the real module's other exports, so a caller that starts importing one is not undefined here.
+    redisConfigured: () => true,
+    RedisNotInProfileError: class extends Error {},
+    default: { scan: (...a: unknown[]) => scan(...a), del: (...a: unknown[]) => del(...a) } }));
 jest.mock('../../src/config/db', () => ({
   __esModule: true,
   default: {
