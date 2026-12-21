@@ -17,7 +17,17 @@ COPY prisma ./prisma
 # Explicit fetch retries and a per-request timeout. On 2026-12-16 this step stalled with no output for 33 minutes inside the
 # e2e job's docker build and was killed by the job's budget (run 49847577180, job 153602563577); npm's defaults wait far
 # longer than any build should, and a stall that says nothing for half an hour is worse than one that fails in a minute.
-RUN npm ci --fetch-retries=5 --fetch-timeout=120000
+#
+# #341: those flags bound one request, not the install, and on 2026-12-20 this line sat for the e2e build phase's whole 900s
+# budget (run 50666216279, job 156340797737: `#31 [api build 6/10] RUN npm ci`, then nothing for fifteen minutes). `timeout`
+# bounds the step itself, so a registry that stops answering fails the build in five minutes and says which line did it. The
+# bound is 300s against a whole observed build of 79-119s for both images, and `server/tests/architecture/docker-context.test.ts`
+# keeps it: every install carries one, and one image's installs add up to less than the e2e build phase's own budget.
+RUN timeout -k 15 300 npm ci --fetch-retries=5 --fetch-timeout=120000; code=$?; \
+    if [ "$code" -eq 124 ] || [ "$code" -eq 137 ] || [ "$code" -eq 143 ]; then \
+      echo "npm ci did not finish within 300s: the package registry stalled (#341)" >&2; \
+    fi; \
+    exit "$code"
 COPY tsconfig.json tsconfig.test.json ./
 COPY scripts ./scripts
 COPY src ./src
@@ -32,7 +42,12 @@ COPY package.json package-lock.json ./
 # Kept in the final image: the `migrate` compose service runs `prisma migrate deploy` from this same image, and a
 # fresh `npm ci --omit=dev` here regenerates the Prisma client without carrying the build stage's dev dependencies.
 COPY prisma ./prisma
-RUN npm ci --omit=dev --fetch-retries=5 --fetch-timeout=120000 && npm cache clean --force
+RUN timeout -k 15 300 npm ci --omit=dev --fetch-retries=5 --fetch-timeout=120000; code=$?; \
+    if [ "$code" -eq 124 ] || [ "$code" -eq 137 ] || [ "$code" -eq 143 ]; then \
+      echo "npm ci --omit=dev did not finish within 300s: the package registry stalled (#341)" >&2; \
+    fi; \
+    [ "$code" -eq 0 ] && npm cache clean --force; \
+    exit "$code"
 COPY --from=build /app/dist ./dist
 # The compose `uploads` named volume mounts here; a volume's first use inherits this directory's ownership from
 # the image, so the unprivileged `node` user can still read/write it (shared/storage.ts `ready()`/`put()`).
