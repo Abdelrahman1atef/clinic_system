@@ -6,7 +6,11 @@ import axios, { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from
  * for a wide viewport renders its narrow variant as well - `Encounter` then shows two "Not invoiced" badges and the case that names one of them fails.
  * Removed once, here, so the suite describes the browser it described before; a test that wants a media query stubs its own.
  */
-Object.defineProperty(window, 'matchMedia', { value: undefined, writable: true, configurable: true });
+// Guarded, because a few suites here run in the node environment (`@vitest-environment node`, the PDF report among them) where there is no window at all -
+// and an unguarded line at the top of a setup file that loads in both is a `ReferenceError: window is not defined` in exactly those files.
+if (typeof window !== 'undefined') {
+  Object.defineProperty(window, 'matchMedia', { value: undefined, writable: true, configurable: true });
+}
 
 /**
  * Fail fast when a client test reaches a real API adapter without an explicit
