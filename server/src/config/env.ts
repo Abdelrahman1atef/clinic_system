@@ -610,8 +610,6 @@ export const assertNoDeveloperSwitches = (vars: typeof env = env): void => {
   if (!vars.MFA_ENFORCE_PRIVILEGED && vars.SESSION_STORE !== 'postgres') {
     throw new Error('MFA_ENFORCE_PRIVILEGED=false is refused unless this installation runs the local profile (SESSION_STORE=postgres) — Owners and Admins must use a second factor');
   }
-  // #360: `MFA_ENFORCE_PRIVILEGED=false` is no longer refused here. It is still on by default in production, and `server.ts` warns at boot when it is off, but a
-  // refusal made the one policy with no seam the one policy a clinic could not resolve without a new build.
 };
 
 export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => {

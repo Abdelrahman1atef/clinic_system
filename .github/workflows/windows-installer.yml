@@ -391,11 +391,11 @@ jobs:
 
           # The challenge had to be stored for any of this to work: with no store, the login answered 500 from `storeChallenge`.
           $apiLog = 'C:\ProgramData\Kelancare\Logs\clinic-api.out.log'
-          $since = Get-Date
-          if (Test-Path -LiteralPath $apiLog) {
-            $redis = Get-Content -LiteralPath $apiLog | Select-String -Pattern 'ENOTFOUND redis|RedisNotInProfileError'
-            if ($redis) { throw ('the sign-in path still reaches for a Redis that is not there: ' + ($redis | Select-Object -Last 1)) }
-          }
+          # A missing log is a failure, not a skip: this step's whole claim is that the log carries no Redis error, and a step that checks nothing when the file
+          # is absent would pass by not looking.
+          if (-not (Test-Path -LiteralPath $apiLog)) { throw ('the API wrote no log at ' + $apiLog + ', so "the sign-in never reached for Redis" cannot be shown') }
+          $redis = Get-Content -LiteralPath $apiLog | Select-String -Pattern 'ENOTFOUND redis|RedisNotInProfileError'
+          if ($redis) { throw ('the sign-in path still reaches for a Redis that is not there: ' + ($redis | Select-Object -Last 1)) }
 
           # Enrolment: the challenge buys the secret, and the first code proves the factor and opens the session.
           $setupBody = @{ challenge_token = $challengeToken } | ConvertTo-Json
@@ -436,10 +436,8 @@ jobs:
           if ($replay -eq $null) { throw 'the challenge token was accepted twice: a used challenge must not open a second session' }
           Write-Host ('the same challenge token again was refused with HTTP ' + $replay)
 
-          if (Test-Path -LiteralPath $apiLog) {
-            $redis = Get-Content -LiteralPath $apiLog | Select-String -Pattern 'ENOTFOUND redis|RedisNotInProfileError'
-            if ($redis) { throw ('the sign-in path still reaches for a Redis that is not there: ' + ($redis | Select-Object -Last 1)) }
-          }
+          $redis = Get-Content -LiteralPath $apiLog | Select-String -Pattern 'ENOTFOUND redis|RedisNotInProfileError'
+          if ($redis) { throw ('the sign-in path still reaches for a Redis that is not there: ' + ($redis | Select-Object -Last 1)) }
           Write-Host 'no Redis was asked for at any point on the sign-in path'
 
       - name: the clinic answers, and the services are running
