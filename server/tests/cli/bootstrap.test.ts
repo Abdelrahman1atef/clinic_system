@@ -102,7 +102,8 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
       const result = await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
       // Sign-in refuses an identity that is not active (`auth.service.provePassword`), so this has to refuse too - and say so, rather than answer
       // "password set" to somebody who then cannot sign in with it.
-      await prisma.identity.updateMany({ where: { email: ARGS.ownerEmail }, data: { status: 'suspended' } });
+      // `inactive` is the one status that is not `active` (schema: IdentityStatus), and sign-in refuses it.
+      await prisma.identity.updateMany({ where: { email: ARGS.ownerEmail }, data: { status: 'inactive' } });
       await expect(runSetPassword(ARGS.ownerEmail, 'Recovered-Pass123')).rejects.toThrow(/sign-in refuses it/);
       const identity = await prisma.identity.findFirstOrThrow({ where: { email: ARGS.ownerEmail } });
       expect(await bcrypt.compare('Recovered-Pass123', identity.password_hash as string)).toBe(false);

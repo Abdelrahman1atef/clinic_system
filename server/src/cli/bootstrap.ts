@@ -441,7 +441,6 @@ const main = async () => {
     return;
   }
   try {
-    const argv = process.argv.slice(2);
     // 079 (#153): `--set-password <email>` is the other thing this one command does, and it is read before anything else because it is not a
     // bootstrap: there is no clinic to create, no `--org-name` to require, and a machine whose clinic already exists is exactly the machine that
     // needs it. The password comes from the same place a bootstrap's does - `OWNER_PASSWORD_FILE`, or a prompt.
