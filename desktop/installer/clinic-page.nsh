@@ -11,9 +11,28 @@
 
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
-; `${StrLoc}` finds a character in a string: LogicLib has no substring operator, and an e-mail address is checked for its two.
-!include "StrFunc.nsh"
-${Using:StrFunc} StrLoc
+
+; 079 (#153): is this one character in this set? Written here rather than taken from a plugin, because the compiler that builds this installer is not the
+; one on a developer's machine: electron-builder downloads NSIS 3.0.4.1, whose StrFunc has no `${Using:}` form at all - so a page written against 3.06.1's
+; StrFunc compiled locally and failed the build with `Invalid command: "${Using:StrFunc}"`. A helper of twelve lines has no version to disagree about.
+;
+; $R7 walks the set, $R8 is its length, $R6 is the character under the cursor; the result is "1" or empty.
+!macro IsInSet SET CHAR RESULT
+  StrCpy ${RESULT} ""
+  StrCpy $R7 0
+  StrLen $R8 "${SET}"
+  ${Do}
+    ${If} $R7 >= $R8
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $R6 "${SET}" 1 $R7
+    ${If} $R6 == "${CHAR}"
+      StrCpy ${RESULT} "1"
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R7 $R7 + 1
+  ${Loop}
+!macroend
 
 Var ClinicPageDialog
 Var ClinicNameEnField
@@ -56,14 +75,30 @@ Function ValidateClinicAnswers
     StrCpy $ClinicError "The Owner needs an e-mail address - it is the name they sign in with."
     Return
   ${EndIf}
-  ${StrLoc} $0 "$ClinicOwnerEmail" "@" ">"
-  ${If} $0 == ""
+  ; An e-mail has an @ and a dot. One character at a time, for the same reason as the password below: no plugin, no version to disagree about.
+  StrCpy $R0 0
+  StrCpy $R1 ""
+  StrCpy $R2 ""
+  StrLen $R3 $ClinicOwnerEmail
+  ${Do}
+    ${If} $R0 >= $R3
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $R4 "$ClinicOwnerEmail" 1 $R0
+    ${If} $R4 == "@"
+      StrCpy $R1 "1"
+    ${EndIf}
+    ${If} $R4 == "."
+      StrCpy $R2 "1"
+    ${EndIf}
+    IntOp $R0 $R0 + 1
+  ${Loop}
+  ${If} $R1 == ""
     StrCpy $ClinicErrorField "the Owner's e-mail"
     StrCpy $ClinicError "That e-mail address has no @ in it.$\r$\n$\r$\nIt should look like name@clinic.com."
     Return
   ${EndIf}
-  ${StrLoc} $0 "$ClinicOwnerEmail" "." ">"
-  ${If} $0 == ""
+  ${If} $R2 == ""
     StrCpy $ClinicErrorField "the Owner's e-mail"
     StrCpy $ClinicError "That e-mail address has no dot in it.$\r$\n$\r$\nIt should look like name@clinic.com."
     Return
@@ -99,16 +134,16 @@ Function ValidateClinicAnswers
       ${ExitDo}
     ${EndIf}
     StrCpy $R1 "$ClinicPassword" 1 $R0
-    ${StrLoc} $0 "ABCDEFGHIJKLMNOPQRSTUVWXYZ" "$R1" ">"
-    ${If} $0 != ""
+    !insertmacro IsInSet "ABCDEFGHIJKLMNOPQRSTUVWXYZ" "$R1" $R9
+    ${If} $R9 != ""
       StrCpy $R2 1
     ${EndIf}
-    ${StrLoc} $0 "abcdefghijklmnopqrstuvwxyz" "$R1" ">"
-    ${If} $0 != ""
+    !insertmacro IsInSet "abcdefghijklmnopqrstuvwxyz" "$R1" $R9
+    ${If} $R9 != ""
       StrCpy $R3 1
     ${EndIf}
-    ${StrLoc} $0 "0123456789" "$R1" ">"
-    ${If} $0 != ""
+    !insertmacro IsInSet "0123456789" "$R1" $R9
+    ${If} $R9 != ""
       StrCpy $R4 1
     ${EndIf}
     IntOp $R0 $R0 + 1

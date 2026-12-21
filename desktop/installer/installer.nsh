@@ -56,10 +56,19 @@ Function ValidateAnswersFromEnvironment
     ; The sentence is written whole except its blank line: the file is read line by line, and a sentence that is itself three lines would be
     ; read as three facts.
     StrCpy $1 $ClinicError 400
-    ${StrLoc} $2 "$1" "$\r$\n" ">"
-    ${If} $2 != ""
-      StrCpy $1 $1 $2
-    ${EndIf}
+    StrCpy $3 0
+    StrLen $4 $1
+    ${Do}
+      ${If} $3 >= $4
+        ${ExitDo}
+      ${EndIf}
+      StrCpy $5 "$1" 4 $3
+      ${If} $5 == "$\r$\n"
+        StrCpy $1 $1 $3
+        ${ExitDo}
+      ${EndIf}
+      IntOp $3 $3 + 1
+    ${Loop}
     FileWrite $0 "sentence: $1$\r$\n"
   ${EndIf}
   FileClose $0
@@ -68,8 +77,23 @@ FunctionEnd
 !macro customInit
   ; `/VALIDATEANSWERS` is not an installation: it answers, writes the answer, and leaves. It is checked before anything else in `.onInit` so it
   ; cannot touch an installed clinic on a runner that already has one.
+  ; Found by looking, not by a plugin: the same reason as `IsInSet` in the page - the compiler that builds this is NSIS 3.0.4.1, and its StrFunc has no
+  ; `${Using:}` form. Sixteen characters, one position at a time.
   ${GetParameters} $R9
-  ${StrLoc} $R8 "$R9" "/VALIDATEANSWERS" ">"
+  StrCpy $R8 ""
+  StrCpy $R6 0
+  StrLen $R7 $R9
+  ${Do}
+    ${If} $R6 >= $R7
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $R5 "$R9" 16 $R6
+    ${If} $R5 == "/VALIDATEANSWERS"
+      StrCpy $R8 "1"
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R6 $R6 + 1
+  ${Loop}
   ${If} $R8 != ""
     Call ValidateAnswersFromEnvironment
     ${If} $ClinicError == ""

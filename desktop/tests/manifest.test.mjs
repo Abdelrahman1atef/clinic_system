@@ -196,13 +196,23 @@ test('the wizard checks the rules it states, in one place, and the lane runs the
   const nsh = fs.readFileSync(path.join(root, build.nsis.include), 'utf8');
   assert.match(page, /Function ValidateClinicAnswers/);
   for (const set of ['ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz', '0123456789']) {
-    assert.ok(page.includes(`"${set}" "$R1" ">"`), `${set} is one of the three classes the label promises`);
+    assert.ok(page.includes(`!insertmacro IsInSet "${set}" "$R1" $R9`), `${set} is one of the three classes the label promises`);
   }
   for (const sentence of ['has no capital letter', 'has no small letter', 'has no digit']) {
     assert.ok(page.includes(sentence), `${sentence} is a refusal a person can read`);
   }
   // The page refuses through the shared function, and the sentence it shows is the one that function produced.
   assert.match(page, /Function ClinicPageLeave[\s\S]*?Call ValidateClinicAnswers[\s\S]*?\$\{If\} \$ClinicError != ""[\s\S]*?MessageBox MB_ICONEXCLAMATION\|MB_OK "\$ClinicError"[\s\S]*?Abort[\s\S]*?\$\{EndIf\}/);
+  // No plugin: the compiler that builds this is NSIS 3.0.4.1 (electron-builder's), and its StrFunc has no `${Using:}` form - which is how the first
+  // version of this page compiled locally and failed the build. The compile job is the real check; this one keeps the dependency from creeping back.
+  for (const file of ['installer/clinic-page.nsh', 'installer/installer.nsh']) {
+    const text = fs.readFileSync(path.join(root, file), 'utf8');
+    // The prose may name the plugin to explain why it is not used; the code may not use it.
+    assert.equal(/^\s*!include\s+"StrFunc\.nsh"/m.test(text), false, `${file} must not include a plugin the build's NSIS may not have`);
+    assert.equal(text.includes('${Using:'), false, `${file} must not use the form only newer StrFunc has`);
+  }
+  assert.ok(exists('installer/harness.nsi'), 'the script the compile job runs');
+  assert.match(fs.readFileSync(path.join(root, 'installer/harness.nsi'), 'utf8'), /!include "installer\.nsh"/);
   // The lane drives the same function from the environment: `/VALIDATEANSWERS` writes which field was refused and leaves before installing
   // anything, so the refusals are proved against the compiled setup rather than by a person clicking them.
   assert.match(nsh, /!macro customInit[\s\S]*?\/VALIDATEANSWERS[\s\S]*?Call ValidateAnswersFromEnvironment[\s\S]*?Quit[\s\S]*?!macroend/);

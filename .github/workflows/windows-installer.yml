@@ -107,6 +107,37 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # 079 (#153): the installer, compiled by the compiler the build actually uses. This exists because the first version of the wizard's page compiled
+  # on a developer's machine and failed in the build: the page used NSIS 3.06.1's StrFunc and electron-builder downloads 3.0.4.1, whose StrFunc has no
+  # `${Using:}` form at all. A check with a different compiler is a check that reads a spelling.
+  #
+  # The URL is electron-builder's own default (app-builder-lib, nsisOptions: nsis-3.0.4.1, and its note that the 3.0.4.2 bundle is broken). It runs
+  # before the Windows job because it takes a minute and fails there instead of twenty minutes into a build.
+  compile:
+    name: the installer compiles, under the NSIS the build uses
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: the NSIS electron-builder downloads
+        run: |
+          set -euo pipefail
+          curl -sSL -o nsis.7z https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z
+          7z x -y -onsis nsis.7z > /dev/null
+          chmod +x nsis/linux/makensis
+          echo "compiler: $(NSISDIR=$PWD/nsis nsis/linux/makensis -VERSION)"
+      - name: the address the installer carries, generated the way the build generates it
+        working-directory: desktop
+        env:
+          CLINIC_ADDRESS: https://clinic.local
+        run: node scripts/embed-address.mjs
+      - name: compile the installer, and the page it asks
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -NOCD installer/harness.nsi
+          rm -f installer/compile-check.exe
+
   # 079 (#153): the page's refusals, proved without a person clicking them. A silent install skips every page, so the wizard's own checks were the one
   # part of this setup nothing exercised - and the first version of it stated a rule it did not check. `/VALIDATEANSWERS` runs the same
   # `ValidateClinicAnswers` the page runs, from the environment, writes which field was refused, and leaves before installing anything. Each case
