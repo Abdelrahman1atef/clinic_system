@@ -654,6 +654,9 @@ test('initdb is started by a name that does not carry the folder the clinic chos
   // is named after the account.
   const script = fs.readFileSync(path.join(root, '..', 'deploy/windows/native/native-stack.ps1'), 'utf8');
   assert.match(script, /function Invoke-Bare[\s\S]*?\$info\.FileName = \$Name/, 'the program is started by name, with the directory as the working directory');
+  // A bare name is resolved against the process's current directory, which `Set-Location` does not change - the first version of this set only
+  // PowerShell's location and failed on the ordinary path with "The system cannot find the file specified".
+  assert.match(script, /\[System\.Environment\]::CurrentDirectory = \$WorkDir/, 'the process current directory is set as well as the location');
   assert.match(script, /Invoke-Bare -Name 'initdb\.exe' -WorkDir \$pgBin/, 'step 4 starts initdb that way');
   assert.equal(/-Exe \$initdb/.test(script), false, 'and no longer hands initdb its own path in argv[0]');
   assert.match(script, /\$passwordFile = Join-Path \$secretsDir/, 'the password file is under Secrets, whose path is not named after the account');

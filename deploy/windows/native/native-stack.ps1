@@ -202,8 +202,13 @@ function Invoke-Bare {
   $previous = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
   $saved = (Get-Location).Path
+  # Both directories, because they are two different things: `Set-Location` moves PowerShell's own location and leaves the process's current directory
+  # where it was, and `Process.Start` resolves a bare name against the process's. The first attempt set only the first, so every step 4 failed with "The
+  # system cannot find the file specified" - on the ordinary path, which is why the ordinary path is run before the picker.
+  $savedProcessDir = [System.Environment]::CurrentDirectory
   try {
     Set-Location -LiteralPath $WorkDir
+    [System.Environment]::CurrentDirectory = $WorkDir
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = $Name
     $info.Arguments = ($quoted -join ' ')
@@ -219,6 +224,7 @@ function Invoke-Bare {
     $code = $process.ExitCode
   }
   finally {
+    [System.Environment]::CurrentDirectory = $savedProcessDir
     Set-Location -LiteralPath $saved
     $ErrorActionPreference = $previous
   }
