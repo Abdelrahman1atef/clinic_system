@@ -17,8 +17,12 @@ const root = path.resolve(import.meta.dirname, '..', '..');
 const payloadScript = fs.readFileSync(path.join(root, 'deploy/windows/setup/build-payload.ps1'), 'utf8');
 
 test('the installation holds a program, not a checkout', () => {
-  // A lockfile is a build record. Nothing at run time reads one, and one in the folder is what makes a program look like somebody's working copy.
-  assert.doesNotMatch(payloadScript, /Copy-Item[^\n]*package-lock\.json[^\n]*-Destination[^\n]*\$serverTarget/, 'the lockfile does not travel');
+  // A lockfile is a build record. Nothing at run time reads one, and one in the folder is what makes a program look like somebody's working copy - but
+  // `npm ci` refuses to run without one, so it travels in and leaves again once the dependencies are installed. The order is the assertion.
+  const copiedLock = payloadScript.indexOf("'package-lock.json') -Destination (Join-Path $serverTarget 'package-lock.json'");
+  const removedLock = payloadScript.indexOf("Remove-Item -LiteralPath $payloadLock");
+  assert.ok(copiedLock > 0 && removedLock > copiedLock, 'the lockfile is copied in for npm ci and removed after it');
+  assert.ok(payloadScript.indexOf('npm ci --omit=dev') < removedLock, 'the removal is after the install that needs it');
   // `package.json` does: the server is an ES module tree and Node reads it to start.
   assert.match(payloadScript, /Copy-Item[^\n]*'package\.json'[^\n]*-Destination[^\n]*\$serverTarget/);
   // A source map is the source a build was compiled from. It is not what a clinic runs, and it is the only way a build's sources still reach the

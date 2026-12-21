@@ -160,8 +160,9 @@ New-Item -ItemType Directory -Path $serverTarget -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $serverSource 'dist') -Destination (Join-Path $serverTarget 'dist') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $serverSource 'prisma') -Destination (Join-Path $serverTarget 'prisma') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $serverSource 'package.json') -Destination (Join-Path $serverTarget 'package.json') -Force
-# 079 (#357): `package.json` stays - the program is an ES module tree and Node reads it to run - and `package-lock.json` does not: nothing at run time
-# reads a lockfile, and a lockfile in the installation is what makes a program's folder look like somebody's checkout.
+# The lockfile comes in here and leaves again after `npm ci`, which is the only thing that reads it: `npm ci` refuses to run without one, and nothing at
+# run time reads one. A lockfile left in the installation is what makes a program's folder look like somebody's checkout (#357).
+Copy-Item -LiteralPath (Join-Path $serverSource 'package-lock.json') -Destination (Join-Path $serverTarget 'package-lock.json') -Force
 # And no source maps, in the program or in the app: a `.map` is the source the build was compiled from, which is not what a clinic runs, and the two
 # trees are the only place a build's sources could still reach `Program Files`.
 $maps = @(Get-ChildItem -LiteralPath (Join-Path $serverTarget 'dist') -Recurse -File -Filter '*.map' -ErrorAction SilentlyContinue)
@@ -194,6 +195,9 @@ foreach ($file in @(Get-ChildItem -LiteralPath $nodeModules -Recurse -File -Incl
   $pruned++
 }
 Say ('    - ' + $pruned + ' test, docs and map file(s) from node_modules (' + [math]::Round($freed / 1MB) + ' MB)')
+# And the lockfile leaves with them: it was an input to the install above, and it is not part of the program.
+$payloadLock = Join-Path $serverTarget 'package-lock.json'
+if (Test-Path -LiteralPath $payloadLock) { Remove-Item -LiteralPath $payloadLock -Force }
 # And what the installation must still be able to do, after all of that: the two programs the services run and the CLI the setup calls.
 foreach ($required in @('dist\server.js', 'dist\cli\bootstrap.js', 'node_modules\prisma\build\index.js')) {
   if (-not (Test-Path -LiteralPath (Join-Path $serverTarget $required))) { throw ('the prune removed something the installation runs: ' + $required) }
