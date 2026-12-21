@@ -776,9 +776,16 @@ jobs:
             if ($null -eq $service) { throw ($name + ' is not installed') }
             Write-Host ($name + ': ' + $service.State + ' from ' + $service.PathName)
             if ($service.State -ne 'Running') { throw ($name + ' is ' + $service.State) }
-            # A service's PathName arrives quoted; the comparison is on the path, not on the quotes around it.
-            $path = $service.PathName.Trim('"')
-            if ($path -notlike ($expected + '*')) { throw ($name + ' runs from ' + $path + ', not from ' + $expected) }
+            # A service's PathName arrives quoted, and on a folder with Arabic in its path it carries the folder's SHORT name - the database programs have
+            # to run from a path that can be written in ANSI, so that is the path they are registered with. The check is therefore that the executable is
+            # the same file in the folder that was chosen, not that the string matches: the short name and the long name are the same directory.
+            $path = $service.PathName
+            $exePath = if ($path.StartsWith('"')) { ($path -split '"')[1] } else { ($path -split ' ')[0] }
+            if (-not (Test-Path -LiteralPath $exePath)) { throw ($name + ' runs from ' + $exePath + ', which is not there') }
+            $leaf = Split-Path $exePath -Leaf
+            $same = Get-ChildItem -LiteralPath $expected -Filter $leaf -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($null -eq $same) { throw ($name + ' runs ' + $leaf + ', which is not in ' + $expected) }
+            if ((Get-FileHash -LiteralPath $exePath).Hash -ne (Get-FileHash -LiteralPath $same.FullName).Hash) { throw ($name + ' runs ' + $exePath + ', which is not the ' + $leaf + ' in ' + $expected) }
           }
           # And the shell itself is in the chosen folder, not in Program Files: the point of the page is that both follow the answer.
           $shell = Join-Path $target 'Kelan Care Server.exe'
