@@ -477,6 +477,44 @@ jobs:
           if ($redis) { throw ('the sign-in path still reaches for a Redis that is not there: ' + ($redis | Select-Object -Last 1)) }
           Write-Host 'no Redis was asked for at any point on the sign-in path'
 
+      # A clinic's Owner typed an address that has no account and the screen answered a 500 with a reference instead of "wrong e-mail or password".
+      # A mistyped address must not look like a broken product, and the sign-in path must not throw on a person who does not exist: this is the answer
+      # on a real installation, in the same job that proves the sign-in works at all.
+      - name: an address with no account is refused, not broken
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $unknown = 'nobody-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + '@example.invalid'
+          $body = @{ email = $unknown; password = 'Nasr-Clinic-2026' } | ConvertTo-Json
+          $status = 0
+          $content = ''
+          try {
+            $response = Invoke-WebRequest -Uri 'https://clinic.local/api/v1/auth/login' -Method POST -ContentType 'application/json' -Body $body -UseBasicParsing -TimeoutSec 60
+            $status = [int]$response.StatusCode
+            $content = $response.Content
+          } catch [System.Net.WebException] {
+            $status = [int]$_.Exception.Response.StatusCode
+            $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+            $content = $reader.ReadToEnd()
+          }
+          Write-Host ('login with an address that has no account (' + $unknown + '): HTTP ' + $status)
+          Write-Host $content
+          # A 500 is the fault this step exists for: it carries a reference instead of a message, and the person reading the screen has no way to tell
+          # a typo from an outage. The API log is printed beside it so the reference in the answer can be found.
+          if ($status -ne 401) {
+            $apiLog = 'C:\ProgramData\Kelancare\Logs\clinic-api.out.log'
+            if (Test-Path -LiteralPath $apiLog) {
+              Write-Host '=== the API log, last 40 lines'
+              Get-Content -LiteralPath $apiLog -Tail 40 | ForEach-Object { Write-Host ('  ' + $_) }
+            }
+            throw ('an address with no account answered ' + $status + ', not 401: ' + $content)
+          }
+          if ($content -notmatch 'invalid_credentials') {
+            throw ('the refusal did not carry the sign-in message, so the app cannot say what went wrong: ' + $content)
+          }
+          Write-Host 'an address with no account is refused with 401 and the sign-in message'
+
       - name: the clinic answers, and the services are running
         shell: powershell
         run: |
