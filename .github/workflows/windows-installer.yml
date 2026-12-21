@@ -732,7 +732,12 @@ jobs:
           Unblock-File -LiteralPath $setup.FullName
           # `/D=` must be the last parameter and must carry no quotes, even with a space in the path - so the argument line is built as one string
           # rather than as an array PowerShell would quote for us.
-          $target = 'D:\Programing\عيادة النصر\Kelan Care Server'
+          # On C:, where 8.3 names are created, so this job exercises the short-name route - the other route has its own job below. Creation is turned on
+          # explicitly rather than assumed: a runner that had it off would make this job silently test the junction route instead, and then nothing would
+          # be testing the short name at all.
+          fsutil 8dot3name set C: 0
+          New-Item -ItemType Directory -Path 'C:\Programing' -Force | Out-Null
+          $target = 'C:\Programing\عيادة النصر\Kelan Care Server'
           $line = '/S /D=' + $target
           Write-Host ('running ' + $setup.FullName + ' with ' + $line)
           $process = Start-Process -FilePath $setup.FullName -ArgumentList $line -PassThru
@@ -762,7 +767,7 @@ jobs:
           if ($nativeLog) {
             $logText = Get-Content -LiteralPath $nativeLog.FullName -Raw
             if ($logText -match 'run from its short name') { Write-Host 'launch route: the folder''s short name' }
-            elseif ($logText -match 'run through') { Write-Host 'launch route: a junction under ProgramData' }
+            elseif ($logText -match 'run through') { throw 'the installation took the junction route on a disk where short names exist, so the short-name route is not tested by anything' }
             else { throw 'the installation did not say which launch route the database programs took' }
           }
           $expected = Join-Path $target 'Host'

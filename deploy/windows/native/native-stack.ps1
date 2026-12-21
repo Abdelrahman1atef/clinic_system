@@ -188,54 +188,6 @@ function Invoke-Native {
   return [pscustomobject]@{ Code = $code; Output = ($lines -join "`n") }
 }
 
-# A program started by its bare name, from its own directory. PostgreSQL's `initdb` starts itself a second time with a restricted token, and builds
-# that command line from argv in the system's ANSI code page: a folder with Arabic in its path reaches the second process as question marks, and it
-# dies with `invalid binary "...\\initdb.exe": No such file or directory` (error code 2) before it has read an argument. argv[0] is the only part of
-# that line that names the folder, so it is given as a bare name and the working directory carries the directory instead - a relative, ASCII name is
-# resolved through the process's own directory, which Windows keeps in Unicode and never converts.
-function Invoke-Bare {
-  param([string]$Name, [string[]]$ArgList, [string]$WorkDir)
-  $quoted = @()
-  foreach ($argument in $ArgList) {
-    if ($argument -match '[ \t"]') { $quoted += ('"' + ($argument -replace '"', '\"') + '"') } else { $quoted += $argument }
-  }
-  $previous = $ErrorActionPreference
-  $ErrorActionPreference = 'Continue'
-  $saved = (Get-Location).Path
-  # Both directories, because they are two different things: `Set-Location` moves PowerShell's own location and leaves the process's current directory
-  # where it was, and `Process.Start` resolves a bare name against the process's. The first attempt set only the first, so every step 4 failed with "The
-  # system cannot find the file specified" - on the ordinary path, which is why the ordinary path is run before the picker.
-  $savedProcessDir = [System.Environment]::CurrentDirectory
-  try {
-    Set-Location -LiteralPath $WorkDir
-    [System.Environment]::CurrentDirectory = $WorkDir
-    $info = New-Object System.Diagnostics.ProcessStartInfo
-    $info.FileName = $Name
-    $info.Arguments = ($quoted -join ' ')
-    $info.WorkingDirectory = $WorkDir
-    $info.UseShellExecute = $false
-    $info.RedirectStandardOutput = $true
-    $info.RedirectStandardError = $true
-    $info.CreateNoWindow = $true
-    $process = [System.Diagnostics.Process]::Start($info)
-    $out = $process.StandardOutput.ReadToEnd()
-    $err = $process.StandardError.ReadToEnd()
-    $process.WaitForExit()
-    $code = $process.ExitCode
-  }
-  finally {
-    [System.Environment]::CurrentDirectory = $savedProcessDir
-    Set-Location -LiteralPath $saved
-    $ErrorActionPreference = $previous
-  }
-  $lines = @()
-  foreach ($block in @($out, $err)) {
-    if ($block -ne '') { foreach ($line in ($block -split "`r?`n")) { if ($line -ne '') { $lines += $line } } }
-  }
-  foreach ($line in $lines) { Say ('    ' + $line) }
-  return [pscustomobject]@{ Code = $code; Output = ($lines -join "`n") }
-}
-
 # The directory the PostgreSQL programs are started from. They are not run from the path the clinic chose when that path has characters outside the
 # system's ANSI code page: `initdb`, `pg_ctl` and `postgres` find their own program files, and each other, by stat()-ing an ANSI path, so an Arabic
 # folder reaches them as question marks and they report their own executable as missing - `initdb: error: program "postgres" is needed by initdb but was
@@ -827,7 +779,9 @@ else {
   $passwordFile = Join-Path $secretsDir ('pg-superuser-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
   [System.IO.File]::WriteAllText($passwordFile, $ownerPassword)
   try {
-    $init = Invoke-Bare -Name 'initdb.exe' -WorkDir $pgLaunch -ArgList @('-D', $databaseDir, '-U', 'postgres', ('--pwfile=' + $passwordFile), '-A', 'scram-sha-256', '-E', 'UTF8', '--locale=C')
+    # Started by its full path in the launch directory, which is always ASCII: initdb works out where its own share directory is from the path it was
+    # started with, so a bare name is not enough - `initdb: error: file "/share/postgres.bki" does not exist` is what an empty prefix looks like.
+    $init = Invoke-Native -Exe (Join-Path $pgLaunch 'initdb.exe') -ArgList @('-D', $databaseDir, '-U', 'postgres', ('--pwfile=' + $passwordFile), '-A', 'scram-sha-256', '-E', 'UTF8', '--locale=C')
   }
   finally {
     Remove-Item -LiteralPath $passwordFile -Force -ErrorAction SilentlyContinue

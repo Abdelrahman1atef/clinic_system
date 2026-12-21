@@ -647,17 +647,17 @@ test('the folder file the installer writes can be read back by the script it han
   );
 });
 
-test('initdb is started by a name that does not carry the folder the clinic chose', () => {
-  // The chosen-folder run failed at step 4 with `invalid binary "D:\\Programing\\????? ?????\\Kelan Care Server\\Host\\pgsql\\bin\\initdb.exe":
-  // No such file or directory` and error code 2, on a file step 2 had just proved was there. initdb starts itself a second time with a restricted token
-  // and builds that command line from argv in the ANSI code page, so the only way to keep the folder out of it is to keep it out of argv[0] - a bare
-  // name and a working directory, which Windows keeps in Unicode. The password file moved out of the temporary folder for the same reason: that folder
-  // is named after the account.
+test('the database programs are started from a path that can be written in ANSI', () => {
+  // Three chosen-folder runs, three failures, each one layer lower: `invalid binary "...\\initdb.exe": No such file or directory` on a file that was
+  // there (initdb re-executes itself with a restricted token, and builds that line from argv in the ANSI code page), then `program "postgres" is needed
+  // by initdb but was not found in the same directory` (they find each other by stat()-ing an ANSI path), and a bare name turned out not to be enough
+  // either - `file "/share/postgres.bki" does not exist`, an empty prefix. What works is one thing only: every one of them started by its full path in a
+  // directory that is ASCII. The password file moved out of the temporary folder for the same reason, that folder being named after the account.
   const script = fs.readFileSync(path.join(root, '..', 'deploy/windows/native/native-stack.ps1'), 'utf8');
-  assert.match(script, /function Invoke-Bare[\s\S]*?\$info\.FileName = \$Name/, 'the program is started by name, with the directory as the working directory');
-  // A bare name is resolved against the process's current directory, which `Set-Location` does not change - the first version of this set only
-  // PowerShell's location and failed on the ordinary path with "The system cannot find the file specified".
-  assert.match(script, /\[System\.Environment\]::CurrentDirectory = \$WorkDir/, 'the process current directory is set as well as the location');
+  // A bare name was tried first and is not enough: initdb works out where its own share directory is from the path it was started with, so a name with no
+  // directory gives an empty prefix - `initdb: error: file "/share/postgres.bki" does not exist`. It is started by its full path in the launch directory.
+  assert.match(script, /Invoke-Native -Exe \(Join-Path \$pgLaunch 'initdb\.exe'\)/, 'initdb is started by its full path');
+  assert.equal(/Invoke-Bare/.test(script), false, 'and the bare-name launcher is gone, not left beside it');
   // And the directory the PostgreSQL programs are started from is one that can be written in ANSI, because they find their own program files and each
   // other with stat(): an Arabic folder reaches them as question marks and they report their own executable as missing. Every place that starts one
   // uses that directory, not the one the clinic chose.
@@ -665,10 +665,9 @@ test('initdb is started by a name that does not carry the folder the clinic chos
   for (const exe of ['pg_ctl.exe', 'psql.exe', 'createdb.exe']) {
     assert.ok(script.includes(`Join-Path $pgLaunch '${exe}'`), `${exe} is started from the launch directory`);
   }
-  assert.match(script, /Invoke-Bare -Name 'initdb\.exe' -WorkDir \$pgLaunch/, 'initdb too');
+  assert.match(script, /Invoke-Native -Exe \(Join-Path \$pgLaunch 'initdb\.exe'\)/, 'initdb too');
   assert.match(script, /Wait-Postgres -BinDir \$pgLaunch/, 'and the readiness probe');
-  assert.match(script, /Invoke-Bare -Name 'initdb\.exe' -WorkDir \$pgLaunch/, 'step 4 starts initdb that way');
-  assert.equal(/-Exe \$initdb/.test(script), false, 'and no longer hands initdb its own path in argv[0]');
+  assert.equal(/-Exe \$initdb/.test(script), false, 'and the folder the clinic chose is not what it is started from');
   assert.match(script, /\$passwordFile = Join-Path \$secretsDir/, 'the password file is under Secrets, whose path is not named after the account');
   assert.equal(/Join-Path \$env:TEMP \('pg-superuser/.test(script), false, 'and not in the temporary folder');
 });
