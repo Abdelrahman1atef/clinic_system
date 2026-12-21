@@ -171,8 +171,14 @@ test('the script that creates the Owner hands the CLI what it expects, and maps 
   assert.match(script, /Set-Location -LiteralPath \$WorkDir/);
   // UTF-8 without a byte order mark, because a BOM becomes the first character of the password and the Owner cannot sign in with what they typed.
   assert.match(script, /UTF8Encoding\(\$false\)/);
-  assert.match(script, /bootstrap complete/);
-  assert.match(script, /already has an active Owner/);
+  // Success is the exit code and the report the CLI wrote, never a phrase in the CLI's output: a log line that contains a sentence is not an account
+  // of what happened, and this is the step that decides whether the setup tells a clinic its Owner was created.
+  assert.match(script, /\[string\]\$ReportFile/);
+  assert.match(script, /"--report-file="/);
+  assert.match(script, /\$report\.ok -eq \$true/);
+  assert.match(script, /\$report\.alreadyExists -eq \$true/);
+  assert.doesNotMatch(script, /-match 'bootstrap complete'/, 'the success of the CLI is not a phrase to match');
+  assert.doesNotMatch(script, /-match 'already has an active Owner'/, 'nor is "already exists"');
   assert.match(script, /exit 2/);
   assert.match(script, /exit 3/);
   // Nothing here needs a PowerShell module: this runs in the same kind of shell the installation does.
@@ -180,6 +186,44 @@ test('the script that creates the Owner hands the CLI what it expects, and maps 
   for (const cmdlet of ['Get-FileHash', 'ConvertTo-Json', 'Import-Module']) {
     assert.equal(code.some((line) => line.includes(cmdlet)), false, `${cmdlet} would need a module`);
   }
+});
+
+test('the wizard checks the rules it states, in one place, and the lane runs the same function', () => {
+  // The page said "8 characters, a capital, a small letter and a digit" and checked the length only: `aaaaaaaa` passed the page, the whole install
+  // ran, and `bootstrap.js` refused at the end - the failure the page exists to prevent, while the page said it had prevented it. The three classes
+  // are checked here, in the function both the page and the lane call.
+  const page = fs.readFileSync(path.join(root, 'installer/clinic-page.nsh'), 'utf8');
+  const nsh = fs.readFileSync(path.join(root, build.nsis.include), 'utf8');
+  assert.match(page, /Function ValidateClinicAnswers/);
+  for (const set of ['ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz', '0123456789']) {
+    assert.ok(page.includes(`"${set}" "$R1" ">"`), `${set} is one of the three classes the label promises`);
+  }
+  for (const sentence of ['has no capital letter', 'has no small letter', 'has no digit']) {
+    assert.ok(page.includes(sentence), `${sentence} is a refusal a person can read`);
+  }
+  // The page refuses through the shared function, and the sentence it shows is the one that function produced.
+  assert.match(page, /Function ClinicPageLeave[\s\S]*?Call ValidateClinicAnswers[\s\S]*?\$\{If\} \$ClinicError != ""[\s\S]*?MessageBox MB_ICONEXCLAMATION\|MB_OK "\$ClinicError"[\s\S]*?Abort[\s\S]*?\$\{EndIf\}/);
+  // The lane drives the same function from the environment: `/VALIDATEANSWERS` writes which field was refused and leaves before installing
+  // anything, so the refusals are proved against the compiled setup rather than by a person clicking them.
+  assert.match(nsh, /!macro customInit[\s\S]*?\/VALIDATEANSWERS[\s\S]*?Call ValidateAnswersFromEnvironment[\s\S]*?Quit[\s\S]*?!macroend/);
+  assert.match(nsh, /Function ValidateAnswersFromEnvironment[\s\S]*?Call ValidateClinicAnswers[\s\S]*?kelancare-validate-result\.txt/);
+  assert.match(nsh, /field: \$ClinicErrorField/);
+  // A refusal exits non-zero: a setup run that carries on after one creates a clinic nobody can sign in to.
+  assert.match(nsh, /SetErrorLevel 1/);
+});
+
+test('the clinic page appears once, and a silent install with no answers is not a success', () => {
+  const page = fs.readFileSync(path.join(root, 'installer/clinic-page.nsh'), 'utf8');
+  const nsh = fs.readFileSync(path.join(root, build.nsis.include), 'utf8');
+  // The page is skipped when the clinic already has an Owner - the answers would be ignored and the person would think they had changed the
+  // Owner's password - and it is not skipped when the clinic exists without one, which is the state the first version of this setup left behind.
+  assert.match(page, /Function ClinicPageCreate[\s\S]*?\$\{FileExists\} "C:\\ProgramData\\Kelancare\\Configuration\\owner-created\.txt"[\s\S]*?Abort[\s\S]*?\$\{EndIf\}/);
+  assert.match(nsh, /owner-created\.txt" w/);
+  assert.match(nsh, /Function CreateOwnerStep[\s\S]*?\$\{FileExists\} "C:\\ProgramData\\Kelancare\\Configuration\\owner-created\.txt"[\s\S]*?Return/);
+  // Uninstalling forgets the marker, so a reinstall asks again rather than skipping a page whose answers no longer exist.
+  assert.match(nsh, /!macro customUnInstall[\s\S]*?Delete "C:\\ProgramData\\Kelancare\\Configuration\\owner-created\.txt"/);
+  // The silent run with no values writes its line, and then says it failed: a setup that installs a clinic nobody can sign in to has not succeeded.
+  assert.match(nsh, /a silent install was given no KELANCARE_\* values"[\s\S]{0,200}?SetErrorLevel 1/);
 });
 
 test('the installer trusts the certificate while it is elevated, and never fails the install over it', () => {

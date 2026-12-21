@@ -107,6 +107,82 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # 079 (#153): the page's refusals, proved without a person clicking them. A silent install skips every page, so the wizard's own checks were the one
+  # part of this setup nothing exercised - and the first version of it stated a rule it did not check. `/VALIDATEANSWERS` runs the same
+  # `ValidateClinicAnswers` the page runs, from the environment, writes which field was refused, and leaves before installing anything. Each case
+  # below is one thing a person can actually type wrong, plus one set of answers that must be accepted, so a validator that refuses everything fails
+  # here too.
+  validate:
+    name: the wizard's answers, checked the way the page checks them
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: kelancare-setup
+          path: D:\setup
+
+      - name: six answers a person can type wrong, and one that is right
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
+          if ($setup -eq $null) { throw 'the artifact holds no .exe' }
+          Unblock-File -LiteralPath $setup.FullName
+          $resultFile = Join-Path $env:TEMP 'kelancare-validate-result.txt'
+
+          # One case: the answers go in the environment, the setup answers in a file, and the exit code says whether they were accepted.
+          function Test-Answers([string]$Name, [hashtable]$Values, [bool]$Accepted, [string]$Field) {
+            Remove-Item Env:\KELANCARE_CLINIC_NAME, Env:\KELANCARE_CLINIC_NAME_AR, Env:\KELANCARE_CLINIC_COUNTRY, Env:\KELANCARE_OWNER_EMAIL, Env:\KELANCARE_OWNER_PASSWORD, Env:\KELANCARE_OWNER_PASSWORD_AGAIN -ErrorAction SilentlyContinue
+            foreach ($key in $Values.Keys) { Set-Item -Path ('Env:' + $key) -Value $Values[$key] }
+            Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue
+            $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S','/VALIDATEANSWERS' -PassThru -Wait
+            if (-not (Test-Path -LiteralPath $resultFile)) { throw ($Name + ': the setup wrote no answer to ' + $resultFile) }
+            $lines = Get-Content -LiteralPath $resultFile
+            Write-Host ('--- ' + $Name)
+            $lines | ForEach-Object { Write-Host ('    ' + $_) }
+            $verdict = ($lines | Where-Object { $_ -like 'result: *' }) -replace 'result: ', ''
+            if ($Accepted) {
+              if ($process.ExitCode -ne 0) { throw ($Name + ': accepted answers exited ' + $process.ExitCode) }
+              if ($verdict -ne 'accepted') { throw ($Name + ': the answers should have been accepted, the setup said ' + $verdict) }
+              return
+            }
+            if ($process.ExitCode -eq 0) { throw ($Name + ': refused answers exited 0, so a setup run would carry on and create a clinic it cannot sign in to') }
+            if ($verdict -ne 'refused') { throw ($Name + ': the answers should have been refused, the setup said ' + $verdict) }
+            $refusedField = ($lines | Where-Object { $_ -like 'field: *' }) -replace 'field: ', ''
+            $sentence = ($lines | Where-Object { $_ -like 'sentence: *' }) -replace 'sentence: ', ''
+            if ($refusedField -ne $Field) { throw ($Name + ': refused ' + $refusedField + ', expected ' + $Field) }
+            if ([string]::IsNullOrWhiteSpace($sentence)) { throw ($Name + ': refused with no sentence for the person to read') }
+          }
+
+          $good = @{
+            KELANCARE_CLINIC_NAME = 'El Nasr Dental Clinic'
+            KELANCARE_CLINIC_NAME_AR = 'عيادة النصر للأسنان'
+            KELANCARE_CLINIC_COUNTRY = 'EG'
+            KELANCARE_OWNER_EMAIL = 'owner@elnasr.clinic'
+            KELANCARE_OWNER_PASSWORD = 'Nasr-Clinic-2026'
+          }
+          Test-Answers 'answers that are right' $good $true ''
+
+          $none = @{}
+          Test-Answers 'no answers at all' $none $false "the clinic's name"
+
+          $noEmail = $good.Clone(); $noEmail.Remove('KELANCARE_OWNER_EMAIL')
+          Test-Answers 'a clinic name and no e-mail' $noEmail $false "the Owner's e-mail"
+
+          $noAt = $good.Clone(); $noAt['KELANCARE_OWNER_EMAIL'] = 'owner.elnasr.clinic'
+          Test-Answers 'an e-mail with no @ in it' $noAt $false "the Owner's e-mail"
+
+          $mismatch = $good.Clone(); $mismatch['KELANCARE_OWNER_PASSWORD_AGAIN'] = 'Nasr-Clinic-2027'
+          Test-Answers 'two passwords that are not the same' $mismatch $false "the Owner's password"
+
+          $short = $good.Clone(); $short['KELANCARE_OWNER_PASSWORD'] = 'aaaaaaaa'
+          Test-Answers 'eight small letters, which is long enough and not enough' $short $false "the Owner's password"
+
+          $noDigit = $good.Clone(); $noDigit['KELANCARE_OWNER_PASSWORD'] = 'Abcdefgh'
+          Test-Answers 'a capital letter and no digit' $noDigit $false "the Owner's password"
+
   install:
     name: the setup, run on a machine that has nothing
     needs: build

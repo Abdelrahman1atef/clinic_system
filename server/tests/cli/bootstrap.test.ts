@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { startAudit, waitForAudit } from '../setup/audit';
-import { runBootstrap, assertStrongOwnerPassword, parseArgs, readArgsFile, describeArgs, utf8Hex, BootstrapRefusal, type BootstrapArgs } from '../../src/cli/bootstrap';
+import { runBootstrap, BootstrapAlreadyExists, assertStrongOwnerPassword, parseArgs, readArgsFile, describeArgs, utf8Hex, BootstrapRefusal, type BootstrapArgs } from '../../src/cli/bootstrap';
 
 const ARGS: BootstrapArgs = {
   orgName: 'Bootstrap Test Clinic',
@@ -48,9 +48,12 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
     expect(entry.organization_id).toBe(result.organization.id);
   });
 
-  it('refuses when the organisation already has an active Owner', async () => {
+  it('refuses when the organisation already has an active Owner, and says so as its own answer', async () => {
     await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
     await expect(runBootstrap({ ...ARGS, ownerEmail: 'second-owner@bootstrap-test.clinic' }, 'An0ther-Clinic-Secure!')).rejects.toThrow(BootstrapRefusal);
+    // 079 (#153): the setup reads this as exit code 2 - "a clinic is already here" - rather than as a failure, so it is a class of its own and not
+    // a sentence for the installer to match.
+    await expect(runBootstrap({ ...ARGS, ownerEmail: 'second-owner@bootstrap-test.clinic' }, 'An0ther-Clinic-Secure!')).rejects.toBeInstanceOf(BootstrapAlreadyExists);
   });
 
   it('refuses a password that fails rule 7 (too short / missing a character class)', () => {

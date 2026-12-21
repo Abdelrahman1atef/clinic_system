@@ -31,9 +31,115 @@ Var ClinicPasswordAgain
 Var ClinicValuesFile
 Var ClinicPasswordFile
 
+; The clinic's details are checked in one place, `ValidateClinicAnswers`, and the page is one of its callers rather than the only one: a page that
+; states a rule it does not check is worse than no page, because it tells the person the setup has prevented the failure they are about to hit. The
+; other caller is `/VALIDATEANSWERS`, which the Windows lane runs against the compiled setup with six sets of answers - the only way to prove the
+; refusals without a person clicking them.
+;
+; `$ClinicError` is empty when the answers are good, and otherwise the sentence the person reads. `$ClinicErrorField` names the box the sentence is
+; about, for the lane to assert on rather than on the wording of the sentence.
+Var ClinicError
+Var ClinicErrorField
+
+Function ValidateClinicAnswers
+  StrCpy $ClinicError ""
+  StrCpy $ClinicErrorField ""
+
+  ${If} $ClinicNameEn == ""
+    StrCpy $ClinicErrorField "the clinic's name"
+    StrCpy $ClinicError "The clinic needs a name in English.$\r$\n$\r$\nIt is what the clinic is called on every screen and on every printed invoice."
+    Return
+  ${EndIf}
+
+  ${If} $ClinicOwnerEmail == ""
+    StrCpy $ClinicErrorField "the Owner's e-mail"
+    StrCpy $ClinicError "The Owner needs an e-mail address - it is the name they sign in with."
+    Return
+  ${EndIf}
+  ${StrLoc} $0 "$ClinicOwnerEmail" "@" ">"
+  ${If} $0 == ""
+    StrCpy $ClinicErrorField "the Owner's e-mail"
+    StrCpy $ClinicError "That e-mail address has no @ in it.$\r$\n$\r$\nIt should look like name@clinic.com."
+    Return
+  ${EndIf}
+  ${StrLoc} $0 "$ClinicOwnerEmail" "." ">"
+  ${If} $0 == ""
+    StrCpy $ClinicErrorField "the Owner's e-mail"
+    StrCpy $ClinicError "That e-mail address has no dot in it.$\r$\n$\r$\nIt should look like name@clinic.com."
+    Return
+  ${EndIf}
+
+  ${If} $ClinicPassword == ""
+    StrCpy $ClinicErrorField "the Owner's password"
+    StrCpy $ClinicError "The Owner needs a password to sign in with."
+    Return
+  ${EndIf}
+  ${If} $ClinicPassword != $ClinicPasswordAgain
+    StrCpy $ClinicErrorField "the Owner's password"
+    StrCpy $ClinicError "The two passwords are not the same.$\r$\n$\r$\nType it again in both boxes - a password typed once and mistyped is a clinic nobody can sign in to."
+    Return
+  ${EndIf}
+  StrLen $0 $ClinicPassword
+  ${If} $0 < 8
+    StrCpy $ClinicErrorField "the Owner's password"
+    StrCpy $ClinicError "The password is too short: it needs at least 8 characters."
+    Return
+  ${EndIf}
+
+  ; The three classes the page's own label promises, and the same three `bootstrap.js` refuses a password for missing (server/src/cli/bootstrap.ts,
+  ; spec 6 rule 7). One character at a time: LogicLib has no substring search, and `${StrLoc}` answers "is this character in this set".
+  StrCpy $R0 0
+  StrCpy $R1 ""
+  StrCpy $R2 0
+  StrCpy $R3 0
+  StrCpy $R4 0
+  StrLen $R5 $ClinicPassword
+  ${Do}
+    ${If} $R0 >= $R5
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $R1 "$ClinicPassword" 1 $R0
+    ${StrLoc} $0 "ABCDEFGHIJKLMNOPQRSTUVWXYZ" "$R1" ">"
+    ${If} $0 != ""
+      StrCpy $R2 1
+    ${EndIf}
+    ${StrLoc} $0 "abcdefghijklmnopqrstuvwxyz" "$R1" ">"
+    ${If} $0 != ""
+      StrCpy $R3 1
+    ${EndIf}
+    ${StrLoc} $0 "0123456789" "$R1" ">"
+    ${If} $0 != ""
+      StrCpy $R4 1
+    ${EndIf}
+    IntOp $R0 $R0 + 1
+  ${Loop}
+
+  ${If} $R2 == 0
+    StrCpy $ClinicErrorField "the Owner's password"
+    StrCpy $ClinicError "The password has no capital letter in it.$\r$\n$\r$\nIt needs at least 8 characters, with a capital letter, a small letter and a digit - for example Clinic2026."
+    Return
+  ${EndIf}
+  ${If} $R3 == 0
+    StrCpy $ClinicErrorField "the Owner's password"
+    StrCpy $ClinicError "The password has no small letter in it.$\r$\n$\r$\nIt needs at least 8 characters, with a capital letter, a small letter and a digit - for example Clinic2026."
+    Return
+  ${EndIf}
+  ${If} $R4 == 0
+    StrCpy $ClinicErrorField "the Owner's password"
+    StrCpy $ClinicError "The password has no digit in it.$\r$\n$\r$\nIt needs at least 8 characters, with a capital letter, a small letter and a digit - for example Clinic2026."
+    Return
+  ${EndIf}
+FunctionEnd
+
 ; The countries the product runs in (`server/src/shared/operating-countries.ts`). The country decides the time zone and the currency, so it is asked
 ; rather than guessed; Egypt is first because the clinic this build is for is there.
 Function ClinicPageCreate
+  ; A clinic that already has an Owner is not asked again: the answers would be ignored, and a person who typed them would believe they had changed
+  ; the Owner's password. The marker is written by the install that created the Owner, so an installation whose Owner was never created - the state
+  ; the first version of this setup left behind - still gets the page and can be fixed by running the setup again.
+  ${If} ${FileExists} "C:\ProgramData\Kelancare\Configuration\owner-created.txt"
+    Abort
+  ${EndIf}
   !insertmacro MUI_HEADER_TEXT "The clinic" "Its name, its country, and the sign-in for its Owner."
   nsDialogs::Create 1018
   Pop $ClinicPageDialog
@@ -41,7 +147,7 @@ Function ClinicPageCreate
     Abort
   ${EndIf}
 
-  ${NSD_CreateLabel} 0 0 100% 26u "The setup is about to install the clinic's database, its services and its certificate on this computer.$\r$\nThese answers are the clinic's name and how its Owner signs in. The Owner can change the password later from inside the app."
+  ${NSD_CreateLabel} 0 0 100% 26u "The setup is about to install the clinic's database, its services and its certificate on this computer.$\r$\nThese answers are the clinic's name and how its Owner signs in. This page appears once, when the clinic is created; running the setup again does not ask, and does not change the Owner's sign-in. The Owner can change the password later from inside the app."
   Pop $0
 
   ${NSD_CreateLabel} 0 34u 40% 12u "Clinic name (English)"
@@ -135,35 +241,10 @@ Function ClinicPageLeave
   ${EndIf}
 
   ; Every refusal names the field and says what to do, because the person reading it is standing in a clinic and has one chance to get this right.
-  ${If} $ClinicNameEn == ""
-    MessageBox MB_ICONEXCLAMATION|MB_OK "The clinic needs a name in English.$\r$\n$\r$\nIt is what the clinic is called on every screen and on every printed invoice."
-    Abort
-  ${EndIf}
-  ${If} $ClinicOwnerEmail == ""
-    MessageBox MB_ICONEXCLAMATION|MB_OK "The Owner needs an e-mail address - it is the name they sign in with."
-    Abort
-  ${EndIf}
-  ${StrLoc} $0 "$ClinicOwnerEmail" "@" ">"
-  ${If} $0 == ""
-    MessageBox MB_ICONEXCLAMATION|MB_OK "That e-mail address has no @ in it.$\r$\n$\r$\nIt should look like name@clinic.com."
-    Abort
-  ${EndIf}
-  ${StrLoc} $0 "$ClinicOwnerEmail" "." ">"
-  ${If} $0 == ""
-    MessageBox MB_ICONEXCLAMATION|MB_OK "That e-mail address has no dot after the @.$\r$\n$\r$\nIt should look like name@clinic.com."
-    Abort
-  ${EndIf}
-  ${If} $ClinicPassword == ""
-    MessageBox MB_ICONEXCLAMATION|MB_OK "The Owner needs a password to sign in with."
-    Abort
-  ${EndIf}
-  ${If} $ClinicPassword != $ClinicPasswordAgain
-    MessageBox MB_ICONEXCLAMATION|MB_OK "The two passwords are not the same.$\r$\n$\r$\nType it again in both boxes - a password typed once and mistyped is a clinic nobody can sign in to."
-    Abort
-  ${EndIf}
-  StrLen $0 $ClinicPassword
-  ${If} $0 < 8
-    MessageBox MB_ICONEXCLAMATION|MB_OK "The password is too short: it needs at least 8 characters."
+  ; The sentences live in `ValidateClinicAnswers`, which is what keeps the page and the lane's checks from drifting apart.
+  Call ValidateClinicAnswers
+  ${If} $ClinicError != ""
+    MessageBox MB_ICONEXCLAMATION|MB_OK "$ClinicError"
     Abort
   ${EndIf}
 

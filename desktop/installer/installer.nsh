@@ -18,11 +18,62 @@
 ; number is `nsExec` failing to start PowerShell at all - which the box must not render as "step error of 9".
 
 !include "LogicLib.nsh"
+!include "FileFunc.nsh"
 !include "${__FILEDIR__}\generated\address.nsh"
 !include "${__FILEDIR__}\clinic-page.nsh"
 
 ; The installation the payload builds: `native-stack.ps1`'s own defaults, which the clinic's services run from.
 !define CLINIC_HOST "C:\Program Files\Kelancare\Host"
+
+; The clinic's details, checked by the same function the page uses, without a window: the Windows lane runs the compiled setup with
+; `/VALIDATEANSWERS` and one set of answers per case, and reads which field was refused from a file rather than from a box nobody can click. It is
+; the only way to prove the page's refusals in a lane, and it runs in seconds because it stops before anything is installed.
+Function ValidateAnswersFromEnvironment
+  ReadEnvStr $ClinicNameEn "KELANCARE_CLINIC_NAME"
+  ReadEnvStr $ClinicNameAr "KELANCARE_CLINIC_NAME_AR"
+  ReadEnvStr $ClinicCountry "KELANCARE_CLINIC_COUNTRY"
+  ReadEnvStr $ClinicOwnerEmail "KELANCARE_OWNER_EMAIL"
+  ReadEnvStr $ClinicPassword "KELANCARE_OWNER_PASSWORD"
+  ReadEnvStr $ClinicPasswordAgain "KELANCARE_OWNER_PASSWORD_AGAIN"
+  ; One password unless the case is about the two not matching, which is why there is a sixth variable at all.
+  ${If} $ClinicPasswordAgain == ""
+    StrCpy $ClinicPasswordAgain $ClinicPassword
+  ${EndIf}
+  Call ValidateClinicAnswers
+
+  FileOpen $0 "$TEMP\kelancare-validate-result.txt" w
+  ${If} $ClinicError == ""
+    FileWrite $0 "result: accepted$\r$\n"
+  ${Else}
+    FileWrite $0 "result: refused$\r$\n"
+    FileWrite $0 "field: $ClinicErrorField$\r$\n"
+    ; The sentence is written whole except its blank line: the file is read line by line, and a sentence that is itself three lines would be
+    ; read as three facts.
+    StrCpy $1 $ClinicError 400
+    ${StrLoc} $2 "$1" "$\r$\n" ">"
+    ${If} $2 != ""
+      StrCpy $1 $1 $2
+    ${EndIf}
+    FileWrite $0 "sentence: $1$\r$\n"
+  ${EndIf}
+  FileClose $0
+FunctionEnd
+
+!macro customInit
+  ; `/VALIDATEANSWERS` is not an installation: it answers, writes the answer, and leaves. It is checked before anything else in `.onInit` so it
+  ; cannot touch an installed clinic on a runner that already has one.
+  ${GetParameters} $R9
+  ${StrLoc} $R8 "$R9" "/VALIDATEANSWERS" ">"
+  ${If} $R8 != ""
+    Call ValidateAnswersFromEnvironment
+    ${If} $ClinicError == ""
+      SetErrorLevel 0
+    ${Else}
+      SetErrorLevel 1
+    ${EndIf}
+    Quit
+  ${EndIf}
+!macroend
 
 ; The wizard's one page. Silent installs skip it, and `CreateOwnerStep` then takes the same five values from the environment.
 !macro customPageAfterChangeDir
@@ -58,6 +109,13 @@ FunctionEnd
 Function CreateOwnerStep
   StrCpy $ClinicValuesFile "$TEMP\kelancare-clinic.txt"
   StrCpy $ClinicPasswordFile "$TEMP\kelancare-owner-password.txt"
+  ; A clinic that already has an Owner is not asked for one again, and nothing is changed: `bootstrap.js` refuses a second Owner anyway, and a person
+  ; who typed these answers would believe they had set the Owner's password. The marker is written below, by the install that created the Owner.
+  ${If} ${FileExists} "C:\ProgramData\Kelancare\Configuration\owner-created.txt"
+    DetailPrint "A clinic with its Owner is already on this computer; nothing was created and nothing was changed."
+    !insertmacro AppendResultLine "clinic: already existed - not asked again, and not changed"
+    Return
+  ${EndIf}
   ${If} ${Silent}
     ReadEnvStr $ClinicNameEn "KELANCARE_CLINIC_NAME"
     ReadEnvStr $ClinicNameAr "KELANCARE_CLINIC_NAME_AR"
@@ -69,6 +127,8 @@ Function CreateOwnerStep
     ${OrIf} $ClinicPassword == ""
       DetailPrint "No clinic was created: this setup ran silently and was given no KELANCARE_CLINIC_NAME, KELANCARE_OWNER_EMAIL and KELANCARE_OWNER_PASSWORD."
       !insertmacro AppendResultLine "clinic: not created - a silent install was given no KELANCARE_* values"
+      ; A setup that installs a clinic nobody can sign in to has not succeeded, and must not tell whatever is watching it that it did.
+      SetErrorLevel 1
       Return
     ${EndIf}
     Call WriteClinicValues
@@ -79,6 +139,7 @@ Function CreateOwnerStep
   ${OrIf} $ClinicPassword == ""
     DetailPrint "No clinic was created: the setup did not receive the clinic's name, the Owner's e-mail and password."
     !insertmacro AppendResultLine "clinic: not created - the setup received no answers"
+    SetErrorLevel 1
     ${IfNot} ${Silent}
       MessageBox MB_ICONSTOP|MB_OK "Kelan Care is installed and running, but no clinic was created, because the setup did not receive the clinic's name and the Owner's sign-in.$\r$\n$\r$\nRun this setup again; it will ask for them. If it does not ask, send us this message and the file kelancare-setup-result.txt from your temporary folder."
     ${EndIf}
@@ -86,13 +147,19 @@ Function CreateOwnerStep
   ${EndIf}
 
   DetailPrint "Creating the clinic and its Owner..."
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\create-owner.ps1" -ValuesFile "$ClinicValuesFile" -PasswordFile "$ClinicPasswordFile" -NodeExe "${CLINIC_HOST}\node\node.exe" -BootstrapScript "${CLINIC_HOST}\app\dist\cli\bootstrap.js" -EnvFile "C:\ProgramData\Kelancare\Configuration\.env" -WorkDir "${CLINIC_HOST}\app"'
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\create-owner.ps1" -ValuesFile "$ClinicValuesFile" -PasswordFile "$ClinicPasswordFile" -ReportFile "$TEMP\kelancare-bootstrap-result.json" -NodeExe "${CLINIC_HOST}\node\node.exe" -BootstrapScript "${CLINIC_HOST}\app\dist\cli\bootstrap.js" -EnvFile "C:\ProgramData\Kelancare\Configuration\.env" -WorkDir "${CLINIC_HOST}\app"'
   Pop $0
   Delete "$ClinicValuesFile"
   Delete "$ClinicPasswordFile"
   ${If} $0 == 0
     DetailPrint "The clinic was created. Its Owner signs in as $ClinicOwnerEmail."
     !insertmacro AppendResultLine "clinic: created for $ClinicOwnerEmail"
+    ; The record that makes this page a once-only page. It says only that an Owner was created and for which address - no secret, and nothing that
+    ; would help someone who can read it, since they can already read the clinic's data folder.
+    CreateDirectory "C:\ProgramData\Kelancare\Configuration"
+    FileOpen $3 "C:\ProgramData\Kelancare\Configuration\owner-created.txt" w
+    FileWrite $3 "owner: $ClinicOwnerEmail$\r$\n"
+    FileClose $3
   ${ElseIf} $0 == 2
     DetailPrint "A clinic and its Owner already exist on this computer; nothing was created."
     !insertmacro AppendResultLine "clinic: already existed"
@@ -176,6 +243,9 @@ FunctionEnd
 !macroend
 
 !macro customUnInstall
+  ; Without the marker a reinstall asks for the clinic's details again, which is right: after an uninstall nobody can tell from here whether the
+  ; clinic's data survived, and `bootstrap.js` answers "already exists" if it did.
+  Delete "C:\ProgramData\Kelancare\Configuration\owner-created.txt"
   DetailPrint "Removing the certificate this install added, if it added one..."
   nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\trust-root.ps1" -Remove'
   Pop $0

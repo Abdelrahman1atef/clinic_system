@@ -36,7 +36,11 @@ param(
   [Parameter(Mandatory = $true)][string]$EnvFile,
   # The directory the CLI runs from - `Host\app`, where its `node_modules` and `prisma` are.
   [string]$WorkDir = '',
-  [string]$ResultFile = (Join-Path $env:TEMP 'kelancare-owner-result.txt')
+  [string]$ResultFile = (Join-Path $env:TEMP 'kelancare-owner-result.txt'),
+  # What `bootstrap.js` says it did, as JSON it wrote itself. Success is decided by the exit code and this file, never by reading the CLI's prose: a
+  # log line that happens to contain a phrase is not an account of what happened, and this is the step that decides whether the setup says a clinic was
+  # created.
+  [string]$ReportFile = (Join-Path $env:TEMP 'kelancare-bootstrap-result.json')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -100,10 +104,12 @@ $password = ''
 
 $saved = (Get-Location).Path
 try {
+  # A report from an earlier run must not be read as this run's: the file is this run's account or nothing.
+  Remove-Item -LiteralPath $ReportFile -Force -ErrorAction SilentlyContinue
   $env:BOOTSTRAP_ARGS_FILE = $jsonFile
   $env:OWNER_PASSWORD_FILE = $passwordUtf8
   Set-Location -LiteralPath $WorkDir
-  $output = & $NodeExe ("--env-file=" + $EnvFile) $BootstrapScript 2>&1 | ForEach-Object { "$_" }
+  $output = & $NodeExe ("--env-file=" + $EnvFile) $BootstrapScript ("--report-file=" + $ReportFile) 2>&1 | ForEach-Object { "$_" }
   $code = $LASTEXITCODE
 }
 finally {
@@ -118,15 +124,26 @@ finally {
 $text = ($output -join "`n")
 foreach ($line in $output) { Write-Host ('    ' + $line) }
 
-if ($code -eq 0 -and $text -match 'bootstrap complete') {
+# What the CLI reported, as the JSON it wrote. A missing or unreadable report is a refusal even when the exit code was 0: a clinic that cannot be
+# described is not a clinic this script will claim to have created.
+$report = $null
+try {
+  if (Test-Path -LiteralPath $ReportFile) { $report = Get-Content -LiteralPath $ReportFile -Raw | ConvertFrom-Json }
+} catch {
+  $report = $null
+}
+
+if ($code -eq 0 -and $report -ne $null -and $report.ok -eq $true) {
   Write-Result ('the clinic ' + $orgName + ' was created, and its Owner signs in as ' + $ownerEmail)
   exit 0
 }
-if ($text -match 'already has an active Owner') {
+if ($code -eq 2 -and $report -ne $null -and $report.alreadyExists -eq $true) {
   Write-Result ('a clinic and its Owner already exist on this computer; nothing was created. The Owner signs in as ' + $ownerEmail)
   exit 2
 }
-$reason = ($output | Where-Object { $_ -match 'bootstrap refused' } | Select-Object -First 1)
-if ($reason -eq $null) { $reason = $text.Trim() }
+$reason = $null
+if ($report -ne $null -and $report.refused) { $reason = $report.refused }
+if (-not $reason) { $reason = ($output | Where-Object { $_ -match 'bootstrap refused' } | Select-Object -First 1) }
+if (-not $reason) { $reason = $text.Trim() }
 Write-Result ('the clinic was not created: ' + $reason)
 exit 1

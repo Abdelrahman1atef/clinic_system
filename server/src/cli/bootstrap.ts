@@ -66,6 +66,13 @@ export interface BootstrapArgs {
 
 export class BootstrapRefusal extends Error {}
 
+/**
+ * 079 (#153): "there is already an Owner" is not a refusal like the others - it is the answer a second run of the setup gets on a machine that is
+ * already set up, and the installer has to tell the two apart. It is an exit code of its own (2) rather than a phrase to match, because a phrase is a
+ * thing a log line can contain by accident.
+ */
+export class BootstrapAlreadyExists extends BootstrapRefusal {}
+
 /** Spec §6 rule 7: 8+ characters with a lowercase, an uppercase and a digit. */
 const meetsComplexity = (password: string): boolean =>
   password.length >= PASSWORD_MIN_LENGTH && /[a-z]/.test(password) && /[A-Z]/.test(password) && /[0-9]/.test(password);
@@ -93,7 +100,7 @@ export const runBootstrap = async (args: BootstrapArgs, password: string) => {
   if (existing) {
     const activeOwners = await runAsOrganization(existing.id, () => userRepository.countActiveOwners(existing.id));
     if (activeOwners > 0) {
-      throw new BootstrapRefusal(`organisation "${args.orgName}" already has an active Owner`);
+      throw new BootstrapAlreadyExists(`organisation "${args.orgName}" already has an active Owner`);
     }
   }
 
@@ -291,7 +298,29 @@ export const describeArgs = (args: BootstrapArgs): Record<string, unknown> => ({
   ownerIsProvider: args.ownerIsProvider,
 });
 
+/**
+ * 079 (#153): what this process did, as JSON, for the installer to read instead of the console. Written on the way out, success or refusal, so the
+ * step that decides whether the setup says "a clinic was created" is reading a fact rather than a sentence.
+ */
+const writeReport = (path: string | null, body: Record<string, unknown>): void => {
+  if (path === null) return;
+  try {
+    fs.writeFileSync(path, JSON.stringify(body), 'utf8');
+  } catch {
+    // A report that cannot be written is not a reason to fail an install that worked; the exit code still says what happened.
+  }
+};
+
+/** `--report-file <path>`, or null. Read from argv before parsing, because a refusal happens before the arguments are valid. */
+const reportFilePath = (argv: string[]): string | null => {
+  const at = argv.indexOf('--report-file');
+  if (at === -1) return null;
+  const value = argv[at + 1];
+  return value === undefined || value.startsWith('--') ? null : value;
+};
+
 const main = async () => {
+  const reportFile = reportFilePath(process.argv.slice(2));
   try {
     const args = parseArgs(process.argv.slice(2), readArgsFile(process.env.BOOTSTRAP_ARGS_FILE));
     // 079 (WP-06): what this process parsed, in ASCII only, before anything is written. The installer compares the hex against
@@ -302,10 +331,13 @@ const main = async () => {
     }
     const password = await resolvePassword();
     const result = await runBootstrap(args, password);
+    writeReport(reportFile, { ok: true, organization: result.organization.name, owner: result.owner.email });
     console.log(`bootstrap complete: org=${result.organization.name} branch=${result.branch.code} owner=${result.owner.email}`);
   } catch (err) {
-    console.error(`bootstrap refused: ${err instanceof Error ? err.message : String(err)}`);
-    process.exitCode = 1;
+    const message = err instanceof Error ? err.message : String(err);
+    writeReport(reportFile, { ok: false, alreadyExists: err instanceof BootstrapAlreadyExists, refused: message });
+    console.error(`bootstrap refused: ${message}`);
+    process.exitCode = err instanceof BootstrapAlreadyExists ? 2 : 1;
   }
 };
 
