@@ -320,6 +320,18 @@ describe('clinical writes at the version the writer saw (CLN-04)', () => {
       expect((await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).treatment_plan_id).toBe(winner);
     });
 
+    it('a write that names no version is accepted, as before - the refusal is for writers that name one', async () => {
+      const visit = await openDoctorVisit();
+      const v = (await owner('get', `encounters/${visit.id}`)).body.data.updated_at as string;
+      expect((await owner('put', `encounters/${visit.id}`, { clinical_notes: 'Seen', expected_updated_at: v })).status).toBe(200);
+      // CLN-04 (`shared/version.ts`): an older client or a script that cannot send the version is not locked out of a clinical write.
+      expect((await asDoctor('put', `encounters/${visit.id}/case`, { closed: true })).status).toBe(200);
+      expect((await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).case_closed).toBe(true);
+      const [plan] = await twoPlans(await patientOf(visit.id));
+      expect((await asDoctor('put', `encounters/${visit.id}/treatment-plan`, { treatment_plan_id: plan })).status).toBe(200);
+      expect((await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).treatment_plan_id).toBe(plan);
+    });
+
     it('a provider who is not on the visit is refused, and nothing is written', async () => {
       const visit = await openDoctorVisit();
       const v = (await owner('get', `encounters/${visit.id}`)).body.data.updated_at as string;

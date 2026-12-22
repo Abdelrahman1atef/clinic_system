@@ -535,6 +535,8 @@ export const setCaseClosed = async (id: string, closed: boolean, expected: Date 
     ? { case_closed: true, case_closed_at: new Date(), case_closed_by: actor.id }
     : { case_closed: false, case_closed_at: null, case_closed_by: null };
   const authorize = (tx: Prisma.TransactionClient) => assertEncounterProviderResponsible(id, actor, tx);
+  // CLN-04 (`shared/version.ts`): a caller that names no version is accepted, as before - an older client or a script must not be locked
+  // out of a clinical write. The conflict is refused between writers that name the version they read.
   const updated = expected ? await repo.updateIfCurrent(id, expected, data, authorize) : await repo.update(id, data, authorize);
   if (!updated) throw staleWrite();
   await invalidatePatient(existing.patient_id, existing.branch_id);
@@ -557,6 +559,7 @@ export const setTreatmentPlan = async (id: string, planId: string | null, expect
     await assertSessionPlan(planId, existing.patient_id, actor.organization_id);
   }
   const authorize = (tx: Prisma.TransactionClient) => assertEncounterProviderResponsible(id, actor, tx);
+  // CLN-04, as above: no version named = accepted as before; the refusal is for writers that name one.
   const updated = expected
     ? await repo.updateIfCurrent(id, expected, { treatment_plan_id: planId }, authorize)
     : await repo.update(id, { treatment_plan_id: planId }, authorize);
