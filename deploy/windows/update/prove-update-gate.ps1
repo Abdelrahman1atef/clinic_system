@@ -126,7 +126,14 @@ Say ('      other   ' + ($other.Thumbprint -replace '\s', '').ToUpperInvariant()
 
 # A stand-in installer: the gate checks that the file the manifest names is present and is the file the manifest's digest describes, and a real
 # 671 MB setup would only make this proof slower. Any PE file can carry an Authenticode signature; this one is the runner's own Notepad.
-$standInSource = Join-Path $env:SystemRoot 'System32\notepad.exe'
+# 079 (#409): the stand-in has to be an *unsigned* executable, because `Set-AuthenticodeSignature` appends to a file that already carries a signature and
+# `Get-AuthenticodeSignature` reports the first one. `notepad.exe` is signed by Microsoft, so every package the proof built was "signed, but not by a
+# certificate this machine trusts" - the gate was right and the harness was lying about what it had made. The shell's own executable is what a real
+# package carries and is unsigned until a release is signed.
+$standInSource = Join-Path $InstallRoot 'Kelan Care Server.exe'
+if (-not (Test-Path -LiteralPath $standInSource)) {
+  throw ('the proof needs an unsigned executable to stand in for the installer, and there is none at ' + $standInSource + '. A stand-in that is already signed makes every row blame the gate for the harness.')
+}
 
 function New-ManifestSignature([string]$manifestPath, [string]$signaturePath, $certificate) {
   $content = New-Object System.Security.Cryptography.Pkcs.ContentInfo(, [System.IO.File]::ReadAllBytes($manifestPath))
@@ -158,6 +165,15 @@ function New-Package {
     $signer = $trusted
     if ($SignWithOtherKey) { $signer = $other }
     Set-AuthenticodeSignature -LiteralPath $installerPath -Certificate $signer -HashAlgorithm SHA256 | Out-Null
+    # The assertion that would have caught the stand-in: if the file already carried a signature, `Set-AuthenticodeSignature` appends and
+    # `Get-AuthenticodeSignature` reports the first one, so every row would fail as "signed by a certificate this machine does not trust" while the
+    # package the proof built was fine.
+    $signed = Get-AuthenticodeSignature -LiteralPath $installerPath
+    if ($null -eq $signed.SignerCertificate -or $signed.SignerCertificate.Thumbprint -ne $signer.Thumbprint) {
+      $who = 'nothing'
+      if ($null -ne $signed.SignerCertificate) { $who = $signed.SignerCertificate.Thumbprint }
+      throw ('the installer in package ' + $Name + ' is signed by ' + $who + ', not by the certificate this proof just used (' + $signer.Thumbprint + '). The stand-in carries a signature of its own, so this package proves nothing about the gate.')
+    }
   }
   $digest = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
   if ($null -eq $SchemaFrom) { $SchemaFrom = @(, $applied) }
