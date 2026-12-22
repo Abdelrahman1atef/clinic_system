@@ -209,19 +209,19 @@ Function ClinicPageCreate
   ${NSD_CreateLabel} 0 0 100% 26u "The setup is about to install the clinic's database, its services and its certificate on this computer.$\r$\nThese answers are the clinic's name and how its Owner signs in. This page appears once, when the clinic is created; running the setup again does not ask, and does not change the Owner's sign-in. The Owner can change the password later from inside the app."
   Pop $0
 
-  ${NSD_CreateLabel} 0 34u 40% 12u "Clinic name (English)"
+  ${NSD_CreateLabel} 0 30u 40% 12u "Clinic name (English)"
   Pop $0
-  ${NSD_CreateText} 42% 32u 58% 13u "$ClinicNameEn"
+  ${NSD_CreateText} 42% 28u 58% 13u "$ClinicNameEn"
   Pop $ClinicNameEnField
 
-  ${NSD_CreateLabel} 0 52u 40% 12u "Clinic name (Arabic)"
+  ${NSD_CreateLabel} 0 44u 40% 12u "Clinic name (Arabic)"
   Pop $0
-  ${NSD_CreateText} 42% 50u 58% 13u "$ClinicNameAr"
+  ${NSD_CreateText} 42% 42u 58% 13u "$ClinicNameAr"
   Pop $ClinicNameArField
 
-  ${NSD_CreateLabel} 0 70u 40% 12u "Country"
+  ${NSD_CreateLabel} 0 58u 40% 12u "Country"
   Pop $0
-  ${NSD_CreateDropList} 42% 68u 58% 60u ""
+  ${NSD_CreateDropList} 42% 56u 58% 60u ""
   Pop $ClinicCountryField
   ${NSD_CB_AddString} $ClinicCountryField "Egypt"
   ${NSD_CB_AddString} $ClinicCountryField "Saudi Arabia"
@@ -252,29 +252,29 @@ Function ClinicPageCreate
     ${NSD_CB_SelectString} $ClinicCountryField "Egypt"
   ${EndIf}
 
-  ${NSD_CreateLabel} 0 88u 40% 12u "Owner's e-mail"
+  ${NSD_CreateLabel} 0 72u 40% 12u "Owner's e-mail"
   Pop $0
-  ${NSD_CreateText} 42% 86u 58% 13u "$ClinicOwnerEmail"
+  ${NSD_CreateText} 42% 70u 58% 13u "$ClinicOwnerEmail"
   Pop $ClinicOwnerEmailField
 
-  ${NSD_CreateLabel} 0 106u 40% 12u "Owner's password"
+  ${NSD_CreateLabel} 0 86u 40% 12u "Owner's password"
   Pop $0
-  ${NSD_CreatePassword} 42% 104u 58% 13u "$ClinicPassword"
+  ${NSD_CreatePassword} 42% 84u 58% 13u "$ClinicPassword"
   Pop $ClinicPasswordField
 
-  ${NSD_CreateLabel} 0 124u 40% 12u "The same password again"
+  ${NSD_CreateLabel} 0 100u 40% 12u "The same password again"
   Pop $0
-  ${NSD_CreatePassword} 42% 122u 58% 13u "$ClinicPasswordAgain"
+  ${NSD_CreatePassword} 42% 98u 58% 13u "$ClinicPasswordAgain"
   Pop $ClinicPasswordAgainField
 
   ; #371: a password field with no way to see what was typed, on the screen that creates the only account on the machine. The Owner asked for it after
   ; mistyping his own address and having no way to check either field. It reveals **both** fields or neither: a toggle that showed one and not the other
   ; would let the two disagree while the person is comparing them, which is the one thing this page must not do.
-  ${NSD_CreateCheckbox} 42% 138u 58% 12u "Show the password"
+  ${NSD_CreateCheckbox} 42% 112u 58% 12u "Show the password"
   Pop $ClinicShowPassword
   ${NSD_OnClick} $ClinicShowPassword RevealPassword
 
-  ${NSD_CreateLabel} 0 154u 100% 26u "The password needs at least 8 characters, with a capital letter, a small letter and a digit. It is not sent anywhere, and it is not written to any log."
+  ${NSD_CreateLabel} 0 126u 100% 12u "At least 8 characters, with a capital letter, a small letter and a digit."
   Pop $0
 
   nsDialogs::Show
