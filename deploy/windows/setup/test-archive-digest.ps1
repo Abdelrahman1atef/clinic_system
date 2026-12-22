@@ -94,7 +94,9 @@ foreach ($relative in $consumers) {
   $path = Join-Path $RepoRoot ($relative -replace '[\\/]', [System.IO.Path]::DirectorySeparatorChar)
   if (-not (Test-Path -LiteralPath $path)) { Check ($relative + ' exists') $false 'not found'; continue }
   $text = Get-Content -LiteralPath $path -Raw
-  Check ($relative + ' loads the shared check') ($text -match 'archive-digest\.ps1') 'it does not mention archive-digest.ps1'
+  # The dot-source, not the filename: `archive-digest.ps1` is named in a comment above it in every consumer, so matching the word would pass with the
+  # load deleted - and the load is the line whose absence makes the file inert.
+  Check ($relative + ' loads the shared check') ($text -match '(?m)^\s*\.\s+\(Join-Path') 'it does not dot-source archive-digest.ps1'
   # The PostgreSQL pin itself, not any digest: `build-payload.ps1` legitimately pins the portable Git archive too, and that value is a different
   # decision with its own check. What must not be copied is this number.
   Check ($relative + ' carries no copy of the pinned digest') (-not ($text -match $pinned)) 'the pinned digest is written into this file; it lives in archive-digest.ps1 only'
