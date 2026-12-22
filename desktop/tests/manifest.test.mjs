@@ -890,3 +890,32 @@ test('a managed install hands the clinic over in a file beside the setup, and th
   assert.equal(/\[0\.\.0\]\.Length/.test(installJob), false, 'the log does not report a constant in place of a measurement');
   assert.match(installJob, /the Arabic name in it is ' \+ \$expectedAr\.Length \+ ' characters/, "it reports the Arabic name's own length");
 });
+
+test('the setup asks for the Owner\'s name, and a name nobody typed is never invented', () => {
+  // Owner's report 2026-12-22: his dashboard greeted him as *OWNER account*. The greeting was not a role label - the CLI filled in "Owner" / "Account"
+  // for an Owner whose name the setup never asked for, and that stand-in became the person's name in the database. The setup asks now, the answer is
+  // optional, and a blank answer reaches the CLI as no name at all rather than as an empty one.
+  const page = fs.readFileSync(path.join(root, 'installer/clinic-page.nsh'), 'utf8');
+  const nsh = fs.readFileSync(path.join(root, build.nsis.include), 'utf8');
+  const script = fs.readFileSync(path.join(root, 'installer/create-owner.ps1'), 'utf8');
+
+  // The page: a field, read on leave, and no refusal for leaving it empty.
+  assert.match(page, /\$\{NSD_CreateLabel\}[^\n]*Your name \(optional\)/);
+  assert.match(page, /\$\{NSD_CreateText\}[^\n]*\$ClinicOwnerName\b/);
+  assert.match(page, /\$\{NSD_GetText\} \$ClinicOwnerNameField \$ClinicOwnerName/);
+  assert.equal(/ClinicErrorField "your name"/.test(page), false, 'an empty name is not a refusal: a clinic may skip it and set it in the app');
+
+  // The fifth line of the hand-off, written by both writers and read by both readers.
+  for (const file of [page, nsh]) {
+    assert.match(file, /FileWriteUTF16LE \$0 "\$ClinicOwnerEmail\$\\r\$\\n"\s*\n\s*FileWriteUTF16LE \$0 "\$ClinicOwnerName\$\\r\$\\n"/, 'the name follows the e-mail in the values file');
+  }
+  assert.match(nsh, /FileReadUTF16LE \$0 \$ClinicOwnerEmail\s*\n\s*FileReadUTF16LE \$0 \$ClinicOwnerName/);
+  // A silent install can supply it too, and the half-a-hand-off reset clears it with the rest.
+  assert.match(nsh, /ReadEnvStr \$ClinicOwnerName "KELANCARE_OWNER_NAME"/);
+  assert.match(nsh, /StrCpy \$ClinicOwnerEmail ""\s*\n\s*StrCpy \$ClinicOwnerName ""/);
+
+  // The script hands the CLI the name only when there is one: `ownerFirstName: ""` would be a name that is not one.
+  assert.match(script, /\$ownerName = \$lines\[4\]\.Trim\(\)/);
+  assert.match(script, /if \(\$ownerName -ne ''\) \{ ',"ownerFirstName":'/);
+  assert.equal(/,"ownerFirstName":""/.test(script), false, 'an empty name is left out of the arguments, not sent as empty');
+});
