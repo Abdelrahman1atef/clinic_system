@@ -122,9 +122,13 @@ BUILD_LOG="$(mktemp)"
 
 step "1. build the backup image (BKP-01)"
 START_BUILD=$(date +%s)
+# This script runs under `set -e`. A bare call here would end it on the function's non-zero return, before the case below could read that status: a
+# retry that succeeded would fail the job with the retry's own exit code and never print its pass, and a real error would exit before the build's
+# output was shown. `|| rc=$?` keeps the status a value instead of a trigger, which is what the case needs.
+rc=0
 build_with_stall_retry "$BUILD_LOG" "$BUILD_TIMEOUT" \
-  docker build -q -f deploy/backup/Dockerfile -t "$IMAGE" .
-case $? in
+  docker build -q -f deploy/backup/Dockerfile -t "$IMAGE" . || rc=$?
+case $rc in
   0)
     pass "backup image built in $(( $(date +%s) - START_BUILD ))s"
     ;;
