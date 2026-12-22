@@ -24,7 +24,7 @@ import { buildInvoicePdfBlob } from '../components/billing/invoicePdf';
 import { buildPaymentTicketBlob } from '../components/billing/ticketPdf';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import { SendMessageDialog } from '../components/messages/SendMessageDialog';
-import { INVOICE_STATUS_VARIANT, invoicePath, cancellationReasonText, invoiceLabel, lineDescription, mayPrintTicket, personName, warningKey } from '../components/billing/status';
+import { INVOICE_STATUS_VARIANT, invoicePath, cancellationReasonText, invoiceLabel, lineDescription, personName, warningKey } from '../components/billing/status';
 import {
   Alert, Badge, Button, DetailCard, DetailRow, Input, Modal, PageHeader, SegmentedControl, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead,
   TableHeaderCell, TableRow, useToast,
@@ -51,7 +51,7 @@ export default function Invoice() {
   const [labelMode] = useToothLabelMode();
   const navigate = useNavigate();
   const toast = useToast();
-  const { can, scopeOf } = usePermissions();
+  const { can } = usePermissions();
   // 037 (MVP v1.33 §12 rule 30): only Invoices Discount holders set a discount (the invoice's or a line's).
   const canDiscount = can('invoices', 'discount');
   const { user } = useAuth();
@@ -613,7 +613,7 @@ export default function Invoice() {
                           buildPdfBlob={buildReceiptPdf(p)}
                         />
                       )}
-                      {can('payments', 'read') && mayPrintTicket({ received_by: p.received_by_user?.id ?? null }, { id: user?.id, scope: scopeOf('payments', 'read') }) && (
+                      {can('payments', 'read') && (
                         <ReportMenu
                           label={t('payment.print_ticket')}
                           kind="ticket"

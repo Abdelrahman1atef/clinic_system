@@ -47,14 +47,3 @@ export const lineDescription = (
   t: Translate
 ): string =>
   item.line_kind === 'consultation' && !item.service_id && visitCategory ? t(`invoice.consultation_line.${visitCategory}`, { defaultValue: item.description }) : item.description;
-
-/**
- * 050 (MVP v1.48 §12 rule 37), mirrored on the screen: `GET /payments/:id/ticket` serves a reader whose `payments:read`
- * is not `all` only the payments they took, and answers 404 for anyone else's (`payment.service.ts` `paymentTicket`).
- * Offering the action where the server refuses gives a button that exists only to be rejected - and a ticket is
- * reprinted from the desk that took the payment anyway.
- */
-export const mayPrintTicket = (
-  payment: { received_by: string | null },
-  viewer: { id?: string | null; scope: 'all' | 'own' | 'summary' | 'financial' | null },
-): boolean => viewer.scope === 'all' || (!!viewer.id && payment.received_by === viewer.id);
