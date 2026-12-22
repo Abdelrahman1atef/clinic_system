@@ -128,8 +128,13 @@ describe('GET /reports/patients', () => {
 
   it('trends the distinct patients of each bucket while the totals count each patient once (scenario 4)', async () => {
     const weeks = await read(`${SEPTEMBER}&group_by=week`);
-    // Owner decision 2026-12-22: the weeks are the clinic's weeks — Saturday first by default — so a visit's bucket is its
-    // Saturday-to-Friday week, not Sunday's (September 2026 opens on a Tuesday, in the week from Saturday 29 August).
+    // Owner decision 2026-12-22: the weeks are the clinic's weeks — Saturday first by default. The arithmetic, from the
+    // fixture's September visits (P1 on 3, 4 and 17; P2 on 10 and 24; P3 on 5 and 15; P6 on 25 — P4's 12 Sep is cancelled
+    // and P5's 20 Sep still open, so neither is a visit): Saturday weeks hold 29 Aug–4 Sep {P1}, 5–11 Sep {P3, P2},
+    // 12–18 Sep {P3, P1}, 19–25 Sep {P2, P6}, 26–30 Sep {}. Every visit is in exactly one bucket. Against Sunday weeks the
+    // one visit that crosses is P3's Saturday 5 September, which is why week one is {P1} with no new patient instead of
+    // {P1, P3} with one: it moves to the next bucket, and the month's totals stay 4 seen / 2 new / 2 returning (asserted
+    // just below), because no visit is lost or counted twice under either grid.
     expect(weeks.trend).toEqual([
       { period: '2026-08-29', from: '2026-09-01', to: '2026-09-04', seen: 1, new: 0, returning: 1 },
       { period: '2026-09-05', from: '2026-09-05', to: '2026-09-11', seen: 2, new: 2, returning: 0 },
