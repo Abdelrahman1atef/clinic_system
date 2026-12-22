@@ -12,7 +12,7 @@ export const findUserById = (id: string) => bypassDb.user.findUnique({ where: { 
 
 /** 021 US17: what the top bar shows without a logo — the organisation's name (any member, no Organization Read). */
 export const findOrganizationBrief = (id: string) =>
-  prisma.organization.findUnique({ where: { id }, select: { id: true, name: true, name_ar: true, voice_dictation_enabled: true, mfa_required_for_all: true, currency: true, tax_id: true, trial_ends_at: true, status_cause: true, plan: { select: { id: true, code: true, name: true, name_ar: true } } } });
+  prisma.organization.findUnique({ where: { id }, select: { id: true, name: true, name_ar: true, address: true, phone: true, payment_instructions: true, voice_dictation_enabled: true, mfa_required_for_all: true, currency: true, tax_id: true, trial_ends_at: true, status_cause: true, plan: { select: { id: true, code: true, name: true, name_ar: true } } } });
 
 /** 021 US16: the user's default room as *My card* names it (any member reads their own). */
 export const findRoomBrief = (id: string) => prisma.room.findUnique({ where: { id }, select: { id: true, name: true } });

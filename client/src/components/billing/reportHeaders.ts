@@ -15,7 +15,15 @@ const toDataUrl = (blob: Blob): Promise<string> =>
  * URL. A missing logo (404) or any failure leaves the logo out; the document never fails on it.
  */
 export const loadOrganizationHeader = async (
-  org: { id: string; name: string; name_ar: string | null; tax_id?: string | null } | null | undefined,
+  org: {
+    id: string;
+    name: string;
+    name_ar: string | null;
+    tax_id?: string | null;
+    address?: string | null;
+    phone?: string | null;
+    payment_instructions?: string | null;
+  } | null | undefined,
   taxLabel: string
 ): Promise<ReportOrganizationHeader | null> => {
   if (!org) return null;

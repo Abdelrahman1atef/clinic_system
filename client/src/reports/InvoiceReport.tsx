@@ -6,7 +6,7 @@ import { buyerLines, phase1RateRows, rateLines, sellerLines, type VatRateRow } f
 import { EInvoiceLinesTable } from './EInvoiceLinesTable';
 import type { EInvoicePrint, EInvoiceSeller } from '../api/einvoicing';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
-import { PRINT } from './printStandard';
+import { PRINT, wrapFootLine } from './printStandard';
 import { localDigits } from './digits';
 import { renderPdfBlob } from './pdf';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
@@ -15,6 +15,9 @@ import { formatMoney } from '../utils/money';
 import { formatLongDay } from '../utils/date';
 import { printLabelMode, toothLabelOf, type LabelMode } from '../components/dental/teeth';
 import { lineDescription, type Translate } from '../components/billing/status';
+
+/** The invoice prints A4: the width a foot line has, between the page's margins, before it has to break. */
+const ANCHOR_WIDTH = 595.28 - 2 * PRINT.margin;
 
 export interface InvoiceReportProps {
   invoice: Invoice;
@@ -79,11 +82,26 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
   const hasTooth = invoice.items.some((item) => item.tooth_number != null);
   const notation = printLabelMode(toothMode);
   /**
-   * The foot of the invoice: the clinic's own legal identity - the name it prints under and its tax registration - and, on an e-invoice, the QR the tax
-   * authority reads. Those are the only facts the document holds about the seller; there is no payment instruction and no signature on an invoice today, so the
-   * foot carries neither.
+   * The foot of the invoice: the clinic's own legal identity - the name it prints under, its tax registration and, when the clinic has filled them in, its
+   * address, its phone and its payment instruction - and, on an e-invoice, the QR the tax authority reads. An invoice still carries no signature.
    */
   const clinicName = organization ? (rtl && organization.name_ar ? organization.name_ar : organization.name) : null;
+  /**
+   * The clinic's own details under its name: the address, the phone and the payment line, one line each. A blank field prints nothing at all, so a clinic that has
+   * filled none of them prints exactly the foot it printed before.
+   */
+  /**
+   * The phone is the one line that is not Arabic text: it is digits grouped by spaces, and in a right-to-left paragraph the groups come out in the opposite order
+   * ("0100 123 4567" prints as "4567 123 0100"), which is a wrong number on a clinic's own invoice. The line is laid out left to right so the groups keep the
+   * order the clinic typed them in; it stays where the other lines sit.
+   */
+  const clinicDetails = [
+    { text: organization?.address, ltr: false },
+    { text: organization?.phone, ltr: true },
+    { text: organization?.payment_instructions, ltr: false },
+  ]
+    .map((line) => ({ ...line, text: (line.text ?? '').trim() }))
+    .filter((line) => line.text.length > 0);
   const anchor = organization || einvoice ? (
     <View>
       {(clinicName || organization?.tax_id) && (
@@ -93,6 +111,15 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
           </Text>
         </View>
       )}
+      {clinicDetails.map((line) => (
+        <View key={line.text}>
+          {(line.ltr ? [line.text] : wrapFootLine(line.text, ANCHOR_WIDTH, PRINT.type.small)).map((wrapped, index) => (
+            <Text key={index} style={line.ltr ? [styles.anchorLine, styles.anchorLineLtr] : styles.anchorLine}>
+              {wrapped}
+            </Text>
+          ))}
+        </View>
+      ))}
       {einvoice && <EInvoiceQr qr={einvoice.qr} scan={t('reports.einvoice.scan')} test={einvoice.test ? t('reports.einvoice.test_document') : null} rtl={rtl} />}
     </View>
   ) : undefined;

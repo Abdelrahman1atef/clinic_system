@@ -1,9 +1,20 @@
-import { body } from 'express-validator';
+import { body, type ValidationChain } from 'express-validator';
 import { enumIn, msg, optionalEmail, optionalPhone, optionalString, uuidParam, isTimeZone } from '../../shared/validation';
 import { FOLLOW_UP_WINDOW_DAYS, FREE_FOLLOW_UPS, PRESCRIPTION_PAPER_SIZES, WEEK_STARTS_ON } from './organization.constants';
 import { currencyBody } from '../billing-settings/billing-settings.validator';
 
 export const validateOrganizationId = [uuidParam('id')];
+
+/**
+ * A free-text field that clears when it is blank: an empty (or whitespace-only) string is stored as `null`, so "the clinic cleared it" and "the clinic never set
+ * it" are one state and a blank field prints nothing.
+ */
+const optionalText = (field: string, max = 255): ValidationChain =>
+  body(field)
+    .optional({ values: 'null' })
+    .customSanitizer((value) => (typeof value === 'string' ? value.trim() || null : value))
+    .custom((value) => value === null || (typeof value === 'string' && value.length <= max))
+    .withMessage(msg('validation.max_length', field, { max }));
 
 // 021 (MVP v1.16 §5): no `logo` here — a free-text logo is refused by the service (422 organization.logo_upload_only).
 const OPTIONAL_FIELDS = [
@@ -13,6 +24,9 @@ const OPTIONAL_FIELDS = [
   body('website').optional({ values: 'null' }).trim().isURL().withMessage(msg('validation.invalid_value', 'website')),
   optionalString('tax_id', 50),
   optionalString('license_number', 50),
+  // The clinic's own details at the foot of an invoice: a postal address and a payment instruction. Optional, and blank clears them.
+  optionalText('address', 255),
+  optionalText('payment_instructions', 255),
   // MVP v1.37 §12 rule 34: any ISO 4217 code (the shared list), stored upper case.
   currencyBody,
   body('timezone').optional().custom(isTimeZone).withMessage(msg('validation.invalid_value', 'timezone')),

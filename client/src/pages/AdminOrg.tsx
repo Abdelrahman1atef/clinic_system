@@ -117,7 +117,10 @@ export default function AdminOrg() {
         // Send blank explicitly as null; the API uses omission to mean "leave unchanged".
         license_number: org.license_number?.trim() || null,
         email: org.email ?? undefined,
-        phone: org.phone ?? undefined,
+        phone: org.phone?.trim() || null,
+        // The clinic's own details on the invoice's foot: sent on every save, so clearing a field clears it on the document too.
+        address: org.address?.trim() || null,
+        payment_instructions: org.payment_instructions?.trim() || null,
         patient_number_prefix: org.patient_number_prefix ?? undefined,
         voice_dictation_enabled: org.voice_dictation_enabled ?? false,
         mfa_required_for_all: org.mfa_required_for_all ?? false,
@@ -130,7 +133,16 @@ export default function AdminOrg() {
       });
       loaded(updated);
       if (user.organization?.id === updated.id) {
-        updateUser({ organization: { ...user.organization, name: updated.name, name_ar: updated.name_ar ?? null } });
+        updateUser({
+          organization: {
+            ...user.organization,
+            name: updated.name,
+            name_ar: updated.name_ar ?? null,
+            address: updated.address ?? null,
+            phone: updated.phone ?? null,
+            payment_instructions: updated.payment_instructions ?? null,
+          },
+        });
       }
       setSuccess(t('organization.saved'));
     } catch (err) {
@@ -166,8 +178,11 @@ export default function AdminOrg() {
 
             <Input required name="name" label={t('organization.name')} value={org.name || ''} error={fieldErrors.name} onChange={handleChange} />
             <Input name="name_ar" dir="rtl" label={t('organization.name_ar')} maxLength={255} value={org.name_ar ?? ''} error={fieldErrors.name_ar} onChange={handleChange} />
+            {/* The clinic's own details on the invoice's foot: optional, and a blank field prints nothing. */}
+            <Input name="address" label={t('organization.address')} maxLength={255} hint={t('organization.address_hint')} value={org.address ?? ''} error={fieldErrors.address} onChange={handleChange} />
             <Input type="email" dir="ltr" name="email" label={t('organization.email')} value={org.email || ''} error={fieldErrors.email} onChange={handleChange} />
             <Input dir="ltr" name="phone" label={t('organization.phone')} value={org.phone || ''} error={fieldErrors.phone} onChange={handleChange} />
+            <Input name="payment_instructions" label={t('organization.payment_instructions')} maxLength={255} hint={t('organization.payment_instructions_hint')} value={org.payment_instructions ?? ''} error={fieldErrors.payment_instructions} onChange={handleChange} />
             {/* 053 (MVP v1.51 §5, §28 RX15): printed on the prescription letterhead. */}
             <Input
               dir="ltr"

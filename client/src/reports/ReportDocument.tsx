@@ -81,6 +81,8 @@ export const styles = StyleSheet.create({
   anchorSpacer: { flexGrow: 1 },
   anchor: { borderTopWidth: 0.5, borderTopColor: '#bbbbbb', paddingTop: PRINT.space.md, marginTop: PRINT.space.lg },
   anchorLine: { fontSize: PRINT.type.small, lineHeight: PRINT.leading.small, color: '#555555' },
+  /** A foot line that is not prose - the clinic's phone: digits grouped by spaces, laid out left to right so the groups keep their order on an Arabic page. */
+  anchorLineLtr: { direction: 'ltr' as const },
   // a totals block closes the figures of a document: one rule above it, the last row in bold
   totalsBlock: { borderTopWidth: 0.75, borderTopColor: '#888888', paddingTop: PRINT.space.xs, marginTop: PRINT.space.xs },
   // 053 (MVP v1.51 §28 RX15): an A5 page has narrower margins; a cancelled document is reprinted under a large mark.

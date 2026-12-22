@@ -506,6 +506,9 @@ model Organization {
   logo                            String?
   email                           String?
   phone                           String?
+  /// The clinic's own details at the foot of a printed invoice (optional: a blank field prints nothing).
+  address                         String?                 @db.VarChar(255)
+  payment_instructions            String?                 @db.VarChar(255)
   website                         String?
   tax_id                          String?
   license_number                  String?

@@ -1,4 +1,38 @@
 /**
+ * Breaks one foot line into the lines it prints on. react-pdf, laying out a long Arabic paragraph inside the anchor, can break inside a word instead of at the
+ * space before it - "محافظة الدقهلية" came out as "محافظة ال" on one line and "دقهلية" on the next - so the anchor hands it lines that already fit and the only
+ * break it has to make is the one it cannot avoid, a single word wider than the line.
+ *
+ * The width of a line is estimated from the type size: Cairo sets about 0.41 em per Arabic letter and about 0.5 em per Latin one, and the estimate here is
+ * deliberately under both, so a line can come out short but does not overflow the margin.
+ */
+const EM_PER_CHAR = { arabic: 0.47, latin: 0.56 } as const;
+
+export const wrapFootLine = (text: string, width: number, fontSize: number): string[] => {
+  const emPerChar = /[\u0600-\u06FF]/.test(text) ? EM_PER_CHAR.arabic : EM_PER_CHAR.latin;
+  const budget = Math.max(1, Math.floor(width / (emPerChar * fontSize)));
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const candidate = line ? `${line} ${word}` : word;
+    if (candidate.length <= budget) {
+      line = candidate;
+      continue;
+    }
+    if (line) lines.push(line);
+    // A single word wider than the line is the one case that has to break inside itself; the renderer would do the same, at a place of its choosing.
+    let rest = word;
+    while (rest.length > budget) {
+      lines.push(rest.slice(0, budget));
+      rest = rest.slice(budget);
+    }
+    line = rest;
+  }
+  if (line) lines.push(line);
+  return lines;
+};
+
+/**
  * The print standard (`docs/design/pdf-print-standard.md`): the one set of numbers every PDF is laid out with. A document picks a paper size and uses these
  * values; it does not invent its own margin, size or gap.
  *

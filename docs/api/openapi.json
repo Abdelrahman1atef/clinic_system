@@ -34538,6 +34538,7 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "address": {},
                   "currency": {},
                   "email": {
                     "type": "string",
@@ -34567,6 +34568,7 @@
                   "patient_number_prefix": {
                     "type": "string"
                   },
+                  "payment_instructions": {},
                   "phone": {},
                   "prescription_paper_size": {
                     "type": "string"

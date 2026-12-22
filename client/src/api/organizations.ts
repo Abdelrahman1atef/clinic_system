@@ -6,6 +6,9 @@ export interface Organization {
   name_ar?: string | null;
   email?: string | null;
   phone?: string | null;
+  /** The clinic's own details, printed at the foot of an invoice; a blank field prints nothing. */
+  address?: string | null;
+  payment_instructions?: string | null;
   currency: string;
   timezone: string;
   /**
@@ -62,6 +65,7 @@ export const update = async (
       Organization,
       'name' | 'name_ar' | 'email' | 'phone' | 'patient_number_prefix' | 'follow_up_window_days' | 'voice_dictation_enabled' | 'mfa_required_for_all'
       | 'services_need_diagnosis' | 'services_need_record' | 'free_follow_ups' | 'license_number' | 'prescription_paper_size' | 'week_starts_on'
+      | 'address' | 'payment_instructions'
     >
   >
 ): Promise<Organization> => (await api.put<Organization>(`/organizations/${id}`, input)).data;
