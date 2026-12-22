@@ -746,6 +746,87 @@ else {
   $init = Invoke-Native -Exe $bash -ArgList @('deploy/local/start.sh', '--demo', '--init', '--init-only') -WorkDir $script:RepoRoot
   if ($init.Code -ne 0) { Fail 3 'start.sh --init --init-only to write the installation''s .env' ('exit ' + $init.Code) 'The message above is start.sh''s own; it refuses rather than writing a half installation.' }
 }
+# 079 (#407, #414): a setting added to `deploy\env.local.example` after an installation was made never reaches that installation. The .env is written once
+# and never overwritten - right for the secrets in it, wrong for the settings around them - so a machine installed before the challenge store moved to the
+# database kept a .env with no `CHALLENGE_STORE`, `env.ts` defaulted to `redis`, and the second sign-in step answered 500 `RedisNotInProfileError` on a
+# machine that has no Redis at all. Found on the owner's own machine on 2026-12-22; every future setting would hit the same wall, each looking like a
+# different bug.
+#
+# Two functions, because the decision has to be made before anything is written: a merge that added four keys and then refused on the fifth would leave a
+# half-migrated file the operator did not ask for. `Merge-MissingEnvKeys` only reports; `Write-EnvMerge` applies, and the caller applies only after every
+# key has been accepted.
+#
+# The rules:
+#   - a key the installation's .env does not have is added, with the template's line, and its name is printed;
+#   - a key the file already has is never touched, whatever its value: the secrets in that file are the installation's, and losing one is unrecoverable;
+#   - a key whose template value is a placeholder (`GENERATE_ME`, `REPLACE_ME`, `${...}`) is NOT copied - a placeholder is not a value, and writing one
+#     would replace a missing setting with a broken one. It is named, and the step fails before a single byte is written, because the installer cannot
+#     invent a generated secret.
+function Merge-MissingEnvKeys {
+  param([string]$Template, [string]$Target)
+  $existing = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+  foreach ($line in [System.IO.File]::ReadAllLines($Target)) {
+    if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=') { $null = $existing.Add($Matches[1]) }
+  }
+  $added = @()
+  $needValue = @()
+  $missing = @()
+  foreach ($line in [System.IO.File]::ReadAllLines($Template)) {
+    if ($line -notmatch '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=') { continue }
+    $key = $Matches[1]
+    if ($existing.Contains($key)) { continue }
+    if ($line -match 'GENERATE_ME|REPLACE_ME|\$\{') { $needValue += $key; continue }
+    $missing += $line
+    $added += $key
+  }
+  return @{ Added = $added; NeedValue = $needValue; Lines = $missing }
+}
+
+function Write-EnvMerge {
+  param([string]$Target, [string[]]$Lines)
+  if ($Lines.Count -eq 0) { return }
+  $text = [System.IO.File]::ReadAllText($Target)
+  $newline = "`n"
+  if ($text.Contains("`r`n")) { $newline = "`r`n" }
+  if (-not $text.EndsWith("`n")) { $text += $newline }
+  $text += ('# Added by the installer on ' + (Get-Date -Format 'yyyy-MM-dd') + ': settings this installation''s .env did not have. No value already in the file was changed.' + $newline)
+  foreach ($line in $Lines) { $text += ($line + $newline) }
+  [System.IO.File]::WriteAllText($Target, $text, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+# The caller, as a function rather than five lines at the call site, because "a refusal writes nothing" has to be exercised rather than read: a case can
+# drive this, and cannot drive a block of script. It returns the decision; the installer turns a refusal into `Fail 3`, which exits.
+function Update-EnvFromTemplate {
+  param([string]$Template, [string]$Target)
+  $plan = Merge-MissingEnvKeys -Template $Template -Target $Target
+  if ($plan.NeedValue.Count -gt 0) {
+    # Nothing is written on this path. That is the whole contract: an operator who stops here has nothing to undo.
+    return @{ Refused = $plan.NeedValue; Added = @() }
+  }
+  Write-EnvMerge -Target $Target -Lines $plan.Lines
+  return @{ Refused = @(); Added = $plan.Added }
+}
+
+if (Test-Path -LiteralPath $envFile) {
+  $envTemplate = Join-Path $script:RepoRoot 'deploy\env.local.example'
+  if (Test-Path -LiteralPath $envTemplate) {
+    $merge = Update-EnvFromTemplate -Template $envTemplate -Target $envFile
+    if ($merge.Refused.Count -gt 0) {
+      $names = ($merge.Refused -join ', ')
+      Fail 3 ('the .env to carry ' + $names) ('missing from ' + $envFile + '; nothing in that file was changed') ('This version of the setup cannot generate ' + $names + ' for you, and a value of GENERATE_ME in deploy\env.local.example means the file expects a real secret. Add the missing line by hand - the template beside it says what the setting is for - and run the setup again. If you do not have that value, contact support and quote exactly: ' + $names + '.')
+    }
+    if ($merge.Added.Count -gt 0) {
+      Say ('    .env: added ' + $merge.Added.Count + ' setting(s) this installation did not have: ' + ($merge.Added -join ', '))
+    } else {
+      Say '    .env: every setting this version knows about was already in it'
+    }
+  } else {
+    # Said out loud rather than skipped: a payload without the template cannot bring an older installation up to date, and a silent skip is exactly how
+    # #414 came back as a mystery on a clinic's machine.
+    Say ('    .env: the template is not in this payload (' + $envTemplate + '), so no missing setting was added. An installation made before a setting existed keeps its old .env.')
+  }
+}
+
 if (-not (Test-Path -LiteralPath $envFile)) { Fail 3 'the .env in the configuration directory' $envFile 'start.sh writes it where CLINIC_ENV_FILE says; its absence means the --init run did not complete.' }
 if (-not (Test-Path -LiteralPath $masterKey)) { Fail 3 'the master key in the secrets directory' $masterKey 'start.sh writes it where CLINIC_MASTER_KEY_FILE says.' }
 
