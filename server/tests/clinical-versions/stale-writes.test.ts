@@ -256,6 +256,9 @@ describe('clinical writes at the version the writer saw (CLN-04)', () => {
       for (const title of ['First plan', 'Second plan']) {
         const made = await call('post', ctx.doctor.token, 'treatment-plans', { patient_id: patientId, title });
         expect(made.status).toBe(201);
+        // Only an Accepted or In-progress plan may hold a session of a visit (FR-002); the present/accept flow itself is proven by the
+        // C4-25 cases, so this fixture sets the status the link requires.
+        await prisma.treatmentPlan.update({ where: { id: made.body.data.id as string }, data: { status: 'accepted' } });
         ids.push(made.body.data.id as string);
       }
       return ids;
