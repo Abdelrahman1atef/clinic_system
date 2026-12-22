@@ -393,6 +393,10 @@ jobs:
 
       # The whole point of the wizard: a setup that leaves a clinic nobody can sign in to is a setup that failed. This signs in as the Owner the setup
       # created, over the clinic's own address with the certificate verified, and requires a session back.
+      # 079 (#423): the readiness poll is one file in the repository, and this job installs from an artifact - so the file the step below calls does
+      # not exist on the machine until here. The checkout is AFTER the install on purpose: a job called "the setup, run on a machine that has nothing"
+      # must have nothing on the machine when the setup runs, and a checkout afterwards does not change what the install saw.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: the Owner the setup created can sign in
         shell: powershell
         run: |
@@ -410,12 +414,14 @@ jobs:
 
           # The clinic has to be answering before "the sign-in failed" means anything. An API still starting, an Owner who was never created, and an
           # Owner who cannot sign in are three different faults, and a step that reports one of them for all three sends the reader to the wrong place.
-          $ready = $null
-          for ($attempt = 0; $attempt -lt 30; $attempt++) {
-            try { $ready = Invoke-WebRequest -Uri 'https://clinic.local/health/ready' -UseBasicParsing -TimeoutSec 30; break } catch { Start-Sleep -Seconds 10 }
-          }
-          if ($ready -eq $null) { throw 'the clinic never answered /health/ready, so the Owner was never asked to sign in: this says nothing about the sign-in' }
-          Write-Host ('/health/ready: HTTP ' + $ready.StatusCode)
+          # 079: one poll, in one file, used by every lane that waits for the clinic. This one used to retry with a fixed sleep and report "never
+          # answered" without a status; the poll names what came back, so a 503 that clears and a 500 that never does read differently.
+          $poll = Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\setup\wait-for-ready.ps1'
+          # The path, not the symptom: this step once reported that the clinic did not answer when the truth was that the poll was not
+          # on the machine at all.
+          if (-not (Test-Path -LiteralPath $poll)) { throw ('the readiness poll is not in the tree: ' + $poll + ' - the clinic was not asked at all') }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $poll -Url 'https://clinic.local/health/ready' -TimeoutSeconds 300
+          if ($LASTEXITCODE -ne 0) { throw 'the clinic never answered /health/ready, so the Owner was never asked to sign in: this says nothing about the sign-in' }
 
           $result = Get-Content -LiteralPath $resultPath -Raw
           if ($result -notmatch 'clinic: created for owner@elnasr\.clinic') {
@@ -672,18 +678,23 @@ jobs:
           if ($lockBody -notmatch '"message":"[^"]' -or $lockBody -match 'Internal Server Error') { throw ('the lock answered 423 without a message a person can read: ' + $lockBody) }
           Write-Host 'a real account locks after its failures, with 423 and the lock message'
 
+      # 079 (#423): the readiness poll is one file in the repository, and this job installs from an artifact - so the file the step below calls does
+      # not exist on the machine until here. The checkout is AFTER the install on purpose: a job called "the setup, run on a machine that has nothing"
+      # must have nothing on the machine when the setup runs, and a checkout afterwards does not change what the install saw.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: the clinic answers, and the services are running
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-          $ready = $null
-          for ($attempt = 0; $attempt -lt 30; $attempt++) {
-            try { $ready = Invoke-WebRequest -Uri 'https://clinic.local/health/ready' -UseBasicParsing -TimeoutSec 30; break } catch { Start-Sleep -Seconds 10 }
-          }
-          if ($ready -eq $null) { throw 'the clinic did not answer on https://clinic.local/health/ready' }
-          Write-Host ("/health/ready: HTTP " + $ready.StatusCode + " " + $ready.Content)
-          if ($ready.StatusCode -ne 200) { throw 'the clinic did not answer 200 on its own address' }
+          # 079: one poll, in one file, used by every lane that waits for the clinic. The retry loop that used to be here slept a fixed 10 seconds and
+          # reported "never answered" with no status; the poll waits for 200 and says what came back.
+          $poll = Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\setup\wait-for-ready.ps1'
+          # The path, not the symptom: this step once reported that the clinic did not answer when the truth was that the poll was not
+          # on the machine at all.
+          if (-not (Test-Path -LiteralPath $poll)) { throw ('the readiness poll is not in the tree: ' + $poll + ' - the clinic was not asked at all') }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $poll -Url 'https://clinic.local/health/ready' -TimeoutSeconds 180
+          if ($LASTEXITCODE -ne 0) { throw 'the clinic did not answer 200 on its own address' }
           $app = Invoke-WebRequest -Uri 'https://clinic.local/' -UseBasicParsing -TimeoutSec 60
           if ($app.StatusCode -ne 200) { throw 'the app was not served' }
           foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
@@ -819,17 +830,21 @@ jobs:
           if (-not (Test-Path -LiteralPath $shell)) { throw ('the app is not at ' + $shell) }
           if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Kelan Care Server')) { throw 'the app was also installed into Program Files' }
 
+      # 079 (#423): the readiness poll is one file in the repository, and this job installs from an artifact - so the file the step below calls does
+      # not exist on the machine until here. The checkout is AFTER the install on purpose: a job called "the setup, run on a machine that has nothing"
+      # must have nothing on the machine when the setup runs, and a checkout afterwards does not change what the install saw.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: the clinic answers on the chosen installation
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $ready = $null
-          for ($attempt = 0; $attempt -lt 30; $attempt++) {
-            try { $ready = Invoke-WebRequest -Uri 'https://clinic.local/health/ready' -UseBasicParsing -TimeoutSec 30; break } catch { Start-Sleep -Seconds 10 }
-          }
-          if ($ready -eq $null) { throw 'the clinic did not answer on https://clinic.local/health/ready' }
-          Write-Host ('/health/ready: HTTP ' + $ready.StatusCode)
-          if ($ready.StatusCode -ne 200) { throw 'the clinic did not answer 200 on its own address' }
+          # 079: the poll, as everywhere else - it waits for 200 and names what it saw instead of reporting "did not answer" with no status.
+          $poll = Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\setup\wait-for-ready.ps1'
+          # The path, not the symptom: this step once reported that the clinic did not answer when the truth was that the poll was not
+          # on the machine at all.
+          if (-not (Test-Path -LiteralPath $poll)) { throw ('the readiness poll is not in the tree: ' + $poll + ' - the clinic was not asked at all') }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $poll -Url 'https://clinic.local/health/ready' -TimeoutSeconds 180
+          if ($LASTEXITCODE -ne 0) { throw 'the clinic did not answer 200 on its own address' }
 
       - name: uninstall, and nothing of it is left behind
         shell: pwsh

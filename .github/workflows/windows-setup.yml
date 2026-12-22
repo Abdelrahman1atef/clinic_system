@@ -95,6 +95,15 @@ jobs:
       # PATH of every step, so a step that sets its own PATH still has the tool cache on it. That is how the first version of this step failed -
       # `node.exe still resolves to C:\hostedtoolcache\windows\node\24.24.0\x64\node.exe` - and the fix is the one that works, not a weaker
       # claim: the directory itself goes, and comes back in the step below with `always()`.
+      # 079: the readiness poll's own cases. The poll is what every lane waits on, and a case that never runs is a case that does not exist: a 503 that
+      # clears must pass, one that never clears must fail naming the status, and a 500 must read differently from a 503.
+      - name: the readiness poll waits for 200, and says what it saw when it does not get it
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-wait-for-ready.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-wait-for-ready.ps1 failed at its case above' }
+
       - name: the machine has no Git and no Node.js
         shell: pwsh
         env:
@@ -172,9 +181,14 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-          $ready = Invoke-WebRequest -Uri 'https://clinic.local/health/ready' -UseBasicParsing -TimeoutSec 60
-          Write-Host ("/health/ready: HTTP " + $ready.StatusCode + " " + $ready.Content)
-          if ($ready.StatusCode -ne 200) { throw 'the clinic did not answer 200 on its own address' }
+          # 079: the services are `Running` before the API is ready to serve, and `-TimeoutSec` bounds a request rather than retrying a status - so a
+          # clinic whose database connection was still being made answered 503 and this step called it a failure. The poll waits for 200, and on a
+          # deadline it prints what it saw: how many times, which status, and what a 503 means here.
+          $poll = Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\setup\wait-for-ready.ps1'
+          # The path, not the symptom: a missing script once read as a clinic that did not answer.
+          if (-not (Test-Path -LiteralPath $poll)) { throw ('the readiness poll is not in the tree: ' + $poll + ' - the clinic was not asked at all') }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $poll -Url 'https://clinic.local/health/ready' -TimeoutSeconds 180
+          if ($LASTEXITCODE -ne 0) { throw 'the clinic did not answer 200 on its own address' }
           $app = Invoke-WebRequest -Uri 'https://clinic.local/' -UseBasicParsing -TimeoutSec 60
           if ($app.StatusCode -ne 200) { throw 'the app was not served' }
           foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
