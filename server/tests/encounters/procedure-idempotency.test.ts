@@ -146,6 +146,19 @@ describe('a procedure recorded once, however many times its answer is lost (T127
       expect(await prisma.diagnosis.count({ where: { encounter_id: visit.id } })).toBe(1);
     });
 
+    it('a chronic condition retried with the same key records one finding, and the patient's list is not touched twice', async () => {
+      const visit = await openVisit();
+      const chronic = { name: 'Diabetes', kind: 'chronic_condition' };
+      const first = await owner('post', `encounters/${visit.id}/diagnoses`, chronic, 'idem-find-0003');
+      expect(first.status).toBe(201);
+      const patientId = (await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).patient_id;
+      const listAfterFirst = (await prisma.patient.findUniqueOrThrow({ where: { id: patientId } })).chronic_conditions;
+      const second = await owner('post', `encounters/${visit.id}/diagnoses`, chronic, 'idem-find-0003');
+      expect(second.status).toBe(200);
+      expect(await prisma.diagnosis.count({ where: { encounter_id: visit.id } })).toBe(1);
+      expect((await prisma.patient.findUniqueOrThrow({ where: { id: patientId } })).chronic_conditions).toEqual(listAfterFirst);
+    });
+
     it('a caller that sends no key behaves as before: a second request is a second finding', async () => {
       const visit = await openVisit();
       expect((await owner('post', `encounters/${visit.id}/diagnoses`, caries)).status).toBe(201);

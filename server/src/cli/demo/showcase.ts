@@ -283,7 +283,7 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
   await dentalService.addCondition(toothId(30), { condition: 'pulpitis', severity: 'severe', detail: 'irreversible', encounter_id }, doctor);
   await dentalService.addConditionsBulk(chart.id, { tooth_ids: [23, 24, 25, 26].map(toothId), condition: 'calculus', severity: 'mild', encounter_id }, doctor, NO_META);
 
-  const periodontitis = await encounterService.addDiagnosis(
+  const { diagnosis: periodontitis } = await encounterService.addDiagnosis(
     pastVisit.id,
     { kind: 'diagnosis', type: 'primary', ...finding('K05.312', 'Chronic periodontitis, localized, moderate', 'التهاب دواعم السن المزمن، موضعي، متوسط'), tooth_numbers: [3, 14, 18, 30] },
     doctor,
@@ -295,7 +295,7 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
     doctor,
     FINDING_ACCESS
   );
-  const pastCaries = await encounterService.addDiagnosis(
+  const { diagnosis: pastCaries } = await encounterService.addDiagnosis(
     pastVisit.id,
     { kind: 'diagnosis', type: 'secondary', ...finding('K02.52', 'Dental caries on pit and fissure surface penetrating into dentin', 'تسوس الأسنان على سطح الحفر والشقوق، يخترق العاج'), tooth_numbers: [12] },
     doctor,
@@ -381,7 +381,7 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
     { scope: 'all', widen: false }
   );
   await encounterService.addDiagnosis(openVisit.id, { kind: 'symptom', name: 'Sensitivity to cold', name_ar: 'حساسية للبرودة', tooth_numbers: [14] }, doctor, FINDING_ACCESS);
-  const caries = await encounterService.addDiagnosis(
+  const { diagnosis: caries } = await encounterService.addDiagnosis(
     openVisit.id,
     { kind: 'diagnosis', type: 'primary', ...finding('K02.52', 'Dental caries on pit and fissure surface penetrating into dentin', 'تسوس الأسنان على سطح الحفر والشقوق، يخترق العاج'), tooth_numbers: [14] },
     doctor,

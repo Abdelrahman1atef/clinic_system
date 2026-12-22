@@ -815,6 +815,7 @@ export const addDiagnosis = async (encounterId: string, body: Record<string, unk
     row,
     (existing) => (existing.some((c) => known.has(chronicKey(c))) ? null : entry),
     (tx) => assertEncounterProviderResponsible(encounter.id, actor, tx),
+    idempotencyKey ? { key: idempotencyKey, hash: findingRequestHash(encounterId, row) } : undefined,
   );
   if (result.changed) {
     void auditService.record({
@@ -828,8 +829,8 @@ export const addDiagnosis = async (encounterId: string, body: Record<string, unk
       changes: { chronic_conditions: { before: result.before, after: result.after } },
     });
   }
-  await invalidatePatient(encounter.patient_id, encounter.branch_id);
-  return { diagnosis: result.created, replayed: false };
+  if (!result.replayed) await invalidatePatient(encounter.patient_id, encounter.branch_id);
+  return { diagnosis: result.created, replayed: result.replayed };
 };
 
 export const listDiagnoses = async (encounterId: string, actor: Actor, scope: Scope, widen = false) => {
