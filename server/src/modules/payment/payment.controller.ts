@@ -7,6 +7,7 @@ import { resolvedPermission } from '../../middleware/role.middleware';
 import { clientIp, userAgent } from '../../shared/request-meta';
 import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 import * as refundApproval from './payment.refund-approval';
+import * as permissionService from '../permission/permission.service';
 
 const actorOf = (req: Request): paymentService.Actor => {
   const { id, organization_id, branch_id } = currentUser(req);
@@ -78,5 +79,16 @@ export const declineRefundRequest = async (req: Request, res: Response) =>
 export const withdrawRefundRequest = async (req: Request, res: Response) =>
   successResponse(res, await refundApproval.closeRefundRequest(req.params.id as string, actorOf(req), 'withdrawn', req.body.reason as string | undefined));
 
-/** `GET /payments/:id/ticket` - v1.63.12, MVP §12 rule 46 (Payments Read; a narrower grant gets the reader's own collections' tickets only). */
-export const getTicket = async (req: Request, res: Response) => successResponse(res, await paymentService.paymentTicket(req.params.id as string, actorOf(req), scopeOf(req)));
+/**
+ * #446 (Owner's decision, 2026-12-22): the ticket is judged by the invoice read, not by the payments work list - a reader who
+ * may read every invoice reprints the slip of a payment a colleague took. Anything narrower is refused (`paymentTicket`).
+ */
+const readsEveryInvoice = async (req: Request): Promise<boolean> => {
+  const granted = await permissionService.effectivePermissions(currentUser(req).id);
+  const read = granted?.find((p) => p.resource === 'invoices' && p.action === 'read');
+  return read?.scope === 'all';
+};
+
+/** `GET /payments/:id/ticket` - v1.63.12, MVP §12 rule 46 (Payments Read, and a full invoice read). */
+export const getTicket = async (req: Request, res: Response) =>
+  successResponse(res, await paymentService.paymentTicket(req.params.id as string, actorOf(req), await readsEveryInvoice(req)));

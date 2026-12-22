@@ -561,13 +561,31 @@ export const refundPayment = async (paymentId: string, input: RefundInput, actor
 };
 
 /**
- * v1.63.12 (MVP §12 rule 46): `GET /payments/:id/ticket` - everything the 80 mm *Payment receipt* of one payment prints. Payments Read: a reader limited to their own collections
- * (rule 37) gets the tickets of the payments they took; another's, or one of a branch the reader does not work in, is simply not found.
+ * v1.63.12 (MVP §12 rule 46): `GET /payments/:id/ticket` - everything the 80 mm *Payment receipt* of one payment prints.
+ *
+ * **Who may read it: a reader who may read every invoice of the clinic**, and this endpoint deliberately does NOT narrow to
+ * the reader's own collections the way the payments work list does. That is the Owner's decision of 2026-12-22 (#446): a
+ * receptionist at the desk reprints the slip of a payment a colleague recorded. She already sees that row on the invoice she
+ * may read, and she can already print its full-page receipt, which the browser builds from the row itself - refusing the
+ * fuller document while serving the smaller one was the product contradicting itself, not a policy. The work list says the
+ * same thing in `listPayments`: "a patient's or an invoice's payments are their file".
+ *
+ * Anything less than a full invoice read is refused, deliberately. A `summary` invoice reader is shown no payment rows at all
+ * (`invoice.service` `presentDetail` empties them) and is refused the invoice's e-invoice block, so a ticket served to them
+ * would hand over what their read withholds - the payment itself and the QR with it. Nothing here gates the QR separately: no
+ * permission key governs it, the invoice endpoint's `einvoice: null` is the only gate, and it is never reached from here.
+ *
+ * The organization check is the query's own (`findForTicket` scopes by `organization_id`); the branch check is `worksIn`.
  */
-export const paymentTicket = async (id: string, actor: Actor, scope: ListScope) => {
+export const paymentTicket = async (id: string, actor: Actor, mayReadEveryInvoice: boolean) => {
   const row = await repo.findForTicket(id, actor.organization_id);
-  if (!row || !worksIn(row.invoice.branch_id) || (scope !== 'all' && row.received_by !== actor.id)) throw notFound('billing.payment_not_found');
+  if (!row || !mayReadEveryInvoice || !worksIn(row.invoice.branch_id)) throw notFound('billing.payment_not_found');
   const documents = await runDocumentsOf(actor.organization_id, row.invoice.id);
   const document = documents.find((d) => d.kind === 'invoice' && d.buyer_kind === 'patient') ?? null;
-  return buildTicket(row, { documentQr: document ? { qr: document.qr, test: document.test } : null });
+  // #446: the ticket shows what the invoice read shows, no more. `GET /invoices/:id` attaches the e-invoice block - and with it
+  // the QR - when the invoice scope is `all`, and returns `einvoice: null` for anyone else (`invoice.service` `detailOf`), so a
+  // ticket fetched by a summary reader carries no QR either. Two things worth knowing before touching this: no permission key
+  // governs the QR, that `null` is the only gate on it; and the full-page receipt carries no QR at all, so on one row the 80 mm
+  // ticket is the only printed document with one.
+  return buildTicket(row, { documentQr: document ? { qr: document.qr, test: document.test } : null, showInvoiceQr: invoiceScope === 'all' });
 };

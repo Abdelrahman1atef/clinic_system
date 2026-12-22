@@ -1,7 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { bearer } from '../setup/auth';
+import { bearer, loginAs } from '../setup/auth';
 import { seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 
 interface Ticket {
@@ -118,12 +118,71 @@ describe('billing: the collection ticket of a payment (§12 rule 46)', () => {
     expect(t.qr).toEqual({ text: 'QRTEXT-PHASE1', test: false });
   });
 
-  it('a reader limited to their own collections gets their own tickets and not another cashier\'s (404); a doctor has no ticket', async () => {
-    const mine = await pay(ctx.receptionist.token, invoiceId, '5.00');
+  // #446 (Owner's decision, 2026-12-22): the ticket follows the invoice, not the collector. A reader who may read every invoice
+  // reprints the slip of a payment a colleague took; a summary reader, or one with no invoice read at all, stays refused.
+  it('a full invoice reader who did not collect the payment gets the ticket, with the QR an invoice PDF would give them and nothing more', async () => {
+    await prisma.invoice.update({ where: { id: invoiceId }, data: { einvoice_mode: 'phase1', einvoice_qr: 'QRTEXT-PHASE1' } });
+    const mine = await pay(ctx.receptionist.token, invoiceId, '5.00'); // she collected this one
     expect((await ticket(ctx.receptionist.token, mine.id)).status).toBe(200);
-    expect((await ticket(ctx.receptionist.token, first.id)).status).toBe(404);
+    const theirs = await ticket(ctx.receptionist.token, first.id); // the accountant collected this one
+    expect(theirs.status).toBe(200);
+    expect(theirs.body.data.qr).toEqual({ text: 'QRTEXT-PHASE1', test: false });
     expect((await ticket(ctx.accountant.token, mine.id)).status).toBe(200);
+    // the ticket's own fields and nothing else: no patient contact data, nothing the invoice screen does not already show
+    expect(Object.keys(theirs.body.data).sort()).toEqual(
+      ['breakdown', 'currency', 'doctor', 'invoice', 'kind', 'organization', 'patient', 'payment', 'qr', 'received_by', 'standing', 'visit'].sort()
+    );
+    expect(JSON.stringify(theirs.body)).not.toMatch(/9665000094|national_id|date_of_birth|phone/);
+  });
+
+  it('a summary invoice reader is refused', async () => {
+    // the invoice is attributed to this doctor, and they still do not get the ticket: a summary read shows no payment rows
+    await prisma.invoice.update({ where: { id: invoiceId }, data: { financial_provider_source: 'legacy_observed', financial_provider_id: ctx.doctor.id } });
     expect((await ticket(ctx.doctor.token, first.id)).status).toBe(404);
-    expect((await ticket(ctx.accountant.token, '00000000-0000-4000-8000-000000000000')).status).toBe(404);
+  });
+
+  it('a reader who cannot read the invoice at all is refused - the ticket is not a way into an invoice', async () => {
+    const role = await prisma.role.create({ data: { organization_id: ctx.organizationId, name: 'Till only', slug: 'till-only' } });
+    const read = await prisma.permission.findUniqueOrThrow({ where: { resource_action: { resource: 'payments', action: 'read' } } });
+    await prisma.rolePermission.create({ data: { role_id: role.id, permission_id: read.id, scope: 'all' } });
+    const bcrypt = await import('bcryptjs');
+    const { ADMIN_PASSWORD } = await import('../setup/auth');
+    await prisma.user.create({
+      data: {
+        organization_id: ctx.organizationId, branch_id: ctx.branchId, email: 'till-only@test.clinic', password_hash: await bcrypt.hash(ADMIN_PASSWORD, 4),
+        first_name: 'Till', last_name: 'Only', user_roles: { create: [{ role_id: role.id }] },
+      },
+    });
+    const till = await loginAs(app, 'till-only@test.clinic');
+    expect((await ticket(till, first.id)).status).toBe(404);
+  });
+
+  it('a payment in another organization is refused', async () => {
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', slug: 'other-clinic-ticket' } });
+    const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'B', code: 'B1' } });
+    const otherPatient = await prisma.patient.create({
+      data: { organization_id: other.id, branch_id: otherBranch.id, first_name: 'Foreign', last_name: 'Patient', patient_number: 'P-F-1', phone: '+966500009999' } as never,
+    });
+    const otherInvoice = await prisma.invoice.create({
+      data: { organization_id: other.id, branch_id: otherBranch.id, patient_id: otherPatient.id, created_by: ctx.userId, invoice_date: new Date(), status: 'draft', subtotal: 0, total: 0 } as never,
+    });
+    const foreign = await prisma.payment.create({
+      data: {
+        organization_id: other.id, invoice_id: otherInvoice.id, patient_id: otherPatient.id, payment_number: 'PAY-F-1',
+        amount: '10.000', payment_method: 'cash', payment_date: new Date(), received_by: ctx.userId,
+      },
+    });
+    expect((await ticket(ctx.accountant.token, foreign.id)).status).toBe(404);
+  });
+
+  it('a payment on a branch outside the reader scope is refused', async () => {
+    const branch2 = await prisma.branch.create({ data: { organization_id: ctx.organizationId, name: 'Second', code: 'SECOND' } });
+    const elsewhere = await billedVisit(patientId, 'Sealant', '40.00');
+    await prisma.invoice.update({ where: { id: elsewhere }, data: { branch_id: branch2.id } });
+    const paid = await pay(ctx.accountant.token, elsewhere, '40.00');
+    // the receptionist works in the first branch only
+    expect((await ticket(ctx.receptionist.token, paid.id)).status).toBe(404);
+    // the branch is the reason: the reader who works in every branch still gets it
+    expect((await ticket(ctx.accountant.token, paid.id)).status).toBe(200);
   });
 });
