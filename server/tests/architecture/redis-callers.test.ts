@@ -32,21 +32,30 @@ const SAFE: Entry[] = [
   { file: 'modules/dev/dev.clock.ts', reason: 'the shifted clock, refused outside development (DEV_TIME_TRAVEL), so never on an installation' },
   { file: 'shared/payments/sandbox.ts', reason: 'the sandbox payment gateway, which a clinic sets to none (PAYMENT_GATEWAY=none)' },
   { file: 'modules/signup/signup.service.ts', reason: 'public self-signup, and the public site is not served on a local profile (`capabilities.publicSite` is false)' },
+  // #370: the rest of the sweep. Each of these was in the debt list, and each is now in this one because something ran it on the profile with no Redis
+  // (`tests/config/no-redis-callers.test.ts`), or because the profile chooses a different store before the client is reached at all.
+  { file: 'shared/tenant-status.ts', reason: 'the status cache: `bustStatus` clears a key and catches the refusal, so a lifecycle change still lands (#370)' },
+  { file: 'modules/announcement/announcement.service.ts', reason: 'the version bump and the read-through are both caught or behind `cacheConfigured()`, so an announcement still publishes (#370)' },
+  { file: 'modules/entitlement/entitlement.service.ts', reason: 'behind `cacheConfigured()` since #361, and the miss is the database read it was caching (#370)' },
+  { file: 'modules/message/message.fairness.ts', reason: 'the in-flight count: all three calls catch, and a count that cannot be read is zero, so the message still sends (#370)' },
+  { file: 'modules/limit/limit.service.ts', reason: 'the monthly notice claim catches and sends nothing; the limit itself is counted from the database and still applies (#370)' },
+  { file: 'modules/trial/trial.service.ts', reason: 'the trial notice claim catches; a local installation has no trial to end (#376), and the sweep logs and moves on (#370)' },
+  { file: 'shared/pow.ts', reason: 'refused before the call when there is no store (`redisConfigured()`), and the public site is not served on a local profile (#370)' },
+  { file: 'shared/idempotency.ts', reason: 'takes the database path when there is no Redis at all, not only when `SESSION_STORE=postgres` names it (#370)' },
+  { file: 'shared/installation-state/installation-state.repository.ts', reason: 'the session purge returns before the walk when there is no Redis; the session epoch is the fence there (#370)' },
+  { file: 'modules/support-session/support-session.service.ts', reason: 'the handoff code refuses with a 503 and a message that says why; the per-request check and the cache clear both catch (#370)' },
 ];
 
-/** Reachable on a clinic's machine and not yet proved safe - each one names the issue that tracks it. */
-const DEBT: Entry[] = [
-  { file: 'modules/support-session/support-session.service.ts', reason: '#370: a support session on a clinic\'s machine has no Redis; not proved safe' },
-  { file: 'modules/message/message.fairness.ts', reason: '#370: the per-channel fairness counters live in Redis; not proved safe on a clinic\'s machine' },
-  { file: 'modules/entitlement/entitlement.service.ts', reason: '#370: guarded by `cacheConfigured()` since #361, kept here until a lane proves the path without Redis' },
-  { file: 'modules/announcement/announcement.service.ts', reason: '#370: guarded by `cacheConfigured()` since #361, kept here until a lane proves the path without Redis' },
-  { file: 'modules/limit/limit.service.ts', reason: '#370: plan limits cached in Redis; not proved safe' },
-  { file: 'modules/trial/trial.service.ts', reason: '#370: the trial marker lives in Redis; a clinic install has no trials, but the code path is not proved safe' },
-  { file: 'shared/pow.ts', reason: '#370: the public proof-of-work counter; the public site is not served locally, but the route exists' },
-  { file: 'shared/idempotency.ts', reason: '#370: idempotency keys in Redis; a retried write on a clinic\'s machine would take this path' },
-  { file: 'shared/installation-state/installation-state.repository.ts', reason: '#370: the installation state cache; not proved safe without Redis' },
-  { file: 'shared/tenant-status.ts', reason: '#370: the tenant status cache; not proved safe without Redis' },
-];
+/**
+ * #370: empty, and that is the state to keep it in. Every file that reaches the client now does it through a seam that was chosen for the profile, or catches the
+ * refusal - so a new entry here is a new defect, not a backlog item. An entry needs the issue that tracks it, because a promise without one is a permission slip.
+ */
+/**
+ * #370: empty, and that is the state to keep it in. Every file that reaches the client now does it through a seam chosen for the profile, or catches the
+ * refusal, or is not reachable on a clinic's machine at all - so a new entry here is a new defect, not a backlog item. An entry needs the issue that tracks it,
+ * because a promise without one is a permission slip.
+ */
+const DEBT: Entry[] = [];
 
 const srcDir = path.resolve(__dirname, '../../src');
 const rel = (file: string) => path.relative(srcDir, file).split(path.sep).join('/');

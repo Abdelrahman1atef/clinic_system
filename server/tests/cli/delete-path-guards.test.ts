@@ -26,7 +26,11 @@ jest.mock('../../src/config/logger', () => ({
   logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn(), clear: jest.fn(), add: jest.fn() },
 }));
 
-jest.mock('../../src/config/redis', () => ({ __esModule: true, default: { disconnect: jest.fn(), on: jest.fn(), quit: jest.fn() } }));
+jest.mock('../../src/config/redis', () => ({ __esModule: true,
+    // #370: the real module's other exports, so a caller that starts importing one is not undefined here.
+    redisConfigured: () => true,
+    RedisNotInProfileError: class extends Error {},
+    default: { disconnect: jest.fn(), on: jest.fn(), quit: jest.fn() } }));
 
 jest.mock('../../src/shared/storage', () => ({
   storage: () => ({ list: (...args: unknown[]) => listFiles(...args), remove: (...args: unknown[]) => removeFile(...args) }),

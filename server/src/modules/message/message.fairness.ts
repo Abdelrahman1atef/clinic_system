@@ -38,4 +38,15 @@ export const release = async (organization_id: string): Promise<void> => {
   }
 };
 
-export const inflightOf = async (organization_id: string): Promise<number> => Number((await redis.get(`${INFLIGHT_PREFIX}${organization_id}`)) ?? 0);
+/**
+ * #370: the only one of the three that used to throw. A clinic's machine has no Redis, and the queue asks this for every job it adds - so a missing store
+ * stopped a send rather than costing it its place in the order. A count that cannot be read is zero: no backlog, no fairness, and the message still goes.
+ */
+export const inflightOf = async (organization_id: string): Promise<number> => {
+  try {
+    return Number((await redis.get(`${INFLIGHT_PREFIX}${organization_id}`)) ?? 0);
+  } catch (err) {
+    logger.warn('Could not read the in-flight count', { error: (err as Error).message });
+    return 0;
+  }
+};

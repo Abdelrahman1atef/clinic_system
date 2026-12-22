@@ -10,6 +10,9 @@ jest.mock('../../src/config/redis', () => {
   const data = new Map<string, string>();
   return {
     __esModule: true,
+    // #370: the real module's other exports, so a caller that starts importing one is not undefined here.
+    redisConfigured: () => true,
+    RedisNotInProfileError: class extends Error {},
     default: {
       data,
       async set(key: string, value: string, _ex: string, _ttl: number, nx?: string) {

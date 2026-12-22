@@ -479,7 +479,8 @@
     "record_missing_signs_symptoms": "Record a sign or symptom before adding a service (or \"No signs or symptoms\" if there is none)",
     "record_missing_diagnosis": "Record a diagnosis before adding a service",
     "not_in_this_profile": "This part of the platform is not in this installation. A clinic installation runs without the operator console, the public site and provider callbacks.",
-    "rate_limit_unavailable": "Too many attempts while the clinic's cache is unavailable. Try again in a minute."
+    "rate_limit_unavailable": "Too many attempts while the clinic's cache is unavailable. Try again in a minute.",
+    "support_session_no_store": "Support sessions need this installation to share a cache with its console, and it does not have one"
   },
   "messages": {
     "care_episode_taken_over": "Visit responsibility transferred successfully.",

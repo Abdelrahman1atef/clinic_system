@@ -1,5 +1,5 @@
 import prisma from '../../config/db';
-import redis from '../../config/redis';
+import redis, { redisConfigured } from '../../config/redis';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { LIVE, type InstallationState } from './installation-state.rules';
@@ -81,7 +81,9 @@ export const purgeSessions = async (): Promise<number> => {
   // connection to a server the profile says does not exist, retry until ioredis gave up, and pay roughly forty seconds of dead time on
   // every rehearsal - caught, so invisible. The epoch `arm()` writes is the whole fence there, and it is the durable one: the sessions the
   // restore replaced are in the dumped `auth_sessions` table, which a restore replaces wholesale, and Redis is not part of a backup at all.
-  if (env.SESSION_STORE === 'postgres') {
+  // #370: `!redisConfigured()` as well, for the same reason as the idempotency store: a `.env` whose two switches disagree must not send this walk at a
+  // server the profile says does not exist.
+  if (env.SESSION_STORE === 'postgres' || !redisConfigured()) {
     logger.info('recovery-arm: SESSION_STORE=postgres, so there is no Redis session store to purge; the session epoch is the fence');
     return 0;
   }

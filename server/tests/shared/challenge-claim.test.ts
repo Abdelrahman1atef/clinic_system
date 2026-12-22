@@ -1,4 +1,8 @@
-jest.mock('../../src/config/redis', () => ({ __esModule: true, default: { set: jest.fn(), get: jest.fn(), del: jest.fn() } }));
+jest.mock('../../src/config/redis', () => ({ __esModule: true,
+    // #370: the real module's other exports, so a caller that starts importing one is not undefined here.
+    redisConfigured: () => true,
+    RedisNotInProfileError: class extends Error {},
+    default: { set: jest.fn(), get: jest.fn(), del: jest.fn() } }));
 
 import redis from '../../src/config/redis';
 import { storeChallengeIfAbsent } from '../../src/shared/challenge';

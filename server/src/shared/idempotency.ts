@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import redis from '../config/redis';
+import redis, { redisConfigured } from '../config/redis';
 import { env } from '../config/env';
 import { storeDb } from '../config/session-store-db';
 import { logger } from '../config/logger';
@@ -185,5 +185,10 @@ const attemptRedis = async <T>(key: string, ttlSeconds: number, run: () => Promi
   return result;
 };
 
+/**
+ * #370: the database path is also taken when there is no Redis at all, not only when `SESSION_STORE=postgres` names it. The two switches are set together by
+ * every profile we ship, but a `.env` copied between them can leave them disagreeing - and on that machine the choice this makes is between the durable store
+ * and a store that is not there.
+ */
 export const rememberOnce = <T>(key: string, ttlSeconds: number, run: () => Promise<T>): Promise<T> =>
-  env.SESSION_STORE === 'postgres' ? rememberOncePostgres(key, ttlSeconds, run) : rememberOnceRedis(key, ttlSeconds, run);
+  env.SESSION_STORE === 'postgres' || !redisConfigured() ? rememberOncePostgres(key, ttlSeconds, run) : rememberOnceRedis(key, ttlSeconds, run);
