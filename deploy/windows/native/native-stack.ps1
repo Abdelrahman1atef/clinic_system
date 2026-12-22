@@ -1017,20 +1017,10 @@ Say ('    the runtime -> ' + $nodeExePath + ' (' + (& $nodeExePath --version) + 
 # else - the server's says 1.0.0, the shell's 0.1.0 - and neither is a statement about *this* installation. The update gate reads this record, and falls
 # back to the shell's version only when it is absent (an installation made before this line existed). Reading the server's instead would make every
 # correct update look older than the installation and be refused for ever.
-$shellPackage = Join-Path $InstallRoot 'resources\app\package.json'
-$installationRecord = Join-Path $configurationDir 'installation.json'
-if (Test-Path -LiteralPath $shellPackage) {
-  $shellVersion = [string](Get-Content -LiteralPath $shellPackage -Raw | ConvertFrom-Json).version
-  $record = [ordered]@{
-    version = $shellVersion
-    installed_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-  }
-  [System.IO.File]::WriteAllText($installationRecord, ($record | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
-  Say ('    the installation record -> ' + $installationRecord + ' (version ' + $shellVersion + ')')
-}
-else {
-  Say ('    no ' + $shellPackage + ': no installation record written; the update gate will read the shell version directly')
-}
+# 079 (#409): the installation record is not written here. It used to be, gated on `resources\app\package.json` being there - and electron-builder
+# packs the shell into `resources\app.asar`, so that directory never existed, the write was skipped with a line in the log, the install reported
+# success, and the update gate found no version and refused every update. `installer.nsh` writes it at the end of a successful install, from the
+# setup's own version, which is the one place that knows what was installed.
 
 $env:PATH = $pgBin + ';' + $env:PATH
 $env:PGPASSWORD = $ownerPassword

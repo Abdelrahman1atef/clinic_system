@@ -10,9 +10,9 @@
 
   The order, and the reason for it, are the gate's:
 
-    1. `<data>\Configuration\installation.json` - written by the setup when it installs, so it is a statement about *this machine*;
-    2. the shell's `resources\app\package.json` - the electron-builder version, for an installation made before that record existed;
-    3. and never the server's `package.json`, which is a different product's version.
+    one source: `<data>\Configuration\installation.json`, written by the setup at the end of a successful install. The fallback that used to sit
+    here pointed at the shell's `resources\app\package.json`, which electron-builder never creates - it packs the shell into `resources\app.asar` -
+    so the record and the fallback were both absent on every real installation and the gate refused every update.
 
   One place, so the two cannot disagree again: this file is dot-sourced by the proof, and `machine.ts` is the gate. `prove-update-gate.ps1` also asks
   the gate itself to name the version it read, so a drift between this file and the gate is a failing row rather than a quiet mismatch.
@@ -25,23 +25,20 @@ function Get-InstalledVersion {
     [Parameter(Mandatory = $true)][string]$InstallRoot,
     [Parameter(Mandatory = $true)][string]$DataRoot
   )
-  # `Host\app` is the program folder; the shell's `resources\app` is two levels up from it, which is the gate's arithmetic.
-  $installationDir = Join-Path $InstallRoot 'Host\app'
-  $candidates = @(
-    (Join-Path $DataRoot 'Configuration\installation.json'),
-    (Join-Path $installationDir '..\..\resources\app\package.json')
-  )
-  foreach ($file in $candidates) {
-    if (-not (Test-Path -LiteralPath $file)) { continue }
-    $parsed = $null
-    try { $parsed = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json } catch {
-      throw ('this installation''s ' + $file + ' is not readable JSON, so the version it is at cannot be read: ' + $_.Exception.Message)
-    }
-    $version = [string]$parsed.version
-    if ($version -notmatch '^\d+\.\d+\.\d+$') {
-      throw ('this installation''s ' + $file + ' carries no version this product can read: "' + $version + '"')
-    }
-    return [pscustomobject]@{ version = $version; source = (Resolve-Path -LiteralPath $file).Path }
+  # One source: the record the setup writes at the end of a successful install. The fallback this function used to have pointed at the shell's
+  # `resources\app\package.json`, and electron-builder does not create that directory - it packs the shell into `resources\app.asar` - so on every
+  # real installation both were absent and the gate refused every update. A guess between package.json files is how that went wrong twice.
+  $record = Join-Path $DataRoot 'Configuration\installation.json'
+  if (-not (Test-Path -LiteralPath $record)) {
+    throw ('this installation records no version: ' + $record + ' is not there. An installation made before the setup wrote that record gets one by running the setup once more.')
   }
-  throw ('this installation records no version: neither ' + $candidates[0] + ' nor the shell''s package.json is there')
+  $parsed = $null
+  try { $parsed = Get-Content -LiteralPath $record -Raw | ConvertFrom-Json } catch {
+    throw ('this installation''s ' + $record + ' is not readable JSON, so the version it is at cannot be read: ' + $_.Exception.Message)
+  }
+  $version = [string]$parsed.version
+  if ($version -notmatch '^\d+\.\d+\.\d+$') {
+    throw ('this installation''s ' + $record + ' carries no version this product can read: "' + $version + '"')
+  }
+  return [pscustomobject]@{ version = $version; source = (Resolve-Path -LiteralPath $record).Path }
 }

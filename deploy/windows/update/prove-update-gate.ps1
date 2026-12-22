@@ -263,6 +263,7 @@ try {
   Report 'gate script' $GateScript
   Report 'gate program' $cliPath
   Report 'node runtime' $nodePath
+  Report 'version record' (Join-Path $configurationDir 'installation.json')
   Report 'version file' $installed.source
   Say ('      ' + 'powershell'.PadRight(16) + $PSVersionTable.PSVersion.ToString())
   Report 'psql' $psql
@@ -317,6 +318,19 @@ try {
   if ($older -eq $installedVersion) { throw ('A6b would build the version that is installed (' + $installedVersion + '), which proves nothing about a downgrade') }
   $gateView = New-Package -Name 'A6b' -Version $older
   Check 'A6b the version the gate read' $gateView 3 ('this installation is kelancare ' + $installedVersion)
+
+  # A6c: the record absent. On every installation the setup made before this fix, this was the state - and the gate refused every update with a
+  # sentence nobody could act on because it named no remedy. The package here is one A11 accepts, so a pass would be the gate accepting an update on a
+  # machine whose version it cannot read.
+  $recordPath = Join-Path $configurationDir 'installation.json'
+  $movedPath = Join-Path $configurationDir 'installation.json.A6c'
+  Move-Item -LiteralPath $recordPath -Destination $movedPath -Force
+  try {
+    $noRecord = New-Package -Name 'A6c'
+    Check 'A6c no version record' $noRecord 3 'this installation records no version'
+  } finally {
+    Move-Item -LiteralPath $movedPath -Destination $recordPath -Force
+  }
 
   $sameVersion = New-Package -Name 'A6' -Version $installedVersion
   Check 'A6 the version already installed' $sameVersion 3 ('the update package is for kelancare ' + $installedVersion + ', and this installation is kelancare ' + $installedVersion)

@@ -36,44 +36,46 @@ export type FreeSpaceRead = { ok: true; bytes: number } | { ok: false; refusal: 
 export interface VersionSources {
   /** `<data>\Configuration`: where the installer records what it installed. */
   configurationDir: string;
-  /** `<install>\Host\app`: the program folder, from which the shell's `resources\app` is two levels up. */
+  /**
+   * `<install>\Host\app`: the program folder. Kept because the caller's shape carries it, and it is **not** a version source - the shell is packed into
+   * `resources\app.asar`, so nothing under it is readable as a version.
+   */
   installationDir: string;
 }
 
 /**
- * The version of this installation, in the order the installer's own record comes first.
+ * The version of this installation, from the record the setup writes when it installs.
  *
- * `Configuration\installation.json` is written by the setup when it installs: `{"version": "0.1.0", "installed_at": "..."}`. It is the only source
- * that is a statement about *this machine* rather than about a build.
+ * `Configuration\installation.json` is written by the setup at the end of a successful install: `{"version": "0.1.0", "installed_at": "..."}`. It is
+ * the only source that is a statement about *this machine* rather than about a build, and it is the only source this function will read.
  *
- * The fallback is the shell's `resources\app\package.json` - the electron-builder version, the one a clinic would name - for an installation made
- * before that file existed. **Never the server's `package.json`**: it says `1.0.0`, a different product's version, and reading it makes the gate
- * compare every update against `1.0.0`, decide the package is older, and refuse it as A6 for ever. That is the worst failure a version check can have,
- * and the first run of the Windows proof showed exactly that value.
+ * **There is deliberately no fallback.** The one this function used to have pointed at the shell's `resources\app\package.json`, and electron-builder
+ * does not create that directory: it packs the shell into `resources\app.asar`. So on every real installation the record was absent and the fallback was
+ * absent too, and the gate refused every correct update as "this installation records no version" - while the install reported success. A fallback that
+ * guesses between package.json files is how this went wrong twice (the server's says `1.0.0`, which refuses every update as older). One source, and a
+ * sentence that names the remedy.
  */
-export const readInstalledVersion = ({ configurationDir, installationDir }: VersionSources): InstalledVersionRead => {
-  const candidates = [
-    path.join(configurationDir, INSTALLATION_FILE),
-    path.join(installationDir, '..', '..', 'resources', 'app', 'package.json'),
-  ];
-  for (const file of candidates) {
-    if (!fs.existsSync(file)) continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-    } catch {
-      return { ok: false, refusal: notReady(`this installation's ${file} is not readable JSON`) };
-    }
-    const version = (parsed as { version?: unknown }).version;
-    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
-      return { ok: false, refusal: notReady(`this installation's ${file} carries no version this product can read`) };
-    }
-    return { ok: true, version };
+export const readInstalledVersion = ({ configurationDir }: VersionSources): InstalledVersionRead => {
+  const file = path.join(configurationDir, INSTALLATION_FILE);
+  if (!fs.existsSync(file)) {
+    return {
+      ok: false,
+      refusal: notReady(
+        `this installation records no version: ${file} is not there. An installation made before the setup wrote that record gets one by running the setup once more.`,
+      ),
+    };
   }
-  return {
-    ok: false,
-    refusal: notReady(`this installation records no version: neither ${candidates[0]} nor the shell's package.json is there`),
-  };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return { ok: false, refusal: notReady(`this installation's ${file} is not readable JSON`) };
+  }
+  const version = (parsed as { version?: unknown }).version;
+  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
+    return { ok: false, refusal: notReady(`this installation's ${file} carries no version this product can read`) };
+  }
+  return { ok: true, version };
 };
 
 /** Free space on the volume holding the update package. The caller may measure it instead; Windows' own answer wins when it has one. */

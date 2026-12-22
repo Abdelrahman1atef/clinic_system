@@ -11,9 +11,11 @@ describe('the machine facts (WP-06 slice 1, task 3)', () => {
     expect(readInstalledVersion({ configurationDir: configuration, installationDir: makeInstallation('9.9.9') })).toEqual({ ok: true, version: '0.1.0' });
   });
 
-  it("falls back to the shell's package.json when an installation predates that record, and never to the server's", () => {
-    // <install>\Host\app is the program folder; the shell is two levels up in resources\app. The server's own package.json says 1.0.0, and reading it
-    // would make every correct package look older than the installation.
+  it("reads nothing else, even when a package.json is sitting where a fallback would have looked", () => {
+    // The fallback that used to be here pointed at `<install>\resources\app\package.json`. electron-builder does not create that directory - it packs
+    // the shell into `resources\app.asar` - so on every real installation both the record and the fallback were absent and the gate refused every
+    // correct update. A package.json written there anyway must not become a version source: one source, or the same defect comes back wearing a
+    // different path.
     const root = tmpDir('install');
     const app = path.join(root, 'Host', 'app');
     fs.mkdirSync(app, { recursive: true });
@@ -21,8 +23,11 @@ describe('the machine facts (WP-06 slice 1, task 3)', () => {
     const resources = path.join(root, 'resources', 'app');
     fs.mkdirSync(resources, { recursive: true });
     fs.writeFileSync(path.join(resources, 'package.json'), JSON.stringify({ name: 'kelan-care', version: '0.1.0' }));
-    const configuration = makeConfiguration(undefined);
-    expect(readInstalledVersion({ configurationDir: configuration, installationDir: app })).toEqual({ ok: true, version: '0.1.0' });
+    const read = readInstalledVersion({ configurationDir: makeConfiguration(undefined), installationDir: app });
+    expect(read.ok).toBe(false);
+    if (read.ok) return;
+    expect(read.refusal.code).toBe(3);
+    expect(read.refusal.message).toContain('installation.json');
   });
 
   it('refuses an installation that records no version at all, exit 3', () => {
@@ -31,6 +36,8 @@ describe('the machine facts (WP-06 slice 1, task 3)', () => {
     if (read.ok) return;
     expect(read.refusal.code).toBe(3);
     expect(read.refusal.message).toContain('records no version');
+    // The remedy is part of the refusal: the person reading it can act on it, and it is true - the setup writes the record on its next run.
+    expect(read.refusal.message).toContain('running the setup once more');
   });
 
   it('refuses the same version as an update, exit 3 (A6)', () => {
