@@ -123,6 +123,13 @@ const renderHub = ({ route = '/patients/p1', user = hubOwner, extraRoutes }: { r
 
 const header = () => within(screen.getByTestId('hub-header'));
 const findHeader = async () => within(await screen.findByTestId('hub-header'));
+
+/** #407: the pinned header is compact from the first paint, so a test that wants the rest of the identity opens it first. */
+const openHeaderDetails = async () => {
+  const pinned = within(await screen.findByTestId('hub-header'));
+  const toggle = pinned.queryByRole('button', { name: 'Show details' });
+  if (toggle) fireEvent.click(toggle);
+};
 const tabs = () => within(screen.getByRole('tablist', { name: 'Patient sections' }));
 const tabNames = () => tabs().getAllByRole('tab').map((t) => t.textContent);
 const selectedTab = () => tabs().getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')?.textContent;
@@ -163,6 +170,7 @@ describe('<PatientHub>', () => {
         summaryFor({ patient: { ...PATIENT, allergies: ['Penicillin'], chronic_conditions: ['Diabetes'], current_medications: ['Metformin'], no_show_flag: true, national_id: '1029384756' } })
       );
       renderHub();
+      await openHeaderDetails();
       await screen.findByTestId('hub-header');
       expect(screen.getByTestId('hub-header').className).toMatch(/\bsticky\b/);
       const h = header();
@@ -179,9 +187,10 @@ describe('<PatientHub>', () => {
       }
     });
 
-    // Smoke walk 1: the pinned header took 310 of 702 px on a laptop — it condenses to one line once the page scrolls,
-    // every FR-001 field still reachable (*Show details*), the quick actions in the *More* menu.
-    it('condenses to one line once the page scrolls, every field still reachable, and opens again at the top', async () => {
+    // #407: the pinned header measured 239 px of a 736 px content area at 1280 and 328 px at 390 (Arabic), and at 390 it did
+    // not condense until the page had scrolled past those 328 px. It is one line plus the tabs from the first paint now, every
+    // FR-001 field still reachable (*Show details*), the primary action a button and the rest in the *More* menu.
+    it('is one line plus the tabs from the first paint, every field still reachable, and stays compact while the page scrolls', async () => {
       const user = userEvent.setup();
       const main = document.createElement('div');
       main.id = 'app-main';
@@ -196,9 +205,11 @@ describe('<PatientHub>', () => {
         );
         renderHub();
         const pinned = await screen.findByTestId('hub-header');
+        expect(pinned).toHaveAttribute('data-condensed', 'true');
+        // The rest of the identity is one press away, at rest as well as while scrolled.
+        fireEvent.click(header().getByRole('button', { name: 'Show details' }));
         await header().findByText('Jordan');
-        expect(pinned).not.toHaveAttribute('data-condensed');
-        expect(header().queryByRole('button', { name: 'Show details' })).toBeNull();
+        fireEvent.click(header().getByRole('button', { name: 'Hide details' }));
 
         scrollTo(600);
         await waitFor(() => expect(pinned).toHaveAttribute('data-condensed', 'true'));
@@ -236,18 +247,21 @@ describe('<PatientHub>', () => {
         await user.click(h.getByRole('button', { name: 'Hide details' }));
         expect(h.queryByText('Jordan')).toBeNull();
 
-        // A More menu left open does not follow the header into the next layout.
+        // A More menu left open does not follow the header into the next scroll. The primary action is on the line itself now,
+        // so what proves the menu opened is an entry only the menu has.
         await user.click(h.getByRole('button', { name: 'More' }));
-        expect(await screen.findByRole('button', { name: 'Book appointment' })).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Edit patient' })).toBeInTheDocument();
+        await user.keyboard('{Escape}');
         scrollTo(0);
-        await waitFor(() => expect(pinned).not.toHaveAttribute('data-condensed'));
-        expect(header().getByText('Jordan')).toBeInTheDocument();
+        await waitFor(() => expect(pinned).toHaveAttribute('data-condensed', 'true'));
+        // Back at the top it is the same compact line: the details stay where the person left them, closed.
+        expect(header().getByRole('button', { name: 'Show details' })).toBeInTheDocument();
         scrollTo(600);
         await waitFor(() => expect(pinned).toHaveAttribute('data-condensed', 'true'));
         expect(header().getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false');
         scrollTo(0);
-        await waitFor(() => expect(pinned).not.toHaveAttribute('data-condensed'));
-        expect(header().queryByRole('button', { name: 'Show details' })).toBeNull();
+        await waitFor(() => expect(pinned).toHaveAttribute('data-condensed', 'true'));
+        expect(header().getByRole('button', { name: 'Show details' })).toBeInTheDocument();
         expect(header().getByRole('button', { name: 'Book appointment' })).toBeInTheDocument();
       } finally {
         main.remove();
@@ -277,6 +291,7 @@ describe('<PatientHub>', () => {
     it('shows the next appointment and opens it in the appointment dialog', async () => {
       const user = userEvent.setup();
       renderHub();
+      await openHeaderDetails();
       const chip = await (await findHeader()).findByRole('button', { name: /Next:/ });
       expect(chip).toHaveTextContent('09:00');
       expect(chip).toHaveTextContent('Dina Doctor');
@@ -288,6 +303,7 @@ describe('<PatientHub>', () => {
     it('shows the periodontal status and opens the Periodontal tab from it', async () => {
       const user = userEvent.setup();
       renderHub();
+      await openHeaderDetails();
       const chip = await (await findHeader()).findByRole('button', { name: /BOP/ });
       expect(chip).toHaveTextContent('18.5%');
       await user.click(chip);
@@ -298,6 +314,7 @@ describe('<PatientHub>', () => {
     it('shows the status of an inactive patient and offers none of the actions the system refuses (FR-011)', async () => {
       vi.mocked(patientsApi.summary).mockResolvedValue(summaryFor({ patient: { ...PATIENT, status: 'inactive' } }));
       renderHub();
+      await openHeaderDetails();
       await (await findHeader()).findByText('Sara Ali');
       expect(header().getByText('Inactive')).toBeInTheDocument();
       for (const name of ['Book appointment', 'Walk-in visit', 'New treatment plan', 'New perio exam']) expect(screen.queryByRole('button', { name })).toBeNull();
@@ -511,6 +528,7 @@ describe('<PatientHub>', () => {
   describe('quick actions', () => {
     it('offers New treatment plan only to a treatment_plans writer', async () => {
       renderHub();
+      await openHeaderDetails();
       expect(await screen.findByRole('button', { name: 'New treatment plan' })).toBeInTheDocument();
       cleanup();
       renderHub({ user: adminUser });
@@ -521,6 +539,7 @@ describe('<PatientHub>', () => {
     it('offers Edit patient to users who may update patients, not to a doctor (013 B008-2)', async () => {
       const user = userEvent.setup();
       renderHub();
+      await openHeaderDetails();
       await user.click(await screen.findByRole('button', { name: 'Edit patient' }));
       expect(await screen.findByText('target /patients/p1/edit')).toBeInTheDocument();
       cleanup();
@@ -536,6 +555,7 @@ describe('<PatientHub>', () => {
       );
       vi.mocked(encountersApi.create).mockResolvedValue({ id: 'e7' } as never);
       renderHub({ user: doctorUser });
+      await openHeaderDetails();
       const card = await screen.findByTestId('todays-appointment');
       expect(card).toHaveTextContent('Checked in 10:30 · Dina Doctor');
       await user.click(within(card).getByRole('button', { name: 'Open visit' }));
@@ -547,6 +567,7 @@ describe('<PatientHub>', () => {
       const user = userEvent.setup();
       vi.mocked(encountersApi.create).mockResolvedValue({ id: 'e8' } as never);
       renderHub({ user: doctorUser });
+      await openHeaderDetails();
       await user.click(await screen.findByRole('button', { name: 'Walk-in visit' }));
       expect(screen.queryByTestId('todays-appointment')).toBeNull();
       expect(encountersApi.create).toHaveBeenCalledWith({ patient_id: 'p1' });
@@ -560,6 +581,7 @@ describe('<PatientHub>', () => {
       const user = userEvent.setup();
       vi.mocked(appointmentsApi.visitCategory).mockResolvedValue({ category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14, consultation_fee: '150.00', checkin_payment_required: true });
       renderHub({ user: deskDoctor as typeof doctorUser });
+      await openHeaderDetails();
       await user.click(await screen.findByRole('button', { name: 'Walk-in check-in' }));
       expect(screen.queryByRole('button', { name: 'Walk-in visit' })).toBeNull();
       const dialog = await screen.findByRole('dialog');
@@ -571,6 +593,7 @@ describe('<PatientHub>', () => {
       const user = userEvent.setup();
       vi.mocked(encountersApi.create).mockRejectedValue(makeApiError(409, 'This clinic collects the consultation before the visit.', { patient_id: 'This clinic collects the consultation before the visit.' }));
       renderHub({ user: deskDoctor as typeof doctorUser });
+      await openHeaderDetails();
       await user.click(await screen.findByRole('button', { name: 'Walk-in visit' }));
       expect(await screen.findByRole('dialog')).toBeInTheDocument();
     });
@@ -584,6 +607,7 @@ describe('<PatientHub>', () => {
 
     it('opens the upload dialog with the files picked from Upload document (014 S012-1), and offers none without upload access', async () => {
       renderHub();
+      await openHeaderDetails();
       await screen.findByRole('button', { name: 'Upload document' });
       await userEvent.upload(screen.getByTestId('hub-upload-document-input'), new File(['x'], 'bitewing.jpg', { type: 'image/jpeg' }));
       expect(within(await screen.findByRole('dialog')).getByText('bitewing.jpg')).toBeInTheDocument();
@@ -597,6 +621,7 @@ describe('<PatientHub>', () => {
       const user = userEvent.setup();
       vi.mocked(perioApi.create).mockResolvedValue({ id: 'nx' } as never);
       renderHub({ user: { ...hubOwner, is_provider: true } });
+      await openHeaderDetails();
       await user.click(await screen.findByRole('button', { name: 'New perio exam' }));
       expect(perioApi.create).toHaveBeenCalledWith('p1', {});
       expect(await screen.findByText('target /patients/p1/perio/nx')).toBeInTheDocument();
@@ -604,6 +629,7 @@ describe('<PatientHub>', () => {
       vi.mocked(perioApi.create).mockClear();
       vi.mocked(providersApi.list).mockResolvedValue([{ id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: null, last_name_ar: null, email: 'd@x', specialty: null, branch_id: 'b1' } as providersApi.Provider]);
       renderHub({ user: { ...hubOwner, is_provider: false } });
+      await openHeaderDetails();
       await user.click(await screen.findByRole('button', { name: 'New perio exam' }));
       const dialog = await screen.findByRole('dialog');
       expect(perioApi.create).not.toHaveBeenCalled();
@@ -625,6 +651,7 @@ describe('<PatientHub>', () => {
 
       it('is offered to a receptionist (no visit start) and not to a provider', async () => {
         renderHub({ user: front });
+        await openHeaderDetails();
         await (await findHeader()).findByText('Sara Ali');
         expect(screen.getByRole('button', { name: 'Walk-in check-in' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Walk-in visit' })).toBeNull();
@@ -633,6 +660,7 @@ describe('<PatientHub>', () => {
       it('owner 2026-10-23 (MVP v1.37 §8 rule 23): checks the patient in now as a walk-in — no free-slot search', async () => {
         const user = userEvent.setup();
         renderHub({ user: front });
+        await openHeaderDetails();
         await user.click(await screen.findByRole('button', { name: 'Walk-in check-in' }));
         const dialog = await screen.findByRole('dialog');
         await waitFor(() => expect(within(dialog).getByLabelText('Provider')).toHaveValue('u2'));
@@ -647,6 +675,7 @@ describe('<PatientHub>', () => {
         const second = { ...provider, id: 'u3', first_name: 'Omar', last_name: 'Dentist' } as providersApi.Provider;
         vi.mocked(providersApi.list).mockResolvedValue([provider, second]);
         renderHub({ user: front });
+        await openHeaderDetails();
         await user.click(await screen.findByRole('button', { name: 'Walk-in check-in' }));
         const dialog = await screen.findByRole('dialog');
         await within(dialog).findByRole('option', { name: 'Omar Dentist' });
@@ -662,6 +691,7 @@ describe('<PatientHub>', () => {
         const user = userEvent.setup();
         vi.mocked(appointmentsApi.walkIn).mockRejectedValue(makeApiError(400, 'This doctor is not a provider.'));
         renderHub({ user: front });
+        await openHeaderDetails();
         await user.click(await screen.findByRole('button', { name: 'Walk-in check-in' }));
         const dialog = await screen.findByRole('dialog');
         await waitFor(() => expect(within(dialog).getByLabelText('Provider')).toHaveValue('u2'));
@@ -858,6 +888,7 @@ describe('<PatientHub>', () => {
       vi.mocked(patientsApi.summary).mockResolvedValue(summaryFor({ coverage: null }));
       vi.mocked(coverageApi.save).mockResolvedValue(coverageRow({ file_type: 'discount', discount_pct: 10 }));
       renderHub();
+      await openHeaderDetails();
       await user.click(await (await findHeader()).findByRole('button', { name: 'File type: Cash' }));
       const dialog = await screen.findByRole('dialog', { name: 'File type and insurance' });
       expect(coverageApi.history).toHaveBeenCalledWith('p1');
