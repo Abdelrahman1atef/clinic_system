@@ -79,6 +79,14 @@ jobs:
 
       # The payload, built by the script that will verify its binaries again on the clinic's machine. The step fails where the build fails, with the
       # build's own message, rather than leaving the install below to discover a missing file.
+      # 079 (#419): a wrong pin stops every Windows build, so the failing path is watched going red once rather than assumed.
+      - name: a pinned archive that does not match stops the build
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-archive-digest.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-archive-digest.ps1 failed at its case above' }
+
       - name: the payload
         shell: powershell
         run: |

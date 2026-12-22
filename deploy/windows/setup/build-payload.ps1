@@ -50,11 +50,18 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
 $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
-if (-not (Test-Path -LiteralPath $PostgresZip)) { throw ('the PostgreSQL archive is not at ' + $PostgresZip) }
-$postgresDigest = (Get-FileHash -LiteralPath $PostgresZip -Algorithm SHA256).Hash.ToLower()
-if ($postgresDigest -ne $PostgresZipSha256.ToLower()) {
-  throw ('the PostgreSQL archive is not the release this build pins: sha256 ' + $postgresDigest + ' at ' + $PostgresZip + ', expected ' + $PostgresZipSha256)
+# 079 (#419): one archive is pinned by version, so its digest is a fixed value, and a check that names both hashes is what a person can act on. Kept as a
+# function so a case can drive it: a wrong pin stops every Windows build, so the failing path is the one that has to be watched going red once.
+function Assert-ArchiveDigest {
+  param([string]$Path, [string]$Expected, [string]$What = 'the archive')
+  $digest = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLower()
+  if ($digest -ne $Expected.ToLower()) {
+    throw ($What + ' is not the release this build pins: sha256 ' + $digest + ' at ' + $Path + ', expected ' + $Expected + '. A truncated download, a different version, or a host serving something else - do not unpack it.')
+  }
 }
+
+if (-not (Test-Path -LiteralPath $PostgresZip)) { throw ('the PostgreSQL archive is not at ' + $PostgresZip) }
+Assert-ArchiveDigest -Path $PostgresZip -Expected $PostgresZipSha256 -What 'the PostgreSQL archive'
 
 function Say([string] $message) { Write-Host $message }
 function Step([string] $message) { Write-Host ''; Write-Host ('--- ' + $message) }
