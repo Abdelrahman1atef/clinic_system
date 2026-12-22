@@ -191,11 +191,13 @@ test('the setup asks for the clinic, and creates its Owner before it finishes', 
   // 079 (#410): the page is drawn in NSIS's own page dialog - `nsDialogs::Create 1018`, 300 x 140 dialog units - and a control whose bottom is past
   // 140u is drawn outside the visible area. The reveal came in with #371 and could not be seen because the content was laid out to 180u.
   assert.match(page, /nsDialogs::Create 1018/);
+  const outside = [];
   for (const [, , y, , h] of page.matchAll(/\$\{NSD_Create\w+\}\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)/g)) {
     if (!/^\d+u$/.test(y) || !/^\d+u$/.test(h)) continue;
     const bottom = parseInt(y, 10) + parseInt(h, 10);
-    assert.ok(bottom <= 140, `a control at ${y} ends at ${bottom}u, past the 140u page`);
+    if (bottom > 140) outside.push(`a control at ${y} ends at ${bottom}u`);
   }
+  assert.deepEqual(outside, [], `controls drawn past the 140u page: ${outside.join('; ')}`);
   assert.match(page, /The two passwords are not the same/);
   assert.match(page, /has no @ in it/);
   // The values go to a file rather than a command line, and the password to its own file.
