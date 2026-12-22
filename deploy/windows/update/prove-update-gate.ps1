@@ -246,6 +246,13 @@ function Invoke-Gate([string]$PackageDir, [int64]$FreeBytes = -1) {
   Say ('        gate: FreeBytes=' + [string]$FreeBytes + ' arguments=' + (($arguments | ForEach-Object { [string]$_ }) -join ' '))
   $output = & powershell @arguments 2>&1
   $code = $LASTEXITCODE
+  # The gate's own view of the room, from the file it writes rather than its stdout: its stdout is one line by contract. `supplied=` is what arrived at
+  # the gate, so a figure lost in the process hop reads as `supplied=-1` here instead of as a mystery on the next run.
+  $roomFile = Join-Path $env:TEMP 'kelancare-gate-room.txt'
+  if (Test-Path -LiteralPath $roomFile) {
+    Say ('        gate room: ' + (Get-Content -LiteralPath $roomFile -Raw).Trim())
+    Remove-Item -LiteralPath $roomFile -Force -ErrorAction SilentlyContinue
+  }
   return @{ code = $code; text = (@($output) | ForEach-Object { [string]$_ }) -join "`n" }
 }
 

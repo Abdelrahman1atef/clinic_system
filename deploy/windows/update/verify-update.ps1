@@ -224,6 +224,13 @@ if ($FreeBytes -ge 0) {
   }
 }
 
+# 079: what this gate decided about the room, written where the proof can read it. Not on stdout: the gate's contract is one line, and a diagnostic that
+# breaks it would make every row report two lines and fail for the wrong reason. `-FreeBytes` is echoed as it arrived, so a value lost in the process hop is
+# visible as `supplied=-1` rather than as a mystery.
+try {
+  [System.IO.File]::WriteAllText((Join-Path $env:TEMP 'kelancare-gate-room.txt'), ('supplied=' + [string]$FreeBytes + ' measured=' + [string]$freeBytes + ' target=' + [string]$spaceTarget))
+} catch { }
+
 # ---------------------------------------------------------------------------------------------------------------- the decision
 
 $node = Join-Path $InstallRoot 'Host\node\node.exe'
