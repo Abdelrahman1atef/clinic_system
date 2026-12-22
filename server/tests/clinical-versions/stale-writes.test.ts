@@ -243,6 +243,11 @@ describe('clinical writes at the version the writer saw (CLN-04)', () => {
    */
   describe('two clinicians on the same visit (T127, CARE-01)', () => {
     const asDoctor = (method: 'get' | 'post' | 'put', url: string, body?: Record<string, unknown>) => call(method, ctx.doctor.token, url, body);
+    /**
+     * A visit the fixture doctor provides, opened with the doctor's own token. A doctor's encounter scope is `own`, so a visit the
+     * owner opened (the owner is then its provider) answers 404 to the doctor before any conflict could be decided.
+     */
+    const openDoctorVisit = async () => startVisit(app, ctx.doctor.token, { patient_id: await newPatient(), chief_complaint: 'Pain' });
     const asOtherDoctor = (method: 'get' | 'post' | 'put', url: string, body?: Record<string, unknown>) => call(method, ctx.otherDoctor.token, url, body);
     const patientOf = async (encounterId: string) => (await prisma.encounter.findUniqueOrThrow({ where: { id: encounterId } })).patient_id;
     /** Two open plans of the patient, for the plan-link race. */
@@ -257,7 +262,7 @@ describe('clinical writes at the version the writer saw (CLN-04)', () => {
     };
 
     it('the clinic owner and the visit\'s own doctor writing the notes from one read: one commit, the other refused, the doctor\'s reload wins', async () => {
-      const visit = await openVisit();
+      const visit = await openDoctorVisit();
       const v = (await owner('get', `encounters/${visit.id}`)).body.data.updated_at as string;
       const mine = await owner('put', `encounters/${visit.id}`, { clinical_notes: 'Owner note', expected_updated_at: v });
       expect(mine.status).toBe(200);
@@ -275,7 +280,7 @@ describe('clinical writes at the version the writer saw (CLN-04)', () => {
     });
 
     it('*Treatment finished* decided from a read that moved on is refused (409 stale_write) and the first decision stands', async () => {
-      const visit = await openVisit();
+      const visit = await openDoctorVisit();
       const v = (await owner('get', `encounters/${visit.id}`)).body.data.updated_at as string;
       expect((await owner('put', `encounters/${visit.id}`, { clinical_notes: 'Seen', expected_updated_at: v })).status).toBe(200);
       const late = await asDoctor('put', `encounters/${visit.id}/case`, { closed: true, expected_updated_at: v });
@@ -285,7 +290,7 @@ describe('clinical writes at the version the writer saw (CLN-04)', () => {
     });
 
     it('two people deciding *Treatment finished* at once from the same read: one wins and the visit carries that decision', async () => {
-      const visit = await openVisit();
+      const visit = await openDoctorVisit();
       const v = (await owner('get', `encounters/${visit.id}`)).body.data.updated_at as string;
       const answers = await Promise.all([
         owner('put', `encounters/${visit.id}/case`, { closed: true, expected_updated_at: v }),
@@ -300,7 +305,7 @@ describe('clinical writes at the version the writer saw (CLN-04)', () => {
     });
 
     it('two people linking different plans of the patient from one read: one wins and the visit is a session of it', async () => {
-      const visit = await openVisit();
+      const visit = await openDoctorVisit();
       const [first, second] = await twoPlans(await patientOf(visit.id));
       const v = (await owner('get', `encounters/${visit.id}`)).body.data.updated_at as string;
       const answers = await Promise.all([
@@ -313,7 +318,7 @@ describe('clinical writes at the version the writer saw (CLN-04)', () => {
     });
 
     it('a provider who is not on the visit is refused, and nothing is written', async () => {
-      const visit = await openVisit();
+      const visit = await openDoctorVisit();
       const v = (await owner('get', `encounters/${visit.id}`)).body.data.updated_at as string;
       const refused = await asOtherDoctor('put', `encounters/${visit.id}`, { clinical_notes: 'Not my patient', expected_updated_at: v });
       expect([403, 404]).toContain(refused.status);

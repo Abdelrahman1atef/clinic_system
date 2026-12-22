@@ -703,6 +703,9 @@ export default function Encounter() {
         case_closed: updated.case_closed,
         case_closed_at: updated.case_closed_at,
         case_closed_by: updated.case_closed_by,
+        // The write moved the visit on: the page holds the version the server wrote, or the next save is refused against the
+        // person's own change and the notice says "someone else" when it was them.
+        updated_at: updated.updated_at ?? e.updated_at,
       } : e);
       setStale(null);
       toast.show({ variant: 'success', message: t(closed ? 'visitCategory.case_closed' : 'visitCategory.case_reopened') });
