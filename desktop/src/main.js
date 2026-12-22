@@ -28,7 +28,7 @@ const { execFile } = require('node:child_process');
 
 const { ADDRESS } = require('./address');
 const ca = require('./ca');
-const { removePrintFile, sweepPrintFiles, writePrintFile } = require('./print-files');
+const { removePrintFile, startSweeper, sweepPrintFiles, writePrintFile } = require('./print-files');
 const { BROWSER, KEEP, decide } = require('./navigation');
 
 /** The root that was last read and shown. `ca:install` installs *this*, never a fresh read. */
@@ -159,6 +159,8 @@ function createWindow() {
  * pretend to be silent.
  */
 ipcMain.handle('shell:print', async (_event, payload) => {
+  // Before the write, so the folder never holds more than a day of documents plus the one being printed. Cheap enough to do every time: one readdir.
+  await sweepPrintFiles(os.tmpdir());
   const file = await writePrintFile(os.tmpdir(), Buffer.from(payload.bytes), payload.filename);
   if (process.platform === 'win32') {
     const printed = await new Promise((resolve) => {
@@ -227,6 +229,9 @@ app.whenReady().then(async () => {
   // document opened rather than printed - is removed once it is a day old, before this window shows anything.
   const swept = await sweepPrintFiles(os.tmpdir());
   if (swept.length > 0) log(`removed ${swept.length} print file(s) left by an earlier run`);
+  // And on a clock, because a clinic's reception machine is switched on and left on for weeks: a sweep that only ran at start would mean "until someone
+  // reboots", which is not a day. Hourly, with the same one-day window, so nothing is ever removed under a reader.
+  startSweeper(os.tmpdir(), { onSwept: (files) => log(`removed ${files.length} print file(s) older than a day`) });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

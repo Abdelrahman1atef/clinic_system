@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { DAY_MS, PREFIX, printFileName, removePrintFile, sweepPrintFiles, writePrintFile } from '../src/print-files.js';
+import { DAY_MS, PREFIX, printFileName, removePrintFile, startSweeper, sweepPrintFiles, writePrintFile } from '../src/print-files.js';
 
 /**
  * Owner 2026-12-22: a printed invoice is patient data, so what happens to the copy on disk is part of the feature and not an implementation detail.
@@ -59,4 +59,47 @@ test('a start sweeps what a dead run left, and leaves anything a person might be
 
 test('a folder that cannot be read is not an error at start-up', async () => {
   assert.deepEqual(await sweepPrintFiles(path.join(os.tmpdir(), 'no-such-folder-for-print-files')), []);
+});
+
+test('the sweep runs on a clock, not only at start, because a clinic machine is not restarted', async () => {
+  const dir = await temporary();
+  const now = 1_800_000_000_000;
+  const old = await writePrintFile(dir, Buffer.from('old'), 'old.pdf', now - DAY_MS - 1000);
+  const fresh = await writePrintFile(dir, Buffer.from('fresh'), 'fresh.pdf', now - 60_000);
+  await fs.utimes(old, new Date(now - DAY_MS - 1000), new Date(now - DAY_MS - 1000));
+  await fs.utimes(fresh, new Date(now - 60_000), new Date(now - 60_000));
+
+  // A reception machine is switched on and left on for weeks: a sweep that only ran at start would mean "until someone reboots", which is not a day.
+  // The interval is short here and an hour in the shell; what is asserted is that a tick removes the stale file and keeps the fresh one.
+  const swept = [];
+  const stop = startSweeper(dir, { intervalMs: 20, now: () => now, onSwept: (files) => swept.push(...files) });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  stop();
+
+  assert.deepEqual(swept, [old], 'the timer removed the stale file and reported it once');
+  await assert.rejects(fs.stat(old));
+  assert.equal(await fs.readFile(fresh, 'utf8'), 'fresh', 'and the document a person may be reading is untouched');
+
+  // Stopped means stopped: a file that becomes stale after the stop stays, so a second window cannot stack timers behind the first.
+  const late = await writePrintFile(dir, Buffer.from('late'), 'late.pdf', now - DAY_MS - 1000);
+  await fs.utimes(late, new Date(now - DAY_MS - 1000), new Date(now - DAY_MS - 1000));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(await fs.readFile(late, 'utf8'), 'late', 'no tick after stop()');
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+test('the sweep the shell actually calls - no options - keeps a document written a minute ago', async () => {
+  const dir = await temporary();
+  const realNow = Date.now();
+  const old = await writePrintFile(dir, Buffer.from('old'), 'old.pdf', realNow - DAY_MS - 1000);
+  const fresh = await writePrintFile(dir, Buffer.from('fresh'), 'fresh.pdf', realNow - 60_000);
+  await fs.utimes(old, new Date(realNow - DAY_MS - 1000), new Date(realNow - DAY_MS - 1000));
+  await fs.utimes(fresh, new Date(realNow - 60_000), new Date(realNow - 60_000));
+
+  // `now` used to default to the function `Date.now` rather than a number, which made the age comparison NaN and removed everything the sweep found -
+  // including a document a person had open. Every caller in the shell passes no options, so the default is the path that has to be right.
+  const removed = await sweepPrintFiles(dir);
+  assert.deepEqual(removed, [old]);
+  assert.equal(await fs.readFile(fresh, 'utf8'), 'fresh');
+  await fs.rm(dir, { recursive: true, force: true });
 });
