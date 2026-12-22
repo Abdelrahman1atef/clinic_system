@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { ReportFilters, type ReportFiltersProps, type ReportFiltersValue } from '../../../components/reports/ReportFilters';
 import { makeApiError } from '../../mocks/api';
 import { switchLanguage, t } from '../../setup';
+import { DEFAULT_WEEK_STARTS_ON } from '../../../utils/date';
 
 const TODAY = '2026-10-08';
 const thisMonth: ReportFiltersValue = { period: 'this_month', from: '2026-10-01', to: TODAY, group_by: null, branch_id: '', provider_id: '' };
@@ -18,7 +19,9 @@ const PROVIDERS = [
 
 const renderFilters = (props: Partial<ReportFiltersProps> = {}) => {
   const onChange = vi.fn();
-  const utils = render(<ReportFilters value={thisMonth} onChange={onChange} today={TODAY} branches={[BRANCHES[0]]} providers={null} {...props} />);
+  const utils = render(
+    <ReportFilters value={thisMonth} onChange={onChange} today={TODAY} weekStartsOn={DEFAULT_WEEK_STARTS_ON} branches={[BRANCHES[0]]} providers={null} {...props} />
+  );
   return { onChange, ...utils };
 };
 
@@ -41,6 +44,13 @@ describe('<ReportFilters>', () => {
     const { onChange } = renderFilters({ value: { ...thisMonth, group_by: 'month' } });
     await userEvent.click(screen.getByRole('radio', { name: 'Last month' }));
     expect(onChange).toHaveBeenCalledWith({ period: 'last_month', from: '2026-09-01', to: '2026-09-30', group_by: null });
+    // Owner decision 2026-12-22: *This week* starts on the clinic's first day of the week — Saturday by default (8 October is a Thursday).
+    await userEvent.click(screen.getByRole('radio', { name: 'This week' }));
+    expect(onChange).toHaveBeenLastCalledWith({ period: 'this_week', from: '2026-10-03', to: TODAY, group_by: null });
+  });
+
+  it('starts *This week* on the clinic\'s own first day of the week', async () => {
+    const { onChange } = renderFilters({ weekStartsOn: 0 });
     await userEvent.click(screen.getByRole('radio', { name: 'This week' }));
     expect(onChange).toHaveBeenLastCalledWith({ period: 'this_week', from: '2026-10-04', to: TODAY, group_by: null });
   });
@@ -50,7 +60,9 @@ describe('<ReportFilters>', () => {
     expect(screen.queryByLabelText(t('reports.filters.from'))).toBeNull();
     await userEvent.click(screen.getByRole('radio', { name: 'Custom' }));
     expect(onChange).toHaveBeenCalledWith({ period: 'custom' });
-    rerender(<ReportFilters value={{ ...thisMonth, period: 'custom' }} onChange={onChange} today={TODAY} branches={[]} providers={null} />);
+    rerender(
+      <ReportFilters value={{ ...thisMonth, period: 'custom' }} onChange={onChange} today={TODAY} weekStartsOn={DEFAULT_WEEK_STARTS_ON} branches={[]} providers={null} />
+    );
     const from = screen.getByLabelText(t('reports.filters.from'));
     expect(from).toHaveAttribute('dir', 'ltr');
     expect(from).toHaveValue('2026-10-01');
