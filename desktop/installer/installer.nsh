@@ -238,6 +238,12 @@ Function CreateOwnerStep
     ReadEnvStr $ClinicCountry "KELANCARE_CLINIC_COUNTRY"
     ReadEnvStr $ClinicOwnerEmail "KELANCARE_OWNER_EMAIL"
     ReadEnvStr $ClinicPassword "KELANCARE_OWNER_PASSWORD"
+    ; 079: what the silent path actually received, in lengths and before anything is written. A value the runner never handed over and a value that
+    ; arrived and was lost on the way to the file look identical from the outside, and this line is the one that says which half is broken. Lengths,
+    ; not values: the result file is read by whoever is watching the install, and a clinic's name is not a secret but its Owner's address is.
+    StrLen $R9 $ClinicNameEn
+    StrLen $R8 $ClinicNameAr
+    !insertmacro AppendResultLine "clinic: the environment gave this setup a name of $R9 characters and an arabic name of $R8 characters"
     ${If} $ClinicNameEn == ""
     ${OrIf} $ClinicOwnerEmail == ""
     ${OrIf} $ClinicPassword == ""

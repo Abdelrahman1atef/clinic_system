@@ -284,6 +284,9 @@ jobs:
           # The artifact arrives with a zone marker; SmartScreen is what a person sees and what signing would remove, and this lane is not testing
           # SmartScreen. Unblocked, the setup runs.
           Unblock-File -LiteralPath $setup.FullName
+          # 079: what the runner handed the setup, measured on the runner's side, so a value that never arrives can be told from one that arrives and is
+          # lost inside the installer. Lengths only.
+          Write-Host ('answers handed to the setup: name ' + ([string]$env:KELANCARE_CLINIC_NAME).Length + ', arabic name ' + ([string]$env:KELANCARE_CLINIC_NAME_AR).Length + ', country ' + ([string]$env:KELANCARE_CLINIC_COUNTRY).Length + ', e-mail ' + ([string]$env:KELANCARE_OWNER_EMAIL).Length)
           $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru
           if (-not $process.WaitForExit(5400000)) { throw 'the setup did not finish within 90 minutes' }
           Write-Host ('the setup exited ' + $process.ExitCode)

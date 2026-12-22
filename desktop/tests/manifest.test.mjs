@@ -783,7 +783,10 @@ test('every psql call in the Windows lane puts its flags before the connection s
   // it: the shape is what has to be checked, and it is checked here for every call rather than for the one that broke.
   //
   // The rules: the connection string is the last thing on the line, no flag follows it, and no short flags are combined (`-tA` reads as one unknown
-  // flag to the argument parser). Read from the workflow text, so a call added tomorrow is covered without anyone remembering this test.
+  // flag to the argument parser). What the scan covers, and no more: a literal invocation of `psql` or `$psql` written in one of these four workflow
+  // files. A call that goes through another name (`& $psqlExe`), or through a wrapper such as `Invoke-Native -ArgList`, is not seen - so a call added
+  // tomorrow is covered only if it is written the way these are. Those wrappers are guarded where they live (`native-stack.ps1` passes no positional
+  // connection string, and `deploy/windows/recovery/test-cli-order.ps1` holds the recovery lane's).
   const FLAGS_WITH_A_VALUE = new Set(['-c', '-o', '-f', '-h', '-p', '-U', '-d', '-v', '-P', '-F', '-T', '-R', '-L']);
   const files = ['windows-installer.yml', 'windows-native.yml', 'windows-setup.yml', 'windows-recovery.yml'];
   let calls = 0;
