@@ -29,7 +29,7 @@ vi.mock('../../api/billing', async (importOriginal) => {
 // Owner decision 2026-12-22: the reports read the clinic's first day of the week from its settings (Saturday here).
 vi.mock('../../api/organizations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/organizations')>()),
-  get: vi.fn(async (id: string) => ({ id, name: 'Clinic', currency: 'SAR', timezone: 'Asia/Riyadh', locale: 'en', status: 'active', week_starts_on: 6 })),
+  get: vi.fn(async (id: string) => ({ id, name: 'Clinic', currency: 'SAR', timezone: 'Asia/Riyadh', locale: 'en', status: 'active' as const, week_starts_on: 6 })),
 }));
 vi.mock('../../api/branches', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/branches')>();

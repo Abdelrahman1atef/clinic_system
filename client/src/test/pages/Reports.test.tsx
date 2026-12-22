@@ -24,7 +24,7 @@ vi.mock('../../api/organizations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/organizations')>()),
   fetchLogo: vi.fn(async () => { throw new Error('No logo'); }),
   // Owner decision 2026-12-22: the reports read the clinic's first day of the week from its settings (Saturday here).
-  get: vi.fn(async (id: string) => ({ id, name: 'Clinic', currency: 'SAR', timezone: 'Asia/Riyadh', locale: 'en', status: 'active', week_starts_on: 6 })),
+  get: vi.fn(async (id: string) => ({ id, name: 'Clinic', currency: 'SAR', timezone: 'Asia/Riyadh', locale: 'en', status: 'active' as const, week_starts_on: 6 })),
 }));
 vi.mock('../../api/alerts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/alerts')>()), alertsApi: { list: vi.fn(async () => ({ count: 0, items: [] })) } }));
 vi.mock('../../api/notifications', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/notifications')>()), notificationsApi: { list: vi.fn(async () => ({ items: [], total: 0, skip: 0, take: 10, unread_count: 0 })), markRead: vi.fn(), markAllRead: vi.fn() } }));
