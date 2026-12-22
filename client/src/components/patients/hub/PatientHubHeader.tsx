@@ -285,13 +285,19 @@ export function PatientHubHeader({
   // #407: what a clinic reads at a glance on a patient - the balance, the next appointment, the periodontal status and the
   // skin count. They are on the compact pinned line as well as in the full block: making the header one line must not lose
   // the numbers the page exists to show.
+  // The balance is money, not a clinical reading: it stays in the full block, because on the compact line it was the chip that
+  // took the pinned header past its budget at 1280.
+  const balanceChip = (
+    <>
+    {summary.balance && onOpenBilling && (
+            <BalanceChip balance={summary.balance} currency={user?.organization?.currency ?? 'SAR'} language={i18n.language} onOpen={onOpenBilling} />
+          )}
+    </>
+  );
   const glanceChips = (
     <>
           {/* 022 US5 (FR-010): the balance — only where the summary carries it (Invoices Read). */}
-          {summary.balance && onOpenBilling && (
-            <BalanceChip balance={summary.balance} currency={user?.organization?.currency ?? 'SAR'} language={i18n.language} onOpen={onOpenBilling} />
-          )}
-          {next && (
+                {next && (
             // v1.29 (audit AUD-20): another provider's appointment is shown; with own scope it does not open (404).
             <Chip
               aria-label={t('hub.header.next_appointment', { date: dayFmt(next.date), time: fmt(next.start_time), provider: personName(next.provider) })}
@@ -423,6 +429,7 @@ export function PatientHubHeader({
                 </span>
               </Chip>
             )}
+            {balanceChip}
             {glanceChips}
           </div>
         </div>
