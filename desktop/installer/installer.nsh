@@ -284,6 +284,10 @@ FunctionEnd
 !endif
 
 !macro customInstall
+  ; The folder this setup is installing into, read from `$INSTDIR` - which the directory page has already set. Everything below names it through
+  ; `$ClinicRoot`/`$ClinicHost`, so without this the whole install works on empty strings: the Owner step looks for its runtime at `\node\node.exe`
+  ; and reports "the runtime or create-owner.ps1 was missing" on a payload that is there.
+  !insertmacro ResolveClinicPaths
   ; The result file starts here, before anything can fail, and every step appends to it. Under `/S` none of the lines this macro prints is visible -
   ; `DetailPrint` is suppressed in silent mode and `nsExec`'s log goes to a detail view nobody sees - so this file is the only account a silent install
   ; leaves. It is what the Windows lane reads when an install leaves no clinic, and what a clinic's support will ask for after a setup that did not work.

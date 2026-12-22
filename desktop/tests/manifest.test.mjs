@@ -144,6 +144,19 @@ test('the installer installs the clinic itself, from the payload it carries, and
   assert.doesNotMatch(installHost, /^\s*exit 1\s*$/m);
 });
 
+test('the install reads the folder it is installing into before it uses it', () => {
+  // The clean-machine run reported `clinic: not created - the runtime or create-owner.ps1 was missing` on a payload that was there, because the Owner step
+  // looks for its runtime through `$ClinicHost` and `customInstall` never set it - only the uninstaller did. A macro that has to run first is a thing a
+  // rebase can drop without a conflict, so it is asserted here rather than remembered.
+  const nsh = fs.readFileSync(path.join(root, 'installer/installer.nsh'), 'utf8');
+  const install = nsh.slice(nsh.indexOf('!macro customInstall'), nsh.indexOf('!macro customUnInstall'));
+  assert.match(install, /!insertmacro ResolveClinicPaths/, 'customInstall resolves the folder first');
+  assert.ok(
+    install.indexOf('!insertmacro ResolveClinicPaths') < install.indexOf('$ClinicHost'),
+    'and before anything reads it',
+  );
+});
+
 test('the setup asks for the clinic, and creates its Owner before it finishes', () => {
   // The first version of this setup installed a clinic nobody could sign in to: the services came up, the app loaded, and the login screen had no
   // account behind it. The page is the answer to both complaints at once - the setup says what it is about to do, and it creates the account.

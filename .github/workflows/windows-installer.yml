@@ -827,10 +827,10 @@ jobs:
           if ($line) { throw ('the hosts file still resolves clinic.local: ' + $line) }
           # And the data is still there, which is the other half of the promise: a clinic that installs again finds its patients.
           $data = 'C:\ProgramData\Kelancare'
-          if (-not (Test-Path -LiteralPath $data)) { throw 'the uninstall removed the clinic's data' }
+          if (-not (Test-Path -LiteralPath $data)) { throw "the uninstall removed the clinic's data" }
           $database = Join-Path $data 'Database'
-          if (-not (Test-Path -LiteralPath $database)) { throw 'the clinic's database directory is gone' }
+          if (-not (Test-Path -LiteralPath $database)) { throw "the clinic's database directory is gone" }
           $count = (Get-ChildItem -LiteralPath $database -Force | Measure-Object).Count
           Write-Host ('the clinic's data is still there: ' + $count + ' entries in ' + $database)
-          if ($count -eq 0) { throw 'the clinic's database directory is empty' }
+          if ($count -eq 0) { throw "the clinic's database directory is empty" }
 
