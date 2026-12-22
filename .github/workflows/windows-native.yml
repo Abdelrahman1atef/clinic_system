@@ -132,6 +132,23 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      # #339: the window test writes `error-context.md` beside its trace and screenshot, and until now the runner threw the folder away - so a
+      # window that opened on `chrome-error://chromewebdata/` left nothing to read but the assertion's own line, which says what was expected and
+      # what the URL was, not what the page was. This keeps it. `if-no-files-found: warn` because a failure before the test runs leaves nothing to
+      # upload, and that is not a second failure.
+      - name: what the window was, when the proof failed
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: desktop-proof-test-results
+          # The proof runs Playwright from `desktop/` with `windows/playwright.config.mjs`, whose `testDir` is `desktop/windows`, so the folder can
+          # land in either place depending on how Playwright resolves `outputDir`. Both are named rather than guessing.
+          path: |
+            desktop/test-results
+            desktop/windows/test-results
+          retention-days: 14
+          if-no-files-found: warn
+
       # A failure has already printed the log; this keeps it readable after the run is gone.
       - name: the log, when it failed
         if: failure()
