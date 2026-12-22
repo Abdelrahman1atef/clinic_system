@@ -1,5 +1,8 @@
 /** 079 (WP-06 slice 1, task 2): the two signature checks, and the one boundary that keeps them apart from the machine's checks. */
-import { evaluateSignature, type SignatureState } from '../../src/cli/update/signature';
+import fs from 'fs';
+import path from 'path';
+
+import { evaluateSignature, KNOWN_SIGNATURE_STATES, type SignatureState } from '../../src/cli/update/signature';
 import type { UpdateTrust } from '../../src/cli/update/trust';
 import { TRUST_FILE_BODY } from './fixtures';
 
@@ -86,19 +89,16 @@ describe('the state vocabulary (WP-06 slice 1)', () => {
   });
 
   it('knows every state the PowerShell side can produce', () => {
-    // The list is the contract between the two files; a state missing from it refuses a package that should have been accepted, which is safe but
-    // wrong, and it is the failure this case exists to make loud.
-    const produced: SignatureState[] = [
-      { kind: 'manifest-signature-missing' },
-      { kind: 'manifest-signature-mismatch' },
-      { kind: 'manifest-signature-unattributed' },
-      { kind: 'installer-unsigned', manifestThumbprint: SIGNER },
-      { kind: 'installer-signed-by', manifestThumbprint: SIGNER, thumbprint: SIGNER },
-      { kind: 'installer-hash-mismatch', manifestThumbprint: SIGNER },
-      { kind: 'installer-signature-error', manifestThumbprint: SIGNER, reason: 'the installer\'s signature could not be checked: UnknownError' },
-    ];
-    for (const state of produced) {
-      const refusal = evaluateSignature(state, trust);
+    // The list was built by hand, so it failed only when somebody removed a state here - not when `verify-update.ps1` gained one, which is the drift
+    // this case is named for. It now reads the script the state actually comes from: every `kind = '...'` literal there has to be a state this product
+    // knows. The count assertion means an empty scan cannot pass.
+    const script = fs.readFileSync(path.resolve(__dirname, '../../../deploy/windows/update/verify-update.ps1'), 'utf8');
+    const produced = [...script.matchAll(/kind\s*=\s*'([a-z-]+)'/g)].map((match) => match[1]);
+    expect(produced.length).toBeGreaterThanOrEqual(5);
+    const unknown = produced.filter((kind) => !KNOWN_SIGNATURE_STATES.includes(kind as SignatureState['kind']));
+    expect(unknown).toEqual([]);
+    for (const kind of produced) {
+      const refusal = evaluateSignature({ kind } as unknown as SignatureState, trust);
       // Recognised: it may still be refused, for its own reason, but never as an unknown state.
       expect(refusal?.message ?? '').not.toContain('does not recognise the signature state');
     }

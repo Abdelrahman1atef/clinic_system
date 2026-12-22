@@ -45,7 +45,7 @@ const manifestSigner = (state: SignatureState): string | null =>
  * can drift - and the moment they do is the moment somebody edits both files in one commit. An unknown kind must refuse: the only other answer is
  * "trusted", in the one decision where that answer must never be a guess.
  */
-const KNOWN_SIGNATURE_STATES: readonly SignatureState['kind'][] = [
+export const KNOWN_SIGNATURE_STATES: readonly SignatureState['kind'][] = [
   'manifest-signature-missing',
   'manifest-signature-mismatch',
   'manifest-signature-unattributed',
