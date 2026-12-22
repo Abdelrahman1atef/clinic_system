@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as encountersApi from '../../api/encounters';
+import { isApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { TeethPicker } from '../documents/TeethPicker';
@@ -68,6 +69,13 @@ export function FindingDialog({ open, encounterId, patientId, patientDateOfBirth
   const form = useFieldErrors();
   const [labelMode] = useToothLabelMode();
   const [saving, setSaving] = useState(false);
+  /**
+   * 079 #146 (T127): the submission's `Idempotency-Key`. A retry after a lost answer carries the same key, so the finding is replayed
+   * instead of recorded twice; a finished submission rotates it, so the next one is a new request.
+   */
+  const submissionKey = useRef<string>(crypto.randomUUID());
+  /** The save may have landed - no answer came back. Said plainly, and the retry keeps the same key. */
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [picking, setPicking] = useState(false);
   const [draft, setDraft] = useState<Draft>(blank(hasPrimary, initialName));
 
@@ -101,9 +109,14 @@ export function FindingDialog({ open, encounterId, patientId, patientDateOfBirth
       const names: encountersApi.DiagnosisInput = namesLocked ? {} : { name: draft.name, name_ar: draft.name_ar || undefined, code: draft.code || undefined };
       const saved = finding
         ? await encountersApi.updateDiagnosis(finding.id, { ...names, ...shared, ...(finding.updated_at ? { expected_updated_at: finding.updated_at } : {}) })
-        : await encountersApi.addDiagnosis(encounterId, { kind: effectiveKind, ...names, ...shared });
+        : await encountersApi.addDiagnosis(encounterId, { kind: effectiveKind, ...names, ...shared }, `${submissionKey.current}:${effectiveKind}`);
+      // A finished submission never reuses its key.
+      if (!finding) submissionKey.current = crypto.randomUUID();
+      setUnconfirmed(false);
       onSaved(saved);
     } catch (err) {
+      // A lost answer comes back as ApiError(0, 'errors.network') - an ApiError, so status 0 is the test.
+      setUnconfirmed(!finding && (!isApiError(err) || err.status === 0));
       form.setFromError(err);
     } finally {
       setSaving(false);
@@ -140,6 +153,7 @@ export function FindingDialog({ open, encounterId, patientId, patientDateOfBirth
         />
       )}
       <form id="finding-form" hidden={picking} onSubmit={submit} className="space-y-ds-4" noValidate>
+        {unconfirmed && <Alert variant="warning">{t('encounter.findings.unconfirmed')}</Alert>}
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
         {!finding && effectiveKind === 'chronic_condition' && <Alert variant="info">{t('encounter.findings.chronic_hint')}</Alert>}
         <Input

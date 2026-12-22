@@ -346,15 +346,55 @@ const assertUniqueToothFinding = async (
   if (duplicate) throw conflict('errors.duplicate_tooth_finding');
 };
 
-export const createDiagnosis = (data: Prisma.DiagnosisUncheckedCreateInput, authorize?: (tx: Prisma.TransactionClient) => Promise<void>) =>
-  prisma.$transaction(async (tx) => {
-    await lockCareEpisodeForEncounter(tx, data.encounter_id);
-    await authorize?.(tx);
-    await lockVisitFindings(tx, data.encounter_id);
-    const created = await tx.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
-    await assertUniqueToothFinding(tx, created);
-    return created;
-  });
+/** A repeat of a request whose answer was lost: the finding the first call recorded, and that nothing ran a second time. */
+export interface DiagnosisReplay {
+  diagnosis: Prisma.DiagnosisGetPayload<{ include: { catalog_item: typeof CATALOG_MAPPING; recorder: typeof RECORDER } }>;
+  replayed: boolean;
+}
+
+/**
+ * 079 #146 (T127, §6.4): a finding recorded at the `Idempotency-Key` of its request - the same key with the same request returns the row
+ * the first call recorded and runs nothing again; the same key with a different request is refused. No key = a plain create, as before.
+ * Same shape as `createProcedure` and as `payments`; deliberately not `rememberOnce`, whose table is exempt from row-level security.
+ */
+export const createDiagnosis = async (
+  data: Prisma.DiagnosisUncheckedCreateInput,
+  authorize?: (tx: Prisma.TransactionClient) => Promise<void>,
+  idempotency?: { key: string; hash: string },
+): Promise<DiagnosisReplay> => {
+  const include = { catalog_item: CATALOG_MAPPING, recorder: RECORDER } as const;
+  const keyWhere = () => ({ organization_id: data.organization_id, idempotency_key: idempotency!.key });
+  const replayOf = (row: DiagnosisReplay['diagnosis']): DiagnosisReplay => {
+    // A finding the clinic deleted after recording it is not handed back as if it still stood.
+    if (row.deleted_at) throw conflict('errors.idempotency_key_removed');
+    if (!idempotency || row.idempotency_hash !== idempotency.hash) throw conflict('errors.idempotency_key_reused');
+    return { diagnosis: row, replayed: true };
+  };
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await lockCareEpisodeForEncounter(tx, data.encounter_id);
+      await authorize?.(tx);
+      await lockVisitFindings(tx, data.encounter_id);
+      if (idempotency) {
+        const prior = await tx.diagnosis.findFirst({ where: keyWhere(), include });
+        if (prior) return replayOf(prior);
+      }
+      const created = await tx.diagnosis.create({
+        data: { ...data, idempotency_key: idempotency?.key ?? null, idempotency_hash: idempotency?.hash ?? null },
+        include,
+      });
+      await assertUniqueToothFinding(tx, created);
+      return { diagnosis: created, replayed: false };
+    });
+  } catch (err) {
+    if (idempotency && (err as { code?: string }).code === 'P2002') {
+      const prior = await prisma.diagnosis.findFirst({ where: keyWhere(), include });
+      if (prior) return replayOf(prior);
+    }
+    throw err;
+  }
+};
 
 /**
  * 017 research R4: a chronic-condition finding and the patient's chronic-conditions list change together.

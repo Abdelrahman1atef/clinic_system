@@ -182,7 +182,7 @@ describe('<Encounter>', () => {
     expect(within(dialog).getByLabelText(/^Name \(English\)/)).toHaveValue('Pulpitis');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     // 014 S009-3: the visit had no diagnosis, so the first one is Primary without a click.
-    await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ kind: 'diagnosis', name: 'Pulpitis', type: 'primary', certainty: 'confirmed' })));
+    await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ kind: 'diagnosis', name: 'Pulpitis', type: 'primary', certainty: 'confirmed' }), expect.any(String)));
     expect(await step('diagnosis').findByText('Pulpitis')).toBeInTheDocument();
   });
 
@@ -647,7 +647,7 @@ describe('<Encounter>', () => {
     fireEvent.change(box, { target: { value: 'Deep caries on 14' } });
     const dialog = await openFreeText(user, 'Pulpitis');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
-    await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ name: 'Pulpitis' })));
+    await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ name: 'Pulpitis' }), expect.any(String)));
     expect(box).toHaveValue('Deep caries on 14');
     expect(encountersApi.get).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Loading...')).toBeNull();
@@ -1069,7 +1069,7 @@ describe('<Encounter>', () => {
       await user.click(search);
       await user.type(search, 'Toothache');
       await user.click((await screen.findAllByRole('option', { name: /Toothache/ }))[0]);
-      await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', { kind: 'symptom', catalog_item_id: 's1' }));
+      await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', { kind: 'symptom', catalog_item_id: 's1' }, expect.any(String)));
       expect(await screen.findByRole('heading', { name: 'Symptoms' })).toBeInTheDocument();
     });
   });
