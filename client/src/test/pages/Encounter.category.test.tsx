@@ -136,6 +136,7 @@ describe('<Encounter> — visit category and Treatment finished', () => {
 
   it('marks and clears Treatment finished on an in-progress visit', async () => {
     const user = userEvent.setup();
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ updated_at: '2026-10-04T09:00:00.000Z' }));
     vi.mocked(encountersApi.setCase).mockResolvedValueOnce(detail({ case_closed: true, case_closed_at: '2026-10-04T09:30:00.000Z', case_closed_by: 'u2' }));
     renderVisit();
     await screen.findByText('Visit ENC-00001');
@@ -143,13 +144,14 @@ describe('<Encounter> — visit category and Treatment finished', () => {
     expect(screen.getByText(/next visit with this doctor will be a new consultation/)).toBeInTheDocument();
 
     await user.click(finished()!);
-    await waitFor(() => expect(encountersApi.setCase).toHaveBeenCalledWith('e1', true));
+    // Audit CLN-04 / T127: the decision names the visit version it was made from.
+    await waitFor(() => expect(encountersApi.setCase).toHaveBeenCalledWith('e1', true, '2026-10-04T09:00:00.000Z'));
     expect(await screen.findByText('Treatment marked as finished')).toBeInTheDocument();
     expect(finished()).toBeChecked();
 
     vi.mocked(encountersApi.setCase).mockResolvedValueOnce(detail({ case_closed: false }));
     await user.click(finished()!);
-    await waitFor(() => expect(encountersApi.setCase).toHaveBeenLastCalledWith('e1', false));
+    await waitFor(() => expect(encountersApi.setCase).toHaveBeenLastCalledWith('e1', false, '2026-10-04T09:00:00.000Z'));
     expect(await screen.findByText('Treatment marked as ongoing')).toBeInTheDocument();
     expect(finished()).not.toBeChecked();
   });

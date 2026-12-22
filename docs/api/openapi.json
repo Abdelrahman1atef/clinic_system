@@ -24616,7 +24616,11 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "closed": {}
+                  "closed": {},
+                  "expected_updated_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
                 },
                 "required": [
                   "closed"
@@ -25828,6 +25832,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "expected_updated_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
                   "treatment_plan_id": {
                     "type": "string",
                     "format": "uuid"
