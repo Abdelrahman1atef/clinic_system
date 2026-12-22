@@ -338,8 +338,8 @@ export const updateFollowUp = async (id: string, input: FollowUpInput): Promise<
 
 /** 021 US20 (MVP v1.16 §9 rule 24): set or clear *Treatment finished* on an in-progress or completed visit. */
 /** 056 (MVP v1.56 §9): link the open visit to an open treatment plan of its patient (a session of it), or unlink with `null`. */
-export const setTreatmentPlan = async (id: string, treatment_plan_id: string | null): Promise<EncounterDetail> =>
-  (await api.put<EncounterDetail>(`/encounters/${id}/treatment-plan`, { treatment_plan_id })).data;
+export const setTreatmentPlan = async (id: string, treatment_plan_id: string | null, expected_updated_at?: string): Promise<EncounterDetail> =>
+  (await api.put<EncounterDetail>(`/encounters/${id}/treatment-plan`, { treatment_plan_id, expected_updated_at })).data;
 
 /**
  * Owner review 2026-10-31 (MVP v1.56 §9 rule 23): the doctor decides what a *pending classification* visit is - a session of an open
@@ -348,7 +348,8 @@ export const setTreatmentPlan = async (id: string, treatment_plan_id: string | n
 export const classify = async (id: string, body: { as: 'treatment_session'; treatment_plan_id: string } | { as: 'consultation' }): Promise<EncounterDetail> =>
   (await api.put<EncounterDetail>(`/encounters/${id}/classification`, body)).data;
 
-export const setCase = async (id: string, closed: boolean): Promise<EncounterDetail> => (await api.put<EncounterDetail>(`/encounters/${id}/case`, { closed })).data;
+export const setCase = async (id: string, closed: boolean, expected_updated_at?: string): Promise<EncounterDetail> =>
+  (await api.put<EncounterDetail>(`/encounters/${id}/case`, { closed, expected_updated_at })).data;
 
 export const complete = async (id: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/complete`, {})).data;
 

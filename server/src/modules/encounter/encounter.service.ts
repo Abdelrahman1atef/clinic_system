@@ -523,16 +523,22 @@ export const updateFollowUp = async (id: string, body: Record<string, unknown>, 
  * Encounters Update with its scope (own: the provider's visits, 404 otherwise); a cancelled visit refuses it. Audited
  * by the encounters registry entry (an update of the visit with the changed fields).
  */
-export const setCaseClosed = async (id: string, closed: boolean, actor: Actor, scope: Scope) => {
+export const setCaseClosed = async (id: string, closed: boolean, expected: Date | null, actor: Actor, scope: Scope) => {
   const existing = await getEncounterForAction(id, actor, scope);
   if (existing.status === 'cancelled') throw conflict('encounter.cancelled');
   if (existing.case_closed === closed) return serializeDetail(existing);
+  // Audit CLN-04 / T127: *Treatment finished* is a clinical decision on the visit - a second person deciding it from a read that has
+  // since changed is refused (409), not silently written over the first decision.
+  assertCurrent(existing.updated_at, expected);
 
-  const updated = await repo.update(
-    id,
-    closed ? { case_closed: true, case_closed_at: new Date(), case_closed_by: actor.id } : { case_closed: false, case_closed_at: null, case_closed_by: null },
-    (tx) => assertEncounterProviderResponsible(id, actor, tx),
-  );
+  const data = closed
+    ? { case_closed: true, case_closed_at: new Date(), case_closed_by: actor.id }
+    : { case_closed: false, case_closed_at: null, case_closed_by: null };
+  const authorize = (tx: Prisma.TransactionClient) => assertEncounterProviderResponsible(id, actor, tx);
+  // CLN-04 (`shared/version.ts`): a caller that names no version is accepted, as before - an older client or a script must not be locked
+  // out of a clinical write. The conflict is refused between writers that name the version they read.
+  const updated = expected ? await repo.updateIfCurrent(id, expected, data, authorize) : await repo.update(id, data, authorize);
+  if (!updated) throw staleWrite();
   await invalidatePatient(existing.patient_id, existing.branch_id);
   return serializeDetail(updated);
 };
@@ -541,16 +547,23 @@ export const setCaseClosed = async (id: string, closed: boolean, actor: Actor, s
  * 056 (MVP v1.56 §9, FR-002): `PUT /encounters/:id/treatment-plan` - link an In-progress visit to an open plan of its patient, or unlink it.
  * Unlinking is refused while the visit has procedures of that plan. Encounters Update with its scope; audited as an update of the visit.
  */
-export const setTreatmentPlan = async (id: string, planId: string | null, actor: Actor, scope: Scope) => {
+export const setTreatmentPlan = async (id: string, planId: string | null, expected: Date | null, actor: Actor, scope: Scope) => {
   const existing = await getEncounterForAction(id, actor, scope);
   assertEditable(existing);
   if (planId === existing.treatment_plan_id) return serializeDetail(existing);
+  // Audit CLN-04 / T127: the link is a write on the visit like its notes - two people linking different plans from one read decide once.
+  assertCurrent(existing.updated_at, expected);
   if (planId === null) {
     if (existing.treatment_plan_id && (await repo.countPlanProcedures(id, existing.treatment_plan_id)) > 0) throw conflict('encounter.plan_has_procedures');
   } else {
     await assertSessionPlan(planId, existing.patient_id, actor.organization_id);
   }
-  const updated = await repo.update(id, { treatment_plan_id: planId }, (tx) => assertEncounterProviderResponsible(id, actor, tx));
+  const authorize = (tx: Prisma.TransactionClient) => assertEncounterProviderResponsible(id, actor, tx);
+  // CLN-04, as above: no version named = accepted as before; the refusal is for writers that name one.
+  const updated = expected
+    ? await repo.updateIfCurrent(id, expected, { treatment_plan_id: planId }, authorize)
+    : await repo.update(id, { treatment_plan_id: planId }, authorize);
+  if (!updated) throw staleWrite();
   await invalidatePatient(existing.patient_id, existing.branch_id);
   return serializeDetail(updated);
 };

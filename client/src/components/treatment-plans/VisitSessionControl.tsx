@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as encountersApi from '../../api/encounters';
-import { isApiError } from '../../api/client';
+import { isApiError, isStaleWrite } from '../../api/client';
 import { Alert, Badge, Button, useToast } from '../ui';
 
 interface Props {
@@ -16,6 +16,10 @@ interface Props {
   /** The patient's plans as the visit page already loaded them (only Accepted / In-progress ones are offered). */
   plans: treatmentPlansApi.PlanSummary[];
   onChanged: (visit: encountersApi.EncounterDetail) => void;
+  /** Audit CLN-04 / T127: the visit's `updated_at` as the page read it - two people linking different plans from one read decide once. */
+  expectedUpdatedAt?: string;
+  /** The link was refused because someone else changed the visit since it was read (409) - the page offers the reload. */
+  onStale?: () => void;
   /** Owner review 2026-10-31: the visit waits for the doctor's classification (the patient has an open plan the desk did not choose). */
   pending?: boolean;
 }
@@ -25,7 +29,7 @@ interface Props {
  * for a visit that was not booked as one. Nothing extra is filled in; unlinking is refused by the server while the visit has work of
  * that plan. The consultation fee decided at the arrival is not changed by linking afterwards.
  */
-export function VisitSessionControl({ encounterId, patientId, planId, canChange, plans, onChanged, pending = false }: Props) {
+export function VisitSessionControl({ encounterId, patientId, planId, canChange, plans, onChanged, expectedUpdatedAt, onStale, pending = false }: Props) {
   const { t } = useTranslation();
   const toast = useToast();
   const [plan, setPlan] = useState<treatmentPlansApi.PlanDetail | null>(null);
@@ -53,9 +57,12 @@ export function VisitSessionControl({ encounterId, patientId, planId, canChange,
   const change = async (next: string | null) => {
     setBusy(true);
     try {
-      onChanged(await encountersApi.setTreatmentPlan(encounterId, next));
+      onChanged(await encountersApi.setTreatmentPlan(encounterId, next, expectedUpdatedAt));
     } catch (err) {
-      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+      // Audit CLN-04 / T127: a link made from a read someone else has since changed is refused - the page says so and offers the reload,
+      // never a toast that leaves the person retrying the same stale version.
+      if (isStaleWrite(err) && onStale) onStale();
+      else toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     } finally {
       setBusy(false);
     }

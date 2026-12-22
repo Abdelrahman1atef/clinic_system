@@ -48,6 +48,7 @@ vi.mock('../../api/encounters', async (importOriginal) => {
     ...actual, list: vi.fn(async () => ({ items: [], total: 0, skip: 0, take: 20 })),
     get: vi.fn(), update: vi.fn(), complete: vi.fn(), cancel: vi.fn(), reopen: vi.fn(),
     addDiagnosis: vi.fn(), updateDiagnosis: vi.fn(), removeDiagnosis: vi.fn(), addProcedure: vi.fn(), updateProcedure: vi.fn(),
+    setCase: vi.fn(), setTreatmentPlan: vi.fn(),
     // 021 US8: the chart's suggestions are read on an open visit with the chart grant.
     findingSuggestions: vi.fn(async () => []),
   };
@@ -1187,6 +1188,33 @@ describe('<Encounter>', () => {
       await waitFor(() => expect(encountersApi.update).toHaveBeenCalledTimes(2));
       expect(encountersApi.update).toHaveBeenLastCalledWith('e1', expect.objectContaining({ expected_updated_at: '2026-10-04T09:05:00.000Z', chief_complaint: 'My complaint' }));
       await waitFor(() => expect(screen.queryByTestId('stale-visit-latest')).toBeNull());
+    });
+
+    // Audit CLN-04 / T127: the other writes on the visit name the version they were decided from, and a refusal offers the reload.
+    it('*Treatment finished* decided from a read that moved on is refused on the page, and the reload lets it be decided again on the new version', async () => {
+      const user = userEvent.setup();
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ updated_at: '2026-10-04T09:00:00.000Z', case_closed: false }));
+      vi.mocked(encountersApi.setCase)
+        .mockRejectedValueOnce(makeApiError(409, 'This record was changed by someone else', {}, { code: 'stale_write' }))
+        .mockResolvedValueOnce(detail({ updated_at: '2026-10-04T09:20:00.000Z', case_closed: true }));
+      renderEncounter();
+      await screen.findByText('Visit ENC-00001');
+
+      await user.click(screen.getByRole('checkbox', { name: 'Treatment finished' }));
+      expect(encountersApi.setCase).toHaveBeenLastCalledWith('e1', true, '2026-10-04T09:00:00.000Z');
+      const notice = await screen.findByTestId('stale-visit-notice');
+      expect(notice).toHaveTextContent('This visit was changed by someone else');
+      expect(notice).toHaveTextContent('your change was not made');
+
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ updated_at: '2026-10-04T09:10:00.000Z', case_closed: false }));
+      await user.click(within(notice).getByRole('button', { name: 'Reload the visit' }));
+      const reloaded = await screen.findByTestId('stale-visit-latest');
+      expect(reloaded).toHaveTextContent('The visit is reloaded');
+      await user.click(within(reloaded).getByRole('button', { name: 'Hide' }));
+
+      await user.click(screen.getByRole('checkbox', { name: 'Treatment finished' }));
+      await waitFor(() => expect(encountersApi.setCase).toHaveBeenLastCalledWith('e1', true, '2026-10-04T09:10:00.000Z'));
+      await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Treatment finished' })).toBeChecked());
     });
 
     it('clears the Diagnosis tick when the last diagnosis is removed', async () => {
