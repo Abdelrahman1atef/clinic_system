@@ -71,7 +71,9 @@ describe('the e2e setup names its phases and bounds its docker calls (079 #278)'
   });
 
   it('bites: a step taken outside a phase is reported', () => {
-    const mutated = setup.replace("await phase('build the images', () => compose(['build', 'api', 'web'], { budgetFor: 'build the images' }));", "compose(['build', 'api', 'web']);");
+    // Matched as a shape rather than as one exact line: #341 changed what the build phase calls (`buildImages`, which retries once when the bounded
+    // install reports a stalled registry), and an anchor spelled out in full turned this mutation into a no-op that still passed as a "bite".
+    const mutated = setup.replace(/await phase\('build the images', \(\) => [^\n]+\);/, "buildImages(['build', 'api', 'web']);");
     expect(mutated).not.toEqual(setup);
     const used = phaseNames(mutated);
     expect(budgetNames(phases).filter((name) => !used.includes(name))).toEqual(['build the images']);
