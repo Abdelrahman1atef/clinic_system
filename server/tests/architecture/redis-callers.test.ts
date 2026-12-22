@@ -38,7 +38,6 @@ const SAFE: Entry[] = [
   { file: 'modules/announcement/announcement.service.ts', reason: 'the version bump and the read-through are both caught or behind `cacheConfigured()`, so an announcement still publishes (#370)' },
   { file: 'modules/entitlement/entitlement.service.ts', reason: 'behind `cacheConfigured()` since #361, and the miss is the database read it was caching (#370)' },
   { file: 'modules/message/message.fairness.ts', reason: 'the in-flight count: all three calls catch, and a count that cannot be read is zero, so the message still sends (#370)' },
-  { file: 'modules/limit/limit.service.ts', reason: 'the monthly notice claim catches and sends nothing; the limit itself is counted from the database and still applies (#370)' },
   { file: 'modules/trial/trial.service.ts', reason: 'the trial notice claim catches; a local installation has no trial to end (#376), and the sweep logs and moves on (#370)' },
   { file: 'shared/pow.ts', reason: 'refused before the call when there is no store (`redisConfigured()`), and the public site is not served on a local profile (#370)' },
   { file: 'shared/idempotency.ts', reason: 'takes the database path when there is no Redis at all, not only when `SESSION_STORE=postgres` names it (#370)' },

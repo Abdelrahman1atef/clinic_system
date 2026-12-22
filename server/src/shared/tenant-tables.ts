@@ -44,6 +44,8 @@ export const DELETE = [
   'InvoiceItem', 'Payment', 'PatientAdvance', 'PatientAdvanceApplication', 'PatientAdvanceRefund', 'PatientAdvanceReversal', 'CreditNote', 'InsurerPayment', 'InsurerPaymentAllocation', 'MessageTemplate', 'Message',
   'Notification', 'MessageAutomation', 'MarketingConsent', 'SavedSegment', 'Campaign', 'CampaignRecipient',
   'PatientImport', 'TenantChannelSetting', 'TenantLimitOverride', 'TenantFeatureOverride', 'AnnouncementDismissal',
+  // #387: a monthly notice claim is operational state - it leaves with the clinic and is not part of an export.
+  'LimitNoticeClaim',
   'OrganizationSpecialty', 'SavedPaymentMethod', 'TenantExport', 'DataSubjectRequest', 'DataSubjectRequestEvent',
   'TenantDomain',
   // 040 (MVP v1.36 §3 S9): the clinic's and its people's text suggestions — exported, and they leave with the clinic.
@@ -94,6 +96,7 @@ export const DELETE = [
 export const NOT_EXPORTED = [
   'PlatformAuditLog', 'Lead', 'RevenueMovement', 'TenantLimitOverride', 'TenantFeatureOverride', 'TenantDeletion',
   'TenantExport', 'SavedPaymentMethod', 'TenantChannelSetting', 'AnnouncementDismissal', 'SubscriptionEvent',
+  'LimitNoticeClaim', // #387: operational, like the overrides beside it - never in an export.
   'WaitingDisplay',
   // 063: the unit holds the sealed private key and API secrets; the attempts are operational noise.
   'EInvoiceUnit', 'EInvoiceAttempt',

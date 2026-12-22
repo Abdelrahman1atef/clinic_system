@@ -1,6 +1,5 @@
 import i18next from 'i18next';
 import type { LimitKey, MessageTrigger } from '@prisma/client';
-import redis from '../../config/redis';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { AppError, notFound } from '../../shared/errors';
@@ -17,8 +16,9 @@ import * as repo from './limit.repository';
  * limit unless a live operator override replaces it (`null` = unlimited); `usage` counts what the clinic uses now; `guard` runs
  * a creating write under a per-clinic lock so ten concurrent requests at limit − 1 admit exactly one; `messageDecision`
  * applies the monthly message rules (C3). Lowering a plan below current use deactivates nothing — it only refuses the
- * next creation. Threshold notices (80 %, 100 %, stopped) fire once a month through Redis `SET NX` and are re-armed by a
- * plan change or an override change.
+ * next creation. Threshold notices (80 %, 100 %, stopped) fire once a month through a claim row of their own
+ * (`limit_notice_claims`, #387: a tenant row, so it works on a clinic's own machine with no Redis) and are re-armed by a plan
+ * change or an override change.
  */
 
 export type { LimitKeyName } from '../plan/plan.constants';
@@ -127,16 +127,22 @@ export const usage = async (organization_id: string, now: Date = new Date()): Pr
 
 // ---- threshold notices ----------------------------------------------------------------------------------------------------
 
-const NOTICE_TTL_SECONDS = 40 * 24 * 60 * 60;
 type NoticeLevel = '80' | '100' | 'stopped';
-const noticeKey = (organization_id: string, month: string, tag: string) => `limit:notice:${organization_id}:${month}:${tag}`;
 const noticeTag = (kind: LimitKeyName, level: NoticeLevel) => (level === 'stopped' ? 'stopped' : `${kind}:${level}`);
 
-/** Claims this month's notice; true only for the first caller (`SET NX`). A Redis failure sends nothing. */
+/**
+ * Claims this month's notice; true only for the caller whose insert won.
+ *
+ * #387: the claim is a tenant row (`limit_notice_claims`), taken through the module's repository like every other read and write
+ * in it. It used to be `SET NX` in Redis, which a clinic's own machine does not have: the claim threw, the catch answered
+ * "already claimed", and the notice was never sent. The unique key is the whole of the mutual exclusion, so two concurrent
+ * callers cannot both send, and a conflict is the honest answer rather than a failure.
+ */
 const claimNotice = async (organization_id: string, month: string, tag: string): Promise<boolean> => {
   try {
-    return (await redis.set(noticeKey(organization_id, month, tag), '1', 'EX', NOTICE_TTL_SECONDS, 'NX')) === 'OK';
+    return await repo.claimNotice(organization_id, month, tag);
   } catch (err) {
+    // Fail closed: a claim that cannot be taken sends nothing, which is a missed reminder rather than one per message.
     logger.warn('Limit notice claim failed', { error: (err as Error).message });
     return false;
   }
@@ -148,8 +154,7 @@ export const rearmNotices = async (organization_id: string, now: Date = new Date
     const organization = await repo.findOrganization(organization_id);
     if (!organization) return;
     const { label } = monthWindow(organization.timezone, now);
-    const tags = ['stopped', ...LIMIT_KEYS.flatMap((kind) => (['80', '100'] as const).map((level) => noticeTag(kind, level)))];
-    await redis.del(...tags.map((tag) => noticeKey(organization_id, label, tag)));
+    await repo.clearNoticeClaims(organization_id, label);
   } catch (err) {
     logger.warn('Limit notice re-arm failed', { error: (err as Error).message });
   }
