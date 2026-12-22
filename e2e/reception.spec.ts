@@ -3,8 +3,10 @@
 // the waiting-room table (041), letting a patient in without payment (039), calling a patient (041) and the waiting-hall
 // TV that opens with its own link — never a staff session — and stops when its link is removed (044 TEN-01).
 // Runs after the critical path, whose Doctor (Dana Khan) sees these patients.
-import { test, expect, closeDialog } from './helpers/fixtures';
+import { test, expect } from './helpers/fixtures';
 import { signIn } from './helpers/sign-in';
+// 079 (#389): the check-in's two dialogs, moved to `helpers/walk-in.ts` so the viewport spec drives the same sequence rather than its own.
+import { chooseDoctor, payTheFee } from './helpers/walk-in';
 import type { Page } from '@playwright/test';
 
 const DOCTOR = 'Dana Khan';
@@ -18,26 +20,6 @@ async function registerPatient(page: Page, patient: { first: string; last: strin
   await page.getByRole('radio', { name: 'Female', exact: true }).click();
   await page.getByRole('button', { name: submit, exact: true }).click();
   await page.waitForURL(/\/patients\/[0-9a-f-]{36}/);
-}
-
-/** The walk-in dialog's doctor: the only provider is chosen for you; with several, pick ours. */
-async function chooseDoctor(dialog: import('@playwright/test').Locator) {
-  const select = dialog.locator('select[name="walk_in_provider"]');
-  await expect(select.locator('option', { hasText: DOCTOR })).toHaveCount(1);
-  const label = (await select.locator('option', { hasText: DOCTOR }).textContent())?.trim() ?? DOCTOR;
-  await select.selectOption({ label });
-}
-
-/** The payment dialog a check-in opens: the fee (VAT included) is filled in — save it as it is. */
-async function payTheFee(page: Page) {
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.locator('input[name="amount"]')).toHaveValue(/^1\d\d(\.\d\d)?$/);
-  // The save before this one leaves a success toast in the top layer, over this dialog's footer button. Without this
-  // the click retries until it times out and the step fails with the button "visible, enabled and stable" (run
-  // 49499579038: 30s, then 12 specs behind this one never ran).
-  await dialog.getByRole('button', { name: /^(Issue and save payment|Save payment)$/ }).click();
-  await expect(page.getByTestId('payment-saved')).toBeVisible();
-  await closeDialog(page);
 }
 
 const rowOf = (page: Page, name: string) => page.getByRole('table', { name: 'Waiting room' }).getByRole('row').filter({ hasText: name });

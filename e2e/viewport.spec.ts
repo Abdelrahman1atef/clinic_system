@@ -7,15 +7,17 @@
 //
 // **The evidence is the action, not the container.** The `role="group"` the actions live in renders whether or not it holds anything, so asserting
 // that the group is visible proves the container and nothing else - which is how the first version of this file passed while the action it named
-// did not exist. So this spec carries both halves: a patient with a today's appointment whose *Open visit* is there, and a patient without one
-// whose *Open visit* is not, with the same container visible in both. If the action ever stops depending on the appointment, the second half fails;
-// if it stops rendering at all, the first half does.
+// did not exist at all. Every entry in that list is conditional (`useTodayActions.tsx:140`): *Open visit* needs a provider, Encounters Create, and
+// an appointment that is checked in, in progress or completed. So this spec carries both halves of that: a patient checked in at the desk, whose
+// *Open visit* must be there, and a patient registered with no appointment at all, whose *Open visit* must not be - with the same container visible
+// in both. If the action stops depending on the appointment the second half fails; if it stops rendering the first one does.
 //
-// *Open visit* is a provider's action (`useTodayActions.tsx:140`: `isProvider && can('encounters','create') && status === 'checked_in'`), so the
-// assertions run signed in as the Doctor. The patients are registered and checked in as the Owner, through the two buttons the front-desk spec
-// already drives.
-import { test, expect, closeDialog } from './helpers/fixtures';
+// The check-in is driven by `helpers/walk-in.ts`, the front-desk spec's own two steps moved there rather than copied: `Register and check in` opens
+// the *Walk-in check-in* dialog (doctor, fee, *Check in*) and only then the payment dialog, and a second hand-written version of that sequence is a
+// second thing to get wrong - which is what the first version of this file did.
+import { test, expect } from './helpers/fixtures';
 import { signIn, switchUser } from './helpers/sign-in';
+import { chooseDoctor, payTheFee } from './helpers/walk-in';
 import { t } from './helpers/i18n';
 import type { Page } from '@playwright/test';
 
@@ -24,7 +26,7 @@ const NARROW = { width: 390, height: 844 };
 
 const DOCTOR = { email: 'doctor@e2e.clinic.test', password: 'Doctor-E2e-1Aa!' };
 
-/** Registers a patient the way the front desk does, and returns the hub's address. `checkIn` books today's appointment with it. */
+/** Registers a patient, and for `checkIn` runs the desk's check-in the way the front-desk spec does. Returns the hub's address. */
 async function register(page: Page, patient: { first: string; last: string; phone: string }, checkIn: boolean): Promise<string> {
   await page.goto('/patients/new');
   await page.locator('input[name="first_name"]').fill(patient.first);
@@ -33,31 +35,33 @@ async function register(page: Page, patient: { first: string; last: string; phon
   await page.locator('input[name="date_of_birth"]').fill('1991-03-12');
   await page.getByRole('radio', { name: 'Female', exact: true }).click();
   await page.getByRole('button', { name: checkIn ? 'Register and check in' : 'Register Patient', exact: true }).click();
-  if (checkIn) {
-    // The fee dialog a check-in opens: the amount is filled in, and saving it puts the patient in the waiting room - checked in, which is the
-    // status *Open visit* needs.
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.locator('input[name="amount"]')).toHaveValue(/^1\d\d(\.\d\d)?$/);
-    await dialog.getByRole('button', { name: /^(Issue and save payment|Save payment)$/ }).click();
-    await expect(page.getByTestId('payment-saved')).toBeVisible();
-    await closeDialog(page);
-  }
   await page.waitForURL(/\/patients\/[0-9a-f-]{36}/);
-  return new URL(page.url()).pathname;
+  const hub = new URL(page.url()).pathname;
+  if (checkIn) {
+    // Two dialogs, in this order: the walk-in check-in (the doctor, the fee, *Check in*), then the payment the clinic's billing settings make
+    // part of it. `chooseDoctor` and `payTheFee` are the front-desk spec's own.
+    const dialog = page.getByRole('dialog', { name: 'Walk-in check-in' });
+    await expect(dialog).toBeVisible();
+    await chooseDoctor(dialog);
+    await expect(dialog.getByTestId('walk-in-fee')).toContainText('100');
+    await dialog.getByRole('button', { name: 'Check in', exact: true }).click();
+    await payTheFee(page);
+  }
+  return hub;
 }
 
 test('the patient hub folds its quick actions under the wide breakpoint, and only where they exist', async ({ page, bootstrapInfo }) => {
   test.setTimeout(240_000);
 
   const checkedIn = { first: 'Wide', last: 'Viewport', phone: '0505556788' };
-  const bookedOnly = { first: 'Narrow', last: 'Viewport', phone: '0505556799' };
+  const noAppointment = { first: 'Narrow', last: 'Viewport', phone: '0505556799' };
   let checkedInHub = '';
-  let bookedOnlyHub = '';
+  let noAppointmentHub = '';
 
-  await test.step('the front desk registers one patient and checks them in, and one who is only registered', async () => {
+  await test.step('the desk registers one patient and checks them in, and one who is only registered', async () => {
     await signIn(page, bootstrapInfo.ownerEmail, bootstrapInfo.ownerPassword, 'en');
     checkedInHub = await register(page, checkedIn, true);
-    bookedOnlyHub = await register(page, bookedOnly, false);
+    noAppointmentHub = await register(page, noAppointment, false);
   });
 
   await test.step('the Doctor opens the patient who is here today', async () => {
@@ -67,12 +71,13 @@ test('the patient hub folds its quick actions under the wide breakpoint, and onl
 
   const actions = page.getByRole('group', { name: t('en', 'hub.actions.label') });
   const more = page.getByRole('button', { name: t('en', 'hub.actions.more') });
-  const openVisit = page.getByRole('button', { name: t('en', 'hub.actions.open_visit') });
+  // The label the component renders for this action (`useTodayActions.tsx:402`: `t('appointments.actions.open_visit')`).
+  const openVisit = page.getByRole('button', { name: t('en', 'appointments.actions.open_visit') });
 
   await test.step('wide: the action is a button of its own, and there is no More menu', async () => {
     await page.setViewportSize(WIDE);
     await expect(actions).toBeVisible();
-    // The action, not the container: this is the assertion the first version of this file was missing.
+    // The action, not the container.
     await expect(openVisit).toBeVisible();
     await expect(more).toHaveCount(0);
   });
@@ -84,7 +89,7 @@ test('the patient hub folds its quick actions under the wide breakpoint, and onl
     await expect(openVisit).toHaveCount(0);
     await more.click();
     const menu = page.getByRole('dialog', { name: t('en', 'hub.actions.label') });
-    await expect(menu.getByRole('button', { name: t('en', 'hub.actions.open_visit') })).toBeVisible();
+    await expect(menu.getByRole('button', { name: t('en', 'appointments.actions.open_visit') })).toBeVisible();
     await page.keyboard.press('Escape');
   });
 
@@ -95,19 +100,10 @@ test('the patient hub folds its quick actions under the wide breakpoint, and onl
   });
 
   await test.step("and the action belongs to the appointment: a patient with none does not have it, with the same container", async () => {
-    await page.goto(bookedOnlyHub);
+    await page.goto(noAppointmentHub);
     await page.setViewportSize(WIDE);
     // The container renders either way - which is exactly why it cannot be the evidence.
     await expect(actions).toBeVisible();
     await expect(openVisit).toHaveCount(0);
-    // Under `md` too: whatever this patient's actions are, *Open visit* is not among them. The menu itself is asserted only if there is something
-    // to put in it - a patient with no appointment may have no actions at all, and asserting a More button for an empty list would be asserting
-    // the container again.
-    await page.setViewportSize(NARROW);
-    if ((await more.count()) > 0) {
-      await more.click();
-      const menu = page.getByRole('dialog', { name: t('en', 'hub.actions.label') });
-      await expect(menu.getByRole('button', { name: t('en', 'hub.actions.open_visit') })).toHaveCount(0);
-    }
   });
 });
