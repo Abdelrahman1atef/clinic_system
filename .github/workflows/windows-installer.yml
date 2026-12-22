@@ -170,8 +170,8 @@ jobs:
         working-directory: desktop
         run: |
           set -euo pipefail
-          # `-DVERSION` for the same reason as above: without it this would fail on the version guard and this case would pass while proving nothing
-          # about the folder page.
+          # `-DVERSION` so this case compiles the same script the release does. The folder-page guard sits inside `!ifndef BUILD_UNINSTALLER` and fires
+          # before the version guard, so this case would stop on the folder guard either way - the define is here for the script, not to rescue the case.
           if NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DVERSION=0.0.0 installer/harness.nsi > no-page.log 2>&1; then
             echo "the harness compiled with no allowToChangeInstallationDirectory: a setup that asks no folder can be built again" >&2
             exit 1
