@@ -4,7 +4,7 @@
  * — plus the client-only presets (*Today*, *This week*, *This month*, *Last month*, *This year*) and the period label.
  * Dates are `YYYY-MM-DD` calendar days of the clinic.
  */
-import { DEFAULT_WEEK_STARTS_ON, addDays } from '../../utils/date';
+import { addDays } from '../../utils/date';
 
 export const GROUP_BY = ['day', 'week', 'month'] as const;
 export type GroupBy = (typeof GROUP_BY)[number];
@@ -38,10 +38,11 @@ export const daysBetween = (from: string, to: string): number => Math.round((par
 
 /**
  * The day that starts the week containing `value`, for a clinic whose week starts on `weekStartsOn` (0 Sunday … 6
- * Saturday — the organisation's `week_starts_on`, Saturday by default). Passed in on purpose: a Sunday week is a choice
- * a clinic makes, not something the client decides on its own.
+ * Saturday — the organisation's `week_starts_on`). Required, exactly as `server/src/shared/time.ts` has it: a default
+ * here would let a new call site quietly get Saturday's week while the calendar shows the clinic's, which is the bug this
+ * change exists to remove. The one place that falls back is `useWeekStartsOn`, and it says so.
  */
-export const startOfWeek = (value: string, weekStartsOn: number = DEFAULT_WEEK_STARTS_ON): string =>
+export const startOfWeek = (value: string, weekStartsOn: number): string =>
   addDays(value, -((parse(value).getUTCDay() - weekStartsOn + 7) % 7));
 
 /** Number of days in a period, both ends counted. */
@@ -73,7 +74,7 @@ export const endOfMonth = (day: string): string => {
   return `${day.slice(0, 7)}-${String(last).padStart(2, '0')}`;
 };
 
-export const bucketOf = (day: string, groupBy: GroupBy, weekStartsOn: number = DEFAULT_WEEK_STARTS_ON): string => {
+export const bucketOf = (day: string, groupBy: GroupBy, weekStartsOn: number): string => {
   if (groupBy === 'week') return startOfWeek(day, weekStartsOn);
   if (groupBy === 'month') return firstOfMonth(day);
   return day;
@@ -85,7 +86,7 @@ const bucketEnd = (start: string, groupBy: GroupBy): string => {
   return start;
 };
 
-export const buckets = (from: string, to: string, groupBy: GroupBy, weekStartsOn: number = DEFAULT_WEEK_STARTS_ON): Bucket[] => {
+export const buckets = (from: string, to: string, groupBy: GroupBy, weekStartsOn: number): Bucket[] => {
   const list: Bucket[] = [];
   let start = bucketOf(from, groupBy, weekStartsOn);
   while (start <= to) {
@@ -154,7 +155,7 @@ export const isPeriodPreset = (value: unknown): value is PeriodPreset =>
   typeof value === 'string' && (PERIOD_PRESETS as readonly string[]).includes(value);
 
 /** The dates of a preset on `today` (the clinic's day): this week runs from the clinic's first day of the week, last month is the whole month. */
-export const presetRange = (preset: PeriodPreset, today: string, weekStartsOn: number = DEFAULT_WEEK_STARTS_ON): Range => {
+export const presetRange = (preset: PeriodPreset, today: string, weekStartsOn: number): Range => {
   switch (preset) {
     case 'today':
       return { from: today, to: today };

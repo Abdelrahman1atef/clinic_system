@@ -105,8 +105,8 @@ describe('period presets (client only)', () => {
   });
 
   it('compares each preset as the amendment says', () => {
-    expect(comparisonPeriod(presetRange('this_month', '2026-10-08').from, '2026-10-08')).toEqual({ from: '2026-09-01', to: '2026-09-08' });
-    const last = presetRange('last_month', '2026-10-08');
+    expect(comparisonPeriod(presetRange('this_month', '2026-10-08', DEFAULT_WEEK_STARTS_ON).from, '2026-10-08')).toEqual({ from: '2026-09-01', to: '2026-09-08' });
+    const last = presetRange('last_month', '2026-10-08', DEFAULT_WEEK_STARTS_ON);
     expect(comparisonPeriod(last.from, last.to)).toEqual({ from: '2026-08-01', to: '2026-08-31' });
     expect(comparisonPeriod('2026-01-01', '2026-10-08')).toEqual({ from: '2025-01-01', to: '2025-10-08' });
   });

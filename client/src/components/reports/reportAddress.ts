@@ -1,6 +1,5 @@
 import type { ReportFiltersValue } from './ReportFilters';
 import { DEFAULT_PRESET, GROUP_BY, PERIOD_CHOICES, defaultGrouping, isPeriodPreset, presetRange, type GroupBy, type PeriodChoice } from './periods';
-import { DEFAULT_WEEK_STARTS_ON } from '../../utils/date';
 import type { ReportTab, ReportTabFilters } from './reportTabs';
 
 /**
@@ -15,7 +14,7 @@ const ID = /^[0-9a-fA-F-]{8,64}$/;
 const isDate = (value: string | null): value is string => !!value && DATE.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
 
 /** The filters an address describes on `today` (anything malformed falls back to *This month*, every branch and provider). */
-export const readFilters = (params: URLSearchParams, today: string, weekStartsOn: number = DEFAULT_WEEK_STARTS_ON): ReportFiltersValue => {
+export const readFilters = (params: URLSearchParams, today: string, weekStartsOn: number): ReportFiltersValue => {
   const requested = params.get('period');
   let period: PeriodChoice = requested && (PERIOD_CHOICES as readonly string[]).includes(requested) ? (requested as PeriodChoice) : DEFAULT_PRESET;
   let range = isPeriodPreset(period) ? presetRange(period, today, weekStartsOn) : null;

@@ -12,6 +12,7 @@ import {
   appointmentsAnswer, byDoctorAnswer, byServiceAnswer, noShowsAnswer, outstandingAnswer, patientsAnswer, revenueAnswer,
 } from '../components/reports/fixtures';
 import { presetRange } from '../../components/reports/periods';
+import { DEFAULT_WEEK_STARTS_ON } from '../../utils/date';
 import { localToday } from '../../utils/date';
 import { renderPage } from '../render';
 import { switchLanguage, t } from '../setup';
@@ -136,7 +137,7 @@ describe('<Reports>', () => {
     expect(address().get('period')).toBe('last_month');
     expect(address().get('from')).toBeNull();
     await userEvent.click(screen.getByRole('radio', { name: 'Custom' }));
-    const lastMonth = presetRange('last_month', localToday());
+    const lastMonth = presetRange('last_month', localToday(), DEFAULT_WEEK_STARTS_ON);
     expect(address().get('period')).toBe('custom');
     expect(address().get('from')).toBe(lastMonth.from);
     expect(address().get('to')).toBe(lastMonth.to);
