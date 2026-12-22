@@ -434,6 +434,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $expectedName = 'El Nasr Dental Clinic'
+          # Each `run:` is its own process, so the name the previous step handed over is repeated here: the check compares against what it knows, not
+          # against a variable that was never set - an empty one compared with a real name is a failure that says nothing about the install.
+          $expectedOwnerFirst = 'Mona'
           $expectedAr = [regex]::Unescape('\u0639\u064A\u0627\u062F\u0629\u0020\u0627\u0644\u0646\u0635\u0631\u0020\u0644\u0644\u0623\u0633\u0646\u0627\u0646')
           $psql = 'C:\ProgramData\Kelancare\Host\pgsql\bin\psql.exe'
           if (-not (Test-Path -LiteralPath $psql)) { throw ('the database client is not there: ' + $psql) }

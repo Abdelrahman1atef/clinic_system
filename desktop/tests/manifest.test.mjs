@@ -923,8 +923,24 @@ test('the setup asks for the Owner\'s name, and a name nobody typed is never inv
   // each other; they cannot prove the compiled page writes what the script reads - a writer that put the name after the country and a reader that took
   // it before the e-mail would pass every one of them and give a clinic its Owner's name as the Owner's e-mail address.
   const workflow = fs.readFileSync(path.join(root, '../.github/workflows/windows-installer.yml'), 'utf8');
-  assert.match(workflow, /\$expectedOwnerFirst = 'Mona'/);
-  assert.match(workflow, /owner@elnasr\.clinic`r`n" \+ \$expectedOwnerFirst \+ "`r`n"/);
-  assert.match(workflow, /Read-One 'owner-first-name' "select first_name from users where email = 'owner@elnasr\.clinic'"/);
-  assert.match(workflow, /if \(\$storedOwnerFirst -ne \$expectedOwnerFirst\)/);
+  // A step is one `run:` and its own process, so a variable set in one step is not set in the next. Slicing the workflow at its step headers is what lets
+  // these assertions be about a step instead of about the file: a file-wide count of two cannot tell "each step sets it" from "one step sets it twice",
+  // and the second shape is the defect this PR exists to fix - the check comparing against a variable it never set - coming back while the count still
+  // reads two.
+  const steps = workflow.split(/\n(?= {6}- name: )/);
+  const stepNamed = (name) => {
+    const found = steps.filter((step) => step.startsWith(`      - name: ${name}\n`));
+    assert.equal(found.length, 1, `exactly one step is named "${name}"`);
+    return found[0];
+  };
+  const handOff = stepNamed('run the setup, the way a person does');
+  const stored = stepNamed("the clinic's name is stored as it was typed, in both languages");
+  // The hand-off writes the Owner's name as the fifth line of the file the setup reads, and says which name it wrote.
+  assert.match(handOff, /owner@elnasr\.clinic`r`n" \+ \$expectedOwnerFirst \+ "`r`n"/);
+  // The step that reads the database knows that same name in its own process - once - reads it back, and compares against it.
+  assert.equal((stored.match(/\$expectedOwnerFirst = 'Mona'/g) ?? []).length, 1, "the check step sets the Owner's name it compares against, once, in its own process");
+  assert.match(stored, /Read-One 'owner-first-name' "select first_name from users where email = 'owner@elnasr\.clinic'"/);
+  assert.match(stored, /if \(\$storedOwnerFirst -ne \$expectedOwnerFirst\)/);
+  // And the read is in that step, not in the hand-off: the step that creates the clinic is not the step that checks what it created.
+  assert.equal(/\$storedOwnerFirst/.test(handOff), false, 'the hand-off step does not read the database');
 });
