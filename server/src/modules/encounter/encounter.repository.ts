@@ -516,22 +516,60 @@ const assertAvailableToothService = async (tx: Prisma.TransactionClient, row: {
   if (duplicate) throw conflict('errors.duplicate_tooth_service');
 };
 
-type ProcedureDetail = Prisma.ProcedureGetPayload<{ include: typeof PROCEDURE_INCLUDE }>;
+export type ProcedureDetail = Prisma.ProcedureGetPayload<{ include: typeof PROCEDURE_INCLUDE }>;
 
-export const createProcedure = (
+/** A repeat of a request whose answer was lost: the row the first call created, and that nothing ran a second time. */
+export interface ProcedureReplay {
+  procedure: ProcedureDetail;
+  replayed: boolean;
+}
+
+/**
+ * 079 #146 (T127, §6.4): a procedure recorded at the `Idempotency-Key` of its request. The same key with the same request returns the row
+ * the first call created and runs nothing again (no second line, no second delivery capture); the same key with a different request is
+ * refused (`errors.idempotency_key_reused`) rather than quietly attached to the patient's bill. No key = a plain create, as before.
+ */
+export const createProcedure = async (
   data: Prisma.ProcedureUncheckedCreateInput,
   authorize?: (tx: Prisma.TransactionClient) => Promise<void>,
   afterCreate?: (tx: Prisma.TransactionClient, created: ProcedureDetail) => Promise<unknown>,
-) =>
-  prisma.$transaction(async (tx) => {
-    await lockCareEpisodeForEncounter(tx, data.encounter_id);
-    await authorize?.(tx);
-    await lockVisitProcedures(tx, data.encounter_id);
-    const created = await tx.procedure.create({ data, include: PROCEDURE_INCLUDE });
-    await assertAvailableToothService(tx, created);
-    await afterCreate?.(tx, created);
-    return created;
-  });
+  idempotency?: { key: string; hash: string },
+): Promise<ProcedureReplay> => {
+  const keyWhere = () => ({ organization_id: data.organization_id, idempotency_key: idempotency!.key });
+  const replayOf = (row: ProcedureDetail): ProcedureReplay => {
+    // The key was first used for a different request: answering with this row would attach the wrong work to the patient's bill.
+    if (!idempotency || row.idempotency_hash !== idempotency.hash) throw conflict('errors.idempotency_key_reused');
+    return { procedure: row, replayed: true };
+  };
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await lockCareEpisodeForEncounter(tx, data.encounter_id);
+      await authorize?.(tx);
+      await lockVisitProcedures(tx, data.encounter_id);
+      if (idempotency) {
+        const prior = await tx.procedure.findFirst({ where: keyWhere(), include: PROCEDURE_INCLUDE });
+        if (prior) return replayOf(prior);
+      }
+      const created = await tx.procedure.create({
+        data: { ...data, idempotency_key: idempotency?.key ?? null, idempotency_hash: idempotency?.hash ?? null },
+        include: PROCEDURE_INCLUDE,
+      });
+      await assertAvailableToothService(tx, created);
+      await afterCreate?.(tx, created);
+      return { procedure: created, replayed: false };
+    });
+  } catch (err) {
+    // Two callers holding one key at the same instant: the unique index decides, and the loser answers with the winner's row. Read in a
+    // fresh statement, because a failed insert has already aborted its transaction - and the winner has committed by the time the index
+    // refuses the loser.
+    if (idempotency && (err as { code?: string }).code === 'P2002') {
+      const prior = await prisma.procedure.findFirst({ where: keyWhere(), include: PROCEDURE_INCLUDE });
+      if (prior) return replayOf(prior);
+    }
+    throw err;
+  }
+};
 
 export const findProcedureById = (id: string) => prisma.procedure.findUnique({ where: { id, removed_at: null } });
 

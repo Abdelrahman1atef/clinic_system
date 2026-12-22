@@ -63,6 +63,36 @@ beforeEach(() => {
   vi.mocked(encountersApi.updateProcedure).mockReset().mockImplementation(async (_id, input) => saved({ ...input.dental } as never));
 });
 
+/**
+ * 079 #146 (T127, §6.4): a save whose answer never arrives is unconfirmed, and the retry carries the same key so the line that may already
+ * be recorded is replayed rather than billed a second time. A new submission gets a new key.
+ */
+describe('ProcedureDialog — a lost answer', () => {
+  it('keeps one key across the retries of one submission, says it is unconfirmed, and uses a new key for the next one', async () => {
+    const u = userEvent.setup();
+    renderPage(<ProcedureDialog open encounterId="e1" patientId="p1" procedure={null} onClose={() => {}} onSaved={() => {}} />, { user });
+    await start(u, '14');
+
+    vi.mocked(encountersApi.addProcedure).mockRejectedValueOnce(new Error('Network Error'));
+    await u.click(screen.getByRole('button', { name: 'Save Changes' }));
+    const firstKey = vi.mocked(encountersApi.addProcedure).mock.calls.at(-1)?.[2] as string;
+    expect(firstKey).toBeTruthy();
+    expect(await screen.findByText(/We could not confirm this was saved/)).toBeInTheDocument();
+
+    // The retry of the same submission carries the same key: the server replays the line instead of recording a second one.
+    vi.mocked(encountersApi.addProcedure).mockRejectedValueOnce(new Error('Network Error'));
+    await u.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(vi.mocked(encountersApi.addProcedure).mock.calls.at(-1)?.[2]).toBe(firstKey);
+
+    // Once it lands, the next submission is a new request with a new key.
+    vi.mocked(encountersApi.addProcedure).mockImplementation(async (_id, input) => saved({ ...input.dental } as never));
+    await u.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(encountersApi.addProcedure).mock.calls.at(-1)?.[2]).toBeTruthy();
+    expect(vi.mocked(encountersApi.addProcedure).mock.calls.at(-1)?.[2]).not.toBe(firstKey);
+  });
+});
+
 /** 021 US6 (FR-038–FR-043, contracts/ui.md §5): the procedure form records materials, the pin, covered teeth and shows warnings. */
 describe('ProcedureDialog — restorations, prosthetics and endodontics', () => {
   it('offers only the materials of the kind and sends the chosen code (scenario 1)', async () => {

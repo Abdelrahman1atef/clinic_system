@@ -2044,7 +2044,8 @@
       "diagnosis_this_visit": "This visit",
       "diagnosis_earlier_visits": "Earlier visits",
       "add_diagnosis": "Add diagnosis",
-      "diagnosis_required": "Choose the diagnosis this service treats — the clinic links every service to one."
+      "diagnosis_required": "Choose the diagnosis this service treats — the clinic links every service to one.",
+      "unconfirmed": "We could not confirm this was saved - the connection dropped before the answer arrived. Try again: it will not be recorded twice."
     },
     "dental_chart": "Dental chart",
     "plans": {

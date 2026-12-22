@@ -394,8 +394,12 @@ export const findingSuggestions = async (encounterId: string): Promise<FindingSu
 export const dismissFindingSuggestion = async (encounterId: string, body: { rule_key: string; tooth_number: number }): Promise<FindingSuggestionDismissal> =>
   (await api.post<FindingSuggestionDismissal>(`/encounters/${encounterId}/finding-suggestions/dismiss`, body)).data;
 
-export const addProcedure = async (encounterId: string, input: ProcedureInput): Promise<Procedure> =>
-  (await api.post<Procedure>(`/encounters/${encounterId}/procedures`, input)).data;
+/**
+ * 079 #146 (T127): `idempotencyKey` names the submission. A retry after a lost answer carries the same key, so the line is replayed
+ * instead of billed twice; the same key with different details is refused (409).
+ */
+export const addProcedure = async (encounterId: string, input: ProcedureInput, idempotencyKey?: string): Promise<Procedure> =>
+  (await api.post<Procedure>(`/encounters/${encounterId}/procedures`, input, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined)).data;
 
 export const updateProcedure = async (id: string, input: Partial<ProcedureInput> & { execution_progress?: ProcedureExecutionProgress }): Promise<Procedure> =>
   (await api.put<Procedure>(`/procedures/${id}`, input)).data;

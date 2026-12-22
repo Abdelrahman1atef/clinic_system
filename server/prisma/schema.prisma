@@ -2456,6 +2456,11 @@ model Procedure {
   execution_progress         ProcedureExecutionProgress @default(completed)
   notes                      String?                    @db.Text
   performed_at               DateTime                   @default(now())
+  /// 079 #146 (T127, §6.4): the `Idempotency-Key` of the request that recorded this line, so a retry after a lost answer replays it
+  /// instead of billing the same work twice. NULL on every row from a caller that sends no key.
+  idempotency_key            String?                    @db.VarChar(128)
+  /// SHA-256 of the request the key was first used with: the same key with the same request replays, with another request is 409.
+  idempotency_hash           String?                    @db.VarChar(64)
   created_at                 DateTime                   @default(now())
   updated_at                 DateTime                   @updatedAt
 
@@ -2481,6 +2486,8 @@ model Procedure {
   @@index([treatment_plan_id])
   @@index([planned_procedure_id])
   @@index([diagnosis_id])
+  /// 079 #146: one key per organisation; NULL keys (a caller that sends none) are distinct and may repeat.
+  @@unique([organization_id, idempotency_key])
   @@map("procedures")
 }
 

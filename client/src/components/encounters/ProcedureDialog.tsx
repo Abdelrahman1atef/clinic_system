@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as encountersApi from '../../api/encounters';
 import * as servicesApi from '../../api/services';
 import * as dentalApi from '../../api/dental';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as costsApi from '../../api/additional-costs';
-import { ApiError } from '../../api/client';
+import { ApiError, isApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
@@ -73,6 +73,14 @@ export function ProcedureDialog({
   const [labelMode] = useToothLabelMode();
   const form = useFieldErrors();
   const [saving, setSaving] = useState(false);
+  /**
+   * 079 #146 (T127): the submission's `Idempotency-Key`. One per dialog session and one per tooth line, so a retry after a lost answer
+   * replays the line it created instead of billing the work twice - and a genuinely new submission gets a new key, which is what makes a
+   * reused key with different details a 409 rather than the wrong line on the bill.
+   */
+  const submissionKey = useRef<string>(crypto.randomUUID());
+  /** 079 #146 (T127, §6.4): the save may have landed - no answer came back. Said plainly, and the retry keeps the same key. */
+  const [unconfirmed, setUnconfirmed] = useState(false);
   // 013 B010-1: typed text that is not a tooth in the chart's notation — never saved as some other tooth.
   const [toothInvalid, setToothInvalid] = useState(false);
   // 016 US3: *Pick on chart* swaps the body for the tooth picker; every form value stays in `draft`. 021 US6: the
@@ -427,7 +435,7 @@ export function ProcedureDialog({
         const input = inputFor(tooth, done === 0);
         const saved = procedure
           ? await encountersApi.updateProcedure(procedure.id, { ...input, ...(procedure.updated_at ? { expected_updated_at: procedure.updated_at } : {}) })
-          : await encountersApi.addProcedure(encounterId, input);
+          : await encountersApi.addProcedure(encounterId, input, `${submissionKey.current}:${tooth ?? 'none'}`);
         for (const key of saved.warnings ?? []) if (!warnings.includes(key)) warnings.push(key);
         done += 1;
         last = saved;
@@ -441,12 +449,18 @@ export function ProcedureDialog({
         changeTeeth(chosenTeeth.slice(done));
         setPlannedProcedureId(initialPlannedProcedureId);
       }
+      // No answer at all (the request may have landed): say the save is unconfirmed, and let the retry carry the same key so it replays
+      // the line rather than billing the work a second time.
+      setUnconfirmed(!procedure && !isApiError(err));
       form.setFromError(err);
       setSaving(false);
       return;
     }
     setSaving(false);
+    setUnconfirmed(false);
     if (!last) return;
+    // A finished submission never reuses its key: the next one is a new request, not a retry of this one.
+    if (done === targets.length) submissionKey.current = crypto.randomUUID();
     if (warnings.length > 0) {
       setSavedWithWarnings({ saved: { ...last, warnings }, again });
       return;
@@ -497,6 +511,7 @@ export function ProcedureDialog({
       footer={
         picking ? undefined : (
           <div className="w-full min-w-0 space-y-ds-2">
+            {unconfirmed && <Alert variant="warning">{t('encounter.procedure.unconfirmed')}</Alert>}
             {form.banner && <Alert variant="error">{form.banner}</Alert>}
             <div className="flex flex-wrap justify-end gap-ds-2">
               {savedWithWarnings ? (

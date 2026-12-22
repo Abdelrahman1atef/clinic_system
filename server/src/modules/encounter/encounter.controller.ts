@@ -8,6 +8,7 @@ import { currentUser, type AuthRequest } from '../../middleware/auth.middleware'
 import { resolvedPermission } from '../../middleware/role.middleware';
 import * as permissionService from '../permission/permission.service';
 import { expectedVersion } from '../../shared/version';
+import { validationError } from '../../shared/errors';
 
 const actorOf = (req: Request): encounterService.Actor => {
   const { id, organization_id, branch_id } = currentUser(req);
@@ -143,8 +144,14 @@ export const dismissFindingSuggestion = async (req: Request, res: Response) => {
   return (created ? createdResponse : successResponse)(res, dismissal, 'encounter.suggestion_dismissed');
 };
 
+/**
+ * 079 #146 (T127): `Idempotency-Key` names the request. A retry after a lost answer replays the line it created; the same key with a
+ * different request is refused. Absent, the write behaves as it always has.
+ */
 export const addProcedure = async (req: Request, res: Response) => {
-  const procedure = await encounterService.addProcedure(req.params.id as string, req.body, actorOf(req), scopeOf(req));
+  const key = req.get('Idempotency-Key')?.trim();
+  if (key && (key.length < 8 || key.length > 128)) throw validationError([{ field: 'Idempotency-Key', key: 'errors.idempotency_key_invalid' }]);
+  const procedure = await encounterService.addProcedure(req.params.id as string, req.body, actorOf(req), scopeOf(req), key || null);
   return createdResponse(res, procedure, 'messages.procedure_added');
 };
 
