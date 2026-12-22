@@ -61,10 +61,16 @@ export const makeInstallation = (version = '0.1.0'): string => {
 
 export const TRUST_FILE_BODY = { epoch: 1, certificate_thumbprints: ['A1B2C3D4E5F60718293A4B5C6D7E8F9012345678'], require_signature: true };
 
-/** A `Configuration` directory. `null` writes no file at all, which is the state of every clinic machine today. */
-export const makeConfiguration = (body: unknown | null = TRUST_FILE_BODY): string => {
+/**
+ * A `Configuration` directory. `null` writes no trust file at all, which is the state of every clinic machine today. `installedVersion` writes the
+ * installer's own record beside it, which is where the gate reads the installed version from.
+ */
+export const makeConfiguration = (body: unknown | null = TRUST_FILE_BODY, options: { installedVersion?: string } = {}): string => {
   const dir = tmpDir('configuration');
   if (body !== null) fs.writeFileSync(path.join(dir, 'update-trust.json'), JSON.stringify(body, null, 2));
+  if (options.installedVersion) {
+    fs.writeFileSync(path.join(dir, 'installation.json'), JSON.stringify({ version: options.installedVersion, installed_at: '2026-12-22T09:00:00Z' }));
+  }
   return dir;
 };
 

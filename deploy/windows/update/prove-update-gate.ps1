@@ -255,7 +255,9 @@ try {
   Report 'psql' $psql
   Report 'install .env' $envFile
   Report 'trust file' $trustFile
-  Report 'template' (Join-Path $script:RepoRoot 'deploy\env.local.example')
+  # `$PSScriptRoot\..\..\..` is the checkout: this file is `deploy\windows\update\`, so three levels up is the repository root. The first version read
+  # `$script:RepoRoot`, which belongs to `native-stack.ps1` and is null here - the facts block named it in one line.
+  Report 'template' (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path 'deploy\env.local.example')
   Report 'package' $accepted
   Say ('      ' + 'version'.PadRight(16) + $installedVersion)
   Say ('      ' + 'migrations'.PadRight(16) + $applied.Count.ToString() + ', latest ' + $applied[$applied.Count - 1])

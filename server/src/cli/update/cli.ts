@@ -74,7 +74,7 @@ export const verify = (inputs: VerifyInputs): Verdict => {
   if (epoch) return refused(epoch);
 
   // 5. This installation: its version, whether the package is even for it, and whether it is newer.
-  const installed = readInstalledVersion(inputs.installationDir);
+  const installed = readInstalledVersion({ configurationDir: inputs.configurationDir, installationDir: inputs.installationDir });
   if (!installed.ok) return refused(installed.refusal);
 
   const product = evaluateProduct(manifest, { product: PRODUCT_INSTALLED, version: installed.version });

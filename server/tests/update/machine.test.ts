@@ -3,21 +3,34 @@ import fs from 'fs';
 import path from 'path';
 
 import { evaluateFreeSpace, evaluateSchema, evaluateVersion, FREE_SPACE_FLOOR_GB, readInstalledVersion } from '../../src/cli/update/machine';
-import { manifestFor, makeInstallation, SET_ONE, SET_TWO, tmpDir, GIB } from './fixtures';
+import { manifestFor, makeConfiguration, makeInstallation, SET_ONE, SET_TWO, tmpDir, GIB } from './fixtures';
 
 describe('the machine facts (WP-06 slice 1, task 3)', () => {
-  it('reads the installed version from the installation\'s own package.json', () => {
-    expect(readInstalledVersion(makeInstallation('0.1.0'))).toEqual({ ok: true, version: '0.1.0' });
+  it("reads the version the installer recorded, which is a statement about this machine", () => {
+    const configuration = makeConfiguration(undefined, { installedVersion: '0.1.0' });
+    expect(readInstalledVersion({ configurationDir: configuration, installationDir: makeInstallation('9.9.9') })).toEqual({ ok: true, version: '0.1.0' });
   });
 
-  it('refuses an installation whose version cannot be read, exit 3', () => {
-    const dir = tmpDir('no-version');
-    expect(readInstalledVersion(dir).ok).toBe(false);
-    fs.writeFileSync(path.join(dir, 'package.json'), 'not json');
-    const read = readInstalledVersion(dir);
+  it("falls back to the shell's package.json when an installation predates that record, and never to the server's", () => {
+    // <install>\Host\app is the program folder; the shell is two levels up in resources\app. The server's own package.json says 1.0.0, and reading it
+    // would make every correct package look older than the installation.
+    const root = tmpDir('install');
+    const app = path.join(root, 'Host', 'app');
+    fs.mkdirSync(app, { recursive: true });
+    fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'server', version: '1.0.0' }));
+    const resources = path.join(root, 'resources', 'app');
+    fs.mkdirSync(resources, { recursive: true });
+    fs.writeFileSync(path.join(resources, 'package.json'), JSON.stringify({ name: 'kelan-care', version: '0.1.0' }));
+    const configuration = makeConfiguration(undefined);
+    expect(readInstalledVersion({ configurationDir: configuration, installationDir: app })).toEqual({ ok: true, version: '0.1.0' });
+  });
+
+  it('refuses an installation that records no version at all, exit 3', () => {
+    const read = readInstalledVersion({ configurationDir: makeConfiguration(undefined), installationDir: tmpDir('bare') });
     expect(read.ok).toBe(false);
     if (read.ok) return;
     expect(read.refusal.code).toBe(3);
+    expect(read.refusal.message).toContain('records no version');
   });
 
   it('refuses the same version as an update, exit 3 (A6)', () => {

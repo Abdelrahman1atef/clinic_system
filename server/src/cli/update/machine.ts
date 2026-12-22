@@ -17,6 +17,9 @@ import type { UpdateManifest } from './manifest';
 
 export const PRODUCT_INSTALLED = 'kelancare';
 
+/** The file the setup writes when it installs: what this machine is at, rather than what some build said. */
+export const INSTALLATION_FILE = 'installation.json';
+
 /**
  * How much room an update needs, in GB, before it may start.
  *
@@ -30,23 +33,47 @@ const GIB = 1024 ** 3;
 export type InstalledVersionRead = { ok: true; version: string } | { ok: false; refusal: Refusal };
 export type FreeSpaceRead = { ok: true; bytes: number } | { ok: false; refusal: Refusal };
 
-/** The version the installation itself carries: `<install>\resources\app\package.json`, the same file the installer wrote. */
-export const readInstalledVersion = (installationDir: string): InstalledVersionRead => {
-  const file = path.join(installationDir, 'package.json');
-  if (!fs.existsSync(file)) {
-    return { ok: false, refusal: notReady(`this installation has no ${file}, so its version cannot be read`) };
+export interface VersionSources {
+  /** `<data>\Configuration`: where the installer records what it installed. */
+  configurationDir: string;
+  /** `<install>\Host\app`: the program folder, from which the shell's `resources\app` is two levels up. */
+  installationDir: string;
+}
+
+/**
+ * The version of this installation, in the order the installer's own record comes first.
+ *
+ * `Configuration\installation.json` is written by the setup when it installs: `{"version": "0.1.0", "installed_at": "..."}`. It is the only source
+ * that is a statement about *this machine* rather than about a build.
+ *
+ * The fallback is the shell's `resources\app\package.json` - the electron-builder version, the one a clinic would name - for an installation made
+ * before that file existed. **Never the server's `package.json`**: it says `1.0.0`, a different product's version, and reading it makes the gate
+ * compare every update against `1.0.0`, decide the package is older, and refuse it as A6 for ever. That is the worst failure a version check can have,
+ * and the first run of the Windows proof showed exactly that value.
+ */
+export const readInstalledVersion = ({ configurationDir, installationDir }: VersionSources): InstalledVersionRead => {
+  const candidates = [
+    path.join(configurationDir, INSTALLATION_FILE),
+    path.join(installationDir, '..', '..', 'resources', 'app', 'package.json'),
+  ];
+  for (const file of candidates) {
+    if (!fs.existsSync(file)) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {
+      return { ok: false, refusal: notReady(`this installation's ${file} is not readable JSON`) };
+    }
+    const version = (parsed as { version?: unknown }).version;
+    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
+      return { ok: false, refusal: notReady(`this installation's ${file} carries no version this product can read`) };
+    }
+    return { ok: true, version };
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
-    return { ok: false, refusal: notReady(`this installation's ${file} is not readable JSON`) };
-  }
-  const version = (parsed as { version?: unknown }).version;
-  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
-    return { ok: false, refusal: notReady(`this installation's ${file} carries no version this product can read`) };
-  }
-  return { ok: true, version };
+  return {
+    ok: false,
+    refusal: notReady(`this installation records no version: neither ${candidates[0]} nor the shell's package.json is there`),
+  };
 };
 
 /** Free space on the volume holding the update package. The caller may measure it instead; Windows' own answer wins when it has one. */

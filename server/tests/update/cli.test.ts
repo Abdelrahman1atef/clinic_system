@@ -13,7 +13,7 @@ const THUMBPRINT = TRUST_FILE_BODY.certificate_thumbprints[0];
 const inputs = (overrides: Partial<VerifyInputs> = {}): VerifyInputs => ({
   packageDir: makePackage().dir,
   installationDir: makeInstallation('0.1.0'),
-  configurationDir: makeConfiguration(),
+  configurationDir: makeConfiguration(TRUST_FILE_BODY, { installedVersion: '0.1.0' }),
   signature: { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT },
   appliedMigrations: [...SET_ONE],
   freeBytes: 100 * GIB,
@@ -32,7 +32,7 @@ describe('kelancare-update verify (WP-06 slice 1, task 4)', () => {
   });
 
   it('refuses every package on a machine with no trust file, exit 3 (A1)', () => {
-    const verdict = verify(inputs({ configurationDir: makeConfiguration(null) }));
+    const verdict = verify(inputs({ configurationDir: makeConfiguration(null, { installedVersion: '0.1.0' }) }));
     expect(verdict).toEqual({ code: 3, line: 'REFUSED  no signing certificate is configured on this machine, so no update can be applied' });
   });
 
@@ -81,7 +81,7 @@ describe('kelancare-update verify (WP-06 slice 1, task 4)', () => {
   });
 
   it('refuses a package signed under an older trust epoch, exit 4 (A9)', () => {
-    const verdict = verify(inputs({ configurationDir: makeConfiguration({ ...TRUST_FILE_BODY, epoch: 2 }) }));
+    const verdict = verify(inputs({ configurationDir: makeConfiguration({ ...TRUST_FILE_BODY, epoch: 2 }, { installedVersion: '0.1.0' }) }));
     expect(verdict.code).toBe(4);
     expect(verdict.line).toBe('REFUSED  the update package was signed under an older trust epoch than this machine accepts');
   });
@@ -91,7 +91,7 @@ describe('kelancare-update verify (WP-06 slice 1, task 4)', () => {
   });
 
   it('refuses require_signature: false before it reads anything else about the package, exit 3 (C1)', () => {
-    const verdict = verify(inputs({ configurationDir: makeConfiguration({ ...TRUST_FILE_BODY, require_signature: false }) }));
+    const verdict = verify(inputs({ configurationDir: makeConfiguration({ ...TRUST_FILE_BODY, require_signature: false }, { installedVersion: '0.1.0' }) }));
     expect(verdict.code).toBe(3);
     expect(verdict.line).toContain('require_signature is false');
   });
@@ -99,14 +99,14 @@ describe('kelancare-update verify (WP-06 slice 1, task 4)', () => {
   it('checks the package\'s own integrity before the machine\'s state, so a forged package is never reported as a setup problem', () => {
     const fixture = makePackage();
     fs.writeFileSync(fixture.installerPath, OTHER_BYTES);
-    const verdict = verify(inputs({ packageDir: fixture.dir, configurationDir: makeConfiguration(null) }));
+    const verdict = verify(inputs({ packageDir: fixture.dir, configurationDir: makeConfiguration(null, { installedVersion: '0.1.0' }) }));
     expect(verdict.code).toBe(4);
   });
 
   it('prints one line and nothing else, for every verdict (B3)', () => {
     const verdicts = [
       verify(inputs()),
-      verify(inputs({ configurationDir: makeConfiguration(null) })),
+      verify(inputs({ configurationDir: makeConfiguration(null, { installedVersion: '0.1.0' }) })),
       verify(inputs({ signature: { kind: 'installer-unsigned', manifestThumbprint: THUMBPRINT } })),
     ];
     for (const verdict of verdicts) {
@@ -119,7 +119,7 @@ describe('kelancare-update verify (WP-06 slice 1, task 4)', () => {
   it('keeps "not ready" and "must not be trusted" distinguishable, never one non-zero code (B4)', () => {
     const codes = new Set([
       verify(inputs()).code,
-      verify(inputs({ configurationDir: makeConfiguration(null) })).code,
+      verify(inputs({ configurationDir: makeConfiguration(null, { installedVersion: '0.1.0' }) })).code,
       verify(inputs({ signature: { kind: 'installer-unsigned', manifestThumbprint: THUMBPRINT } })).code,
     ]);
     expect([...codes].sort()).toEqual([0, 3, 4]);
@@ -154,7 +154,7 @@ describe('the command (WP-06 slice 1, task 4)', () => {
       '--installation',
       makeInstallation('0.1.0'),
       '--configuration',
-      makeConfiguration(),
+      makeConfiguration(TRUST_FILE_BODY, { installedVersion: '0.1.0' }),
       '--signature',
       signature,
       '--migrations',

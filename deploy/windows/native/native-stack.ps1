@@ -1013,6 +1013,25 @@ $serverDir = $programDir
 Say ('    the program -> ' + $programDir + ' (dist, prisma, node_modules)')
 Say ('    the runtime -> ' + $nodeExePath + ' (' + (& $nodeExePath --version) + ')')
 
+# 079 (#409 review): what this machine is at, written by the thing that installed it. Every `package.json` in the tree is a build artefact of something
+# else - the server's says 1.0.0, the shell's 0.1.0 - and neither is a statement about *this* installation. The update gate reads this record, and falls
+# back to the shell's version only when it is absent (an installation made before this line existed). Reading the server's instead would make every
+# correct update look older than the installation and be refused for ever.
+$shellPackage = Join-Path $InstallRoot 'resources\app\package.json'
+$installationRecord = Join-Path $configurationDir 'installation.json'
+if (Test-Path -LiteralPath $shellPackage) {
+  $shellVersion = [string](Get-Content -LiteralPath $shellPackage -Raw | ConvertFrom-Json).version
+  $record = [ordered]@{
+    version = $shellVersion
+    installed_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+  }
+  [System.IO.File]::WriteAllText($installationRecord, ($record | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+  Say ('    the installation record -> ' + $installationRecord + ' (version ' + $shellVersion + ')')
+}
+else {
+  Say ('    no ' + $shellPackage + ': no installation record written; the update gate will read the shell version directly')
+}
+
 $env:PATH = $pgBin + ';' + $env:PATH
 $env:PGPASSWORD = $ownerPassword
 $exists = Invoke-Native -Exe (Join-Path $pgBin 'psql.exe') -ArgList @('-h', '127.0.0.1', '-p', "$PostgresPort", '-U', 'postgres', '-d', 'postgres', '-tAc', "SELECT 1 FROM pg_database WHERE datname = 'clinic_system'") -Quiet
