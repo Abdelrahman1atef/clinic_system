@@ -129,6 +129,63 @@ describe('<Sidebar> — rail and drawer (021 US17)', () => {
     expect(getPreference('sidebar_collapsed')).toBe(true);
   });
 
+/** #408: the menu says what each group of links is for, instead of leaving every entry to be recognised by name. */
+describe('<Sidebar> — the sections carry their own labels (#408)', () => {
+  beforeEach(() => {
+    vi.mocked(authApi.memberships).mockReset().mockResolvedValue([]);
+    vi.mocked(devClockApi.getClock).mockReset().mockRejectedValue(new Error('Development clock is not enabled in this fixture'));
+    vi.mocked(alertsApi.list).mockReset().mockResolvedValue({ count: 0, items: [] });
+    vi.mocked(notificationsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 10, unread_count: 0 });
+    vi.mocked(organizationsApi.fetchLogo).mockReset().mockRejectedValue(makeApiError(404, 'No logo'));
+    vi.mocked(usersApi.updateMyPreferences).mockClear();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The owner fixture plus the money and report grants, so the menu has more than one section to label. */
+  const withMoney = {
+    ...adminUser,
+    permissions: [...adminUser.permissions, 'invoices:read', 'reports:read'],
+    scopes: { ...(adminUser.scopes ?? {}), 'invoices:read': 'all', 'reports:read': 'all' },
+  };
+
+  it('labels each group of the working day with its section', async () => {
+    renderShell(withMoney);
+    const sidebar = screen.getByRole('complementary');
+    expect(await within(sidebar).findByTestId('nav-section-nav.main')).toHaveTextContent('Main');
+    expect(within(sidebar).getByTestId('nav-section-nav.billing')).toHaveTextContent('Billing');
+    // The label sits above the items of its own section, not over the whole list.
+    const main = within(sidebar).getByTestId('nav-section-nav.main');
+    expect(within(main).getByRole('link', { name: 'Patients' })).toBeInTheDocument();
+    expect(within(main).queryByRole('link', { name: 'Invoices' })).toBeNull();
+    expect(within(within(sidebar).getByTestId('nav-section-nav.billing')).getByRole('link', { name: 'Invoices' })).toBeInTheDocument();
+  });
+
+  it('labels the groups inside *Everything else* too, once it is open', async () => {
+    renderShell(withMoney);
+    const sidebar = screen.getByRole('complementary');
+    await userEvent.click(within(sidebar).getByTestId('nav-more'));
+    // Reports is a Main-section entry, so below the line it keeps the Main label rather than joining the daily list.
+    const reports = within(sidebar).getByRole('link', { name: 'Reports' });
+    const group = reports.closest('[data-testid^="nav-section-"]') as HTMLElement;
+    expect(group).not.toBeNull();
+    expect(group).toHaveAttribute('data-testid', 'nav-section-nav.main');
+    expect(group).toHaveTextContent('Main');
+    // The heading is the first thing in the group, above the entry it labels.
+    expect(group.firstElementChild).toHaveTextContent('Main');
+  });
+
+  it('keeps the labels for screen readers when the menu is a rail', async () => {
+    renderShell({ ...adminUser, preferences: { sidebar_collapsed: true } });
+    const sidebar = screen.getByRole('complementary');
+    const main = await within(sidebar).findByTestId('nav-section-nav.main');
+    expect(main).toHaveTextContent('Main');
+    expect((main.firstElementChild as HTMLElement).className.split(/\s+/)).toContain('sr-only');
+  });
+});
+
+
   it('no longer holds the user block or the sign-out buttons (they live in the user menu)', () => {
     renderShell();
     const sidebar = screen.getByRole('complementary');

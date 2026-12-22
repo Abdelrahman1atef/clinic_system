@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Settings } from 'lucide-react';
 import { Button, Modal, cn } from '../components/ui';
-import { ADMIN_SECTION_ROUTES, isUnder, sidebarTiers, type NavItem } from './navigation';
+import { ADMIN_SECTION_ROUTES, isUnder, sidebarGroups, type NavItem, type SidebarGroup } from './navigation';
 import { usePermissions } from '../hooks/usePermissions';
 import { useBillAlerts } from '../components/billing/BillAlerts';
 import { POLL_INTERVAL_MS } from '../components/appointments/todayGroups';
@@ -28,10 +28,15 @@ function SidebarNav({ rail, onNavigate, unreadChat }: { rail: boolean; onNavigat
   // #138, the owner's shape: two tiers. The working day first, in the order this viewer's grants say they work; everything needed
   // monthly or at setup behind one control, so it is a single line until somebody opens it. Nothing is removed - both tiers are one
   // click apart - and the grants are judged exactly as before.
-  const tiers = sidebarTiers(canAny, canFullyAny);
+  // #408: the same two tiers, cut into the sections the items belong to, so each group says what it is for.
+  const groups = sidebarGroups(canAny, canFullyAny);
   // 050: an owner reaches the Administration pages through *Clinic settings*, so they stay out of the sidebar for that role.
-  if (roles.includes('owner')) tiers.occasional = tiers.occasional.filter((item) => !ADMIN_SECTION_ROUTES.has(item.to));
-  const onOccasional = tiers.occasional.some((item) => isUnder(pathname, item.to));
+  const occasional: SidebarGroup[] = roles.includes('owner')
+    ? groups.occasional
+        .map((group) => ({ ...group, items: group.items.filter((item) => !ADMIN_SECTION_ROUTES.has(item.to)) }))
+        .filter((group) => group.items.length > 0)
+    : groups.occasional;
+  const onOccasional = occasional.some((group) => group.items.some((item) => isUnder(pathname, item.to)));
   const [moreOpen, setMoreOpen] = useState(false);
   useEffect(() => { if (onOccasional) setMoreOpen(true); }, [onOccasional]);
   const link = (item: NavItem) => {
@@ -57,10 +62,22 @@ function SidebarNav({ rail, onNavigate, unreadChat }: { rail: boolean; onNavigat
       </NavLink>
     );
   };
+  // The section's own label. In the rail the icons carry the names in their tooltips, so the label is for screen readers only.
+  const heading = (group: SidebarGroup) => (
+    <div key={group.labelKey}
+      className={cn('pb-ds-1 pt-ds-3 text-[11px] font-semibold uppercase tracking-wide text-text-faint', rail ? 'sr-only' : 'px-[14px]')}>
+      {t(group.labelKey)}
+    </div>
+  );
   return (
     <nav className={cn('flex-1 overflow-y-auto overscroll-contain py-ds-4', rail ? 'px-ds-2' : 'px-[14px]')}>
-      {tiers.daily.map(link)}
-      {tiers.occasional.length > 0 && (
+      {groups.daily.map((group) => (
+        <div key={group.labelKey} data-testid={`nav-section-${group.labelKey}`}>
+          {heading(group)}
+          {group.items.map(link)}
+        </div>
+      ))}
+      {occasional.length > 0 && (
         <div className="mt-ds-4 border-t border-border pt-ds-2">
           {/* The design system's own button, as every other control on this screen: the disclosure is a button, so it is `Button`. */}
           <Button variant="ghost" size="sm" data-testid="nav-more" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}
@@ -69,10 +86,15 @@ function SidebarNav({ rail, onNavigate, unreadChat }: { rail: boolean; onNavigat
             {!rail && <span aria-hidden="true" className="w-[10px] shrink-0 text-text-faint">{moreOpen ? '\u2212' : '+'}</span>}
             <span className="text-start">{t('nav.more')}</span>
           </Button>
-          {!rail && tiers.occasional.length >= MORE_NOTE_MIN_ITEMS && (
+          {!rail && occasional.reduce((total, group) => total + group.items.length, 0) >= MORE_NOTE_MIN_ITEMS && (
             <div className="mb-ds-1 px-[14px] ps-[26px] text-[11px] font-normal leading-snug text-text-faint">{t('nav.more_note')}</div>
           )}
-          {moreOpen && tiers.occasional.map(link)}
+          {moreOpen && occasional.map((group) => (
+            <div key={group.labelKey} data-testid={`nav-section-${group.labelKey}`}>
+              {heading(group)}
+              {group.items.map(link)}
+            </div>
+          ))}
         </div>
       )}
     </nav>
