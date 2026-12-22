@@ -420,6 +420,8 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
 
   await test.step('20. the outstanding balance shows on the hub', async () => {
     await page.goto(`/patients/${patientId}`);
+    // #407: the pinned header is one line plus the tabs, so the balance is one press away behind *Show details*.
+    await page.getByRole('button', { name: 'Show details' }).click();
     const chip = page.getByTestId('balance-chip');
     await expect(chip).toBeVisible();
     await expect(chip).toHaveAttribute('data-owes', 'true');
