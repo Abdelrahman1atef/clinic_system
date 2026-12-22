@@ -389,7 +389,9 @@ try {
   Check 'A9 signed under an older trust epoch' $oldEpoch 4 'the update package was signed under an older trust epoch than this machine accepts'
   Write-TrustFile 1 @($thumbprint)
 
-  Check 'A10 not enough room' $accepted 3 'GB free, and the update needs 6 GB' 2147483648
+  # The figure it supplied, not just the shape of the sentence: "0 GB free, and the update needs 6 GB" satisfied the old substring, so this row passed
+  # while the room figure it handed over had not arrived at all.
+  Check 'A10 not enough room' $accepted 3 'this machine has 2 GB free, and the update needs 6 GB' 2147483648
 
   # C1: the trust file asking for unsigned updates is a configuration fault, not an instruction.
   $c1 = [ordered]@{ epoch = 1; certificate_thumbprints = @($thumbprint); require_signature = $false }
