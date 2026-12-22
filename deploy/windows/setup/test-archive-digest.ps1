@@ -75,7 +75,9 @@ foreach ($relative in $consumers) {
   if (-not (Test-Path -LiteralPath $path)) { Check ($relative + ' exists') $false 'not found'; continue }
   $text = Get-Content -LiteralPath $path -Raw
   Check ($relative + ' loads the shared check') ($text -match 'archive-digest\.ps1') 'it does not mention archive-digest.ps1'
-  Check ($relative + ' carries no digest of its own') (-not ($text -match '[0-9a-f]{64}')) 'a 64-character hex digest is written into this file; the pin lives in archive-digest.ps1 only'
+  # The PostgreSQL pin itself, not any digest: `build-payload.ps1` legitimately pins the portable Git archive too, and that value is a different
+  # decision with its own check. What must not be copied is this number.
+  Check ($relative + ' carries no copy of the pinned digest') (-not ($text -match $pinned)) 'the pinned digest is written into this file; it lives in archive-digest.ps1 only'
   if ($relative -like '*.ps1' -and $relative -notlike '*build-payload.ps1') {
     Check ($relative + ' keeps its own install-time advice') ($text -match 'pass -PostgresZipSha256') 'the clinic-side message no longer tells a person what to do with a different archive'
   }
