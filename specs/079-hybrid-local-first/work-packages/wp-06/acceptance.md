@@ -40,4 +40,4 @@ The two codes, once, and every row below obeys it: **`4` is the package cannot b
 
 ## What this slice does not accept
 
-Applying an update, backing up before a migration, phase markers, repair, rollback. Those are slices 2 and 3 and their acceptance lives with them. This slice is accepted when A1–A11, B1–B4 and C1 pass on a Windows runner, and when the existing install lanes are green with no change to their assertions.
+Applying an update, backing up before a migration, phase markers, repair, rollback. Those are slices 2 and 3 and their acceptance lives with them. This slice is accepted when **A0–A11**, B1–B4 and C1 pass on a Windows runner, and when the existing install lanes are green with no change to their assertions.
