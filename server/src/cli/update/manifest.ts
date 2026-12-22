@@ -67,7 +67,14 @@ export const readManifest = (packageDir: string): ManifestRead => {
     return { ok: false, refusal: untrusted(`the update package's installer section is not one this product can read`) };
   }
 
-  const installerPath = path.join(packageDir, installer.file);
+  // The name comes from the manifest, so it is a path an attacker chooses. `..\..\Windows\System32\x.exe` is a file this package does not carry, and
+  // in slice 2 the file named here is the one that gets executed: refused at the door rather than resolved and hoped about.
+  const packageRoot = path.resolve(packageDir);
+  const installerPath = path.resolve(packageRoot, installer.file);
+  const relative = path.relative(packageRoot, installerPath);
+  if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) {
+    return { ok: false, refusal: untrusted('the update package names an installer outside itself') };
+  }
   if (!fs.existsSync(installerPath)) {
     return { ok: false, refusal: untrusted(`the update package names an installer that is not in it: ${installer.file}`) };
   }

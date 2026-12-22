@@ -14,7 +14,7 @@ const inputs = (overrides: Partial<VerifyInputs> = {}): VerifyInputs => ({
   packageDir: makePackage().dir,
   installationDir: makeInstallation('0.1.0'),
   configurationDir: makeConfiguration(),
-  signature: { kind: 'installer-signed-by', thumbprint: THUMBPRINT },
+  signature: { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT },
   appliedMigrations: [...SET_ONE],
   freeBytes: 100 * GIB,
   ...overrides,
@@ -37,11 +37,11 @@ describe('kelancare-update verify (WP-06 slice 1, task 4)', () => {
   });
 
   it('refuses an unsigned installer, exit 4 (A2)', () => {
-    expect(verify(inputs({ signature: { kind: 'installer-unsigned' } })).code).toBe(4);
+    expect(verify(inputs({ signature: { kind: 'installer-unsigned', manifestThumbprint: THUMBPRINT } })).code).toBe(4);
   });
 
   it('refuses a signer this machine does not trust, exit 4 (A3)', () => {
-    const verdict = verify(inputs({ signature: { kind: 'installer-signed-by', thumbprint: '0000000000000000000000000000000000000000' } }));
+    const verdict = verify(inputs({ signature: { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: '0000000000000000000000000000000000000000' } }));
     expect(verdict.code).toBe(4);
     expect(verdict.line).toBe('REFUSED  the update package is signed, but not by a certificate this machine trusts');
   });
@@ -107,7 +107,7 @@ describe('kelancare-update verify (WP-06 slice 1, task 4)', () => {
     const verdicts = [
       verify(inputs()),
       verify(inputs({ configurationDir: makeConfiguration(null) })),
-      verify(inputs({ signature: { kind: 'installer-unsigned' } })),
+      verify(inputs({ signature: { kind: 'installer-unsigned', manifestThumbprint: THUMBPRINT } })),
     ];
     for (const verdict of verdicts) {
       expect(verdict.line).not.toContain('\n');
@@ -120,7 +120,7 @@ describe('kelancare-update verify (WP-06 slice 1, task 4)', () => {
     const codes = new Set([
       verify(inputs()).code,
       verify(inputs({ configurationDir: makeConfiguration(null) })).code,
-      verify(inputs({ signature: { kind: 'installer-unsigned' } })).code,
+      verify(inputs({ signature: { kind: 'installer-unsigned', manifestThumbprint: THUMBPRINT } })).code,
     ]);
     expect([...codes].sort()).toEqual([0, 3, 4]);
   });
@@ -145,7 +145,7 @@ describe('the command (WP-06 slice 1, task 4)', () => {
 
   it('answers 0 and one line for an accepted package', () => {
     const scratch = tmpDir('cli');
-    const signature = writeJson(scratch, 'signature.json', { kind: 'installer-signed-by', thumbprint: THUMBPRINT });
+    const signature = writeJson(scratch, 'signature.json', { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT });
     const migrations = writeJson(scratch, 'migrations.json', SET_ONE);
     const result = run([
       'verify',
@@ -174,7 +174,7 @@ describe('the command (WP-06 slice 1, task 4)', () => {
 
   it('refuses rather than guessing when it was not told the applied migrations', () => {
     const scratch = tmpDir('cli');
-    const signature = writeJson(scratch, 'signature.json', { kind: 'installer-signed-by', thumbprint: THUMBPRINT });
+    const signature = writeJson(scratch, 'signature.json', { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT });
     const result = run(['verify', '--package', makePackage().dir, '--signature', signature]);
     expect(result.code).toBe(3);
     expect(result.out).toContain('not told which migrations this database has applied');

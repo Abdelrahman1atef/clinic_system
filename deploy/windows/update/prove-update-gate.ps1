@@ -3,7 +3,8 @@
 
   Run after the setup has installed the product and the clinic answers, so the gate is asked about a machine that exists: an installed version, a
   migrated database, a data root with a `.env`, and services running. What the table proves is the gate's answer; what B1 and B2 also check is that
-  asking costs nothing - no service stops, nothing outside `Updates\` is written.
+  asking costs nothing - no service is stopped, restarted or replaced, and nothing in `Configuration` is written. Nothing outside `Updates\` is
+  written at all except the trust file this proof puts there and restores on the way out.
 
   The certificate is one this script mints and trusts for the length of the run. That is enough to prove the gate reads a signature and compares a
   thumbprint, and it is not enough to prove anything about a certificate a clinic will one day hold (A11's note in `acceptance.md` says so).
@@ -121,6 +122,7 @@ function New-Package {
     $SchemaFrom = $null,
     [switch]$UnsignedInstaller,
     [switch]$SignWithOtherKey,
+    [switch]$SignManifestWithOtherKey,
     [switch]$NoManifestSignature,
     [switch]$EditAfterSigning,
     [switch]$ReplaceInstallerAfterSigning
@@ -149,7 +151,9 @@ function New-Package {
   $manifestPath = Join-Path $dir 'manifest.json'
   [System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
   if (-not $NoManifestSignature) {
-    New-ManifestSignature $manifestPath (Join-Path $dir 'manifest.json.sig') $trusted
+    $manifestSigner = $trusted
+    if ($SignManifestWithOtherKey) { $manifestSigner = $other }
+    New-ManifestSignature $manifestPath (Join-Path $dir 'manifest.json.sig') $manifestSigner
   }
   if ($EditAfterSigning) {
     # One character in the version, after the signature was made: the signature no longer covers these bytes.
@@ -185,9 +189,16 @@ if ($hadTrustFile) {
   $trustBackup = [System.IO.File]::ReadAllText($trustFile)
 }
 $envBefore = (Get-Item -LiteralPath $envFile).LastWriteTimeUtc
+# The configuration folder, minus the one file this proof writes and restores itself. A gate that refuses correctly and rewrites something here on the
+# way is not a gate.
+$configurationBefore = @{}
+foreach ($file in @(Get-ChildItem -LiteralPath $configurationDir -File -Recurse | Where-Object { $_.Name -ne 'update-trust.json' })) {
+  $configurationBefore[$file.FullName] = $file.LastWriteTimeUtc
+}
+# Process id, not status: a service that was stopped and started again is `Running` at both ends, and that is exactly the thing B1 exists to catch.
 $servicesBefore = @{}
 foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
-  $servicesBefore[$name] = (Get-Service -Name $name).Status
+  $servicesBefore[$name] = [int64](Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $name + "'")).ProcessId
 }
 
 function Invoke-Gate([string]$PackageDir, [int64]$FreeBytes = -1) {
@@ -230,6 +241,12 @@ try {
   $otherKey = New-Package -Name 'A3' -SignWithOtherKey
   Check 'A3 signed by a certificate this machine does not trust' $otherKey 4 'the update package is signed, but not by a certificate this machine trusts'
 
+  # The downgrade path, and the reason the manifest's signer is compared at all: a genuine installer this machine trusts, and a manifest written by
+  # whoever is attacking, signed a minute ago with a key of their own. The manifest is where the version, the schema sets and the epoch live, so a
+  # manifest that is integrity-checked but not authenticity-checked lets an attacker write them.
+  $manifestByOtherKey = New-Package -Name 'A3b' -SignManifestWithOtherKey
+  Check 'A3b manifest signed by a certificate this machine does not trust' $manifestByOtherKey 4 "the update package's manifest is signed, but not by a certificate this machine trusts"
+
   $edited = New-Package -Name 'A4' -EditAfterSigning
   Check 'A4 manifest edited after signing' $edited 4 "the update package's manifest does not match its signature"
 
@@ -270,15 +287,22 @@ try {
 
   Say ''
   Say '[3] what a refusal must also be true of'
-  $stopped = @()
+  $restarted = @()
   foreach ($name in $servicesBefore.Keys) {
-    $now = (Get-Service -Name $name).Status
-    if ($now -ne $servicesBefore[$name]) { $stopped += ($name + ' was ' + $servicesBefore[$name] + ', now ' + $now) }
+    $now = [int64](Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $name + "'")).ProcessId
+    if ($now -ne $servicesBefore[$name]) { $restarted += ($name + ' was process ' + $servicesBefore[$name] + ', now ' + $now) }
   }
-  if ($stopped.Count -eq 0) { Pass 'B1 no service changed state' } else { Fail ('B1 services changed state: ' + ($stopped -join '; ')) }
+  if ($restarted.Count -eq 0) { Pass 'B1 no service was stopped, restarted or replaced' } else { Fail ('B1 services changed: ' + ($restarted -join '; ')) }
 
   $envAfter = (Get-Item -LiteralPath $envFile).LastWriteTimeUtc
   if ($envAfter -eq $envBefore) { Pass 'B2 the installation .env was not written' } else { Fail 'B2 the installation .env was written' }
+
+  $rewritten = @()
+  foreach ($path in $configurationBefore.Keys) {
+    if (-not (Test-Path -LiteralPath $path)) { $rewritten += ($path + ' was removed'); continue }
+    if ((Get-Item -LiteralPath $path).LastWriteTimeUtc -ne $configurationBefore[$path]) { $rewritten += ($path + ' was written') }
+  }
+  if ($rewritten.Count -eq 0) { Pass 'B2 nothing in Configuration was written' } else { Fail ('B2 Configuration was written: ' + ($rewritten -join '; ')) }
 } finally {
   if ($hadTrustFile) {
     [System.IO.File]::WriteAllText($trustFile, $trustBackup, (New-Object System.Text.UTF8Encoding($false)))

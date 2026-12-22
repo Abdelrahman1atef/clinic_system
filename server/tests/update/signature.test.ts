@@ -4,6 +4,8 @@ import type { UpdateTrust } from '../../src/cli/update/trust';
 import { TRUST_FILE_BODY } from './fixtures';
 
 const trust: UpdateTrust = { ...TRUST_FILE_BODY };
+const SIGNER = TRUST_FILE_BODY.certificate_thumbprints[0];
+const STRANGER = '0000000000000000000000000000000000000000';
 
 describe('the signature checks (WP-06 slice 1, task 2)', () => {
   it('refuses a missing manifest signature, exit 4 (A0)', () => {
@@ -21,33 +23,52 @@ describe('the signature checks (WP-06 slice 1, task 2)', () => {
   });
 
   it('refuses an unsigned installer, exit 4 (A2)', () => {
-    expect(evaluateSignature({ kind: 'installer-unsigned' }, trust)).toEqual({
+    expect(evaluateSignature({ kind: 'installer-unsigned', manifestThumbprint: SIGNER }, trust)).toEqual({
       code: 4,
       message: 'the update package carries no signature, and this machine only applies signed updates',
     });
   });
 
   it('refuses a signer this machine does not trust, exit 4 (A3)', () => {
-    const state: SignatureState = { kind: 'installer-signed-by', thumbprint: '0000000000000000000000000000000000000000' };
+    const state: SignatureState = { kind: 'installer-signed-by', manifestThumbprint: SIGNER, thumbprint: STRANGER };
     expect(evaluateSignature(state, trust)).toEqual({
       code: 4,
       message: 'the update package is signed, but not by a certificate this machine trusts',
     });
   });
 
+  it('refuses a manifest signed by a certificate this machine does not trust, exit 4, even when the installer is genuine', () => {
+    // The downgrade path: a real vendor installer, a manifest written by whoever is attacking, signed a minute ago. The installer's thumbprint is in
+    // the trust file; the manifest's is not, and the manifest is where the version, the schema sets and the epoch live.
+    expect(evaluateSignature({ kind: 'installer-signed-by', manifestThumbprint: STRANGER, thumbprint: SIGNER }, trust)).toEqual({
+      code: 4,
+      message: "the update package's manifest is signed, but not by a certificate this machine trusts",
+    });
+  });
+
+  it('asks about the manifest before the installer, so an untrusted manifest hides nothing behind a trusted installer', () => {
+    for (const state of [
+      { kind: 'installer-unsigned', manifestThumbprint: STRANGER },
+      { kind: 'installer-hash-mismatch', manifestThumbprint: STRANGER },
+      { kind: 'installer-signature-error', manifestThumbprint: STRANGER, reason: 'x' },
+    ] as SignatureState[]) {
+      expect(evaluateSignature(state, trust)?.message).toBe("the update package's manifest is signed, but not by a certificate this machine trusts");
+    }
+  });
+
   it('accepts the signer the trust file names, and only that one', () => {
-    expect(evaluateSignature({ kind: 'installer-signed-by', thumbprint: TRUST_FILE_BODY.certificate_thumbprints[0] }, trust)).toBeNull();
+    expect(evaluateSignature({ kind: 'installer-signed-by', manifestThumbprint: SIGNER, thumbprint: SIGNER }, trust)).toBeNull();
   });
 
   it('refuses an installer changed after signing (HashMismatch), exit 4', () => {
-    expect(evaluateSignature({ kind: 'installer-hash-mismatch' }, trust)).toEqual({
+    expect(evaluateSignature({ kind: 'installer-hash-mismatch', manifestThumbprint: SIGNER }, trust)).toEqual({
       code: 4,
       message: 'the update package carries a signature that does not match its installer, so it was changed after signing',
     });
   });
 
   it('refuses a signature check that could not finish, and says why, exit 4', () => {
-    const refusal = evaluateSignature({ kind: 'installer-signature-error', reason: 'the trust chain could not be built' }, trust);
+    const refusal = evaluateSignature({ kind: 'installer-signature-error', manifestThumbprint: SIGNER, reason: 'the trust chain could not be built' }, trust);
     expect(refusal?.code).toBe(4);
     expect(refusal?.message).toContain('the trust chain could not be built');
   });

@@ -76,12 +76,21 @@ $signaturePath = Join-Path $Package 'manifest.json.sig'
 # 1. The manifest's own signature. `CheckSignature($true)` verifies the signature over the bytes and does not build the chain: trust here is the
 #    thumbprint comparison the CLI makes against `update-trust.json`, and a chain check would add a second, invisible authority to that decision.
 $manifestSignature = 'manifest-signature-missing'
+$manifestThumbprint = ''
 if ((Test-Path -LiteralPath $manifestPath) -and (Test-Path -LiteralPath $signaturePath)) {
   try {
     $cms = New-Object System.Security.Cryptography.Pkcs.SignedCms
     $cms.Decode([System.IO.File]::ReadAllBytes($signaturePath))
     $cms.CheckSignature($true)
-    $manifestSignature = 'ok'
+    # Who signed it, not just whether the bytes match. A signature that verifies says the manifest was not changed after signing; it says nothing about
+    # who signed it, and the manifest is where the version, the schema sets and the trust epoch live. The CLI compares this thumbprint to the trust file
+    # exactly as it compares the installer's.
+    if ($cms.SignerInfos.Count -gt 0 -and $null -ne $cms.SignerInfos[0].Certificate) {
+      $manifestThumbprint = [string]$cms.SignerInfos[0].Certificate.Thumbprint
+      $manifestSignature = 'ok'
+    } else {
+      $manifestSignature = 'manifest-signature-missing'
+    }
   } catch {
     $manifestSignature = 'manifest-signature-mismatch'
   }
@@ -101,19 +110,24 @@ if (Test-Path -LiteralPath $manifestPath) {
   }
 }
 if ($installerFile -ne '') {
-  $installerPath = Join-Path $Package $installerFile
-  if (Test-Path -LiteralPath $installerPath) {
+  # The name comes from the manifest, so it is the attacker's to choose, and in slice 2 the file it names is the one that gets executed. Anything that
+  # resolves outside the package is not this package's installer; the CLI refuses it by name and this half simply does not sign-check a file the package
+  # does not carry.
+  $packageRoot = [System.IO.Path]::GetFullPath($Package).TrimEnd('\')
+  $installerPath = [System.IO.Path]::GetFullPath((Join-Path $packageRoot $installerFile))
+  $insidePackage = $installerPath.StartsWith($packageRoot + '\', [System.StringComparison]::OrdinalIgnoreCase)
+  if ($insidePackage -and (Test-Path -LiteralPath $installerPath)) {
     $auth = Get-AuthenticodeSignature -LiteralPath $installerPath
     if ($auth.Status -eq 'NotSigned') {
-      $installerState = @{ kind = 'installer-unsigned' }
+      $installerState = @{ kind = 'installer-unsigned'; manifestThumbprint = $manifestThumbprint }
     } elseif ($auth.Status -eq 'HashMismatch') {
-      $installerState = @{ kind = 'installer-hash-mismatch' }
+      $installerState = @{ kind = 'installer-hash-mismatch'; manifestThumbprint = $manifestThumbprint }
     } elseif ($null -ne $auth.SignerCertificate) {
       # `Untrusted` lands here too, on purpose: whether the signer is one this machine accepts is the trust file's question, not the certificate
       # store's, and the CLI is the one holding the trust file.
-      $installerState = @{ kind = 'installer-signed-by'; thumbprint = $auth.SignerCertificate.Thumbprint }
+      $installerState = @{ kind = 'installer-signed-by'; manifestThumbprint = $manifestThumbprint; thumbprint = $auth.SignerCertificate.Thumbprint }
     } else {
-      $installerState = @{ kind = 'installer-signature-error'; reason = [string]$auth.StatusMessage }
+      $installerState = @{ kind = 'installer-signature-error'; manifestThumbprint = $manifestThumbprint; reason = [string]$auth.StatusMessage }
     }
   }
 }

@@ -1,8 +1,9 @@
 /** 079 (WP-06 slice 1, task 1): the manifest's shape, its digest, and every "this package is wrong" refusal. */
 import fs from 'fs';
+import path from 'path';
 
 import { evaluateProduct, readManifest } from '../../src/cli/update/manifest';
-import { INSTALLER_BYTES, makePackage, manifestFor, OTHER_BYTES, sha256 } from './fixtures';
+import { INSTALLER_BYTES, makePackage, manifestFor, OTHER_BYTES, sha256, tmpDir } from './fixtures';
 
 describe('the update manifest (WP-06 slice 1, task 1)', () => {
   it('reads a well-formed package and hands back the installer path its digest names', () => {
@@ -58,6 +59,20 @@ describe('the update manifest (WP-06 slice 1, task 1)', () => {
     if (read.ok) return;
     expect(read.refusal.code).toBe(4);
     expect(read.refusal.message).toContain('names an installer that is not in it');
+  });
+
+  it('refuses a manifest that names a file outside the package, exit 4', () => {
+    // The name comes from the manifest, so it is the attacker's to choose. In slice 2 the file it names is the one that gets executed.
+    const dir = tmpDir('escape');
+    fs.writeFileSync(
+      path.join(dir, 'manifest.json'),
+      JSON.stringify({ ...manifestFor(), installer: { file: '../../escape.exe', sha256: sha256(INSTALLER_BYTES) } }),
+    );
+    const read = readManifest(dir);
+    expect(read.ok).toBe(false);
+    if (read.ok) return;
+    expect(read.refusal.code).toBe(4);
+    expect(read.refusal.message).toBe('the update package names an installer outside itself');
   });
 
   it('refuses an installer replaced after the manifest was written, exit 4 (A5)', () => {

@@ -4,9 +4,15 @@
  * The manifest's own detached signature is checked **first**, and the installer's Authenticode signature **second**: a manifest that does not match its
  * signature is never read for facts, so an attacker who edits `schema.from` cannot reach the code that decides whether the schema is compatible.
  *
- * What this file is not: it does not call `Get-AuthenticodeSignature`. That is `verify-update.ps1`'s job on Windows, and keeping the platform call out
- * of the decision is what lets every refusal below be a unit test rather than a machine-dependent hope. The PowerShell entry point reads the two
- * facts - the manifest signature's verdict and the installer's signer thumbprint - and passes them here as a `SignatureState`.
+ * **Both signatures are compared to the same trust file, and neither is trusted because it verified.** A signature that verifies says the bytes were
+ * not changed after signing; it says nothing about who signed them. The manifest is where every compatibility fact lives - the version, the schema sets
+ * it can start from, the trust epoch - so a manifest that verifies but was signed by somebody else lets an attacker write those facts themselves,
+ * around a genuine vendor installer whose thumbprint this machine does trust. That is why the manifest's signer is compared to `update-trust.json`
+ * exactly as the installer's is: a package is trusted only if everything it carries is signed by the trusted thumbprint.
+ *
+ * What this file is not: it does not call `Get-AuthenticodeSignature` or `SignedCms`. That is `verify-update.ps1`'s job on Windows, and keeping the
+ * platform call out of the decision is what lets every refusal below be a unit test rather than a machine-dependent hope. The PowerShell entry point
+ * reads the facts - the manifest signature's verdict and signer, the installer's signer - and passes them here as a `SignatureState`.
  */
 import { untrusted, type Refusal } from './refusal';
 import { isTrustedThumbprint, type UpdateTrust } from './trust';
@@ -17,13 +23,17 @@ export type SignatureState =
   /** The signature is there and does not verify over the manifest's bytes. */
   | { kind: 'manifest-signature-mismatch' }
   /** The manifest verifies, and the installer carries no Authenticode signature. */
-  | { kind: 'installer-unsigned' }
-  /** The installer is signed, by a certificate this machine does not accept. */
-  | { kind: 'installer-signed-by', thumbprint: string }
-  /** The installer's signature is present and does not match the file - it was replaced after signing. */
-  | { kind: 'installer-hash-mismatch' }
-  /** The installer is signed by a certificate, and the check could not be completed for a reason worth showing. */
-  | { kind: 'installer-signature-error', reason: string };
+  | { kind: 'installer-unsigned'; manifestThumbprint: string }
+  /** The manifest verifies, and the installer is signed by a certificate. */
+  | { kind: 'installer-signed-by'; manifestThumbprint: string; thumbprint: string }
+  /** The manifest verifies, and the installer's signature is present and does not match the file - it was replaced after signing. */
+  | { kind: 'installer-hash-mismatch'; manifestThumbprint: string }
+  /** The manifest verifies, and the installer's check could not be completed for a reason worth showing. */
+  | { kind: 'installer-signature-error'; manifestThumbprint: string; reason: string };
+
+/** States where the manifest verified, so its signer is known and has to be trusted before anything else is decided. */
+const manifestSigner = (state: SignatureState): string | null =>
+  'manifestThumbprint' in state ? state.manifestThumbprint : null;
 
 export const evaluateSignature = (state: SignatureState, trust: UpdateTrust): Refusal | null => {
   switch (state.kind) {
@@ -31,6 +41,18 @@ export const evaluateSignature = (state: SignatureState, trust: UpdateTrust): Re
       return untrusted("the update package's manifest is not signed, and this machine only applies signed updates");
     case 'manifest-signature-mismatch':
       return untrusted("the update package's manifest does not match its signature");
+    default:
+      break;
+  }
+
+  // The manifest verified. Who signed it is a separate question, and it is asked before the installer's, because the manifest is what carries the
+  // facts a later slice acts on.
+  const signer = manifestSigner(state);
+  if (signer === null || !isTrustedThumbprint(signer, trust)) {
+    return untrusted("the update package's manifest is signed, but not by a certificate this machine trusts");
+  }
+
+  switch (state.kind) {
     case 'installer-unsigned':
       return untrusted('the update package carries no signature, and this machine only applies signed updates');
     case 'installer-hash-mismatch':
