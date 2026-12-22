@@ -1069,7 +1069,7 @@ describe('<Encounter>', () => {
       await user.click(search);
       await user.type(search, 'Toothache');
       await user.click((await screen.findAllByRole('option', { name: /Toothache/ }))[0]);
-      await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', { kind: 'symptom', catalog_item_id: 's1' }, expect.any(String)));
+      await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', { kind: 'symptom', catalog_item_id: 's1' }));
       expect(await screen.findByRole('heading', { name: 'Symptoms' })).toBeInTheDocument();
     });
   });

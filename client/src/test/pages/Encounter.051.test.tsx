@@ -775,7 +775,7 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       await user.click(add);
       await user.type(add, 'Abscess');
       await user.click(await screen.findByRole('option', { name: 'Add "Abscess" as free text' }));
-      await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', { name: 'Abscess', kind: 'diagnosis', type: 'primary' }, expect.any(String)));
+      await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', { name: 'Abscess', kind: 'diagnosis', type: 'primary' }));
       expect(await dialog.findByLabelText(/^For diagnosis/)).toHaveValue('d9');
       await user.click(dialog.getByRole('button', { name: 'Save Changes' }));
       await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ diagnosis_id: 'd9' }), expect.any(String)));
