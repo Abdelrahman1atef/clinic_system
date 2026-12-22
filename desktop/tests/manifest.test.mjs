@@ -215,7 +215,7 @@ test('the setup asks for the clinic, and creates its Owner before it finishes', 
   for (const variable of ['KELANCARE_CLINIC_NAME', 'KELANCARE_CLINIC_NAME_AR', 'KELANCARE_CLINIC_COUNTRY', 'KELANCARE_OWNER_EMAIL', 'KELANCARE_OWNER_PASSWORD']) {
     assert.match(nsh, new RegExp(variable));
   }
-  assert.match(nsh, /a silent install was given no KELANCARE_\* values/);
+  assert.match(nsh, /a silent install was given no answers, in the environment or in a file beside the setup/);
   // The step reads what the script said, not only its exit code: a result file that says "refused, see the log" sends a clinic to a file it cannot
   // read, and under `/S` the child's output goes nowhere a person will look.
   assert.match(nsh, /nsExec::ExecToStack \/TIMEOUT=\d+ 'powershell[^']*create-owner\.ps1/);
@@ -402,7 +402,7 @@ test('the clinic page asks the database whether an Owner exists, and a silent in
   assert.match(nsh, /\$0 == 2[\s\S]{0,300}?Call WriteOwnerMarker/);
   assert.match(nsh, /!macro customUnInstall[\s\S]*?Delete "\$\{OWNER_MARKER\}"/);
   // The silent run with no values writes its line, and then says it failed: a setup that installs a clinic nobody can sign in to has not succeeded.
-  assert.match(nsh, /a silent install was given no KELANCARE_\* values"[\s\S]{0,200}?SetErrorLevel 1/);
+  assert.match(nsh, /a silent install was given no answers, in the environment or in a file beside the setup"[\s\S]{0,200}?SetErrorLevel 1/);
   // The result file is one handle (nothing re-opens it, which is what corrupted it), and every write pushes its buffer out: a setup killed half way
   // through still leaves what it had reached, which is the only reason the file exists.
   assert.match(nsh, /!macro AppendResultLine LINE[\s\S]{0,600}?FileWrite \$6[\s\S]{0,600}?FileSeek \$6 0 END/);
@@ -819,4 +819,43 @@ test('every psql call in the Windows lane puts its flags before the connection s
   }
   // And the scan looked at something: a rename of the variable or the binary must not turn every rule above into a no-op.
   assert.ok(calls >= 1, `no psql invocation was found in ${files.join(', ')}`);
+});
+
+test('a managed install hands the clinic over in a file beside the setup, and the setup reads it as UTF-16', () => {
+  // 079: on the silent path the Arabic name arrived at the installer as nothing at all - `ReadEnvStr` handed back 0 characters for
+  // `KELANCARE_CLINIC_NAME_AR` while the four ASCII answers came through whole - so a clinic installed by a managed rollout was created without an
+  // Arabic name and the setup reported success. The answers now travel in the two files the page already writes, when they sit beside the setup; the
+  // environment is only the fallback, for the tooling that has nothing else.
+  const nsh = fs.readFileSync(path.join(root, build.nsis.include), 'utf8');
+  const code = nsh
+    .split('\n')
+    .filter((line) => !line.trim().startsWith(';'))
+    .join('\n');
+  // The file is preferred and the environment is the branch that is left, in that order: a case that read them the other way round would pass while
+  // the file was never opened.
+  assert.match(
+    code,
+    /\$\{If\} \$\{FileExists\} "\$EXEDIR\\kelancare-clinic\.txt"[\s\S]{0,400}?Call ReadClinicValues[\s\S]{0,400}?\$\{Else\}[\s\S]{0,600}?ReadEnvStr \$ClinicNameAr "KELANCARE_CLINIC_NAME_AR"[\s\S]{0,400}?Call WriteClinicValues[\s\S]{0,300}?\$\{EndIf\}/,
+    'the silent path reads the file when it is there, and the environment when it is not',
+  );
+  // The reader reads UTF-16, so the Arabic name does not cross a code page on the way in either, and the password is read the same way.
+  const reader = code.match(/Function ReadClinicValues[\s\S]*?\nFunctionEnd/);
+  assert.ok(reader, 'the reader is one function');
+  for (const value of ['ClinicNameEn', 'ClinicNameAr', 'ClinicCountry', 'ClinicOwnerEmail', 'ClinicPassword']) {
+    assert.match(reader[0], new RegExp(`FileReadUTF16LE \\$0 \\$${value}\\b`), `${value} is read as UTF-16`);
+  }
+  assert.equal(/[^6]FileRead\s/.test(reader[0]), false, 'and no value is read through the code page');
+  // Half a hand-off is no hand-off: the values are emptied so the refusal below fires, and the line names both files.
+  assert.match(reader[0], /\$\{IfNot\} \$\{FileExists\} "\$ClinicPasswordFile"[\s\S]{0,700}?StrCpy \$ClinicNameAr ""/, 'a values file with no password file reads as nothing');
+  assert.match(reader[0], /not created - \$ClinicValuesFile is beside the setup and \$ClinicPasswordFile is not/, 'and says which two files it wanted');
+  // The lane writes them in the page's format - UTF-16, byte order mark - beside the setup, and hands the setup nothing through the environment: a job
+  // that did both would pass on the environment and never prove the file path.
+  const workflow = fs.readFileSync(path.join(root, '../.github/workflows/windows-installer.yml'), 'utf8');
+  const from = workflow.indexOf('    name: the setup, run on a machine that has nothing');
+  const to = workflow.indexOf('    name: the setup, into the folder the clinic chose');
+  assert.ok(from > 0 && to > from, 'the install job is in the workflow');
+  const installJob = workflow.slice(from, to);
+  assert.match(installJob, /\[System\.IO\.File\]::WriteAllText\(\$answersPath, \$answers, \[System\.Text\.Encoding\]::Unicode\)/, 'the answers file is written as UTF-16 with a mark');
+  assert.match(installJob, /\[System\.IO\.File\]::WriteAllText\(\$passwordPath, 'Nasr-Clinic-2026', \[System\.Text\.Encoding\]::Unicode\)/, 'and so is the password file');
+  assert.equal(/KELANCARE_CLINIC_NAME_AR:/.test(installJob), false, 'this job hands the answers over in the files only, so a failure of the file path cannot be covered by the environment');
 });

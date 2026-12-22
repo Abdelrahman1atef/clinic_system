@@ -268,25 +268,30 @@ jobs:
 
       - name: run the setup, the way a person does
         shell: pwsh
-        # A silent install skips the wizard page, so the clinic's answers come from the environment - the same five values the page collects, and the
-        # same code path creates the clinic. The password is one the product accepts: 8+, upper, lower, a digit, and not a well-known one.
-        env:
-          KELANCARE_CLINIC_NAME: El Nasr Dental Clinic
-          KELANCARE_CLINIC_NAME_AR: عيادة النصر للأسنان
-          KELANCARE_CLINIC_COUNTRY: EG
-          KELANCARE_OWNER_EMAIL: owner@elnasr.clinic
-          KELANCARE_OWNER_PASSWORD: Nasr-Clinic-2026
+        # A silent install skips the wizard page, so the clinic's answers are handed to it - the same five values the page collects, and the same code
+        # path creates the clinic. The password is one the product accepts: 8+, upper, lower, a digit, and not a well-known one.
+        #
+        # 079: handed over in the two files the page writes, not in the environment. The environment is where the Arabic name was lost: this job set
+        # `KELANCARE_CLINIC_NAME_AR` and the setup read an Arabic name of no characters, while the four ASCII answers came through whole. The setup now
+        # reads the same two files `create-owner.ps1` reads when they sit beside it, so this run proves that path rather than the one that lost the value.
+        # No `env:` block here on purpose: if the files were not what the setup read, it would refuse and this job would fail instead of passing on a
+        # value it got another way.
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
           if ($setup -eq $null) { throw 'the artifact holds no .exe' }
           Write-Host ('running ' + $setup.FullName + ' (' + [math]::Round($setup.Length / 1MB) + ' MB)')
+          # The two files the page writes, in the page's format: UTF-16 with a byte order mark, four lines, in this order, then the password on its own.
+          # `[System.Text.Encoding]::Unicode` writes the mark, which is what the setup's reader skips.
+          $answers = "El Nasr Dental Clinic`r`n" + [regex]::Unescape('\u0639\u064A\u0627\u062F\u0629\u0020\u0627\u0644\u0646\u0635\u0631\u0020\u0644\u0644\u0623\u0633\u0646\u0627\u0646') + "`r`nEG`r`nowner@elnasr.clinic`r`n"
+          $answersPath = Join-Path 'D:\setup' 'kelancare-clinic.txt'
+          $passwordPath = Join-Path 'D:\setup' 'kelancare-owner-password.txt'
+          [System.IO.File]::WriteAllText($answersPath, $answers, [System.Text.Encoding]::Unicode)
+          [System.IO.File]::WriteAllText($passwordPath, 'Nasr-Clinic-2026', [System.Text.Encoding]::Unicode)
+          Write-Host ('answers written beside the setup: ' + $answersPath + ' (' + (Get-Item -LiteralPath $answersPath).Length + ' bytes, arabic name ' + ([char[]]$answers)[0..0].Length + ' line(s))')
           # The artifact arrives with a zone marker; SmartScreen is what a person sees and what signing would remove, and this lane is not testing
           # SmartScreen. Unblocked, the setup runs.
           Unblock-File -LiteralPath $setup.FullName
-          # 079: what the runner handed the setup, measured on the runner's side, so a value that never arrives can be told from one that arrives and is
-          # lost inside the installer. Lengths only.
-          Write-Host ('answers handed to the setup: name ' + ([string]$env:KELANCARE_CLINIC_NAME).Length + ', arabic name ' + ([string]$env:KELANCARE_CLINIC_NAME_AR).Length + ', country ' + ([string]$env:KELANCARE_CLINIC_COUNTRY).Length + ', e-mail ' + ([string]$env:KELANCARE_OWNER_EMAIL).Length)
           $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru
           if (-not $process.WaitForExit(5400000)) { throw 'the setup did not finish within 90 minutes' }
           Write-Host ('the setup exited ' + $process.ExitCode)
@@ -401,14 +406,22 @@ jobs:
       # must have nothing on the machine when the setup runs, and a checkout afterwards does not change what the install saw.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # 079: the value that was destroyed on a clinic's machine and survived on every runner that never looked at it. The setup is given an Arabic clinic
-      # name; this asks the database what it holds, in the database's own encoding, and refuses a `?`. The old write path converted the name to the system
-      # code page in the installer, so on a machine whose code page is not Arabic one `?` replaced each character - while the rest of the Arabic interface
-      # rendered correctly, which is why it read as a display fault.
-      - name: the clinic's Arabic name is stored as it was typed
+      # name; this asks the database what it holds, in the database's own encoding, and requires both names character for character. The old write path
+      # converted the name to the system code page in the installer, so on a machine whose code page is not Arabic one `?` replaced each character - while
+      # the rest of the Arabic interface rendered correctly, which is why it read as a display fault.
+      #
+      # Both names, in one run, and neither is allowed to be empty: a run that stored nothing at all must not pass by having nothing to compare, and a run
+      # that stored the English name and no Arabic one is the failure this step exists for.
+      #
+      # The expected Arabic name is written as escapes and unescaped at run time. As a literal it is at the mercy of how the step file is decoded - a
+      # BOM-less UTF-8 script read as cp1252 turns it into mojibake, and the step then fails on a correct value with a message nobody can read. Escaped,
+      # no encoding and no console code page can touch it, and the shell that runs it stops mattering.
+      - name: the clinic's name is stored as it was typed, in both languages
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $expected = 'عيادة النصر للأسنان'
+          $expectedName = 'El Nasr Dental Clinic'
+          $expectedAr = [regex]::Unescape('\u0639\u064A\u0627\u062F\u0629\u0020\u0627\u0644\u0646\u0635\u0631\u0020\u0644\u0644\u0623\u0633\u0646\u0627\u0646')
           $psql = 'C:\ProgramData\Kelancare\Host\pgsql\bin\psql.exe'
           if (-not (Test-Path -LiteralPath $psql)) { throw ('the database client is not there: ' + $psql) }
           $envFile = 'C:\ProgramData\Kelancare\Configuration\.env'
@@ -416,16 +429,28 @@ jobs:
           if ($url -match '\?') { $url = $url.Substring(0, $url.IndexOf('?')) }
           # Through a file, in UTF-8, rather than through the console: a native command's output is decoded with the console's code page, and reading the
           # stored name that way would destroy it in the check that exists to prove it was not destroyed.
-          $out = Join-Path $env:TEMP 'kelancare-stored-name.txt'
-          Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
           $env:PGCLIENTENCODING = 'UTF8'
-          & $psql -t -A -o $out -c 'select name_ar from organizations order by created_at asc limit 1' $url
+          # Two calls, one column each: a single row of two columns would have to be joined in SQL, and a query whose own text carries quotes and a
+          # separator is a query the next reader has to parse before they can trust it.
+          $outName = Join-Path $env:TEMP 'kelancare-stored-name.txt'
+          $outAr = Join-Path $env:TEMP 'kelancare-stored-name-ar.txt'
+          foreach ($file in @($outName, $outAr)) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+          & $psql -t -A -o $outName -c 'select name from organizations order by created_at asc limit 1' $url
           if ($LASTEXITCODE -ne 0) { throw 'the database would not say what the clinic is called' }
-          $stored = [System.IO.File]::ReadAllText($out, [System.Text.Encoding]::UTF8).Trim()
-          Write-Host ('stored name_ar: ' + $stored)
-          if ($stored -match '\?') { throw ('the clinic''s Arabic name was stored as "' + $stored + '": a code-page conversion destroyed it between the setup page and the database') }
-          if ($stored -ne $expected) { throw ('the clinic''s Arabic name was stored as "' + $stored + '", not "' + $expected + '"') }
-          Write-Host 'the Arabic name survived the write path, character for character'
+          & $psql -t -A -o $outAr -c 'select name_ar from organizations order by created_at asc limit 1' $url
+          if ($LASTEXITCODE -ne 0) { throw 'the database would not say what the clinic is called in Arabic' }
+          $storedName = [System.IO.File]::ReadAllText($outName, [System.Text.Encoding]::UTF8).Trim()
+          $storedAr = [System.IO.File]::ReadAllText($outAr, [System.Text.Encoding]::UTF8).Trim()
+          # Code points, not glyphs: a log is read in whatever code page the reader has, and a comparison printed as characters cannot be told from a
+          # comparison of the wrong characters.
+          Write-Host ('stored name:    ' + $storedName + '  [' + (([int[]][char[]]$storedName) -join ' ') + ']')
+          Write-Host ('stored name_ar: ' + $storedAr + '  [' + (([int[]][char[]]$storedAr) -join ' ') + ']')
+          Write-Host ('expected name_ar: [' + (([int[]][char[]]$expectedAr) -join ' ') + ']')
+          if ($storedName -ne $expectedName) { throw ('the clinic''s name was stored as "' + $storedName + '", not "' + $expectedName + '"') }
+          if ($storedAr -eq '') { throw 'the clinic''s Arabic name was stored as nothing at all: the setup created the clinic without it' }
+          if ($storedAr -match '\?') { throw ('the clinic''s Arabic name was stored as "' + $storedAr + '": a code-page conversion destroyed it between the setup and the database') }
+          if ($storedAr -ne $expectedAr) { throw ('the clinic''s Arabic name was stored as code points ' + (([int[]][char[]]$storedAr) -join ' ') + ', not ' + (([int[]][char[]]$expectedAr) -join ' ')) }
+          Write-Host 'both names survived the write path, character for character'
 
       - name: the Owner the setup created can sign in
         shell: powershell

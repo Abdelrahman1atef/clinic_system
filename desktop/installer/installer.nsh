@@ -216,6 +216,34 @@ Function WriteOwnerMarker
   FileClose $3
 FunctionEnd
 
+; The answers a managed install puts beside the setup: the same two files the page writes, so one reader in `create-owner.ps1` serves both. UTF-16 with a
+; byte order mark, which is what the writer writes and what `FileReadUTF16LE` skips.
+Function ReadClinicValues
+  ${IfNot} ${FileExists} "$ClinicPasswordFile"
+    ; Half a hand-off is no hand-off: an Arabic name read from a file whose password file is missing would install a clinic with no Owner and report
+    ; success, which is the failure this whole step exists to prevent.
+    StrCpy $ClinicNameEn ""
+    StrCpy $ClinicNameAr ""
+    StrCpy $ClinicCountry ""
+    StrCpy $ClinicOwnerEmail ""
+    StrCpy $ClinicPassword ""
+    !insertmacro AppendResultLine "clinic: not created - $ClinicValuesFile is beside the setup and $ClinicPasswordFile is not"
+    Return
+  ${EndIf}
+  FileOpen $0 "$ClinicValuesFile" r
+  FileReadUTF16LE $0 $ClinicNameEn
+  FileReadUTF16LE $0 $ClinicNameAr
+  FileReadUTF16LE $0 $ClinicCountry
+  FileReadUTF16LE $0 $ClinicOwnerEmail
+  FileClose $0
+  FileOpen $0 "$ClinicPasswordFile" r
+  FileReadUTF16LE $0 $ClinicPassword
+  FileClose $0
+  ${If} $ClinicCountry == ""
+    StrCpy $ClinicCountry "EG"
+  ${EndIf}
+FunctionEnd
+
 Function CreateOwnerStep
   StrCpy $ClinicValuesFile "$TEMP\kelancare-clinic.txt"
   StrCpy $ClinicPasswordFile "$TEMP\kelancare-owner-password.txt"
@@ -233,27 +261,37 @@ Function CreateOwnerStep
     Delete "${OWNER_MARKER}"
   ${EndIf}
   ${If} ${Silent}
-    ReadEnvStr $ClinicNameEn "KELANCARE_CLINIC_NAME"
-    ReadEnvStr $ClinicNameAr "KELANCARE_CLINIC_NAME_AR"
-    ReadEnvStr $ClinicCountry "KELANCARE_CLINIC_COUNTRY"
-    ReadEnvStr $ClinicOwnerEmail "KELANCARE_OWNER_EMAIL"
-    ReadEnvStr $ClinicPassword "KELANCARE_OWNER_PASSWORD"
-    ; 079: what the silent path actually received, in lengths and before anything is written. A value the runner never handed over and a value that
-    ; arrived and was lost on the way to the file look identical from the outside, and this line is the one that says which half is broken. Lengths,
-    ; not values: the result file is read by whoever is watching the install, and a clinic's name is not a secret but its Owner's address is.
+    ; 079: the answers come from a file when the setup carries one, and from the environment when it does not. The environment is where a value with
+    ; Arabic in it arrives empty: the Windows lane gave this setup `KELANCARE_CLINIC_NAME_AR` and `ReadEnvStr` handed back nothing at all, while the four
+    ; ASCII answers came through whole - so the clinic was created with an Arabic name of no characters, not with question marks, and the loss was in
+    ; the hand-off and not in the write this lane also fixes. A file has no such step in it: these are the two files the page writes, in the format
+    ; `create-owner.ps1` already reads, and a managed install can put them beside the setup instead of teaching a deployment tool about the environment.
+    ${If} ${FileExists} "$EXEDIR\kelancare-clinic.txt"
+      StrCpy $ClinicValuesFile "$EXEDIR\kelancare-clinic.txt"
+      StrCpy $ClinicPasswordFile "$EXEDIR\kelancare-owner-password.txt"
+      Call ReadClinicValues
+    ${Else}
+      ReadEnvStr $ClinicNameEn "KELANCARE_CLINIC_NAME"
+      ReadEnvStr $ClinicNameAr "KELANCARE_CLINIC_NAME_AR"
+      ReadEnvStr $ClinicCountry "KELANCARE_CLINIC_COUNTRY"
+      ReadEnvStr $ClinicOwnerEmail "KELANCARE_OWNER_EMAIL"
+      ReadEnvStr $ClinicPassword "KELANCARE_OWNER_PASSWORD"
+      Call WriteClinicValues
+    ${EndIf}
+    ; What the silent path is holding, in lengths, before anything is created: a value that never arrived and a value that arrived and was lost look
+    ; identical from the outside, and this line says which. Lengths, not values - the result file is read by whoever is watching the install.
     StrLen $R9 $ClinicNameEn
     StrLen $R8 $ClinicNameAr
-    !insertmacro AppendResultLine "clinic: the environment gave this setup a name of $R9 characters and an arabic name of $R8 characters"
+    !insertmacro AppendResultLine "clinic: the answers this setup read are a name of $R9 characters and an arabic name of $R8 characters"
     ${If} $ClinicNameEn == ""
     ${OrIf} $ClinicOwnerEmail == ""
     ${OrIf} $ClinicPassword == ""
-      DetailPrint "No clinic was created: this setup ran silently and was given no KELANCARE_CLINIC_NAME, KELANCARE_OWNER_EMAIL and KELANCARE_OWNER_PASSWORD."
-      !insertmacro AppendResultLine "clinic: not created - a silent install was given no KELANCARE_* values"
+      DetailPrint "No clinic was created: this setup ran silently and was given no clinic name, no Owner e-mail and no password."
+      !insertmacro AppendResultLine "clinic: not created - a silent install was given no answers, in the environment or in a file beside the setup"
       ; A setup that installs a clinic nobody can sign in to has not succeeded, and must not tell whatever is watching it that it did.
       SetErrorLevel 1
       Return
     ${EndIf}
-    Call WriteClinicValues
   ${EndIf}
 
   ${If} $ClinicNameEn == ""
