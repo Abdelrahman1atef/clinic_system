@@ -1479,6 +1479,9 @@
     "unread_zero": "لا توجد رسائل غير مقروءة"
   },
   "resources": {
+    "inventory": "المخزون",
+    "procurement": "المشتريات",
+    "equipment": "الأصول والعهد",
     "billing_settings": "إعدادات الفوترة",
     "staff_chat": "محادثات الموظفين",
     "organization": "المنشأة",

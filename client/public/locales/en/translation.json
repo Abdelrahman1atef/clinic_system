@@ -1455,6 +1455,9 @@
     "unread_other": "{{count}} unread"
   },
   "resources": {
+    "inventory": "Inventory",
+    "procurement": "Procurement",
+    "equipment": "Equipment",
     "billing_settings": "Billing settings",
     "staff_chat": "Staff chat",
     "organization": "Organization",

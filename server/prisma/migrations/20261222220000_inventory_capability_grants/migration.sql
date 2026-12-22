@@ -2,8 +2,9 @@
 -- every existing organisation's Owner and Admin get them. No schema change: `server/src/config/modules.ts` is the registry
 -- that turns a catalogued resource into a module, and the stock routes now accept the inventory pair or the accounting pair.
 --
--- Idempotent in every part: the catalogue insert and the grants are ON CONFLICT DO NOTHING, and a repeated plan append is
--- harmless because entitlement resolution reads a plan's `module_keys` as a set (`entitlement.service.ts`, `compute`).
+-- Idempotent in every part: the catalogue insert and the grants are ON CONFLICT DO NOTHING, and each plan append is guarded
+-- against a key that is already there. The guard is not cosmetic: `entitlement.repository.findStamp` hashes `module_keys`, so a
+-- duplicated key would change the stamp and bust every cached entitlement for the clinic on a rerun that changed nothing.
 INSERT INTO "permissions" ("id", "resource", "action")
 VALUES
     (gen_random_uuid(), 'inventory', 'read'),
@@ -39,6 +40,9 @@ ON CONFLICT ("role_id", "permission_id") DO NOTHING;
 
 -- Enterprise holds every module (P32); 034 and 038 added theirs the same way. What these three cost and who sells them is
 -- WP-07's decision, not this step's.
-UPDATE "plans" SET "module_keys" = array_append("module_keys", 'core.inventory') WHERE "code" = 'enterprise';
-UPDATE "plans" SET "module_keys" = array_append("module_keys", 'core.procurement') WHERE "code" = 'enterprise';
-UPDATE "plans" SET "module_keys" = array_append("module_keys", 'core.equipment') WHERE "code" = 'enterprise';
+UPDATE "plans" SET "module_keys" = array_append("module_keys", 'core.inventory')
+WHERE "code" = 'enterprise' AND NOT ('core.inventory' = ANY("module_keys"));
+UPDATE "plans" SET "module_keys" = array_append("module_keys", 'core.procurement')
+WHERE "code" = 'enterprise' AND NOT ('core.procurement' = ANY("module_keys"));
+UPDATE "plans" SET "module_keys" = array_append("module_keys", 'core.equipment')
+WHERE "code" = 'enterprise' AND NOT ('core.equipment' = ANY("module_keys"));

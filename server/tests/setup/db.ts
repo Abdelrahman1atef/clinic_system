@@ -58,7 +58,7 @@ export const seedReferenceRows = async () => {
     `INSERT INTO "plans" ("id", "code", "name", "name_ar", "limits", "module_keys")
      VALUES ('00000000-0000-4000-8000-0000000000e1', 'enterprise', 'Enterprise', 'المؤسسات',
        '{"users":null,"providers":null,"branches":null,"messages_per_month":null,"storage_bytes":null}',
-       ARRAY['core.patients','core.scheduling','core.encounters','core.admin','core.intake','core.followups','core.documents','core.plans','core.prescriptions','core.billing','core.billing.insurance','core.communication.manual','core.communication.automations.basic','core.communication.automations.all','core.segmentation','core.reports','dental.chart','dental.perio','dental.perio.research','clinical.exchange','org.multibranch','derm.chart'])
+       ARRAY['core.patients','core.scheduling','core.encounters','core.admin','core.intake','core.followups','core.documents','core.plans','core.prescriptions','core.billing','core.billing.insurance','core.communication.manual','core.communication.automations.basic','core.communication.automations.all','core.segmentation','core.reports','dental.chart','dental.perio','dental.perio.research','clinical.exchange','org.multibranch','derm.chart','core.inventory','core.procurement','core.equipment'])
      ON CONFLICT DO NOTHING`
   );
   // 028 (P32): the dental modules also need the Dentistry specialty — the migration gives it to every existing
