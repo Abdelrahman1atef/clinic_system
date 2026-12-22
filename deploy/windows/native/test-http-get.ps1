@@ -1,33 +1,81 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  The readiness wait's failure handling, exercised without waiting for a network to fail in one particular way.
+  The readiness wait's failure handling, exercised with the failures it has to survive - including the one a network will not produce on demand.
 
 .DESCRIPTION
   079 (WP-06). Step 8 of the native stack waits for the API and the worker with `Invoke-HttpGet` in a bounded loop. Its `catch` read
-  `$_.Exception.Response` directly, which is a property of `System.Net.WebException` and of nothing else - and reading a missing property is itself an
-  error. Under `$ErrorActionPreference = 'Stop'` that error escaped the `catch`, so the wait died instead of retrying and the step reported "an error no
-  step expected" about a service that was still starting.
+  `$_.Exception.Response` directly. `Response` is a property of `System.Net.WebException` and of nothing else, and under the `Set-StrictMode -Version
+  Latest` the stack runs with, reading a property that is not there is an error. That error escaped the catch, so the wait died instead of retrying and
+  the step reported "an error no step expected" about a service that was still starting.
 
-  This is the case for the fix, and it takes the three functions out of `native-stack.ps1` by their AST so that what is exercised is the script's own
-  code, not a copy of it:
+  This file is only a case if it fails when the fix is reverted, so it is built for that:
 
-    1. `Get-HttpFailure` with an exception that is not a `WebException` - the shape that used to throw. It must answer, and answer `Fatal`, so the
-       caller stops instead of retrying to its deadline.
-    2. `Get-HttpFailure` with a `WebException` that carries no response - a refused connection. It must answer, and answer not-fatal, so the wait
-       retries as it always meant to.
-    3. `Invoke-HttpGet` against a port nothing is listening on: it must return `Ok = $false` rather than throw.
-    4. `Invoke-HttpGet` against a real listener answering 503: the status and the body must come back, which is the path that prints "which dependency is
-       not ready".
-    5. `Wait-Http` against the closed port: it must return within its deadline rather than hang, and say what it last saw.
+    - it sets `Set-StrictMode -Version Latest` itself, because a case that runs the functions without the condition that produced the failure proves
+      nothing about it: without StrictMode a missing property is `$null`, and the old catch would pass every case here;
+    - `New-HttpRequest` is stubbed to hand `Invoke-HttpGet` a request whose `GetResponse()` throws something that is not a `WebException` - the shape
+      that killed step 8, and one no closed port reproduces, because a refused connection is a `WebException` and the old code handled it fine;
+    - `Get-HttpFailure` is then stubbed to prove `Invoke-HttpGet` routes to it, and to prove `Wait-Http` returns at once on a fatal answer instead of
+      waiting out its deadline.
+
+  Then the real functions are exercised against a closed loopback port and a real 503, so the ordinary paths stay covered too.
 
   Exits 0 when every case holds, 1 otherwise. No installation and no database: only a loopback port.
 #>
 param(
-  [string]$Stack = ''
+  [string]$Stack = '',
+  # Revert the fix in a temporary copy of the stack and require that this file's own cases go red against it. Run in CI, so the claim "this case
+  # reproduces the bug" is checked on every run instead of being asserted in a pull request.
+  [switch]$ProveItBites
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ($ProveItBites) {
+  if ($Stack -eq '') { $Stack = Join-Path $PSScriptRoot 'native-stack.ps1' }
+  $original = [System.IO.File]::ReadAllText($Stack)
+  $fixedCatch = @'
+  catch {
+    $failure = Get-HttpFailure $_
+    return @{ Ok = $false; Status = $failure.Status; Body = $failure.Body; Fatal = $failure.Fatal }
+  }
+'@
+  $brokenCatch = @'
+  catch {
+    $status = 0
+    $body = $_.Exception.Message
+    if ($_.Exception.Response -ne $null) {
+      $status = [int]$_.Exception.Response.StatusCode
+    }
+    return @{ Ok = $false; Status = $status; Body = $body }
+  }
+'@
+  if (-not $original.Contains($fixedCatch)) {
+    Write-Host '  FAIL  the fix this case is about is not in the stack any more, so there is nothing to revert'
+    exit 1
+  }
+  $mutated = $original.Replace($fixedCatch, $brokenCatch)
+  $mutatedPath = Join-Path ([System.IO.Path]::GetTempPath()) ('native-stack-broken-' + [System.Guid]::NewGuid().ToString('N') + '.ps1')
+  [System.IO.File]::WriteAllText($mutatedPath, $mutated, (New-Object System.Text.UTF8Encoding($false)))
+  try {
+    $output = & powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Stack $mutatedPath 2>&1
+    $code = $LASTEXITCODE
+  } finally {
+    Remove-Item -LiteralPath $mutatedPath -Force -ErrorAction SilentlyContinue
+  }
+  if ($code -eq 0) {
+    Write-Host '  FAIL  every case still passed against the catch that broke step 8 - this file is not a case for the bug'
+    Write-Host ($output -join "`n")
+    exit 1
+  }
+  $failed = @($output | Where-Object { $_ -like '*FAIL*' })
+  Write-Host ('  PASS  the cases go red against the catch that broke step 8 (' + $failed.Count + ' case(s))')
+  foreach ($line in $failed) { Write-Host ('        ' + ([string]$line).Trim()) }
+  exit 0
+}
+
+# The condition the failure happened under. Without it the old catch passes every case below.
+Set-StrictMode -Version Latest
 if ($Stack -eq '') { $Stack = Join-Path $PSScriptRoot 'native-stack.ps1' }
 
 $script:failures = 0
@@ -55,7 +103,7 @@ if ($null -ne $parseErrors -and $parseErrors.Count -gt 0) {
   exit 1
 }
 
-foreach ($name in @('Get-HttpFailure', 'Invoke-HttpGet', 'Wait-Http')) {
+foreach ($name in @('New-HttpRequest', 'Get-HttpFailure', 'Invoke-HttpGet', 'Wait-Http')) {
   $found = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
   if ($found.Count -ne 1) {
     Say ('expected exactly one ' + $name + ' in native-stack.ps1, found ' + $found.Count)
@@ -64,32 +112,18 @@ foreach ($name in @('Get-HttpFailure', 'Invoke-HttpGet', 'Wait-Http')) {
   Invoke-Expression $found[0].Extent.Text
 }
 
-Say 'what a failed request means'
-# 1 - the shape that used to kill the step: an exception that is not a WebException, so `.Response` is not a property of it.
-$record = New-Object System.Management.Automation.ErrorRecord((New-Object System.InvalidOperationException('the connection was closed unexpectedly')), 'http', 'NotSpecified', $null)
-$threw = $false
-$failure = $null
-try { $failure = Get-HttpFailure $record } catch { $threw = $true }
-Check 'an exception that is not a WebException does not throw out of the handler' (-not $threw) 'the call threw'
-Check 'and is reported as fatal, so the wait stops instead of retrying to its deadline' ($null -ne $failure -and $failure.Fatal -eq $true) ('got ' + ($failure | ConvertTo-Json -Compress))
-Check 'and carries the exception''s own words' ($null -ne $failure -and $failure.Body -like '*closed unexpectedly*') ('got ' + $failure.Body)
-
-# 2 - a refused connection: a WebException with no response. Not fatal: the service may simply not be up yet.
-$refused = New-Object System.Management.Automation.ErrorRecord((New-Object System.Net.WebException('Unable to connect to the remote server')), 'http', 'NotSpecified', $null)
-$failure = Get-HttpFailure $refused
-Check 'a refused connection is not fatal, so the wait retries as it meant to' ($failure.Fatal -eq $false) ('got ' + ($failure | ConvertTo-Json -Compress))
-Check 'a refused connection carries no status' ($failure.Status -eq 0) ('got ' + $failure.Status)
-
-Say 'the request itself'
-# 3 - nothing listening.
 $closedPort = 57999
+$closedUrl = 'http://127.0.0.1:' + $closedPort + '/health/ready'
+
+Say 'the ordinary failures, with the real functions'
+# 1 - nothing listening: a WebException with no response. Not fatal - the service may simply not be up yet.
 $answer = $null
 $threw = $false
-try { $answer = Invoke-HttpGet -Url ('http://127.0.0.1:' + $closedPort + '/health/ready') -TimeoutSeconds 3 } catch { $threw = $true }
+try { $answer = Invoke-HttpGet -Url $closedUrl -TimeoutSeconds 3 } catch { $threw = $true }
 Check 'a port with nothing on it answers rather than throwing' (-not $threw) 'the call threw'
 Check 'and the answer is a failure the wait can retry' ($null -ne $answer -and $answer.Ok -eq $false -and $answer.Fatal -eq $false) ('got ' + ($answer | ConvertTo-Json -Compress))
 
-# 4 - a real 503, which is what the API answers while a dependency is still coming up. The listener runs in its own process: answering from a
+# 2 - a real 503, which is what the API answers while a dependency is still coming up. The listener runs in its own process: answering from a
 # background thread would need a runspace, and a job is the same thing with less pretending.
 $port = 58001
 $job = Start-Job -ScriptBlock {
@@ -105,7 +139,6 @@ $job = Start-Job -ScriptBlock {
   $context.Response.OutputStream.Close()
   $listener.Stop()
 } -ArgumentList $port
-# Long enough for the child to bind, short enough not to be the reason this file takes a minute.
 Start-Sleep -Milliseconds 2000
 $answer = $null
 try { $answer = Invoke-HttpGet -Url ('http://127.0.0.1:' + $port + '/health/ready') -TimeoutSeconds 10 } catch { $answer = $null }
@@ -115,13 +148,54 @@ Remove-Job -Job $job -Force -ErrorAction SilentlyContinue
 Check 'a 503 comes back as a status, not as a thrown error' ($null -ne $answer -and $answer.Ok -eq $false -and $answer.Status -eq 503) ('got ' + ($answer | ConvertTo-Json -Compress) + ' / listener said: ' + ($jobOutput -join ' '))
 Check 'and its body is kept, because it says which dependency is not ready' ($null -ne $answer -and $answer.Body -like '*redis is not ready*') ('got ' + $answer.Body)
 
-Say 'the wait'
-# 5 - bounded, and it says what it last saw.
+# 3 - the wait is bounded.
 $startedAt = Get-Date
-$waited = Wait-Http -Url ('http://127.0.0.1:' + $closedPort + '/health/ready') -Seconds 4
+$waited = Wait-Http -Url $closedUrl -Seconds 4
 $elapsed = ((Get-Date) - $startedAt).TotalSeconds
 Check 'the wait returns a failure instead of hanging' ($waited.Ok -eq $false) ('got ' + ($waited | ConvertTo-Json -Compress))
 Check 'and returns within its own deadline' ($elapsed -lt 15) ('took ' + [int]$elapsed + 's')
+
+Say 'the failure that killed step 8: an exception that is not a WebException'
+# The request is stubbed, because this failure is a wrapped one and a closed port will not produce it: `ConnectFailure` is a WebException, and the old
+# code handled that path correctly. This is the shape that used to throw out of the catch.
+function New-HttpRequest {
+  param([string]$Url, [int]$TimeoutSeconds = 10)
+  $fake = New-Object psobject
+  $fake | Add-Member -MemberType ScriptMethod -Name GetResponse -Value { throw (New-Object System.InvalidOperationException('the connection was closed unexpectedly')) }
+  return $fake
+}
+
+$answer = $null
+$threw = $false
+try { $answer = Invoke-HttpGet -Url $closedUrl -TimeoutSeconds 3 } catch { $threw = $true }
+# With the old catch - `$_.Exception.Response` - this is the line that fails: under StrictMode the property read throws, and `Invoke-HttpGet` with it.
+Check 'a non-WebException does not throw out of Invoke-HttpGet' (-not $threw) 'the call threw'
+Check 'and is reported as fatal, so the wait stops instead of retrying to its deadline' ($null -ne $answer -and $answer.Fatal -eq $true) ('got ' + ($answer | ConvertTo-Json -Compress))
+Check 'and carries the exception''s own words' ($null -ne $answer -and $answer.Body -like '*closed unexpectedly*') ('got ' + $answer.Body)
+
+Say 'what the caller does with that answer'
+# 4 - routing: Invoke-HttpGet must ask Get-HttpFailure, not decide for itself.
+$script:seen = $null
+function Get-HttpFailure {
+  param([System.Management.Automation.ErrorRecord]$Record)
+  $script:seen = $Record
+  return @{ Status = 0; Body = 'from the stub'; Fatal = $false }
+}
+$answer = Invoke-HttpGet -Url $closedUrl -TimeoutSeconds 3
+Check 'Invoke-HttpGet routes a failure through Get-HttpFailure' ($null -ne $script:seen) 'the stub was never called'
+Check 'and passes its verdict on' ($null -ne $answer -and $answer.Body -eq 'from the stub' -and $answer.Fatal -eq $false) ('got ' + ($answer | ConvertTo-Json -Compress))
+
+# 5 - a fatal answer ends the wait at once. A 30-second deadline and a five-second bar is the whole point: retrying a failure that will not change is
+# what "fatal" exists to stop.
+function Get-HttpFailure {
+  param([System.Management.Automation.ErrorRecord]$Record)
+  return @{ Status = 0; Body = 'fatal from the stub'; Fatal = $true }
+}
+$startedAt = Get-Date
+$waited = Wait-Http -Url $closedUrl -Seconds 30
+$elapsed = ((Get-Date) - $startedAt).TotalSeconds
+Check 'a fatal answer ends the wait without retrying to the deadline' ($elapsed -lt 5) ('took ' + [int]$elapsed + 's of a 30s deadline')
+Check 'and the wait reports it' ($waited.Ok -eq $false -and $waited.Body -like '*fatal from the stub*') ('got ' + ($waited | ConvertTo-Json -Compress))
 
 Say ''
 if ($script:failures -gt 0) {

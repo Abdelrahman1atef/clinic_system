@@ -387,11 +387,19 @@ function Get-HttpFailure {
   return @{ Status = $status; Body = $body; Fatal = $false }
 }
 
-function Invoke-HttpGet {
+# The one place a request is built. It is a function so that a case can hand the wait a failure of a kind a network will not produce on demand: the
+# failure that killed step 8 arrived wrapped, and no closed port reproduces that reliably.
+function New-HttpRequest {
   param([string]$Url, [int]$TimeoutSeconds = 10)
   $request = [System.Net.WebRequest]::Create($Url)
   $request.Timeout = $TimeoutSeconds * 1000
   $request.Method = 'GET'
+  return $request
+}
+
+function Invoke-HttpGet {
+  param([string]$Url, [int]$TimeoutSeconds = 10)
+  $request = New-HttpRequest -Url $Url -TimeoutSeconds $TimeoutSeconds
   try {
     $response = $request.GetResponse()
     $reader = New-Object System.IO.StreamReader($response.GetResponseStream())

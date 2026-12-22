@@ -106,6 +106,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\test-http-get.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-http-get.ps1 failed at its case above' }
+          # And the check that it is a case at all: revert the fix in a temporary copy and require that its own cases go red against it.
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\test-http-get.ps1 -ProveItBites
+          if ($LASTEXITCODE -ne 0) { throw 'test-http-get.ps1 does not bite: its cases pass against the code that broke step 8' }
 
       - name: the native stack
         shell: powershell
