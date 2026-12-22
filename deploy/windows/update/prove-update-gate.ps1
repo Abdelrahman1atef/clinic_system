@@ -306,8 +306,15 @@ try {
   # A6b: the gate's own idea of the installed version. The proof reads it from `installed-version.ps1`; the gate reads it from `machine.ts`. A package
   # one patch older than what the proof read is refused with a sentence naming the version the gate read, so a drift between the two shows up as a
   # failing row that prints both, instead of a table that passes while comparing different versions.
-  $olderVersion = ([string]$installedVersion).Split('.') | ForEach-Object { [int]$_ }
-  $older = ('{0}.{1}.{2}' -f $olderVersion[0], $olderVersion[1], [math]::Max(0, $olderVersion[2] - 1))
+  # The version this package is built at has to be strictly older than the installed one, and an installed `0.1.0` has no patch to step down: the
+  # first version of this row built `0.1.0` again, so A6b passed on A6's sentence - "for kelancare 0.1.0, and this installation is kelancare 0.1.0" -
+  # which contains the substring it looks for while proving nothing about a downgrade. Step the minor down when the patch is already zero.
+  $installedParts = @(([string]$installedVersion).Split('.') | ForEach-Object { [int]$_ })
+  if ($installedParts[2] -gt 0) { $older = ('{0}.{1}.{2}' -f $installedParts[0], $installedParts[1], ($installedParts[2] - 1)) }
+  elseif ($installedParts[1] -gt 0) { $older = ('{0}.{1}.9' -f $installedParts[0], ($installedParts[1] - 1)) }
+  elseif ($installedParts[0] -gt 0) { $older = ('{0}.9.9' -f ($installedParts[0] - 1)) }
+  else { throw ('this installation is at 0.0.0, so there is no version below it for A6b to build: ' + $installedVersion) }
+  if ($older -eq $installedVersion) { throw ('A6b would build the version that is installed (' + $installedVersion + '), which proves nothing about a downgrade') }
   $gateView = New-Package -Name 'A6b' -Version $older
   Check 'A6b the version the gate read' $gateView 3 ('this installation is kelancare ' + $installedVersion)
 
