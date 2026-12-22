@@ -1,0 +1,239 @@
+# The print standard — every PDF the clinic prints
+
+One standard, one set of numbers, for all 34 documents. A document picks a paper size and a few blocks; it does not
+invent a margin, a font size, a gap or a rule of its own.
+
+The numbers live in code as `PRINT` (`client/src/reports/printStandard.ts`), so this page and the print cannot drift apart.
+
+## 1. What exists today
+
+Three shells, not one. Two of them are the same design built twice; the third is a different medium.
+
+| Shell | File | Documents | Shared code |
+| --- | --- | --- | --- |
+| **Report shell** | `reports/ReportDocument.tsx` | invoice, e-invoice, credit note, receipt, statement, cash summary, collections slip, cash-count slip, platform invoice, business report (revenue, patients), chart report, perio report, skin summary, stability report, visit summary, treatment plan, photo consent | one page, one header, one footer, `ReportSection`, `ReportTable` |
+| **Visit-document shell** | `reports/visitDocumentParts.tsx` | medical report, review notice, detailed report, prescription (A5) | one page, letterhead, title block, `InfoBox`, `Paragraphs`, `DataTable`, signature boxes |
+| **80 mm roll** | `reports/TicketReport.tsx` | collection ticket, no-charge ticket | its own page and its own footer — a roll has no page size |
+
+Everything else is shared: `fonts.ts` (Cairo), `RtlText.tsx` (the direction mechanism), `PageFooter.tsx` (one footer),
+`digits.ts` (Arabic-Indic digits), `arabicText.ts` (the Arabic text fixes), `pdf.ts` (one build at a time).
+
+So this is **one design, applied badly in one place**, not several designs: the report shell drew a label and its value
+against opposite page edges (`justifyContent: 'space-between'` across the full width), while the visit-document shell
+already used a bounded label column. The ticket is genuinely separate and keeps its own scale.
+
+### What each document is for
+
+| Document | Who reads it | Why it is printed |
+| --- | --- | --- |
+| Invoice / e-invoice | the patient, an insurer, the tax authority | what was billed, what was paid, what is owed; an e-invoice also carries the QR and the VAT breakdown |
+| Credit note | the patient, the tax authority | what was cancelled and why |
+| Receipt | the patient | one payment and the balance after it |
+| Statement | the patient, the clinic | every invoice, payment and credit note in a period |
+| Cash summary | the clinic's owner | the day's money by method and by user |
+| Collections slip / cash-count slip | the cashier and the person receiving the money | what changed hands, with two signatures |
+| Collection ticket | the patient | one payment on an 80 mm roll |
+| Platform invoice | the clinic (as a customer) | what the clinic pays the platform |
+| Business report | the owner | revenue or patients over a period |
+| Chart / perio / skin / stability / visit summary | the clinician, the patient's file | clinical findings |
+| Treatment plan | the patient | what is planned, in how many visits, at what price |
+| Photo consent | the patient, the clinic's record | what the patient agreed to |
+| Medical report / review notice | an employer, an insurer | the clinical wording, in both languages |
+| Detailed report | an insurer | the whole visit |
+| Prescription | a pharmacist | the drugs, the doses, the prescriber |
+
+## 2. The standard
+
+### Paper and margins
+
+| Paper | Size | Margins | Used by |
+| --- | --- | --- | --- |
+| A4 | 210 × 297 mm (595 × 842 pt) | 30 pt (10.6 mm) on all sides, 52 pt at the foot | everything except the two below |
+| A5 | 148 × 210 mm (420 × 595 pt) | 24 pt | prescription, when the clinic prints A5 |
+| Roll | 80 mm (227 pt wide), height follows the content | 8 pt | collection ticket, no-charge ticket |
+
+The foot keeps `22 pt` clear under the last block for the footer. A document never prints inside the margin and never
+spills into the footer's strip.
+
+### Type scale (Cairo, points)
+
+| Role | Size | Leading | Weight |
+| --- | --- | --- | --- |
+| Document title | 15 | 1.25 | 700 |
+| Section heading | 10.5 | 1.25 | 700 |
+| Clinic name (letterhead) | 12.5 | 1.25 | 700 |
+| Body, label, value | 9.5 | see below | 400 label / 500 value |
+| Table cell | 9 | see below | 400 |
+| Table header | 8.5 | 1.4 | 600 |
+| Secondary (patient line, tax number, notes, footer) | 8.5 | 1.4 | 400 |
+| Wide table (8 columns or more) | 8 | 1.4 | 400 |
+
+**Leading.** react-pdf multiplies `lineHeight` by the font size when the style sets a `fontSize`, and by the font's own
+line box when the size is inherited. Cairo's line box is 1.875 em, which is why every document printed a line almost
+twice its size and a three-line invoice filled 72 % of a sheet. The two forms are named in `PRINT.leading`:
+`body: 0.75` and `table: 0.72` for a style that inherits its size, `heading: 1.25` and `small: 1.4` for a style that sets
+one. A style that sets a size and uses `0.75` collapses its line and prints text on top of itself — this is the one
+mistake to avoid.
+
+Never put `lineHeight` on the `Page` style: react-pdf then draws nothing at all for the absolutely positioned, `fixed`
+page footer.
+
+### Spacing scale
+
+`2 · 4 · 6 · 8 · 14 · 18 pt` — nothing else.
+
+| Gap | Value |
+| --- | --- |
+| Between two rows of a block | 1.5 pt above and below the row |
+| Section heading to its first row | 4 pt |
+| Between two sections | 14 pt |
+| Under the letterhead block | 18 pt |
+| Under the document title | 2 pt |
+| Table header to the first row | 0 (a 0.75 pt rule separates them) |
+| Between two table rows | 1 pt above and below, with a 0.4 pt hairline |
+
+### The header
+
+1. **Letterhead** — the clinic's name (the Arabic one in an Arabic document) at the reading start, the tax number under
+   it in the secondary size, the logo 34 × 34 pt to its side. Billing documents only; a clinical document names the clinic
+   in the visit-document title block instead.
+2. **Document title** — the type name and the number on one line, at the reading start: `فاتورة INV-2026-00042`.
+3. **Patient line** — name, an em dash, the file number, in the secondary size. Then the notation or the document's own
+   meta lines.
+4. A 0.5 pt rule closes the header, 6 pt under the last line.
+
+### The footer
+
+One centred line, 8.5 pt, 14 pt above the paper's foot edge, inside the margins: clinic · printed on (long date and the
+reader's time) · printed by · page x of y. Digits follow the document's language. The 80 mm ticket has a one-line footer
+without a page count.
+
+### A key-value block (the rows of a section)
+
+This is the rule that fixes the gutter.
+
+* A block is **narrow** (`40 %` of the content width) when its labels are ≤ 18 characters and its values ≤ 30. It sits at
+  the reading start: right in Arabic, left in English. Inside it the label sits at the block's start, the value in a
+  `52 %` column at the block's end, so a column of figures lines up on one edge.
+* A block is **full width** when any label is longer than 18 characters or any value longer than 30 (an address, a
+  reason, a consent sentence, a dose). Then the label takes a `32 %` column and the value fills the rest beside it. A
+  value never wraps into a two-word column.
+* A **totals** block (`variant="totals"`) sits at the reading *end* — under the figure columns of the table above it —
+  with a 0.75 pt rule over it and its last row in bold.
+* A row whose label is empty is a paragraph and always keeps the full width.
+
+In Arabic the block's container stays left-to-right and the rows are `row-reverse`: react-pdf ignores `space-between`
+under `direction: rtl` and draws a label and its value as one run with the value at the far edge of the sheet.
+
+### Tables
+
+* The first column is the row's label and takes twice the width of a figure column (`flex: 2`), or `flex: 3` when it holds
+  a description.
+* A **figure column** (every non-empty cell is a number, an amount or a dash) is right-aligned in both languages: the
+  digits of a number run left to right, so their units place is their right edge, and an Arabic amount carries its
+  currency token to the left of the digits. A **text column** starts at the reading edge.
+* Column headers keep the reading-start alignment (they do not follow the figure column's right alignment).
+* A money column must be wide enough for its own longest value at the table's size; a column narrower than its text
+  pushes the amount into the neighbour's rule. `InvoiceReport` sizes its columns at `1.5–1.7` flex per figure column for
+  this reason.
+* In Arabic the column order is reversed (the first column is on the right); the header row is reversed once, never twice.
+* 8 columns or more print at 8 pt. Cell padding is 2 pt horizontally, 1 pt vertically.
+
+### The foot of the last page
+
+Every document ends with an **anchor block**, pinned to the foot of its last page:
+
+* The page is a column: the content flows from the top, a spacer takes whatever room is left, and the anchor sits under
+  it. A short document is therefore never stretched - the white space between the content and the anchor is the slack,
+  and the anchor closes the page instead of leaving it open. Below the anchor there is only the footer.
+* The anchor holds real content of the document, never filler: the seller's legal identity (the name it prints under and
+  its tax registration), the e-invoice QR, a signature line where the document type warrants one.
+* On a multi-page document the anchor appears once, at the end; the running footer carries page x of y on every page.
+* Marketing, repeated legal paragraphs and terms the product does not hold are never printed to fill the space. If a
+  field does not exist on the document, it stays out.
+
+What exists today, per document, is the whole of what may go in the anchor: `ReportOrganizationHeader` carries the name,
+the Arabic name, the tax number and the logo - and nothing else. There is no address, no phone, no bank account and no
+payment instruction anywhere in the print data, and an invoice carries no signature. The invoice's anchor therefore
+prints the clinic's name and tax registration, and on an e-invoice the QR; a receipt, a hand-over slip and the visit
+documents keep their signature blocks where they already are, at the end of their own content.
+
+### Long and short documents
+
+* A short document keeps its sheet: the blocks end where the content ends and the anchor closes the foot of the page.
+  Rows are never stretched to fill a page, and a document never adds a filler block.
+* A long table breaks between rows (`wrap={false}` on every row), never inside a row, and never leaves a last page with
+  four lines or fewer: a section that would land alone moves to the next page as a whole.
+* A continued table repeats its column header. **Not implemented yet** — see the checklist (`statement`,
+  `collections-slip`, `detailed-report`, `perio-report`).
+
+### Arabic rules that the standard depends on
+
+1. Direction is a property of the page and of each paragraph, never of a row's `justifyContent`.
+2. A value with no Arabic letter (a date, an amount, a code, a time) keeps its own left-to-right order inside an Arabic
+   line; a value with Arabic letters follows the page.
+3. One digit system per document: Arabic-Indic in Arabic, Western in English. Identifiers (invoice number, file number,
+   tooth code) stay Western in both.
+4. A date prints long and localised, never as ISO text.
+5. Currency: the amount and its currency token are one string, right-aligned; a negative amount keeps its minus beside
+   the digits.
+6. Arabic letter forms are the font's job (`fonts.ts`), not the layout's.
+
+## 3. What the documents violate today
+
+Measured on the export harness's own builds (2026-12-22), Arabic and English.
+
+| Document | Violations |
+| --- | --- |
+| invoice | totals block spanned the page (label at one edge, value at the other); 7 money columns at 10 pt overflowed into their neighbours; no rule over the totals; the last row was not emphasised |
+| e-invoice | same totals defect; 8 columns at 10 pt; the seller block wrapped into a two-word column |
+| credit note | same totals defect; the number row merged with its label |
+| receipt | the amount and the balance sat at opposite page edges |
+| statement | 9 columns at 8 pt with no padding, headers colliding, the money columns too narrow for their own values, the payment sub-lines running under the wrong columns; 4 pages |
+| cash summary / collections slip / cash-count slip | the signature blanks (`______`) sat at the page's far edge from their labels; a hand-over slip ran to 2 pages for one signature block |
+| platform invoice | the QR block alone on page 2 |
+| business report | the totals row of the acquisition table alone on page 2; a table column header pushed across its neighbour |
+| ticket | a different scale from the rest (8.5 pt body, 7 pt footer) but internally consistent — it is the one document that already followed its own standard |
+| medical report / review notice / detailed report | a 38 % label column (the good pattern) but 10 pt body with 1.5 leading, two rules under the letterhead, no shared section spacing |
+| prescription | A5, and the details block spread across the column |
+| treatment plan / photo consent / chart / perio / skin / stability / visit summary | the same section and totals defects through the shared shell |
+
+## 4. The invoice as the reference
+
+Applied to `InvoiceReport` (see the diff): bounded details block at the reading start, a line table with real column
+widths and right-aligned figures, a totals block with a rule at the reading end and the balance in bold. Nothing in the
+wording, the figures or the order of the document changed.
+
+## 5. Rollout checklist
+
+Each item is a separate change; none of them changes a word, a figure or a document's order.
+
+1. **Visit-document shell** (`visitDocumentParts.tsx`): take the type scale and the spacing from `PRINT` (body 9.5,
+   paragraphs 1.4 leading, one rule under the letterhead instead of two, section gap 14). *medical report, review notice,
+   detailed report, prescription.*
+2. **Prescription (A5)**: the details block becomes one bounded block; the prescriber and signature boxes align to the
+   same grid as the page; the QR keeps its own column.
+3. **Statement**: give the money columns their own width (`flex 1.4`), the sub-lines 7.5 pt, and drop the cell padding to
+   1 pt for a 9-column table. Then repeat the column header on page 2.
+4. **Collections slip and cash-count slip**: the signature blanks become part of their row's value column, not a
+   page-edge string.
+5. **Platform invoice and business reports**: the QR and the totals row keep their block together (`wrap={false}` around
+   the block) so a page break cannot orphan them.
+6. **Every document with a long table** (`statement`, `collections-slip`, `detailed-report`, `perio-report`): repeat the
+   column header on continuation.
+7. **Perio report**: it now breaks with two lines on page 2 — fit the readings table to the page or move the block that
+   spills.
+8. **Ticket**: adopt `PRINT`'s names for its own scale (8.5 body, 7 footer) so the two standards are visibly the same
+   family, and take the 1.5 pt row gap.
+
+## 6. How to check a change
+
+The export harness builds every document in both languages with the real components and checks it:
+
+```
+cd e2e
+npx playwright test -c exports/exports.config.ts          # all 34 documents x 2 languages
+npx playwright test -c exports/exports.config.ts --update-snapshots   # approve the page images that changed
+```
+
+Then read the page images. A layout change that no one has looked at is not done.

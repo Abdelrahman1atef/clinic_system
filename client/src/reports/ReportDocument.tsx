@@ -4,58 +4,101 @@ import { registerReportFonts, FONT_FAMILY } from './fonts';
 import { PageFooter, FOOTER_ROOM } from './PageFooter';
 import { getPrintContext } from './printContext';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
+import { PRINT } from './printStandard';
+
+export { PRINT };
 
 registerReportFonts();
 
+
 export const styles = StyleSheet.create({
-  page: { fontFamily: FONT_FAMILY, fontSize: 10, padding: 28, paddingBottom: 28 + FOOTER_ROOM },
+  page: {
+    fontFamily: FONT_FAMILY, fontSize: PRINT.type.body,
+    padding: PRINT.margin, paddingBottom: PRINT.margin + FOOTER_ROOM,
+  },
   // direction rtl for the page and every paragraph right-aligned by default (react-pdf passes text alignment down; a cell that must sit elsewhere says so)
   pageRtl: { direction: 'rtl' as const, textAlign: 'right' as const },
-  pageCompact: { lineHeight: 1.4 },
-  header: { marginBottom: 12, borderBottomWidth: 1, borderBottomColor: '#cccccc', paddingBottom: 8 },
+  pageCompact: { lineHeight: PRINT.leading.table },
+  header: { marginBottom: PRINT.space.xl, borderBottomWidth: 0.5, borderBottomColor: '#bbbbbb', paddingBottom: PRINT.space.md },
   rowReverse: { flexDirection: 'row-reverse' as const },
   row: { flexDirection: 'row' as const },
-  title: { fontSize: 16, fontWeight: 700, marginBottom: 4 },
-  subtitle: { fontSize: 11, color: '#555555' },
-  patientNumber: { marginHorizontal: 6 },
-  section: { marginTop: 10 },
-  sectionTitle: { fontSize: 12, fontWeight: 600, marginBottom: 4 },
-  line: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, paddingVertical: 2 },
-  lineReverse: { flexDirection: 'row-reverse' as const, justifyContent: 'space-between' as const, paddingVertical: 2 },
-  paragraphLine: { fontWeight: 500, paddingVertical: 2 },
-  label: { color: '#555555' },
-  value: { fontWeight: 500 },
+  title: { fontSize: PRINT.type.title, lineHeight: PRINT.leading.heading, fontWeight: 700, marginBottom: PRINT.space.xs },
+  subtitle: { fontSize: PRINT.type.small, lineHeight: PRINT.leading.small, color: '#555555' },
+  patientNumber: { marginHorizontal: PRINT.space.sm },
+  section: { marginTop: PRINT.space.xl },
+  sectionTitle: { fontSize: PRINT.type.section, lineHeight: PRINT.leading.heading, fontWeight: 700, marginBottom: PRINT.space.sm },
+  /**
+   * A key-value block: bounded width, anchored at the reading start, so a label and its value are read together. The container is always left-to-right and the
+   * Arabic block is its mirror (`row-reverse`): react-pdf ignores `space-between` under `direction: rtl`, which used to draw a label and its value as one run
+   * with the value at the far edge of the sheet.
+   */
+  block: { width: PRINT.blockWidth, direction: 'ltr' as const },
+  blockStart: { alignSelf: 'flex-start' as const },
+  blockEnd: { alignSelf: 'flex-end' as const },
+  /** A block whose values are sentences, addresses or names keeps the full content width: a fixed label column and the value beside it. */
+  blockWide: { direction: 'ltr' as const, alignSelf: 'stretch' as const },
+  rowWide: { flexDirection: 'row' as const, paddingVertical: 1.5, direction: 'ltr' as const },
+  rowWideRtl: { flexDirection: 'row-reverse' as const, paddingVertical: 1.5, direction: 'ltr' as const },
+  labelWide: { width: '32%', flexShrink: 0, color: '#555555', lineHeight: PRINT.leading.body },
+  valueWide: { flexGrow: 1, flexShrink: 1, lineHeight: PRINT.leading.body, fontWeight: 500 },
+  line: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, paddingVertical: 1.5, direction: 'ltr' as const },
+  lineReverse: { flexDirection: 'row-reverse' as const, justifyContent: 'space-between' as const, paddingVertical: 1.5, direction: 'ltr' as const },
+  paragraphLine: { fontWeight: 400, lineHeight: PRINT.leading.body, paddingVertical: 1.5 },
+  label: { color: '#555555', lineHeight: PRINT.leading.body, flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  value: { width: PRINT.valueWidth, flexShrink: 0, lineHeight: PRINT.leading.body, fontWeight: 500 },
+  valueStart: { textAlign: 'left' as const },
+  valueEnd: { textAlign: 'right' as const },
+  valueRtl: { textAlign: 'left' as const },
   // chart/graph images keep the patient's right on the viewer's left regardless of document direction (US13).
-  chartImage: { width: '100%', marginVertical: 8 },
+  chartImage: { width: '100%', marginVertical: PRINT.space.lg },
   // 022 R12: the organisation's letterhead on billing documents.
-  orgHeader: { flexDirection: 'row' as const, alignItems: 'center' as const, marginBottom: 8 },
-  orgHeaderRtl: { flexDirection: 'row-reverse' as const, alignItems: 'center' as const, marginBottom: 8 },
-  orgLogo: { width: 40, height: 40, marginHorizontal: 8, objectFit: 'contain' as const },
-  orgName: { fontSize: 13, fontWeight: 700 },
-  orgTax: { fontSize: 9, color: '#555555' },
-  table: { marginTop: 6 },
-  tableRow: { flexDirection: 'row' as const, paddingVertical: 2, borderBottomWidth: 0.5, borderBottomColor: '#dddddd' },
-  tableRowRtl: { flexDirection: 'row-reverse' as const, paddingVertical: 2, borderBottomWidth: 0.5, borderBottomColor: '#dddddd' },
-  cellWide: { flex: 3 },
-  cell: { flex: 1 },
-  cellHead: { flex: 1, fontWeight: 600 },
-  cellWideHead: { flex: 3, fontWeight: 600 },
+  orgHeader: { flexDirection: 'row' as const, alignItems: 'center' as const, marginBottom: PRINT.space.md },
+  orgHeaderRtl: { flexDirection: 'row-reverse' as const, alignItems: 'center' as const, marginBottom: PRINT.space.md },
+  orgLogo: { width: 34, height: 34, marginHorizontal: PRINT.space.lg, objectFit: 'contain' as const },
+  orgName: { fontSize: PRINT.type.org, lineHeight: PRINT.leading.heading, fontWeight: 700 },
+  orgTax: { fontSize: PRINT.type.small, lineHeight: PRINT.leading.small, color: '#555555' },
+  table: { marginTop: PRINT.space.sm },
+  tableHead: { flexDirection: 'row' as const, paddingVertical: PRINT.space.xs, borderBottomWidth: 0.75, borderBottomColor: '#888888' },
+  tableHeadRtl: { flexDirection: 'row-reverse' as const, paddingVertical: PRINT.space.xs, borderBottomWidth: 0.75, borderBottomColor: '#888888' },
+  tableRow: { flexDirection: 'row' as const, paddingVertical: 1, borderBottomWidth: 0.4, borderBottomColor: '#dddddd' },
+  tableRowRtl: { flexDirection: 'row-reverse' as const, paddingVertical: 1, borderBottomWidth: 0.4, borderBottomColor: '#dddddd' },
+  cellWide: { flex: 3, lineHeight: PRINT.leading.table, paddingHorizontal: 2 },
+  cell: { flex: 1, lineHeight: PRINT.leading.table, paddingHorizontal: 2 },
+  cellHead: { flex: 1, fontSize: PRINT.type.small, lineHeight: PRINT.leading.small, fontWeight: 600, paddingHorizontal: 2 },
+  cellWideHead: { flex: 3, fontSize: PRINT.type.small, lineHeight: PRINT.leading.small, fontWeight: 600, paddingHorizontal: 2 },
   total: { fontWeight: 700 },
   // 025 R9: business-report tables — a narrower print for wide tables, the label column twice as wide, Arabic cells right-aligned.
-  tableCompact: { fontSize: 8 },
-  cellLabel: { flex: 2 },
+  tableCompact: { fontSize: PRINT.type.tableSmall, lineHeight: PRINT.leading.small },
+  cellLabel: { flex: 2, lineHeight: PRINT.leading.table, paddingHorizontal: 2 },
   cellRtl: { textAlign: 'right' as const },
-  tableNote: { fontSize: 8, color: '#555555', marginTop: 3 },
+  cellEnd: { textAlign: 'right' as const },
+  cellStart: { textAlign: 'left' as const },
+  tableNote: { fontSize: PRINT.type.small, color: '#555555', marginTop: 3 },
+  /**
+   * The foot of the last page. The page is a column: everything the document says flows from the top, this spacer takes whatever room is left, and the anchor block
+   * sits under it. A short document is never stretched to fill the sheet - the white space between the content and the anchor is the slack, and the anchor closes it.
+   */
+  anchorSpacer: { flexGrow: 1 },
+  anchor: { borderTopWidth: 0.5, borderTopColor: '#bbbbbb', paddingTop: PRINT.space.md, marginTop: PRINT.space.lg },
+  anchorLine: { fontSize: PRINT.type.small, lineHeight: PRINT.leading.small, color: '#555555' },
+  // a totals block closes the figures of a document: one rule above it, the last row in bold
+  totalsBlock: { borderTopWidth: 0.75, borderTopColor: '#888888', paddingTop: PRINT.space.xs, marginTop: PRINT.space.xs },
   // 053 (MVP v1.51 §28 RX15): an A5 page has narrower margins; a cancelled document is reprinted under a large mark.
   // 062 (tranche 4, the A5 prescription): the tighter print of an A5 page - a one-medicine prescription with its prescriber, boxes and QR is meant to fit one page
-  headerA5: { marginBottom: 5, borderBottomWidth: 1, borderBottomColor: '#cccccc', paddingBottom: 4 },
-  titleA5: { fontSize: 13, fontWeight: 700, marginBottom: 2 },
-  subtitleA5: { fontSize: 9, color: '#555555' },
-  orgHeaderA5: { marginBottom: 3 },
-  sectionA5: { marginTop: 5 },
-  sectionTitleA5: { fontSize: 10, fontWeight: 600, marginBottom: 2 },
+  headerA5: { marginBottom: PRINT.space.lg, borderBottomWidth: 0.5, borderBottomColor: '#bbbbbb', paddingBottom: PRINT.space.sm },
+  titleA5: { fontSize: PRINT.a5.title, lineHeight: PRINT.leading.heading, fontWeight: 700, marginBottom: PRINT.space.xs },
+  subtitleA5: { fontSize: PRINT.type.small, lineHeight: PRINT.leading.small, color: '#555555' },
+  orgHeaderA5: { marginBottom: PRINT.space.xs },
+  sectionA5: { marginTop: PRINT.space.lg },
+  sectionTitleA5: { fontSize: PRINT.a5.section, lineHeight: PRINT.leading.heading, fontWeight: 700, marginBottom: PRINT.space.xs },
   lineA5: { paddingVertical: 1 },
-  pageA5: { fontFamily: FONT_FAMILY, fontSize: 9, padding: 20, paddingBottom: 20 + FOOTER_ROOM },
+  // the gap between a label and its value sits on the label's inner edge only, so a label at the page margin touches it (the harness's margin rule) and a value keeps its own edge
+  gapLtr: { paddingRight: PRINT.space.md },
+  gapRtl: { paddingLeft: PRINT.space.md },
+  pageA5: {
+    fontFamily: FONT_FAMILY, fontSize: PRINT.a5.body,
+    padding: PRINT.a5.margin, paddingBottom: PRINT.a5.margin + FOOTER_ROOM,
+  },
   watermark: {
     position: 'absolute' as const, top: '42%', left: 0, right: 0, textAlign: 'center' as const, fontSize: 54, fontWeight: 700, color: '#b00020',
     opacity: 0.18, transform: 'rotate(-30deg)',
@@ -64,6 +107,22 @@ export const styles = StyleSheet.create({
 
 /** 053: the paper sizes a report prints on (A4 unless a document chooses A5 — the prescription by the clinic's setting). */
 export type ReportPaperSize = 'A4' | 'A5';
+
+/** A value longer than this, or a label longer than this, makes its block full width instead of the narrow key-value block. */
+const WIDE_VALUE = 30;
+const WIDE_LABEL = 18;
+
+/** A value with no Arabic letter (a date, an amount, a code) keeps its own left-to-right order inside a right-to-left block. */
+const ARABIC = /[؀-ۿ]/;
+
+/**
+ * The alignment of a value in a key-value block: the block's own end (left in Arabic, right in English) so a column of figures lines up on one edge, and the
+ * value's internal direction follows its own first strong letter.
+ */
+const valueStyles = (value: string, rtl: boolean) => {
+  const align = rtl ? styles.valueRtl : styles.valueEnd;
+  return ARABIC.test(value) ? [styles.value, align, ...(rtl ? [{ direction: 'rtl' as const }] : [])] : [styles.value, align, { direction: 'ltr' as const }];
+};
 
 export interface ReportTableProps {
   title: string;
@@ -80,10 +139,24 @@ export interface ReportTableProps {
 /** More columns than this print in the compact size. */
 const COMPACT_FROM = 8;
 
+/** A cell that holds a figure: digits, separators, a currency token, a percent, a minus or a dash. */
+const NUMERIC = /^[\s\u00A0\u202F\-−–—%()]*[\d٠-٩][\d٠-٩.,٫٬\s\u00A0\u202F]*[\s\u00A0\u202F%]*[\p{L}.\s\u00A0]*$/u;
+const isFigure = (cell: string | undefined): boolean => {
+  if (cell === undefined) return false;
+  const trimmed = cell.trim();
+  if (trimmed === '' || trimmed === '—' || trimmed === '-') return true;
+  return NUMERIC.test(trimmed);
+};
+
 /**
  * 025 research R9 (contracts/ui.md *BusinessReport*): a report table — the column headers, the rows and a bold totals
  * row, with `InvoiceReport`'s table styles. In Arabic the column order is reversed, so the first column (the row's label)
  * is on the right and the table reads right to left.
+ *
+ * Standard: a figure column is right-aligned in both languages (the digits of a number run left to right, so their units
+ * place is their right edge, and an Arabic amount carries its currency token to the left of the digits); a text column
+ * starts at the reading edge. A column whose every non-empty cell is a figure is a figure column — the table works that
+ * out from its own data, so no caller has to declare it.
  */
 export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTableProps) => {
   const ordered = <T,>(cells: readonly T[]): { cell: T; index: number }[] => {
@@ -91,21 +164,29 @@ export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTa
     return rtl ? indexed.reverse() : indexed;
   };
   type CellStyle = (typeof styles)[keyof typeof styles];
-  const cellStyle = (index: number, extra: CellStyle[] = []): CellStyle[] => [index === 0 ? styles.cellLabel : styles.cell, ...(rtl ? [styles.cellRtl] : []), ...extra];
+  const figures = columns.map((_, index) => index > 0 && rows.some((row) => !isFigure(row[index])) === false);
+  const cellStyle = (index: number, extra: CellStyle[] = []): CellStyle[] => [
+    index === 0 ? styles.cellLabel : styles.cell,
+    ...(figures[index] ? [styles.cellEnd] : rtl ? [styles.cellRtl] : []),
+    ...extra,
+  ];
   const tableStyle = columns.length >= COMPACT_FROM ? [styles.table, styles.tableCompact] : styles.table;
+  // the header row is a plain row of the cells already put in reading order (`ordered`), never a reversed row as well
+  const headStyle = styles.tableHead;
+  const rowStyle = rtl ? styles.tableRowRtl : styles.tableRow;
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
       <View style={tableStyle}>
-        <View style={styles.tableRow}>
+        <View style={headStyle} wrap={false}>
           {ordered(columns).map(({ cell, index }) => (
-            <Text key={index} style={cellStyle(index, [styles.total])}>
+            <Text key={index} style={[index === 0 ? styles.cellLabel : styles.cell, ...(rtl ? [styles.cellRtl] : []), styles.total]}>
               {cell}
             </Text>
           ))}
         </View>
         {rows.map((row, r) => (
-          <View key={r} style={styles.tableRow} wrap={false}>
+          <View key={r} style={rowStyle} wrap={false}>
             {ordered(row).map(({ cell, index }) => (
               <Text key={index} style={cellStyle(index)}>
                 {cell}
@@ -114,7 +195,7 @@ export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTa
           </View>
         ))}
         {total && (
-          <View style={styles.tableRow} wrap={false}>
+          <View style={rowStyle} wrap={false}>
             {ordered(total).map(({ cell, index }) => (
               <Text key={index} style={cellStyle(index, [styles.total])}>
                 {cell}
@@ -150,6 +231,11 @@ export interface ReportDocumentProps {
   /** 062 FR-020 to FR-023: the document's own lines under the patient line - the exam or visit date, the doctor (already formatted, localised). */
   metaLines?: string[];
   compactLineSpacing?: boolean;
+  /**
+   * The block pinned to the foot of the last page (the print standard, §2 "the foot"): the clinic's own identity, the e-invoice QR, a signature line where the
+   * document warrants one. It is real content of the document, never filler; a document without one leaves the foot empty.
+   */
+  anchor?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -165,7 +251,7 @@ const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
 };
 
 /** Shared page shell for every report: patient header, interface direction, Cairo font (R27); 053: the paper size and a mark. */
-export const ReportDocument = ({ title, patient, rtl, organization: given, notation, size = 'A4', watermark, footerClinic, latinDigits, clinicLetterhead, metaLines, compactLineSpacing, children }: ReportDocumentProps) => {
+export const ReportDocument = ({ title, patient, rtl, organization: given, notation, size = 'A4', watermark, footerClinic, latinDigits, clinicLetterhead, metaLines, compactLineSpacing, anchor, children }: ReportDocumentProps) => {
   const organization = given ?? (clinicLetterhead ? contextLetterhead() : null);
   const page = size === 'A5' ? styles.pageA5 : styles.page;
   return (
@@ -200,14 +286,16 @@ export const ReportDocument = ({ title, patient, rtl, organization: given, notat
             <Text style={size === 'A5' ? styles.subtitleA5 : styles.subtitle}>{patient.patient_number}</Text>
           </View>
         )}
-        {notation && <Text style={styles.subtitle}>{notation}</Text>}
+        {notation && <Text style={size === 'A5' ? styles.subtitleA5 : styles.subtitle}>{notation}</Text>}
         {metaLines?.map((line) => (
-          <Text key={line} style={styles.subtitle}>
+          <Text key={line} style={size === 'A5' ? styles.subtitleA5 : styles.subtitle}>
             {line}
           </Text>
         ))}
       </View>
       {children}
+      <View style={styles.anchorSpacer} />
+      {anchor && <View style={styles.anchor}>{anchor}</View>}
       <PageFooter language={rtl ? 'ar' : 'en'} clinic={footerClinic} latinDigits={latinDigits} />
       </RtlProvider>
     </Page>
@@ -215,28 +303,45 @@ export const ReportDocument = ({ title, patient, rtl, organization: given, notat
   );
 };
 
-export const ReportSection = ({ title, lines, rtl, compact = false }: { title: string; lines?: ReportLine[]; rtl: boolean; compact?: boolean }) => {
+/**
+ * A section of the document: a heading and its rows. A labelled row is a key-value pair inside one bounded block at the reading start (`PRINT.blockWidth`),
+ * the value aligned to the block's end so a column of amounts lines up; a row without a label is a paragraph and keeps the full width.
+ */
+export const ReportSection = ({ title, lines, rtl, compact = false, variant = 'section' }: { title: string; lines?: ReportLine[]; rtl: boolean; compact?: boolean; variant?: 'section' | 'totals' }) => {
   if (!lines) return null;
+  const labelled = lines.filter((line) => line.label !== '');
+  const paragraphs = lines.filter((line) => line.label === '');
+  const totals = variant === 'totals';
+  // a section sits at the reading start; a totals block sits at the reading end, under the figure columns of the table above it
+  const anchor = totals ? (rtl ? styles.blockStart : styles.blockEnd) : rtl ? styles.blockEnd : styles.blockStart;
+  // a short value sits in the narrow block; a sentence, an address or a long name keeps the full width, so it never wraps into a column of two words
+  const wide = labelled.some((line) => line.value.length > WIDE_VALUE || line.label.length > WIDE_LABEL);
   return (
     <View style={compact ? styles.sectionA5 : styles.section}>
-      <Text style={compact ? styles.sectionTitleA5 : styles.sectionTitle}>{title}</Text>
-      {lines.length === 0 ? (
-        <Text style={styles.label}>—</Text>
-      ) : (
-        lines.map((line, i) =>
-          // 062 FR-001 (tranche 4): a line without a label is a paragraph - in a space-between row its short text was pushed to the far margin (the consent form's hints)
-          line.label === '' ? (
-            <Text key={i} style={styles.paragraphLine}>
-              {line.value}
-            </Text>
-          ) : (
-            <View key={i} style={[rtl ? styles.lineReverse : styles.line, ...(compact ? [styles.lineA5] : [])]}>
-              <Text style={styles.label}>{line.label}</Text>
-              <Text style={styles.value}>{line.value}</Text>
+      {title !== '' && <Text style={compact ? styles.sectionTitleA5 : styles.sectionTitle}>{title}</Text>}
+      {lines.length === 0 && <Text style={styles.label}>—</Text>}
+      {labelled.length > 0 && (
+        <View style={wide ? [styles.blockWide, ...(totals ? [styles.totalsBlock] : [])] : [styles.block, anchor, ...(totals ? [styles.totalsBlock] : [])]}>
+          {labelled.map((line, i) => (
+            <View key={i} style={[wide ? (rtl ? styles.rowWideRtl : styles.rowWide) : rtl ? styles.lineReverse : styles.line, ...(compact ? [styles.lineA5] : [])]}>
+              <Text style={[wide ? styles.labelWide : styles.label, rtl ? styles.gapRtl : styles.gapLtr]}>{line.label}</Text>
+              <Text
+                style={[
+                  ...(wide ? [styles.valueWide, { textAlign: rtl ? ('right' as const) : ('left' as const) }] : valueStyles(line.value, rtl)),
+                  ...(totals && i === labelled.length - 1 ? [styles.total] : []),
+                ]}
+              >
+                {line.value}
+              </Text>
             </View>
-          )
-        )
+          ))}
+        </View>
       )}
+      {paragraphs.map((line, i) => (
+        <Text key={i} style={styles.paragraphLine}>
+          {line.value}
+        </Text>
+      ))}
     </View>
   );
 };
