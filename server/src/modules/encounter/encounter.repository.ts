@@ -355,7 +355,7 @@ export interface DiagnosisReplay {
 /**
  * 079 #146 (T127, §6.4): a finding recorded at the `Idempotency-Key` of its request - the same key with the same request returns the row
  * the first call recorded and runs nothing again; the same key with a different request is refused. No key = a plain create, as before.
- * Same shape as `createProcedure` and as `payments`; deliberately not `rememberOnce`, whose table is exempt from row-level security.
+ * Same shape as `createProcedure` and as `payments`; deliberately not the shared idempotency helper, whose record table is exempt from row-level security.
  */
 export const createDiagnosis = async (
   data: Prisma.DiagnosisUncheckedCreateInput,
