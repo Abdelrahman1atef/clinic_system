@@ -195,12 +195,28 @@ $freeBytes = $null
 if ($FreeBytes -ge 0) {
   $freeBytes = $FreeBytes
 } else {
+  # A volume that cannot be resolved is not a volume with no room. The first version of this read `0` for an unreadable volume, so the gate refused every
+  # update as "this machine has 0 GB free, and the update needs 6 GB" - a true-looking refusal about a fact nobody had measured, and one a person cannot
+  # act on. Two routes, and if neither answers, the gate says it cannot tell.
   try {
     $driveLetter = (Get-Item -LiteralPath $Package).PSDrive.Name
-    $volume = Get-Volume -DriveLetter $driveLetter
-    $freeBytes = [int64]$volume.SizeRemaining
+    if ($driveLetter -ne '') {
+      $volume = Get-Volume -DriveLetter $driveLetter -ErrorAction Stop
+      if ($null -ne $volume -and $null -ne $volume.SizeRemaining) { $freeBytes = [int64]$volume.SizeRemaining }
+    }
   } catch {
     $freeBytes = $null
+  }
+  if ($null -eq $freeBytes) {
+    try {
+      $root = [System.IO.Path]::GetPathRoot((Resolve-Path -LiteralPath $Package).Path)
+      if ($root -ne '') { $freeBytes = [int64](New-Object System.IO.DriveInfo($root)).AvailableFreeSpace }
+    } catch {
+      $freeBytes = $null
+    }
+  }
+  if ($null -eq $freeBytes) {
+    Refuse ('this machine cannot say how much room it has on the drive holding ' + $Package + ', so it cannot tell whether the update fits') 3
   }
 }
 

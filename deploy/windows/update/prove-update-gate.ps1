@@ -356,11 +356,11 @@ try {
   $unknownSchema = New-Package -Name 'A7' -SchemaFrom @(, @('20260101000000_a_migration_this_database_never_had'))
   Check 'A7 a schema this update cannot start from' $unknownSchema 3 'which this update cannot start from'
 
-  # A8: the package declares only the first migration as a set it can start from, and this database has applied more than that. Every applied name is
-  # one the package knows, and the set as a whole is not one it can start from - the strict-prefix case, taken from the other side and with no second
-  # database to build.
-  $prefix = @($applied[0])
-  $prefixSchema = New-Package -Name 'A8' -SchemaFrom @(, $prefix)
+  # A8: a strict superset of what is applied. Every applied name is one the package names, and the set as a whole is still not one it can start from - the
+  # only shape that reaches A8's sentence. Declaring the *first* migration alone, which this row used to do, reaches A7's instead: the database then has
+  # migrations the package does not name at all, and that refusal names one. The row was asking for a vaguer sentence than the product gives.
+  $superset = @($applied) + '20261231000000_a_migration_this_package_does_not_have'
+  $prefixSchema = New-Package -Name 'A8' -SchemaFrom @(, $superset)
   Check 'A8 an applied set that matches none the package names' $prefixSchema 3 "this installation's database does not match any version this product can update from"
 
   $oldEpoch = New-Package -Name 'A9' -Epoch 1
