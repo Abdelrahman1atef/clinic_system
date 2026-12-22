@@ -20,10 +20,10 @@ const organization = (): organizationsApi.Organization => ({
   id: adminUser.organization_id, name: 'Example Clinic', name_ar: broken, currency: 'EGP', timezone: 'Africa/Cairo', locale: 'ar', status: 'active',
 });
 
-const mount = (org: organizationsApi.Organization) => renderPage(<><OrgLogo /><AdminOrg /></>, {
-  route: '/admin/org', path: '/admin/org',
-  user: { ...adminUser, roles: ['owner'], organization: { id: org.id, name: org.name, name_ar: org.name_ar ?? null } },
-});
+const mount = (org: organizationsApi.Organization) => {
+  const owner = { ...adminUser, roles: ['owner'], organization: { id: org.id, name: org.name, name_ar: org.name_ar ?? null } };
+  return renderPage(<><OrgLogo /><AdminOrg /></>, { route: '/admin/org', path: '/admin/org', user: owner });
+};
 
 afterEach(() => act(() => switchLanguage('en')));
 
@@ -53,7 +53,7 @@ describe('<AdminOrg> Arabic name', () => {
 
     mount(stored);
     expect(await screen.findByRole('textbox', { name: label })).toHaveValue(corrected);
-    expect(screen.getByRole('textbox', { name: 'اسم المؤسسة', exact: true })).toHaveValue('Example Clinic');
+    expect(screen.getByRole('textbox', { name: 'اسم المؤسسة' })).toHaveValue('Example Clinic');
     expect(screen.getByRole('link', { name: corrected })).toBeInTheDocument();
     expect(organizationsApi.get).toHaveBeenCalledTimes(2);
   });
