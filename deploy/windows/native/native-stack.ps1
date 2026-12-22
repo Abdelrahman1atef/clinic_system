@@ -107,7 +107,8 @@ param(
   [string]$RcloneVersion = 'v1.76.1',
   # The archive this installer was built and tested against, by content. A version number in a filename is a claim; this is the file. If you
   # downloaded a different EDB build, pass the digest of the file you have - and know that you are then installing a build nobody has run.
-  [string]$PostgresZipSha256 = '3761aee1252a2083679020b5dc79c75df2d567eea708a2cbb9f6ff5402e27101'
+  # Empty means the pinned value in `deploy\windows\setup\archive-digest.ps1`, which is the one copy the build and the workflows load too.
+  [string]$PostgresZipSha256 = ''
 )
 
 # 079 (#340): every read of a variable that was never set is an error on the line that made it, not a silent `$null` forty lines later.
@@ -123,6 +124,12 @@ param(
 Set-StrictMode -Version Latest
 
 $ErrorActionPreference = 'Stop'
+
+# 079 (#419): the digest's value is pinned once, in `deploy\windows\setup\archive-digest.ps1` - the same file `build-payload.ps1` and the four Windows
+# workflows load. This script keeps its own comparison and its own words, because the person reading it is at a clinic and the useful advice there is
+# "pass -PostgresZipSha256 <what you have>", not the build's "do not unpack it". One value, two audiences; a second copy of the number is what drifts.
+. (Join-Path $PSScriptRoot '..\setup\archive-digest.ps1')
+if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = $script:PostgresZipSha256 }
 $script:Total = 9
 $script:Step = 1
 $script:LogFile = Join-Path $env:TEMP ('native-stack-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')

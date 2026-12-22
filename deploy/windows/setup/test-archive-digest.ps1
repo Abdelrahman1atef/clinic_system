@@ -1,23 +1,27 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  The pinned-archive check: right bytes pass, wrong bytes stop the build with a sentence a person can act on.
+  The pinned-archive check: right bytes pass, wrong bytes stop the build, and no workflow carries a copy that can drift.
 
 .DESCRIPTION
   079 (#419). The PostgreSQL binaries are the one artefact we ship to clinics that we did not build ourselves, and until this change the build checked
-  only that the file was larger than 100 MB. A wrong pin stops every Windows build, so the failing path is the one that has to be watched going red once
-  rather than assumed - that is what this file is for. `Assert-ArchiveDigest` is taken out of `build-payload.ps1` by its AST, so what is exercised is the
-  build's own function.
+  only that the file was larger than 100 MB. Two things are asserted here, because two things can go wrong:
+
+    1. the check itself discriminates - the right bytes pass, the wrong bytes stop the build with a sentence naming both hashes. `Assert-ArchiveDigest`
+       is loaded from `archive-digest.ps1`, the file the payload build and the four Windows workflows load, so what is driven is the real check;
+    2. the four workflows and `build-payload.ps1` do not carry a copy of it. Five copies of a digest and a sentence is five things that can drift, and
+       each copy would still pass its own comparison - so a copy is read here and goes red.
 
   Exits 0 when every case holds, 1 otherwise. Needs nothing but a temporary directory.
 #>
 param(
-  [string]$Builder = ''
+  [string]$RepoRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-if ($Builder -eq '') { $Builder = Join-Path $PSScriptRoot 'build-payload.ps1' }
+if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
+$RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
 
 $script:failures = 0
 function Say { param([string]$Text) Write-Host $Text }
@@ -26,31 +30,24 @@ function Check {
   if ($Holds) { Write-Host ('  PASS  ' + $Name) } else { Write-Host ('  FAIL  ' + $Name + ' - ' + $Detail); $script:failures = $script:failures + 1 }
 }
 
-$tokens = $null
-$parseErrors = $null
-$ast = [System.Management.Automation.Language.Parser]::ParseFile($Builder, [ref]$tokens, [ref]$parseErrors)
-if ($null -ne $parseErrors -and $parseErrors.Count -gt 0) {
-  Say ('build-payload.ps1 does not parse: ' + $parseErrors[0].Message)
-  exit 1
-}
-$found = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Assert-ArchiveDigest' }, $true)
-if ($found.Count -ne 1) {
-  Say ('expected exactly one Assert-ArchiveDigest in build-payload.ps1, found ' + $found.Count)
-  exit 1
-}
-Invoke-Expression $found[0].Extent.Text
+$shared = Join-Path $PSScriptRoot 'archive-digest.ps1'
+. $shared
+$pinned = $PostgresZipSha256
+Check 'the shared file pins a sha256' ($pinned -match '^[0-9a-f]{64}$') ('archive-digest.ps1 pins: ' + $pinned)
 
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('archive-digest-' + [System.Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $scratch -Force | Out-Null
 try {
   $file = Join-Path $scratch 'archive.zip'
   [System.IO.File]::WriteAllBytes($file, [System.Text.Encoding]::UTF8.GetBytes("the bytes of an archive`n"))
-  $good = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLower()
+  $good = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
   $bad = ('0' * 64)
 
   $threw = $false
-  try { Assert-ArchiveDigest -Path $file -Expected $good -What 'the PostgreSQL archive' } catch { $threw = $true }
+  $returned = ''
+  try { $returned = Assert-ArchiveDigest -Path $file -Expected $good -What 'the PostgreSQL archive' } catch { $threw = $true }
   Check 'the right bytes pass' (-not $threw) 'the check threw on the file it was given'
+  Check 'and it returns the digest it found, for the log line' ($returned -eq $good) ('returned: ' + $returned)
 
   $threw = $false
   $message = ''
@@ -59,11 +56,36 @@ try {
   Check 'and the sentence names the digest it found' ($message -like ('*' + $good + '*')) ('said: ' + $message)
   Check 'and the digest it expected' ($message -like ('*' + $bad + '*')) ('said: ' + $message)
   Check 'and says not to unpack it' ($message -like '*do not unpack it*') ('said: ' + $message)
+  Check 'and names the archive it was checking' ($message -like '*the PostgreSQL archive*') ('said: ' + $message)
 } finally {
   Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# 2 - no second copy. A workflow that computes the digest itself is a copy that can drift, and its own comparison would still pass.
+$consumers = @(
+  'deploy\windows\setup\build-payload.ps1',
+  'deploy\windows\native\native-stack.ps1',
+  '.github\workflows\windows-installer.yml',
+  '.github\workflows\windows-native.yml',
+  '.github\workflows\windows-setup.yml',
+  '.github\workflows\windows-recovery.yml'
+)
+foreach ($relative in $consumers) {
+  $path = Join-Path $RepoRoot $relative
+  if (-not (Test-Path -LiteralPath $path)) { Check ($relative + ' exists') $false 'not found'; continue }
+  $text = Get-Content -LiteralPath $path -Raw
+  Check ($relative + ' loads the shared check') ($text -match 'archive-digest\.ps1') 'it does not mention archive-digest.ps1'
+  Check ($relative + ' carries no digest of its own') (-not ($text -match '[0-9a-f]{64}')) 'a 64-character hex digest is written into this file; the pin lives in archive-digest.ps1 only'
+  if ($relative -like '*.ps1' -and $relative -notlike '*build-payload.ps1') {
+    Check ($relative + ' keeps its own install-time advice') ($text -match 'pass -PostgresZipSha256') 'the clinic-side message no longer tells a person what to do with a different archive'
+  }
+  if ($relative -like '*.yml') {
+    Check ($relative + ' does not hash the archive itself') (-not ($text -match 'Get-FileHash[^\r\n]*\$zip')) 'it computes the archive digest inline instead of calling Assert-ArchiveDigest'
+    Check ($relative + ' calls Assert-ArchiveDigest') ($text -match 'Assert-ArchiveDigest\s+-Path\s+\$zip') 'it loads the file but never checks the archive'
+  }
+}
+
 Say ''
 if ($script:failures -gt 0) { Say ($script:failures.ToString() + ' case(s) failed'); exit 1 }
-Say 'a pinned archive is checked, and a mismatch stops the build with both hashes in the sentence'
+Say 'the pinned archive is checked by one check, a mismatch stops the build, and no workflow carries a copy'
 exit 0
