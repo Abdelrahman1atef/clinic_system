@@ -84,7 +84,14 @@ if ($ProveItBites) {
     Write-Host ($output -join "`n")
     exit 1
   }
-  $discriminated = @($failed | Where-Object { ([string]$_) -like '*a non-WebException does not throw out of Invoke-HttpGet*' }).Count -gt 0
+  # Any of the cases that the old catch breaks counts, and so does the trap: reverting the catch makes a closed port throw too, because a WebException
+  # raised by `GetResponse()` arrives as a MethodInvocationException wrapping it - which is the whole bug. Requiring one particular case name made this
+  # check report "does not discriminate" about a child that had plainly gone red.
+  $discriminated = @($failed | Where-Object {
+      ([string]$_) -like '*a non-WebException does not throw out of Invoke-HttpGet*' -or
+      ([string]$_) -like '*a port with nothing on it answers rather than throwing*' -or
+      ([string]$_) -like '*the case file threw*'
+    }).Count -gt 0
   if (-not $discriminated) {
     Write-Host ('  FAIL  the cases do not discriminate: the non-WebException case still passed against the catch that broke step 8 (child exit ' + $code + ')')
     Write-Host ($output -join "`n")
