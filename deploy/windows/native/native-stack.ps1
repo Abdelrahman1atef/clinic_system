@@ -794,18 +794,36 @@ function Write-EnvMerge {
   [System.IO.File]::WriteAllText($Target, $text, (New-Object System.Text.UTF8Encoding($false)))
 }
 
-if ((Test-Path -LiteralPath $envFile) -and (Test-Path -LiteralPath (Join-Path $script:RepoRoot 'deploy\env.local.example'))) {
-  $merged = Merge-MissingEnvKeys -Template (Join-Path $script:RepoRoot 'deploy\env.local.example') -Target $envFile
-  # Decided first, written second: a refusal leaves the file exactly as it was, so an operator who stops here has nothing to undo.
-  if ($merged.NeedValue.Count -gt 0) {
-    $names = ($merged.NeedValue -join ', ')
-    Fail 3 ('the .env to carry ' + $names) ('missing from ' + $envFile + '; nothing in that file was changed') ('This version of the setup cannot generate ' + $names + ' for you, and a value of GENERATE_ME in deploy\env.local.example means the file expects a real secret. Add the missing line by hand - the template beside it says what the setting is for - and run the setup again. If you do not have that value, contact support and quote exactly: ' + $names + '.')
+# The caller, as a function rather than five lines at the call site, because "a refusal writes nothing" has to be exercised rather than read: a case can
+# drive this, and cannot drive a block of script. It returns the decision; the installer turns a refusal into `Fail 3`, which exits.
+function Update-EnvFromTemplate {
+  param([string]$Template, [string]$Target)
+  $plan = Merge-MissingEnvKeys -Template $Template -Target $Target
+  if ($plan.NeedValue.Count -gt 0) {
+    # Nothing is written on this path. That is the whole contract: an operator who stops here has nothing to undo.
+    return @{ Refused = $plan.NeedValue; Added = @() }
   }
-  if ($merged.Added.Count -gt 0) {
-    Write-EnvMerge -Target $envFile -Lines $merged.Lines
-    Say ('    .env: added ' + $merged.Added.Count + ' setting(s) this installation did not have: ' + ($merged.Added -join ', '))
+  Write-EnvMerge -Target $Target -Lines $plan.Lines
+  return @{ Refused = @(); Added = $plan.Added }
+}
+
+if (Test-Path -LiteralPath $envFile) {
+  $envTemplate = Join-Path $script:RepoRoot 'deploy\env.local.example'
+  if (Test-Path -LiteralPath $envTemplate) {
+    $merge = Update-EnvFromTemplate -Template $envTemplate -Target $envFile
+    if ($merge.Refused.Count -gt 0) {
+      $names = ($merge.Refused -join ', ')
+      Fail 3 ('the .env to carry ' + $names) ('missing from ' + $envFile + '; nothing in that file was changed') ('This version of the setup cannot generate ' + $names + ' for you, and a value of GENERATE_ME in deploy\env.local.example means the file expects a real secret. Add the missing line by hand - the template beside it says what the setting is for - and run the setup again. If you do not have that value, contact support and quote exactly: ' + $names + '.')
+    }
+    if ($merge.Added.Count -gt 0) {
+      Say ('    .env: added ' + $merge.Added.Count + ' setting(s) this installation did not have: ' + ($merge.Added -join ', '))
+    } else {
+      Say '    .env: every setting this version knows about was already in it'
+    }
   } else {
-    Say '    .env: every setting this version knows about was already in it'
+    # Said out loud rather than skipped: a payload without the template cannot bring an older installation up to date, and a silent skip is exactly how
+    # #414 came back as a mystery on a clinic's machine.
+    Say ('    .env: the template is not in this payload (' + $envTemplate + '), so no missing setting was added. An installation made before a setting existed keeps its old .env.')
   }
 }
 

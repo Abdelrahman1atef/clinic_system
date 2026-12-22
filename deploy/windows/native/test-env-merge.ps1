@@ -39,7 +39,7 @@ if ($null -ne $parseErrors -and $parseErrors.Count -gt 0) {
   Say ('native-stack.ps1 does not parse: ' + $parseErrors[0].Message)
   exit 1
 }
-foreach ($name in @('Merge-MissingEnvKeys', 'Write-EnvMerge')) {
+foreach ($name in @('Merge-MissingEnvKeys', 'Write-EnvMerge', 'Update-EnvFromTemplate')) {
   $found = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
   if ($found.Count -ne 1) {
     Say ('expected exactly one ' + $name + ' in native-stack.ps1, found ' + $found.Count)
@@ -64,20 +64,23 @@ try {
   Say 'a key the installation does not have'
   # The file as an installation made before the challenge store moved would have it: SESSION_STORE there, CHALLENGE_STORE missing, and its own secrets.
   @('SESSION_STORE=postgres', 'JWT_SECRET=the-installations-own-secret', 'DATABASE_SESSION_STORE_URL=postgresql://app_session_store:its-own-password@127.0.0.1:5432/clinic_system') -join "`n" | Set-Content -LiteralPath $target -NoNewline -Encoding UTF8
-  $result = Merge-MissingEnvKeys -Template $template -Target $target
-  # Decided first, written second: the plan is not allowed to touch the file.
-  Check 'planning a merge does not write' ([System.IO.File]::ReadAllText($target) -notmatch 'CHALLENGE_STORE') 'the plan wrote to the file'
-  Write-EnvMerge -Target $target -Lines $result.Lines
+  $result = Update-EnvFromTemplate -Template $template -Target $target
   $after = [System.IO.File]::ReadAllText($target)
   Check 'the missing key is added' ($after -match '(?m)^CHALLENGE_STORE=postgres$') ('file now reads: ' + $after)
   Check 'and its name is reported, so a log says what changed' (($result.Added -contains 'CHALLENGE_STORE')) ('reported: ' + ($result.Added -join ','))
   Check 'a value the file already had is untouched' ($after -match '(?m)^JWT_SECRET=the-installations-own-secret$' -and $after -match 'its-own-password') ('file now reads: ' + $after)
   Check 'and is not reported as added' (-not ($result.Added -contains 'JWT_SECRET')) ('reported: ' + ($result.Added -join ','))
 
+  Say 'planning does not write'
+  $plannedTarget = Join-Path $scratch '.env.planned'
+  @('SESSION_STORE=postgres') -join "`n" | Set-Content -LiteralPath $plannedTarget -NoNewline -Encoding UTF8
+  $beforePlan = [System.IO.File]::ReadAllText($plannedTarget)
+  $null = Merge-MissingEnvKeys -Template $template -Target $plannedTarget
+  Check 'the plan alone leaves the file untouched' ([System.IO.File]::ReadAllText($plannedTarget) -eq $beforePlan) 'the planning call wrote to the file'
+
   Say 'a file that already has everything'
   $before = [System.IO.File]::ReadAllText($target)
-  $again = Merge-MissingEnvKeys -Template $template -Target $target
-  Write-EnvMerge -Target $target -Lines $again.Lines
+  $again = Update-EnvFromTemplate -Template $template -Target $target
   Check 'nothing is added the second time' ($again.Added.Count -eq 0) ('reported: ' + ($again.Added -join ','))
   Check 'and the file is byte-for-byte what it was' ([System.IO.File]::ReadAllText($target) -eq $before) 'the second run changed the file'
 
@@ -86,7 +89,7 @@ try {
   @('AGE_PUBLIC_KEY=GENERATE_ME', 'SESSION_STORE=postgres') -join "`n" | Set-Content -LiteralPath $placeholderTemplate -NoNewline -Encoding UTF8
   $placeholderTarget = Join-Path $scratch '.env.placeholder'
   @('SESSION_STORE=postgres') -join "`n" | Set-Content -LiteralPath $placeholderTarget -NoNewline -Encoding UTF8
-  $refused = Merge-MissingEnvKeys -Template $placeholderTemplate -Target $placeholderTarget
+  $refused = Update-EnvFromTemplate -Template $placeholderTemplate -Target $placeholderTarget
   Check 'a placeholder is named rather than copied' (($refused.NeedValue -contains 'AGE_PUBLIC_KEY') -and ($refused.Added.Count -eq 0)) ('added: ' + ($refused.Added -join ',') + ' / needs a value: ' + ($refused.NeedValue -join ','))
   Check 'and the file is not given a placeholder value' (-not ([System.IO.File]::ReadAllText($placeholderTarget) -match 'GENERATE_ME')) ('file now reads: ' + [System.IO.File]::ReadAllText($placeholderTarget))
 
@@ -98,10 +101,12 @@ try {
   $mixedTarget = Join-Path $scratch '.env.mixed'
   @('SESSION_STORE=postgres') -join "`n" | Set-Content -LiteralPath $mixedTarget -NoNewline -Encoding UTF8
   $beforeMixed = [System.IO.File]::ReadAllText($mixedTarget)
-  $mixed = Merge-MissingEnvKeys -Template $mixedTemplate -Target $mixedTarget
-  if ($mixed.NeedValue.Count -gt 0) { } else { Write-EnvMerge -Target $mixedTarget -Lines $mixed.Lines }
-  Check 'a refusal leaves the file exactly as it was, including keys that could have been added' ([System.IO.File]::ReadAllText($mixedTarget) -eq $beforeMixed) ('file now reads: ' + [System.IO.File]::ReadAllText($mixedTarget))
-  Check 'and the key that could have been added is still reported as available' ($mixed.Added -contains 'CHALLENGE_STORE') ('added: ' + ($mixed.Added -join ','))
+  # The real caller, not an `if` written here: the previous version of this case made the decision itself, so a caller that wrote first and refused second
+  # would have passed every case in the file.
+  $mixed = Update-EnvFromTemplate -Template $mixedTemplate -Target $mixedTarget
+  Check 'the caller refuses' ($mixed.Refused -contains 'AGE_PUBLIC_KEY') ('refused: ' + ($mixed.Refused -join ','))
+  Check 'and a refusal leaves the file exactly as it was, including keys that could have been added' ([System.IO.File]::ReadAllText($mixedTarget) -eq $beforeMixed) ('file now reads: ' + [System.IO.File]::ReadAllText($mixedTarget))
+  Check 'and the refusal reports nothing as added' ($mixed.Added.Count -eq 0) ('added: ' + ($mixed.Added -join ','))
 } finally {
   Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
 }
