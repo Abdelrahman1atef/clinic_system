@@ -935,8 +935,11 @@ test('the setup asks for the Owner\'s name, and a name nobody typed is never inv
   };
   const handOff = stepNamed('run the setup, the way a person does');
   const stored = stepNamed("the clinic's name is stored as it was typed, in both languages");
-  // The hand-off writes the Owner's name as the fifth line of the file the setup reads, and says which name it wrote.
+  // The hand-off writes the Owner's name as the fifth line of the file the setup reads, and says which name it wrote. Both halves are asserted: the line
+  // that uses the variable proves nothing about the step setting it, and a hand-off whose name is unset writes an empty fifth line that the check step
+  // then compares against a real name - a Windows job failing two hours later while this file stays green.
   assert.match(handOff, /owner@elnasr\.clinic`r`n" \+ \$expectedOwnerFirst \+ "`r`n"/);
+  assert.equal((handOff.match(/\$expectedOwnerFirst = 'Mona'/g) ?? []).length, 1, 'the hand-off step names the Owner it is handing over, once, in its own process');
   // The step that reads the database knows that same name in its own process - once - reads it back, and compares against it.
   assert.equal((stored.match(/\$expectedOwnerFirst = 'Mona'/g) ?? []).length, 1, "the check step sets the Owner's name it compares against, once, in its own process");
   assert.match(stored, /Read-One 'owner-first-name' "select first_name from users where email = 'owner@elnasr\.clinic'"/);
