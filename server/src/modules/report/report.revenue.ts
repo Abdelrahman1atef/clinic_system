@@ -16,6 +16,8 @@ import { fromUnits, toUnits } from '../../shared/currency-context';
 export interface RevenueInput {
   organization_id: string;
   timezone: string;
+  /** The clinic's first day of the week (0 Sunday … 6 Saturday): a weekly bucket starts here. */
+  week_starts_on: number;
   from: string;
   to: string;
   group_by: GroupBy;
@@ -129,8 +131,8 @@ const byMethod = (rows: MoneyRows, withInsurers: boolean) => {
 export const revenueAnswer = async (input: RevenueInput, comparison: Range) => {
   const withInsurers = !input.provider_id;
   const [current, previous] = await Promise.all([loadMoney(input, input), loadMoney(input, comparison)]);
-  const byBucket = sumsBy(current, (day) => bucketOf(day, input.group_by));
-  const rows = buckets(input.from, input.to, input.group_by).map((bucket: Bucket) => ({
+  const byBucket = sumsBy(current, (day) => bucketOf(day, input.group_by, input.week_starts_on));
+  const rows = buckets(input.from, input.to, input.group_by, input.week_starts_on).map((bucket: Bucket) => ({
     ...bucket,
     ...figuresOf(byBucket.get(bucket.period) ?? emptySums(), withInsurers),
   }));

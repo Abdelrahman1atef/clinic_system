@@ -11,6 +11,15 @@ export { dateLocale };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/** The days of the week as `getUTCDay` numbers, in calendar order (0 Sunday … 6 Saturday). */
+export const WEEK_DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
+
+/**
+ * Owner decision 2026-12-22: a clinic's week starts on Saturday unless the clinic says otherwise — the default of
+ * `Organization.week_starts_on`, and what the reports read until the clinic's settings arrive.
+ */
+export const DEFAULT_WEEK_STARTS_ON = 6;
+
 /**
  * Audit F-014: a plain `YYYY-MM-DD` day written the way every other date on screen is (23/10/2026 in English, the Gregorian numerals in Arabic) - never the
  * raw ISO text. The day is read as a calendar day, not an instant, so no time zone moves it.

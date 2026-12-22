@@ -8,6 +8,7 @@ import {
   rate, validatePeriod,
   type GroupBy,
 } from '../../../components/reports/periods';
+import { DEFAULT_WEEK_STARTS_ON } from '../../../utils/date';
 
 const SERVER_FIXTURE = path.resolve(__dirname, '../../../../../server/tests/fixtures/report-periods-reference.json');
 
@@ -32,12 +33,22 @@ describe('report period rules (client mirror)', () => {
     expect(validatePeriod(from, to, group_by as GroupBy | null)).toEqual(expected);
   });
 
+  // The fixture's week cases are the Sunday weeks the reports used before 2026-12-22; the clinic's own week is tested below.
   it.each(fixture.bucketOf)('bucketOf($day, $group_by)', ({ day, group_by, expected }) => {
-    expect(bucketOf(day, group_by as GroupBy)).toBe(expected);
+    expect(bucketOf(day, group_by as GroupBy, 0)).toBe(expected);
   });
 
   it.each(fixture.buckets)('buckets: $name', ({ from, to, group_by, expected }) => {
-    expect(buckets(from, to, group_by as GroupBy)).toEqual(expected);
+    expect(buckets(from, to, group_by as GroupBy, 0)).toEqual(expected);
+  });
+
+  // Owner decision 2026-12-22: the clinic's weeks start on its first day of the week (Saturday by default).
+  it('groups a weekly report from the clinic\'s default first day of the week (Saturday)', () => {
+    expect(buckets('2026-10-01', '2026-10-20', 'week', DEFAULT_WEEK_STARTS_ON).map((b) => b.period)).toEqual([
+      '2026-09-26', '2026-10-03', '2026-10-10', '2026-10-17',
+    ]);
+    // 8 October 2026 is a Thursday: its week runs 3–9 October, not 4–10.
+    expect(bucketOf('2026-10-08', 'week', DEFAULT_WEEK_STARTS_ON)).toBe('2026-10-03');
   });
 
   it.each(fixture.comparisonPeriod)('comparisonPeriod: $name', ({ from, to, expected }) => {
@@ -79,7 +90,18 @@ describe('period presets (client only)', () => {
     ['last_month', '2027-01-10', { from: '2026-12-01', to: '2026-12-31' }],
     ['this_year', '2026-10-08', { from: '2026-01-01', to: '2026-10-08' }],
   ] as const)('%s on %s', (preset, today, expected) => {
-    expect(presetRange(preset, today)).toEqual(expected);
+    // The table above is the Sunday week the reports used before 2026-12-22; the clinic's week is the next table.
+    expect(presetRange(preset, today, 0)).toEqual(expected);
+  });
+
+  // Owner decision 2026-12-22: *This week* starts on the clinic's first day of the week — Saturday unless it chose another day.
+  it.each([
+    ['this_week', '2026-10-08', 6, { from: '2026-10-03', to: '2026-10-08' }],
+    ['this_week', '2026-10-03', 6, { from: '2026-10-03', to: '2026-10-03' }],
+    ['this_week', '2027-01-02', 6, { from: '2026-12-26', to: '2027-01-02' }],
+    ['this_week', '2026-10-08', 0, { from: '2026-10-04', to: '2026-10-08' }],
+  ] as const)('%s on %s with the week starting on day %s', (preset, today, weekStartsOn, expected) => {
+    expect(presetRange(preset, today, weekStartsOn)).toEqual(expected);
   });
 
   it('compares each preset as the amendment says', () => {

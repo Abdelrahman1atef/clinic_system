@@ -511,6 +511,9 @@ model Organization {
   license_number                  String?
   currency                        String                  // #250: no default - chosen at creation; a row without one is a data problem, not riyals
   timezone                        String                  @default("Asia/Riyadh")
+  /// Owner decision 2026-12-22: the clinic's first day of the week, 0 (Sunday) … 6 (Saturday) — Saturday by default,
+  /// so the calendar's week view and the weekly buckets of the reports start on the clinic's working week, not Sunday's.
+  week_starts_on                  Int                     @default(6)
   locale                          String                  @default("ar")
   status                          OrganizationStatus      @default(active)
   /// 028 (MVP v1.23 Â§25 P34): the plan (replaces the 027 label); NOT NULL after the migration's data step.

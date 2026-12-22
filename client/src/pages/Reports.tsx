@@ -8,6 +8,7 @@ import type { PersonRef } from '../api/reports';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { localToday } from '../utils/date';
+import { useWeekStartsOn } from '../hooks/useWeekStartsOn';
 import { personNames } from '../utils/names';
 import { personName } from '../components/billing/status';
 import { Button, EmptyState, PageHeader, TabPanel, Tabs } from '../components/ui';
@@ -64,7 +65,9 @@ export default function Reports() {
     if (requested !== null && requested !== tab) setParams((previous) => writeFilters(previous, { tab }), { replace: true });
   }, [requested, tab, setParams]);
 
-  const filters = useMemo(() => readFilters(params, today), [params, today]);
+  // Owner decision 2026-12-22: the clinic's first day of the week decides where *This week* starts.
+  const weekStartsOn = useWeekStartsOn();
+  const filters = useMemo(() => readFilters(params, today, weekStartsOn), [params, today, weekStartsOn]);
 
   const [generated, setGenerated] = useState<Generated>({ at: null, refresh: null });
   const [error, setError] = useState<unknown>(null);
@@ -185,6 +188,7 @@ export default function Reports() {
                 value={filters}
                 onChange={changeFilters}
                 today={today}
+                weekStartsOn={weekStartsOn}
                 branches={branches}
                 providers={withProvider ? providers : null}
                 showPeriod={TABS_WITH_PERIOD.includes(tab)}
