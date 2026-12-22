@@ -129,7 +129,7 @@ $ErrorActionPreference = 'Stop'
 # workflows load. This script keeps its own comparison and its own words, because the person reading it is at a clinic and the useful advice there is
 # "pass -PostgresZipSha256 <what you have>", not the build's "do not unpack it". One value, two audiences; a second copy of the number is what drifts.
 . (Join-Path $PSScriptRoot '..\setup\archive-digest.ps1')
-if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = $script:PostgresZipSha256 }
+if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = Get-PostgresZipPin }
 $script:Total = 9
 $script:Step = 1
 $script:LogFile = Join-Path $env:TEMP ('native-stack-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')

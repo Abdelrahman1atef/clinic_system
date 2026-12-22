@@ -31,9 +31,28 @@ function Check {
 }
 
 $shared = Join-Path $PSScriptRoot 'archive-digest.ps1'
+
+# 3 - loading the shared file must not overwrite a value the caller passed. It is dot-sourced, and a dot-sourced script runs in the caller's scope,
+# so a top-level `$PostgresZipSha256 = ...` in it would silently replace the `-PostgresZipSha256` a caller gave - which is exactly what happened in
+# the first version of this change: `native-stack.ps1` tells a clinic operator to "pass -PostgresZipSha256 <the digest you have>", and passing it
+# would have changed nothing while `native-stack.ps1`'s own `if ($PostgresZipSha256 -eq '')` fallback was already dead.
+$passed = 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'
+$PostgresZipSha256 = $passed
 . $shared
-$pinned = $PostgresZipSha256
+Check 'a value the caller passed survives loading the shared file' ($PostgresZipSha256 -eq $passed) ('it became ' + $PostgresZipSha256 + ', the caller passed ' + $passed)
+
+$tokens = $null
+$errors = $null
+$sharedAst = [System.Management.Automation.Language.Parser]::ParseFile($shared, [ref]$tokens, [ref]$errors)
+if ($null -ne $errors -and $errors.Count -gt 0) {
+  Check 'archive-digest.ps1 parses' $false $errors[0].Message
+}
+$topLevelAssignments = @($sharedAst.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.AssignmentStatementAst] })
+Check 'the shared file assigns nothing at its top level, so it cannot clobber a caller' ($topLevelAssignments.Count -eq 0) ('it assigns: ' + (($topLevelAssignments | ForEach-Object { $_.Extent.Text }) -join ' | '))
+
+$pinned = Get-PostgresZipPin
 Check 'the shared file pins a sha256' ($pinned -match '^[0-9a-f]{64}$') ('archive-digest.ps1 pins: ' + $pinned)
+Check 'and it pins an https url for the archive' ((Get-PostgresZipUrl) -match '^https://\S+\.zip$') ('the url is: ' + (Get-PostgresZipUrl))
 
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('archive-digest-' + [System.Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $scratch -Force | Out-Null
@@ -71,7 +90,8 @@ $consumers = @(
   '.github\workflows\windows-recovery.yml'
 )
 foreach ($relative in $consumers) {
-  $path = Join-Path $RepoRoot $relative
+  # The list is written with Windows separators because that is where this runs; splitting on both means the same file can be checked from any box.
+  $path = Join-Path $RepoRoot ($relative -replace '[\\/]', [System.IO.Path]::DirectorySeparatorChar)
   if (-not (Test-Path -LiteralPath $path)) { Check ($relative + ' exists') $false 'not found'; continue }
   $text = Get-Content -LiteralPath $path -Raw
   Check ($relative + ' loads the shared check') ($text -match 'archive-digest\.ps1') 'it does not mention archive-digest.ps1'

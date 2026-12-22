@@ -53,7 +53,7 @@ $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
 # 079 (#419): the pinned digest and the check itself live in `archive-digest.ps1`, which the four Windows workflows load too. One copy: a copy here
 # and a copy there could drift, and each would still pass its own comparison.
 . (Join-Path $PSScriptRoot 'archive-digest.ps1')
-if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = $script:PostgresZipSha256 }
+if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = Get-PostgresZipPin }
 
 if (-not (Test-Path -LiteralPath $PostgresZip)) { throw ('the PostgreSQL archive is not at ' + $PostgresZip) }
 $postgresDigest = Assert-ArchiveDigest -Path $PostgresZip -Expected $PostgresZipSha256 -What 'the PostgreSQL archive'

@@ -20,12 +20,14 @@
 
 .EXAMPLE
   . .\deploy\windows\setup\archive-digest.ps1
-  $digest = Assert-ArchiveDigest -Path $zip -Expected $PostgresZipSha256 -What 'the PostgreSQL archive'
+  $digest = Assert-ArchiveDigest -Path $zip -Expected (Get-PostgresZipPin) -What 'the PostgreSQL archive'
 #>
 
-# `postgresql-16.11-1-windows-x64-binaries.zip`, 324,093,756 bytes.
-$PostgresZipSha256 = '3761aee1252a2083679020b5dc79c75df2d567eea708a2cbb9f6ff5402e27101'
-$PostgresZipUrl = 'https://get.enterprisedb.com/postgresql/postgresql-16.11-1-windows-x64-binaries.zip'
+# 079 (#419): the values are functions, not variables. This file is dot-sourced, and a dot-sourced script runs in the caller's scope - so a
+# top-level `$PostgresZipSha256 = ...` here would overwrite the `-PostgresZipSha256` a caller passed, and the override that `native-stack.ps1`
+# documents for a clinic operator ("pass -PostgresZipSha256 <the digest you have>") would change nothing. Functions cannot do that.
+function Get-PostgresZipPin { return '3761aee1252a2083679020b5dc79c75df2d567eea708a2cbb9f6ff5402e27101' }
+function Get-PostgresZipUrl { return 'https://get.enterprisedb.com/postgresql/postgresql-16.11-1-windows-x64-binaries.zip' }
 
 function Assert-ArchiveDigest {
   param(
