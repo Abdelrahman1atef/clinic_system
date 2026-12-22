@@ -1,0 +1,29 @@
+# The update gate's Windows entry point
+
+`verify-update.ps1` is what the setup will call, elevated, before anything is stopped, backed up or replaced:
+
+```
+verify-update.ps1 -Package "C:\ProgramData\Kelancare\Updates\0.2.0"
+```
+
+It prints one line and exits `0` (accepted), `3` (the package is trustworthy, this installation cannot take it) or `4` (the package cannot be
+trusted). The line and the code are the CLI's: `server/src/cli/update/cli.ts` decides, and this script only supplies what Windows knows.
+
+## What it supplies, and where each fact comes from
+
+| Fact | Where |
+|---|---|
+| `manifest.json.sig` verifies over `manifest.json` | `SignedCms` from the .NET framework, `CheckSignature($true)` - integrity only; trust is the thumbprint comparison |
+| The installer's signer | `Get-AuthenticodeSignature`; `Untrusted` is passed through as a signer, because whether that signer is acceptable is the trust file's question |
+| The applied migrations | `Host\pgsql\bin\psql.exe` against the installation's own `.env`, `DATABASE_URL` stripped the way `libpqUrl` strips it |
+| Free space | `Get-Volume` for the drive the package sits on |
+| The version, the trust file, the decision | `Host\app\dist\cli\update\cli.js`, run by `Host\node\node.exe` |
+
+Reading the applied history is here rather than in the CLI because it needs the installation's credentials, and `server/src/cli/update/` is not
+allowed a second way of talking to PostgreSQL.
+
+## What it cannot prove
+
+Anything at all until it runs on Windows. There is no PowerShell in the development container, so the first real proof is the step in
+`.github/workflows/windows-installer.yml`: four packages, one self-signed certificate trusted for the length of the run, and the no-trust-file case
+that is the state of every clinic machine today.

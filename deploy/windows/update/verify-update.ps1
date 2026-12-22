@@ -1,0 +1,196 @@
+<#
+  079 (WP-06 slice 1, task 5): the elevated entry point the setup will call to ask whether an update package may be applied.
+
+    verify-update.ps1 -Package "C:\ProgramData\Kelancare\Updates\0.2.0"
+
+  It prints one line and exits with one of three codes, and it is the CLI's line and the CLI's code: this script answers nothing itself except when
+  it cannot get the platform facts the decision needs, in which case it refuses rather than guessing. Nothing is stopped, nothing is started, and
+  nothing outside `Updates\` is written - the only files it creates are two temporary JSON files it deletes on the way out.
+
+    exit 0  the package is signed by a certificate this machine trusts, and this installation can start from the schema it declares
+    exit 3  the package is trustworthy, and this installation cannot take it
+    exit 4  the package cannot be trusted
+
+  The division of labour is deliberate. This script only knows what Windows knows: what `SignedCms` says about `manifest.json.sig`, what
+  `Get-AuthenticodeSignature` says about the installer, the applied migration names the database will report, and the free space the volume will
+  report. Every decision is `server/src/cli/update/cli.ts`'s, where it is a unit test on any operating system. That is what makes the acceptance
+  table (A0-A11) provable in a job instead of by hand on a clinic's machine.
+
+  Nothing here needs a module: `SignedCms` is in the .NET framework every supported Windows carries, and `Get-AuthenticodeSignature` is the same
+  kind of built-in as `Get-FileHash`, for the reason `native-stack.ps1` records.
+#>
+param(
+  [Parameter(Mandatory = $true)][string]$Package,
+  [string]$InstallRoot = 'C:\Program Files\Kelancare',
+  [string]$DataRoot = 'C:\ProgramData\Kelancare'
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Refuse([string]$sentence, [int]$code) {
+  # One line, and it starts the way every refusal starts, so a caller that reads the text and a caller that reads the code agree.
+  Write-Host ('REFUSED  ' + $sentence)
+  exit $code
+}
+
+# The same door a connection string goes through before psql sees it: libpq refuses Prisma's query parameters outright (`invalid URI query parameter:
+# schema`), and every `.env` this installation writes carries `?schema=public`. The list is `libpqUrl`'s list in `server/src/recovery/rehearsal.ts`,
+# because two lists that drift are two answers to the same question.
+function Get-LibpqUrl {
+  param([string]$Url)
+  $refused = @('schema', 'connection_limit', 'pool_timeout', 'pgbouncer', 'statement_cache_size', 'socket_timeout')
+  $queryAt = $Url.IndexOf('?')
+  if ($queryAt -lt 0) { return $Url }
+  $base = $Url.Substring(0, $queryAt)
+  $kept = @()
+  foreach ($pair in $Url.Substring($queryAt + 1).Split('&')) {
+    if ($pair -eq '') { continue }
+    $name = $pair.Split('=')[0]
+    if ($refused -contains $name) { continue }
+    $kept += $pair
+  }
+  if ($kept.Count -eq 0) { return $base }
+  return $base + '?' + ($kept -join '&')
+}
+
+function Get-DotEnvValue {
+  param([string]$Path, [string]$Key)
+  foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
+    if ($line -match ('^' + [regex]::Escape($Key) + '=(.*)$')) { return $Matches[1].Trim() }
+  }
+  return ''
+}
+
+if (-not (Test-Path -LiteralPath $Package -PathType Container)) {
+  Refuse ('there is no update package at ' + $Package) 3
+}
+
+$manifestPath = Join-Path $Package 'manifest.json'
+$signaturePath = Join-Path $Package 'manifest.json.sig'
+
+# ---------------------------------------------------------------------------------------------------------------- what Windows knows
+
+# 1. The manifest's own signature. `CheckSignature($true)` verifies the signature over the bytes and does not build the chain: trust here is the
+#    thumbprint comparison the CLI makes against `update-trust.json`, and a chain check would add a second, invisible authority to that decision.
+$manifestSignature = 'manifest-signature-missing'
+if ((Test-Path -LiteralPath $manifestPath) -and (Test-Path -LiteralPath $signaturePath)) {
+  try {
+    $cms = New-Object System.Security.Cryptography.Pkcs.SignedCms
+    $cms.Decode([System.IO.File]::ReadAllBytes($signaturePath))
+    $cms.CheckSignature($true)
+    $manifestSignature = 'ok'
+  } catch {
+    $manifestSignature = 'manifest-signature-mismatch'
+  }
+}
+
+# 2. The installer's Authenticode signature, and the thumbprint of whoever signed it. The installer is named by the manifest; a manifest this script
+#    cannot read is not this script's refusal to make - the CLI reads it first and refuses with its own sentence - so the Authenticode half is simply
+#    skipped and the CLI's manifest refusal is what a person sees.
+$installerState = @{ kind = 'manifest-signature-missing' }
+$installerFile = ''
+if (Test-Path -LiteralPath $manifestPath) {
+  try {
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    if ($manifest.installer -and $manifest.installer.file) { $installerFile = [string]$manifest.installer.file }
+  } catch {
+    $installerFile = ''
+  }
+}
+if ($installerFile -ne '') {
+  $installerPath = Join-Path $Package $installerFile
+  if (Test-Path -LiteralPath $installerPath) {
+    $auth = Get-AuthenticodeSignature -LiteralPath $installerPath
+    if ($auth.Status -eq 'NotSigned') {
+      $installerState = @{ kind = 'installer-unsigned' }
+    } elseif ($auth.Status -eq 'HashMismatch') {
+      $installerState = @{ kind = 'installer-hash-mismatch' }
+    } elseif ($null -ne $auth.SignerCertificate) {
+      # `Untrusted` lands here too, on purpose: whether the signer is one this machine accepts is the trust file's question, not the certificate
+      # store's, and the CLI is the one holding the trust file.
+      $installerState = @{ kind = 'installer-signed-by'; thumbprint = $auth.SignerCertificate.Thumbprint }
+    } else {
+      $installerState = @{ kind = 'installer-signature-error'; reason = [string]$auth.StatusMessage }
+    }
+  }
+}
+
+# The signature state the CLI reads: the manifest's verdict folded into the installer's, because the CLI takes one state and its own order decides
+# which sentence a person sees. A manifest that does not match its signature wins over anything the installer says.
+$state = $installerState
+if ($manifestSignature -eq 'manifest-signature-mismatch') {
+  $state = @{ kind = 'manifest-signature-mismatch' }
+} elseif ($manifestSignature -eq 'manifest-signature-missing') {
+  $state = @{ kind = 'manifest-signature-missing' }
+}
+
+# 3. The applied migration history, asked of the database rather than guessed from the files. It is read here and not in the CLI because it needs the
+#    installation's credentials, and `server/src/cli/update/` is not allowed a second way of talking to PostgreSQL.
+$psql = Join-Path $DataRoot 'Host\pgsql\bin\psql.exe'
+$envFile = Join-Path $DataRoot 'Configuration\.env'
+if (-not (Test-Path -LiteralPath $psql)) {
+  Refuse ('the database client is missing: ' + $psql) 3
+}
+if (-not (Test-Path -LiteralPath $envFile)) {
+  Refuse ('this installation has no .env at ' + $envFile + ', so its database cannot be asked what it has applied') 3
+}
+$databaseUrl = Get-LibpqUrl (Get-DotEnvValue $envFile 'DATABASE_URL')
+if ($databaseUrl -eq '') {
+  Refuse ('the installation .env does not name a DATABASE_URL, so its database cannot be asked what it has applied') 3
+}
+
+$query = 'select migration_name from _prisma_migrations where finished_at is not null order by started_at'
+$applied = & $psql $databaseUrl -tAc $query 2>$null
+if ($LASTEXITCODE -ne 0) {
+  Refuse 'this installation''s applied migrations could not be read from its database' 3
+}
+$appliedList = @()
+foreach ($row in $applied) {
+  $name = ([string]$row).Trim()
+  if ($name -ne '') { $appliedList += $name }
+}
+
+# 4. Free space on the volume the package sits on, which Windows reports better than a stat on a directory would.
+$freeBytes = $null
+try {
+  $driveLetter = (Get-Item -LiteralPath $Package).PSDrive.Name
+  $volume = Get-Volume -DriveLetter $driveLetter
+  $freeBytes = [int64]$volume.SizeRemaining
+} catch {
+  $freeBytes = $null
+}
+
+# ---------------------------------------------------------------------------------------------------------------- the decision
+
+$node = Join-Path $InstallRoot 'Host\node\node.exe'
+$cli = Join-Path $InstallRoot 'Host\app\dist\cli\update\cli.js'
+if (-not (Test-Path -LiteralPath $node)) { Refuse ('the Node runtime is missing: ' + $node) 3 }
+if (-not (Test-Path -LiteralPath $cli)) { Refuse ('the update gate is not in this installation: ' + $cli) 3 }
+
+$scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('kelancare-update-' + [System.Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $scratch -Force | Out-Null
+try {
+  $signatureFile = Join-Path $scratch 'signature.json'
+  $migrationsFile = Join-Path $scratch 'migrations.json'
+  [System.IO.File]::WriteAllText($signatureFile, ($state | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false)))
+  [System.IO.File]::WriteAllText($migrationsFile, (ConvertTo-Json -InputObject @($appliedList) -Compress), (New-Object System.Text.UTF8Encoding($false)))
+
+  $arguments = @(
+    $cli, 'verify',
+    '--package', $Package,
+    '--installation', (Join-Path $InstallRoot 'Host\app'),
+    '--configuration', (Join-Path $DataRoot 'Configuration'),
+    '--signature', $signatureFile,
+    '--migrations', $migrationsFile
+  )
+  if ($null -ne $freeBytes) { $arguments += @('--free-bytes', [string]$freeBytes) }
+
+  # The CLI's line is the answer, printed as it came: one line, and the code is the verdict. A stack trace is not a sentence, so anything the CLI
+  # writes to stderr is kept off the line.
+  $output = & $node @arguments
+  $code = $LASTEXITCODE
+  foreach ($line in @($output)) { if (([string]$line).Trim() -ne '') { Write-Host ([string]$line) } }
+  exit $code
+} finally {
+  Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+}
