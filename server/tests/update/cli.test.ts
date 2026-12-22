@@ -1,0 +1,194 @@
+/**
+ * 079 (WP-06 slice 1, task 4): the whole gate, one case per row of the acceptance table, plus the two properties that make the answer usable -
+ * one line on stdout (B3) and a code that tells "this machine is not ready" from "this package must not be trusted" (B4).
+ */
+import fs from 'fs';
+import path from 'path';
+
+import { main, verify, type VerifyInputs } from '../../src/cli/update/cli';
+import { GIB, makeConfiguration, makeInstallation, makePackage, manifestFor, OTHER_BYTES, SET_ONE, tmpDir, TRUST_FILE_BODY } from './fixtures';
+
+const THUMBPRINT = TRUST_FILE_BODY.certificate_thumbprints[0];
+
+const inputs = (overrides: Partial<VerifyInputs> = {}): VerifyInputs => ({
+  packageDir: makePackage().dir,
+  installationDir: makeInstallation('0.1.0'),
+  configurationDir: makeConfiguration(),
+  signature: { kind: 'installer-signed-by', thumbprint: THUMBPRINT },
+  appliedMigrations: [...SET_ONE],
+  freeBytes: 100 * GIB,
+  ...overrides,
+});
+
+describe('kelancare-update verify (WP-06 slice 1, task 4)', () => {
+  it('accepts a signed, trusted, compatible package (A11)', () => {
+    expect(verify(inputs())).toEqual({ code: 0, line: 'ACCEPTED  kelancare 0.2.0 can be applied to this installation' });
+  });
+
+  it('refuses a package whose manifest signature is missing, exit 4 (A0)', () => {
+    const verdict = verify(inputs({ signature: { kind: 'manifest-signature-missing' } }));
+    expect(verdict.code).toBe(4);
+    expect(verdict.line).toBe("REFUSED  the update package's manifest is not signed, and this machine only applies signed updates");
+  });
+
+  it('refuses every package on a machine with no trust file, exit 3 (A1)', () => {
+    const verdict = verify(inputs({ configurationDir: makeConfiguration(null) }));
+    expect(verdict).toEqual({ code: 3, line: 'REFUSED  no signing certificate is configured on this machine, so no update can be applied' });
+  });
+
+  it('refuses an unsigned installer, exit 4 (A2)', () => {
+    expect(verify(inputs({ signature: { kind: 'installer-unsigned' } })).code).toBe(4);
+  });
+
+  it('refuses a signer this machine does not trust, exit 4 (A3)', () => {
+    const verdict = verify(inputs({ signature: { kind: 'installer-signed-by', thumbprint: '0000000000000000000000000000000000000000' } }));
+    expect(verdict.code).toBe(4);
+    expect(verdict.line).toBe('REFUSED  the update package is signed, but not by a certificate this machine trusts');
+  });
+
+  it('refuses a manifest edited after signing, exit 4 (A4)', () => {
+    expect(verify(inputs({ signature: { kind: 'manifest-signature-mismatch' } })).code).toBe(4);
+  });
+
+  it('refuses an installer replaced under an untouched manifest, exit 4 (A5)', () => {
+    const fixture = makePackage();
+    fs.writeFileSync(fixture.installerPath, OTHER_BYTES);
+    const verdict = verify(inputs({ packageDir: fixture.dir }));
+    expect(verdict.code).toBe(4);
+    expect(verdict.line).toBe('REFUSED  the installer in the update package is not the one its manifest describes');
+  });
+
+  it('refuses a package for another product, exit 3 (A6)', () => {
+    const verdict = verify(inputs({ packageDir: makePackage({ manifest: manifestFor({ product: 'otherclinic' }) }).dir }));
+    expect(verdict.code).toBe(3);
+    expect(verdict.line).toBe('REFUSED  the update package is for otherclinic 0.2.0, and this installation is kelancare 0.1.0');
+  });
+
+  it('refuses the version already installed, exit 3 (A6)', () => {
+    expect(verify(inputs({ packageDir: makePackage({ manifest: manifestFor({ version: '0.1.0' }) }).dir })).code).toBe(3);
+  });
+
+  it('refuses a database at a migration the package does not name, exit 3 (A7)', () => {
+    const verdict = verify(inputs({ appliedMigrations: [...SET_ONE, '20261222050000_extra'] }));
+    expect(verdict.code).toBe(3);
+    expect(verdict.line).toBe("REFUSED  this installation's database is at 20261222050000_extra, which this update cannot start from");
+  });
+
+  it('refuses an applied set that equals none the package names, exit 3 (A8)', () => {
+    const verdict = verify(inputs({ appliedMigrations: [SET_ONE[0]] }));
+    expect(verdict.code).toBe(3);
+    expect(verdict.line).toBe("REFUSED  this installation's database does not match any version this product can update from");
+  });
+
+  it('refuses a package signed under an older trust epoch, exit 4 (A9)', () => {
+    const verdict = verify(inputs({ configurationDir: makeConfiguration({ ...TRUST_FILE_BODY, epoch: 2 }) }));
+    expect(verdict.code).toBe(4);
+    expect(verdict.line).toBe('REFUSED  the update package was signed under an older trust epoch than this machine accepts');
+  });
+
+  it('refuses 2 GB free when the update needs 6, exit 3 (A10)', () => {
+    expect(verify(inputs({ freeBytes: 2 * GIB }))).toEqual({ code: 3, line: 'REFUSED  this machine has 2 GB free, and the update needs 6 GB' });
+  });
+
+  it('refuses require_signature: false before it reads anything else about the package, exit 3 (C1)', () => {
+    const verdict = verify(inputs({ configurationDir: makeConfiguration({ ...TRUST_FILE_BODY, require_signature: false }) }));
+    expect(verdict.code).toBe(3);
+    expect(verdict.line).toContain('require_signature is false');
+  });
+
+  it('checks the package\'s own integrity before the machine\'s state, so a forged package is never reported as a setup problem', () => {
+    const fixture = makePackage();
+    fs.writeFileSync(fixture.installerPath, OTHER_BYTES);
+    const verdict = verify(inputs({ packageDir: fixture.dir, configurationDir: makeConfiguration(null) }));
+    expect(verdict.code).toBe(4);
+  });
+
+  it('prints one line and nothing else, for every verdict (B3)', () => {
+    const verdicts = [
+      verify(inputs()),
+      verify(inputs({ configurationDir: makeConfiguration(null) })),
+      verify(inputs({ signature: { kind: 'installer-unsigned' } })),
+    ];
+    for (const verdict of verdicts) {
+      expect(verdict.line).not.toContain('\n');
+      expect(verdict.line.split('\n')).toHaveLength(1);
+      expect(verdict.line.startsWith('ACCEPTED  ') || verdict.line.startsWith('REFUSED  ')).toBe(true);
+    }
+  });
+
+  it('keeps "not ready" and "must not be trusted" distinguishable, never one non-zero code (B4)', () => {
+    const codes = new Set([
+      verify(inputs()).code,
+      verify(inputs({ configurationDir: makeConfiguration(null) })).code,
+      verify(inputs({ signature: { kind: 'installer-unsigned' } })).code,
+    ]);
+    expect([...codes].sort()).toEqual([0, 3, 4]);
+  });
+});
+
+describe('the command (WP-06 slice 1, task 4)', () => {
+  const writeJson = (dir: string, name: string, body: unknown): string => {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, JSON.stringify(body));
+    return file;
+  };
+
+  const run = (argv: string[]): { code: number; out: string } => {
+    const write = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      const code = main(argv);
+      return { code, out: write.mock.calls.map((call) => String(call[0])).join('') };
+    } finally {
+      write.mockRestore();
+    }
+  };
+
+  it('answers 0 and one line for an accepted package', () => {
+    const scratch = tmpDir('cli');
+    const signature = writeJson(scratch, 'signature.json', { kind: 'installer-signed-by', thumbprint: THUMBPRINT });
+    const migrations = writeJson(scratch, 'migrations.json', SET_ONE);
+    const result = run([
+      'verify',
+      '--package',
+      makePackage().dir,
+      '--installation',
+      makeInstallation('0.1.0'),
+      '--configuration',
+      makeConfiguration(),
+      '--signature',
+      signature,
+      '--migrations',
+      migrations,
+      '--free-bytes',
+      String(100 * GIB),
+    ]);
+    expect(result.code).toBe(0);
+    expect(result.out).toBe('ACCEPTED  kelancare 0.2.0 can be applied to this installation\n');
+  });
+
+  it('refuses rather than guessing when it was not told what the signature check found', () => {
+    const result = run(['verify', '--package', makePackage().dir]);
+    expect(result.code).toBe(3);
+    expect(result.out).toBe('REFUSED  the update gate was not told what the signature check found, so nothing can be verified\n');
+  });
+
+  it('refuses rather than guessing when it was not told the applied migrations', () => {
+    const scratch = tmpDir('cli');
+    const signature = writeJson(scratch, 'signature.json', { kind: 'installer-signed-by', thumbprint: THUMBPRINT });
+    const result = run(['verify', '--package', makePackage().dir, '--signature', signature]);
+    expect(result.code).toBe(3);
+    expect(result.out).toContain('not told which migrations this database has applied');
+  });
+
+  it('refuses a command it does not know, with the usage on one line', () => {
+    const result = run(['apply']);
+    expect(result.code).toBe(3);
+    expect(result.out.startsWith('REFUSED  usage: kelancare-update verify')).toBe(true);
+  });
+
+  it('refuses a --free-bytes that is not a number', () => {
+    const result = run(['verify', '--package', makePackage().dir, '--free-bytes', 'plenty']);
+    expect(result.code).toBe(3);
+    expect(result.out).toContain('--free-bytes needs a number');
+  });
+});
