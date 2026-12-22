@@ -106,6 +106,8 @@ const TICKET_INCLUDE = {
       insurer_total: true,
       einvoice_mode: true,
       einvoice_qr: true,
+      // #446: the Phase 1 QR is only the invoice's own print when the invoice carries its seller row too (see `buildTicket`).
+      einvoice_seller: true,
       organization: { select: { name: true, name_ar: true, tax_id: true, license_number: true, currency: true, timezone: true } },
       insurance_company: { select: { name: true, name_ar: true } },
       encounter: { select: { provider: { select: PROVIDER_SELECT }, appointment: ROOMED_APPOINTMENT } },
