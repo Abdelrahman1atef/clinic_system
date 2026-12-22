@@ -128,12 +128,14 @@ describe('GET /reports/patients', () => {
 
   it('trends the distinct patients of each bucket while the totals count each patient once (scenario 4)', async () => {
     const weeks = await read(`${SEPTEMBER}&group_by=week`);
+    // Owner decision 2026-12-22: the weeks are the clinic's weeks — Saturday first by default — so a visit's bucket is its
+    // Saturday-to-Friday week, not Sunday's (September 2026 opens on a Tuesday, in the week from Saturday 29 August).
     expect(weeks.trend).toEqual([
-      { period: '2026-08-30', from: '2026-09-01', to: '2026-09-05', seen: 2, new: 1, returning: 1 },
-      { period: '2026-09-06', from: '2026-09-06', to: '2026-09-12', seen: 1, new: 1, returning: 0 },
-      { period: '2026-09-13', from: '2026-09-13', to: '2026-09-19', seen: 2, new: 0, returning: 2 },
-      { period: '2026-09-20', from: '2026-09-20', to: '2026-09-26', seen: 2, new: 0, returning: 2 },
-      { period: '2026-09-27', from: '2026-09-27', to: '2026-09-30', seen: 0, new: 0, returning: 0 },
+      { period: '2026-08-29', from: '2026-09-01', to: '2026-09-04', seen: 1, new: 0, returning: 1 },
+      { period: '2026-09-05', from: '2026-09-05', to: '2026-09-11', seen: 2, new: 2, returning: 0 },
+      { period: '2026-09-12', from: '2026-09-12', to: '2026-09-18', seen: 2, new: 0, returning: 2 },
+      { period: '2026-09-19', from: '2026-09-19', to: '2026-09-25', seen: 2, new: 0, returning: 2 },
+      { period: '2026-09-26', from: '2026-09-26', to: '2026-09-30', seen: 0, new: 0, returning: 0 },
     ]);
     expect(weeks).toMatchObject({ seen: 4, new: 2, returning: 2 });
     const days = await read(SEPTEMBER);
