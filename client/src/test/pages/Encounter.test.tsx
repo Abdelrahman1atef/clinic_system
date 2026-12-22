@@ -392,6 +392,7 @@ describe('<Encounter>', () => {
       expect(encountersApi.addProcedure).toHaveBeenCalledWith(
         'e1',
         expect.objectContaining({ tooth_number: 14, tooth_surface: ['O'], dental: expect.objectContaining({ kind: 'filling', resolves_condition_ids: ['c-caries'] }) }),
+        expect.any(String),
       ),
     );
     // 018 FR-009: the chart reloads in place — the tooth stays selected — and Chart and Procedures tick.
