@@ -57,7 +57,8 @@ if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = Get-PostgresZipPin }
 
 if (-not (Test-Path -LiteralPath $PostgresZip)) { throw ('the PostgreSQL archive is not at ' + $PostgresZip) }
 $postgresDigest = Assert-ArchiveDigest -Path $PostgresZip -Expected $PostgresZipSha256 -What 'the PostgreSQL archive'
-Say ('the PostgreSQL archive: sha256 ' + $postgresDigest)
+# `Write-Host`, not `Say`: this line runs before this file defines `Say`, and PowerShell needs a function defined before the line that calls it.
+Write-Host ('the PostgreSQL archive: sha256 ' + $postgresDigest)
 
 function Say([string] $message) { Write-Host $message }
 function Step([string] $message) { Write-Host ''; Write-Host ('--- ' + $message) }
