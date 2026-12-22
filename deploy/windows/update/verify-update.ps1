@@ -191,9 +191,13 @@ foreach ($row in $applied) {
 }
 
 # 4. Free space on the volume the package sits on, which Windows reports better than a stat on a directory would.
-$freeBytes = $null
+#
+# `$freeSpaceBytes`, not `$freeBytes`: PowerShell variable names are case-insensitive, so the local `$freeBytes = $null` this block used to start with
+# WAS the `$FreeBytes` parameter. It wiped the caller's figure before reading it, every `-FreeBytes` the proof supplied was ignored, and the gate
+# measured instead - which is why A11 and A10 both came back "0 GB free" while the override looked wired.
+$freeSpaceBytes = $null
 if ($FreeBytes -ge 0) {
-  $freeBytes = $FreeBytes
+  $freeSpaceBytes = $FreeBytes
 } else {
   # A volume that cannot be resolved is not a volume with no room. The first version of this read `0` for an unreadable volume, so the gate refused every
   # update as "this machine has 0 GB free, and the update needs 6 GB" - a true-looking refusal about a fact nobody had measured, and one a person cannot
@@ -206,20 +210,20 @@ if ($FreeBytes -ge 0) {
     $driveLetter = (Get-Item -LiteralPath $spaceTarget).PSDrive.Name
     if ($driveLetter -ne '') {
       $volume = Get-Volume -DriveLetter $driveLetter -ErrorAction Stop
-      if ($null -ne $volume -and $null -ne $volume.SizeRemaining) { $freeBytes = [int64]$volume.SizeRemaining }
+      if ($null -ne $volume -and $null -ne $volume.SizeRemaining) { $freeSpaceBytes = [int64]$volume.SizeRemaining }
     }
   } catch {
-    $freeBytes = $null
+    $freeSpaceBytes = $null
   }
-  if ($null -eq $freeBytes) {
+  if ($null -eq $freeSpaceBytes) {
     try {
       $root = [System.IO.Path]::GetPathRoot((Resolve-Path -LiteralPath $spaceTarget).Path)
-      if ($root -ne '') { $freeBytes = [int64](New-Object System.IO.DriveInfo($root)).AvailableFreeSpace }
+      if ($root -ne '') { $freeSpaceBytes = [int64](New-Object System.IO.DriveInfo($root)).AvailableFreeSpace }
     } catch {
-      $freeBytes = $null
+      $freeSpaceBytes = $null
     }
   }
-  if ($null -eq $freeBytes) {
+  if ($null -eq $freeSpaceBytes) {
     Refuse ('this machine cannot say how much room it has on the drive holding ' + $spaceTarget + ', so it cannot tell whether the update fits') 3
   }
 }
@@ -228,7 +232,7 @@ if ($FreeBytes -ge 0) {
 # breaks it would make every row report two lines and fail for the wrong reason. `-FreeBytes` is echoed as it arrived, so a value lost in the process hop is
 # visible as `supplied=-1` rather than as a mystery.
 try {
-  [System.IO.File]::WriteAllText((Join-Path $env:TEMP 'kelancare-gate-room.txt'), ('supplied=' + [string]$FreeBytes + ' measured=' + [string]$freeBytes + ' target=' + [string]$spaceTarget))
+  [System.IO.File]::WriteAllText((Join-Path $env:TEMP 'kelancare-gate-room.txt'), ('supplied=' + [string]$FreeBytes + ' measured=' + [string]$freeSpaceBytes + ' target=' + [string]$spaceTarget))
 } catch { }
 
 # ---------------------------------------------------------------------------------------------------------------- the decision
@@ -254,7 +258,7 @@ try {
     '--signature', $signatureFile,
     '--migrations', $migrationsFile
   )
-  if ($null -ne $freeBytes) { $arguments += @('--free-bytes', [string]$freeBytes) }
+  if ($null -ne $freeSpaceBytes) { $arguments += @('--free-bytes', [string]$freeSpaceBytes) }
 
   # The CLI's line is the answer, printed as it came: one line, and the code is the verdict. A stack trace is not a sentence, so anything the CLI
   # writes to stderr is kept off the line.
