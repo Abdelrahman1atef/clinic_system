@@ -69,7 +69,7 @@ function LogoCard({ organizationId, hasLogo, onUploaded }: { organizationId: str
 }
 
 export default function AdminOrg() {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const { t } = useTranslation();
   const [org, setOrg] = useState<organizationsApi.Organization | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -105,6 +105,7 @@ export default function AdminOrg() {
     try {
       const updated = await organizationsApi.update(user.organization_id, {
         name: org.name,
+        name_ar: org.name_ar?.trim() || null,
         // Send blank explicitly as null; the API uses omission to mean "leave unchanged".
         license_number: org.license_number?.trim() || null,
         email: org.email ?? undefined,
@@ -118,6 +119,9 @@ export default function AdminOrg() {
         prescription_paper_size: org.prescription_paper_size ?? 'a5',
       });
       loaded(updated);
+      if (user.organization?.id === updated.id) {
+        updateUser({ organization: { ...user.organization, name: updated.name, name_ar: updated.name_ar ?? null } });
+      }
       setSuccess(t('organization.saved'));
     } catch (err) {
       setFromError(err);
@@ -151,6 +155,7 @@ export default function AdminOrg() {
             {success && <Alert variant="success">{success}</Alert>}
 
             <Input required name="name" label={t('organization.name')} value={org.name || ''} error={fieldErrors.name} onChange={handleChange} />
+            <Input name="name_ar" dir="rtl" label={t('organization.name_ar')} maxLength={255} value={org.name_ar ?? ''} error={fieldErrors.name_ar} onChange={handleChange} />
             <Input type="email" dir="ltr" name="email" label={t('organization.email')} value={org.email || ''} error={fieldErrors.email} onChange={handleChange} />
             <Input dir="ltr" name="phone" label={t('organization.phone')} value={org.phone || ''} error={fieldErrors.phone} onChange={handleChange} />
             {/* 053 (MVP v1.51 §5, §28 RX15): printed on the prescription letterhead. */}
