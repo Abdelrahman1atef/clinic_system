@@ -17,7 +17,7 @@ Companion to [spec.md](spec.md). Written against master `cb69bc7e`. Nothing here
 2. **Verify the manifest's signature first.** `manifest.json.sig` is a detached PKCS#7 over the manifest's bytes. Verified with .NET's `SignedCms` (no module needed, for the reason `native-stack.ps1`'s digest helper records). A manifest that does not match its signature is never read for facts.
 3. **Verify the installer's Authenticode signature** with `Get-AuthenticodeSignature`, and compare the signing certificate's thumbprint to the one in `Configuration\update-trust.json`. **No file → refusal.** A signature that is `NotSigned`, `HashMismatch`, `NotTrusted` or `UnknownError` → refusal, each with its own message.
 4. **Read the machine.** Installed version from the installation's own `package.json`; applied migrations from `_prisma_migrations`; free space from the drive holding `Updates\`; the trust epoch from the same trust file.
-5. **Compare.** Product and version must be this product, and newer than the installed one. The installed migration set must be **exactly** one of `schema.from` — not a prefix, not a range: the applied history is a set of names, and a set that matches nothing is the "mixed or unknown schema" refusal.
+5. **Compare.** Product and version must be this product, and newer than the installed one. The installed migration set must equal **one of the sets** in `schema.from` (`string[][]`) — not a prefix of one, not a range: the applied history is a set of names, and a set that equals none of them is the "mixed or unknown schema" refusal.
 6. **Answer.** `0` accepted, `3` refused (the machine is not ready), `4` the package is wrong. Nothing outside `Updates\` is written, nothing is stopped.
 
 ## 3. The trust file

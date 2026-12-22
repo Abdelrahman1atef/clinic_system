@@ -68,14 +68,20 @@ Verified in this repository at `cb69bc7e`. This slice extends a layout that alre
 {
   "product": "kelancare",
   "version": "0.2.0",
-  "schema": { "from": ["20261222040000_limit_notice_claims"], "to": "20261230090000_inventory" },
+  "schema": {
+    "from": [
+      ["20261221150000_challenges", "20261222040000_limit_notice_claims"],
+      ["20261222040000_limit_notice_claims"]
+    ],
+    "to": "20261230090000_inventory"
+  },
   "trust_epoch": 1,
   "installer": { "file": "KelanCare-Setup-0.2.0.exe", "sha256": "<hex>" },
   "released_at": "2026-12-30T09:00:00Z"
 }
 ```
 
-`schema.from` is the list of migration names this package can start from. **A list, not a range**, because the applied migration history is a set of names and a version comparison between them would be an invention.
+`schema.from` is a list of **migration sets**, and the installation's applied history must equal one of them exactly. A set, not a range, because the applied history is a set of names and comparing them as versions would be an invention; a list of sets, because a clinic may have installed at a version that carried more migrations than the one before it, so "can start from" is more than one set. `string[][]`, and no implementer has to guess.
 
 ### 4.2 The verdict
 
@@ -87,27 +93,34 @@ REFUSED  no signing certificate is configured on this machine, so no update can 
 exit 3
 ```
 
-Exit codes: `0` accepted, `3` refused (the machine or the package is not ready), `4` the package itself is wrong (missing file, bad digest, bad signature). The distinction matters: `3` is a clinic that has not been set up for updates, `4` is a package nobody should trust.
+Exit codes, one rule and every row below obeys it:
+
+- **`0`** — accepted.
+- **`4`** — **the package cannot be trusted.** Anything about the package's own authenticity or integrity: no signature, a signer this machine does not trust, a manifest that does not match its signature, an installer that does not match its digest, a signature under an older trust epoch. This is a package nobody should install, from any machine.
+- **`3`** — **the package is trustworthy, and this installation cannot take it.** Anything about this machine or this database: no certificate configured to verify against, a different product or version, a schema the package cannot start from, a schema that matches no version, not enough space. The same package, on a prepared machine, would be accepted.
+
+The distinction is the whole point of having two: a caller that reads only "non-zero" treats a hostile package as a setup problem, and a support person who reads "not ready" for a forged package sends the clinic to look at their disk space.
 
 ### 4.3 The refusals
 
-| Refusal | Message, in the words the person reading it needs |
-|---|---|
-| No certificate configured | `no signing certificate is configured on this machine, so no update can be applied` |
-| Package not signed | `the update package carries no signature, and this machine only applies signed updates` |
-| Signature not trusted | `the update package is signed, but not by a certificate this machine trusts` |
-| Manifest changed after signing | `the update package's manifest does not match its signature` |
-| Installer digest wrong | `the installer in the update package is not the one its manifest describes` |
-| Unknown product or version | `the update package is for <product> <version>, and this installation is kelancare <version>` |
-| Schema not compatible | `this installation's database is at <migration>, which this update cannot start from` |
-| Mixed or unknown schema | `this installation's database does not match any version this product can update from` |
-| Trust epoch older | `the update package was signed under an older trust epoch than this machine accepts` |
-| Not enough space | `this machine has <n> GB free, and the update needs <m> GB` |
+| Refusal | Code | Message, in the words the person reading it needs |
+|---|---|---|
+| Manifest signature missing or unreadable | `4` | `the update package's manifest is not signed, and this machine only applies signed updates` |
+| Manifest changed after signing | `4` | `the update package's manifest does not match its signature` |
+| Package not signed | `4` | `the update package carries no signature, and this machine only applies signed updates` |
+| Signature not trusted | `4` | `the update package is signed, but not by a certificate this machine trusts` |
+| Installer digest wrong | `4` | `the installer in the update package is not the one its manifest describes` |
+| Trust epoch older | `4` | `the update package was signed under an older trust epoch than this machine accepts` |
+| No certificate configured | `3` | `no signing certificate is configured on this machine, so no update can be applied` |
+| Unknown product or version | `3` | `the update package is for <product> <version>, and this installation is kelancare <version>` |
+| Schema not compatible | `3` | `this installation's database is at <migration>, which this update cannot start from` |
+| Mixed or unknown schema | `3` | `this installation's database does not match any version this product can update from` |
+| Not enough space | `3` | `this machine has <n> GB free, and the update needs <m> GB` |
 
 ## 5. Behaviour
 
 1. The gate reads the package directory and the manifest. A missing file, an unreadable manifest or a digest that does not match is exit `4` and nothing else happens.
-2. It verifies `manifest.json.sig` against `manifest.json` **first**, and the Authenticode signature of the installer **second**. A package whose manifest does not match its signature is never read for its facts.
+2. It verifies `manifest.json.sig` against `manifest.json` **first** — a missing, unreadable or non-matching signature is exit `4` with its own sentence — and the Authenticode signature of the installer **second**. A package whose manifest does not match its signature is never read for its facts.
 3. It reads the machine: the installed version, the applied migrations, the free space, and the configured certificate and trust epoch.
 4. It answers `0` or a refusal. **It writes nothing outside `Updates\`, it stops nothing, and it starts nothing.**
 5. With no certificate configured, every package is refused. This is the deliberate rule: an update path that runs unsigned is the same hole as a check nobody reads.
@@ -117,6 +130,7 @@ Exit codes: `0` accepted, `3` refused (the machine or the package is not ready),
 - That a signed package applies cleanly. That is slice 2's, and it is where the backup and the phase markers are.
 - That an update that fails can be undone. Slice 3.
 - That the certificate is the clinic's own and was issued under a chain worth trusting. T133, and a decision the owner has not taken yet.
+- **That the accepted case proves trust rather than the code path.** The only accepted run is on a runner whose certificate the test mints for itself: no chain to a real authority, no revocation check, no timestamp, no expiry. It proves the gate reads a signature and compares a thumbprint. It does not prove the certificate a clinic will one day have is worth trusting, and the acceptance table says so in row A11.
 
 ## 7. Open decisions
 
