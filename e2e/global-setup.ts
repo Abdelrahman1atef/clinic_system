@@ -91,6 +91,52 @@ function compose(args: string[], options: { allowFailure?: boolean; budgetFor?: 
 }
 
 /**
+ * #341: the bounded `npm ci` inside `server/Dockerfile` / `deploy/web.Dockerfile` is the one build failure that gets a second
+ * attempt, and the rule is the same one `deploy/backup/lib/build-retry.sh` applies to the rehearsal's image. A stalled registry
+ * says nothing about the code under test, so one more attempt is worth the minutes; a real build error must fail on the first
+ * attempt. The match is on the guard's own sentence rather than the exit code, because 143 also arrives from a cancelled job.
+ * Each attempt keeps the same budget, so a stall costs at most two bounded attempts.
+ */
+const REGISTRY_STALL = 'did not finish within 300s: the package registry stalled';
+
+function buildImages(args: string[]): void {
+  const attempt = (): { ok: boolean; output: string } => {
+    try {
+      const stdout = execFileSync('docker', ['compose', ...COMPOSE_ARGS, ...args], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: budgetMs('build the images'),
+        killSignal: 'SIGKILL',
+      });
+      process.stdout.write(stdout);
+      return { ok: true, output: stdout };
+    } catch (err) {
+      const failure = err as { stdout?: string; stderr?: string; message?: string };
+      const output = `${failure.stdout ?? ''}${failure.stderr ?? ''}`;
+      process.stderr.write(output);
+      return { ok: false, output: output || String(failure.message ?? '') };
+    }
+  };
+
+  const first = attempt();
+  if (first.ok) return;
+  if (!first.output.includes(REGISTRY_STALL)) {
+    throw new Error(`docker compose ${args.join(' ')} failed:\n${first.output}`);
+  }
+  // Visible on purpose: a reader comparing timings must be able to see that the second attempt is a retry, not a slow first try.
+  console.log('  RETRY  the package registry stalled under the bounded install: retrying the image build once');
+  const second = attempt();
+  if (second.ok) {
+    console.log('  PASS  the images built on the second attempt (the registry stalled on the first)');
+    return;
+  }
+  throw new Error(
+    `docker compose ${args.join(' ')} failed on either attempt: the registry stalled under the bounded install both times:\n${second.output}`,
+  );
+}
+
+/**
  * #40: `up` with its output captured, because a port collision has to be recognised from the daemon's own words
  * (`address already in use`) rather than guessed at from a non-zero exit. The output is echoed either way.
  */
@@ -392,7 +438,7 @@ export default async function globalSetup() {
   // `migrate` and `api` share one image (the `x-api-image` anchor in compose.yaml) — building both via `up
   // --build` races two builders tagging the same name at once (buildx: "image … already exists"). Building
   // `api` once first avoids the race; `web`'s build is independent.
-  await phase('build the images', () => compose(['build', 'api', 'web'], { budgetFor: 'build the images' }));
+  await phase('build the images', () => buildImages(['build', 'api', 'web']));
   const upArgs = ['up', '-d', 'postgres', 'redis', 'minio', 'mailpit', 'migrate', 'api', 'web'];
   let activePort = webPort;
   const firstUp = await phase('start the stack', () => composeUp(upArgs));

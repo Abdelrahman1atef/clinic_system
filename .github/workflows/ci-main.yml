@@ -279,6 +279,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # #341: the retry rule is a shell function with four outcomes, and a rule nothing exercises is a rule nobody has
+      # seen work. This takes a second, before the twenty-minute rehearsal it protects.
+      - name: The image-build retry rule (#341)
+        run: sh deploy/backup/tests/build-retry.test.sh
       - name: Backup → restore rehearsal
         run: bash deploy/backup/rehearse-local.sh
 
