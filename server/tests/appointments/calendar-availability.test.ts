@@ -100,7 +100,29 @@ describe('appointments: calendar availability', () => {
     const entries = res.body.data.availability as Availability[];
     expect(entries).toHaveLength(7);
     expect(entries.map((e) => e.date)).toEqual(res.body.data.days);
-    expect(entries[0].providers[drA.id]).toEqual([{ start_time: '09:00', end_time: '12:00' }]);
+    // The provider's Sunday hours, whichever column the week puts them in.
+    expect((entries.find((e) => e.date === sunday) as Availability).providers[drA.id]).toEqual([{ start_time: '09:00', end_time: '12:00' }]);
     expect((res.body.data.groups as Group[]).map((g) => g.key)).toEqual([drA.id]);
+  });
+
+  // Owner decision 2026-12-22: the clinic's working week starts on Saturday, so the week view's first column is Saturday.
+  it('shows the week from the clinic\'s first day of the week (Saturday by default)', async () => {
+    const res = await calendar(`view=week&date=${sunday}&provider_id=${drA.id}`);
+    const saturday = addDays(sunday, -1);
+    expect(res.body.data.from).toBe(saturday);
+    expect(res.body.data.to).toBe(addDays(saturday, 6));
+    expect((res.body.data.days as string[])[0]).toBe(saturday);
+    expect((res.body.data.availability as Availability[])[0].date).toBe(saturday);
+  });
+
+  it('shows the week from Sunday once the clinic says its week starts on Sunday', async () => {
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { week_starts_on: 0 } });
+    try {
+      const res = await calendar(`view=week&date=${sunday}&provider_id=${drA.id}`);
+      expect(res.body.data.from).toBe(sunday);
+      expect((res.body.data.days as string[])[0]).toBe(sunday);
+    } finally {
+      await prisma.organization.update({ where: { id: ctx.organizationId }, data: { week_starts_on: 6 } });
+    }
   });
 });

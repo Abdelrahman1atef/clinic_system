@@ -1,7 +1,8 @@
 /**
  * 025 (MVP v1.20 §15 *Reporting Amendment* rule 4, definitions; research R6) — the period rules of the reports as pure
- * functions on `YYYY-MM-DD` strings (the organisation's calendar days): default grouping, validation, buckets (Sunday
- * weeks, calendar months), the comparison period, rates, age buckets and *settled* appointments.
+ * functions on `YYYY-MM-DD` strings (the organisation's calendar days): default grouping, validation, buckets (weeks
+ * from the clinic's first day of the week — `Organization.week_starts_on`, Saturday by default — and calendar months),
+ * the comparison period, rates, age buckets and *settled* appointments.
  *
  * Mirrored line by line in `client/src/components/reports/periods.ts`; both are tested against
  * `tests/fixtures/report-periods-reference.json` (copied to `client/src/test/fixtures/`).
@@ -33,7 +34,7 @@ export interface Range {
 }
 
 export interface Bucket extends Range {
-  /** The bucket's own start (a Sunday for weeks, the 1st for months) — may be before the period's `from`. */
+  /** The bucket's own start (the clinic's first day of the week for weeks, the 1st for months) — may be before the period's `from`. */
   period: string;
 }
 
@@ -69,9 +70,9 @@ export const endOfMonth = (day: string): string => {
   return `${day.slice(0, 7)}-${String(last).padStart(2, '0')}`;
 };
 
-/** The start of the bucket a day falls in: the day, its week's Sunday, or the 1st of its month. */
-export const bucketOf = (day: string, groupBy: GroupBy): string => {
-  if (groupBy === 'week') return startOfWeek(day);
+/** The start of the bucket a day falls in: the day, the first day of its week (`weekStartsOn`), or the 1st of its month. */
+export const bucketOf = (day: string, groupBy: GroupBy, weekStartsOn: number): string => {
+  if (groupBy === 'week') return startOfWeek(day, weekStartsOn);
   if (groupBy === 'month') return firstOfMonth(day);
   return day;
 };
@@ -83,9 +84,9 @@ const bucketEnd = (start: string, groupBy: GroupBy): string => {
 };
 
 /** Every bucket of the period, in order, each with its `from` / `to` clipped to the period (empty buckets included). */
-export const buckets = (from: string, to: string, groupBy: GroupBy): Bucket[] => {
+export const buckets = (from: string, to: string, groupBy: GroupBy, weekStartsOn: number): Bucket[] => {
   const list: Bucket[] = [];
-  let start = bucketOf(from, groupBy);
+  let start = bucketOf(from, groupBy, weekStartsOn);
   while (start <= to) {
     // Audit 2026-10-19 (A10-01): never more buckets than days in the longest period — a walk that does not advance
     // (a date past year 9999 formats as `+010000-…`) fails loudly instead of freezing the process for every clinic.

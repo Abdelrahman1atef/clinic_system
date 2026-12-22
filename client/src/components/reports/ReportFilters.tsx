@@ -31,6 +31,8 @@ export interface ReportFiltersProps {
   onChange: (patch: Partial<ReportFiltersValue>) => void;
   /** The clinic's today (`YYYY-MM-DD`) — the presets' end. */
   today: string;
+  /** The clinic's first day of the week (0 Sunday … 6 Saturday) — where *This week* starts (owner decision 2026-12-22). */
+  weekStartsOn: number;
   /** The organisation's branches; the branch control shows only when there is more than one. */
   branches: readonly BranchOption[];
   /** `null` hides the provider control (a doctor's own practice, tabs without a provider filter). */
@@ -49,7 +51,7 @@ export interface ReportFiltersProps {
  * the tabs that take one). Every change goes straight to the page's address; the server's field errors show under the
  * control they name.
  */
-export function ReportFilters({ value, onChange, today, branches, providers, showPeriod = true, showGrouping = true, error }: ReportFiltersProps) {
+export function ReportFilters({ value, onChange, today, weekStartsOn, branches, providers, showPeriod = true, showGrouping = true, error }: ReportFiltersProps) {
   const { t, i18n } = useTranslation();
   const { fieldErrors, setFromError, reset } = useFieldErrors();
 
@@ -60,7 +62,7 @@ export function ReportFilters({ value, onChange, today, branches, providers, sho
 
   const choosePeriod = (choice: PeriodChoice | null) => {
     if (!choice) return;
-    if (isPeriodPreset(choice)) onChange({ period: choice, ...presetRange(choice, today), group_by: null });
+    if (isPeriodPreset(choice)) onChange({ period: choice, ...presetRange(choice, today, weekStartsOn), group_by: null });
     else onChange({ period: 'custom' });
   };
 

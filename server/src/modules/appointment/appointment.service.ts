@@ -10,7 +10,7 @@ import { emitAppointmentEvent, type AppointmentEventKind, type AppointmentEventP
 import { assertWalkInFeeSet, checkInPaymentDue } from '../../shared/checkin-payment';
 import { decideArrival } from '../../shared/arrival-category';
 import { assertSessionPlan, sessionLabelsOfAppointments } from '../../shared/session-plan';
-import { addDays, dateInZone, fromMinutes, isoDate, nowInZone, parseDate, startOfWeek, toMinutes, weekdayOf, type Interval } from '../../shared/time';
+import { DEFAULT_WEEK_STARTS_ON, addDays, dateInZone, fromMinutes, isoDate, nowInZone, parseDate, startOfWeek, toMinutes, weekdayOf, type Interval } from '../../shared/time';
 import * as repo from './appointment.repository';
 import { personRef } from '../../shared/person';
 import * as availability from './appointment.availability';
@@ -477,10 +477,13 @@ interface CalendarGroup {
  * shown provider's available intervals per day and an empty group for every provider/room that could be booked that day.
  */
 export const calendar = async (q: CalendarQuery, actor: Actor, scope: Scope) => {
-  const from = q.view === 'week' ? startOfWeek(q.date) : q.date;
-  const to = q.view === 'week' ? addDays(from, 6) : q.date;
   // Tenant isolation: the branch's hours, holidays and rooms are read below — another organisation's branch is a 404.
   const branch_id = await branchInScope(q.branch_id, actor);
+  // Owner decision 2026-12-22: the week is the clinic's week — its seven columns start on the clinic's first day of the
+  // week (Saturday by default), not on Sunday. `from` is that day, so `days` and the range the grid covers follow it.
+  const week_starts_on = q.view === 'week' ? await repo.findWeekStartsOn(actor.organization_id) : DEFAULT_WEEK_STARTS_ON;
+  const from = q.view === 'week' ? startOfWeek(q.date, week_starts_on) : q.date;
+  const to = q.view === 'week' ? addDays(from, 6) : q.date;
   const filters = scoped(
     { branch_id, organization_id: actor.organization_id, provider_id: q.provider_id, room_id: q.room_id, from: parseDate(from), to: parseDate(to) },
     scope,

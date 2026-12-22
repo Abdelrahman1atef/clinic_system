@@ -54,10 +54,10 @@ export const patientsAnswer = async (input: PracticeInput, comparison: Range, wi
 
   const totals = seenIn(seen, input);
   const registered = registrationTotals(registrations);
-  const trend = buckets(input.from, input.to, input.group_by).map((bucket) => ({
+  const trend = buckets(input.from, input.to, input.group_by, input.week_starts_on).map((bucket) => ({
     ...bucket,
     ...seenIn(
-      seen.filter((row) => bucketOf(row.day, input.group_by) === bucket.period),
+      seen.filter((row) => bucketOf(row.day, input.group_by, input.week_starts_on) === bucket.period),
       bucket
     ),
   }));

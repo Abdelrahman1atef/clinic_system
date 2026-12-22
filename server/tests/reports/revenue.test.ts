@@ -136,20 +136,24 @@ describe('GET /reports/revenue', () => {
     expect(sum('collected')).toBe(data.totals.collected);
   });
 
-  it('groups by Sunday weeks and by month, every bucket listed and clipped to the period (scenario 3)', async () => {
+  it('groups by the clinic\'s weeks and by month, every bucket listed and clipped to the period (scenario 3)', async () => {
     const weeks = await read(`${SEPTEMBER}&group_by=week`);
     expect(weeks.filters.group_by).toBe('week');
+    // Owner decision 2026-12-22: the clinic's weeks start on Saturday, so September opens in the week from 29 August and
+    // the 5 September credit, the 12 September payment and the 18 September insurer payment each sit one week later than
+    // they did under Sunday weeks. The month's own totals are unchanged: 2760.00 billed, 160.00 credit notes, 1145.00
+    // collected from patients, 1000.00 from insurers.
     expect(weeks.rows.map((r) => [r.period, r.from, r.to])).toEqual([
-      ['2026-08-30', '2026-09-01', '2026-09-05'],
-      ['2026-09-06', '2026-09-06', '2026-09-12'],
-      ['2026-09-13', '2026-09-13', '2026-09-19'],
-      ['2026-09-20', '2026-09-20', '2026-09-26'],
-      ['2026-09-27', '2026-09-27', '2026-09-30'],
+      ['2026-08-29', '2026-09-01', '2026-09-04'],
+      ['2026-09-05', '2026-09-05', '2026-09-11'],
+      ['2026-09-12', '2026-09-12', '2026-09-18'],
+      ['2026-09-19', '2026-09-19', '2026-09-25'],
+      ['2026-09-26', '2026-09-26', '2026-09-30'],
     ]);
     expect(weeks.rows.map((r) => [r.billed, r.credit_notes, r.collected_patients, r.collected_insurers])).toEqual([
-      ['2300.00', '45.00', '500.00', '0.00'],
-      ['230.00', '0.00', '530.00', '0.00'],
-      ['115.00', '0.00', '0.00', '1000.00'],
+      ['2300.00', '0.00', '500.00', '0.00'],
+      ['230.00', '45.00', '230.00', '0.00'],
+      ['115.00', '0.00', '300.00', '1000.00'],
       ['115.00', '115.00', '115.00', '0.00'],
       ['0.00', '0.00', '0.00', '0.00'],
     ]);

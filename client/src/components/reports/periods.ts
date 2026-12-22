@@ -36,8 +36,14 @@ const parse = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
 /** Whole days from one date to another (negative when `to` is earlier). */
 export const daysBetween = (from: string, to: string): number => Math.round((parse(to).getTime() - parse(from).getTime()) / 86_400_000);
 
-/** The Sunday that starts the week containing `value` (weeks start on Sunday, as the calendar). */
-export const startOfWeek = (value: string): string => addDays(value, -parse(value).getUTCDay());
+/**
+ * The day that starts the week containing `value`, for a clinic whose week starts on `weekStartsOn` (0 Sunday … 6
+ * Saturday — the organisation's `week_starts_on`). Required, exactly as `server/src/shared/time.ts` has it: a default
+ * here would let a new call site quietly get Saturday's week while the calendar shows the clinic's, which is the bug this
+ * change exists to remove. The one place that falls back is `useWeekStartsOn`, and it says so.
+ */
+export const startOfWeek = (value: string, weekStartsOn: number): string =>
+  addDays(value, -((parse(value).getUTCDay() - weekStartsOn + 7) % 7));
 
 /** Number of days in a period, both ends counted. */
 export const periodLength = (from: string, to: string): number => daysBetween(from, to) + 1;
@@ -68,8 +74,8 @@ export const endOfMonth = (day: string): string => {
   return `${day.slice(0, 7)}-${String(last).padStart(2, '0')}`;
 };
 
-export const bucketOf = (day: string, groupBy: GroupBy): string => {
-  if (groupBy === 'week') return startOfWeek(day);
+export const bucketOf = (day: string, groupBy: GroupBy, weekStartsOn: number): string => {
+  if (groupBy === 'week') return startOfWeek(day, weekStartsOn);
   if (groupBy === 'month') return firstOfMonth(day);
   return day;
 };
@@ -80,9 +86,9 @@ const bucketEnd = (start: string, groupBy: GroupBy): string => {
   return start;
 };
 
-export const buckets = (from: string, to: string, groupBy: GroupBy): Bucket[] => {
+export const buckets = (from: string, to: string, groupBy: GroupBy, weekStartsOn: number): Bucket[] => {
   const list: Bucket[] = [];
-  let start = bucketOf(from, groupBy);
+  let start = bucketOf(from, groupBy, weekStartsOn);
   while (start <= to) {
     // Audit 2026-10-19 (A10-01, mirror of the server): a walk that does not advance fails instead of looping forever.
     if (list.length > MAX_PERIOD_DAYS + 7) throw new Error('report period buckets did not advance');
@@ -148,13 +154,13 @@ export const DEFAULT_PRESET: PeriodPreset = 'this_month';
 export const isPeriodPreset = (value: unknown): value is PeriodPreset =>
   typeof value === 'string' && (PERIOD_PRESETS as readonly string[]).includes(value);
 
-/** The dates of a preset on `today` (the clinic's day): this week runs from Sunday, last month is the whole month. */
-export const presetRange = (preset: PeriodPreset, today: string): Range => {
+/** The dates of a preset on `today` (the clinic's day): this week runs from the clinic's first day of the week, last month is the whole month. */
+export const presetRange = (preset: PeriodPreset, today: string, weekStartsOn: number): Range => {
   switch (preset) {
     case 'today':
       return { from: today, to: today };
     case 'this_week':
-      return { from: startOfWeek(today), to: today };
+      return { from: startOfWeek(today, weekStartsOn), to: today };
     case 'last_month': {
       const from = firstOfMonth(addDays(firstOfMonth(today), -1));
       return { from, to: endOfMonth(from) };

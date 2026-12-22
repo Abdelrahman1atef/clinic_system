@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { AppError } from '../../shared/errors';
+import { DEFAULT_WEEK_STARTS_ON } from '../../shared/time';
 import { PERSON_SELECT } from '../../shared/person';
 import { worksInBranch } from '../../shared/provider-branch';
 import { nextSequence, nextSequenceTx, padSequence } from '../../shared/sequence';
@@ -409,6 +410,13 @@ export const findService = (id: string, branch_id: string) => prisma.service.fin
 
 export const findBranchWithOrganization = (id: string, organization_id: string, db: Db | typeof prisma = prisma) =>
   db.branch.findFirst({ where: { id, organization_id }, select: { id: true, status: true, call_mode: true, organization: { select: { timezone: true } } } });
+
+/**
+ * The clinic's first day of the week (0 Sunday … 6 Saturday) — the first column of the calendar's week view (owner
+ * decision 2026-12-22; `Organization.week_starts_on`, Saturday by default).
+ */
+export const findWeekStartsOn = async (organization_id: string): Promise<number> =>
+  (await prisma.organization.findUnique({ where: { id: organization_id }, select: { week_starts_on: true } }))?.week_starts_on ?? DEFAULT_WEEK_STARTS_ON;
 
 export const findWorkingHours = (branch_id: string, day_of_week: number) =>
   prisma.workingHours.findMany({ where: { branch_id, day_of_week, is_open: true } });

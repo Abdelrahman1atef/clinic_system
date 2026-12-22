@@ -8,6 +8,11 @@ export interface Organization {
   phone?: string | null;
   currency: string;
   timezone: string;
+  /**
+   * Owner decision 2026-12-22: the clinic's first day of the week — 0 (Sunday) … 6 (Saturday), Saturday by default. The
+   * calendar's week view and a weekly report's buckets start here.
+   */
+  week_starts_on?: number;
   locale: string;
   status: 'active' | 'suspended';
   patient_number_prefix?: string;
@@ -56,7 +61,7 @@ export const update = async (
     Pick<
       Organization,
       'name' | 'name_ar' | 'email' | 'phone' | 'patient_number_prefix' | 'follow_up_window_days' | 'voice_dictation_enabled' | 'mfa_required_for_all'
-      | 'services_need_diagnosis' | 'services_need_record' | 'free_follow_ups' | 'license_number' | 'prescription_paper_size'
+      | 'services_need_diagnosis' | 'services_need_record' | 'free_follow_ups' | 'license_number' | 'prescription_paper_size' | 'week_starts_on'
     >
   >
 ): Promise<Organization> => (await api.put<Organization>(`/organizations/${id}`, input)).data;

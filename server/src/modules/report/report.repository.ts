@@ -10,9 +10,12 @@ import { REMINDED_STATUSES, REMINDER_TRIGGERS } from './report.constants';
  * per-report files, which never touch Prisma.
  */
 
-/** The organisation's time zone (every "today" and every day boundary) and currency (every amount). */
+/**
+ * The organisation's time zone (every "today" and every day boundary), its first day of the week (every weekly bucket —
+ * owner decision 2026-12-22) and its currency (every amount).
+ */
 export const findOrganization = (id: string) =>
-  prisma.organization.findUnique({ where: { id }, select: { id: true, timezone: true, currency: true } });
+  prisma.organization.findUnique({ where: { id }, select: { id: true, timezone: true, currency: true, week_starts_on: true } });
 
 /** A branch of the organisation (rule 12 — any branch, active or not; another organisation's is not found). */
 export const findBranch = (id: string, organization_id: string) =>

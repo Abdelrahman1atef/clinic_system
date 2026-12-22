@@ -23,6 +23,8 @@ const OPEN_STATUSES: readonly string[] = ['scheduled', 'confirmed', 'awaiting_pa
 export interface PracticeInput {
   organization_id: string;
   timezone: string;
+  /** The clinic's first day of the week (0 Sunday … 6 Saturday): a weekly bucket starts here. */
+  week_starts_on: number;
   /** The organisation's today — what is settled. */
   today: string;
   from: string;
@@ -143,8 +145,8 @@ export const appointmentsAnswer = async (input: PracticeInput, comparison: Range
     })
     .sort((a, b) => b.total - a.total || a.provider.name.localeCompare(b.provider.name) || a.provider.id.localeCompare(b.provider.id));
 
-  const trend = buckets(input.from, input.to, input.group_by).map((bucket) => {
-    const c = countAll(rows, input.today, (r) => bucketOf(r.day, input.group_by) === bucket.period);
+  const trend = buckets(input.from, input.to, input.group_by, input.week_starts_on).map((bucket) => {
+    const c = countAll(rows, input.today, (r) => bucketOf(r.day, input.group_by, input.week_starts_on) === bucket.period);
     return { ...bucket, total: c.total, completed: c.completed, cancelled: c.cancelled, no_show: c.no_show };
   });
 

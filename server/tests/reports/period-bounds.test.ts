@@ -31,7 +31,7 @@ describe('report period bounds (audit A10-01)', () => {
   });
 
   it('never lets the bucket walk spin', () => {
-    expect(buckets('2026-01-01', '2026-01-03', 'day')).toHaveLength(3);
-    expect(() => buckets('9999-12-31', '9999-12-31', 'day')).toThrow('did not advance');
+    expect(buckets('2026-01-01', '2026-01-03', 'day', 6)).toHaveLength(3);
+    expect(() => buckets('9999-12-31', '9999-12-31', 'day', 6)).toThrow('did not advance');
   });
 });

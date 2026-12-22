@@ -7,7 +7,8 @@ import { isApiError } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { usePermissions } from '../hooks/usePermissions';
 import { invalidateOrgLogo, useOrgLogo } from '../layout/logoStore';
-import { Alert, Button, Card, FileTrigger, Input, PageHeader, SegmentedControl, Skeleton, Toggle } from '../components/ui';
+import { Alert, Button, Card, FileTrigger, Input, PageHeader, SegmentedControl, Select, Skeleton, Toggle } from '../components/ui';
+import { DEFAULT_WEEK_STARTS_ON, WEEK_DAYS, dateLocale } from '../utils/date';
 
 /**
  * 021 US17 (FR-112, MVP v1.16 §5): the organisation's logo — shown here and in every member's top bar; uploaded by
@@ -68,9 +69,16 @@ function LogoCard({ organizationId, hasLogo, onUploaded }: { organizationId: str
   );
 }
 
+/** The seven days of the week as the reader's language names them (the clinic picks which one starts its week). */
+function weekDayOptions(language: string) {
+  const format = new Intl.DateTimeFormat(dateLocale(language), { weekday: 'long', timeZone: 'UTC' });
+  // 7 January 2024 is a Sunday, so day number 0 … 6 lands on Sunday … Saturday.
+  return WEEK_DAYS.map((day) => ({ value: String(day), label: format.format(new Date(Date.UTC(2024, 0, 7 + day))) }));
+}
+
 export default function AdminOrg() {
   const { user, updateUser } = useAuth();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [org, setOrg] = useState<organizationsApi.Organization | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -117,6 +125,8 @@ export default function AdminOrg() {
         services_need_record: org.services_need_record ?? false,
         // 053 (MVP v1.51 §5, §28 RX15): the clinic's licence on the prescription letterhead, and its paper.
         prescription_paper_size: org.prescription_paper_size ?? 'a5',
+        // Owner decision 2026-12-22: the clinic's first day of the week (Saturday unless it chose another).
+        week_starts_on: org.week_starts_on ?? DEFAULT_WEEK_STARTS_ON,
       });
       loaded(updated);
       if (user.organization?.id === updated.id) {
@@ -178,6 +188,18 @@ export default function AdminOrg() {
               onChange={(size) => {
                 if (!size) return;
                 setOrg((prev) => (prev ? { ...prev, prescription_paper_size: size } : prev));
+                setSuccess(null);
+              }}
+            />
+            {/* Owner decision 2026-12-22: the calendar's week view and a weekly report start on this day. */}
+            <Select
+              name="week_starts_on"
+              label={t('organization.week_starts_on')}
+              hint={t('organization.week_starts_on_hint')}
+              value={String(org.week_starts_on ?? DEFAULT_WEEK_STARTS_ON)}
+              options={weekDayOptions(i18n.language)}
+              onChange={(e) => {
+                setOrg((prev) => (prev ? { ...prev, week_starts_on: Number(e.target.value) } : prev));
                 setSuccess(null);
               }}
             />

@@ -1,6 +1,6 @@
 import { body } from 'express-validator';
 import { enumIn, msg, optionalEmail, optionalPhone, optionalString, uuidParam, isTimeZone } from '../../shared/validation';
-import { FOLLOW_UP_WINDOW_DAYS, FREE_FOLLOW_UPS, PRESCRIPTION_PAPER_SIZES } from './organization.constants';
+import { FOLLOW_UP_WINDOW_DAYS, FREE_FOLLOW_UPS, PRESCRIPTION_PAPER_SIZES, WEEK_STARTS_ON } from './organization.constants';
 import { currencyBody } from '../billing-settings/billing-settings.validator';
 
 export const validateOrganizationId = [uuidParam('id')];
@@ -17,6 +17,15 @@ const OPTIONAL_FIELDS = [
   currencyBody,
   body('timezone').optional().custom(isTimeZone).withMessage(msg('validation.invalid_value', 'timezone')),
   enumIn('locale', ['en', 'ar']),
+  // Owner decision 2026-12-22: the clinic's first day of the week - a day number 0 (Sunday) … 6 (Saturday).
+  body('week_starts_on')
+    .optional()
+    .custom((value) => typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value)))
+    .withMessage(msg('validation.out_of_range', 'week_starts_on', WEEK_STARTS_ON))
+    .bail()
+    .isInt(WEEK_STARTS_ON)
+    .withMessage(msg('validation.out_of_range', 'week_starts_on', WEEK_STARTS_ON))
+    .toInt(),
   // 027: `status` and `subscription_plan` are platform-owned and no longer accepted here.
   body('patient_number_prefix').optional({ values: 'null' }).matches(/^[A-Z0-9]{1,5}-$/).withMessage(msg('validation.invalid_value', 'patient_number_prefix')),
   // 021 (MVP v1.16 §5, FR-122): a whole number of days, 1–365 — null is refused too (the column is NOT NULL).

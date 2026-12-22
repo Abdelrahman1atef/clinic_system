@@ -1,7 +1,7 @@
 import { AppError, forbidden, notFound } from '../../shared/errors';
 
 import { dashboardPrefix, remember, reportKey } from '../../shared/cache';
-import { dateInZone } from '../../shared/time';
+import { DEFAULT_WEEK_STARTS_ON, dateInZone } from '../../shared/time';
 import { comparisonPeriod, defaultGrouping, validatePeriod, type GroupBy, type Range } from '../../shared/report-periods';
 import * as auditService from '../audit/audit.service';
 import * as repo from './report.repository';
@@ -67,6 +67,8 @@ export interface ReportQuery {
 /** The organisation's clock: time zone, currency, the instant the request is answered and its local day. */
 export interface OrganizationContext {
   timezone: string;
+  /** The clinic's first day of the week (0 Sunday … 6 Saturday) — a weekly report's buckets start here. */
+  week_starts_on: number;
   currency: string;
   now: Date;
   today: string;
@@ -102,12 +104,21 @@ const DEFAULT_CURRENCY = 'SAR';
 
 const firstOfMonth = (day: string) => `${day.slice(0, 7)}-01`;
 
-/** The organisation's time zone and currency, and "now" / "today" from {@link reportClock} (FR-030). */
+/**
+ * The organisation's time zone, first day of the week and currency, and "now" / "today" from {@link reportClock}
+ * (FR-030). The week start is read here, once per request, so a weekly bucket is the clinic's week and not Sunday's.
+ */
 export const organizationContext = async (organization_id: string): Promise<OrganizationContext> => {
   const org = await repo.findOrganization(organization_id);
   const timezone = org?.timezone || DEFAULT_TIMEZONE;
   const now = reportClock.now();
-  return { timezone, currency: org?.currency || DEFAULT_CURRENCY, now, today: dateInZone(now, timezone) };
+  return {
+    timezone,
+    week_starts_on: org?.week_starts_on ?? DEFAULT_WEEK_STARTS_ON,
+    currency: org?.currency || DEFAULT_CURRENCY,
+    now,
+    today: dateInZone(now, timezone),
+  };
 };
 
 /**
@@ -286,6 +297,7 @@ export const getDashboard = async (query: ReportQuery, actor: Actor, scope: Repo
 const revenueInput = (actor: Actor, { context, filters }: ResolvedReport): RevenueInput => ({
   organization_id: actor.organization_id,
   timezone: context.timezone,
+  week_starts_on: context.week_starts_on,
   from: filters.from,
   to: filters.to,
   group_by: filters.group_by,
@@ -302,7 +314,7 @@ export const getRevenue = async (query: ReportQuery, actor: Actor, scope: Report
     'revenue',
     scope,
     actor,
-    { ...resolved.filters },
+    { ...resolved.filters, week_starts_on: resolved.context.week_starts_on },
     async () => ({ ...metaOf(scope, resolved.context, resolved.filters, comparison), ...(await revenueAnswer(revenueInput(actor, resolved), comparison)) }),
     query.fresh
   );
@@ -317,7 +329,7 @@ export const getRevenueByDoctor = async (query: ReportQuery, actor: Actor, scope
     'revenue_by_doctor',
     scope,
     actor,
-    { ...resolved.filters },
+    { ...resolved.filters, week_starts_on: resolved.context.week_starts_on },
     async () => ({ ...metaOf(scope, resolved.context, resolved.filters), ...(await byDoctorAnswer(revenueInput(actor, resolved))) }),
     query.fresh
   );
@@ -333,7 +345,7 @@ export const getRevenueByService = async (query: ReportQuery, actor: Actor, scop
     'revenue_by_service',
     scope,
     actor,
-    { ...resolved.filters, group },
+    { ...resolved.filters, group, week_starts_on: resolved.context.week_starts_on },
     async () => ({ ...metaOf(scope, resolved.context, resolved.filters), ...(await byServiceAnswer(revenueInput(actor, resolved), group)) }),
     query.fresh
   );
@@ -343,6 +355,7 @@ export const getRevenueByService = async (query: ReportQuery, actor: Actor, scop
 const practiceInput = (actor: Actor, { context, filters }: ResolvedReport): PracticeInput => ({
   organization_id: actor.organization_id,
   timezone: context.timezone,
+  week_starts_on: context.week_starts_on,
   today: context.today,
   from: filters.from,
   to: filters.to,
@@ -364,7 +377,7 @@ export const getAppointments = async (query: ReportQuery, actor: Actor, scope: R
     'appointments',
     scope,
     actor,
-    { ...resolved.filters, today: resolved.context.today },
+    { ...resolved.filters, today: resolved.context.today, week_starts_on: resolved.context.week_starts_on },
     async () => ({ ...metaOf(scope, resolved.context, resolved.filters, comparison), ...(await appointmentsAnswer(practiceInput(actor, resolved), comparison)) }),
     query.fresh
   );
@@ -389,7 +402,7 @@ export const getNoShows = async (query: ReportQuery, actor: Actor, scope: Report
     'no_shows',
     scope,
     actor,
-    { ...resolved.filters, ...page },
+    { ...resolved.filters, ...page, week_starts_on: resolved.context.week_starts_on },
     async () => ({ ...metaOf(scope, resolved.context, resolved.filters), ...(await noShowsAnswer(practiceInput(actor, resolved), page)) }),
     query.fresh
   );
@@ -409,7 +422,7 @@ export const getPatients = async (query: ReportQuery, actor: Actor, scope: Repor
     'patients',
     scope,
     actor,
-    { ...resolved.filters },
+    { ...resolved.filters, week_starts_on: resolved.context.week_starts_on },
     async () => ({
       ...metaOf(scope, resolved.context, resolved.filters, comparison),
       ...(await patientsAnswer(practiceInput(actor, resolved), comparison, scope === 'all')),

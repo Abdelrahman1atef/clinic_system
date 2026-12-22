@@ -44,14 +44,28 @@ export const parseDate = (value: string): Date => new Date(`${value}T00:00:00.00
 /** 0 (Sunday) … 6 (Saturday) for a "YYYY-MM-DD" string. */
 export const weekdayOf = (value: string): number => parseDate(value).getUTCDay();
 
+/** The days of the week as {@link weekdayOf} numbers, in calendar order. */
+export const WEEK_DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
+
+/**
+ * Owner decision 2026-12-22: a clinic's week starts on Saturday unless the clinic says otherwise. This is the default of
+ * `Organization.week_starts_on`, and what a caller reads when a row carries no value - never an implicit Sunday.
+ */
+export const DEFAULT_WEEK_STARTS_ON = 6;
+
 export const addDays = (value: string, days: number): string => {
   const d = parseDate(value);
   d.setUTCDate(d.getUTCDate() + days);
   return isoDate(d);
 };
 
-/** The Sunday that starts the week containing `value`. */
-export const startOfWeek = (value: string): string => addDays(value, -weekdayOf(value));
+/**
+ * The day that starts the week containing `value`, for a clinic whose week starts on `weekStartsOn` (0 Sunday … 6
+ * Saturday — `Organization.week_starts_on`). The start day is passed in on purpose: a week that starts on Sunday is a
+ * choice a clinic makes, not something a helper decides on its own.
+ */
+export const startOfWeek = (value: string, weekStartsOn: number): string =>
+  addDays(value, -((weekdayOf(value) - weekStartsOn + 7) % 7));
 
 /** Whole days from one "YYYY-MM-DD" to another (negative when `to` is earlier). */
 export const daysBetween = (from: string, to: string): number => Math.round((parseDate(to).getTime() - parseDate(from).getTime()) / 86_400_000);

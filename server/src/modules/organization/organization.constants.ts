@@ -12,6 +12,8 @@ export type OrganizationStatus = $Enums.OrganizationStatus;
 export const ORGANIZATION_UPDATABLE_FIELDS = [
   'name', 'name_ar', 'email', 'phone', 'website', 'tax_id', 'license_number',
   'currency', 'timezone', 'locale', 'patient_number_prefix', 'follow_up_window_days',
+  // Owner decision 2026-12-22: the clinic's first day of the week (0 Sunday … 6 Saturday) - Saturday unless it chooses.
+  'week_starts_on',
   // 021 (MVP v1.16 §10 r.FR-070, research R24): off by default; turning it off hides dictation for every user.
   'voice_dictation_enabled',
   'mfa_required_for_all',
@@ -35,6 +37,13 @@ export const PRESCRIPTION_PAPER_SIZES = Object.values($Enums.PrescriptionPaperSi
  * already issued.
  */
 export const ORGANIZATION_CREATE_FIELDS = [...ORGANIZATION_UPDATABLE_FIELDS, 'country'] as const;
+
+/**
+ * Owner decision 2026-12-22: the days of the week as `getUTCDay` numbers - 0 Sunday … 6 Saturday. The clinic's week (the
+ * calendar's week view, a weekly report's buckets) starts on `Organization.week_starts_on`, Saturday by default (the
+ * migration's CHECK holds the same range).
+ */
+export const WEEK_STARTS_ON = { min: 0, max: 6, default: 6 } as const;
 
 /** MVP v1.16 §5 / §9 rule 23 (FR-122): the follow-up window, in days (the hub_cycle migration's CHECK holds the same). */
 export const FOLLOW_UP_WINDOW_DAYS = { min: 1, max: 365 } as const;
