@@ -68,9 +68,9 @@ Say ('                    data    ' + $DataRoot)
 if (-not (Test-Path -LiteralPath $psql)) { throw ('the database client is not there: ' + $psql) }
 if (-not (Test-Path -LiteralPath $envFile)) { throw ('the installation has no .env: ' + $envFile) }
 $databaseUrl = Get-LibpqUrl (Get-DotEnvValue $envFile 'DATABASE_URL')
-# `-t -A -c` as three flags, not `-tAc`: on Windows the combined form left psql treating the statement as an extra argument, so the query never ran and
-# the proof saw an empty history. The first run of this file reported exactly that.
-$rows = & $psql $databaseUrl -t -A -c 'select migration_name from _prisma_migrations where finished_at is not null order by started_at'
+# Flags first, the connection string last: Windows' psql does not permute its arguments, so anything after the dbname is an "extra command-line argument"
+# and is ignored - which is how the first two runs of this file saw an empty migration history. `-t -A -c` as three flags, not `-tAc`, for the same reason.
+$rows = & $psql -t -A -c 'select migration_name from _prisma_migrations where finished_at is not null order by started_at' $databaseUrl
 if ($LASTEXITCODE -ne 0) { throw 'the database would not say which migrations it has applied' }
 $applied = @()
 foreach ($row in $rows) { $name = ([string]$row).Trim(); if ($name -ne '') { $applied += $name } }
