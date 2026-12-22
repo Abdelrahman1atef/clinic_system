@@ -50,10 +50,12 @@ const SAFE: Entry[] = [
  * #370: empty, and that is the state to keep it in. Every file that reaches the client now does it through a seam that was chosen for the profile, or catches the
  * refusal - so a new entry here is a new defect, not a backlog item. An entry needs the issue that tracks it, because a promise without one is a permission slip.
  */
-const DEBT: Entry[] = [
-  // The one file left: #382 fixes it (the export link moves to the challenge store), so this line goes when that merges.
-  { file: 'modules/tenant-export/tenant-export.service.ts', reason: '#370: the export link is minted in Redis, so exporting the clinic\'s data on its own machine would fail' },
-];
+/**
+ * #370: empty, and that is the state to keep it in. Every file that reaches the client now does it through a seam chosen for the profile, or catches the
+ * refusal, or is not reachable on a clinic's machine at all - so a new entry here is a new defect, not a backlog item. An entry needs the issue that tracks it,
+ * because a promise without one is a permission slip.
+ */
+const DEBT: Entry[] = [];
 
 const srcDir = path.resolve(__dirname, '../../src');
 const rel = (file: string) => path.relative(srcDir, file).split(path.sep).join('/');
