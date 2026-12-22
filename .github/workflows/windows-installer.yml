@@ -156,8 +156,11 @@ jobs:
           set -euo pipefail
           # `-DallowToChangeInstallationDirectory` because that is what electron-builder passes when the flag in `package.json` is on: without it the
           # setup compiles with no folder page, which is the state this job existed for a whole merge cycle and did not notice (#393).
-          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DallowToChangeInstallationDirectory installer/harness.nsi
-          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DallowToChangeInstallationDirectory -DBUILD_UNINSTALLER installer/harness.nsi
+          # `-DVERSION` because the real build gets it from electron-builder (it is the shell's version, and the setup writes it into the installation
+          # record the update gate reads). `installer.nsh` refuses to compile without it, on purpose - a setup that cannot name its version must not
+          # ship - so this harness supplies one. It is a fixed value, not the product's: this job compiles the script, it does not build a release.
+          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DVERSION=0.0.0 -DallowToChangeInstallationDirectory installer/harness.nsi
+          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DVERSION=0.0.0 -DallowToChangeInstallationDirectory -DBUILD_UNINSTALLER installer/harness.nsi
           rm -f installer/compile-check.exe installer/compile-check-uninstaller.exe
 
       # #393: `installer.nsh` refuses to compile without the define, so a setup that asks no folder cannot be built. A guard nobody has watched fire is
@@ -167,7 +170,9 @@ jobs:
         working-directory: desktop
         run: |
           set -euo pipefail
-          if NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD installer/harness.nsi > no-page.log 2>&1; then
+          # `-DVERSION` for the same reason as above: without it this would fail on the version guard and this case would pass while proving nothing
+          # about the folder page.
+          if NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DVERSION=0.0.0 installer/harness.nsi > no-page.log 2>&1; then
             echo "the harness compiled with no allowToChangeInstallationDirectory: a setup that asks no folder can be built again" >&2
             exit 1
           fi
