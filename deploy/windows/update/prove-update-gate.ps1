@@ -301,6 +301,22 @@ try {
   # to be accepted, for a reason that has nothing to do with the product, and it did exactly that.
   Check 'A11 accepted' $accepted 0 'ACCEPTED  kelancare 0.2.0 can be applied to this installation' 53687091200
 
+  # A11b: the measurement itself. A11 supplies synthetic room so the acceptance row is deterministic on any runner, which leaves `Get-Volume`, the
+  # `DriveInfo` fallback and the "cannot say" refusal with no row that runs them - and that is the code this change fixes. So this row asks the gate to
+  # measure for real and accepts either an acceptance or a genuine not-enough-room refusal; what it will not accept is "this machine cannot say how much
+  # room it has", which is what an unreadable volume used to become when it was read as 0 GB.
+  $measured = Invoke-Gate $accepted -1
+  $measuredLines = @($measured.text -split "`n" | Where-Object { $_.Trim() -ne '' })
+  $measuredFirst = '(no line)'
+  if ($measuredLines.Count -gt 0) { $measuredFirst = $measuredLines[0] }
+  $measuredOk = (($measured.code -eq 0) -or ($measured.code -eq 3 -and $measured.text -match 'GB free, and the update needs 6 GB'))
+  $measuredNotBlind = (-not ($measured.text -match 'cannot say how much room'))
+  if ($measuredOk -and $measuredNotBlind) {
+    Pass ('A11b the measurement runs: exit ' + $measured.code + '  ' + $measuredFirst)
+  } else {
+    Fail ('A11b the measurement: expected ACCEPTED or a real room refusal, got exit ' + $measured.code + ': ' + $measured.text)
+  }
+
   $noManifestSignature = New-Package -Name 'A0' -NoManifestSignature
   Check 'A0 manifest signature missing' $noManifestSignature 4 "the update package's manifest is not signed, and this machine only applies signed updates"
 
