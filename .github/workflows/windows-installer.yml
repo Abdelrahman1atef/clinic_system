@@ -283,12 +283,13 @@ jobs:
           Write-Host ('running ' + $setup.FullName + ' (' + [math]::Round($setup.Length / 1MB) + ' MB)')
           # The two files the page writes, in the page's format: UTF-16 with a byte order mark, four lines, in this order, then the password on its own.
           # `[System.Text.Encoding]::Unicode` writes the mark, which is what the setup's reader skips.
-          $answers = "El Nasr Dental Clinic`r`n" + [regex]::Unescape('\u0639\u064A\u0627\u062F\u0629\u0020\u0627\u0644\u0646\u0635\u0631\u0020\u0644\u0644\u0623\u0633\u0646\u0627\u0646') + "`r`nEG`r`nowner@elnasr.clinic`r`n"
+          $expectedAr = [regex]::Unescape('\u0639\u064A\u0627\u062F\u0629\u0020\u0627\u0644\u0646\u0635\u0631\u0020\u0644\u0644\u0623\u0633\u0646\u0627\u0646')
+          $answers = "El Nasr Dental Clinic`r`n" + $expectedAr + "`r`nEG`r`nowner@elnasr.clinic`r`n"
           $answersPath = Join-Path 'D:\setup' 'kelancare-clinic.txt'
           $passwordPath = Join-Path 'D:\setup' 'kelancare-owner-password.txt'
           [System.IO.File]::WriteAllText($answersPath, $answers, [System.Text.Encoding]::Unicode)
           [System.IO.File]::WriteAllText($passwordPath, 'Nasr-Clinic-2026', [System.Text.Encoding]::Unicode)
-          Write-Host ('answers written beside the setup: ' + $answersPath + ' (' + (Get-Item -LiteralPath $answersPath).Length + ' bytes, arabic name ' + ([char[]]$answers)[0..0].Length + ' line(s))')
+          Write-Host ('answers written beside the setup: ' + $answersPath + ' (' + (Get-Item -LiteralPath $answersPath).Length + ' bytes; the Arabic name in it is ' + $expectedAr.Length + ' characters)')
           # The artifact arrives with a zone marker; SmartScreen is what a person sees and what signing would remove, and this lane is not testing
           # SmartScreen. Unblocked, the setup runs.
           Unblock-File -LiteralPath $setup.FullName

@@ -866,4 +866,8 @@ test('a managed install hands the clinic over in a file beside the setup, and th
   assert.match(installJob, /\[System\.IO\.File\]::WriteAllText\(\$answersPath, \$answers, \[System\.Text\.Encoding\]::Unicode\)/, 'the answers file is written as UTF-16 with a mark');
   assert.match(installJob, /\[System\.IO\.File\]::WriteAllText\(\$passwordPath, 'Nasr-Clinic-2026', \[System\.Text\.Encoding\]::Unicode\)/, 'and so is the password file');
   assert.equal(/KELANCARE_CLINIC_NAME_AR:/.test(installJob), false, 'this job hands the answers over in the files only, so a failure of the file path cannot be covered by the environment');
+  // And the line the job prints measures the thing it names: a slice of the answers string is always one element, so it reports a constant and reads as
+  // a measurement - which is how a green log hides what it did not check.
+  assert.equal(/\[0\.\.0\]\.Length/.test(installJob), false, 'the log does not report a constant in place of a measurement');
+  assert.match(installJob, /the Arabic name in it is ' \+ \$expectedAr\.Length \+ ' characters/, "it reports the Arabic name's own length");
 });
