@@ -538,24 +538,10 @@ FunctionEnd
   !insertmacro StopClinicService "clinic-api" "the clinic's API"
   !insertmacro StopClinicService "kelancare-postgres" "the database"
 
-  ; 2. The program itself - the API, the runtime, the database's binaries, the gateway: the tree `native-stack.ps1` installed, which the setup's own folder
-  ;    does not contain. Not during an upgrade, where the new version installs over it. Removed only when it is recognisably the clinic's, so a folder
-  ;    somebody else put there is left alone.
-  ${If} $ClinicUpgrade == "1"
-    DetailPrint "This is an upgrade, not an uninstall: the clinic's program stays where the new version expects it."
-    FileWrite $9 "installation: kept - the setup is replacing it, not removing it$\r$\n"
-    FileSeek $9 0 END
-  ${ElseIf} ${FileExists} "$ClinicRoot\Host\bin\WinSW.exe"
-  ${AndIf} ${FileExists} "$ClinicRoot\Host\app\dist\server.js"
-    DetailPrint "Removing the clinic's installation: $ClinicRoot"
-    RMDir /r "$ClinicRoot"
-    FileWrite $9 "installation: removed $ClinicRoot$\r$\n"
-    FileSeek $9 0 END
-  ${Else}
-    DetailPrint "The clinic's installation is not where this product puts it ($ClinicRoot); nothing there was removed."
-    FileWrite $9 "installation: not found at $ClinicRoot, nothing removed there$\r$\n"
-    FileSeek $9 0 END
-  ${EndIf}
+  ; 3 and 4 come before 2 on purpose: both run a script out of `$INSTDIR\resources`, and the step that removes the installation takes that folder with
+  ; it. On the chosen-folder run the hosts step reported `The argument '...\remove-clinic-host.ps1' to the -File parameter does not exist`
+  ; on a script the setup itself had just deleted, and left `127.0.0.1 clinic.local` in the file - a name on a machine that no longer runs the
+  ; clinic.
   ; 3. The name this installation put in the hosts file, and only that line: the script reads the file, removes the lines that resolve the clinic's own name
   ;    from loopback, and says how many it removed. Not during an upgrade - the setup that follows needs the name to resolve for its own trust step.
   ${If} $ClinicUpgrade == "1"
@@ -578,6 +564,24 @@ FunctionEnd
   Pop $0
   DetailPrint "trust-root.ps1 -Remove exited $0 (0 = removed, 3 = no record of one this product added, so nothing was removed)"
 
+  ; 2. The program itself - the API, the runtime, the database's binaries, the gateway: the tree `native-stack.ps1` installed, which the setup's own folder
+  ;    does not contain. Not during an upgrade, where the new version installs over it. Removed only when it is recognisably the clinic's, so a folder
+  ;    somebody else put there is left alone.
+  ${If} $ClinicUpgrade == "1"
+    DetailPrint "This is an upgrade, not an uninstall: the clinic's program stays where the new version expects it."
+    FileWrite $9 "installation: kept - the setup is replacing it, not removing it$\r$\n"
+    FileSeek $9 0 END
+  ${ElseIf} ${FileExists} "$ClinicRoot\Host\bin\WinSW.exe"
+  ${AndIf} ${FileExists} "$ClinicRoot\Host\app\dist\server.js"
+    DetailPrint "Removing the clinic's installation: $ClinicRoot"
+    RMDir /r "$ClinicRoot"
+    FileWrite $9 "installation: removed $ClinicRoot$\r$\n"
+    FileSeek $9 0 END
+  ${Else}
+    DetailPrint "The clinic's installation is not where this product puts it ($ClinicRoot); nothing there was removed."
+    FileWrite $9 "installation: not found at $ClinicRoot, nothing removed there$\r$\n"
+    FileSeek $9 0 END
+  ${EndIf}
   ; 5. The folder the earlier name used, so an installation made before the rename does not survive this one.
   !insertmacro RemoveOldInstallFolder
 
