@@ -188,7 +188,7 @@ if ($LASTEXITCODE -ne 0) { throw ('npm ci --omit=dev exited ' + $LASTEXITCODE + 
 # 079 (#357, #359): `--omit=dev` still installs every package's own tests, examples and readme - the files a package's author kept for other developers,
 # which nothing that runs imports. They are removed here, and the installation is checked for what it must still hold afterwards rather than trusted.
 $nodeModules = Join-Path $serverTarget 'node_modules'
-foreach ($file in @('dist\server.js', 'dist\cli\bootstrap.js', 'node_modules\prisma\build\index.js')) {
+foreach ($file in @('dist\server.js', 'dist\cli\bootstrap.js', 'dist\cli\update\cli.js', 'node_modules\prisma\build\index.js')) {
   if (-not (Test-Path -LiteralPath (Join-Path $serverTarget $file))) { throw ('npm ci --omit=dev did not install something the installation runs: ' + $file) }
 }
 $pruned = 0
