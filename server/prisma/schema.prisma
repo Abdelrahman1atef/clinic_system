@@ -4714,6 +4714,23 @@ model TenantLimitOverride {
   @@map("tenant_limit_overrides")
 }
 
+/// #387: one row per notice per month, so a clinic whose only store is its database still gets its monthly plan-limit notice
+/// exactly once. Tenant-scoped on purpose: the claim names an organisation, so it lives under the tenant policy like every
+/// other clinic row rather than in `idempotency_records`, which is exempt from row-level security because the answers stored
+/// there are not tenant data (`tests/architecture/idempotency-callers.test.ts` is what holds that).
+model LimitNoticeClaim {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  /// The calendar month in the clinic's own time zone, `YYYY-MM`.
+  month           String   @db.VarChar(7)
+  /// `stopped`, or `<limit>:<level>` for the 80 % and 100 % thresholds.
+  tag             String   @db.VarChar(40)
+  created_at      DateTime @default(now())
+
+  @@unique([organization_id, month, tag])
+  @@map("limit_notice_claims")
+}
+
 /// Global.
 model FeatureFlag {
   id              String    @id @default(uuid()) @db.Uuid

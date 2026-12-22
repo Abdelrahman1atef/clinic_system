@@ -119,3 +119,28 @@ export const withLocks = <T>(organization_id: string, kinds: readonly string[], 
     },
     { timeout: 30_000, maxWait: 30_000 }
   );
+
+// ---- monthly notice claims (#387) --------------------------------------------------------------------------------------
+
+/**
+ * Takes this month's notice for `tag`; true when this caller's insert won.
+ *
+ * The unique key is the whole of the mutual exclusion - a conflict means somebody else has this month - so two callers cannot
+ * both send. The bypass client, like every other read and write in this module: the claim is about the organisation the caller
+ * names, whichever request context it runs in, and a clinic's own machine has no Redis to keep it in.
+ */
+export const claimNotice = async (organization_id: string, month: string, tag: string): Promise<boolean> => {
+  try {
+    await prisma.limitNoticeClaim.create({ data: { organization_id, month, tag } });
+    return true;
+  } catch (err) {
+    // `P2002`: the unique key refused the insert. Read off the error's own code rather than importing the Prisma value here,
+    // which is the same shape the layering rule asks for everywhere else.
+    if ((err as { code?: unknown })?.code === 'P2002') return false;
+    throw err;
+  }
+};
+
+/** Gives the month back, so a plan change or an override change re-arms the notices. */
+export const clearNoticeClaims = (organization_id: string, month: string): Promise<{ count: number }> =>
+  prisma.limitNoticeClaim.deleteMany({ where: { organization_id, month } });
