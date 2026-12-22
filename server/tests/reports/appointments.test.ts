@@ -187,12 +187,16 @@ describe('GET /reports/appointments', () => {
 
   it('trends per bucket, every bucket listed and clipped to the period', async () => {
     const weeks = await read(`${OCTOBER}&group_by=week`);
+    // Owner decision 2026-12-22: the weeks are the clinic's weeks — Saturday first by default — so October's first week
+    // ends on Friday 2 October, the appointments of Saturday 3 October move into the second week, and Saturday 31 October
+    // is a week of its own. The period's totals are unchanged: 95 appointments, 58 completed, 12 cancelled, 8 no-shows.
     expect(weeks.trend).toEqual([
-      { period: '2026-09-27', from: '2026-10-01', to: '2026-10-03', total: 29, completed: 20, cancelled: 6, no_show: 3 },
-      { period: '2026-10-04', from: '2026-10-04', to: '2026-10-10', total: 56, completed: 38, cancelled: 6, no_show: 5 },
-      { period: '2026-10-11', from: '2026-10-11', to: '2026-10-17', total: 6, completed: 0, cancelled: 0, no_show: 0 },
-      { period: '2026-10-18', from: '2026-10-18', to: '2026-10-24', total: 4, completed: 0, cancelled: 0, no_show: 0 },
-      { period: '2026-10-25', from: '2026-10-25', to: '2026-10-31', total: 0, completed: 0, cancelled: 0, no_show: 0 },
+      { period: '2026-09-26', from: '2026-10-01', to: '2026-10-02', total: 28, completed: 20, cancelled: 6, no_show: 2 },
+      { period: '2026-10-03', from: '2026-10-03', to: '2026-10-09', total: 57, completed: 38, cancelled: 6, no_show: 6 },
+      { period: '2026-10-10', from: '2026-10-10', to: '2026-10-16', total: 6, completed: 0, cancelled: 0, no_show: 0 },
+      { period: '2026-10-17', from: '2026-10-17', to: '2026-10-23', total: 4, completed: 0, cancelled: 0, no_show: 0 },
+      { period: '2026-10-24', from: '2026-10-24', to: '2026-10-30', total: 0, completed: 0, cancelled: 0, no_show: 0 },
+      { period: '2026-10-31', from: '2026-10-31', to: '2026-10-31', total: 0, completed: 0, cancelled: 0, no_show: 0 },
     ]);
     const days = await read(OCTOBER);
     expect(days.trend).toHaveLength(31);

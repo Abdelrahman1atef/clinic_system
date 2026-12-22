@@ -100,7 +100,8 @@ describe('appointments: calendar availability', () => {
     const entries = res.body.data.availability as Availability[];
     expect(entries).toHaveLength(7);
     expect(entries.map((e) => e.date)).toEqual(res.body.data.days);
-    expect((entries.find((e) => e.date === monday) as Availability).providers[drA.id]).toEqual([{ start_time: '09:00', end_time: '12:00' }]);
+    // The provider's Sunday hours, whichever column the week puts them in.
+    expect((entries.find((e) => e.date === sunday) as Availability).providers[drA.id]).toEqual([{ start_time: '09:00', end_time: '12:00' }]);
     expect((res.body.data.groups as Group[]).map((g) => g.key)).toEqual([drA.id]);
   });
 

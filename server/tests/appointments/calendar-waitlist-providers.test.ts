@@ -3,6 +3,7 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
 import { seedBranchCalendar, seedProvider, nextDate } from '../setup/scheduling';
+import { addDays } from '../../src/shared/time';
 import { msg } from '../setup/i18n';
 
 /** Spec §8 calendar views + §20 qualifier (a) (US3), waitlist (US4), §6 provider schedules (US5). */
@@ -58,7 +59,10 @@ describe('appointments: calendar, waitlist, providers', () => {
       const res = await request(app).get(`/api/v1/appointments/calendar?view=week&date=${tuesday}&provider_id=${drA.id}`).set(bearer(token));
       expect(res.status).toBe(200);
       expect(res.body.data.days).toHaveLength(7);
-      expect(res.body.data.days[0]).toBe(sunday);
+      // Owner decision 2026-12-22: the week starts on the clinic's first day of the week — Saturday by default — so the
+      // seven days run from the Saturday before this Sunday.
+      expect(res.body.data.days[0]).toBe(addDays(sunday, -1));
+      expect(res.body.data.days).toContain(sunday);
       expect(res.body.data.total).toBe(3);
       expect(res.body.data.groups).toHaveLength(1);
     });
