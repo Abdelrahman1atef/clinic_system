@@ -192,7 +192,7 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('procurement', 'prepare',                   true,  true,  false,      false,     false,     false),
   row('equipment', 'read',                        true,  true,  false,      false,     false,     false),
   row('equipment', 'prepare',                     true,  true,  false,      false,     false,     false),
-  row('equipment', 'approve',                     true,  true,  false,      false,     false,     false),
+  row('equipment', 'approve',                     true,  false, false,      false,     false,     false),
   row('einvoicing', 'read',                       true,  true,  false,      false,     false,     true),
   row('einvoicing', 'manage',                     true,  false, false,      false,     false,     false),
   row('documents', 'read',                        true,  true,  true,       true,      false,     false),

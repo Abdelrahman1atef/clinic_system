@@ -31,8 +31,7 @@ FROM (VALUES
     ('admin', 'equipment',   'read',    'all'),
     ('owner', 'equipment',   'prepare', 'all'),
     ('admin', 'equipment',   'prepare', 'all'),
-    ('owner', 'equipment',   'approve', 'all'),
-    ('admin', 'equipment',   'approve', 'all')
+    ('owner', 'equipment',   'approve', 'all')
 ) AS g ("slug", "resource", "action", "scope")
 JOIN "roles" r ON r."is_system" = true AND r."slug" = g."slug"
 JOIN "permissions" p ON p."resource" = g."resource" AND p."action" = g."action"
