@@ -1222,7 +1222,8 @@ describe('<Encounter>', () => {
       vi.mocked(encountersApi.get).mockResolvedValue(detail({ updated_at: '2026-10-04T09:00:00.000Z', treatment_plan_id: null }));
       vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [{ id: 'tp1', plan_number: 'TP-00001', title: 'Plan', status: 'accepted' }] } as never);
       vi.mocked(encountersApi.setTreatmentPlan).mockRejectedValueOnce(makeApiError(409, 'This record was changed by someone else', {}, { code: 'stale_write' }));
-      renderEncounter();
+      // The plan link is on the visit page with Plans Read.
+      renderEncounter({ ...doctorUser, permissions: [...doctorUser.permissions, 'treatment_plans:read'] });
       await screen.findByText('Visit ENC-00001');
 
       await user.click(await screen.findByRole('button', { name: /TP-00001/ }));
