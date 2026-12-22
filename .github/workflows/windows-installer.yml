@@ -831,6 +831,6 @@ jobs:
           $database = Join-Path $data 'Database'
           if (-not (Test-Path -LiteralPath $database)) { throw "the clinic's database directory is gone" }
           $count = (Get-ChildItem -LiteralPath $database -Force | Measure-Object).Count
-          Write-Host ('the clinic's data is still there: ' + $count + ' entries in ' + $database)
+          Write-Host ("the clinic's data is still there: $count entries in $database")
           if ($count -eq 0) { throw "the clinic's database directory is empty" }
 
