@@ -241,6 +241,9 @@ foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic
 function Invoke-Gate([string]$PackageDir, [int64]$FreeBytes = -1) {
   $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $GateScript, '-Package', $PackageDir, '-InstallRoot', $InstallRoot, '-DataRoot', $DataRoot)
   if ($FreeBytes -ge 0) { $arguments += @('-FreeBytes', [string]$FreeBytes) }
+  # 079: what this proof actually hands the gate, printed before the gate runs. A11 and A10 both supply a room figure and both came back "0 GB free", so the
+  # figure was not arriving - and a row that reports the symptom without the argument cannot tell a product fault from a harness one.
+  Say ('        gate: FreeBytes=' + [string]$FreeBytes + ' arguments=' + (($arguments | ForEach-Object { [string]$_ }) -join ' '))
   $output = & powershell @arguments 2>&1
   $code = $LASTEXITCODE
   return @{ code = $code; text = (@($output) | ForEach-Object { [string]$_ }) -join "`n" }
