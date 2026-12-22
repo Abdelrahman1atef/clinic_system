@@ -109,6 +109,14 @@ jobs:
           # And the check that it is a case at all: revert the fix in a temporary copy and require that its own cases go red against it.
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\test-http-get.ps1 -ProveItBites
           if ($LASTEXITCODE -ne 0) { throw 'test-http-get.ps1 does not bite: its cases pass against the code that broke step 8' }
+      # 079 (#407): the .env merge. An installation made before a setting existed keeps a .env without it, and that is how a machine with no Redis ended
+      # up taking the Redis path in the second sign-in step.
+      - name: the .env merge keeps values and adds only what is missing
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\test-env-merge.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-env-merge.ps1 failed at its case above' }
 
       - name: the native stack
         shell: powershell

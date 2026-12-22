@@ -746,6 +746,58 @@ else {
   $init = Invoke-Native -Exe $bash -ArgList @('deploy/local/start.sh', '--demo', '--init', '--init-only') -WorkDir $script:RepoRoot
   if ($init.Code -ne 0) { Fail 3 'start.sh --init --init-only to write the installation''s .env' ('exit ' + $init.Code) 'The message above is start.sh''s own; it refuses rather than writing a half installation.' }
 }
+# 079 (#407): a setting added to `deploy\env.local.example` after an installation was made never reaches that installation. The .env is written once
+# and never overwritten - right for the secrets in it, wrong for the settings around them - so a machine installed before the challenge store moved to the
+# database kept a .env with no `CHALLENGE_STORE`, `env.ts` defaulted to `redis`, and the second sign-in step answered 500 `RedisNotInProfileError` on a
+# machine that has no Redis at all. Found on the owner's own machine on 2026-12-22; every future setting would hit the same wall, each looking like a
+# different bug.
+#
+# What this does, and what it will not do:
+#   - a key the installation's .env does not have is added, with the template's line, and its name is printed;
+#   - a key the file already has is never touched, whatever its value: the secrets in that file are the installation's, and losing one is unrecoverable;
+#   - a key whose template value is a placeholder (`GENERATE_ME`, `REPLACE_ME`, `${...}`) is NOT copied - a placeholder is not a value, and writing one
+#     would replace a missing setting with a broken one. It is named, and the step fails, because the installer cannot invent a generated secret.
+function Merge-MissingEnvKeys {
+  param([string]$Template, [string]$Target)
+  $existing = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+  foreach ($line in [System.IO.File]::ReadAllLines($Target)) {
+    if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=') { $null = $existing.Add($Matches[1]) }
+  }
+  $added = @()
+  $needValue = @()
+  $missing = @()
+  foreach ($line in [System.IO.File]::ReadAllLines($Template)) {
+    if ($line -notmatch '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=') { continue }
+    $key = $Matches[1]
+    if ($existing.Contains($key)) { continue }
+    if ($line -match 'GENERATE_ME|REPLACE_ME|\$\{') { $needValue += $key; continue }
+    $missing += $line
+    $added += $key
+  }
+  if ($missing.Count -gt 0) {
+    $text = [System.IO.File]::ReadAllText($Target)
+    $newline = "`n"
+    if ($text.Contains("`r`n")) { $newline = "`r`n" }
+    if (-not $text.EndsWith("`n")) { $text += $newline }
+    $text += ('# Added by the installer on ' + (Get-Date -Format 'yyyy-MM-dd') + ': settings this installation''s .env did not have. No value already in the file was changed.' + $newline)
+    foreach ($line in $missing) { $text += ($line + $newline) }
+    [System.IO.File]::WriteAllText($Target, $text, (New-Object System.Text.UTF8Encoding($false)))
+  }
+  return @{ Added = $added; NeedValue = $needValue }
+}
+
+if ((Test-Path -LiteralPath $envFile) -and (Test-Path -LiteralPath (Join-Path $script:RepoRoot 'deploy\env.local.example'))) {
+  $merged = Merge-MissingEnvKeys -Template (Join-Path $script:RepoRoot 'deploy\env.local.example') -Target $envFile
+  if ($merged.Added.Count -gt 0) {
+    Say ('    .env: added ' + $merged.Added.Count + ' setting(s) this installation did not have: ' + ($merged.Added -join ', '))
+  } else {
+    Say '    .env: every setting this version knows about was already in it'
+  }
+  if ($merged.NeedValue.Count -gt 0) {
+    Fail 3 ('the .env to carry ' + ($merged.NeedValue -join ', ')) ('missing from ' + $envFile) ('That setting needs a generated value and the installer will not write a placeholder over it. Add it to the file by hand - the template is deploy\env.local.example - and run the setup again.')
+  }
+}
+
 if (-not (Test-Path -LiteralPath $envFile)) { Fail 3 'the .env in the configuration directory' $envFile 'start.sh writes it where CLINIC_ENV_FILE says; its absence means the --init run did not complete.' }
 if (-not (Test-Path -LiteralPath $masterKey)) { Fail 3 'the master key in the secrets directory' $masterKey 'start.sh writes it where CLINIC_MASTER_KEY_FILE says.' }
 
