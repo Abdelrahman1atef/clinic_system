@@ -277,19 +277,28 @@ jobs:
 
       - name: run the setup, the way a person does
         shell: pwsh
-        # A silent install skips the wizard page, so the clinic's answers come from the environment - the same five values the page collects, and the
-        # same code path creates the clinic. The password is one the product accepts: 8+, upper, lower, a digit, and not a well-known one.
-        env:
-          KELANCARE_CLINIC_NAME: El Nasr Dental Clinic
-          KELANCARE_CLINIC_NAME_AR: عيادة النصر للأسنان
-          KELANCARE_CLINIC_COUNTRY: EG
-          KELANCARE_OWNER_EMAIL: owner@elnasr.clinic
-          KELANCARE_OWNER_PASSWORD: Nasr-Clinic-2026
+        # A silent install skips the wizard page, so the clinic's answers are handed to it - the same five values the page collects, and the same code
+        # path creates the clinic. The password is one the product accepts: 8+, upper, lower, a digit, and not a well-known one.
+        #
+        # 079: handed over in the two files the page writes, not in the environment. One hand-off shape rather than two, and no environment code page
+        # anywhere in the path - a design choice, not a fix for a measured defect: nothing has measured the environment path (#439), and the earlier claim
+        # that it lost the Arabic name is withdrawn (it came from a read that could not see the row, #437). This job proves the file path because that is
+        # the path a managed install uses. No `env:` block here on purpose: if the files were not what the setup read, the setup would refuse and this job
+        # would fail instead of passing on a value it got another way.
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
           if ($setup -eq $null) { throw 'the artifact holds no .exe' }
           Write-Host ('running ' + $setup.FullName + ' (' + [math]::Round($setup.Length / 1MB) + ' MB)')
+          # The two files the page writes, in the page's format: UTF-16 with a byte order mark, four lines, in this order, then the password on its own.
+          # `[System.Text.Encoding]::Unicode` writes the mark, which is what the setup's reader skips.
+          $expectedAr = [regex]::Unescape('\u0639\u064A\u0627\u062F\u0629\u0020\u0627\u0644\u0646\u0635\u0631\u0020\u0644\u0644\u0623\u0633\u0646\u0627\u0646')
+          $answers = "El Nasr Dental Clinic`r`n" + $expectedAr + "`r`nEG`r`nowner@elnasr.clinic`r`n"
+          $answersPath = Join-Path 'D:\setup' 'kelancare-clinic.txt'
+          $passwordPath = Join-Path 'D:\setup' 'kelancare-owner-password.txt'
+          [System.IO.File]::WriteAllText($answersPath, $answers, [System.Text.Encoding]::Unicode)
+          [System.IO.File]::WriteAllText($passwordPath, 'Nasr-Clinic-2026', [System.Text.Encoding]::Unicode)
+          Write-Host ('answers written beside the setup: ' + $answersPath + ' (' + (Get-Item -LiteralPath $answersPath).Length + ' bytes; the Arabic name in it is ' + $expectedAr.Length + ' characters)')
           # The artifact arrives with a zone marker; SmartScreen is what a person sees and what signing would remove, and this lane is not testing
           # SmartScreen. Unblocked, the setup runs.
           Unblock-File -LiteralPath $setup.FullName
@@ -406,6 +415,88 @@ jobs:
       # not exist on the machine until here. The checkout is AFTER the install on purpose: a job called "the setup, run on a machine that has nothing"
       # must have nothing on the machine when the setup runs, and a checkout afterwards does not change what the install saw.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # 079: the value that was destroyed on a clinic's machine and survived on every runner that never looked at it. The setup is given an Arabic clinic
+      # name; this asks the database what it holds, in the database's own encoding, and requires both names character for character. The old write path
+      # converted the name to the system code page in the installer, so on a machine whose code page is not Arabic one `?` replaced each character - while
+      # the rest of the Arabic interface rendered correctly, which is why it read as a display fault.
+      #
+      # Both names, in one run, and neither is allowed to be empty: a run that stored nothing at all must not pass by having nothing to compare, and a run
+      # that stored the English name and no Arabic one is the failure this step exists for.
+      #
+      # The expected Arabic name is written as escapes and unescaped at run time. As a literal it is at the mercy of how the step file is decoded - a
+      # BOM-less UTF-8 script read as cp1252 turns it into mojibake, and the step then fails on a correct value with a message nobody can read. Escaped,
+      # no encoding and no console code page can touch it, and the shell that runs it stops mattering.
+      - name: the clinic's name is stored as it was typed, in both languages
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $expectedName = 'El Nasr Dental Clinic'
+          $expectedAr = [regex]::Unescape('\u0639\u064A\u0627\u062F\u0629\u0020\u0627\u0644\u0646\u0635\u0631\u0020\u0644\u0644\u0623\u0633\u0646\u0627\u0646')
+          $psql = 'C:\ProgramData\Kelancare\Host\pgsql\bin\psql.exe'
+          if (-not (Test-Path -LiteralPath $psql)) { throw ('the database client is not there: ' + $psql) }
+          $envFile = 'C:\ProgramData\Kelancare\Configuration\.env'
+          function Setting([string]$name) {
+            $line = Get-Content -LiteralPath $envFile | Where-Object { $_ -match ('^' + $name + '=') } | Select-Object -First 1
+            if (-not $line) { return '' }
+            $value = ($line -replace ('^' + $name + '='), '').Trim()
+            if ($value -match '\?') { $value = $value.Substring(0, $value.IndexOf('?')) }
+            return $value
+          }
+          # The application's own role cannot see this row and never could: `organizations` has row-level security with `FORCE`, and its policy matches
+          # only the tenant the connection is set to - so `select name from organizations` as the app role succeeds, returns no rows, and the check read
+          # an empty file as an empty name. The audited bypass role is what a support tool reads through, and the installation's .env carries it.
+          $url = Setting 'DATABASE_BYPASS_URL'
+          if ($url -eq '') { throw 'the installation''s .env carries no DATABASE_BYPASS_URL, so this check cannot see a clinic''s row through row-level security' }
+          Write-Host ('reading through: ' + ($url -replace ':[^:@/]*@', ':***@'))
+          $env:PGCLIENTENCODING = 'UTF8'
+          $stderr = Join-Path $env:TEMP 'kelancare-psql-stderr.txt'
+
+          # One call, one fact, and every failure visible: `ON_ERROR_STOP` turns a silent error into an exit code, stderr goes to its own file and is
+          # printed, and the size of what was written is printed before it is read - a check that reads an empty file cannot tell "no rows" from "no
+          # answer", and this step did exactly that once.
+          # PowerShell 5.1 writes a native command's redirected stderr as UTF-16 with a byte order mark, and `ReadAllText` as UTF-8 would print it as
+          # mojibake in exactly the situation where somebody has to read it. Same reader `create-owner.ps1` uses: the mark decides, and no mark means UTF-8.
+          function Read-Text([string]$path) {
+            if (-not (Test-Path -LiteralPath $path)) { return '' }
+            $bytes = [System.IO.File]::ReadAllBytes($path)
+            if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { return [System.Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2) }
+            if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { return [System.Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3) }
+            return [System.Text.Encoding]::UTF8.GetString($bytes)
+          }
+
+          function Read-One([string]$label, [string]$sql) {
+            $out = Join-Path $env:TEMP ('kelancare-' + $label + '.txt')
+            Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $stderr -Force -ErrorAction SilentlyContinue
+            & $psql -t -A -v ON_ERROR_STOP=1 -o $out -c $sql $url 2> $stderr
+            $code = $LASTEXITCODE
+            $said = (Read-Text $stderr).Trim()
+            $size = -1
+            if (Test-Path -LiteralPath $out) { $size = (Get-Item -LiteralPath $out).Length }
+            Write-Host ('  ' + $label + ': exit ' + $code + ', ' + $size + ' bytes written, stderr "' + $said + '"')
+            if ($code -ne 0) { throw ('the database would not answer ' + $label + ': exit ' + $code + ', ' + $said) }
+            if ($size -lt 0) { throw ('the database wrote no file for ' + $label + ', so the question was never answered') }
+            return [System.IO.File]::ReadAllText($out, [System.Text.Encoding]::UTF8).Trim()
+          }
+
+          # First: is there a row at all? A count is the one question a row-level policy cannot answer with silence and a reader can still tell from zero.
+          $count = Read-One 'count' 'select count(*) from organizations'
+          Write-Host ('organizations: ' + $count + ' row(s)')
+          if ($count -ne '1') { throw ('the database holds ' + $count + ' organisation(s), and this check needs exactly one: with none the setup created no clinic, and with more than one the row it read is not the row it meant') }
+
+          $storedName = Read-One 'name' 'select name from organizations'
+          $storedAr = Read-One 'name-ar' 'select name_ar from organizations'
+          # Code points, not glyphs: a log is read in whatever code page the reader has, and a comparison printed as characters cannot be told from a
+          # comparison of the wrong characters.
+          Write-Host ('stored name:    ' + $storedName + '  [' + (([int[]][char[]]$storedName) -join ' ') + ']')
+          Write-Host ('stored name_ar: ' + $storedAr + '  [' + (([int[]][char[]]$storedAr) -join ' ') + ']')
+          Write-Host ('expected name_ar: [' + (([int[]][char[]]$expectedAr) -join ' ') + ']')
+          if ($storedName -ne $expectedName) { throw ('the clinic''s name was stored as "' + $storedName + '", not "' + $expectedName + '"') }
+          if ($storedAr -eq '') { throw 'the clinic''s Arabic name was stored as nothing at all: the setup created the clinic without it' }
+          if ($storedAr -match '\?') { throw ('the clinic''s Arabic name was stored as "' + $storedAr + '": a code-page conversion destroyed it between the setup and the database') }
+          if ($storedAr -ne $expectedAr) { throw ('the clinic''s Arabic name was stored as code points ' + (([int[]][char[]]$storedAr) -join ' ') + ', not ' + (([int[]][char[]]$expectedAr) -join ' ')) }
+          Write-Host 'both names survived the write path, character for character'
+
       - name: the Owner the setup created can sign in
         shell: powershell
         run: |

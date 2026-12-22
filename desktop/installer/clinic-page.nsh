@@ -339,14 +339,21 @@ Function ClinicPageLeave
   StrCpy $ClinicPasswordFile "$TEMP\kelancare-owner-password.txt"
   Delete "$ClinicValuesFile"
   Delete "$ClinicPasswordFile"
+  ; `FileWrite` on a `w` handle converts to the system code page, so an Arabic clinic name typed on a machine whose ANSI code page is 1252 was stored as
+  ; one `?` per character - destroyed here, before PowerShell or Postgres ever saw it, while the rest of the Arabic interface rendered correctly.
+  ; `FileWriteUTF16LE` writes UTF-16 and writes **no byte order mark of its own**, and `create-owner.ps1` sniffs for one, so the two bytes go first, by hand.
   FileOpen $0 "$ClinicValuesFile" w
-  FileWrite $0 "$ClinicNameEn$\r$\n"
-  FileWrite $0 "$ClinicNameAr$\r$\n"
-  FileWrite $0 "$ClinicCountry$\r$\n"
-  FileWrite $0 "$ClinicOwnerEmail$\r$\n"
+  FileWriteByte $0 0xFF
+  FileWriteByte $0 0xFE
+  FileWriteUTF16LE $0 "$ClinicNameEn$\r$\n"
+  FileWriteUTF16LE $0 "$ClinicNameAr$\r$\n"
+  FileWriteUTF16LE $0 "$ClinicCountry$\r$\n"
+  FileWriteUTF16LE $0 "$ClinicOwnerEmail$\r$\n"
   FileClose $0
   FileOpen $0 "$ClinicPasswordFile" w
-  FileWrite $0 "$ClinicPassword"
+  FileWriteByte $0 0xFF
+  FileWriteByte $0 0xFE
+  FileWriteUTF16LE $0 "$ClinicPassword"
   FileClose $0
 FunctionEnd
 

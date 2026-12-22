@@ -215,7 +215,7 @@ test('the setup asks for the clinic, and creates its Owner before it finishes', 
   for (const variable of ['KELANCARE_CLINIC_NAME', 'KELANCARE_CLINIC_NAME_AR', 'KELANCARE_CLINIC_COUNTRY', 'KELANCARE_OWNER_EMAIL', 'KELANCARE_OWNER_PASSWORD']) {
     assert.match(nsh, new RegExp(variable));
   }
-  assert.match(nsh, /a silent install was given no KELANCARE_\* values/);
+  assert.match(nsh, /a silent install was given no answers, in the environment or in a file beside the setup/);
   // The step reads what the script said, not only its exit code: a result file that says "refused, see the log" sends a clinic to a file it cannot
   // read, and under `/S` the child's output goes nowhere a person will look.
   assert.match(nsh, /nsExec::ExecToStack \/TIMEOUT=\d+ 'powershell[^']*create-owner\.ps1/);
@@ -418,7 +418,7 @@ test('the clinic page asks the database whether an Owner exists, and a silent in
   assert.match(nsh, /\$0 == 2[\s\S]{0,300}?Call WriteOwnerMarker/);
   assert.match(nsh, /!macro customUnInstall[\s\S]*?Delete "\$\{OWNER_MARKER\}"/);
   // The silent run with no values writes its line, and then says it failed: a setup that installs a clinic nobody can sign in to has not succeeded.
-  assert.match(nsh, /a silent install was given no KELANCARE_\* values"[\s\S]{0,200}?SetErrorLevel 1/);
+  assert.match(nsh, /a silent install was given no answers, in the environment or in a file beside the setup"[\s\S]{0,200}?SetErrorLevel 1/);
   // The result file is one handle (nothing re-opens it, which is what corrupted it), and every write pushes its buffer out: a setup killed half way
   // through still leaves what it had reached, which is the only reason the file exists.
   assert.match(nsh, /!macro AppendResultLine LINE[\s\S]{0,600}?FileWrite \$6[\s\S]{0,600}?FileSeek \$6 0 END/);
@@ -731,4 +731,162 @@ test('the database programs are started from a path that can be written in ANSI'
   assert.equal(/-Exe \$initdb/.test(script), false, 'and the folder the clinic chose is not what it is started from');
   assert.match(script, /\$passwordFile = Join-Path \$secretsDir/, 'the password file is under Secrets, whose path is not named after the account');
   assert.equal(/Join-Path \$env:TEMP \('pg-superuser/.test(script), false, 'and not in the temporary folder');
+});
+
+test('the clinic values reach the database as UTF-16 with a byte order mark, not through the code page', () => {
+  // 079. An Arabic clinic name typed at install time was stored as one `?` per character. `FileWrite` on a `w` handle converts to the system code page,
+  // so the value was destroyed in the installer, before PowerShell or Postgres saw it - which is why the rest of the Arabic interface rendered
+  // correctly and only the name read back as question marks. `FileWriteUTF16LE` writes UTF-16 and writes no byte order mark of its own, and
+  // `create-owner.ps1` sniffs for one, so the two bytes have to be written by hand.
+  //
+  // Both writers: the page's, and the silent path's. A page that is right and a silent path that is wrong is the same defect on the machines nobody
+  // types at - which is every CI lane.
+  // The rule is about the value, not about a handle and not about one line: no clinic-supplied value may be written by `FileWrite`, whichever handle
+  // it names, and every one of them must appear in a `FileWriteUTF16LE`. The first version of this case named `$0` in its refusal, so a writer that
+  // moved to `$1` - or a new field added with another handle - would have written the code page again and the case would still have passed. That is
+  // the defect shape this file exists to catch, so the case reads the instruction, not the string.
+  const CLINIC_VALUES = ['ClinicNameEn', 'ClinicNameAr', 'ClinicCountry', 'ClinicOwnerEmail', 'ClinicPassword'];
+  const mentions = (line, value) => new RegExp(`\\$${value}(?![A-Za-z0-9_])`).test(line);
+  for (const file of ['installer/clinic-page.nsh', 'installer/installer.nsh']) {
+    const lines = fs
+      .readFileSync(path.join(root, file), 'utf8')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '' && !line.startsWith(';'));
+    // The space after the name is what separates the instructions: `FileWriteByte` and `FileWriteUTF16LE` are not `FileWrite`.
+    const codePageWrites = lines.filter((line) => /^FileWrite\s/.test(line));
+    const utf16Writes = lines.filter((line) => /^FileWriteUTF16LE\s/.test(line));
+    for (const value of CLINIC_VALUES) {
+      assert.ok(utf16Writes.some((line) => mentions(line, value)), `${file}: ${value} is written as UTF-16`);
+      const throughCodePage = codePageWrites.filter((line) => mentions(line, value));
+      assert.equal(
+        throughCodePage.length,
+        0,
+        `${file}: ${value} goes through FileWrite's code-page conversion, whichever handle it names: ${throughCodePage.join(' | ')}`,
+      );
+    }
+    // The mark, by hand, before each file: `FileWriteUTF16LE` writes none of its own and the reader sniffs for one - without it the file is decoded
+    // as UTF-8 and every character comes back with a NUL between it. Read per writer rather than counted, so a writer added later has to carry its own
+    // mark instead of the count staying right by accident.
+    const blocks = [];
+    let open = null;
+    for (const line of lines) {
+      if (/^FileOpen\s/.test(line)) open = [line];
+      else if (open) {
+        open.push(line);
+        if (/^FileClose\s/.test(line)) {
+          blocks.push(open);
+          open = null;
+        }
+      }
+    }
+    // Every writer that uses UTF-16, not only the clinic's: the install-root file is one too, and the rule it has to obey is the same.
+    const writers = blocks.filter((block) => block.some((line) => /^FileWriteUTF16LE\s/.test(line)));
+    assert.ok(writers.length >= 2, `${file}: the values file and the password file are both written here`);
+    for (const block of writers) {
+      const mark = block.findIndex((line) => /^FileWriteByte\s+\S+\s+0xFF$/i.test(line));
+      assert.ok(mark > 0, `${file}: a byte order mark before ${block[0]}`);
+      assert.match(block[mark + 1] || '', /^FileWriteByte\s+\S+\s+0xFE$/i, `${file}: 0xFF then 0xFE before ${block[0]}`);
+      assert.match(block[mark + 2] || '', /^FileWriteUTF16LE\s+\S+\s+"/, `${file}: the mark comes first, then the text, in ${block[0]}`);
+    }
+  }
+});
+
+test('every psql call in the Windows lane puts its flags before the connection string, and none is combined', () => {
+  // Three times in this lane: a psql call with something after the connection string. On Windows psql does not permute its arguments, so everything
+  // after the connection string is dropped with `warning: extra command-line argument "..." ignored` and the run carries on as though the flag was
+  // never given - first `-t -A` arriving after the URL and printing a header with the row, then `-o <file>` arriving after it and writing nothing,
+  // which failed on the missing file rather than on the assertion that was supposed to be reading it. A warning is not a failure, so nothing stopped
+  // it: the shape is what has to be checked, and it is checked here for every call rather than for the one that broke.
+  //
+  // The rules: the connection string is the last thing on the line, no flag follows it, and no short flags are combined (`-tA` reads as one unknown
+  // flag to the argument parser). What the scan covers, and no more: a literal invocation of `psql` or `$psql` written in one of these four workflow
+  // files. A call that goes through another name (`& $psqlExe`), or through a wrapper such as `Invoke-Native -ArgList`, is not seen - so a call added
+  // tomorrow is covered only if it is written the way these are. Those wrappers are guarded where they live (`native-stack.ps1` passes no positional
+  // connection string, and `deploy/windows/recovery/test-cli-order.ps1` holds the recovery lane's).
+  const FLAGS_WITH_A_VALUE = new Set(['-c', '-o', '-f', '-h', '-p', '-U', '-d', '-v', '-P', '-F', '-T', '-R', '-L']);
+  const files = ['windows-installer.yml', 'windows-native.yml', 'windows-setup.yml', 'windows-recovery.yml'];
+  let calls = 0;
+  for (const name of files) {
+    const workflow = fs.readFileSync(path.join(root, '../.github/workflows', name), 'utf8');
+    for (const line of workflow.split('\n')) {
+      // An invocation, not an assignment or a `Test-Path`: `& $psql ...`, or a bare `psql ...` (with a leading `VAR=value` in a bash step).
+      const call = line.match(/(?:^|[\s&])(?:\$psql|\bpsql)\s+(?=-)/);
+      if (!call) continue;
+      calls += 1;
+      // A shell redirection is not an argument to psql: `2> $stderr` and `2>&1` end the command, and the file they name is not a connection string.
+      const rest = line
+        .slice(call.index + call[0].length)
+        .replace(/\s+[0-9]?>&[0-9]\s*$/, '')
+        .replace(/\s+[0-9]?>\s*\S+\s*$/, '');
+      const tokens = rest.match(/'[^']*'|"[^"]*"|\S+/g) || [];
+      let positional = -1;
+      for (let i = 0; i < tokens.length; i += 1) {
+        const token = tokens[i];
+        if (/^-[A-Za-z]{2,}$/.test(token)) {
+          assert.fail(`${name}: psql flags are written one per argument, not combined: "${token}" in ${line.trim()}`);
+        }
+        if (token.startsWith('-')) {
+          if (FLAGS_WITH_A_VALUE.has(token)) i += 1; // its value is the next token, and a value may look like anything
+          continue;
+        }
+        assert.equal(positional, -1, `${name}: one connection string per call, found a second in ${line.trim()}`);
+        positional = i;
+      }
+      assert.ok(positional !== -1, `${name}: this call names no connection string: ${line.trim()}`);
+      assert.equal(positional, tokens.length - 1, `${name}: the connection string is the last argument - anything after it is dropped with a warning and the run continues: ${line.trim()}`);
+    }
+  }
+  // And the scan looked at something: a rename of the variable or the binary must not turn every rule above into a no-op.
+  assert.ok(calls >= 1, `no psql invocation was found in ${files.join(', ')}`);
+});
+
+test('a managed install hands the clinic over in a file beside the setup, and the setup reads it as UTF-16', () => {
+  // 079: on the silent path the Arabic name arrived at the installer as nothing at all - `ReadEnvStr` handed back 0 characters for
+  // `KELANCARE_CLINIC_NAME_AR` while the four ASCII answers came through whole - so a clinic installed by a managed rollout was created without an
+  // Arabic name and the setup reported success. The answers now travel in the two files the page already writes, when they sit beside the setup; the
+  // environment is only the fallback, for the tooling that has nothing else.
+  const nsh = fs.readFileSync(path.join(root, build.nsis.include), 'utf8');
+  const code = nsh
+    .split('\n')
+    .filter((line) => !line.trim().startsWith(';'))
+    .join('\n');
+  // The file is preferred and the environment is the branch that is left, in that order: a case that read them the other way round would pass while
+  // the file was never opened.
+  assert.match(
+    code,
+    /\$\{If\} \$\{FileExists\} "\$EXEDIR\\kelancare-clinic\.txt"[\s\S]{0,400}?Call ReadClinicValues[\s\S]{0,400}?\$\{Else\}[\s\S]{0,600}?ReadEnvStr \$ClinicNameAr "KELANCARE_CLINIC_NAME_AR"[\s\S]{0,2000}?Call WriteClinicValues[\s\S]{0,300}?\$\{EndIf\}/,
+    'the silent path reads the file when it is there, and the environment when it is not',
+  );
+  // The reader reads UTF-16, so the Arabic name does not cross a code page on the way in either, and the password is read the same way.
+  const reader = code.match(/Function ReadClinicValues[\s\S]*?\nFunctionEnd/);
+  assert.ok(reader, 'the reader is one function');
+  for (const value of ['ClinicNameEn', 'ClinicNameAr', 'ClinicCountry', 'ClinicOwnerEmail', 'ClinicPassword']) {
+    assert.match(reader[0], new RegExp(`FileReadUTF16LE \\$0 \\$${value}\\b`), `${value} is read as UTF-16`);
+  }
+  assert.equal(/[^6]FileRead\s/.test(reader[0]), false, 'and no value is read through the code page');
+  // Whether the environment fallback carries an Arabic name is unverified (#439), and an empty Arabic name is a legitimate state, so this cannot be a
+  // refusal: it is a line in the result file that names the hand-off which does work, for the case where a value was handed over and lost.
+  assert.match(
+    code,
+    /ReadEnvStr \$ClinicPassword "KELANCARE_OWNER_PASSWORD"[\s\S]{0,900}?\$\{If\} \$ClinicNameAr == ""[\s\S]{0,700}?clinic: no Arabic name - this build's environment cannot carry one; put kelancare-clinic\.txt and kelancare-owner-password\.txt beside the setup/,
+    'the environment path warns when it has no Arabic name, and names the file hand-off',
+  );
+  // Half a hand-off is no hand-off: the values are emptied so the refusal below fires, and the line names both files.
+  assert.match(reader[0], /\$\{IfNot\} \$\{FileExists\} "\$ClinicPasswordFile"[\s\S]{0,700}?StrCpy \$ClinicNameAr ""/, 'a values file with no password file reads as nothing');
+  assert.match(reader[0], /not created - \$ClinicValuesFile is beside the setup and \$ClinicPasswordFile is not/, 'and says which two files it wanted');
+  // The lane writes them in the page's format - UTF-16, byte order mark - beside the setup, and hands the setup nothing through the environment: a job
+  // that did both would pass on the environment and never prove the file path.
+  const workflow = fs.readFileSync(path.join(root, '../.github/workflows/windows-installer.yml'), 'utf8');
+  const from = workflow.indexOf('    name: the setup, run on a machine that has nothing');
+  const to = workflow.indexOf('    name: the setup, into the folder the clinic chose');
+  assert.ok(from > 0 && to > from, 'the install job is in the workflow');
+  const installJob = workflow.slice(from, to);
+  assert.match(installJob, /\[System\.IO\.File\]::WriteAllText\(\$answersPath, \$answers, \[System\.Text\.Encoding\]::Unicode\)/, 'the answers file is written as UTF-16 with a mark');
+  assert.match(installJob, /\[System\.IO\.File\]::WriteAllText\(\$passwordPath, 'Nasr-Clinic-2026', \[System\.Text\.Encoding\]::Unicode\)/, 'and so is the password file');
+  assert.equal(/KELANCARE_CLINIC_NAME_AR:/.test(installJob), false, 'this job hands the answers over in the files only, so a failure of the file path cannot be covered by the environment');
+  // And the line the job prints measures the thing it names: a slice of the answers string is always one element, so it reports a constant and reads as
+  // a measurement - which is how a green log hides what it did not check.
+  assert.equal(/\[0\.\.0\]\.Length/.test(installJob), false, 'the log does not report a constant in place of a measurement');
+  assert.match(installJob, /the Arabic name in it is ' \+ \$expectedAr\.Length \+ ' characters/, "it reports the Arabic name's own length");
 });
