@@ -44,7 +44,15 @@ export const patientHeaderOf = (p: { id: string; patient_number: string; name: s
  * `display: none`, which some browsers do not load or print.
  */
 export const printPdf = async (build: () => Promise<Blob>): Promise<void> => {
-  const url = URL.createObjectURL(await build());
+  const blob = await build();
+  // In the desktop shell there is no iframe to print: Electron does not implement `contentWindow.print()` for a PDF, and the call returns without
+  // printing anything. The shell prints the document instead, through the operating system, and the browser keeps the route below unchanged.
+  const shell = (window as unknown as { shellMenu?: { print?: (bytes: ArrayBuffer, filename?: string) => Promise<unknown> } }).shellMenu;
+  if (shell !== undefined && typeof shell.print === 'function') {
+    await shell.print(await blob.arrayBuffer(), 'document.pdf');
+    return;
+  }
+  const url = URL.createObjectURL(blob);
   const frame = document.createElement('iframe');
   Object.assign(frame.style, { position: 'fixed', top: '-10000px', left: '-10000px', width: '0px', height: '0px', border: '0', visibility: 'hidden' });
   frame.setAttribute('aria-hidden', 'true');

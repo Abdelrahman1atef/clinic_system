@@ -22,6 +22,9 @@
  */
 const { app, BrowserWindow, Menu, ipcMain, shell } = require('electron');
 const path = require('node:path');
+const os = require('node:os');
+const fs = require('node:fs/promises');
+const { execFile } = require('node:child_process');
 
 const { ADDRESS } = require('./address');
 const ca = require('./ca');
@@ -141,6 +144,38 @@ function createWindow() {
 
   return window;
 }
+
+/**
+ * Printing a document the app built.
+ *
+ * The page builds a PDF and puts it in a hidden iframe, and `contentWindow.print()` in this shell returns, throws nothing and prints nothing - Electron
+ * does not implement it for a PDF, and there is no error to see. Measured in this window before this handler existed: `{"returned":"returned","error":null}`
+ * from the page and `main print calls: 0` from the main process. So the window takes the document instead: the bytes, because a `blob:` URL belongs to
+ * the renderer and cannot be read from here.
+ *
+ * Windows gets the silent path first - `-Verb Print` sends the file to the default printer with no dialog. When that fails, the file is opened instead,
+ * so the person sees the document and can print it themselves. A document that appears is better than a click that does nothing, and it does not
+ * pretend to be silent.
+ */
+ipcMain.handle('shell:print', async (_event, payload) => {
+  const bytes = Buffer.from(payload.bytes);
+  const name = String(payload.filename === undefined ? 'document.pdf' : payload.filename).replace(/[^\w.-]+/g, '-');
+  const file = path.join(os.tmpdir(), `kelancare-print-${Date.now()}-${name}`);
+  await fs.writeFile(file, bytes);
+  if (process.platform === 'win32') {
+    const printed = await new Promise((resolve) => {
+      execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process -FilePath '${file}' -Verb Print`], { windowsHide: true }, (error) => resolve(error === null));
+    });
+    if (printed) {
+      log(`printed ${file} to the default printer`);
+      return { path: file, printed: true };
+    }
+    log(`the default printer would not take ${file}, so it is being opened instead`);
+  }
+  const problem = await shell.openPath(file);
+  if (problem !== '') throw new Error(`the document was written to ${file} and could not be opened: ${problem}`);
+  return { path: file, printed: false };
+});
 
 /** Read the root again and say what this machine thinks of it. The page's "check again", and what it loads with. */
 ipcMain.handle('ca:report', () => currentReport());
