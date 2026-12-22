@@ -188,6 +188,9 @@ FunctionEnd
 
 
 Function ClinicPageCreate
+  ; The directory page has run, so `$INSTDIR` is the folder the person chose. This is the first place the page can read it: a macro at the top of
+  ; `customPageAfterChangeDir` is expanded at script scope, where NSIS refuses `StrCpy` ("not valid outside Section or Function").
+  !insertmacro ResolveClinicPaths
   ; A clinic that already has an Owner is not asked again: the answers would be ignored, and a person who typed them would believe they had changed
   ; the Owner's password. The answer comes from the clinic's own database, through the CLI the previous install left behind - so an installation
   ; whose Owner was never created, or whose Owner has since been deleted, still gets the page and can be put right by running the setup again. With

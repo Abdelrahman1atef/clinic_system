@@ -144,6 +144,25 @@ test('the installer installs the clinic itself, from the payload it carries, and
   assert.doesNotMatch(installHost, /^\s*exit 1\s*$/m);
 });
 
+test('the install reads the folder it is installing into before it uses it', () => {
+  // The clean-machine run reported `clinic: not created - the runtime or create-owner.ps1 was missing` on a payload that was there, because the Owner step
+  // looks for its runtime through `$ClinicHost` and `customInstall` never set it - only the uninstaller did. A macro that has to run first is a thing a
+  // rebase can drop without a conflict, so it is asserted here rather than remembered.
+  const nsh = fs.readFileSync(path.join(root, 'installer/installer.nsh'), 'utf8');
+  // Comments are stripped first: the prose above the macro names `$ClinicHost` while explaining what it is, and a check that counts a comment as a use
+  // would pass a file that calls the macro after everything that needs it.
+  const install = nsh
+    .slice(nsh.indexOf('!macro customInstall'), nsh.indexOf('!macro customUnInstall'))
+    .split('\n')
+    .filter((line) => !line.trim().startsWith(';'))
+    .join('\n');
+  assert.match(install, /!insertmacro ResolveClinicPaths/, 'customInstall resolves the folder first');
+  assert.ok(
+    install.indexOf('!insertmacro ResolveClinicPaths') < install.indexOf('$ClinicHost'),
+    'and before anything reads it',
+  );
+});
+
 test('the setup asks for the clinic, and creates its Owner before it finishes', () => {
   // The first version of this setup installed a clinic nobody could sign in to: the services came up, the app loaded, and the login screen had no
   // account behind it. The page is the answer to both complaints at once - the setup says what it is about to do, and it creates the account.
@@ -172,7 +191,9 @@ test('the setup asks for the clinic, and creates its Owner before it finishes', 
   // And the install runs it, after the services are up (the CLI talks to the API) and before the certificate step.
   assert.match(nsh, /!macro customInstall[\s\S]*?install-host\.ps1[\s\S]*?Call CreateOwnerStep[\s\S]*?trust-root\.ps1[\s\S]*?!macroend/);
   assert.match(nsh, /create-owner\.ps1" -ValuesFile/);
-  assert.match(nsh, /-BootstrapScript "\$\{CLINIC_HOST\}\\app\\dist\\cli\\bootstrap\.js"/);
+  // The folder the clinic chose, at run time: the setup hands the CLI the same path the services are registered with, so the Owner is created in the
+  // installation that exists rather than in the one the product used to put in Program Files.
+  assert.match(nsh, /-BootstrapScript "\$ClinicHost\\app\\dist\\cli\\bootstrap\.js"/);
   assert.match(nsh, /-EnvFile "C:\\ProgramData\\Kelancare\\Configuration\\\.env"/);
   // Silent installs skip the page, so they take the same five values from the environment - and a silent run with none of them says so rather than
   // installing a clinic nobody can sign in to.
@@ -333,6 +354,10 @@ test('the harness compiles the uninstaller\'s page, which is the pass that page 
   // `warning 6010` that says the page was not compiled.
   assert.match(nsh, /!macro customUnWelcomePage[\s\S]{0,400}?UninstPage custom un\.DataPageCreate un\.DataPageLeave/);
   assert.doesNotMatch(nsh, /^\s*Page custom un\.DataPage/m, 'the uninstaller page is an UninstPage');
+  // And the folder the uninstall works on is set in the uninstaller too. `ResolveClinicPaths` is called from the page and from the install, so a
+  // `customUnInstall` that does not call it runs on empty strings: `RMDir /r ""` removes nothing and reports success, and the file it writes names a
+  // folder that does not exist. The compiler says the same thing as `warning 6001: Variable "ClinicRoot" ... never set`.
+  assert.match(nsh, /!macro customUnInstall[\s\S]{0,700}?!insertmacro ResolveClinicPaths/);
 });
 
 test('the clinic page asks the database whether an Owner exists, and a silent install with no answers is not a success', () => {
@@ -609,4 +634,64 @@ test('the Windows proof takes the install root from the uninstall entry, and pro
   assert.match(finder[0], /@\('UninstallString', 'DisplayIcon'\)/, 'UninstallString first, DisplayIcon as the fallback');
   assert.match(finder[0], /Groups\[1\]/, 'a quoted path is read whole, spaces and all');
   assert.match(script, /\$app = Join-Path \$installed 'Kelan Care Server\.exe'[\s\S]{0,200}Test-Path -LiteralPath \$app/, 'the directory is proved by the executable');
+});
+
+test('the folder file the installer writes can be read back by the script it hands it to', () => {
+  // The chosen-folder job failed at step 4 on both paths, first with the folder arriving through the console's code page, and then, once the path
+  // stopped travelling on the command line, with the folder arriving as text with a NUL between every letter. `FileWriteUTF16LE` converts and writes
+  // the characters but writes no byte order mark, and the reader sniffs for one: without it the file falls into the UTF-8 branch, the path is not
+  // empty so every check on it passes, and every directory built from it does not exist. The two halves are written in different languages in
+  // different files, so the pair is what is checked here.
+  const code = (file) =>
+    fs
+      .readFileSync(path.join(root, file), 'utf8')
+      .split('\n')
+      .filter((line) => !line.trim().startsWith(';'))
+      .join('\n');
+  assert.match(
+    code('installer/installer.nsh'),
+    /FileWriteByte\s+\$8\s+0xFF\s*\n\s*FileWriteByte\s+\$8\s+0xFE\s*\n\s*FileWriteUTF16LE\s+\$8\s+"\$INSTDIR"/,
+    'the mark is written before the path, by hand, because the writer does not write one',
+  );
+  // The script is in the repository, not in the desktop package: the installer runs it out of the payload it carries.
+  const host = fs.readFileSync(path.join(root, '..', 'deploy/windows/setup/install-host.ps1'), 'utf8');
+  const reader = host.match(/function Read-TextFile[\s\S]*?\n}\n/);
+  assert.ok(reader, 'one function reads the file');
+  assert.match(reader[0], /0xFF[\s\S]{0,80}0xFE/, 'a marked file is read as UTF-16');
+  assert.match(reader[0], /\$bytes\[\$i\] -eq 0/, 'an unmarked file written as UTF-16 is recognised by the zero in every odd byte');
+  assert.match(reader[0], /IndexOf\(\[char\]0\)[\s\S]{0,80}return \$null/, 'text with NULs in it is refused rather than handed back');
+  assert.match(
+    host,
+    /\$fromFile = Read-TextFile \$InstallRootFile\s*\n\s*if \(\$null -eq \$fromFile\)[\s\S]{0,200}exit 3/,
+    'and the caller stops with a message instead of using it',
+  );
+});
+
+test('the database programs are started from a path that can be written in ANSI', () => {
+  // Three chosen-folder runs, three failures, each one layer lower: `invalid binary "...\\initdb.exe": No such file or directory` on a file that was
+  // there (initdb re-executes itself with a restricted token, and builds that line from argv in the ANSI code page), then `program "postgres" is needed
+  // by initdb but was not found in the same directory` (they find each other by stat()-ing an ANSI path), and a bare name turned out not to be enough
+  // either - `file "/share/postgres.bki" does not exist`, an empty prefix. What works is one thing only: every one of them started by its full path in a
+  // directory that is ASCII. The password file moved out of the temporary folder for the same reason, that folder being named after the account.
+  const script = fs.readFileSync(path.join(root, '..', 'deploy/windows/native/native-stack.ps1'), 'utf8');
+  // A bare name was tried first and is not enough: initdb works out where its own share directory is from the path it was started with, so a name with no
+  // directory gives an empty prefix - `initdb: error: file "/share/postgres.bki" does not exist`. It is started by its full path in the launch directory.
+  assert.match(script, /Invoke-Native -Exe \(Join-Path \$pgBin 'initdb\.exe'\)/, 'initdb is started by its full path');
+  assert.equal(/Invoke-Bare/.test(script), false, 'and the bare-name launcher is gone, not left beside it');
+  // And the directory the PostgreSQL programs are started from is one that can be written in ANSI, because they find their own program files and each
+  // other with stat(): an Arabic folder reaches them as question marks and they report their own executable as missing. Every place that starts one
+  // uses that directory, not the one the clinic chose.
+  // The engine lives with the clinic's data on every install, at an ASCII path, because PostgreSQL reads its own path in the system code page and the folder
+  // the clinic chooses may have Arabic in it. Unconditional: one behaviour, one install to keep green.
+  assert.match(script, /\$pgDir = Join-Path \$pgParent 'pgsql'/, 'the engine is under the data root');
+  assert.match(script, /\$pgParent = Join-Path \$DataRoot 'Host'/, 'and the data root is where it lives');
+  assert.equal(/Get-LaunchDirectory/.test(script), false, 'no launch directory: the junction could never have worked, and a mechanism that cannot work is not a fallback');
+  for (const exe of ['pg_ctl.exe', 'psql.exe', 'createdb.exe']) {
+    assert.ok(script.includes(`Join-Path $pgBin '${exe}'`), `${exe} is started from the launch directory`);
+  }
+  assert.match(script, /Invoke-Native -Exe \(Join-Path \$pgBin 'initdb\.exe'\)/, 'initdb too');
+  assert.match(script, /Wait-Postgres -BinDir \$pgBin/, 'and the readiness probe');
+  assert.equal(/-Exe \$initdb/.test(script), false, 'and the folder the clinic chose is not what it is started from');
+  assert.match(script, /\$passwordFile = Join-Path \$secretsDir/, 'the password file is under Secrets, whose path is not named after the account');
+  assert.equal(/Join-Path \$env:TEMP \('pg-superuser/.test(script), false, 'and not in the temporary folder');
 });

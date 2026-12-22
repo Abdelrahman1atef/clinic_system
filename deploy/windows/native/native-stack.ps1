@@ -10,7 +10,7 @@
     1  the tree           C:\Program Files\Kelancare\Host and C:\ProgramData\Kelancare\*, the layout `windows-layout.ts` asserts against the plan,
                           with a permission per directory: the database service reaches Database, the API accounts reach Uploads and Logs, the
                           recovery accounts reach Recovery and Backups, and Configuration and Secrets are the installer's and the system's
-    2  the binaries       the EDB archive, verified by digest and unpacked under Host\pgsql (with a bound, because 324 MB that prints nothing reads
+    2  the binaries       the EDB archive, verified by digest and unpacked into C:\ProgramData\Kelancare\Host\pgsql (with a bound, because 324 MB that prints nothing reads
                           as a hang), with pgAdmin and StackBuilder removed from it, plus the three executables the recovery service runs from
                           Host\bin: age (with age-keygen), rclone and WinSW, each pinned to a release tag and verified by digest
     3  the secrets        `deploy/local/start.sh --init --init-only` writes them, into Configuration and Secrets rather than into a checkout,
@@ -420,7 +420,7 @@ $masterKey = Join-Path $secretsDir 'platform-master-key.json'
 
 # 1 - the tree, and who may write each part of it
 Head 1 'the installation tree'
-foreach ($dir in @($hostDir, $databaseDir, $uploadsDir, $configurationDir, $secretsDir, $logsDir, $recoveryDir, $backupsDir)) {
+foreach ($dir in @($hostDir, (Join-Path $DataRoot 'Host'), $databaseDir, $uploadsDir, $configurationDir, $secretsDir, $logsDir, $recoveryDir, $backupsDir)) {
   if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
 }
 try {
@@ -436,6 +436,12 @@ try {
   $databaseAccount = $NETWORK_SERVICE
   if ($ServiceAccount -eq 'LocalSystem' -or $ServiceAccount -eq 'NT AUTHORITY\SYSTEM') { $databaseAccount = $SYSTEM }
   Set-DirectoryAcl -Path $databaseDir -Grant @(($databaseAccount + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
+  # The engine itself: it lives beside the data now, and the account the database service runs as has to be able to read and run it. Inheritable, so the
+  # binaries the next step unpacks into this directory are covered without a second pass over 324 MB of files.
+  # The recovery service runs `psql` and `pg_dump` out of this directory too, so it is granted read and run beside the database account.
+  $engineGrants = @(($databaseAccount + ':(OI)(CI)RX'), ($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
+  foreach ($account in $RecoveryAccounts) { $engineGrants += ($account + ':(OI)(CI)RX') }
+  Set-DirectoryAcl -Path (Join-Path $DataRoot 'Host') -Grant $engineGrants
   # The uploads and the logs: the accounts that run the API and the worker.
   $apiGrants = @()
   foreach ($account in $ApiAccounts) { $apiGrants += ($account + ':(OI)(CI)M') }
@@ -468,7 +474,12 @@ Head 2 'the binaries'
 if ($PostgresZip -eq '' -or -not (Test-Path -LiteralPath $PostgresZip)) {
   Fail 2 'the EDB binaries zip to exist' ('-PostgresZip is "' + $PostgresZip + '"') 'Download it from https://www.enterprisedb.com/download-postgresql-binaries and pass its path as -PostgresZip. An empty value binds no path at all, so this is checked before anything is done with it.'
 }
-$pgDir = Join-Path $hostDir 'pgsql'
+# The database engine lives with the clinic's data, not with the program: `C:\ProgramData\Kelancare\Host\pgsql`. PostgreSQL on Windows reads its own
+# path in the system code page - it re-executes itself, finds its siblings with stat() and works out its share directory from the path it was started with -
+# so it cannot live in a folder whose path has Arabic in it, and the folder the clinic chooses may. Unconditional rather than conditional, because one
+# behaviour is one install to keep green, and because the engine's lifetime is the data's lifetime: the data page already keeps or deletes that.
+$pgParent = Join-Path $DataRoot 'Host'
+$pgDir = Join-Path $pgParent 'pgsql'
 $pgBin = Join-Path $pgDir 'bin'
 if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
   # The file, not the name: 324 MB unpacked into Program Files on the strength of a filename is the same defect as a download checked by its size.
@@ -491,11 +502,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
       param($zip, $destination)
       try { [void][System.Reflection.Assembly]::LoadWithPartialName('System.IO.Compression.FileSystem') } catch { }
       [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $destination)
-    } -ArgumentList $PostgresZip, $hostDir
+    } -ArgumentList $PostgresZip, $pgParent
   }
   catch {
     Say ('    a background job could not be started (' + $_.Exception.Message + '): expanding in this process instead')
-    Expand-ZipArchive -Path $PostgresZip -Destination $hostDir
+    Expand-ZipArchive -Path $PostgresZip -Destination $pgParent
   }
   if ($job -ne $null) {
     if (-not (Wait-Job -Job $job -Timeout $ExpandTimeoutSeconds)) {
@@ -508,10 +519,10 @@ if (-not (Test-Path -LiteralPath (Join-Path $pgBin 'initdb.exe'))) {
     Remove-Job -Job $job -Force
   }
   Say ('    expanded in ' + [math]::Round(((Get-Date) - $started).TotalSeconds) + ' seconds')
-  # The archive carries one top-level directory named after the version; the tree the installer documents is `Host\pgsql`.
+  # The archive carries one top-level directory named after the version; the tree the installer documents is the data root's `Host\pgsql`.
   if (-not (Test-Path -LiteralPath $pgBin)) {
-    $inner = Get-ChildItem -LiteralPath $hostDir -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'bin\initdb.exe') } | Select-Object -First 1
-    if ($inner -eq $null) { Fail 2 'the archive to contain bin\initdb.exe' ('nothing under ' + $hostDir) 'The zip is not the EDB binaries archive: it should hold a directory with bin\initdb.exe inside.' }
+    $inner = Get-ChildItem -LiteralPath $pgParent -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'bin\initdb.exe') } | Select-Object -First 1
+    if ($inner -eq $null) { Fail 2 'the archive to contain bin\initdb.exe' ('nothing under ' + $pgParent) 'The zip is not the EDB binaries archive: it should hold a directory with bin\initdb.exe inside.' }
     Move-Item -LiteralPath $inner.FullName -Destination $pgDir
   }
   # The archive is a full EDB distribution: pgAdmin is 680 MB of its 840 and StackBuilder is a second updater with its own network path. Neither
@@ -739,15 +750,23 @@ if (Test-Path -LiteralPath (Join-Path $databaseDir 'PG_VERSION')) {
   Say ('    ' + $databaseDir + ' already holds a cluster: not initialised again')
 }
 else {
-  $passwordFile = Join-Path $env:TEMP ('pg-superuser-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
+  # The password file lives under Secrets rather than the temporary folder, which is named after the account and can have Arabic in it too: every
+  # argument on this command line has to be ASCII for the same reason argv[0] does. It is deleted as soon as initdb has read it.
+  $passwordFile = Join-Path $secretsDir ('pg-superuser-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
   [System.IO.File]::WriteAllText($passwordFile, $ownerPassword)
-  $init = Invoke-Native -Exe $initdb -ArgList @('-D', $databaseDir, '-U', 'postgres', ('--pwfile=' + $passwordFile), '-A', 'scram-sha-256', '-E', 'UTF8', '--locale=C')
-  Remove-Item -LiteralPath $passwordFile -Force
+  try {
+    # Started by its full path in the launch directory, which is always ASCII: initdb works out where its own share directory is from the path it was
+    # started with, so a bare name is not enough - `initdb: error: file "/share/postgres.bki" does not exist` is what an empty prefix looks like.
+    $init = Invoke-Native -Exe (Join-Path $pgBin 'initdb.exe') -ArgList @('-D', $databaseDir, '-U', 'postgres', ('--pwfile=' + $passwordFile), '-A', 'scram-sha-256', '-E', 'UTF8', '--locale=C')
+  }
+  finally {
+    Remove-Item -LiteralPath $passwordFile -Force -ErrorAction SilentlyContinue
+  }
   if ($init.Code -ne 0) {
     # "could not create directory <parent>: File exists" is initdb failing to read the parent, not failing to create the child - the message is
     # about a directory that is there. The cause is a permission on the parent, and the ACL that names Administrators does not reach a filtered
     # token, which is why step 1 names the installing account as well.
-    Fail 4 ('initdb to create a cluster in ' + $databaseDir) ('exit ' + $init.Code + ' - see the lines above; a "could not create directory ... File exists" naming ' + $DataRoot + ' is a permission on that directory rather than on the cluster') 'The message above is initdb''s own. A data directory with content in it, a path the current user cannot write, or a parent whose ACL does not reach the account running this, are the causes.'
+    Fail 4 ('initdb to create a cluster in ' + $databaseDir) ('exit ' + $init.Code + ' - see the lines above; a "could not create directory ... File exists" naming ' + $DataRoot + ' is a permission on that directory rather than on the cluster') 'The message above is initdb''s own. A data directory with content in it, a path the current user cannot write, or a parent whose ACL does not reach the account running this, are the causes. A folder whose path has characters outside the system''s ANSI code page is a fourth: initdb starts itself again with a restricted token, and "invalid binary ... No such file or directory" is that second process not finding its own program file.'
   }
 }
 

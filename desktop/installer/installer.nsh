@@ -21,11 +21,20 @@
 !include "FileFunc.nsh"
 !include "${__FILEDIR__}\generated\address.nsh"
 
-; The installation the payload builds: `native-stack.ps1`'s own defaults, which the clinic's services run from. Defined before the page, because the
-; page asks the installed CLI whether this computer already has an Owner.
-!define CLINIC_HOST "C:\Program Files\Kelancare\Host"
-; The installation `native-stack.ps1` builds, of which `Host` is one folder - what an uninstall has to remove to leave no program behind.
-!define CLINIC_ROOT "C:\Program Files\Kelancare"
+; The installation the payload builds, which the clinic's services run from - **the folder the person chose on the directory page**, so it is a
+; runtime value and not a define: a path compiled in here would install the services to one folder and the shell to another, which is worse than not
+; offering the choice. `$ClinicRoot` is that folder and `$ClinicHost` is the `Host` folder inside it; `ResolveClinicPaths` sets both from `$INSTDIR`,
+; in the page (which runs after the directory page), in `customInstall`, and again in `customUnInstall` from the uninstaller's own `$INSTDIR`.
+;
+; `CLINIC_ENV` and `OWNER_MARKER` are not here: the clinic's data and its configuration stay in `C:\ProgramData\Kelancare` whatever folder the
+; program is installed into. Data that follows the app is a clinic that loses its patients on a reinstall at a new path.
+Var ClinicRoot
+Var ClinicHost
+!macro ResolveClinicPaths
+  StrCpy $ClinicRoot "$INSTDIR"
+  StrCpy $ClinicHost "$INSTDIR\Host"
+!macroend
+
 ; The clinic's own configuration, the same file the services are started with.
 !define CLINIC_ENV "C:\ProgramData\Kelancare\Configuration\.env"
 ; Written when this setup created the Owner - a cache of the answer, never the answer itself.
@@ -112,6 +121,8 @@ FunctionEnd
 
 ; The wizard's one page. Silent installs skip it, and `CreateOwnerStep` then takes the same five values from the environment.
 !macro customPageAfterChangeDir
+  ; The directory page runs before this page, so `ClinicPageCreate` reads `$INSTDIR` there - in a function, because a macro at the top of this one is expanded
+  ; at script scope and NSIS refuses `StrCpy` there ("not valid outside Section or Function").
   Page custom ClinicPageCreate ClinicPageLeave
   ; The page's header text is a function defined here, not in the page's own file: this macro is expanded after MUI2 has been included, and the page's
   ; file is compiled before it.
@@ -135,13 +146,13 @@ FunctionEnd
 ; 0 = an Owner exists, 1 = none, 2 = cannot tell (no runtime yet, no database, or it is not up). "Cannot tell" is not "exists": a first install has no
 ; runtime to ask with, and its page must appear.
 Function AskHasOwner
-  ${IfNot} ${FileExists} "${CLINIC_HOST}\node\node.exe"
+  ${IfNot} ${FileExists} "$ClinicHost\node\node.exe"
     StrCpy $2 "2"
     Return
   ${EndIf}
   ; Bounded: on a repair install whose database is down, the connect is a timeout rather than an answer, and the page must not look hung while it
   ; waits. A timeout lands in the same branch as any other failure - "cannot tell", which shows the page.
-  nsExec::ExecToStack /TIMEOUT=15000 '"${CLINIC_HOST}\node\node.exe" "--env-file=${CLINIC_ENV}" "${CLINIC_HOST}\app\dist\cli\bootstrap.js" --has-owner'
+  nsExec::ExecToStack /TIMEOUT=15000 '"$ClinicHost\node\node.exe" "--env-file=${CLINIC_ENV}" "$ClinicHost\app\dist\cli\bootstrap.js" --has-owner'
   Pop $2
   ; The output too: `ExecToStack` leaves it on the stack, and a stack that grows by one string on every page create is a defect that shows up as a
   ; crash on the tenth page and nowhere else.
@@ -230,7 +241,7 @@ Function CreateOwnerStep
   DetailPrint "Creating the clinic and its Owner..."
   ; The answer is read, not just the exit code: the reason a clinic was not created is the only useful thing this step can leave behind, and under
   ; `/S` the child's output goes nowhere a person will look. `$7` is that output and nothing else uses it.
-  nsExec::ExecToStack /TIMEOUT=300000 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\create-owner.ps1" -ValuesFile "$ClinicValuesFile" -PasswordFile "$ClinicPasswordFile" -ReportFile "$TEMP\kelancare-bootstrap-result.json" -NodeExe "${CLINIC_HOST}\node\node.exe" -BootstrapScript "${CLINIC_HOST}\app\dist\cli\bootstrap.js" -EnvFile "C:\ProgramData\Kelancare\Configuration\.env" -WorkDir "${CLINIC_HOST}\app"'
+  nsExec::ExecToStack /TIMEOUT=300000 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\create-owner.ps1" -ValuesFile "$ClinicValuesFile" -PasswordFile "$ClinicPasswordFile" -ReportFile "$TEMP\kelancare-bootstrap-result.json" -NodeExe "$ClinicHost\node\node.exe" -BootstrapScript "$ClinicHost\app\dist\cli\bootstrap.js" -EnvFile "C:\ProgramData\Kelancare\Configuration\.env" -WorkDir "$ClinicHost\app"'
   Pop $0
   Pop $7
   Delete "$ClinicValuesFile"
@@ -273,6 +284,10 @@ FunctionEnd
 !endif
 
 !macro customInstall
+  ; The folder this setup is installing into, read from `$INSTDIR` - which the directory page has already set. Everything below names it through
+  ; `$ClinicRoot`/`$ClinicHost`, so without this the whole install works on empty strings: the Owner step looks for its runtime at `\node\node.exe`
+  ; and reports "the runtime or create-owner.ps1 was missing" on a payload that is there.
+  !insertmacro ResolveClinicPaths
   ; The result file starts here, before anything can fail, and every step appends to it. Under `/S` none of the lines this macro prints is visible -
   ; `DetailPrint` is suppressed in silent mode and `nsExec`'s log goes to a detail view nobody sees - so this file is the only account a silent install
   ; leaves. It is what the Windows lane reads when an install leaves no clinic, and what a clinic's support will ask for after a setup that did not work.
@@ -290,7 +305,18 @@ FunctionEnd
   DetailPrint "Installing the clinic: the database, the services and the gateway on ${CLINIC_ADDRESS}."
   DetailPrint "This takes a few minutes. Leave the setup running until it says it has finished."
   DetailPrint "Step 1 of 3: the clinic's services..."
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}"'
+  ; The folder travels in a file, not on this command line: a path with an Arabic segment arrived through the console's code page as
+  ; `D:\Programing\????? ?????\Kelan Care Server`, and the install failed at step 4 because that directory does not exist. UTF-16, like the clinic's own
+  ; answers, and for the same reason.
+  FileOpen $8 "$TEMP\kelancare-install-root.txt" w
+  ; The byte order mark is written by hand, because FileWriteUTF16LE converts and writes the characters but writes no mark of its own - and the reader
+  ; at the other end sniffs for one. Without it the file is taken for UTF-8, the path comes back with a NUL between every letter, and it is not empty:
+  ; every check passes and every directory built from it does not exist.
+  FileWriteByte $8 0xFF
+  FileWriteByte $8 0xFE
+  FileWriteUTF16LE $8 "$INSTDIR"
+  FileClose $8
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}" -InstallRootFile "$TEMP\kelancare-install-root.txt"'
   Pop $0
   ; Kept, because the steps below pop into $0 again and the payload is removed on the strength of this answer.
   StrCpy $1 $0
@@ -367,8 +393,8 @@ FunctionEnd
   DetailPrint "Stopping ${LABEL} (${SERVICE})..."
   nsExec::ExecToLog 'sc.exe stop "${SERVICE}"'
   Pop $0
-  ${If} ${FileExists} "${CLINIC_HOST}\bin\${SERVICE}.exe"
-    nsExec::ExecToStack '"${CLINIC_HOST}\bin\${SERVICE}.exe" uninstall'
+  ${If} ${FileExists} "$ClinicHost\bin\${SERVICE}.exe"
+    nsExec::ExecToStack '"$ClinicHost\bin\${SERVICE}.exe" uninstall'
     Pop $0
     Pop $2
     DetailPrint "${SERVICE}: its own uninstall exited $0"
@@ -426,7 +452,7 @@ Function un.DataPageCreate
   ${NSD_CreateLabel} 0 0 100% 26u "Removing the program does not remove the clinic's data. The patients, the visits, the invoices and the documents you uploaded stay in C:\ProgramData\Kelancare, so installing Kelan Care Server again on this computer finds them where you left them, with the same sign-in."
   Pop $0
 
-  ${NSD_CreateLabel} 0 30u 100% 12u "Keeping them is what this setup does unless you tick the box below."
+  ${NSD_CreateLabel} 0 30u 100% 30u "Keeping them is what this setup does unless you tick the box below. The program's own folder goes either way. The database engine lives with the clinic's data in C:\ProgramData\Kelancare, so it stays when the data stays and goes when the data goes."
   Pop $0
 
   ${NSD_CreateCheckbox} 0 46u 100% 12u "Delete the clinic's data from this computer as well"
@@ -472,6 +498,10 @@ FunctionEnd
 !endif
 
 !macro customUnInstall
+  ; The folder this installation is in, read from the uninstaller's own `$INSTDIR` - which is the folder the uninstaller was copied into, so it is the
+  ; installation and not wherever the person happened to run it from. Without this the whole uninstall works on empty strings: `RMDir /r ""` removes
+  ; nothing and reports success, and the file it writes names a folder that does not exist.
+  !insertmacro ResolveClinicPaths
   ; The uninstall's own account, for the same reason the setup keeps one: a silent uninstall shows nobody anything, and "it left the services
   ; running" is answered by a file rather than by a person remembering what they clicked.
   FileOpen $9 "$TEMP\kelancare-uninstall-result.txt" w
@@ -508,25 +538,10 @@ FunctionEnd
   !insertmacro StopClinicService "clinic-api" "the clinic's API"
   !insertmacro StopClinicService "kelancare-postgres" "the database"
 
-  ; 2. The program itself - the API, the runtime, the database's binaries, the gateway: the tree `native-stack.ps1` installed, which the setup's own folder
-  ;    does not contain. Not during an upgrade, where the new version installs over it. Removed only when it is recognisably the clinic's, so a folder
-  ;    somebody else put there is left alone.
-  ${If} $ClinicUpgrade == "1"
-    DetailPrint "This is an upgrade, not an uninstall: the clinic's program stays where the new version expects it."
-    FileWrite $9 "installation: kept - the setup is replacing it, not removing it$\r$\n"
-    FileSeek $9 0 END
-  ${ElseIf} ${FileExists} "${CLINIC_ROOT}\Host\bin\WinSW.exe"
-  ${AndIf} ${FileExists} "${CLINIC_ROOT}\Host\app\dist\server.js"
-    DetailPrint "Removing the clinic's installation: ${CLINIC_ROOT}"
-    RMDir /r "${CLINIC_ROOT}"
-    FileWrite $9 "installation: removed ${CLINIC_ROOT}$\r$\n"
-    FileSeek $9 0 END
-  ${Else}
-    DetailPrint "The clinic's installation is not where this product puts it (${CLINIC_ROOT}); nothing there was removed."
-    FileWrite $9 "installation: not found at ${CLINIC_ROOT}, nothing removed there$\r$\n"
-    FileSeek $9 0 END
-  ${EndIf}
-
+  ; 3 and 4 come before 2 on purpose: both run a script out of `$INSTDIR\resources`, and the step that removes the installation takes that folder with
+  ; it. On the chosen-folder run the hosts step reported `The argument '...\remove-clinic-host.ps1' to the -File parameter does not exist`
+  ; on a script the setup itself had just deleted, and left `127.0.0.1 clinic.local` in the file - a name on a machine that no longer runs the
+  ; clinic.
   ; 3. The name this installation put in the hosts file, and only that line: the script reads the file, removes the lines that resolve the clinic's own name
   ;    from loopback, and says how many it removed. Not during an upgrade - the setup that follows needs the name to resolve for its own trust step.
   ${If} $ClinicUpgrade == "1"
@@ -549,6 +564,24 @@ FunctionEnd
   Pop $0
   DetailPrint "trust-root.ps1 -Remove exited $0 (0 = removed, 3 = no record of one this product added, so nothing was removed)"
 
+  ; 2. The program itself - the API, the runtime, the database's binaries, the gateway: the tree `native-stack.ps1` installed, which the setup's own folder
+  ;    does not contain. Not during an upgrade, where the new version installs over it. Removed only when it is recognisably the clinic's, so a folder
+  ;    somebody else put there is left alone.
+  ${If} $ClinicUpgrade == "1"
+    DetailPrint "This is an upgrade, not an uninstall: the clinic's program stays where the new version expects it."
+    FileWrite $9 "installation: kept - the setup is replacing it, not removing it$\r$\n"
+    FileSeek $9 0 END
+  ${ElseIf} ${FileExists} "$ClinicRoot\Host\bin\WinSW.exe"
+  ${AndIf} ${FileExists} "$ClinicRoot\Host\app\dist\server.js"
+    DetailPrint "Removing the clinic's installation: $ClinicRoot"
+    RMDir /r "$ClinicRoot"
+    FileWrite $9 "installation: removed $ClinicRoot$\r$\n"
+    FileSeek $9 0 END
+  ${Else}
+    DetailPrint "The clinic's installation is not where this product puts it ($ClinicRoot); nothing there was removed."
+    FileWrite $9 "installation: not found at $ClinicRoot, nothing removed there$\r$\n"
+    FileSeek $9 0 END
+  ${EndIf}
   ; 5. The folder the earlier name used, so an installation made before the rename does not survive this one.
   !insertmacro RemoveOldInstallFolder
 
@@ -574,6 +607,5 @@ FunctionEnd
   ${EndIf}
 
   ;    A silent uninstall never sees the page, so `$ClinicDataChoice` stays empty and the clinic keeps its data - which is what a person who scripted the
-  ;    uninstall would have to have asked for on purpose, and cannot have.
-  FileClose $9
+  ;    uninstall would have to have asked for on purpose, and cannot have.  FileClose $9
 !macroend

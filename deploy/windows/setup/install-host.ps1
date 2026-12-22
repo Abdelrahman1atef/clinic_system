@@ -33,6 +33,11 @@ param(
   # Where the payload is. Empty means the directory this file is in, which is how the installer calls it.
   [string]$PayloadRoot = '',
   [string]$InstallRoot = 'C:\Program Files\Kelancare',
+  # 079 (#373): the folder to install into, written by the installer as UTF-16 and read here. A path with an Arabic segment arrived through the console's
+  # code page as `D:\Programing\????? ?????\Kelan Care Server` - the directory the setup was told to use, mis-decoded, which then failed at step 4. The
+  # clinic's own Arabic name already travels in a file for exactly this reason (`create-owner.ps1`); the installation folder travels the same way now, and a
+  # file is read with the encoding it was written with rather than the one the console happens to be in.
+  [string]$InstallRootFile = '',
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
   # The address this installation serves. It is the one the desktop shell was compiled with, so it is a fact about the build rather than a choice
   # made on this machine - the installer passes the same value the build used.
@@ -40,6 +45,34 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Read a file the installer wrote, whatever encoding it used: UTF-16 when it says so with a byte order mark, UTF-8 otherwise. Nothing here needs a module.
+function Read-TextFile([string]$Path) {
+  $bytes = [System.IO.File]::ReadAllBytes($Path)
+  if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { return [System.Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2) }
+  if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { return [System.Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3) }
+  # No mark: UTF-16 can still be recognised by its shape, because text written that way has a zero in every odd byte. The installer writes the mark
+  # now, so this is for a file written by something else that did not - and it is the check that would have caught the NULs the first time.
+  if ($bytes.Length -ge 2 -and ($bytes.Length % 2) -eq 0) {
+    $odd = 0
+    for ($i = 1; $i -lt $bytes.Length; $i += 2) { if ($bytes[$i] -eq 0) { $odd++ } }
+    if ($odd -eq ($bytes.Length / 2)) { return [System.Text.Encoding]::Unicode.GetString($bytes) }
+  }
+  $text = [System.Text.Encoding]::UTF8.GetString($bytes)
+  # A file that decodes to text with NULs in it is a file this cannot read. Handing back the text anyway is how a path full of NULs gets used for ten
+  # minutes of work before anything notices, so it refuses instead and the installer says which file it could not read.
+  if ($text.IndexOf([char]0) -ge 0) { return $null }
+  return $text
+}
+
+if ($InstallRootFile -ne '') {
+  if (-not (Test-Path -LiteralPath $InstallRootFile)) { Write-Host ('the folder to install into was not written: ' + $InstallRootFile); exit 3 }
+  $fromFile = Read-TextFile $InstallRootFile
+  if ($null -eq $fromFile) { Write-Host ('the file naming the folder to install into could not be read: ' + $InstallRootFile); exit 3 }
+  $fromFile = $fromFile.Trim()
+  if ($fromFile -eq '') { Write-Host ('the file naming the folder to install into is empty: ' + $InstallRootFile); exit 3 }
+  $InstallRoot = $fromFile
+}
 # The module path, set before anything else, because it is the cause of a whole class of failure here rather than one cmdlet at a time: a PowerShell
 # started by an installer's `nsExec` inherits an environment whose `PSModulePath` does not point at the modules that ship with Windows PowerShell, so
 # `Get-FileHash` was "not recognized" at step 2 and `Get-Acl` "could not be loaded" at step 3 - the same fact, discovered twice, at forty minutes a
@@ -50,7 +83,10 @@ $env:PSModulePath = (Join-Path $PSHOME 'Modules') + ';' + (Join-Path $env:System
 $setupLog = Join-Path $env:TEMP 'kelancare-setup.log'
 try { Start-Transcript -Path $setupLog -Force | Out-Null } catch { }
 function Stop-SetupLog { try { Stop-Transcript | Out-Null } catch { } }
-if ($PayloadRoot -eq '') { $PayloadRoot = $PSScriptRoot }
+# The payload is the directory this script is in. The installer passes it too, and on a path with an Arabic segment that argument arrives mis-decoded - so a
+# passed root that is not a directory here is the argument, not the payload, and the script's own location is the answer: a path a script can see for itself
+# does not cross a code page.
+if ($PayloadRoot -eq '' -or -not (Test-Path -LiteralPath $PayloadRoot -PathType Container)) { $PayloadRoot = $PSScriptRoot }
 $PayloadRoot = (Resolve-Path -LiteralPath $PayloadRoot).Path
 
 function Say([string] $message) { Write-Host $message }

@@ -388,7 +388,11 @@ Say ('    clinic-recovery: ' + $stoppedStatus)
 $scratch = @()
 # Asked of the database itself, with the owner connection string the .env already holds, rather than of the port a second setting names.
 $ownerUrl = Get-DotEnvValue -Path $envFile -Key 'DATABASE_MIGRATION_URL'
-$psqlExe = Join-Path $hostBin '..\pgsql\bin\psql.exe'
+# The engine lives with the clinic's data now - PostgreSQL reads its own path in the system code page, so it cannot sit in a folder whose path has Arabic
+# in it - and the install root is still checked for an installation made before that. The first one that exists is the one this asks.
+$psqlCandidates = @((Join-Path $DataRoot 'Host\pgsql\bin\psql.exe'), (Join-Path $hostBin '..\pgsql\bin\psql.exe'))
+$psqlExe = $psqlCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if ($null -eq $psqlExe) { $psqlExe = $psqlCandidates[0] }
 # This path was `..\pgsql` plus a backspace plus `in\psql.exe` in the file for one revision, and the `catch` below turned "psql could not be found" into
 # "there is no scratch database left behind" - a check that could not fail, guarding the one thing step 7 exists for. Both halves are fixed: the path is
 # asserted before it is used, and a psql that cannot answer is a failure rather than an empty answer.

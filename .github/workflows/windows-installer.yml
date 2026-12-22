@@ -282,7 +282,9 @@ jobs:
           }
           else { Write-Host ('  ' + $carried + ' is not there') }
           Write-Host '=== what the installation holds'
-          $hostRoot = 'C:\Program Files\Kelancare'
+          # 079 (#373): the clinic follows the folder the person chose, and on this path that is the shell's own folder - `-InstallRoot "$INSTDIR"`. The old
+          # fixed path is asserted absent below, because a clinic that installs in two places is worse than one that installs in the wrong one.
+          $hostRoot = Join-Path $env:ProgramFiles 'Kelan Care Server'
           if (Test-Path -LiteralPath $hostRoot) {
             Get-ChildItem -LiteralPath $hostRoot -Force | ForEach-Object { Write-Host ('  ' + $_.Name) }
             $app = Join-Path $hostRoot 'Host\app'
@@ -332,10 +334,15 @@ jobs:
           $shell = Join-Path $env:ProgramFiles 'Kelan Care Server\Kelan Care Server.exe'
           if (-not (Test-Path -LiteralPath $shell)) { throw ($shell + ' is not there: the shell was not installed') }
           Write-Host ('shell: ' + $shell)
-          foreach ($path in @('C:\Program Files\Kelancare\Host\app\dist\server.js', 'C:\Program Files\Kelancare\Host\node\node.exe', 'C:\Program Files\Kelancare\Host\web\index.html')) {
+          # The clinic lives inside the shell's folder, because the setup passes its own `$INSTDIR` as the installation root: on this path that is
+          # `Program Files\Kelan Care Server`, and the program the services run is under `Host` in it.
+          $installed = Join-Path $env:ProgramFiles 'Kelan Care Server'
+          foreach ($relative in @('Host\app\dist\server.js', 'Host\node\node.exe', 'Host\web\index.html')) {
+            $path = Join-Path $installed $relative
             if (-not (Test-Path -LiteralPath $path)) { throw ($path + ' is not there: the installation does not carry the program it runs') }
             Write-Host ('  ' + $path)
           }
+          if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Kelancare')) { throw 'the old fixed C:\Program Files\Kelancare exists: the clinic installed in two places' }
           # And the payload the setup carried is gone: the clinic runs from the installation, so a gigabyte beside it is a gigabyte nobody asked for.
           $carried = Join-Path $env:ProgramFiles 'Kelan Care\resources\payload'
           if (Test-Path -LiteralPath $carried) { throw ($carried + ' is still there: the setup kept the payload it installed from') }
@@ -690,3 +697,160 @@ jobs:
               if (Test-Path -LiteralPath $path) { Write-Host "=== $path"; Get-Content -LiteralPath $path -Tail 80 }
             }
           }
+
+  # 079 (#153, #356): the folder a clinic chooses, and the uninstall that follows it.
+  #
+  # The directory page is a control that changes a label unless something proves the rest of the installation follows it: the four services must run
+  # from the chosen folder, and an uninstall must leave nothing of them behind. Both are checked here, on a path with a space and an Arabic segment,
+  # because those are the paths a person on this machine actually uses - and because a path is the one input that can quietly install one thing and
+  # register another.
+  #
+  # The install is silent (`/S`), so the wizard page is skipped and the five clinic answers come from the environment, exactly as in the job above.
+  location:
+    name: the setup, into the folder the clinic chose
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: kelancare-setup
+          path: D:\setup
+
+      - name: run the setup into a folder with a space and an Arabic name in it
+        shell: pwsh
+        env:
+          KELANCARE_CLINIC_NAME: El Nasr Dental Clinic
+          KELANCARE_CLINIC_NAME_AR: عيادة النصر للأسنان
+          KELANCARE_CLINIC_COUNTRY: EG
+          KELANCARE_OWNER_EMAIL: owner@elnasr.clinic
+          KELANCARE_OWNER_PASSWORD: Nasr-Clinic-2026
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
+          if ($setup -eq $null) { throw 'the artifact holds no .exe' }
+          Unblock-File -LiteralPath $setup.FullName
+          # `/D=` must be the last parameter and must carry no quotes, even with a space in the path - so the argument line is built as one string
+          # rather than as an array PowerShell would quote for us.
+          # The worst case on purpose: an Arabic folder on a disk with 8.3 names turned off and the ones already there stripped. The database engine does
+          # not live in this folder - it lives with the clinic's data - so nothing here depends on a short name existing.
+          fsutil 8dot3name set D: 1
+          New-Item -ItemType Directory -Path 'D:\Programing' -Force | Out-Null
+          fsutil 8dot3name strip /s /f D:\Programing 2>&1 | ForEach-Object { Write-Host $_ }
+          $target = 'D:\Programing\عيادة النصر\Kelan Care Server'
+          $line = '/S /D=' + $target
+          Write-Host ('running ' + $setup.FullName + ' with ' + $line)
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList $line -PassThru
+          if (-not $process.WaitForExit(5400000)) { throw 'the setup did not finish within 90 minutes' }
+          Write-Host ('the setup exited ' + $process.ExitCode)
+          if ($process.ExitCode -ne 0) { throw ('the setup exited ' + $process.ExitCode) }
+          if (-not (Test-Path -LiteralPath $target)) { throw ('nothing was installed into ' + $target) }
+          Set-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Value $target
+
+      - name: the four services run from the folder that was chosen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
+          # What the setup says it did, before anything is asserted about it. A silent install shows nobody anything and a failed host install finishes rather
+          # than aborting, so "the setup exited 0 and the folder exists" says nothing about whether the clinic was installed.
+          Write-Host '=== the setup''s own result file'
+          $result = Join-Path $env:TEMP 'kelancare-setup-result.txt'
+          if (Test-Path -LiteralPath $result) { Get-Content -LiteralPath $result } else { Write-Host ('  ' + $result + ' was not written') }
+          Write-Host '=== the installation''s own log'
+          $nativeLog = Get-ChildItem -LiteralPath $env:TEMP -Filter 'native-stack-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if ($nativeLog) { Get-Content -LiteralPath $nativeLog.FullName -Tail 60 | ForEach-Object { Write-Host ('  ' + $_) } } else { Write-Host '  no native-stack log' }
+          # The database engine lives with the clinic's data, on every install: PostgreSQL reads its own path in the system code page, and the folder the
+          # clinic chooses may have Arabic in it. The chosen folder holds the app, the services and the gateway.
+          $engine = 'C:\ProgramData\Kelancare\Host\pgsql'
+          foreach ($part in @('bin\initdb.exe', 'bin\pg_ctl.exe', 'share\postgres.bki')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $engine $part))) { throw ('the database engine is missing ' + $part + ' under ' + $engine) }
+          }
+          Write-Host ('the database engine is at ' + $engine)
+          if (Test-Path -LiteralPath (Join-Path $target 'Host\pgsql')) { throw ('the database engine was also installed into ' + $target + ', where it cannot run') }
+          $expected = Join-Path $target 'Host'
+          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+            $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $name + "'")
+            if ($null -eq $service) { throw ($name + ' is not installed') }
+            Write-Host ($name + ': ' + $service.State + ' from ' + $service.PathName)
+            if ($service.State -ne 'Running') { throw ($name + ' is ' + $service.State) }
+            # A service's PathName arrives quoted, and on a folder with Arabic in its path it carries the folder's SHORT name - the database programs have
+            # to run from a path that can be written in ANSI, so that is the path they are registered with. The check is therefore that the executable is
+            # the same file in the folder that was chosen, not that the string matches: the short name and the long name are the same directory.
+            $path = $service.PathName
+            $exePath = if ($path.StartsWith('"')) { ($path -split '"')[1] } else { ($path -split ' ')[0] }
+            if (-not (Test-Path -LiteralPath $exePath)) { throw ($name + ' runs from ' + $exePath + ', which is not there') }
+            $leaf = Split-Path $exePath -Leaf
+            $searchFrom = if ($name -eq 'kelancare-postgres') { $engine } else { $expected }
+            $same = Get-ChildItem -LiteralPath $searchFrom -Filter $leaf -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($null -eq $same) { throw ($name + ' runs ' + $leaf + ', which is not in ' + $searchFrom) }
+            if ((Get-FileHash -LiteralPath $exePath).Hash -ne (Get-FileHash -LiteralPath $same.FullName).Hash) { throw ($name + ' runs ' + $exePath + ', which is not the ' + $leaf + ' in ' + $expected) }
+          }
+          # And the shell itself is in the chosen folder, not in Program Files: the point of the page is that both follow the answer.
+          $shell = Join-Path $target 'Kelan Care Server.exe'
+          if (-not (Test-Path -LiteralPath $shell)) { throw ('the app is not at ' + $shell) }
+          if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Kelan Care Server')) { throw 'the app was also installed into Program Files' }
+
+      - name: the clinic answers on the chosen installation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ready = $null
+          for ($attempt = 0; $attempt -lt 30; $attempt++) {
+            try { $ready = Invoke-WebRequest -Uri 'https://clinic.local/health/ready' -UseBasicParsing -TimeoutSec 30; break } catch { Start-Sleep -Seconds 10 }
+          }
+          if ($ready -eq $null) { throw 'the clinic did not answer on https://clinic.local/health/ready' }
+          Write-Host ('/health/ready: HTTP ' + $ready.StatusCode)
+          if ($ready.StatusCode -ne 200) { throw 'the clinic did not answer 200 on its own address' }
+
+      - name: uninstall, and nothing of it is left behind
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
+          $uninstaller = Join-Path $target 'Uninstall Kelan Care Server.exe'
+          if (-not (Test-Path -LiteralPath $uninstaller)) { throw ('there is no uninstaller at ' + $uninstaller) }
+          $process = Start-Process -FilePath $uninstaller -ArgumentList '/S' -PassThru
+          if (-not $process.WaitForExit(1800000)) { throw 'the uninstall did not finish within 30 minutes' }
+          Write-Host ('the uninstaller stub exited ' + $process.ExitCode)
+          # The stub is not the uninstall: electron-builder's uninstaller unpacks `Un_A.exe` into the temporary folder and that one does the work, so the
+          # stub exits before a single service is deregistered. The result file is written at the start of the real uninstall, so it is the signal that the
+          # work has begun - and then the services going is the signal that it has finished. Asserting straight after the stub is how this lane reported
+          # "kelancare-postgres is still installed" on an uninstall that had not started yet.
+          $result = Join-Path $env:TEMP 'kelancare-uninstall-result.txt'
+          for ($i = 0; $i -lt 120; $i++) {
+            if (Test-Path -LiteralPath $result) { break }
+            Start-Sleep -Seconds 5
+          }
+          if (-not (Test-Path -LiteralPath $result)) { throw 'the uninstall never started: no kelancare-uninstall-result.txt after ten minutes' }
+          # And the services going is not the end either: the folder, the hosts line, the certificate and the data choice all come after them. The last
+          # thing the uninstaller writes is the data line, so that is what "finished" means here - and it is the only signal that cannot arrive early.
+          for ($i = 0; $i -lt 120; $i++) {
+            $said = Get-Content -LiteralPath $result -Raw -ErrorAction SilentlyContinue
+            if ($said -and ($said -match '(?m)^data: ')) { break }
+            Start-Sleep -Seconds 5
+          }
+          $said = Get-Content -LiteralPath $result -Raw -ErrorAction SilentlyContinue
+          if (-not ($said -match '(?m)^data: ')) { throw 'the uninstall never reached its last step: the result file has no data line after ten minutes' }
+          Write-Host 'the uninstall has finished'
+          # The uninstall's own account, which is what a person is asked for when they say it left something running.
+          $result = Join-Path $env:TEMP 'kelancare-uninstall-result.txt'
+          if (Test-Path -LiteralPath $result) { Write-Host '=== kelancare-uninstall-result.txt'; Get-Content -LiteralPath $result } else { Write-Host 'no kelancare-uninstall-result.txt was written' }
+          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+            $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $name + "'")
+            if ($null -ne $service) { throw ($name + ' is still installed after the uninstall') }
+          }
+          if (Test-Path -LiteralPath $target) { throw ('the installation is still at ' + $target) }
+          if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Kelancare')) { throw 'the old fixed installation is still in Program Files' }
+          $hosts = Get-Content -LiteralPath (Join-Path $env:SystemRoot 'System32\drivers\etc\hosts')
+          $line = $hosts | Where-Object { $_ -match '^\s*127\.0\.0\.1\s+clinic\.local\s*$' }
+          if ($line) { throw ('the hosts file still resolves clinic.local: ' + $line) }
+          # And the data is still there, which is the other half of the promise: a clinic that installs again finds its patients.
+          $data = 'C:\ProgramData\Kelancare'
+          if (-not (Test-Path -LiteralPath $data)) { throw "the uninstall removed the clinic's data" }
+          $database = Join-Path $data 'Database'
+          if (-not (Test-Path -LiteralPath $database)) { throw "the clinic's database directory is gone" }
+          $count = (Get-ChildItem -LiteralPath $database -Force | Measure-Object).Count
+          Write-Host ("the clinic's data is still there: $count entries in $database")
+          if ($count -eq 0) { throw "the clinic's database directory is empty" }
+
