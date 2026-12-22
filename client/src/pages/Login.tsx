@@ -11,7 +11,7 @@ import { useTenantHost } from '../hooks/useTenantHost';
 import { useInstallation } from '../hooks/useInstallation';
 import AuthLayout from '../layout/AuthLayout';
 import ClinicChooser from '../components/auth/ClinicChooser';
-import { Alert, Button, Input } from '../components/ui';
+import { Alert, Button, Input, Toggle } from '../components/ui';
 
 // DEVELOPMENT ONLY: one-click sign-in per user (server DEV_QUICK_LOGIN). `import.meta.env.DEV` is the literal `false`
 // in a production build, so the bundler drops this branch, the dynamic import and the component's chunk entirely.
@@ -291,16 +291,9 @@ export default function Login() {
           }}
         />
 
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="remember_me"
-            checked={remember}
-            onChange={(e) => setRemember(e.target.checked)}
-            className="h-4 w-4 rounded border"
-          />
-          <span>{t('login.remember_me')}</span>
-        </label>
+        {/* The design system owns every form control (constitution IV / FR-017): `Toggle` is the kit's checkbox, and it
+            carries the label wiring this needs. The kit has no tick-box control yet - see the issue filed for it. */}
+        <Toggle name="remember_me" checked={remember} onChange={setRemember} label={t('login.remember_me')} />
 
         <Button type="submit" isLoading={loading} className="w-full">
           {loading ? t('login.signing_in') : t('login.sign_in')}

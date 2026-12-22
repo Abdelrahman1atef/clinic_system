@@ -164,7 +164,7 @@ export const openSession = (user: SessionUser, ctx: SessionContext) =>
   runAsOrganization(user.organization_id, () => buildSession(user, ctx));
 
 /** How a session's tokens are issued: the ordinary pair (cookie + access token), or a support session's single token (028). */
-type IssueTokens = (user: SessionUser, roles: string[], ctx: SessionContext) => Promise<{ token: string; refreshToken: string; expires_in: number }>;
+type IssueTokens = (user: SessionUser, roles: string[], ctx: SessionContext) => Promise<{ token: string; refreshToken: string; expires_in: number; refresh_expires_in?: number }>;
 
 const buildSession = async (user: SessionUser, ctx: SessionContext, issue: IssueTokens = issuePair) => {
   // Spec §6: role slugs travel in the token; the effective permissions let the client shape its UI
@@ -206,6 +206,9 @@ const buildSession = async (user: SessionUser, ctx: SessionContext, issue: Issue
   return {
     token: pair.token,
     expires_in: pair.expires_in,
+    // What the refresh cookie may live for: the session's remaining absolute lifetime, computed by `issuePair`. It has to
+    // travel with the payload, because the controller sets the cookie's Max-Age from it and nothing else carries it.
+    refresh_expires_in: pair.refresh_expires_in,
     refreshToken: pair.refreshToken,
     user: {
       ...safeUser, avatar_url, default_room, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes, mfa, ...entitlementPayload(entitlements),

@@ -116,8 +116,9 @@ describe('remember me', () => {
     expect(wrong.status).toBe(401);
     expect(sessionCookies(wrong)).toEqual([]);
 
+    // A missing code is a validation refusal (400), a wrong one an authentication refusal (401). Neither may carry a session.
     const missing = await request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: token });
-    expect(missing.status).toBe(401);
+    expect(missing.status).toBe(400);
     expect(sessionCookies(missing)).toEqual([]);
 
     // The same challenge, answered with the code the person actually has, opens the session - and it is the remembered one.
