@@ -715,3 +715,26 @@ test('the database programs are started from a path that can be written in ANSI'
   assert.match(script, /\$passwordFile = Join-Path \$secretsDir/, 'the password file is under Secrets, whose path is not named after the account');
   assert.equal(/Join-Path \$env:TEMP \('pg-superuser/.test(script), false, 'and not in the temporary folder');
 });
+
+test('the clinic values reach the database as UTF-16 with a byte order mark, not through the code page', () => {
+  // 079. An Arabic clinic name typed at install time was stored as one `?` per character. `FileWrite` on a `w` handle converts to the system code page,
+  // so the value was destroyed in the installer, before PowerShell or Postgres saw it - which is why the rest of the Arabic interface rendered
+  // correctly and only the name read back as question marks. `FileWriteUTF16LE` writes UTF-16 and writes no byte order mark of its own, and
+  // `create-owner.ps1` sniffs for one, so the two bytes have to be written by hand.
+  //
+  // Both writers: the page's, and the silent path's. A page that is right and a silent path that is wrong is the same defect on the machines nobody
+  // types at - which is every CI lane.
+  for (const file of ['installer/clinic-page.nsh', 'installer/installer.nsh']) {
+    const text = fs.readFileSync(path.join(root, file), 'utf8');
+    for (const value of ['ClinicNameEn', 'ClinicNameAr', 'ClinicCountry', 'ClinicOwnerEmail']) {
+      assert.ok(text.includes(`FileWriteUTF16LE $0 "$${value}$`), `${file}: ${value} is written as UTF-16`);
+      assert.ok(!text.includes(`FileWrite $0 "$${value}$`), `${file}: ${value} does not go through FileWrite's code-page conversion`);
+    }
+    assert.ok(text.includes('FileWriteUTF16LE $0 "$ClinicPassword"'), `${file}: the password is written as UTF-16`);
+    assert.ok(!text.includes('FileWrite $0 "$ClinicPassword"'), `${file}: the password does not go through the code page`);
+    // The mark, by hand, twice: once for the values file and once for the password file. `FileWriteUTF16LE` writes none of its own, and the reader
+    // sniffs for one - without it the file is decoded as UTF-8 and every character comes back with a NUL between it.
+    assert.equal((text.match(/FileWriteByte \$0 0xFF/g) || []).length, 2, `${file}: a byte order mark before each file`);
+    assert.equal((text.match(/FileWriteByte \$0 0xFE/g) || []).length, 2, `${file}: a byte order mark before each file`);
+  }
+});

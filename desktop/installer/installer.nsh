@@ -186,14 +186,20 @@ Function WriteClinicValues
   ${EndIf}
   Delete "$ClinicValuesFile"
   Delete "$ClinicPasswordFile"
+  ; UTF-16 with a byte order mark, for the reason `clinic-page.nsh` records at its own writer: `FileWrite` converts to the system code page and a name
+  ; outside it becomes one `?` per character, and `FileWriteUTF16LE` writes no mark of its own.
   FileOpen $0 "$ClinicValuesFile" w
-  FileWrite $0 "$ClinicNameEn$\r$\n"
-  FileWrite $0 "$ClinicNameAr$\r$\n"
-  FileWrite $0 "$ClinicCountry$\r$\n"
-  FileWrite $0 "$ClinicOwnerEmail$\r$\n"
+  FileWriteByte $0 0xFF
+  FileWriteByte $0 0xFE
+  FileWriteUTF16LE $0 "$ClinicNameEn$\r$\n"
+  FileWriteUTF16LE $0 "$ClinicNameAr$\r$\n"
+  FileWriteUTF16LE $0 "$ClinicCountry$\r$\n"
+  FileWriteUTF16LE $0 "$ClinicOwnerEmail$\r$\n"
   FileClose $0
   FileOpen $0 "$ClinicPasswordFile" w
-  FileWrite $0 "$ClinicPassword"
+  FileWriteByte $0 0xFF
+  FileWriteByte $0 0xFE
+  FileWriteUTF16LE $0 "$ClinicPassword"
   FileClose $0
 FunctionEnd
 

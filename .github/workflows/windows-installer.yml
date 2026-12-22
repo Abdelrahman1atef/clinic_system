@@ -397,6 +397,33 @@ jobs:
       # not exist on the machine until here. The checkout is AFTER the install on purpose: a job called "the setup, run on a machine that has nothing"
       # must have nothing on the machine when the setup runs, and a checkout afterwards does not change what the install saw.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # 079: the value that was destroyed on a clinic's machine and survived on every runner that never looked at it. The setup is given an Arabic clinic
+      # name; this asks the database what it holds, in the database's own encoding, and refuses a `?`. The old write path converted the name to the system
+      # code page in the installer, so on a machine whose code page is not Arabic one `?` replaced each character - while the rest of the Arabic interface
+      # rendered correctly, which is why it read as a display fault.
+      - name: the clinic's Arabic name is stored as it was typed
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $expected = 'عيادة النصر للأسنان'
+          $psql = 'C:\ProgramData\Kelancare\Host\pgsql\bin\psql.exe'
+          if (-not (Test-Path -LiteralPath $psql)) { throw ('the database client is not there: ' + $psql) }
+          $envFile = 'C:\ProgramData\Kelancare\Configuration\.env'
+          $url = ((Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^DATABASE_URL=' }) -replace '^DATABASE_URL=', '').Trim()
+          if ($url -match '\?') { $url = $url.Substring(0, $url.IndexOf('?')) }
+          # Through a file, in UTF-8, rather than through the console: a native command's output is decoded with the console's code page, and reading the
+          # stored name that way would destroy it in the check that exists to prove it was not destroyed.
+          $out = Join-Path $env:TEMP 'kelancare-stored-name.txt'
+          Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
+          $env:PGCLIENTENCODING = 'UTF8'
+          & $psql -t -A -c 'select name_ar from organizations order by created_at asc limit 1' $url -o $out
+          if ($LASTEXITCODE -ne 0) { throw 'the database would not say what the clinic is called' }
+          $stored = [System.IO.File]::ReadAllText($out, [System.Text.Encoding]::UTF8).Trim()
+          Write-Host ('stored name_ar: ' + $stored)
+          if ($stored -match '\?') { throw ('the clinic''s Arabic name was stored as "' + $stored + '": a code-page conversion destroyed it between the setup page and the database') }
+          if ($stored -ne $expected) { throw ('the clinic''s Arabic name was stored as "' + $stored + '", not "' + $expected + '"') }
+          Write-Host 'the Arabic name survived the write path, character for character'
+
       - name: the Owner the setup created can sign in
         shell: powershell
         run: |
