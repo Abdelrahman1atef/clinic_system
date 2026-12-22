@@ -110,6 +110,18 @@ param(
   [string]$PostgresZipSha256 = '3761aee1252a2083679020b5dc79c75df2d567eea708a2cbb9f6ff5402e27101'
 )
 
+# 079 (#340): every read of a variable that was never set is an error on the line that made it, not a silent `$null` forty lines later.
+#
+# This cost three CI cycles: step 9 wrote `CLINIC_CADDY_DATA=` + `$caddyData` while `$caddyData` was assigned ninety lines further down, so the
+# envfile carried an empty value, Caddy loaded it, and `storage file_system` had no root - an error that reads exactly like "the variable never
+# arrived". Strict mode names the read instead: `The variable '$caddyData' cannot be retrieved because it has not been set.` Every other failure
+# this script has had was louder than that one, which is why this is the last place the class could hide.
+#
+# `Latest` rather than `2.0`: it also refuses a property that does not exist and an index outside an array, which are the same mistake one step
+# further from the variable - reading something that is not there and getting `$null` instead of an answer. The trap below turns any of them into
+# a step number and a stack trace.
+Set-StrictMode -Version Latest
+
 $ErrorActionPreference = 'Stop'
 $script:Total = 9
 $script:Step = 1

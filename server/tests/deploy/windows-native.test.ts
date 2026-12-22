@@ -48,6 +48,20 @@ describe('the native Windows stack, as a file', () => {
     expect(script.startsWith('#Requires -Version 5.1')).toBe(true);
   });
 
+  // 079 (#340): strict mode is what makes an unset read an error on its own line. Without it, step 9 wrote `CLINIC_CADDY_DATA=` + a variable
+  // assigned ninety lines below, Caddy loaded an empty root, and the failure read as "the variable never arrived" - three CI cycles on one bug.
+  // The check is that it is set at all, and set before anything runs: a `Set-StrictMode` after the first statement covers only the rest.
+  it('runs under strict mode, from its first statement', () => {
+    expect(script).toContain('Set-StrictMode -Version Latest');
+    const strict = at(code, 'Set-StrictMode -Version Latest');
+    // The parameter block comes first by syntax; everything else - the error preference, the step counter, the log path - comes after this.
+    expect(strict).toBeLessThan(at(code, "$ErrorActionPreference = 'Stop'"));
+    expect(strict).toBeLessThan(at(code, '$script:Total = 9'));
+    expect(strict).toBeLessThan(at(code, 'function Say'));
+    // And a trap, so a strict-mode error names the step it happened in rather than exiting with the step's own number.
+    expect(code).toContain('trap {');
+  });
+
   it('never runs Docker', () => {
     // Prose may say the stack needs none - and does. What must not appear is a way to run it.
     expect(code.toLowerCase()).not.toContain('docker.exe');
