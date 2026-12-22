@@ -723,7 +723,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $proof = Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\update\prove-update-gate.ps1'
           if (-not (Test-Path -LiteralPath $proof)) { throw ('the update gate proof is not in the tree: ' + $proof) }
-          & powershell -NoProfile -ExecutionPolicy Bypass -File $proof -InstallRoot 'C:\Program Files\Kelancare' -DataRoot 'C:\ProgramData\Kelancare'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $proof -InstallRoot (Join-Path $env:ProgramFiles 'Kelan Care Server') -DataRoot 'C:\ProgramData\Kelancare'
           if ($LASTEXITCODE -ne 0) { throw ('the update gate proof failed with exit ' + $LASTEXITCODE) }
 
       # And when the clinic did not come up, run the entry point by hand from the payload the setup left behind. A silent installer swallows everything

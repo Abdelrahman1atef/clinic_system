@@ -13,7 +13,9 @@
   thing it touches, and it is removed on the way out: with no trust file, which is the state of every clinic machine today, the gate refuses.
 #>
 param(
-  [string]$InstallRoot = 'C:\Program Files\Kelancare',
+  # The folder the setup installs into: `%ProgramFiles%\Kelan Care Server`, which is what the shell's own name is. `C:\Program Files\Kelancare` was
+  # this script's first guess and it is wrong - the first run of the proof died on a path that has never existed.
+  [string]$InstallRoot = (Join-Path $env:ProgramFiles 'Kelan Care Server'),
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
   # The gate itself. Defaults to the copy beside this script, which is the copy the payload carries.
   [string]$GateScript = ''
@@ -77,7 +79,11 @@ foreach ($row in $rows) { $name = ([string]$row).Trim(); if ($name -ne '') { $ap
 if ($applied.Count -lt 2) { throw ('this database has applied ' + $applied.Count + ' migration(s); the table needs at least two to tell a prefix from a set') }
 Say ('                    applied ' + $applied.Count + ' migrations, latest ' + $applied[$applied.Count - 1])
 
-$installedVersion = (Get-Content -LiteralPath (Join-Path $InstallRoot 'Host\app\package.json') -Raw | ConvertFrom-Json).version
+$installedPackage = Join-Path $InstallRoot 'Host\app\package.json'
+if (-not (Test-Path -LiteralPath $installedPackage)) {
+  throw ('this installation carries no ' + $installedPackage + ', so the version it is at cannot be read. -InstallRoot is "' + $InstallRoot + '".')
+}
+$installedVersion = (Get-Content -LiteralPath $installedPackage -Raw | ConvertFrom-Json).version
 Say ('                    version ' + $installedVersion)
 
 # ---------------------------------------------------------------------------------------------------------------- the certificates

@@ -21,7 +21,8 @@
 #>
 param(
   [Parameter(Mandatory = $true)][string]$Package,
-  [string]$InstallRoot = 'C:\Program Files\Kelancare',
+  # `%ProgramFiles%\Kelan Care Server`: the folder the setup installs into, and the one the shell is named after.
+  [string]$InstallRoot = (Join-Path $env:ProgramFiles 'Kelan Care Server'),
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
   # A caller that measured the free space itself may hand the number over instead of letting this script ask `Get-Volume`. The proof uses it to take
   # the "not enough room" row on a runner whose disk is not small; the setup does not pass it.
