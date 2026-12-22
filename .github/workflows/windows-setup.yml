@@ -173,7 +173,10 @@ jobs:
           # 079: the services are `Running` before the API is ready to serve, and `-TimeoutSec` bounds a request rather than retrying a status - so a
           # clinic whose database connection was still being made answered 503 and this step called it a failure. The poll waits for 200, and on a
           # deadline it prints what it saw: how many times, which status, and what a 503 means here.
-          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\setup\wait-for-ready.ps1') -Url 'https://clinic.local/health/ready' -TimeoutSeconds 180
+          $poll = Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\setup\wait-for-ready.ps1'
+          # The path, not the symptom: a missing script once read as a clinic that did not answer.
+          if (-not (Test-Path -LiteralPath $poll)) { throw ('the readiness poll is not in the tree: ' + $poll + ' - the clinic was not asked at all') }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $poll -Url 'https://clinic.local/health/ready' -TimeoutSeconds 180
           if ($LASTEXITCODE -ne 0) { throw 'the clinic did not answer 200 on its own address' }
           $app = Invoke-WebRequest -Uri 'https://clinic.local/' -UseBasicParsing -TimeoutSec 60
           if ($app.StatusCode -ne 200) { throw 'the app was not served' }
