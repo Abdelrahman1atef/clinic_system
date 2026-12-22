@@ -160,15 +160,22 @@ test('off Windows, the install refuses with a reason instead of pretending', asy
   assert.equal(await ca.isTrusted('AABB'), null);
 });
 
-test('the page can reach the app at all, and only through the four commands', () => {
+test('the page can reach the app at all, and only through the named commands', () => {
   // Without the preload bridge `window.clinic` is undefined and the page renders nothing: a failure with no error in it.
   assert.match(preload, /contextBridge\.exposeInMainWorld\('clinic'/);
-  const exposed = [...preload.matchAll(/ipcRenderer\.invoke\('([^']+)'\)/g)].map((match) => match[1]);
+  // The certificate page's bridge, and the four channels it may name.
+  const clinicBridge = preload.slice(preload.indexOf("exposeInMainWorld('clinic'"), preload.indexOf('});', preload.indexOf("exposeInMainWorld('clinic'")));
+  const exposed = [...clinicBridge.matchAll(/ipcRenderer\.invoke\('([^']+)'\)/g)].map((match) => match[1]);
   assert.deepEqual(exposed, ['ca:report', 'ca:install', 'ca:remove', 'ca:open']);
+  // The shell's own bridge: printing, and nothing the certificate page can reach. Listed by name so a command added without a thought here fails.
+  const shellBridge = preload.slice(preload.indexOf("exposeInMainWorld('shellMenu'"), preload.indexOf('});', preload.indexOf("exposeInMainWorld('shellMenu'")));
+  // The channel is the first argument; a command that passes a payload after it is still a named command, not a generic one.
+  const shellExposed = [...shellBridge.matchAll(/ipcRenderer\.invoke\('([^']+)'/g)].map((match) => match[1]);
+  assert.deepEqual(shellExposed, ['shell:print']);
   // No generic invoke: the page cannot name a channel of its own.
   assert.doesNotMatch(preload, /ipcRenderer\.invoke\([^'"]/);
   const handled = [...main.matchAll(/ipcMain\.handle\('([^']+)'/g)].map((match) => match[1]);
-  assert.deepEqual(handled.sort(), ['ca:install', 'ca:open', 'ca:remove', 'ca:report']);
+  assert.deepEqual(handled.sort(), ['ca:install', 'ca:open', 'ca:remove', 'ca:report', 'shell:print']);
   assert.match(page, /window\.clinic\?\./);
   assert.doesNotMatch(page, /__TAURI__/);
 });

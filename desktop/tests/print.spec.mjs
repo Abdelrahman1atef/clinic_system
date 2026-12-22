@@ -42,9 +42,53 @@ test('a document the app prints reaches the window as bytes, and the window writ
   expect(answer.path).toContain('kelancare-print-');
   expect(answer.path.endsWith('invoice.pdf')).toBe(true);
   const written = fs.readFileSync(answer.path);
-  expect(written.length).toBe(Buffer.from(bytes, 'base64').length);
-  expect(written.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  // The whole document, byte for byte. A length and a header would both survive a corrupted middle, and a corrupted middle is exactly what a
+  // document that went through the wrong buffer looks like.
+  expect(written.equals(Buffer.from(bytes, 'base64'))).toBe(true);
 
   fs.rmSync(answer.path, { force: true });
+  await app.close();
+});
+
+test('the page\'s own print route prints nothing in the shell - the reason the window takes the bytes', async () => {
+  compile('https://clinic.local');
+  const app = await electron.launch({ args: [path.join(root, 'src', 'main.js')], env: { ...process.env, BROWSER: '/bin/true' } });
+  const page = await app.firstWindow();
+  await page.waitForLoadState('domcontentloaded');
+
+  // Count the print jobs the window is asked for, so the silence can be asserted rather than described in a comment.
+  await app.evaluate(({ webContents }) => {
+    globalThis.__prints = 0;
+    const contents = webContents.getAllWebContents()[0];
+    const print = contents.print.bind(contents);
+    contents.print = (...args) => {
+      globalThis.__prints += 1;
+      return print(...args);
+    };
+  });
+
+  // A real PDF in a hidden iframe, printed the way the page used to: `contentWindow.print()`.
+  const bytes = await app.evaluate(async ({ webContents }) => (await webContents.getAllWebContents()[0].printToPDF({})).toString('base64'));
+  const answer = await page.evaluate(async (data) => {
+    const binary = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([binary], { type: 'application/pdf' }));
+    const frame = document.createElement('iframe');
+    Object.assign(frame.style, { position: 'fixed', top: '-10000px', width: '0px', height: '0px', visibility: 'hidden' });
+    frame.src = url;
+    document.body.appendChild(frame);
+    await new Promise((resolve) => { frame.onload = resolve; });
+    try {
+      frame.contentWindow.print();
+      return { threw: null };
+    } catch (error) {
+      return { threw: String(error && error.message) };
+    }
+  }, bytes);
+  await page.waitForTimeout(1500);
+
+  // The call returns and throws nothing - and no print job exists. That is the defect, asserted: a button that looks like it worked.
+  expect(answer.threw).toBeNull();
+  expect(await app.evaluate(() => globalThis.__prints)).toBe(0);
+
   await app.close();
 });

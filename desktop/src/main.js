@@ -28,6 +28,7 @@ const { execFile } = require('node:child_process');
 
 const { ADDRESS } = require('./address');
 const ca = require('./ca');
+const { removePrintFile, sweepPrintFiles, writePrintFile } = require('./print-files');
 const { BROWSER, KEEP, decide } = require('./navigation');
 
 /** The root that was last read and shown. `ca:install` installs *this*, never a fresh read. */
@@ -158,23 +159,24 @@ function createWindow() {
  * pretend to be silent.
  */
 ipcMain.handle('shell:print', async (_event, payload) => {
-  const bytes = Buffer.from(payload.bytes);
-  const name = String(payload.filename === undefined ? 'document.pdf' : payload.filename).replace(/[^\w.-]+/g, '-');
-  const file = path.join(os.tmpdir(), `kelancare-print-${Date.now()}-${name}`);
-  await fs.writeFile(file, bytes);
+  const file = await writePrintFile(os.tmpdir(), Buffer.from(payload.bytes), payload.filename);
   if (process.platform === 'win32') {
     const printed = await new Promise((resolve) => {
       execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process -FilePath '${file}' -Verb Print`], { windowsHide: true }, (error) => resolve(error === null));
     });
     if (printed) {
-      log(`printed ${file} to the default printer`);
-      return { path: file, printed: true };
+      // The printer has it, so the copy on disk is patient data nobody needs: gone before this answers.
+      const gone = await removePrintFile(file);
+      log(`printed ${file} to the default printer${gone ? ' and removed it' : ', and could not remove it - the next start will'}`);
+      return { path: file, printed: true, removed: gone };
     }
     log(`the default printer would not take ${file}, so it is being opened instead`);
   }
+  // Opened, not printed: the document stays where it is so the reader can print it, and the next start removes anything a day old. A file that
+  // vanishes under a reader is worse than a file that is cleaned up tomorrow.
   const problem = await shell.openPath(file);
   if (problem !== '') throw new Error(`the document was written to ${file} and could not be opened: ${problem}`);
-  return { path: file, printed: false };
+  return { path: file, printed: false, removed: false };
 });
 
 /** Read the root again and say what this machine thinks of it. The page's "check again", and what it loads with. */
@@ -218,9 +220,13 @@ ipcMain.handle('ca:open', async (event) => {
   return answer;
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // No menu bar: the shell is one window with one page, and a menu of developer tools is a second surface nobody asked for.
   Menu.setApplicationMenu(null);
+  // A printed document is patient data. Whatever a previous run left in the temporary folder - a process killed between writing and printing, a
+  // document opened rather than printed - is removed once it is a day old, before this window shows anything.
+  const swept = await sweepPrintFiles(os.tmpdir());
+  if (swept.length > 0) log(`removed ${swept.length} print file(s) left by an earlier run`);
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
