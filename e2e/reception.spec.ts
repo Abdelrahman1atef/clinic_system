@@ -6,21 +6,11 @@
 import { test, expect } from './helpers/fixtures';
 import { signIn } from './helpers/sign-in';
 // 079 (#389): the check-in's two dialogs, moved to `helpers/walk-in.ts` so the viewport spec drives the same sequence rather than its own.
-import { chooseDoctor, payTheFee } from './helpers/walk-in';
+import { chooseDoctor, payTheFee, registerPatient } from './helpers/walk-in';
 import type { Page } from '@playwright/test';
 
 const DOCTOR = 'Dana Khan';
 
-async function registerPatient(page: Page, patient: { first: string; last: string; phone: string }, submit: 'Register Patient' | 'Register and check in') {
-  await page.goto('/patients/new');
-  await page.locator('input[name="first_name"]').fill(patient.first);
-  await page.locator('input[name="last_name"]').fill(patient.last);
-  await page.locator('input[name="phone"]').fill(patient.phone);
-  await page.locator('input[name="date_of_birth"]').fill('1992-05-04');
-  await page.getByRole('radio', { name: 'Female', exact: true }).click();
-  await page.getByRole('button', { name: submit, exact: true }).click();
-  await page.waitForURL(/\/patients\/[0-9a-f-]{36}/);
-}
 
 const rowOf = (page: Page, name: string) => page.getByRole('table', { name: 'Waiting room' }).getByRole('row').filter({ hasText: name });
 

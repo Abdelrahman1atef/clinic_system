@@ -17,7 +17,7 @@
 // second thing to get wrong - which is what the first version of this file did.
 import { test, expect } from './helpers/fixtures';
 import { signIn, switchUser } from './helpers/sign-in';
-import { chooseDoctor, payTheFee } from './helpers/walk-in';
+import { chooseDoctor, payTheFee, registerPatient } from './helpers/walk-in';
 import { t } from './helpers/i18n';
 import type { Page } from '@playwright/test';
 
@@ -26,20 +26,13 @@ const NARROW = { width: 390, height: 844 };
 
 const DOCTOR = { email: 'doctor@e2e.clinic.test', password: 'Doctor-E2e-1Aa!' };
 
-/** Registers a patient, and for `checkIn` runs the desk's check-in the way the front-desk spec does. Returns the hub's address. */
+/** Registers a patient, and for `checkIn` runs the desk's check-in through the shared helpers. Returns the hub's address. */
 async function register(page: Page, patient: { first: string; last: string; phone: string }, checkIn: boolean): Promise<string> {
-  await page.goto('/patients/new');
-  await page.locator('input[name="first_name"]').fill(patient.first);
-  await page.locator('input[name="last_name"]').fill(patient.last);
-  await page.locator('input[name="phone"]').fill(patient.phone);
-  await page.locator('input[name="date_of_birth"]').fill('1991-03-12');
-  await page.getByRole('radio', { name: 'Female', exact: true }).click();
-  await page.getByRole('button', { name: checkIn ? 'Register and check in' : 'Register Patient', exact: true }).click();
-  await page.waitForURL(/\/patients\/[0-9a-f-]{36}/);
+  await registerPatient(page, patient, checkIn ? 'Register and check in' : 'Register Patient');
   const hub = new URL(page.url()).pathname;
   if (checkIn) {
     // Two dialogs, in this order: the walk-in check-in (the doctor, the fee, *Check in*), then the payment the clinic's billing settings make
-    // part of it. `chooseDoctor` and `payTheFee` are the front-desk spec's own.
+    // part of it. Both are `helpers/walk-in.ts` - the front-desk spec's own steps, not a second version of them.
     const dialog = page.getByRole('dialog', { name: 'Walk-in check-in' });
     await expect(dialog).toBeVisible();
     await chooseDoctor(dialog);

@@ -5,9 +5,23 @@
 // second copy of it is a second thing to get wrong - which is exactly what happened (#395: a version that clicked the register button and then
 // looked for the amount field, and found the check-in dialog instead).
 //
-// Both helpers are the front-desk spec's own, moved here unchanged.
+// All three are the front-desk spec's own, moved here unchanged: `registerPatient` is the form, `chooseDoctor` and `payTheFee` are the two dialogs
+// a check-in is made of.
 import type { Locator, Page } from '@playwright/test';
 import { expect, closeDialog } from './fixtures';
+
+/** Registers a patient through the registration form. `submit` is the button: *Register Patient*, or *Register and check in*, which then opens the
+ *  walk-in dialog on the patient's own page. Leaves the page on the patient's hub. */
+export async function registerPatient(page: Page, patient: { first: string; last: string; phone: string }, submit: 'Register Patient' | 'Register and check in') {
+  await page.goto('/patients/new');
+  await page.locator('input[name="first_name"]').fill(patient.first);
+  await page.locator('input[name="last_name"]').fill(patient.last);
+  await page.locator('input[name="phone"]').fill(patient.phone);
+  await page.locator('input[name="date_of_birth"]').fill('1992-05-04');
+  await page.getByRole('radio', { name: 'Female', exact: true }).click();
+  await page.getByRole('button', { name: submit, exact: true }).click();
+  await page.waitForURL(/\/patients\/[0-9a-f-]{36}/);
+}
 
 /** The provider the walk-in is for. The suite's clinic has one, created by `critical-path.spec.ts`. */
 const DOCTOR = 'Dana Khan';
