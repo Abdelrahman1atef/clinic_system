@@ -12,7 +12,10 @@ export default defineConfig({
   testDir: '.',
   testMatch: /.*\.spec\.ts/,
   // 033: the tour screenshot capture is a release step with its own stack (screens/capture.config.ts), never part of the suite.
-  testIgnore: ['screens/**'],
+  // 079 (#389): and neither is `sites/`, whose specs need a *built static site* and no stack at all - `sites/playwright.config.ts`
+  // runs them in their own job. This config would otherwise pick them up by `testMatch` and run them against the stack's base URL,
+  // where the landing page does not exist.
+  testIgnore: ['screens/**', 'sites/**'],
   fullyParallel: false, // the critical path is one continuous story against one shared organisation
   workers: 1,
   forbidOnly: !!process.env.CI,
@@ -66,6 +69,19 @@ export default defineConfig({
       name: 'journeys',
       testMatch: /(reception|account)\.spec\.ts/,
       dependencies: ['platform'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      // 079 (#389): the real-viewport spec - the patient hub's actions as a row on a wide screen and folded behind *More* under `md`, which no
+      // jsdom test can decide because `client/src/test/test-runtime.ts` removes `matchMedia`. It registers a patient and reads the header, so it
+      // runs after `journeys` (the front desk has set the fees) and before the sign-up spec creates the second clinic.
+      //
+      // **This entry is the test.** A spec that matches no project is a spec `npx playwright test` never runs - the same mistake AUD-08 recorded
+      // above, and the one #395 made before this line existed: the first run of this branch reported 22 passed and not one of them was this file.
+      // `sites/projects.spec.ts` now fails when a spec file matches no project, so the next one cannot go quiet.
+      name: 'viewport',
+      testMatch: /viewport\.spec\.ts/,
+      dependencies: ['journeys'],
       use: { ...devices['Desktop Chrome'] },
     },
     {
