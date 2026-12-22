@@ -399,15 +399,23 @@ FunctionEnd
   ${EndIf}
 !macroend
 
-; One of the four services this installation created, stopped and deregistered before the files it runs from are removed.
+; One of the four services this installation created, stopped before the files it runs from are removed.
 ;
-; Each is a WinSW service, so its own executable deregisters it (`uninstall`), and WinSW stops it first. `sc.exe stop` runs before that because a
-; service that is slow to stop should be asked before it is taken away rather than killed mid-write, and `sc.exe delete` is the fallback for a
-; machine whose `bin` folder is already gone: the registration is the thing that must not outlive the product, whatever happened to the file.
+; Stopping and deregistering are two macros because they are two different decisions (#416): a service whose files are about to change must not be
+; running, but a registration that the next step needs is not the uninstaller's to take away. `sc.exe stop` runs first because a service that is slow
+; to stop should be asked rather than killed mid-write.
 !macro StopClinicService SERVICE LABEL
   DetailPrint "Stopping ${LABEL} (${SERVICE})..."
   nsExec::ExecToLog 'sc.exe stop "${SERVICE}"'
   Pop $0
+  FileSeek $9 0 END
+!macroend
+
+; The registration itself, removed when nothing is coming to replace it - a plain uninstall.
+;
+; Each is a WinSW service, so its own executable deregisters it (`uninstall`), and `sc.exe delete` is the fallback for a machine whose `bin` folder is
+; already gone: the registration is the thing that must not outlive the product, whatever happened to the file.
+!macro RemoveClinicService SERVICE LABEL
   ${If} ${FileExists} "$ClinicHost\bin\${SERVICE}.exe"
     nsExec::ExecToStack '"$ClinicHost\bin\${SERVICE}.exe" uninstall'
     Pop $0
@@ -545,13 +553,29 @@ FunctionEnd
     IntOp $R6 $R6 + 1
   ${Loop}
 
-  ; 1. The four services, stopped and deregistered either way: an upgrade replaces them, and a service whose file is about to change must not be running.
+  ; 1. The four services, stopped either way: a service whose file is about to change must not be running.
   ;    In this order: the gateway talks to the API, the API and the worker talk to the database, so the gateway goes first and the database last.
   DetailPrint "Stopping the clinic's services before anything is removed..."
   !insertmacro StopClinicService "clinic-gateway" "the gateway"
   !insertmacro StopClinicService "clinic-worker" "the background work"
   !insertmacro StopClinicService "clinic-api" "the clinic's API"
   !insertmacro StopClinicService "kelancare-postgres" "the database"
+
+  ; 1b. **An upgrade deregisters nothing.** (#416) The registration is what the version replacing this one needs: `native-stack.ps1` step 8 and step 9
+  ;     run WinSW `uninstall` then `install` against each service before registering it, so the replacement happens inside the step that has proven it
+  ;     can create one. Taking them away here leaves a window - the whole of the new install's steps 1 to 8 - in which the machine has no services and
+  ;     the clinic is unreachable, and a failure in that window leaves it that way while its data, configuration and logs are all still on the disk.
+  ;     A plain uninstall keeps the old behaviour: nothing is coming to re-register them, so they go.
+  ${If} $ClinicUpgrade == "1"
+    DetailPrint "This is an upgrade: the service registrations stay for the version replacing this one."
+    FileWrite $9 "services: stopped, registrations kept - an upgrade replaces them$\r$\n"
+    FileSeek $9 0 END
+  ${Else}
+    !insertmacro RemoveClinicService "clinic-gateway" "the gateway"
+    !insertmacro RemoveClinicService "clinic-worker" "the background work"
+    !insertmacro RemoveClinicService "clinic-api" "the clinic's API"
+    !insertmacro RemoveClinicService "kelancare-postgres" "the database"
+  ${EndIf}
 
   ; 3 and 4 come before 2 on purpose: both run a script out of `$INSTDIR\resources`, and the step that removes the installation takes that folder with
   ; it. On the chosen-folder run the hosts step reported `The argument '...\remove-clinic-host.ps1' to the -File parameter does not exist`
