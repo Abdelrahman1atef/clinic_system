@@ -416,7 +416,7 @@ jobs:
           $out = Join-Path $env:TEMP 'kelancare-stored-name.txt'
           Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
           $env:PGCLIENTENCODING = 'UTF8'
-          & $psql -t -A -c 'select name_ar from organizations order by created_at asc limit 1' $url -o $out
+          & $psql -t -A -o $out -c 'select name_ar from organizations order by created_at asc limit 1' $url
           if ($LASTEXITCODE -ne 0) { throw 'the database would not say what the clinic is called' }
           $stored = [System.IO.File]::ReadAllText($out, [System.Text.Encoding]::UTF8).Trim()
           Write-Host ('stored name_ar: ' + $stored)

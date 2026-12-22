@@ -774,3 +774,46 @@ test('the clinic values reach the database as UTF-16 with a byte order mark, not
     }
   }
 });
+
+test('every psql call in the Windows lane puts its flags before the connection string, and none is combined', () => {
+  // Three times in this lane: a psql call with something after the connection string. On Windows psql does not permute its arguments, so everything
+  // after the connection string is dropped with `warning: extra command-line argument "..." ignored` and the run carries on as though the flag was
+  // never given - first `-t -A` arriving after the URL and printing a header with the row, then `-o <file>` arriving after it and writing nothing,
+  // which failed on the missing file rather than on the assertion that was supposed to be reading it. A warning is not a failure, so nothing stopped
+  // it: the shape is what has to be checked, and it is checked here for every call rather than for the one that broke.
+  //
+  // The rules: the connection string is the last thing on the line, no flag follows it, and no short flags are combined (`-tA` reads as one unknown
+  // flag to the argument parser). Read from the workflow text, so a call added tomorrow is covered without anyone remembering this test.
+  const FLAGS_WITH_A_VALUE = new Set(['-c', '-o', '-f', '-h', '-p', '-U', '-d', '-v', '-P', '-F', '-T', '-R', '-L']);
+  const files = ['windows-installer.yml', 'windows-native.yml', 'windows-setup.yml', 'windows-recovery.yml'];
+  let calls = 0;
+  for (const name of files) {
+    const workflow = fs.readFileSync(path.join(root, '../.github/workflows', name), 'utf8');
+    for (const line of workflow.split('\n')) {
+      // An invocation, not an assignment or a `Test-Path`: `& $psql ...`, or a bare `psql ...` (with a leading `VAR=value` in a bash step).
+      const call = line.match(/(?:^|[\s&])(?:\$psql|\bpsql)\s+(?=-)/);
+      if (!call) continue;
+      calls += 1;
+      const tokens = line
+        .slice(call.index + call[0].length)
+        .match(/'[^']*'|"[^"]*"|\S+/g) || [];
+      let positional = -1;
+      for (let i = 0; i < tokens.length; i += 1) {
+        const token = tokens[i];
+        if (/^-[A-Za-z]{2,}$/.test(token)) {
+          assert.fail(`${name}: psql flags are written one per argument, not combined: "${token}" in ${line.trim()}`);
+        }
+        if (token.startsWith('-')) {
+          if (FLAGS_WITH_A_VALUE.has(token)) i += 1; // its value is the next token, and a value may look like anything
+          continue;
+        }
+        assert.equal(positional, -1, `${name}: one connection string per call, found a second in ${line.trim()}`);
+        positional = i;
+      }
+      assert.ok(positional !== -1, `${name}: this call names no connection string: ${line.trim()}`);
+      assert.equal(positional, tokens.length - 1, `${name}: the connection string is the last argument - anything after it is dropped with a warning and the run continues: ${line.trim()}`);
+    }
+  }
+  // And the scan looked at something: a rename of the variable or the binary must not turn every rule above into a no-op.
+  assert.ok(calls >= 1, `no psql invocation was found in ${files.join(', ')}`);
+});
