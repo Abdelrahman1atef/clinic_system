@@ -113,7 +113,10 @@ describe('billing: the collection ticket of a payment (§12 rule 46)', () => {
   });
 
   it('shows the QR of the invoice when it has one (a Phase 1 invoice keeps its basic QR on itself)', async () => {
-    await prisma.invoice.update({ where: { id: invoiceId }, data: { einvoice_mode: 'phase1', einvoice_qr: 'QRTEXT-PHASE1' } });
+    await prisma.invoice.update({
+      where: { id: invoiceId },
+      data: { einvoice_mode: 'phase1', einvoice_qr: 'QRTEXT-PHASE1', einvoice_seller: { name: 'Clinic', vat_number: '300000000000003' } },
+    });
     const t = (await ticket(ctx.accountant.token, first.id)).body.data;
     expect(t.qr).toEqual({ text: 'QRTEXT-PHASE1', test: false });
   });
@@ -121,7 +124,10 @@ describe('billing: the collection ticket of a payment (§12 rule 46)', () => {
   // #446 (Owner's decision, 2026-12-22): the ticket follows the invoice, not the collector. A reader who may read every invoice
   // reprints the slip of a payment a colleague took; a summary reader, or one with no invoice read at all, stays refused.
   it('a full invoice reader who did not collect the payment gets the ticket, with the QR an invoice PDF would give them and nothing more', async () => {
-    await prisma.invoice.update({ where: { id: invoiceId }, data: { einvoice_mode: 'phase1', einvoice_qr: 'QRTEXT-PHASE1' } });
+    await prisma.invoice.update({
+      where: { id: invoiceId },
+      data: { einvoice_mode: 'phase1', einvoice_qr: 'QRTEXT-PHASE1', einvoice_seller: { name: 'Clinic', vat_number: '300000000000003' } },
+    });
     const mine = await pay(ctx.receptionist.token, invoiceId, '5.00'); // she collected this one
     expect((await ticket(ctx.receptionist.token, mine.id)).status).toBe(200);
     const theirs = await ticket(ctx.receptionist.token, first.id); // the accountant collected this one
@@ -139,6 +145,21 @@ describe('billing: the collection ticket of a payment (§12 rule 46)', () => {
     // the invoice is attributed to this doctor, and they still do not get the ticket: a summary read shows no payment rows
     await prisma.invoice.update({ where: { id: invoiceId }, data: { financial_provider_source: 'legacy_observed', financial_provider_id: ctx.doctor.id } });
     expect((await ticket(ctx.doctor.token, first.id)).status).toBe(404);
+  });
+
+  // #446: the newly eligible reader - a full invoice reader who did NOT collect the payment - gets the same QR the invoice PDF
+  // draws, and none where the PDF draws none. The PDF builds its `phase1` from `einvoice_seller && einvoice_qr`
+  // (`invoice.service` `detailOf`), so a Phase 1 invoice carrying a QR but no seller row prints no QR; the ticket must agree.
+  // This fails on the old fallback, which tested `einvoice_qr` alone.
+  it('gives a full reader who did not collect the payment no QR where the invoice PDF draws none, and the QR where it does', async () => {
+    // the accountant collected `first`; the receptionist did not, and may read every invoice
+    await prisma.invoice.update({ where: { id: invoiceId }, data: { einvoice_mode: 'phase1', einvoice_qr: 'QRTEXT-PHASE1', einvoice_seller: null } });
+    const noSeller = await ticket(ctx.receptionist.token, first.id);
+    expect(noSeller.status).toBe(200);
+    expect(noSeller.body.data.qr).toBeNull();
+    // with the seller row the invoice's own print draws it, and so does the ticket
+    await prisma.invoice.update({ where: { id: invoiceId }, data: { einvoice_seller: { name: 'Clinic', vat_number: '300000000000003' } } });
+    expect((await ticket(ctx.receptionist.token, first.id)).body.data.qr).toEqual({ text: 'QRTEXT-PHASE1', test: false });
   });
 
   it('a reader who cannot read the invoice at all is refused - the ticket is not a way into an invoice', async () => {
