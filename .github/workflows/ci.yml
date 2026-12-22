@@ -761,6 +761,51 @@ jobs:
   # 026 (US6, R23, FR-035, T065): both production builds, the client download-size budget (T062) and both
   # images (no push — `publish` below pushes on master once every other job is green).
 
+  # 079 (#389): the built landing site in a real browser, with the animation on. It lives here, in the workflow every pull request runs,
+  # and not in `ci-main`: `ci-main`'s `pull_request` trigger names only two paths, so a job there would first execute on master - and a spec
+  # nobody has seen green has no business gating anything. It needs no stack, only the landing build and a browser, so it costs about three
+  # minutes beside the matrix rather than behind it.
+  sites:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            e2e/package-lock.json
+      # `landing` is a workspace of the root package, so the install is the root's and the build is the workspace's - the same two commands
+      # this file already uses for the landing suite. `prebuild` writes the gitignored `src/data/snapshot.json` from the committed fallback.
+      - name: the landing site, built the way it ships
+        timeout-minutes: 15
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build -w landing
+      - name: the browser
+        working-directory: e2e
+        timeout-minutes: 15
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      # No `|| true` and no skip: `sites/serve.mjs` refuses to serve an unbuilt folder, and Playwright fails the run when its web server
+      # cannot come up. A skipped test is exactly how the animated branch went unexercised in the first place.
+      - name: the journey, in a real browser
+        working-directory: e2e
+        timeout-minutes: 10
+        run: npx playwright test -c sites/playwright.config.ts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: sites-playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
+
   build:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
