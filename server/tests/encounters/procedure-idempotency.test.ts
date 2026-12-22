@@ -146,7 +146,7 @@ describe('a procedure recorded once, however many times its answer is lost (T127
       expect(await prisma.diagnosis.count({ where: { encounter_id: visit.id } })).toBe(1);
     });
 
-    it('a chronic condition retried with the same key records one finding, and the patient's list is not touched twice', async () => {
+    it('a chronic condition retried with the same key records one finding, and the patient list is not touched twice', async () => {
       const visit = await openVisit();
       const chronic = { name: 'Diabetes', kind: 'chronic_condition' };
       const first = await owner('post', `encounters/${visit.id}/diagnoses`, chronic, 'idem-find-0003');
