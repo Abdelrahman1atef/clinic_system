@@ -45,9 +45,46 @@ const boundingFunctions = (libraryText: string): string[] => {
   return names;
 };
 
-/** A docker call handed to one of those functions is bounded by it. */
-const boundedThroughFunction = (line: string, functions: readonly string[]): boolean =>
-  functions.some((name) => new RegExp(`(?:^|[;&|]\\s*|\\s)${name}\\s`).test(line));
+/**
+ * The simple commands a logical command runs, split at the operators that end one. Quotes are respected, so an `&&` or a `|`
+ * inside `sh -c '...'` is part of an argument rather than a second command. Empty segments are kept: the segment a docker word
+ * sits in can be empty, and dropping it would attribute the word to the command before it.
+ */
+const simpleCommands = (logical: string): string[] => {
+  const commands: string[] = [];
+  let current = '';
+  let quote: string | null = null;
+  for (let index = 0; index < logical.length; index += 1) {
+    const char = logical[index];
+    if (quote !== null) {
+      if (char === '\\' && quote === '"') { current += char + (logical[index + 1] ?? ''); index += 1; continue; }
+      current += char;
+      if (char === quote) quote = null;
+      continue;
+    }
+    if (char === '"' || char === "'") { quote = char; current += char; continue; }
+    if (char === '\\') { current += char + (logical[index + 1] ?? ''); index += 1; continue; }
+    const pair = logical.slice(index, index + 2);
+    if (pair === '&&' || pair === '||') { commands.push(current); current = ''; index += 1; continue; }
+    if (char === ';' || char === '|' || char === '&') { commands.push(current); current = ''; continue; }
+    current += char;
+  }
+  commands.push(current);
+  return commands;
+};
+
+/**
+ * Whether the docker word that ends `prefix` is bounded. The answer comes from the command that carries the word - from the
+ * last operator before it through the word itself - and not from the whole logical command: a bounding function bounds the
+ * arguments it is handed, so a docker call joined to that call by `;`, `&&` or `||` is a separate command and is not bounded
+ * by it (#406).
+ */
+const boundedAt = (prefix: string, functions: readonly string[]): boolean => {
+  const commands = simpleCommands(prefix);
+  const command = commands[commands.length - 1] ?? '';
+  if (/(?:^|[\s(])timeout\s+\S+\s+$/.test(command)) return true;
+  return functions.some((name) => new RegExp(`(?:^|[\\s(])${name}\\s`).test(command));
+};
 
 /**
  * A line that runs docker: any line carrying the command word outside a comment. The script's own PASS/FAIL messages are
@@ -60,8 +97,8 @@ const runsDocker = (line: string) => !line.trimStart().startsWith('#') && /\bdoc
  * Docker invocations with no `timeout "$LIMIT"` in front of them, and not handed to a function that applies one.
  *
  * The command word can sit on a continuation line whose function name is a line above it - that is exactly the shape #341
- * gave the build - so what has to name the bounding function is the logical command, from its first line through this one,
- * not this line alone.
+ * gave the build - so the logical command is joined before the question is asked, and then split back into the simple commands
+ * it runs. What is bounded is the word inside the call's own argument list, not every docker word that shares the line (#406).
  */
 const unboundedDockerCalls = (text: string, functions: readonly string[] = []): string[] => {
   const all = text.split('\n');
@@ -70,11 +107,11 @@ const unboundedDockerCalls = (text: string, functions: readonly string[] = []): 
     if (!runsDocker(line)) return;
     let start = index;
     while (start > 0 && all[start - 1].trimEnd().endsWith('\\')) start -= 1;
-    const logical = all.slice(start, index + 1).join(' ');
+    const earlier = all.slice(start, index).join(' ');
     for (const match of line.matchAll(/\bdocker\b/g)) {
-      const prefix = line.slice(0, match.index);
-      const boundedHere = /timeout\s+"?\$?[A-Za-z_][A-Za-z0-9_]*"?\s*$/.test(prefix);
-      if (!boundedHere && !boundedThroughFunction(logical, functions)) found.push(`${index + 1}: ${line.trim()}`);
+      const before = line.slice(0, match.index);
+      const prefix = index > start ? earlier + ' ' + before : before;
+      if (!boundedAt(prefix, functions)) found.push(`${index + 1}: ${line.trim()}`);
     }
   });
   return found;
@@ -172,6 +209,37 @@ describe('the rehearsal guards bite (rule 3)', () => {
     const mutatedLibrary = library.split('timeout "$bound" "$@"').join('timeout "$bound" docker ps');
     expect(boundingFunctions(mutatedLibrary)).toEqual([]);
     expect(unboundedDockerCalls(script, boundingFunctions(mutatedLibrary)).join('\n')).toMatch(/docker build -q -f deploy\/backup\/Dockerfile/);
+  });
+
+  // #406: the bound belongs to the arguments the bounding function is handed, not to every docker word that shares its line.
+  const BUILD_LINE = '  docker build -q -f deploy/backup/Dockerfile -t "$IMAGE" . || rc=$?';
+
+  it('reports a docker call joined to the bounding call by && on the next line', () => {
+    const mutated = script.replace(BUILD_LINE, '  docker build -q -f deploy/backup/Dockerfile -t "$IMAGE" . && \\\n  docker tag "$IMAGE" "$IMAGE:last" || rc=$?');
+    expect(mutated).not.toEqual(script);
+    expect(unboundedDockerCalls(mutated, boundingFunctions(library)).join('\n')).toMatch(/docker tag/);
+  });
+
+  it('reports a docker call that is the || fallback beside the bounding call rather than one of its arguments', () => {
+    const mutated = script.replace(BUILD_LINE, '  docker build -q -f deploy/backup/Dockerfile -t "$IMAGE" . || docker build -q -t "$IMAGE" .');
+    expect(mutated).not.toEqual(script);
+    expect(unboundedDockerCalls(mutated, boundingFunctions(library)).join('\n')).toMatch(/docker build -q -t/);
+  });
+
+  it('reports a docker call on the same line as the bounding call, after a semicolon', () => {
+    const mutated = script.replace(BUILD_LINE, '  true; docker ps || rc=$?');
+    expect(mutated).not.toEqual(script);
+    expect(unboundedDockerCalls(mutated, boundingFunctions(library)).join('\n')).toMatch(/docker ps/);
+    // The baseline the mutation is built on is quiet, so the report is the mutation and not the shape of the script.
+    expect(unboundedDockerCalls(script, boundingFunctions(library))).toEqual([]);
+  });
+
+  it('still bounds the call after the library function and its call site are renamed together', () => {
+    const renamed = 'build_retried_under_the_same_bound';
+    const renamedLibrary = library.replace(/build_with_stall_retry/g, renamed);
+    const renamedScript = script.replace(/build_with_stall_retry/g, renamed);
+    expect(boundingFunctions(renamedLibrary)).toEqual([renamed]);
+    expect(unboundedDockerCalls(renamedScript, boundingFunctions(renamedLibrary))).toEqual([]);
   });
 
   it('reports a missing stage name and a missing failure attribution', () => {
