@@ -703,6 +703,7 @@
   "organization": {
     "title": "Organization Settings",
     "name": "Organization Name",
+    "name_ar": "Clinic name (Arabic)",
     "email": "Email Address",
     "phone": "Phone",
     "saved": "Settings saved successfully",
