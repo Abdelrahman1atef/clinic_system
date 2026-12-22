@@ -147,9 +147,30 @@ jobs:
         working-directory: desktop
         run: |
           set -euo pipefail
-          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD installer/harness.nsi
-          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DBUILD_UNINSTALLER installer/harness.nsi
+          # `-DallowToChangeInstallationDirectory` because that is what electron-builder passes when the flag in `package.json` is on: without it the
+          # setup compiles with no folder page, which is the state this job existed for a whole merge cycle and did not notice (#393).
+          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DallowToChangeInstallationDirectory installer/harness.nsi
+          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DallowToChangeInstallationDirectory -DBUILD_UNINSTALLER installer/harness.nsi
           rm -f installer/compile-check.exe installer/compile-check-uninstaller.exe
+
+      # #393: `installer.nsh` refuses to compile without the define, so a setup that asks no folder cannot be built. A guard nobody has watched fire is
+      # a guard that may not work: this compiles the same harness without the define and requires the failure, and requires the failure to be this one
+      # rather than any other.
+      - name: a setup that asks no folder does not build
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          if NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD installer/harness.nsi > no-page.log 2>&1; then
+            echo "the harness compiled with no allowToChangeInstallationDirectory: a setup that asks no folder can be built again" >&2
+            exit 1
+          fi
+          if ! grep -q 'the setup would ask no folder' no-page.log; then
+            echo "it failed, but not with the folder-page guard: the guard is not what stopped it" >&2
+            cat no-page.log >&2
+            exit 1
+          fi
+          rm -f no-page.log
+          echo "the setup refuses to build without the folder page"
 
   # 079 (#153): the page's refusals, proved without a person clicking them. A silent install skips every page, so the wizard's own checks were the one
   # part of this setup nothing exercised - and the first version of it stated a rule it did not check. `/VALIDATEANSWERS` runs the same

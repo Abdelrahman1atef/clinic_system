@@ -21,6 +21,21 @@
 !include "FileFunc.nsh"
 !include "${__FILEDIR__}\generated\address.nsh"
 
+; 079 (#153, #393): the folder page, stopped at the compiler rather than checked in a file.
+;
+; `electron-builder` inserts `MUI_PAGE_DIRECTORY` only inside `!ifdef allowToChangeInstallationDirectory`, and it defines that macro from
+; `nsis.allowToChangeInstallationDirectory` in `desktop/package.json`. When that line went missing in a rebase, the setup still built, still installed
+; and still passed every lane - because a lane that installs with `/S /D=` sets `$INSTDIR` without a page - and the clinic got a setup that asked no
+; folder at all. This include is compiled by the same compiler, in the same pass, with the same defines as the setup, so a define that is missing is
+; a build that fails, in the words the person reading the log needs.
+;
+; The uninstaller's pass has no pages of its own and is exempt.
+!ifndef BUILD_UNINSTALLER
+  !ifndef allowToChangeInstallationDirectory
+    !error "the setup would ask no folder: allowToChangeInstallationDirectory is not defined, so electron-builder compiled no directory page. Set nsis.allowToChangeInstallationDirectory to true in desktop/package.json, and pass -DallowToChangeInstallationDirectory when compiling this file by hand (installer/harness.nsi)."
+  !endif
+!endif
+
 ; The installation the payload builds, which the clinic's services run from - **the folder the person chose on the directory page**, so it is a
 ; runtime value and not a define: a path compiled in here would install the services to one folder and the shell to another, which is worse than not
 ; offering the choice. `$ClinicRoot` is that folder and `$ClinicHost` is the `Host` folder inside it; `ResolveClinicPaths` sets both from `$INSTDIR`,
