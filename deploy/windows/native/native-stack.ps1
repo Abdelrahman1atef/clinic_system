@@ -356,11 +356,50 @@ function Wait-Postgres {
 
 # The GET, through .NET rather than `Invoke-WebRequest`: same reason as `Get-FileDigest`. `Invoke-WebRequest` lives in `Microsoft.PowerShell.Utility`, and
 # step 8 waits on this for both services - the one place a module that did not load would look like an API that never came up.
-function Invoke-HttpGet {
+# What a failed request means, decided away from the catch that caught it so it can be tested without provoking a network failure of one particular
+# kind. The property read is the point: `$_.Exception.Response` is only a property of a `System.Net.WebException`, and reading it off anything else is
+# itself an error - which, under `$ErrorActionPreference = 'Stop'`, escapes the catch and kills the step. That is what happened in step 8 of the native
+# stack: the readiness wait lost its race with the API's start, the failure arrived wrapped, and the wait died instead of retrying. `-as` never throws.
+function Get-HttpFailure {
+  param([System.Management.Automation.ErrorRecord]$Record)
+  $exception = $Record.Exception
+  $web = $exception -as [System.Net.WebException]
+  if ($null -eq $web -and $null -ne $exception.InnerException) {
+    $web = $exception.InnerException -as [System.Net.WebException]
+  }
+  if ($null -eq $web) {
+    # Not a network failure this function understands. Fatal, so the caller fails at once naming it, rather than retrying to its deadline and then
+    # blaming the service for never answering.
+    return @{ Status = 0; Body = $exception.Message; Fatal = $true }
+  }
+  $status = 0
+  $body = $web.Message
+  if ($null -ne $web.Response) {
+    $status = [int]$web.Response.StatusCode
+    # A 503 is the API saying which dependency is not ready, which is worth printing once.
+    try {
+      $reader = New-Object System.IO.StreamReader($web.Response.GetResponseStream())
+      $body = $reader.ReadToEnd()
+      $reader.Dispose()
+    }
+    catch { }
+  }
+  return @{ Status = $status; Body = $body; Fatal = $false }
+}
+
+# The one place a request is built. It is a function so that a case can hand the wait a failure of a kind a network will not produce on demand: the
+# failure that killed step 8 arrived wrapped, and no closed port reproduces that reliably.
+function New-HttpRequest {
   param([string]$Url, [int]$TimeoutSeconds = 10)
   $request = [System.Net.WebRequest]::Create($Url)
   $request.Timeout = $TimeoutSeconds * 1000
   $request.Method = 'GET'
+  return $request
+}
+
+function Invoke-HttpGet {
+  param([string]$Url, [int]$TimeoutSeconds = 10)
+  $request = New-HttpRequest -Url $Url -TimeoutSeconds $TimeoutSeconds
   try {
     $response = $request.GetResponse()
     $reader = New-Object System.IO.StreamReader($response.GetResponseStream())
@@ -368,19 +407,8 @@ function Invoke-HttpGet {
     return @{ Ok = $true; Status = 200; Body = $body }
   }
   catch {
-    $status = 0
-    $body = $_.Exception.Message
-    if ($_.Exception.Response -ne $null) {
-      $status = [int]$_.Exception.Response.StatusCode
-      # A 503 is the API saying which dependency is not ready, which is worth printing once.
-      try {
-        $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
-        $body = $reader.ReadToEnd()
-        $reader.Dispose()
-      }
-      catch { }
-    }
-    return @{ Ok = $false; Status = $status; Body = $body }
+    $failure = Get-HttpFailure $_
+    return @{ Ok = $false; Status = $failure.Status; Body = $failure.Body; Fatal = $failure.Fatal }
   }
 }
 
@@ -391,6 +419,8 @@ function Wait-Http {
   while ((Get-Date) -lt $deadline) {
     $answer = Invoke-HttpGet -Url $Url
     if ($answer.Ok) { return @{ Ok = $true; Body = $answer.Body } }
+    # A failure that is not a network failure is not going to be fixed by waiting: report it now, with its own words.
+    if ($answer.Fatal) { return @{ Ok = $false; Body = $answer.Body } }
     $last = if ($answer.Status -gt 0) { 'HTTP ' + $answer.Status + ' ' + $answer.Body } else { $answer.Body }
     Start-Sleep -Seconds 3
   }
