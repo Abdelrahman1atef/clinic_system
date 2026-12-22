@@ -11,7 +11,7 @@ import * as entitlementService from '../entitlement/entitlement.service';
 import * as announcementService from '../announcement/announcement.service';
 import { AuthUser } from '../../middleware/auth.middleware';
 import { releaseSlot, takeSlot } from '../../middleware/rate-limit.middleware';
-import { ACCESS_TOKEN_TTL_SECONDS, CLINIC_AUDIENCE, CLINIC_ISSUER, hashToken, OPAQUE_TOKEN_BYTES, SESSION_ABSOLUTE_SECONDS, type RefreshSession } from './auth.constants';
+import { ACCESS_TOKEN_TTL_SECONDS, CLINIC_AUDIENCE, CLINIC_ISSUER, hashToken, OPAQUE_TOKEN_BYTES, remainingAbsoluteSeconds, sessionLimits, type RefreshSession } from './auth.constants';
 import * as auditService from '../audit/audit.service';
 import { cleanPreferences } from '../user/user.constants';
 import { imageUrl } from '../../shared/images';
@@ -41,6 +41,8 @@ interface ClinicChallenge {
   user_id: string;
   organization_id: string;
   purpose: ChallengePurpose;
+  /** The box was ticked at the password step; the second step must not lose it. */
+  remembered?: boolean;
 }
 
 /** The answer to a correct password when a second step is needed — no session, no cookie (MVP v1.23 §6 rule 22). */
@@ -65,6 +67,8 @@ export interface SessionContext {
   /** SEC-05: set by a refresh - the rotated session keeps its id and its first sign-in time (idle and absolute limits). */
   sid?: string;
   started_ms?: number;
+  /** The person ticked *keep me signed in* on this device: the long limits, and the flag is carried by every rotation. */
+  remembered?: boolean;
 }
 
 /** 035 (§6 rule 29): the answer to a proven password when the person must choose a clinic — no session, no cookie. */
@@ -127,6 +131,7 @@ const issuePair = async (user: { id: string; email: string; branch_id: string; o
     ...(ctx.factor ? { factor: true } : {}),
     sid,
     started_ms: ctx.started_ms ?? Date.now(),
+    ...(ctx.remembered ? { remembered: true } : {}),
   };
   try {
     await authRepository.saveRefreshToken(refreshToken, session, !ctx.sid);
@@ -135,7 +140,16 @@ const issuePair = async (user: { id: string; email: string; branch_id: string; o
     logger.error('Cannot persist refresh token', { error: (err as Error).message });
     throw new AppError(503, 'errors.service_unavailable');
   }
-  return { token, refreshToken, expires_in: ACCESS_TOKEN_TTL_SECONDS };
+  /**
+   * The refresh cookie lives exactly as long as the session has left, never a fresh window: the remaining absolute lifetime,
+   * recomputed on every rotation from the first sign-in. The access token's own TTL is unchanged.
+   */
+  return {
+    token,
+    refreshToken,
+    expires_in: ACCESS_TOKEN_TTL_SECONDS,
+    refresh_expires_in: remainingAbsoluteSeconds(session.started_ms, session.remembered),
+  };
 };
 
 type SessionUser = NonNullable<Awaited<ReturnType<typeof authRepository.findUserById>>>;
@@ -414,7 +428,7 @@ export const switchMembership = async (
 export const signIn = async (user: SessionUser, ctx: SessionContext): Promise<Awaited<ReturnType<typeof completeLogin>> | FactorChallenge | Handoff> => {
   await assertCanSignIn(user);
   const challenge = await runAsOrganization(user.organization_id, () => mfaService.challengeKind(user.id));
-  if (challenge) return issueFactorChallenge(user, challenge);
+  if (challenge) return issueFactorChallenge(user, challenge, ctx);
   return completeOrHandOver(user, ctx, 'password');
 };
 
@@ -450,8 +464,8 @@ export const redeemHandoff = async (code: string, ctx: SessionContext, meta: Res
   return session;
 };
 
-const issueFactorChallenge = async (user: { id: string; organization_id: string }, purpose: 'code' | 'factor_setup'): Promise<FactorChallenge> => {
-  const challenge_token = await issueChallenge<ClinicChallenge>(CHALLENGE_NAMESPACE, { user_id: user.id, organization_id: user.organization_id, purpose });
+const issueFactorChallenge = async (user: { id: string; organization_id: string }, purpose: 'code' | 'factor_setup', ctx: SessionContext = {} as SessionContext): Promise<FactorChallenge> => {
+  const challenge_token = await issueChallenge<ClinicChallenge>(CHALLENGE_NAMESPACE, { user_id: user.id, organization_id: user.organization_id, purpose, ...(ctx.remembered ? { remembered: true } : {}) });
   return { challenge: purpose, challenge_token, expires_in: CHALLENGE_TTL_SECONDS };
 };
 
@@ -520,8 +534,8 @@ const assertRightHost = async (user: { organization_id: string }, ctx: SessionCo
 };
 
 /** SEC-05: the 12-hour cap counts from the sign-in and the idle marker from the last real request; a refresh renews neither. */
-const assertSessionAlive = async (session: { sid?: string; started_ms?: number }): Promise<void> => {
-  if (session.started_ms !== undefined && Date.now() - session.started_ms > SESSION_ABSOLUTE_SECONDS * 1000) {
+const assertSessionAlive = async (session: { sid?: string; started_ms?: number; remembered?: boolean }): Promise<void> => {
+  if (session.started_ms !== undefined && Date.now() - session.started_ms > sessionLimits(session.remembered).absolute * 1000) {
     if (session.sid) await authRepository.endIdle(session.sid);
     throw new AppError(401, 'errors.session_expired', { code: 'session_expired' });
   }
@@ -547,7 +561,7 @@ export const refreshSession = async (refreshToken: string, ctx: SessionContext):
     await assertRightHost(user, ctx);
     await assertTenantAllowsSignIn(user);
     await assertSessionAlive(consumed);
-    const session = await openSession(user, { ...ctx, factor: Boolean(consumed.factor), sid: consumed.sid, started_ms: consumed.started_ms });
+    const session = await openSession(user, { ...ctx, factor: Boolean(consumed.factor), sid: consumed.sid, started_ms: consumed.started_ms, remembered: consumed.remembered });
     return { session, rotated: true };
   }
 
@@ -561,7 +575,7 @@ export const refreshSession = async (refreshToken: string, ctx: SessionContext):
     await assertRightHost(user, ctx);
     await assertTenantAllowsSignIn(user);
     await assertSessionAlive(grace);
-    const session = await openSession(user, { ...ctx, sid: grace.sid, started_ms: grace.started_ms });
+    const session = await openSession(user, { ...ctx, sid: grace.sid, started_ms: grace.started_ms, remembered: grace.remembered });
     return { session, rotated: false };
   }
 
@@ -844,12 +858,13 @@ const loginAudit = (user: SessionUser, meta: ResetMeta, how: string) =>
   });
 
 /** The challenge's user, still active; anything else (unknown, spent, wrong step, deactivated since) is one answer. */
-const challengeUser = async (token: string, purpose: 'code' | 'factor_setup'): Promise<SessionUser> => {
+const challengeUser = async (token: string, purpose: 'code' | 'factor_setup'): Promise<SessionUser & { remembered?: boolean }> => {
   const found = await findChallenge<ClinicChallenge>(CHALLENGE_NAMESPACE, token);
   if (!found || found.purpose !== purpose) throw new AppError(401, 'errors.challenge_invalid');
   const user = await authRepository.findUserById(found.user_id);
   if (!user || user.status !== 'active') throw new AppError(401, 'errors.challenge_invalid');
-  return user;
+  // The box was ticked before the second step existed; the session it opens still has to know.
+  return Object.assign(user, { remembered: found.remembered === true });
 };
 
 /** `POST /auth/factor/verify`: a code or a recovery code completes the sign-in. */
@@ -868,7 +883,7 @@ export const verifyFactor = async (token: string, input: { code?: string; recove
   }
   await releaseAddressSlot(ctx);
   await deleteChallenge(CHALLENGE_NAMESPACE, token);
-  const session = await completeOrHandOver(user, ctx, input.recovery_code ? 'recovery_code' : 'code');
+  const session = await completeOrHandOver(user, { ...ctx, remembered: user.remembered }, input.recovery_code ? 'recovery_code' : 'code');
   if (!('handoff' in session)) await loginAudit(user, meta, input.recovery_code ? 'with a recovery code' : 'with a second-factor code');
   return session;
 };
@@ -893,7 +908,7 @@ export const confirmFactorSetup = async (token: string, code: string, ctx: Sessi
   await releaseAddressSlot(ctx);
   await deleteChallenge(CHALLENGE_NAMESPACE, token);
   const enrolled = (await authRepository.findUserById(user.id)) as SessionUser;
-  const session = await completeOrHandOver(enrolled, ctx, 'code');
+  const session = await completeOrHandOver(enrolled, { ...ctx, remembered: user.remembered }, 'code');
   if (!('handoff' in session)) await loginAudit(enrolled, meta, 'after setting up a second factor');
   return { session, recovery_codes: codes.recovery_codes };
 };

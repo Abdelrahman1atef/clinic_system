@@ -5,6 +5,9 @@ export const validateLogin = [
   requiredUserEmail('email'),
   // A string, like the platform sign-in's (a JSON object here once reached bcrypt and answered 500).
   body('password').isString().withMessage(msg('validation.required', 'password')).bail().notEmpty().withMessage(msg('validation.required', 'password')),
+  // *Keep me signed in*: a preference for this device's session length, never a step of the sign-in. Absent means not ticked,
+  // which is exactly today's session.
+  optionalBoolean('remember_me'),
 ];
 
 /** 026 (R1): the refresh token travels only in the `clinic_rt` cookie — no body to validate. */

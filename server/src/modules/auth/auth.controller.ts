@@ -32,9 +32,19 @@ const stripRefreshToken = <T extends { refreshToken?: string }>(session: T) => {
   return body;
 };
 
+/**
+ * The refresh cookie lives exactly as long as the session it belongs to: the sign-in answer carries what the session has left
+ * of its absolute lifetime, and the cookie is set to that instead of the constant. A rotation twenty days into a thirty-day
+ * session therefore leaves a cookie that dies in ten days, not one that claims another thirty.
+ */
+const setSession = (res: Response, session: { refreshToken: string; refresh_expires_in?: number }) =>
+  setSessionCookie(res, session.refreshToken, { maxAgeSeconds: session.refresh_expires_in });
+
 export const login = async (req: Request, res: Response) => {
-  const { email, password } = req.body as { email: string; password: string };
-  const result = await authService.loginUser(email, password, { ...sessionContext(req), ip_address: clientIp(req), origin: requestOrigin(req) });
+  const { email, password, remember_me } = req.body as { email: string; password: string; remember_me?: boolean };
+  // *Keep me signed in* picks the session's limits (12 h idle / 30 days against 1 h / 12 h). It is a preference and nothing
+  // more: the second factor, when the account has one, is asked for exactly as it is when the box is unticked.
+  const result = await authService.loginUser(email, password, { ...sessionContext(req), ip_address: clientIp(req), origin: requestOrigin(req), remembered: remember_me === true });
   // 028: a correct password may only earn a second step — no session and no cookie until it is taken.
   if (authService.isChallenge(result)) return successResponse(res, result, 'messages.factor_required');
   // 034: on another clinic's address — no session here, the user is handed over to their own.
@@ -43,7 +53,7 @@ export const login = async (req: Request, res: Response) => {
   if (authService.isChoice(result)) return successResponse(res, result, 'messages.choose_clinic');
   // Owner 2026-10-24 (§6 rule 34): a first-time password — the person chooses their own before any session (no cookie).
   if (authService.isPasswordChange(result)) return successResponse(res, result, 'messages.password_change_required');
-  setSessionCookie(res, result.refreshToken);
+  setSession(res, result);
   return successResponse(res, stripRefreshToken(result), 'messages.login_success');
 };
 
@@ -51,7 +61,7 @@ export const login = async (req: Request, res: Response) => {
 const sendSignIn = (res: Response, result: Awaited<ReturnType<typeof authService.chooseMembership>>) => {
   if (authService.isChallenge(result)) return successResponse(res, result, 'messages.factor_required');
   if (isHandoff(result)) return successResponse(res, result, 'messages.handoff_required');
-  setSessionCookie(res, result.refreshToken);
+  setSession(res, result);
   return successResponse(res, stripRefreshToken(result), 'messages.login_success');
 };
 
@@ -84,7 +94,7 @@ export const verifyFactor = async (req: Request, res: Response) => {
   const { challenge_token, code, recovery_code } = req.body as { challenge_token: string; code?: string; recovery_code?: string };
   const session = await authService.verifyFactor(challenge_token, { code, recovery_code }, { ...sessionContext(req), ip_address: clientIp(req), origin: requestOrigin(req) }, requestMeta(req));
   if (isHandoff(session)) return successResponse(res, session, 'messages.handoff_required');
-  setSessionCookie(res, session.refreshToken);
+  setSession(res, session);
   return successResponse(res, stripRefreshToken(session), 'messages.login_success');
 };
 
@@ -94,7 +104,7 @@ export const peekHandoff = async (req: Request, res: Response) => successRespons
 /** `POST /auth/handoff/redeem` (034, §6 rule 27): the hand-over code opens the session on this address. */
 export const redeemHandoff = async (req: Request, res: Response) => {
   const session = await authService.redeemHandoff(String(req.body.code), { ...sessionContext(req), ip_address: clientIp(req), origin: requestOrigin(req) }, requestMeta(req));
-  setSessionCookie(res, session.refreshToken);
+  setSession(res, session);
   return successResponse(res, stripRefreshToken(session), 'messages.login_success');
 };
 
@@ -103,7 +113,7 @@ export const refresh = async (req: Request, res: Response) => {
   if (!cookieToken) return errorResponse(res, 401, 'errors.invalid_refresh_token');
   try {
     const { session, rotated } = await authService.refreshSession(cookieToken, { ...sessionContext(req), origin: requestOrigin(req) });
-    if (rotated) setSessionCookie(res, session.refreshToken);
+    if (rotated) setSession(res, session);
     return successResponse(res, stripRefreshToken(session), 'messages.token_refreshed');
   } catch (err) {
     if (isAppError(err) && (err.messageKey === 'errors.invalid_refresh_token' || err.messageKey === 'errors.session_reused' || err.messageKey === 'errors.wrong_host')) {
@@ -168,7 +178,7 @@ export const resetPassword = async (req: Request, res: Response) => {
   const meta = { ip_address: clientIp(req), user_agent: userAgent(req) };
   const result = await authService.resetPassword(token, newPassword, sessionContext(req), meta);
   if (result && authService.isChallenge(result)) return successResponse(res, result, 'messages.password_reset_success');
-  if (result) setSessionCookie(res, result.refreshToken);
+  if (result) setSession(res, result);
   return successResponse(res, result ? stripRefreshToken(result) : null, 'messages.password_reset_success');
 };
 
@@ -177,6 +187,6 @@ export const changePassword = async (req: Request, res: Response) => {
   const { current_password, new_password } = req.body as { current_password: string; new_password: string };
   const meta = { ip_address: clientIp(req), user_agent: userAgent(req) };
   const result = await authService.changePassword(currentUser(req), current_password, new_password, sessionContext(req), meta);
-  setSessionCookie(res, result.refreshToken);
+  setSession(res, result);
   return successResponse(res, stripRefreshToken(result), 'messages.password_changed');
 };

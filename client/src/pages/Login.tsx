@@ -23,6 +23,9 @@ export default function Login() {
   // 014 R6: after a session expiry the email is already there; 031: so is the one a sign-up found already in use.
   const [email, setEmail] = useState(() => state?.email ?? lastEmail());
   const [password, setPassword] = useState('');
+  // *Keep me signed in*: off by default, so a sign-in that ignores it is today's session. It lengthens this device's session
+  // (12 h idle, 30 days absolute, counted from the first sign-in) and nothing else - the code step is asked for either way.
+  const [remember, setRemember] = useState(false);
   const [loading, setLoading] = useState(false);
   const { t } = useTranslation();
   const { login, isAuthenticated, sessionExpired } = useAuth();
@@ -86,7 +89,7 @@ export default function Login() {
     reset();
     setLoading(true);
     try {
-      const result = await authApi.login(email, password);
+      const result = await authApi.login(email, password, remember);
       if (authApi.isChoice(result)) setChoice(result.choose);
       // §6 rule 34: a first-time password — choose your own first (the token travels in the router state, never the address).
       else if (authApi.isPasswordChange(result)) navigate('/reset-password', { replace: true, state: { first: true, token: result.password_change.token } });
@@ -287,6 +290,17 @@ export default function Login() {
             clearField('password');
           }}
         />
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="remember_me"
+            checked={remember}
+            onChange={(e) => setRemember(e.target.checked)}
+            className="h-4 w-4 rounded border"
+          />
+          <span>{t('login.remember_me')}</span>
+        </label>
 
         <Button type="submit" isLoading={loading} className="w-full">
           {loading ? t('login.signing_in') : t('login.sign_in')}

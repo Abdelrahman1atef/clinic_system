@@ -3,7 +3,7 @@ import { storeDb } from '../../config/session-store-db';
 import {
   ACCESS_TOKEN_TTL_SECONDS, GraceRecord, hashToken, IDLE_KEY, LOGIN_FAIL_KEY, LOGIN_LOCK_KEY, LOGIN_LOCK_SECONDS, REFRESH_GRACE_KEY,
   REFRESH_GRACE_SECONDS, REFRESH_KEY, REFRESH_TOKEN_TTL_SECONDS, REFRESH_USED_KEY, RESET_KEY, RESET_TOKEN_TTL_SECONDS,
-  REVOKED_BEFORE_KEY, SESSION_IDLE_SECONDS, type RefreshSession,
+  REVOKED_BEFORE_KEY, refreshRecordTtlSeconds, sessionLimits, type RefreshSession,
 } from './auth.constants';
 import type { SessionStore } from './session-store';
 
@@ -30,17 +30,21 @@ const postgresSessionStore = (): SessionStore => ({
 
   async saveRefreshToken(token, session, armIdle) {
     const hash = hashToken(token);
+    // A remembered session keeps its record - and its idle marker - for the long pair; an ordinary one for today's. The record
+    // never outlives the absolute cap: a remembered session twenty days old stores ten days, not thirty.
+    const limits = sessionLimits(session.remembered);
+    const recordTtl = refreshRecordTtlSeconds(session);
     await storeDb().$transaction(async (tx) => {
       await tx.$executeRaw`
         INSERT INTO auth_sessions (key, kind, user_id, value, expires_at)
         VALUES (${REFRESH_KEY(hash)}, 'refresh', ${session.user_id}, ${JSON.stringify(session)}::jsonb,
-                now() + ${SECONDS(REFRESH_TOKEN_TTL_SECONDS)})
+                now() + ${SECONDS(recordTtl)})
         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, user_id = EXCLUDED.user_id, expires_at = EXCLUDED.expires_at`;
       // SEC-05: a sign-in arms the idle marker; a rotation does not, because a browser refreshing on its own is not a person at the desk.
       if (armIdle && session.sid) {
         await tx.$executeRaw`
           INSERT INTO auth_sessions (key, kind, value, expires_at)
-          VALUES (${IDLE_KEY(session.sid)}, 'idle', 'true'::jsonb, now() + ${SECONDS(SESSION_IDLE_SECONDS)})
+          VALUES (${IDLE_KEY(session.sid)}, 'idle', to_jsonb(${limits.idle}::int), now() + ${SECONDS(limits.idle)})
           ON CONFLICT (key) DO UPDATE SET expires_at = EXCLUDED.expires_at`;
       }
     });
@@ -56,7 +60,7 @@ const postgresSessionStore = (): SessionStore => ({
         RETURNING value`;
       if (taken.length === 0) return null;
       const session = taken[0].value;
-      const grace: GraceRecord = { user_id: session.user_id, sid: session.sid, started_ms: session.started_ms, at: Date.now() };
+      const grace: GraceRecord = { user_id: session.user_id, sid: session.sid, started_ms: session.started_ms, remembered: session.remembered, at: Date.now() };
       await tx.$executeRaw`
         INSERT INTO auth_sessions (key, kind, user_id, value, expires_at)
         VALUES (${REFRESH_GRACE_KEY(hash)}, 'grace', ${session.user_id}, ${JSON.stringify(grace)}::jsonb,
@@ -111,8 +115,10 @@ const postgresSessionStore = (): SessionStore => ({
 
   // `true` when the marker was still live: that is `EXPIRE`'s answer in the Redis path, and it is what makes an idle session idle.
   async touchIdle(sid) {
+    // The marker's own value is the window it lives by: 1 h for an ordinary session, 12 h for a remembered one, so a
+    // remembered session is not cut off after an hour and an ordinary one is not kept alive for twelve.
     const changed = await storeDb().$executeRaw`
-      UPDATE auth_sessions SET expires_at = now() + ${SECONDS(SESSION_IDLE_SECONDS)}
+      UPDATE auth_sessions SET expires_at = now() + ((value #>> '{}')::int) * interval '1 second'
       WHERE key = ${IDLE_KEY(sid)} AND expires_at > now()`;
     return changed === 1;
   },

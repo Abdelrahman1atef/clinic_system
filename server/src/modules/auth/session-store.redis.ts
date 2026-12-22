@@ -2,8 +2,8 @@ import type Redis from 'ioredis';
 import { releaseWindow } from '../../shared/rate-limit';
 import {
   GraceRecord, hashToken, IDLE_KEY, LOGIN_FAIL_KEY, LOGIN_LOCK_KEY, LOGIN_LOCK_SECONDS, REFRESH_GRACE_KEY, REFRESH_GRACE_SECONDS,
-  REFRESH_KEY, REFRESH_TOKEN_TTL_SECONDS, REFRESH_USED_KEY, REFRESH_USER_KEY, RESET_KEY, RESET_TOKEN_TTL_SECONDS,
-  REVOKED_BEFORE_KEY, ACCESS_TOKEN_TTL_SECONDS, SESSION_IDLE_SECONDS, type RefreshSession,
+  REFRESH_KEY, REFRESH_TOKEN_TTL_SECONDS, REFRESH_USED_KEY, REFRESH_USER_KEY, RESET_KEY, RESET_TOKEN_TTL_SECONDS, refreshRecordTtlSeconds, sessionLimits,
+  REVOKED_BEFORE_KEY, ACCESS_TOKEN_TTL_SECONDS, type RefreshSession,
 } from './auth.constants';
 import type { SessionStore } from './session-store';
 
@@ -19,6 +19,14 @@ import type { SessionStore } from './session-store';
  * gets null and already finds the grace record. Final walk 2026-10-23: the marks used to be written only after the new session was opened, so a refresh arriving
  * in those few milliseconds (two tabs restoring at once) found neither and was refused.
  */
+/** Extends the idle marker by the window it carries, in one step: a read followed by an EXPIRE could extend the wrong one. */
+const TOUCH_IDLE = `
+local window = redis.call('GET', KEYS[1])
+if not window then return 0 end
+redis.call('EXPIRE', KEYS[1], tonumber(window))
+return 1
+`;
+
 const CONSUME_AND_MARK = `
 local raw = redis.call('GETDEL', KEYS[1])
 if not raw then return false end
@@ -44,12 +52,17 @@ const redisSessionStore = (): SessionStore => {
 
     async saveRefreshToken(token, session, armIdle) {
       const hash = hashToken(token);
+      // A remembered session keeps its record - and its idle marker - for the long pair; an ordinary one for today's. The record
+      // never outlives the absolute cap: a remembered session twenty days old stores ten days, not thirty.
+      const limits = sessionLimits(session.remembered);
+      const recordTtl = refreshRecordTtlSeconds(session);
       const write = redis()
         .multi()
-        .set(REFRESH_KEY(hash), JSON.stringify(session), 'EX', REFRESH_TOKEN_TTL_SECONDS)
+        .set(REFRESH_KEY(hash), JSON.stringify(session), 'EX', recordTtl)
         .sadd(REFRESH_USER_KEY(session.user_id), hash)
-        .expire(REFRESH_USER_KEY(session.user_id), REFRESH_TOKEN_TTL_SECONDS);
-      if (armIdle && session.sid) write.set(IDLE_KEY(session.sid), '1', 'EX', SESSION_IDLE_SECONDS);
+        .expire(REFRESH_USER_KEY(session.user_id), recordTtl);
+      // The marker's value is the window it lives by, so a real request extends it by the session's own idle limit.
+      if (armIdle && session.sid) write.set(IDLE_KEY(session.sid), String(limits.idle), 'EX', limits.idle);
       await write.exec();
     },
 
@@ -97,7 +110,7 @@ const redisSessionStore = (): SessionStore => {
     countRefreshTokens: (userId) => redis().scard(REFRESH_USER_KEY(userId)),
 
     // SEC-05: counts a real request as activity; false when the marker had already expired (the session is idle).
-    touchIdle: async (sid) => (await redis().expire(IDLE_KEY(sid), SESSION_IDLE_SECONDS)) === 1,
+    touchIdle: async (sid) => (await redis().eval(TOUCH_IDLE, 1, IDLE_KEY(sid))) === 1,
     hasIdle: async (sid) => (await redis().exists(IDLE_KEY(sid))) === 1,
     endIdle: async (sid) => {
       await redis().del(IDLE_KEY(sid));
