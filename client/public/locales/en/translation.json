@@ -5559,7 +5559,7 @@
     "date": "Date",
     "due_date": "Due date",
     "total": "Total",
-    "patient_balance": "Invoice value",
+    "patient_balance": "Patient balance",
     "insurer_balance": "Insurer balance",
     "empty": "No invoices match",
     "open": "Open",
