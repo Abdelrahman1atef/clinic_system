@@ -41,13 +41,20 @@ param(
   # defect as an unpinned binary.
   [string]$PortableGitVersion = 'v2.56.1.windows.2',
   [string]$PortableGitFile = 'PortableGit-2.56.1.2-64-bit.7z.exe',
-  [string]$PortableGitSha256 = '61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391'
+  [string]$PortableGitSha256 = '61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391',
+  # 079 (#419): the PostgreSQL archive, pinned the way the portable Git archive is. `16.11-1` is a fixed artefact, so this digest is a fixed value; a
+  # size check would pass for a truncated download or for something a host decided to serve instead.
+  [string]$PostgresZipSha256 = '3761aee1252a2083679020b5dc79c75df2d567eea708a2cbb9f6ff5402e27101'
 )
 
 $ErrorActionPreference = 'Stop'
 if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
 $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
 if (-not (Test-Path -LiteralPath $PostgresZip)) { throw ('the PostgreSQL archive is not at ' + $PostgresZip) }
+$postgresDigest = (Get-FileHash -LiteralPath $PostgresZip -Algorithm SHA256).Hash.ToLower()
+if ($postgresDigest -ne $PostgresZipSha256.ToLower()) {
+  throw ('the PostgreSQL archive is not the release this build pins: sha256 ' + $postgresDigest + ' at ' + $PostgresZip + ', expected ' + $PostgresZipSha256)
+}
 
 function Say([string] $message) { Write-Host $message }
 function Step([string] $message) { Write-Host ''; Write-Host ('--- ' + $message) }

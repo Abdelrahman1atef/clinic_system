@@ -49,9 +49,16 @@ jobs:
           $zip = 'C:\pg\postgresql-16.11-1-windows-x64-binaries.zip'
           New-Item -ItemType Directory -Path 'C:\pg' -Force | Out-Null
           if (-not (Test-Path -LiteralPath $zip)) { Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing }
+          # 079 (#419): the archive is pinned by version, so it is a fixed artefact and its digest is a fixed value. A size check passes for a
+          # truncated download, for the wrong version, and for whatever a host decides to serve instead - which is not a check at all for the one
+          # binary we ship to clinics that we did not build ourselves.
+          $expected = '3761aee1252a2083679020b5dc79c75df2d567eea708a2cbb9f6ff5402e27101'
           $size = (Get-Item -LiteralPath $zip).Length
-          Write-Host "the archive is $size bytes"
-          if ($size -lt 100MB) { throw "the archive is $size bytes, which is not the EDB binaries zip" }
+          $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "the archive is $size bytes, sha256 $digest"
+          if ($digest -ne $expected) {
+            throw "the PostgreSQL archive is not the release this build pins: sha256 $digest at $zip, expected $expected. A truncated download, a different version, or a host serving something else - do not unpack it."
+          }
 
       - name: the server, built the way the services run it
         working-directory: server
