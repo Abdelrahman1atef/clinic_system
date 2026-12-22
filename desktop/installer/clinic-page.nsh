@@ -6,7 +6,7 @@
 ; names travel in a file rather than on a command line, and the password is typed twice and never written to a log.
 ;
 ; Silent installs never see a page. They take the same values from the environment (KELANCARE_CLINIC_NAME, KELANCARE_CLINIC_NAME_AR,
-; KELANCARE_CLINIC_COUNTRY, KELANCARE_OWNER_EMAIL, KELANCARE_OWNER_PASSWORD), which is what the Windows lane uses to prove the whole path - and a
+; KELANCARE_CLINIC_COUNTRY, KELANCARE_OWNER_EMAIL, KELANCARE_OWNER_NAME, KELANCARE_OWNER_PASSWORD), which is what the Windows lane uses to prove the whole path - and a
 ; silent run with none of them says so in its result file rather than installing a clinic nobody can sign in to.
 
 !include "nsDialogs.nsh"
@@ -47,6 +47,7 @@ Var ClinicNameEnField
 Var ClinicNameArField
 Var ClinicCountryField
 Var ClinicOwnerEmailField
+Var ClinicOwnerNameField
 Var ClinicPasswordField
 Var ClinicPasswordAgainField
 Var ClinicShowPassword
@@ -54,6 +55,7 @@ Var ClinicNameEn
 Var ClinicNameAr
 Var ClinicCountry
 Var ClinicOwnerEmail
+Var ClinicOwnerName
 Var ClinicPassword
 Var ClinicPasswordAgain
 Var ClinicValuesFile
@@ -214,14 +216,14 @@ Function ClinicPageCreate
   ${NSD_CreateText} 42% 28u 58% 13u "$ClinicNameEn"
   Pop $ClinicNameEnField
 
-  ${NSD_CreateLabel} 0 44u 40% 12u "Clinic name (Arabic)"
+  ${NSD_CreateLabel} 0 42u 40% 12u "Clinic name (Arabic)"
   Pop $0
-  ${NSD_CreateText} 42% 42u 58% 13u "$ClinicNameAr"
+  ${NSD_CreateText} 42% 40u 58% 13u "$ClinicNameAr"
   Pop $ClinicNameArField
 
-  ${NSD_CreateLabel} 0 58u 40% 12u "Country"
+  ${NSD_CreateLabel} 0 54u 40% 12u "Country"
   Pop $0
-  ${NSD_CreateDropList} 42% 56u 58% 60u ""
+  ${NSD_CreateDropList} 42% 52u 58% 60u ""
   Pop $ClinicCountryField
   ${NSD_CB_AddString} $ClinicCountryField "Egypt"
   ${NSD_CB_AddString} $ClinicCountryField "Saudi Arabia"
@@ -252,19 +254,27 @@ Function ClinicPageCreate
     ${NSD_CB_SelectString} $ClinicCountryField "Egypt"
   ${EndIf}
 
-  ${NSD_CreateLabel} 0 72u 40% 12u "Owner's e-mail"
+  ${NSD_CreateLabel} 0 66u 40% 12u "Owner's e-mail"
   Pop $0
-  ${NSD_CreateText} 42% 70u 58% 13u "$ClinicOwnerEmail"
+  ${NSD_CreateText} 42% 64u 58% 13u "$ClinicOwnerEmail"
   Pop $ClinicOwnerEmailField
 
-  ${NSD_CreateLabel} 0 86u 40% 12u "Owner's password"
+  ; #450: the Owner's name, and it may be left empty. A clinic that does not want to type it during the setup is not stopped here - the app greets the
+  ; person by name once it is set under *Users*, and until then it greets them without one. What is not allowed is a name nobody typed arriving in the
+  ; database: that is what the CLI used to do ("Owner" / "Account"), and the Owner's dashboard read it back as *OWNER account*.
+  ${NSD_CreateLabel} 0 78u 40% 12u "Your name (optional)"
   Pop $0
-  ${NSD_CreatePassword} 42% 84u 58% 13u "$ClinicPassword"
+  ${NSD_CreateText} 42% 76u 58% 13u "$ClinicOwnerName"
+  Pop $ClinicOwnerNameField
+
+  ${NSD_CreateLabel} 0 90u 40% 12u "Owner's password"
+  Pop $0
+  ${NSD_CreatePassword} 42% 88u 58% 13u "$ClinicPassword"
   Pop $ClinicPasswordField
 
-  ${NSD_CreateLabel} 0 100u 40% 12u "The same password again"
+  ${NSD_CreateLabel} 0 102u 40% 12u "The same password again"
   Pop $0
-  ${NSD_CreatePassword} 42% 98u 58% 13u "$ClinicPasswordAgain"
+  ${NSD_CreatePassword} 42% 100u 58% 13u "$ClinicPasswordAgain"
   Pop $ClinicPasswordAgainField
 
   ; #371: a password field with no way to see what was typed, on the screen that creates the only account on the machine. The Owner asked for it after
@@ -302,6 +312,7 @@ Function ClinicPageLeave
   ${NSD_GetText} $ClinicNameEnField $ClinicNameEn
   ${NSD_GetText} $ClinicNameArField $ClinicNameAr
   ${NSD_GetText} $ClinicOwnerEmailField $ClinicOwnerEmail
+  ${NSD_GetText} $ClinicOwnerNameField $ClinicOwnerName
   ${NSD_GetText} $ClinicPasswordField $ClinicPassword
   ${NSD_GetText} $ClinicPasswordAgainField $ClinicPasswordAgain
   ${NSD_GetText} $ClinicCountryField $ClinicCountry
@@ -334,7 +345,8 @@ Function ClinicPageLeave
 
   ; The values, in a file, for `create-owner.ps1`: a command line crosses the console's code page on its way to the process that writes the clinic's
   ; name, and one mis-decoded byte is a clinic whose Arabic name is unreadable. This installer writes UTF-16, and the script converts it to the UTF-8
-  ; the CLI reads. Four lines, one per value, in this order: the script reads them by position.
+  ; the CLI reads. Five lines, one per value, in this order: the script reads them by position. The fifth (the Owner's name) may be empty - the script
+  ; leaves it out of what it hands the CLI rather than passing a blank name, and the interface greets a person who has none.
   StrCpy $ClinicValuesFile "$TEMP\kelancare-clinic.txt"
   StrCpy $ClinicPasswordFile "$TEMP\kelancare-owner-password.txt"
   Delete "$ClinicValuesFile"
@@ -349,6 +361,7 @@ Function ClinicPageLeave
   FileWriteUTF16LE $0 "$ClinicNameAr$\r$\n"
   FileWriteUTF16LE $0 "$ClinicCountry$\r$\n"
   FileWriteUTF16LE $0 "$ClinicOwnerEmail$\r$\n"
+  FileWriteUTF16LE $0 "$ClinicOwnerName$\r$\n"
   FileClose $0
   FileOpen $0 "$ClinicPasswordFile" w
   FileWriteByte $0 0xFF

@@ -75,6 +75,7 @@ Function ValidateAnswersFromEnvironment
   ReadEnvStr $ClinicNameAr "KELANCARE_CLINIC_NAME_AR"
   ReadEnvStr $ClinicCountry "KELANCARE_CLINIC_COUNTRY"
   ReadEnvStr $ClinicOwnerEmail "KELANCARE_OWNER_EMAIL"
+  ReadEnvStr $ClinicOwnerName "KELANCARE_OWNER_NAME"
   ReadEnvStr $ClinicPassword "KELANCARE_OWNER_PASSWORD"
   ReadEnvStr $ClinicPasswordAgain "KELANCARE_OWNER_PASSWORD_AGAIN"
   ; One password unless the case is about the two not matching, which is why there is a sixth variable at all.
@@ -202,6 +203,7 @@ Function WriteClinicValues
   FileWriteUTF16LE $0 "$ClinicNameAr$\r$\n"
   FileWriteUTF16LE $0 "$ClinicCountry$\r$\n"
   FileWriteUTF16LE $0 "$ClinicOwnerEmail$\r$\n"
+  FileWriteUTF16LE $0 "$ClinicOwnerName$\r$\n"
   FileClose $0
   FileOpen $0 "$ClinicPasswordFile" w
   FileWriteByte $0 0xFF
@@ -233,6 +235,7 @@ Function ReadClinicValues
     StrCpy $ClinicNameAr ""
     StrCpy $ClinicCountry ""
     StrCpy $ClinicOwnerEmail ""
+    StrCpy $ClinicOwnerName ""
     StrCpy $ClinicPassword ""
     !insertmacro AppendResultLine "clinic: not created - $ClinicValuesFile is beside the setup and $ClinicPasswordFile is not"
     Return
@@ -242,6 +245,7 @@ Function ReadClinicValues
   FileReadUTF16LE $0 $ClinicNameAr
   FileReadUTF16LE $0 $ClinicCountry
   FileReadUTF16LE $0 $ClinicOwnerEmail
+  FileReadUTF16LE $0 $ClinicOwnerName
   FileClose $0
   FileOpen $0 "$ClinicPasswordFile" r
   FileReadUTF16LE $0 $ClinicPassword
@@ -285,6 +289,7 @@ Function CreateOwnerStep
       ReadEnvStr $ClinicNameAr "KELANCARE_CLINIC_NAME_AR"
       ReadEnvStr $ClinicCountry "KELANCARE_CLINIC_COUNTRY"
       ReadEnvStr $ClinicOwnerEmail "KELANCARE_OWNER_EMAIL"
+      ReadEnvStr $ClinicOwnerName "KELANCARE_OWNER_NAME"
       ReadEnvStr $ClinicPassword "KELANCARE_OWNER_PASSWORD"
       ; 079: whether this path carries an Arabic name is unverified (#439), so an empty one is said out loud rather than assumed to mean the clinic has none
       ; - the setup cannot tell "none was given" from "one was lost", and a support reader is the only one who can. Not a refusal: a clinic with no Arabic

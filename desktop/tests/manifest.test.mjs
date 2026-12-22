@@ -890,3 +890,60 @@ test('a managed install hands the clinic over in a file beside the setup, and th
   assert.equal(/\[0\.\.0\]\.Length/.test(installJob), false, 'the log does not report a constant in place of a measurement');
   assert.match(installJob, /the Arabic name in it is ' \+ \$expectedAr\.Length \+ ' characters/, "it reports the Arabic name's own length");
 });
+
+test('the setup asks for the Owner\'s name, and a name nobody typed is never invented', () => {
+  // Owner's report 2026-12-22: his dashboard greeted him as *OWNER account*. The greeting was not a role label - the CLI filled in "Owner" / "Account"
+  // for an Owner whose name the setup never asked for, and that stand-in became the person's name in the database. The setup asks now, the answer is
+  // optional, and a blank answer reaches the CLI as no name at all rather than as an empty one.
+  const page = fs.readFileSync(path.join(root, 'installer/clinic-page.nsh'), 'utf8');
+  const nsh = fs.readFileSync(path.join(root, build.nsis.include), 'utf8');
+  const script = fs.readFileSync(path.join(root, 'installer/create-owner.ps1'), 'utf8');
+
+  // The page: a field, read on leave, and no refusal for leaving it empty.
+  assert.match(page, /\$\{NSD_CreateLabel\}[^\n]*Your name \(optional\)/);
+  assert.match(page, /\$\{NSD_CreateText\}[^\n]*\$ClinicOwnerName\b/);
+  assert.match(page, /\$\{NSD_GetText\} \$ClinicOwnerNameField \$ClinicOwnerName/);
+  assert.equal(/ClinicErrorField "your name"/.test(page), false, 'an empty name is not a refusal: a clinic may skip it and set it in the app');
+
+  // The fifth line of the hand-off, written by both writers and read by both readers.
+  for (const file of [page, nsh]) {
+    assert.match(file, /FileWriteUTF16LE \$0 "\$ClinicOwnerEmail\$\\r\$\\n"\s*\n\s*FileWriteUTF16LE \$0 "\$ClinicOwnerName\$\\r\$\\n"/, 'the name follows the e-mail in the values file');
+  }
+  assert.match(nsh, /FileReadUTF16LE \$0 \$ClinicOwnerEmail\s*\n\s*FileReadUTF16LE \$0 \$ClinicOwnerName/);
+  // A silent install can supply it too, and the half-a-hand-off reset clears it with the rest.
+  assert.match(nsh, /ReadEnvStr \$ClinicOwnerName "KELANCARE_OWNER_NAME"/);
+  assert.match(nsh, /StrCpy \$ClinicOwnerEmail ""\s*\n\s*StrCpy \$ClinicOwnerName ""/);
+
+  // The script hands the CLI the name only when there is one: `ownerFirstName: ""` would be a name that is not one.
+  assert.match(script, /\$ownerName = \$lines\[4\]\.Trim\(\)/);
+  assert.match(script, /if \(\$ownerName -ne ''\) \{ ',"ownerFirstName":'/);
+  assert.equal(/,"ownerFirstName":""/.test(script), false, 'an empty name is left out of the arguments, not sent as empty');
+
+  // And the only job that runs the compiled page supplies the fifth line and reads it back. The manifest cases above prove the two files agree with
+  // each other; they cannot prove the compiled page writes what the script reads - a writer that put the name after the country and a reader that took
+  // it before the e-mail would pass every one of them and give a clinic its Owner's name as the Owner's e-mail address.
+  const workflow = fs.readFileSync(path.join(root, '../.github/workflows/windows-installer.yml'), 'utf8');
+  // A step is one `run:` and its own process, so a variable set in one step is not set in the next. Slicing the workflow at its step headers is what lets
+  // these assertions be about a step instead of about the file: a file-wide count of two cannot tell "each step sets it" from "one step sets it twice",
+  // and the second shape is the defect this PR exists to fix - the check comparing against a variable it never set - coming back while the count still
+  // reads two.
+  const steps = workflow.split(/\n(?= {6}- name: )/);
+  const stepNamed = (name) => {
+    const found = steps.filter((step) => step.startsWith(`      - name: ${name}\n`));
+    assert.equal(found.length, 1, `exactly one step is named "${name}"`);
+    return found[0];
+  };
+  const handOff = stepNamed('run the setup, the way a person does');
+  const stored = stepNamed("the clinic's name is stored as it was typed, in both languages");
+  // The hand-off writes the Owner's name as the fifth line of the file the setup reads, and says which name it wrote. Both halves are asserted: the line
+  // that uses the variable proves nothing about the step setting it, and a hand-off whose name is unset writes an empty fifth line that the check step
+  // then compares against a real name - a Windows job failing two hours later while this file stays green.
+  assert.match(handOff, /owner@elnasr\.clinic`r`n" \+ \$expectedOwnerFirst \+ "`r`n"/);
+  assert.equal((handOff.match(/\$expectedOwnerFirst = 'Mona'/g) ?? []).length, 1, 'the hand-off step names the Owner it is handing over, once, in its own process');
+  // The step that reads the database knows that same name in its own process - once - reads it back, and compares against it.
+  assert.equal((stored.match(/\$expectedOwnerFirst = 'Mona'/g) ?? []).length, 1, "the check step sets the Owner's name it compares against, once, in its own process");
+  assert.match(stored, /Read-One 'owner-first-name' "select first_name from users where email = 'owner@elnasr\.clinic'"/);
+  assert.match(stored, /if \(\$storedOwnerFirst -ne \$expectedOwnerFirst\)/);
+  // And the read is in that step, not in the hand-off: the step that creates the clinic is not the step that checks what it created.
+  assert.equal(/\$storedOwnerFirst/.test(handOff), false, 'the hand-off step does not read the database');
+});

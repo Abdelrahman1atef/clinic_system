@@ -81,6 +81,10 @@ $country = 'EG'
 if ($lines.Length -gt 2 -and $lines[2].Trim() -ne '') { $country = $lines[2].Trim() }
 $ownerEmail = ''
 if ($lines.Length -gt 3) { $ownerEmail = $lines[3].Trim() }
+# #450: the Owner's name, when the setup was given one. It is optional: a name nobody typed is left out of the arguments rather than passed as a blank
+# one, so the clinic's Owner is created without a name and the app greets them without one until they set it under *Users*.
+$ownerName = ''
+if ($lines.Length -gt 4) { $ownerName = $lines[4].Trim() }
 $password = (Read-TextFile $PasswordFile).TrimEnd("`r", "`n")
 
 if ($orgName -eq '' -or $ownerEmail -eq '' -or $password -eq '') {
@@ -93,7 +97,8 @@ $json = '{"orgName":' + (Get-JsonString $orgName) +
         ',"country":' + (Get-JsonString $country) +
         ',"branchName":"Main"' +
         ',"ownerEmail":' + (Get-JsonString $ownerEmail) +
-        ',"ownerIsProvider":true}'
+        ',"ownerIsProvider":true' +
+        $(if ($ownerName -ne '') { ',"ownerFirstName":' + (Get-JsonString $ownerName) } else { '' }) + '}'
 
 $jsonFile = Join-Path $env:TEMP 'kelancare-bootstrap.json'
 $passwordUtf8 = Join-Path $env:TEMP 'kelancare-owner-password.utf8.txt'
