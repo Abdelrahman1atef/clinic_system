@@ -1125,7 +1125,7 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
   idempotencyKey ? { key: idempotencyKey, hash: procedureRequestHash(encounterId, data) } : undefined,
 );
   // A replay is not a save: the line, its delivery capture and its events happened once, on the first call.
-  if (saved.replayed) return withWarnings(serializeProcedure(await refetchProcedure(saved.procedure.id)), derived);
+  if (saved.replayed) return { procedure: withWarnings(serializeProcedure(await refetchProcedure(saved.procedure.id)), derived), replayed: true };
   const created = saved.procedure;
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
 
@@ -1147,7 +1147,7 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
     dental,
   });
 
-  return withWarnings(serializeProcedure(await refetchProcedure(created.id)), derived);
+  return { procedure: withWarnings(serializeProcedure(await refetchProcedure(created.id)), derived), replayed: false };
 };
 
 const refetchProcedure = async (id: string) => {

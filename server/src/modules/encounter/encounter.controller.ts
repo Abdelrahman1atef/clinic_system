@@ -151,8 +151,9 @@ export const dismissFindingSuggestion = async (req: Request, res: Response) => {
 export const addProcedure = async (req: Request, res: Response) => {
   const key = req.get('Idempotency-Key')?.trim();
   if (key && (key.length < 8 || key.length > 128)) throw validationError([{ field: 'Idempotency-Key', key: 'errors.idempotency_key_invalid' }]);
-  const procedure = await encounterService.addProcedure(req.params.id as string, req.body, actorOf(req), scopeOf(req), key || null);
-  return createdResponse(res, procedure, 'messages.procedure_added');
+  const { procedure, replayed } = await encounterService.addProcedure(req.params.id as string, req.body, actorOf(req), scopeOf(req), key || null);
+  // 201 only for the call that recorded the line: a replay is 200, so a client cannot read it as a second charge.
+  return replayed ? successResponse(res, procedure, 'messages.procedure_added') : createdResponse(res, procedure, 'messages.procedure_added');
 };
 
 export const listProcedures = async (req: Request, res: Response) =>

@@ -43,8 +43,9 @@ describe('a procedure recorded once, however many times its answer is lost (T127
     const first = await owner('post', `encounters/${visit.id}/procedures`, filling, 'idem-proc-0001');
     expect(first.status).toBe(201);
     const writtenAt = (await prisma.procedure.findFirstOrThrow({ where: { encounter_id: visit.id } })).updated_at.toISOString();
+    // 200, not 201: this call created nothing, and a client must not read the answer as a second charge.
     const second = await owner('post', `encounters/${visit.id}/procedures`, filling, 'idem-proc-0001');
-    expect(second.status).toBe(201);
+    expect(second.status).toBe(200);
     expect((second.body.data as { id: string }).id).toBe((first.body.data as { id: string }).id);
     const rows = await prisma.procedure.findMany({ where: { encounter_id: visit.id } });
     expect(rows).toHaveLength(1);
@@ -76,8 +77,9 @@ describe('a procedure recorded once, however many times its answer is lost (T127
     expect(await prisma.procedure.count({ where: { encounter_id: visit.id } })).toBe(1);
   });
 
-  it('the same key on two visits at once reaches the unique index, and the loser is refused rather than given the other visit\'s line', async () => {
-    // Different visits take different visit locks, so both inserts race the unique index - this is the path the catch is for.
+  it('the same key on two visits at once records one line and refuses the other, never handing over the other visit\'s line', async () => {
+    // Different visits take different visit locks, so the two calls are not serialised. Either the insert or the re-read decides; what the
+    // case pins is the outcome - one line, one refusal - not which of the two paths got there.
     const [a, b] = [await openVisit(), await openVisit()];
     const [first, second] = await Promise.all([
       owner('post', `encounters/${a.id}/procedures`, filling, 'idem-proc-0004'),
