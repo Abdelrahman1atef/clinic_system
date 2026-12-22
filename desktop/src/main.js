@@ -22,9 +22,13 @@
  */
 const { app, BrowserWindow, Menu, ipcMain, shell } = require('electron');
 const path = require('node:path');
+const os = require('node:os');
+const fs = require('node:fs/promises');
+const { execFile } = require('node:child_process');
 
 const { ADDRESS } = require('./address');
 const ca = require('./ca');
+const { removePrintFile, startSweeper, sweepPrintFiles, writePrintFile } = require('./print-files');
 const { BROWSER, KEEP, decide } = require('./navigation');
 
 /** The root that was last read and shown. `ca:install` installs *this*, never a fresh read. */
@@ -142,6 +146,41 @@ function createWindow() {
   return window;
 }
 
+/**
+ * Printing a document the app built.
+ *
+ * The page builds a PDF and puts it in a hidden iframe, and `contentWindow.print()` in this shell returns, throws nothing and prints nothing - Electron
+ * does not implement it for a PDF, and there is no error to see. Measured in this window before this handler existed: `{"returned":"returned","error":null}`
+ * from the page and `main print calls: 0` from the main process. So the window takes the document instead: the bytes, because a `blob:` URL belongs to
+ * the renderer and cannot be read from here.
+ *
+ * Windows gets the silent path first - `-Verb Print` sends the file to the default printer with no dialog. When that fails, the file is opened instead,
+ * so the person sees the document and can print it themselves. A document that appears is better than a click that does nothing, and it does not
+ * pretend to be silent.
+ */
+ipcMain.handle('shell:print', async (_event, payload) => {
+  // Before the write, so the folder never holds more than a day of documents plus the one being printed. Cheap enough to do every time: one readdir.
+  await sweepPrintFiles(os.tmpdir());
+  const file = await writePrintFile(os.tmpdir(), Buffer.from(payload.bytes), payload.filename);
+  if (process.platform === 'win32') {
+    const printed = await new Promise((resolve) => {
+      execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process -FilePath '${file}' -Verb Print`], { windowsHide: true }, (error) => resolve(error === null));
+    });
+    if (printed) {
+      // The printer has it, so the copy on disk is patient data nobody needs: gone before this answers.
+      const gone = await removePrintFile(file);
+      log(`printed ${file} to the default printer${gone ? ' and removed it' : ', and could not remove it - the next start will'}`);
+      return { path: file, printed: true, removed: gone };
+    }
+    log(`the default printer would not take ${file}, so it is being opened instead`);
+  }
+  // Opened, not printed: the document stays where it is so the reader can print it, and the next start removes anything a day old. A file that
+  // vanishes under a reader is worse than a file that is cleaned up tomorrow.
+  const problem = await shell.openPath(file);
+  if (problem !== '') throw new Error(`the document was written to ${file} and could not be opened: ${problem}`);
+  return { path: file, printed: false, removed: false };
+});
+
 /** Read the root again and say what this machine thinks of it. The page's "check again", and what it loads with. */
 ipcMain.handle('ca:report', () => currentReport());
 
@@ -183,9 +222,16 @@ ipcMain.handle('ca:open', async (event) => {
   return answer;
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // No menu bar: the shell is one window with one page, and a menu of developer tools is a second surface nobody asked for.
   Menu.setApplicationMenu(null);
+  // A printed document is patient data. Whatever a previous run left in the temporary folder - a process killed between writing and printing, a
+  // document opened rather than printed - is removed once it is a day old, before this window shows anything.
+  const swept = await sweepPrintFiles(os.tmpdir());
+  if (swept.length > 0) log(`removed ${swept.length} print file(s) left by an earlier run`);
+  // And on a clock, because a clinic's reception machine is switched on and left on for weeks: a sweep that only ran at start would mean "until someone
+  // reboots", which is not a day. Hourly, with the same one-day window, so nothing is ever removed under a reader.
+  startSweeper(os.tmpdir(), { onSwept: (files) => log(`removed ${files.length} print file(s) older than a day`) });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
