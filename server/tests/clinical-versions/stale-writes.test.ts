@@ -236,4 +236,88 @@ describe('clinical writes at the version the writer saw (CLN-04)', () => {
       expect((await prisma.visitIntake.findFirstOrThrow({ where: { encounter_id: visit.id } })).pulse).toBe(80);
     });
   });
+
+  /**
+   * T127 / CARE-01 (#146): the case the issue names - a clinic with two people editing the same record at once. Every case here uses two
+   * different authorized users, not one token twice, and every refusal names `stale_write` so a client can tell it from any other 409.
+   */
+  describe('two clinicians on the same visit (T127, CARE-01)', () => {
+    const asDoctor = (method: 'get' | 'post' | 'put', url: string, body?: Record<string, unknown>) => call(method, ctx.doctor.token, url, body);
+    const asOtherDoctor = (method: 'get' | 'post' | 'put', url: string, body?: Record<string, unknown>) => call(method, ctx.otherDoctor.token, url, body);
+    const patientOf = async (encounterId: string) => (await prisma.encounter.findUniqueOrThrow({ where: { id: encounterId } })).patient_id;
+    /** Two open plans of the patient, for the plan-link race. */
+    const twoPlans = async (patientId: string) => {
+      const ids: string[] = [];
+      for (const title of ['First plan', 'Second plan']) {
+        const made = await call('post', ctx.doctor.token, 'treatment-plans', { patient_id: patientId, title });
+        expect(made.status).toBe(201);
+        ids.push(made.body.data.id as string);
+      }
+      return ids;
+    };
+
+    it('the clinic owner and the visit\'s own doctor writing the notes from one read: one commit, the other refused, the doctor\'s reload wins', async () => {
+      const visit = await openVisit();
+      const v = (await owner('get', `encounters/${visit.id}`)).body.data.updated_at as string;
+      const mine = await owner('put', `encounters/${visit.id}`, { clinical_notes: 'Owner note', expected_updated_at: v });
+      expect(mine.status).toBe(200);
+      const theirs = await asDoctor('put', `encounters/${visit.id}`, { clinical_notes: 'Doctor note', expected_updated_at: v });
+      expect(theirs.status).toBe(409);
+      expect(theirs.body.error?.code).toBe('stale_write');
+      expect(theirs.body.message).toBe(stale);
+      expect((await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).clinical_notes).toBe('Owner note');
+      // The doctor reloads (the page's *Reload the visit*) and saves on the version now on screen.
+      const fresh = (await asDoctor('get', `encounters/${visit.id}`)).body.data.updated_at as string;
+      expect(fresh).not.toBe(v);
+      const again = await asDoctor('put', `encounters/${visit.id}`, { clinical_notes: 'Owner note and doctor note', expected_updated_at: fresh });
+      expect(again.status).toBe(200);
+      expect((await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).clinical_notes).toBe('Owner note and doctor note');
+    });
+
+    it('*Treatment finished* decided from a read that moved on is refused (409 stale_write) and the first decision stands', async () => {
+      const visit = await openVisit();
+      const v = (await owner('get', `encounters/${visit.id}`)).body.data.updated_at as string;
+      expect((await owner('put', `encounters/${visit.id}`, { clinical_notes: 'Seen', expected_updated_at: v })).status).toBe(200);
+      const late = await asDoctor('put', `encounters/${visit.id}/case`, { closed: true, expected_updated_at: v });
+      expect(late.status).toBe(409);
+      expect(late.body.error?.code).toBe('stale_write');
+      expect((await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).case_closed).toBe(false);
+    });
+
+    it('two people deciding *Treatment finished* at once from the same read: one wins and the visit carries that decision', async () => {
+      const visit = await openVisit();
+      const v = (await owner('get', `encounters/${visit.id}`)).body.data.updated_at as string;
+      const answers = await Promise.all([
+        owner('put', `encounters/${visit.id}/case`, { closed: true, expected_updated_at: v }),
+        asDoctor('put', `encounters/${visit.id}/case`, { closed: true, expected_updated_at: v }),
+      ]);
+      expect(answers.map((r) => r.status).sort()).toEqual([200, 409]);
+      const row = await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } });
+      expect(row.case_closed).toBe(true);
+      // The decision is recorded against the person whose write committed, never against the refused one.
+      if (answers[1].status === 200) expect(row.case_closed_by).toBe(ctx.doctor.id);
+      else expect(row.case_closed_by).not.toBe(ctx.doctor.id);
+    });
+
+    it('two people linking different plans of the patient from one read: one wins and the visit is a session of it', async () => {
+      const visit = await openVisit();
+      const [first, second] = await twoPlans(await patientOf(visit.id));
+      const v = (await owner('get', `encounters/${visit.id}`)).body.data.updated_at as string;
+      const answers = await Promise.all([
+        owner('put', `encounters/${visit.id}/treatment-plan`, { treatment_plan_id: first, expected_updated_at: v }),
+        asDoctor('put', `encounters/${visit.id}/treatment-plan`, { treatment_plan_id: second, expected_updated_at: v }),
+      ]);
+      expect(answers.map((r) => r.status).sort()).toEqual([200, 409]);
+      const winner = answers[0].status === 200 ? first : second;
+      expect((await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).treatment_plan_id).toBe(winner);
+    });
+
+    it('a provider who is not on the visit is refused, and nothing is written', async () => {
+      const visit = await openVisit();
+      const v = (await owner('get', `encounters/${visit.id}`)).body.data.updated_at as string;
+      const refused = await asOtherDoctor('put', `encounters/${visit.id}`, { clinical_notes: 'Not my patient', expected_updated_at: v });
+      expect([403, 404]).toContain(refused.status);
+      expect((await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).clinical_notes).toBeNull();
+    });
+  });
 });

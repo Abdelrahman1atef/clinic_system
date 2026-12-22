@@ -7,6 +7,12 @@ type Notes = { chief_complaint: string; clinical_notes: string; examination_note
 interface Props {
   /** `stale` = the save was refused (409); `reloaded` = the latest record was read and is shown for comparison. */
   state: 'stale' | 'reloaded';
+  /**
+   * Which write was refused: the visit's notes (`notes`, the default - the text beside the latest saved text) or another write on the
+   * same visit (`visit` - *Treatment finished*, the treatment-plan link), where there is no text to compare and the person only needs
+   * to reload and try again.
+   */
+  kind?: 'notes' | 'visit';
   /** The record as it stands now - set once the person chose *Reload the visit*. */
   latest: EncounterDetail | null;
   /** The person's own unsaved text - kept as typed, never replaced by the reload. */
@@ -27,8 +33,26 @@ const FIELDS: { key: keyof Notes; label: string }[] = [
  * person's text stays in the fields as typed; *Reload the visit* takes the latest version (so the next save is made on it) and shows what
  * the other person saved beside it, so the two can be merged by hand. Nothing typed is ever discarded.
  */
-export function StaleVisitNotice({ state, latest, draft, busy, onReload, onDismiss }: Props) {
+export function StaleVisitNotice({ state, latest, draft, busy, onReload, onDismiss, kind = 'notes' }: Props) {
   const { t } = useTranslation();
+  if (kind === 'visit') {
+    return (
+      <div data-testid={state === 'stale' ? 'stale-visit-notice' : 'stale-visit-latest'}>
+        <Alert variant={state === 'stale' ? 'warning' : 'info'} className="mb-ds-5">
+          <div className="space-y-ds-2">
+            <p className="font-semibold">{t(state === 'stale' ? 'encounter.stale.visit_title' : 'encounter.stale.visit_reloaded_title')}</p>
+            <p>{t(state === 'stale' ? 'encounter.stale.visit_body' : 'encounter.stale.visit_reloaded_body')}</p>
+            <span className="flex flex-wrap items-center gap-ds-2">
+              {state === 'stale' && (
+                <Button size="sm" variant="secondary" isLoading={busy} onClick={onReload}>{t('encounter.stale.reload')}</Button>
+              )}
+              <Button size="sm" variant="secondary" onClick={onDismiss}>{t('encounter.stale.dismiss')}</Button>
+            </span>
+          </div>
+        </Alert>
+      </div>
+    );
+  }
   if (state === 'stale') {
     return (
       <div data-testid="stale-visit-notice">

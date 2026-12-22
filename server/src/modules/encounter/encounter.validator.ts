@@ -91,10 +91,11 @@ export const validateClassifyVisit = [
   body('treatment_plan_id').if(body('as').equals('treatment_session')).isUUID().withMessage(msg('validation.required', 'treatment_plan_id')),
 ];
 
-export const validateSetTreatmentPlan = [uuidParam('id'), uuidBody('treatment_plan_id', true)];
+export const validateSetTreatmentPlan = [uuidParam('id'), uuidBody('treatment_plan_id', true), expectedUpdatedAt()];
 
 export const validateSetCase = [
   uuidParam('id'),
+  expectedUpdatedAt(),
   body('closed')
     .exists({ values: 'null' })
     .withMessage(msg('validation.required', 'closed'))

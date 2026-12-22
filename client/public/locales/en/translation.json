@@ -1955,7 +1955,11 @@
       "reloaded_body": "Your text is still in the fields above. These are the fields as someone else saved them - add what you need from them to yours, then save.",
       "same": "The saved notes are the same as yours - you can save.",
       "empty": "(empty)",
-      "dismiss": "Hide"
+      "dismiss": "Hide",
+      "visit_title": "This visit was changed by someone else",
+      "visit_body": "Someone saved this visit after this page read it, so your change was not made. Reload the visit to see it as it stands now, then try again.",
+      "visit_reloaded_title": "The visit is reloaded",
+      "visit_reloaded_body": "This page now shows the visit as it stands. Try again and your change will be made on the current version."
     },
     "notes_title": "Notes",
     "follow_up": "Follow-up",

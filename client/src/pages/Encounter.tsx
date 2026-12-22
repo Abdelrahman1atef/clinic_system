@@ -187,6 +187,8 @@ export default function Encounter() {
   const [writeDeniedFor, setWriteDeniedFor] = useState<string | null>(null);
   // Audit CLN-04: the notes save was refused (409) because another tab or user changed the visit - the typed text stays; *Reload the visit* shows theirs.
   const [stale, setStale] = useState<'stale' | 'reloaded' | null>(null);
+  /** Which write the notice is about: the notes (compared field by field) or another write on the visit (*Treatment finished*, the plan link). */
+  const [staleKind, setStaleKind] = useState<'notes' | 'visit'>('notes');
   const [latest, setLatest] = useState<encountersApi.EncounterDetail | null>(null);
   // 021 US20: *Treatment finished* is saved on its own (no other draft is touched).
   const [caseBusy, setCaseBusy] = useState(false);
@@ -695,16 +697,20 @@ export default function Encounter() {
     if (busy || caseBusy) return;
     setCaseBusy(true);
     try {
-      const updated = await encountersApi.setCase(encounter.id, closed);
+      const updated = await encountersApi.setCase(encounter.id, closed, encounter.updated_at);
       setEncounter((e) => e?.id === updated.id ? {
         ...e,
         case_closed: updated.case_closed,
         case_closed_at: updated.case_closed_at,
         case_closed_by: updated.case_closed_by,
       } : e);
+      setStale(null);
       toast.show({ variant: 'success', message: t(closed ? 'visitCategory.case_closed' : 'visitCategory.case_reopened') });
     } catch (err) {
-      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+      // Audit CLN-04 / T127: someone else changed the visit since this page read it - the decision is refused, and the notice offers the
+      // reload rather than a toast that leaves the person clicking the same stale version again.
+      if (isStaleWrite(err)) { setStaleKind('visit'); setStale('stale'); }
+      else toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     } finally {
       setCaseBusy(false);
     }
@@ -1220,7 +1226,17 @@ export default function Encounter() {
         <Alert variant="warning" className="mb-ds-3">{t('encounter.notes_unsaved_authority_warning')}</Alert>
       )}
       {form.banner && <Alert variant="error" className="mb-ds-5">{form.banner}</Alert>}
-      {stale && <StaleVisitNotice state={stale} latest={latest} draft={notes} busy={busy} onReload={() => void reloadVisit()} onDismiss={() => setStale(null)} />}
+      {stale && (
+        <StaleVisitNotice
+          state={stale}
+          kind={staleKind}
+          latest={latest}
+          draft={notes}
+          busy={busy}
+          onReload={() => void reloadVisit()}
+          onDismiss={() => setStale(null)}
+        />
+      )}
 
       <VisitPanelBar className="my-ds-5" panels={panels} active={activePanel} onSelect={(panel) => goToStep(panel as PanelId)} />
 
@@ -1496,6 +1512,8 @@ export default function Encounter() {
                 planId={encounter.treatment_plan_id}
                 canChange={isOpen && canUpdate}
                 plans={plans}
+                expectedUpdatedAt={encounter.updated_at}
+                onStale={() => { setStaleKind('visit'); setStale('stale'); }}
                 onChanged={(updated) => {
                   setEncounter(updated);
                   setBillingVersion((v) => v + 1); // D9: the services card reads the new classification at once
