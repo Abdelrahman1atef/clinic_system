@@ -247,6 +247,10 @@ describe('execution', () => {
     // cached answers of both clinics (a report and a dashboard figure): the deleted clinic's are swept, the other's stay
     const cached = (orgId: string) => [cacheKey(orgId, 'report', 'revenue'), cacheKey(orgId, 'dashboard', 'x')];
     for (const key of [...cached(a.organizationId), ...cached(otherOrgId)]) await redis.set(key, '1', 'EX', 600);
+    // #387: the monthly notice claim is a tenant row with no foreign key to the clinic, so its removal is the
+    // classification's job (src/shared/tenant-tables.ts) rather than the database's - this is that job being done.
+    await prisma.limitNoticeClaim.create({ data: { organization_id: a.organizationId, month: '2026-12', tag: 'stopped' } });
+    await prisma.limitNoticeClaim.create({ data: { organization_id: otherOrgId, month: '2026-12', tag: 'stopped' } });
     const result = await deletionService.runDue(new Date());
     expect(result).toMatchObject({ completed: 1, failed: 0 });
     const done = await prisma.tenantDeletion.findFirstOrThrow({ where: { organization_id: a.organizationId, status: 'completed' } });
@@ -258,6 +262,8 @@ describe('execution', () => {
     expect(await prisma.careEpisodeTransferOffer.count({ where: { organization_id: a.organizationId } })).toBe(0);
     expect(await prisma.careEpisodeAssignmentHistory.count({ where: { organization_id: a.organizationId } })).toBe(0);
     expect(await prisma.careFinancialRequest.count({ where: { organization_id: a.organizationId } })).toBe(0);
+    expect(await prisma.limitNoticeClaim.count({ where: { organization_id: a.organizationId } })).toBe(0);
+    expect(await prisma.limitNoticeClaim.count({ where: { organization_id: otherOrgId } })).toBe(1);
     const org = await prisma.organization.findUniqueOrThrow({ where: { id: a.organizationId } });
     expect(org).toMatchObject({ status: 'deleted', name: 'Deleted clinic', email: null });
     expect(org.deleted_at).not.toBeNull();
