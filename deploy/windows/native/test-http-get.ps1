@@ -55,20 +55,41 @@ if ($ProveItBites) {
     exit 1
   }
   $mutated = $original.Replace($fixedCatch, $brokenCatch)
-  $mutatedPath = Join-Path ([System.IO.Path]::GetTempPath()) ('native-stack-broken-' + [System.Guid]::NewGuid().ToString('N') + '.ps1')
+  $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('native-stack-broken-' + [System.Guid]::NewGuid().ToString('N'))
+  $mutatedPath = $scratch + '.ps1'
+  $outPath = $scratch + '.out.txt'
+  $errPath = $scratch + '.err.txt'
   [System.IO.File]::WriteAllText($mutatedPath, $mutated, (New-Object System.Text.UTF8Encoding($false)))
   try {
-    $output = & powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Stack $mutatedPath 2>&1
-    $code = $LASTEXITCODE
+    # Start-Process, not `&`: the child's stderr must not become this script's error record, and `ExitCode` is the child's own. The first version of
+    # this check used `&` and read `$LASTEXITCODE`, which reported 0 for a child that had thrown - the check then said "does not bite" about a case
+    # that did.
+    $child = Start-Process -FilePath 'powershell' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-Stack', $mutatedPath) -NoNewWindow -Wait -PassThru -RedirectStandardOutput $outPath -RedirectStandardError $errPath
+    $code = $child.ExitCode
+    $output = @()
+    foreach ($path in @($outPath, $errPath)) {
+      if (Test-Path -LiteralPath $path) { $output += @([System.IO.File]::ReadAllLines($path)) }
+    }
   } finally {
-    Remove-Item -LiteralPath $mutatedPath -Force -ErrorAction SilentlyContinue
+    foreach ($path in @($mutatedPath, $outPath, $errPath)) { Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue }
   }
-  if ($code -eq 0) {
-    Write-Host '  FAIL  every case still passed against the catch that broke step 8 - this file is not a case for the bug'
+  $failed = @($output | Where-Object { ([string]$_) -like '*FAIL*' })
+  # Three different sentences, because they mean three different things and a broken harness must never read as a proof:
+  #   - the child produced no case output at all: the check could not run;
+  #   - it ran and the case that discriminates still passed: the cases do not discriminate;
+  #   - it ran and that case went red: this file is a case for the bug.
+  $ranTheCases = @($output | Where-Object { ([string]$_) -like '*a port with nothing on it answers*' -or ([string]$_) -like '*the case file threw*' }).Count -gt 0
+  if (-not $ranTheCases) {
+    Write-Host '  FAIL  the bite check could not run: the child produced no case output'
     Write-Host ($output -join "`n")
     exit 1
   }
-  $failed = @($output | Where-Object { $_ -like '*FAIL*' })
+  $discriminated = @($failed | Where-Object { ([string]$_) -like '*a non-WebException does not throw out of Invoke-HttpGet*' }).Count -gt 0
+  if (-not $discriminated) {
+    Write-Host ('  FAIL  the cases do not discriminate: the non-WebException case still passed against the catch that broke step 8 (child exit ' + $code + ')')
+    Write-Host ($output -join "`n")
+    exit 1
+  }
   Write-Host ('  PASS  the cases go red against the catch that broke step 8 (' + $failed.Count + ' case(s))')
   foreach ($line in $failed) { Write-Host ('        ' + ([string]$line).Trim()) }
   exit 0
@@ -77,6 +98,13 @@ if ($ProveItBites) {
 # The condition the failure happened under. Without it the old catch passes every case below.
 Set-StrictMode -Version Latest
 if ($Stack -eq '') { $Stack = Join-Path $PSScriptRoot 'native-stack.ps1' }
+
+# An unexpected throw is a failed case, and it has to say so with its own words: under StrictMode the case for the old catch throws inside a `Check`,
+# and a case that dies without a line is indistinguishable from one that never ran.
+trap {
+  Write-Host ('  FAIL  the case file threw: ' + $_.Exception.Message)
+  exit 1
+}
 
 $script:failures = 0
 function Say { param([string]$Text) Write-Host $Text }
