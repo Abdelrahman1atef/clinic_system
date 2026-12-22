@@ -59,7 +59,7 @@ describe('ProcedureDialog — diagnosis link (051)', () => {
     await u.type(screen.getByLabelText(/^Tooth numbers/), '14');
     expect(screen.getByLabelText(/^For diagnosis/)).toHaveValue('d2');
     await u.click(screen.getByRole('button', { name: 'Save Changes' }));
-    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ tooth_number: 14, quantity: 1, diagnosis_id: 'd2' })));
+    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ tooth_number: 14, quantity: 1, diagnosis_id: 'd2' }), expect.any(String)));
   });
 
   it('keeps the user’s own choice when the tooth changes afterwards', async () => {
@@ -85,7 +85,7 @@ describe('ProcedureDialog — diagnosis link (051)', () => {
     expect(encountersApi.addProcedure).not.toHaveBeenCalled();
     await u.selectOptions(screen.getByLabelText(/^For diagnosis/), 'd2');
     await u.click(screen.getByRole('button', { name: 'Save Changes' }));
-    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ diagnosis_id: 'd2' })));
+    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ diagnosis_id: 'd2' }), expect.any(String)));
   });
 
   it('sends no link when none is chosen and the clinic does not require one', async () => {
@@ -137,7 +137,7 @@ describe('ProcedureDialog — quantity follows the teeth (051, §9 rule 27)', ()
     fireEvent.change(quantity(), { target: { value: '2' } });
     expect(quantity()).toHaveValue(2);
     await u.click(screen.getByRole('button', { name: 'Save Changes' }));
-    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ quantity: 2, tooth_number: null })));
+    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ quantity: 2, tooth_number: null }), expect.any(String)));
   });
 
   it('keeps the box of a row recorded before v1.49 with a tooth and a quantity above 1', async () => {

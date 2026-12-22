@@ -754,7 +754,7 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       await user.type(dialog.getByLabelText(/^Name/), 'Root canal, stage 2');
       await user.type(dialog.getByRole('spinbutton', { name: 'Unit price' }), '100');
       await user.click(dialog.getByRole('button', { name: 'Save Changes' }));
-      await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ diagnosis_id: 'd7' })));
+      await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ diagnosis_id: 'd7' }), expect.any(String)));
     });
 
     it('with Services need a diagnosis on, refuses a service without one, and records one in place', async () => {
@@ -778,7 +778,7 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', { name: 'Abscess', kind: 'diagnosis', type: 'primary' }));
       expect(await dialog.findByLabelText(/^For diagnosis/)).toHaveValue('d9');
       await user.click(dialog.getByRole('button', { name: 'Save Changes' }));
-      await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ diagnosis_id: 'd9' })));
+      await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ diagnosis_id: 'd9' }), expect.any(String)));
       // The new diagnosis is on the visit too.
       expect(step('diagnosis').getByText('Abscess')).toBeInTheDocument();
     });

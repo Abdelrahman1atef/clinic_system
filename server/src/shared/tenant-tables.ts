@@ -118,6 +118,8 @@ export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   PatientAdvanceRefund: ['idempotency_hash'],
   PatientAdvanceReversal: ['idempotency_hash'],
   InsurerAdjudication: ['idempotency_hash'],
+  // 079 #146: the same bookkeeping on a visit's procedure - the digest of the request an Idempotency-Key was first used with.
+  Procedure: ['idempotency_hash'],
   AccountingSourceEvent: ['payload_hash'],
   AccountingCostAllocation: ['request_hash'],
   // A publication digest is only an internal integrity check; do not expose it through tenant data exports.

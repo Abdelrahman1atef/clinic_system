@@ -1,4 +1,5 @@
 import './encounter.arrival';
+import { createHash } from 'node:crypto';
 import { assertSessionPlan } from '../../shared/session-plan';
 import type { $Enums, Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
@@ -1022,6 +1023,15 @@ export const missingForServices = (visit: { chief_complaint: string | null; diag
 
 const RECORD_FIELDS = { complaint: 'chief_complaint', signs_symptoms: 'signs_symptoms', diagnosis: 'diagnosis' } as const;
 
+/**
+ * 079 #146: what the key was first used for. Stable across a retry of the same form (same fields, same values) and different the moment one
+ * of them changes, which is what turns a reused key into a 409 instead of the wrong line on the bill.
+ */
+const procedureRequestHash = (encounterId: string, data: Record<string, unknown>): string =>
+  createHash('sha256')
+    .update(JSON.stringify([encounterId, PROCEDURE_CREATE_FIELDS.map((field) => [field, data[field] ?? null])]))
+    .digest('hex');
+
 /** One field failure per missing part, each with its own words (`errors.record_missing_*`); nothing is saved. */
 const procedureRecordIncomplete = (missing: ReturnType<typeof missingForServices>) =>
   validationError(missing.map((part) => ({ field: RECORD_FIELDS[part], key: `errors.record_missing_${part}` })));
@@ -1033,7 +1043,12 @@ const isSpanningKind = (kind: string | null | undefined) => !!kind && (COVERED_T
 
 const quantityPerToothError = () => validationError([{ field: 'quantity', key: 'errors.quantity_per_tooth' }]);
 
-export const addProcedure = async (encounterId: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
+/**
+ * 079 #146 (T127): `idempotencyKey` is the `Idempotency-Key` of the request. A retry after a lost answer - the line was recorded but the
+ * answer never arrived - carries the same key and replays the line instead of billing the work twice; a key reused for a different
+ * request is refused. No key: a plain create, as before.
+ */
+export const addProcedure = async (encounterId: string, body: Record<string, unknown>, actor: Actor, scope: Scope, idempotencyKey?: string | null) => {
   const encounter = await getEncounterForAction(encounterId, actor, scope);
   assertEditable(encounter);
   const data = pick(body, PROCEDURE_CREATE_FIELDS) as Record<string, unknown>;
@@ -1084,7 +1099,8 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
     planned_procedure_id, status: 'completed',
   });
 
-  const created = await repo.createProcedure({
+  const saved = await repo.createProcedure({
+    organization_id: actor.organization_id,
     encounter_id: encounterId,
     patient_id: encounter.patient_id,
     service_id: service_id ?? null,
@@ -1106,7 +1122,11 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
   },
   (tx) => assertEncounterProviderResponsible(encounter.id, actor, tx),
   (tx, procedure) => captureProcedureDelivery(tx, procedure, null, encounter.branch_id),
+  idempotencyKey ? { key: idempotencyKey, hash: procedureRequestHash(encounterId, data) } : undefined,
 );
+  // A replay is not a save: the line, its delivery capture and its events happened once, on the first call.
+  if (saved.replayed) return { procedure: withWarnings(serializeProcedure(await refetchProcedure(saved.procedure.id)), derived), replayed: true };
+  const created = saved.procedure;
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
 
   await runProcedureSaved({
@@ -1127,7 +1147,7 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
     dental,
   });
 
-  return withWarnings(serializeProcedure(await refetchProcedure(created.id)), derived);
+  return { procedure: withWarnings(serializeProcedure(await refetchProcedure(created.id)), derived), replayed: false };
 };
 
 const refetchProcedure = async (id: string) => {

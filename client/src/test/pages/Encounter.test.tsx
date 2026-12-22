@@ -211,7 +211,7 @@ describe('<Encounter>', () => {
     expect(within(dialog).getByRole('spinbutton', { name: 'Unit price' })).toHaveValue(350);
     expect(within(dialog).getByTestId('procedure-total')).toHaveTextContent('350.00');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
-    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ service_id: 's1' })));
+    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ service_id: 's1' }), expect.any(String)));
   });
 
   it('picks procedure surfaces on the tooth drawing once a valid tooth number is entered', async () => {
@@ -241,7 +241,7 @@ describe('<Encounter>', () => {
     expect(zone('M')).toHaveAttribute('aria-pressed', 'true');
     await user.click(zone('O')!);
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
-    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ tooth_number: 14, tooth_surface: ['M', 'O'] })));
+    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ tooth_number: 14, tooth_surface: ['M', 'O'] }), expect.any(String)));
   });
 
   it('pre-fills the kind of work from the service and sends it with the tooth (FR-035)', async () => {
@@ -287,7 +287,7 @@ describe('<Encounter>', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() =>
-      expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ service_id: 's4', tooth_number: 14, dental: expect.objectContaining({ kind: 'extraction' }) })),
+      expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ service_id: 's4', tooth_number: 14, dental: expect.objectContaining({ kind: 'extraction' }) }), expect.any(String)),
     );
   });
 
@@ -392,6 +392,7 @@ describe('<Encounter>', () => {
       expect(encountersApi.addProcedure).toHaveBeenCalledWith(
         'e1',
         expect.objectContaining({ tooth_number: 14, tooth_surface: ['O'], dental: expect.objectContaining({ kind: 'filling', resolves_condition_ids: ['c-caries'] }) }),
+        expect.any(String),
       ),
     );
     // 018 FR-009: the chart reloads in place — the tooth stays selected — and Chart and Procedures tick.
@@ -499,7 +500,7 @@ describe('<Encounter>', () => {
     expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('Composite filling');
     expect(within(dialog).getByRole('spinbutton', { name: 'Unit price' })).toHaveValue(350);
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
-    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ planned_procedure_id: 'item1' })));
+    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ planned_procedure_id: 'item1' }), expect.any(String)));
   });
 
   // ---- 014 US5 (S011-3): Record an open planned item from the plans card ------------------------------
@@ -517,7 +518,7 @@ describe('<Encounter>', () => {
     expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('Composite filling');
     expect(within(dialog).getByRole('spinbutton', { name: 'Unit price' })).toHaveValue(350);
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
-    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ planned_procedure_id: 'item1', name: 'Composite filling' })));
+    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ planned_procedure_id: 'item1', name: 'Composite filling' }), expect.any(String)));
   });
 
   it('offers no Record to a user who cannot link procedures to plans', async () => {
@@ -907,7 +908,7 @@ describe('<Encounter>', () => {
       await user.type(tooth, '24');
       expect(within(dialog).getByText('Upper left first premolar')).toBeInTheDocument();
       await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
-      await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ tooth_number: 12 })));
+      await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ tooth_number: 12 }), expect.any(String)));
     } finally {
       localStorage.removeItem('dental.labelMode');
     }
