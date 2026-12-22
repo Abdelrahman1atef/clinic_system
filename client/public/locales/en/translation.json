@@ -750,7 +750,8 @@
     "error": "Sign in failed",
     "forgot_password": "Forgot your password?",
     "new_clinic": "New clinic?",
-    "start_trial": "Start a free trial"
+    "start_trial": "Start a free trial",
+    "remember_me": "Keep me signed in"
   },
   "dev_login": {
     "title": "Quick sign-in (development)",

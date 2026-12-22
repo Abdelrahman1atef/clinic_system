@@ -137,9 +137,14 @@ export const isPasswordChange = (data: unknown): data is PasswordChange => typeo
 type SignInAnswer = LoginResult | FactorChallenge | Handoff;
 const answerOf = (data: SessionPayload | FactorChallenge | Handoff): SignInAnswer => (isChallengePayload(data) || isHandoff(data) ? data : openSession(data));
 
-/** 028 (rule 22): a correct password earns either the session or — for a user with a second factor — a challenge. */
-export const login = async (email: string, password: string): Promise<SignInAnswer | ClinicChoice | PasswordChange> => {
-  const data = (await api.post<SessionPayload | FactorChallenge | Handoff | ClinicChoice | PasswordChange>('/auth/login', { email, password })).data;
+/**
+ * 028 (rule 22): a correct password earns either the session or — for a user with a second factor — a challenge.
+ *
+ * `remember` is the *keep me signed in* box: a preference for how long this device's session lives (12 h idle / 30 days
+ * against 1 h / 12 h). It never stands in for the second factor — an account with one is asked for its code either way.
+ */
+export const login = async (email: string, password: string, remember = false): Promise<SignInAnswer | ClinicChoice | PasswordChange> => {
+  const data = (await api.post<SessionPayload | FactorChallenge | Handoff | ClinicChoice | PasswordChange>('/auth/login', { email, password, remember_me: remember })).data;
   return isChoice(data) || isPasswordChange(data) ? data : answerOf(data);
 };
 

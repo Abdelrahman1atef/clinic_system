@@ -9828,7 +9828,10 @@
                     "type": "string",
                     "format": "email"
                   },
-                  "password": {}
+                  "password": {},
+                  "remember_me": {
+                    "type": "boolean"
+                  }
                 },
                 "required": [
                   "email",

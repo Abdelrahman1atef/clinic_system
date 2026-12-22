@@ -11,7 +11,7 @@ import { useTenantHost } from '../hooks/useTenantHost';
 import { useInstallation } from '../hooks/useInstallation';
 import AuthLayout from '../layout/AuthLayout';
 import ClinicChooser from '../components/auth/ClinicChooser';
-import { Alert, Button, Input } from '../components/ui';
+import { Alert, Button, Input, Toggle } from '../components/ui';
 
 // DEVELOPMENT ONLY: one-click sign-in per user (server DEV_QUICK_LOGIN). `import.meta.env.DEV` is the literal `false`
 // in a production build, so the bundler drops this branch, the dynamic import and the component's chunk entirely.
@@ -23,6 +23,9 @@ export default function Login() {
   // 014 R6: after a session expiry the email is already there; 031: so is the one a sign-up found already in use.
   const [email, setEmail] = useState(() => state?.email ?? lastEmail());
   const [password, setPassword] = useState('');
+  // *Keep me signed in*: off by default, so a sign-in that ignores it is today's session. It lengthens this device's session
+  // (12 h idle, 30 days absolute, counted from the first sign-in) and nothing else - the code step is asked for either way.
+  const [remember, setRemember] = useState(false);
   const [loading, setLoading] = useState(false);
   const { t } = useTranslation();
   const { login, isAuthenticated, sessionExpired } = useAuth();
@@ -86,7 +89,7 @@ export default function Login() {
     reset();
     setLoading(true);
     try {
-      const result = await authApi.login(email, password);
+      const result = await authApi.login(email, password, remember);
       if (authApi.isChoice(result)) setChoice(result.choose);
       // §6 rule 34: a first-time password — choose your own first (the token travels in the router state, never the address).
       else if (authApi.isPasswordChange(result)) navigate('/reset-password', { replace: true, state: { first: true, token: result.password_change.token } });
@@ -287,6 +290,10 @@ export default function Login() {
             clearField('password');
           }}
         />
+
+        {/* The design system owns every form control (constitution IV / FR-017): `Toggle` is the kit's checkbox, and it
+            carries the label wiring this needs. The kit has no tick-box control yet - see the issue filed for it. */}
+        <Toggle name="remember_me" checked={remember} onChange={setRemember} label={t('login.remember_me')} />
 
         <Button type="submit" isLoading={loading} className="w-full">
           {loading ? t('login.signing_in') : t('login.sign_in')}

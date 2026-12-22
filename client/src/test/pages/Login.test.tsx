@@ -23,13 +23,26 @@ describe('<Login>', () => {
     vi.mocked(publicApi.tenantHost).mockReset().mockResolvedValue({ main: true });
   });
 
+  it('leaves *keep me signed in* unticked, and sends the preference only when it is ticked', async () => {
+    vi.mocked(authApi.login).mockResolvedValue({ user: adminUser, support: null });
+    renderAnonymous(<Login />, '/login');
+    await userEvent.type(screen.getByLabelText(/Email address/), 'admin@clinic.com');
+    await userEvent.type(screen.getByLabelText(/^Password/), 'Password123');
+    const box = screen.getByRole('checkbox', { name: t('login.remember_me') });
+    expect(box).not.toBeChecked();
+    await userEvent.click(box);
+    expect(box).toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(authApi.login).toHaveBeenCalledWith('admin@clinic.com', 'Password123', true));
+  });
+
   it('submits credentials and opens the session on success (026: no token in page storage)', async () => {
     vi.mocked(authApi.login).mockResolvedValue({ user: adminUser, support: null });
     renderAnonymous(<Login />, '/login');
     await userEvent.type(screen.getByLabelText(/Email address/), 'admin@clinic.com');
     await userEvent.type(screen.getByLabelText(/^Password/), 'Password123');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    await waitFor(() => expect(authApi.login).toHaveBeenCalledWith('admin@clinic.com', 'Password123'));
+    await waitFor(() => expect(authApi.login).toHaveBeenCalledWith('admin@clinic.com', 'Password123', false));
     expect(localStorage.getItem('token')).toBeNull();
     expect(localStorage.getItem('refresh_token')).toBeNull();
   });
