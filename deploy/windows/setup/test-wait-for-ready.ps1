@@ -64,6 +64,11 @@ Check 'a 500 that never clears fails' ($result.ok -eq $false) ('ok=' + $result.o
 Check 'and is not described as still starting' (-not ($result.sentence -match 'database connection is not')) $result.sentence
 Check 'and says the API itself is failing' ($result.sentence -match 'API itself is failing') $result.sentence
 
+$result = Invoke-WithStatuses @(0) 5 1
+Check 'nothing answering at all fails' ($result.ok -eq $false) ('ok=' + $result.ok)
+Check 'and the sentence says nothing answered, rather than "answered no answer"' ($result.sentence -match 'nothing answered at all') $result.sentence
+Check 'and does not read like a fault in the message' (-not ($result.sentence -match 'answered no answer')) $result.sentence
+
 Say ''
 if ($script:failures -gt 0) { Say ($script:failures.ToString() + ' case(s) failed'); exit 1 }
 Say 'the readiness poll waits for 200, names what it saw, and tells a 503 from a 500'

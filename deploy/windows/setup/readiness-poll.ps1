@@ -72,6 +72,13 @@ function Wait-ForReady {
     $lastAt = Get-Date
 
     if ((Get-Date) -ge $deadline) {
+      # Nothing answered at all is its own sentence, and the likeliest one in the field: services not started, a port closed, a name that does not
+      # resolve, TLS refused. "it answered no answer x6" reads like a fault in the message rather than in the clinic.
+      if ($counts.Count -eq 1 -and $counts.Contains('no answer')) {
+        $sentence = 'the clinic never answered on ' + $Url + ' within ' + $TimeoutSeconds + ' second(s) over ' + $attempts + ' attempt(s): nothing answered at all - the service is not listening, or the name does not resolve'
+        Write-Host ('FAILED  ' + $sentence)
+        return [pscustomobject]@{ ok = $false; status = 'no answer'; attempts = $attempts; sentence = $sentence }
+      }
       $seen = @()
       foreach ($key in $counts.Keys) { $seen += ($key + ' x' + $counts[$key]) }
       $detail = 'it answered ' + ($seen -join ', ') + '; the last answer was ' + $lastAt.ToString('HH:mm:ss') + ' and the deadline was ' + $deadline.ToString('HH:mm:ss')
