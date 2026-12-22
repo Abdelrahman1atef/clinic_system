@@ -358,8 +358,12 @@ export const cancel = async (id: string, reason: string): Promise<EncounterDetai
 /** Audit T2-4 (D21): a completed visit is reopened for a stated reason (3-300 characters), shown with *Edited after completion*. */
 export const reopen = async (id: string, reason: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/reopen`, { reason })).data;
 
-export const addDiagnosis = async (encounterId: string, input: DiagnosisInput): Promise<Diagnosis> =>
-  (await api.post<Diagnosis>(`/encounters/${encounterId}/diagnoses`, input)).data;
+/**
+ * 079 #146 (T127): `idempotencyKey` names the submission - a retry after a lost answer replays the finding it recorded instead of recording
+ * it twice, and the same key with different details is refused (409).
+ */
+export const addDiagnosis = async (encounterId: string, input: DiagnosisInput, idempotencyKey?: string): Promise<Diagnosis> =>
+  (await api.post<Diagnosis>(`/encounters/${encounterId}/diagnoses`, input, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined)).data;
 
 export const updateDiagnosis = async (id: string, input: Partial<DiagnosisInput>): Promise<Diagnosis> =>
   (await api.put<Diagnosis>(`/diagnoses/${id}`, input)).data;

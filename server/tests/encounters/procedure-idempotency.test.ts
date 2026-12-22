@@ -120,4 +120,50 @@ describe('a procedure recorded once, however many times its answer is lost (T127
     expect(refused.status).toBe(400);
     expect(await prisma.procedure.count({ where: { encounter_id: visit.id } })).toBe(0);
   });
+  /**
+   * 079 #146 (T127): the same protection for a finding. A duplicated finding is wrong rather than expensive, but a retry after a lost
+   * answer must still not record it twice - and a reused key is refused in the same shape, so a client handles one thing.
+   */
+  describe('a finding recorded once, however many times its answer is lost', () => {
+    const caries = { name: 'Caries', kind: 'diagnosis' };
+
+    it('the same key with the same finding records one and answers 200 on the replay', async () => {
+      const visit = await openVisit();
+      const first = await owner('post', `encounters/${visit.id}/diagnoses`, caries, 'idem-find-0001');
+      expect(first.status).toBe(201);
+      const second = await owner('post', `encounters/${visit.id}/diagnoses`, caries, 'idem-find-0001');
+      expect(second.status).toBe(200);
+      expect((second.body.data as { id: string }).id).toBe((first.body.data as { id: string }).id);
+      expect(await prisma.diagnosis.count({ where: { encounter_id: visit.id } })).toBe(1);
+    });
+
+    it('the same key with a different finding is refused and the first one stands', async () => {
+      const visit = await openVisit();
+      expect((await owner('post', `encounters/${visit.id}/diagnoses`, caries, 'idem-find-0002')).status).toBe(201);
+      const reused = await owner('post', `encounters/${visit.id}/diagnoses`, { ...caries, name: 'Pulpitis' }, 'idem-find-0002');
+      expect(reused.status).toBe(409);
+      expect(reused.body.message).toBe(msg('errors.idempotency_key_reused'));
+      expect(await prisma.diagnosis.count({ where: { encounter_id: visit.id } })).toBe(1);
+    });
+
+    it('a chronic condition retried with the same key records one finding, and the patient list is not touched twice', async () => {
+      const visit = await openVisit();
+      const chronic = { name: 'Diabetes', kind: 'chronic_condition' };
+      const first = await owner('post', `encounters/${visit.id}/diagnoses`, chronic, 'idem-find-0003');
+      expect(first.status).toBe(201);
+      const patientId = (await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).patient_id;
+      const listAfterFirst = (await prisma.patient.findUniqueOrThrow({ where: { id: patientId } })).chronic_conditions;
+      const second = await owner('post', `encounters/${visit.id}/diagnoses`, chronic, 'idem-find-0003');
+      expect(second.status).toBe(200);
+      expect(await prisma.diagnosis.count({ where: { encounter_id: visit.id } })).toBe(1);
+      expect((await prisma.patient.findUniqueOrThrow({ where: { id: patientId } })).chronic_conditions).toEqual(listAfterFirst);
+    });
+
+    it('a caller that sends no key behaves as before: a second request is a second finding', async () => {
+      const visit = await openVisit();
+      expect((await owner('post', `encounters/${visit.id}/diagnoses`, caries)).status).toBe(201);
+      expect((await owner('post', `encounters/${visit.id}/diagnoses`, caries)).status).toBe(201);
+      expect(await prisma.diagnosis.count({ where: { encounter_id: visit.id } })).toBe(2);
+    });
+  });
 });

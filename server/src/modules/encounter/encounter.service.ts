@@ -749,7 +749,11 @@ const chronicEntry = (name: string, name_ar: string | null) => (name_ar ? `${nam
 /** Case-, spacing- and slash-spacing-insensitive comparison of chronic-condition strings. */
 const chronicKey = (s: string) => foldSearchText(s).replace(/\s*\/\s*/g, '/');
 
-export const addDiagnosis = async (encounterId: string, body: Record<string, unknown>, actor: Actor, access: FindingAccess = FINDING_DEFAULTS) => {
+/**
+ * 079 #146 (T127, section 6.4): `idempotencyKey` is the `Idempotency-Key` of the request - a retry after a lost answer replays the finding
+ * it recorded instead of recording it twice. No key: a plain create, as before.
+ */
+export const addDiagnosis = async (encounterId: string, body: Record<string, unknown>, actor: Actor, access: FindingAccess = FINDING_DEFAULTS, idempotencyKey?: string | null) => {
   const encounter = await getEncounterForAction(encounterId, actor, access.scope, access.widen);
   const data = pick(body, DIAGNOSIS_FIELDS) as Record<string, unknown>;
   const kind = (data.kind as FindingKind | undefined) ?? 'diagnosis';
@@ -773,6 +777,7 @@ export const addDiagnosis = async (encounterId: string, body: Record<string, unk
   }
 
   const row: Prisma.DiagnosisUncheckedCreateInput = {
+    organization_id: actor.organization_id,
     encounter_id: encounterId,
     patient_id: encounter.patient_id,
     // Audit C4-18: who recorded it (an assistant's symptoms and signs are not the visit provider's).
@@ -793,9 +798,14 @@ export const addDiagnosis = async (encounterId: string, body: Record<string, unk
   assertLaterality(row.laterality, row.tooth_numbers as number[], 'laterality');
 
   if (kind !== 'chronic_condition') {
-    const created = await repo.createDiagnosis(row, (tx) => assertEncounterProviderResponsible(encounter.id, actor, tx));
-    await invalidatePatient(encounter.patient_id, encounter.branch_id);
-    return created;
+    const saved = await repo.createDiagnosis(
+      row,
+      (tx) => assertEncounterProviderResponsible(encounter.id, actor, tx),
+      idempotencyKey ? { key: idempotencyKey, hash: findingRequestHash(encounterId, row) } : undefined,
+    );
+    // A replay is not a save: the finding was recorded once, on the first call.
+    if (!saved.replayed) await invalidatePatient(encounter.patient_id, encounter.branch_id);
+    return { diagnosis: saved.diagnosis, replayed: saved.replayed };
   }
 
   // Spec §9 rule 13 / research R4: the finding and the patient's chronic-conditions list change together.
@@ -805,6 +815,7 @@ export const addDiagnosis = async (encounterId: string, body: Record<string, unk
     row,
     (existing) => (existing.some((c) => known.has(chronicKey(c))) ? null : entry),
     (tx) => assertEncounterProviderResponsible(encounter.id, actor, tx),
+    idempotencyKey ? { key: idempotencyKey, hash: findingRequestHash(encounterId, row) } : undefined,
   );
   if (result.changed) {
     void auditService.record({
@@ -818,8 +829,8 @@ export const addDiagnosis = async (encounterId: string, body: Record<string, unk
       changes: { chronic_conditions: { before: result.before, after: result.after } },
     });
   }
-  await invalidatePatient(encounter.patient_id, encounter.branch_id);
-  return result.created;
+  if (!result.replayed) await invalidatePatient(encounter.patient_id, encounter.branch_id);
+  return { diagnosis: result.created, replayed: result.replayed };
 };
 
 export const listDiagnoses = async (encounterId: string, actor: Actor, scope: Scope, widen = false) => {
@@ -1027,6 +1038,17 @@ const RECORD_FIELDS = { complaint: 'chief_complaint', signs_symptoms: 'signs_sym
  * 079 #146: what the key was first used for. Stable across a retry of the same form (same fields, same values) and different the moment one
  * of them changes, which is what turns a reused key into a 409 instead of the wrong line on the bill.
  */
+/**
+ * 079 #146: what the key was first used for, for a finding. Built from the row the write will store, so a retry of the same form hashes the
+ * same and a changed field does not.
+ */
+const findingRequestHash = (encounterId: string, row: Prisma.DiagnosisUncheckedCreateInput): string =>
+  createHash('sha256')
+    .update(JSON.stringify([encounterId, row.kind, row.name, row.name_ar ?? null, row.code ?? null, row.catalog_item_id ?? null,
+      row.type ?? null, row.certainty ?? null, row.severity ?? null, row.tooth_numbers ?? [], row.laterality ?? null,
+      row.description ?? null, row.notes ?? null]))
+    .digest('hex');
+
 const procedureRequestHash = (encounterId: string, data: Record<string, unknown>): string =>
   createHash('sha256')
     .update(JSON.stringify([encounterId, PROCEDURE_CREATE_FIELDS.map((field) => [field, data[field] ?? null])]))

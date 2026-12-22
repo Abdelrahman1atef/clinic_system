@@ -112,9 +112,17 @@ export const reopenEncounter = async (req: Request, res: Response) => {
   return successResponse(res, encounter, 'messages.encounter_reopened');
 };
 
+/**
+ * 079 #146 (T127): `Idempotency-Key` names the request. A retry after a lost answer replays the finding it recorded (200); the call that
+ * recorded it answers 201. Absent, the write behaves as it always has.
+ */
 export const addDiagnosis = async (req: Request, res: Response) => {
-  const diagnosis = await encounterService.addDiagnosis(req.params.id as string, req.body, actorOf(req), await findingAccessOf(req));
-  return createdResponse(res, diagnosis, 'messages.diagnosis_added');
+  const key = req.get('Idempotency-Key')?.trim();
+  if (key && (key.length < 8 || key.length > 128)) throw validationError([{ field: 'Idempotency-Key', key: 'errors.idempotency_key_invalid' }]);
+  const { diagnosis, replayed } = await encounterService.addDiagnosis(
+    req.params.id as string, req.body, actorOf(req), await findingAccessOf(req), key || null,
+  );
+  return replayed ? successResponse(res, diagnosis, 'messages.diagnosis_added') : createdResponse(res, diagnosis, 'messages.diagnosis_added');
 };
 
 export const listDiagnoses = async (req: Request, res: Response) => {

@@ -346,39 +346,108 @@ const assertUniqueToothFinding = async (
   if (duplicate) throw conflict('errors.duplicate_tooth_finding');
 };
 
-export const createDiagnosis = (data: Prisma.DiagnosisUncheckedCreateInput, authorize?: (tx: Prisma.TransactionClient) => Promise<void>) =>
-  prisma.$transaction(async (tx) => {
-    await lockCareEpisodeForEncounter(tx, data.encounter_id);
-    await authorize?.(tx);
-    await lockVisitFindings(tx, data.encounter_id);
-    const created = await tx.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
-    await assertUniqueToothFinding(tx, created);
-    return created;
-  });
+/** A repeat of a request whose answer was lost: the finding the first call recorded, and that nothing ran a second time. */
+export interface DiagnosisReplay {
+  diagnosis: Prisma.DiagnosisGetPayload<{ include: { catalog_item: typeof CATALOG_MAPPING; recorder: typeof RECORDER } }>;
+  replayed: boolean;
+}
+
+/**
+ * 079 #146 (T127, §6.4): a finding recorded at the `Idempotency-Key` of its request - the same key with the same request returns the row
+ * the first call recorded and runs nothing again; the same key with a different request is refused. No key = a plain create, as before.
+ * Same shape as `createProcedure` and as `payments`; deliberately not the shared idempotency helper, whose record table is exempt from row-level security.
+ */
+export const createDiagnosis = async (
+  data: Prisma.DiagnosisUncheckedCreateInput,
+  authorize?: (tx: Prisma.TransactionClient) => Promise<void>,
+  idempotency?: { key: string; hash: string },
+): Promise<DiagnosisReplay> => {
+  const include = { catalog_item: CATALOG_MAPPING, recorder: RECORDER } as const;
+  const keyWhere = () => ({ organization_id: data.organization_id, idempotency_key: idempotency!.key });
+  const replayOf = (row: DiagnosisReplay['diagnosis']): DiagnosisReplay => {
+    // A finding the clinic deleted after recording it is not handed back as if it still stood.
+    if (row.deleted_at) throw conflict('errors.idempotency_key_removed');
+    if (!idempotency || row.idempotency_hash !== idempotency.hash) throw conflict('errors.idempotency_key_reused');
+    return { diagnosis: row, replayed: true };
+  };
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await lockCareEpisodeForEncounter(tx, data.encounter_id);
+      await authorize?.(tx);
+      await lockVisitFindings(tx, data.encounter_id);
+      if (idempotency) {
+        const prior = await tx.diagnosis.findFirst({ where: keyWhere(), include });
+        if (prior) return replayOf(prior);
+      }
+      const created = await tx.diagnosis.create({
+        data: { ...data, idempotency_key: idempotency?.key ?? null, idempotency_hash: idempotency?.hash ?? null },
+        include,
+      });
+      await assertUniqueToothFinding(tx, created);
+      return { diagnosis: created, replayed: false };
+    });
+  } catch (err) {
+    if (idempotency && (err as { code?: string }).code === 'P2002') {
+      const prior = await prisma.diagnosis.findFirst({ where: keyWhere(), include });
+      if (prior) return replayOf(prior);
+    }
+    throw err;
+  }
+};
 
 /**
  * 017 research R4: a chronic-condition finding and the patient's chronic-conditions list change together.
  * The patient row is locked (`FOR UPDATE`) so two concurrent findings cannot lose each other's entry;
  * `entryFor` decides, from the current list, what to append (null = already there, leave the list alone).
  */
-export const createChronicFinding = (
+export const createChronicFinding = async (
   data: Prisma.DiagnosisUncheckedCreateInput,
   entryFor: (existing: string[]) => string | null,
   authorize?: (tx: Prisma.TransactionClient) => Promise<void>,
-) =>
-  prisma.$transaction(async (tx) => {
+  idempotency?: { key: string; hash: string },
+) => {
+  const include = { catalog_item: CATALOG_MAPPING, recorder: RECORDER } as const;
+  const keyWhere = () => ({ organization_id: data.organization_id, idempotency_key: idempotency!.key });
+  // 079 #146 (T127): the chronic path records a finding too, so a retry after a lost answer replays it here as well - and the patient's
+  // chronic list, which is what would make a duplicate look harmless, is not touched a second time.
+  const replay = async () => {
+    if (!idempotency) return null;
+    const prior = await prisma.diagnosis.findFirst({ where: keyWhere(), include });
+    if (!prior) return null;
+    if (prior.deleted_at) throw conflict('errors.idempotency_key_removed');
+    if (prior.idempotency_hash !== idempotency.hash) throw conflict('errors.idempotency_key_reused');
+    const patient = await prisma.patient.findUnique({ where: { id: data.patient_id }, select: { chronic_conditions: true } });
+    const list = patient?.chronic_conditions ?? [];
+    return { created: prior, before: list, after: list, changed: false, replayed: true };
+  };
+  const prior = await replay();
+  if (prior) return prior;
+  try {
+    return await prisma.$transaction(async (tx) => {
     await lockCareEpisodeForEncounter(tx, data.encounter_id);
     await authorize?.(tx);
-    const created = await tx.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
+    const created = await tx.diagnosis.create({
+      data: { ...data, idempotency_key: idempotency?.key ?? null, idempotency_hash: idempotency?.hash ?? null },
+      include,
+    });
     const rows = await tx.$queryRaw<{ chronic_conditions: string[] | null }[]>`
       SELECT chronic_conditions FROM patients WHERE id = ${data.patient_id}::uuid FOR UPDATE`;
     const before = rows[0]?.chronic_conditions ?? [];
     const entry = entryFor(before);
-    if (entry === null) return { created, before, after: before, changed: false };
+    if (entry === null) return { created, before, after: before, changed: false, replayed: false };
     const after = [...before, entry];
     await tx.patient.update({ where: { id: data.patient_id }, data: { chronic_conditions: after } });
-    return { created, before, after, changed: true };
-  });
+    return { created, before, after, changed: true, replayed: false };
+    });
+  } catch (err) {
+    if (idempotency && (err as { code?: string }).code === 'P2002') {
+      const again = await replay();
+      if (again) return again;
+    }
+    throw err;
+  }
+};
 
 export const findDiagnosisById = (id: string) => prisma.diagnosis.findFirst({ where: { id, deleted_at: null } });
 

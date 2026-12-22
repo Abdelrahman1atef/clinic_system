@@ -2145,7 +2145,8 @@
         "unspecified": "Side not specified"
       },
       "with_side": "{{name}} ({{side}})",
-      "recorded_by": "Recorded by {{name}}"
+      "recorded_by": "Recorded by {{name}}",
+      "unconfirmed": "We could not confirm this was saved - the connection dropped before the answer arrived. Try again: it will not be recorded twice."
     },
     "steps": {
       "label": "Visit steps",

@@ -48,7 +48,7 @@ describe('<FindingDialog> — side of a finding without teeth (021 US7)', () => 
     expect(within(group).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Left', 'Right', 'Both sides', 'Not specified']);
     await u.click(within(group).getByRole('radio', { name: 'Left' }));
     await u.click(screen.getByRole('button', { name: 'Save Changes' }));
-    await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ name: 'TMJ disorder', tooth_numbers: [], laterality: 'left' })));
+    await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ name: 'TMJ disorder', tooth_numbers: [], laterality: 'left' }), expect.any(String)));
     expect(onSaved).toHaveBeenCalled();
   });
 
