@@ -253,7 +253,7 @@ describe('<EncounterFindingsCard>', () => {
       expect(within(dialog).getByText("It will also be added to the patient's chronic conditions.")).toBeInTheDocument();
       expect(within(dialog).queryByRole('radio', { name: 'Primary' })).toBeNull();
       await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
-      await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ kind: 'chronic_condition', name: 'Hypertension' })));
+      await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ kind: 'chronic_condition', name: 'Hypertension' }), expect.any(String)));
       await waitFor(() => expect(onChronicSaved).toHaveBeenCalledTimes(1));
     });
 
