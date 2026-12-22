@@ -97,6 +97,16 @@ jobs:
           npm run build -w client
 
       # Windows PowerShell 5.1, not pwsh: a clinic's machine has 5.1 and the installer targets it, so the job tests that surface.
+      # 079 (WP-06): the readiness wait's failure handling, before the stack that depends on it. A `catch` that read `.Response` off an exception that
+      # was not a WebException killed step 8 of the native stack instead of retrying; this runs the three functions against a closed port, a real 503
+      # and a fabricated non-network failure, and takes about ten seconds.
+      - name: the readiness wait survives a failure it does not recognise
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\test-http-get.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-http-get.ps1 failed at its case above' }
+
       - name: the native stack
         shell: powershell
         run: |
