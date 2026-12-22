@@ -40,7 +40,25 @@ export type SignatureState =
 const manifestSigner = (state: SignatureState): string | null =>
   'manifestThumbprint' in state ? state.manifestThumbprint : null;
 
+/**
+ * Every state this product knows. The state arrives as JSON written by PowerShell and is cast rather than validated at `cli.ts`, so the two vocabularies
+ * can drift - and the moment they do is the moment somebody edits both files in one commit. An unknown kind must refuse: the only other answer is
+ * "trusted", in the one decision where that answer must never be a guess.
+ */
+const KNOWN_SIGNATURE_STATES: readonly SignatureState['kind'][] = [
+  'manifest-signature-missing',
+  'manifest-signature-mismatch',
+  'manifest-signature-unattributed',
+  'installer-unsigned',
+  'installer-signed-by',
+  'installer-hash-mismatch',
+  'installer-signature-error',
+];
+
 export const evaluateSignature = (state: SignatureState, trust: UpdateTrust): Refusal | null => {
+  if (!KNOWN_SIGNATURE_STATES.includes(state.kind)) {
+    return untrusted('this machine does not recognise the signature state it was given, so the package cannot be trusted');
+  }
   switch (state.kind) {
     case 'manifest-signature-missing':
       return untrusted("the update package's manifest is not signed, and this machine only applies signed updates");

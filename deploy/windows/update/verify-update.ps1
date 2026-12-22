@@ -145,7 +145,7 @@ if ($installerFile -ne '') {
       } else {
         # Nothing readable as a signer: not "unsigned" (the file has a signature block), and not "signed by someone": say which, so a reader is not sent
         # to look at the wrong half.
-        $installerState = @{ kind = 'installer-signature-error'; manifestThumbprint = $manifestThumbprint; reason = ('the file carries a signature and no certificate could be read from it: ' + [string]$auth.StatusMessage) }
+        $installerState = @{ kind = 'installer-signature-error'; manifestThumbprint = $manifestThumbprint; reason = ('the installer''s signature could not be checked: ' + [string]$auth.Status) }
       }
     }
   }

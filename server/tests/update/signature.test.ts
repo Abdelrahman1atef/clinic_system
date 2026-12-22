@@ -73,3 +73,34 @@ describe('the signature checks (WP-06 slice 1, task 2)', () => {
     expect(refusal?.message).toContain('the trust chain could not be built');
   });
 });
+
+describe('the state vocabulary (WP-06 slice 1)', () => {
+  it('refuses a state this product does not know, rather than trusting it', () => {
+    // The state arrives as JSON written by `verify-update.ps1` and is cast at `cli.ts`, so a kind added on the PowerShell side and not here would flow
+    // through this switch. Every other branch of this file refuses; the default must too, or a drift between the two vocabularies becomes "accepted".
+    const unknown = { kind: 'installer-signed-by-somebody' } as unknown as SignatureState;
+    expect(evaluateSignature(unknown, trust)).toEqual({
+      code: 4,
+      message: 'this machine does not recognise the signature state it was given, so the package cannot be trusted',
+    });
+  });
+
+  it('knows every state the PowerShell side can produce', () => {
+    // The list is the contract between the two files; a state missing from it refuses a package that should have been accepted, which is safe but
+    // wrong, and it is the failure this case exists to make loud.
+    const produced: SignatureState[] = [
+      { kind: 'manifest-signature-missing' },
+      { kind: 'manifest-signature-mismatch' },
+      { kind: 'manifest-signature-unattributed' },
+      { kind: 'installer-unsigned', manifestThumbprint: SIGNER },
+      { kind: 'installer-signed-by', manifestThumbprint: SIGNER, thumbprint: SIGNER },
+      { kind: 'installer-hash-mismatch', manifestThumbprint: SIGNER },
+      { kind: 'installer-signature-error', manifestThumbprint: SIGNER, reason: 'the installer\'s signature could not be checked: UnknownError' },
+    ];
+    for (const state of produced) {
+      const refusal = evaluateSignature(state, trust);
+      // Recognised: it may still be refused, for its own reason, but never as an unknown state.
+      expect(refusal?.message ?? '').not.toContain('does not recognise the signature state');
+    }
+  });
+});
