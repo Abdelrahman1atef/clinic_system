@@ -709,6 +709,8 @@
     "saved": "Settings saved successfully",
     "patient_number_prefix": "Patient number prefix",
     "patient_number_prefix_hint": "1-5 uppercase letters or digits, e.g. P-",
+    "week_starts_on": "Week starts on",
+    "week_starts_on_hint": "The calendar's week view and a weekly report start on this day.",
     "logo": "Logo",
     "logo_hint": "JPEG or PNG, at most 2 MB. Shown in the top bar for everyone; without a logo the organization's name is shown.",
     "logo_none": "No logo yet — the top bar shows the organization's name.",
