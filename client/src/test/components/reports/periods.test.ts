@@ -98,7 +98,8 @@ describe('period presets (client only)', () => {
   it.each([
     ['this_week', '2026-10-08', 6, { from: '2026-10-03', to: '2026-10-08' }],
     ['this_week', '2026-10-03', 6, { from: '2026-10-03', to: '2026-10-03' }],
-    ['this_week', '2027-01-02', 6, { from: '2026-12-26', to: '2027-01-02' }],
+    // 2 January 2027 is a Saturday: with the week starting on Saturday, today is its first day and the week is that one day.
+    ['this_week', '2027-01-02', 6, { from: '2027-01-02', to: '2027-01-02' }],
     ['this_week', '2026-10-08', 0, { from: '2026-10-04', to: '2026-10-08' }],
   ] as const)('%s on %s with the week starting on day %s', (preset, today, weekStartsOn, expected) => {
     expect(presetRange(preset, today, weekStartsOn)).toEqual(expected);
