@@ -1,0 +1,305 @@
+<#
+  079 (WP-06 slice 1, task 6): the acceptance table, taken on a real Windows machine with a real installation behind it.
+
+  Run after the setup has installed the product and the clinic answers, so the gate is asked about a machine that exists: an installed version, a
+  migrated database, a data root with a `.env`, and services running. What the table proves is the gate's answer; what B1 and B2 also check is that
+  asking costs nothing - no service stops, nothing outside `Updates\` is written.
+
+  The certificate is one this script mints and trusts for the length of the run. That is enough to prove the gate reads a signature and compares a
+  thumbprint, and it is not enough to prove anything about a certificate a clinic will one day hold (A11's note in `acceptance.md` says so).
+
+  Every package it builds lives under `Updates\`, which is the directory a real package would arrive in. The trust file is the one real machine-wide
+  thing it touches, and it is removed on the way out: with no trust file, which is the state of every clinic machine today, the gate refuses.
+#>
+param(
+  [string]$InstallRoot = 'C:\Program Files\Kelancare',
+  [string]$DataRoot = 'C:\ProgramData\Kelancare',
+  # The gate itself. Defaults to the copy beside this script, which is the copy the payload carries.
+  [string]$GateScript = ''
+)
+
+$ErrorActionPreference = 'Stop'
+
+$script:failures = 0
+function Say([string]$text) { Write-Host $text }
+function Pass([string]$text) { Write-Host ('  PASS  ' + $text) }
+function Fail([string]$text) { Write-Host ('  FAIL  ' + $text); $script:failures = $script:failures + 1 }
+
+if ($GateScript -eq '') { $GateScript = Join-Path $PSScriptRoot 'verify-update.ps1' }
+if (-not (Test-Path -LiteralPath $GateScript)) { throw ('the gate script is not there: ' + $GateScript) }
+
+$configurationDir = Join-Path $DataRoot 'Configuration'
+$updatesDir = Join-Path $DataRoot 'Updates'
+$trustFile = Join-Path $configurationDir 'update-trust.json'
+$envFile = Join-Path $configurationDir '.env'
+$psql = Join-Path $DataRoot 'Host\pgsql\bin\psql.exe'
+
+# ---------------------------------------------------------------------------------------------------------------- what the machine has applied
+
+function Get-DotEnvValue {
+  param([string]$Path, [string]$Key)
+  foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
+    if ($line -match ('^' + [regex]::Escape($Key) + '=(.*)$')) { return $Matches[1].Trim() }
+  }
+  return ''
+}
+
+# The same stripping `verify-update.ps1` does, for the same reason: libpq refuses Prisma's `?schema=public` outright.
+function Get-LibpqUrl {
+  param([string]$Url)
+  $refused = @('schema', 'connection_limit', 'pool_timeout', 'pgbouncer', 'statement_cache_size', 'socket_timeout')
+  $queryAt = $Url.IndexOf('?')
+  if ($queryAt -lt 0) { return $Url }
+  $base = $Url.Substring(0, $queryAt)
+  $kept = @()
+  foreach ($pair in $Url.Substring($queryAt + 1).Split('&')) {
+    if ($pair -eq '') { continue }
+    if ($refused -contains $pair.Split('=')[0]) { continue }
+    $kept += $pair
+  }
+  if ($kept.Count -eq 0) { return $base }
+  return $base + '?' + ($kept -join '&')
+}
+
+Say ('update gate proof: install ' + $InstallRoot)
+Say ('                    data    ' + $DataRoot)
+
+if (-not (Test-Path -LiteralPath $psql)) { throw ('the database client is not there: ' + $psql) }
+if (-not (Test-Path -LiteralPath $envFile)) { throw ('the installation has no .env: ' + $envFile) }
+$databaseUrl = Get-LibpqUrl (Get-DotEnvValue $envFile 'DATABASE_URL')
+$rows = & $psql $databaseUrl -tAc 'select migration_name from _prisma_migrations where finished_at is not null order by started_at'
+if ($LASTEXITCODE -ne 0) { throw 'the database would not say which migrations it has applied' }
+$applied = @()
+foreach ($row in $rows) { $name = ([string]$row).Trim(); if ($name -ne '') { $applied += $name } }
+if ($applied.Count -lt 2) { throw ('this database has applied ' + $applied.Count + ' migration(s); the table needs at least two to tell a prefix from a set') }
+Say ('                    applied ' + $applied.Count + ' migrations, latest ' + $applied[$applied.Count - 1])
+
+$installedVersion = (Get-Content -LiteralPath (Join-Path $InstallRoot 'Host\app\package.json') -Raw | ConvertFrom-Json).version
+Say ('                    version ' + $installedVersion)
+
+# ---------------------------------------------------------------------------------------------------------------- the certificates
+
+function New-CodeSigningCertificate([string]$subject) {
+  return New-SelfSignedCertificate -Type CodeSigningCert -Subject $subject -CertStoreLocation 'Cert:\LocalMachine\My' -NotAfter (Get-Date).AddDays(2)
+}
+
+function Trust([System.Security.Cryptography.X509Certificates.X509Certificate2]$certificate) {
+  foreach ($name in @('Root', 'TrustedPublisher')) {
+    $store = New-Object System.Security.Cryptography.X509Certificates.X509Store($name, 'LocalMachine')
+    $store.Open('ReadWrite')
+    try { $store.Add($certificate) } finally { $store.Close() }
+  }
+}
+
+Say ''
+Say '[1] two certificates: one this machine trusts for the run, one it does not'
+$trusted = New-CodeSigningCertificate 'CN=Kelancare update proof'
+Trust $trusted
+$other = New-CodeSigningCertificate 'CN=Kelancare update proof, another key'
+$thumbprint = ($trusted.Thumbprint -replace '\s', '').ToUpperInvariant()
+Say ('      trusted ' + $thumbprint)
+Say ('      other   ' + ($other.Thumbprint -replace '\s', '').ToUpperInvariant())
+
+# ---------------------------------------------------------------------------------------------------------------- packages
+
+# A stand-in installer: the gate checks that the file the manifest names is present and is the file the manifest's digest describes, and a real
+# 671 MB setup would only make this proof slower. Any PE file can carry an Authenticode signature; this one is the runner's own Notepad.
+$standInSource = Join-Path $env:SystemRoot 'System32\notepad.exe'
+
+function New-ManifestSignature([string]$manifestPath, [string]$signaturePath, $certificate) {
+  $content = New-Object System.Security.Cryptography.Pkcs.ContentInfo(, [System.IO.File]::ReadAllBytes($manifestPath))
+  $cms = New-Object System.Security.Cryptography.Pkcs.SignedCms($content, $true)
+  $cms.ComputeSignature((New-Object System.Security.Cryptography.Pkcs.CmsSigner($certificate)))
+  [System.IO.File]::WriteAllBytes($signaturePath, $cms.Encode())
+}
+
+function New-Package {
+  param(
+    [string]$Name,
+    [string]$Version = '0.2.0',
+    [int]$Epoch = 1,
+    $SchemaFrom = $null,
+    [switch]$UnsignedInstaller,
+    [switch]$SignWithOtherKey,
+    [switch]$NoManifestSignature,
+    [switch]$EditAfterSigning,
+    [switch]$ReplaceInstallerAfterSigning
+  )
+  $dir = Join-Path $updatesDir $Name
+  if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+  New-Item -ItemType Directory -Path $dir -Force | Out-Null
+  $installerFile = 'KelanCare-Setup-' + $Version + '.exe'
+  $installerPath = Join-Path $dir $installerFile
+  Copy-Item -LiteralPath $standInSource -Destination $installerPath -Force
+  if (-not $UnsignedInstaller) {
+    $signer = $trusted
+    if ($SignWithOtherKey) { $signer = $other }
+    Set-AuthenticodeSignature -LiteralPath $installerPath -Certificate $signer -HashAlgorithm SHA256 | Out-Null
+  }
+  $digest = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($null -eq $SchemaFrom) { $SchemaFrom = @(, $applied) }
+  $manifest = [ordered]@{
+    product = 'kelancare'
+    version = $Version
+    schema = [ordered]@{ from = $SchemaFrom; to = '20261230090000_inventory' }
+    trust_epoch = $Epoch
+    installer = [ordered]@{ file = $installerFile; sha256 = $digest }
+    released_at = '2026-12-30T09:00:00Z'
+  }
+  $manifestPath = Join-Path $dir 'manifest.json'
+  [System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+  if (-not $NoManifestSignature) {
+    New-ManifestSignature $manifestPath (Join-Path $dir 'manifest.json.sig') $trusted
+  }
+  if ($EditAfterSigning) {
+    # One character in the version, after the signature was made: the signature no longer covers these bytes.
+    # A regex rather than one spelled-out line: `ConvertTo-Json`'s spacing is not this script's to depend on, and a replace that matched nothing
+    # would leave A4 reporting an accepted package, which is a failure that says "the gate is broken" about a test that never edited anything.
+    $edited = [regex]::Replace([System.IO.File]::ReadAllText($manifestPath), '"version"\s*:\s*"0\.2\.0"', '"version":"0.2.1"')
+    [System.IO.File]::WriteAllText($manifestPath, $edited, (New-Object System.Text.UTF8Encoding($false)))
+  }
+  if ($ReplaceInstallerAfterSigning) {
+    # A different file under the name the manifest names, with the manifest untouched.
+    Copy-Item -LiteralPath $standInSource -Destination (Join-Path $dir 'other.exe') -Force
+    $bytes = [System.IO.File]::ReadAllBytes((Join-Path $dir 'other.exe'))
+    $bytes[0x200] = [byte](($bytes[0x200] + 1) % 256)
+    [System.IO.File]::WriteAllBytes($installerPath, $bytes)
+    Remove-Item -LiteralPath (Join-Path $dir 'other.exe') -Force
+  }
+  return $dir
+}
+
+# Written as text rather than through `ConvertTo-Json`, because PowerShell 5.1 unrolls a one-element array: a file that says
+# `"certificate_thumbprints": "ABC…"` is not a trust file this product can read, and the proof would then be reporting the gate's refusal of a
+# malformed file as the refusal it meant to take.
+function Write-TrustFile([int]$epoch, [string[]]$thumbprints) {
+  $json = '{"epoch":' + $epoch + ',"certificate_thumbprints":["' + ($thumbprints -join '","') + '"],"require_signature":true}'
+  [System.IO.File]::WriteAllText($trustFile, $json, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+# ---------------------------------------------------------------------------------------------------------------- the table
+
+$hadTrustFile = Test-Path -LiteralPath $trustFile
+$trustBackup = ''
+if ($hadTrustFile) {
+  $trustBackup = [System.IO.File]::ReadAllText($trustFile)
+}
+$envBefore = (Get-Item -LiteralPath $envFile).LastWriteTimeUtc
+$servicesBefore = @{}
+foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+  $servicesBefore[$name] = (Get-Service -Name $name).Status
+}
+
+function Invoke-Gate([string]$PackageDir, [int64]$FreeBytes = -1) {
+  $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $GateScript, '-Package', $PackageDir, '-InstallRoot', $InstallRoot, '-DataRoot', $DataRoot)
+  if ($FreeBytes -ge 0) { $arguments += @('-FreeBytes', [string]$FreeBytes) }
+  $output = & powershell @arguments 2>&1
+  $code = $LASTEXITCODE
+  return @{ code = $code; text = (@($output) | ForEach-Object { [string]$_ }) -join "`n" }
+}
+
+function Check([string]$row, [string]$packageDir, [int]$expectCode, [string]$expectLine, [int64]$FreeBytes = -1) {
+  $result = Invoke-Gate $packageDir $FreeBytes
+  $lines = @($result.text -split "`n" | Where-Object { $_.Trim() -ne '' })
+  $shown = '(no line)'
+  if ($lines.Count -gt 0) { $shown = $lines[0] }
+  $okCode = ($result.code -eq $expectCode)
+  $okLine = ($result.text -like ('*' + $expectLine + '*'))
+  $okOneLine = ($lines.Count -eq 1)
+  if ($okCode -and $okLine -and $okOneLine) {
+    Pass ($row + ': exit ' + $result.code + '  ' + $shown)
+  } else {
+    Fail ($row + ': expected exit ' + $expectCode + ' and "' + $expectLine + '"; got exit ' + $result.code + ' and ' + $lines.Count + ' line(s): ' + $result.text)
+  }
+}
+
+try {
+  Say ''
+  Say '[2] the acceptance table'
+  Write-TrustFile 1 @($thumbprint)
+
+  $accepted = New-Package -Name '0.2.0'
+  Check 'A11 accepted' $accepted 0 'ACCEPTED  kelancare 0.2.0 can be applied to this installation'
+
+  $noManifestSignature = New-Package -Name 'A0' -NoManifestSignature
+  Check 'A0 manifest signature missing' $noManifestSignature 4 "the update package's manifest is not signed, and this machine only applies signed updates"
+
+  $unsigned = New-Package -Name 'A2' -UnsignedInstaller
+  Check 'A2 installer unsigned' $unsigned 4 'the update package carries no signature, and this machine only applies signed updates'
+
+  $otherKey = New-Package -Name 'A3' -SignWithOtherKey
+  Check 'A3 signed by a certificate this machine does not trust' $otherKey 4 'the update package is signed, but not by a certificate this machine trusts'
+
+  $edited = New-Package -Name 'A4' -EditAfterSigning
+  Check 'A4 manifest edited after signing' $edited 4 "the update package's manifest does not match its signature"
+
+  $replaced = New-Package -Name 'A5' -ReplaceInstallerAfterSigning
+  Check 'A5 installer replaced under an untouched manifest' $replaced 4 'the installer in the update package is not the one its manifest describes'
+
+  $sameVersion = New-Package -Name 'A6' -Version $installedVersion
+  Check 'A6 the version already installed' $sameVersion 3 ('the update package is for kelancare ' + $installedVersion + ', and this installation is kelancare ' + $installedVersion)
+
+  # A7: a package that names one migration this database has never applied. Every applied name is unknown to it, which is the refusal that names the
+  # migration rather than the set.
+  $unknownSchema = New-Package -Name 'A7' -SchemaFrom @(, @('20260101000000_a_migration_this_database_never_had'))
+  Check 'A7 a schema this update cannot start from' $unknownSchema 3 'which this update cannot start from'
+
+  # A8: the package declares only the first migration as a set it can start from, and this database has applied more than that. Every applied name is
+  # one the package knows, and the set as a whole is not one it can start from - the strict-prefix case, taken from the other side and with no second
+  # database to build.
+  $prefix = @($applied[0])
+  $prefixSchema = New-Package -Name 'A8' -SchemaFrom @(, $prefix)
+  Check 'A8 an applied set that matches none the package names' $prefixSchema 3 "this installation's database does not match any version this product can update from"
+
+  $oldEpoch = New-Package -Name 'A9' -Epoch 1
+  Write-TrustFile 2 @($thumbprint)
+  Check 'A9 signed under an older trust epoch' $oldEpoch 4 'the update package was signed under an older trust epoch than this machine accepts'
+  Write-TrustFile 1 @($thumbprint)
+
+  Check 'A10 not enough room' $accepted 3 'GB free, and the update needs 6 GB' 2147483648
+
+  # C1: the trust file asking for unsigned updates is a configuration fault, not an instruction.
+  $c1 = [ordered]@{ epoch = 1; certificate_thumbprints = @($thumbprint); require_signature = $false }
+  [System.IO.File]::WriteAllText($trustFile, ($c1 | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+  Check 'C1 require_signature: false' $accepted 3 'require_signature is false'
+  Write-TrustFile 1 @($thumbprint)
+
+  # A1: no trust file at all, which is the state of every clinic machine today.
+  Remove-Item -LiteralPath $trustFile -Force
+  Check 'A1 no trust file' $accepted 3 'no signing certificate is configured on this machine, so no update can be applied'
+
+  Say ''
+  Say '[3] what a refusal must also be true of'
+  $stopped = @()
+  foreach ($name in $servicesBefore.Keys) {
+    $now = (Get-Service -Name $name).Status
+    if ($now -ne $servicesBefore[$name]) { $stopped += ($name + ' was ' + $servicesBefore[$name] + ', now ' + $now) }
+  }
+  if ($stopped.Count -eq 0) { Pass 'B1 no service changed state' } else { Fail ('B1 services changed state: ' + ($stopped -join '; ')) }
+
+  $envAfter = (Get-Item -LiteralPath $envFile).LastWriteTimeUtc
+  if ($envAfter -eq $envBefore) { Pass 'B2 the installation .env was not written' } else { Fail 'B2 the installation .env was written' }
+} finally {
+  if ($hadTrustFile) {
+    [System.IO.File]::WriteAllText($trustFile, $trustBackup, (New-Object System.Text.UTF8Encoding($false)))
+  } elseif (Test-Path -LiteralPath $trustFile) {
+    Remove-Item -LiteralPath $trustFile -Force
+  }
+  foreach ($certificate in @($trusted, $other)) {
+    if ($null -eq $certificate) { continue }
+    foreach ($name in @('My', 'Root', 'TrustedPublisher')) {
+      $store = New-Object System.Security.Cryptography.X509Certificates.X509Store($name, 'LocalMachine')
+      $store.Open('ReadWrite')
+      try { $store.Remove($certificate) } catch { }
+      $store.Close()
+    }
+  }
+}
+
+Say ''
+if ($script:failures -gt 0) {
+  Say ($script:failures.ToString() + ' check(s) failed')
+  exit 1
+}
+Say 'the update gate refuses what it cannot verify, and accepts what it can'
+exit 0

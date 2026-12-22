@@ -22,7 +22,10 @@
 param(
   [Parameter(Mandatory = $true)][string]$Package,
   [string]$InstallRoot = 'C:\Program Files\Kelancare',
-  [string]$DataRoot = 'C:\ProgramData\Kelancare'
+  [string]$DataRoot = 'C:\ProgramData\Kelancare',
+  # A caller that measured the free space itself may hand the number over instead of letting this script ask `Get-Volume`. The proof uses it to take
+  # the "not enough room" row on a runner whose disk is not small; the setup does not pass it.
+  [int64]$FreeBytes = -1
 )
 
 $ErrorActionPreference = 'Stop'
@@ -152,12 +155,16 @@ foreach ($row in $applied) {
 
 # 4. Free space on the volume the package sits on, which Windows reports better than a stat on a directory would.
 $freeBytes = $null
-try {
-  $driveLetter = (Get-Item -LiteralPath $Package).PSDrive.Name
-  $volume = Get-Volume -DriveLetter $driveLetter
-  $freeBytes = [int64]$volume.SizeRemaining
-} catch {
-  $freeBytes = $null
+if ($FreeBytes -ge 0) {
+  $freeBytes = $FreeBytes
+} else {
+  try {
+    $driveLetter = (Get-Item -LiteralPath $Package).PSDrive.Name
+    $volume = Get-Volume -DriveLetter $driveLetter
+    $freeBytes = [int64]$volume.SizeRemaining
+  } catch {
+    $freeBytes = $null
+  }
 }
 
 # ---------------------------------------------------------------------------------------------------------------- the decision

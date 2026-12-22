@@ -261,6 +261,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
+      # 079 (WP-06 slice 1): the update gate's own scripts, run from the tree. The payload carries them too, but a successful install removes the
+      # payload, and the gate's proof has to run on the machine the install left behind.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: kelancare-setup
@@ -706,6 +710,21 @@ jobs:
           $record = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json' -Raw | ConvertFrom-Json
           Write-Host ('trusted root: ' + $record.thumbprint + ' for ' + $record.address)
           if ($record.address -ne 'https://clinic.local') { throw ('the trust record names ' + $record.address) }
+
+      # 079 (WP-06 slice 1, task 6): the update gate's acceptance table, on the machine the setup just installed and with the clinic answering.
+      # A package that is signed, trusted and compatible is accepted; unsigned, signed by another key, edited after signing and replaced after signing
+      # are each refused with their own sentence and exit 4; a package for the version already installed, a schema this database cannot start from, a
+      # prefix of it and a machine with no room are refused with exit 3; and with no trust file at all - the state of every clinic machine today - a
+      # correctly signed package is refused too. B1 and B2 then check that asking cost nothing: no service changed state and the installation's .env
+      # was not written.
+      - name: the update gate refuses what it cannot verify
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $proof = Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\update\prove-update-gate.ps1'
+          if (-not (Test-Path -LiteralPath $proof)) { throw ('the update gate proof is not in the tree: ' + $proof) }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $proof -InstallRoot 'C:\Program Files\Kelancare' -DataRoot 'C:\ProgramData\Kelancare'
+          if ($LASTEXITCODE -ne 0) { throw ('the update gate proof failed with exit ' + $LASTEXITCODE) }
 
       # And when the clinic did not come up, run the entry point by hand from the payload the setup left behind. A silent installer swallows everything
       # the nine steps said; this prints the failure with the file name in it. The payload is only removed on success, so after a failure it is there.
