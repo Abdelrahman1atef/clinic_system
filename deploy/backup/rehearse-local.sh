@@ -83,6 +83,7 @@ on_exit() {
   if [ "$status" != "0" ]; then
     printf '\n[%s] FAILED in stage: %s (exit %s)\n' "$(date +%H:%M:%S)" "$CURRENT_STEP" "$status"
   fi
+  [ -n "${BUILD_LOG:-}" ] && rm -f "$BUILD_LOG"
   cleanup
 }
 step "0. clear anything left by an earlier run"
@@ -114,14 +115,33 @@ run_script() {
   fi
 }
 
+# #341: one automatic retry, and only when the bounded install inside the Dockerfile reports that the registry stalled.
+# deploy/backup/lib/build-retry.sh holds the rule and the reason; this file only reports what it decided.
+. "$(dirname "$0")/lib/build-retry.sh"
+BUILD_LOG="$(mktemp)"
+
 step "1. build the backup image (BKP-01)"
 START_BUILD=$(date +%s)
-if timeout "$BUILD_TIMEOUT" docker build -q -f deploy/backup/Dockerfile -t "$IMAGE" . >/dev/null; then
-  pass "backup image built in $(( $(date +%s) - START_BUILD ))s"
-else
-  failed "backup image did not build"
-  exit 1
-fi
+build_with_stall_retry "$BUILD_LOG" "$BUILD_TIMEOUT" \
+  docker build -q -f deploy/backup/Dockerfile -t "$IMAGE" .
+case $? in
+  0)
+    pass "backup image built in $(( $(date +%s) - START_BUILD ))s"
+    ;;
+  2)
+    pass "backup image built in $(( $(date +%s) - START_BUILD ))s, on the second attempt (the registry stalled on the first)"
+    ;;
+  3)
+    cat "$BUILD_LOG" >&2
+    failed "backup image did not build on either attempt: the registry stalled under the bounded install both times"
+    exit 1
+    ;;
+  *)
+    cat "$BUILD_LOG" >&2
+    failed "backup image did not build"
+    exit 1
+    ;;
+esac
 
 step "2. disposable source cluster, brand-new target cluster, Redis"
 timeout "$DOCKER_TIMEOUT" docker network create "$NET" >/dev/null
