@@ -724,17 +724,53 @@ test('the clinic values reach the database as UTF-16 with a byte order mark, not
   //
   // Both writers: the page's, and the silent path's. A page that is right and a silent path that is wrong is the same defect on the machines nobody
   // types at - which is every CI lane.
+  // The rule is about the value, not about a handle and not about one line: no clinic-supplied value may be written by `FileWrite`, whichever handle
+  // it names, and every one of them must appear in a `FileWriteUTF16LE`. The first version of this case named `$0` in its refusal, so a writer that
+  // moved to `$1` - or a new field added with another handle - would have written the code page again and the case would still have passed. That is
+  // the defect shape this file exists to catch, so the case reads the instruction, not the string.
+  const CLINIC_VALUES = ['ClinicNameEn', 'ClinicNameAr', 'ClinicCountry', 'ClinicOwnerEmail', 'ClinicPassword'];
+  const mentions = (line, value) => new RegExp(`\\$${value}(?![A-Za-z0-9_])`).test(line);
   for (const file of ['installer/clinic-page.nsh', 'installer/installer.nsh']) {
-    const text = fs.readFileSync(path.join(root, file), 'utf8');
-    for (const value of ['ClinicNameEn', 'ClinicNameAr', 'ClinicCountry', 'ClinicOwnerEmail']) {
-      assert.ok(text.includes(`FileWriteUTF16LE $0 "$${value}$`), `${file}: ${value} is written as UTF-16`);
-      assert.ok(!text.includes(`FileWrite $0 "$${value}$`), `${file}: ${value} does not go through FileWrite's code-page conversion`);
+    const lines = fs
+      .readFileSync(path.join(root, file), 'utf8')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '' && !line.startsWith(';'));
+    // The space after the name is what separates the instructions: `FileWriteByte` and `FileWriteUTF16LE` are not `FileWrite`.
+    const codePageWrites = lines.filter((line) => /^FileWrite\s/.test(line));
+    const utf16Writes = lines.filter((line) => /^FileWriteUTF16LE\s/.test(line));
+    for (const value of CLINIC_VALUES) {
+      assert.ok(utf16Writes.some((line) => mentions(line, value)), `${file}: ${value} is written as UTF-16`);
+      const throughCodePage = codePageWrites.filter((line) => mentions(line, value));
+      assert.equal(
+        throughCodePage.length,
+        0,
+        `${file}: ${value} goes through FileWrite's code-page conversion, whichever handle it names: ${throughCodePage.join(' | ')}`,
+      );
     }
-    assert.ok(text.includes('FileWriteUTF16LE $0 "$ClinicPassword"'), `${file}: the password is written as UTF-16`);
-    assert.ok(!text.includes('FileWrite $0 "$ClinicPassword"'), `${file}: the password does not go through the code page`);
-    // The mark, by hand, twice: once for the values file and once for the password file. `FileWriteUTF16LE` writes none of its own, and the reader
-    // sniffs for one - without it the file is decoded as UTF-8 and every character comes back with a NUL between it.
-    assert.equal((text.match(/FileWriteByte \$0 0xFF/g) || []).length, 2, `${file}: a byte order mark before each file`);
-    assert.equal((text.match(/FileWriteByte \$0 0xFE/g) || []).length, 2, `${file}: a byte order mark before each file`);
+    // The mark, by hand, before each file: `FileWriteUTF16LE` writes none of its own and the reader sniffs for one - without it the file is decoded
+    // as UTF-8 and every character comes back with a NUL between it. Read per writer rather than counted, so a writer added later has to carry its own
+    // mark instead of the count staying right by accident.
+    const blocks = [];
+    let open = null;
+    for (const line of lines) {
+      if (/^FileOpen\s/.test(line)) open = [line];
+      else if (open) {
+        open.push(line);
+        if (/^FileClose\s/.test(line)) {
+          blocks.push(open);
+          open = null;
+        }
+      }
+    }
+    // Every writer that uses UTF-16, not only the clinic's: the install-root file is one too, and the rule it has to obey is the same.
+    const writers = blocks.filter((block) => block.some((line) => /^FileWriteUTF16LE\s/.test(line)));
+    assert.ok(writers.length >= 2, `${file}: the values file and the password file are both written here`);
+    for (const block of writers) {
+      const mark = block.findIndex((line) => /^FileWriteByte\s+\S+\s+0xFF$/i.test(line));
+      assert.ok(mark > 0, `${file}: a byte order mark before ${block[0]}`);
+      assert.match(block[mark + 1] || '', /^FileWriteByte\s+\S+\s+0xFE$/i, `${file}: 0xFF then 0xFE before ${block[0]}`);
+      assert.match(block[mark + 2] || '', /^FileWriteUTF16LE\s+\S+\s+"/, `${file}: the mark comes first, then the text, in ${block[0]}`);
+    }
   }
 });

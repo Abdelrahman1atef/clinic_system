@@ -204,12 +204,15 @@ Function WriteClinicValues
 FunctionEnd
 
 ; The clinic and its Owner. Called after the host install has succeeded - the API it talks to is the one that install just started.
-; What the page reads as a cache. It says only that an Owner was created and for which address - no secret, and nothing a reader of the clinic's data
-; folder does not already have.
+; What it records is that an Owner was created and for which address - no secret, and nothing a reader of the clinic's data folder does not already
+; have. Nothing in the setup reads it back: the page asks the database. UTF-16 with a byte order mark like the two files above, because the address is
+; a clinic-supplied value and an address outside the code page would reach this record as question marks.
 Function WriteOwnerMarker
   CreateDirectory "C:\ProgramData\Kelancare\Configuration"
   FileOpen $3 "${OWNER_MARKER}" w
-  FileWrite $3 "owner: $ClinicOwnerEmail$\r$\n"
+  FileWriteByte $3 0xFF
+  FileWriteByte $3 0xFE
+  FileWriteUTF16LE $3 "owner: $ClinicOwnerEmail$\r$\n"
   FileClose $3
 FunctionEnd
 
