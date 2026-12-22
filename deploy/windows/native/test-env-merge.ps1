@@ -90,7 +90,7 @@ try {
   $placeholderTarget = Join-Path $scratch '.env.placeholder'
   @('SESSION_STORE=postgres') -join "`n" | Set-Content -LiteralPath $placeholderTarget -NoNewline -Encoding UTF8
   $refused = Update-EnvFromTemplate -Template $placeholderTemplate -Target $placeholderTarget
-  Check 'a placeholder is named rather than copied' (($refused.NeedValue -contains 'AGE_PUBLIC_KEY') -and ($refused.Added.Count -eq 0)) ('added: ' + ($refused.Added -join ',') + ' / needs a value: ' + ($refused.NeedValue -join ','))
+  Check 'a placeholder is named rather than copied' (($refused.Refused -contains 'AGE_PUBLIC_KEY') -and ($refused.Added.Count -eq 0)) ('added: ' + ($refused.Added -join ',') + ' / needs a value: ' + ($refused.Refused -join ','))
   Check 'and the file is not given a placeholder value' (-not ([System.IO.File]::ReadAllText($placeholderTarget) -match 'GENERATE_ME')) ('file now reads: ' + [System.IO.File]::ReadAllText($placeholderTarget))
 
   Say 'a refusal after a key that could have been added'
