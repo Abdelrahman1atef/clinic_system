@@ -537,6 +537,8 @@ export const createProcedure = async (
 ): Promise<ProcedureReplay> => {
   const keyWhere = () => ({ organization_id: data.organization_id, idempotency_key: idempotency!.key });
   const replayOf = (row: ProcedureDetail): ProcedureReplay => {
+    // The line was taken off the bill after it was recorded: replaying it would put a removed charge back in front of the person.
+    if (row.removed_at) throw conflict('errors.idempotency_key_removed');
     // The key was first used for a different request: answering with this row would attach the wrong work to the patient's bill.
     if (!idempotency || row.idempotency_hash !== idempotency.hash) throw conflict('errors.idempotency_key_reused');
     return { procedure: row, replayed: true };

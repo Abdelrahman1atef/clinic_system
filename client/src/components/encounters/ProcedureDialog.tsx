@@ -451,7 +451,8 @@ export function ProcedureDialog({
       }
       // No answer at all (the request may have landed): say the save is unconfirmed, and let the retry carry the same key so it replays
       // the line rather than billing the work a second time.
-      setUnconfirmed(!procedure && !isApiError(err));
+      // A lost answer comes back as `ApiError(0, 'errors.network')` - an ApiError, so status 0 is the test, not `!isApiError`.
+      setUnconfirmed(!procedure && (!isApiError(err) || err.status === 0));
       form.setFromError(err);
       setSaving(false);
       return;

@@ -65,7 +65,7 @@ describe('a procedure recorded once, however many times its answer is lost (T127
     expect(Number(rows[0].unit_price)).toBe(250);
   });
 
-  it('two callers holding one key at the same instant record one line', async () => {
+  it('two callers on the same visit holding one key at the same instant record one line (the visit lock serialises them)', async () => {
     const visit = await openVisit();
     const [a, b] = await Promise.all([
       owner('post', `encounters/${visit.id}/procedures`, filling, 'idem-proc-0003'),
@@ -73,6 +73,31 @@ describe('a procedure recorded once, however many times its answer is lost (T127
     ]);
     expect([a.status, b.status]).toEqual([201, 201]);
     expect((a.body.data as { id: string }).id).toBe((b.body.data as { id: string }).id);
+    expect(await prisma.procedure.count({ where: { encounter_id: visit.id } })).toBe(1);
+  });
+
+  it('the same key on two visits at once reaches the unique index, and the loser is refused rather than given the other visit\'s line', async () => {
+    // Different visits take different visit locks, so both inserts race the unique index - this is the path the catch is for.
+    const [a, b] = [await openVisit(), await openVisit()];
+    const [first, second] = await Promise.all([
+      owner('post', `encounters/${a.id}/procedures`, filling, 'idem-proc-0004'),
+      owner('post', `encounters/${b.id}/procedures`, filling, 'idem-proc-0004'),
+    ]);
+    expect([first.status, second.status].sort()).toEqual([201, 409]);
+    const refused = first.status === 409 ? first : second;
+    expect(refused.body.message).toBe(msg('errors.idempotency_key_reused'));
+    expect(await prisma.procedure.count({ where: { idempotency_key: 'idem-proc-0004' } })).toBe(1);
+  });
+
+  it('a replay of a line that was removed is refused, not handed back', async () => {
+    const visit = await openVisit();
+    const made = await owner('post', `encounters/${visit.id}/procedures`, filling, 'idem-proc-0005');
+    expect(made.status).toBe(201);
+    const removed = await owner('post', `procedures/${(made.body.data as { id: string }).id}/remove`, {});
+    expect(removed.status).toBeLessThan(300);
+    const retry = await owner('post', `encounters/${visit.id}/procedures`, filling, 'idem-proc-0005');
+    expect(retry.status).toBe(409);
+    expect(retry.body.message).toBe(msg('errors.idempotency_key_removed'));
     expect(await prisma.procedure.count({ where: { encounter_id: visit.id } })).toBe(1);
   });
 

@@ -482,7 +482,8 @@
     "rate_limit_unavailable": "Too many attempts while the clinic's cache is unavailable. Try again in a minute.",
     "support_session_no_store": "Support sessions need this installation to share a cache with its console, and it does not have one",
     "idempotency_key_reused": "This request was already recorded with different details. Reload the visit and record it again.",
-    "idempotency_key_invalid": "The request key is not usable. Reload the visit and try again."
+    "idempotency_key_invalid": "The request key is not usable. Reload the visit and try again.",
+    "idempotency_key_removed": "This work was recorded and then removed from the bill. Reload the visit before recording it again."
   },
   "messages": {
     "care_episode_taken_over": "Visit responsibility transferred successfully.",

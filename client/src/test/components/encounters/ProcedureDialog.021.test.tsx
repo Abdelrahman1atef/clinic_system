@@ -10,6 +10,7 @@ import * as providersApi from '../../../api/providers';
 import * as treatmentPlansApi from '../../../api/treatment-plans';
 import { materialsFor } from '../../../components/dental/rules';
 import { DENTAL_PROCEDURE_KINDS } from '../../../components/dental/work';
+import { ApiError } from '../../../api/client';
 import { renderPage } from '../../render';
 import { adminUser } from '../../mocks/api';
 import { adultTeeth } from '../dental/fixtures';
@@ -73,14 +74,16 @@ describe('ProcedureDialog — a lost answer', () => {
     renderPage(<ProcedureDialog open encounterId="e1" patientId="p1" procedure={null} onClose={() => {}} onSaved={() => {}} />, { user });
     await start(u, '14');
 
-    vi.mocked(encountersApi.addProcedure).mockRejectedValueOnce(new Error('Network Error'));
+    // The client's own shape for a lost answer: an ApiError with status 0, not a bare Error.
+    vi.mocked(encountersApi.addProcedure).mockRejectedValueOnce(new ApiError(0, 'errors.network'));
     await u.click(screen.getByRole('button', { name: 'Save Changes' }));
     const firstKey = vi.mocked(encountersApi.addProcedure).mock.calls.at(-1)?.[2] as string;
     expect(firstKey).toBeTruthy();
     expect(await screen.findByText(/We could not confirm this was saved/)).toBeInTheDocument();
 
     // The retry of the same submission carries the same key: the server replays the line instead of recording a second one.
-    vi.mocked(encountersApi.addProcedure).mockRejectedValueOnce(new Error('Network Error'));
+    // The client's own shape for a lost answer: an ApiError with status 0, not a bare Error.
+    vi.mocked(encountersApi.addProcedure).mockRejectedValueOnce(new ApiError(0, 'errors.network'));
     await u.click(screen.getByRole('button', { name: 'Save Changes' }));
     expect(vi.mocked(encountersApi.addProcedure).mock.calls.at(-1)?.[2]).toBe(firstKey);
 
