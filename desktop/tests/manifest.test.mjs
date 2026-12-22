@@ -149,7 +149,13 @@ test('the install reads the folder it is installing into before it uses it', () 
   // looks for its runtime through `$ClinicHost` and `customInstall` never set it - only the uninstaller did. A macro that has to run first is a thing a
   // rebase can drop without a conflict, so it is asserted here rather than remembered.
   const nsh = fs.readFileSync(path.join(root, 'installer/installer.nsh'), 'utf8');
-  const install = nsh.slice(nsh.indexOf('!macro customInstall'), nsh.indexOf('!macro customUnInstall'));
+  // Comments are stripped first: the prose above the macro names `$ClinicHost` while explaining what it is, and a check that counts a comment as a use
+  // would pass a file that calls the macro after everything that needs it.
+  const install = nsh
+    .slice(nsh.indexOf('!macro customInstall'), nsh.indexOf('!macro customUnInstall'))
+    .split('\n')
+    .filter((line) => !line.trim().startsWith(';'))
+    .join('\n');
   assert.match(install, /!insertmacro ResolveClinicPaths/, 'customInstall resolves the folder first');
   assert.ok(
     install.indexOf('!insertmacro ResolveClinicPaths') < install.indexOf('$ClinicHost'),
