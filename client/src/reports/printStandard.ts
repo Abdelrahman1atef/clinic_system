@@ -41,13 +41,12 @@ export const wrapFootLine = (text: string, width: number, fontSize: number): str
  * size differences: no document sets its own fontSize for a heading.
  */
 export const PRINT = {
-  /** The page margins in points: 36 pt = 12.7 mm, wider than the 10 mm of the old print and inside every printer's non-printing border. */
+  /** The page margins in points: 30 pt = 10.6 mm, inside every printer's non-printing border. */
   margin: 30,
   /** The strip at the foot of the page the footer is drawn in; the page keeps this much room under its content. */
   footer: { room: 22, bottom: 14, size: 7.5 },
   /** The type scale, in points: body 9.5, secondary 8.5, section heading 10.5, document title 15. */
   type: { body: 9.5, small: 8.5, section: 10.5, title: 15, org: 12.5, table: 9, tableSmall: 8 },
-  /** Leading, as a multiple of the size: body 1.35, a table cell 1.25, a heading 1.2. */
   /**
    * Leading, as a multiple of a line's own box. react-pdf multiplies the value by the fontSize when the style sets one, and by the font's natural line box (Cairo: 1.875 em)
    * when the size is inherited - so a style that sets only a leading uses the second form and a value near 1 is far too tall. Both forms are named here.
