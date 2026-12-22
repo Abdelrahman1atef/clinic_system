@@ -7,6 +7,7 @@ import redis from '../../src/config/redis';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, provisionRoles, createUserWithRoles, loginAs, bearer, ADMIN_PASSWORD, type SeededContext } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
+import { waitFor } from '../setup/wait';
 import { PLATFORM_API, consoleHeaders, createAdmin, platformBearer, platformSignIn, stepUp, type PlatformSessionInfo } from '../setup/platform';
 import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
 import { outbox, resetOutbox } from '../../src/shared/mailer';
@@ -191,16 +192,27 @@ describe('starting a session', () => {
   it('notifies the Owners in the bell and by e-mail when a session starts or is requested', async () => {
     const started = await start(operator);
     await waitForAudit({ entity_type: 'support_session', entity_id: started.body.data.id });
-    await new Promise((r) => setTimeout(r, 300));
-    const bell = await request(app).get(`${API}/notifications`).set(bearer(ownerToken));
+    // Both are written after the answer, so the test asks until they are there rather than sleeping a guessed 300ms: the sleep passed on an idle machine and
+    // failed on a loaded runner, on a pull request that could not reach this file.
+    const bell = await waitFor(
+      async () => {
+        const answer = await request(app).get(`${API}/notifications`).set(bearer(ownerToken));
+        const inBell = /support/i.test(JSON.stringify(answer.body.data.items));
+        const mailed = outbox.some((m) => /support session started/i.test(String(m.subject)));
+        return inBell && mailed ? answer : null;
+      },
+      { what: 'the Owners to be told in the bell and by e-mail that a support session started' },
+    );
+    expect(bell.status).toBe(200);
     expect(JSON.stringify(bell.body.data.items)).toMatch(/support/i);
     expect(outbox.some((m) => /support session started/i.test(String(m.subject)))).toBe(true);
 
     resetOutbox();
     await prisma.organization.update({ where: { id: ctx.organizationId }, data: { support_access: 'approval_required' } });
     await start(operator);
-    await new Promise((r) => setTimeout(r, 200));
-    expect(outbox.some((m) => /asks for access/i.test(String(m.subject)))).toBe(true);
+    await waitFor(() => outbox.some((m) => /asks for access/i.test(String(m.subject))), {
+      what: 'the Owner to be e-mailed that the clinic asks for access',
+    });
   });
 
   it('lists sessions for the console, newest first', async () => {
