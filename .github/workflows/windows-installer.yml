@@ -823,11 +823,15 @@ jobs:
             Start-Sleep -Seconds 5
           }
           if (-not (Test-Path -LiteralPath $result)) { throw 'the uninstall never started: no kelancare-uninstall-result.txt after ten minutes' }
+          # And the services going is not the end either: the folder, the hosts line, the certificate and the data choice all come after them. The last
+          # thing the uninstaller writes is the data line, so that is what "finished" means here - and it is the only signal that cannot arrive early.
           for ($i = 0; $i -lt 120; $i++) {
-            $left = @(Get-CimInstance -ClassName Win32_Service -Filter "Name='kelancare-postgres'" -ErrorAction SilentlyContinue)
-            if ($left.Count -eq 0) { break }
+            $said = Get-Content -LiteralPath $result -Raw -ErrorAction SilentlyContinue
+            if ($said -and ($said -match '(?m)^data: ')) { break }
             Start-Sleep -Seconds 5
           }
+          $said = Get-Content -LiteralPath $result -Raw -ErrorAction SilentlyContinue
+          if (-not ($said -match '(?m)^data: ')) { throw 'the uninstall never reached its last step: the result file has no data line after ten minutes' }
           Write-Host 'the uninstall has finished'
           # The uninstall's own account, which is what a person is asked for when they say it left something running.
           $result = Join-Path $env:TEMP 'kelancare-uninstall-result.txt'
