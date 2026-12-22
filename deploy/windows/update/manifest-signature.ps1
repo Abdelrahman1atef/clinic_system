@@ -40,8 +40,18 @@ function Get-ManifestSignatureState {
     # `$true`: verify the signature over the content and do not build the chain. Trust here is the thumbprint comparison the CLI makes against
     # `update-trust.json`; a chain check would add a second, invisible authority to that decision.
     $cms.CheckSignature($true)
-    if ($cms.SignerInfos.Count -gt 0 -and $null -ne $cms.SignerInfos[0].Certificate) {
-      return [pscustomobject]@{ state = 'ok'; thumbprint = [string]$cms.SignerInfos[0].Certificate.Thumbprint }
+    if ($cms.SignerInfos.Count -gt 0) {
+      $thumbprint = ''
+      if ($null -ne $cms.SignerInfos[0].Certificate) {
+        $thumbprint = [string]$cms.SignerInfos[0].Certificate.Thumbprint
+      } elseif ($cms.Certificates.Count -gt 0) {
+        # The certificate the signature carries, when the signer info does not surface it - which is the same 5.1 shape as the installer's, one layer
+        # down. The signature has already verified against the content at this point; this only names who signed it.
+        $thumbprint = [string]$cms.Certificates[0].Thumbprint
+      }
+      if ($thumbprint -ne '') { return [pscustomobject]@{ state = 'ok'; thumbprint = $thumbprint } }
+      # Verified, and nobody named: not "missing" - the vocabulary has no word for it, so it says so rather than claiming the manifest is unsigned.
+      return [pscustomobject]@{ state = 'manifest-signature-unattributed'; thumbprint = '' }
     }
     return [pscustomobject]@{ state = 'manifest-signature-missing'; thumbprint = '' }
   } catch {

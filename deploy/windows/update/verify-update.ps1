@@ -123,12 +123,30 @@ if ($installerFile -ne '') {
       $installerState = @{ kind = 'installer-unsigned'; manifestThumbprint = $manifestThumbprint }
     } elseif ($auth.Status -eq 'HashMismatch') {
       $installerState = @{ kind = 'installer-hash-mismatch'; manifestThumbprint = $manifestThumbprint }
-    } elseif ($null -ne $auth.SignerCertificate) {
+    } else {
       # `Untrusted` lands here too, on purpose: whether the signer is one this machine accepts is the trust file's question, not the certificate
       # store's, and the CLI is the one holding the trust file.
-      $installerState = @{ kind = 'installer-signed-by'; manifestThumbprint = $manifestThumbprint; thumbprint = $auth.SignerCertificate.Thumbprint }
-    } else {
-      $installerState = @{ kind = 'installer-signature-error'; manifestThumbprint = $manifestThumbprint; reason = [string]$auth.StatusMessage }
+      #
+      # The certificate is read from the file's own PKCS#7 with `CreateFromSignedFile`, which builds no chain and makes no trust decision. Reading
+      # `$auth.SignerCertificate` instead is what made a self-signed installer look unsigned under 5.1: with no chain to build, that property comes back
+      # null, and the gate then reported "carries no signature" for a file that carries one - or, worse, the two states became one sentence.
+      $signerThumbprint = ''
+      if ($null -ne $auth.SignerCertificate) {
+        $signerThumbprint = [string]$auth.SignerCertificate.Thumbprint
+      } else {
+        try {
+          $signerThumbprint = [string]([System.Security.Cryptography.X509Certificates.X509Certificate]::CreateFromSignedFile($installerPath)).GetCertHashString()
+        } catch {
+          $signerThumbprint = ''
+        }
+      }
+      if ($signerThumbprint -ne '') {
+        $installerState = @{ kind = 'installer-signed-by'; manifestThumbprint = $manifestThumbprint; thumbprint = $signerThumbprint }
+      } else {
+        # Nothing readable as a signer: not "unsigned" (the file has a signature block), and not "signed by someone": say which, so a reader is not sent
+        # to look at the wrong half.
+        $installerState = @{ kind = 'installer-signature-error'; manifestThumbprint = $manifestThumbprint; reason = ('the file carries a signature and no certificate could be read from it: ' + [string]$auth.StatusMessage) }
+      }
     }
   }
 }
@@ -138,6 +156,8 @@ if ($installerFile -ne '') {
 $state = $installerState
 if ($manifestSignature -eq 'manifest-signature-mismatch') {
   $state = @{ kind = 'manifest-signature-mismatch' }
+} elseif ($manifestSignature -eq 'manifest-signature-unattributed') {
+  $state = @{ kind = 'manifest-signature-unattributed' }
 } elseif ($manifestSignature -eq 'manifest-signature-missing') {
   $state = @{ kind = 'manifest-signature-missing' }
 }

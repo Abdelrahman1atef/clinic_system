@@ -22,6 +22,11 @@ export type SignatureState =
   | { kind: 'manifest-signature-missing' }
   /** The signature is there and does not verify over the manifest's bytes. */
   | { kind: 'manifest-signature-mismatch' }
+  /**
+   * The manifest's signature verifies, and the certificate that made it could not be named. Not "missing" - the manifest *is* signed - and not
+   * "signed by somebody": the trust file is a list of thumbprints, and a signature nobody can be named for cannot be compared with it.
+   */
+  | { kind: 'manifest-signature-unattributed' }
   /** The manifest verifies, and the installer carries no Authenticode signature. */
   | { kind: 'installer-unsigned'; manifestThumbprint: string }
   /** The manifest verifies, and the installer is signed by a certificate. */
@@ -41,6 +46,8 @@ export const evaluateSignature = (state: SignatureState, trust: UpdateTrust): Re
       return untrusted("the update package's manifest is not signed, and this machine only applies signed updates");
     case 'manifest-signature-mismatch':
       return untrusted("the update package's manifest does not match its signature");
+    case 'manifest-signature-unattributed':
+      return untrusted("the update package's manifest is signed, but its signature names no certificate this machine can compare with its trust file");
     default:
       break;
   }
