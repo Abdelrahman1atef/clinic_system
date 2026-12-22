@@ -8542,5 +8542,14 @@
     "twice": "Checked in twice",
     "twice_hint": "This patient has two open check-ins today. Ask reception which one to keep.",
     "more": "More actions"
+  },
+  "contextMenu": {
+    "label": "Editing menu",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "select_all": "Select all",
+    "copy_cell": "Copy cell",
+    "copy_row": "Copy row"
   }
 }

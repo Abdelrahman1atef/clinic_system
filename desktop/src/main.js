@@ -20,7 +20,7 @@
  * 4. **Nothing slow runs on the thread that draws the window.** Every command here is async, and the window is created before anything is read
  *    from the network: a shell whose purpose is the machine that cannot reach the server must not show nothing while it finds that out.
  */
-const { app, BrowserWindow, Menu, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, ipcMain, shell } = require('electron');
 const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs/promises');
@@ -28,11 +28,19 @@ const { execFile } = require('node:child_process');
 
 const { ADDRESS } = require('./address');
 const ca = require('./ca');
+const { shortcutFor } = require('./editing');
 const { removePrintFile, startSweeper, sweepPrintFiles, writePrintFile } = require('./print-files');
 const { BROWSER, KEEP, decide } = require('./navigation');
 
 /** The root that was last read and shown. `ca:install` installs *this*, never a fresh read. */
 let shown = null;
+
+/**
+ * What each window's page last reported about focus and selection: whether a field has it, and whether anything is selected. The editing keys need
+ * this synchronously, inside the input event, and the page is the only thing that knows it. A window that has not reported yet has neither, which is
+ * the same state a page with nothing focused is in.
+ */
+const editStates = new Map();
 
 const log = (line) => process.stdout.write(`[shell] ${line}\n`);
 
@@ -139,12 +147,55 @@ function createWindow() {
   // camera the request handler will refuse. No capability flows through a check - the request is still the gate - so this is the same list.
   contents.session.setPermissionCheckHandler((_webContents, permission) => PERMISSIONS.includes(permission));
 
+  // Focus and selection, as the page reports them. Kept per window: a second window would have its own page and its own answer.
+  ipcMain.on('shell:edit-state', (event, state) => {
+    editStates.set(event.sender.id, { editable: state.editable === true, hasSelection: state.hasSelection === true });
+  });
+
+  // The editing keys. `Menu.setApplicationMenu(null)` is what makes this necessary: in Electron those accelerators belong to the application menu's
+  // roles, so a shell with no menu bar has no Ctrl+C, Ctrl+V, Ctrl+X or Ctrl+A anywhere the page does not implement them itself - which is why they
+  // worked in some fields and not others. `preventDefault` stops the keystroke going on to the page as well, which would type the letter.
+  contents.on('before-input-event', (event, input) => {
+    const command = shortcutFor(input, editStates.get(contents.id));
+    if (command === null) return;
+    event.preventDefault();
+    if (command === 'copy') contents.copy();
+    else if (command === 'cut') contents.cut();
+    else if (command === 'paste') contents.paste();
+    else if (command === 'selectAll') contents.selectAll();
+  });
+
   // The window always opens on the certificate page, and the page asks the first question itself. Nothing is read from the network before there
   // is a window: on a machine whose server is not up, that read is the slow case, and a shell that shows nothing while it finds out looks broken.
   window.loadFile(path.join(__dirname, '..', 'ui', 'index.html'));
 
   return window;
 }
+
+/**
+ * The two commands the page's menu cannot perform itself, at module scope.
+ *
+ * `ipcMain.handle` throws on a second registration of the same channel, and `createWindow` runs again on the `activate` path (a window closed on a Mac
+ * and reopened), so a handler registered inside it works until the first reopen and then kills the window. These belong to the app, not to a window:
+ * `event.sender` is the window that asked, so one registration serves all of them.
+ *
+ * Cut, copy and paste act on the focused field through the window - a page cannot read the clipboard without a permission this shell does not grant -
+ * and writing text to it is a plain `clipboard.writeText`, which is also what puts a table cell or a row on the clipboard without a selection in sight.
+ */
+ipcMain.handle('shell:edit', (event, command) => {
+  const contents = event.sender;
+  if (command === 'cut') contents.cut();
+  else if (command === 'copy') contents.copy();
+  else if (command === 'paste') contents.paste();
+  else if (command === 'selectAll') contents.selectAll();
+  else throw new Error(`the menu asked for ${command}, which the shell does not know how to do`);
+  return true;
+});
+
+ipcMain.handle('shell:clipboard', (_event, text) => {
+  clipboard.writeText(String(text));
+  return String(text);
+});
 
 /**
  * Printing a document the app built.

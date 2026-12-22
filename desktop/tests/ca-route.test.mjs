@@ -167,15 +167,29 @@ test('the page can reach the app at all, and only through the named commands', (
   const clinicBridge = preload.slice(preload.indexOf("exposeInMainWorld('clinic'"), preload.indexOf('});', preload.indexOf("exposeInMainWorld('clinic'")));
   const exposed = [...clinicBridge.matchAll(/ipcRenderer\.invoke\('([^']+)'\)/g)].map((match) => match[1]);
   assert.deepEqual(exposed, ['ca:report', 'ca:install', 'ca:remove', 'ca:open']);
-  // The shell's own bridge: printing, and nothing the certificate page can reach. Listed by name so a command added without a thought here fails.
+  // The shell's own bridge: the menu, the clipboard and printing. Listed by name so a command added without a thought here fails.
   const shellBridge = preload.slice(preload.indexOf("exposeInMainWorld('shellMenu'"), preload.indexOf('});', preload.indexOf("exposeInMainWorld('shellMenu'")));
   // The channel is the first argument; a command that passes a payload after it is still a named command, not a generic one.
   const shellExposed = [...shellBridge.matchAll(/ipcRenderer\.invoke\('([^']+)'/g)].map((match) => match[1]);
-  assert.deepEqual(shellExposed, ['shell:print']);
+  assert.deepEqual(shellExposed, ['shell:edit', 'shell:clipboard', 'shell:print']);
   // No generic invoke: the page cannot name a channel of its own.
   assert.doesNotMatch(preload, /ipcRenderer\.invoke\([^'"]/);
+  // The one-way channel, in both directions. `send` is the page telling the window about focus and selection - the editing keys depend on it - and it
+  // is the first channel here that is not a request, so it is pinned the same way: by name, and with no way to name one from the page.
+  const sent = [...preload.matchAll(/ipcRenderer\.send\('([^']+)'/g)].map((match) => match[1]);
+  assert.deepEqual(sent, ['shell:edit-state']);
+  assert.doesNotMatch(preload, /ipcRenderer\.send\([^'"]/);
+  // Nothing is pushed into the page: it asks, or it reports. A listener here would be a channel the window could drive the page with.
+  const received = [...preload.matchAll(/ipcRenderer\.on\('([^']+)'/g)].map((match) => match[1]);
+  assert.deepEqual(received, []);
   const handled = [...main.matchAll(/ipcMain\.handle\('([^']+)'/g)].map((match) => match[1]);
-  assert.deepEqual(handled.sort(), ['ca:install', 'ca:open', 'ca:remove', 'ca:report', 'shell:print']);
+  assert.deepEqual(handled.sort(), ['ca:install', 'ca:open', 'ca:remove', 'ca:report', 'shell:clipboard', 'shell:edit', 'shell:print']);
+  // And the receiving end of the one-way channel is pinned too, so a second `ipcMain.on` cannot appear without this failing.
+  const listened = [...main.matchAll(/ipcMain\.on\('([^']+)'/g)].map((match) => match[1]);
+  assert.deepEqual(listened, ['shell:edit-state']);
+  // `ipcMain.handle` throws on a second registration and `createWindow` runs again on `activate`, so a handler registered in there kills the window on
+  // the first reopen. Every handler is at module scope: the one inside a function body would be indented.
+  assert.doesNotMatch(main, /^ {2}ipcMain\.handle\(/m);
   assert.match(page, /window\.clinic\?\./);
   assert.doesNotMatch(page, /__TAURI__/);
 });
