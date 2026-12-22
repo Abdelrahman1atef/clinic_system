@@ -89,26 +89,13 @@ $signaturePath = Join-Path $Package 'manifest.json.sig'
 
 # 1. The manifest's own signature. `CheckSignature($true)` verifies the signature over the bytes and does not build the chain: trust here is the
 #    thumbprint comparison the CLI makes against `update-trust.json`, and a chain check would add a second, invisible authority to that decision.
-$manifestSignature = 'manifest-signature-missing'
-$manifestThumbprint = ''
-if ((Test-Path -LiteralPath $manifestPath) -and (Test-Path -LiteralPath $signaturePath)) {
-  try {
-    $cms = New-Object System.Security.Cryptography.Pkcs.SignedCms
-    $cms.Decode([System.IO.File]::ReadAllBytes($signaturePath))
-    $cms.CheckSignature($true)
-    # Who signed it, not just whether the bytes match. A signature that verifies says the manifest was not changed after signing; it says nothing about
-    # who signed it, and the manifest is where the version, the schema sets and the trust epoch live. The CLI compares this thumbprint to the trust file
-    # exactly as it compares the installer's.
-    if ($cms.SignerInfos.Count -gt 0 -and $null -ne $cms.SignerInfos[0].Certificate) {
-      $manifestThumbprint = [string]$cms.SignerInfos[0].Certificate.Thumbprint
-      $manifestSignature = 'ok'
-    } else {
-      $manifestSignature = 'manifest-signature-missing'
-    }
-  } catch {
-    $manifestSignature = 'manifest-signature-mismatch'
-  }
-}
+# 079: the detached signature is verified against the manifest's bytes, in one place that a case can drive (`manifest-signature.ps1`). Decoding a
+# detached signature without its content makes `CheckSignature` throw "Invalid signature" for every package, correctly signed or not - which is what
+# this did, and what refused every update the Windows proof offered it.
+. (Join-Path $PSScriptRoot 'manifest-signature.ps1')
+$signatureState = Get-ManifestSignatureState -ManifestPath $manifestPath -SignaturePath $signaturePath
+$manifestSignature = $signatureState.state
+$manifestThumbprint = $signatureState.thumbprint
 
 # 2. The installer's Authenticode signature, and the thumbprint of whoever signed it. The installer is named by the manifest; a manifest this script
 #    cannot read is not this script's refusal to make - the CLI reads it first and refuses with its own sentence - so the Authenticode half is simply
