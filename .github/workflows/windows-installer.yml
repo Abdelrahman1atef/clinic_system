@@ -277,7 +277,7 @@ jobs:
 
       - name: run the setup, the way a person does
         shell: pwsh
-        # A silent install skips the wizard page, so the clinic's answers are handed to it - the same five values the page collects, and the same code
+        # A silent install skips the wizard page, so the clinic's answers are handed to it - the same six values the page collects, and the same code
         # path creates the clinic. The password is one the product accepts: 8+, upper, lower, a digit, and not a well-known one.
         #
         # 079: handed over in the two files the page writes, not in the environment. One hand-off shape rather than two, and no environment code page
@@ -290,10 +290,13 @@ jobs:
           $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
           if ($setup -eq $null) { throw 'the artifact holds no .exe' }
           Write-Host ('running ' + $setup.FullName + ' (' + [math]::Round($setup.Length / 1MB) + ' MB)')
-          # The two files the page writes, in the page's format: UTF-16 with a byte order mark, four lines, in this order, then the password on its own.
-          # `[System.Text.Encoding]::Unicode` writes the mark, which is what the setup's reader skips.
+          # The two files the page writes, in the page's format: UTF-16 with a byte order mark, five lines in this order - the clinic's name, its Arabic
+          # name, the country, the Owner's e-mail, the Owner's name - then the password on its own. `[System.Text.Encoding]::Unicode` writes the mark,
+          # which is what the setup's reader skips. The Owner's name is the fifth line because #450 put it there: a positional file read by position has
+          # exactly one way to go wrong, an off-by-one, and this is the only job that runs the compiled page and the script together.
           $expectedAr = [regex]::Unescape('\u0639\u064A\u0627\u062F\u0629\u0020\u0627\u0644\u0646\u0635\u0631\u0020\u0644\u0644\u0623\u0633\u0646\u0627\u0646')
-          $answers = "El Nasr Dental Clinic`r`n" + $expectedAr + "`r`nEG`r`nowner@elnasr.clinic`r`n"
+          $expectedOwnerFirst = 'Mona'
+          $answers = "El Nasr Dental Clinic`r`n" + $expectedAr + "`r`nEG`r`nowner@elnasr.clinic`r`n" + $expectedOwnerFirst + "`r`n"
           $answersPath = Join-Path 'D:\setup' 'kelancare-clinic.txt'
           $passwordPath = Join-Path 'D:\setup' 'kelancare-owner-password.txt'
           [System.IO.File]::WriteAllText($answersPath, $answers, [System.Text.Encoding]::Unicode)
@@ -486,6 +489,10 @@ jobs:
 
           $storedName = Read-One 'name' 'select name from organizations'
           $storedAr = Read-One 'name-ar' 'select name_ar from organizations'
+          # #450: the Owner's name is the fifth line of the hand-off, and the only job that runs the compiled page reads it back here. A reader that took
+          # the e-mail where the name goes would still pass every manifest case - those prove the two files agree, not that the compiled page writes what
+          # the script reads. One read, next to the clinic's names, so the same step that proves the clinic proves the person.
+          $storedOwnerFirst = Read-One 'owner-first-name' "select first_name from users where email = 'owner@elnasr.clinic'" 
           # Code points, not glyphs: a log is read in whatever code page the reader has, and a comparison printed as characters cannot be told from a
           # comparison of the wrong characters.
           Write-Host ('stored name:    ' + $storedName + '  [' + (([int[]][char[]]$storedName) -join ' ') + ']')
@@ -496,6 +503,9 @@ jobs:
           if ($storedAr -match '\?') { throw ('the clinic''s Arabic name was stored as "' + $storedAr + '": a code-page conversion destroyed it between the setup and the database') }
           if ($storedAr -ne $expectedAr) { throw ('the clinic''s Arabic name was stored as code points ' + (([int[]][char[]]$storedAr) -join ' ') + ', not ' + (([int[]][char[]]$expectedAr) -join ' ')) }
           Write-Host 'both names survived the write path, character for character'
+          Write-Host ('stored Owner first_name: ' + $storedOwnerFirst + ', expected: ' + $expectedOwnerFirst)
+          if ($storedOwnerFirst -ne $expectedOwnerFirst) { throw ('the Owner''s name reached the database as "' + $storedOwnerFirst + '", not "' + $expectedOwnerFirst + '": the fifth line of the hand-off was written or read in the wrong position') }
+          Write-Host 'the Owner is the person the setup was told about, not a stand-in and not the e-mail'
 
       - name: the Owner the setup created can sign in
         shell: powershell

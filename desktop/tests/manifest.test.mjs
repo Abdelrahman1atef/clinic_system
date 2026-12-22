@@ -918,4 +918,13 @@ test('the setup asks for the Owner\'s name, and a name nobody typed is never inv
   assert.match(script, /\$ownerName = \$lines\[4\]\.Trim\(\)/);
   assert.match(script, /if \(\$ownerName -ne ''\) \{ ',"ownerFirstName":'/);
   assert.equal(/,"ownerFirstName":""/.test(script), false, 'an empty name is left out of the arguments, not sent as empty');
+
+  // And the only job that runs the compiled page supplies the fifth line and reads it back. The manifest cases above prove the two files agree with
+  // each other; they cannot prove the compiled page writes what the script reads - a writer that put the name after the country and a reader that took
+  // it before the e-mail would pass every one of them and give a clinic its Owner's name as the Owner's e-mail address.
+  const workflow = fs.readFileSync(path.join(root, '../.github/workflows/windows-installer.yml'), 'utf8');
+  assert.match(workflow, /\$expectedOwnerFirst = 'Mona'/);
+  assert.match(workflow, /owner@elnasr\.clinic`r`n" \+ \$expectedOwnerFirst \+ "`r`n"/);
+  assert.match(workflow, /Read-One 'owner-first-name' "select first_name from users where email = 'owner@elnasr\.clinic'"/);
+  assert.match(workflow, /if \(\$storedOwnerFirst -ne \$expectedOwnerFirst\)/);
 });
