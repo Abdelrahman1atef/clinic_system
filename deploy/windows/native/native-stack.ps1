@@ -1013,6 +1013,15 @@ $serverDir = $programDir
 Say ('    the program -> ' + $programDir + ' (dist, prisma, node_modules)')
 Say ('    the runtime -> ' + $nodeExePath + ' (' + (& $nodeExePath --version) + ')')
 
+# 079 (#409 review): what this machine is at, written by the thing that installed it. Every `package.json` in the tree is a build artefact of something
+# else - the server's says 1.0.0, the shell's 0.1.0 - and neither is a statement about *this* installation. The update gate reads this record, and falls
+# back to the shell's version only when it is absent (an installation made before this line existed). Reading the server's instead would make every
+# correct update look older than the installation and be refused for ever.
+# 079 (#409): the installation record is not written here. It used to be, gated on `resources\app\package.json` being there - and electron-builder
+# packs the shell into `resources\app.asar`, so that directory never existed, the write was skipped with a line in the log, the install reported
+# success, and the update gate found no version and refused every update. `installer.nsh` writes it at the end of a successful install, from the
+# setup's own version, which is the one place that knows what was installed.
+
 $env:PATH = $pgBin + ';' + $env:PATH
 $env:PGPASSWORD = $ownerPassword
 $exists = Invoke-Native -Exe (Join-Path $pgBin 'psql.exe') -ArgList @('-h', '127.0.0.1', '-p', "$PostgresPort", '-U', 'postgres', '-d', 'postgres', '-tAc', "SELECT 1 FROM pg_database WHERE datname = 'clinic_system'") -Quiet

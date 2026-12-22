@@ -156,8 +156,11 @@ jobs:
           set -euo pipefail
           # `-DallowToChangeInstallationDirectory` because that is what electron-builder passes when the flag in `package.json` is on: without it the
           # setup compiles with no folder page, which is the state this job existed for a whole merge cycle and did not notice (#393).
-          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DallowToChangeInstallationDirectory installer/harness.nsi
-          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DallowToChangeInstallationDirectory -DBUILD_UNINSTALLER installer/harness.nsi
+          # `-DVERSION` because the real build gets it from electron-builder (it is the shell's version, and the setup writes it into the installation
+          # record the update gate reads). `installer.nsh` refuses to compile without it, on purpose - a setup that cannot name its version must not
+          # ship - so this harness supplies one. It is a fixed value, not the product's: this job compiles the script, it does not build a release.
+          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DVERSION=0.0.0 -DallowToChangeInstallationDirectory installer/harness.nsi
+          NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DVERSION=0.0.0 -DallowToChangeInstallationDirectory -DBUILD_UNINSTALLER installer/harness.nsi
           rm -f installer/compile-check.exe installer/compile-check-uninstaller.exe
 
       # #393: `installer.nsh` refuses to compile without the define, so a setup that asks no folder cannot be built. A guard nobody has watched fire is
@@ -167,7 +170,9 @@ jobs:
         working-directory: desktop
         run: |
           set -euo pipefail
-          if NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD installer/harness.nsi > no-page.log 2>&1; then
+          # `-DVERSION` so this case compiles the same script the release does. The folder-page guard sits inside `!ifndef BUILD_UNINSTALLER` and fires
+          # before the version guard, so this case would stop on the folder guard either way - the define is here for the script, not to rescue the case.
+          if NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DVERSION=0.0.0 installer/harness.nsi > no-page.log 2>&1; then
             echo "the harness compiled with no allowToChangeInstallationDirectory: a setup that asks no folder can be built again" >&2
             exit 1
           fi
@@ -261,6 +266,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
+      # 079 (WP-06 slice 1): the update gate's own scripts, run from the tree. The payload carries them too, but a successful install removes the
+      # payload, and the gate's proof has to run on the machine the install left behind.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: kelancare-setup
@@ -706,6 +715,24 @@ jobs:
           $record = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json' -Raw | ConvertFrom-Json
           Write-Host ('trusted root: ' + $record.thumbprint + ' for ' + $record.address)
           if ($record.address -ne 'https://clinic.local') { throw ('the trust record names ' + $record.address) }
+
+      # 079 (WP-06 slice 1, task 6): the update gate's acceptance table, on the machine the setup just installed and with the clinic answering.
+      # A package that is signed, trusted and compatible is accepted; unsigned, signed by another key, edited after signing and replaced after signing
+      # are each refused with their own sentence and exit 4; a package for the version already installed, a schema this database cannot start from, a
+      # prefix of it and a machine with no room are refused with exit 3; and with no trust file at all - the state of every clinic machine today - a
+      # correctly signed package is refused too. B1 and B2 then check that asking cost nothing: no service changed state and the installation's .env
+      # was not written.
+      - name: the update gate refuses what it cannot verify
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $proof = Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\update\prove-update-gate.ps1'
+          if (-not (Test-Path -LiteralPath $proof)) { throw ('the update gate proof is not in the tree: ' + $proof) }
+          # 079 (#409): `powershell`, not `pwsh`, and that is the point. Windows PowerShell 5.1 is what a clinic's machine has and what the setup
+          # runs, and it does not load `System.Security` on its own - so the gate threw `Cannot find type [SignedCms]` on the first update it was ever
+          # asked about, on a machine of the kind it exists for. Running the proof here under 5.1 keeps that class of bug in CI instead of at a clinic.
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $proof -InstallRoot (Join-Path $env:ProgramFiles 'Kelan Care Server') -DataRoot 'C:\ProgramData\Kelancare'
+          if ($LASTEXITCODE -ne 0) { throw ('the update gate proof failed with exit ' + $LASTEXITCODE) }
 
       # And when the clinic did not come up, run the entry point by hand from the payload the setup left behind. A silent installer swallows everything
       # the nine steps said; this prints the failure with the file name in it. The payload is only removed on success, so after a failure it is there.

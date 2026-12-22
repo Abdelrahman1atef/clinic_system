@@ -1,0 +1,235 @@
+#!/usr/bin/env node
+/**
+ * 079 (WP-06 slice 1): `kelancare-update verify`, the gate an update package must pass before anything is stopped, backed up or replaced.
+ *
+ *   kelancare-update verify --package "C:\ProgramData\Kelancare\Updates\0.2.0"
+ *
+ * One line on stdout and one exit code, and nothing else - no service touched, nothing written outside `Updates\`:
+ *
+ *   0  ACCEPTED  the package is signed by a certificate this machine trusts, and this installation can start from the schema it declares
+ *   3  REFUSED   the package is trustworthy, and this installation cannot take it (no certificate configured, another product or version,
+ *                a schema it cannot start from, not enough room)
+ *   4  REFUSED   the package cannot be trusted (no signature, a signer this machine does not trust, a manifest that does not match its
+ *                signature, an installer that does not match its digest, a signature under an older trust epoch)
+ *
+ * The order the checks run in is the contract, not an implementation detail (`spec.md` §5): the package's own shape and digest first, then the trust
+ * file, then the two signatures, and only then - with the manifest's bytes proven to be the bytes that were signed - the facts it carries. A manifest
+ * whose signature does not verify is never read for its schema.
+ *
+ * Everything the platform has to answer - what `Get-AuthenticodeSignature` and `SignedCms` said, the applied migration history, the free space it can
+ * measure better than this can - arrives as flags from `deploy/windows/update/verify-update.ps1`. This file decides, and decides the same way on a
+ * developer's Linux box as on a clinic's Windows machine, which is what makes the acceptance table a test suite rather than a Windows-only hope.
+ */
+import fs from 'fs';
+import path from 'path';
+
+import { evaluateProduct, PRODUCT, readManifest, type UpdateManifest } from './manifest';
+import { notReady, type Refusal } from './refusal';
+import { evaluateSignature, type SignatureState } from './signature';
+import { evaluateTrustEpoch, readTrust } from './trust';
+import { evaluateFreeSpace, evaluateSchema, evaluateVersion, PRODUCT_INSTALLED, readFreeBytes, readInstalledVersion } from './machine';
+
+export interface VerifyInputs {
+  /** `...\Updates\<version>`: the package. */
+  packageDir: string;
+  /** The installation's own folder, where its `package.json` carries the installed version. */
+  installationDir: string;
+  /** `...\Configuration`: where `update-trust.json` lives. */
+  configurationDir: string;
+  /** What the platform's signature checks found. Passed in so that this decision never depends on being on Windows. */
+  signature: SignatureState;
+  /** The applied migration names, oldest first. Empty is a refusal, not "no opinion". */
+  appliedMigrations: readonly string[];
+  /** Free space on the volume holding the package. Measured here when the platform did not measure it. */
+  freeBytes?: number;
+}
+
+export type Verdict = { code: 0 | 3 | 4; line: string };
+
+const accepted = (manifest: UpdateManifest): Verdict => ({
+  code: 0,
+  line: `ACCEPTED  ${manifest.product} ${manifest.version} can be applied to this installation`,
+});
+
+const refused = (refusal: Refusal): Verdict => ({ code: refusal.code, line: `REFUSED  ${refusal.message}` });
+
+/** The whole decision, as one function of what was read. Every refusal in `spec.md` §4.3 is a branch here. */
+export const verify = (inputs: VerifyInputs): Verdict => {
+  // 1. The package itself: present, readable, and the installer is the one its manifest describes.
+  const read = readManifest(inputs.packageDir);
+  if (!read.ok) return refused(read.refusal);
+  const manifest = read.manifest;
+
+  // 2. What this machine will accept an update from. Absent means refuse, which is the state of every clinic machine today.
+  const trustRead = readTrust(inputs.configurationDir);
+  if (!trustRead.ok) return refused(trustRead.refusal);
+  const trust = trustRead.trust;
+
+  // 3. The manifest's own signature, then the installer's. Before any fact in the manifest is used.
+  const signature = evaluateSignature(inputs.signature, trust);
+  if (signature) return refused(signature);
+
+  // 4. Signed under an epoch older than this machine accepts: the package's trust is out of date.
+  const epoch = evaluateTrustEpoch(manifest.trust_epoch, trust);
+  if (epoch) return refused(epoch);
+
+  // 5. This installation: its version, whether the package is even for it, and whether it is newer.
+  const installed = readInstalledVersion({ configurationDir: inputs.configurationDir, installationDir: inputs.installationDir });
+  if (!installed.ok) return refused(installed.refusal);
+
+  const product = evaluateProduct(manifest, { product: PRODUCT_INSTALLED, version: installed.version });
+  if (product) return refused(product);
+
+  const version = evaluateVersion(manifest, installed.version);
+  if (version) return refused(version);
+
+  // 6. The database's applied history, as a set that must equal one the package names.
+  const schema = evaluateSchema(manifest, inputs.appliedMigrations);
+  if (schema) return refused(schema);
+
+  // 7. Room to do it in.
+  let freeBytes = inputs.freeBytes;
+  if (freeBytes === undefined) {
+    const measured = readFreeBytes(inputs.packageDir);
+    if (!measured.ok) return refused(measured.refusal);
+    freeBytes = measured.bytes;
+  }
+  const space = evaluateFreeSpace(freeBytes);
+  if (space) return refused(space);
+
+  return accepted(manifest);
+};
+
+const USAGE =
+  'usage: kelancare-update verify --package <dir> [--installation <dir>] [--configuration <dir>] [--signature <file>] [--migrations <file>] [--free-bytes <n>]';
+
+interface Flags {
+  packageDir?: string;
+  installationDir?: string;
+  configurationDir?: string;
+  signatureFile?: string;
+  migrationsFile?: string;
+  freeBytes?: number;
+  error?: string;
+}
+
+const parseFlags = (argv: readonly string[]): Flags => {
+  const flags: Flags = {};
+  for (let index = 0; index < argv.length; index += 1) {
+    const flag = argv[index];
+    const value = argv[index + 1];
+    const take = (): string | undefined => {
+      index += 1;
+      return value;
+    };
+    switch (flag) {
+      case '--package':
+        flags.packageDir = take();
+        break;
+      case '--installation':
+        flags.installationDir = take();
+        break;
+      case '--configuration':
+        flags.configurationDir = take();
+        break;
+      case '--signature':
+        flags.signatureFile = take();
+        break;
+      case '--migrations':
+        flags.migrationsFile = take();
+        break;
+      case '--free-bytes': {
+        const raw = take();
+        const parsed = Number(raw);
+        flags.freeBytes = Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+        if (flags.freeBytes === undefined) flags.error = `--free-bytes needs a number, and was given ${String(raw)}`;
+        break;
+      }
+      default:
+        flags.error = `the update gate does not know the flag ${flag}`;
+    }
+    if (flags.error) return flags;
+  }
+  return flags;
+};
+
+const readJson = <T>(file: string): { ok: true; value: T } | { ok: false; message: string } => {
+  try {
+    return { ok: true, value: JSON.parse(fs.readFileSync(file, 'utf8')) as T };
+  } catch {
+    return { ok: false, message: file };
+  }
+};
+
+/** The command. One line on stdout, whatever the answer; the exit code is the answer a script reads. */
+export const main = (argv: readonly string[]): number => {
+  const [command, ...rest] = argv;
+  if (command !== 'verify') {
+    process.stdout.write(`REFUSED  ${USAGE}\n`);
+    return 3;
+  }
+
+  const flags = parseFlags(rest);
+  // A caller fault, not a verdict on the package: refused rather than guessed at, because guessing here means skipping a check.
+  if (flags.error) {
+    process.stdout.write(`REFUSED  ${flags.error}\n`);
+    return 3;
+  }
+  if (!flags.packageDir) {
+    process.stdout.write(`REFUSED  the update gate was not told which package to verify: ${USAGE}\n`);
+    return 3;
+  }
+
+  const programData = process.env.ProgramData ?? process.env.PROGRAMDATA ?? '';
+  const configurationDir = flags.configurationDir ?? path.join(programData, 'Kelancare', 'Configuration');
+  const installationDir = flags.installationDir ?? path.join(programData, 'Kelancare', 'Host');
+
+  if (!flags.signatureFile) {
+    // Without the platform's signature verdict there is nothing to verify, and "assume it is signed" is the one assumption this gate exists to refuse.
+    process.stdout.write('REFUSED  the update gate was not told what the signature check found, so nothing can be verified\n');
+    return 3;
+  }
+  const signature = readJson<SignatureState>(flags.signatureFile);
+  if (!signature.ok) {
+    process.stdout.write(`REFUSED  the signature verdict at ${signature.message} could not be read\n`);
+    return 3;
+  }
+
+  if (!flags.migrationsFile) {
+    process.stdout.write('REFUSED  the update gate was not told which migrations this database has applied, so nothing can be verified\n');
+    return 3;
+  }
+  const migrations = readJson<unknown>(flags.migrationsFile);
+  if (!migrations.ok) {
+    process.stdout.write(`REFUSED  the applied migrations at ${migrations.message} could not be read\n`);
+    return 3;
+  }
+  if (!Array.isArray(migrations.value) || !migrations.value.every((name) => typeof name === 'string' && name.length > 0)) {
+    process.stdout.write(`REFUSED  the applied migrations at ${flags.migrationsFile} are not a list of migration names\n`);
+    return 3;
+  }
+
+  const verdict = verify({
+    packageDir: flags.packageDir,
+    installationDir,
+    configurationDir,
+    signature: signature.value,
+    appliedMigrations: migrations.value as string[],
+    freeBytes: flags.freeBytes,
+  });
+  process.stdout.write(`${verdict.line}\n`);
+  return verdict.code;
+};
+
+if (require.main === module) {
+  try {
+    process.exitCode = main(process.argv.slice(2));
+  } catch (error) {
+    // A stack trace is not a sentence (acceptance B3). An unexpected fault is refused, never accepted.
+    process.stdout.write(`REFUSED  the update gate could not finish checking this package: ${(error as Error).message}\n`);
+    process.exitCode = 4;
+  }
+}
+
+// Exported for the type-level check that every refusal has a sentence and the codes stay 0/3/4.
+export { notReady, PRODUCT };

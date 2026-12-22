@@ -1,0 +1,271 @@
+<#
+  079 (WP-06 slice 1, task 5): the elevated entry point the setup will call to ask whether an update package may be applied.
+
+    verify-update.ps1 -Package "C:\ProgramData\Kelancare\Updates\0.2.0"
+
+  It prints one line and exits with one of three codes, and it is the CLI's line and the CLI's code: this script answers nothing itself except when
+  it cannot get the platform facts the decision needs, in which case it refuses rather than guessing. Nothing is stopped, nothing is started, and
+  nothing outside `Updates\` is written - the only files it creates are two temporary JSON files it deletes on the way out.
+
+    exit 0  the package is signed by a certificate this machine trusts, and this installation can start from the schema it declares
+    exit 3  the package is trustworthy, and this installation cannot take it
+    exit 4  the package cannot be trusted
+
+  The division of labour is deliberate. This script only knows what Windows knows: what `SignedCms` says about `manifest.json.sig`, what
+  `Get-AuthenticodeSignature` says about the installer, the applied migration names the database will report, and the free space the volume will
+  report. Every decision is `server/src/cli/update/cli.ts`'s, where it is a unit test on any operating system. That is what makes the acceptance
+  table (A0-A11) provable in a job instead of by hand on a clinic's machine.
+
+  Nothing here needs a module: `SignedCms` is in the .NET framework every supported Windows carries, and `Get-AuthenticodeSignature` is the same
+  kind of built-in as `Get-FileHash`, for the reason `native-stack.ps1` records.
+#>
+param(
+  [Parameter(Mandatory = $true)][string]$Package,
+  # `%ProgramFiles%\Kelan Care Server`: the folder the setup installs into, and the one the shell is named after.
+  [string]$InstallRoot = (Join-Path $env:ProgramFiles 'Kelan Care Server'),
+  [string]$DataRoot = 'C:\ProgramData\Kelancare',
+  # A caller that measured the free space itself may hand the number over instead of letting this script ask `Get-Volume`. The proof uses it to take
+  # the "not enough room" row on a runner whose disk is not small; the setup does not pass it.
+  [int64]$FreeBytes = -1
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Refuse([string]$sentence, [int]$code) {
+  # One line, and it starts the way every refusal starts, so a caller that reads the text and a caller that reads the code agree.
+  Write-Host ('REFUSED  ' + $sentence)
+  exit $code
+}
+
+# 079 (#409): `SignedCms` lives in `System.Security`, and Windows PowerShell 5.1 - which is what a clinic's machine has, and what the setup runs -
+# does not load that assembly on its own. Under pwsh 7 it is loaded already, which is why no run ever showed this: the gate threw
+# `Cannot find type [System.Security.Cryptography.Pkcs.SignedCms]` on the first update it was asked about, on a machine of the kind it exists for, and
+# decided nothing. Loading it here, and saying so if it will not load, is the difference between a gate that answers and a gate that looks like one.
+try {
+  Add-Type -AssemblyName System.Security -ErrorAction Stop
+} catch {
+  Refuse ('this machine cannot load System.Security, so the update''s manifest signature cannot be checked: ' + $_.Exception.Message) 4
+}
+if ($null -eq ('System.Security.Cryptography.Pkcs.SignedCms' -as [type])) {
+  Refuse 'this machine cannot load System.Security.Cryptography.Pkcs.SignedCms, so the update''s manifest signature cannot be checked and the package cannot be trusted' 4
+}
+
+# The same door a connection string goes through before psql sees it: libpq refuses Prisma's query parameters outright (`invalid URI query parameter:
+# schema`), and every `.env` this installation writes carries `?schema=public`. The list is `libpqUrl`'s list in `server/src/recovery/rehearsal.ts`,
+# because two lists that drift are two answers to the same question.
+function Get-LibpqUrl {
+  param([string]$Url)
+  $refused = @('schema', 'connection_limit', 'pool_timeout', 'pgbouncer', 'statement_cache_size', 'socket_timeout')
+  $queryAt = $Url.IndexOf('?')
+  if ($queryAt -lt 0) { return $Url }
+  $base = $Url.Substring(0, $queryAt)
+  $kept = @()
+  foreach ($pair in $Url.Substring($queryAt + 1).Split('&')) {
+    if ($pair -eq '') { continue }
+    $name = $pair.Split('=')[0]
+    if ($refused -contains $name) { continue }
+    $kept += $pair
+  }
+  if ($kept.Count -eq 0) { return $base }
+  return $base + '?' + ($kept -join '&')
+}
+
+function Get-DotEnvValue {
+  param([string]$Path, [string]$Key)
+  foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
+    if ($line -match ('^' + [regex]::Escape($Key) + '=(.*)$')) { return $Matches[1].Trim() }
+  }
+  return ''
+}
+
+if (-not (Test-Path -LiteralPath $Package -PathType Container)) {
+  Refuse ('there is no update package at ' + $Package) 3
+}
+
+$manifestPath = Join-Path $Package 'manifest.json'
+$signaturePath = Join-Path $Package 'manifest.json.sig'
+
+# ---------------------------------------------------------------------------------------------------------------- what Windows knows
+
+# 1. The manifest's own signature. `CheckSignature($true)` verifies the signature over the bytes and does not build the chain: trust here is the
+#    thumbprint comparison the CLI makes against `update-trust.json`, and a chain check would add a second, invisible authority to that decision.
+# 079: the detached signature is verified against the manifest's bytes, in one place that a case can drive (`manifest-signature.ps1`). Decoding a
+# detached signature without its content makes `CheckSignature` throw "Invalid signature" for every package, correctly signed or not - which is what
+# this did, and what refused every update the Windows proof offered it.
+. (Join-Path $PSScriptRoot 'manifest-signature.ps1')
+$signatureState = Get-ManifestSignatureState -ManifestPath $manifestPath -SignaturePath $signaturePath
+$manifestSignature = $signatureState.state
+$manifestThumbprint = $signatureState.thumbprint
+
+# 2. The installer's Authenticode signature, and the thumbprint of whoever signed it. The installer is named by the manifest; a manifest this script
+#    cannot read is not this script's refusal to make - the CLI reads it first and refuses with its own sentence - so the Authenticode half is simply
+#    skipped and the CLI's manifest refusal is what a person sees.
+$installerState = @{ kind = 'manifest-signature-missing' }
+$installerFile = ''
+if (Test-Path -LiteralPath $manifestPath) {
+  try {
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    if ($manifest.installer -and $manifest.installer.file) { $installerFile = [string]$manifest.installer.file }
+  } catch {
+    $installerFile = ''
+  }
+}
+if ($installerFile -ne '') {
+  # The name comes from the manifest, so it is the attacker's to choose, and in slice 2 the file it names is the one that gets executed. Anything that
+  # resolves outside the package is not this package's installer; the CLI refuses it by name and this half simply does not sign-check a file the package
+  # does not carry.
+  $packageRoot = [System.IO.Path]::GetFullPath($Package).TrimEnd('\')
+  $installerPath = [System.IO.Path]::GetFullPath((Join-Path $packageRoot $installerFile))
+  $insidePackage = $installerPath.StartsWith($packageRoot + '\', [System.StringComparison]::OrdinalIgnoreCase)
+  if ($insidePackage -and (Test-Path -LiteralPath $installerPath)) {
+    $auth = Get-AuthenticodeSignature -LiteralPath $installerPath
+    if ($auth.Status -eq 'NotSigned') {
+      $installerState = @{ kind = 'installer-unsigned'; manifestThumbprint = $manifestThumbprint }
+    } elseif ($auth.Status -eq 'HashMismatch') {
+      $installerState = @{ kind = 'installer-hash-mismatch'; manifestThumbprint = $manifestThumbprint }
+    } else {
+      # `Untrusted` lands here too, on purpose: whether the signer is one this machine accepts is the trust file's question, not the certificate
+      # store's, and the CLI is the one holding the trust file.
+      #
+      # The certificate is read from the file's own PKCS#7 with `CreateFromSignedFile`, which builds no chain and makes no trust decision. Reading
+      # `$auth.SignerCertificate` instead is what made a self-signed installer look unsigned under 5.1: with no chain to build, that property comes back
+      # null, and the gate then reported "carries no signature" for a file that carries one - or, worse, the two states became one sentence.
+      $signerThumbprint = ''
+      if ($null -ne $auth.SignerCertificate) {
+        $signerThumbprint = [string]$auth.SignerCertificate.Thumbprint
+      } else {
+        try {
+          $signerThumbprint = [string]([System.Security.Cryptography.X509Certificates.X509Certificate]::CreateFromSignedFile($installerPath)).GetCertHashString()
+        } catch {
+          $signerThumbprint = ''
+        }
+      }
+      if ($signerThumbprint -ne '') {
+        $installerState = @{ kind = 'installer-signed-by'; manifestThumbprint = $manifestThumbprint; thumbprint = $signerThumbprint }
+      } else {
+        # Nothing readable as a signer: not "unsigned" (the file has a signature block), and not "signed by someone": say which, so a reader is not sent
+        # to look at the wrong half.
+        $installerState = @{ kind = 'installer-signature-error'; manifestThumbprint = $manifestThumbprint; reason = ('the installer''s signature could not be checked: ' + [string]$auth.Status) }
+      }
+    }
+  }
+}
+
+# The signature state the CLI reads: the manifest's verdict folded into the installer's, because the CLI takes one state and its own order decides
+# which sentence a person sees. A manifest that does not match its signature wins over anything the installer says.
+$state = $installerState
+if ($manifestSignature -eq 'manifest-signature-mismatch') {
+  $state = @{ kind = 'manifest-signature-mismatch' }
+} elseif ($manifestSignature -eq 'manifest-signature-unattributed') {
+  $state = @{ kind = 'manifest-signature-unattributed' }
+} elseif ($manifestSignature -eq 'manifest-signature-missing') {
+  $state = @{ kind = 'manifest-signature-missing' }
+}
+
+# 3. The applied migration history, asked of the database rather than guessed from the files. It is read here and not in the CLI because it needs the
+#    installation's credentials, and `server/src/cli/update/` is not allowed a second way of talking to PostgreSQL.
+$psql = Join-Path $DataRoot 'Host\pgsql\bin\psql.exe'
+$envFile = Join-Path $DataRoot 'Configuration\.env'
+if (-not (Test-Path -LiteralPath $psql)) {
+  Refuse ('the database client is missing: ' + $psql) 3
+}
+if (-not (Test-Path -LiteralPath $envFile)) {
+  Refuse ('this installation has no .env at ' + $envFile + ', so its database cannot be asked what it has applied') 3
+}
+$databaseUrl = Get-LibpqUrl (Get-DotEnvValue $envFile 'DATABASE_URL')
+if ($databaseUrl -eq '') {
+  Refuse ('the installation .env does not name a DATABASE_URL, so its database cannot be asked what it has applied') 3
+}
+
+$query = 'select migration_name from _prisma_migrations where finished_at is not null order by started_at'
+# Flags first, the connection string last: Windows' psql does not permute its arguments, so anything after the dbname is ignored as an extra argument -
+# the history would come back empty and every package would be refused as "no applied migrations", a gate that says no for the wrong reason.
+$applied = & $psql -t -A -c $query $databaseUrl 2>$null
+if ($LASTEXITCODE -ne 0) {
+  Refuse 'this installation''s applied migrations could not be read from its database' 3
+}
+$appliedList = @()
+foreach ($row in $applied) {
+  $name = ([string]$row).Trim()
+  if ($name -ne '') { $appliedList += $name }
+}
+
+# 4. Free space on the volume the package sits on, which Windows reports better than a stat on a directory would.
+#
+# `$freeSpaceBytes`, not `$freeBytes`: PowerShell variable names are case-insensitive, so the local `$freeBytes = $null` this block used to start with
+# WAS the `$FreeBytes` parameter. It wiped the caller's figure before reading it, every `-FreeBytes` the proof supplied was ignored, and the gate
+# measured instead - which is why A11 and A10 both came back "0 GB free" while the override looked wired.
+$freeSpaceBytes = $null
+if ($FreeBytes -ge 0) {
+  $freeSpaceBytes = $FreeBytes
+} else {
+  # A volume that cannot be resolved is not a volume with no room. The first version of this read `0` for an unreadable volume, so the gate refused every
+  # update as "this machine has 0 GB free, and the update needs 6 GB" - a true-looking refusal about a fact nobody had measured, and one a person cannot
+  # act on. Two routes, and if neither answers, the gate says it cannot tell.
+  # The room the update needs is on the installation's volume, not the package's: a package handed over on a small stick says nothing about the disk the
+  # new files go to, and a clinic with 200 GB free on C: would be refused for the stick's size. `$DataRoot` is where the database and the updates live.
+  $spaceTarget = $DataRoot
+  if (-not (Test-Path -LiteralPath $spaceTarget)) { $spaceTarget = $Package }
+  try {
+    $driveLetter = (Get-Item -LiteralPath $spaceTarget).PSDrive.Name
+    if ($driveLetter -ne '') {
+      $volume = Get-Volume -DriveLetter $driveLetter -ErrorAction Stop
+      if ($null -ne $volume -and $null -ne $volume.SizeRemaining) { $freeSpaceBytes = [int64]$volume.SizeRemaining }
+    }
+  } catch {
+    $freeSpaceBytes = $null
+  }
+  if ($null -eq $freeSpaceBytes) {
+    try {
+      $root = [System.IO.Path]::GetPathRoot((Resolve-Path -LiteralPath $spaceTarget).Path)
+      if ($root -ne '') { $freeSpaceBytes = [int64](New-Object System.IO.DriveInfo($root)).AvailableFreeSpace }
+    } catch {
+      $freeSpaceBytes = $null
+    }
+  }
+  if ($null -eq $freeSpaceBytes) {
+    Refuse ('this machine cannot say how much room it has on the drive holding ' + $spaceTarget + ', so it cannot tell whether the update fits') 3
+  }
+}
+
+# 079: what this gate decided about the room, written where the proof can read it. Not on stdout: the gate's contract is one line, and a diagnostic that
+# breaks it would make every row report two lines and fail for the wrong reason. `-FreeBytes` is echoed as it arrived, so a value lost in the process hop is
+# visible as `supplied=-1` rather than as a mystery.
+try {
+  [System.IO.File]::WriteAllText((Join-Path $env:TEMP 'kelancare-gate-room.txt'), ('supplied=' + [string]$FreeBytes + ' measured=' + [string]$freeSpaceBytes + ' target=' + [string]$spaceTarget))
+} catch { }
+
+# ---------------------------------------------------------------------------------------------------------------- the decision
+
+$node = Join-Path $InstallRoot 'Host\node\node.exe'
+$cli = Join-Path $InstallRoot 'Host\app\dist\cli\update\cli.js'
+if (-not (Test-Path -LiteralPath $node)) { Refuse ('the Node runtime is missing: ' + $node) 3 }
+if (-not (Test-Path -LiteralPath $cli)) { Refuse ('the update gate is not in this installation: ' + $cli) 3 }
+
+$scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('kelancare-update-' + [System.Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $scratch -Force | Out-Null
+try {
+  $signatureFile = Join-Path $scratch 'signature.json'
+  $migrationsFile = Join-Path $scratch 'migrations.json'
+  [System.IO.File]::WriteAllText($signatureFile, ($state | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false)))
+  [System.IO.File]::WriteAllText($migrationsFile, (ConvertTo-Json -InputObject @($appliedList) -Compress), (New-Object System.Text.UTF8Encoding($false)))
+
+  $arguments = @(
+    $cli, 'verify',
+    '--package', $Package,
+    '--installation', (Join-Path $InstallRoot 'Host\app'),
+    '--configuration', (Join-Path $DataRoot 'Configuration'),
+    '--signature', $signatureFile,
+    '--migrations', $migrationsFile
+  )
+  if ($null -ne $freeSpaceBytes) { $arguments += @('--free-bytes', [string]$freeSpaceBytes) }
+
+  # The CLI's line is the answer, printed as it came: one line, and the code is the verdict. A stack trace is not a sentence, so anything the CLI
+  # writes to stderr is kept off the line.
+  $output = & $node @arguments
+  $code = $LASTEXITCODE
+  foreach ($line in @($output)) { if (([string]$line).Trim() -ne '') { Write-Host ([string]$line) } }
+  exit $code
+} finally {
+  Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+}

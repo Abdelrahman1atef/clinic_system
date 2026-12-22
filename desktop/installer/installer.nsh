@@ -53,6 +53,13 @@ Var ClinicHost
 ; The clinic's own configuration, the same file the services are started with.
 !define CLINIC_ENV "C:\ProgramData\Kelancare\Configuration\.env"
 ; Written when this setup created the Owner - a cache of the answer, never the answer itself.
+; 079 (#409): the setup writes the installation record from `${VERSION}`, which electron-builder defines from `desktop/package.json`. If it is ever
+; missing, the setup would write a record naming no version and the gate would compare every update against nothing - so this is a compile error, not
+; a runtime surprise.
+!ifndef VERSION
+  !error "electron-builder did not define VERSION: the installation record would name no version, and the update gate would refuse every update."
+!endif
+
 !define OWNER_MARKER "C:\ProgramData\Kelancare\Configuration\owner-created.txt"
 !include "${__FILEDIR__}\clinic-page.nsh"
 
@@ -371,6 +378,22 @@ FunctionEnd
 
   !insertmacro AppendResultLine "install-host.ps1 exit: $1"
   !insertmacro AppendResultLine "trust-root.ps1 exit: $0"
+
+  ; 079 (#409): the version record, at the end of a successful install and not in the middle of one. The update gate reads one fact about this
+  ; machine - what it is at - and this setup is the only thing that knows it. It used to be written by `native-stack.ps1`, gated on the shell's
+  ; `resources\app\package.json` being there; electron-builder packs the shell into `resources\app.asar`, so that directory never existed, the write
+  ; was skipped with a line in the log, the install reported success, and on every real installation the gate found no version and refused every
+  ; update. A failed install leaves the previous record rather than claiming a version that is half-installed.
+  ${If} $1 == 0
+    nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\write-installation-record.ps1" -Version "${VERSION}"'
+    Pop $R0
+    !insertmacro AppendResultLine "installation record: exit $R0 (0 = written, version ${VERSION})"
+    ${If} $R0 != 0
+      DetailPrint "The installation record was not written: write-installation-record.ps1 exited $R0. The update gate will refuse every update until it exists."
+    ${EndIf}
+  ${Else}
+    !insertmacro AppendResultLine "installation record: not written - the services did not come up, so no version is claimed"
+  ${EndIf}
   DetailPrint "The result of this setup is in $TEMP\kelancare-setup-result.txt"
 
   ; The payload has done its job once the clinic is installed: the program and its runtime are in `C:\Program Files\Kelancare\Host\app` and

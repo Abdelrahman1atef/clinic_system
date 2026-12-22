@@ -236,15 +236,15 @@ test('the script that creates the Owner hands the CLI what it expects, and maps 
   assert.match(script, /BOOTSTRAP_ARGS_FILE/);
   assert.match(script, /OWNER_PASSWORD_FILE/);
   assert.match(script, /"--env-file="/);
-  assert.match(script, /Set-Location -LiteralPath \$WorkDir/);
+  assert.match(script, /Set-Location\s+-LiteralPath\s+\$WorkDir/);
   // UTF-8 without a byte order mark, because a BOM becomes the first character of the password and the Owner cannot sign in with what they typed.
   assert.match(script, /UTF8Encoding\(\$false\)/);
   // Success is the exit code and the report the CLI wrote, never a phrase in the CLI's output: a log line that contains a sentence is not an account
   // of what happened, and this is the step that decides whether the setup tells a clinic its Owner was created.
   assert.match(script, /\[string\]\$ReportFile/);
   assert.match(script, /"--report-file="/);
-  assert.match(script, /\$report\.ok -eq \$true/);
-  assert.match(script, /\$report\.alreadyExists -eq \$true/);
+  assert.match(script, /\$report\.ok\s+-eq\s+\$true/);
+  assert.match(script, /\$report\.alreadyExists\s+-eq\s+\$true/);
   assert.doesNotMatch(script, /-match 'bootstrap complete'/, 'the success of the CLI is not a phrase to match');
   assert.doesNotMatch(script, /-match 'already has an active Owner'/, 'nor is "already exists"');
   assert.match(script, /exit 2/);
@@ -310,8 +310,24 @@ test('the wizard checks the rules it states, in one place, and the lane runs the
   const workflow = fs.readFileSync(path.join(root, '../.github/workflows/windows-installer.yml'), 'utf8');
   // 079 (#393): and it passes `-DallowToChangeInstallationDirectory`, which is what electron-builder passes when the folder question is on. Without
   // it the harness compiles the setup the build must never produce, which is how the page went missing for a merge cycle with every lane green.
-  assert.match(workflow, /makensis -V2 -WX -NOCD -DallowToChangeInstallationDirectory installer\/harness\.nsi/);
-  assert.match(workflow, /makensis -V2 -WX -NOCD -DallowToChangeInstallationDirectory -DBUILD_UNINSTALLER installer\/harness\.nsi/);
+  // 079 (#409): the parts, not the spacing. Pinning the whole contiguous command meant a new `-D` flag - `-DVERSION`, which `installer.nsh` now
+  // requires - redded this test for a reason that has nothing to do with what it checks. What matters is which invocations exist and which defines each
+  // carries: one release pass, one uninstaller pass, and one deliberately without the folder define. Every one of them passes `-DVERSION`, because a
+  // harness that compiles a script the release build refuses is a harness that proves nothing.
+  const harnessLines = workflow
+    .split(/\r?\n/)
+    .filter((line) => !line.trim().startsWith('#') && line.includes('makensis') && line.includes('installer/harness.nsi'));
+  assert.equal(harnessLines.length, 3, `three compile invocations, found ${harnessLines.length}: ${harnessLines.join(' | ')}`);
+  const release = harnessLines.filter((line) => line.includes('-DallowToChangeInstallationDirectory') && !line.includes('-DBUILD_UNINSTALLER'));
+  const uninstaller = harnessLines.filter((line) => line.includes('-DBUILD_UNINSTALLER'));
+  const noFolder = harnessLines.filter((line) => !line.includes('-DallowToChangeInstallationDirectory') && !line.includes('-DBUILD_UNINSTALLER'));
+  assert.equal(release.length, 1, 'one pass that asks the folder question');
+  assert.equal(uninstaller.length, 1, 'one uninstaller pass');
+  assert.equal(noFolder.length, 1, 'one pass without the folder define, which must fail');
+  for (const line of harnessLines) {
+    assert.ok(line.includes('-DVERSION'), `every pass supplies -DVERSION, which installer.nsh requires: ${line.trim()}`);
+    assert.ok(line.includes('-WX'), `every pass keeps -WX, which is what electron-builder passes: ${line.trim()}`);
+  }
   // And the compile without it must fail, with the guard's own words: a guard nobody has watched fire is a guard that may not work.
   assert.match(workflow, /a setup that asks no folder does not build/);
   assert.match(workflow, /the setup would ask no folder/);
@@ -653,7 +669,8 @@ test('the Windows proof takes the install root from the uninstall entry, and pro
   assert.ok(finder, 'one function reads the directory out of the entry');
   assert.match(finder[0], /@\('UninstallString', 'DisplayIcon'\)/, 'UninstallString first, DisplayIcon as the fallback');
   assert.match(finder[0], /Groups\[1\]/, 'a quoted path is read whole, spaces and all');
-  assert.match(script, /\$app = Join-Path \$installed 'Kelan Care Server\.exe'[\s\S]{0,200}Test-Path -LiteralPath \$app/, 'the directory is proved by the executable');
+  // Whitespace-tolerant on purpose: these pin which form a line takes, not how it is spaced, so a reformat does not red a test about behaviour.
+  assert.match(script, /\$app\s*=\s*Join-Path\s+\$installed\s+'Kelan Care Server\.exe'[\s\S]{0,200}Test-Path\s+-LiteralPath\s+\$app/, 'the directory is proved by the executable');
 });
 
 test('the folder file the installer writes can be read back by the script it hands it to', () => {

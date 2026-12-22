@@ -103,6 +103,14 @@ jobs:
           $ErrorActionPreference = 'Stop'
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-wait-for-ready.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-wait-for-ready.ps1 failed at its case above' }
+      # 079: the round trip the acceptance table assumed and never tested - the proof's signing code and the gate's verifying code, in one process.
+      # It was broken: a detached signature decoded without its content throws "Invalid signature" for every package, and the gate refused every update.
+      - name: a detached manifest signature verifies with the content beside it
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\test-manifest-signature.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-manifest-signature.ps1 failed at its case above' }
 
       - name: the machine has no Git and no Node.js
         shell: pwsh
