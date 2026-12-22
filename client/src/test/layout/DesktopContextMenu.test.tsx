@@ -125,7 +125,9 @@ describe('<DesktopContextMenu>', () => {
     expect(items()[0]).toHaveAttribute('aria-disabled', 'true');
     expect(items()[1]).toHaveAttribute('aria-disabled', 'true');
 
-    // The first enabled command is highlighted on open - paste.
+    // The first enabled command is highlighted on open - paste - and highlighted in the app's own accent, not the neutral grey.
+    expect(items()[2].className).toContain('bg-primary-soft');
+    expect(items()[0].className).not.toContain('bg-primary-soft');
     await user.keyboard('{Enter}');
     expect(edit).toHaveBeenCalledWith('paste');
 

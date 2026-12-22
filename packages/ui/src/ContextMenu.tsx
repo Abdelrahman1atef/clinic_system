@@ -144,7 +144,9 @@ export const ContextMenu = ({ open, at, items, label, onSelect, onClose, classNa
                 }}
                 className={cn(
                   'flex w-full items-center justify-between gap-ds-4 rounded-sm px-ds-2 py-ds-1 text-start text-sm',
-                  active ? 'bg-accent-soft text-text' : 'text-text',
+                  // The app's own accent, not the neutral one: a highlighted command should look like the selected row in a list or a table, which is
+                  // what `primary-soft` is everywhere else in this design system.
+                  active ? 'bg-primary-soft text-primary-strong' : 'text-text',
                   disabled ? 'cursor-default opacity-50' : 'cursor-pointer',
                 )}
               >
