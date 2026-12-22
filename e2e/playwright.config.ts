@@ -12,7 +12,10 @@ export default defineConfig({
   testDir: '.',
   testMatch: /.*\.spec\.ts/,
   // 033: the tour screenshot capture is a release step with its own stack (screens/capture.config.ts), never part of the suite.
-  testIgnore: ['screens/**'],
+  // 079 (#389): and neither is `sites/`, whose specs need a *built static site* and no stack at all - `sites/playwright.config.ts`
+  // runs them in their own job. This config would otherwise pick them up by `testMatch` and run them against the stack's base URL,
+  // where the landing page does not exist.
+  testIgnore: ['screens/**', 'sites/**'],
   fullyParallel: false, // the critical path is one continuous story against one shared organisation
   workers: 1,
   forbidOnly: !!process.env.CI,
