@@ -233,6 +233,33 @@ function Check([string]$row, [string]$packageDir, [int]$expectCode, [string]$exp
 }
 
 try {
+  # Everything the table below depends on, printed before it is used. Three Windows runs were spent on wrong assumptions about this environment - a
+  # psql flag form, a psql argument order, and the install root - and each one died somewhere else, naming nothing. A wrong assumption has to cost one
+  # line in a log, not a run.
+  function Report([string]$label, [string]$path) {
+    $state = 'missing'
+    if ($path -ne '' -and (Test-Path -LiteralPath $path)) { $state = 'exists' }
+    Say ('      ' + $label.PadRight(16) + $path + '  (' + $state + ')')
+  }
+  $cliPath = Join-Path $InstallRoot 'Host\app\dist\cli\update\cli.js'
+  $nodePath = Join-Path $InstallRoot 'Host\node\node.exe'
+  $installedPackage = Join-Path $InstallRoot 'Host\app\package.json'
+  Say ''
+  Say '[1b] what this proof is about to rely on'
+  Report 'install root' $InstallRoot
+  Report 'data root' $DataRoot
+  Report 'gate script' $GateScript
+  Report 'gate program' $cliPath
+  Report 'node runtime' $nodePath
+  Report 'installed pkg' $installedPackage
+  Report 'psql' $psql
+  Report 'install .env' $envFile
+  Report 'trust file' $trustFile
+  Report 'template' (Join-Path $script:RepoRoot 'deploy\env.local.example')
+  Report 'package' $accepted
+  Say ('      ' + 'version'.PadRight(16) + $installedVersion)
+  Say ('      ' + 'migrations'.PadRight(16) + $applied.Count.ToString() + ', latest ' + $applied[$applied.Count - 1])
+
   Say ''
   Say '[2] the acceptance table'
   Write-TrustFile 1 @($thumbprint)
