@@ -37,6 +37,19 @@ function Refuse([string]$sentence, [int]$code) {
   exit $code
 }
 
+# 079 (#409): `SignedCms` lives in `System.Security`, and Windows PowerShell 5.1 - which is what a clinic's machine has, and what the setup runs -
+# does not load that assembly on its own. Under pwsh 7 it is loaded already, which is why no run ever showed this: the gate threw
+# `Cannot find type [System.Security.Cryptography.Pkcs.SignedCms]` on the first update it was asked about, on a machine of the kind it exists for, and
+# decided nothing. Loading it here, and saying so if it will not load, is the difference between a gate that answers and a gate that looks like one.
+try {
+  Add-Type -AssemblyName System.Security -ErrorAction Stop
+} catch {
+  Refuse ('this machine cannot load System.Security, so the update''s manifest signature cannot be checked: ' + $_.Exception.Message) 4
+}
+if ($null -eq ('System.Security.Cryptography.Pkcs.SignedCms' -as [type])) {
+  Refuse 'this machine cannot load System.Security.Cryptography.Pkcs.SignedCms, so the update''s manifest signature cannot be checked and the package cannot be trusted' 4
+}
+
 # The same door a connection string goes through before psql sees it: libpq refuses Prisma's query parameters outright (`invalid URI query parameter:
 # schema`), and every `.env` this installation writes carries `?schema=public`. The list is `libpqUrl`'s list in `server/src/recovery/rehearsal.ts`,
 # because two lists that drift are two answers to the same question.

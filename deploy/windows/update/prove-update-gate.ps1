@@ -23,6 +23,19 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# 079 (#409): this file mints CMS signatures, and so does the gate. Windows PowerShell 5.1 does not load `System.Security` on its own - the gate would
+# have thrown `Cannot find type` on the first real update, on the machine it exists for. The proof is run with `powershell.exe` (5.1) on purpose, so
+# this is where that shows up; the sentence names what is missing rather than leaving a bare type error.
+try {
+  Add-Type -AssemblyName System.Security -ErrorAction Stop
+} catch {
+  throw ('this machine cannot load System.Security, so no signature can be made or checked: ' + $_.Exception.Message)
+}
+if ($null -eq ('System.Security.Cryptography.Pkcs.SignedCms' -as [type])) {
+  throw 'this machine cannot load System.Security.Cryptography.Pkcs.SignedCms, so no signature can be made or checked'
+}
+. (Join-Path $PSScriptRoot 'installed-version.ps1')
+
 $script:failures = 0
 function Say([string]$text) { Write-Host $text }
 function Pass([string]$text) { Write-Host ('  PASS  ' + $text) }
@@ -79,12 +92,12 @@ foreach ($row in $rows) { $name = ([string]$row).Trim(); if ($name -ne '') { $ap
 if ($applied.Count -lt 2) { throw ('this database has applied ' + $applied.Count + ' migration(s); the table needs at least two to tell a prefix from a set') }
 Say ('                    applied ' + $applied.Count + ' migrations, latest ' + $applied[$applied.Count - 1])
 
-$installedPackage = Join-Path $InstallRoot 'Host\app\package.json'
-if (-not (Test-Path -LiteralPath $installedPackage)) {
-  throw ('this installation carries no ' + $installedPackage + ', so the version it is at cannot be read. -InstallRoot is "' + $InstallRoot + '".')
-}
-$installedVersion = (Get-Content -LiteralPath $installedPackage -Raw | ConvertFrom-Json).version
-Say ('                    version ' + $installedVersion)
+# 079 (#409): the same order the gate uses, in `installed-version.ps1`, so the packages this table builds are for the version the gate will compare
+# them against. Reading `Host\app\package.json` here - the server's, `1.0.0` - is what made the first run build packages for a version no gate would
+# accept.
+$installed = Get-InstalledVersion -InstallRoot $InstallRoot -DataRoot $DataRoot
+$installedVersion = $installed.version
+Say ('                    version ' + $installedVersion + '  (from ' + $installed.source + ')')
 
 # ---------------------------------------------------------------------------------------------------------------- the certificates
 
@@ -243,7 +256,6 @@ try {
   }
   $cliPath = Join-Path $InstallRoot 'Host\app\dist\cli\update\cli.js'
   $nodePath = Join-Path $InstallRoot 'Host\node\node.exe'
-  $installedPackage = Join-Path $InstallRoot 'Host\app\package.json'
   Say ''
   Say '[1b] what this proof is about to rely on'
   Report 'install root' $InstallRoot
@@ -251,7 +263,8 @@ try {
   Report 'gate script' $GateScript
   Report 'gate program' $cliPath
   Report 'node runtime' $nodePath
-  Report 'installed pkg' $installedPackage
+  Report 'version file' $installed.source
+  Say ('      ' + 'powershell'.PadRight(16) + $PSVersionTable.PSVersion.ToString())
   Report 'psql' $psql
   Report 'install .env' $envFile
   Report 'trust file' $trustFile
@@ -289,6 +302,14 @@ try {
 
   $replaced = New-Package -Name 'A5' -ReplaceInstallerAfterSigning
   Check 'A5 installer replaced under an untouched manifest' $replaced 4 'the installer in the update package is not the one its manifest describes'
+
+  # A6b: the gate's own idea of the installed version. The proof reads it from `installed-version.ps1`; the gate reads it from `machine.ts`. A package
+  # one patch older than what the proof read is refused with a sentence naming the version the gate read, so a drift between the two shows up as a
+  # failing row that prints both, instead of a table that passes while comparing different versions.
+  $olderVersion = ([string]$installedVersion).Split('.') | ForEach-Object { [int]$_ }
+  $older = ('{0}.{1}.{2}' -f $olderVersion[0], $olderVersion[1], [math]::Max(0, $olderVersion[2] - 1))
+  $gateView = New-Package -Name 'A6b' -Version $older
+  Check 'A6b the version the gate read' $gateView 3 ('this installation is kelancare ' + $installedVersion)
 
   $sameVersion = New-Package -Name 'A6' -Version $installedVersion
   Check 'A6 the version already installed' $sameVersion 3 ('the update package is for kelancare ' + $installedVersion + ', and this installation is kelancare ' + $installedVersion)
