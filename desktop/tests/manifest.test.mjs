@@ -298,8 +298,13 @@ test('the wizard checks the rules it states, in one place, and the lane runs the
   // The compile job passes `-WX`, because electron-builder's does: a function nothing calls in the uninstaller's pass, and a variable nothing sets, are
   // both warnings there and both were failures in the build. A harness without the flag passes on code the build refuses.
   const workflow = fs.readFileSync(path.join(root, '../.github/workflows/windows-installer.yml'), 'utf8');
-  assert.match(workflow, /makensis -V2 -WX -NOCD installer\/harness\.nsi/);
-  assert.match(workflow, /makensis -V2 -WX -NOCD -DBUILD_UNINSTALLER installer\/harness\.nsi/);
+  // 079 (#393): and it passes `-DallowToChangeInstallationDirectory`, which is what electron-builder passes when the folder question is on. Without
+  // it the harness compiles the setup the build must never produce, which is how the page went missing for a merge cycle with every lane green.
+  assert.match(workflow, /makensis -V2 -WX -NOCD -DallowToChangeInstallationDirectory installer\/harness\.nsi/);
+  assert.match(workflow, /makensis -V2 -WX -NOCD -DallowToChangeInstallationDirectory -DBUILD_UNINSTALLER installer\/harness\.nsi/);
+  // And the compile without it must fail, with the guard's own words: a guard nobody has watched fire is a guard that may not work.
+  assert.match(workflow, /a setup that asks no folder does not build/);
+  assert.match(workflow, /the setup would ask no folder/);
   // What the harness writes is a build artefact, not the product: it writes into the installer folder, and the folder's ignore file covers both files.
   // The first version wrote `compile-check.exe` into whatever directory makensis was run from, and it was committed to the repo root.
   assert.match(harness, /OutFile "\$\{__FILEDIR__\}\\compile-check\.exe"/);

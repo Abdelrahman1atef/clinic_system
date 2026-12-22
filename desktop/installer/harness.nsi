@@ -46,6 +46,13 @@ InstallDir "$TEMP\kelancare-compile-check"
   FunctionEnd
 
   !insertmacro MUI_PAGE_WELCOME
+  ; 079 (#393): the folder question, in the place electron-builder puts it - `assistedInstaller.nsh` inserts this page under exactly this define and
+  ; nowhere else. The harness had the build's gap as well as the build: it went from the welcome page straight to the clinic's own page, so it
+  ; compiled happily on a setup that never asks where to install. `installer.nsh` now refuses to compile without the define, so this block is the
+  ; page compiled, in the order the clinic sees it: welcome, folder, clinic details, install, finish.
+  !ifdef allowToChangeInstallationDirectory
+    !insertmacro MUI_PAGE_DIRECTORY
+  !endif
   !insertmacro customPageAfterChangeDir
   !insertmacro MUI_PAGE_INSTFILES
   !insertmacro MUI_LANGUAGE "English"
