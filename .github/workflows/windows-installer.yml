@@ -18,9 +18,13 @@ on:
       - '.github/workflows/windows-installer.yml'
   workflow_dispatch:
 
+# 079 (#421): the other three Windows workflows cancel in progress, because their answers go stale the moment a newer head lands and cancelling
+# them saves runner time. This one produces the artifact a person waits for, so a second dispatch on the same ref queues behind it instead of killing
+# a build twenty minutes into the payload step - on 2026-12-22 that happened, and the cost was 300 MB of downloads and the artifact itself, with
+# nothing actually failing. A finished artifact of the previous master is still a valid thing to hand a clinic; a cancelled run is nothing.
 concurrency:
   group: windows-installer-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
