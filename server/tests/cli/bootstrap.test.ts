@@ -195,6 +195,22 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
     expect(parseArgs([...base, '--owner-is-provider']).ownerIsProvider).toBe(true);
   });
 
+  // Owner's report 2026-12-22: the desktop setup creates the Owner before anyone types a name, and the name it showed
+  // was one this command invented - "Owner" / "Account" - which reached the dashboard as *OWNER account*, in English,
+  // inside the Arabic interface. A name nobody typed is not a name: it stays empty, and the interface greets a person
+  // who has none. The flags still win when they are given.
+  it('leaves the Owner\'s name empty when nobody gave one, instead of inventing a stand-in', async () => {
+    const unnamed = parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test', '--country', 'EG']);
+    expect(unnamed).toMatchObject({ ownerFirstName: '', ownerLastName: '' });
+    expect(parseArgs(['--org-name', 'X', '--owner-email', 'owner@x.test', '--country', 'EG', '--owner-first-name', 'Ali', '--owner-last-name', 'Atef']))
+      .toMatchObject({ ownerFirstName: 'Ali', ownerLastName: 'Atef' });
+
+    const result = await runBootstrap({ ...ARGS, ownerFirstName: '', ownerLastName: '' }, 'Tr0ub4dor-Strong!');
+    const stored = await prisma.user.findUniqueOrThrow({ where: { id: result.owner.id } });
+    expect(stored.first_name).toBe('');
+    expect(stored.last_name).toBe('');
+  });
+
   it('creates the Owner a provider when asked; the clinic\'s default fees start not set and billing unconfirmed', async () => {
     const result = await runBootstrap({ ...ARGS, ownerIsProvider: true }, 'Tr0ub4dor-Strong!');
     expect((await prisma.user.findUniqueOrThrow({ where: { id: result.owner.id } })).is_provider).toBe(true);

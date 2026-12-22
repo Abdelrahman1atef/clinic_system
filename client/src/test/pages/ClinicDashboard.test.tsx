@@ -205,6 +205,24 @@ describe('<ClinicDashboard>', () => {
       expect(screen.getByRole('time')).toHaveAttribute('dateTime', localToday());
       expect(screen.queryByRole('region', { name: 'بطاقتي' })).toBeNull();
     });
+
+    // Owner's report 2026-12-22: a clinic installed from the desktop setup greeted its Owner as *OWNER account* — the
+    // stand-in name the bootstrap command invented for a person nobody had named — in English, inside the Arabic
+    // interface. The heading reads the person's name when they have one and the plain greeting when they do not.
+    it('greets a person who has no name with the plain Arabic greeting, never a stand-in or a role label', async () => {
+      await switchLanguage('ar');
+      renderDashboard({ ...doctor, first_name: '', last_name: '', first_name_ar: null, last_name_ar: null } as typeof doctor);
+      const greeting = screen.getByRole('heading', { level: 1 });
+      expect(greeting.textContent).toBe('مرحباً');
+      expect(greeting.textContent).not.toMatch(/OWNER|Owner|account|doctor/i);
+    });
+
+    it('greets a person who has no name in English with the plain greeting', async () => {
+      renderDashboard({ ...doctor, first_name: '', last_name: '', first_name_ar: null, last_name_ar: null } as typeof doctor);
+      const greeting = screen.getByRole('heading', { level: 1 });
+      expect(greeting.textContent).toBe('Welcome');
+      expect(greeting.textContent).not.toMatch(/OWNER|Owner|account/);
+    });
   });
 
   describe("Today's statistics (FR-105)", () => {

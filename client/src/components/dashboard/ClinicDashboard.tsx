@@ -7,13 +7,13 @@ import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { visibleSections } from '../../layout/navigation';
 import { localToday, dateLocale } from '../../utils/date';
-import { personNames } from '../../utils/names';
 import { Button, cn } from '../ui';
 import { useTodayBoard } from '../appointments/useTodayBoard';
 import { patientCardOf } from '../appointments/todayGroups';
 import { PatientSearchBox } from '../patients/PatientSearchBox';
 import { PreVisitPanel } from '../patients/PreVisitPanel';
 import { BillsToCollect } from './BillsToCollect';
+import { greetingTitle } from './dashboardHeading';
 import { TodayAtAGlance } from './TodayAtAGlance';
 import { TodayStats } from './TodayStats';
 import { WaitingList } from './WaitingList';
@@ -91,7 +91,7 @@ export const ClinicDashboard = () => {
   // panel reads the day itself — smoke walk 1 D1 (FR-113).
   const [preview, setPreview] = useState<{ patientId: string; card?: TodayCard } | null>(null);
 
-  // Smoke walk 1: the Arabic name in the Arabic interface (English without one).
+  // The clinic's day, written out in the reader's language (021 smoke walk 1).
   const subtitle = new Date(`${date}T00:00:00Z`).toLocaleDateString(dateLocale(i18n.language), {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
   });
@@ -101,7 +101,6 @@ export const ClinicDashboard = () => {
   const reception = roles.includes('receptionist') && !isProvider;
   const waiting = <WaitingList board={board} date={waitingDate} onDateChange={(value) => setDay(value === date ? undefined : value)} onOpen={(card) => setPreview({ patientId: card.patient.id, card })} />;
 
-  const name = user ? personNames(user, i18n.language).primary : '';
   const newPatient = (
     can('patients', 'create') && (
       <Button onClick={() => navigate('/patients/new')}>
@@ -117,7 +116,7 @@ export const ClinicDashboard = () => {
           <div className="flex min-w-0 items-center gap-ds-3">
             <span className="inline-flex shrink-0 text-primary [&>svg]:h-6 [&>svg]:w-6" aria-hidden="true"><LayoutDashboard /></span>
             <div className="min-w-0">
-              <h1 className="truncate text-h2 font-semibold text-text">{t('dashboard.greeting', { name })}</h1>
+              <h1 className="truncate text-h2 font-semibold text-text">{greetingTitle(user, i18n.language, t)}</h1>
               <div className="mt-1 flex flex-wrap items-center gap-x-ds-2 text-sm text-text-secondary">
                 <span className="truncate">{roleLabel}</span>
                 {user?.employee_number && <><span aria-hidden="true">·</span><span>{t('dashboard.employee_number')}: <bdi dir="ltr" className="font-medium">{user.employee_number}</bdi></span></>}

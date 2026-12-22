@@ -11,8 +11,8 @@
  *   --currency <ISO-4217>        optional, default: the country's - never a market nobody chose (#250)
  *   --branch-name <name>         optional, default "Main"
  *   --owner-email <email>        required
- *   --owner-first-name <name>    optional, default "Owner"
- *   --owner-last-name <name>     optional, default "Account"
+ *   --owner-first-name <name>    optional (empty when nobody types one: a name is the person's, not a stand-in)
+ *   --owner-last-name <name>     optional (as above)
  *   --set-password <email>       instead of creating: set this clinic Owner's password again, from this machine (079, #153)
  *   --owner-is-provider          optional flag: the Owner also treats patients (049, MVP v1.47 §5 SR8 — created with
  *                                *Is provider*, so a solo doctor-owner books and starts visits without visiting *Users*)
@@ -297,8 +297,12 @@ export const parseArgs = (argv: string[], fromFile: BootstrapArgsFile = {}): Boo
     currency: (pick('currency', fromFile.currency) ?? countryDefaults.currency).toUpperCase(),
     branchName: pick('branch-name', fromFile.branchName) ?? 'Main',
     ownerEmail,
-    ownerFirstName: pick('owner-first-name', fromFile.ownerFirstName) ?? 'Owner',
-    ownerLastName: pick('owner-last-name', fromFile.ownerLastName) ?? 'Account',
+    // Owner's report 2026-12-22: these used to default to "Owner" / "Account", which is a stand-in for a person rather
+    // than their name - and it reached the screen: every clinic created from the desktop setup greeted its Owner as
+    // *OWNER account*, in English, inside the Arabic interface. A name nobody typed stays empty, and the interface
+    // greets a person who has none (the Owner sets their own name under *Users*).
+    ownerFirstName: pick('owner-first-name', fromFile.ownerFirstName) ?? '',
+    ownerLastName: pick('owner-last-name', fromFile.ownerLastName) ?? '',
     ownerIsProvider: argv.includes('--owner-is-provider') || fromFile.ownerIsProvider === true,
   };
 };
