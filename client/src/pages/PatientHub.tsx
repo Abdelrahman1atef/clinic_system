@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCondensedHeader } from '../hooks/useCondensedHeader';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CalendarPlus, ClipboardList, FileText, MessageSquare, Stethoscope, Upload, User, UserPen } from 'lucide-react';
@@ -9,7 +10,6 @@ import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { useEntitlements } from '../hooks/useEntitlements';
-import { useCondensedHeader } from '../hooks/useCondensedHeader';
 import { useFormatTime } from '../utils/time';
 import { localToday } from '../utils/date';
 import { personNames } from '../utils/names';
@@ -99,7 +99,9 @@ export default function PatientHub() {
   // 037 (MVP v1.33 §8 rule 21): the check-in invoice paid right after a walk-in (*Take the consultation fee now*).
   const [payment, setPayment] = useState<Pick<PaymentDialogProps, 'invoiceId' | 'ticketVisit'> | null>(null);
   const perioExam = useStartPerioExam(id);
-  // Smoke walk 1 (FR-001): the pinned header condenses to one line once the page scrolls past it.
+  // Smoke walk 1 (FR-001): the pinned header condenses to one line once the page scrolls past it. #407: the condensed line
+  // now carries the patient's primary action as a button beside *More*, so the thing done most often on this page is one
+  // press away while the header is pinned.
   const pinnedRef = useRef<HTMLDivElement>(null);
   const condensed = useCondensedHeader(pinnedRef);
 
@@ -331,7 +333,7 @@ export default function PatientHub() {
         <div>
           <div
             ref={pinnedRef}
-            className="sticky -top-ds-7 z-20 -mx-ds-7 -mt-ds-7 mb-ds-5 bg-bg px-ds-7 pt-ds-7 shadow-xs"
+            className="sticky -top-ds-7 z-20 -mx-ds-7 mb-ds-4 bg-bg px-ds-7 pt-ds-3 shadow-xs"
             data-testid="hub-header"
             data-condensed={condensed ? 'true' : undefined}
           >

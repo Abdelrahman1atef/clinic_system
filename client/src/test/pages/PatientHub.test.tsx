@@ -217,10 +217,11 @@ describe('<PatientHub>', () => {
         expect(h.queryByRole('button', { name: /BOP/ })).toBeNull();
         expect(h.getByRole('tablist', { name: 'Patient sections' })).toBeInTheDocument();
 
-        // The quick actions stay in the header, in the More menu.
-        expect(h.queryByRole('button', { name: 'Book appointment' })).toBeNull();
+        // #407: the patient's primary action stays on the compact line as a button - the thing done most often on this
+        // page is not one press behind *More* - and the rest of the quick actions stay in the menu.
+        expect(h.getByRole('button', { name: 'Book appointment' })).toBeInTheDocument();
         await user.click(h.getByRole('button', { name: 'More' }));
-        expect(await screen.findByRole('button', { name: 'Book appointment' })).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Edit patient' })).toBeInTheDocument();
         await user.keyboard('{Escape}');
 
         const show = h.getByRole('button', { name: 'Show details' });

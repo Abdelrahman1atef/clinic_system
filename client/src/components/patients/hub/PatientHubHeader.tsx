@@ -279,7 +279,12 @@ export function PatientHubHeader({
       {onCourse.length > 0 && <OnCourseChip courses={onCourse} />}
     </>
   );
-  const moreMenu = actions.length > 0 && (
+  // #407: the one action the code already marks as primary (Book appointment) stays on the compact line as a button; the
+  // rest of the quick actions are one press away in *More*. Nothing is hard-coded here: an action that carries
+  // `variant: 'primary'` is the one shown, and if none does the menu keeps them all, as before.
+  const primaryAction = actions.find((action) => action.variant === 'primary');
+  const secondaryActions = primaryAction ? actions.filter((action) => action !== primaryAction) : actions;
+  const moreMenu = (list: HubAction[]) => list.length > 0 && (
     <>
       <Button ref={moreRef} variant="secondary" size="sm" aria-expanded={moreOpen} aria-haspopup="dialog" onClick={() => setMoreOpen((v) => !v)}>
         <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
@@ -287,7 +292,7 @@ export function PatientHubHeader({
       </Button>
       <Popover open={moreOpen} onClose={() => setMoreOpen(false)} anchor={moreRef} label={t('hub.actions.label')} placement="bottom">
         <div className="flex min-w-[220px] flex-col gap-ds-2">
-          <ActionList actions={actions} layout="menu" onDone={() => setMoreOpen(false)} />
+          <ActionList actions={list} layout="menu" onDone={() => setMoreOpen(false)} />
         </div>
       </Popover>
     </>
@@ -329,7 +334,8 @@ export function PatientHubHeader({
                 {todays.label}
               </Button>
             )}
-            {moreMenu}
+            {primaryAction && <ActionList actions={[primaryAction]} layout="row" />}
+            {moreMenu(secondaryActions)}
           </div>
         </div>
         {errorAlert}
@@ -421,7 +427,7 @@ export function PatientHubHeader({
               </Button>
             </div>
           )}
-          {wide ? <ActionList actions={actions} layout="row" /> : moreMenu}
+          {wide ? <ActionList actions={actions} layout="row" /> : moreMenu(actions)}
         </div>
       </div>
       {errorAlert}
