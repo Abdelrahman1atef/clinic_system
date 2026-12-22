@@ -45,6 +45,11 @@ test('the installer is a per-machine NSIS build, and every file it names is in t
   assert.equal(build.appId, 'app.kelancare.desktop');
   assert.equal(build.nsis?.perMachine, true, 'a per-user install cannot register a service, and the host side needs elevation anyway');
   assert.equal(build.nsis?.oneClick, false);
+  // 079 (#153): the clinic chooses where it goes. This flag is the whole page - `electron-builder` only inserts `MUI_PAGE_DIRECTORY` when it is set,
+  // and the setup then reads `$INSTDIR` in the page, in `customInstall` and in `customUnInstall`. It was `true` on the branch that delivered the page
+  // and `false` on the head that merged, because a rebase dropped this one line and nothing read it: the chosen-folder lane installs with `/S /D=`,
+  // which sets `$INSTDIR` without a page, so it passed on a setup that never offered the choice. Nothing in the tree asserted the flag; this does.
+  assert.equal(build.nsis?.allowToChangeInstallationDirectory, true, 'without this the setup has no install-location page and the clinic cannot choose the folder');
   assert.ok(build.win?.target?.some((target) => (target.target ?? target) === 'nsis'));
   assert.ok(exists(build.win.icon), `${build.win.icon} is named but missing`);
   // The icon is the brand's, not a coloured tile: the mark the store uses, at the sizes Windows asks for. A .ico rather than a .png because the

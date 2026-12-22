@@ -60,7 +60,7 @@
     "nsis": {
       "oneClick": false,
       "perMachine": true,
-      "allowToChangeInstallationDirectory": false,
+      "allowToChangeInstallationDirectory": true,
       "include": "installer/installer.nsh",
       "runAfterFinish": true,
       "createDesktopShortcut": true,
