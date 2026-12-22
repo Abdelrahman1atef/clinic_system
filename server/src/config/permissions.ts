@@ -182,6 +182,17 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('accounting', 'export',                     true,  false, false,      false,     false,     false),
   row('accounting_payroll', 'read',               true,  false, false,      false,     false,     false),
   row('accounting_payroll', 'prepare',            true,  false, false,      false,     false,     false),
+  // 079 WP-15 T098 (master §13.2, §13.3): the inventory, procurement and equipment capabilities. Stock, suppliers and fixed
+  // assets are no longer reachable only through `accounting`: an inventory-only clinic holds these, and a clinic that already
+  // bought accounting keeps its own pair on the same routes. Owner and Admin hold them; nothing here confers posting, payroll
+  // or general-ledger access.
+  row('inventory', 'read',                        true,  true,  false,      false,     false,     false),
+  row('inventory', 'prepare',                     true,  true,  false,      false,     false,     false),
+  row('procurement', 'read',                      true,  true,  false,      false,     false,     false),
+  row('procurement', 'prepare',                   true,  true,  false,      false,     false,     false),
+  row('equipment', 'read',                        true,  true,  false,      false,     false,     false),
+  row('equipment', 'prepare',                     true,  true,  false,      false,     false,     false),
+  row('equipment', 'approve',                     true,  true,  false,      false,     false,     false),
   row('einvoicing', 'read',                       true,  true,  false,      false,     false,     true),
   row('einvoicing', 'manage',                     true,  false, false,      false,     false,     false),
   row('documents', 'read',                        true,  true,  true,       true,      false,     false),
