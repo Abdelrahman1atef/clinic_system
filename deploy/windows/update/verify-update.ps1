@@ -157,7 +157,9 @@ if ($databaseUrl -eq '') {
 }
 
 $query = 'select migration_name from _prisma_migrations where finished_at is not null order by started_at'
-$applied = & $psql $databaseUrl -tAc $query 2>$null
+# `-t -A -c` as three flags, not `-tAc`: on Windows the combined form left psql treating the statement as an extra argument, so the history came back empty
+# and every package would have been refused as "no applied migrations" - a gate that says no for the wrong reason.
+$applied = & $psql $databaseUrl -t -A -c $query 2>$null
 if ($LASTEXITCODE -ne 0) {
   Refuse 'this installation''s applied migrations could not be read from its database' 3
 }
