@@ -84,6 +84,8 @@ describe('the patient hub', () => {
   it('sends from the header in three clicks: Message → template → Send (SC-001)', async () => {
     const user = userEvent.setup();
     renderHub();
+    // #407: the header is one line plus the tabs, so the secondary actions are one press away in *More*.
+    await user.click(await screen.findByRole('button', { name: 'More' }));
     await user.click(await screen.findByRole('button', { name: 'Message' }));
     const dialog = await findDialog();
     await waitFor(() => expect(dialog.getByLabelText('Template')).toHaveValue('gen-wa-en'));
@@ -100,7 +102,8 @@ describe('the patient hub', () => {
     await user.click(await screen.findByRole('tab', { name: 'Messages' }));
     expect(await screen.findByText('No messages yet')).toBeInTheDocument();
     expect(messagesApi.forPatient).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole('button', { name: 'Message' }));
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('button', { name: 'Message' }));
     const dialog = await findDialog();
     await user.selectOptions(dialog.getByLabelText('Template'), 'rem-wa-en');
     await waitFor(() => expect(sendIn(dialog)).toBeEnabled());
