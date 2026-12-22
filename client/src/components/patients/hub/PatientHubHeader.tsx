@@ -282,6 +282,46 @@ export function PatientHubHeader({
   // #407: the one action the code already marks as primary (Book appointment) stays on the compact line as a button; the
   // rest of the quick actions are one press away in *More*. Nothing is hard-coded here: an action that carries
   // `variant: 'primary'` is the one shown, and if none does the menu keeps them all, as before.
+  // #407: what a clinic reads at a glance on a patient - the balance, the next appointment, the periodontal status and the
+  // skin count. They are on the compact pinned line as well as in the full block: making the header one line must not lose
+  // the numbers the page exists to show.
+  const glanceChips = (
+    <>
+          {/* 022 US5 (FR-010): the balance — only where the summary carries it (Invoices Read). */}
+          {summary.balance && onOpenBilling && (
+            <BalanceChip balance={summary.balance} currency={user?.organization?.currency ?? 'SAR'} language={i18n.language} onOpen={onOpenBilling} />
+          )}
+          {next && (
+            // v1.29 (audit AUD-20): another provider's appointment is shown; with own scope it does not open (404).
+            <Chip
+              aria-label={t('hub.header.next_appointment', { date: dayFmt(next.date), time: fmt(next.start_time), provider: personName(next.provider) })}
+              disabled={!(canFully('appointments', 'read') || next.provider.id === user?.id)}
+              onClick={() => onOpenAppointment(next.id)}
+            >
+              <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('hub.header.next_appointment', { date: dayFmt(next.date), time: fmt(next.start_time), provider: personName(next.provider) })}
+            </Chip>
+          )}
+          {perio && (
+            <Chip onClick={onOpenPerio}>
+              <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('hub.header.perio', { date: dayFmt(perio.last_exam.exam_date), bop: bop == null ? '—' : `${bop.toFixed(1)}%` })}
+              {assessment?.stage && <Badge variant="info">{t('hub.header.stage_grade', { stage: assessment.stage, grade: assessment.grade ?? '—' })}</Badge>}
+              {assessment?.next_recall_date && (
+                <Badge variant={recallPast ? 'warning' : 'neutral'}>{t('hub.header.recall_due', { date: dayFmt(assessment.next_recall_date) })}</Badge>
+              )}
+            </Chip>
+          )}
+          {summary.skin && (
+            <Chip onClick={onOpenSkin}>
+              <ScanFace className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('hub.header.skin', { count: summary.skin.active })}
+              {summary.skin.flagged > 0 && <Badge variant="danger">{t('hub.header.skin_flagged', { count: summary.skin.flagged })}</Badge>}
+              {summary.skin.open_biopsies > 0 && <Badge variant="warning">{t('hub.header.skin_biopsies', { count: summary.skin.open_biopsies })}</Badge>}
+            </Chip>
+          )}
+    </>
+  );
   const primaryAction = actions.find((action) => action.variant === 'primary');
   const secondaryActions = primaryAction ? actions.filter((action) => action !== primaryAction) : actions;
   const moreMenu = (list: HubAction[]) => list.length > 0 && (
@@ -327,6 +367,7 @@ export function PatientHubHeader({
               {alertChipsFor(false)}
             </span>
           )}
+          <div className="flex flex-wrap items-center gap-ds-2">{glanceChips}</div>
           {detailsToggle}
           <div className="ms-auto flex flex-wrap items-center gap-ds-2" role="group" aria-label={t('hub.actions.label')}>
             {todays && (
@@ -382,39 +423,7 @@ export function PatientHubHeader({
                 </span>
               </Chip>
             )}
-            {/* 022 US5 (FR-010): the balance — only where the summary carries it (Invoices Read). */}
-            {summary.balance && onOpenBilling && (
-              <BalanceChip balance={summary.balance} currency={user?.organization?.currency ?? 'SAR'} language={i18n.language} onOpen={onOpenBilling} />
-            )}
-            {next && (
-              // v1.29 (audit AUD-20): another provider's appointment is shown; with own scope it does not open (404).
-              <Chip
-                aria-label={t('hub.header.next_appointment', { date: dayFmt(next.date), time: fmt(next.start_time), provider: personName(next.provider) })}
-                disabled={!(canFully('appointments', 'read') || next.provider.id === user?.id)}
-                onClick={() => onOpenAppointment(next.id)}
-              >
-                <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
-                {t('hub.header.next_appointment', { date: dayFmt(next.date), time: fmt(next.start_time), provider: personName(next.provider) })}
-              </Chip>
-            )}
-            {perio && (
-              <Chip onClick={onOpenPerio}>
-                <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
-                {t('hub.header.perio', { date: dayFmt(perio.last_exam.exam_date), bop: bop == null ? '—' : `${bop.toFixed(1)}%` })}
-                {assessment?.stage && <Badge variant="info">{t('hub.header.stage_grade', { stage: assessment.stage, grade: assessment.grade ?? '—' })}</Badge>}
-                {assessment?.next_recall_date && (
-                  <Badge variant={recallPast ? 'warning' : 'neutral'}>{t('hub.header.recall_due', { date: dayFmt(assessment.next_recall_date) })}</Badge>
-                )}
-              </Chip>
-            )}
-            {summary.skin && (
-              <Chip onClick={onOpenSkin}>
-                <ScanFace className="h-3.5 w-3.5" aria-hidden="true" />
-                {t('hub.header.skin', { count: summary.skin.active })}
-                {summary.skin.flagged > 0 && <Badge variant="danger">{t('hub.header.skin_flagged', { count: summary.skin.flagged })}</Badge>}
-                {summary.skin.open_biopsies > 0 && <Badge variant="warning">{t('hub.header.skin_biopsies', { count: summary.skin.open_biopsies })}</Badge>}
-              </Chip>
-            )}
+            {glanceChips}
           </div>
         </div>
         <div className={cn('flex flex-wrap items-center gap-ds-2', wide ? 'max-w-[55%] justify-end' : 'w-full')} role="group" aria-label={t('hub.actions.label')}>

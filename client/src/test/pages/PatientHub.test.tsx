@@ -222,10 +222,11 @@ describe('<PatientHub>', () => {
         expect(h.getByText('+966500000001')).toBeInTheDocument();
         expect(h.getByRole('button', { name: /Penicillin/ })).toBeInTheDocument();
         expect(h.getByRole('button', { name: /Repeated no-shows/ })).toBeInTheDocument();
-        // The rest waits behind Show details.
+        // The clinical glance chips stay on the line - the next appointment and the periodontal status are what a clinic reads
+        // at a glance - while the rest of the identity waits behind Show details.
         expect(h.queryByText('Jordan')).toBeNull();
-        expect(h.queryByRole('button', { name: /Next:/ })).toBeNull();
-        expect(h.queryByRole('button', { name: /BOP/ })).toBeNull();
+        expect(h.getByRole('button', { name: /Next:/ })).toBeInTheDocument();
+        expect(h.getByRole('button', { name: /BOP/ })).toBeInTheDocument();
         expect(h.getByRole('tablist', { name: 'Patient sections' })).toBeInTheDocument();
 
         // #407: the patient's primary action stays on the compact line as a button - the thing done most often on this
