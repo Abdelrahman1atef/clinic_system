@@ -848,9 +848,8 @@ test('a managed install hands the clinic over in a file beside the setup, and th
     assert.match(reader[0], new RegExp(`FileReadUTF16LE \\$0 \\$${value}\\b`), `${value} is read as UTF-16`);
   }
   assert.equal(/[^6]FileRead\s/.test(reader[0]), false, 'and no value is read through the code page');
-  // The environment fallback cannot carry the Arabic name and says so rather than creating a clinic without one in silence: `ReadEnvStr` returns empty
-  // for a value outside the code page, and an empty Arabic name is a legitimate state, so this cannot be a refusal - it is a line in the result file
-  // that names the hand-off which does work.
+  // Whether the environment fallback carries an Arabic name is unverified (#439), and an empty Arabic name is a legitimate state, so this cannot be a
+  // refusal: it is a line in the result file that names the hand-off which does work, for the case where a value was handed over and lost.
   assert.match(
     code,
     /ReadEnvStr \$ClinicPassword "KELANCARE_OWNER_PASSWORD"[\s\S]{0,900}?\$\{If\} \$ClinicNameAr == ""[\s\S]{0,700}?clinic: no Arabic name - this build's environment cannot carry one; put kelancare-clinic\.txt and kelancare-owner-password\.txt beside the setup/,

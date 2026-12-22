@@ -261,11 +261,14 @@ Function CreateOwnerStep
     Delete "${OWNER_MARKER}"
   ${EndIf}
   ${If} ${Silent}
-    ; 079: the answers come from a file when the setup carries one, and from the environment when it does not. The environment is where a value with
-    ; Arabic in it arrives empty: the Windows lane gave this setup `KELANCARE_CLINIC_NAME_AR` and `ReadEnvStr` handed back nothing at all, while the four
-    ; ASCII answers came through whole - so the clinic was created with an Arabic name of no characters, not with question marks, and the loss was in
-    ; the hand-off and not in the write this lane also fixes. A file has no such step in it: these are the two files the page writes, in the format
-    ; `create-owner.ps1` already reads, and a managed install can put them beside the setup instead of teaching a deployment tool about the environment.
+    ; 079: the answers come from a file when the setup carries one, and from the environment when it does not. One hand-off shape rather than two: these
+    ; are the two files the page writes, in the format `create-owner.ps1` already reads, and a managed install can put them beside the setup instead of
+    ; teaching a deployment tool about five environment variables.
+    ;
+    ; This is a design choice and it is not a fix for a measured defect. Nothing has measured whether the environment path carries a non-ASCII value - the
+    ; reading of the NSIS source says it should (`ReadEnvStr` calls `ExpandEnvironmentStrings`, the W variant in a Unicode build), and the one observation
+    ; that said otherwise came from a database read that could not see the row (#437). #439 is the run that settles it. Until then the two paths are not
+    ; proven equal, and this one is the one that is proved.
     ${If} ${FileExists} "$EXEDIR\kelancare-clinic.txt"
       StrCpy $ClinicValuesFile "$EXEDIR\kelancare-clinic.txt"
       StrCpy $ClinicPasswordFile "$EXEDIR\kelancare-owner-password.txt"
@@ -276,10 +279,9 @@ Function CreateOwnerStep
       ReadEnvStr $ClinicCountry "KELANCARE_CLINIC_COUNTRY"
       ReadEnvStr $ClinicOwnerEmail "KELANCARE_OWNER_EMAIL"
       ReadEnvStr $ClinicPassword "KELANCARE_OWNER_PASSWORD"
-      ; 079: this build's `ReadEnvStr` cannot carry a value outside the system code page, and it fails by returning nothing rather than by erroring - so an
-      ; Arabic name handed over this way arrives empty and the clinic is created without one. That cannot be told apart from "no Arabic name was given",
-      ; so it is said out loud, where a support reader looks, and the hand-off that does work is named in the same sentence. Not a refusal: a clinic with
-      ; no Arabic name is a legitimate state, and a silent install that refuses would break tooling that has none to give.
+      ; 079: whether this path carries an Arabic name is unverified (#439), so an empty one is said out loud rather than assumed to mean the clinic has none
+      ; - the setup cannot tell "none was given" from "one was lost", and a support reader is the only one who can. Not a refusal: a clinic with no Arabic
+      ; name is a legitimate state, and a silent install that refuses would break tooling that has none to give.
       ${If} $ClinicNameAr == ""
         DetailPrint "No Arabic name: the environment cannot carry one in this setup. Put kelancare-clinic.txt and kelancare-owner-password.txt beside the setup to hand over the clinic's answers."
         !insertmacro AppendResultLine "clinic: no Arabic name - this build's environment cannot carry one; put kelancare-clinic.txt and kelancare-owner-password.txt beside the setup to hand the answers over in a file"

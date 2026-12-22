@@ -271,11 +271,11 @@ jobs:
         # A silent install skips the wizard page, so the clinic's answers are handed to it - the same five values the page collects, and the same code
         # path creates the clinic. The password is one the product accepts: 8+, upper, lower, a digit, and not a well-known one.
         #
-        # 079: handed over in the two files the page writes, not in the environment. The environment is where the Arabic name was lost: this job set
-        # `KELANCARE_CLINIC_NAME_AR` and the setup read an Arabic name of no characters, while the four ASCII answers came through whole. The setup now
-        # reads the same two files `create-owner.ps1` reads when they sit beside it, so this run proves that path rather than the one that lost the value.
-        # No `env:` block here on purpose: if the files were not what the setup read, it would refuse and this job would fail instead of passing on a
-        # value it got another way.
+        # 079: handed over in the two files the page writes, not in the environment. One hand-off shape rather than two, and no environment code page
+        # anywhere in the path - a design choice, not a fix for a measured defect: nothing has measured the environment path (#439), and the earlier claim
+        # that it lost the Arabic name is withdrawn (it came from a read that could not see the row, #437). This job proves the file path because that is
+        # the path a managed install uses. No `env:` block here on purpose: if the files were not what the setup read, the setup would refuse and this job
+        # would fail instead of passing on a value it got another way.
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
@@ -445,14 +445,23 @@ jobs:
           # One call, one fact, and every failure visible: `ON_ERROR_STOP` turns a silent error into an exit code, stderr goes to its own file and is
           # printed, and the size of what was written is printed before it is read - a check that reads an empty file cannot tell "no rows" from "no
           # answer", and this step did exactly that once.
+          # PowerShell 5.1 writes a native command's redirected stderr as UTF-16 with a byte order mark, and `ReadAllText` as UTF-8 would print it as
+          # mojibake in exactly the situation where somebody has to read it. Same reader `create-owner.ps1` uses: the mark decides, and no mark means UTF-8.
+          function Read-Text([string]$path) {
+            if (-not (Test-Path -LiteralPath $path)) { return '' }
+            $bytes = [System.IO.File]::ReadAllBytes($path)
+            if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { return [System.Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2) }
+            if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { return [System.Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3) }
+            return [System.Text.Encoding]::UTF8.GetString($bytes)
+          }
+
           function Read-One([string]$label, [string]$sql) {
             $out = Join-Path $env:TEMP ('kelancare-' + $label + '.txt')
             Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $stderr -Force -ErrorAction SilentlyContinue
             & $psql -t -A -v ON_ERROR_STOP=1 -o $out -c $sql $url 2> $stderr
             $code = $LASTEXITCODE
-            $said = ''
-            if (Test-Path -LiteralPath $stderr) { $said = ([System.IO.File]::ReadAllText($stderr)).Trim() }
+            $said = (Read-Text $stderr).Trim()
             $size = -1
             if (Test-Path -LiteralPath $out) { $size = (Get-Item -LiteralPath $out).Length }
             Write-Host ('  ' + $label + ': exit ' + $code + ', ' + $size + ' bytes written, stderr "' + $said + '"')
