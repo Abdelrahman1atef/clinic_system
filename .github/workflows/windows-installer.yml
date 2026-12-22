@@ -426,22 +426,48 @@ jobs:
           $psql = 'C:\ProgramData\Kelancare\Host\pgsql\bin\psql.exe'
           if (-not (Test-Path -LiteralPath $psql)) { throw ('the database client is not there: ' + $psql) }
           $envFile = 'C:\ProgramData\Kelancare\Configuration\.env'
-          $url = ((Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^DATABASE_URL=' }) -replace '^DATABASE_URL=', '').Trim()
-          if ($url -match '\?') { $url = $url.Substring(0, $url.IndexOf('?')) }
-          # Through a file, in UTF-8, rather than through the console: a native command's output is decoded with the console's code page, and reading the
-          # stored name that way would destroy it in the check that exists to prove it was not destroyed.
+          function Setting([string]$name) {
+            $line = Get-Content -LiteralPath $envFile | Where-Object { $_ -match ('^' + $name + '=') } | Select-Object -First 1
+            if (-not $line) { return '' }
+            $value = ($line -replace ('^' + $name + '='), '').Trim()
+            if ($value -match '\?') { $value = $value.Substring(0, $value.IndexOf('?')) }
+            return $value
+          }
+          # The application's own role cannot see this row and never could: `organizations` has row-level security with `FORCE`, and its policy matches
+          # only the tenant the connection is set to - so `select name from organizations` as the app role succeeds, returns no rows, and the check read
+          # an empty file as an empty name. The audited bypass role is what a support tool reads through, and the installation's .env carries it.
+          $url = Setting 'DATABASE_BYPASS_URL'
+          if ($url -eq '') { throw 'the installation''s .env carries no DATABASE_BYPASS_URL, so this check cannot see a clinic''s row through row-level security' }
+          Write-Host ('reading through: ' + ($url -replace ':[^:@/]*@', ':***@'))
           $env:PGCLIENTENCODING = 'UTF8'
-          # Two calls, one column each: a single row of two columns would have to be joined in SQL, and a query whose own text carries quotes and a
-          # separator is a query the next reader has to parse before they can trust it.
-          $outName = Join-Path $env:TEMP 'kelancare-stored-name.txt'
-          $outAr = Join-Path $env:TEMP 'kelancare-stored-name-ar.txt'
-          foreach ($file in @($outName, $outAr)) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
-          & $psql -t -A -o $outName -c 'select name from organizations order by created_at asc limit 1' $url
-          if ($LASTEXITCODE -ne 0) { throw 'the database would not say what the clinic is called' }
-          & $psql -t -A -o $outAr -c 'select name_ar from organizations order by created_at asc limit 1' $url
-          if ($LASTEXITCODE -ne 0) { throw 'the database would not say what the clinic is called in Arabic' }
-          $storedName = [System.IO.File]::ReadAllText($outName, [System.Text.Encoding]::UTF8).Trim()
-          $storedAr = [System.IO.File]::ReadAllText($outAr, [System.Text.Encoding]::UTF8).Trim()
+          $stderr = Join-Path $env:TEMP 'kelancare-psql-stderr.txt'
+
+          # One call, one fact, and every failure visible: `ON_ERROR_STOP` turns a silent error into an exit code, stderr goes to its own file and is
+          # printed, and the size of what was written is printed before it is read - a check that reads an empty file cannot tell "no rows" from "no
+          # answer", and this step did exactly that once.
+          function Read-One([string]$label, [string]$sql) {
+            $out = Join-Path $env:TEMP ('kelancare-' + $label + '.txt')
+            Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $stderr -Force -ErrorAction SilentlyContinue
+            & $psql -t -A -v ON_ERROR_STOP=1 -o $out -c $sql $url 2> $stderr
+            $code = $LASTEXITCODE
+            $said = ''
+            if (Test-Path -LiteralPath $stderr) { $said = ([System.IO.File]::ReadAllText($stderr)).Trim() }
+            $size = -1
+            if (Test-Path -LiteralPath $out) { $size = (Get-Item -LiteralPath $out).Length }
+            Write-Host ('  ' + $label + ': exit ' + $code + ', ' + $size + ' bytes written, stderr "' + $said + '"')
+            if ($code -ne 0) { throw ('the database would not answer ' + $label + ': exit ' + $code + ', ' + $said) }
+            if ($size -lt 0) { throw ('the database wrote no file for ' + $label + ', so the question was never answered') }
+            return [System.IO.File]::ReadAllText($out, [System.Text.Encoding]::UTF8).Trim()
+          }
+
+          # First: is there a row at all? A count is the one question a row-level policy cannot answer with silence and a reader can still tell from zero.
+          $count = Read-One 'count' 'select count(*) from organizations'
+          Write-Host ('organizations: ' + $count + ' row(s)')
+          if ($count -ne '1') { throw ('the database holds ' + $count + ' organisation(s), and this check needs exactly one: with none the setup created no clinic, and with more than one the row it read is not the row it meant') }
+
+          $storedName = Read-One 'name' 'select name from organizations'
+          $storedAr = Read-One 'name-ar' 'select name_ar from organizations'
           # Code points, not glyphs: a log is read in whatever code page the reader has, and a comparison printed as characters cannot be told from a
           # comparison of the wrong characters.
           Write-Host ('stored name:    ' + $storedName + '  [' + (([int[]][char[]]$storedName) -join ' ') + ']')

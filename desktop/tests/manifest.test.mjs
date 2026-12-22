@@ -797,9 +797,12 @@ test('every psql call in the Windows lane puts its flags before the connection s
       const call = line.match(/(?:^|[\s&])(?:\$psql|\bpsql)\s+(?=-)/);
       if (!call) continue;
       calls += 1;
-      const tokens = line
+      // A shell redirection is not an argument to psql: `2> $stderr` and `2>&1` end the command, and the file they name is not a connection string.
+      const rest = line
         .slice(call.index + call[0].length)
-        .match(/'[^']*'|"[^"]*"|\S+/g) || [];
+        .replace(/\s+[0-9]?>&[0-9]\s*$/, '')
+        .replace(/\s+[0-9]?>\s*\S+\s*$/, '');
+      const tokens = rest.match(/'[^']*'|"[^"]*"|\S+/g) || [];
       let positional = -1;
       for (let i = 0; i < tokens.length; i += 1) {
         const token = tokens[i];
