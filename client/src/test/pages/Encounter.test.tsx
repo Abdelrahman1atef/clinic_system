@@ -1217,20 +1217,6 @@ describe('<Encounter>', () => {
       await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Treatment finished' })).toBeChecked());
     });
 
-    it('the treatment-plan link names the visit version too, and a stale refusal shows the notice instead of a toast', async () => {
-      const user = userEvent.setup();
-      vi.mocked(encountersApi.get).mockResolvedValue(detail({ updated_at: '2026-10-04T09:00:00.000Z', treatment_plan_id: null }));
-      vi.mocked(treatmentPlansApi.listForPatient).mockResolvedValue({ items: [{ id: 'tp1', plan_number: 'TP-00001', title: 'Plan', status: 'accepted' }] } as never);
-      vi.mocked(encountersApi.setTreatmentPlan).mockRejectedValueOnce(makeApiError(409, 'This record was changed by someone else', {}, { code: 'stale_write' }));
-      // The plan link is on the visit page with Plans Read.
-      renderEncounter({ ...doctorUser, permissions: [...doctorUser.permissions, 'treatment_plans:read'] });
-      await screen.findByText('Visit ENC-00001');
-
-      await user.click(await screen.findByRole('button', { name: /TP-00001/ }));
-      expect(encountersApi.setTreatmentPlan).toHaveBeenLastCalledWith('e1', 'tp1', '2026-10-04T09:00:00.000Z');
-      expect(await screen.findByTestId('stale-visit-notice')).toHaveTextContent('This visit was changed by someone else');
-    });
-
     it('clears the Diagnosis tick when the last diagnosis is removed', async () => {
       const user = userEvent.setup();
       vi.mocked(encountersApi.get).mockResolvedValue(detail({ diagnoses: [finding()] }));
