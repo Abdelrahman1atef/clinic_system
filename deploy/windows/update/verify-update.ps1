@@ -198,8 +198,12 @@ if ($FreeBytes -ge 0) {
   # A volume that cannot be resolved is not a volume with no room. The first version of this read `0` for an unreadable volume, so the gate refused every
   # update as "this machine has 0 GB free, and the update needs 6 GB" - a true-looking refusal about a fact nobody had measured, and one a person cannot
   # act on. Two routes, and if neither answers, the gate says it cannot tell.
+  # The room the update needs is on the installation's volume, not the package's: a package handed over on a small stick says nothing about the disk the
+  # new files go to, and a clinic with 200 GB free on C: would be refused for the stick's size. `$DataRoot` is where the database and the updates live.
+  $spaceTarget = $DataRoot
+  if (-not (Test-Path -LiteralPath $spaceTarget)) { $spaceTarget = $Package }
   try {
-    $driveLetter = (Get-Item -LiteralPath $Package).PSDrive.Name
+    $driveLetter = (Get-Item -LiteralPath $spaceTarget).PSDrive.Name
     if ($driveLetter -ne '') {
       $volume = Get-Volume -DriveLetter $driveLetter -ErrorAction Stop
       if ($null -ne $volume -and $null -ne $volume.SizeRemaining) { $freeBytes = [int64]$volume.SizeRemaining }
@@ -209,14 +213,14 @@ if ($FreeBytes -ge 0) {
   }
   if ($null -eq $freeBytes) {
     try {
-      $root = [System.IO.Path]::GetPathRoot((Resolve-Path -LiteralPath $Package).Path)
+      $root = [System.IO.Path]::GetPathRoot((Resolve-Path -LiteralPath $spaceTarget).Path)
       if ($root -ne '') { $freeBytes = [int64](New-Object System.IO.DriveInfo($root)).AvailableFreeSpace }
     } catch {
       $freeBytes = $null
     }
   }
   if ($null -eq $freeBytes) {
-    Refuse ('this machine cannot say how much room it has on the drive holding ' + $Package + ', so it cannot tell whether the update fits') 3
+    Refuse ('this machine cannot say how much room it has on the drive holding ' + $spaceTarget + ', so it cannot tell whether the update fits') 3
   }
 }
 

@@ -297,7 +297,9 @@ try {
   Write-TrustFile 1 @($thumbprint)
 
   $accepted = New-Package -Name '0.2.0'
-  Check 'A11 accepted' $accepted 0 'ACCEPTED  kelancare 0.2.0 can be applied to this installation'
+  # 079: a synthetic room figure, like A10's - the acceptance row must not depend on the runner's disk. A full runner would refuse the one row that has
+  # to be accepted, for a reason that has nothing to do with the product, and it did exactly that.
+  Check 'A11 accepted' $accepted 0 'ACCEPTED  kelancare 0.2.0 can be applied to this installation' 53687091200
 
   $noManifestSignature = New-Package -Name 'A0' -NoManifestSignature
   Check 'A0 manifest signature missing' $noManifestSignature 4 "the update package's manifest is not signed, and this machine only applies signed updates"
@@ -359,7 +361,7 @@ try {
   # A8: a strict superset of what is applied. Every applied name is one the package names, and the set as a whole is still not one it can start from - the
   # only shape that reaches A8's sentence. Declaring the *first* migration alone, which this row used to do, reaches A7's instead: the database then has
   # migrations the package does not name at all, and that refusal names one. The row was asking for a vaguer sentence than the product gives.
-  $superset = @($applied) + '20261231000000_a_migration_this_package_does_not_have'
+  $superset = @($applied) + '20261231000000_a_migration_the_package_declares_but_the_installation_has_not_applied'
   $prefixSchema = New-Package -Name 'A8' -SchemaFrom @(, $superset)
   Check 'A8 an applied set that matches none the package names' $prefixSchema 3 "this installation's database does not match any version this product can update from"
 
