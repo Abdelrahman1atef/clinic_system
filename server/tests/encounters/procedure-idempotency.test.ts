@@ -72,7 +72,8 @@ describe('a procedure recorded once, however many times its answer is lost (T127
       owner('post', `encounters/${visit.id}/procedures`, filling, 'idem-proc-0003'),
       owner('post', `encounters/${visit.id}/procedures`, filling, 'idem-proc-0003'),
     ]);
-    expect([a.status, b.status]).toEqual([201, 201]);
+    // One call records the line (201); the other is a replay of it (200), never a second charge.
+    expect([a.status, b.status].sort()).toEqual([200, 201]);
     expect((a.body.data as { id: string }).id).toBe((b.body.data as { id: string }).id);
     expect(await prisma.procedure.count({ where: { encounter_id: visit.id } })).toBe(1);
   });

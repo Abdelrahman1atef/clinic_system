@@ -87,10 +87,12 @@ describe('ProcedureDialog — a lost answer', () => {
     await u.click(screen.getByRole('button', { name: 'Save Changes' }));
     expect(vi.mocked(encountersApi.addProcedure).mock.calls.at(-1)?.[2]).toBe(firstKey);
 
-    // Once it lands, the next submission is a new request with a new key.
+    // Once it lands, the submission is over - the key rotates, so the next submission is a new request and not a retry of this one.
     vi.mocked(encountersApi.addProcedure).mockImplementation(async (_id, input) => saved({ ...input.dental } as never));
     await u.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledTimes(3));
+    await u.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledTimes(4));
     expect(vi.mocked(encountersApi.addProcedure).mock.calls.at(-1)?.[2]).toBeTruthy();
     expect(vi.mocked(encountersApi.addProcedure).mock.calls.at(-1)?.[2]).not.toBe(firstKey);
   });
