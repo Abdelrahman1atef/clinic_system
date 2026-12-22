@@ -12,11 +12,20 @@ import {
 
 const DAY = 24 * 60 * 60;
 
+const setCookies = (res: { headers: Record<string, unknown> }): string[] => {
+  const raw = res.headers['set-cookie'] as string[] | string | undefined;
+  return Array.isArray(raw) ? raw : raw ? [raw] : [];
+};
+
+/**
+ * Every `Set-Cookie` header that names the session cookie, whatever its attributes. A test that only reads `Max-Age` cannot
+ * tell "no session cookie" from "a session cookie with no expiry", and both are what a refusal must never send.
+ */
+const sessionCookies = (res: { headers: Record<string, unknown> }): string[] => setCookies(res).filter((cookie) => cookie.startsWith('clinic_rt='));
+
 /** `Max-Age` of the session cookie the response sets - what the browser is told the session lasts. */
 const maxAgeOf = (res: { headers: Record<string, unknown> }): number | null => {
-  const raw = res.headers['set-cookie'] as string[] | string | undefined;
-  const line = (Array.isArray(raw) ? raw : raw ? [raw] : []).find((cookie) => cookie.startsWith('clinic_rt='));
-  const found = line ? /Max-Age=(\d+)/.exec(line) : null;
+  const found = sessionCookies(res).map((cookie) => /Max-Age=(\d+)/.exec(cookie)).find(Boolean);
   return found ? Number(found[1]) : null;
 };
 const cookieValue = (cookie: string) => cookie.split(';')[0].split('=')[1];
@@ -40,6 +49,7 @@ describe('remember me', () => {
   it('an unticked sign-in keeps today’s session: an hour idle, twelve hours absolute, and a cookie that dies with it', async () => {
     const res = await signIn();
     expect(res.status).toBe(200);
+    expect(sessionCookies(res)).toHaveLength(1);
     expect(await redis.ttl(IDLE_KEY(sidOf(res.body.data.token)))).toBeLessThanOrEqual(SESSION_IDLE_SECONDS);
     // The cookie no longer claims the 7-day refresh TTL: it carries the session's remaining absolute lifetime, 12 hours here.
     expect(maxAgeOf(res)).toBeGreaterThan(SESSION_ABSOLUTE_SECONDS - 60);
@@ -66,6 +76,7 @@ describe('remember me', () => {
   it('a ticked sign-in lives thirty days and twelve hours idle, and the cookie says so', async () => {
     const res = await signIn({ remember_me: true });
     expect(res.status).toBe(200);
+    expect(sessionCookies(res)).toHaveLength(1);
     expect(maxAgeOf(res)).toBeGreaterThan(REMEMBERED_ABSOLUTE_SECONDS - 60);
     expect(maxAgeOf(res)).toBeLessThanOrEqual(REMEMBERED_ABSOLUTE_SECONDS);
     expect(await redis.ttl(IDLE_KEY(sidOf(res.body.data.token)))).toBeGreaterThan(REMEMBERED_IDLE_SECONDS - 60);
@@ -96,21 +107,23 @@ describe('remember me', () => {
     const challenged = await signIn({ remember_me: true });
     expect(challenged.status).toBe(200);
     expect(challenged.body.data.challenge).toBe('code');
-    // No session and no cookie until the second step is taken, ticked box or not.
-    expect(maxAgeOf(challenged)).toBeNull();
+    // No session and no session cookie at all until the second step is taken, ticked box or not - asserted on the header
+    // itself, because a cookie with no Max-Age would also read as a null age.
+    expect(sessionCookies(challenged)).toEqual([]);
     const token = challenged.body.data.challenge_token as string;
 
     const wrong = await request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: token, code: '000000' });
     expect(wrong.status).toBe(401);
-    expect(maxAgeOf(wrong)).toBeNull();
+    expect(sessionCookies(wrong)).toEqual([]);
 
     const missing = await request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: token });
     expect(missing.status).toBe(401);
-    expect(maxAgeOf(missing)).toBeNull();
+    expect(sessionCookies(missing)).toEqual([]);
 
     // The same challenge, answered with the code the person actually has, opens the session - and it is the remembered one.
     const taken = await request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: token, code: await freshCode(ctx.userId, secret) });
     expect(taken.status).toBe(200);
+    expect(sessionCookies(taken)).toHaveLength(1);
     expect(maxAgeOf(taken)).toBeGreaterThan(REMEMBERED_ABSOLUTE_SECONDS - 60);
   });
 });
