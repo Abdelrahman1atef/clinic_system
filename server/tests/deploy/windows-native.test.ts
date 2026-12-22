@@ -216,7 +216,12 @@ describe('the native Windows stack, as a file', () => {
     // The archive is passed in by path, so its name proves nothing: a digest is the only check that the 324 MB unpacked into Program Files is the
     // build this installer was tested against.
     expect(script).toContain('[string]$PostgresZipSha256');
-    expect(script).toContain("'3761aee1252a2083679020b5dc79c75df2d567eea708a2cbb9f6ff5402e27101'");
+    // 079 (#419): the pinned value lives in `archive-digest.ps1` and nowhere else - one copy, because five copies of a digest and a sentence can drift
+    // while each still passes its own comparison. What this case holds is that this script *uses* the pin: it loads the shared file and compares what
+    // it finds against the value it was given. "The number appears exactly once" is `test-archive-digest.ps1`'s rule, over every consumer.
+    // The statement, not the word: `archive-digest.ps1` also appears in the comment above this line, so matching the filename would pass with the
+    // dot-source deleted - and the dot-source is the line whose absence breaks the `-PostgresZipSha256` override.
+    expect(script).toContain(". (Join-Path $PSScriptRoot '..\\setup\\archive-digest.ps1')");
     expect(script).toContain('$pgDigest -ne $PostgresZipSha256.ToLower()');
     expect(script).toContain('-PostgresZipSha256 ');
     // The archive is a full EDB distribution: pgAdmin is 680 MB of its 840 and StackBuilder is a second updater with its own network path. The tree

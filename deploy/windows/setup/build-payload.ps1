@@ -41,13 +41,24 @@ param(
   # defect as an unpinned binary.
   [string]$PortableGitVersion = 'v2.56.1.windows.2',
   [string]$PortableGitFile = 'PortableGit-2.56.1.2-64-bit.7z.exe',
-  [string]$PortableGitSha256 = '61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391'
+  [string]$PortableGitSha256 = '61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391',
+  # 079 (#419): the PostgreSQL archive, pinned the way the portable Git archive is. The value lives in `archive-digest.ps1` beside this file - one
+  # copy, loaded by this build and by the four workflows that fetch the archive - so an empty value here means "the pinned one".
+  [string]$PostgresZipSha256 = ''
 )
 
 $ErrorActionPreference = 'Stop'
 if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
 $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
+# 079 (#419): the pinned digest and the check itself live in `archive-digest.ps1`, which the four Windows workflows load too. One copy: a copy here
+# and a copy there could drift, and each would still pass its own comparison.
+. (Join-Path $PSScriptRoot 'archive-digest.ps1')
+if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = Get-PostgresZipPin }
+
 if (-not (Test-Path -LiteralPath $PostgresZip)) { throw ('the PostgreSQL archive is not at ' + $PostgresZip) }
+$postgresDigest = Assert-ArchiveDigest -Path $PostgresZip -Expected $PostgresZipSha256 -What 'the PostgreSQL archive'
+# `Write-Host`, not `Say`: this line runs before this file defines `Say`, and PowerShell needs a function defined before the line that calls it.
+Write-Host ('the PostgreSQL archive: sha256 ' + $postgresDigest)
 
 function Say([string] $message) { Write-Host $message }
 function Step([string] $message) { Write-Host ''; Write-Host ('--- ' + $message) }

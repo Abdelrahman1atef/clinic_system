@@ -49,13 +49,16 @@ jobs:
       - name: the PostgreSQL binaries
         shell: pwsh
         run: |
-          $url = 'https://get.enterprisedb.com/postgresql/postgresql-16.11-1-windows-x64-binaries.zip'
+          # 079 (#419): the URL, the digest and the comparison live in `deploy\windows\setup\archive-digest.ps1`, which the payload build loads
+          # too. One digest, one comparison, one sentence - a copy here would drift from the copy there and each would still pass its own check.
+          . (Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\setup\archive-digest.ps1')
+          $url = Get-PostgresZipUrl
           $zip = 'C:\pg\postgresql-16.11-1-windows-x64-binaries.zip'
           New-Item -ItemType Directory -Path 'C:\pg' -Force | Out-Null
           if (-not (Test-Path -LiteralPath $zip)) { Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing }
+          $digest = Assert-ArchiveDigest -Path $zip -Expected (Get-PostgresZipPin) -What 'the PostgreSQL archive'
           $size = (Get-Item -LiteralPath $zip).Length
-          Write-Host "the archive is $size bytes"
-          if ($size -lt 100MB) { throw "the archive is $size bytes, which is not the EDB binaries zip" }
+          Write-Host "the archive is $size bytes, sha256 $digest"
 
       - name: the server, built the way the services run it
         working-directory: server
