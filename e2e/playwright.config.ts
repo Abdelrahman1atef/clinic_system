@@ -72,6 +72,19 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
     {
+      // 079 (#389): the real-viewport spec - the patient hub's actions as a row on a wide screen and folded behind *More* under `md`, which no
+      // jsdom test can decide because `client/src/test/test-runtime.ts` removes `matchMedia`. It registers a patient and reads the header, so it
+      // runs after `journeys` (the front desk has set the fees) and before the sign-up spec creates the second clinic.
+      //
+      // **This entry is the test.** A spec that matches no project is a spec `npx playwright test` never runs - the same mistake AUD-08 recorded
+      // above, and the one #395 made before this line existed: the first run of this branch reported 22 passed and not one of them was this file.
+      // `sites/projects.spec.ts` now fails when a spec file matches no project, so the next one cannot go quiet.
+      name: 'viewport',
+      testMatch: /viewport\.spec\.ts/,
+      dependencies: ['journeys'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
       // F2 (audit TST-01 follow-up): the doctor's journeys - dermatology (the console gives the clinic the specialty), prescriptions and the
       // bill hand-off. After `journeys` (the front desk has set the fees by then) and `platform` (entitlements restored the plan).
       name: 'clinical-journeys',
