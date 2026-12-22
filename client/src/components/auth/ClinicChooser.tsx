@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Building2, ChevronRight } from 'lucide-react';
 import type { MembershipChoice } from '../../api/auth';
 import { tenantLogoUrl } from '../../api/public';
+import { roleDisplayName } from '../../hooks/usePermissions';
 import { Button } from '../ui';
 
 interface Props {
@@ -38,7 +39,7 @@ export default function ClinicChooser({ memberships, busyId, onChoose }: Props) 
             <span className="min-w-0 flex-1">
               <span className="block truncate text-md font-semibold text-text">{nameOf(m)}</span>
               <span className="block truncate text-sm text-text-secondary">
-                {m.roles.map((slug) => t(`roles.system.${slug}`, { defaultValue: slug })).join(separator)}
+                {m.roles.map((slug) => roleDisplayName(slug, t)).join(separator)}
                 {m.organization.status === 'suspended' && ` · ${t('clinic_choice.read_only')}`}
                 {m.organization.status === 'cancelled' && ` · ${t('clinic_choice.cancelled')}`}
                 {m.current && ` · ${t('clinic_choice.current')}`}
