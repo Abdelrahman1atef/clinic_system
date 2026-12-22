@@ -276,6 +276,14 @@ Function CreateOwnerStep
       ReadEnvStr $ClinicCountry "KELANCARE_CLINIC_COUNTRY"
       ReadEnvStr $ClinicOwnerEmail "KELANCARE_OWNER_EMAIL"
       ReadEnvStr $ClinicPassword "KELANCARE_OWNER_PASSWORD"
+      ; 079: this build's `ReadEnvStr` cannot carry a value outside the system code page, and it fails by returning nothing rather than by erroring - so an
+      ; Arabic name handed over this way arrives empty and the clinic is created without one. That cannot be told apart from "no Arabic name was given",
+      ; so it is said out loud, where a support reader looks, and the hand-off that does work is named in the same sentence. Not a refusal: a clinic with
+      ; no Arabic name is a legitimate state, and a silent install that refuses would break tooling that has none to give.
+      ${If} $ClinicNameAr == ""
+        DetailPrint "No Arabic name: the environment cannot carry one in this setup. Put kelancare-clinic.txt and kelancare-owner-password.txt beside the setup to hand over the clinic's answers."
+        !insertmacro AppendResultLine "clinic: no Arabic name - this build's environment cannot carry one; put kelancare-clinic.txt and kelancare-owner-password.txt beside the setup to hand the answers over in a file"
+      ${EndIf}
       Call WriteClinicValues
     ${EndIf}
     ; What the silent path is holding, in lengths, before anything is created: a value that never arrived and a value that arrived and was lost look

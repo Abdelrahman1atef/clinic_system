@@ -835,7 +835,7 @@ test('a managed install hands the clinic over in a file beside the setup, and th
   // the file was never opened.
   assert.match(
     code,
-    /\$\{If\} \$\{FileExists\} "\$EXEDIR\\kelancare-clinic\.txt"[\s\S]{0,400}?Call ReadClinicValues[\s\S]{0,400}?\$\{Else\}[\s\S]{0,600}?ReadEnvStr \$ClinicNameAr "KELANCARE_CLINIC_NAME_AR"[\s\S]{0,400}?Call WriteClinicValues[\s\S]{0,300}?\$\{EndIf\}/,
+    /\$\{If\} \$\{FileExists\} "\$EXEDIR\\kelancare-clinic\.txt"[\s\S]{0,400}?Call ReadClinicValues[\s\S]{0,400}?\$\{Else\}[\s\S]{0,600}?ReadEnvStr \$ClinicNameAr "KELANCARE_CLINIC_NAME_AR"[\s\S]{0,2000}?Call WriteClinicValues[\s\S]{0,300}?\$\{EndIf\}/,
     'the silent path reads the file when it is there, and the environment when it is not',
   );
   // The reader reads UTF-16, so the Arabic name does not cross a code page on the way in either, and the password is read the same way.
@@ -845,6 +845,14 @@ test('a managed install hands the clinic over in a file beside the setup, and th
     assert.match(reader[0], new RegExp(`FileReadUTF16LE \\$0 \\$${value}\\b`), `${value} is read as UTF-16`);
   }
   assert.equal(/[^6]FileRead\s/.test(reader[0]), false, 'and no value is read through the code page');
+  // The environment fallback cannot carry the Arabic name and says so rather than creating a clinic without one in silence: `ReadEnvStr` returns empty
+  // for a value outside the code page, and an empty Arabic name is a legitimate state, so this cannot be a refusal - it is a line in the result file
+  // that names the hand-off which does work.
+  assert.match(
+    code,
+    /ReadEnvStr \$ClinicPassword "KELANCARE_OWNER_PASSWORD"[\s\S]{0,900}?\$\{If\} \$ClinicNameAr == ""[\s\S]{0,700}?clinic: no Arabic name - this build's environment cannot carry one; put kelancare-clinic\.txt and kelancare-owner-password\.txt beside the setup/,
+    'the environment path warns when it has no Arabic name, and names the file hand-off',
+  );
   // Half a hand-off is no hand-off: the values are emptied so the refusal below fires, and the line names both files.
   assert.match(reader[0], /\$\{IfNot\} \$\{FileExists\} "\$ClinicPasswordFile"[\s\S]{0,700}?StrCpy \$ClinicNameAr ""/, 'a values file with no password file reads as nothing');
   assert.match(reader[0], /not created - \$ClinicValuesFile is beside the setup and \$ClinicPasswordFile is not/, 'and says which two files it wanted');
