@@ -233,6 +233,38 @@ export const sidebarTiers = (canAny: (pairs: string[]) => boolean, canFullyAny: 
   };
 };
 
+export interface SidebarGroup {
+  /** The section's own label - what the group is responsible for. */
+  labelKey: string;
+  items: NavItem[];
+}
+
+export interface SidebarGroups {
+  daily: SidebarGroup[];
+  occasional: SidebarGroup[];
+}
+
+/**
+ * #408: the two tiers, each cut into the sections the items already belong to. `sidebarTiers` flattens all four sections into
+ * one list, so 26 entries sat in the menu with nothing saying what any group of them was for and every one had to be
+ * recognised by name. A section with nothing visible in a tier is left out of that tier; inside a group the items keep the
+ * role order `sidebarTiers` gave them.
+ */
+export const sidebarGroups = (canAny: (pairs: string[]) => boolean, canFullyAny: (pairs: string[]) => boolean = canAny): SidebarGroups => {
+  const tiers = sidebarTiers(canAny, canFullyAny);
+  const rankOf = new Map(tiers.daily.map((item, index) => [item.to, index]));
+  const groupsOf = (tier: 'daily' | 'occasional'): SidebarGroup[] =>
+    visibleSections(canAny, canFullyAny)
+      .map((section) => ({
+        labelKey: section.labelKey,
+        items: section.items
+          .filter((item) => tiers[tier].some((entry) => entry.to === item.to))
+          .sort((a, b) => (rankOf.get(a.to) ?? Number.MAX_SAFE_INTEGER) - (rankOf.get(b.to) ?? Number.MAX_SAFE_INTEGER)),
+      }))
+      .filter((section) => section.items.length > 0);
+  return { daily: groupsOf('daily'), occasional: groupsOf('occasional') };
+};
+
 /** True when `pathname` is `base` or a page below it (`/encounters/123` is under `/encounters`). */
 export const isUnder = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
