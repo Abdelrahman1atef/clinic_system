@@ -72,6 +72,10 @@ $script:Total = 10
 $script:LogFile = ''
 $script:LogDir = ''
 $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+# 079 (#545): the arguments the clinic's own health check runs with, and the sentence a failure prints, live in one place. Three call sites in two
+# scripts ask `curl.exe` for `/health/ready`, and the one that was wrong - no `--ssl-no-revoke`, so an offline clinic's install refused on a CRL it could
+# not reach and blamed the certificate - was wrong in the same way in all three.
+. (Join-Path $PSScriptRoot 'setup\health-check.ps1')
 $script:StateFile = Join-Path $env:ProgramData 'ClinicInstaller\state.json'
 $script:Bash = ''
 $script:Docker = ''
@@ -373,13 +377,15 @@ function Show-InstallationState {
       foreach ($line in $ps) { Say ('    ' + $line) }
       $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
       if ($null -ne $curl) {
-        $health = & $curl.Source -fsS ('https://' + $name + '/health/ready') 2>&1
-        if ($LASTEXITCODE -eq 0) {
+        $healthArgv = @(Get-HealthCheckArgv -Url ('https://' + $name + '/health/ready'))
+        $health = & $curl.Source @healthArgv 2>&1
+        $healthCode = $LASTEXITCODE
+        if ($healthCode -eq 0) {
           $ready = $true
           Say ('  health:    ' + (($health | Out-String).Trim()))
         }
         else {
-          Say ('  health:    https://' + $name + '/health/ready did not answer: ' + (($health | Out-String).Trim()))
+          Say ('  health:    https://' + $name + '/health/ready did not answer: ' + (Get-HealthCheckFailure -ExitCode $healthCode -Output ($health | Out-String)))
         }
       }
       else {
@@ -789,10 +795,14 @@ if ($null -eq $curl) {
   Say '  curl.exe is not on this machine (Windows 10 1803 and newer ship it); skipping the host-side check - start.sh proved it from inside the container'
 }
 else {
-  Cmd ('curl.exe -fsS https://' + $Name + '/health/ready')
-  $health = Invoke-Native -Exe $curl.Source -ArgList @('-fsS', ('https://' + $Name + '/health/ready'))
+  # 079 (#545): `--ssl-no-revoke` switches off the revocation check and nothing else, so a root this machine does not trust still fails here - with 60
+  # rather than 35. Without it, an offline clinic's own installation refused at this step because Schannel could not reach a CRL, and the failure was
+  # reported as an untrusted certificate, which sends the operator into the trust step for a fault that is not there.
+  $healthArgv = @(Get-HealthCheckArgv -Url ('https://' + $Name + '/health/ready'))
+  Cmd ('curl.exe ' + ($healthArgv -join ' '))
+  $health = Invoke-Native -Exe $curl.Source -ArgList $healthArgv
   if ($health.Code -ne 0) {
-    Fail 7 ('https://' + $Name + '/health/ready answers without -k') ('curl exited ' + $health.Code) 'The certificate is in the store but this process does not trust it. Open https://' + $Name + ' in Edge: if it loads without a warning, the browser is fine and this check is the thing to report. Firefox keeps its own store: import clinic-local-ca.crt by hand.'
+    Fail 7 ('https://' + $Name + '/health/ready answers without -k') (Get-HealthCheckFailure -ExitCode $health.Code -Output $health.Output) ('The sentence above says which of the two this is, and they lead to different places. A chain this machine does not trust: open https://' + $Name + ' in Edge - if it loads without a warning the browser is fine and this check is the thing to report; Firefox keeps its own store. A TLS exchange that did not complete: the gateway''s own log is the next place to look.')
   }
   Say ('  ' + $health.Output.Trim())
 }

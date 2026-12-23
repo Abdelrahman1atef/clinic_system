@@ -138,6 +138,16 @@ jobs:
           $ErrorActionPreference = 'Stop'
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-installation-record.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-installation-record.ps1 failed at its case above' }
+
+      # 079 (#545): the clinic's own health check runs with `--ssl-no-revoke`, and what it prints on failure says whether the chain was untrusted or
+      # the revocation check could not be made - two answers that send an operator to two different places. The last case reads both scripts as syntax
+      # trees and fails on any curl invocation that does not hand curl the helper's argv, so a fourth call site cannot be added quietly.
+      - name: the clinic's own health check tells a revocation failure from an untrusted chain
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-health-check.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-health-check.ps1 failed at its case above' }
       # 079: the round trip the acceptance table assumed and never tested - the proof's signing code and the gate's verifying code, in one process.
       # It was broken: a detached signature decoded without its content throws "Invalid signature" for every package, and the gate refused every update.
       - name: a detached manifest signature verifies with the content beside it
