@@ -8783,5 +8783,10 @@
     "select_all": "تحديد الكل",
     "copy_cell": "نسخ الخلية",
     "copy_row": "نسخ الصف"
+  },
+  "print": {
+    "preview_title": "معاينة قبل الطباعة",
+    "preview_print": "طباعة",
+    "preview_close": "إغلاق"
   }
 }

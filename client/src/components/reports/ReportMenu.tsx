@@ -57,7 +57,7 @@ export const ReportMenu = ({ label, kind, patientId, subjectId, encounterId, fil
     setBusy(true);
     try {
       await record('pdf');
-      await printPdf(buildPdfBlob);
+      await printPdf(buildPdfBlob, { preview: true });
     } catch (err) {
       toast.show({ variant: 'error', message: exportErrorMessage(err, t) });
     } finally {

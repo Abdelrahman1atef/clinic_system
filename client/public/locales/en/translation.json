@@ -8567,5 +8567,10 @@
     "select_all": "Select all",
     "copy_cell": "Copy cell",
     "copy_row": "Copy row"
+  },
+  "print": {
+    "preview_title": "Print preview",
+    "preview_print": "Print",
+    "preview_close": "Close"
   }
 }

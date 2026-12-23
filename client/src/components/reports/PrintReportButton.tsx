@@ -44,7 +44,7 @@ export function PrintReportButton({ tab, source, filters }: PrintReportButtonPro
           import('../../reports/BusinessReport'),
         ]);
         return buildBusinessReportBlob({ ...input, filters, organization, rtl: i18n.language === 'ar', language: i18n.language, t });
-      });
+      }, { preview: true });
     } catch (err) {
       toast.show({ variant: 'error', message: exportErrorMessage(err, t) });
     } finally {

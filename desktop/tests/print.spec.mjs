@@ -1,6 +1,7 @@
 import { _electron as electron, expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 /**
@@ -145,6 +146,62 @@ test('a PDF renders inside the window, in a frame the page owns', async () => {
   expect(Buffer.compare(withDocument, blank)).not.toBe(0);
   // A flat box compresses to almost nothing. A rendered page carries text, a toolbar and a page shadow, and does not.
   expect(withDocument.length).toBeGreaterThan(blank.length * 2);
+
+  await app.close();
+});
+
+/**
+ * #448: a preview is a look, not a print.
+ *
+ * This is the case the feature exists to keep honest. The dialog shows the document in a frame the page owns and prints only when *Print* is pressed, so
+ * the thing to prove in the real shell is the negative: a document shown and then closed, with nothing pressed, reaches no printer and writes no file.
+ * The last part of the case prints the same bytes through the window's own path, because a counter that never moved would make the zero above prove
+ * nothing.
+ */
+test('showing a document and closing it prints nothing, and the print path still prints when it is asked', async () => {
+  compile('https://clinic.local');
+  const app = await electron.launch({ args: [path.join(root, 'src', 'main.js')], env: { ...process.env, BROWSER: '/bin/true' } });
+  const page = await app.firstWindow();
+  await page.waitForLoadState('domcontentloaded');
+
+  await app.evaluate(({ webContents }) => {
+    globalThis.__prints = 0;
+    const contents = webContents.getAllWebContents()[0];
+    const print = contents.print.bind(contents);
+    contents.print = (...args) => {
+      globalThis.__prints += 1;
+      return print(...args);
+    };
+  });
+
+  const bytes = await app.evaluate(async ({ webContents }) => (await webContents.getAllWebContents()[0].printToPDF({})).toString('base64'));
+  const before = fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith('kelancare-print-')).length;
+
+  // Exactly what the dialog does: a URL made from the document, a visible frame, a look at it, and closed again with nothing pressed.
+  await page.evaluate(async (data) => {
+    const binary = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([binary], { type: 'application/pdf' }));
+    const frame = document.createElement('iframe');
+    Object.assign(frame.style, { position: 'fixed', top: '0px', left: '0px', width: '600px', height: '800px', border: '0' });
+    frame.src = url;
+    document.body.appendChild(frame);
+    await new Promise((resolve) => { frame.onload = resolve; });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    frame.remove();
+    URL.revokeObjectURL(url);
+  }, bytes);
+
+  expect(await app.evaluate(() => globalThis.__prints)).toBe(0);
+  const after = fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith('kelancare-print-')).length;
+  expect(after).toBe(before);
+
+  // And the same document through the window's own print path does write the file the operating system is given, so the two checks above can fail.
+  const answer = await page.evaluate(async (data) => {
+    const binary = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+    return window.shellMenu.print(binary.buffer, 'invoice.pdf');
+  }, bytes);
+  expect(answer.path).toContain('kelancare-print-');
+  fs.rmSync(answer.path, { force: true });
 
   await app.close();
 });
