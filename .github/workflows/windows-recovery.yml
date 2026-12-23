@@ -180,6 +180,16 @@ jobs:
           }
           foreach ($directory in @($uploads, $images)) { Grant $directory $recovery '(OI)(CI)R' }
           Grant $logs $recovery '(OI)(CI)M'
+          # The gateway writes its own wrapper log and nothing else, and the probe asks it about `Logs` - so a tree without this grant reports a gateway
+          # that cannot open the file it opens first, which is a defect in the fixture rather than in the product.
+          $gateway = Get-ServiceSid 'NT SERVICE\clinic-gateway'
+          Grant $logs $gateway '(OI)(CI)M'
+          # The client the backup runs, at the path the installation keeps it at. The row asks whether the account can **execute** it, so a stub file is
+          # the whole fixture: a tree without it reports "the path is not there" about a machine the fixture never built.
+          $engine = Join-Path $scratch 'Host\pgsql\bin'
+          New-Item -ItemType Directory -Path $engine -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $engine 'psql.exe') -Value 'stub' -Encoding ascii
+          Grant (Join-Path $scratch 'Host') $recovery '(OI)(CI)RX'
 
           # `-SkipWriteProbe` because this case is about the rights rows, and all three services are named in `-AllowStopped` because what this tree
           # proves is the grant logic on a tree this step built - not anything about a live process. The rows it must exercise come from the registered

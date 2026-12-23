@@ -55,6 +55,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# A workflow passes the list as one argument - `-AllowStopped 'clinic-api,clinic-worker,clinic-recovery'` - and PowerShell hands a `[string[]]` parameter
+# that comma string as **one** element. It matched nothing, so a service the caller had deliberately stopped was reported as "nothing is running as it,
+# so nothing can be proved" - a FAIL about the fixture's own input. Split here, where the caller cannot get it wrong.
+$AllowStopped = @($AllowStopped | ForEach-Object { $_ -split ',' } | Where-Object { $_ -ne '' })
 $script:failures = 0
 $script:findings = New-Object 'System.Collections.Generic.List[string]'
 
