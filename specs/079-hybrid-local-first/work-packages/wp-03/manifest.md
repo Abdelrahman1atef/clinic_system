@@ -1,146 +1,173 @@
 # WP-03 | T128 component and redistribution inventory
 
-Draft deliverable for T128, 2026-12-16. Written against master `5e26f820`. Parent specification: [spec.md](spec.md). Master §7.2, §7.3, §23 and the package prompt govern it. Status: **Proposed**. This is an inventory and a list of obligations. It is not legal advice, and where a licence's effect on packaging is a judgement, it says so.
+Deliverable for T128, with the T061-03 first pass it depends on. Rewritten 2026-12-23 against master `b12641a3`. Parent specification: [spec.md](spec.md). Master §§7.2, 7.3, 7.5 and 7.6 govern it. Status: **Proposed**. This is an inventory and a list of obligations. It is not legal advice, and where a licence's effect on packaging is a judgement, it says so.
 
-**Method.** Every version below was read from this repository at `5e26f820`: the two lockfiles (`package-lock.json`, `server/package-lock.json`), the Dockerfiles, `deploy/compose.yaml`, and the `LICENSE` files inside the installed trees. Vendor licence pages were read on 2026-12-16 and are listed in §7. Nothing here is recalled.
+**Why this file was rewritten.** The 2026-12-16 version described a clinic installation as five container images, and inventoried `redis:7-alpine`, `postgres:15-alpine`, `caddy:2.11.9-alpine` and `bitnamilegacy/minio`. A clinic is not given any of those. `deploy/windows/native/native-stack.ps1` installs the database from the EDB archive, the runtime from the payload's own `node.exe`, a portable MSYS2 shell, Caddy, age, rclone and WinSW as Windows services, and no Redis at all (master §7.5, amended 19 December 2026). An inventory of the wrong artifact is worse than none: it lists rights nobody needs and omits the ones somebody has to honour.
 
-**How the version behind a digest was obtained, so it can be reproduced.** Not from the tag: `docker buildx imagetools inspect node:24-alpine` today reports a different digest than the repository pins, because the tags have moved since the pins were taken. The version comes from the pinned digest's own image configuration, through the registry API: fetch an anonymous pull token from `auth.docker.io`, request `registry-1.docker.io/v2/library/<repo>/manifests/<pinned digest>` to get the index, take the `linux/amd64` manifest from it, then fetch that manifest's config blob and read `config.Env` (`NODE_VERSION`, `PG_VERSION`, `REDIS_VERSION`) and `created`. The script that did it is 30 lines of Python against those three endpoints, and any reviewer can run the same three requests for any of the four pins. The result is the version actually inside the pinned bytes, which is the number a licence question turns on.
+**Method, and why the tables are generated.** Every version and digest below is read out of the repository by `manifest-gen.mjs` in this directory, which prints the tables in §§2 and 5. It reads `deploy/windows/setup/archive-digest.ps1`, `deploy/windows/native/native-stack.ps1`, `deploy/windows/setup/build-payload.ps1`, `.nvmrc`, `desktop/package.json` and the two lockfiles; it writes nothing. Run it from the repository root:
 
-## 1. What actually ships
+```
+node specs/079-hybrid-local-first/work-packages/wp-03/manifest-gen.mjs
+```
 
-The clinic installation is five pieces: the API image, the web image, a database, a queue, and optionally an S3-compatible store. Everything else in the repository is build tooling and never reaches a clinic.
+A pin that moves in one of those scripts changes this script's output, which is the point: the document cannot silently drift from the thing it describes. Nothing here is retyped from a build log.
 
-| Component | Version and pin | Licence | Ships to a clinic | Obligation |
-|---|---|---|---|---|
-| Node.js runtime | `node:24-alpine@sha256:8a32c8cf...` (`server/Dockerfile:27`, `deploy/web.Dockerfile:8`), resolves to **Node 24.22.2**, image built 2026-10-28 | MIT, with OpenSSL and other bundled components under their own terms | Yes, inside both images | Keep the image's own notices; the Node distribution carries them |
-| API dependency tree | 23 direct production dependencies, `npm ci --omit=dev` (`server/Dockerfile:35`) | Predominantly MIT; see §3 | Yes | Notices for every package in the runtime tree |
-| Prisma engine | `@prisma/client` and `prisma` 5.22, one native query engine binary per platform | Apache-2.0 | Yes | Notices; the engine is a separate binary and must be included per target architecture |
-| Web static build | `client/dist`, `admin/dist`, `landing/dist` copied into the web image (`deploy/web.Dockerfile:56-60`) | Project code plus bundled third-party code | Yes | Notices for bundled code |
-| Cairo font | 4 weights, `client/public/fonts/cairo/` with `OFL.txt` present | SIL Open Font License 1.1 | Yes | Ship `OFL.txt` beside the font; do not sell the font alone; do not use a reserved font name for a modified version |
-| Caddy | `caddy:2.11.9-alpine@sha256:003a9780...` (`deploy/web.Dockerfile:55`), resolves to **Caddy v2.11.9**, image built 2026-11-05 | Apache-2.0 | Yes, it is the web image's runtime | Notices; state any modification |
-| PostgreSQL | `postgres:15-alpine@sha256:54e0dd8e...` (`deploy/compose.yaml:221`), resolves to **PostgreSQL 15.19**, image built 2026-10-21. **Amended 19 December 2026:** the image is now `postgres:16-alpine@sha256:e7642ac3...`; the row records what was resolved when this manifest was written, and the version behind the new digest is to be recorded here the next time WP-03 runs | PostgreSQL License, BSD/MIT-like | Yes | Keep the copyright notice and the two disclaimers in all copies |
-| Redis | `redis:7-alpine@sha256:8da19c73...` (`deploy/compose.yaml:238`), resolves to **Redis 7.4.12**, image built 2026-10-26 | **RSALv2 or SSPLv1, dual**, see §4.1 | Yes | Decided by OD-16 and T064, not by this document |
-| MinIO, optional local S3 | `bitnamilegacy/minio:latest@sha256:451fe685...` (`deploy/compose.yaml:258`) | Upstream MinIO is AGPL-3.0; the Bitnami packaging adds its own terms | Only with the `local-s3` profile | See §4.4; the tag says `latest`, so the digest is the only real pin |
-| Dental chart artwork | `react-odontogram` 0.6.0 shapes | MIT | Yes | Already noticed in `client/public/licenses/THIRD_PARTY_NOTICES.txt` |
+## 1. What a clinic actually receives
 
-The existing `client/public/licenses/THIRD_PARTY_NOTICES.txt` covers the chart artwork and nothing else. It is a 60-line file with one entry, so it is not yet a notice file for the product; §6 says what has to replace it.
+The installer is one `.exe`. Inside it: an Electron shell, and a payload the shell's install step hands to `native-stack.ps1`. Both halves are distributed, so both halves are in scope.
 
-## 2. What does not ship, and why that matters
+| Piece | What it is | Where it comes from |
+|---|---|---|
+| The setup executable | NSIS, compiled by electron-builder, with the Electron shell inside | `desktop/installer/`, `.github/workflows/windows-installer.yml` |
+| The Electron shell | The clinic's window onto `https://clinic.local` | `desktop/`, Electron |
+| `payload\server` | The built API (`dist`), `prisma/`, and `npm ci --omit=dev` production dependencies | `build-payload.ps1`, step 4 |
+| `payload\client\dist` | The built clinic app the gateway serves | `build-payload.ps1`, step 4 |
+| `payload\node\node.exe` | The Node runtime the services run | `build-payload.ps1`, step 2 |
+| `payload\git` | A portable MSYS2 shell, pruned to `usr` and `etc` - the shell `deploy/local/start.sh` runs in | `build-payload.ps1`, step 3 |
+| `payload\postgresql-16.11-1-windows-x64-binaries.zip` | The database binaries, unpacked on the clinic's machine | EDB, digest-pinned |
+| `payload\bin` (staged by `-BinariesOnly`) | `caddy.exe`, `age.exe`, `age-keygen.exe`, `rclone.exe`, `WinSW.exe` | `native-stack.ps1`, step 2 |
+| `payload\deploy`, `payload\desktop\installer` | The installation scripts themselves | `build-payload.ps1`, step 5 |
 
-| Component | Where | Licence | Why it is out of scope |
+There is no Redis in the payload, no Docker, no WSL2 and no hypervisor (master §7.5; `deploy/windows/native/README.md`). The database is the only external service.
+
+## 2. The pins
+
+The payload's non-npm components are pinned by content, and the pins are checked twice - when the payload is built and again when it is installed on the clinic's machine - because the archive a build downloads and the archive an installer unpacks are the same file only if both compare it.
+
+<!-- generated by manifest-gen.mjs: section "The pins the payload is built from" -->
+| Component | Version | Digest (SHA-256, as recorded in the repository) | The pin lives in |
 |---|---|---|---|
-| `sharp` and `@img/sharp-libvips-*` | `landing/package.json:43` | Apache-2.0 for `sharp`; **LGPL-3.0-or-later** for the bundled libvips binaries | The landing site is an Astro static build (`landing/package.json` scripts), so `sharp` is used at build time and `landing/dist` is static output. Verify before packaging: if any runtime path in the shipped image can load `sharp`, the LGPL obligations become real |
-| `lightningcss` and its platform packages | root workspace, client and admin build | MPL-2.0 | A build-time CSS transform. MPL obligations attach to the MPL files themselves, and none are modified here |
-| `caniuse-lite` | root workspace, build | CC-BY-4.0 | Build-time data, attribution only |
-| `sentry` CLI 0.45.0 | `server/node_modules/sentry`, required by `@sentry/bundler-plugins` 11.11.0, both flagged production in the lock | **FSL-1.1-Apache-2.0** | It is in the production tree, so today it *would* ship. See §4.2 |
+| PostgreSQL binaries | postgresql-16.11-1-windows-x64-binaries.zip | `3761aee1252a2083679020b5dc79c75df2d567eea708a2cbb9f6ff5402e27101` | `deploy/windows/setup/archive-digest.ps1` |
+| Node.js runtime | major 24 (`.nvmrc`); the payload carries the build host's `node.exe` | none - the executable is copied, not fetched by digest | `deploy/windows/setup/build-payload.ps1` (`-NodeExe`, else the PATH) |
+| Portable Git (MSYS2 shell) | v2.56.1.windows.2 | archive `61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391` | `deploy/windows/setup/build-payload.ps1` |
+| Caddy | 2.11.9 | archive `ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472`, `caddy.exe` `2622e239c79df700b0eb92cbd950d1edee365e155a7859f358f0e55f002df591` | `deploy/windows/native/native-stack.ps1` |
+| age | v1.3.2 | archive `f48d8f8f9ebe903ab5027ed067652f2cc1db94bc206976430133b905dcd8e8c7`, `age.exe` `2821a4ed191da07372acd302e5f6feae7a7985e285e1417765ebe74025af45f0`, `age-keygen.exe` `1549c7049be32695594bedd09bbd352a94b6013a9d5c43364f3c6cd7a09ab61c` | `deploy/windows/native/native-stack.ps1` |
+| rclone | v1.76.1 | archive `dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8`, `rclone.exe` `a85e45ea173c71fba29698c784a2af6173a3baafc522e67b409c3de6c4ad80c7` | `deploy/windows/native/native-stack.ps1` |
+| WinSW | v2.15.0 | `WinSW-x64.exe` `224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a` | `deploy/windows/native/native-stack.ps1` |
+| Electron (the shell) | 45.8.2 | none in the repository - resolved from the range at install time | `desktop/package.json` |
 
-## 3. The dependency tree in numbers
+Two gaps this table makes visible, and neither is a licence question:
 
-Read from `package-lock.json` (the monorepo, 583 entries) and `server/package-lock.json` (the server tree, 703 entries) at `5e26f820`. They are different trees and the second is the one that ships, so they are counted separately and not merged into one figure.
+- **The Node runtime has no digest** ([#497](https://github.com/Abdelrahman1atef/clinic_system/issues/497)). The payload copies whatever `node.exe` the build machine has, which is `actions/setup-node` resolving `.nvmrc`'s `24` on the day of the build. The run this package's evidence comes from carried v24.24.0. So the runtime a clinic receives is not pinned by the repository, and the qualified version is only as good as the build that happened to run. T062's version check exists for this, and it needs the payload to record the version it carried.
+- **The Electron version is a range.** `desktop/package.json` asks for `45.8.2` and the lockfile pins it, but the installer is built from that range resolving at build time; the version inside a shipped setup is read from the setup, not from the repository. The same version check has to cover it.
 
-**The server tree, which ships** (`npm ci --omit=dev`, `server/Dockerfile:35`), 703 entries:
+**The files the packaging step has to carry**, which the same generator prints because a font without its licence is the same defect as a package without its notice:
+
+<!-- generated by manifest-gen.mjs: section "Files the packaging step has to carry" -->
+| File | Present in the repository |
+|---|---|
+| `packages/ui/fonts/cairo/OFL.txt` (SIL OFL 1.1 for the Cairo font) | yes |
+| `client/public/licenses/THIRD_PARTY_NOTICES.txt` | yes |
+| Cairo font files | Cairo-Bold.ttf, Cairo-Bold.woff2, Cairo-Medium.ttf, Cairo-Regular.ttf, Cairo-Regular.woff2, Cairo-SemiBold.ttf |
+
+**One servicing fact, recorded because T134 will need it.** EDB's download page offered installer version 16.16 for PostgreSQL 16 when it was read on 2026-12-23, while the repository pins 16.11. The pin is a deliberate, digest-verified artifact and moving it is a servicing decision with its own test run, not a correction to make here. PostgreSQL's five-year support policy puts the final 16.x release in November 2028, which is the date a clinic's database major has to be planned around.
+
+## 3. Redis: the position, not a missing row
+
+**A clinic installation is not given Redis, so there is no Redis licence to disclose to a clinic.** This is a decision, not an omission, and it is recorded here in the shape the earlier version of this file used for the opposite answer.
+
+What replaced it: the queue, the session store, the challenge store and the rate-limit window are rows in the clinic's own PostgreSQL. The local profile sets `QUEUE_DRIVER=postgres`, `SESSION_STORE=postgres`, `CHALLENGE_STORE=postgres`, `LIMITER_STORE=postgres` and `CACHE_STORE=none` (`deploy/env.local.example`; master §7.5), the queue runs on pg-boss in the `pgboss` schema under its own `app_queue` role, and the profile is exercised in CI by the `queue-driver` job in `.github/workflows/ci.yml`, which has no Redis service at all. T064's assessment is [redis.md](redis.md).
+
+Redis stays a hosted-deployment service. The hosted platform provisions it as infrastructure the operator runs, and `deploy/compose.yaml` still describes it there; that deployment's licensing is the operator's, and it is not redistributed to a clinic. `bullmq` and `ioredis` remain in the server's production dependency tree because the hosted profile uses them, so they ship inside `payload\server\node_modules` and are never reached on a clinic profile - a size fact and a notice line, not a rights problem, both MIT.
+
+## 4. What does not ship
+
+| Component | Where it is | Licence | Why it is out of scope |
+|---|---|---|---|
+| `node:24-alpine`, `postgres:16-alpine`, `caddy:2.11.9-alpine` images | `server/Dockerfile`, `deploy/web.Dockerfile`, `deploy/compose.yaml` | MIT / PostgreSQL / Apache-2.0 | Hosted and CI images. A clinic receives binaries, not images |
+| `redis:7-alpine` | `deploy/compose.yaml`, `--profile local-services` | RSALv2 or SSPLv1, dual | Not installed on a clinic machine (§3). The hosted operator provisions its own |
+| `bitnamilegacy/minio` | `deploy/compose.yaml`, `--profile local-s3` | AGPL-3.0 upstream, plus Bitnami's packaging terms | Optional hosted profile; no clinic path reaches it |
+| `sharp` and `@img/sharp-libvips-*` | `landing/package.json` | Apache-2.0 for `sharp`, **LGPL-3.0-or-later** for the bundled libvips | Build time for the static landing site. Verify before packaging that no shipped runtime path loads `sharp` |
+| `lightningcss` and its platform packages | root workspace, client and admin builds | MPL-2.0 | A build-time CSS transform; none of the MPL files are modified |
+| The server's test toolchain | `server/package.json` devDependencies | Various | `npm ci --omit=dev` in the payload, then the test and docs folders are pruned |
+
+## 5. The dependency tree in numbers
+
+The clinic ships `payload\server\node_modules`, which is `npm ci --omit=dev` over `server/package-lock.json`. That is the tree that matters; the monorepo tree is counted only so nobody mistakes it for the shipped one.
+
+<!-- generated by manifest-gen.mjs: sections "The server's dependency tree" and "The monorepo tree" -->
+**The server's dependency tree.** `server/package-lock.json`, lockfileVersion 3: 726 entries, 276 of them not marked `dev: true` (the tree that ships).
 
 | Licence | Entries |
 |---|---:|
-| MIT | 583 |
-| Apache-2.0 | 42 |
-| ISC | 37 |
-| BSD-3-Clause | 15 |
-| BlueOak-1.0.0 | 13 |
-| BSD-2-Clause | 4 |
-| (MIT OR CC0-1.0) | 2 |
+| MIT | 211 |
+| Apache-2.0 | 39 |
+| ISC | 7 |
+| BlueOak-1.0.0 | 6 |
+| BSD-3-Clause | 4 |
+| BSD-2-Clause | 2 |
+| (no licence field) | 2 |
 | 0BSD | 2 |
-| CC-BY-4.0 | 1 |
 | MIT-0 | 1 |
 | FSL-1.1-Apache-2.0 | 1 |
-| No licence field | 2 |
+| (MIT OR CC0-1.0) | 1 |
 
-**No LGPL and no MPL entry appears in the server tree.** Every LGPL component in the repository is one of `sharp`'s libvips binaries and every MPL one is `lightningcss`, and both are reachable only from the web and landing builds.
+**The monorepo tree**, which does not ship as such. `package-lock.json`, lockfileVersion 3: 571 entries, 256 of them not marked `dev: true`.
 
-**The monorepo tree, which does not ship as such**, 583 entries: MIT 468, MPL-2.0 24, Apache-2.0 23, ISC 21, LGPL-3.0-or-later 10, BSD-2-Clause 10, BSD-3-Clause 5, BlueOak-1.0.0 4, Apache-2.0 AND LGPL-3.0-or-later 3, CC0-1.0 2, and one each of MIT-0, Apache-2.0 AND LGPL-3.0-or-later AND MIT, CC-BY-4.0 and 0BSD, plus 9 with no licence field.
+| Licence | Entries |
+|---|---:|
+| MIT | 218 |
+| MPL-2.0 | 12 |
+| (no licence field) | 9 |
+| ISC | 9 |
+| Apache-2.0 | 3 |
+| BSD-3-Clause | 3 |
+| BlueOak-1.0.0 | 1 |
+| 0BSD | 1 |
 
-**Across both, 1,286 entries, 11 of them without a licence field:**
+Two entries in the shipped tree carry no licence field: `busboy` and `streamsearch`. The 2026-12-16 pass opened their installed trees and found the MIT permission text in each (`busboy` Copyright Brian White, `streamsearch` the same), which is why the lockfile is empty rather than the licence being absent. That check was made against an installed tree; it is repeated at packaging, not assumed here. The monorepo's nine unlabelled entries are this repository's own workspace packages and their mirrors, plus `png-js`, whose installed `LICENSE` is MIT (Devon Govett).
 
-| Entry | Tree | Resolution |
-|---|---|---|
-| `admin`, `client`, `landing`, `packages/ui` (0.0.0) | monorepo | Workspace packages of this repository. The product's own licence is the owner's decision, not a third-party obligation |
-| `node_modules/@clinic/ui`, `node_modules/admin`, `node_modules/client`, `node_modules/landing` | monorepo | The workspace mirrors of the four above, in the same position |
-| `png-js` 2.0.0 | monorepo | **Resolved:** `node_modules/png-js/LICENSE` is the MIT text, "Copyright (c) 2017 Devon Govett". Its `package.json` has no licence field, which is why the lockfile is empty, the same as the two below |
-| `busboy` 1.6.0 | server | **Resolved:** its installed tree carries a `LICENSE` with the MIT permission text (Copyright Brian White) |
-| `streamsearch` 1.1.0 | server | **Resolved:** the same MIT text in its installed `LICENSE` |
+**No LGPL and no MPL entry is in the shipped tree.** Every LGPL component in the repository is one of `sharp`'s libvips binaries and every MPL one is `lightningcss`; both are reachable only from the landing and client builds.
 
-All eleven unlabelled entries therefore resolve: eight are this repository's own workspace packages and mirrors, and the three third-party ones ship an MIT `LICENSE` file that the lockfile does not record. No unlabelled package remains in either tree, which is a better answer than the one this document gave an hour ago, when `png-js` was left standing as a gap without its file being opened.
+## 6. The obligations that carry weight
 
-## 4. The four items that carry a real obligation
+### 6.1 PostgreSQL: notice and disclaimers, unchanged
 
-### 4.1 Redis is the open one, and it is OD-16
+The PostgreSQL License (BSD/MIT-like) requires the copyright notice and the two disclaimers in all copies. `native-stack.ps1` unpacks the EDB archive and then deletes `pgAdmin 4`, `StackBuilder` and `doc` from it (`native-stack.ps1:577-585`). The `doc` directory is where a PostgreSQL distribution keeps much of its documentation, and possibly its licence text; the top-level `COPYRIGHT`/`license.txt` a portable build usually carries is outside the three removed names. **Whether the licence text survives that prune is unverified in this pass** - it is one listing of the unpacked tree, and the packaging step should assert it rather than assume it.
 
-Redis's own licensing page, read 2026-12-16: from Redis 8 onward Redis Open Source is offered under three licences the user selects between, RSALv2, SSPLv1 and AGPLv3. RSALv2 is described there as permissive and non-copyleft, with two limits: you may not commercialise the software or provide it to others as a managed service in a way that provides its functionality to third parties, and you may not remove licensing or copyright notices. Neither RSALv2 nor SSPLv1 is an open-source licence; AGPLv3 is.
+### 6.2 The MSYS2 shell is GPL-2.0 and its notices are the one open obligation
 
-**What the pinned image actually is, resolved rather than assumed.** `redis:7-alpine@sha256:8da19c73...` resolves to the amd64 image built 2026-10-26 with `REDIS_VERSION=7.4.12`. The licence text shipped at tag 7.4.12 states that from 2024-03-20 Redis follows a dual-licensing model, and contributions under 7.4 and later are governed by the user's choice of RSALv2 or SSPLv1. So the shipped Redis is **not** the BSD-licensed line, and the choice OD-16 has to make is between those two licences for this version, a later version that also offers AGPLv3, or a different store entirely.
+The payload redistributes `payload\git`, which is PortableGit pruned to `usr` and `etc`: `bash.exe`, the coreutils and `openssl`. Bash and the coreutils are **GPL-2.0** (MSYS2 builds of GNU tools); `openssl` is Apache-2.0. Distributing GPL-2.0 binaries is permitted, and it carries two duties: ship the licence text, and be able to supply the corresponding source.
 
-**The pin has already drifted off its tag.** Today's `7-alpine` index digest is `sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe`, so the tag would now pull different bytes than the repository pins. That is the argument for recording the version behind every digest at release time: the digest keeps the installation reproducible, and the version is what says which licence applies.
+What the payload build does with notices today: it deletes `usr\share\doc`, which is where MSYS2 keeps its per-package licence files, and it keeps whatever the archive's own root carries. Whether what survives is a complete notice set for the GPL-2.0 binaries being redistributed is **unverified**, and it is the kind of gap that is invisible until somebody asks. The repair is a payload-build change - copy the archive's licence set into `payload\git\licences` before the prune, and add the written offer for source - which is outside this package's empty-source-diff rule, so it is filed as [#496](https://github.com/Abdelrahman1atef/clinic_system/issues/496) rather than done here.
 
-What that means for a clinic installation, stated as a position rather than a verdict:
+### 6.3 Caddy: Apache-2.0, and the modifications question
 
-- A clinic running Redis inside its own appliance for its own staff is not providing Redis to third parties as a managed service, so the RSALv2 limits do not bite on that use, and the notices must be kept.
-- The pinned tag is `redis:7-alpine` and **a digest pins the image, not the licence**. Which 7.x the digest resolves to decides which terms apply, and Redis 7.4 moved away from the previous permissive licence.
-- If a copyleft-free position is wanted, Redis 8 and later offer AGPLv3 as one of the three options, which is open source but carries network-copyleft obligations of its own.
+`caddy.exe` 2.11.9 is redistributed unmodified as the gateway service. Apache-2.0 requires the licence and a NOTICE file if one ships, and a statement of any modification. The install modifies no Caddy binary; it writes a `Caddyfile` in `Host\gateway`, which is configuration, not a modified work.
 
-OD-16 is the owner's decision and T064 produces the evidence. This document does not choose between RSALv2, AGPLv3, or a different queue store. The owner's position, recorded 2026-12-16, is that Redis stays: it runs locally, the clinic already installs a container stack, and the licence question is a disclosure to make rather than a reason to replace the queue.
+### 6.4 age, rclone and WinSW: MIT and BSD, notices only
 
-### 4.1a What a clinic must be told, once and plainly
+`age` is BSD-3-Clause; `rclone` is MIT; `WinSW` is MIT. Each requires its copyright notice and licence text in the distribution. `age-keygen.exe` is pinned separately because the key it generates is what every backup is encrypted to - a pin on the archive alone would let a substituted companion through.
 
-This is the distributor's notice, not an argument. It belongs in the support statement and the installation notes (WP-06 packaging, WP-22 T052 runbooks) and it is reproduced here so it is written once and reviewed:
+### 6.5 The Electron shell: MIT plus Chromium's own notices
 
-> This installation includes Redis 7.4.12, which is licensed by Redis Ltd. under the Redis Source Available License v2 (RSALv2) or the Server Side Public License v1 (SSPLv1), at your choice. Neither licence is an open-source licence. RSALv2 permits you to use, copy, distribute and make the software available, and to prepare derivative works, with two limits: you may not commercialise it or provide it to others as a managed service in a way that offers its functionality to third parties, and you may not remove its licensing or copyright notices. Running Redis inside your own clinic, for your own staff, on your own machine, is not a managed service to third parties, and is permitted. If you provide hosting to other organisations, that is a different use and you should take your own advice. The notices for Redis and for every other component in this installation are in the third-party notices file shipped with it.
+Electron is MIT; the Chromium runtime inside it carries a large notice set of its own (BSD-style, LGPL for some optional components). Electron's own documentation asks distributors to ship the `LICENSES.chromium.html` file that ships with every Electron release. **Whether the installer carries it today is unverified**, and it is checked the same way as §6.2: by listing the installed tree rather than trusting the packaging step. Both are in [#496](https://github.com/Abdelrahman1atef/clinic_system/issues/496).
 
-The three sentences that carry the weight are the ones a clinic can act on: it is permitted on their own machine, it is not permitted to resell as a service, and the notices must stay with the software. The version is named because the licence changed at 7.4, so a future version change re-opens the statement.
+### 6.6 The Sentry CLI is in the runtime tree under FSL
 
-### 4.2 The Sentry CLI is in the runtime tree under FSL
+`sentry` 0.45.0 reaches the production tree through `@sentry/node` → `@sentry/bundler-plugins`, under FSL-1.1-Apache-2.0. Nothing in `src` imports it: the server imports `@sentry/node`, not `sentry`, and the CLI exists for bundler plugins that run at build time. A clinic appliance that includes it is not a Competing Use under that licence, so it is a Permitted Purpose and the notices must be kept. It ships and never loads. Removing it is an `overrides` entry in `server/package.json` plus a rebuilt tree, which is a change this package does not make; listing it honestly costs one notice line.
 
-`sentry` 0.45.0 ships in the server's production tree: `@sentry/node` 11.11.0 (MIT) pulls `@sentry/bundler-plugins` 11.11.0 (MIT), which depends on `sentry` 0.45.0 under FSL-1.1-Apache-2.0. The licence file in the installed tree (`server/node_modules/sentry/LICENSE.md`) states that a Permitted Purpose is any purpose other than a Competing Use, that a Competing Use is making the software available to others in a commercial product or service that substitutes for the software, for another Sentry product, or offers substantially similar functionality, and that Permitted Purposes specifically include internal use and access. The licence converts to Apache 2.0 two years after each release.
+### 6.7 The Cairo font
 
-Reading that against this product: a clinic appliance that includes the Sentry CLI does not substitute for Sentry's product, so this is a Permitted Purpose, and the notices must be kept. Two things follow that are worth doing regardless of that reading:
+`packages/ui/fonts/cairo/` holds four weights as `.ttf` and two as `.woff2`, with `OFL.txt` beside them, and the client build copies them into `client/dist` (`packages/ui/scripts/copy-ui-assets.mjs`). The obligation is to keep `OFL.txt` with the font, not to sell the font on its own, and not to use a reserved font name for a modified version. The packaging step should fail when a font file has no licence beside it.
 
-1. **Verify whether the CLI is loaded at runtime at all.** It exists to support bundler plugins, which are build-time, and nothing in `src` imports it: the server imports `@sentry/node` (`shared/error-tracking.ts`), not `sentry`. Its only dependent is `@sentry/bundler-plugins`, whose only dependent is `@sentry/node`. So it ships and never loads, and because it is a transitive production dependency of a direct one, "prune it" is not a `npm prune` and not a Dockerfile line: it needs an `overrides` entry in `server/package.json` pinning or excluding it, with the image rebuilt and the dependency tree re-inspected afterwards. The alternative is to keep it and list it, which is honest and costs a notice line.
-2. If it stays, it is listed in the notices with its licence name, because "MIT, mostly" is exactly the kind of claim that becomes a problem later.
+### 6.8 The dependency notices
 
-### 4.3 The font is already compliant, and must stay so
+`client/public/licenses/THIRD_PARTY_NOTICES.txt` is 60 lines and one entry: the dental chart artwork from `react-odontogram` 0.6.0. It is not a notice file for the product. A notices file generated from the runtime trees - one entry per shipped package, its licence and its copyright line - is what T128 owes before packaging (§7).
 
-Cairo ships as four weights in `client/public/fonts/cairo/`, with `OFL.txt` beside them. The obligation is to keep that file with the font, not to rename a modified version to a reserved name, and not to sell the font on its own. Any future font addition needs the same treatment, and the packaging step should fail when a font file has no licence beside it.
+## 7. What T128 still owes before packaging
 
-### 4.4 MinIO, if the local S3 profile is used
+1. **A notices file generated from the shipped trees**, not from the lockfiles as documentation: one entry per package in `payload\server\node_modules`, plus the browser bundle's third-party code, plus the components in §2, plus §6.2 and §6.5.
+2. **A software bill of materials per artifact**, bound to the digest of the setup that was actually built, with each component's version and its own digest. §2 is the input; the artifact is the output.
+3. **A vulnerability disposition with an accountable deadline per component**, which is the OPS-03 half of the task. None exists today; the OpenSSF/OSV feeds are the obvious source, and the disposition - fixed, mitigated, accepted with a date - is the deliverable, not a scan report.
+4. **The three unverified notice questions in §6.1, §6.2 and §6.5 closed by a listing of the installed tree**, not by reading the packaging script.
+5. **Signed build provenance** (#419 is the open item): the PostgreSQL archive is pinned to the bytes the builds have shipped, cross-checked against the host's `content-length` and not against a vendor-published digest, because EDB does not publish one for the portable zip. A pin to a vendor's bytes is not a signature, and the difference is what an attacker who controls the download path exploits.
+6. **Repeat on patch, dependency change and end of support** (master §7.6). The Node runtime's missing digest (§2) is the first thing that makes this recurring rather than one-off.
 
-`bitnamilegacy/minio:latest@sha256:451fe685...` is pinned by digest but its tag says `latest`, so the only stable identity is the digest. Upstream MinIO is AGPL-3.0 and the Bitnami packaging adds terms of its own. A clinic installation that uses the `local-s3` profile distributes it. Either the profile is documented as requiring the same acceptance as Redis, or the default installation does not include it. This is a packaging decision for WP-06, and it is recorded here so it is not discovered at the first install.
+## 8. Sources
 
-## 5. What T128 must produce before packaging
-
-1. A notices file generated from the **runtime** trees only, not from the monorepo lockfiles: one entry per package that actually ships, with its licence text or a link plus the copyright line.
-2. A per-image component manifest with digests, so the inventory is bound to an artifact rather than to a tag.
-3. The resolved version behind every digest tag at release time (`redis:7-alpine`, `postgres:15-alpine`, `bitnamilegacy/minio:latest`), because a digest pins bytes and not a licence. §1 records today's resolution for four of the five; MinIO's is still open, and its tag says `latest`.
-4. A packaging check that fails when a shipped package has no licence field, when a font file has no licence beside it, or when a package in the runtime tree is not in the notices file.
-5. A recorded disposition for each of §4.1 to §4.4, with the owner's decision where the decision is his.
-
-## 6. Gaps in what exists today
-
-| Gap | Current state | Needed |
-|---|---|---|
-| Product notice file | One entry, for chart artwork | Generated from the runtime trees |
-| Licence check in CI | None found for shipped artifacts | The check in §5.4 |
-| Digest-to-version record | Digests are pinned; versions behind them are now recorded for node (24.22.2), postgres (15.19), redis (7.4.12) and caddy (2.11.9); MinIO is a digest under a `latest` tag and its version is still unrecorded | Recorded per release, MinIO included |
-| Runtime-tree audit | No separation between what ships and what builds | The manifest in §5.2 |
-| Unlabelled packages | 11 entries across both trees, all resolved by reading the licence files they ship (workspace packages, `png-js`, `busboy`, `streamsearch`) | Nothing outstanding; the generated notices file replaces the lockfile as the record |
-
-## 7. Sources
-
-- Redis licensing overview, RSALv2, SSPLv1 and AGPLv3 described, read 2026-12-16: https://redis.io/legal/licenses/
-- Functional Source License, read 2026-12-16: https://fsl.software/ ; the binding text used above is the `LICENSE.md` in `server/node_modules/sentry`
-- PostgreSQL License, read 2026-12-16: https://www.postgresql.org/about/licence/
-- Repository facts: `server/Dockerfile`, `deploy/web.Dockerfile`, `deploy/compose.yaml`, `package-lock.json`, `server/package-lock.json`, `landing/package.json`, `client/public/fonts/cairo/OFL.txt`
-
-## 8. What this does not decide
-
-- Redis licensing is OD-16, evidence by T064. §4.1 gives the shape of the choice and no verdict.
-- ARM64 packaging depends on T063; an engine or runtime that does not exist for that architecture cannot be redistributed for it.
-- No pricing, customer right or compliance claim appears here.
+- The pins, versions and digests: read from the repository files named in §2 by `manifest-gen.mjs` on 2026-12-23 at `b12641a3`.
+- EDB's PostgreSQL binaries page, read 2026-12-23: https://www.enterprisedb.com/download-postgresql-binaries (Windows x86-64 only; installer version 16.16 current for the 16 line).
+- PostgreSQL versioning policy, for the November 2028 end of the 16 line: https://www.postgresql.org/support/versioning/
+- The clinic profile's switches: `deploy/env.local.example`; master §7.5's 19 December amendment.
+- The payload's contents: `deploy/windows/setup/build-payload.ps1` and `deploy/windows/native/native-stack.ps1`, read in full for this pass.
