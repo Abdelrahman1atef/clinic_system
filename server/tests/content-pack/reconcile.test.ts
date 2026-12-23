@@ -81,6 +81,20 @@ describe('content pack: reconcile', () => {
     expect(fingerprint({ name: 'A' })).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it('decides a pack of sentences the same way, with the clinic state left out of the content', () => {
+    // The text-suggestion pack ships `title`/`body`; `sort_order`, `is_active` and `deleted_at` stay the clinic's.
+    const shipped = { seed_key: 'clinical_notes.02.en', content: { title: 'Treatment explained', body: 'Options explained; the patient agreed.' } };
+    const edited: PackRow = {
+      seed_key: shipped.seed_key,
+      deleted: false,
+      content: { title: 'Treatment explained', body: 'The clinic rewrote this sentence.' },
+      seed_hash: fingerprint(shipped.content),
+    };
+    expect(classify(shipped, edited)).toMatchObject({ action: 'review', reason: 'edited' });
+    expect(classify(shipped, { ...edited, deleted: true })).toEqual({ seed_key: shipped.seed_key, action: 'skip', reason: 'removed-by-clinic' });
+    expect(classify(shipped, { ...edited, content: shipped.content, seed_hash: fingerprint(shipped.content) })).toMatchObject({ action: 'skip', reason: 'current' });
+  });
+
   it('decides a whole pack and counts what a release did', () => {
     const v1 = entry({ name: 'Old', name_ar: 'قديم', synonyms: [] });
     const v2 = entry({ name: 'New', name_ar: 'جديد', synonyms: [] });

@@ -31,3 +31,12 @@ export const update = async (req: Request, res: Response) =>
 
 export const remove = async (req: Request, res: Response) =>
   successResponse(res, await textSuggestionService.remove(req.params.id as string, await actorOf(req)), 'messages.text_suggestion_deleted');
+
+export const listContentUpdates = async (req: Request, res: Response) =>
+  successResponse(res, { items: await textSuggestionService.contentUpdates(currentUser(req).organization_id) });
+
+export const applyContentUpdate = async (req: Request, res: Response) =>
+  successResponse(res, await textSuggestionService.applyContentUpdate(req.params.seed_key as string, currentUser(req).organization_id));
+
+export const keepContentUpdate = async (req: Request, res: Response) =>
+  successResponse(res, await textSuggestionService.keepContentUpdate(req.params.seed_key as string, currentUser(req).organization_id));

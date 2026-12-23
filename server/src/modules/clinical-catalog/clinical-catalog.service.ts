@@ -9,8 +9,9 @@ import {
 } from './clinical-catalog.constants';
 import type { CatalogStatus } from './clinical-catalog.constants';
 import { runAsOrganization } from '../../shared/request-context';
+import { logger } from '../../config/logger';
 import type { ClinicalCodeSystem, ClinicalFindingKind, ToothConditionType, ToothStatus } from '@prisma/client';
-import { reconcile, type PackDecision } from '../content-pack/content-pack';
+import { fingerprint, reconcile, summarise, type PackDecision } from '../content-pack/content-pack';
 
 export interface SearchQuery {
   q?: string;
@@ -187,7 +188,9 @@ const decide = async (organization_id: string, entries: readonly SeedEntry[]) =>
     entries.map((entry) => ({ seed_key: entry.seed_key, content: seedContent(entry) })),
     rows.map((row) => ({
       seed_key: row.seed_key as string,
-      deleted: !row.is_active,
+      // A catalogue entry is never removed: switching it off is the clinic's state, it is not part of the content, and
+      // the update leaves it off. Only a row that is gone is "removed", and then there is nothing to decide.
+      deleted: false,
       content: seedContent(row),
       seed_hash: row.seed_hash,
     })),
@@ -236,30 +239,59 @@ const seedEntriesIn = async (organization_id: string, entries: readonly SeedEntr
   for (let i = 0; i < inserts.length; i += SEED_CHUNK) {
     await catalogRepository.createMany(inserts.slice(i, i + SEED_CHUNK));
   }
+
+  // #604: a release says what it did to this clinic's content, once, instead of changing it silently.
+  const summary = summarise(decisions);
+  if (summary.added || summary.updated || summary.adopted || summary.to_review) {
+    logger.info('Shipped clinical catalogue reconciled', { pack: 'clinical-catalog', organization_id, ...summary });
+  }
   return inserts.length;
 };
 
 /**
- * The entries where the product changed the shipped content and the clinic had changed it too: the owner's
- * decision list. Nothing here has been written; each one waits for "use the new wording" or "keep mine".
+ * The entries where the product changed the shipped content and the clinic had changed it too: the owner's decision
+ * list. Nothing here has been written; each one waits for "use the new wording" or "keep mine".
  */
 export const contentUpdates = async (organization_id: string) => {
-  const { decisions } = await decide(organization_id, CLINICAL_CATALOG_SEED);
+  const { rows, decisions } = await decide(organization_id, CLINICAL_CATALOG_SEED);
   const byKey = new Map(CLINICAL_CATALOG_SEED.map((entry) => [entry.seed_key, entry]));
   return decisions
     .filter((decision): decision is Extract<PackDecision, { action: 'review' }> => decision.action === 'review')
-    .map((decision) => ({
-      seed_key: decision.seed_key,
-      reason: decision.reason,
-      shipped: seedContent(byKey.get(decision.seed_key) as SeedEntry),
-    }));
+    .map((decision) => {
+      const entry = byKey.get(decision.seed_key) as SeedEntry;
+      const row = rows.get(decision.seed_key);
+      return {
+        seed_key: decision.seed_key,
+        reason: decision.reason,
+        shipped: seedContent(entry),
+        current: row ? seedContent(row) : null,
+      };
+    });
 };
 
-const seedOrganizationIn = (organization_id: string): Promise<number> => seedEntriesIn(organization_id, CLINICAL_CATALOG_SEED);
+/** The entry of the pack and the clinic's row for it, or 404 - an unknown key is absent, never created. */
+const updateTarget = async (seed_key: string, organization_id: string) => {
+  const entry = CLINICAL_CATALOG_SEED.find((candidate) => candidate.seed_key === seed_key);
+  if (!entry) throw notFound('errors.catalog_item_not_found');
+  const row = (await catalogRepository.seedRows(organization_id)).find((candidate) => candidate.seed_key === seed_key);
+  if (!row) throw notFound('errors.catalog_item_not_found');
+  return { entry, row };
+};
 
-/** 038 (§27.1 DM3): a specialty module's own entries, inserted the same insert-only way, as that organisation. */
-export const seedEntries = (organization_id: string, entries: readonly SeedEntry[]): Promise<number> =>
-  runAsOrganization(organization_id, () => seedEntriesIn(organization_id, entries));
+/** The owner chose the new wording: the shipped content replaces theirs, and the fingerprint records the decision. */
+export const applyContentUpdate = async (seed_key: string, organization_id: string) => {
+  const { entry, row } = await updateTarget(seed_key, organization_id);
+  const content = seedContent(entry);
+  await catalogRepository.writeSeedContent(row.id, { ...content, search_text: buildSearchText(entry), seed_hash: fingerprint(content) });
+  return { seed_key, applied: true };
+};
+
+/** The owner keeps their own wording: the new fingerprint is recorded, no text changes, and the entry stops being raised. */
+export const keepContentUpdate = async (seed_key: string, organization_id: string) => {
+  const { entry, row } = await updateTarget(seed_key, organization_id);
+  await catalogRepository.setSeedHash(row.id, fingerprint(seedContent(entry)));
+  return { seed_key, kept: true };
+};
 
 /** 028: seeds one organisation's catalogue as that organisation (row-level security). */
 export const seedOrganization = (organization_id: string): Promise<number> =>

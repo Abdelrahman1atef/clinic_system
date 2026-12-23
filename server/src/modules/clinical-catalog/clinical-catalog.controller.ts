@@ -32,3 +32,12 @@ export const deactivateCatalogItem = async (req: Request, res: Response) =>
 
 export const activateCatalogItem = async (req: Request, res: Response) =>
   successResponse(res, await catalogService.setActive(req.params.id as string, true, orgOf(req)), 'messages.catalog_item_updated');
+
+export const listContentUpdates = async (req: Request, res: Response) =>
+  successResponse(res, { items: await catalogService.contentUpdates(orgOf(req)) });
+
+export const applyContentUpdate = async (req: Request, res: Response) =>
+  successResponse(res, await catalogService.applyContentUpdate(req.params.seed_key as string, orgOf(req)));
+
+export const keepContentUpdate = async (req: Request, res: Response) =>
+  successResponse(res, await catalogService.keepContentUpdate(req.params.seed_key as string, orgOf(req)));
