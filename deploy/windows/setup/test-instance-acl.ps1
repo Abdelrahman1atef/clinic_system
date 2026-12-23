@@ -157,7 +157,9 @@ $probe = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'assert-service-acces
 Check "the probe's default list names the gateway" ($probe -match '\[string\[\]\]\$GatewayServiceNames = @\(''clinic-gateway''\)') 'assert-service-access.ps1 does not ask about clinic-gateway'
 # The invocation, not the word: `GatewayAccounts` appears in the parameter declarations too, so a case that matches it stays green while the repair
 # stops passing the gateway to the set - which is the regression it is for.
-$setCalls = @([regex]::Matches($sharedText, 'Set-InstanceDirectoryAcl[^\r\n]*'))
+# `\s+-Path` and not the bare name: the function's own definition matches the bare name, and it carries no `-GatewayAccounts` - so the case threw with
+# `function Set-InstanceDirectoryAcl {` printed as the offending call, which is a missing argument that is not missing.
+$setCalls = @([regex]::Matches($sharedText, 'Set-InstanceDirectoryAcl\s+-Path[^\r\n]*'))
 $withoutGateway = @($setCalls | Where-Object { $_.Value -notmatch '-GatewayAccounts \$gateway' })
 Check 'the repair finds the calls it writes the set with' ($setCalls.Count -ge 3) ('found ' + $setCalls.Count + ' call(s)')
 Check 'and passes the gateway account to every one of them' ($withoutGateway.Count -eq 0) (($withoutGateway | ForEach-Object { $_.Value.Trim() }) -join ' / ')
