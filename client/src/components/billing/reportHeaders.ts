@@ -73,6 +73,27 @@ export const printBlob = async (blob: Blob, fileName = 'document.pdf'): Promise<
   }, 60_000);
 };
 
+/**
+ * #448: a document's object URL, and the one call that releases it.
+ *
+ * It lives here rather than in the dialog because this module is where the product already owns a document URL - the print frame's, released after
+ * sixty seconds - and because `export-plumbing.architecture.test.ts` allows `revokeObjectURL` only in the files that own a URL deliberately. The
+ * caller gets both halves in one object, so a URL cannot be created without the way to release it, and `release` is idempotent so a close and an
+ * unmount cannot double-free it.
+ */
+export const previewUrlOf = (blob: Blob): { url: string; release: () => void } => {
+  const url = URL.createObjectURL(blob);
+  let released = false;
+  return {
+    url,
+    release: () => {
+      if (released) return;
+      released = true;
+      URL.revokeObjectURL(url);
+    },
+  };
+};
+
 export interface PrintOptions {
   /**
    * #448: show the document before it is printed. Off by default, and deliberately so: the 80 mm collection ticket is printed in a queue at a desk,

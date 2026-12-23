@@ -117,27 +117,41 @@ test('a PDF renders inside the window, in a frame the page owns', async () => {
   const viewerEnabled = await page.evaluate(() => navigator.pdfViewerEnabled);
   console.log('navigator.pdfViewerEnabled =', viewerEnabled);
 
-  // A flat white box of the same size first: that is what "nothing rendered" looks like, and it is the baseline the document has to beat. The
+  // The window is 1366x768 and a runner's virtual screen is not - `xvfb-run` defaults to 1280x1024 and CI has run this on less. A capture of a page
+  // whose window is wider than the screen fails with "Unable to capture screenshot", which says nothing about the document, and that is what this
+  // case did on its first real run. So the window is fitted to the screen this machine has, and the probe is fitted inside the window, before
+  // anything is photographed.
+  const area = await app.evaluate(({ BrowserWindow, screen }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    const work = screen.getPrimaryDisplay().workAreaSize;
+    win.setContentSize(Math.min(1200, work.width), Math.min(760, work.height));
+    return { width: Math.min(1200, work.width), height: Math.min(760, work.height) };
+  });
+  await page.waitForTimeout(500);
+  const probe = { width: Math.min(600, area.width - 40), height: Math.min(700, area.height - 40) };
+  console.log('window', JSON.stringify(area), 'probe', JSON.stringify(probe));
+
+  // A flat white box of the probe's size first: that is what "nothing rendered" looks like, and it is the baseline the document has to beat. The
   // app's own page underneath is not flat, so comparing against it would prove nothing.
-  await page.evaluate(() => {
+  await page.evaluate((size) => {
     const blank = document.createElement('div');
     blank.id = 'preview-probe';
-    Object.assign(blank.style, { position: 'fixed', top: '0px', left: '0px', width: '600px', height: '800px', background: '#ffffff', zIndex: '2147483647' });
+    Object.assign(blank.style, { position: 'fixed', top: '0px', left: '0px', width: size.width + 'px', height: size.height + 'px', background: '#ffffff', zIndex: '2147483647' });
     document.body.appendChild(blank);
-  });
-  const clip = { x: 0, y: 0, width: 600, height: 800 };
+  }, probe);
+  const clip = { x: 0, y: 0, width: probe.width, height: probe.height };
   const blank = await page.screenshot({ clip, path: '/tmp/preview-blank.png' });
 
-  await page.evaluate((data) => {
-    const binary = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+  await page.evaluate(async (data) => {
+    const binary = Uint8Array.from(atob(data.bytes), (character) => character.charCodeAt(0));
     const url = URL.createObjectURL(new Blob([binary], { type: 'application/pdf' }));
     const holder = document.getElementById('preview-probe');
     const frame = document.createElement('iframe');
-    Object.assign(frame.style, { width: '600px', height: '800px', border: '0' });
+    Object.assign(frame.style, { width: data.size.width + 'px', height: data.size.height + 'px', border: '0' });
     frame.src = url;
     holder.appendChild(frame);
-    return new Promise((resolve) => { frame.onload = resolve; });
-  }, bytes);
+    await new Promise((resolve) => { frame.onload = resolve; });
+  }, { bytes, size: probe });
   await page.waitForTimeout(2500);
 
   const withDocument = await page.screenshot({ clip, path: '/tmp/preview-document.png' });

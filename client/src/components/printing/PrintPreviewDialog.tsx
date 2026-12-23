@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Modal } from '../ui';
-import { printBlob } from '../billing/reportHeaders';
+import { previewUrlOf, printBlob } from '../billing/reportHeaders';
 import { closePreview, currentPreview, subscribePreview } from './previewStore';
 
 /**
@@ -23,13 +23,14 @@ export const PrintPreviewDialog = () => {
   // exists to be printed and wrong here: a document someone leaves open while they check a line is a normal thing to do, and revoking the URL under
   // them empties the frame they are reading. Made during render from the preview itself, so there is no state to keep in step with it; released in the
   // cleanup, which runs when the preview changes, when it closes, and when the app unmounts.
-  const url = useMemo(() => (preview === null ? null : URL.createObjectURL(preview.blob)), [preview]);
+  const shown = useMemo(() => (preview === null ? null : previewUrlOf(preview.blob)), [preview]);
   useEffect(
     () => () => {
-      if (url !== null) URL.revokeObjectURL(url);
+      if (shown !== null) shown.release();
     },
-    [url],
+    [shown],
   );
+  const url = shown === null ? null : shown.url;
 
   const onPrint = (): void => {
     if (preview === null) return;
@@ -68,3 +69,6 @@ export const PrintPreviewDialog = () => {
     </Modal>
   );
 };
+
+/** Default, so the app can load this dialog as its own chunk: a preview is not part of the first download (#448). */
+export default PrintPreviewDialog;
