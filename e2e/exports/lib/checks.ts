@@ -301,6 +301,11 @@ export const checks: Record<string, Check> = {
    */
   continued: (pdf, { spec, lang }) => {
     const out: string[] = [];
+    // Three, not one: at one, two pages of the registry fire that are not continuations - the revenue report's page 2 opens the
+    // "by payment method" table, whose own header row has the same cell count and reading edge as the rows of the table above
+    // it, and the perio report's page 2 opens with a summary row that matches the readings table's columns by accident. Three
+    // rows of the same table is the smallest number that is a continuation and not another block that happens to share the
+    // columns; the statement's continuation carries about twenty.
     const ROWS = 3;
     const cells = (line: { items: Item[] }) => line.items.filter((i) => i.str.trim() !== '').length;
     for (const table of spec.tables ?? []) {
