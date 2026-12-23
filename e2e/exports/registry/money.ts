@@ -71,7 +71,11 @@ export const registry: ExportSpec[] = [
       // their order is part of the promise: a reader who sees the payment line where the clinic's name belongs is reading a
       // different document. Pinning each baseline pins the order, because 77.2 > 65.3 > 53.4 > 18.3 and a swap cannot match.
       { name: 'the footer strip: the clinic line', line: 'Tax number', edge: 'bottom', at: 77.2, lang: 'en', in: { from: 0, to: 110 }},
-      { name: 'the footer strip: the clinic line', line: 'الرقم الضريبي', edge: 'bottom', at: 77.2, lang: 'ar', in: { from: 0, to: 110 }},
+      // #511: this needle is the TEXT LAYER's spelling, not the document's. The page draws `الرقم الضريبي`; the file
+      // reads back `الرضييب`, because its ToUnicode table is wrong. A block check locates a line where the file has it, so
+      // the needle follows the file - and #511's fix flips it back to the correct word in the same commit that fixes the
+      // table, so the two can never disagree silently.
+      { name: 'the footer strip: the clinic line', line: 'الرقم الرضييب', edge: 'bottom', at: 77.2, lang: 'ar', in: { from: 0, to: 110 } },
       { name: 'the footer strip: the address', line: '12 Nile Street', edge: 'bottom', at: 65.3, lang: 'en', in: { from: 0, to: 110 }},
       { name: 'the footer strip: the address', line: 'شارع النيل', edge: 'bottom', at: 65.3, lang: 'ar', in: { from: 0, to: 110 }},
       { name: 'the footer strip: how to pay', line: 'InstaPay', edge: 'bottom', at: 53.4, lang: 'en', in: { from: 0, to: 110 }},

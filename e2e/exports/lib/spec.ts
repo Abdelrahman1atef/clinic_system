@@ -108,4 +108,6 @@ export interface Finding {
 export interface CheckContext {
   spec: ExportSpec;
   lang: Lang;
+  /** The file on disk, for the checks that need a second reader (#511). */
+  file?: string;
 }
