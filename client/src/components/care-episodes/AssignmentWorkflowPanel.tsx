@@ -97,7 +97,7 @@ function AssignmentPanelContent({ parentType, parentId, onChanged }: PanelProps)
         reason: normalizedReason,
       };
       if (action === 'provider-reassignments') {
-        await careEpisodesApi.reassignProvider(parentType, parentId, { ...shared, reason_category: 'coverage' });
+        await careEpisodesApi.reassignProvider(context.episode_id, { ...shared, reason_category: 'coverage' });
       } else {
         await careEpisodesApi.createAssignmentOffer(parentType, parentId, action, {
           ...shared,

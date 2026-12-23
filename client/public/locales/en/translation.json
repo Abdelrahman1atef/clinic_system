@@ -1528,6 +1528,7 @@
     "accept_transfer": "Accept responsibility transfer",
     "handover_desk": "Hand over desk responsibility",
     "resolve_assignment": "Resolve missing assignment",
+    "reassign_provider": "Reassign the visit's doctor",
     "takeover": "Emergency visit takeover",
     "financial_request": "Submit financial request",
     "financial_decide": "Decide financial request",

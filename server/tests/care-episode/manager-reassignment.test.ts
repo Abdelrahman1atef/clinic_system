@@ -7,7 +7,7 @@ import request from 'supertest';
 import app from '../../src/app';
 import { bearer, createUserWithRoles } from '../setup/auth';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { startAudit } from '../setup/audit';
+import { startAudit, waitForAudit } from '../setup/audit';
 import { createAppointment, seedCycleContext, type CycleContext } from '../cycle/fixtures';
 
 /**
@@ -32,8 +32,8 @@ const waitingVisit = async (ctx: CycleContext, providerId: string) => {
   return { appointment, episode };
 };
 
-const reassign = (parent: 'appointments' | 'encounters', id: string, token: string, body: Record<string, unknown>) =>
-  request(app).post(`/api/v1/care-episodes/${parent}/${id}/provider-reassignments`).set(bearer(token)).send(body);
+const reassign = (episodeId: string, token: string, body: Record<string, unknown>) =>
+  request(app).post(`/api/v1/care-episodes/${episodeId}/provider-reassignments`).set(bearer(token)).send(body);
 
 describe('manager provider reassignment', () => {
   let ctx: CycleContext;
@@ -49,7 +49,7 @@ describe('manager provider reassignment', () => {
 
   it('moves a checked-in waiting visit to another provider at once, without an offer to accept', async () => {
     const { appointment, episode } = await waitingVisit(ctx, ctx.doctor.id);
-    const res = await reassign('appointments', appointment.id, ctx.ownerToken, {
+    const res = await reassign(episode.id, ctx.ownerToken, {
       expected_revision: episode.revision, target_user_id: ctx.otherDoctor.id, idempotency_key: key('move'),
       reason_category: 'coverage', reason,
     });
@@ -73,11 +73,14 @@ describe('manager provider reassignment', () => {
     });
     expect(notices.map((n) => n.user_id)).toEqual(expect.arrayContaining([ctx.doctor.id, ctx.otherDoctor.id]));
     expect(notices.every((n) => n.title_key === 'notification.care_episode_reassigned.title')).toBe(true);
+    // The write is audited against the episode by the audit middleware, with the change it made.
+    const entry = await waitForAudit({ entity_type: 'care_episode', entity_id: episode.id, action: 'update' });
+    expect(entry.changes).toMatchObject({ responsible_provider_id: { before: ctx.doctor.id, after: ctx.otherDoctor.id } });
   }, 60_000);
 
   it('lets a manager who is himself a provider make himself the responsible doctor', async () => {
     const { appointment, episode } = await waitingVisit(ctx, ctx.doctor.id);
-    const res = await reassign('appointments', appointment.id, ctx.ownerToken, {
+    const res = await reassign(episode.id, ctx.ownerToken, {
       expected_revision: episode.revision, target_user_id: managerId, idempotency_key: key('self'),
       reason_category: 'coverage', reason,
     });
@@ -89,8 +92,8 @@ describe('manager provider reassignment', () => {
   it('refuses a manager who is not a service provider the right to assign himself', async () => {
     const admin = await createUserWithRoles(app, ctx, ['admin']);
     expect(await prisma.user.findUniqueOrThrow({ where: { id: admin.userId } })).toMatchObject({ is_provider: false });
-    const { appointment, episode } = await waitingVisit(ctx, ctx.doctor.id);
-    const res = await reassign('appointments', appointment.id, admin.token, {
+    const { episode } = await waitingVisit(ctx, ctx.doctor.id);
+    const res = await reassign(episode.id, admin.token, {
       expected_revision: episode.revision, target_user_id: admin.userId, idempotency_key: key('nonprovider'),
       reason_category: 'coverage', reason,
     });
@@ -100,7 +103,7 @@ describe('manager provider reassignment', () => {
 
   it('refuses a doctor the manager capability, and leaves the doctor-to-doctor offer as it was', async () => {
     const { appointment, episode } = await waitingVisit(ctx, ctx.doctor.id);
-    const asDoctor = await reassign('appointments', appointment.id, ctx.doctor.token, {
+    const asDoctor = await reassign(episode.id, ctx.doctor.token, {
       expected_revision: episode.revision, target_user_id: ctx.otherDoctor.id, idempotency_key: key('doctor'),
       reason_category: 'coverage', reason,
     });
@@ -122,36 +125,36 @@ describe('manager provider reassignment', () => {
   }, 60_000);
 
   it('answers a repeated request with what the first one recorded, and refuses a changed one under the same key', async () => {
-    const { appointment, episode } = await waitingVisit(ctx, ctx.doctor.id);
+    const { episode } = await waitingVisit(ctx, ctx.doctor.id);
     const body = {
       expected_revision: episode.revision, target_user_id: ctx.otherDoctor.id, idempotency_key: key('replay'),
       reason_category: 'coverage', reason,
     };
-    const first = await reassign('appointments', appointment.id, ctx.ownerToken, body);
-    const replay = await reassign('appointments', appointment.id, ctx.ownerToken, body);
+    const first = await reassign(episode.id, ctx.ownerToken, body);
+    const replay = await reassign(episode.id, ctx.ownerToken, body);
     expect(replay.status).toBe(200);
     expect(replay.body.data).toEqual(first.body.data);
     expect(await prisma.careEpisodeAssignmentHistory.count({ where: { episode_id: episode.id } })).toBe(1);
-    expect((await reassign('appointments', appointment.id, ctx.ownerToken, { ...body, target_user_id: managerId })).status).toBe(409);
-    expect((await reassign('appointments', appointment.id, ctx.ownerToken, { ...body, idempotency_key: key('stale') })).status).toBe(409);
+    expect((await reassign(episode.id, ctx.ownerToken, { ...body, target_user_id: managerId })).status).toBe(409);
+    expect((await reassign(episode.id, ctx.ownerToken, { ...body, idempotency_key: key('stale') })).status).toBe(409);
   }, 60_000);
 
   it('refuses a visit that cannot be worked and the doctor it is already assigned to', async () => {
     const completed = await createAppointment(ctx, { status: 'completed', providerId: ctx.doctor.id });
-    const closedEpisode = await prisma.careEpisode.create({
+    const completedEpisode = await prisma.careEpisode.create({
       data: {
         organization_id: ctx.organizationId, branch_id: ctx.branchId, patient_id: ctx.patientId,
         appointment_id: completed.id, responsible_provider_id: ctx.doctor.id, booked_provider_id: ctx.doctor.id,
         responsible_receptionist_id: ctx.receptionist.id, status: 'active',
       },
     });
-    expect((await reassign('appointments', completed.id, ctx.ownerToken, {
-      expected_revision: closedEpisode.revision, target_user_id: ctx.otherDoctor.id, idempotency_key: key('completed'),
+    expect((await reassign(completedEpisode.id, ctx.ownerToken, {
+      expected_revision: completedEpisode.revision, target_user_id: ctx.otherDoctor.id, idempotency_key: key('completed'),
       reason_category: 'coverage', reason,
     })).status).toBe(409);
 
-    const { appointment, episode } = await waitingVisit(ctx, ctx.doctor.id);
-    expect((await reassign('appointments', appointment.id, ctx.ownerToken, {
+    const { episode } = await waitingVisit(ctx, ctx.doctor.id);
+    expect((await reassign(episode.id, ctx.ownerToken, {
       expected_revision: episode.revision, target_user_id: ctx.doctor.id, idempotency_key: key('same'),
       reason_category: 'coverage', reason,
     })).status).toBe(409);
@@ -171,10 +174,25 @@ describe('manager provider reassignment', () => {
       .query({ parent_type: 'appointment', parent_id: appointment.id, kind: 'provider' }).set(bearer(admin.token));
     expect(adminTargets.status).toBe(200);
     expect(adminTargets.body.data.map((person: { id: string }) => person.id)).not.toContain(admin.userId);
-    // The manager sees his own control and never the doctor's own transfer, which stays the doctor's to start.
+  }, 60_000);
+
+  it('gives the manager his own control and never the doctor\'s own transfer', async () => {
+    const { appointment, episode } = await waitingVisit(ctx, ctx.doctor.id);
     const managerContext = await request(app).get(`/api/v1/care-episodes/appointments/${appointment.id}/assignment-context`)
       .set(bearer(ctx.ownerToken));
     expect(managerContext.status).toBe(200);
-    expect(managerContext.body.data.capabilities).toEqual({ offer_provider: false, handover_desk: false, resolve_assignment: true, reassign_provider: true });
+    expect(managerContext.body.data.episode_id).toBe(episode.id);
+    // The desk seat is filled by an active receptionist, so `resolve_assignment` (a missing desk seat) is not offered;
+    // `offer_provider` is the responsible doctor's own control and the manager is not that doctor.
+    expect(managerContext.body.data.capabilities).toEqual({
+      offer_provider: false, handover_desk: false, resolve_assignment: false, reassign_provider: true,
+    });
+
+    const doctorContext = await request(app).get(`/api/v1/care-episodes/appointments/${appointment.id}/assignment-context`)
+      .set(bearer(ctx.doctor.token));
+    expect(doctorContext.status).toBe(200);
+    expect(doctorContext.body.data.capabilities).toEqual({
+      offer_provider: true, handover_desk: false, resolve_assignment: false, reassign_provider: false,
+    });
   }, 60_000);
 });

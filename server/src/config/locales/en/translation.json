@@ -120,6 +120,7 @@
     "care_episode_reassign_same_provider": "This doctor is already responsible for the visit.",
     "care_episode_transfer_unavailable": "This visit cannot be transferred in its current state.",
     "care_episode_transfer_not_found": "Transfer request not found.",
+    "care_episode_not_found": "This visit could not be found.",
     "care_episode_transfer_not_for_you": "This transfer request is not assigned to you.",
     "stale_write": "This record was changed by someone else - reload it and try again",
     "patient_not_found": "Patient not found",

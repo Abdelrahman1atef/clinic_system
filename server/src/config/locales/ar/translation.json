@@ -120,6 +120,7 @@
     "care_episode_reassign_same_provider": "هذا الطبيب مسؤول بالفعل عن الزيارة.",
     "care_episode_transfer_unavailable": "لا يمكن نقل هذه الزيارة في حالتها الحالية.",
     "care_episode_transfer_not_found": "طلب النقل غير موجود.",
+    "care_episode_not_found": "تعذّر العثور على هذه الزيارة.",
     "care_episode_transfer_not_for_you": "طلب النقل هذا غير موجه إليك.",
     "stale_write": "تم تعديل هذا السجل من قبل شخص آخر - أعد تحميله وحاول مرة أخرى",
     "patient_not_found": "المريض غير موجود",

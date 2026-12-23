@@ -61,6 +61,18 @@ const episodeByParent = async (tx: Prisma.TransactionClient, parent: { type: 'ap
   return rows[0] ?? null;
 };
 
+/** The same row as `episodeByParent`, addressed by episode id - the form the reassignment route and the audit path use. */
+const episodeById = async (tx: Prisma.TransactionClient, episodeId: string, orgId: string, lock = false) => {
+  if (lock && !(await lockCareEpisode(tx, episodeId))) return null;
+  const rows = await tx.$queryRaw<Episode[]>`
+    SELECT ce.id, ce.organization_id, ce.branch_id, COALESCE(e.patient_id, a.patient_id)::uuid AS patient_id, ce.revision, ce.status::text AS status,
+      ce.responsible_provider_id, ce.responsible_receptionist_id, ce.booked_provider_id,
+      ce.appointment_id, ce.encounter_id, e.status::text AS encounter_status, a.status::text AS appointment_status
+    FROM care_episodes ce LEFT JOIN encounters e ON e.id = ce.encounter_id LEFT JOIN appointments a ON a.id = ce.appointment_id
+    WHERE ce.organization_id = ${orgId}::uuid AND ce.id = ${episodeId}::uuid`;
+  return rows[0] ?? null;
+};
+
 const targetEligible = async (tx: Prisma.TransactionClient, kind: TransferKind, userId: string, orgId: string, branchId: string) => {
   const user = await tx.user.findFirst({
     where: {
@@ -255,7 +267,7 @@ export const createTransferOffer = async (input: {
  * in this branch cannot assign himself and gets the same refusal as any other ineligible target.
  */
 export const reassignProvider = async (input: {
-  encounterId?: string; appointmentId?: string; actor: AssignmentActor; targetId: string; expectedRevision: number;
+  episodeId: string; actor: AssignmentActor; targetId: string; expectedRevision: number;
   idempotencyKey: string; reason: string; reasonCategory: string;
 }) => {
   if (CARE_EPISODE_POLICY_MODE !== 'strict') throw conflict('errors.care_episode_policy_inactive');
@@ -263,12 +275,10 @@ export const reassignProvider = async (input: {
   if (reason.length < 10 || reason.length > 500) throw conflict('errors.care_episode_reason_required');
   const reasonCategory = input.reasonCategory.trim();
   if (!reasonCategory) throw conflict('errors.care_episode_reason_required');
-  if (!input.encounterId && !input.appointmentId) throw conflict('errors.care_episode_parent_required');
-  const parent: AssignmentParent = input.encounterId ? { type: 'encounter', id: input.encounterId } : { type: 'appointment', id: input.appointmentId! };
   const entitlements = await entitlementService.resolve(input.actor.organization_id);
   const outcome = await repo.transaction(async (tx) => {
-    const episode = await episodeByParent(tx, parent, input.actor.organization_id, true);
-    if (!episode || !worksIn(episode.branch_id)) throw notFound(input.encounterId ? 'errors.encounter_not_found' : 'errors.appointment_not_found');
+    const episode = await episodeById(tx, input.episodeId, input.actor.organization_id, true);
+    if (!episode || !worksIn(episode.branch_id)) throw notFound('errors.care_episode_not_found');
     const fromId = episode.responsible_provider_id;
     const activeIds = await lockActiveEpisodeMembers(tx, episode.organization_id, [input.actor.id, input.targetId, fromId]);
     if (!activeIds.includes(input.actor.id)) throw forbidden('errors.account_inactive');
@@ -341,17 +351,9 @@ export const reassignProvider = async (input: {
     if (episode.encounter_id) await tx.$executeRaw`UPDATE procedure_return_requests SET status = 'invalidated', updated_at = CURRENT_TIMESTAMP WHERE status = 'requested' AND expected_episode_revision IS NOT NULL AND procedure_id IN (SELECT id FROM procedures WHERE encounter_id = ${episode.encounter_id}::uuid)`;
     if (episode.encounter_id) await tx.$executeRaw`UPDATE additional_cost_requests SET status = 'invalidated' WHERE expected_episode_revision IS NOT NULL AND status IN ('pending_patient_consent', 'pending_financial_approval') AND encounter_id = ${episode.encounter_id}::uuid`;
     await tx.$executeRaw`UPDATE invoice_discount_requests SET status = 'invalidated' WHERE status = 'requested' AND expected_episode_revision IS NOT NULL AND invoice_id IN (SELECT id FROM invoices WHERE (${episode.encounter_id}::uuid IS NOT NULL AND encounter_id = ${episode.encounter_id}::uuid) OR (${episode.appointment_id}::uuid IS NOT NULL AND appointment_id = ${episode.appointment_id}::uuid))`;
-    await auditService.recordWithin(tx, {
-      organization_id: episode.organization_id, branch_id: episode.branch_id, user_id: input.actor.id,
-      action: 'update', entity_type: 'care_episode', entity_id: episode.id,
-      description: 'care episode provider reassigned by manager',
-      changes: {
-        responsible_provider_id: { before: fromId, after: input.targetId },
-        responsibility_revision: { before: episode.revision, after: revision },
-        reason_category: { before: null, after: reasonCategory },
-        reason: { before: null, after: reason },
-      },
-    });
+    // No audit row here: the request path is /care-episodes/:episodeId/provider-reassignments, so the audit middleware
+    // records this write itself as an update of the episode, with its before/after provider and revision. A row written
+    // here as well would record one change twice.
     // The episode row here is the pre-change one, so the outgoing doctor is among the recipients; the new provider is added
     // explicitly because the row still names the doctor being replaced.
     const notificationRecipients = await createResponsibilityChangedNotifications(

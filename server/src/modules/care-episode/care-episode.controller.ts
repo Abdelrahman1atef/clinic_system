@@ -54,7 +54,7 @@ export const providerTransferOffer = offer('provider');
 /** The manager path: an immediate move, so it takes no target acceptance and returns the new responsibility revision. */
 export const providerReassignment = async (req: Request, res: Response) =>
   successResponse(res, await assignment.reassignProvider({
-    ...(req.params.encounterId ? { encounterId: req.params.encounterId as string } : { appointmentId: req.params.appointmentId as string }),
+    episodeId: req.params.episodeId as string,
     actor: assignmentActor(req),
     targetId: req.body.target_user_id as string,
     expectedRevision: Number(req.body.expected_revision),

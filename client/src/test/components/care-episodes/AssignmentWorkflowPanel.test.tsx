@@ -118,7 +118,7 @@ describe('<AssignmentWorkflowPanel>', () => {
     expect(careEpisodesApi.assignmentTargets).toHaveBeenLastCalledWith('appointment', 'apt-1', 'provider');
     await user.type(screen.getByRole('textbox', { name: 'Reason for the reassignment' }), 'The doctor left and the patient is waiting');
     await user.click(screen.getByRole('button', { name: 'Reassign now' }));
-    await waitFor(() => expect(careEpisodesApi.reassignProvider).toHaveBeenCalledWith('appointment', 'apt-1', {
+    await waitFor(() => expect(careEpisodesApi.reassignProvider).toHaveBeenCalledWith('ep-1', {
       expected_revision: 5, target_user_id: target.id, idempotency_key: '33333333-3333-4333-8333-333333333333',
       reason_category: 'coverage', reason: 'The doctor left and the patient is waiting',
     }));

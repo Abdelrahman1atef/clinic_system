@@ -98,10 +98,10 @@ export const createAssignmentOffer = async (parentType: 'appointment' | 'encount
 )).data;
 
 /** The manager path: immediate, so it returns the new responsibility revision rather than an offer id. */
-export const reassignProvider = async (parentType: 'appointment' | 'encounter', parentId: string, input: {
+export const reassignProvider = async (episodeId: string, input: {
   expected_revision: number; target_user_id: string; idempotency_key: string; reason_category: string; reason: string;
 }) => (await api.post<{ episode_id: string; responsible_provider_id: string; revision: number }>(
-  `/care-episodes/${parentType}s/${parentId}/provider-reassignments`,
+  `/care-episodes/${episodeId}/provider-reassignments`,
   input,
 )).data;
 

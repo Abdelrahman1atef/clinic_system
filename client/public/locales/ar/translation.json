@@ -1552,6 +1552,7 @@
     "accept_transfer": "قبول نقل المسؤولية",
     "handover_desk": "تسليم مسؤولية الاستقبال",
     "resolve_assignment": "حل تعيين المسؤولية المفقود",
+    "reassign_provider": "إعادة تعيين طبيب الزيارة",
     "takeover": "استلام الزيارة طارئًا",
     "financial_request": "إرسال طلب مالي",
     "financial_decide": "البت في طلب مالي",

@@ -37,12 +37,13 @@ router.post(
 );
 router.post('/encounters/:encounterId/provider-transfers', requirePermission('care_episodes', 'transfer'), param('encounterId').isUUID(), ...assignmentReason, validateRequest, controller.providerTransferOffer);
 // 2026-12-23 manager reassignment: immediate, so it is its own route with its own capability rather than an offer that waits
-// for a doctor who has gone home. The doctor-to-doctor offer above is unchanged.
-router.post('/encounters/:encounterId/provider-reassignments', requirePermission('care_episodes', 'reassign_provider'), param('encounterId').isUUID(), ...assignmentReason, validateRequest, controller.providerReassignment);
+// for a doctor who has gone home. It is addressed by the episode, not by the appointment or encounter, so the audit
+// middleware records the change itself against the episode (a parent-based path is one the generic audit parser cannot
+// resolve, and this write is a real update of that row). The doctor-to-doctor offer above is unchanged.
+router.post('/:episodeId/provider-reassignments', requirePermission('care_episodes', 'reassign_provider'), param('episodeId').isUUID(), ...assignmentReason, validateRequest, controller.providerReassignment);
 router.post('/encounters/:encounterId/desk-handovers', requirePermission('care_episodes', 'handover_desk'), param('encounterId').isUUID(), ...assignmentReason, validateRequest, controller.deskHandoverOffer);
 router.post('/encounters/:encounterId/resolve-assignment', requirePermission('care_episodes', 'resolve_assignment'), param('encounterId').isUUID(), ...assignmentReason, validateRequest, controller.resolveMissingAssignment);
 router.post('/appointments/:appointmentId/provider-transfers', requirePermission('care_episodes', 'transfer'), param('appointmentId').isUUID(), ...assignmentReason, validateRequest, controller.providerTransferOffer);
-router.post('/appointments/:appointmentId/provider-reassignments', requirePermission('care_episodes', 'reassign_provider'), param('appointmentId').isUUID(), ...assignmentReason, validateRequest, controller.providerReassignment);
 router.post('/appointments/:appointmentId/desk-handovers', requirePermission('care_episodes', 'handover_desk'), param('appointmentId').isUUID(), ...assignmentReason, validateRequest, controller.deskHandoverOffer);
 router.post('/appointments/:appointmentId/resolve-assignment', requirePermission('care_episodes', 'resolve_assignment'), param('appointmentId').isUUID(), ...assignmentReason, validateRequest, controller.resolveMissingAssignment);
 router.post('/transfers/:offerId/accept', requirePermission('care_episodes', 'accept_transfer'), param('offerId').isUUID(), validateRequest, controller.acceptTransfer);
