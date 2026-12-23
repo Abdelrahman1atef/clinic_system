@@ -62,6 +62,21 @@ The same mechanism fits the drug catalogue, prescription sets, message templates
 - **Services / price list.** `services` has no seed key: seeding matches on the English name, so a rename makes the next boot insert the service again (#603). The merge needs a stable identity before it can decide anything, so the seed key comes first.
 - **Owner-facing UI.** The API is the first slice; the panel that shows the two texts and the two actions follows.
 
+## How a clinic sees it
+
+Two endpoints per pack, behind the permission that already guards its write path:
+
+```
+GET  /api/v1/clinical-catalog/content-updates          entries where both sides changed
+POST /api/v1/clinical-catalog/content-updates/:seed_key/apply | /keep
+GET  /api/v1/text-suggestions/content-updates
+POST /api/v1/text-suggestions/content-updates/:seed_key/apply | /keep
+```
+
+`apply` writes the shipped content over the clinic's; `keep` records the new fingerprint and changes no text. Both are
+audited against the row they changed - the generic middleware audits by `:id`, and these routes carry a seed key, so the
+controller records the entry itself. Each reconcile logs one line per pack with what it added, updated and left for review.
+
 ## What must be true when this is done
 
 1. A clinic created on version N, untouched, has the content of version N+1 after the update — with no action by anyone.

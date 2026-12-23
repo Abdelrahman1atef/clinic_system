@@ -226,14 +226,14 @@ export const applyContentUpdate = async (seed_key: string, organization_id: stri
   const { entry, row } = await updateTarget(seed_key, organization_id);
   const content = seedContent(entry);
   await repo.writeSeedContent(row.id, organization_id, { ...content, search_text: buildSearchText(entry.title, entry.body), seed_hash: fingerprint(content) });
-  return { seed_key, applied: true };
+  return { seed_key, id: row.id, applied: true };
 };
 
 /** The owner keeps their own wording: the new fingerprint is recorded, no text changes, and the sentence stops being raised. */
 export const keepContentUpdate = async (seed_key: string, organization_id: string) => {
   const { entry, row } = await updateTarget(seed_key, organization_id);
   await repo.setSeedHash(row.id, organization_id, fingerprint(seedContent(entry)));
-  return { seed_key, kept: true };
+  return { seed_key, id: row.id, kept: true };
 };
 
 /** Seeds one organisation's starter sentences as that organisation (row-level security). */

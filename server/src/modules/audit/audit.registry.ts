@@ -157,7 +157,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'derm-biopsies', entityType: 'derm_biopsy', model: 'dermBiopsy', sensitiveRead: false },
   { route: 'derm-photo-consents', entityType: 'derm_photo_consent', model: 'dermPhotoConsent', sensitiveRead: false },
   // 017: POST /:id/deactivate|activate count as an update of the entry (generic sub-route rule).
-  { route: 'clinical-catalog', entityType: 'clinical_catalog_item', model: 'clinicalCatalogItem', sensitiveRead: false },
+  { route: 'clinical-catalog', entityType: 'clinical_catalog_item', model: 'clinicalCatalogItem', sensitiveRead: false, selfAudited: ['content-updates'] },
   // 053 (MVP v1.51 §28 RX7–RX10, §17): a prescription is a sensitive read; PUT (a draft's lines and links, in the snapshot),
   // issue (number, snapshots, the warnings shown and acknowledged with the reason), cancel and correct are updates with a
   // before-snapshot; DELETE discards a draft (soft). *Correct*'s new draft and the drafts a cancelled visit discards are
@@ -175,7 +175,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'prescription-sets', entityType: 'prescription_set', model: 'prescriptionSet', sensitiveRead: false, softDelete: true },
   // 040 (MVP v1.36 §3 S9): add = create, edit / reorder / (de)activate = update with a before-snapshot, DELETE = soft
   // delete (`deleted_at` in the diff); `GET /manage` is a list and never recorded.
-  { route: 'text-suggestions', entityType: 'text_suggestion', model: 'textSuggestion', sensitiveRead: false, softDelete: true },
+  { route: 'text-suggestions', entityType: 'text_suggestion', model: 'textSuggestion', sensitiveRead: false, softDelete: true, selfAudited: ['content-updates'] },
   // 021 US19 (FR-099): add = create, edit / (de)activate = update with a before-snapshot; never deleted.
   // 022 US8: GET /:id/receivables (what the company owes, per invoice) is a financial read of the company.
   { route: 'insurance-companies', entityType: 'insurance_company', model: 'insuranceCompany', sensitiveRead: false, readSubs: ['receivables'] },
