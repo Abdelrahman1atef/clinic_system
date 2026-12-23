@@ -917,6 +917,36 @@ jobs:
           if (-not (Test-Path -LiteralPath $target)) { throw ('nothing was installed into ' + $target) }
           Set-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Value $target
 
+      # 079 (#434): the setup now records the clinic it was given, and this is the only place that can prove it on a real install. The unit case drives
+      # the script; this reads the record the setup actually left on the machine, after an install that created a clinic from the environment values
+      # above, and compares it to them character for character.
+      - name: the record the setup left holds the clinic it was given, and no password
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $path = 'C:\ProgramData\Kelancare\Configuration\installation.json'
+          if (-not (Test-Path -LiteralPath $path)) { throw ('the setup left no record at ' + $path) }
+          # Read the bytes as UTF-8: Windows PowerShell decodes a file with no byte order mark in the system code page, and this record has no mark.
+          $raw = [System.IO.File]::ReadAllText($path, (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host ('the record: ' + $raw)
+          $record = $raw | ConvertFrom-Json
+          $expected = [ordered]@{
+            name = 'El Nasr Dental Clinic'
+            name_ar = 'عيادة النصر للأسنان'
+            country = 'EG'
+            owner_email = 'owner@elnasr.clinic'
+          }
+          if ($null -eq $record.clinic) { throw 'the record carries no clinic, so the values the setup was given are gone again' }
+          foreach ($key in $expected.Keys) {
+            $actual = [string]$record.clinic.$key
+            if (-not [string]::Equals($actual, [string]$expected[$key], [System.StringComparison]::Ordinal)) {
+              throw ('the record says "' + $actual + '" for the clinic ' + $key + ', and the setup was given "' + $expected[$key] + '"')
+            }
+            Write-Host ('  ' + $key + ': ' + $actual)
+          }
+          if ($raw -match '(?i)password') { throw 'the record mentions a password, and it must not' }
+          Write-Host 'the record holds the clinic and no password'
+
       - name: the four services run from the folder that was chosen
         shell: pwsh
         run: |

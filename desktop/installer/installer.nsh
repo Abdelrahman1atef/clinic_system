@@ -155,6 +155,25 @@ FunctionEnd
 ; One handle, opened at the start of the install and closed at the end: the file is written in order and nothing re-opens it. Opening it again
 ; for every line looked simpler and was wrong in the build - the result file came back with the beginnings of earlier lines overwritten, so the
 ; one account a silent install leaves was unreadable exactly when it was needed. `$6` is the handle and nothing else may use it.
+; A value read from a file keeps the line's terminator, and anything that writes it into another file turns that terminator into a blank line. One
+; macro, used at the single place values are read, rather than a trim in every reader that might forget.
+!macro TrimTrailingNewline VAR
+  ${Do}
+    StrCpy $R9 "${VAR}" 2 -2
+    ${If} $R9 == "$\r$\n"
+      StrCpy ${VAR} "${VAR}" -2
+    ${Else}
+      StrCpy $R9 "${VAR}" 1 -1
+      ${If} $R9 == "$\r"
+      ${OrIf} $R9 == "$\n"
+        StrCpy ${VAR} "${VAR}" -1
+      ${Else}
+        ${ExitDo}
+      ${EndIf}
+    ${EndIf}
+  ${Loop}
+!macroend
+
 !macro AppendResultLine LINE
   FileWrite $6 "${LINE}$\r$\n"
   ; `FileWrite` buffers: without this, the file only reaches the disk when the handle closes, and a setup killed half way through - the case this file
@@ -250,6 +269,16 @@ Function ReadClinicValues
   FileOpen $0 "$ClinicPasswordFile" r
   FileReadUTF16LE $0 $ClinicPassword
   FileClose $0
+  ; `FileReadUTF16LE` leaves the line's terminator on the value, and a value that still carries `$\r$\n` breaks the moment something writes it into a
+  ; second file: the record step did exactly that, the terminator became a blank line, every field below it moved up one, and the setup reported the
+  ; record step failed while the clinic itself was created correctly (`create-owner.ps1` trims each value, so it never noticed). The values are the
+  ; values, and the trimming happens once, here, rather than in each reader.
+  !insertmacro TrimTrailingNewline $ClinicNameEn
+  !insertmacro TrimTrailingNewline $ClinicNameAr
+  !insertmacro TrimTrailingNewline $ClinicCountry
+  !insertmacro TrimTrailingNewline $ClinicOwnerEmail
+  !insertmacro TrimTrailingNewline $ClinicOwnerName
+  !insertmacro TrimTrailingNewline $ClinicPassword
   ${If} $ClinicCountry == ""
     StrCpy $ClinicCountry "EG"
   ${EndIf}
@@ -453,11 +482,45 @@ FunctionEnd
   ; was skipped with a line in the log, the install reported success, and on every real installation the gate found no version and refused every
   ; update. A failed install leaves the previous record rather than claiming a version that is half-installed.
   ${If} $1 == 0
-    nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\write-installation-record.ps1" -Version "${VERSION}"'
+    ; 079 (#434): the four answers this setup was given go into the record before the temporary files that hold them are deleted. They used to exist
+    ; only in `%TEMP%` and in the head of the person who typed them, so a value that came out wrong had nothing on the machine to repair it from. Not
+    ; the password: a credential is not a record of what the clinic is, and it is not written here.
+    ;
+    ; UTF-16 with a byte order mark, from the same writer shape `clinic-page.nsh` uses and for the same reason: `FileWrite` converts to the system code
+    ; page and a name outside it becomes one `?` per character. A setup that created no clinic passes no file, and the record keeps the shape it had.
+    StrCpy $R7 "$TEMP\kelancare-record.txt"
+    Delete "$R7"
+    ${If} $ClinicNameEn != ""
+      FileOpen $R8 "$R7" w
+      FileWriteByte $R8 0xFF
+      FileWriteByte $R8 0xFE
+      FileWriteUTF16LE $R8 "$ClinicNameEn$\r$\n"
+      FileWriteUTF16LE $R8 "$ClinicNameAr$\r$\n"
+      FileWriteUTF16LE $R8 "$ClinicCountry$\r$\n"
+      FileWriteUTF16LE $R8 "$ClinicOwnerEmail$\r$\n"
+      FileClose $R8
+      ; `ExecToStack`, not `ExecToLog`: when this step fails, the reason it failed is the only thing that can fix it, and `ExecToLog` writes to a detail
+      ; view that a silent install never shows. The output goes into the result file below, which is the file a clinic is asked to send.
+      nsExec::ExecToStack 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\write-installation-record.ps1" -Version "${VERSION}" -ClinicValuesFile "$R7"'
+      Delete "$R7"
+    ${Else}
+      nsExec::ExecToStack 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\write-installation-record.ps1" -Version "${VERSION}"'
+    ${EndIf}
     Pop $R0
+    Pop $R1
     !insertmacro AppendResultLine "installation record: exit $R0 (0 = written, version ${VERSION})"
     ${If} $R0 != 0
+      ; What the script said, in the file that gets sent to support. Without this the result file says "exit 1" and nobody - not the clinic, not us - can
+      ; tell a missing values file from a value that came out wrong.
+      !insertmacro AppendResultLine "installation record: the script said: $R1"
+      ; 079 (#434): said out loud, not only written to a log. A record step that fails does not fail the install - the clinic is installed and working
+      ; at this point, and killing it over a missing convenience record would be worse - so without this the operator sees a green wizard while the
+      ; values the receptionist typed are gone, which is the failure #434 exists to prevent, happening silently. Silent installs never block on a box
+      ; nobody is there to dismiss; the result file carries the line either way.
       DetailPrint "The installation record was not written: write-installation-record.ps1 exited $R0. The update gate will refuse every update until it exists."
+      ${IfNot} ${Silent}
+        MessageBox MB_ICONEXCLAMATION|MB_OK "Kelan Care Server is installed and working, but the setup could not write its record of what your clinic is called.$\r$\n$\r$\nWhat this means: the clinic's name, its Arabic name, its country and the Owner's e-mail are not written down on this computer, so an update will refuse to install until the record exists.$\r$\n$\r$\nWhat to do: run this setup again when it is convenient. It keeps the clinic and its data and writes the record. If it says the same thing, send us the file kelancare-setup-result.txt from your temporary folder."
+      ${EndIf}
     ${EndIf}
   ${Else}
     !insertmacro AppendResultLine "installation record: not written - the services did not come up, so no version is claimed"
