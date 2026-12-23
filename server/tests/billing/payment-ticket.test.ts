@@ -160,19 +160,44 @@ describe('billing: the collection ticket of a payment (§12 rule 46)', () => {
   it('a payment in another organization is refused', async () => {
     const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', slug: 'other-clinic-ticket' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'B', code: 'B1' } });
+    // The rows below belong to the other organisation, so the people named on them have to belong to it too. Migration
+    // 20261104200000_parent_tenant_guards refuses a child row whose parent is in another organisation, and `invoices.created_by` and
+    // `payments.received_by` both point at `users`: with the seeded org's user on them this case never reached the request it is about,
+    // it failed in the fixture with a PrismaClientKnownRequestError (SQLSTATE 23503, parent_tenant_mismatch).
+    const otherUser = await prisma.user.create({
+      data: {
+        organization_id: other.id, branch_id: otherBranch.id, email: 'foreign.cashier@other.test',
+        password_hash: 'no-login', first_name: 'Foreign', last_name: 'Cashier',
+      },
+    });
     const otherPatient = await prisma.patient.create({
       data: { organization_id: other.id, branch_id: otherBranch.id, first_name: 'Foreign', last_name: 'Patient', patient_number: 'P-F-1', phone: '+966500009999' } as never,
     });
     const otherInvoice = await prisma.invoice.create({
-      data: { organization_id: other.id, branch_id: otherBranch.id, patient_id: otherPatient.id, created_by: ctx.userId, invoice_date: new Date(), status: 'draft', subtotal: 0, total: 0 } as never,
+      data: { organization_id: other.id, branch_id: otherBranch.id, patient_id: otherPatient.id, created_by: otherUser.id, invoice_date: new Date(), status: 'draft', subtotal: 0, total: 0 } as never,
     });
     const foreign = await prisma.payment.create({
       data: {
         organization_id: other.id, invoice_id: otherInvoice.id, patient_id: otherPatient.id, payment_number: 'PAY-F-1',
-        amount: '10.000', payment_method: 'cash', payment_date: new Date(), received_by: ctx.userId,
+        amount: '10.000', payment_method: 'cash', payment_date: new Date(), received_by: otherUser.id,
       },
     });
-    expect((await ticket(ctx.accountant.token, foreign.id)).status).toBe(404);
+
+    // The refusal this case proves is the service's, never the database's. Two guards against it passing for the wrong reason: a
+    // PrismaClientKnownRequestError is the tenant guard's refusal, so it must not appear here at all; and the answer must carry the key
+    // the service throws. A payment in another organisation does not exist for this reader (tenant isolation), which is why the key is the
+    // not-found one - the branch boundary is the refusal that answers 403 with `billing.payment_branch_forbidden`.
+    type Refusal = { status: number; body: { error?: { code?: string } } };
+    let refused: Refusal;
+    try {
+      refused = (await ticket(ctx.accountant.token, foreign.id)) as unknown as Refusal;
+    } catch (error) {
+      expect(error).not.toBeInstanceOf(Prisma.PrismaClientKnownRequestError);
+      throw error;
+    }
+    expect(refused.body).not.toHaveProperty('name', 'PrismaClientKnownRequestError');
+    expect(refused.status).toBe(404);
+    expect(refused.body.error?.code).toBe('billing.payment_not_found');
   });
 
   it('a payment on a branch outside the reader scope is refused', async () => {
