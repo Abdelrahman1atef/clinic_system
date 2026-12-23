@@ -41,7 +41,7 @@ $work = Join-Path ([System.IO.Path]::GetTempPath()) ('qualify-test-' + [Guid]::N
 New-Item -ItemType Directory -Path $work -Force | Out-Null
 
 function New-Facts {
-  param([string]$InstallRoot = 'C:\Program Files\Kelan Care Server', [hashtable]$Clinic = $null)
+  param([string]$InstallRoot = 'C:\Program Files\KelanCare', [hashtable]$Clinic = $null)
   if ($null -eq $Clinic) {
     $Clinic = @{ name = 'El Nasr Dental Clinic'; name_ar = 'عيادة النصر للأسنان'; country = 'EG'; owner_email = 'owner@elnasr.clinic' }
   }
@@ -56,15 +56,15 @@ function New-Facts {
     )
     runtime = [ordered]@{
       node_version = 'v24.24.0'
-      node = [pscustomobject]@{ path = 'C:\Program Files\Kelan Care Server\Host\node\node.exe'; bytes = 123; sha256 = 'ABC' }
+      node = [pscustomobject]@{ path = 'C:\Program Files\KelanCare\Host\node\node.exe'; bytes = 123; sha256 = 'ABC' }
       postgres_version = 'postgres (PostgreSQL) 16.11'
-      postgres = [pscustomobject]@{ path = 'C:\Program Files\Kelan Care Server\Host\pgsql\bin\postgres.exe'; bytes = 456; sha256 = 'DEF' }
+      postgres = [pscustomobject]@{ path = 'C:\Program Files\KelanCare\Host\pgsql\bin\postgres.exe'; bytes = 456; sha256 = 'DEF' }
       tree_bytes = 1234567
-      services = @([pscustomobject]@{ name = 'clinic-api'; state = 'Running'; path = '"C:\Program Files\Kelan Care Server\Host\node\node.exe"' })
+      services = @([pscustomobject]@{ name = 'clinic-api'; state = 'Running'; path = '"C:\Program Files\KelanCare\Host\node\node.exe"' })
     }
     health = @{ url = 'https://clinic.local/health/ready'; status = 200; body = '{"status":"ok"}' }
     failure_paths = [pscustomobject]@{
-      arabic = [ordered]@{ exercised = 'no'; detail = 'this installation is at C:\Program Files\Kelan Care Server, which is all ASCII' }
+      arabic = [ordered]@{ exercised = 'no'; detail = 'this installation is at C:\Program Files\KelanCare, which is all ASCII' }
       uninstall = [ordered]@{ exercised = 'not determined'; detail = 'not run: observing the uninstall prompt means uninstalling.' }
     }
   }
@@ -74,7 +74,7 @@ try {
   # 1. Every field the package requires, from the facts.
   Say 'the record carries what WP-03 section 6 requires'
   $record = New-QualificationRecord -Facts (New-Facts)
-  foreach ($required in @('Microsoft Windows 11 Home', '26H2 (Core)', '10.0.26300', '26300.10251', '64-bit', 'C:\Program Files\Kelan Care Server', '0.1.0', '2026-12-23T09:00:00Z', 'v24.24.0', 'PostgreSQL) 16.11', '1234567', 'clinic-api', 'Running', 'HTTP 200', '{"status":"ok"}')) {
+  foreach ($required in @('Microsoft Windows 11 Home', '26H2 (Core)', '10.0.26300', '26300.10251', '64-bit', 'C:\Program Files\KelanCare', '0.1.0', '2026-12-23T09:00:00Z', 'v24.24.0', 'PostgreSQL) 16.11', '1234567', 'clinic-api', 'Running', 'HTTP 200', '{"status":"ok"}')) {
     Check ('the record carries "' + $required + '"') ($record.Contains($required)) 'the record does not carry it'
   }
   # 2. The clinic's values, character for character.
@@ -110,10 +110,10 @@ try {
 
   # 5. A failure path is never claimed as exercised when it was not.
   Say 'a failure path that was not exercised says so'
-  $paths = Get-FailurePathFacts -Root 'C:\Program Files\Kelan Care Server'
+  $paths = Get-FailurePathFacts -Root 'C:\Program Files\KelanCare'
   Check 'an ASCII install path is recorded as not exercised' ($paths.arabic.exercised -eq 'no') ('it says ' + $paths.arabic.exercised)
   Check 'the uninstall prompt is not claimed' ($paths.uninstall.exercised -eq 'not determined') ('it says ' + $paths.uninstall.exercised)
-  $paths = Get-FailurePathFacts -Root 'D:\Programing\عيادة النصر\Kelan Care Server'
+  $paths = Get-FailurePathFacts -Root 'D:\Programing\عيادة النصر\KelanCare'
   Check 'a path with Arabic in it is recorded as exercised' ($paths.arabic.exercised -eq 'yes') ('it says ' + $paths.arabic.exercised)
 
   # 6. The record reads the setup's own file, and reads it as UTF-8.
@@ -122,7 +122,7 @@ try {
   New-Item -ItemType Directory -Path (Join-Path $dataRoot 'Configuration') -Force | Out-Null
   $json = '{"version":"0.1.0","installed_at":"2026-12-23T09:00:00Z","clinic":{"name":"El Nasr Dental Clinic","name_ar":"عيادة النصر للأسنان","country":"EG","owner_email":"owner@elnasr.clinic"}}'
   [System.IO.File]::WriteAllText((Join-Path $dataRoot 'Configuration\installation.json'), $json, (New-Object System.Text.UTF8Encoding($false)))
-  $install = Get-InstallFacts -Root 'C:\Program Files\Kelan Care Server' -Data $dataRoot
+  $install = Get-InstallFacts -Root 'C:\Program Files\KelanCare' -Data $dataRoot
   Check 'the version is read' ($install.version -eq '0.1.0') ('read ' + $install.version)
   Check 'the Arabic name is read exactly' ([string]::Equals([string]$install.clinic['name_ar'], 'عيادة النصر للأسنان', [System.StringComparison]::Ordinal)) ('read ' + $install.clinic['name_ar'])
   $missing = Get-InstallFacts -Root 'C:\x' -Data (Join-Path $work 'nowhere')

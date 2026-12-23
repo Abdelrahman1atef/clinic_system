@@ -275,6 +275,106 @@ jobs:
           name: kelancare-setup
           path: D:\setup
 
+      # 079: a machine that installed the build before this one has `Kelan Care Server` in Program Files, with our own uninstaller inside it - and a
+      # machine that installed the one before *that* has `Kelan Care`. The setup removes either folder before it writes anything, and it removes nothing
+      # else. This puts all three shapes on the machine so the step after the install can prove which is which: ours to remove, ours to remove, and a
+      # folder that is not ours at all, which has to survive.
+      - name: a machine with the previous names installed, and a clinic that already has data
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Ours: recognisable by our own uninstaller, which is the guard the macro uses.
+          $older = Join-Path $env:ProgramFiles 'Kelan Care Server'
+          New-Item -ItemType Directory -Path $older -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $older 'Uninstall Kelan Care Server.exe') -Value 'stub' -Encoding ascii
+          Set-Content -LiteralPath (Join-Path $older 'left-behind.txt') -Value 'from the previous name' -Encoding ascii
+          # The older name, and **not** ours: same folder name the macro knows, no uninstaller inside it. The guard is our own uninstaller, so this one
+          # has to survive - and it is the case that proves the guard rather than the name.
+          $foreign = Join-Path $env:ProgramFiles 'Kelan Care'
+          New-Item -ItemType Directory -Path $foreign -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $foreign 'someone-elses.txt') -Value 'not ours' -Encoding ascii
+          # The clinic's data: a marker that has to be there afterwards. This is what "the old folder is removed" must not mean.
+          $data = 'C:\ProgramData\Kelancare'
+          New-Item -ItemType Directory -Path $data -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $data 'was-here-before.txt') -Value 'the clinic was already running here' -Encoding ascii
+          # And the folder is **locked**, the way it is on a machine whose previous build is still running out of it: that build's services run from
+          # there, and Windows will not delete a running image. `RMDir /r` reports nothing it could not remove, so without a live process in it this
+          # step would prove that the macro can delete an idle directory, which is not the question. The process is a copy of `ping.exe` holding the
+          # folder for ten minutes; the step after the next one releases it.
+          $holder = Join-Path $older 'holding-the-folder.exe'
+          Copy-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\ping.exe') -Destination $holder
+          $holding = Start-Process -FilePath $holder -ArgumentList '-n', '600', '127.0.0.1' -PassThru -WindowStyle Hidden
+          Set-Content -LiteralPath (Join-Path $env:TEMP 'kelancare-holder.pid') -Value $holding.Id -Encoding ascii
+          Write-Host ('prepared ' + $older + ', ' + $foreign + ' and ' + $data + '; ' + $older + ' is held open by ' + $holder + ' (pid ' + $holding.Id + ')')
+
+      # The answers the wizard page would collect, in the two files it writes - written once, before any setup runs, because this job now runs the setup
+      # twice: once against a locked folder, which must stop, and once against a free one, which must finish.
+      - name: the clinic's answers, in the two files the page writes
+        shell: pwsh
+        # A silent install skips the wizard page, so the clinic's answers are handed to it - the same six values the page collects, and the same code
+        # path creates the clinic. The password is one the product accepts: 8+, upper, lower, a digit, and not a well-known one.
+        #
+        # 079: handed over in the two files the page writes, not in the environment. One hand-off shape rather than two, and no environment code page
+        # anywhere in the path - a design choice, not a fix for a measured defect: nothing has measured the environment path (#439), and the earlier claim
+        # that it lost the Arabic name is withdrawn (it came from a read that could not see the row, #437). This job proves the file path because that is
+        # the path a managed install uses. No `env:` block here on purpose: if the files were not what the setup read, the setup would refuse and this job
+        # would fail instead of passing on a value it got another way.
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The two files the page writes, in the page's format: UTF-16 with a byte order mark, five lines in this order - the clinic's name, its Arabic
+          # name, the country, the Owner's e-mail, the Owner's name - then the password on its own. `[System.Text.Encoding]::Unicode` writes the mark,
+          # which is what the setup's reader skips. The Owner's name is the fifth line because #450 put it there: a positional file read by position has
+          # exactly one way to go wrong, an off-by-one, and this is the only job that runs the compiled page and the script together.
+          $expectedAr = [regex]::Unescape('\u0639\u064A\u0627\u062F\u0629\u0020\u0627\u0644\u0646\u0635\u0631\u0020\u0644\u0644\u0623\u0633\u0646\u0627\u0646')
+          $expectedOwnerFirst = 'Mona'
+          $answers = "El Nasr Dental Clinic`r`n" + $expectedAr + "`r`nEG`r`nowner@elnasr.clinic`r`n" + $expectedOwnerFirst + "`r`n"
+          $answersPath = Join-Path 'D:\setup' 'kelancare-clinic.txt'
+          $passwordPath = Join-Path 'D:\setup' 'kelancare-owner-password.txt'
+          [System.IO.File]::WriteAllText($answersPath, $answers, [System.Text.Encoding]::Unicode)
+          [System.IO.File]::WriteAllText($passwordPath, 'Nasr-Clinic-2026', [System.Text.Encoding]::Unicode)
+          Write-Host ('answers written beside the setup: ' + $answersPath + ' (' + (Get-Item -LiteralPath $answersPath).Length + ' bytes; the Arabic name in it is ' + $expectedAr.Length + ' characters)')
+
+      # The defect this change exists for, put in front of the machine: with a live process holding the folder the previous name used, the setup must not
+      # carry on and install a second copy beside it. It stops with its own exit code and says so in the result file a silent run leaves - which is the
+      # only account anyone would have of a setup that did nothing.
+      - name: the setup refuses to install beside a copy it cannot remove
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
+          if ($setup -eq $null) { throw 'the artifact holds no .exe' }
+          Unblock-File -LiteralPath $setup.FullName
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru
+          if (-not $process.WaitForExit(3600000)) { throw 'the setup did not finish within 60 minutes' }
+          Write-Host ('the setup exited ' + $process.ExitCode)
+          $result = Join-Path $env:TEMP 'kelancare-setup-result.txt'
+          if (-not (Test-Path -LiteralPath $result)) { throw 'the setup left no result file, so a silent run left no account of itself' }
+          Write-Host '=== what the setup said'
+          Get-Content -LiteralPath $result | ForEach-Object { Write-Host ('  ' + $_) }
+          $text = Get-Content -LiteralPath $result -Raw
+          if ($text -notmatch 'old folder: not removed') { throw 'the result file does not name the folder it could not remove, so the failure was silent' }
+          if ($process.ExitCode -ne 2) { throw ('the setup exited ' + $process.ExitCode + ', not 2: it did not stop on a folder it could not remove') }
+          $older = Join-Path $env:ProgramFiles 'Kelan Care Server'
+          if (-not (Test-Path -LiteralPath $older)) { throw ('the folder it could not remove is gone, so nothing was holding it: ' + $older) }
+          Write-Host ('stopped, and left ' + $older + ' where it was')
+
+      - name: the lock is released, and the folder is put back the way the next attempt meets it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $holderPid = [int]((Get-Content -LiteralPath (Join-Path $env:TEMP 'kelancare-holder.pid') -Raw).Trim())
+          $holding = Get-Process -Id $holderPid -ErrorAction SilentlyContinue
+          if ($holding) { Stop-Process -Id $holderPid -Force; $holding.WaitForExit(60000) | Out-Null }
+          Write-Host ('released pid ' + $holderPid)
+          $older = Join-Path $env:ProgramFiles 'Kelan Care Server'
+          # The attempt that stopped emptied the folder of everything it could delete - its own stub uninstaller included - so the shape the next attempt
+          # meets is restored here rather than assumed: the same guard file, and the same leftover.
+          Remove-Item -LiteralPath (Join-Path $older 'holding-the-folder.exe') -Force -ErrorAction SilentlyContinue
+          Set-Content -LiteralPath (Join-Path $older 'Uninstall Kelan Care Server.exe') -Value 'stub' -Encoding ascii
+          Set-Content -LiteralPath (Join-Path $older 'left-behind.txt') -Value 'from the previous name' -Encoding ascii
+          if (-not (Test-Path -LiteralPath (Join-Path $older 'Uninstall Kelan Care Server.exe'))) { throw ('the folder the previous name used could not be put back: ' + $older) }
+          Write-Host ('restored ' + $older)
+
       - name: run the setup, the way a person does
         shell: pwsh
         # A silent install skips the wizard page, so the clinic's answers are handed to it - the same six values the page collects, and the same code
@@ -290,18 +390,8 @@ jobs:
           $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
           if ($setup -eq $null) { throw 'the artifact holds no .exe' }
           Write-Host ('running ' + $setup.FullName + ' (' + [math]::Round($setup.Length / 1MB) + ' MB)')
-          # The two files the page writes, in the page's format: UTF-16 with a byte order mark, five lines in this order - the clinic's name, its Arabic
-          # name, the country, the Owner's e-mail, the Owner's name - then the password on its own. `[System.Text.Encoding]::Unicode` writes the mark,
-          # which is what the setup's reader skips. The Owner's name is the fifth line because #450 put it there: a positional file read by position has
-          # exactly one way to go wrong, an off-by-one, and this is the only job that runs the compiled page and the script together.
-          $expectedAr = [regex]::Unescape('\u0639\u064A\u0627\u062F\u0629\u0020\u0627\u0644\u0646\u0635\u0631\u0020\u0644\u0644\u0623\u0633\u0646\u0627\u0646')
-          $expectedOwnerFirst = 'Mona'
-          $answers = "El Nasr Dental Clinic`r`n" + $expectedAr + "`r`nEG`r`nowner@elnasr.clinic`r`n" + $expectedOwnerFirst + "`r`n"
-          $answersPath = Join-Path 'D:\setup' 'kelancare-clinic.txt'
-          $passwordPath = Join-Path 'D:\setup' 'kelancare-owner-password.txt'
-          [System.IO.File]::WriteAllText($answersPath, $answers, [System.Text.Encoding]::Unicode)
-          [System.IO.File]::WriteAllText($passwordPath, 'Nasr-Clinic-2026', [System.Text.Encoding]::Unicode)
-          Write-Host ('answers written beside the setup: ' + $answersPath + ' (' + (Get-Item -LiteralPath $answersPath).Length + ' bytes; the Arabic name in it is ' + $expectedAr.Length + ' characters)')
+          # The two answer files were written by the step before the first run: the same two files this one reads, because a setup that stopped on a locked
+          # folder is still a setup that read its answers.
           # The artifact arrives with a zone marker; SmartScreen is what a person sees and what signing would remove, and this lane is not testing
           # SmartScreen. Unblocked, the setup runs.
           Unblock-File -LiteralPath $setup.FullName
@@ -312,11 +402,33 @@ jobs:
 
       # Both lists, side by side, and the setup's own transcript - printed whether the install worked or not, because a silent installer leaves
       # nothing else behind and the question "where did the program go" is answered by these three listings or by a second run.
+      # The migration, read off the machine rather than out of the setup's log: the two folders the previous names used are gone, the folder that is not
+      # ours is still there, the new name is where the shell is, and the clinic's data was not touched. A migration nobody has run is how the last
+      # uninstall became untrustworthy.
+      - name: the old names are gone, the new one is there, and the clinic's data was not touched
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $gone = Join-Path $env:ProgramFiles 'Kelan Care Server'
+          if (Test-Path -LiteralPath $gone) { throw ('the folder the previous name used is still there: ' + $gone) }
+          Write-Host ('gone:     ' + $gone)
+          $shell = Join-Path $env:ProgramFiles 'KelanCare'
+          if (-not (Test-Path -LiteralPath $shell)) { throw ('the new name is not where the shell should be: ' + $shell) }
+          Write-Host ('installed: ' + $shell)
+          # The guard, not the name: `Kelan Care` is a folder the macro looks at and must leave alone, because there is no uninstaller of ours in it.
+          $foreign = Join-Path $env:ProgramFiles 'Kelan Care'
+          if (-not (Test-Path -LiteralPath $foreign)) { throw ('a folder that is not ours was removed: ' + $foreign) }
+          if (-not (Test-Path -LiteralPath (Join-Path $foreign 'someone-elses.txt'))) { throw ('a folder that is not ours was emptied: ' + $foreign) }
+          Write-Host ('kept:     ' + $foreign)
+          $marker = 'C:\ProgramData\Kelancare\was-here-before.txt'
+          if (-not (Test-Path -LiteralPath $marker)) { throw 'the clinic''s data directory was removed or emptied by the migration' }
+          Write-Host ('kept:     ' + $marker)
+
       - name: what the setup did, in its own words
         if: always()
         shell: pwsh
         run: |
-          $shellRoot = Join-Path $env:ProgramFiles 'Kelan Care Server'
+          $shellRoot = Join-Path $env:ProgramFiles 'KelanCare'
           Write-Host '=== what the setup carried'
           $carried = Join-Path $shellRoot 'resources'
           if (Test-Path -LiteralPath $carried) {
@@ -333,7 +445,7 @@ jobs:
           Write-Host '=== what the installation holds'
           # 079 (#373): the clinic follows the folder the person chose, and on this path that is the shell's own folder - `-InstallRoot "$INSTDIR"`. The old
           # fixed path is asserted absent below, because a clinic that installs in two places is worse than one that installs in the wrong one.
-          $hostRoot = Join-Path $env:ProgramFiles 'Kelan Care Server'
+          $hostRoot = Join-Path $env:ProgramFiles 'KelanCare'
           if (Test-Path -LiteralPath $hostRoot) {
             Get-ChildItem -LiteralPath $hostRoot -Force | ForEach-Object { Write-Host ('  ' + $_.Name) }
             $app = Join-Path $hostRoot 'Host\app'
@@ -380,22 +492,42 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $shell = Join-Path $env:ProgramFiles 'Kelan Care Server\Kelan Care Server.exe'
+          $shell = Join-Path $env:ProgramFiles 'KelanCare\KelanCare.exe'
           if (-not (Test-Path -LiteralPath $shell)) { throw ($shell + ' is not there: the shell was not installed') }
           Write-Host ('shell: ' + $shell)
           # The clinic lives inside the shell's folder, because the setup passes its own `$INSTDIR` as the installation root: on this path that is
-          # `Program Files\Kelan Care Server`, and the program the services run is under `Host` in it.
-          $installed = Join-Path $env:ProgramFiles 'Kelan Care Server'
+          # `Program Files\KelanCare`, and the program the services run is under `Host` in it.
+          $installed = Join-Path $env:ProgramFiles 'KelanCare'
           foreach ($relative in @('Host\app\dist\server.js', 'Host\node\node.exe', 'Host\web\index.html')) {
             $path = Join-Path $installed $relative
             if (-not (Test-Path -LiteralPath $path)) { throw ($path + ' is not there: the installation does not carry the program it runs') }
             Write-Host ('  ' + $path)
           }
-          if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Kelancare')) { throw 'the old fixed C:\Program Files\Kelancare exists: the clinic installed in two places' }
+          # **Two places, asked in a way case cannot satisfy.** This product has used two spellings that differ only in one character - `Kelancare`, two
+          # renames ago, and `KelanCare` now - and Windows compares paths without case, so `Program Files\Kelancare` *is* `Program Files\KelanCare` on
+          # the machine. A check for "the old folder exists" is therefore true of the install this job just made; it was never run here, and it would have
+          # thrown about the wrong thing. What is asserted instead is what the test is for: exactly one installation entry for this product, and the shell
+          # is inside it.
+          $keys = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
+          $entries = @(Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'KelanCare*' -or $_.DisplayName -like 'Kelan Care*' })
+          if ($entries.Count -ne 1) { throw ('the machine carries ' + $entries.Count + ' installation entries for this product, not 1: a second copy is installed') }
+          Write-Host ('one installation: ' + $entries[0].DisplayName + ' | ' + $entries[0].InstallLocation + ' | ' + $entries[0].UninstallString)
+          $entryRoot = ($entries[0].UninstallString -replace '^"', '') -replace '".*$', ''
+          $entryRoot = Split-Path -Parent $entryRoot
+          if (-not [string]::Equals($entryRoot, $installed, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw ('the installation entry names ' + $entryRoot + ' and the shell is in ' + $installed + ': two places, or a stale entry')
+          }
           # And the payload the setup carried is gone: the clinic runs from the installation, so a gigabyte beside it is a gigabyte nobody asked for.
-          $carried = Join-Path $env:ProgramFiles 'Kelan Care\resources\payload'
+          # **This check was vacuous for two renames**: it read `Program Files\Kelan Care\resources\payload`, a name that has not existed since the first
+          # rename, so `Test-Path` was always false and the sentence below printed whether a payload had been left behind or not. It reads the
+          # installation's own path now, and then proves it can fail by planting one.
+          $carried = Join-Path $installed 'resources\payload'
           if (Test-Path -LiteralPath $carried) { throw ($carried + ' is still there: the setup kept the payload it installed from') }
-          Write-Host 'the payload the setup carried has been removed'
+          New-Item -ItemType Directory -Path $carried -Force | Out-Null
+          $caught = $false
+          try { if (Test-Path -LiteralPath $carried) { $caught = $true } } finally { Remove-Item -LiteralPath $carried -Recurse -Force }
+          if (-not $caught) { throw 'the payload check cannot fail: planting a payload at ' + $carried + ' did not make it true' }
+          Write-Host ('the payload the setup carried has been removed, and the check for it can fail (' + $carried + ')')
 
           # 079 (#357, #359): the installation is the pruned tree, and the checks after this one are what prove the prune was safe. The program
           # answers `/health/ready` from exactly this folder, so a prune that took something the runtime needs fails the lane's own readiness step
@@ -835,7 +967,7 @@ jobs:
           # 079 (#409): `powershell`, not `pwsh`, and that is the point. Windows PowerShell 5.1 is what a clinic's machine has and what the setup
           # runs, and it does not load `System.Security` on its own - so the gate threw `Cannot find type [SignedCms]` on the first update it was ever
           # asked about, on a machine of the kind it exists for. Running the proof here under 5.1 keeps that class of bug in CI instead of at a clinic.
-          & powershell -NoProfile -ExecutionPolicy Bypass -File $proof -InstallRoot (Join-Path $env:ProgramFiles 'Kelan Care Server') -DataRoot 'C:\ProgramData\Kelancare'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $proof -InstallRoot (Join-Path $env:ProgramFiles 'KelanCare') -DataRoot 'C:\ProgramData\Kelancare'
           if ($LASTEXITCODE -ne 0) { throw ('the update gate proof failed with exit ' + $LASTEXITCODE) }
 
       # And when the clinic did not come up, run the entry point by hand from the payload the setup left behind. A silent installer swallows everything
@@ -844,7 +976,9 @@ jobs:
         if: always()
         shell: powershell
         run: |
-          $payload = Join-Path $env:ProgramFiles 'Kelan Care\resources\payload'
+          # The installation's own folder, by the name this build uses. It read `Kelan Care` - the name from two renames ago - so `Test-Path` was always
+          # false and this diagnostic always printed "no payload to run" and returned: a diagnostic that cannot run is a check that cannot fail.
+          $payload = Join-Path $env:ProgramFiles 'KelanCare\resources\payload'
           if (-not (Test-Path -LiteralPath (Join-Path $payload 'install-host.ps1'))) {
             Write-Host ('no payload to run at ' + $payload + ': the setup finished, or never carried one')
             return
@@ -907,7 +1041,7 @@ jobs:
           fsutil 8dot3name set D: 1
           New-Item -ItemType Directory -Path 'D:\Programing' -Force | Out-Null
           fsutil 8dot3name strip /s /f D:\Programing 2>&1 | ForEach-Object { Write-Host $_ }
-          $target = 'D:\Programing\عيادة النصر\Kelan Care Server'
+          $target = 'D:\Programing\عيادة النصر\KelanCare'
           $line = '/S /D=' + $target
           Write-Host ('running ' + $setup.FullName + ' with ' + $line)
           $process = Start-Process -FilePath $setup.FullName -ArgumentList $line -PassThru
@@ -987,9 +1121,9 @@ jobs:
             if ((Get-FileHash -LiteralPath $exePath).Hash -ne (Get-FileHash -LiteralPath $same.FullName).Hash) { throw ($name + ' runs ' + $exePath + ', which is not the ' + $leaf + ' in ' + $expected) }
           }
           # And the shell itself is in the chosen folder, not in Program Files: the point of the page is that both follow the answer.
-          $shell = Join-Path $target 'Kelan Care Server.exe'
+          $shell = Join-Path $target 'KelanCare.exe'
           if (-not (Test-Path -LiteralPath $shell)) { throw ('the app is not at ' + $shell) }
-          if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Kelan Care Server')) { throw 'the app was also installed into Program Files' }
+          if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'KelanCare')) { throw 'the app was also installed into Program Files' }
 
       # 079 (#423): the readiness poll is one file in the repository, and this job installs from an artifact - so the file the step below calls does
       # not exist on the machine until here. The checkout is AFTER the install on purpose: a job called "the setup, run on a machine that has nothing"
@@ -1012,7 +1146,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
-          $uninstaller = Join-Path $target 'Uninstall Kelan Care Server.exe'
+          $uninstaller = Join-Path $target 'Uninstall KelanCare.exe'
           if (-not (Test-Path -LiteralPath $uninstaller)) { throw ('there is no uninstaller at ' + $uninstaller) }
           $process = Start-Process -FilePath $uninstaller -ArgumentList '/S' -PassThru
           if (-not $process.WaitForExit(1800000)) { throw 'the uninstall did not finish within 30 minutes' }
@@ -1045,7 +1179,9 @@ jobs:
             if ($null -ne $service) { throw ($name + ' is still installed after the uninstall') }
           }
           if (Test-Path -LiteralPath $target) { throw ('the installation is still at ' + $target) }
-          if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Kelancare')) { throw 'the old fixed installation is still in Program Files' }
+          # This job installed into the chosen folder, so Program Files must be empty of this product - under either spelling, because Windows compares
+          # paths without case and `Kelancare` and `KelanCare` are one folder there.
+          if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'KelanCare')) { throw 'the installation is also in Program Files, and it was told to install into the chosen folder' }
           $hosts = Get-Content -LiteralPath (Join-Path $env:SystemRoot 'System32\drivers\etc\hosts')
           $line = $hosts | Where-Object { $_ -match '^\s*127\.0\.0\.1\s+clinic\.local\s*$' }
           if ($line) { throw ('the hosts file still resolves clinic.local: ' + $line) }

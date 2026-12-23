@@ -13,9 +13,9 @@
   thing it touches, and it is removed on the way out: with no trust file, which is the state of every clinic machine today, the gate refuses.
 #>
 param(
-  # The folder the setup installs into: `%ProgramFiles%\Kelan Care Server`, which is what the shell's own name is. `C:\Program Files\Kelancare` was
+  # The folder the setup installs into: `%ProgramFiles%\KelanCare`, which is what the shell's own name is. `C:\Program Files\Kelancare` was
   # this script's first guess and it is wrong - the first run of the proof died on a path that has never existed.
-  [string]$InstallRoot = (Join-Path $env:ProgramFiles 'Kelan Care Server'),
+  [string]$InstallRoot = (Join-Path $env:ProgramFiles 'KelanCare'),
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
   # The gate itself. Defaults to the copy beside this script, which is the copy the payload carries.
   [string]$GateScript = ''
@@ -130,7 +130,7 @@ Say ('      other   ' + ($other.Thumbprint -replace '\s', '').ToUpperInvariant()
 # `Get-AuthenticodeSignature` reports the first one. `notepad.exe` is signed by Microsoft, so every package the proof built was "signed, but not by a
 # certificate this machine trusts" - the gate was right and the harness was lying about what it had made. The shell's own executable is what a real
 # package carries and is unsigned until a release is signed.
-$standInSource = Join-Path $InstallRoot 'Kelan Care Server.exe'
+$standInSource = Join-Path $InstallRoot 'KelanCare.exe'
 if (-not (Test-Path -LiteralPath $standInSource)) {
   throw ('the proof needs an unsigned executable to stand in for the installer, and there is none at ' + $standInSource + '. A stand-in that is already signed makes every row blame the gate for the harness.')
 }

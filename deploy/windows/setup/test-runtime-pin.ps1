@@ -64,7 +64,7 @@ try {
   Say 'the acceptance test: a record that says one version and an executable that says another'
   $refused = $false
   $message = ''
-  try { Assert-InstalledNodeMatchesRecord -InstalledVersion 'v24.12.0' -RecordedVersion 'v24.24.0' -InstalledPath 'C:\Program Files\Kelan Care Server\Host\node\node.exe' | Out-Null } catch { $refused = $true; $message = $_.Exception.Message }
+  try { Assert-InstalledNodeMatchesRecord -InstalledVersion 'v24.12.0' -RecordedVersion 'v24.24.0' -InstalledPath 'C:\Program Files\KelanCare\Host\node\node.exe' | Out-Null } catch { $refused = $true; $message = $_.Exception.Message }
   Check 'the disagreement fails' $refused 'a runtime that differs from the record was accepted'
   Check 'and the sentence names both, and where' ($message -match 'v24.12.0' -and $message -match 'v24.24.0' -and $message -match 'node\\node.exe') ('it said: ' + $message)
   $same = Assert-InstalledNodeMatchesRecord -InstalledVersion ' v24.24.0 ' -RecordedVersion 'v24.24.0'

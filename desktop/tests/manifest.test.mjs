@@ -673,7 +673,7 @@ test('the Windows proof takes the install root from the uninstall entry, and pro
   assert.match(finder[0], /@\('UninstallString', 'DisplayIcon'\)/, 'UninstallString first, DisplayIcon as the fallback');
   assert.match(finder[0], /Groups\[1\]/, 'a quoted path is read whole, spaces and all');
   // Whitespace-tolerant on purpose: these pin which form a line takes, not how it is spaced, so a reformat does not red a test about behaviour.
-  assert.match(script, /\$app\s*=\s*Join-Path\s+\$installed\s+'Kelan Care Server\.exe'[\s\S]{0,200}Test-Path\s+-LiteralPath\s+\$app/, 'the directory is proved by the executable');
+  assert.match(script, /\$app\s*=\s*Join-Path\s+\$installed\s+'KelanCare\.exe'[\s\S]{0,200}Test-Path\s+-LiteralPath\s+\$app/, 'the directory is proved by the executable');
 });
 
 test('the folder file the installer writes can be read back by the script it hands it to', () => {
@@ -936,17 +936,25 @@ test('the setup asks for the Owner\'s name, and a name nobody typed is never inv
     assert.equal(found.length, 1, `exactly one step is named "${name}"`);
     return found[0];
   };
+  // The answers are written by their own step now - the setup runs twice in this job, once against a locked folder and once against a free one - so the
+  // step that *writes* what the page would write is a different step from the one that runs the setup. Both are named here, because a case that asserts
+  // the file against the step that no longer writes it is a case that has drifted into reading a step for text it never contained.
   const handOff = stepNamed('run the setup, the way a person does');
+  const answers = stepNamed("the clinic's answers, in the two files the page writes");
   const stored = stepNamed("the clinic's name is stored as it was typed, in both languages");
   // The hand-off writes the Owner's name as the fifth line of the file the setup reads, and says which name it wrote. Both halves are asserted: the line
   // that uses the variable proves nothing about the step setting it, and a hand-off whose name is unset writes an empty fifth line that the check step
   // then compares against a real name - a Windows job failing two hours later while this file stays green.
-  assert.match(handOff, /owner@elnasr\.clinic`r`n" \+ \$expectedOwnerFirst \+ "`r`n"/);
-  assert.equal((handOff.match(/\$expectedOwnerFirst = 'Mona'/g) ?? []).length, 1, 'the hand-off step names the Owner it is handing over, once, in its own process');
+  assert.match(answers, /owner@elnasr\.clinic`r`n" \+ \$expectedOwnerFirst \+ "`r`n"/);
+  assert.equal((answers.match(/\$expectedOwnerFirst = 'Mona'/g) ?? []).length, 1, 'the answers step names the Owner it is handing over, once, in its own process');
+  // And the setup step reads those two files rather than making its own: the hand-off and the run are two steps in one job, and a step that quietly wrote
+  // its own answers would make this case pass while the page's format went unchecked.
+  assert.equal(/WriteAllText/.test(handOff), false, 'the setup step writes no answers of its own: the step above wrote them');
   // The step that reads the database knows that same name in its own process - once - reads it back, and compares against it.
   assert.equal((stored.match(/\$expectedOwnerFirst = 'Mona'/g) ?? []).length, 1, "the check step sets the Owner's name it compares against, once, in its own process");
   assert.match(stored, /Read-One 'owner-first-name' "select first_name from users where email = 'owner@elnasr\.clinic'"/);
   assert.match(stored, /if \(\$storedOwnerFirst -ne \$expectedOwnerFirst\)/);
   // And the read is in that step, not in the hand-off: the step that creates the clinic is not the step that checks what it created.
   assert.equal(/\$storedOwnerFirst/.test(handOff), false, 'the hand-off step does not read the database');
+  assert.equal(/\$storedOwnerFirst/.test(answers), false, 'and neither does the step that writes the answers');
 });

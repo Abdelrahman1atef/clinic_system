@@ -32,9 +32,9 @@
 param(
   # Where the payload is. Empty means the directory this file is in, which is how the installer calls it.
   [string]$PayloadRoot = '',
-  [string]$InstallRoot = 'C:\Program Files\Kelancare',
+  [string]$InstallRoot = 'C:\Program Files\KelanCare',
   # 079 (#373): the folder to install into, written by the installer as UTF-16 and read here. A path with an Arabic segment arrived through the console's
-  # code page as `D:\Programing\????? ?????\Kelan Care Server` - the directory the setup was told to use, mis-decoded, which then failed at step 4. The
+  # code page as `D:\Programing\????? ?????\KelanCare` - the directory the setup was told to use, mis-decoded, which then failed at step 4. The
   # clinic's own Arabic name already travels in a file for exactly this reason (`create-owner.ps1`); the installation folder travels the same way now, and a
   # file is read with the encoding it was written with rather than the one the console happens to be in.
   [string]$InstallRootFile = '',

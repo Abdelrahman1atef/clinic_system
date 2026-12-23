@@ -43,7 +43,7 @@
 [CmdletBinding()]
 param(
   [string]$RepoRoot = '',
-  [string]$InstallRoot = 'C:\Program Files\Kelancare',
+  [string]$InstallRoot = 'C:\Program Files\KelanCare',
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
   [string]$BundleRoot = '',
   [string]$WinSwPath = '',

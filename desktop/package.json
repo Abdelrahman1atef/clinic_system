@@ -19,7 +19,7 @@
   },
   "build": {
     "appId": "app.kelancare.desktop",
-    "productName": "Kelan Care Server",
+    "productName": "KelanCare",
     "directories": {
       "output": "dist"
     },
@@ -69,7 +69,7 @@
       "runAfterFinish": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Kelan Care Server"
+      "shortcutName": "KelanCare"
     },
     "compression": "store"
   }
