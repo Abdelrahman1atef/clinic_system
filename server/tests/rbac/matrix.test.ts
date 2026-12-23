@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, bearer, SeededContext } from '../setup/auth';
-import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, SYSTEM_ROLE_SLUGS } from '../../src/config/permissions';
+import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE, PERMISSION_MATRIX, SYSTEM_ROLE_SLUGS } from '../../src/config/permissions';
 import type { SystemRoleSlug } from '../../src/config/permissions';
 import { storage, documentKey } from '../../src/shared/storage';
 import { nowInZone, parseDate } from '../../src/shared/time';
@@ -941,9 +941,18 @@ describe('spec §20 permission matrix', () => {
     expect(grants('owner').has('staff_chat:read')).toBe(false);
     expect(grants('owner').has('staff_chat:send')).toBe(false);
     expect(grants('admin').has('organization:write')).toBe(false);
-    // Admin lacks the 26 Owner-only defaults (including Accounting and its lifecycle grants) and the care-episode
+    // Admin lacks the Owner-only defaults (including Accounting and its lifecycle grants) and the care-episode
     // capabilities that no system role receives by default; the permitted Owner/Admin episode defaults are counted.
-    expect(grants('admin').size).toBe(roleGrants.length - 26 - noDefaultCareEpisodeGrants);
+    // The Owner-only set is read off the matrix rather than counted by hand: a constant here (it was 26) goes stale the
+    // moment the matrix gains a row, and this change adds one.
+    const matrixOwnerOnly = PERMISSION_MATRIX
+      .filter((row) => row.cells.owner !== false && row.cells.admin === false)
+      .map((row) => `${row.resource}:${row.action}`);
+    for (const key of matrixOwnerOnly) expect(grants('owner').has(key)).toBe(true);
+    expect(grants('admin').size).toBe(grants('owner').size - matrixOwnerOnly.length);
+    // 079 T098: approving equipment is the Owner's alone - the one permission this change gives to no other role.
+    expect(matrixOwnerOnly).toContain('equipment:approve');
+    expect(SYSTEM_ROLE_SLUGS.filter((slug) => slug !== 'owner' && grants(slug).has('equipment:approve'))).toEqual([]);
     for (const permission of PERMISSION_CATALOGUE.filter((p) => p.resource === 'accounting' || p.resource === 'accounting_payroll')) {
       expect(grants('admin').has(`${permission.resource}:${permission.action}`)).toBe(false);
     }
