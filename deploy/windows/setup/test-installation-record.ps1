@@ -55,9 +55,12 @@ function New-ValuesFile {
   [System.IO.File]::WriteAllBytes($Path, $bytes.ToArray())
 }
 
+# Read the record as UTF-8 explicitly. `Get-Content` without `-Encoding` decodes a file with no byte order mark in the system code page on Windows
+# PowerShell 5.1, which turned this test's reading of a correct record into mojibake - the same mistake the script's own read-back had.
 function Read-Record {
   param([string]$DataRoot)
-  return (Get-Content -LiteralPath (Join-Path $DataRoot 'Configuration\installation.json') -Raw)
+  $path = Join-Path $DataRoot 'Configuration\installation.json'
+  return [System.IO.File]::ReadAllText($path, (New-Object System.Text.UTF8Encoding($false)))
 }
 
 try {

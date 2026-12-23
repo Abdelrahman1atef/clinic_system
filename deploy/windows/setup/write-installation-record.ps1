@@ -107,7 +107,10 @@ $path = Join-Path $configurationDir 'installation.json'
 [System.IO.File]::WriteAllText($path, ($record | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
 
 # Read back in a separate statement: an assertion that echoes what it wrote is not a read of the state.
-$raw = Get-Content -LiteralPath $path -Raw
+# Read through the same reader, not `Get-Content`: Windows PowerShell 5.1 decodes a file with no byte order mark in the system code page, so `Get-Content`
+# on this UTF-8 file turned the Arabic name into mojibake and the check below compared a correct record against a wrong reading of it. The `version` check
+# that was here before never noticed, because a version is ASCII. Read the bytes as UTF-8 and the record is what it is.
+$raw = Read-TextFile $path
 $parsed = $raw | ConvertFrom-Json
 $written = $parsed.version
 if ([string]$written -ne $Version) {
