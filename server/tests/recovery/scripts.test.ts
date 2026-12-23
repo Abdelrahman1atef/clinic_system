@@ -32,7 +32,9 @@ describe('the backup shell outside the image', () => {
       // neither.
       const invocations = code(read(name))
         .split('\n')
-        .filter((line) => /^\s*(\\!\s+)?(psql|pg_dump|pg_restore)\s/.test(line) || /\$\((psql|pg_dump|pg_restore)\s/.test(line));
+        // The client is a variable now (`$PSQL`, `$PG_DUMP`), because on Windows the path is the installation's own and not `PATH`'s. An invocation is
+        // still an invocation: the command at the start of a line, after a `\!`, or inside a `$( )`, whether it is spelled out or held in a variable.
+        .filter((line) => /^\s*(\\!\s+)?("?\$(PSQL|PG_DUMP)"?|psql|pg_dump|pg_restore)\s/.test(line) || /\$\(("?\$(PSQL|PG_DUMP)"?|psql|pg_dump|pg_restore)\s/.test(line));
       for (const line of invocations) {
         expect({ name, line: line.trim().slice(0, 60), nonInteractive: /\s-w\s|\s--no-password\b/.test(line) }).toEqual({
           name,
@@ -60,7 +62,9 @@ describe('the backup shell outside the image', () => {
         stub(body);
         const run = spawnSync(
           'bash',
-          ['-c', `${fn}\npsql_value anything; s=$?\nprintf '%s|%s|%s' "$s" "$PSQL_VALUE" "$PSQL_ERROR"`],
+          // `PSQL` is what the function runs, and it is `psql` here: the stub is on `PATH`. The variable exists so the service can name an absolute
+          // path on Windows; the function is the same function either way.
+          ['-c', `PSQL=psql\n${fn}\npsql_value anything; s=$?\nprintf '%s|%s|%s' "$s" "$PSQL_VALUE" "$PSQL_ERROR"`],
           { env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ''}` }, encoding: 'utf8' },
         );
         const [status, value, error] = (run.stdout ?? '').split('|');
@@ -152,6 +156,8 @@ describe('the backup shell outside the image', () => {
         WORK: dir,
         BACKUP_SNAPSHOT: '00000003-0000001B-1',
         DUMP_URL: 'postgresql://clinic_bypass:secret@127.0.0.1:5432/db',
+        // The script calls the client the service resolved, and `backup.sh` exports it: this is that variable, arriving the way it arrives on the machine.
+        PG_DUMP: 'pg_dump',
         PATH: `${path.join(dir, 'bin')}:${process.env.PATH ?? ''}`,
       };
       const ok = spawnSync('bash', [path.join(dir, 'dump.sh')], { env, encoding: 'utf8' });
@@ -172,7 +178,7 @@ describe('the backup shell outside the image', () => {
 
     // And what psql does with that line on Linux, where `\!` runs `sh -c '<line>'`: the script is 644, so `bash <path>` runs it and `bash -c <path>`
     // does not - which is how the Docker drill went red while Windows stayed green.
-    const psqlEnv = { ...process.env, WORK: dir, BACKUP_SNAPSHOT: 'x', DUMP_URL: 'postgresql://u:p@127.0.0.1:5432/db', PATH: `${path.join(dir, 'bin')}:${process.env.PATH ?? ''}` };
+    const psqlEnv = { ...process.env, WORK: dir, BACKUP_SNAPSHOT: 'x', DUMP_URL: 'postgresql://u:p@127.0.0.1:5432/db', PG_DUMP: 'pg_dump', PATH: `${path.join(dir, 'bin')}:${process.env.PATH ?? ''}` };
     const asPsqlRunsIt = spawnSync('sh', ['-c', `bash "${path.join(dir, 'dump.sh')}"`], { env: psqlEnv, encoding: 'utf8' });
     expect({ status: asPsqlRunsIt.status }).toEqual({ status: 0 });
     const asItWas = spawnSync('sh', ['-c', `bash -c "${path.join(dir, 'dump.sh')}"`], { env: psqlEnv, encoding: 'utf8' });
@@ -197,7 +203,7 @@ describe('the backup shell outside the image', () => {
     for (const name of ['backup.sh', 'restore.sh', 'check-key.sh']) {
       const lines = code(read(name))
         .split('\n')
-        .filter((line) => /(^|\s)psql\s/.test(line) && !line.includes('command -v'));
+        .filter((line) => /(^|\s)("?\$(PSQL|PG_DUMP)"?|psql|pg_dump)\s/.test(line) && !line.includes('command -v'));
       for (const line of lines) {
         const tokens = line.trim().split(/\s+/);
         const at = tokens.findIndex((token) => /URL"?$/.test(token) || token.startsWith('postgresql://') || token === '"$url"');
@@ -207,8 +213,8 @@ describe('the backup shell outside the image', () => {
       }
     }
     // And the two lines that failed are the ones asserted by name, so a reader sees which.
-    expect(code(read('backup.sh'))).toContain('psql -X -q -w -v ON_ERROR_STOP=1 -c "$RECORD_SQL" "$DUMP_URL"');
-    expect(code(read('backup.sh'))).toContain('psql -X -q -A -t -w -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" -f "$WORK/snapshot.sql" "$DUMP_URL"');
+    expect(code(read('backup.sh'))).toContain('"$PSQL" -X -q -w -v ON_ERROR_STOP=1 -c "$RECORD_SQL" "$DUMP_URL"');
+    expect(code(read('backup.sh'))).toContain('"$PSQL" -X -q -A -t -w -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" -f "$WORK/snapshot.sql" "$DUMP_URL"');
   });
 
   it('put the connection string last on psql\'s command line, where psql wants it', () => {
@@ -243,6 +249,10 @@ describe('the backup shell outside the image', () => {
     const script = code(read('backup.sh'));
     // #206: a non-zero psql is "the check did not run", not a verdict about the role - and its message travels with it.
     expect(script).toContain('fail_with_detail "rls-bypass-not-examined" "psql exited $BYPASS_RC, so the dump role\'s bypass was not examined (role=$DUMP_ROLE password-in-url=$DUMP_PASSWORD_IN_URL): $PSQL_ERROR"');
+    // And the refusal that names the wrong cause is gone: a `psql` that is on `PATH` and unreachable is not "not on PATH", and saying so sent the reader to
+    // the environment instead of the grant. What it names now is the client it tried to run.
+    expect(script).not.toContain('psql is not on PATH');
+    expect(script).toContain('the database client could not be run: $PSQL');
     // The diagnostic says whether the URL carries a password and never what it is.
     expect(script).toContain('echo "backup: dump role $DUMP_ROLE, password in the connection string: $DUMP_PASSWORD_IN_URL"');
     expect(script).not.toMatch(/DUMP_PASSWORD_IN_URL=.*\$DB_BYPASS_PASSWORD/);
