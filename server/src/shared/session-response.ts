@@ -1,5 +1,5 @@
 import type { Response } from 'express';
-import { setSessionCookie } from './cookies';
+import { cookieLifetimeOf, setSessionCookie } from './cookies';
 import { successResponse } from '../utils/response';
 
 /**
@@ -10,7 +10,7 @@ export const sendSignInResult = (res: Response, result: unknown, messageKey?: st
   if (result && typeof result === 'object' && 'challenge' in result) return successResponse(res, result, messageKey);
   if (result && typeof result === 'object' && 'refreshToken' in result) {
     const { refreshToken, ...body } = result as { refreshToken: string } & Record<string, unknown>;
-    setSessionCookie(res, refreshToken);
+    setSessionCookie(res, refreshToken, { maxAgeSeconds: cookieLifetimeOf(result as { refresh_expires_in?: number }) });
     return successResponse(res, body, messageKey);
   }
   return successResponse(res, result ?? null, messageKey);

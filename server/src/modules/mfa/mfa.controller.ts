@@ -5,7 +5,7 @@ import { successResponse, noContentResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { AppError } from '../../shared/errors';
 import { clientIp, userAgent } from '../../shared/request-meta';
-import { setSessionCookie } from '../../shared/cookies';
+import { cookieLifetimeOf, setSessionCookie } from '../../shared/cookies';
 import { requestOrigin } from '../auth/auth.controller';
 import { isHandoff } from '../auth/auth.handoff';
 
@@ -26,7 +26,7 @@ export const confirm = async (req: Request, res: Response) => {
   const { session, recovery_codes } = await authService.confirmFactorSetup(challenge_token, code, { user_agent: userAgent(req), ip_address: clientIp(req), origin: requestOrigin(req) }, meta(req));
   // 034 (§6 rule 27): the recovery codes are shown here, then the user is handed over to their own address.
   if (isHandoff(session)) return successResponse(res, { recovery_codes, ...session }, 'messages.factor_confirmed');
-  setSessionCookie(res, session.refreshToken);
+  setSessionCookie(res, session.refreshToken, { maxAgeSeconds: cookieLifetimeOf(session) });
   const { refreshToken: _omitted, ...body } = session;
   return successResponse(res, { recovery_codes, ...body }, 'messages.factor_confirmed');
 };

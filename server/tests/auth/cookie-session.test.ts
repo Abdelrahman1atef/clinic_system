@@ -3,6 +3,7 @@ import app from '../../src/app';
 import { resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, SeededContext, ADMIN_EMAIL, ADMIN_PASSWORD, sameSite, sessionCookieOf } from '../setup/auth';
 import { msg } from '../setup/i18n';
+import { AppError } from '../../src/shared/errors';
 
 const login = () => request(app).post('/api/v1/auth/login').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
 
@@ -76,11 +77,22 @@ describe('cookie helpers with a target (027)', () => {
 
   it('keeps the clinic defaults', () => {
     const res = fakeRes();
-    setSessionCookie(res, 'tok');
+    setSessionCookie(res, 'tok', { maxAgeSeconds: 3600 });
     expect(res.headers[0]).toContain(`${SESSION_COOKIE_NAME}=tok`);
     expect(res.headers[0]).toContain('Path=/api/v1/auth');
     expect(res.headers[0]).toContain('HttpOnly');
     expect(res.headers[0]).toContain('SameSite=Strict');
+    // #470: the lifetime is the caller's, and it is the one written - not a default substituted here.
+    expect(res.headers[0]).toContain('Max-Age=3600');
+  });
+
+  it('refuses a target with no lifetime, rather than writing a cookie without one', () => {
+    // The type makes the lifetime required, so this shape only arrives through a cast or a hand-built object. It must fail
+    // as the refusal (#470), not as a TypeError from destructuring `undefined`.
+    const res = fakeRes();
+    expect(() => setSessionCookie(res, 'tok', {} as never)).toThrow(AppError);
+    expect(() => setSessionCookie(res, 'tok', undefined as never)).toThrow(AppError);
+    expect(res.headers).toHaveLength(0);
   });
 
   it('sets the platform cookie host-only on its own path with its own lifetime', () => {
