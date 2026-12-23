@@ -34539,6 +34539,7 @@
                 "type": "object",
                 "properties": {
                   "address": {},
+                  "address_ar": {},
                   "currency": {},
                   "email": {
                     "type": "string",
@@ -34569,6 +34570,7 @@
                     "type": "string"
                   },
                   "payment_instructions": {},
+                  "payment_instructions_ar": {},
                   "phone": {},
                   "prescription_paper_size": {
                     "type": "string"
