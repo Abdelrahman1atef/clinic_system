@@ -69,6 +69,41 @@ function LogoCard({ organizationId, hasLogo, onUploaded }: { organizationId: str
   );
 }
 
+/**
+ * A text field as the API stores it: trimmed, and blank as `null` - the same rule the server's validator applies, so an untouched `null` and a cleared field are
+ * one value and neither is sent when nothing changed.
+ */
+const asText = (value: string | null | undefined): string | null => (value ?? '').trim() || null;
+
+/** The form's text fields, in the order the API's allow-list names them. */
+const TEXT_FIELDS = [
+  'name', 'name_ar', 'email', 'license_number', 'phone', 'patient_number_prefix',
+  'address', 'address_ar', 'payment_instructions', 'payment_instructions_ar',
+] as const;
+
+type OrganizationUpdate = Parameters<typeof organizationsApi.update>[1];
+
+/**
+ * What a save sends: only the fields whose value differs from the record the server last returned. The API reads an absent key as "leave unchanged" and a present
+ * one as "write this", so a form that re-sent everything would write columns it was never editing - which is how a stale or empty field in the form overwrites the
+ * database. The baseline is the latest server record (`saved`), not the values the form was opened with: after a save or a logo upload the baseline moves with it,
+ * so a later save compares against what the server holds now rather than what it held when the page loaded.
+ */
+export const changedFields = (saved: organizationsApi.Organization, form: organizationsApi.Organization): OrganizationUpdate => {
+  const patch: Record<string, unknown> = {};
+  const put = (key: string, next: unknown, previous: unknown) => {
+    if (next !== previous) patch[key] = next;
+  };
+  for (const key of TEXT_FIELDS) put(key, asText(form[key]), asText(saved[key]));
+  put('voice_dictation_enabled', form.voice_dictation_enabled ?? false, saved.voice_dictation_enabled ?? false);
+  put('mfa_required_for_all', form.mfa_required_for_all ?? false, saved.mfa_required_for_all ?? false);
+  put('services_need_diagnosis', form.services_need_diagnosis ?? false, saved.services_need_diagnosis ?? false);
+  put('services_need_record', form.services_need_record ?? false, saved.services_need_record ?? false);
+  put('prescription_paper_size', form.prescription_paper_size ?? 'a5', saved.prescription_paper_size ?? 'a5');
+  put('week_starts_on', form.week_starts_on ?? DEFAULT_WEEK_STARTS_ON, saved.week_starts_on ?? DEFAULT_WEEK_STARTS_ON);
+  return patch as OrganizationUpdate;
+};
+
 /** The seven days of the week as the reader's language names them (the clinic picks which one starts its week). */
 function weekDayOptions(language: string) {
   const format = new Intl.DateTimeFormat(dateLocale(language), { weekday: 'long', timeZone: 'UTC' });
@@ -80,6 +115,8 @@ export default function AdminOrg() {
   const { user, updateUser } = useAuth();
   const { t, i18n } = useTranslation();
   const [org, setOrg] = useState<organizationsApi.Organization | null>(null);
+  /** The record the server last returned: the baseline a save compares against, so it writes only what the owner changed. */
+  const [saved, setSaved] = useState<organizationsApi.Organization | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
@@ -87,6 +124,7 @@ export default function AdminOrg() {
 
   const loaded = (organization: organizationsApi.Organization) => {
     setOrg(organization);
+    setSaved(organization);
   };
 
   useEffect(() => {
@@ -109,30 +147,15 @@ export default function AdminOrg() {
     if (!org || !user?.organization_id) return;
     reset();
     setSuccess(null);
+    // Only what the owner changed since the server last answered: a save never writes a column this form was not editing.
+    const patch = changedFields(saved ?? org, org);
+    if (Object.keys(patch).length === 0) {
+      setSuccess(t('organization.saved'));
+      return;
+    }
     setSaving(true);
     try {
-      const updated = await organizationsApi.update(user.organization_id, {
-        name: org.name,
-        name_ar: org.name_ar?.trim() || null,
-        // Send blank explicitly as null; the API uses omission to mean "leave unchanged".
-        license_number: org.license_number?.trim() || null,
-        email: org.email ?? undefined,
-        phone: org.phone?.trim() || null,
-        // The clinic's own details on the invoice's foot: sent on every save, so clearing a field clears it on the document too.
-        address: org.address?.trim() || null,
-        payment_instructions: org.payment_instructions?.trim() || null,
-        address_ar: org.address_ar?.trim() || null,
-        payment_instructions_ar: org.payment_instructions_ar?.trim() || null,
-        patient_number_prefix: org.patient_number_prefix ?? undefined,
-        voice_dictation_enabled: org.voice_dictation_enabled ?? false,
-        mfa_required_for_all: org.mfa_required_for_all ?? false,
-        services_need_diagnosis: org.services_need_diagnosis ?? false,
-        services_need_record: org.services_need_record ?? false,
-        // 053 (MVP v1.51 §5, §28 RX15): the clinic's licence on the prescription letterhead, and its paper.
-        prescription_paper_size: org.prescription_paper_size ?? 'a5',
-        // Owner decision 2026-12-22: the clinic's first day of the week (Saturday unless it chose another).
-        week_starts_on: org.week_starts_on ?? DEFAULT_WEEK_STARTS_ON,
-      });
+      const updated = await organizationsApi.update(user.organization_id, patch);
       loaded(updated);
       if (user.organization?.id === updated.id) {
         updateUser({
@@ -170,7 +193,15 @@ export default function AdminOrg() {
         </Card>
       )}
 
-      {org && <LogoCard organizationId={org.id} hasLogo={!!org.logo_url} onUploaded={(updated) => setOrg((prev) => (prev ? { ...prev, logo: updated.logo, logo_url: updated.logo_url } : updated))} />}
+      {org && <LogoCard
+        organizationId={org.id}
+        hasLogo={!!org.logo_url}
+        onUploaded={(updated) => {
+          // The upload's response is the server's record: it becomes the baseline, and only the logo changes in the form.
+          setSaved(updated);
+          setOrg((prev) => (prev ? { ...prev, logo: updated.logo, logo_url: updated.logo_url } : updated));
+        }}
+      />}
 
       {org && (
         <Card>

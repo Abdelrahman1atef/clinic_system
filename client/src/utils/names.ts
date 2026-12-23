@@ -38,3 +38,14 @@ interface PersonNames {
 /** A patient's or a user's names (with the middle name when there is one). */
 export const personNames = (p: PersonNames, language: string): NamePair =>
   namePair(joinName([p.first_name, p.middle_name, p.last_name]), joinName([p.first_name_ar, p.middle_name_ar, p.last_name_ar]), language);
+
+/**
+ * A clinic's name for display: its own language's name when it has one, the other language's when it does not. A clinic named in only one language - the common
+ * case for a clinic that never filled the English name - still shows a name in both interfaces, instead of a blank where the name belongs.
+ */
+export const clinicName = (english: string | null | undefined, arabic: string | null | undefined, language: string): string => {
+  // Trimmed like every other text field: a name of spaces is no name, and it must not print as one.
+  const clean = (value: string | null | undefined) => (value ?? '').trim();
+  const pair = namePair(clean(english), clean(arabic), language);
+  return pair.primary || pair.secondary || '';
+};
