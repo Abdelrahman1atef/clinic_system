@@ -108,6 +108,38 @@ export const INVOICE: Invoice = {
   credit_notes: [],
 } as Invoice;
 
+/**
+ * A long invoice: forty lines, so the line table runs past the first page and the continuation page has to carry the column headers itself (#463).
+ * The figures go with forty lines at 100.00 each: 4000.00 taxable, no discount, 15 % VAT (600.00), 4600.00 due, nothing paid yet.
+ */
+export const INVOICE_LONG: Invoice = {
+  ...INVOICE,
+  id: 'inv-long',
+  invoice_number: 'INV-2026-00099',
+  status: 'issued',
+  subtotal: '4000.00',
+  discount_amount: '0.00',
+  discount_pct: null,
+  discount_type: null,
+  tax_amount: '600.00',
+  total: '4600.00',
+  patient_total: '4600.00',
+  patient_balance: '4600.00',
+  patient_paid: '0.00',
+  items: Array.from({ length: 40 }, (_, i) =>
+    item({
+      id: `long-l${i + 1}`,
+      description: `Composite filling, tooth ${11 + (i % 8)}`,
+      unit_price: '100.00',
+      total: '100.00',
+      tooth_number: 11 + (i % 8),
+      patient_tax: '15.00',
+    }),
+  ),
+  payments: [],
+  credit_notes: [],
+} as Invoice;
+
 // ---- clinic e-invoice (Phase 2) ------------------------------------------------------------------------------------------------------------------
 
 export const SELLER: EInvoiceSeller = {

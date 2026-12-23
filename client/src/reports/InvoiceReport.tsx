@@ -151,7 +151,10 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{t('invoice.lines')}</Text>
         <View style={styles.table}>
-          <View style={rtl ? styles.tableHeadRtl : styles.tableHead} wrap={false}>
+          {/* #463: the column headers repeat at the top of every page the table runs onto, so page 2 is not a column of figures with nothing naming
+              them. `fixed` repeats the row without taking flow space, and it keeps the widths the data rows use: the same `cols` entries and the same
+              `tableHead` / `tableHeadRtl` container. */}
+          <View style={rtl ? styles.tableHeadRtl : styles.tableHead} wrap={false} fixed>
             <Text style={[cols.desc, cols.head]}>{t('invoice.description')}</Text>
             {hasTooth && <Text style={[cols.tooth, cols.head]}>{t('invoice.tooth')}</Text>}
             <Text style={[cols.qty, cols.head]}>{t('invoice.quantity')}</Text>

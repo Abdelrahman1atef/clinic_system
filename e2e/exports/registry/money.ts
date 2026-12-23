@@ -74,6 +74,24 @@ export const registry: ExportSpec[] = [
   },
   {
     ...base,
+    id: 'invoice-long',
+    title: 'Invoice, forty lines - the line table continues onto a second page (#463)',
+    required: {
+      en: [...patient.en, 'Invoice INV-2026-00099', 'Composite filling, tooth 11', 'Composite filling, tooth 18', num(4600, 'en'), num(4000, 'en'), num(600, 'en')],
+      ar: [...patient.ar, 'فاتورة INV-2026-00099', 'Composite filling, tooth 11', 'Composite filling, tooth 18', num(4600, 'ar'), num(4000, 'ar'), num(600, 'ar')],
+    },
+    // the tooth codes are identifiers: Western digits in every language, like the standard invoice's (amendment A4, FR-003)
+    identifiers: ['INV-2026-00099', PATIENT_ID, '11', '12', '13', '14', '15', '16', '17', '18'],
+    samples: {
+      en: [{ text: 'Composite filling, tooth 11', side: 'left' }],
+      ar: [{ text: 'فاتورة INV-2026-00099', side: 'right' }],
+    },
+    // the same column headers as the one-page invoice: the continuation page has to carry them too, and this fixture is long enough for there to be one
+    tables: [invoiceTable],
+    forbidden: ['Scan to verify'],
+  },
+  {
+    ...base,
     id: 'invoice-einvoice',
     title: 'Clinic e-invoice with the Phase 2 QR (063)',
     // the title and the statements of an e-invoice print in both languages whatever the language of the document

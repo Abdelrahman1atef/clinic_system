@@ -17,7 +17,8 @@ export function EInvoiceLinesTable({ print, currency, language, rtl, t }: { prin
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{t('invoice.lines')}</Text>
       <View style={styles.table}>
-        <View style={row}>
+        {/* #463: the same repeated header as the plain invoice table, from the same width styles the rows use. */}
+        <View style={row} fixed>
           <Text style={styles.cellWideHead}>{t('invoice.description')}</Text>
           <Text style={styles.cellHead}>{t('invoice.quantity')}</Text>
           <Text style={styles.cellHead}>{t('invoice.unit_price')}</Text>

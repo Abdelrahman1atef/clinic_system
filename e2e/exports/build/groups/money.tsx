@@ -39,6 +39,11 @@ export const builders: Record<string, Builder> = {
     const [{ buildInvoiceReportBlob }, c, e] = await Promise.all([import('@client/reports/InvoiceReport'), context(lang), einvoice()]);
     return bytes(await buildInvoiceReportBlob({ invoice: fx.INVOICE, patient: patientHeader, ...c, einvoice: e }));
   },
+  // #463: a forty-line invoice, so the line table continues onto a second page and the column headers have to be repeated there.
+  'invoice-long': async (lang) => {
+    const [{ buildInvoiceReportBlob }, c] = await Promise.all([import('@client/reports/InvoiceReport'), context(lang)]);
+    return bytes(await buildInvoiceReportBlob({ invoice: fx.INVOICE_LONG, patient: patientHeader, ...c, einvoice: null }));
+  },
   // pages/Invoice.tsx buildReceiptPdf: the receipt of the first payment, reprinted after a second one (live balance 386.60) - the page hands over the balance right after
   // THAT payment, the server's `balance_after` of the payment row (486.60).
   receipt: async (lang) => {
