@@ -1366,6 +1366,12 @@ catch {
   Fail 9 'the gateway to be given the access its own state needs' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
 }
 
+# The shared set is written once more now that the gateway's account is real. Step 8 wrote it before this service existed, and the set is complete by
+# rule rather than incremental - so without this line a `-ServicesOnly` repair would drop the gateway out of `Logs` again. That is the one directory it
+# needs: WinSW opens `clinic-gateway.wrapper.log` there before Caddy exists, and an account with no entry is a gateway that starts during the install
+# and does not start on the reboot after it.
+$null = Repair-ServicePermissions -DataRoot $DataRoot -InstallerAccount $env:USERNAME -Say { param($text) Say $text }
+
 # What the three services have to read, granted explicitly rather than assumed: a virtual service account is not `Users`, and a Program Files
 # directory that inherits its permissions grants a service nothing by default. The gateway reads the app it serves and its own configuration; the
 # API and the worker read the tree they run from and the supervisor they are started by. Added, not set: `Host` inherits from Program Files, and the

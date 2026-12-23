@@ -43,6 +43,9 @@
 param(
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
   [string[]]$ApiServiceNames = @('clinic-api', 'clinic-worker'),
+  # The third service that writes to `Logs`, and the one nothing asked about: Caddy behind WinSW, whose wrapper opens its own log file there before its
+  # child exists. It writes nothing else, so it is asked about `Logs` and only `Logs` - and it was missing from this list while the gate was green.
+  [string[]]$GatewayServiceNames = @('clinic-gateway'),
   [string[]]$RecoveryServiceNames = @('clinic-recovery'),
   # Services the caller has deliberately stopped. Their configured account and its rights are still checked - the rights rows are asked of the account
   # the SCM will start the service as - and only the write probe, which needs a live process to borrow a token from, cannot run. Naming one here says so
@@ -419,7 +422,7 @@ $directories = [ordered]@{
 }
 
 $services = @()
-foreach ($name in @($ApiServiceNames) + @($RecoveryServiceNames)) {
+foreach ($name in @($ApiServiceNames) + @($GatewayServiceNames) + @($RecoveryServiceNames)) {
   $identity = Get-ServiceIdentity -Name $name
   if ($null -eq $identity) { Say ('  skipped  ' + $name + ' is not installed on this machine'); continue }
   $services += $identity
@@ -429,7 +432,7 @@ if ($services.Count -eq 0) {
   # not answered - and a check that reports success when it found nothing to check is the shape that let a clinic's uploads break while every gate was
   # green.
   Say 'FAILED: no clinic service is installed on this machine, so nothing was checked.'
-  Say ('  looked for: ' + ((@($ApiServiceNames) + @($RecoveryServiceNames)) -join ', '))
+  Say ('  looked for: ' + ((@($ApiServiceNames) + @($GatewayServiceNames) + @($RecoveryServiceNames)) -join ', '))
   Say '  this is the check that runs after an install: on a machine without one, its silence is not an answer'
   exit 1
 }
@@ -482,7 +485,10 @@ foreach ($service in $services) {
     continue
   }
   $isRecovery = ($RecoveryServiceNames -contains $service.Name)
+  $isGateway = ($GatewayServiceNames -contains $service.Name)
   foreach ($requirement in $requirements) {
+    # The gateway writes its own log and nothing else: no uploads, no `.env` of the clinic's (it is given its own `clinic.env` in `Host\gateway`).
+    if ($isGateway -and $requirement.Directory -ne 'Logs') { continue }
     $path = $directories[$requirement.Directory]
     $result = Test-EffectiveRight -Path $path -Sid $sid -Right ([System.Security.AccessControl.FileSystemRights]$requirement.Right)
     $mustWrite = -not ($isRecovery -and $requirement.Directory -ne 'Logs')
@@ -521,6 +527,12 @@ if (-not $SkipWriteProbe) {
   # as the service's own identity, and read.
   $envFile = Join-Path (Join-Path $DataRoot 'Configuration') '.env'
   foreach ($service in $services) {
+    if ($GatewayServiceNames -contains $service.Name) {
+      # Asked above, by the access check, which is the row that matters for it. Its `.env` is its own file and it writes no uploads, so the two rows
+      # below would be questions about a file and a directory it never touches.
+      Say ('  ok       ' + $service.Name + ': its one writable directory is Logs, and that row is above - the .env and the uploads are not its to use')
+      continue
+    }
     if ($service.ProcessId -le 0) {
       # The one row that needs a live process. It says it did not run, per service, where a pass would have been - and it says whether the caller
       # excused the service or not, so the line and the verdict never disagree. A `Bad` here as well as in the identity loop would count the same fact

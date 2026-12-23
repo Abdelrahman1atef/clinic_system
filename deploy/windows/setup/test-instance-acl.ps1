@@ -71,6 +71,17 @@ $logs = Get-InstanceAclGrants -Directory 'Logs' -ApiAccounts @($apiSid) -Recover
 Check 'the API has modify' (HasGrant $logs ($apiSid + ':(OI)(CI)M')) ($logs -join ' | ')
 Check 'the recovery service has modify' (HasGrant $logs ($recoverySid + ':(OI)(CI)M')) ($logs -join ' | ')
 
+# The gateway: Caddy behind WinSW, writing nothing but its own wrapper log. It was in no set at all, and the gate that was supposed to catch a service
+# with no access never asked about it - so it started on the install, when its wrapper had nothing to open, and failed on the first restart after.
+Say 'Logs: the gateway opens its own wrapper log there, and writes nowhere else'
+$gatewaySid = '*S-1-5-80-1111111111-2222222222-3333333333-4444444444-5555555555'
+$logsWithGateway = Get-InstanceAclGrants -Directory 'Logs' -ApiAccounts @($apiSid) -RecoveryAccounts @($recoverySid) -GatewayAccounts @($gatewaySid) -InstallerAccount $installer
+Check 'the gateway has modify on Logs' (HasGrant $logsWithGateway ($gatewaySid + ':(OI)(CI)M')) ($logsWithGateway -join ' | ')
+# Modify rather than append: the wrapper creates the file itself, before its child exists.
+Check 'and it can create the file, not only append to one' (HasGrant $logsWithGateway ($gatewaySid + ':(OI)(CI)M')) 'an append-only grant cannot create the log it opens first'
+$uploadsWithGateway = Get-InstanceAclGrants -Directory 'Uploads' -ApiAccounts @($apiSid) -RecoveryAccounts @($recoverySid) -GatewayAccounts @($gatewaySid) -InstallerAccount $installer
+Check 'and nothing on the uploads, which it never writes' (-not (HasGrant $uploadsWithGateway ($gatewaySid + ':(OI)(CI)M')) -and -not (HasGrant $uploadsWithGateway ($gatewaySid + ':(OI)(CI)R'))) ($uploadsWithGateway -join ' | ')
+
 Say 'Configuration: read for the services, write for nobody but the installer and the system'
 $configuration = Get-InstanceAclGrants -Directory 'Configuration' -ApiAccounts @($apiSid) -RecoveryAccounts @($recoverySid) -InstallerAccount $installer
 Check 'the API can read the .env' (HasGrant $configuration ($apiSid + ':(OI)(CI)R')) ($configuration -join ' | ')
@@ -120,6 +131,10 @@ Check 'native-stack loads the shared definition' ($nativeStack -match "instance-
 Check 'the recovery installer loads it too' ($recovery -match "instance-acl\.ps1") 'it does not dot-source instance-acl.ps1'
 Check "native-stack's step 8 applies the shared set" ($nativeStack -match 'Repair-ServicePermissions') 'step 8 does not call Repair-ServicePermissions'
 Check "and so does the recovery installer's step 4" ($recovery -match 'Repair-ServicePermissions') 'step 4 does not call Repair-ServicePermissions'
+# And the gate asks the machine about all three services that write to `Logs`. It asked about two of them, so a missing grant on the third was green.
+$probe = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'assert-service-access.ps1') -Raw
+Check "the probe's default list names the gateway" ($probe -match '\[string\[\]\]\$GatewayServiceNames = @\(''clinic-gateway''\)') 'assert-service-access.ps1 does not ask about clinic-gateway'
+Check 'and the gateway is granted by the set the repair writes' ($sharedText -match 'GatewayAccounts') 'Repair-ServicePermissions does not pass a gateway account to the set'
 # The exact defect: a second, local list for these three directories. `Set-DirectoryAcl` stays in both files for the directories that belong to one
 # script only - the recovery service's own, and the secrets - so the case names the paths rather than the function.
 foreach ($path in @('uploadsDir', 'logsDir', 'configurationDir')) {

@@ -127,6 +127,9 @@ function Get-InstanceAclGrants {
     [Parameter(Mandatory = $true)][ValidateSet('Uploads', 'Logs', 'Configuration', 'EnvFile')][string]$Directory,
     [string[]]$ApiAccounts = @(),
     [string[]]$RecoveryAccounts = @(),
+    # The gateway: Caddy behind WinSW. It writes nothing but its own log - it proxies the API and serves the app - and `Logs` is where its wrapper
+    # opens `<id>.wrapper.log` before Caddy exists.
+    [string[]]$GatewayAccounts = @(),
     [string]$InstallerAccount = ''
   )
   # A file has nothing to inherit into, so the inheritance flags are the directory's shape and not the file's: `(OI)(CI)` on `.env` is a set of
@@ -143,6 +146,10 @@ function Get-InstanceAclGrants {
     'Logs' {
       foreach ($account in $ApiAccounts) { $grants += ($account + ':(OI)(CI)M') }
       foreach ($account in $RecoveryAccounts) { $grants += ($account + ':(OI)(CI)M') }
+      # `M` and not append-only: the wrapper creates the file itself, before its child exists, so it needs to create and write in the directory rather
+      # than append to something already there. Without this the gateway is a service that never reaches Caddy - and nobody notices on the install,
+      # which starts it in the same breath, only on the next restart.
+      foreach ($account in $GatewayAccounts) { $grants += ($account + ':(OI)(CI)M') }
     }
     'Configuration' {
       foreach ($account in $ApiAccounts) { $grants += ($account + ':(OI)(CI)R') }
@@ -173,10 +180,11 @@ function Set-InstanceDirectoryAcl {
     [Parameter(Mandatory = $true)][string]$Directory,
     [string[]]$ApiAccounts = @(),
     [string[]]$RecoveryAccounts = @(),
+    [string[]]$GatewayAccounts = @(),
     [string]$InstallerAccount = ''
   )
   if (-not (Test-Path -LiteralPath $Path)) { throw ('there is no ' + $Path + ' to give permissions to') }
-  $grant = Get-InstanceAclGrants -Directory $Directory -ApiAccounts $ApiAccounts -RecoveryAccounts $RecoveryAccounts -InstallerAccount $InstallerAccount
+  $grant = Get-InstanceAclGrants -Directory $Directory -ApiAccounts $ApiAccounts -RecoveryAccounts $RecoveryAccounts -GatewayAccounts $GatewayAccounts -InstallerAccount $InstallerAccount
 
   # Who is allowed to stay, by every name an ACE can carry them under: the SID as `icacls` takes it, and the account name as the ACE holds it.
   $keep = @()
@@ -248,6 +256,9 @@ function Repair-ServicePermissions {
     [Parameter(Mandatory = $true)][string]$DataRoot,
     [string]$InstallerAccount = '',
     [string[]]$ApiServiceNames = @('clinic-api', 'clinic-worker'),
+    # The third service that writes to `Logs`. It is installed in `native-stack.ps1` step 9, after the set is first written in step 8, so the set is
+    # written again there once its account exists - and `-ServicesOnly` rewrites it with the gateway in it rather than dropping it.
+    [string[]]$GatewayServiceNames = @('clinic-gateway'),
     [string[]]$RecoveryServiceNames = @('clinic-recovery'),
     [switch]$RequireApi,
     [scriptblock]$Say = $null
@@ -266,6 +277,12 @@ function Repair-ServicePermissions {
     }
     else { $api += $sid }
   }
+  $gateway = @()
+  foreach ($name in $GatewayServiceNames) {
+    $sid = Get-RegisteredServiceSid -Name $name
+    if ($sid -eq '') { & $report ('    ' + $name + ' is not registered: no grant written for it') }
+    else { $gateway += $sid }
+  }
   $recovery = @()
   foreach ($name in $RecoveryServiceNames) {
     $sid = Get-RegisteredServiceSid -Name $name
@@ -279,14 +296,14 @@ function Repair-ServicePermissions {
     @{ Path = (Join-Path $DataRoot 'Configuration'); Directory = 'Configuration' }
   )
   foreach ($target in $targets) {
-    $grant = Set-InstanceDirectoryAcl -Path $target.Path -Directory $target.Directory -ApiAccounts $api -RecoveryAccounts $recovery -InstallerAccount $InstallerAccount
+    $grant = Set-InstanceDirectoryAcl -Path $target.Path -Directory $target.Directory -ApiAccounts $api -RecoveryAccounts $recovery -GatewayAccounts $gateway -InstallerAccount $InstallerAccount
     & $report ('    ' + $target.Path + ': ' + ($grant -join ', '))
   }
 
   # The `.env`, which is a file and does not inherit from the directory beside it.
   $envFile = Join-Path (Join-Path $DataRoot 'Configuration') '.env'
   if (Test-Path -LiteralPath $envFile) {
-    $envGrant = Set-InstanceDirectoryAcl -Path $envFile -Directory 'EnvFile' -ApiAccounts $api -RecoveryAccounts $recovery -InstallerAccount $InstallerAccount
+    $envGrant = Set-InstanceDirectoryAcl -Path $envFile -Directory 'EnvFile' -ApiAccounts $api -RecoveryAccounts $recovery -GatewayAccounts $gateway -InstallerAccount $InstallerAccount
     & $report ('    ' + $envFile + ': ' + ($envGrant -join ', '))
   }
   else { & $report ('    ' + $envFile + ': not there, so no entry was written for it') }
@@ -295,8 +312,8 @@ function Repair-ServicePermissions {
   # with the set written here is a directory that either works or fails at install, rather than on a clinic's first logo upload.
   $imagesDir = Join-Path (Join-Path $DataRoot 'Uploads') 'images'
   if (-not (Test-Path -LiteralPath $imagesDir)) { New-Item -ItemType Directory -Path $imagesDir -Force | Out-Null }
-  $imagesGrant = Set-InstanceDirectoryAcl -Path $imagesDir -Directory 'Uploads' -ApiAccounts $api -RecoveryAccounts $recovery -InstallerAccount $InstallerAccount
+  $imagesGrant = Set-InstanceDirectoryAcl -Path $imagesDir -Directory 'Uploads' -ApiAccounts $api -RecoveryAccounts $recovery -GatewayAccounts $gateway -InstallerAccount $InstallerAccount
   & $report ('    ' + $imagesDir + ': ' + ($imagesGrant -join ', '))
 
-  return [pscustomobject]@{ ApiAccounts = $api; RecoveryAccounts = $recovery; ImagesDir = $imagesDir }
+  return [pscustomobject]@{ ApiAccounts = $api; RecoveryAccounts = $recovery; GatewayAccounts = $gateway; ImagesDir = $imagesDir }
 }
