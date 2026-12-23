@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, screen } from '@testing-library/react';
 import MyProfileDialog from '../../layout/MyProfileDialog';
-import * as usersApi from '../../api/users';
-import * as imagesApi from '../../api/images';
 import { renderPage } from '../render';
 import { doctorUser } from '../mocks/api';
 import { switchLanguage } from '../setup';
