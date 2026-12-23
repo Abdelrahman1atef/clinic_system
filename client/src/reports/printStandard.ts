@@ -74,5 +74,7 @@ export const PRINT = {
    * sits inside a half-page column, where 40 % leaves the label about a fifth of the page and a bilingual label ("No. / الرقم")
    * wraps onto a line of its own while its value stays on the first. On A5 the block takes its whole column instead.
    */
+  /** The A4 sheet, in points, and the width every page keeps when a one-page document is built at its own height (#464). */
+  a4: { width: 595.28, height: 841.89 },
   a5: { margin: 24, body: 9, section: 10, title: 13, leading: 1.35, blockWidth: '100%' },
 } as const;

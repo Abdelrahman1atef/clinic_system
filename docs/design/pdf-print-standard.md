@@ -167,6 +167,37 @@ documents keep their signature blocks where they already are, at the end of thei
 * A continued table repeats its column header. **Not implemented yet** — see the checklist (`statement`,
   `collections-slip`, `detailed-report`, `perio-report`).
 
+### The fitted page, and what assumes A4
+
+A document that fits one sheet is built at the height of its own content, keeping the paper's width
+(`client/src/reports/pdf.ts` measures the layout, `client/src/reports/paperFit.ts` carries the measurement). So a
+one-page PDF is no longer 841.9 pt tall: the bare invoice is 492 pt, the receipt 304 pt. A document that overflows
+keeps the full sheet on every page, and a one-page document is never shorter than 240 pt.
+
+Anything that reads page dimensions has to expect that:
+
+* `e2e/exports/lib/checks.ts` accepts a one-page document whose height is between 240 pt and the paper's height, and
+  still requires every page of a multi-page document to be the paper exactly. That check was widened for #464 and is
+  the reference for any new check.
+* Page-image snapshots of a one-page document change size when its content changes; that is expected, not a
+  regression, and the image diff is the review.
+* Any report, test or tool that asserts A4 height for a PDF must say whether it means "one page" or "a page of a long
+  document". Asserting 841.9 pt on a short document will fail, and the failure is the assertion, not the document.
+
+The foot of a one-page document sits directly under the last block, not at the bottom of the paper; the foot of a
+multi-page document sits at the bottom of its last page only.
+
+### A short last page is a consequence, not a defect
+
+A denser page holds more rows, so the row where a table breaks moves and the last page can end up carrying very
+little. `perio-report` is the one document where this is visible today: the readings table now fills page 1 and leaves
+three lines on page 2, where the old airy layout left twenty-five. That is accepted. Forcing rows back onto page 2 to
+make the last page look full gives back the empty paper this standard removes, and the harness check that flags it
+(`the last page holds only N line(s): an orphan block`) is a warning about shape, not a failure of the standard.
+
+Known case, tracked as issue #469: `perio-report` en/ar, 3 lines on page 2. If it is ever fixed, fix it in that
+document's table (a keep-together rule on its own block), never by loosening `PRINT` for everyone.
+
 ### Arabic rules that the standard depends on
 
 1. Direction is a property of the page and of each paragraph, never of a row's `justifyContent`.
@@ -221,8 +252,8 @@ Each item is a separate change; none of them changes a word, a figure or a docum
    the block) so a page break cannot orphan them.
 6. **Every document with a long table** (`statement`, `collections-slip`, `detailed-report`, `perio-report`): repeat the
    column header on continuation.
-7. **Perio report**: it now breaks with two lines on page 2 — fit the readings table to the page or move the block that
-   spills.
+7. **Perio report**: its last page carries three lines (see "A short last page is a consequence, not a defect"). Accepted
+   as is, tracked as issue #469; do not loosen the shared scale to fill page 2.
 8. **Ticket**: adopt `PRINT`'s names for its own scale (8.5 body, 7 footer) so the two standards are visibly the same
    family, and take the 1.5 pt row gap.
 

@@ -88,7 +88,10 @@ export const checks: Record<string, Check> = {
     const first = pdf.pages[0];
     if (spec.size === 'ticket') return near(first.width, TICKET_WIDTH, 2) ? [] : [`page width ${first.width.toFixed(1)} pt, expected the 80 mm ticket (${TICKET_WIDTH} pt)`];
     const want = spec.size === 'A4' ? A4 : A5;
-    return near(first.width, want.width, 2) && near(first.height, want.height, 2) ? [] : [`page is ${first.width.toFixed(0)} x ${first.height.toFixed(0)} pt, expected ${spec.size}`];
+    if (!near(first.width, want.width, 2)) return [`page is ${first.width.toFixed(0)} x ${first.height.toFixed(0)} pt, expected ${spec.size}`];
+    // #464: a document that fits one sheet is built at the height of its own content - the paper's width, no more height than the paper
+    if (pdf.pages.length === 1) return first.height <= want.height + 1 && first.height >= 240 ? [] : [`page is ${first.width.toFixed(0)} x ${first.height.toFixed(0)} pt, expected ${spec.size} or a one-page document fitted to its content`];
+    return pdf.pages.every((p) => near(p.height, want.height, 2)) ? [] : [`a page of a ${pdf.pages.length}-page document is ${first.height.toFixed(0)} pt tall, expected ${spec.size}`];
   },
 
   /** Page count, and no orphan last page. */

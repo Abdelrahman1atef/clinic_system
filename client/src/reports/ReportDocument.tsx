@@ -5,6 +5,7 @@ import { PageFooter, FOOTER_ROOM } from './PageFooter';
 import { getPrintContext } from './printContext';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
 import { PRINT } from './printStandard';
+import { footGap, isMeasuring, noteLayout, requestedHeight } from './paperFit';
 
 export { PRINT };
 
@@ -117,6 +118,10 @@ export const styles = StyleSheet.create({
 
 /** 053: the paper sizes a report prints on (A4 unless a document chooses A5 — the prescription by the clinic's setting). */
 export type ReportPaperSize = 'A4' | 'A5';
+
+/** Rough width of one character of a label and of a value at the body size, used to size a totals panel to its content. */
+const LABEL_CHAR = 5.4;
+const VALUE_CHAR = 5.6;
 
 /** A value longer than this, or a label longer than this, makes its block full width instead of the narrow key-value block. */
 const WIDE_VALUE = 30;
@@ -264,6 +269,9 @@ const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
 export const ReportDocument = ({ title, patient, rtl, organization: given, notation, size = 'A4', watermark, footerClinic, latinDigits, clinicLetterhead, metaLines, compactLineSpacing, anchor, children }: ReportDocumentProps) => {
   const organization = given ?? (clinicLetterhead ? contextLetterhead() : null);
   const page = size === 'A5' ? styles.pageA5 : styles.page;
+  // #464: a one-page document is built at the height of its own content (see paperFit.ts); a document that overflows keeps its paper
+  const fitted = requestedHeight();
+  const paper = fitted !== null && size === 'A4' ? { width: PRINT.a4.width, height: fitted } : size;
   const body = (
     <>
       {organization && (
@@ -297,8 +305,8 @@ export const ReportDocument = ({ title, patient, rtl, organization: given, notat
     </>
   );
   return (
-  <Document>
-    <Page size={size} style={rtl ? [page, styles.pageRtl] : page}>
+  <Document onRender={(props) => noteLayout((props as { _INTERNAL__LAYOUT__DATA_?: unknown })?._INTERNAL__LAYOUT__DATA_)}>
+    <Page size={paper} style={rtl ? [page, styles.pageRtl] : page}>
       <RtlProvider value={rtl}>
       {watermark && (
         <Text fixed style={styles.watermark}>
@@ -306,7 +314,7 @@ export const ReportDocument = ({ title, patient, rtl, organization: given, notat
         </Text>
       )}
       {compactLineSpacing ? <View style={styles.pageCompact}>{body}</View> : body}
-      <View style={styles.anchorSpacer} />
+      {!isMeasuring() && (footGap() !== null ? <View style={{ height: footGap() as number }} /> : <View style={styles.anchorSpacer} />)}
       {anchor && <View style={styles.anchor}>{anchor}</View>}
       <PageFooter language={rtl ? 'ar' : 'en'} clinic={footerClinic} latinDigits={latinDigits} />
       </RtlProvider>
@@ -324,27 +332,43 @@ export const ReportSection = ({ title, lines, rtl, compact = false, variant = 's
   const labelled = lines.filter((line) => line.label !== '');
   const paragraphs = lines.filter((line) => line.label === '');
   const totals = variant === 'totals';
-  // a section sits at the reading start; a totals block sits at the reading end, under the figure columns of the table above it
-  const anchor = totals ? (rtl ? styles.blockStart : styles.blockEnd) : rtl ? styles.blockEnd : styles.blockStart;
+  // a section sits at the reading start; a totals panel sits against the end margin in both directions, so English and Arabic draw the same panel, mirrored
+  const anchor = totals ? styles.blockEnd : rtl ? styles.blockEnd : styles.blockStart;
   // a short value sits in the narrow block; a sentence, an address or a long name keeps the full width, so it never wraps into a column of two words
-  const wide = labelled.some((line) => line.value.length > WIDE_VALUE || line.label.length > WIDE_LABEL);
+  const wide = !totals && labelled.some((line) => line.value.length > WIDE_VALUE || line.label.length > WIDE_LABEL);
+  const heading = title !== '' ? <Text style={compact ? styles.sectionTitleA5 : styles.sectionTitle}>{title}</Text> : null;
+  /**
+   * #465: a totals panel is sized to its own content - the label column to the longest label, the value column to the longest amount - and the panel takes the
+   * width of the two. A fixed share of the page put a long Arabic label in a sliver and wrapped it; a share wide enough for that label put the label and its
+   * number half a sheet apart. The panel is anchored to the end margin in both languages, so the two documents draw the same panel, mirrored.
+   */
+  const panel = totals
+    ? {
+        label: Math.round(Math.min(210, Math.max(64, Math.max(...labelled.map((line) => line.label.length), 1) * LABEL_CHAR + PRINT.space.md * 2))),
+        value: Math.round(Math.min(160, Math.max(56, Math.max(...labelled.map((line) => line.value.length), 1) * VALUE_CHAR))),
+      }
+    : null;
   return (
     <View style={compact ? styles.sectionA5 : styles.section}>
-      {title !== '' && <Text style={compact ? styles.sectionTitleA5 : styles.sectionTitle}>{title}</Text>}
+      {!totals && heading}
       {lines.length === 0 && <Text style={styles.label}>—</Text>}
-      {labelled.length > 0 && (
-        <View style={wide ? [styles.blockWide, ...(totals ? [styles.totalsBlock] : [])] : [styles.block, ...(compact ? [{ width: PRINT.a5.blockWidth }] : []), anchor, ...(totals ? [styles.totalsBlock] : [])]}>
+      {totals && panel && (
+        <View style={[styles.totalsBlock, anchor, { width: panel.label + panel.value }]}>
+          {heading}
+          {labelled.map((line, i) => (
+            <View key={i} style={rtl ? styles.lineReverse : styles.line}>
+              <Text style={[styles.label, { width: panel.label }, rtl ? styles.gapRtl : styles.gapLtr]}>{line.label}</Text>
+              <Text style={[...valueStyles(line.value, rtl), { width: panel.value }, ...(i === labelled.length - 1 ? [styles.total] : [])]}>{line.value}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+      {!totals && labelled.length > 0 && (
+        <View style={wide ? [styles.blockWide] : [styles.block, anchor]}>
           {labelled.map((line, i) => (
             <View key={i} style={[wide ? (rtl ? styles.rowWideRtl : styles.rowWide) : rtl ? styles.lineReverse : styles.line, ...(compact ? [styles.lineA5] : [])]}>
               <Text style={[wide ? styles.labelWide : styles.label, rtl ? styles.gapRtl : styles.gapLtr]}>{line.label}</Text>
-              <Text
-                style={[
-                  ...(wide ? [styles.valueWide, { textAlign: rtl ? ('right' as const) : ('left' as const) }] : valueStyles(line.value, rtl)),
-                  ...(totals && i === labelled.length - 1 ? [styles.total] : []),
-                ]}
-              >
-                {line.value}
-              </Text>
+              <Text style={wide ? [styles.valueWide, { textAlign: rtl ? ('right' as const) : ('left' as const) }] : valueStyles(line.value, rtl)}>{line.value}</Text>
             </View>
           ))}
         </View>
@@ -357,6 +381,7 @@ export const ReportSection = ({ title, lines, rtl, compact = false, variant = 's
     </View>
   );
 };
+
 
 /** Chart/graph images are drawn with the patient's right on the viewer's left and are never
  * mirrored by the document's RTL direction (US13 FR-084, research R27). */
