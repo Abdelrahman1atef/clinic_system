@@ -76,7 +76,7 @@ export const challengeKind = async (userId: string, able: DeploymentCapabilities
   const user = await repo.findFactorUser(userId);
   if (!user) return null;
   if (isEnrolled(user)) return 'code';
-  return (await isRequired(user)) ? 'factor_setup' : null;
+  return (await isRequired(user, able)) ? 'factor_setup' : null;
 };
 
 export const statusOf = async (userId: string) => {
