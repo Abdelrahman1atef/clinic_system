@@ -61,7 +61,13 @@ $null = New-Item -ItemType Directory -Path (Split-Path -Parent $codeFile) -Force
 
 # The child's own output is printed whether it worked or not: a case that reports "exit 4" and swallows the sentence the script wrote is a case that cannot
 # tell you which assertion failed - which is what the first CI run of this file did.
-$said = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setup 'create-recovery-code.ps1') -NodeExe $node -CliScript $stub -EnvFile (Join-Path $work 'none.env') -CodeFile $codeFile -OwnerEmail 'owner@elnasr.clinic' -ReportFile $report -CodeOutFile $codeOut 2>&1 | Out-String)
+# `2>&1` on a native command under `$ErrorActionPreference = 'Stop'` is a terminating error in Windows PowerShell 5.1: the child's stderr would stop this
+# file instead of being printed beside the case it belongs to - the same hazard this file exists to catch in the child, at the other end of the pipe.
+$previousPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try { $said = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setup 'create-recovery-code.ps1') -NodeExe $node -CliScript $stub -EnvFile (Join-Path $work 'none.env') -CodeFile $codeFile -OwnerEmail 'owner@elnasr.clinic' -ReportFile $report -CodeOutFile $codeOut 2>&1 | Out-String) }
+finally { $ErrorActionPreference = $previousPreference }
+# Read after the `finally`, never inside the `try`: a stale code from an earlier command is a failing case that reads as a passing one.
 $code = $LASTEXITCODE
 Write-Host $said
 Check 'the install step wrote the code file' ($code -eq 0 -and (Test-Path -LiteralPath $codeFile)) ('exit ' + $code)
@@ -95,7 +101,10 @@ Check 'the code the summary prints is the code the file was made from' ((Test-Pa
 $env:STUB_REFUSE = '1'
 $refusedFile = Join-Path $work 'refused\recovery-code.txt'
 $null = New-Item -ItemType Directory -Path (Split-Path -Parent $refusedFile) -Force
-$refusedSaid = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setup 'create-recovery-code.ps1') -NodeExe $node -CliScript $stub -EnvFile (Join-Path $work 'none.env') -CodeFile $refusedFile -ReportFile (Join-Path $work 'refused.json') -CodeOutFile (Join-Path $work 'refused.txt') 2>&1 | Out-String)
+$previousPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try { $refusedSaid = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setup 'create-recovery-code.ps1') -NodeExe $node -CliScript $stub -EnvFile (Join-Path $work 'none.env') -CodeFile $refusedFile -ReportFile (Join-Path $work 'refused.json') -CodeOutFile (Join-Path $work 'refused.txt') 2>&1 | Out-String) }
+finally { $ErrorActionPreference = $previousPreference }
 $refusedCode = $LASTEXITCODE
 Write-Host $refusedSaid
 $env:STUB_REFUSE = '0'
@@ -104,7 +113,10 @@ Check 'a CLI that refuses leaves no code file and a non-zero exit' (($refusedCod
 # The shortcut: the bit is in the file, and the reader can see it missing.
 $link = Join-Path $work 'KelanCare\Reset the administrator password.lnk'
 $target = Join-Path $setup 'reset-admin.cmd'
-$linkSaid = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setup 'new-elevated-shortcut.ps1') -Path $link -Target $target 2>&1 | Out-String)
+$previousPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try { $linkSaid = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setup 'new-elevated-shortcut.ps1') -Path $link -Target $target 2>&1 | Out-String) }
+finally { $ErrorActionPreference = $previousPreference }
 $linkCode = $LASTEXITCODE
 Write-Host $linkSaid
 $flags = 0

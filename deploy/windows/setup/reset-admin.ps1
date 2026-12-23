@@ -125,8 +125,10 @@ try {
   if (Test-Path -LiteralPath $WorkDir) { Set-Location -LiteralPath $WorkDir }
   $previousPreference = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
-  try { $output = & $NodeExe @nodeArguments 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE }
+  try { $output = & $NodeExe @nodeArguments 2>&1 | ForEach-Object { "$_" } }
   finally { $ErrorActionPreference = $previousPreference }
+  # Read after the `finally`: a stale code would be a refusal reported as a success.
+  $code = $LASTEXITCODE
 } finally {
   Set-Location -LiteralPath $previous
   # The password and the code exist on this disk only while the command runs. A `finally` so a refusal leaves neither behind.

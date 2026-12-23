@@ -95,8 +95,10 @@ try {
   # that loses the sentence.
   $previousPreference = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
-  try { $output = & $NodeExe @nodeArguments 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE }
+  try { $output = & $NodeExe @nodeArguments 2>&1 | ForEach-Object { "$_" } }
   finally { $ErrorActionPreference = $previousPreference }
+  # Read after the `finally`: a code left over from an earlier command would be a refusal that reads as a success.
+  $code = $LASTEXITCODE
 } finally {
   Set-Location -LiteralPath $previous
 }
