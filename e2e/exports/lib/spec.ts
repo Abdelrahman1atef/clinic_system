@@ -48,6 +48,12 @@ export interface Block {
   within?: number;
   /** The language this promise is about, when the layout differs between them (the Arabic totals block is mirrored). */
   lang?: Lang;
+  /**
+   * The band of the page the block lives in, in points from its foot. Needed when the same words are printed twice - an
+   * invoice's clinic line is in the letterhead and again in the footer strip - so that the block is located by where it is
+   * and not only by what it says.
+   */
+  in?: { from: number; to: number };
 }
 
 export interface ExportSpec {

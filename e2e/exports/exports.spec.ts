@@ -49,6 +49,16 @@ for (const spec of REGISTRY) {
         await page.waitForTimeout(1500);
         const image = await page.screenshot();
         await testInfo.attach(`${spec.id}.${lang}.png`, { body: image, contentType: 'image/png' });
+        // #483: the ratio is a fraction of the whole sheet, and a sheet is mostly white. On 2026-12-23 the four invoice
+        // page-one images differed by 0.16% to 0.43% - 4,073 / 1,624 / 3,178 / 4,398 pixels - because the footer had gone
+        // from one line to three, and all four passed. That is why a change of this size on an invoice page is a defect
+        // while the same size elsewhere may not be: an invoice's lower band carries the clinic's identity, its address and
+        // how to pay it, so a few thousand pixels there is a whole line of a document the patient takes away, whereas the
+        // same few thousand pixels in a chart or a table body is usually one row shifting by a fraction of a point.
+        //
+        // Those lines are asserted as numbers now (`blocks` in the registry), which is the instrument for "a block moved";
+        // this ratio stays the instrument for "the page rearranged". Do not loosen it to clear a red - if a page changed on
+        // purpose, its blocks move with it and its image is re-approved deliberately, with the diff looked at.
         expect(image).toMatchSnapshot(`${spec.id}.${lang}.png`, { maxDiffPixelRatio: 0.02 });
       });
     });
