@@ -1,10 +1,10 @@
 /**
- * Fitting a one-page document to its own content (issue #464): a short invoice used to print on a full A4 sheet with the foot at the bottom and half the
- * paper empty under the totals. The page is now as tall as the document needs, and only as tall as that, while a document that overflows keeps A4.
+ * The foot of a document that fills its paper (issue #464): the clinic's own identity closes the document at the foot of its LAST page, never repeated on
+ * page 1. react-pdf reports the laid-out tree of a build through `Document`'s `onRender` (`_INTERNAL__LAYOUT__DATA_`), so the room left on the last page is
+ * read from a first build and the document is built again with a spacer of exactly that height. The two builds run inside `renderPdfBlob`, which builds one
+ * document at a time, so the measurement below is set, read and cleared around a single build - the same shape as `printContext`.
  *
- * react-pdf reports the laid-out tree of a build through `Document`'s `onRender` (`_INTERNAL__LAYOUT__DATA_`), so the height of the content is read from a
- * first build and the page is built again at that height. The two builds run inside `renderPdfBlob`, which builds one document at a time, so the request
- * below is set, read and cleared around a single build - the same shape as `printContext`.
+ * The paper size is the document's own (A4 or A5). Nothing here changes the height of a page.
  */
 export interface MeasuredLayout {
   pages: number;
@@ -21,9 +21,7 @@ interface LayoutNode {
 }
 
 let measured: MeasuredLayout | null = null;
-let requested: number | null = null;
 let measuring = false;
-let pinFoot = false;
 let pinGap: number | null = null;
 
 const bottomOf = (node: LayoutNode, floor: number): number => {
@@ -53,7 +51,6 @@ export const noteLayout = (data: unknown) => {
 export const measuredLayout = (): MeasuredLayout | null => measured;
 export const clearLayout = () => {
   measured = null;
-  requested = null;
 };
 /**
  * True while the measuring build runs. The foot's spacer takes the room the page has left, so on a full sheet the content always reaches the bottom; while
@@ -65,25 +62,10 @@ export const setMeasuring = (value: boolean) => {
 };
 
 /**
- * True for the build of a document that overflows: the foot is placed against the page (absolute, above the running footer) instead of ending the flow,
- * because the flow has no spare room left on its last page to push it down.
- */
-export const isFootPinned = (): boolean => pinFoot;
-export const setFootPinned = (value: boolean) => {
-  pinFoot = value;
-};
-
-/**
  * The room left on the last page of a document that overflows, filled with a spacer so the foot lands at the foot of that page and nowhere else. Null when
  * the foot stays where the content ends.
  */
 export const footGap = (): number | null => pinGap;
 export const setFootGap = (value: number | null) => {
   pinGap = value;
-};
-
-/** The height the next build must use instead of the paper's own, or null for the paper size. */
-export const requestedHeight = (): number | null => requested;
-export const requestHeight = (height: number | null) => {
-  requested = height;
 };

@@ -5,7 +5,7 @@ import { PageFooter, FOOTER_ROOM } from './PageFooter';
 import { getPrintContext } from './printContext';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
 import { PRINT } from './printStandard';
-import { footGap, isMeasuring, noteLayout, requestedHeight } from './paperFit';
+import { footGap, isMeasuring, noteLayout } from './paperFit';
 
 export { PRINT };
 
@@ -269,9 +269,8 @@ const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
 export const ReportDocument = ({ title, patient, rtl, organization: given, notation, size = 'A4', watermark, footerClinic, latinDigits, clinicLetterhead, metaLines, compactLineSpacing, anchor, children }: ReportDocumentProps) => {
   const organization = given ?? (clinicLetterhead ? contextLetterhead() : null);
   const page = size === 'A5' ? styles.pageA5 : styles.page;
-  // #464: a one-page document is built at the height of its own content (see paperFit.ts); a document that overflows keeps its paper
-  const fitted = requestedHeight();
-  const paper = fitted !== null && size === 'A4' ? { width: PRINT.a4.width, height: fitted } : size;
+  // the paper is the document's own size: a document's height never depends on how much content it happens to carry (#464, owner decision of 2026-12-23)
+  const paper = size;
   const body = (
     <>
       {organization && (
