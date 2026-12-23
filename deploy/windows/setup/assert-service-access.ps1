@@ -225,8 +225,13 @@ foreach ($name in @($ApiServiceNames) + @($RecoveryServiceNames)) {
   $services += $identity
 }
 if ($services.Count -eq 0) {
-  Say 'no clinic service is installed on this machine: nothing to check'
-  exit 0
+  # A failure, not a pass. This script's contract is "run it after an install", so a machine with no clinic service is a machine where the question was
+  # not answered - and a check that reports success when it found nothing to check is the shape that let a clinic's uploads break while every gate was
+  # green.
+  Say 'FAILED: no clinic service is installed on this machine, so nothing was checked.'
+  Say ('  looked for: ' + ((@($ApiServiceNames) + @($RecoveryServiceNames)) -join ', '))
+  Say '  this is the check that runs after an install: on a machine without one, its silence is not an answer'
+  exit 1
 }
 
 Say 'the identity each service runs as'

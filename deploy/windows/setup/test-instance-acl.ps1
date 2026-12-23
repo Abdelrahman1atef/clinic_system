@@ -88,7 +88,19 @@ try { Repair-ServicePermissions -DataRoot '/tmp' -ApiServiceNames @('kelancare-n
 Check 'and the repair path refuses to write a set without the API' $refused 'it wrote a set that omits the account the API runs as'
 Check 'and says which service it could not find' ($message -match 'kelancare-no-such-service') ('it said: ' + $message)
 
+Say 'a set is complete, which takes removing what is not in it'
+# `/inheritance:r` removes what was inherited and `/grant:r` replaces only the principals it names, so neither of them takes away an explicit grant for
+# somebody else. "And nobody else" is the property this function exists for, and it is a second command.
+$sharedText = [System.IO.File]::ReadAllText((Join-Path $RepoRoot 'deploy\windows\native\instance-acl.ps1'))
+# The invocation, not the word: the comment above the function names `/remove:g` too, and a case that a comment satisfies is the defect it was written
+# against. This is the command line the removal is built from.
+Check 'an explicit grant for a principal outside the set is removed' ($sharedText -match "\`$removeArgs = @\(\`$Path, '/remove:g'\)") 'the set is applied on top of whatever was granted explicitly before it'
+Check 'and a deny is left alone' ($sharedText -match "AccessControlType -eq 'Deny'") "removing a deny widens access, which is not this function's decision to make"
+
 Say 'the writers reach the definition instead of composing one'
+# These are text matches on the scripts, and a comment naming the function satisfies them. They are worth having only because the cases above run the
+# function itself: if the runner cases are ever removed, these prove nothing at all and must go with them.
+
 $nativeStack = [System.IO.File]::ReadAllText((Join-Path $RepoRoot 'deploy\windows\native\native-stack.ps1'))
 $recovery = [System.IO.File]::ReadAllText((Join-Path $RepoRoot 'deploy\windows\recovery\install-recovery-service.ps1'))
 Check 'native-stack loads the shared definition' ($nativeStack -match "instance-acl\.ps1") 'it does not dot-source instance-acl.ps1'

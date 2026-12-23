@@ -111,8 +111,11 @@ function Get-InstanceAclGrants {
 }
 
 <#
-  Inheritance removed, then the named principals and nobody else. Not `/grant` on top of whatever is there: a directory in this layout holds patient
-  data, and "whatever the volume gave it" is not a permission anybody chose.
+  The named principals and nobody else - which takes two commands, not one. `/inheritance:r` removes what the directory inherited; it does nothing to
+  an ACE that was granted explicitly, and `/grant:r` replaces only the entries for the principals it names. So "inheritance removed, then the set" left
+  an explicit grant for anybody who was not in the set, and said it had not. On the machines this has run on that was harmless because every ACE the
+  old scripts wrote is in the new set - and a machine upgraded from a layout that granted somebody else would have kept that grant, quietly, in a
+  directory holding patient data. The explicit entries that are not in the set are removed first, by SID.
 #>
 function Set-InstanceDirectoryAcl {
   param(
@@ -124,6 +127,46 @@ function Set-InstanceDirectoryAcl {
   )
   if (-not (Test-Path -LiteralPath $Path)) { throw ('there is no ' + $Path + ' to give permissions to') }
   $grant = Get-InstanceAclGrants -Directory $Directory -ApiAccounts $ApiAccounts -RecoveryAccounts $RecoveryAccounts -InstallerAccount $InstallerAccount
+
+  # Who is allowed to stay, by every name an ACE can carry them under: the SID as `icacls` takes it, and the account name as the ACE holds it.
+  $keep = @()
+  foreach ($entry in $grant) {
+    $principal = $entry.Substring(0, $entry.LastIndexOf(':'))
+    $keep += $principal.ToLowerInvariant()
+    if ($principal.StartsWith('*')) {
+      try {
+        $sid = New-Object System.Security.Principal.SecurityIdentifier($principal.Substring(1))
+        $keep += ($sid.Translate([System.Security.Principal.NTAccount]).Value).ToLowerInvariant()
+      }
+      catch { }
+    }
+    else {
+      try { $keep += ('*' + (New-Object System.Security.Principal.NTAccount($principal)).Translate([System.Security.Principal.SecurityIdentifier]).Value).ToLowerInvariant() }
+      catch { }
+    }
+  }
+
+  # The explicit entries that are not in the set. A deny is left alone: it is a deliberate act, and removing one would widen access.
+  $remove = @()
+  foreach ($rule in (Get-Acl -LiteralPath $Path).Access) {
+    if ($rule.IsInherited) { continue }
+    if ($rule.AccessControlType -eq 'Deny') { continue }
+    $asSid = ''
+    try { $asSid = '*' + $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $asSid = '' }
+    $asName = [string]$rule.IdentityReference.Value
+    if ($asSid -ne '' -and $keep -contains $asSid.ToLowerInvariant()) { continue }
+    if ($keep -contains $asName.ToLowerInvariant()) { continue }
+    if ($asSid -ne '') { $remove += $asSid }
+  }
+  if ($remove.Count -gt 0) {
+    $removeArgs = @($Path, '/remove:g') + @($remove | Select-Object -Unique)
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $output = & icacls.exe @removeArgs 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE }
+    finally { $ErrorActionPreference = $previous }
+    if ($code -ne 0) { throw ('icacls ' + $Path + ' /remove:g failed: ' + ($output -join "`n")) }
+  }
+
   $icaclsArgs = @($Path, '/inheritance:r')
   $first = $true
   foreach ($entry in $grant) {
