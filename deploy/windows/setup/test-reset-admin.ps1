@@ -234,7 +234,12 @@ Check 'and that check can say no: a path it does not carry is not found' (-not $
 $nsh = Get-Content -LiteralPath (Join-Path $RepoRoot 'desktop\installer\installer.nsh') -Raw
 Check 'the installer copies the tool into the installation itself' ($nsh.Contains('"$INSTDIR\resources\payload\deploy\windows\setup\reset-admin.cmd" "$ClinicHost\bin"')) 'installer.nsh copies reset-admin.cmd'
 Check 'the installer copies the ACL rule beside it' ($nsh.Contains('"$INSTDIR\resources\payload\deploy\windows\setup\recovery-code-acl.ps1" "$ClinicHost\bin"')) 'installer.nsh copies recovery-code-acl.ps1'
-Check 'the shortcut the installer writes points at the installed copy, not at the payload' ($nsh.Contains('-Target "$ClinicHost\bin\reset-admin.cmd"')) 'installer.nsh shortcut target'
+# The shortcut's two paths travel in a UTF-16 file, because the installation folder can be Arabic and a command line crosses the console's code page on its
+# way to a child process - the same reason the install root and the clinic's values go through files. So the assertions are the two halves of that route:
+# the target still names the installed copy, and the script is called with the file rather than with the path on its command line.
+Check 'the shortcut the installer writes points at the installed copy, not at the payload' ($nsh.Contains('FileWriteUTF16LE $8 "$ClinicHost\bin\reset-admin.cmd')) 'installer.nsh shortcut target line'
+Check 'and the shortcut is made from that file, not from a path on a command line' ($nsh.Contains('new-elevated-shortcut.ps1" -ValuesFile')) 'installer.nsh shortcut call'
+Check 'the file the shortcut is made from is deleted afterwards' ($nsh.Contains('Delete "$TEMP\kelancare-shortcut.txt"')) 'installer.nsh shortcut values file'
 
 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 if ($script:failures -gt 0) { Write-Host ($script:failures.ToString() + ' case(s) failed'); exit 1 }
