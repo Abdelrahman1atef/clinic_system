@@ -41,8 +41,12 @@ function Check {
 # case near the bottom both need it.
 $sharedText = [System.IO.File]::ReadAllText((Join-Path $RepoRoot 'deploy\windows\native\instance-acl.ps1'))
 
+# Three different principals, and three different SIDs. `$gatewaySid` was the same literal as `$apiSid` for one commit, which made two accounts one account:
+# the case that demands the gateway has nothing on `Uploads` was then asking about the principal the case above demands modify for, so it could never pass -
+# and a fixture that makes a test impossible hides the difference the day someone needs it. The three are kept apart here, deliberately.
 $apiSid = '*S-1-5-80-1111111111-2222222222-3333333333-4444444444-5555555555'
 $recoverySid = '*S-1-5-80-6666666666-7777777777-8888888888-9999999999-1010101010'
+$gatewaySid = '*S-1-5-80-1212121212-1313131313-1414141414-1515151515-1616161616'
 $installer = 'CLINIC\installer'
 
 function HasGrant {
@@ -74,7 +78,6 @@ Check 'the recovery service has modify' (HasGrant $logs ($recoverySid + ':(OI)(C
 # The gateway: Caddy behind WinSW, writing nothing but its own wrapper log. It was in no set at all, and the gate that was supposed to catch a service
 # with no access never asked about it - so it started on the install, when its wrapper had nothing to open, and failed on the first restart after.
 Say 'Logs: the gateway opens its own wrapper log there, and writes nowhere else'
-$gatewaySid = '*S-1-5-80-1111111111-2222222222-3333333333-4444444444-5555555555'
 $logsWithGateway = Get-InstanceAclGrants -Directory 'Logs' -ApiAccounts @($apiSid) -RecoveryAccounts @($recoverySid) -GatewayAccounts @($gatewaySid) -InstallerAccount $installer
 Check 'the gateway has modify on Logs' (HasGrant $logsWithGateway ($gatewaySid + ':(OI)(CI)M')) ($logsWithGateway -join ' | ')
 # Modify rather than append: the wrapper creates the file itself, before its child exists.
