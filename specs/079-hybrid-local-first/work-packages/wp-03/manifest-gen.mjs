@@ -29,6 +29,7 @@ function pin(rel, name, pattern) {
 
 const NATIVE = 'deploy/windows/native/native-stack.ps1';
 const PAYLOAD = 'deploy/windows/setup/build-payload.ps1';
+const RUNTIME = 'deploy/windows/setup/runtime-pin.ps1';
 const DIGEST = 'deploy/windows/setup/archive-digest.ps1';
 
 const pgUrl = pin(DIGEST, 'the PostgreSQL archive URL', /Get-PostgresZipUrl \{ return '([^']+)'/);
@@ -47,14 +48,23 @@ const winswVersion = pin(NATIVE, 'the WinSW version', /\[string\]\$WinSwVersion 
 const winswSha = pin(NATIVE, 'the WinSW digest', /Name = 'WinSW'.*?FileSha256 = '([0-9a-f]{64})'/);
 const gitVersion = pin(PAYLOAD, 'the portable Git version', /\[string\]\$PortableGitVersion = '([^']+)'/);
 const gitSha = pin(PAYLOAD, 'the portable Git archive digest', /\[string\]\$PortableGitSha256 = '([0-9a-f]{64})'/);
-const nodeMajor = read('.nvmrc').trim();
+// 079 (#497): the runtime was the one component with no pin, and this row said so. It is pinned now, by digest and by version, in `runtime-pin.ps1` -
+// so the row is read from there like every other pin, and `.nvmrc` is checked against it rather than printed as if it were the pin. If the two disagree
+// the build's `actions/setup-node` puts a different executable on the PATH than the payload ships, and a document that said "the same version" would be
+// describing a repository that does not exist.
+const nodeVersion = pin(RUNTIME, 'the Node runtime version', /function Get-NodeExeVersion \{ return '([^']+)' \}/);
+const nodeSha = pin(RUNTIME, 'the Node runtime digest', /function Get-NodeExePin \{ return '([0-9a-f]{64})' \}/);
+const nvmrc = read('.nvmrc').trim().replace(/^v/, '');
+if (nvmrc !== nodeVersion.replace(/^v/, '')) {
+  throw new Error(`manifest-gen: .nvmrc names ${nvmrc} and ${RUNTIME} pins ${nodeVersion}. The runtime setup-node puts on the PATH is not the runtime the payload ships.`);
+}
 const electron = JSON.parse(read('desktop/package.json')).devDependencies.electron;
 
 console.log('### The pins the payload is built from\n');
 console.log('| Component | Version | Digest (SHA-256, as recorded in the repository) | The pin lives in |');
 console.log('|---|---|---|---|');
 console.log(`| PostgreSQL binaries | ${pgUrl.split('/').pop()} | \`${pgSha}\` | \`${DIGEST}\` |`);
-console.log(`| Node.js runtime | major ${nodeMajor} (\`.nvmrc\`); the payload carries the build host's \`node.exe\` | none - the executable is copied, not fetched by digest | \`${PAYLOAD}\` (\`-NodeExe\`, else the PATH) |`);
+console.log(`| Node.js runtime | ${nodeVersion} (\`.nvmrc\` names the same version) | \`${nodeSha}\` | \`${RUNTIME}\` |`);
 console.log(`| Portable Git (MSYS2 shell) | ${gitVersion} | archive \`${gitSha}\` | \`${PAYLOAD}\` |`);
 console.log(`| Caddy | ${caddyVersion} | archive \`${caddyZipSha}\`, \`caddy.exe\` \`${caddyExeSha}\` | \`${NATIVE}\` |`);
 console.log(`| age | ${ageVersion} | archive \`${ageZipSha}\`, \`age.exe\` \`${ageExeSha}\`, \`age-keygen.exe\` \`${ageKeygenSha}\` | \`${NATIVE}\` |`);
