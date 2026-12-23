@@ -18,7 +18,7 @@ type Mode = { kind: 'idle' } | { kind: 'enrol' } | { kind: 'code'; action: 'rege
 export default function SecurityCard() {
   const { t } = useTranslation();
   const toast = useToast();
-  const { updateUser } = useAuth();
+  const { user, updateUser } = useAuth();
   const [status, setStatus] = useState<mfaApi.FactorStatus | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: 'idle' });
   const [code, setCode] = useState('');
@@ -71,6 +71,12 @@ export default function SecurityCard() {
 
   if (loadError) return <Alert variant="error">{t('errors.unexpected')}</Alert>;
   if (!status) return <Skeleton />;
+
+  // 079 (owner decision, 2026-12-23): a local installation has no second factor, so this card must not offer to set one up - a control that reports a
+  // state the product does not have is worse than no control. An account that enrolled on an older build keeps the card with only *Turn off*, because
+  // hiding it outright would leave a factor nobody can remove.
+  const canEnrol = user?.capabilities?.mfa !== false;
+  if (!canEnrol && !status.enrolled) return null;
 
   if (mode.kind === 'enrol') {
     return (
@@ -134,10 +140,12 @@ export default function SecurityCard() {
       {status.required && <Alert variant="info">{t('mfa.required_note')}</Alert>}
       <div className="flex flex-wrap gap-ds-3">
         {!status.enrolled ? (
-          <Button onClick={() => setMode({ kind: 'enrol' })}>
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            {t('mfa.turn_on')}
-          </Button>
+          canEnrol && (
+            <Button onClick={() => setMode({ kind: 'enrol' })}>
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              {t('mfa.turn_on')}
+            </Button>
+          )
         ) : (
           <>
             <Button variant="secondary" onClick={() => setMode({ kind: 'code', action: 'regenerate' })}>

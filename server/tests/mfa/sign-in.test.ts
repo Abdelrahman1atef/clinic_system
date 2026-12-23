@@ -6,7 +6,9 @@ import { createStaff, enrolFactor, freshCode, rawCode } from '../setup/mfa';
 import { msg, msgWith } from '../setup/i18n';
 import { outbox, resetOutbox } from '../../src/shared/mailer';
 import * as authRepository from '../../src/modules/auth/auth.repository';
-import { env } from '../../src/config/env';
+import { env, capabilitiesOf } from '../../src/config/env';
+import { runAsOrganization } from '../../src/shared/request-context';
+import * as mfaService from '../../src/modules/mfa/mfa.service';
 
 /** 028 US7 (MVP v1.23 §6 rule 22, FR-031–FR-034, SC-005): the second step of a clinic sign-in. */
 const login = (email: string, password = ADMIN_PASSWORD) => request(app).post('/api/v1/auth/login').send({ email, password });
@@ -22,7 +24,6 @@ describe('second factor at sign-in', () => {
     ctx = await seedOrgBranchAdmin();
     await prisma.organization.update({ where: { id: ctx.organizationId }, data: { locale: 'en' } });
   });
-  afterAll(disconnectDb);
   beforeEach(() => resetOutbox());
   afterEach(() => setEnforcement(false));
 
@@ -195,3 +196,103 @@ describe('second factor at sign-in', () => {
     expect(res.status).toBe(400);
   });
 });
+
+
+/**
+ * 079 (owner decision, 2026-12-23): the second factor is a hosted feature. A clinic installs this on one machine, the person who set it up is the person
+ * standing at it, and a six-digit prompt with no way past it is a clinic nobody can open.
+ *
+ * The profile is passed through the seam `capabilitiesOf` exists for - a test hands in a local profile rather than assigning over the running
+ * installation's singleton, which would leak into every case after it. Each case asks the same question twice, once per profile, so the only difference
+ * between the two answers is the switch under test.
+ */
+describe('the second factor on a local installation', () => {
+  let ctx: SeededContext;
+  const local = capabilitiesOf({ DEPLOYMENT_PROFILE: 'local', LOCAL_CONSOLE_ENABLED: false });
+  const hosted = capabilitiesOf({ DEPLOYMENT_PROFILE: 'hosted', LOCAL_CONSOLE_ENABLED: false });
+  // The organisation is in scope for both answers, because it is in scope in the product: `users` is FORCE ROW LEVEL SECURITY on `organization_id`, so a
+  // call with no context reads no member at all, `challengeKind` finds nobody, and every profile answers `null` - a case that would pass for the local
+  // profile without ever asking the question it is named for.
+  const ask = (userId: string, able: typeof local) => runAsOrganization(ctx.organizationId, () => mfaService.challengeKind(userId, able));
+
+  beforeAll(async () => {
+    await resetDb();
+    ctx = await seedOrgBranchAdmin();
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { locale: 'en' } });
+  });
+  beforeEach(() => resetOutbox());
+  afterEach(async () => {
+    setEnforcement(false);
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { mfa_required_for_all: false } });
+  });
+
+  it('asks an account that already enrolled a factor for nothing, and still asks it on hosted', async () => {
+    // Enrolled on a build that asked. The prompt must not come back on a build that does not, or the Owner is locked out of his own clinic.
+    const staff = await createStaff(ctx, ['doctor']);
+    await enrolFactor(staff.userId);
+
+    expect(await ask(staff.userId, local)).toBeNull();
+    expect(await ask(staff.userId, hosted)).toBe('code');
+  });
+
+  it('does not send a privileged account to the setup step', async () => {
+    // The screen the owner hit: `factor_setup` after the password, on the machine he had just installed.
+    const owner = await createStaff(ctx, ['owner']);
+    expect(await ask(owner.userId, local)).toBeNull();
+    setEnforcement(true);
+    try {
+      expect(await ask(owner.userId, hosted)).toBe('factor_setup');
+    } finally {
+      setEnforcement(false);
+    }
+  });
+
+  it('and the organisation cannot switch it back on', async () => {
+    const staff = await createStaff(ctx, ['doctor']);
+    const user = { id: staff.userId, organization: { mfa_required_for_all: true } };
+    expect(await mfaService.isRequired(user, local)).toBe(false);
+    expect(await mfaService.isRequired(user, hosted)).toBe(true);
+  });
+
+  it('answers a local sign-in with a session over the wire, and says the profile has no factor', async () => {
+    // The wire, not the function: this is the response a browser gets, and the field the Security card reads has to be in it. A sibling of `user` was
+    // dropped by `SessionPayload` on every sign-in path, and the card went on offering a factor that would never be asked for.
+    const staff = await createStaff(ctx, ['doctor']);
+    await enrolFactor(staff.userId);
+    const previous = env.DEPLOYMENT_PROFILE;
+    Object.assign(env as unknown as Record<string, unknown>, { DEPLOYMENT_PROFILE: 'local' });
+    try {
+      const res = await login(staff.email);
+      expect(res.status).toBe(200);
+      expect(res.body.data.challenge).toBeUndefined();
+      expect(res.body.data.token).toEqual(expect.any(String));
+      expect(hasCookie(res)).toBe(true);
+      expect(res.body.data.user.mfa).toEqual({ enrolled: true, required: false });
+      // The one the client reads, in the object it reads it from.
+      expect(res.body.data.user.capabilities).toEqual({ mfa: false });
+    } finally {
+      Object.assign(env as unknown as Record<string, unknown>, { DEPLOYMENT_PROFILE: previous });
+    }
+  });
+
+  it('while a hosted installation still answers a sign-in with the challenge', async () => {
+    // The side that must not change, over HTTP and with the installation's own capabilities: challenge, no session, no cookie.
+    const staff = await createStaff(ctx, ['doctor']);
+    const factor = await enrolFactor(staff.userId);
+
+    const first = await login(staff.email);
+    expect(first.body.data.challenge).toBe('code');
+    expect(hasCookie(first)).toBe(false);
+    const done = await verify({ challenge_token: first.body.data.challenge_token, code: await freshCode(staff.userId, factor.secret) });
+    expect(done.status).toBe(200);
+    expect(hasCookie(done)).toBe(true);
+  });
+});
+
+/**
+ * **One teardown for the file, at the bottom.** `disconnectDb` closes the one `prisma` client the whole suite shares, so an `afterAll` inside a
+ * `describe` closes it for every `describe` after that one - and those cases then fail with `Connection is closed` while the ones before them pass. The
+ * second block in this file is new (#557), which is what turned a latent ordering bug into five failures in the block that ran second. Every other
+ * suite with more than one block does it this way, and so does this one now.
+ */
+afterAll(disconnectDb);
