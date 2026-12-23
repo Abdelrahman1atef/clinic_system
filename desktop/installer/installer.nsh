@@ -48,6 +48,8 @@ Var ClinicHost
 ; How many attempts the removal of an earlier name's folder has made. Declared here, with the install's other variables, because the macro that uses it is
 ; expanded into the install section.
 Var OldFolderTry
+; 1 once the uninstall has opened its own result file, so a macro shared with the setup knows whether `$9` is a handle it may seek.
+Var UninstallResultOpen
 !macro ResolveClinicPaths
   StrCpy $ClinicRoot "$INSTDIR"
   StrCpy $ClinicHost "$INSTDIR\Host"
@@ -414,7 +416,12 @@ FunctionEnd
   DetailPrint "Stopping ${LABEL} (${SERVICE})..."
   nsExec::ExecToLog 'sc.exe stop "${SERVICE}"'
   Pop $0
-  FileSeek $9 0 END
+  ; The uninstall's result file, when this macro is expanded there. The setup calls this macro too - it stops the previous build's services before it removes
+  ; their folder - and in the setup `$9` is not open at all: seeking a handle that was never opened is a needless risk on a clinic's machine, and a handle
+  ; check costs one comparison.
+  ${If} $UninstallResultOpen == "1"
+    FileSeek $9 0 END
+  ${EndIf}
 !macroend
 
 !macro customInstall
@@ -426,6 +433,8 @@ FunctionEnd
   ; `DetailPrint` is suppressed in silent mode and `nsExec`'s log goes to a detail view nobody sees - so this file is the only account a silent install
   ; leaves. It is what the Windows lane reads when an install leaves no clinic, and what a clinic's support will ask for after a setup that did not work.
   FileOpen $6 "$TEMP\kelancare-setup-result.txt" w
+  ; The setup's result file is `$6`. `$9` belongs to the uninstall, and this says so before any macro that can be expanded in either place runs.
+  StrCpy $UninstallResultOpen 0
   FileWrite $6 "KelanCare setup$\r$\n"
   FileWrite $6 "clinic: ${CLINIC_ADDRESS}$\r$\n"
   FileWrite $6 "payload: $INSTDIR\resources\payload$\r$\n"
@@ -434,7 +443,7 @@ FunctionEnd
   ; The name changed from `Kelan Care` to `KelanCare`, so this setup installs into a different folder from the one an earlier build used.
   ; Removing the old folder here, before anything is written, is what stops a machine carrying two copies of the same product - the second one being
   ; the app the clinic thought it had replaced.
-  !insertmacro RemoveOldInstallFolder
+  !insertmacro RemoveOldInstallFolder "setup"
 
   DetailPrint "Installing the clinic: the database, the services and the gateway on ${CLINIC_ADDRESS}."
   DetailPrint "This takes a few minutes. Leave the setup running until it says it has finished."
@@ -561,9 +570,9 @@ FunctionEnd
 ; Each one is removed only when it is recognisably ours - its own uninstaller is inside it - so nothing else on the machine can be caught by this, and
 ; never when it is the folder this uninstaller is running from. **Nothing under ProgramData is touched**: the clinic's database, its configuration and
 ; its uploads stay where they are, and the program that replaces this one finds them there.
-!macro RemoveOldInstallFolder
-  !insertmacro RemoveOneOldInstallFolder "$PROGRAMFILES64\Kelan Care Server" "Kelan Care Server" "Uninstall Kelan Care Server.exe"
-  !insertmacro RemoveOneOldInstallFolder "$PROGRAMFILES64\Kelan Care" "Kelan Care" "Uninstall Kelan Care.exe"
+!macro RemoveOldInstallFolder ACTION
+  !insertmacro RemoveOneOldInstallFolder "$PROGRAMFILES64\Kelan Care Server" "Kelan Care Server" "Uninstall Kelan Care Server.exe" "${ACTION}"
+  !insertmacro RemoveOneOldInstallFolder "$PROGRAMFILES64\Kelan Care" "Kelan Care" "Uninstall Kelan Care.exe" "${ACTION}"
 !macroend
 
 ; One of those folders: stopped, then removed, then **checked**, and the setup stops if it is still there.
@@ -587,7 +596,7 @@ FunctionEnd
   !endif
 !macroend
 
-!macro RemoveOneOldInstallFolder FOLDER LABEL UNINSTALLER
+!macro RemoveOneOldInstallFolder FOLDER LABEL UNINSTALLER ACTION
   ${If} "${FOLDER}" != "$INSTDIR"
   ${AndIf} ${FileExists} "${FOLDER}\${UNINSTALLER}"
     DetailPrint "Removing the folder the earlier name used: ${FOLDER}"
@@ -609,8 +618,14 @@ FunctionEnd
         DetailPrint "The folder the earlier name used could not be removed: ${FOLDER}"
         !insertmacro NoteOldFolder "old folder: not removed - ${FOLDER}"
         !insertmacro NoteOldFolder "old folder: the setup stopped rather than install a second copy beside it"
+        ; The sentence the person reads when this goes wrong, and it has to name the thing they are running: this macro is expanded by the setup and by the
+        ; uninstall, and "run this setup again" during an uninstall sends them to the wrong file.
         ${IfNot} ${Silent}
-          MessageBox MB_ICONSTOP|MB_OK "KelanCare could not remove the older copy of the program from this computer: Windows would not delete a file in ${FOLDER}, which almost always means something from that copy was still running.$\r$\n$\r$\nNothing else was changed, and the clinic's data is untouched.$\r$\n$\r$\nRestart the computer, then run this setup again. It finishes the removal first, before it writes anything."
+          !if "${ACTION}" == "uninstall"
+            MessageBox MB_ICONSTOP|MB_OK "KelanCare could not remove the older copy of the program from this computer: Windows would not delete a file in ${FOLDER}, which almost always means something from that copy was still running.$\r$\n$\r$\nNothing else was changed, and the clinic's data is untouched.$\r$\n$\r$\nRestart the computer, then run this uninstall again."
+          !else
+            MessageBox MB_ICONSTOP|MB_OK "KelanCare could not remove the older copy of the program from this computer: Windows would not delete a file in ${FOLDER}, which almost always means something from that copy was still running.$\r$\n$\r$\nNothing else was changed, and the clinic's data is untouched.$\r$\n$\r$\nRestart the computer, then run this setup again. It finishes the removal first, before it writes anything."
+          !endif
         ${EndIf}
         SetErrorLevel 2
         Quit
@@ -740,6 +755,7 @@ FunctionEnd
   ; The uninstall's own account, for the same reason the setup keeps one: a silent uninstall shows nobody anything, and "it left the services
   ; running" is answered by a file rather than by a person remembering what they clicked.
   FileOpen $9 "$TEMP\kelancare-uninstall-result.txt" w
+  StrCpy $UninstallResultOpen 1
   FileWrite $9 "KelanCare uninstall$\r$\n"
   FileWrite $9 "install: $INSTDIR$\r$\n"
   FileSeek $9 0 END
@@ -834,7 +850,7 @@ FunctionEnd
     FileSeek $9 0 END
   ${EndIf}
   ; 5. The folder the earlier name used, so an installation made before the rename does not survive this one.
-  !insertmacro RemoveOldInstallFolder
+  !insertmacro RemoveOldInstallFolder "uninstall"
 
   ; Without the marker a reinstall asks for the clinic's details again, which is right: after an uninstall nobody can tell from here whether the
   ; clinic's data survived, and `bootstrap.js` answers "already exists" if it did.
