@@ -43,14 +43,16 @@ const failed = rows.filter((r) => r.status === 'unexpected');
 const held = rows.filter((r) => r.status === 'expected' && r.expected === 'failed');
 const passed = rows.filter((r) => r.status === 'expected' && r.expected === 'passed');
 const skipped = rows.filter((r) => r.status === 'skipped');
-const documents = new Set(rows.map((r) => r.title.split(' › ')[0]).filter(Boolean));
+// A page is one document in one language. `sequence.spec.ts` names its tests after the document too, but those are
+// not pages - they compare a rebuild with the first build - so they are not counted here.
+const pages = new Set(rows.map((r) => r.title.split(' › ')[0]).filter((t) => / \[(en|ar)\]$/.test(t)));
 
 const out = [];
 out.push('## Printed pages', '');
 out.push(
   `**${passed.length.toLocaleString('en-US')} passed · ${failed.length} failed · ${held.length} held open by \`known-gaps.ts\`**` +
     (skipped.length ? ` · ${skipped.length} skipped` : '') +
-    ` — ${rows.length.toLocaleString('en-US')} checks over ${documents.size} document/language pages`,
+    ` — ${rows.length.toLocaleString('en-US')} checks over ${pages.size} pages (a document in a language)`,
   ''
 );
 if (failed.length > 0) {
