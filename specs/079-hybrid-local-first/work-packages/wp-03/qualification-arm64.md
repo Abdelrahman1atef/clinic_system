@@ -4,7 +4,7 @@ Deliverable for T063. Written 2026-12-23 against master `b12641a3`. Parent speci
 
 ## 1. The verdict this document does not give
 
-T063 owns the ARM64 verdict and this is its plan, not its evidence. There is no ARM64 machine, no ARM64 build and no ARM64 run. What follows is what would have to be true, what is already known to be true, and the one prerequisite that could end ARM64 rather than delay it.
+T063 owns the ARM64 verdict and this is its plan, not its evidence. There is no ARM64 build and no ARM64 run. **The machine, however, now exists**: GitHub hosts Windows 11 Arm64 runners (`windows-11-arm`, `windows-11-vs2026-arm`), so the host is no longer the hard part - the missing database archive is (§2). What follows is what would have to be true, what is already known to be true, and the one prerequisite that could end ARM64 rather than delay it.
 
 ## 2. The four prerequisites
 
@@ -12,7 +12,7 @@ T063 owns the ARM64 verdict and this is its plan, not its evidence. There is no 
 |---|---|---|---|
 | 1 | A Windows ARM64 Node 24 runtime | **Available.** Node publishes `node-v24.24.0-win-arm64.zip` alongside the x64 archive (nodejs.org `SHASUMS256.txt`, read 2026-12-23) | The payload would need to fetch it by digest instead of copying the build host's `node.exe`, which today is x64 |
 | 2 | A Prisma 5.22 query engine for Windows ARM64 | **Unresolved.** `server/prisma/schema.prisma` declares no `binaryTargets`, so `prisma generate` produces the build host's target only. Whether 5.22 publishes a Windows ARM64 target is to be confirmed against the version the payload installs | If it does not, adding a target is a source change and therefore an issue, not a WP-03 edit |
-| 3 | PostgreSQL for Windows ARM64 | **Blocking.** EDB publishes Windows x86-64 archives (and legacy x86-32); the download page read on 2026-12-23 lists no Windows ARM64 build. There is no vendor archive to pin, and the installer's whole database story is "unpack this pinned archive" | Either a vendor ARM64 build appears, or ARM64 needs a different database distribution - which is an architecture decision, not a packaging one |
+| 3 | PostgreSQL for Windows ARM64 | **Blocking.** EDB publishes Windows x86-64 archives (and legacy x86-32); the download page read on 2026-12-23 lists no Windows ARM64 build. There is no vendor archive to pin, and the installer's whole database story is "unpack this pinned archive" | Either a vendor ARM64 build appears, or ARM64 needs a different database distribution - which is an architecture decision, not a packaging one. The gap can be **demonstrated** rather than asserted: see §5 |
 | 4 | Caddy, age, rclone and WinSW for Windows ARM64 | **Unresolved, per binary.** Caddy, age and rclone publish Windows ARM64 builds of their releases; WinSW's ARM64 support is to be confirmed. Each would need its own pin, in the shape `native-stack.ps1` already uses | One pin per binary, verified twice as the x64 ones are |
 
 Prerequisite 3 is the one that decides the outcome. A product that cannot install its database on an ARM64 machine cannot run there natively, whatever the other three say.
@@ -35,6 +35,14 @@ For each of native and emulated:
 
 Anything short of that is a plan, and this document says so about itself.
 
-## 5. What this means for packaging
+## 5. The demonstration, which is now possible and is the closure for this row
+
+Because GitHub hosts a Windows 11 Arm64 runner, the limitation can be shown rather than described: a job on `windows-11-arm` that runs the payload install and fails where the database archive is missing - the EDB page offers no Windows ARM64 build, so `native-stack.ps1` has nothing to unpack and no ARM64 PostgreSQL to register. That run turns **"ARM64 is planned, not proved"** into **"ARM64 is blocked, and here is the run that proves it"**, which is a stronger statement and the only ARM64 evidence this package can honestly produce without a vendor archive.
+
+Filed as #507, the row's closure, rather than built tonight, because it needs a workflow job and the run is not the deliverable - the finding is.
+
+**Is it worth the runner minutes?** Yes, once, and for a specific reason: it converts an argument into an observation, and it will be re-run automatically if somebody later adds an ARM64 database distribution. It is not worth a recurring job: a nightly run that fails for a known reason is a red build everybody learns to ignore, which is worse than no run at all.
+
+## 6. What this means for packaging
 
 Nothing in WP-06 may ship an ARM64 artifact before T063 records its evidence, and no support statement may mention ARM64 until then. `builds.md` §6 carries the same sentence, because a claim that appears in two documents has to be the same claim in both.
