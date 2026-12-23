@@ -77,20 +77,24 @@ describe('the recovery scripts a clinic runs', () => {
     // Configuration. The installer hit this; this is the same fix in the same place.
     expect(code(install)).toContain('$installerName = $env:USERDOMAIN');
     expect(code(install)).toContain('if ($installerAccount -ne \'\') { $ownGrants += ($installerAccount');
-    expect(code(install)).toContain('if ($installerAccount -ne \'\') { $logGrants += ($installerAccount');
-    expect(code(install)).toContain('if ($installerAccount -ne \'\') { $readGrants += ($installerAccount');
     // Resolved before it is granted: an account that cannot be translated would fail icacls and stop the install over a grant nobody needed.
     expect(code(install)).toContain('Translate([System.Security.Principal.SecurityIdentifier])');
   });
 
   it('gives the recovery account what it needs and no more', () => {
+    // Its own two directories: it writes them and nobody else does.
     expect(code(install)).toContain('Set-DirectoryAcl -Path $recoveryDir');
     expect(code(install)).toContain('Set-DirectoryAcl -Path $backupsDir');
-    expect(code(install)).toContain('Set-DirectoryAcl -Path $logsDir');
-    // Read only on the configuration and the documents: a backup service that could write the uploads could delete a patient's file.
-    expect(code(install)).toContain('Set-DirectoryAcl -Path $configurationDir');
-    expect(code(install)).toContain('Set-DirectoryAcl -Path $uploadsDir');
-    expect(code(install)).toContain("':(OI)R'");
+    // **And the three it shares, through the repair path rather than a set of its own.** `Logs`, `Configuration` and `Uploads` carry the API's and the
+    // worker's grants as well, and this script used to replace all three - which is how a clinic lost its uploads: the set it wrote named no `clinic-api`
+    // at all. Writing a set here is the defect, so the assertions are that it hands the directories to `Repair-ServicePermissions` and writes no set of
+    // its own for them. **Do not restore the old assertions to make this pass** - that puts the defect back.
+    expect(code(install)).toContain('Repair-ServicePermissions -DataRoot $DataRoot');
+    expect(code(install)).not.toContain('Set-DirectoryAcl -Path $logsDir');
+    expect(code(install)).not.toContain('Set-DirectoryAcl -Path $configurationDir');
+    expect(code(install)).not.toContain('Set-DirectoryAcl -Path $uploadsDir');
+    // The boundary itself - the recovery account reads the uploads and must not write them - is `deploy/windows/setup/test-instance-acl.ps1`'s to hold,
+    // because that is where the set is written now, and it is asserted there rather than inferred from this script's absence of a line.
   });
 
   it('install WinSW as one copy named after the service, with a bounded restart policy', () => {

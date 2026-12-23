@@ -66,6 +66,11 @@ if ($WinSwPath -eq '') { $WinSwPath = Join-Path $InstallRoot 'Host\bin\WinSW.exe
 $ADMINS = '*S-1-5-32-544'
 $SYSTEM = '*S-1-5-18'
 
+# 079 (the upload blocker of 2026-12-23): the set written on `Uploads`, `Logs` and `Configuration` is not this script's to compose. It used to be, and
+# it named only this service - so installing the recovery service took `clinic-api` and `clinic-worker` off `Uploads` entirely, and the clinic could
+# not upload a photo until somebody read the ACL. One definition, in the directory both scripts share.
+. (Join-Path $PSScriptRoot '..\native\instance-acl.ps1')
+
 function Say {
   param([string]$Text)
   Write-Host $Text
@@ -273,7 +278,7 @@ $xml = @"
   <workingdirectory>$BundleRoot</workingdirectory>
   <serviceaccount>
     <username>$account</username>
-    <password></password>
+    <allowservicelogon>true</allowservicelogon>
   </serviceaccount>
   <logpath>$logsDir</logpath>
   <log mode="roll-by-size">
@@ -311,7 +316,10 @@ $registered = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
 if ($registered -eq $null) {
   Fail 3 'the service to exist after install' 'no such service' 'The account below cannot be granted anything until the service exists, so this stops here rather than failing at the next step.'
 }
-Say ('    clinic-recovery: ' + $registered.Status)
+# The account it will actually log on as, read back: every grant below names this account, and a service running as another one cannot use them.
+try { $null = Set-ServiceLogonAccount -Name 'clinic-recovery' -Account $account }
+catch { Fail 3 'the service to log on as the account its permissions name' ($_.Exception.Message) 'The definition WinSW was given is the one step 3 wrote.' }
+Say ('    clinic-recovery: ' + $registered.Status + ', log on as ' + $account)
 
 # 4 - the permissions, now that the account exists
 Head 4 'the permissions'
@@ -336,19 +344,11 @@ try {
   Set-DirectoryAcl -Path $recoveryDir -Grant $ownGrants
   Set-DirectoryAcl -Path $backupsDir -Grant $ownGrants
 
-  # The logs: the service appends, the admins and the system keep control.
-  $logGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
-  foreach ($granted in $RecoveryAccounts) { $logGrants += ($granted + ':(OI)(CI)M') }
-  if ($installerAccount -ne '') { $logGrants += ($installerAccount + ':(OI)(CI)F') }
-  Set-DirectoryAcl -Path $logsDir -Grant $logGrants
-
-  # Read-only where the service only reads: the .env it hands to the shell, and the documents the backup mirrors. A backup service that could write
-  # the uploads could delete a patient's file and back up the absence.
-  $readGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
-  foreach ($granted in $RecoveryAccounts) { $readGrants += ($granted + ':(OI)R') }
-  if ($installerAccount -ne '') { $readGrants += ($installerAccount + ':(OI)R') }
-  if (Test-Path -LiteralPath $configurationDir) { Set-DirectoryAcl -Path $configurationDir -Grant $readGrants }
-  if (Test-Path -LiteralPath $uploadsDir) { Set-DirectoryAcl -Path $uploadsDir -Grant $readGrants }
+  # The three directories this service shares with the API: `Logs`, `Configuration` and `Uploads`. The set is `instance-acl.ps1`'s, which names
+  # `clinic-api` and `clinic-worker` because they are on these directories and this script is not the only writer of them - a backup service that
+  # could write the uploads could delete a patient's file and back up the absence, and a backup service that replaces the set could take the API's
+  # write away, which is what this used to do.
+  if (Test-Path -LiteralPath $logsDir) { $null = Repair-ServicePermissions -DataRoot $DataRoot -InstallerAccount $installerAccount -Say { param($text) Say $text } }
 }
 catch {
   Fail 4 'the recovery directories to be given their permissions' ($_.Exception.Message) 'icacls needs an administrator to change these. If it says it cannot map the account, the service did not register in step 3.'

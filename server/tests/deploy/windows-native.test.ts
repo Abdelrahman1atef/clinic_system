@@ -129,9 +129,10 @@ describe('the native Windows stack, as a file', () => {
     expect(script).toContain('function Assert-AclClosed');
     // Per directory, not one grant over the whole tree: the database account reaches Database, and Configuration is not on its list.
     expect(script).toContain('Set-DirectoryAcl -Path $databaseDir');
-    expect(script).toContain('Set-DirectoryAcl -Path $configurationDir');
+    // `Uploads`, `Logs` and `Configuration` go through the shared set now (`instance-acl.ps1`), because the recovery installer and the repair path write
+    // the same three and a list per script is a list the last writer wins. `Secrets` stays this script's own: nothing else writes it.
+    expect(script).toContain("Set-InstanceDirectoryAcl -Path $configurationDir -Directory 'Configuration'");
     expect(script).toContain('Set-DirectoryAcl -Path $secretsDir');
-    expect(script).toContain('$configGrants');
     // `chmod 600` is a no-op under Git Bash on NTFS, so the file that holds the superuser password, the bypass password and the JWT secret is
     // given an ACL and the ACL is read back.
     expect(script).toContain('Set-DirectoryAcl -Path $envFile');
@@ -338,7 +339,10 @@ describe('the native stack, as an installation rather than a database', () => {
     expect(script).toContain("$WorkerHealthPort + '/health'");
     // The accounts are virtual service accounts, and they are granted after they exist - `icacls` cannot map an account the SCM has not created.
     expect(script).toContain("'NT SERVICE\\' + $service.Name");
-    expect(at(script, 'Get-Service -Name $service.Name')).toBeLessThan(at(script, 'Set-DirectoryAcl -Path $uploadsDir -Grant $serviceGrants'));
+    // The witness moved with the mechanism: the accounts are granted through the shared set now, and the call that writes it in step 8 is
+    // `$shared = Repair-ServicePermissions …` - named by its assignment because the `-ServicesOnly` path above calls the same function, and the first
+    // match would be a call that happens before any service exists.
+    expect(at(script, 'Get-Service -Name $service.Name')).toBeLessThan(at(script, '$shared = Repair-ServicePermissions'));
   });
 
   it('puts the clinic behind its own gateway, on its own name', () => {
@@ -400,10 +404,12 @@ describe('the native stack, as an installation rather than a database', () => {
     // second run of the gateway step proved that with "No mapping between account names and security IDs was done" on the directory that holds every
     // secret. Ordering alone was not enough; the wait is the fix.
     expect(script).toContain('function Wait-Account');
-    expect(at(script, 'Wait-Account -Name')).toBeLessThan(at(script, 'Set-DirectoryAcl -Path $uploadsDir -Grant $serviceGrants'));
+    expect(at(script, 'Wait-Account -Name')).toBeLessThan(at(script, '$shared = Repair-ServicePermissions'));
     // Granted by the SID the wait returned, not by the name it was asked for: the name lookup is the part that failed twice, because .NET resolving
     // `NT SERVICE\clinic-gateway` does not mean `icacls` will. `*S-1-5-...` takes the second lookup out of the grant entirely.
-    expect(script).toContain("$serviceGrants += ('*' + $sid + ':(OI)(CI)M')");
+    // Granted by the SID the read-back returned, not by the name it was asked for. The grant itself goes through the shared set now, and the account
+    // joins it here - `Get-RegisteredServiceSid` is the one place that turns a registered service into a SID.
+    expect(script).toContain('$sharedApi += $sid');
     expect(script).toContain("'*' + $gatewaySid + ':(OI)(CI)M'");
     expect(script).toContain("'*' + $gatewaySid + ':(OI)(CI)RX'");
     expect(script).toContain("Set-SecretsAcl -Path $secretsDir -ReadAccounts @(('*' + $apiSid)");

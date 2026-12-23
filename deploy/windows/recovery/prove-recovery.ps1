@@ -10,7 +10,8 @@
 
     1  the key pair     an age key pair on media outside the installation, the way a clinic keeps it: the recipient in the .env, the private half only
                         on the "stick" (a directory outside the install root), and nothing on the machine that can open the backups
-    2  the service      installed by install-recovery-service.ps1, with the ACLs read back
+    2  the service      installed by install-recovery-service.ps1, with the ACLs read back - and, in the same step, assert-service-access.ps1 run while
+                        all three services are running, which is the only moment the recovery account's negative rows can be performed
     3  a real backup    `clinic-recovery once` writes an encrypted dump, its manifest, the heartbeat and a state file - and `status` says ok
     4  the disk gone    the target directory is removed and the next run refuses *before* the dump, records backup-target, flips the heartbeat to
                         failed, and `status` fails with the disk named. A second failure makes it `blocked`
@@ -290,8 +291,31 @@ if (-not $recoveryAcl.AreAccessRulesProtected) {
 }
 Say ('    Recovery ACL: ' + (($recoveryAcl.Access | ForEach-Object { $_.IdentityReference.Value }) -join ', '))
 
+# 079 (the upload blocker of 2026-12-23). The probe runs here, and this is the only moment it can be complete. The recovery installer has just replaced
+# the ACL on `Uploads`, `Logs` and `Configuration`, and all three services are running - the stack started the API and the worker, and the step above
+# started this one - so the negative rows can be performed rather than reasoned about: a directory the recovery account is refused under `Uploads`, and
+# the `.env` it opens as itself. Left to the end of the job, as it was, step 7 has stopped the service and those two rows cannot run at all, which is
+# how a probe reported nothing about the one account it was there to check.
+if ($service.Status -ne 'Running') {
+  Fail 2 'clinic-recovery to be running while its access is proved' ([string]$service.Status) 'The write probe borrows the running service''s own token, so a stopped service means its negative row is never performed - and a row that is never performed cannot fail.'
+}
+$access = Invoke-Native -Exe 'powershell.exe' -ArgList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot '..\setup\assert-service-access.ps1'), '-DataRoot', $DataRoot)
+if ($access.Code -ne 0) {
+  Fail 2 'every service, as the account it runs as, to reach what the product needs' ('the probe exited ' + $access.Code) 'Its rows are above, and each names the service, the account, the directory and the right. This is the moment the recovery install has just written those ACLs.'
+}
+
 # 3 - a real backup
 Head 3 'a real backup, to the clinic''s disk'
+# 079 (the upload blocker of 2026-12-23): a file in the uploads, put there before the backup, so that the run has to read it as the recovery service and
+# the restore has to put it back. Without it this proof backed up an empty directory and could not tell a backup that took the patient's photos from one
+# that silently skipped them - which is what an `(OI)R` grant on `Uploads` does to every file in a subdirectory, because `OI` inherits to files and not
+# to containers. Synthetic content, no patient data, removed in step 7.
+$syntheticDir = Join-Path (Join-Path $DataRoot 'Uploads') 'images\synthetic'
+$syntheticName = 'roundtrip-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.jpg'
+if (-not (Test-Path -LiteralPath $syntheticDir)) { New-Item -ItemType Directory -Path $syntheticDir -Force | Out-Null }
+$syntheticFile = Join-Path $syntheticDir $syntheticName
+[System.IO.File]::WriteAllBytes($syntheticFile, [byte[]](0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0xFF, 0xD9))
+Say ('    a synthetic upload to prove the round trip: ' + $syntheticFile)
 $once = Invoke-Recovery -Command 'once'
 if ($once.Code -ne 0) {
   Fail 3 'one backup to succeed' ('exit ' + $once.Code) 'The output above is backup.sh''s own; `clinic-recovery status` says the same thing in a sentence.'
@@ -364,11 +388,19 @@ if ($rehearsal.outcome -ne 'passed') { Fail 6 'the rehearsal to be recorded as p
 if (-not (Test-Path -LiteralPath $rehearsal.record_path)) { Fail 6 'the record to be written' $rehearsal.record_path 'A rehearsal whose result exists only in a JSON file is not evidence a person can keep.' }
 $record = Get-Content -LiteralPath $rehearsal.record_path -Raw
 if ($record -notmatch '\*\*Result: PASSED\*\*') { Fail 6 'the record to say PASSED' $record 'The recorder renders NOT MEASURED for a row nobody judged, and that is a failure of the rehearsal, not of the backup.' }
+# The round trip itself: the file written in step 3 has to have come back. `verify-restore` compares the manifest's storage keys against what the restore
+# put on disk, and reports the count it could not find; anything but zero is a backup that does not contain the clinic's uploads.
+if ($record -notmatch 'none reported') { Fail 6 'the restored files to contain every upload the manifest lists' 'the record reports files it could not find' ('The synthetic file from step 3 was ' + $syntheticFile + '. A backup that cannot read a subdirectory of Uploads omits it silently; this row is where that becomes visible.') }
+Say '    the restore holds every upload the manifest listed, the synthetic file among them'
 Say ('    record: ' + $rehearsal.record_path)
 Say ('    restored in ' + $rehearsal.restore_seconds + 's, newest dump ' + $rehearsal.rpo_seconds + 's old')
 
 # 7 - the clean-up
 Head 7 'the clean-up'
+# The synthetic upload from step 3 goes with the proof: it was never a patient's, and a clinic's Uploads is not a place to leave one.
+if ($null -ne $syntheticFile -and (Test-Path -LiteralPath $syntheticFile)) { Remove-Item -LiteralPath $syntheticFile -Force }
+if ($null -ne $syntheticDir -and (Test-Path -LiteralPath $syntheticDir) -and @(Get-ChildItem -LiteralPath $syntheticDir -Force).Count -eq 0) { Remove-Item -LiteralPath $syntheticDir -Force }
+Say '    the synthetic upload is gone'
 $stop = Invoke-Native -Exe 'sc.exe' -ArgList @('stop', 'clinic-recovery') -Quiet
 # The stop is asserted, not printed. It used to be a `Say` of `$stopped.Status`, so a service that never stopped - or had already gone - printed an empty
 # line and the step passed, which is the same shape as every other check fixed in this patch. Bounded, because `sc.exe stop` returns while the SCM is
