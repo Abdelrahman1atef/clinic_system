@@ -1,7 +1,18 @@
--- 2026-12-23: a manager hands a waiting visit from one provider to another immediately, including to himself when he is
--- himself a service provider. The change gets its own assignment mode so one reason category never carries two meanings:
--- `provider_transfer` stays the doctor-to-doctor offer that its target accepted, and `manager_reassignment` records a
--- manager's direct decision, with the manager as the actor and the doctor being replaced still named as the one before.
+-- rollback-safe: this migration only adds the enum value 'manager_reassignment' (and the permission rows below it);
+-- PostgreSQL cannot drop an enum value, so a rolled-back release keeps the value in the type and never writes it.
+--
+-- What the previous release does with a history row that already holds the value: it cannot read that row. Its Prisma
+-- client converts care_episode_assignment_history.mode into the enum it knows, and a value it does not know fails that
+-- conversion, so GET /care-episodes/{encounters|appointments}/:id/assignment-context - the "Visit responsibility" panel -
+-- answers with an error for that visit. Nothing else reads this column as an enum: the takeover idempotency lookup selects
+-- `mode::text`, the demo CLI counts rows, and the rest of the table's readers only insert. The visit itself, its clinical
+-- content, its billing and the waiting list never touch the table, and the panel degrades to its own error alert rather
+-- than blocking the visit.
+--
+-- Mitigation, and it is not reversible: the table is append-only (BEFORE UPDATE OR DELETE raises, since
+-- 20261205110000_care_episode_assignment_workflow), so a row written here cannot be deleted or rewritten by hand. Do not
+-- roll back past this release once a manager has used the control, unless losing that panel on exactly those visits is
+-- acceptable. In the forward direction the value is written by this release's code and by no earlier one.
 ALTER TYPE "CareEpisodeAssignmentMode" ADD VALUE IF NOT EXISTS 'manager_reassignment';
 
 -- The capability itself: Owner and Admin only. The doctor keeps `transfer` (his own offer), the desk keeps
