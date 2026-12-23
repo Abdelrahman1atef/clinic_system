@@ -523,7 +523,9 @@ try {
     $added = @(Get-UninstallEntries | Where-Object { $_.Key -notin $before.Key })
     if ($added) { foreach ($one in $added) { Say "    added: $($one.DisplayName) | $($one.InstallLocation) | uninstall: $($one.UninstallString) | icon: $($one.DisplayIcon) | $($one.Key)" } }
     else { Say '    no uninstall key was added at all' }
-    foreach ($name in @('KelanCare', 'Kelan Care', 'KelanCare', 'clinic-desktop')) {
+    # Every name this product has installed under, the current one last: the listing exists to show whether a *previous* folder survived, so a list that
+    # names only the new one cannot answer the question it is printed for.
+    foreach ($name in @('Kelan Care Server', 'Kelan Care', 'KelanCare', 'clinic-desktop')) {
       foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
         $dir = Join-Path $base $name
         Say "    $(if (Test-Path -LiteralPath $dir) { 'on disk' } else { 'absent ' }): $dir"

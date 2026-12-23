@@ -297,7 +297,83 @@ jobs:
           $data = 'C:\ProgramData\Kelancare'
           New-Item -ItemType Directory -Path $data -Force | Out-Null
           Set-Content -LiteralPath (Join-Path $data 'was-here-before.txt') -Value 'the clinic was already running here' -Encoding ascii
-          Write-Host ('prepared ' + $older + ', ' + $foreign + ' and ' + $data)
+          # And the folder is **locked**, the way it is on a machine whose previous build is still running out of it: that build's services run from
+          # there, and Windows will not delete a running image. `RMDir /r` reports nothing it could not remove, so without a live process in it this
+          # step would prove that the macro can delete an idle directory, which is not the question. The process is a copy of `ping.exe` holding the
+          # folder for ten minutes; the step after the next one releases it.
+          $holder = Join-Path $older 'holding-the-folder.exe'
+          Copy-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\ping.exe') -Destination $holder
+          $holding = Start-Process -FilePath $holder -ArgumentList '-n', '600', '127.0.0.1' -PassThru -WindowStyle Hidden
+          Set-Content -LiteralPath (Join-Path $env:TEMP 'kelancare-holder.pid') -Value $holding.Id -Encoding ascii
+          Write-Host ('prepared ' + $older + ', ' + $foreign + ' and ' + $data + '; ' + $older + ' is held open by ' + $holder + ' (pid ' + $holding.Id + ')')
+
+      # The answers the wizard page would collect, in the two files it writes - written once, before any setup runs, because this job now runs the setup
+      # twice: once against a locked folder, which must stop, and once against a free one, which must finish.
+      - name: the clinic's answers, in the two files the page writes
+        shell: pwsh
+        # A silent install skips the wizard page, so the clinic's answers are handed to it - the same six values the page collects, and the same code
+        # path creates the clinic. The password is one the product accepts: 8+, upper, lower, a digit, and not a well-known one.
+        #
+        # 079: handed over in the two files the page writes, not in the environment. One hand-off shape rather than two, and no environment code page
+        # anywhere in the path - a design choice, not a fix for a measured defect: nothing has measured the environment path (#439), and the earlier claim
+        # that it lost the Arabic name is withdrawn (it came from a read that could not see the row, #437). This job proves the file path because that is
+        # the path a managed install uses. No `env:` block here on purpose: if the files were not what the setup read, the setup would refuse and this job
+        # would fail instead of passing on a value it got another way.
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The two files the page writes, in the page's format: UTF-16 with a byte order mark, five lines in this order - the clinic's name, its Arabic
+          # name, the country, the Owner's e-mail, the Owner's name - then the password on its own. `[System.Text.Encoding]::Unicode` writes the mark,
+          # which is what the setup's reader skips. The Owner's name is the fifth line because #450 put it there: a positional file read by position has
+          # exactly one way to go wrong, an off-by-one, and this is the only job that runs the compiled page and the script together.
+          $expectedAr = [regex]::Unescape('\u0639\u064A\u0627\u062F\u0629\u0020\u0627\u0644\u0646\u0635\u0631\u0020\u0644\u0644\u0623\u0633\u0646\u0627\u0646')
+          $expectedOwnerFirst = 'Mona'
+          $answers = "El Nasr Dental Clinic`r`n" + $expectedAr + "`r`nEG`r`nowner@elnasr.clinic`r`n" + $expectedOwnerFirst + "`r`n"
+          $answersPath = Join-Path 'D:\setup' 'kelancare-clinic.txt'
+          $passwordPath = Join-Path 'D:\setup' 'kelancare-owner-password.txt'
+          [System.IO.File]::WriteAllText($answersPath, $answers, [System.Text.Encoding]::Unicode)
+          [System.IO.File]::WriteAllText($passwordPath, 'Nasr-Clinic-2026', [System.Text.Encoding]::Unicode)
+          Write-Host ('answers written beside the setup: ' + $answersPath + ' (' + (Get-Item -LiteralPath $answersPath).Length + ' bytes; the Arabic name in it is ' + $expectedAr.Length + ' characters)')
+
+      # The defect this change exists for, put in front of the machine: with a live process holding the folder the previous name used, the setup must not
+      # carry on and install a second copy beside it. It stops with its own exit code and says so in the result file a silent run leaves - which is the
+      # only account anyone would have of a setup that did nothing.
+      - name: the setup refuses to install beside a copy it cannot remove
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
+          if ($setup -eq $null) { throw 'the artifact holds no .exe' }
+          Unblock-File -LiteralPath $setup.FullName
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru
+          if (-not $process.WaitForExit(3600000)) { throw 'the setup did not finish within 60 minutes' }
+          Write-Host ('the setup exited ' + $process.ExitCode)
+          $result = Join-Path $env:TEMP 'kelancare-setup-result.txt'
+          if (-not (Test-Path -LiteralPath $result)) { throw 'the setup left no result file, so a silent run left no account of itself' }
+          Write-Host '=== what the setup said'
+          Get-Content -LiteralPath $result | ForEach-Object { Write-Host ('  ' + $_) }
+          $text = Get-Content -LiteralPath $result -Raw
+          if ($text -notmatch 'old folder: not removed') { throw 'the result file does not name the folder it could not remove, so the failure was silent' }
+          if ($process.ExitCode -ne 2) { throw ('the setup exited ' + $process.ExitCode + ', not 2: it did not stop on a folder it could not remove') }
+          $older = Join-Path $env:ProgramFiles 'Kelan Care Server'
+          if (-not (Test-Path -LiteralPath $older)) { throw ('the folder it could not remove is gone, so nothing was holding it: ' + $older) }
+          Write-Host ('stopped, and left ' + $older + ' where it was')
+
+      - name: the lock is released, and the folder is put back the way the next attempt meets it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $holderPid = [int]((Get-Content -LiteralPath (Join-Path $env:TEMP 'kelancare-holder.pid') -Raw).Trim())
+          $holding = Get-Process -Id $holderPid -ErrorAction SilentlyContinue
+          if ($holding) { Stop-Process -Id $holderPid -Force; $holding.WaitForExit(60000) | Out-Null }
+          Write-Host ('released pid ' + $holderPid)
+          $older = Join-Path $env:ProgramFiles 'Kelan Care Server'
+          # The attempt that stopped emptied the folder of everything it could delete - its own stub uninstaller included - so the shape the next attempt
+          # meets is restored here rather than assumed: the same guard file, and the same leftover.
+          Remove-Item -LiteralPath (Join-Path $older 'holding-the-folder.exe') -Force -ErrorAction SilentlyContinue
+          Set-Content -LiteralPath (Join-Path $older 'Uninstall Kelan Care Server.exe') -Value 'stub' -Encoding ascii
+          Set-Content -LiteralPath (Join-Path $older 'left-behind.txt') -Value 'from the previous name' -Encoding ascii
+          if (-not (Test-Path -LiteralPath (Join-Path $older 'Uninstall Kelan Care Server.exe'))) { throw ('the folder the previous name used could not be put back: ' + $older) }
+          Write-Host ('restored ' + $older)
 
       - name: run the setup, the way a person does
         shell: pwsh
@@ -314,18 +390,8 @@ jobs:
           $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
           if ($setup -eq $null) { throw 'the artifact holds no .exe' }
           Write-Host ('running ' + $setup.FullName + ' (' + [math]::Round($setup.Length / 1MB) + ' MB)')
-          # The two files the page writes, in the page's format: UTF-16 with a byte order mark, five lines in this order - the clinic's name, its Arabic
-          # name, the country, the Owner's e-mail, the Owner's name - then the password on its own. `[System.Text.Encoding]::Unicode` writes the mark,
-          # which is what the setup's reader skips. The Owner's name is the fifth line because #450 put it there: a positional file read by position has
-          # exactly one way to go wrong, an off-by-one, and this is the only job that runs the compiled page and the script together.
-          $expectedAr = [regex]::Unescape('\u0639\u064A\u0627\u062F\u0629\u0020\u0627\u0644\u0646\u0635\u0631\u0020\u0644\u0644\u0623\u0633\u0646\u0627\u0646')
-          $expectedOwnerFirst = 'Mona'
-          $answers = "El Nasr Dental Clinic`r`n" + $expectedAr + "`r`nEG`r`nowner@elnasr.clinic`r`n" + $expectedOwnerFirst + "`r`n"
-          $answersPath = Join-Path 'D:\setup' 'kelancare-clinic.txt'
-          $passwordPath = Join-Path 'D:\setup' 'kelancare-owner-password.txt'
-          [System.IO.File]::WriteAllText($answersPath, $answers, [System.Text.Encoding]::Unicode)
-          [System.IO.File]::WriteAllText($passwordPath, 'Nasr-Clinic-2026', [System.Text.Encoding]::Unicode)
-          Write-Host ('answers written beside the setup: ' + $answersPath + ' (' + (Get-Item -LiteralPath $answersPath).Length + ' bytes; the Arabic name in it is ' + $expectedAr.Length + ' characters)')
+          # The two answer files were written by the step before the first run: the same two files this one reads, because a setup that stopped on a locked
+          # folder is still a setup that read its answers.
           # The artifact arrives with a zone marker; SmartScreen is what a person sees and what signing would remove, and this lane is not testing
           # SmartScreen. Unblocked, the setup runs.
           Unblock-File -LiteralPath $setup.FullName

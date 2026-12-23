@@ -45,6 +45,9 @@
 ; program is installed into. Data that follows the app is a clinic that loses its patients on a reinstall at a new path.
 Var ClinicRoot
 Var ClinicHost
+; How many attempts the removal of an earlier name's folder has made. Declared here, with the install's other variables, because the macro that uses it is
+; expanded into the install section.
+Var OldFolderTry
 !macro ResolveClinicPaths
   StrCpy $ClinicRoot "$INSTDIR"
   StrCpy $ClinicHost "$INSTDIR\Host"
@@ -402,6 +405,18 @@ FunctionEnd
 
 !endif
 
+; One of the four services this installation created, stopped before the files it runs from are removed.
+;
+; Stopping and deregistering are two macros because they are two different decisions (#416): a service whose files are about to change must not be
+; running, but a registration that the next step needs is not the uninstaller's to take away. `sc.exe stop` runs first because a service that is slow
+; to stop should be asked rather than killed mid-write.
+!macro StopClinicService SERVICE LABEL
+  DetailPrint "Stopping ${LABEL} (${SERVICE})..."
+  nsExec::ExecToLog 'sc.exe stop "${SERVICE}"'
+  Pop $0
+  FileSeek $9 0 END
+!macroend
+
 !macro customInstall
   ; The folder this setup is installing into, read from `$INSTDIR` - which the directory page has already set. Everything below names it through
   ; `$ClinicRoot`/`$ClinicHost`, so without this the whole install works on empty strings: the Owner step looks for its runtime at `\node\node.exe`
@@ -547,33 +562,66 @@ FunctionEnd
 ; never when it is the folder this uninstaller is running from. **Nothing under ProgramData is touched**: the clinic's database, its configuration and
 ; its uploads stay where they are, and the program that replaces this one finds them there.
 !macro RemoveOldInstallFolder
-  ${If} "$PROGRAMFILES64\Kelan Care Server" != "$INSTDIR"
-  ${AndIf} ${FileExists} "$PROGRAMFILES64\Kelan Care Server\Uninstall Kelan Care Server.exe"
-    DetailPrint "Removing the folder the earlier name used: $PROGRAMFILES64\Kelan Care Server"
-    RMDir /r "$PROGRAMFILES64\Kelan Care Server"
-    Delete "$SMPROGRAMS\Kelan Care Server.lnk"
-    Delete "$DESKTOP\Kelan Care Server.lnk"
-  ${EndIf}
-  ${If} "$PROGRAMFILES64\Kelan Care" != "$INSTDIR"
-  ${AndIf} ${FileExists} "$PROGRAMFILES64\Kelan Care\Uninstall Kelan Care.exe"
-    DetailPrint "Removing the folder the earlier name used: $PROGRAMFILES64\Kelan Care"
-    RMDir /r "$PROGRAMFILES64\Kelan Care"
-    Delete "$SMPROGRAMS\Kelan Care.lnk"
-    Delete "$DESKTOP\Kelan Care.lnk"
+  !insertmacro RemoveOneOldInstallFolder "$PROGRAMFILES64\Kelan Care Server" "Kelan Care Server" "Uninstall Kelan Care Server.exe"
+  !insertmacro RemoveOneOldInstallFolder "$PROGRAMFILES64\Kelan Care" "Kelan Care" "Uninstall Kelan Care.exe"
+!macroend
+
+; One of those folders: stopped, then removed, then **checked**, and the setup stops if it is still there.
+;
+; The services of that build run out of that folder, and Windows will not delete an image that is running. `RMDir /r` says nothing about what it could
+; not remove, so on exactly the machines this exists for - the ones with the previous build still running - the removal quietly failed and left two
+; copies: the app the clinic was told was replaced, still there, beside the new one. The four services are stopped first, with the same call and the same
+; names the uninstaller uses, and the removal is then checked rather than assumed.
+;
+; A stop returns before the service has stopped, and its executable stays mapped until it has, so the removal is tried again rather than once. When it
+; still cannot be done the setup stops here, before it writes anything: a machine with the old copy locked is a machine where a restart is the answer,
+; and installing beside it would produce the two copies this whole step exists to prevent.
+; The line this step leaves, in whichever file is open: the setup's result file while installing, the uninstall's while removing. Both are the account a
+; silent run leaves behind, and a step that removed a folder has to be visible in both.
+!macro NoteOldFolder LINE
+  !ifmacrodef AppendResultLine
+    !insertmacro AppendResultLine "${LINE}"
+  !else
+    FileWrite $9 "${LINE}$\r$\n"
+    FileSeek $9 0 END
+  !endif
+!macroend
+
+!macro RemoveOneOldInstallFolder FOLDER LABEL UNINSTALLER
+  ${If} "${FOLDER}" != "$INSTDIR"
+  ${AndIf} ${FileExists} "${FOLDER}\${UNINSTALLER}"
+    DetailPrint "Removing the folder the earlier name used: ${FOLDER}"
+    !insertmacro NoteOldFolder "old folder: removing - ${FOLDER}"
+    !insertmacro StopClinicService "clinic-gateway" "the gateway"
+    !insertmacro StopClinicService "clinic-worker" "the background work"
+    !insertmacro StopClinicService "clinic-api" "the clinic's API"
+    !insertmacro StopClinicService "kelancare-postgres" "the database"
+    Delete "$SMPROGRAMS\${LABEL}.lnk"
+    Delete "$DESKTOP\${LABEL}.lnk"
+    StrCpy $OldFolderTry 0
+    ${Do}
+      RMDir /r "${FOLDER}"
+      ${IfNot} ${FileExists} "${FOLDER}\*.*"
+        ${ExitDo}
+      ${EndIf}
+      IntOp $OldFolderTry $OldFolderTry + 1
+      ${If} $OldFolderTry >= 6
+        DetailPrint "The folder the earlier name used could not be removed: ${FOLDER}"
+        !insertmacro NoteOldFolder "old folder: not removed - ${FOLDER}"
+        !insertmacro NoteOldFolder "old folder: the setup stopped rather than install a second copy beside it"
+        ${IfNot} ${Silent}
+          MessageBox MB_ICONSTOP|MB_OK "KelanCare could not remove the older copy of the program from this computer: Windows would not delete a file in ${FOLDER}, which almost always means something from that copy was still running.$\r$\n$\r$\nNothing else was changed, and the clinic's data is untouched.$\r$\n$\r$\nRestart the computer, then run this setup again. It finishes the removal first, before it writes anything."
+        ${EndIf}
+        SetErrorLevel 2
+        Quit
+      ${EndIf}
+      Sleep 5000
+    ${Loop}
+    !insertmacro NoteOldFolder "old folder: removed - ${FOLDER}"
+    DetailPrint "Removed: ${FOLDER}"
   ${EndIf}
 !macroend
 
-; One of the four services this installation created, stopped before the files it runs from are removed.
-;
-; Stopping and deregistering are two macros because they are two different decisions (#416): a service whose files are about to change must not be
-; running, but a registration that the next step needs is not the uninstaller's to take away. `sc.exe stop` runs first because a service that is slow
-; to stop should be asked rather than killed mid-write.
-!macro StopClinicService SERVICE LABEL
-  DetailPrint "Stopping ${LABEL} (${SERVICE})..."
-  nsExec::ExecToLog 'sc.exe stop "${SERVICE}"'
-  Pop $0
-  FileSeek $9 0 END
-!macroend
 
 ; The registration itself, removed when nothing is coming to replace it - a plain uninstall.
 ;
