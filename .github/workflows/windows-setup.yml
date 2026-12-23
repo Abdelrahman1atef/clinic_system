@@ -111,7 +111,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-runtime-pin.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-runtime-pin.ps1 failed at its case above' }
- The script that measures a clinic's machine writes `not determined` rather than a plausible
+      # 079 (WP-03): the qualification record's own cases. The script that measures a clinic's machine writes `not determined` rather than a plausible
       # value, records an absence as carefully as a presence, and never claims a failure path it did not exercise - which are the properties a record
       # quoted in a qualification row has to have.
       - name: the qualification record carries what it read, and invents nothing
