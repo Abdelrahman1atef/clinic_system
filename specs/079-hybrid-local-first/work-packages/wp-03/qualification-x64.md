@@ -18,7 +18,7 @@ What it **does not** qualify, and must never be recorded as qualifying: a client
 
 **The client-edition row that exists**: the owner's Windows 11 Home 26H2, build 26300.10251, AMD Ryzen 7 5800H x64 (master §4.4), on which he has since installed and used the product. That is one row, measured by the person the product is for, and it is recorded in the register as his field acceptance rather than as a run record.
 
-**No client edition can ever come from CI, and this is the answer to the question that gets asked every time.** Every GitHub-hosted Windows runner is a **Server** edition - 2019, 2022 or 2025 - and `windows-latest` today is Windows Server 2025, which is what run `51311453499` ran on. So a runner proves the mechanism and runs the suite, and it cannot satisfy a client-edition row however many times it runs. The only client-edition evidence this package can hold comes from a machine a person owns, and §3 is written to say so. If somebody asks whether a row can be closed in CI, the answer is no, and the reason is the edition, not the runner's willingness.
+**No x64 client edition can come from CI, and this is the answer to the question that gets asked every time.** Every GitHub-hosted **x64** Windows runner is a **Server** edition: `windows-2022` and `windows-2025`, with `windows-latest` and `windows-2025-vs2026` pointing at the latter, and `windows-2019` no longer offered (GitHub's hosted-runner table, read 2026-12-23). GitHub does host one Windows **client** edition, and it is **Windows 11 Arm64** - `windows-11-arm` and `windows-11-vs2026-arm` - so it is arm64 and cannot close an x64 row, though it is the machine [qualification-arm64.md](qualification-arm64.md) now has. A runner proves the mechanism and runs the suite; an x64 client-edition row needs an x64 client machine a person owns, and §3 is written to say so.
 
 ## 3. The rows to qualify
 
@@ -52,7 +52,7 @@ This is a code change, so it is not in this package: it is [#497](https://github
 
 ## 5. The build-floor measurement
 
-**Measured, 2026-12-23: run `51317759731`**, `.github/workflows/windows-setup.yml`, job "the payload, installed on a machine that has nothing", on `windows-2025` (head `47e3d39e`, whose payload code is master's; the branch differed only in `specs/` and two test files). Timed from the job's own log:
+**Measured, 2026-12-23: run `51317759731`**, `.github/workflows/windows-setup.yml`, job "the payload, installed on a machine that has nothing", on `windows-2025`, a public-repository runner of 4 CPUs and 16 GB. Head `47e3d39e`, whose payload code is master's: that branch differed from master in seven markdown files, the generator, and the two guard files, and in nothing a build reads. The times below are read from the job's own log - the log needs a token to open, so they are this lane's reading of it rather than an independent re-check:
 
 | Step | Time |
 |---|---:|
