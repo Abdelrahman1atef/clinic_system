@@ -54,10 +54,18 @@ const violations = (text: string): string[] => {
   }
 
   const all = text.split('\n');
+  // **Every copy of the call, not the first one.** The installer stops this build's services and the previous build's, so there are two sets now, and a
+  // single `findIndex` reported whichever came first - which let a stop sit after the upgrade branch, invisible, as long as an earlier copy existed.
+  // That is the #416 failure this guard exists to prevent, and it is how it passed at the head that added the second set.
+  const stops = callsTo(text, 'StopClinicService');
   for (const service of SERVICES) {
-    const stop = all.findIndex((line) => new RegExp(`^\\s*!insertmacro\\s+StopClinicService\\s+"${service}"`).test(line));
-    if (stop < 0) found.push(`StopClinicService "${service}" is missing`);
-    else if (stop > branch.start) found.push(`StopClinicService "${service}" is at or after the upgrade branch, so an upgrade may replace a running service's files`);
+    const mine = stops.filter((index) => new RegExp(`"${service}"`).test(all[index]));
+    if (mine.length === 0) {
+      found.push(`StopClinicService "${service}" is missing`);
+      continue;
+    }
+    const late = mine.filter((index) => index > branch.start);
+    if (late.length > 0) found.push(`StopClinicService "${service}" is at or after the upgrade branch (line ${late[0] + 1}), so an upgrade may replace a running service's files`);
   }
 
   const removals = callsTo(text, 'RemoveClinicService');
@@ -85,10 +93,15 @@ describe('an upgrade keeps the clinic service registrations and stops the servic
   });
 
   it('bites: a stop moved into the non-upgrade branch is reported', () => {
-    const branch = upgradeBranch(script)!;
-    const stopLine = lines.find((line) => /!insertmacro\s+StopClinicService\s+"clinic-api"/.test(line))!;
-    const without = [...lines.slice(0, lines.indexOf(stopLine)), ...lines.slice(lines.indexOf(stopLine) + 1)];
-    const inside = [...without.slice(0, branch.elseAt + 1), stopLine, ...without.slice(branch.elseAt + 1)].join('\n');
+    // By index, from the same scan the guard uses: there are two copies of this call now, and `indexOf(stopLine)` matched the text of whichever it found
+    // first - the two copies are indented differently - so the mutation moved one and the guard, reading only its first match, never saw the move.
+    const stops = callsTo(script, 'StopClinicService').filter((index) => /"clinic-api"/.test(lines[index]));
+    expect(stops.length).toBeGreaterThan(0);
+    const moved = stops[0];
+    const stopLine = lines[moved];
+    const rest = lines.filter((_, index) => index !== moved);
+    const after = upgradeBranch(rest.join('\n'))!;
+    const inside = [...rest.slice(0, after.elseAt + 1), stopLine, ...rest.slice(after.elseAt + 1)].join('\n');
     expect(violations(inside).join('\n')).toMatch(/StopClinicService "clinic-api" is at or after the upgrade branch/);
   });
 
