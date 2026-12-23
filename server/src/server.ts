@@ -14,6 +14,7 @@ import { bypassDb } from './config/db-bypass';
 import redisClient from './config/redis';
 import { sweepExpired } from './shared/lock';
 import { runsApi, runsWorkers } from './shared/process-role';
+import { claimResponsibilities, processOwnershipContext, type OwnershipClaim, type Responsibility } from './shared/job-ownership';
 import { startWorkerHealthServer } from './shared/worker-health';
 import { isDevClockEnabled } from './modules/dev/dev.constants';
 import { startDevClock } from './modules/dev/dev.clock';
@@ -42,6 +43,9 @@ let httpServer: http.Server | undefined;
 /** D3 P3: a `worker` process's small /health listener (when WORKER_HEALTH_PORT is set). */
 let workerHealthServer: http.Server | undefined;
 
+/** 079 (WP-02 T018): the responsibilities this process claimed at boot, released on shutdown. */
+let ownership: OwnershipClaim | undefined;
+
 /** Test-only: lets `tests/observability/shutdown.test.ts` exercise the drain order without binding a real port. */
 export const __setHttpServerForTest = (server: http.Server | undefined): void => {
   httpServer = server;
@@ -55,6 +59,10 @@ export const __setHttpServerForTest = (server: http.Server | undefined): void =>
 export const gracefulShutdown = async (signal: string, server: http.Server | undefined = httpServer): Promise<void> => {
   logEvent('process.stopping', { signal });
   stopHeartbeat();
+  // 079 (WP-02 T018): give the responsibilities back before the queues close, so a restart takes them at once rather
+  // than waiting for the lease to lapse.
+  await ownership?.release();
+  ownership = undefined;
   // D3 P3: a worker's /health listener goes first - the platform stops sending it probes while the jobs drain.
   if (workerHealthServer) await new Promise<void>((resolve) => workerHealthServer?.close(() => resolve()));
   if (server) {
@@ -138,23 +146,40 @@ const startServer = async () => {
       logEvent('process.started', { node: process.version, pid: process.pid, port: env.WORKER_HEALTH_PORT });
       startHeartbeat();
     }
-    if (runsWorkers(env.PROCESS_ROLE)) {
+    // 079 (WP-02 T018; §23): the responsibilities are claimed before anything is scheduled, and a second process that
+    // would own one is refused here with a readable reason. The claim is a lease: a worker that dies stops renewing it,
+    // and the next start takes it over.
+    ownership = await claimResponsibilities(processOwnershipContext());
+    const owns = (responsibility: Responsibility): boolean => ownership?.responsibilities.includes(responsibility) ?? false;
+    if (ownership.responsibilities.length > 0) {
+      logger.info('Job responsibilities claimed', { responsibilities: ownership.responsibilities });
+    }
+
+    if (owns('accounting')) {
       await startAccountingJobs();
       logger.info('Accounting source recovery scheduled');
+    }
 
+    if (owns('audit')) {
       // Spec §17: audit entries are persisted by a queue worker so requests never wait for them.
       startAuditWorker();
       await auditQueue().waitUntilReady();
       logger.info('Audit queue ready');
+    }
 
+    if (owns('billing')) {
       // 022 US9: the hourly overdue sweep (never started under Jest - only this entry point does).
       await startBillingJobs();
       logger.info('Billing jobs scheduled');
+    }
 
+    if (owns('messages')) {
       // 023 (MVP v1.18 §13 rule 18): the patient-message send worker; queued messages a crash left behind are re-enqueued.
       await startMessageWorker();
       logger.info('Message worker started');
+    }
 
+    if (owns('communication')) {
       // 023 (MVP v1.18 §13 rules 15–16): the automatic messages, evaluated every minute; the daily communication cleanup.
       await startCommunicationJobs();
       logger.info('Communication jobs scheduled');
@@ -165,30 +190,46 @@ const startServer = async () => {
     // Live walk 2026-10-20: elsewhere a key file that is set is read now, not at the first seal (a 500 on set-up).
     else if (env.PLATFORM_MASTER_KEY_FILE) assertKeysResolvable([]);
 
-    if (runsWorkers(env.PROCESS_ROLE)) {
+    if (owns('usage')) {
       // 027 (MVP v1.22 §25 P29): the daily per-clinic usage rows, with a catch-up for days missed while down.
       await startUsageJobs();
       logger.info('Usage jobs scheduled');
+    }
 
+    if (owns('trials')) {
       // 028 (US6): the daily trial run - notices, trial end, grace end.
       await startTrialJobs();
       logger.info('Trial jobs scheduled');
-      // 034: exports on demand and the daily lifecycle run (deletions, reminders, cleanup, domain checks).
+    }
+
+    if (owns('tenant-lifecycle')) {
+      // 034: exports on demand and the daily lifecycle run (deletions, reminders, cleanup, domain checks). §23 keeps this
+      // on a local installation: the lifecycle worker carries additional-cost expiry, which is required business
+      // behaviour rather than a platform duty.
       await startLifecycleJobs();
       logger.info('Lifecycle jobs scheduled');
+    }
 
+    if (owns('subscription-billing')) {
       // 032 (research R9): the hourly subscription billing run - renewals, retries, grace, reminders, e-invoice retries.
+      // §23 gives this to the cloud only: a clinic installation does not renew the platform's subscriptions.
       await startSubscriptionBillingJobs();
       logger.info('Subscription billing jobs scheduled');
+    }
 
+    if (owns('einvoices')) {
       // 063 (MVP v1.63 §12 rule 43): the clinic e-invoice reporting run, every 5 minutes.
       await startEInvoiceJobs();
       logger.info('E-invoice jobs scheduled');
+    }
 
+    if (owns('campaigns')) {
       // 024 (MVP v1.19 §14 rules 15–16): the campaign runner — start, release inside the marketing window, complete.
       await startCampaignJobs();
       logger.info('Campaign jobs scheduled');
+    }
 
+    if (owns('patient-imports')) {
       // 026 US5 (R32): the patient-import apply worker and the hourly expired-preview cleanup.
       await startPatientImportJobs();
       logger.info('Patient-import jobs scheduled');
