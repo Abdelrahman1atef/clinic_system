@@ -151,7 +151,7 @@ Electron is MIT; the Chromium runtime inside it carries a large notice set of it
 1. **A notices file generated from the shipped trees**, not from the lockfiles as documentation: one entry per package in `payload\server\node_modules`, plus the browser bundle's third-party code, plus the components in §2, plus §6.2 and §6.5.
 2. **A software bill of materials per artifact**, bound to the digest of the setup that was actually built, with each component's version and its own digest. §2 is the input; the artifact is the output.
 3. **A vulnerability disposition with an accountable deadline per component**, which is the OPS-03 half of the task. None exists today; the OpenSSF/OSV feeds are the obvious source, and the disposition - fixed, mitigated, accepted with a date - is the deliverable, not a scan report.
-4. **The two unverified notice questions in §6.1, §6.2 and §6.5 closed by a listing of the installed tree**, not by reading the packaging script.
+4. **The three unverified notice questions in §6.1, §6.2 and §6.5 closed by a listing of the installed tree**, not by reading the packaging script.
 5. **Signed build provenance** (#419 is the open item): the PostgreSQL archive is pinned to the bytes the builds have shipped, cross-checked against the host's `content-length` and not against a vendor-published digest, because EDB does not publish one for the portable zip. A pin to a vendor's bytes is not a signature, and the difference is what an attacker who controls the download path exploits.
 6. **Repeat on patch, dependency change and end of support** (master §7.6). The Node runtime's missing digest (§2) is the first thing that makes this recurring rather than one-off.
 
