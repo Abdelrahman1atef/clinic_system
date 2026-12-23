@@ -6,7 +6,7 @@ import { createStaff, enrolFactor, freshCode, rawCode } from '../setup/mfa';
 import { msg, msgWith } from '../setup/i18n';
 import { outbox, resetOutbox } from '../../src/shared/mailer';
 import * as authRepository from '../../src/modules/auth/auth.repository';
-import { env } from '../../src/config/env';
+import { env, capabilities } from '../../src/config/env';
 
 /** 028 US7 (MVP v1.23 §6 rule 22, FR-031–FR-034, SC-005): the second step of a clinic sign-in. */
 const login = (email: string, password = ADMIN_PASSWORD) => request(app).post('/api/v1/auth/login').send({ email, password });
@@ -193,5 +193,81 @@ describe('second factor at sign-in', () => {
   it('keeps the cross-site guard off the second step (it is a sign-in route) but refuses a malformed body', async () => {
     const res = await request(app).post('/api/v1/auth/factor/verify').set(sameSite()).send({ challenge_token: 'x' });
     expect(res.status).toBe(400);
+  });
+});
+
+
+/**
+ * 079 (owner decision, 2026-12-23): the second factor is a hosted feature. A clinic installs this on one machine, the person who set it up is the person
+ * standing at it, and a six-digit prompt with no way past it is a clinic nobody can open. The profile switch is checked before the privileged rule and
+ * before the organisation's setting, so nothing can turn it back on for a local installation.
+ */
+describe('on a local installation, where there is no second factor at all', () => {
+  let ctx: SeededContext;
+  const setProfile = (value: boolean) => Object.assign(capabilities as unknown as Record<string, boolean>, { mfa: value });
+
+  beforeAll(async () => {
+    await resetDb();
+    ctx = await seedOrgBranchAdmin();
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { locale: 'en' } });
+  });
+  afterAll(disconnectDb);
+  beforeEach(() => resetOutbox());
+  afterEach(async () => {
+    setProfile(true);
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { mfa_required_for_all: false } });
+  });
+
+  it('signs an account that already enrolled a factor in with the password alone', async () => {
+    // Enrolled on a build that asked for one. The prompt must not come back on a build that does not, or the Owner is locked out of his own clinic.
+    const staff = await createStaff(ctx, ['doctor']);
+    await enrolFactor(staff.userId);
+    setProfile(false);
+
+    const res = await login(staff.email);
+    expect(res.status).toBe(200);
+    expect(res.body.data.challenge).toBeUndefined();
+    expect(res.body.data.token).toEqual(expect.any(String));
+    expect(hasCookie(res)).toBe(true);
+    // The factor is still there and still visible; it is simply not asked for.
+    expect(res.body.data.user.mfa).toEqual({ enrolled: true, required: false });
+  });
+
+  it('does not send a privileged account to the setup step', async () => {
+    // This is the screen the owner hit: `factor_setup` after the password, on the machine he had just installed.
+    const owner = await createStaff(ctx, ['owner']);
+    setProfile(false);
+
+    const res = await login(owner.email);
+    expect(res.status).toBe(200);
+    expect(res.body.data.challenge).toBeUndefined();
+    expect(res.body.data.token).toEqual(expect.any(String));
+    expect(res.body.data.user.mfa).toEqual({ enrolled: false, required: false });
+  });
+
+  it('and the organisation cannot switch it back on', async () => {
+    const staff = await createStaff(ctx, ['doctor']);
+    await enrolFactor(staff.userId);
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { mfa_required_for_all: true } });
+    setProfile(false);
+
+    const res = await login(staff.email);
+    expect(res.status).toBe(200);
+    expect(res.body.data.challenge).toBeUndefined();
+    expect(hasCookie(res)).toBe(true);
+  });
+
+  it('while a hosted installation still asks', async () => {
+    // The other side of the switch, in the same file: this is what must not change.
+    const staff = await createStaff(ctx, ['doctor']);
+    const factor = await enrolFactor(staff.userId);
+    setProfile(true);
+
+    const first = await login(staff.email);
+    expect(first.body.data.challenge).toBe('code');
+    expect(hasCookie(first)).toBe(false);
+    const done = await verify({ challenge_token: first.body.data.challenge_token, code: await freshCode(staff.userId, factor.secret) });
+    expect(done.status).toBe(200);
+    expect(hasCookie(done)).toBe(true);
   });
 });
