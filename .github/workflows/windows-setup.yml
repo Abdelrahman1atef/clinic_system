@@ -27,8 +27,12 @@ concurrency:
   group: windows-setup-${{ github.ref }}
   cancel-in-progress: true
 
+# `pull-requests: write` for one thing: the comment the failure step posts. A job log cannot be read without a token, and a red run whose log nobody can
+# read is a red run that costs the next person an hour. The recovery workflow carried this and this one did not, so the step that was added to make a red
+# self-explaining could not post and exited non-zero - the reporter failing silently, which is the same defect one layer up.
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   payload:
@@ -228,6 +232,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # A reporter, not a judge. This step runs only when the job has already failed, and a comment that cannot be posted must not add a second red
+          # to it - the next person would chase the reporter instead of the defect. Every path below says what it did and ends 0.
+          $ErrorActionPreference = 'Continue'
           $capture = Join-Path $env:TEMP 'assert-service-access.out'
           if (-not (Test-Path -LiteralPath $capture)) { Write-Host 'the probe wrote no output: it did not run'; exit 0 }
           function Redact {
@@ -251,7 +258,15 @@ jobs:
           $file = Join-Path $env:TEMP 'service-access-comment.md'
           Set-Content -LiteralPath $file -Value $body -Encoding utf8
           gh pr comment $event.pull_request.number --body-file $file
-          if ($LASTEXITCODE -ne 0) { Write-Host 'THE COMMENT COULD NOT BE POSTED: the output above is the only record of this failure' }
+          if ($LASTEXITCODE -ne 0) {
+            # In the summary as well as the log: this step's whole purpose is to put the finding somewhere a reader without a token can see it, and a
+            # report of its own failure has to be somewhere that reader looks.
+            $said = 'THE COMMENT COULD NOT BE POSTED (gh exited ' + $LASTEXITCODE + '): the probe output above is the only record of this failure, and reading a job log needs a token this lane does not have'
+            Write-Host $said
+            if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $said -Encoding utf8 }
+          }
+          else { Write-Host 'the probe output was posted to the pull request as a comment' }
+          exit 0
 
       # The payload is a download, and the installer deletes it: the clinic has to keep working once it is gone. So it goes now, and the three
       # services are restarted, before the assertion below asks for the clinic. An installation that still runs from where it was unpacked fails

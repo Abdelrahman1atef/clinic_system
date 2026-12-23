@@ -144,9 +144,10 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\assert-service-access.ps1 -AllowStopped clinic-recovery
           if ($LASTEXITCODE -ne 0) { throw 'the recovery install took access away from a service that needs it' }
 
-      # A negative row nobody has seen fail is an assertion, not a check. This case builds the exact defect the probe exists to catch - the account the
+          # A negative row nobody has seen fail is an assertion, not a check. This case builds the exact defect the probe exists to catch - the account the
       # backup runs as, granted write on `Uploads` - on a scratch tree, and requires the probe to fail on it. It runs on every run, and the two runs
-      # below differ by one `icacls` and nothing else, which is the only way to know the red came from the grant.
+      # below differ by one `icacls` and nothing else, which is the only way to know the red came from the grant. It depends on nothing running: the
+      # tree is built here, and the rows are asked of the accounts the services are registered as.
       - name: the negative row can go red
         shell: powershell
         run: |
@@ -180,9 +181,11 @@ jobs:
           foreach ($directory in @($uploads, $images)) { Grant $directory $recovery '(OI)(CI)R' }
           Grant $logs $recovery '(OI)(CI)M'
 
-          # `-SkipWriteProbe` because this case is about the rights rows; `-AllowStopped clinic-recovery` because the proof's step 7 stopped it, and its
-          # rows are asked of the account it will log on as - the fix this case stands on.
-          $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $probe, '-DataRoot', $scratch, '-AllowStopped', 'clinic-recovery', '-SkipWriteProbe')
+          # `-SkipWriteProbe` because this case is about the rights rows, and all three services are named in `-AllowStopped` because what this tree
+          # proves is the grant logic on a tree this step built - not anything about a live process. The rows it must exercise come from the registered
+          # account's SID whether or not a service is up, which is the fix this case stands on, and naming only `clinic-recovery` made the first run
+          # depend on `clinic-api` still being up after the step above - a red here would then have been this case's own setup, not the defect.
+          $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $probe, '-DataRoot', $scratch, '-AllowStopped', 'clinic-api,clinic-worker,clinic-recovery', '-SkipWriteProbe')
           $first = @(& powershell @argv 2>&1 | ForEach-Object { "$_" })
           $firstCode = $LASTEXITCODE
           $first | ForEach-Object { Write-Host $_ }
