@@ -35,6 +35,17 @@ STORAGE_DRIVER="${STORAGE_DRIVER:-local}"
 # can point the same-device guard at a directory it created.
 LOCAL_UPLOAD_DIR="${CLINIC_UPLOAD_DIR:-/uploads}"
 
+# The database client, by absolute path when the caller names one. `PATH` is not something this script may depend on for the tool it cannot run without:
+# the recovery service on Windows runs with a PATH this product builds, and on a clinic's machine the bundled `psql` sits in a directory the account has
+# to be granted. `CLINIC_PSQL` / `CLINIC_PG_DUMP` are that path, set by the service from the installation's own `Host\pgsql\bin`; when they are unset
+# this is the compose deployment, where both are on `PATH` and that is the contract.
+PSQL="${CLINIC_PSQL:-psql}"
+PG_DUMP="${CLINIC_PG_DUMP:-pg_dump}"
+PG_RESTORE="${CLINIC_PG_RESTORE:-pg_restore}"
+# Exported, because the dump half runs in its own shell (`bash "$WORK/dump.sh"`, written below and started from inside psql with `\!`): a variable this
+# shell keeps to itself is an empty word there, and the dump would start with `-w` as its command.
+export PSQL PG_DUMP PG_RESTORE
+
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
 # T071-02: the run's start, so the screen can show how long a run took and the record does not depend on when the trap happens to fire.
 START_EPOCH="$(date -u +%s)"
@@ -102,9 +113,9 @@ record_run() {
   NOW_EPOCH="$(date -u +%s)"
   DETAIL="$(printf '%s' "${FAIL_DETAIL:-}" | tr -d "'" | cut -c1-500)"
   # Never let the record itself fail the run: a clinic whose screen is wrong still has its backup, and this trap must not change the exit code.
-  if [ -n "${DUMP_URL:-}" ] && command -v psql >/dev/null 2>&1; then
+  if [ -n "${DUMP_URL:-}" ] && command -v "$PSQL" >/dev/null 2>&1; then
     RECORD_SQL="INSERT INTO backup_runs (id, started_at, outcome, reason, detail, target_kind, documents) VALUES (gen_random_uuid(), to_timestamp(${START_EPOCH:-$NOW_EPOCH}), '${OUTCOME}', NULLIF('${REASON}',''), NULLIF('${DETAIL}',''), CASE WHEN '${BACKUP_REMOTE:-}' LIKE '%:%' THEN 'remote' ELSE 'local' END, ${DOCS})"
-    psql -X -q -w -v ON_ERROR_STOP=1 -c "$RECORD_SQL" "$DUMP_URL" >/dev/null \
+    "$PSQL" -X -q -w -v ON_ERROR_STOP=1 -c "$RECORD_SQL" "$DUMP_URL" >/dev/null \
       || echo "{\"event\":\"backup_record_failed\",\"ts\":\"$TS\"}" >&2
   fi
   # The same facts as a file, at the path the local profile already requires (`BACKUP_HEARTBEAT_FILE`, the dead-man switch the API's readiness
@@ -217,7 +228,7 @@ psql_value() {
   local url="$1" err status
   shift
   err="$(mktemp)"
-  PSQL_VALUE="$(psql -w "$@" "$url" 2>"$err")"
+  PSQL_VALUE="$("$PSQL" -w "$@" "$url" 2>"$err")"
   status=$?
   PSQL_ERROR="$(tr -d '\r' < "$err")"
   rm -f "$err"
@@ -277,8 +288,11 @@ echo "backup: dump role $DUMP_ROLE, password in the connection string: $DUMP_PAS
 # check failing to examine anything - its own status (1 a fatal error of psql's own, 2 a connection that went bad, 3 a script error under
 # ON_ERROR_STOP) and its message are named in the detail. `rls-bypass-check` had no state that belonged to it and is gone; the verdict about the
 # role is `rls-bypass-missing` below, where the answer was read and was not `ok-*`.
-if ! command -v psql >/dev/null 2>&1; then
-  fail_with_detail "rls-bypass-not-examined" "psql is not on PATH, so the dump role's bypass was not examined; no dump, upload or heartbeat was started"
+# A refusal that names the path it looked for. "not on PATH" was the sentence a clinic's recovery service reported for a `psql` that was on PATH and in a
+# directory its account could not traverse - the operator then reads the environment instead of the grant, and the backups stay absent. When the caller
+# named a path, that path is what the message names.
+if ! command -v "$PSQL" >/dev/null 2>&1; then
+  fail_with_detail "rls-bypass-not-examined" "the database client could not be run: $PSQL${CLINIC_PSQL:+ (the path the service was given)} - it is not executable by the account this backup runs as; no dump, upload or heartbeat was started"
 fi
 BYPASS_RC=0
 psql_value "$DUMP_URL" -X -A -t -v ON_ERROR_STOP=1 -c "$BYPASS_SQL" || BYPASS_RC=$?
@@ -319,7 +333,7 @@ DEST="$WORK/backup.dump"
 # `pg_dump.exe` is a native binary: a POSIX path from Git Bash is not a path it can open for `-f`, and MSYS's automatic conversion is not something to
 # depend on for an argument this important. `cygpath` exists on Windows and not on Linux, which is exactly the test.
 if command -v cygpath >/dev/null 2>&1; then DEST="$(cygpath -w "$WORK/backup.dump")"; fi
-if pg_dump -w -Fc --enable-row-security --snapshot="$BACKUP_SNAPSHOT" --dbname="$DUMP_URL" -f "$DEST" 2>"$WORK/pg_dump.err"; then
+if "$PG_DUMP" -w -Fc --enable-row-security --snapshot="$BACKUP_SNAPSHOT" --dbname="$DUMP_URL" -f "$DEST" 2>"$WORK/pg_dump.err"; then
   echo ok > "$WORK/dump.ok"
   echo "backup: pg_dump finished"
 else
@@ -375,7 +389,7 @@ SELECT json_build_object(
 COMMIT;
 SQL
 } > "$WORK/snapshot.sql"
-psql -X -q -A -t -w -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" -f "$WORK/snapshot.sql" "$DUMP_URL" || fail "manifest"
+"$PSQL" -X -q -A -t -w -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" -f "$WORK/snapshot.sql" "$DUMP_URL" || fail "manifest"
 
 # The tool's own last line, not the word `pg_dump`: this is the second failure in a row whose interesting sentence belonged to a tool and never reached the
 # record.
@@ -385,7 +399,7 @@ echo "backup: dump and manifest written"
 # D2 (audit C7-31): a dump that pg_restore cannot even list is not a backup - found now, not on the day it is needed.
 # One listing, written down: the integrity check reads it, and so does the schema check below. Piping `pg_restore` into `grep -q` instead would let grep exit
 # early and hand `pg_restore` a SIGPIPE, which under `pipefail` fails the step that was only asking a question.
-pg_restore -w --list "$WORK/backup.dump" > "$WORK/dump.list" || fail "dump-integrity"
+"$PG_RESTORE" -w --list "$WORK/backup.dump" > "$WORK/dump.list" || fail "dump-integrity"
 # **The queue's schema has to be in there.** The integrity check only says the archive reads; it says nothing about what is missing from it, and a missing
 # schema is invisible to a restore. The next person to hit a permission error on this dump will otherwise reach for `--exclude-schema`, which is how a backup
 # quietly stops being one - so the check that makes that loud lives here, in every backup, not only in the rehearsal.

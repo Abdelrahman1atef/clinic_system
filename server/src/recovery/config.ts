@@ -189,6 +189,16 @@ export const buildChildEnv = (config: RecoveryConfig, base: NodeJS.ProcessEnv): 
     // pointing it at the same file keeps the two agreeing rather than fighting over two files.
     BACKUP_HEARTBEAT_FILE: config.heartbeatPath,
     STORAGE_DRIVER: config.env.STORAGE_DRIVER || 'local',
+    // The database client, by the path this installation keeps it at. `backup.sh` reads these before it falls back to `PATH`, and on Windows `PATH` is not
+    // enough: the bundled `psql` sits in `Host\pgsql\bin`, a directory the recovery account has to be granted, and `command -v psql` answered "not on
+    // PATH" for a file that was on PATH and unreachable - which reads as a transient failure and leaves a clinic with no backups.
+    ...(process.platform === 'win32'
+      ? {
+          CLINIC_PSQL: path.join(config.pgBinDir, 'psql.exe'),
+          CLINIC_PG_DUMP: path.join(config.pgBinDir, 'pg_dump.exe'),
+          CLINIC_PG_RESTORE: path.join(config.pgBinDir, 'pg_restore.exe'),
+        }
+      : {}),
   };
   Object.assign(env, derived);
 

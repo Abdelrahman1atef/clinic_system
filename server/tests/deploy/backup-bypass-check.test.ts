@@ -84,7 +84,7 @@ describe('backup.sh refuses a bypass role that does not bypass (D3 P1)', () => {
     }
   });
 
-  it('#206: with no psql on PATH at all, the run says psql is not on PATH rather than judging the role', () => {
+  it('#206: with no psql to run at all, the refusal names the client it could not run rather than judging the role', () => {
     // The branch that decides between the other two, exercised rather than asserted as text: a PATH holding the script's own tools and no psql.
     const bare = path.join(tmp, 'bare');
     fs.mkdirSync(bare);
@@ -109,7 +109,12 @@ describe('backup.sh refuses a bypass role that does not bypass (D3 P1)', () => {
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('"reason":"rls-bypass-not-examined"');
-    expect(result.stderr).toContain('psql is not on PATH');
+    // The sentence changed with #561: "not on PATH" was what a clinic's service reported for a psql that was on PATH and unreachable by its account.
+    // What the case is about is that the refusal names the client and says the check could not examine its subject - not the wording that does it.
+    expect(result.stderr).toContain('the database client could not be run: psql');
+    expect(result.stderr).toContain('it is not executable by the account this backup runs as');
+    // The property: no verdict about the role, and nothing started.
+    expect(result.stderr).not.toContain('rls-bypass-missing');
     expect(fs.readFileSync(log, 'utf8')).not.toContain('pg_dump');
   });
 
