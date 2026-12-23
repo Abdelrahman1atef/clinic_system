@@ -279,36 +279,65 @@ public static class ClinicEffectiveRights {
     public IntPtr ptstrName;
   }
 
-  // The W suffix is added by the marshaller from CharSet.Unicode; naming the export with the suffix here would ask for `...WW`.
-  [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-  public static extern uint GetNamedSecurityInfo(string objectName, int objectType, uint securityInfo,
+  // Every export is named with its own suffix and `ExactSpelling` is set, so there is no name-mangling left to guess at: `effcab47` asked for the
+  // plain name and the runner answered "Unable to find an entry point named ..." before a single row was printed.
+  [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = true)]
+  public static extern uint GetNamedSecurityInfoW(string objectName, int objectType, uint securityInfo,
     out IntPtr owner, out IntPtr group, out IntPtr dacl, out IntPtr sacl, out IntPtr securityDescriptor);
-  [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-  public static extern bool ConvertStringSidToSid(string stringSid, out IntPtr sid);
-  [DllImport("authz.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-  public static extern uint GetEffectiveRightsFromAcl(IntPtr pAcl, ref TRUSTEE pTrustee, out uint accessMask);
-  [DllImport("kernel32.dll")]
+  [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = true)]
+  public static extern bool ConvertStringSidToSidW(string stringSid, out IntPtr sid);
+  // `GetEffectiveRightsFromAcl` is documented in authz.dll and has been shipped in advapi32.dll on some builds. Two declarations rather than one, tried
+  // in order, because which library answers is a fact about the machine and not something this file should assert - and the row says which one did.
+  [DllImport("authz.dll", SetLastError = true, ExactSpelling = true)]
+  public static extern uint GetEffectiveRightsFromAclW(IntPtr pAcl, ref TRUSTEE pTrustee, out uint accessMask);
+  [DllImport("advapi32.dll", EntryPoint = "GetEffectiveRightsFromAclW", SetLastError = true, ExactSpelling = true)]
+  public static extern uint GetEffectiveRightsFromAclWAdvapi(IntPtr pAcl, ref TRUSTEE pTrustee, out uint accessMask);
+  [DllImport("kernel32.dll", ExactSpelling = true)]
   public static extern IntPtr LocalFree(IntPtr handle);
 
-  // 0 when the mask was computed. Anything else is the Win32 error, and the caller reports that as "not established" rather than as "not allowed".
-  public static uint Effective(string path, string sid, out uint mask) {
+  // 0 when the mask was computed, and `how` names the export that answered. Anything else is a failure, and the caller reports it as "not
+  // established" rather than as "not allowed" - a check that could not run must never read as a verdict.
+  public static uint Effective(string path, string sid, out uint mask, out string how) {
     mask = 0;
+    how = "";
     const int SE_FILE_OBJECT = 1;
     const uint DACL_SECURITY_INFORMATION = 0x00000004;
     IntPtr owner, group, dacl, sacl, sd;
-    uint rc = GetNamedSecurityInfo(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, out owner, out group, out dacl, out sacl, out sd);
-    if (rc != 0) return rc;
-    IntPtr sidPointer;
-    if (!ConvertStringSidToSid(sid, out sidPointer)) { LocalFree(sd); return (uint)Marshal.GetLastWin32Error(); }
     try {
-      // A null DACL grants everything; that is Windows' own rule, not an assumption of ours.
-      if (dacl == IntPtr.Zero) { mask = 0x1F01FF; return 0; }
-      TRUSTEE trustee = new TRUSTEE();
-      trustee.TrusteeForm = 0;   // TRUSTEE_IS_SID
-      trustee.TrusteeType = 0;   // TRUSTEE_IS_UNKNOWN
-      trustee.ptstrName = sidPointer;
-      return GetEffectiveRightsFromAcl(dacl, ref trustee, out mask);
-    } finally { LocalFree(sidPointer); LocalFree(sd); }
+      uint rc = GetNamedSecurityInfoW(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, out owner, out group, out dacl, out sacl, out sd);
+      if (rc != 0) { how = "GetNamedSecurityInfoW refused the path (Win32 " + rc + ")"; return rc; }
+      IntPtr sidPointer;
+      if (!ConvertStringSidToSidW(sid, out sidPointer)) {
+        LocalFree(sd);
+        how = "ConvertStringSidToSidW refused the SID (Win32 " + Marshal.GetLastWin32Error() + ")";
+        return (uint)Marshal.GetLastWin32Error();
+      }
+      try {
+        // A null DACL grants everything; that is Windows' own rule, not an assumption of ours.
+        if (dacl == IntPtr.Zero) { mask = 0x1F01FF; how = "a null DACL"; return 0; }
+        TRUSTEE trustee = new TRUSTEE();
+        trustee.TrusteeForm = 0;   // TRUSTEE_IS_SID
+        trustee.TrusteeType = 0;   // TRUSTEE_IS_UNKNOWN
+        trustee.ptstrName = sidPointer;
+        try {
+          uint rcAuthz = GetEffectiveRightsFromAclW(dacl, ref trustee, out mask);
+          how = "GetEffectiveRightsFromAclW in authz.dll";
+          return rcAuthz;
+        }
+        catch (EntryPointNotFoundException) {
+          uint rcAdvapi = GetEffectiveRightsFromAclWAdvapi(dacl, ref trustee, out mask);
+          how = "GetEffectiveRightsFromAclW in advapi32.dll";
+          return rcAdvapi;
+        }
+      }
+      finally { LocalFree(sidPointer); LocalFree(sd); }
+    }
+    catch (Exception error) {
+      // A missing export or a library that will not load is a fact about this machine, and it is reported as one instead of ending the probe:
+      // `effcab47` died here and printed no row at all.
+      how = error.GetType().Name + ": " + error.Message;
+      return 0xE0000001;
+    }
   }
 }
 '@
@@ -326,9 +355,10 @@ function Test-EffectiveRight {
   )
   if (-not (Test-Path -LiteralPath $Path)) { return [pscustomobject]@{ Allowed = $false; Established = $false; Why = 'the path is not there' } }
   $mask = [uint32]0
-  $rc = [ClinicEffectiveRights]::Effective($Path, $Sid, [ref]$mask)
+  $how = ''
+  $rc = [ClinicEffectiveRights]::Effective($Path, $Sid, [ref]$mask, [ref]$how)
   if ($rc -ne 0) {
-    return [pscustomobject]@{ Allowed = $false; Established = $false; Why = ('the effective access check could not run (Win32 ' + $rc + ')') }
+    return [pscustomobject]@{ Allowed = $false; Established = $false; Why = ('the effective access check could not run (' + $how + ')') }
   }
   $need = [uint32]$Right
   # A GENERIC_WRITE ace has not been mapped to the specific bits; FILE_GENERIC_WRITE includes FILE_ADD_SUBDIRECTORY and FILE_WRITE_DATA, so it satisfies

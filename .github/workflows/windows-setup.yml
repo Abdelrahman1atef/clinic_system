@@ -221,7 +221,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           # Captured as well as printed: a red here has to name its own row somewhere a person can read it, and the job log needs a token.
           $capture = Join-Path $env:TEMP 'assert-service-access.out'
-          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\assert-service-access.ps1 2>&1 | Tee-Object -FilePath $capture
+          # `*>&1`, not `2>&1`: a terminating error from the child arrives as a record on another stream, and with `2>&1` the reporter's comment carried
+          # the probe's last line of output and none of its exception - which is how `effcab47` was reported as a header and nothing else.
+          & { powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\assert-service-access.ps1 } *>&1 | Tee-Object -FilePath $capture
           if ($LASTEXITCODE -ne 0) { throw 'a service cannot write where the product needs it' }
 
       # What the probe found, posted where a reader without a token can see it. The recovery workflow learned this first: a failure whose reason exists
