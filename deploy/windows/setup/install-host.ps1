@@ -129,6 +129,19 @@ foreach ($item in $required) {
   if (-not (Test-Path -LiteralPath $full)) { Fail-Preflight ($item.What + ' in the payload') ($full + ' is not there') }
   Say ('    ' + $item.Path)
 }
+# 079 (#497): the runtime this installation will run, against the runtime the payload recorded. The check is a comparison of two values, so a payload
+# whose record says one version and whose executable says another fails here rather than being qualified as if they agreed. A payload built before the
+# pin existed has no digest in its record and is refused with a sentence that says so - an unrecorded runtime is the thing this exists to stop.
+. (Join-Path $PSScriptRoot 'runtime-pin.ps1')
+$payloadNode = Read-PayloadNodeRecord -ManifestPath (Join-Path $PayloadRoot 'manifest.json')
+$runningNode = [string](& (Join-Path $PayloadRoot 'node\node.exe') --version 2>&1 | Select-Object -First 1)
+Assert-InstalledNodeMatchesRecord -InstalledVersion $runningNode -RecordedVersion $payloadNode.version -InstalledPath (Join-Path $PayloadRoot 'node\node.exe') | Out-Null
+$nodeDigest = (Get-FileHash -LiteralPath (Join-Path $PayloadRoot 'node\node.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($nodeDigest -ne $payloadNode.sha256.ToLowerInvariant()) {
+  Fail-Preflight 'the Node runtime in the payload' ('the payload records sha256 ' + $payloadNode.sha256 + ' for it, and the file is ' + $nodeDigest + '. The payload is not the one it says it is.')
+}
+Say ('    node ' + $runningNode + ' sha256 ' + $nodeDigest + ', as the payload recorded')
+
 $postgres = Get-ChildItem -LiteralPath $PayloadRoot -Filter 'postgresql-*-windows-x64-binaries.zip' -File | Select-Object -First 1
 if ($postgres -eq $null) { Fail-Preflight 'the PostgreSQL binaries archive in the payload' 'no postgresql-*-windows-x64-binaries.zip in ' + $PayloadRoot }
 Say ('    ' + $postgres.Name)

@@ -103,7 +103,12 @@ if ($nodeSource -eq '') {
 if ($nodeSource -eq '' -or -not (Test-Path -LiteralPath $nodeSource)) { throw 'node.exe was not found: pass -NodeExe, or put it on the PATH' }
 New-Item -ItemType Directory -Path (Join-Path $payload 'node') -Force | Out-Null
 Copy-Item -LiteralPath $nodeSource -Destination (Join-Path $payload 'node\node.exe') -Force
-Say ('    node.exe ' + (& (Join-Path $payload 'node\node.exe') --version))
+# 079 (#497): the runtime is pinned by digest and by version, and the payload does not get built with a different one. Every other binary in this payload
+# was already pinned; this was the file a clinic's services actually execute. `.nvmrc` names the same version, so the file `actions/setup-node` puts on
+# the PATH is the one this pin names - when the runtime moves, the two move together in one pull request.
+. (Join-Path $PSScriptRoot 'runtime-pin.ps1')
+$node = Assert-NodeExe -Path (Join-Path $payload 'node\node.exe') -ExpectedSha256 (Get-NodeExePin) -ExpectedVersion (Get-NodeExeVersion)
+Say ('    node.exe ' + $node.version + ' sha256 ' + $node.sha256)
 
 # 3 - the shell the secret generation runs in
 Step 'the portable Git'
@@ -251,7 +256,10 @@ Step 'the manifest'
 $manifest = [ordered]@{
   builtAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
   revision = (& git -C $RepoRoot rev-parse HEAD)
-  node = (& (Join-Path $payload 'node\node.exe') --version)
+  node = $node.version
+  # 079 (#497): what shipped, not what the build intended. The measurement script reads this, and so does the install: a runtime that differs from the
+  # one recorded here is not the runtime that was qualified.
+  nodeSha256 = $node.sha256
   binaries = @{}
   postgresArchive = Split-Path -Leaf $PostgresZip
   postgresArchiveSha256 = (Get-FileHash -LiteralPath (Join-Path $payload (Split-Path -Leaf $PostgresZip)) -Algorithm SHA256).Hash.ToLower()
