@@ -161,5 +161,10 @@ describe('the eight §6.2 conditions (T019)', () => {
     expect(payload).not.toMatch(/\/(home|users|var|tmp|etc)\//i);  // a filesystem path
     expect(payload).not.toMatch(/[A-Za-z0-9_-]{32,}/);           // a token, key or hash pasted in
     expect(payload).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/i);    // a uuid, which is how a patient or tenant id looks
+    // And nothing left in the payload may reconstruct the connection the sentence avoids: no address, no host name, no
+    // port. This is the half a scheme-only check misses.
+    expect(payload).not.toMatch(/\b\d{1,3}(\.\d{1,3}){3}\b/);      // an IPv4 address
+    expect(payload).not.toMatch(/\b[a-z0-9-]+\.(local|lan|internal|clinic)\b/i); // a host name
+    expect(payload).not.toMatch(/:\d{4,5}\b/);                     // a port
   });
 });
