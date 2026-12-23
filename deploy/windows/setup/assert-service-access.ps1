@@ -103,7 +103,9 @@ public static class ClinicTokenRunner {
     const int MAXIMUM_ALLOWED = 0x02000000;
     const int SecurityImpersonation = 2;
     const int TokenPrimary = 1;
-    const int LOGON_WITH_PROFILE = 0x00000001;
+    // No logon flags: `LOGON_WITH_PROFILE` asks Windows to load a user profile, and a virtual service account has none - it answers
+    // ERROR_NO_SUCH_LOGON_SESSION and the probe would fail for a reason that has nothing to do with permissions. The child needs no profile.
+    const int NO_LOGON_FLAGS = 0x00000000;
     const int CREATE_NO_WINDOW = 0x08000000;
 
     IntPtr process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
@@ -126,7 +128,7 @@ public static class ClinicTokenRunner {
           PROCESS_INFORMATION info;
           StringBuilder line = new StringBuilder(command);
           string system32 = Environment.GetEnvironmentVariable("SystemRoot") + "\\System32\\cmd.exe";
-          if (!CreateProcessWithTokenW(primary, LOGON_WITH_PROFILE, system32, line, CREATE_NO_WINDOW, IntPtr.Zero, null, ref startup, out info)) {
+          if (!CreateProcessWithTokenW(primary, NO_LOGON_FLAGS, system32, line, CREATE_NO_WINDOW, IntPtr.Zero, null, ref startup, out info)) {
             error = "CreateProcessWithTokenW failed with " + Marshal.GetLastWin32Error();
             return -4;
           }
