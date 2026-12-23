@@ -16,6 +16,20 @@ The §6.3 matrix is walked cell by cell against a running installation of the pr
 
 A cell that cannot be shown stays Proposed. The matrix is not accepted with a cell marked Commit that has no readback.
 
+### OPS-01 carries the disconnected boot
+
+§32 has no separate case for a disconnected boot, and it does not need one: OPS-01 walks the §6.3 matrix against a running installation of the profile under test, and L3 is a profile. What the case was missing is the condition rather than the identifier, so it is stated here.
+
+| What must be shown | How |
+|---|---|
+| No route off the host, for the whole walk | The installation starts with no route off the host and stays that way until the walk ends: no WAN, no DNS that answers, no proxy that succeeds. Enforced outside the application, on the host's own interface or firewall, never by a setting the application reads, because a profile that believes it is offline is not evidence that it is |
+| A clinical day, not a request | The walk covers a day's work in the order a clinic does it: registration, appointment, encounter, chart, prescription, document, invoice, payment, cash count, and the accounting posting that follows |
+| Verified from outside | The absence of a route is confirmed from the host after the boot and again at the end of the day, not from the application's own readiness answer. A readiness payload that reports itself offline is the thing being tested, not the test |
+| Every Commit cell read back | A cell that claims Commit is shown by the write and a read of it after the commit. A cell that cannot be shown stays Proposed, and a day that ends with a cell untested is a partial walk, recorded as one |
+| The boot is the first cell | A profile that cannot start without a network cannot be walked at all, so the boot is recorded before anything else, with its refusal or its success |
+
+Evidence is `EV-T125-nn-OPS-01-Rnnn` with the sha it ran on. Per the run approval record the evidence covers that sha and no later one.
+
 ## OPS-06 | One owner per responsibility, and readiness that survives a restart
 
 | Check | What must be shown |
