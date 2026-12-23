@@ -10,7 +10,8 @@
 
     1  the key pair     an age key pair on media outside the installation, the way a clinic keeps it: the recipient in the .env, the private half only
                         on the "stick" (a directory outside the install root), and nothing on the machine that can open the backups
-    2  the service      installed by install-recovery-service.ps1, with the ACLs read back
+    2  the service      installed by install-recovery-service.ps1, with the ACLs read back - and, in the same step, assert-service-access.ps1 run while
+                        all three services are running, which is the only moment the recovery account's negative rows can be performed
     3  a real backup    `clinic-recovery once` writes an encrypted dump, its manifest, the heartbeat and a state file - and `status` says ok
     4  the disk gone    the target directory is removed and the next run refuses *before* the dump, records backup-target, flips the heartbeat to
                         failed, and `status` fails with the disk named. A second failure makes it `blocked`
@@ -289,6 +290,19 @@ if (-not $recoveryAcl.AreAccessRulesProtected) {
   Fail 2 'Recovery to have its inherited permissions removed' 'it still inherits them' 'A directory that inherits a grant is one somebody else controls.'
 }
 Say ('    Recovery ACL: ' + (($recoveryAcl.Access | ForEach-Object { $_.IdentityReference.Value }) -join ', '))
+
+# 079 (the upload blocker of 2026-12-23). The probe runs here, and this is the only moment it can be complete. The recovery installer has just replaced
+# the ACL on `Uploads`, `Logs` and `Configuration`, and all three services are running - the stack started the API and the worker, and the step above
+# started this one - so the negative rows can be performed rather than reasoned about: a directory the recovery account is refused under `Uploads`, and
+# the `.env` it opens as itself. Left to the end of the job, as it was, step 7 has stopped the service and those two rows cannot run at all, which is
+# how a probe reported nothing about the one account it was there to check.
+if ($service.Status -ne 'Running') {
+  Fail 2 'clinic-recovery to be running while its access is proved' ([string]$service.Status) 'The write probe borrows the running service''s own token, so a stopped service means its negative row is never performed - and a row that is never performed cannot fail.'
+}
+$access = Invoke-Native -Exe 'powershell.exe' -ArgList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot '..\setup\assert-service-access.ps1'), '-DataRoot', $DataRoot)
+if ($access.Code -ne 0) {
+  Fail 2 'every service, as the account it runs as, to reach what the product needs' ('the probe exited ' + $access.Code) 'Its rows are above, and each names the service, the account, the directory and the right. This is the moment the recovery install has just written those ACLs.'
+}
 
 # 3 - a real backup
 Head 3 'a real backup, to the clinic''s disk'

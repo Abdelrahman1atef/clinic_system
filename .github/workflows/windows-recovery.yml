@@ -132,16 +132,84 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "prove-recovery.ps1 failed at its step $LASTEXITCODE" }
 
       # 079 (the upload blocker of 2026-12-23): the recovery install replaces the ACL on `Uploads`, `Logs` and `Configuration` - it used to replace them
-      # with a set that did not name `clinic-api` at all, which is how a clinic lost its uploads. This is the third of the three moments a writer
-      # replaces the set, and the one that broke it.
+      # with a set that did not name `clinic-api` at all, which is how a clinic lost its uploads. The complete version of this check runs inside the
+      # proof, at step 2, where all three services are running; this is the same probe against the machine at rest, after the proof's clean-up.
       - name: the API can still write where the recovery install has been
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          # `clinic-recovery` by name and nothing else: the proof's own clean-up stops it in step 7, so there is no process to borrow a token from. The
-          # probe prints a line saying its write was not established, which is the honest answer - and any other service stopped here is still a failure.
+          # `clinic-recovery` by name and nothing else: step 7 of the proof stops it, so there is no process to borrow a token from here and its write
+          # probe cannot run - it ran at step 2 instead. Its rights are still checked, against the account the next start will use. The probe prints a
+          # line saying exactly that, and any other service stopped here is still a failure.
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\assert-service-access.ps1 -AllowStopped clinic-recovery
           if ($LASTEXITCODE -ne 0) { throw 'the recovery install took access away from a service that needs it' }
+
+      # A negative row nobody has seen fail is an assertion, not a check. This case builds the exact defect the probe exists to catch - the account the
+      # backup runs as, granted write on `Uploads` - on a scratch tree, and requires the probe to fail on it. It runs on every run, and the two runs
+      # below differ by one `icacls` and nothing else, which is the only way to know the red came from the grant.
+      - name: the negative row can go red
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $probe = 'deploy\windows\setup\assert-service-access.ps1'
+          $scratch = Join-Path $env:TEMP ('acl-negative-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+          $summary = $env:GITHUB_STEP_SUMMARY
+          # The probe appends its findings to the job summary; inside this case that would put "1 finding(s)" under a green step, so it writes to the
+          # log only and this step writes the one line that matters.
+          $env:GITHUB_STEP_SUMMARY = ''
+          function Get-ServiceSid([string]$Account) {
+            return (New-Object System.Security.Principal.NTAccount($Account)).Translate([System.Security.Principal.SecurityIdentifier]).Value
+          }
+          function Grant([string]$Path, [string]$Sid, [string]$Right) {
+            icacls $Path /grant ('*' + $Sid + ':' + $Right) | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw ('icacls could not grant ' + $Right + ' to ' + $Sid + ' on ' + $Path) }
+          }
+          $api = Get-ServiceSid 'NT SERVICE\clinic-api'
+          $worker = Get-ServiceSid 'NT SERVICE\clinic-worker'
+          $recovery = Get-ServiceSid 'NT SERVICE\clinic-recovery'
+          $uploads = Join-Path $scratch 'Uploads'
+          $images = Join-Path $scratch 'Uploads\images'
+          $logs = Join-Path $scratch 'Logs'
+          New-Item -ItemType Directory -Path $images -Force | Out-Null
+          New-Item -ItemType Directory -Path $logs -Force | Out-Null
+          New-Item -ItemType Directory -Path (Join-Path $scratch 'Configuration') -Force | Out-Null
+          # The writers, and the recovery account read-only - the set a correct install writes.
+          foreach ($sid in @($api, $worker)) {
+            foreach ($directory in @($uploads, $images, $logs)) { Grant $directory $sid '(OI)(CI)M' }
+          }
+          foreach ($directory in @($uploads, $images)) { Grant $directory $recovery '(OI)(CI)R' }
+          Grant $logs $recovery '(OI)(CI)M'
+
+          # `-SkipWriteProbe` because this case is about the rights rows; `-AllowStopped clinic-recovery` because the proof's step 7 stopped it, and its
+          # rows are asked of the account it will log on as - the fix this case stands on.
+          $argv = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $probe, '-DataRoot', $scratch, '-AllowStopped', 'clinic-recovery', '-SkipWriteProbe')
+          $first = @(& powershell @argv 2>&1 | ForEach-Object { "$_" })
+          $firstCode = $LASTEXITCODE
+          $first | ForEach-Object { Write-Host $_ }
+          if ($firstCode -ne 0) {
+            throw ("the scratch tree should pass before the defect is introduced, and the probe exited ${firstCode}: this case cannot tell the defect from its own setup. The rows are above.")
+          }
+
+          # The defect, and nothing else.
+          Grant $uploads $recovery '(OI)(CI)M'
+          $second = @(& powershell @argv 2>&1 | ForEach-Object { "$_" })
+          $secondCode = $LASTEXITCODE
+          $second | ForEach-Object { Write-Host $_ }
+          $row = @($second | Where-Object { $_ -like '*clinic-recovery can create a directory under Uploads*' -and $_ -like '*must not*' })
+          if ($secondCode -eq 0) {
+            throw 'the probe passed a tree where the recovery account can write the uploads: that row cannot fail, so it is not a check'
+          }
+          if ($row.Count -eq 0) {
+            throw 'the probe failed, but not on the row this case is about (clinic-recovery can create a directory under Uploads ... must not). Its rows are above.'
+          }
+          $line = 'the negative row went red on the deliberate grant: ' + $row[0].Trim()
+          Write-Host ('PASS ' + $line)
+          if ($summary) {
+            $env:GITHUB_STEP_SUMMARY = $summary
+            Add-Content -LiteralPath $summary -Value ('- ' + $line) -Encoding utf8
+          }
+          Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+          exit 0
 
       # A failure has already printed its log; this keeps it readable after the runner is gone - and puts it somewhere this lane can read without a
       # token. The job log needs one; a pull request comment does not. Artifacts would not help: downloading one needs a token too.

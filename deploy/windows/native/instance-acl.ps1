@@ -37,20 +37,34 @@ $script:InstanceAdmins = '*S-1-5-32-544'
 $script:InstanceSystem = '*S-1-5-18'
 
 <#
-  The SID of a virtual service account, as `icacls` wants it: `*S-1-5-80-...`. Empty when the service is not registered on this machine, because
-  `icacls` cannot map an account the service control manager has not created - which is why the grants live in step 8 and in the recovery installer's
-  step 4 rather than in step 1.
+  The SID of a virtual service account, bare: `S-1-5-80-...`. Empty when the service is not registered on this machine, because the account the
+  service control manager creates for a service exists only once that service does - which is why the grants live in step 8 and in the recovery
+  installer's step 4 rather than in step 1.
+
+  Two callers want two shapes of the same value, and the translation is done once so the two cannot disagree: `icacls` takes `*S-1-5-80-...`, and a
+  check that compares an ACL's own entries with the account has to compare the bare SID, because `Get-Acl` hands back SecurityIdentifiers and not the
+  `*`-prefixed text `icacls` writes with.
 #>
-function Get-RegisteredServiceSid {
+function Get-RegisteredServiceAccountSid {
   param([Parameter(Mandatory = $true)][string]$Name)
   try {
     $account = New-Object System.Security.Principal.NTAccount('NT SERVICE\' + $Name)
     $sid = $account.Translate([System.Security.Principal.SecurityIdentifier])
-    return ('*' + $sid.Value)
+    return $sid.Value
   }
   catch {
     return ''
   }
+}
+
+<#
+  The same value in the form `icacls` wants: `*S-1-5-80-...`.
+#>
+function Get-RegisteredServiceSid {
+  param([Parameter(Mandatory = $true)][string]$Name)
+  $sid = Get-RegisteredServiceAccountSid -Name $Name
+  if ($sid -eq '') { return '' }
+  return ('*' + $sid)
 }
 
 <#

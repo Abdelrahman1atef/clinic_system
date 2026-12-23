@@ -17,9 +17,13 @@
     1. **the identity** - the account each service is configured to log on as, and the account of the `node.exe` actually running under it. A service
        configured for one account and running as another is reported as itself;
     2. **the rights** - whether the ACL on `Uploads`, `Uploads\images`, `Logs` and `Configuration` grants that account what it needs, read from the
-       directory's own ACL (which carries the inherited entries Windows wrote into it);
+       directory's own ACL (which carries the inherited entries Windows wrote into it). A service that is not running has no process to borrow, so
+       these rows are asked of the account the SCM will start it as - `Get-RegisteredServiceAccountSid` - because that is the account the ACL was
+       written for and the one the next start will use. A row that is only asked of a running process is a row that disappears on the machine where it
+       matters most: a service that is stopped;
     3. **the write** - a directory created under `Uploads` and under `Uploads\images` **by a process running under that service's own token**, not by
        the administrator running this script. The token is duplicated from the running service process, so this is the same identity the product uses.
+       This is the one row that needs a live process, and it says so when there is none instead of going quiet.
 
   It is a read, plus probe directories it removes. It changes no permission. Run it after an install, after `native-stack.ps1 -ServicesOnly`, and after
   the recovery service is installed: those are the three moments a writer replaces the set.
@@ -35,8 +39,9 @@ param(
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
   [string[]]$ApiServiceNames = @('clinic-api', 'clinic-worker'),
   [string[]]$RecoveryServiceNames = @('clinic-recovery'),
-  # Services the caller has deliberately stopped. Their configured account and its rights are still checked; the write probe cannot run, because there
-  # is no running process to borrow a token from, and saying that is not the same as failing the account.
+  # Services the caller has deliberately stopped. Their configured account and its rights are still checked - the rights rows are asked of the account
+  # the SCM will start the service as - and only the write probe, which needs a live process to borrow a token from, cannot run. Naming one here says so
+  # in the output; it does not make the service's rights unchecked.
   [string[]]$AllowStopped = @(),
   [switch]$SkipWriteProbe
 )
@@ -278,6 +283,9 @@ function Get-ServiceIdentity {
     ProcessId = [int]$service.ProcessId
     RunningAs = $runningName
     RunningSid = $runningSid
+    # The account the SCM will start this service as, resolved whether or not it is running. The ACL names `NT SERVICE\<name>`; that account exists as
+    # soon as the service does, so this is available on the machine where the process is not.
+    RegisteredSid = (Get-RegisteredServiceAccountSid -Name $Name)
   }
 }
 
@@ -309,8 +317,10 @@ foreach ($service in $services) {
   Say ('  ' + $service.Name + ': log on as "' + $service.StartName + '", ' + $service.State + ', running as "' + $service.RunningAs + '" (pid ' + $service.ProcessId + ')')
   if ($service.State -ne 'Running') {
     if ($AllowStopped -contains $service.Name) {
-      # A line where a pass would have been, not a silence: the reader has to be able to see that this service's write was never established, and why.
-      Say ('  not established: ' + $service.Name + ' is ' + $service.State + ' - the caller named it in -AllowStopped, so the write probe did not run. Its configured account and its rights are checked below')
+      # A line where a pass would have been. It says which account the rows below are about, and it does not claim a write happened: the write probe
+      # prints its own line saying it could not run, further down. A sentence that promises "its rights are checked below" while the code skips the
+      # only row that could fail is the shape of defect this whole file exists to stop.
+      Say ('  ' + $service.Name + ' is ' + $service.State + ', so there is no process to read: the rows below are asked of "NT SERVICE\' + $service.Name + '", the account it will log on as')
     }
     else { Bad ($service.Name + ' is ' + $service.State + ': nothing is running as it, so nothing can be proved about what it can write') }
   }
@@ -328,7 +338,7 @@ foreach ($service in $services) {
 }
 
 Say ''
-Say 'the rights on the directories, for the account each process is running as'
+Say 'the rights on the directories, for the account each process is running as - or, for a service that is not running, the account it will run as'
 $requirements = @(
   @{ Directory = 'Uploads'; Right = 'CreateDirectories, Write'; What = 'create a directory under Uploads' },
   @{ Directory = 'Uploads\images'; Right = 'CreateDirectories, Write'; What = 'create a directory under Uploads\images' },
@@ -339,11 +349,20 @@ $requirements = @(
 # where every grant was exactly right, so the roles are asked separately, and the recovery account's read-only is asserted as a fact rather than left to
 # be inferred from the absence of a failure.
 foreach ($service in $services) {
-  if ($service.RunningSid -eq '') { continue }
+  # The running process's SID when there is one - it is the identity the product is using right now, and the one a wrong configuration shows up in. When
+  # there is not, the registered account's SID: a stopped service has no process, and the account the SCM will start it as is the account the ACL was
+  # written for. Skipping the service instead is what made the negative row unenforceable - granting the recovery account write on the uploads would have
+  # turned nothing red anywhere, in the job that installs it or in the job that proves it.
+  $sid = $service.RunningSid
+  if ($sid -eq '') { $sid = $service.RegisteredSid }
+  if ($sid -eq '') {
+    Bad ($service.Name + ': neither its process nor its registered account could be resolved, so no right can be attributed to it')
+    continue
+  }
   $isRecovery = ($RecoveryServiceNames -contains $service.Name)
   foreach ($requirement in $requirements) {
     $path = $directories[$requirement.Directory]
-    $result = Test-EffectiveRight -Path $path -Sid $service.RunningSid -Right ([System.Security.AccessControl.FileSystemRights]$requirement.Right)
+    $result = Test-EffectiveRight -Path $path -Sid $sid -Right ([System.Security.AccessControl.FileSystemRights]$requirement.Right)
     $mustWrite = -not ($isRecovery -and $requirement.Directory -ne 'Logs')
     if ($mustWrite) {
       if ($result.Allowed) { Say ('  ok       ' + $service.Name + ' can ' + $requirement.What) }
@@ -371,7 +390,16 @@ if (-not $SkipWriteProbe) {
   # as the service's own identity, and read.
   $envFile = Join-Path (Join-Path $DataRoot 'Configuration') '.env'
   foreach ($service in $services) {
-    if ($service.ProcessId -le 0) { Bad ($service.Name + ': no process to take a token from'); continue }
+    if ($service.ProcessId -le 0) {
+      # The one row that needs a live process. It says it did not run, per service, where a pass would have been - and it says whether the caller
+      # excused the service or not, so the line and the verdict never disagree. A `Bad` here as well as in the identity loop would count the same fact
+      # twice; the identity loop is where a stopped service it was not told about is already a failure.
+      $excused = $AllowStopped -contains $service.Name
+      $line = 'not established: ' + $service.Name + ' is ' + $service.State + ' with no process, so no directory was created as it and no .env was read as it'
+      if ($excused) { Say ('  ' + $line + ' - the caller named it in -AllowStopped, and its rights were checked above') }
+      else { Say ('  ' + $line + ' - and the identity above is the failure') }
+      continue
+    }
     $readError = ''
     $readCode = [ClinicTokenRunner]::RunAs($service.ProcessId, ('/c type "' + $envFile + '" > nul'), [ref]$readError)
     if ($readCode -eq 0) { Say ('  ok       ' + $service.Name + ' can read ' + $envFile) }
@@ -379,10 +407,6 @@ if (-not $SkipWriteProbe) {
       $why = 'cmd exited ' + $readCode
       if ($readError -ne '') { $why = $readError }
       Bad ($service.Name + ' cannot read ' + $envFile + ' as itself: ' + $why + ' - a service that cannot read its own .env does not start')
-    }
-    if ($service.State -ne 'Running') {
-      Say ('  not established: ' + $service.Name + ' is not running, so no directory was created as it and no .env was read as it')
-      continue
     }
     $mustWrite = -not ($RecoveryServiceNames -contains $service.Name)
     foreach ($directory in @('Uploads', 'Uploads\images')) {
