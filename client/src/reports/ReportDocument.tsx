@@ -18,7 +18,8 @@ export const styles = StyleSheet.create({
   },
   // direction rtl for the page and every paragraph right-aligned by default (react-pdf passes text alignment down; a cell that must sit elsewhere says so)
   pageRtl: { direction: 'rtl' as const, textAlign: 'right' as const },
-  pageCompact: { lineHeight: PRINT.leading.table },
+  // A5 sets its own body size, so its leading is a ratio of that size - see PRINT.a5.leading for why it is not the inherited-box number
+  pageCompact: { lineHeight: PRINT.a5.leading },
   header: { marginBottom: PRINT.space.xl, borderBottomWidth: 0.5, borderBottomColor: '#bbbbbb', paddingBottom: PRINT.space.md },
   rowReverse: { flexDirection: 'row-reverse' as const },
   row: { flexDirection: 'row' as const },
@@ -323,7 +324,7 @@ export const ReportSection = ({ title, lines, rtl, compact = false, variant = 's
       {title !== '' && <Text style={compact ? styles.sectionTitleA5 : styles.sectionTitle}>{title}</Text>}
       {lines.length === 0 && <Text style={styles.label}>—</Text>}
       {labelled.length > 0 && (
-        <View style={wide ? [styles.blockWide, ...(totals ? [styles.totalsBlock] : [])] : [styles.block, anchor, ...(totals ? [styles.totalsBlock] : [])]}>
+        <View style={wide ? [styles.blockWide, ...(totals ? [styles.totalsBlock] : [])] : [styles.block, ...(compact ? [{ width: PRINT.a5.blockWidth }] : []), anchor, ...(totals ? [styles.totalsBlock] : [])]}>
           {labelled.map((line, i) => (
             <View key={i} style={[wide ? (rtl ? styles.rowWideRtl : styles.rowWide) : rtl ? styles.lineReverse : styles.line, ...(compact ? [styles.lineA5] : [])]}>
               <Text style={[wide ? styles.labelWide : styles.label, rtl ? styles.gapRtl : styles.gapLtr]}>{line.label}</Text>

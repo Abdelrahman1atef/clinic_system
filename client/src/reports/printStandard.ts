@@ -61,6 +61,18 @@ export const PRINT = {
   blockWidth: '40%',
   /** The share of a key-value block the value takes; the label takes the rest. */
   valueWidth: '52%',
-  /** A5 keeps the same structure at a smaller scale (the prescription). */
-  a5: { margin: 24, body: 9, section: 10, title: 13 },
+  /**
+   * A5 keeps the same structure at a smaller scale (the prescription) and two numbers of its own.
+   *
+   * `leading` is a **ratio of a line's own font size**, not the inherited-box number the A4 scale uses. `leading.table` is
+   * 0.72 because it multiplies Cairo's natural 1.875 em box (0.72 x 1.875 = 1.35 em) for text that inherits its size. A page
+   * that sets its own size inherits nothing to multiply: 0.72 there means 0.72 x the size, a line box shorter than the glyphs,
+   * and the next element is drawn over the line above it - which is what the A5 prescription did. A5 sets `body` above, so it
+   * needs the ratio itself: 1.35.
+   *
+   * `blockWidth` is the key-value block's share of its column. The A4 40 % is right for a full-width page; on A5 the block
+   * sits inside a half-page column, where 40 % leaves the label about a fifth of the page and a bilingual label ("No. / الرقم")
+   * wraps onto a line of its own while its value stays on the first. On A5 the block takes its whole column instead.
+   */
+  a5: { margin: 24, body: 9, section: 10, title: 13, leading: 1.35, blockWidth: '100%' },
 } as const;
