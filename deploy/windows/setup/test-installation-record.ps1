@@ -79,6 +79,11 @@ try {
   # mark - but two cases in one change disagreeing about how to compare a string is how the next person picks the wrong one.
   Check 'the English name is recorded exactly' ([string]::Equals([string]$parsed.clinic.name, $nameEn, [System.StringComparison]::Ordinal)) ('recorded "' + $parsed.clinic.name + '"')
   Check 'the Arabic name is recorded exactly' ([string]::Equals([string]$parsed.clinic.name_ar, $nameAr, [System.StringComparison]::Ordinal)) ('recorded "' + $parsed.clinic.name_ar + '"')
+  # Whether the file holds literal Arabic or `\uXXXX` escapes is a formatting detail, not a property of the record: .NET Framework's `ConvertTo-Json`
+  # escapes non-ASCII and .NET 7+ writes it literally, and both parse to the same string. Every comparison here is on the parsed value for that reason -
+  # a case that read the raw text would fail on a platform where the record is correct, and would tempt the next reader to "fix" working output.
+  $rawRecord = Read-Record $dataRoot
+  Check 'the record parses back to the name, whatever escape form the writer chose' ([string]::Equals([string](($rawRecord | ConvertFrom-Json).clinic.name_ar), $nameAr, [System.StringComparison]::Ordinal)) ('raw text holds escapes: ' + [bool]($rawRecord -match '\\u[0-9a-fA-F]{4}'))
   Check 'the country is recorded' ([string]::Equals([string]$parsed.clinic.country, 'EG', [System.StringComparison]::Ordinal)) ('recorded "' + $parsed.clinic.country + '"')
   Check 'the Owner e-mail is recorded' ([string]::Equals([string]$parsed.clinic.owner_email, $ownerEmail, [System.StringComparison]::Ordinal)) ('recorded "' + $parsed.clinic.owner_email + '"')
   Check 'the version and the time are still there' ([string]$parsed.version -eq '0.1.0' -and [string]$parsed.installed_at -ne '') 'version or installed_at missing'
