@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
+import { msg } from '../setup/i18n';
 import { seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 
 interface Ticket {
@@ -187,7 +188,7 @@ describe('billing: the collection ticket of a payment (§12 rule 46)', () => {
     // PrismaClientKnownRequestError is the tenant guard's refusal, so it must not appear here at all; and the answer must carry the key
     // the service throws. A payment in another organisation does not exist for this reader (tenant isolation), which is why the key is the
     // not-found one - the branch boundary is the refusal that answers 403 with `billing.payment_branch_forbidden`.
-    type Refusal = { status: number; body: { error?: { code?: string } } };
+    type Refusal = { status: number; body: { message?: string } };
     let refused: Refusal;
     try {
       refused = (await ticket(ctx.accountant.token, foreign.id)) as unknown as Refusal;
@@ -195,9 +196,11 @@ describe('billing: the collection ticket of a payment (§12 rule 46)', () => {
       expect(error).not.toBeInstanceOf(Prisma.PrismaClientKnownRequestError);
       throw error;
     }
-    expect(refused.body).not.toHaveProperty('name', 'PrismaClientKnownRequestError');
     expect(refused.status).toBe(404);
-    expect(refused.body.error?.code).toBe('billing.payment_not_found');
+    // The envelope keeps the key as the localised `message` (`utils/response.ts`: `error` carries details, not a code), so this is the sentence
+    // the service's own key renders - and a database error's sentence is not this one.
+    expect(refused.body.message).toBe(msg('billing.payment_not_found'));
+    expect(refused.body).not.toHaveProperty('name', 'PrismaClientKnownRequestError');
   });
 
   it('a payment on a branch outside the reader scope is refused', async () => {
