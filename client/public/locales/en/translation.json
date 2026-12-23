@@ -905,7 +905,8 @@
       "collect": "Take the consultation fee now",
       "prepare_invoice": "Prepare the invoice now",
       "nothing_to_collect": "Nothing to collect for this visit.",
-      "collect_required": "The consultation is paid before the waiting room (Billing settings)."
+      "collect_required": "The consultation is paid before the waiting room (Billing settings).",
+      "invoice_required": "No fee is due, so this is not a choice: the invoice is prepared with the check-in so the visit has its document, and it takes no payment. A later day cannot prepare it."
     }
   },
   "appointments": {
