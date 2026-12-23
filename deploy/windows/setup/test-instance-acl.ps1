@@ -213,6 +213,22 @@ Check 'the gateway is set before it is started' ($gatewaySet -gt -1 -and $gatewa
 $loopSet = $nativeStack.IndexOf("Set-ServiceLogonAccount -Name `$service.Name")
 $loopStart = $nativeStack.IndexOf("'start', `$service.Name")
 Check 'the API and the worker are set before they are started' ($loopSet -gt -1 -and $loopStart -gt -1 -and $loopSet -lt $loopStart) ('the set is at ' + $loopSet + ' and the start at ' + $loopStart)
+# **No function is called before it is defined.** PowerShell defines a function when the `function` statement executes, so a call above the definition
+# throws - and with `$ErrorActionPreference = 'Stop'` that is an install that dies at the step. `Get-RunningAccount` was written that way: defined 160 lines
+# below its first call, in a file where every other function is at the top. The order is the property, so it is checked for every function in the file
+# rather than for that one.
+$lines = $nativeStack -split "`n"
+$definedAt = @{}
+for ($i = 0; $i -lt $lines.Count; $i++) {
+  if ($lines[$i] -match '^\s*function\s+([A-Za-z0-9_-]+)') { $definedAt[$Matches[1]] = $i }
+}
+$early = @()
+foreach ($name in $definedAt.Keys) {
+  for ($i = 0; $i -lt $definedAt[$name]; $i++) {
+    if ($lines[$i] -match ('(?<![A-Za-z0-9_-])' + [regex]::Escape($name) + '\s')) { $early += ($name + ' called at line ' + ($i + 1) + ', defined at ' + ($definedAt[$name] + 1)); break }
+  }
+}
+Check 'no function is called before it is defined' ($early.Count -eq 0) ('called before defined: ' + ($early -join '; '))
 $runningCalls = [regex]::Matches($nativeStack, 'Get-RunningAccount -Name').Count
 Check 'and every start is followed by reading the account off the process' (($nativeStack -match 'function Get-RunningAccount') -and $runningCalls -ge 2) ('the helper is defined: ' + ($nativeStack -match 'function Get-RunningAccount') + '; calls: ' + $runningCalls + ' - the gateway and the loop are the two starts, and the account must come from the process rather than from the configuration')
 

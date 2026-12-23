@@ -263,6 +263,20 @@ function Wait-Account {
 # A grant added to whatever a directory already has, for the one case where removing inheritance would be a regression: `Host` inherits from
 # Program Files, and the recovery service's own account reads age and rclone out of `Host\bin` without this script granting it. Adding is the right
 # shape there; replacing the set is right for the data directories, where the point is that only the named accounts can read them.
+# The account a service's process is **actually** running as, read from the process's own token - not from `StartName`, which is what the SCM will use at
+# the next start. The two disagree exactly when a service was configured after it started, and a line that reports the configuration while the process runs
+# as something else is the defect this whole change is about.
+function Get-RunningAccount {
+  param([Parameter(Mandatory = $true)][string]$Name)
+  $svc = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $Name + "'") -ErrorAction SilentlyContinue
+  if ($null -eq $svc -or $svc.ProcessId -le 0) { return '' }
+  $proc = Get-CimInstance -ClassName Win32_Process -Filter ('ProcessId=' + $svc.ProcessId) -ErrorAction SilentlyContinue
+  if ($null -eq $proc) { return '' }
+  $owner = Invoke-CimMethod -InputObject $proc -MethodName GetOwner -ErrorAction SilentlyContinue
+  if ($null -eq $owner -or $owner.ReturnValue -ne 0) { return '' }
+  return ($owner.Domain + '\' + $owner.User)
+}
+
 function Add-DirectoryGrant {
   param([string]$Path, [string[]]$Grant)
   if (-not (Test-Path -LiteralPath $Path)) { return }
@@ -1373,20 +1387,6 @@ try {
 }
 catch {
   Fail 9 'the gateway to be given the access its own state needs' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
-}
-
-# The account a service's process is **actually** running as, read from the process's own token - not from `StartName`, which is what the SCM will use at
-# the next start. The two disagree exactly when a service was configured after it started, and a line that reports the configuration while the process runs
-# as something else is the defect this whole change is about.
-function Get-RunningAccount {
-  param([Parameter(Mandatory = $true)][string]$Name)
-  $svc = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $Name + "'") -ErrorAction SilentlyContinue
-  if ($null -eq $svc -or $svc.ProcessId -le 0) { return '' }
-  $proc = Get-CimInstance -ClassName Win32_Process -Filter ('ProcessId=' + $svc.ProcessId) -ErrorAction SilentlyContinue
-  if ($null -eq $proc) { return '' }
-  $owner = Invoke-CimMethod -InputObject $proc -MethodName GetOwner -ErrorAction SilentlyContinue
-  if ($null -eq $owner -or $owner.ReturnValue -ne 0) { return '' }
-  return ($owner.Domain + '\' + $owner.User)
 }
 
 # The shared set is written once more now that the gateway's account is real. Step 8 wrote it before this service existed, and the set is complete by
