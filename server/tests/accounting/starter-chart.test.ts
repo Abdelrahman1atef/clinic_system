@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import type { AccountingAccountSourceKey } from '@prisma/client';
 import { SOURCE_MAPPING_TYPES } from '../../src/modules/accounting/accounting-mappings';
 import { STARTER_CHART } from '../../src/modules/accounting/starter-chart';
 
@@ -34,7 +35,7 @@ describe('the local installation starter chart (079 #553)', () => {
     const mappings = STARTER_CHART.map(({ source_mapping }) => source_mapping).filter((mapping) => mapping !== null);
     expect(new Set(mappings).size).toBe(mappings.length);
     for (const { source_mapping, type } of STARTER_CHART) {
-      if (source_mapping === null) continue;
+      if (source_mapping === null || source_mapping === undefined) continue;
       expect(SOURCE_MAPPING_TYPES[source_mapping]).toBe(type);
     }
   });
@@ -42,7 +43,8 @@ describe('the local installation starter chart (079 #553)', () => {
   it('carries the four accounts the posting code cannot work without', () => {
     const codes = new Set(STARTER_CHART.map(({ source_mapping }) => source_mapping));
     // cash, patient receivables, service revenue and the opening equity account: without these a paid invoice has nowhere to post.
-    for (const mapping of ['cash_drawer', 'patient_receivable', 'service_revenue', 'opening_equity']) expect(codes.has(mapping)).toBe(true);
+    const required: AccountingAccountSourceKey[] = ['cash_drawer', 'patient_receivable', 'service_revenue', 'opening_equity'];
+    for (const mapping of required) expect(codes.has(mapping)).toBe(true);
   });
 
   it('is the same chart the setup screen offers, field for field', () => {
