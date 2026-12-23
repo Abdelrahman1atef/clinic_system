@@ -1,6 +1,6 @@
 import type { TodayCard } from '../../api/appointments';
 import * as paymentsApi from '../../api/payments';
-import { fromMinor, minorDigits, toMinor } from '../../utils/currencyUnits';
+import { fromMinor, minorDigits, toMinor, zeroAmount } from '../../utils/currencyUnits';
 import { loadOrganizationHeader } from './reportHeaders';
 import type { Translate } from './status';
 
@@ -66,7 +66,7 @@ export const visitTicketAmount = (
     return fromMinor(balances.reduce((sum, balance) => sum + toMinor(balance as string, digits), 0), digits);
   }
   // zero in the currency's own digits: a two-decimal zero would round fils away in a three-decimal currency (12 rule 36)
-  if (card.billing_state?.state === 'no_charge') return fromMinor(0, minorDigits(currency));
+  if (card.billing_state?.state === 'no_charge') return zeroAmount(minorDigits(currency));
   return card.consultation_fee ?? null;
 };
 
