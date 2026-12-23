@@ -156,7 +156,7 @@ export const setActive = async (id: string, is_active: boolean, organization_id:
  * `is_active` is the clinic's state and is deliberately absent: an update never switches an entry on or off.
  */
 /** The shipped fields of one entry: the row's own shape, so a mistyped field is a compile error and not a silent no-op. */
-interface CatalogContent {
+type CatalogContent = {
   kind: ClinicalFindingKind;
   code_system: ClinicalCodeSystem;
   code: string | null;
@@ -165,7 +165,7 @@ interface CatalogContent {
   synonyms: string[];
   dental_condition: ToothConditionType | null;
   tooth_status: ToothStatus | null;
-}
+};
 
 const seedContent = (entry: {
   kind: ClinicalFindingKind; code_system: ClinicalCodeSystem; code: string | null; name: string; name_ar: string;
@@ -292,6 +292,8 @@ export const keepContentUpdate = async (seed_key: string, organization_id: strin
   await catalogRepository.setSeedHash(row.id, fingerprint(seedContent(entry)));
   return { seed_key, id: row.id, kept: true };
 };
+
+const seedOrganizationIn = (organization_id: string): Promise<number> => seedEntriesIn(organization_id, CLINICAL_CATALOG_SEED);
 
 /** 028: seeds one organisation's catalogue as that organisation (row-level security). */
 export const seedOrganization = (organization_id: string): Promise<number> =>
