@@ -497,8 +497,11 @@ foreach ($service in $services) {
       else { Bad ($service.Name + ' may not ' + $requirement.What + ' (' + $path + '): ' + $result.Why) }
     }
     else {
-      if ($result.Allowed) { Bad ($service.Name + ' may ' + $requirement.What + ' (' + $path + '), and it must not: a backup service that can write the uploads can delete a file and back up the absence') }
-      else { Say ('  ok       ' + $service.Name + ' may not ' + $requirement.What + ' - read only is the point (by an effective access check)') }
+      # The marker is the machine-readable half of this row: a test that greps the sentence breaks the day somebody improves the sentence, which is
+      # exactly what happened when "can create" became "may create". The prose is for a person; the marker is the contract.
+      $marker = ' [row=recovery-cannot-write-' + (($requirement.Directory -replace '\\', '-').ToLower()) + ']'
+      if ($result.Allowed) { Bad ($service.Name + ' may ' + $requirement.What + ' (' + $path + '), and it must not: a backup service that can write the uploads can delete a file and back up the absence' + $marker) }
+      else { Say ('  ok       ' + $service.Name + ' may not ' + $requirement.What + ' - read only is the point (by an effective access check)' + $marker) }
     }
   }
 }

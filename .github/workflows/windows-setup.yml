@@ -228,59 +228,6 @@ jobs:
 
       # What the probe found, posted where a reader without a token can see it. The recovery workflow learned this first: a failure whose reason exists
       # only inside a job log gets merged red by accident, because the next person cannot open it.
-      - name: what the probe found, on the pull request
-        if: failure()
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # A reporter, not a judge. This step runs only when the job has already failed, and a comment that cannot be posted must not add a second red
-          # to it - the next person would chase the reporter instead of the defect. Every path below says what it did and ends 0.
-          $ErrorActionPreference = 'Continue'
-          $capture = Join-Path $env:TEMP 'assert-service-access.out'
-          if (-not (Test-Path -LiteralPath $capture)) { Write-Host 'the probe wrote no output: it did not run'; exit 0 }
-          function Redact {
-            param([string]$Text)
-            $Text = [regex]::Replace($Text, '(?i)(password|secret|token|apikey|api_key)\s*=\s*[^\s;]+', '$1=***')
-            $Text = [regex]::Replace($Text, '(?i)postgres(ql)?://[^@\s]+@', 'postgresql://***@')
-            return $Text
-          }
-          $tail = @(Get-Content -LiteralPath $capture -ErrorAction SilentlyContinue)
-          $tail | ForEach-Object { Write-Host $_ }
-          $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
-          if ($env:GITHUB_EVENT_NAME -ne 'pull_request' -or $null -eq $event.pull_request) { Write-Host 'not a pull request: the output above is the record'; exit 0 }
-          $head = $event.pull_request.head.sha
-          $body = @(
-            ('**The service-access probe on `' + $head.Substring(0, 8) + '` failed.** Every line it printed is below, so the finding names itself rather than needing this log.')
-            ''
-            '```'
-            (Redact ($tail -join [Environment]::NewLine))
-            '```'
-          ) -join [Environment]::NewLine
-          # `gh` is not usable in this job and no ordering fixes that: it shells out to git, and the step before this one takes Git off the machine on
-          # purpose. The REST API needs nothing but the token, so this reporter does not depend on another step's side effects. That is also why the
-          # first version of it posted nothing and said so only in a job log nobody could read.
-          $uri = 'https://api.github.com/repos/' + $env:GITHUB_REPOSITORY + '/issues/' + $event.pull_request.number + '/comments'
-          $payload = ConvertTo-Json -Compress -Depth 4 @{ body = $body }
-          $headers = @{
-            Authorization          = 'Bearer ' + $env:GH_TOKEN
-            Accept                 = 'application/vnd.github+json'
-            'X-GitHub-Api-Version' = '2022-11-28'
-            'User-Agent'           = 'clinic-setup-lane'
-          }
-          try {
-            $posted = Invoke-RestMethod -Method Post -Uri $uri -Headers $headers -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($payload))
-            Write-Host ('the probe output was posted to the pull request as comment ' + $posted.id)
-          }
-          catch {
-            # In the summary as well as the log: this step's whole purpose is to put the finding somewhere a reader without a token can see it, and a
-            # report of its own failure has to be somewhere that reader looks.
-            $said = 'THE COMMENT COULD NOT BE POSTED (' + $_.Exception.Message + '): the probe output above is the only record of this failure, and reading a job log needs a token this lane does not have'
-            Write-Host $said
-            if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $said -Encoding utf8 }
-          }
-          exit 0
-
       # The payload is a download, and the installer deletes it: the clinic has to keep working once it is gone. So it goes now, and the three
       # services are restarted, before the assertion below asks for the clinic. An installation that still runs from where it was unpacked fails
       # here, on the runner, rather than on a clinic's machine the day someone tidies up their downloads.
@@ -289,6 +236,9 @@ jobs:
         env:
           PATH: 'C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Program Files\PowerShell\7'
         run: |
+          # Captured as well as printed: a red in this step has to say why somewhere a person can read it, and a job log needs a token.
+          $capture = Join-Path $env:TEMP 'step-payload-deleted.out'
+          & {
           $ErrorActionPreference = 'Stop'
           Remove-Item -LiteralPath 'D:\payload' -Recurse -Force
           if (Test-Path -LiteralPath 'D:\payload') { throw 'the payload is still on the machine' }
@@ -298,12 +248,15 @@ jobs:
             (Get-Service -Name $name).WaitForStatus('Running', [TimeSpan]::FromSeconds(120))
             Write-Host ($name + ': ' + (Get-Service -Name $name).Status)
           }
-
+          } *>&1 | Tee-Object -FilePath $capture
       # The repair path, on the machine that just had the problem: re-apply the permissions without re-running the installation, then ask the same
       # question again. This is the sequence a clinic would be walked through on the phone, so it is the sequence that is proved.
       - name: the permissions can be repaired in place, and the clinic still works afterwards
         shell: powershell
         run: |
+          # Captured as well as printed: a red in this step has to say why somewhere a person can read it, and a job log needs a token.
+          $capture = Join-Path $env:TEMP 'step-repair.out'
+          & {
           $ErrorActionPreference = 'Stop'
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\native-stack.ps1 -ServicesOnly
           if ($LASTEXITCODE -ne 0) { throw "native-stack.ps1 -ServicesOnly failed at its step $LASTEXITCODE" }
@@ -314,13 +267,16 @@ jobs:
           $poll = Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\setup\wait-for-ready.ps1'
           & powershell -NoProfile -ExecutionPolicy Bypass -File $poll -Url 'https://clinic.local/health/ready' -TimeoutSeconds 180
           if ($LASTEXITCODE -ne 0) { throw 'the clinic did not answer 200 after a repair' }
-
+          } *>&1 | Tee-Object -FilePath $capture
       # The assertion, made again here rather than taken from the install's own log: the clinic answers on its address, with the certificate
       # verified, and every service it needs is running. A step that trusted the install's word for it would pass on an installation that announced
       # a state it had not established.
       - name: the clinic answers, and the services are running
         shell: powershell
         run: |
+          # Captured as well as printed: a red in this step has to say why somewhere a person can read it, and a job log needs a token.
+          $capture = Join-Path $env:TEMP 'step-answers.out'
+          & {
           $ErrorActionPreference = 'Stop'
           [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
           # 079: the services are `Running` before the API is ready to serve, and `-TimeoutSec` bounds a request rather than retrying a status - so a
@@ -342,7 +298,7 @@ jobs:
           $record = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json' -Raw | ConvertFrom-Json
           Write-Host ('trusted root: ' + $record.thumbprint + ' for ' + $record.address)
           if ($record.address -ne 'https://clinic.local') { throw ('the trust record names ' + $record.address) }
-
+          } *>&1 | Tee-Object -FilePath $capture
       # Git and Node back, for the steps after this one: the runner's own post steps (the checkout's and setup-node's among them) run after the
       # job's steps and expect both. `always()` because the install may be what failed, and a runner left without them fails the job for a reason
       # that is not this lane's.
@@ -377,8 +333,69 @@ jobs:
             Get-Content -LiteralPath $_.FullName -Tail 200
           }
           foreach ($name in @('clinic-api', 'clinic-worker', 'clinic-gateway')) {
-            foreach ($suffix in @('.out.log', '.err.log')) {
+            # `.wrapper.log` as well: WinSW writes its own start-up failure there, and the gateway's `.out.log`/`.err.log` were both empty on
+            # `3dc9cb54` when it refused to start - the one file that would have said why was the one nobody collected.
+            foreach ($suffix in @('.out.log', '.err.log', '.wrapper.log')) {
               $path = Join-Path 'C:\ProgramData\Kelancare\Logs' ($name + $suffix)
               if (Test-Path -LiteralPath $path) { Write-Host "=== $path"; Get-Content -LiteralPath $path -Tail 80 }
             }
           }
+
+      # The reporter is the LAST step of the job, and that is the fix, not a detail: `if: failure()` sees only the steps before it, and this reporter
+      # used to sit ahead of the deletion, repair and answer steps - so their failures were reported nowhere a reader without a token could look, which
+      # is why `3dc9cb54`'s red said only "step 20 failed".
+      - name: what the steps found, on the pull request
+        if: failure()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # A reporter, not a judge: this step runs when the job has already failed, and a comment that cannot be posted must not add a second red.
+          # Every path below says what it did and ends 0.
+          $ErrorActionPreference = 'Continue'
+          function Redact {
+            param([string]$Text)
+            $Text = [regex]::Replace($Text, '(?i)(password|secret|token|apikey|api_key)\s*=\s*[^\s;]+', '$1=***')
+            $Text = [regex]::Replace($Text, '(?i)postgres(ql)?://[^@\s]+@', 'postgresql://***@')
+            return $Text
+          }
+          $files = New-Object System.Collections.Generic.List[string]
+          $probe = Join-Path $env:TEMP 'assert-service-access.out'
+          if (Test-Path -LiteralPath $probe) { $files.Add($probe) }
+          foreach ($file in @(Get-ChildItem -Path $env:TEMP -Filter 'step-*.out' -ErrorAction SilentlyContinue)) { $files.Add($file.FullName) }
+          if ($files.Count -eq 0) { Write-Host 'no step captured any output: nothing ran before this step'; exit 0 }
+          $sections = New-Object System.Collections.Generic.List[string]
+          foreach ($file in $files) {
+            $tail = @(Get-Content -LiteralPath $file -ErrorAction SilentlyContinue)
+            Write-Host ('===== ' + $file)
+            $tail | ForEach-Object { Write-Host $_ }
+            $sections.Add('**' + (Split-Path -Leaf $file) + '**' + [Environment]::NewLine + '```' + [Environment]::NewLine + (Redact ($tail -join [Environment]::NewLine)) + [Environment]::NewLine + '```')
+          }
+          $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+          if ($env:GITHUB_EVENT_NAME -ne 'pull_request' -or $null -eq $event.pull_request) { Write-Host 'not a pull request: the output above is the record'; exit 0 }
+          $head = $event.pull_request.head.sha
+          $body = @(
+            ('**The setup lane on `' + $head.Substring(0, 8) + '` failed.** Every step that captured its output is below, so a failure names itself rather than needing a job log nobody can open.')
+            ''
+          ) + $sections
+          $bodyText = $body -join ([Environment]::NewLine + [Environment]::NewLine)
+          # `gh` is not usable in this job and no ordering fixes that: it shells out to git, and an earlier step takes Git off the machine on purpose.
+          # The REST API needs nothing but the token.
+          $uri = 'https://api.github.com/repos/' + $env:GITHUB_REPOSITORY + '/issues/' + $event.pull_request.number + '/comments'
+          $payload = ConvertTo-Json -Compress -Depth 4 @{ body = $bodyText }
+          $headers = @{
+            Authorization          = 'Bearer ' + $env:GH_TOKEN
+            Accept                 = 'application/vnd.github+json'
+            'X-GitHub-Api-Version' = '2022-11-28'
+            'User-Agent'           = 'clinic-setup-lane'
+          }
+          try {
+            $posted = Invoke-RestMethod -Method Post -Uri $uri -Headers $headers -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($payload))
+            Write-Host ('the captured output was posted to the pull request as comment ' + $posted.id)
+          }
+          catch {
+            $said = 'THE COMMENT COULD NOT BE POSTED (' + $_.Exception.Message + '): the output above is the only record of this failure, and reading a job log needs a token this lane does not have'
+            Write-Host $said
+            if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $said -Encoding utf8 }
+          }
+          exit 0

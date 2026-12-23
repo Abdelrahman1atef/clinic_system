@@ -198,12 +198,14 @@ jobs:
           $second = @(& powershell @argv 2>&1 | ForEach-Object { "$_" })
           $secondCode = $LASTEXITCODE
           $second | ForEach-Object { Write-Host $_ }
-          $row = @($second | Where-Object { $_ -like '*clinic-recovery can create a directory under Uploads*' -and $_ -like '*must not*' })
+          # The marker, not the sentence: `effcab47` reworded every row ("can create" -> "may create") and this case went red on a row that was doing
+          # exactly what it should. A test that reads prose is a test that fails when the prose improves.
+          $row = @($second | Where-Object { $_ -like '*row=recovery-cannot-write-uploads*' -and $_ -like '*FAIL*' })
           if ($secondCode -eq 0) {
             throw 'the probe passed a tree where the recovery account can write the uploads: that row cannot fail, so it is not a check'
           }
           if ($row.Count -eq 0) {
-            throw 'the probe failed, but not on the row this case is about (clinic-recovery can create a directory under Uploads ... must not). Its rows are above.'
+            throw 'the probe failed, but not on the row this case is about (row=recovery-cannot-write-uploads on a FAIL line). Its rows are above.'
           }
           $line = 'the negative row went red on the deliberate grant: ' + $row[0].Trim()
           Write-Host ('PASS ' + $line)
