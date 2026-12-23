@@ -26,7 +26,6 @@ describe('entitlement resolution follows a plan written behind the API', () => {
     await prisma.organization.update({ where: { id: ctx.organizationId }, data: { plan_id: planId } });
     await entitlementService.bust(ctx.organizationId);
   });
-  afterAll(disconnectDb);
 
   it('serves the plan it resolved first', async () => {
     const before = await entitlementService.resolve(ctx.organizationId);
@@ -131,3 +130,7 @@ describe('a local installation resolves without reading a plan (079 #552)', () =
     expect(hosted.readOnlyModules).toContain('core.accounting');
   });
 });
+
+// One teardown for the whole file: the second describe needs the singleton `prisma`, so a teardown inside the first one closed the connection before
+// the local-profile cases could use it (`Error: Connection is closed`).
+afterAll(disconnectDb);
