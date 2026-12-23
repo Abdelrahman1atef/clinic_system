@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2 } from 'lucide-react';
 import * as invoicesApi from '../../api/invoices';
@@ -12,14 +13,14 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { formatMoney } from '../../utils/money';
-import { Alert, Button, Input, Modal, SegmentedControl, Skeleton } from '../ui';
+import { Alert, Button, Input, Modal, SegmentedControl, Skeleton, useToast } from '../ui';
 import { ledgerNotice } from '../../utils/ledger-notice';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { ReportMenu } from '../reports/ReportMenu';
 import { loadOrganizationHeader, patientHeaderOf } from './reportHeaders';
 import { buildInvoicePdfBlob } from './invoicePdf';
 import { buildPaymentTicketBlob } from './ticketPdf';
-import { invoiceLabel, lineDescription, personName, warningKey } from './status';
+import { invoiceLabel, invoicePath, lineDescription, personName, warningKey } from './status';
 import { useCurrency } from '../../hooks/useCurrency';
 import { PERCENT_STEP } from '../../utils/currencyUnits';
 
@@ -49,6 +50,12 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
   const units = useCurrency();
   const [toothMode] = useToothLabelMode();
   const { user } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+  // #536 (owner 2026-12-23): the payments this dialog has already announced. The dialog can be closed and reopened on the same
+  // invoice, and the same Idempotency-Key then makes the server replay the payment it already took — a second notice would say
+  // money was taken twice for one payment.
+  const announced = useRef(new Set<string>());
   const [loaded, setLoaded] = useState<invoicesApi.Invoice | null>(null);
   const [issued, setIssued] = useState<invoicesApi.Invoice | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -136,8 +143,11 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
     setEinvoiceFix(null);
     try {
       let payAmount = amount;
+      // The invoice the payment lands on: the draft becomes the issued invoice, which carries the number the notice names.
+      let onInvoice = invoice;
       if (invoice.status === 'draft') {
         const now = await invoicesApi.issue(invoice.id);
+        onInvoice = now;
         setIssued(now);
         // #129: taking the payment is not the moment to discover the accounts recorded nothing - say it here, before the dialog closes.
         setLedgerNote(ledgerNotice(now, t));
@@ -151,6 +161,20 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
       const recorded = await paymentsApi.create(invoiceId, body, keyFor(JSON.stringify([invoiceId, body])));
       setSaved(recorded);
       onSaved?.(recorded);
+      // #536: a light notice at the top of the screen, so the desk sees the payment recorded while looking at the board. Only a
+      // payment that took money reaches this line — an issue-only draft returned above, and a replay of the same payment is silent.
+      if (!announced.current.has(recorded.id)) {
+        announced.current.add(recorded.id);
+        toast.show({
+          variant: 'success',
+          message: t('payment.toast_recorded', {
+            amount: money(recorded.amount),
+            number: invoiceLabel(onInvoice, t('invoice.draft')),
+            patient: personName(onInvoice.patient, i18n.language),
+          }),
+          action: { label: t('payment.open_invoice'), onClick: () => { onClose(); navigate(invoicePath(onInvoice.id)); } },
+        });
+      }
     } catch (err) {
       setVatStale(isVatChanged(err));
       setVatLines(isVatChanged(err) ? vatChangeLines(err.details, t) : []);

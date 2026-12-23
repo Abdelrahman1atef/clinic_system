@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as invoicesApi from '../../../api/invoices';
 import * as paymentsApi from '../../../api/payments';
@@ -64,10 +64,12 @@ describe('<PaymentDialog> and an invoice the accounts did not record (#129)', ()
     await waitFor(() => expect(screen.getByTestId('payment-saved')).toBeTruthy());
     // The notice itself, by the marker it renders with - not by one of its sentences: a posted invoice that slipped through and rendered the
     // *other* sentence would still be a warning about an invoice the accounts did record, and a string check for one sentence would miss it.
-    expect(screen.getByTestId('ledger-notice')).toBeTruthy();
-    expect(screen.getByText(/not activated yet/i)).toBeTruthy();
-    // And the number it names is the invoice's, not a placeholder.
-    expect(screen.getByText(/INV-2026-0007/)).toBeTruthy();
+    const notice = screen.getByTestId('ledger-notice');
+    expect(notice).toBeTruthy();
+    expect(within(notice).getByText(/not activated yet/i)).toBeTruthy();
+    // And the number it names is the invoice's, not a placeholder. Read inside the notice: #536's payment notice names the same
+    // invoice number, so a page-wide text query would find the toast's copy as readily as the ledger's warning.
+    expect(within(notice).getByText(/INV-2026-0007/)).toBeTruthy();
   });
 
   it('says it when the invoice issues with nothing to pay, the other state the form never returns to', async () => {
