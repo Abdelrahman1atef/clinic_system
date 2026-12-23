@@ -90,10 +90,13 @@ $nodeArguments += $arguments
 $previous = Get-Location
 try {
   if ($WorkDir -ne '' -and (Test-Path -LiteralPath $WorkDir)) { Set-Location -LiteralPath $WorkDir }
-  # `2>&1` on its own would turn the CLI's stderr into an ErrorRecord under `$ErrorActionPreference = 'Stop'`; the output is captured as text instead,
-  # so a refusal is a sentence this script prints rather than an exception it dies on.
-  $output = & $NodeExe @nodeArguments 2>&1 | ForEach-Object { "$_" }
-  $code = $LASTEXITCODE
+  # `2>&1` on a native command under `$ErrorActionPreference = 'Stop'` turns the CLI's stderr into a terminating error in Windows PowerShell 5.1, so the
+  # preference is relaxed around the call and the output is captured as text: a refusal has to arrive as a sentence this script prints, not as an exception
+  # that loses the sentence.
+  $previousPreference = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { $output = & $NodeExe @nodeArguments 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE }
+  finally { $ErrorActionPreference = $previousPreference }
 } finally {
   Set-Location -LiteralPath $previous
 }

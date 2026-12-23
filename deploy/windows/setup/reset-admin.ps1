@@ -123,8 +123,10 @@ $nodeArguments += @($CliScript, 'reset', '--email', $Email, '--recovery-file', $
 $previous = Get-Location
 try {
   if (Test-Path -LiteralPath $WorkDir) { Set-Location -LiteralPath $WorkDir }
-  $output = & $NodeExe @nodeArguments 2>&1 | ForEach-Object { "$_" }
-  $code = $LASTEXITCODE
+  $previousPreference = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { $output = & $NodeExe @nodeArguments 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE }
+  finally { $ErrorActionPreference = $previousPreference }
 } finally {
   Set-Location -LiteralPath $previous
   # The password and the code exist on this disk only while the command runs. A `finally` so a refusal leaves neither behind.

@@ -29,9 +29,16 @@ function Set-RecoveryCodeAclToAdministrators {
 
   $admins = '*S-1-5-32-544'
   $system = '*S-1-5-18'
-  $output = & icacls.exe $Path '/inheritance:r' '/grant:r' ($admins + ':(F)') ($system + ':(F)') 2>&1 | ForEach-Object { "$_" }
-  if ($LASTEXITCODE -ne 0) {
-    return [pscustomobject]@{ Ok = $false; Found = @(); Bad = @('icacls exited ' + $LASTEXITCODE + ': ' + ($output -join ' ')) }
+  # The shape `instance-acl.ps1` already uses on this machine: `/grant:r` for the first grantee and `/grant` for the rest, with the error preference relaxed
+  # around the call. `2>&1` on a native command under `$ErrorActionPreference = 'Stop'` turns icacls's own stderr into a terminating error in Windows
+  # PowerShell 5.1, so the failure arrived as an exception rather than as a code this could report.
+  $arguments = @($Path, '/inheritance:r', '/grant:r', ($admins + ':(F)'), '/grant', ($system + ':(F)'))
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { $output = & icacls.exe @arguments 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE }
+  finally { $ErrorActionPreference = $previous }
+  if ($code -ne 0) {
+    return [pscustomobject]@{ Ok = $false; Found = @(); Bad = @('icacls exited ' + $code + ': ' + ($output -join ' ')) }
   }
 
   $acl = Get-Acl -LiteralPath $Path
