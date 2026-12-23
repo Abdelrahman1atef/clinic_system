@@ -52,8 +52,14 @@ T061 therefore has to state, per edition, what the application needs and what th
 
 - `work-packages/wp-03/spec.md` (this file) — the package specification.
 - `work-packages/wp-03/builds.md` — the T061 deliverable: supported Windows releases, editions and architectures, each with the requirement that decides it and the source of that requirement.
-- `work-packages/wp-03/manifest.md` — the T128 component inventory (direct and transitive: Node runtime, Prisma engines, PostgreSQL, Redis, TLS, fonts, certificates, offline prerequisites), with digests, licences and redistribution status.
+- `work-packages/wp-03/manifest.md` — the T128 component inventory of the **clinic payload** (Node runtime, the PostgreSQL archive, the MSYS2 shell, Caddy, age, rclone, WinSW, the Electron shell, the shipped dependency tree, fonts), with digests, licences and redistribution status, generated from the repository's own pins by `manifest-gen.mjs`.
+- `work-packages/wp-03/qualification-x64.md` — the T062 plan, with the rows already measured and the rows that need hardware named separately.
+- `work-packages/wp-03/qualification-arm64.md` — the T063 plan. ARM64 is planned, not proved.
+- `work-packages/wp-03/redis.md` — the T064 assessment. A clinic installs no Redis, so the rights question moved from disclosure to non-distribution.
+- `work-packages/wp-03/manifest-gen.mjs` — the generator the manifest's tables come from, so the inventory is read out of the pins rather than retyped.
 - Register rows: child records for T061–T064 and T128, and evidence slots `EV-T061-…` upward.
+
+**What the 2026-12-23 pass changed, and why.** The 2026-12-16 version of `builds.md` and `manifest.md` described the clinic installation as the compose stack: a required Redis server running as a Linux container under Docker Desktop and WSL2, five container images, and a RSALv2/SSPLv1 disclosure to be given to every clinic. The delivery path is the native one (`deploy/windows/native/native-stack.ps1`), and master §7.5 records the decision in its 19 December amendment. Both documents were rewritten against what a clinic actually receives; no source changed.
 
 **A build floor as well as a runtime floor.** Reported from the end-to-end Linux run on 2026-12-16, not from this package: on a 2 GB host the server does not build at all — `tsc` aborts with exit 134 and writes no `dist`, so the API image cannot be produced there whatever the runtime requirements say. `builds.md` must therefore state a memory floor for the **build** step per target, separately from the runtime floor, with the evidence that establishes it. A clinic machine that satisfies the runtime requirement but not the build floor cannot be provisioned from source, and that is a supported-configuration answer, not an operational footnote.
 
@@ -111,8 +117,11 @@ T061 therefore has to state, per edition, what the application needs and what th
 
 | Child | Implemented revision | Environment | Test result | Artifact | Review | Remaining |
 |---|---|---|---|---|---|---|
-| WP-03-T061-01 | — | Repository only | — | `builds.md` | — | Not started |
-| WP-03-T061-02 | — | Repository only | — | `builds.md` | — | Not started |
-| WP-03-T061-03 | — | Repository only | — | `manifest.md` | — | Not started |
+| WP-03-T061-01 | `b12641a3` (documents) | Repository only | Reviewed at the pull request head | `builds.md` §4-6 | Pull request review | Document written against the native delivery path; the client-edition claim rests on the owner's machine only |
+| WP-03-T061-02 | `b12641a3` (documents) | Repository only | Reviewed at the pull request head | `builds.md` §8 | Pull request review | Every open item names its closing task or decision; Redis on Windows is closed |
+| WP-03-T061-03 | `b12641a3` (documents) | Repository only | `manifest-gen.mjs` reproduces every table in `manifest.md` | `manifest.md`, `manifest-gen.mjs` | Pull request review | Three notice questions in `manifest.md` §6 are unverified and are filed as #496 |
+| WP-03-T062-01 | `b12641a3` (documents) | Windows Server 2025 x64, run `51311453499`; the owner's Windows 11 Home 26H2 | Mechanism rows pass; the client-edition rows are listed as unmeasured | `qualification-x64.md` | Pull request review | The version check T062's exit condition needs is filed as #497 |
+| WP-03-T063-01 | `b12641a3` (documents) | No ARM64 build or run. The host exists: GitHub hosts Windows 11 Arm64 runners (`windows-11-arm`), a client edition, arm64 | Not run | `qualification-arm64.md` | Pull request review | ARM64 is planned, not proved; the block is that EDB publishes no Windows ARM64 PostgreSQL archive, and #507 is the run that will demonstrate it |
+| WP-03-T064-01 | `b12641a3` (documents) | Repository only; the `queue-driver` job and `redis-callers.test.ts` are the contract tests | Contracts pass on the no-Redis profile | `redis.md` | Pull request review | Decided: a clinic installs no Redis, so no Redis licence is disclosed to a clinic |
 
 Evidence IDs are reserved as `EV-T061-01-…` upward in the [register](../../progress-register.md). Nothing in this package counts as implemented, verified or accepted until a reviewer accepts it at an exact head, and T062–T064 stay blocked on T015 regardless of how complete the T061 documents are.

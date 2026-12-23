@@ -44,7 +44,7 @@ const invoice = {
   items: [],
 } as unknown as Invoice;
 
-const org = (details: { address?: string | null; phone?: string | null; payment_instructions?: string | null }) => ({
+const org = (details: { address?: string | null; phone?: string | null; payment_instructions?: string | null; address_ar?: string | null; payment_instructions_ar?: string | null }) => ({
   name: 'El Nour Dental Clinic',
   name_ar: 'عيادة النور للأسنان',
   tax_id: '310012345600003',
@@ -82,6 +82,37 @@ describe('invoice foot - the clinic details', () => {
     expect(doc).toContain('El Nour Dental Clinic');
     expect(doc).toContain('27 El Gomhoria St, Mansoura');
     expect(doc).toContain('InstaPay clinic@instapay');
+  });
+
+  // #466: the address and the payment line print in the document's own language, falling back to the one that is filled.
+  it('prints each language on its own document when the clinic has filled both', () => {
+    const both = org({
+      address: '27 El Gomhoria St, Mansoura',
+      address_ar: '٢٧ شارع الجمهورية، المنصورة',
+      payment_instructions: 'InstaPay clinic@instapay',
+      payment_instructions_ar: 'فودافون كاش 01001234567',
+    });
+    const arabic = foot(both, true);
+    expect(arabic).toContain('٢٧ شارع الجمهورية، المنصورة');
+    expect(arabic).toContain('فودافون كاش 01001234567');
+    expect(arabic).not.toContain('27 El Gomhoria St, Mansoura');
+    expect(arabic).not.toContain('InstaPay clinic@instapay');
+    const english = foot(both, false);
+    expect(english).toContain('27 El Gomhoria St, Mansoura');
+    expect(english).toContain('InstaPay clinic@instapay');
+    expect(english).not.toContain('٢٧ شارع الجمهورية، المنصورة');
+    expect(english).not.toContain('فودافون كاش 01001234567');
+  });
+
+  it('keeps the foot on both documents when the clinic has filled only one language', () => {
+    const englishOnly = org({ address: '27 El Gomhoria St, Mansoura', payment_instructions: 'InstaPay clinic@instapay' });
+    expect(foot(englishOnly, true)).toContain('27 El Gomhoria St, Mansoura');
+    expect(foot(englishOnly, true)).toContain('InstaPay clinic@instapay');
+    expect(foot(englishOnly, false)).toContain('27 El Gomhoria St, Mansoura');
+    const arabicOnly = org({ address_ar: '٢٧ شارع الجمهورية، المنصورة', payment_instructions_ar: 'فودافون كاش 01001234567' });
+    expect(foot(arabicOnly, true)).toContain('٢٧ شارع الجمهورية، المنصورة');
+    expect(foot(arabicOnly, false)).toContain('٢٧ شارع الجمهورية، المنصورة');
+    expect(foot(arabicOnly, false)).toContain('فودافون كاش 01001234567');
   });
 
   it('prints exactly the foot it printed before when all three are blank', () => {

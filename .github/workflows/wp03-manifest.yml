@@ -1,0 +1,56 @@
+name: WP-03 manifest
+
+# 079 (WP-03 T061-03): the guard that keeps `manifest.md` equal to the tables `manifest-gen.mjs` prints from the pins.
+#
+# It needs a workflow of its own because every other workflow ignores `specs/**`. A pull request that moves a pin in
+# `native-stack.ps1` and regenerates the manifest changes only `specs/**`, so it would run nothing at all - which is
+# exactly the change this guard exists to catch. The paths below are the guard's own inputs, so it runs when one of
+# them moves and stays out of the way otherwise.
+#
+# The same assertion runs inside `ci.yml`'s server shards, through `server/tests/architecture/wp03-manifest.test.ts`.
+# This job is the one that also fires for a docs-only pull request, and it costs a few seconds.
+
+on:
+  pull_request:
+    paths:
+      - '.nvmrc'
+      - 'package-lock.json'
+      - 'server/package-lock.json'
+      - 'desktop/package.json'
+      - 'deploy/windows/setup/archive-digest.ps1'
+      - 'deploy/windows/setup/build-payload.ps1'
+      - 'deploy/windows/native/native-stack.ps1'
+      - 'specs/079-hybrid-local-first/work-packages/wp-03/manifest-gen.mjs'
+      - 'specs/079-hybrid-local-first/work-packages/wp-03/manifest-check.mjs'
+      - 'specs/079-hybrid-local-first/work-packages/wp-03/manifest.md'
+      - '.github/workflows/wp03-manifest.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  manifest:
+    name: the manifest equals the pins
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # The files this workflow names are checked before anything runs, so a rename goes red naming the missing file
+      # instead of leaving the job to match nothing and pass. The `paths` filter cannot report a file that moved out
+      # of it: it simply stops firing, and a guard that stops firing looks exactly like a guard that passes.
+      - name: the guard's files are where this workflow says they are
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in \
+            specs/079-hybrid-local-first/work-packages/wp-03/manifest-gen.mjs \
+            specs/079-hybrid-local-first/work-packages/wp-03/manifest-check.mjs \
+            specs/079-hybrid-local-first/work-packages/wp-03/manifest.md; do
+            if [ ! -f "$file" ]; then
+              echo "::error file=$file::the WP-03 manifest guard names a file that is not there - if it moved, this workflow's paths and this list move with it"
+              exit 1
+            fi
+          done
+      - name: the check
+        run: node specs/079-hybrid-local-first/work-packages/wp-03/manifest-check.mjs

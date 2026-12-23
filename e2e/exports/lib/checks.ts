@@ -1,5 +1,6 @@
 import type { Item, ParsedPdf } from './pdf';
-import { ARABIC_LETTER, flat, hasText, skeleton, stripBidi, westernDigits, wordBag } from './text';
+import { ARABIC_LETTER, flat, hasText, skeleton, stripBidi, westernDigits, wordBag, words } from './text';
+import { popplerText } from './poppler';
 import { MARK_TEXT, identifiersOf, type CheckContext, type MarkName } from './spec';
 
 /**
@@ -13,6 +14,26 @@ const A4 = { width: 595.28, height: 841.89 };
 const A5 = { width: 419.53, height: 595.28 };
 const TICKET_WIDTH = 226.77;
 const near = (a: number, b: number, tolerance = 2) => Math.abs(a - b) <= tolerance;
+
+/**
+ * The letters of an Arabic word in the order they were written, folded the same way `skeleton` folds them but not sorted -
+ * this is the comparison that can see a transposition (#511).
+ */
+const ordered = (word: string): string =>
+  [...stripBidi(word).replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627').replace(/\u0649/g, '\u064A').replace(/\u0629/g, '\u0647')]
+    .filter((c) => ARABIC_LETTER.test(c))
+    .join('');
+
+/**
+ * Whether a line holds `needle`: as written for Latin text, and for Arabic by the letters of each word (pdf.js draws a
+ * lam-alef or a joined pair with its letters swapped, so the same text is compared as a set of letters, as `text.ts` does).
+ */
+const holds = (text: string, needle: string): boolean => {
+  if (!ARABIC_LETTER.test(needle)) return text.includes(needle);
+  const wanted = needle.split(/\s+/).filter(Boolean).map(skeleton);
+  const have = new Set(text.split(/[\s:،,؛;()/-]+/).filter(Boolean).map(skeleton));
+  return wanted.every((w) => have.has(w));
+};
 
 const footerZone = (pdf: ParsedPdf, pageNumber: number) => {
   const page = pdf.pages[pageNumber - 1];
@@ -101,6 +122,95 @@ export const checks: Record<string, Check> = {
       if (body.length <= 4) out.push(`the last page (${last.number}) holds only ${body.length} line(s): an orphan block`);
     }
     return out;
+  },
+
+  /**
+   * #483: every line of ink sits inside the page's own margin. The snapshots compare a whole sheet, and a sheet is mostly
+   * white - a block can move or shrink and stay under a 2% ratio. This is the same question asked of the numbers the file
+   * already carries: where does the leftmost line start, where does the rightmost end. The margins are the print
+   * standard's (`client/src/reports/printStandard.ts`: 30 pt on A4, 24 pt on A5), and the ticket's own 10 pt, which is
+   * what its pages measure. One point of slack: a glyph's advance is not its ink, and a rounded coordinate is not a defect.
+   */
+  margins: (pdf, { spec }) => {
+    const out: string[] = [];
+    const margin = spec.size === 'ticket' ? 10 : spec.size === 'A5' ? 24 : 30;
+    const SLACK = 1;
+    for (const page of pdf.pages) {
+      // a rotated run (the cancelled watermark) has a box that says nothing about a line's margin
+      const lines = page.lines.filter((l) => l.items.some((i) => !i.rotated));
+      if (lines.length === 0) continue;
+      const left = Math.min(...lines.map((l) => l.left));
+      const right = Math.max(...lines.map((l) => l.right));
+      if (left < margin - SLACK) out.push(`page ${page.number}: the leftmost line starts at ${left.toFixed(1)} pt, ${(margin - left).toFixed(1)} pt outside the ${margin} pt margin`);
+      if (right > page.width - margin + SLACK) out.push(`page ${page.number}: the rightmost line ends at ${right.toFixed(1)} pt, ${(right - (page.width - margin)).toFixed(1)} pt past the ${margin} pt margin`);
+    }
+    return out;
+  },
+
+  /**
+   * #483: the blocks whose position is part of the promise, read off the coordinates the file already carries. A line that
+   * is not on any page is a failure too - a block that disappears is a bigger change than one that moves.
+   */
+  blocks: (pdf, { spec, lang }) => {
+    const out: string[] = [];
+    for (const block of spec.blocks ?? []) {
+      if (block.lang && block.lang !== lang) continue;
+      const needle = typeof block.line === 'string' ? block.line : block.line[lang];
+      const within = block.within ?? 2;
+      const hits = pdf.pages.flatMap((page) =>
+        page.lines
+          .filter((l) => holds(l.text, needle) && (!block.in || (l.y >= block.in.from && l.y <= block.in.to)))
+          .map((line) => ({ page: page.number, line }))
+      );
+      if (hits.length === 0) {
+        out.push(`${block.name}: no page prints "${needle}", so the block is not where the promise says it is`);
+        continue;
+      }
+      for (const { page, line } of hits) {
+        const at = block.edge === 'left' ? line.left : block.edge === 'right' ? line.right : line.y;
+        if (Math.abs(at - block.at) > within) {
+          out.push(`${block.name}: on page ${page} the "${needle}" line's ${block.edge} edge is at ${at.toFixed(1)} pt, ${(at - block.at).toFixed(1)} pt from the ${block.at} pt it promises`);
+        }
+      }
+    }
+    return out;
+  },
+
+  /**
+   * #511: does the file's own text say what the page draws? Every other Arabic check compares by skeleton - the letters as a
+   * set - because pdf.js reorders the letters of words that are drawn correctly. That makes a transposition invisible: the
+   * invoice's tax number reads back as `الرضييب` where the page draws `الضريبي`, the same seven letters, and fifteen
+   * documents carried it while the matrix stayed green.
+   *
+   * So the comparison uses a second reader that shares no code with pdf.js. A word is reported only when **both readers
+   * agree with each other and differ from the document's own wording**: where they disagree, the reader is at fault and the
+   * file is not, and a check that fired on those would be right about nothing.
+   *
+   * A missing `pdftotext` is a failure, not a skip. A round trip that cannot compare is not a round trip that passed.
+   */
+  roundtrip: (pdf, { spec, lang, file }) => {
+    if (lang !== 'ar') return [];
+    if (!file) return ['the round trip needs the file on disk and was given none'];
+    const other = popplerText(file);
+    if (other === null) {
+      return ['pdftotext is not installed, so the text layer cannot be compared with a second reader - install poppler-utils; a check that cannot compare must not pass'];
+    }
+    const mine = words(pdf.text);
+    const theirs = words(other);
+    const out: string[] = [];
+    for (const needle of spec.required[lang]) {
+      for (const word of needle.split(/\s+/).filter((w) => ARABIC_LETTER.test(w))) {
+        const sk = skeleton(word);
+        const a = mine.find((w) => ARABIC_LETTER.test(w) && skeleton(w) === sk);
+        const b = theirs.find((w) => ARABIC_LETTER.test(w) && skeleton(w) === sk);
+        // one reader does not see the word at all: that is a different question (a missing word), not a transposition
+        if (!a || !b) continue;
+        if (ordered(a) === ordered(b) && ordered(a) !== ordered(word)) {
+          out.push(`"${word}" reads back as "${ordered(a)}" from both readers: the page draws the document's word and the text layer carries another`);
+        }
+      }
+    }
+    return [...new Set(out)];
   },
 
   /** Footer: page x of y on every page, the clinic, the printing user (full); the clinic alone (short). */

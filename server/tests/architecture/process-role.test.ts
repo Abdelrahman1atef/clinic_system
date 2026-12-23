@@ -24,16 +24,57 @@ const blockList = (guard: string): string[] => {
 const blocksOf = (guard: string): string => blockList(guard).join('\n');
 const without = (guard: string): string => blockList(guard).reduce((text, block) => text.replace(block, ''), body);
 
-const WORKER_STARTS = ['startAccountingJobs(', 'startAuditWorker(', 'startBillingJobs(', 'startMessageWorker(', 'startCommunicationJobs(', 'startUsageJobs(', 'startTrialJobs(', 'startLifecycleJobs(', 'startSubscriptionBillingJobs(', 'startCampaignJobs(', 'startPatientImportJobs(', 'provisionAllOrganizations('];
+/**
+ * 079 (WP-02 T018): each scheduler is started inside the ownership block of the responsibility that owns it. This table
+ * is the mapping - a scheduler gated on the wrong responsibility, or written straight into `startServer`, fails here.
+ */
+const SCHEDULED: Array<[string, string]> = [
+  ['accounting', 'startAccountingJobs('],
+  ['audit', 'startAuditWorker('],
+  ['billing', 'startBillingJobs('],
+  ['messages', 'startMessageWorker('],
+  ['communication', 'startCommunicationJobs('],
+  ['usage', 'startUsageJobs('],
+  ['trials', 'startTrialJobs('],
+  ['tenant-lifecycle', 'startLifecycleJobs('],
+  ['subscription-billing', 'startSubscriptionBillingJobs('],
+  ['einvoices', 'startEInvoiceJobs('],
+  ['campaigns', 'startCampaignJobs('],
+  ['patient-imports', 'startPatientImportJobs('],
+];
+
+/** Every `if (owns('<responsibility>')) {` block in the start-up body, each up to its closing brace at that indent. */
+const ownershipBlocks = (): Array<{ responsibility: string; text: string }> => {
+  const out: Array<{ responsibility: string; text: string }> = [];
+  const pattern = /if \(owns\('([a-z-]+)'\)\) \{/g;
+  for (;;) {
+    const match = pattern.exec(body);
+    if (!match) return out;
+    const end = body.indexOf('\n    }', match.index);
+    out.push({ responsibility: match[1], text: body.slice(match.index, end) });
+  }
+};
 
 describe('server.ts process roles', () => {
-  it('starts every worker, scheduler and start-up chore only inside a runsWorkers block', () => {
-    const inside = blocksOf('if (runsWorkers(env.PROCESS_ROLE)) {');
-    const outside = without('if (runsWorkers(env.PROCESS_ROLE)) {');
-    for (const call of WORKER_STARTS) {
-      expect(inside).toContain(call);
-      expect(outside).not.toContain(call);
+  it('starts each scheduler inside the ownership block of its own responsibility, and no other', () => {
+    const blocks = ownershipBlocks();
+    expect(blocks.map((block) => block.responsibility).sort()).toEqual(SCHEDULED.map(([responsibility]) => responsibility).sort());
+    for (const [responsibility, call] of SCHEDULED) {
+      // Inside its own responsibility's block...
+      expect(blocks.find((block) => block.responsibility === responsibility)?.text).toContain(call);
+      // ...and not inside any other one, which is what a copy-pasted block would do.
+      for (const other of blocks.filter((block) => block.responsibility !== responsibility)) {
+        expect(other.text).not.toContain(call);
+      }
     }
+    // And never outside every ownership block: a scheduler written straight into startServer passes the two checks above
+    // by not being in any block at all.
+    const outside = blocks.reduce((text, block) => text.replace(block.text, ''), body);
+    for (const [, call] of SCHEDULED) expect(outside).not.toContain(call);
+  });
+
+  it('keeps the start-up chores that touch every organisation inside a runsWorkers block', () => {
+    expect(blocksOf('if (runsWorkers(env.PROCESS_ROLE)) {')).toContain('provisionAllOrganizations(');
   });
 
   it('binds the HTTP port only inside a runsApi block', () => {

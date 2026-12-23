@@ -103,6 +103,23 @@ jobs:
           $ErrorActionPreference = 'Stop'
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-wait-for-ready.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-wait-for-ready.ps1 failed at its case above' }
+      # 079 (#497): the runtime the payload ships is pinned by digest and by version, and the acceptance test the issue names is a case here - a record
+      # that says one version and an executable that says another must fail, or the check is comparing the build's record with itself.
+      - name: the payload's Node runtime is pinned, and a record that disagrees with it fails
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-runtime-pin.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-runtime-pin.ps1 failed at its case above' }
+      # 079 (WP-03): the qualification record's own cases. The script that measures a clinic's machine writes `not determined` rather than a plausible
+      # value, records an absence as carefully as a presence, and never claims a failure path it did not exercise - which are the properties a record
+      # quoted in a qualification row has to have.
+      - name: the qualification record carries what it read, and invents nothing
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\qualify\test-measure-install.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-measure-install.ps1 failed at its case above' }
       # 079 (#431): the clinic's values survive the trip. The reader that ships - `desktop/installer/read-values.ps1`, loaded by `create-owner.ps1` -
       # gives back a mixed-script Arabic name character for character, reads a UTF-8 values file as UTF-8, and the same name written through the ANSI code
       # page does not survive, which is the defect the UTF-16 writer exists to prevent.
@@ -121,6 +138,16 @@ jobs:
           $ErrorActionPreference = 'Stop'
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-installation-record.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-installation-record.ps1 failed at its case above' }
+
+      # 079 (#545): the clinic's own health check runs with `--ssl-no-revoke`, and what it prints on failure says whether the chain was untrusted or
+      # the revocation check could not be made - two answers that send an operator to two different places. The last case reads both scripts as syntax
+      # trees and fails on any curl invocation that does not hand curl the helper's argv, so a fourth call site cannot be added quietly.
+      - name: the clinic's own health check tells a revocation failure from an untrusted chain
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-health-check.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-health-check.ps1 failed at its case above' }
       # 079: the round trip the acceptance table assumed and never tested - the proof's signing code and the gate's verifying code, in one process.
       # It was broken: a detached signature decoded without its content throws "Invalid signature" for every package, and the gate refused every update.
       - name: a detached manifest signature verifies with the content beside it

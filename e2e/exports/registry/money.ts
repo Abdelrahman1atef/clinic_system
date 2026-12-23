@@ -59,9 +59,36 @@ export const registry: ExportSpec[] = [
     ...base,
     id: 'invoice',
     title: 'Invoice (§12, 022 R12; discounts FIN-05)',
+    // #483: the positions that mean something, measured off the approved page. The English totals panel's left edge is the
+    // edge that moved 65 pt on #476 while the page-one image stayed green. The Arabic block is mirrored into the left half
+    // of the sheet and its labels are right-aligned, so 223.0 is its own promise - the end margin at 565.3 is what the
+    // `margins` check already proves, and repeating it here would say nothing new. The footer strip is the line a reader
+    // uses to know the page is complete, so its baseline is pinned too.
+    blocks: [
+      { name: 'the totals panel', line: 'Patient balance', edge: 'left', at: 416.3, lang: 'en' },
+      { name: 'the totals panel', line: 'رصيد المريض', edge: 'right', at: 223.0, lang: 'ar' },
+      // #484/#483: the footer strip is three lines on an invoice - who printed it, from where, and how to pay it - and
+      // their order is part of the promise: a reader who sees the payment line where the clinic's name belongs is reading a
+      // different document. Pinning each baseline pins the order, because 77.2 > 65.3 > 53.4 > 18.3 and a swap cannot match.
+      { name: 'the footer strip: the clinic line', line: 'Tax number', edge: 'bottom', at: 77.2, lang: 'en', in: { from: 0, to: 110 }},
+      // #511: this needle is the TEXT LAYER's spelling, not the document's. The page draws `الرقم الضريبي`; the file
+      // reads back `الرضييب`, because its ToUnicode table is wrong. A block check locates a line where the file has it, so
+      // the needle follows the file - and #511's fix flips it back to the correct word in the same commit that fixes the
+      // table, so the two can never disagree silently.
+      { name: 'the footer strip: the clinic line', line: 'الرقم الرضييب', edge: 'bottom', at: 77.2, lang: 'ar', in: { from: 0, to: 110 } },
+      { name: 'the footer strip: the address', line: '12 Nile Street', edge: 'bottom', at: 65.3, lang: 'en', in: { from: 0, to: 110 }},
+      { name: 'the footer strip: the address', line: 'شارع النيل', edge: 'bottom', at: 65.3, lang: 'ar', in: { from: 0, to: 110 }},
+      { name: 'the footer strip: how to pay', line: 'InstaPay', edge: 'bottom', at: 53.4, lang: 'en', in: { from: 0, to: 110 }},
+      { name: 'the footer strip: how to pay', line: 'فودافون كاش', edge: 'bottom', at: 53.4, lang: 'ar', in: { from: 0, to: 110 }},
+      { name: 'the footer strip: the page line', line: 'Printed on', edge: 'bottom', at: 18.3, lang: 'en', in: { from: 0, to: 110 }},
+      { name: 'the footer strip: the page line', line: 'تاريخ الطباعة', edge: 'bottom', at: 18.3, lang: 'ar', in: { from: 0, to: 110 }},
+    ],
     required: {
-      en: [...patient.en, 'Invoice INV-2026-00042', 'New consultation', 'Composite filling', 'Scaling and polishing', 'Partially paid', ...invoiceFigures('en'), 'Discount', '16'],
-      ar: [...patient.ar, 'فاتورة INV-2026-00042', 'استشارة جديدة', 'Composite filling', 'Scaling and polishing', ...invoiceFigures('ar'), 'الخصم', '16'],
+      en: [...patient.en, 'Invoice INV-2026-00042', 'New consultation', 'Composite filling', 'Scaling and polishing', 'Partially paid', ...invoiceFigures('en'), 'Discount', '16',
+        // #466: the clinic's own foot in the document's language
+        '12 Nile Street, Mansoura', 'InstaPay smile@instapay'],
+      ar: [...patient.ar, 'فاتورة INV-2026-00042', 'استشارة جديدة', 'Composite filling', 'Scaling and polishing', ...invoiceFigures('ar'), 'الخصم', '16',
+        '١٢ شارع النيل، المنصورة', 'فودافون كاش 01001234567'],
     },
     // the tooth code is an identifier: Western digits in every language (amendment A4, FR-003)
     identifiers: ['INV-2026-00042', PATIENT_ID, '16'],
@@ -237,6 +264,8 @@ export const registry: ExportSpec[] = [
     ...base,
     id: 'platform-invoice',
     title: "The platform's tax invoice to a clinic, in US dollars (§25 rule B18; FR-014)",
+    // #483: the other arrangement in the same family - a left-aligned totals block, pinned at the start margin it sits on.
+    blocks: [{ name: 'the totals block', line: 'Subtotal (excluding VAT)', edge: 'left', at: 30.0, lang: 'en' }],
     // the issuer is the platform: it has no clinic letterhead; the buyer is the clinic
     clinic: { en: 'Clinic Platform Co.', ar: 'شركة منصة العيادة' },
     user: undefined,

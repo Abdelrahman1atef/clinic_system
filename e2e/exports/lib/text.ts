@@ -21,7 +21,7 @@ export const skeleton = (word: string): string =>
     .sort()
     .join('');
 
-const words = (text: string): string[] => stripBidi(text).split(/[\s:،,؛;()/\-]+/).filter(Boolean);
+export const words = (text: string): string[] => stripBidi(text).split(/[\s:،,؛;()/\-]+/).filter(Boolean);
 
 /** Every word of the document, Arabic words as skeletons, others lower-cased as drawn. */
 export const wordBag = (pdf: ParsedPdf): Set<string> => {

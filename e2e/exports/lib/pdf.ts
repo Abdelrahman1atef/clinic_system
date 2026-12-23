@@ -7,6 +7,8 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 export interface Item {
   str: string;
+  /** Drawn at an angle - the cancelled watermark is. Its box is the rotated text's, not a line's, so the margin check skips it. */
+  rotated?: boolean;
   /** Left edge and baseline in PDF points (origin bottom left). */
   x: number;
   y: number;
@@ -75,7 +77,14 @@ export const parsePdf = async (bytes: Uint8Array): Promise<ParsedPdf> => {
     const content = await page.getTextContent();
     const items: Item[] = content.items
       .filter((i): i is typeof i & { str: string; transform: number[]; width: number; dir: string } => 'str' in i && i.str !== '')
-      .map((i) => ({ str: i.str, x: i.transform[4], y: i.transform[5], w: i.width, dir: (i.dir as Item['dir']) ?? 'ltr' }));
+      .map((i) => ({
+        str: i.str,
+        x: i.transform[4],
+        y: i.transform[5],
+        w: i.width,
+        dir: (i.dir as Item['dir']) ?? 'ltr',
+        rotated: Math.abs(i.transform[1]) > 0.01 || Math.abs(i.transform[0]) < 0.99,
+      }));
     pages.push({ number: n, width: x1 - x0, height: y1 - y0, items, lines: linesOf(items) });
   }
   await task.destroy();

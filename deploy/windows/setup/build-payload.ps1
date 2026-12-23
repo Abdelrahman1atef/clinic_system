@@ -103,7 +103,12 @@ if ($nodeSource -eq '') {
 if ($nodeSource -eq '' -or -not (Test-Path -LiteralPath $nodeSource)) { throw 'node.exe was not found: pass -NodeExe, or put it on the PATH' }
 New-Item -ItemType Directory -Path (Join-Path $payload 'node') -Force | Out-Null
 Copy-Item -LiteralPath $nodeSource -Destination (Join-Path $payload 'node\node.exe') -Force
-Say ('    node.exe ' + (& (Join-Path $payload 'node\node.exe') --version))
+# 079 (#497): the runtime is pinned by digest and by version, and the payload does not get built with a different one. Every other binary in this payload
+# was already pinned; this was the file a clinic's services actually execute. `.nvmrc` names the same version, so the file `actions/setup-node` puts on
+# the PATH is the one this pin names - when the runtime moves, the two move together in one pull request.
+. (Join-Path $PSScriptRoot 'runtime-pin.ps1')
+$node = Assert-NodeExe -Path (Join-Path $payload 'node\node.exe') -ExpectedSha256 (Get-NodeExePin) -ExpectedVersion (Get-NodeExeVersion)
+Say ('    node.exe ' + $node.version + ' sha256 ' + $node.sha256)
 
 # 3 - the shell the secret generation runs in
 Step 'the portable Git'
@@ -234,12 +239,16 @@ foreach ($item in @('deploy\local', 'deploy\windows', 'desktop\installer')) {
 }
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'deploy\env.local.example') -Destination (Join-Path $payload 'deploy\env.local.example') -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'install-host.ps1') -Destination (Join-Path $payload 'install-host.ps1') -Force
+# 079 (#497): and the pin travels with it, because `install-host.ps1` dot-sources this file to compare the runtime it is about to run against the runtime
+# this payload recorded. The first payload built with the pin did not stage it, and the installation stopped at `D:\payload\runtime-pin.ps1 is not
+# recognized` on a machine with nothing on it - the check was in the repo and absent from the thing a clinic runs.
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'runtime-pin.ps1') -Destination (Join-Path $payload 'runtime-pin.ps1') -Force
 # 079 (#357): and not the script that built this payload. `deploy\windows\setup\build-payload.ps1` is a build tool - it downloads a portable Git and runs
 # `npm ci` - and it was travelling in every setup because the whole `deploy\windows` tree was copied. The installation runs `install-host.ps1` and
 # `deploy\windows\native\*`; this is the one file in that tree that is not for it.
 $buildScript = Join-Path $payload 'deploy\windows\setup\build-payload.ps1'
 if (Test-Path -LiteralPath $buildScript) { Remove-Item -LiteralPath $buildScript -Force }
-Say '    deploy\, desktop\installer\, install-host.ps1'
+Say '    deploy\, desktop\installer\, install-host.ps1, runtime-pin.ps1'
 
 # 6 - the database archive, as it is: native-stack.ps1 verifies it by content before it unpacks anything
 Step 'the database archive'
@@ -251,7 +260,10 @@ Step 'the manifest'
 $manifest = [ordered]@{
   builtAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
   revision = (& git -C $RepoRoot rev-parse HEAD)
-  node = (& (Join-Path $payload 'node\node.exe') --version)
+  node = $node.version
+  # 079 (#497): what shipped, not what the build intended. The measurement script reads this, and so does the install: a runtime that differs from the
+  # one recorded here is not the runtime that was qualified.
+  nodeSha256 = $node.sha256
   binaries = @{}
   postgresArchive = Split-Path -Leaf $PostgresZip
   postgresArchiveSha256 = (Get-FileHash -LiteralPath (Join-Path $payload (Split-Path -Leaf $PostgresZip)) -Algorithm SHA256).Hash.ToLower()

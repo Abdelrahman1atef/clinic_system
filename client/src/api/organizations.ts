@@ -9,6 +9,9 @@ export interface Organization {
   /** The clinic's own details, printed at the foot of an invoice; a blank field prints nothing. */
   address?: string | null;
   payment_instructions?: string | null;
+  /** #466: the Arabic variant of each. A document prints its own language when that variant is filled, else the other. */
+  address_ar?: string | null;
+  payment_instructions_ar?: string | null;
   currency: string;
   timezone: string;
   /**
@@ -65,7 +68,7 @@ export const update = async (
       Organization,
       'name' | 'name_ar' | 'email' | 'phone' | 'patient_number_prefix' | 'follow_up_window_days' | 'voice_dictation_enabled' | 'mfa_required_for_all'
       | 'services_need_diagnosis' | 'services_need_record' | 'free_follow_ups' | 'license_number' | 'prescription_paper_size' | 'week_starts_on'
-      | 'address' | 'payment_instructions'
+      | 'address' | 'payment_instructions' | 'address_ar' | 'payment_instructions_ar'
     >
   >
 ): Promise<Organization> => (await api.put<Organization>(`/organizations/${id}`, input)).data;

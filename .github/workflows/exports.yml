@@ -85,6 +85,17 @@ jobs:
         run: npx playwright install --with-deps chromium
         working-directory: e2e
 
+      # #511: the round trip reads every Arabic page with a second reader that shares no code with pdf.js, because pdf.js
+      # alone cannot tell a file whose text layer is wrong from a word it read badly. poppler's `pdftotext` is that reader.
+      # The version is the runner image's, not pinned here - what is pinned is the assertion that it exists: `pdftotext -v`
+      # fails the job if the package is missing, and `lib/poppler.ts` fails every Arabic round trip loudly for the same
+      # reason. A check that cannot compare must never report a comparison as clean.
+      - name: the second reader
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils
+          pdftotext -v
+
       - name: build every PDF and check every page
         working-directory: e2e
         env:

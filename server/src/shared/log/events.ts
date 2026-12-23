@@ -38,6 +38,9 @@ export const LOG_EVENTS = {
   'dev.clock_changed': { level: 'warn', fields: ['offset_ms'], description: 'Development clock moved (DEV_TIME_TRAVEL)' },
   'process.started': { level: 'info', fields: ['node', 'pid', 'port'], description: 'Server started and listening' },
   'process.stopping': { level: 'info', fields: ['signal'], description: 'Shutdown signal received, closing connections' },
+  // 079 (WP-02 T018): a process lost the lease on a job responsibility it had claimed, so it stopped running it - another
+  // process may own that responsibility now, and two owners run every job twice.
+  'jobs.ownership_lost': { level: 'error', fields: ['responsibility', 'reason'], description: 'A job responsibility lease was lost, so the responsibility was stopped' },
   // 079 (#280): `queues: null` + `queues_error` is "the counts could not be read", which `queues: {}` used to say as well as "no queues".
   'app.heartbeat': { level: 'info', fields: ['uptime_s', 'queues', 'queues_error', 'disk_free_pct', 'queue_waiting_max'], synthetic: true, description: 'Heartbeat', alert: 'obs-logs-stopped' },
   // 043 (audit 2026-10-25 OPS-01): a readiness check answered 503 — the dependency names only, for obs-not-ready.

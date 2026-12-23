@@ -28,6 +28,34 @@ export interface TableSpec {
   headers: Record<Lang, string[]>;
 }
 
+/**
+ * #483: a block whose position is part of the document's promise. The page-one snapshots compare a whole sheet at a ratio
+ * of the whole sheet, so a block can move 65 pt and stay green; a block is a number, and a number can be asserted.
+ *
+ * The number is measured off the approved page, not read off the code - a number taken from a reading of the layout would
+ * be a second guess layered on the first.
+ */
+export interface Block {
+  /** What the block is, in the words a failure should use: "the totals panel". */
+  name: string;
+  /** A line the block always prints, which locates it. Per language where the wording differs. */
+  line: string | Record<Lang, string>;
+  /** The edge of that line that carries the promise. `bottom` is the line's baseline, measured from the page's foot. */
+  edge: 'left' | 'right' | 'bottom';
+  /** Where that edge must sit: points from the page's left edge, or from its foot for `bottom`. */
+  at: number;
+  /** Points of slack. Default 2 - a glyph's advance is not its ink, and a rounded coordinate is not a defect. */
+  within?: number;
+  /** The language this promise is about, when the layout differs between them (the Arabic totals block is mirrored). */
+  lang?: Lang;
+  /**
+   * The band of the page the block lives in, in points from its foot. Needed when the same words are printed twice - an
+   * invoice's clinic line is in the letterhead and again in the footer strip - so that the block is located by where it is
+   * and not only by what it says.
+   */
+  in?: { from: number; to: number };
+}
+
 export interface ExportSpec {
   id: string;
   title: string;
@@ -61,6 +89,8 @@ export interface ExportSpec {
   forbidden?: string[] | Record<Lang, string[]>;
   /** Whether the digit rule (one system per document: Arabic-Indic in Arabic; `latin` = Western digits in both languages, the prescription) applies. Default: yes when the direction follows the language. */
   digits?: 'language' | 'latin' | 'skip';
+  /** The blocks whose position is part of the promise (#483): the totals panel, the footer strip, the page line. */
+  blocks?: Block[];
   /** Pages are allowed to end short (a long table); default false: a last page of a few lines is an orphan. */
   allowShortLastPage?: boolean;
 }
@@ -78,4 +108,6 @@ export interface Finding {
 export interface CheckContext {
   spec: ExportSpec;
   lang: Lang;
+  /** The file on disk, for the checks that need a second reader (#511). */
+  file?: string;
 }

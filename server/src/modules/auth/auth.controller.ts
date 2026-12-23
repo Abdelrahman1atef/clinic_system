@@ -3,7 +3,7 @@ import { Request, Response } from 'express';
 import * as authService from './auth.service';
 import { successResponse, errorResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
-import { readCookie, setSessionCookie, clearSessionCookie, SESSION_COOKIE_NAME } from '../../shared/cookies';
+import { readCookie, setSessionCookie, clearSessionCookie, cookieLifetimeOf, SESSION_COOKIE_NAME } from '../../shared/cookies';
 import { isAppError } from '../../shared/errors';
 import * as auditService from '../audit/audit.service';
 import { isHandoff } from './auth.handoff';
@@ -38,7 +38,7 @@ const stripRefreshToken = <T extends { refreshToken?: string }>(session: T) => {
  * session therefore leaves a cookie that dies in ten days, not one that claims another thirty.
  */
 const setSession = (res: Response, session: { refreshToken: string; refresh_expires_in?: number }) =>
-  setSessionCookie(res, session.refreshToken, { maxAgeSeconds: session.refresh_expires_in });
+  setSessionCookie(res, session.refreshToken, { maxAgeSeconds: cookieLifetimeOf(session) });
 
 export const login = async (req: Request, res: Response) => {
   const { email, password, remember_me } = req.body as { email: string; password: string; remember_me?: boolean };
