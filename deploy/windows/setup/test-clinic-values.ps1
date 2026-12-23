@@ -78,9 +78,17 @@ try {
   # A name of Arabic letters only, because that is the signature the defect leaves: `FileWrite` on a 1252 machine turns each Arabic character into one
   # question mark, so a name of N characters is stored as N question marks. A mixed name keeps its Latin letters and only its Arabic ones go, which is a
   # different observation and would make this case prove less than it says.
+  # The bytes are built by hand rather than through `[System.Text.Encoding]::GetEncoding(1252)`, because that encoder does not mean the same thing on
+  # both platforms this runs on: on .NET (Linux) it substitutes `?` for an Arabic character, and on .NET Framework (the Windows runner) its best-fit
+  # mapping does something else entirely - the first version of this case asserted the substitution and failed in CI with the name intact and doubled.
+  # What `FileWrite` produces on the affected machine is one `?` per character the ANSI code page cannot carry, and that is what is written here.
   $path = Join-Path $work 'values-ansi.txt'
-  $ansi = [System.Text.Encoding]::GetEncoding(1252)
-  [System.IO.File]::WriteAllBytes($path, $ansi.GetBytes(($nameAr + "`r`n")))
+  $ansiBytes = New-Object System.Collections.Generic.List[byte]
+  foreach ($character in $nameAr.ToCharArray()) {
+    if ([int]$character -lt 128) { $ansiBytes.Add([byte][int]$character) } else { $ansiBytes.Add(0x3F) }
+  }
+  $ansiBytes.AddRange([System.Text.Encoding]::ASCII.GetBytes("`r`n"))
+  [System.IO.File]::WriteAllBytes($path, $ansiBytes.ToArray())
   $oldLines = (Read-TextFile $path) -split "`r?`n"
   Check 'the ANSI form does not survive' (-not [string]::Equals($oldLines[0], $nameAr, [System.StringComparison]::Ordinal)) 'the ANSI form came back intact, so this case cannot tell the two writers apart'
   # One question mark per character the code page cannot carry. The spaces survive - 1252 has them - so the count is of the letters, and the length is
