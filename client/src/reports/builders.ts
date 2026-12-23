@@ -312,6 +312,9 @@ export interface ReportOrganizationHeader {
   address?: string | null;
   phone?: string | null;
   payment_instructions?: string | null;
+  /** #466: the Arabic variant of each. The document prints its own language, falling back to the one that is filled. */
+  address_ar?: string | null;
+  payment_instructions_ar?: string | null;
   logo?: string | null;
 }
 
@@ -324,6 +327,8 @@ export const buildOrganizationHeader = (
     address?: string | null;
     phone?: string | null;
     payment_instructions?: string | null;
+    address_ar?: string | null;
+    payment_instructions_ar?: string | null;
   } | null | undefined,
   logo: string | null | undefined,
   taxLabel: string
@@ -337,6 +342,8 @@ export const buildOrganizationHeader = (
         address: org.address || null,
         phone: org.phone || null,
         payment_instructions: org.payment_instructions || null,
+        address_ar: org.address_ar || null,
+        payment_instructions_ar: org.payment_instructions_ar || null,
         logo: logo || null,
       }
     : null;

@@ -27,6 +27,9 @@ const OPTIONAL_FIELDS = [
   // The clinic's own details at the foot of an invoice: a postal address and a payment instruction. Optional, and blank clears them.
   optionalText('address', 255),
   optionalText('payment_instructions', 255),
+  // #466: the Arabic variants of the same two lines.
+  optionalText('address_ar', 255),
+  optionalText('payment_instructions_ar', 255),
   // MVP v1.37 §12 rule 34: any ISO 4217 code (the shared list), stored upper case.
   currencyBody,
   body('timezone').optional().custom(isTimeZone).withMessage(msg('validation.invalid_value', 'timezone')),

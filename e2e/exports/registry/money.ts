@@ -60,8 +60,11 @@ export const registry: ExportSpec[] = [
     id: 'invoice',
     title: 'Invoice (§12, 022 R12; discounts FIN-05)',
     required: {
-      en: [...patient.en, 'Invoice INV-2026-00042', 'New consultation', 'Composite filling', 'Scaling and polishing', 'Partially paid', ...invoiceFigures('en'), 'Discount', '16'],
-      ar: [...patient.ar, 'فاتورة INV-2026-00042', 'استشارة جديدة', 'Composite filling', 'Scaling and polishing', ...invoiceFigures('ar'), 'الخصم', '16'],
+      en: [...patient.en, 'Invoice INV-2026-00042', 'New consultation', 'Composite filling', 'Scaling and polishing', 'Partially paid', ...invoiceFigures('en'), 'Discount', '16',
+        // #466: the clinic's own foot in the document's language
+        '12 Nile Street, Mansoura', 'InstaPay smile@instapay'],
+      ar: [...patient.ar, 'فاتورة INV-2026-00042', 'استشارة جديدة', 'Composite filling', 'Scaling and polishing', ...invoiceFigures('ar'), 'الخصم', '16',
+        '١٢ شارع النيل، المنصورة', 'فودافون كاش 01001234567'],
     },
     // the tooth code is an identifier: Western digits in every language (amendment A4, FR-003)
     identifiers: ['INV-2026-00042', PATIENT_ID, '16'],

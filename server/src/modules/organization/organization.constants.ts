@@ -12,7 +12,8 @@ export type OrganizationStatus = $Enums.OrganizationStatus;
 export const ORGANIZATION_UPDATABLE_FIELDS = [
   'name', 'name_ar', 'email', 'phone', 'website', 'tax_id', 'license_number',
   // The clinic's own details at the foot of an invoice: a postal address and a payment instruction (blank = nothing printed).
-  'address', 'payment_instructions',
+  // #466: each has its Arabic variant beside it, and a document prints the one in its own language (falling back to the other).
+  'address', 'payment_instructions', 'address_ar', 'payment_instructions_ar',
   'currency', 'timezone', 'locale', 'patient_number_prefix', 'follow_up_window_days',
   // Owner decision 2026-12-22: the clinic's first day of the week (0 Sunday … 6 Saturday) - Saturday unless it chooses.
   'week_starts_on',
