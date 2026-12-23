@@ -18,6 +18,8 @@ What it **does not** qualify, and must never be recorded as qualifying: a client
 
 **The client-edition row that exists**: the owner's Windows 11 Home 26H2, build 26300.10251, AMD Ryzen 7 5800H x64 (master §4.4), on which he has since installed and used the product. That is one row, measured by the person the product is for, and it is recorded in the register as his field acceptance rather than as a run record.
 
+**Row 1, collected by the owner on his own machine on 2026-12-23 - partial.** The services `kelancare-postgres`, `clinic-api`, `clinic-worker` and `clinic-gateway` are all `Running`. `%ProgramData%\KelanCare\trusted-root.json` is present with thumbprint `6E2E090C6BBB3A9C452D8382362DD58A8E9AC503`, `installedAt 2026-12-23T12:28:13Z`, written by the installer. The payload's `Host\node\node.exe` reports `v24.24.0` and `Host\pgsql\bin\psql.exe` reports PostgreSQL `16.11`. A plain `curl.exe https://clinic.local/health/ready` exited 35 with `CRYPT_E_NO_REVOCATION_CHECK` - which §7 records as trusted-but-unverifiable-revocation, not as a broken certificate. **Still missing from the row**: the one-file setup as the install form (this install predates the signed setup), sign-in as the Owner, and the clinic's day. The row stays open until those are in it, and this is what "partial" means when it is written down rather than implied.
+
 **No x64 client edition can come from CI, and this is the answer to the question that gets asked every time.** Every GitHub-hosted **x64** Windows runner is a **Server** edition: `windows-2022` and `windows-2025`, with `windows-latest` and `windows-2025-vs2026` pointing at the latter, and `windows-2019` no longer offered (GitHub's hosted-runner table, read 2026-12-23). GitHub does host one Windows **client** edition, and it is **Windows 11 Arm64** - `windows-11-arm` and `windows-11-vs2026-arm` - so it is arm64 and cannot close an x64 row, though it is the machine [qualification-arm64.md](qualification-arm64.md) now has. A runner proves the mechanism and runs the suite; an x64 client-edition row needs an x64 client machine a person owns, and §3 is written to say so.
 
 ## 3. The rows to qualify
@@ -73,7 +75,28 @@ The runtime floor is measured the same way, one row per release in §3, by recor
 
 A row is qualified when the evidence record carries: head sha, run id or the person and date, the exact OS build and edition from the machine (not from the release name), the architecture, the install form, the payload's runtime version, the database version, and the outcome with the failing step named if it failed. A row is not qualified by: a runner of a different edition, a successful build, a document, or an install that stopped before `/health/ready` answered.
 
-## 7. Order
+## 7. How a row is measured, step by step
+
+The same nine steps on every client machine. Each one names its expected result and where the expectation comes from, so a person who is not a tester can run it and say whether it passed.
+
+1. **Install.** Run the setup, choose the install folder, give the clinic's name and the Owner's e-mail and password. *Expected:* the setup finishes and prints the clinic's address and its sign-in address (`deploy/windows/README.md`, step 10).
+2. **The services are running.** `Get-Service kelancare-postgres, clinic-api, clinic-worker, clinic-gateway`. *Expected:* all four `Running` - those are the names `native-stack.ps1` registers (steps 6, 8, 9).
+3. **The HTTPS gate.** Three checks, because the first one can fail for a reason that has nothing to do with the certificate - see the note below.
+   a. `curl.exe --ssl-no-revoke https://clinic.local/health/ready` *Expected:* an HTTP answer, no certificate error.
+   b. `(Invoke-WebRequest -UseBasicParsing https://clinic.local/health/ready).StatusCode` *Expected:* `200`.
+   c. the thumbprint in `%ProgramData%\KelanCare\trusted-root.json` is present in `Cert:\LocalMachine\Root`. *Expected:* found.
+4. **The runtime the installation carries.** `& "$env:ProgramFiles\Kelancare\Host\node\node.exe" --version`. *Expected:* a `v24.x` version, and the exact number is written into the row - it is what §4 exists to pin.
+5. **The database version.** `& "$env:ProgramFiles\Kelancare\Host\pgsql\bin\psql.exe" --version`. *Expected:* PostgreSQL 16.11 (`manifest.md` §2: the pinned EDB archive).
+6. **Sign-in.** Open `https://clinic.local` and sign in as the Owner created in step 1. *Expected:* the clinic opens as that Owner.
+7. **The clinic's day** - `prototype-scope.md` §2, steps 3-8, each with its own expected result: a patient registered and found again; an appointment booked; a visit recorded and completed; an invoice with the correct number and amount; a payment taken and the balance right; the accounting source events posting exactly once.
+8. **The record.** `winver` (or `(Get-ComputerInfo) | Select WindowsProductName, OsBuildNumber`) for the exact build and edition, `$env:PROCESSOR_ARCHITECTURE` for the architecture, then the install form, the two versions from steps 4 and 5, and the outcome of every step above with the first one that failed named. That is §6's list, and nothing less counts.
+9. **Backup and restore are not here.** They belong to WP-05 (T039, T040) and a row does not fill them; a qualification row that claimed a restore it never performed would be the worst kind of green.
+
+**A plain `curl.exe https://clinic.local/health/ready` fails on a stock Windows machine, and that is expected evidence, not a failure.** It exits **35** with `schannel: next InitializeSecurityContext failed: CRYPT_E_NO_REVOCATION_CHECK (0x80092012)`: the chain built and the certificate is trusted, but curl's Schannel backend demanded a revocation check and the installation's own root has no CRL or OCSP responder to answer it. `--ssl-no-revoke` disables the revocation check **only** - chain validation stays on, so an untrusted root still fails with **60**, `SEC_E_UNTRUSTED_ROOT`, which is the failure this gate exists to catch. Both codes belong in the row's evidence: 35 with `CRYPT_E_NO_REVOCATION_CHECK` means trusted-but-unverifiable-revocation, 60 means not trusted. Reading 35 as "the certificate is broken" sends the next person into the installer for a fault that is not there - and it would make the gate impossible to pass on any machine that cannot reach a CRL, which for an offline clinic is every machine.
+
+**And the product has the same fault in two places**, which is why this is not only a document: `deploy/windows/install-clinic.ps1:793` (step 7 of the Docker-era installation) and `deploy/windows/start-clinic.ps1:141` both run `curl.exe -fsS` against `/health/ready` without `--ssl-no-revoke`, so an installation that cannot reach a CRL would fail its own health check and report it as an untrusted certificate. Filed as [#545](https://github.com/Abdelrahman1atef/clinic_system/issues/545) - the installation path owns the fix; this document owns the gate and the expected evidence.
+
+## 8. Order
 
 1. The version check (§4) - it is the exit condition and everything else is weaker without it. [#497](https://github.com/Abdelrahman1atef/clinic_system/issues/497).
 2. The build-floor record (§5) on `windows-latest`, which is a workflow log away and needs no new hardware.
