@@ -260,7 +260,10 @@ function Get-UninstallEntries {
 }
 
 function Find-ProductEntry {
-  Get-UninstallEntries | Where-Object { $_.DisplayName -like 'Kelan Care*' } | Select-Object -First 1
+  # Every name this product has registered under, because the proof also runs as an upgrade: `KelanCare` is this build, `Kelan Care` and `Kelan Care Server`
+  # are the two before it, and an entry left by either is a product installed on this machine. Matching only the newest name made the proof report "the
+  # installer registered nothing" on an install that had registered, and the listing under it said so.
+  Get-UninstallEntries | Where-Object { $_.DisplayName -like 'KelanCare*' -or $_.DisplayName -like 'Kelan Care*' } | Select-Object -First 1
 }
 
 # Where the product is, from the entry `electron-builder`'s template writes: that key carries no `InstallLocation`, so the directory comes from a
@@ -537,7 +540,7 @@ try {
         Get-Content -LiteralPath $file -Tail 40 | ForEach-Object { Say "      $_" }
       }
     }
-    Fail 5 'the install to register itself' 'no uninstall entry whose DisplayName starts with "Kelan Care", and nothing under Program Files' 'Run the installer without /S on a Windows machine: its details page says which step it stopped at.'
+    Fail 5 'the install to register itself' 'no uninstall entry whose DisplayName starts with "KelanCare" or "Kelan Care", and nothing under Program Files' 'Run the installer without /S on a Windows machine: its details page says which step it stopped at.'
   }
   $located = Get-InstallRoot $entry
   if (-not $located) { Fail 5 'the install to name its directory' "the entry $($entry.DisplayName) carries neither a UninstallString nor a DisplayIcon that names a path" "UninstallString: $($entry.UninstallString); DisplayIcon: $($entry.DisplayIcon)" }
