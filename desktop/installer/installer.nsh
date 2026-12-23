@@ -478,7 +478,18 @@ FunctionEnd
     Pop $R0
     !insertmacro AppendResultLine "installation record: exit $R0 (0 = written, version ${VERSION})"
     ${If} $R0 != 0
+      ; 079 (#434): said out loud, not only written to a log. A record step that fails does not fail the install - the clinic is installed and working
+      ; at this point, and killing it over a missing convenience record would be worse - so without this the operator sees a green wizard while the
+      ; values the receptionist typed are gone, which is the failure #434 exists to prevent, happening silently. Silent installs never block on a box
+      ; nobody is there to dismiss; the result file carries the line either way.
       DetailPrint "The installation record was not written: write-installation-record.ps1 exited $R0. The update gate will refuse every update until it exists."
+      ${IfNot} ${Silent}
+        MessageBox MB_ICONEXCLAMATION|MB_OK "Kelan Care Server is installed and working, but the setup could not write its record of what your clinic is called.$$
+$$
+What this means: the clinic's name, its Arabic name, its country and the Owner's e-mail are not written down on this computer, so an update will refuse to install until the record exists.$$
+$$
+What to do: run this setup again when it is convenient. It keeps the clinic and its data and writes the record. If it says the same thing, send us the file kelancare-setup-result.txt from your temporary folder."
+      ${EndIf}
     ${EndIf}
   ${Else}
     !insertmacro AppendResultLine "installation record: not written - the services did not come up, so no version is claimed"
