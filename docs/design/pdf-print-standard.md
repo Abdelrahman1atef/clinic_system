@@ -236,8 +236,8 @@ Measured on the export harness's own builds (2026-12-22), Arabic and English.
 | business report | the totals row of the acquisition table alone on page 2; a table column header pushed across its neighbour |
 | ticket | a different scale from the rest (8.5 pt body, 7 pt footer) but internally consistent — it is the one document that already followed its own standard |
 | medical report / review notice / detailed report | a 38 % label column (the good pattern) but 10 pt body with 1.5 leading, two rules under the letterhead, no shared section spacing |
-| prescription | A5, and the details block spread across the column; the prescriber block is wide in English and narrow in Arabic, because the wide/narrow test counts characters |
-| every document with a key-value block | the block's shape is classified per language, so the same block can print wide in one language and narrow in the other (measured on the prescription: 32 % label column in English, 48 % in Arabic) |
+| prescription | A5, and the details block spread across the column |
+| every document with a key-value block | the block's shape is still classified per language by default, because the test counts characters; a document that prints in both languages has to decide the shape for the document and pass it (`blockIsWide`), and the prescription is the only one that does. Every other document with a key-value block is a candidate until its two languages are compared, and the comparison is what closes this row |
 | treatment plan / photo consent / chart / perio / skin / stability / visit summary | the same section and totals defects through the shared shell |
 
 ## 4. The invoice as the reference
