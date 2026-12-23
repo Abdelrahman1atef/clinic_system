@@ -3,7 +3,7 @@ import { Request, Response } from 'express';
 import * as authService from './auth.service';
 import { successResponse, errorResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
-import { readCookie, setSessionCookie, clearSessionCookie, SESSION_COOKIE_NAME } from '../../shared/cookies';
+import { readCookie, setSessionCookie, clearSessionCookie, cookieLifetimeOf, SESSION_COOKIE_NAME } from '../../shared/cookies';
 import { isAppError } from '../../shared/errors';
 import * as auditService from '../audit/audit.service';
 import { isHandoff } from './auth.handoff';
