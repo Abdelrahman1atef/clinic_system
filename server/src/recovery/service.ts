@@ -29,7 +29,7 @@ import { answerBackupNow, applyDestinationRequest } from './apply';
 import { claimedDir, claimRequest, countExpired, ensureRequestDirs, expireUnclaimed, latestResult, listPending, retireClaimed, writeResult, type PendingRequest } from './requests';
 import { runBackup } from './run';
 import { resolveSettings, settingsPath } from './settings';
-import { buildProductStatus, productStatusPath, writeProductStatus } from './statusfile';
+import { buildProductStatus, productStatusDirectory, productStatusPath, writeProductStatus } from './statusfile';
 import { HOURLY_INTERVAL_MINUTES, dailyAt, isDue, nextDue } from './schedule';
 import {
   emptyState,
@@ -337,6 +337,7 @@ export const runServiceLoop = async (deps: LoopDeps): Promise<void> => {
    * API is granted read on this and nothing else in the recovery directory.
    */
   const publishStatus = (): void => {
+    fs.mkdirSync(productStatusDirectory(deps.config.recoveryDir), { recursive: true });
     const current = service.current();
     const verdict = verdictOf({
       state: current,

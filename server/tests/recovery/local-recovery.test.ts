@@ -12,7 +12,7 @@ import path from 'path';
 
 import { LocalServiceUnavailableError, readLocalService, requestBackupNow, requestDestination } from '../../src/modules/backup/local-recovery';
 import { listPendingIn, requestsDir } from '../../src/recovery/requests';
-import { productStatusPath, PRODUCT_STATUS_VERSION } from '../../src/recovery/statusfile';
+import { productStatusDirectory, productStatusPath, PRODUCT_STATUS_VERSION } from '../../src/recovery/statusfile';
 
 let root = '';
 let dataRoot = '';
@@ -28,6 +28,7 @@ beforeEach(() => {
   requestsPath = requestsDir(recovery);
   fs.mkdirSync(requestsPath, { recursive: true });
   statusPath = productStatusPath(recovery);
+  fs.mkdirSync(productStatusDirectory(recovery), { recursive: true });
   markerPath = path.join(recovery, 'installed.json');
   process.env.BACKUP_STATUS_FILE = statusPath;
   process.env.RECOVERY_REQUESTS_DIR = requestsPath;

@@ -21,6 +21,12 @@ import type { AppliedSettings, Attempt, KeyCheck, Rehearsal, RecoveryState, Verd
 
 export const PRODUCT_STATUS_VERSION = 1;
 
+/**
+ * Published under its own directory so the grant can be a directory grant. `Recovery` itself holds the state, the rehearsals and the queue and stays closed
+ * to everything but the service; `Recovery\published` holds exactly what the product is meant to read, and the API is granted read on that directory and
+ * nothing above it.
+ */
+export const PRODUCT_STATUS_DIRECTORY = 'published';
 export const PRODUCT_STATUS_FILE_NAME = 'status.json';
 
 export interface ProductStatus {
@@ -56,7 +62,8 @@ export interface ProductStatusRead {
   error: string | null;
 }
 
-export const productStatusPath = (recoveryDir: string): string => path.join(recoveryDir, PRODUCT_STATUS_FILE_NAME);
+export const productStatusDirectory = (recoveryDir: string): string => path.join(recoveryDir, PRODUCT_STATUS_DIRECTORY);
+export const productStatusPath = (recoveryDir: string): string => path.join(productStatusDirectory(recoveryDir), PRODUCT_STATUS_FILE_NAME);
 
 export const buildProductStatus = (input: {
   state: RecoveryState;

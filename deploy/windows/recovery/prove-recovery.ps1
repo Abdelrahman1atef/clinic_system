@@ -395,6 +395,73 @@ Say '    the restore holds every upload the manifest listed, the synthetic file 
 Say ('    record: ' + $rehearsal.record_path)
 Say ('    restored in ' + $rehearsal.restore_seconds + 's, newest dump ' + $rehearsal.rpo_seconds + 's old')
 
+
+# T092: the identity the service actually runs as, and a destination change only it can apply.
+#
+# The service definition names an account; that is what was configured. The status document carries the account the process asked itself for at startup,
+# so this compares the fact with the intent. Then it publishes a destination request from THIS process - the runner's own account, not the service's -
+# and waits for the service to apply it. It can only be applied if `target-guard.sh` ran inside the service process, so a green row here is evidence
+# about the identity rather than about the script. Every restore test before this one ran as SYSTEM, which proves nothing about the identity the product
+# uses; this is the same rule applied to the destination.
+$published = Join-Path $recoveryDir 'published\status.json'
+$queue = Join-Path $recoveryDir 'requests'
+$publishedDeadline = (Get-Date).AddSeconds(60)
+while (-not (Test-Path -LiteralPath $published) -and (Get-Date) -lt $publishedDeadline) { Start-Sleep -Seconds 1 }
+if (-not (Test-Path -LiteralPath $published)) {
+  Fail 6 'the service to publish its status document' ('no file at ' + $published) 'The service writes it at startup and after every attempt; a missing file means it never started, or cannot write its own directory.'
+}
+$document = Get-Content -LiteralPath $published -Raw | ConvertFrom-Json
+if ($document.service.account -ne 'NT SERVICE\clinic-recovery') {
+  Fail 6 'the service to report the account it is actually running as' ([string]$document.service.account) 'The status document carries the account the process read from its own identity. Anything else means the service is not running as the account the definition names, which is the failure this row exists for.'
+}
+Say ('    the service runs as ' + $document.service.account + ', read from the process itself')
+
+function Publish-RecoveryRequest {
+  param([string]$Operation, [string]$Value)
+  $id = [guid]::NewGuid().ToString()
+  $request = @{
+    version = 1
+    request_id = $id
+    operation = $Operation
+    value = $Value
+    requested_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    requested_by = 'prove-recovery'
+  } | ConvertTo-Json -Compress
+  $temporary = Join-Path $queue ($id + '.tmp')
+  [System.IO.File]::WriteAllText($temporary, $request, (New-Object System.Text.UTF8Encoding($false)))
+  Move-Item -LiteralPath $temporary -Destination (Join-Path $queue ($id + '.json'))
+  return $id
+}
+
+$second = $TargetDir + '-second'
+if (-not (Test-Path -LiteralPath $second)) { New-Item -ItemType Directory -Path $second -Force | Out-Null }
+$firstId = Publish-RecoveryRequest -Operation 'set_destination' -Value $second
+$appliedDeadline = (Get-Date).AddSeconds(120)
+$appliedPath = ''
+while ((Get-Date) -lt $appliedDeadline) {
+  Start-Sleep -Seconds 2
+  if (-not (Test-Path -LiteralPath $published)) { continue }
+  $current = Get-Content -LiteralPath $published -Raw | ConvertFrom-Json
+  if ($null -ne $current.settings -and $current.settings.path -eq $second) { $appliedPath = $current.settings.path; break }
+}
+if ($appliedPath -ne $second) {
+  Fail 6 'the service to apply a destination change published from outside it' ([string]$appliedPath) 'The request is a file in Recovery\requests; the service claims it between runs, validates the destination with target-guard.sh under its own identity, and writes its settings document. A request that is never applied means one of those three did not happen - read Recovery\logs and the service log.'
+}
+Say ('    a destination published from outside was applied by the service: ' + $appliedPath)
+$revertId = Publish-RecoveryRequest -Operation 'set_destination' -Value $TargetDir
+$revertDeadline = (Get-Date).AddSeconds(120)
+$reverted = ''
+while ((Get-Date) -lt $revertDeadline) {
+  Start-Sleep -Seconds 2
+  if (-not (Test-Path -LiteralPath $published)) { continue }
+  $current = Get-Content -LiteralPath $published -Raw | ConvertFrom-Json
+  if ($null -ne $current.settings -and $current.settings.path -eq $TargetDir) { $reverted = $current.settings.path; break }
+}
+if ($reverted -ne $TargetDir) {
+  Fail 6 'the destination to be put back after the proof' ([string]$reverted) 'The proof changed the clinic''s destination to prove the change works; leaving it changed would make every later step write to a directory this job made up.'
+}
+Say ('    the destination was put back to ' + $reverted)
+
 # 7 - the clean-up
 Head 7 'the clean-up'
 # The synthetic upload from step 3 goes with the proof: it was never a patient's, and a clinic's Uploads is not a place to leave one.
