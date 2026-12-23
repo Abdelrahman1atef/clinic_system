@@ -64,12 +64,15 @@ function Set-ServiceLogonAccount {
     [Parameter(Mandatory = $true)][string]$Name,
     [Parameter(Mandatory = $true)][string]$Account
   )
-  $previous = $ErrorActionPreference
-  $ErrorActionPreference = 'Continue'
-  try { $output = & sc.exe config $Name ('obj=') $Account ('password=') '' 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE }
-  finally { $ErrorActionPreference = $previous }
-  if ($code -ne 0) {
-    throw ('sc.exe config ' + $Name + ' obj= ' + $Account + ' failed: ' + (($output | Where-Object { $_ -ne '' }) -join ' '))
+  $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $Name + "'") -ErrorAction SilentlyContinue
+  if ($null -eq $service) { throw ('the ' + $Name + ' service is not registered on this machine, so it has no account to change') }
+  # `Win32_Service.Change` and not `sc.exe config`: a virtual account has no password, and the empty one has to reach the SCM as NULL. Windows
+  # PowerShell 5.1 drops an empty-string argument when it builds a native command line, so `password= ''` never arrived and ChangeServiceConfig
+  # answered ERROR_INVALID_PARAMETER - a red that says nothing about the account. A CIM call has no command line to build.
+  try { $changed = Invoke-CimMethod -InputObject $service -MethodName Change -Arguments @{ StartName = $Account; StartPassword = $null } -ErrorAction Stop }
+  catch { throw ('changing the logon account of ' + $Name + ' to ' + $Account + ' failed: ' + $_.Exception.Message) }
+  if ($changed.ReturnValue -ne 0) {
+    throw ('changing the logon account of ' + $Name + ' to ' + $Account + ' returned ' + $changed.ReturnValue + ' from Win32_Service.Change. 22 is an invalid account name - the virtual account does not exist until the service is registered - and 5 is access denied, which means this is not running elevated.')
   }
   return (Assert-ServiceLogonAccount -Name $Name -Expected $Account)
 }

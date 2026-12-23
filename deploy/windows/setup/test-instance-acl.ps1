@@ -129,7 +129,10 @@ Check 'no service definition carries an empty password element' (-not ($nativeSt
 # The definition alone was not enough: on the clean machine `clinic-api` was written as `NT SERVICE\clinic-api` and installed as `LocalSystem`. So the
 # account is set through the service control manager's own tool and then read back - and the read-back is what fails the step.
 Check 'every service has its account set, not only described' (([regex]::Matches($nativeStack, 'Set-ServiceLogonAccount')).Count -ge 2 -and ([regex]::Matches($recovery, 'Set-ServiceLogonAccount')).Count -ge 1) 'the installation never sets the account, and WinSW does not apply <serviceaccount>'
-Check 'and the setter runs sc.exe config, then asserts what the SCM holds' (([regex]::Matches($sharedText, 'sc\.exe config')).Count -ge 1 -and ([regex]::Matches($sharedText, 'Assert-ServiceLogonAccount -Name \$Name')).Count -ge 1) 'the account is written without asking the service control manager whether it took'
+# Through `Win32_Service.Change`, not `sc.exe config`: PowerShell 5.1 drops an empty-string argument when it builds a native command line, so the NULL
+# password a virtual account needs never reached the SCM. And the setter still asserts what the SCM holds afterwards.
+Check 'the setter changes the account through the SCM itself' (([regex]::Matches($sharedText, 'Win32_Service')).Count -ge 1 -and ([regex]::Matches($sharedText, "MethodName Change")).Count -ge 1) 'the account is changed through a command line, which is where the empty password went missing'
+Check 'and it still asserts what the SCM holds afterwards' (([regex]::Matches($sharedText, 'Assert-ServiceLogonAccount -Name \$Name')).Count -ge 1) 'the account is written without asking the service control manager whether it took'
 
 Say 'the repair path runs alone'
 Check 'native-stack has -ServicesOnly' ($nativeStack -match '\[switch\]\$ServicesOnly') 'there is no way to re-apply the permissions without re-running the installation'
