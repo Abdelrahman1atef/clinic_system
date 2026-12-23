@@ -147,14 +147,19 @@ describe('business report (PDF)', () => {
   describe('ReportTable', () => {
     const table = (rtl: boolean) =>
       ReportTable({ title: 'Table', columns: ['Item', 'Count', 'Amount'], rows: [['Filling', '2', '200.00']], total: ['Total', '2', '200.00'], rtl }) as El;
+    // #464/#465: the last data row and the totals row are one block, so a page break cannot leave the totals alone at the top of a
+    // page. The body below the header is therefore that block rather than a list of rows, and these cases read the rows out of it.
     const parts = (el: El) => {
       const [, body] = kids(el);
-      const [header, ...rest] = kids(body);
-      return { header, body: rest };
+      const [header, block] = kids(body);
+      return { header, block, body: kids(block) };
     };
 
     it('keeps the reading order in English', () => {
-      const { header, body } = parts(table(false));
+      const { header, block, body } = parts(table(false));
+      // The structure the keep-together rule depends on: one block below the header, holding the data row and the totals row.
+      // If it is ever flattened back into a list of rows, a page break can separate the totals from their data again.
+      expect(kids(block)).toHaveLength(2);
       expect(cellsOf(header)).toEqual(['Item', 'Count', 'Amount']);
       expect(cellsOf(body[0])).toEqual(['Filling', '2', '200.00']);
       expect(cellsOf(body[1])).toEqual(['Total', '2', '200.00']);

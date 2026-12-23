@@ -192,6 +192,13 @@ block on a page with no medicine on it. Measured on the long prescription (A5, c
 y 367 with 182 pt free, and the kept-together block is 294 pt, so it moves whole. The white space is the price of the
 rule; the fix, if anyone ever wants one, belongs in that document and never in `PRINT`.
 
+### A table's totals row travels with the row above it
+
+The totals row of a table is one block with the data row above it, and the invoice's totals section is one block with its
+QR. A page break between them put a totals row at the top of page 2 with nothing above it - seen on the Arabic business
+report's acquisition table - so the break now falls before the pair instead of between them. The price is white space at
+the foot of the previous page, which is the same trade the foot rule already makes.
+
 ### Arabic rules that the standard depends on
 
 1. Direction is a property of the page and of each paragraph, never of a row's `justifyContent`.

@@ -190,6 +190,15 @@ export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTa
   // the header row is a plain row of the cells already put in reading order (`ordered`), never a reversed row as well
   const headStyle = styles.tableHead;
   const rowStyle = rtl ? styles.tableRowRtl : styles.tableRow;
+  const dataRow = (row: readonly string[], r: number) => (
+    <View key={r} style={rowStyle} wrap={false}>
+      {ordered(row).map(({ cell, index }) => (
+        <Text key={index} style={cellStyle(index)}>
+          {cell}
+        </Text>
+      ))}
+    </View>
+  );
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -201,22 +210,18 @@ export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTa
             </Text>
           ))}
         </View>
-        {rows.map((row, r) => (
-          <View key={r} style={rowStyle} wrap={false}>
-            {ordered(row).map(({ cell, index }) => (
-              <Text key={index} style={cellStyle(index)}>
-                {cell}
-              </Text>
-            ))}
-          </View>
-        ))}
+        {rows.slice(0, total ? Math.max(rows.length - 1, 0) : rows.length).map(dataRow)}
         {total && (
-          <View style={rowStyle} wrap={false}>
-            {ordered(total).map(({ cell, index }) => (
-              <Text key={index} style={cellStyle(index, [styles.total])}>
-                {cell}
-              </Text>
-            ))}
+          // the totals row and the row above it are one block: a page break between them left the totals of the acquisition table alone on page 2
+          <View wrap={false}>
+            {rows.length > 0 && dataRow(rows[rows.length - 1], rows.length - 1)}
+            <View style={rowStyle} wrap={false}>
+              {ordered(total).map(({ cell, index }) => (
+                <Text key={index} style={cellStyle(index, [styles.total])}>
+                  {cell}
+                </Text>
+              ))}
+            </View>
           </View>
         )}
       </View>
