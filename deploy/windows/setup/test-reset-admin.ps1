@@ -93,6 +93,49 @@ foreach ($rule in $looseAcl.Access) {
 }
 Check 'the same reader sees a file that is not administrators-only' (-not (($looseAcl.AreAccessRulesProtected) -and (@($looseSids | Where-Object { $_ -ne 'S-1-5-32-544' -and $_ -ne 'S-1-5-18' }).Count -eq 0))) ('sids=' + ($looseSids -join ','))
 
+# **The negative case, which is the reason the check can be loosened at all.** A file that keeps a grant for `Users` must make the install refuse: exit 4,
+# the file removed, and the sentence naming the principal that was wrong. Without this, "the built-in Administrator is an administrator" is indistinguishable
+# from "anything is allowed", and a check nobody has seen bite is not a check.
+$looseStub = Join-Path $work 'stub-loose.js'
+@'
+const fs = require('fs');
+const { execFileSync } = require('child_process');
+const path = process.argv[process.argv.indexOf('--path') + 1];
+fs.writeFileSync(path, JSON.stringify({ version: 1, code: 'AAAA-BBBB-CCCC', hash: 'x', salt: 'y', created_at: new Date().toISOString(), installation_id: null }), 'utf8');
+// A grant the install step does not write and does not remove: `icacls /grant:r` only replaces the grantees it is given, so this survives - which is
+// exactly how the built-in Administrator's own entry survives on a real machine.
+execFileSync('icacls.exe', [path, '/grant', '*S-1-5-32-545:(R)']);
+process.stdout.write('AAAA-BBBB-CCCC\n');
+'@ | Set-Content -LiteralPath $looseStub -Encoding ASCII
+$looseFile = Join-Path $work 'loose-install\recovery-code.txt'
+$null = New-Item -ItemType Directory -Path (Split-Path -Parent $looseFile) -Force
+$previousPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try { $looseSaid = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setup 'create-recovery-code.ps1') -NodeExe $node -CliScript $looseStub -EnvFile (Join-Path $work 'none.env') -CodeFile $looseFile -ReportFile (Join-Path $work 'loose.json') -CodeOutFile (Join-Path $work 'loose.txt') 2>&1 | Out-String) }
+finally { $ErrorActionPreference = $previousPreference }
+$looseCode = $LASTEXITCODE
+Write-Host $looseSaid
+Check 'a file that keeps a grant for Users is refused with exit 4' ($looseCode -eq 4) ('exit ' + $looseCode)
+Check 'and the file is removed, so a readable code cannot be left behind' (-not (Test-Path -LiteralPath $looseFile)) $looseFile
+Check 'and the sentence names the principal that was wrong' ($looseSaid -match 'S-1-5-32-545') $looseSaid
+
+# And the other side of the same rule: the built-in Administrator account is admitted, because it is an administrator. Proved by granting exactly that
+# account and asking the shipped function, not by trusting the comment that says it is allowed.
+. (Join-Path $setup 'recovery-code-acl.ps1')
+$adminFile = Join-Path $work 'admin-account.txt'
+Set-Content -LiteralPath $adminFile -Value 'x' -Encoding ASCII
+$builtInSid = ''
+try { $builtInSid = (New-Object System.Security.Principal.NTAccount('Administrator')).Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $builtInSid = '' }
+if ($builtInSid -match '^S-1-5-21-(\d+-){3}500$') {
+  $null = & icacls.exe $adminFile '/grant' ('*' + $builtInSid + ':(F)') 2>&1
+  $verdict = Set-RecoveryCodeAclToAdministrators -Path $adminFile
+  Check 'the built-in Administrator account is admitted as an administrator' ($verdict.Ok) (($verdict.Bad) -join '; ')
+}
+else {
+  # Not a skip: a machine without a RID-500 account cannot answer this, and saying so is better than a case that passes by not running.
+  Write-Host ('  SKIP  the built-in Administrator account is admitted - this machine has no S-1-5-21-*-500 account (' + $builtInSid + ')')
+}
+
 $reportText = Get-Content -LiteralPath $report -Raw
 Check 'the report says what it wrote, and where' (($reportText -match '"ok":true') -and ($reportText -match 'recovery-code\.txt')) $reportText
 Check 'the code the summary prints is the code the file was made from' ((Test-Path -LiteralPath $codeOut) -and ((Get-Content -LiteralPath $codeOut -Raw).Trim() -eq 'AAAA-BBBB-CCCC')) 'code.txt'

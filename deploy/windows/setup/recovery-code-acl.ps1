@@ -48,8 +48,17 @@ function Set-RecoveryCodeAclToAdministrators {
     $sid = ''
     try { $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $sid = '' }
     $found += ($sid + ':' + $rule.FileSystemRights.ToString())
+    # **Three principals are admitted, and exactly three.** The Administrators group and SYSTEM are the two the grant writes; the built-in Administrator
+    # account (`S-1-5-21-<machine>-500`) is admitted because it IS an administrator - a file readable by it, the group and SYSTEM, and by nobody else, is
+    # administrators-only by any reading that matters, and the extra ACE grants nothing the group ACE does not. It arrives on the file by itself: the
+    # account that creates a file keeps an explicit entry, which `icacls /grant:r` does not remove because it only replaces the grantees it is given.
+    #
+    # Matched by SID and never by name: `Administrator` is spelled differently in a clinic's language and the SID is not. **Nothing else is admitted** -
+    # no domain administrator heuristic, no "looks like an admin" - so a file that keeps a grant for Users, for Authenticated Users, or for one plain
+    # account still fails, and `test-reset-admin.ps1` proves that it does.
+    $isBuiltInAdmin = ($sid -match '^S-1-5-21-(\d+-){3}500$')
     $allowed = ($rule.AccessControlType -eq 'Allow') -and
-      (($sid -eq $script:AdminsSid) -or ($sid -eq $script:SystemSid)) -and
+      (($sid -eq $script:AdminsSid) -or ($sid -eq $script:SystemSid) -or $isBuiltInAdmin) -and
       (($rule.FileSystemRights.ToString()) -match 'FullControl')
     if (-not $allowed) { $bad += ($sid + ':' + $rule.FileSystemRights.ToString() + ':' + $rule.AccessControlType) }
   }
