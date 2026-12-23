@@ -251,6 +251,27 @@ describe('the second factor on a local installation', () => {
     expect(await mfaService.isRequired(user, hosted)).toBe(true);
   });
 
+  it('answers a local sign-in with a session over the wire, and says the profile has no factor', async () => {
+    // The wire, not the function: this is the response a browser gets, and the field the Security card reads has to be in it. A sibling of `user` was
+    // dropped by `SessionPayload` on every sign-in path, and the card went on offering a factor that would never be asked for.
+    const staff = await createStaff(ctx, ['doctor']);
+    await enrolFactor(staff.userId);
+    const previous = env.DEPLOYMENT_PROFILE;
+    Object.assign(env as unknown as Record<string, unknown>, { DEPLOYMENT_PROFILE: 'local' });
+    try {
+      const res = await login(staff.email);
+      expect(res.status).toBe(200);
+      expect(res.body.data.challenge).toBeUndefined();
+      expect(res.body.data.token).toEqual(expect.any(String));
+      expect(hasCookie(res)).toBe(true);
+      expect(res.body.data.user.mfa).toEqual({ enrolled: true, required: false });
+      // The one the client reads, in the object it reads it from.
+      expect(res.body.data.user.capabilities).toEqual({ mfa: false });
+    } finally {
+      Object.assign(env as unknown as Record<string, unknown>, { DEPLOYMENT_PROFILE: previous });
+    }
+  });
+
   it('while a hosted installation still answers a sign-in with the challenge', async () => {
     // The side that must not change, over HTTP and with the installation's own capabilities: challenge, no session, no cookie.
     const staff = await createStaff(ctx, ['doctor']);
