@@ -125,6 +125,15 @@ This is the rule that fixes the gutter.
 In Arabic the block's container stays left-to-right and the rows are `row-reverse`: react-pdf ignores `space-between`
 under `direction: rtl` and draws a label and its value as one run with the value at the far edge of the sheet.
 
+* A block has **one shape in both languages**. The wide/narrow test above counts characters, and characters belong to the
+  language, so a bilingual document can print the same block wide in one language and narrow in the other. Measured on
+  the current build (A5 prescription, content width 371.5 pt), the prescriber block is wide in English - a `32 %` label
+  column, label at x 24.0, value at x 142.9 - and narrow in Arabic - a `48 %` label column, value at x 24.0 with its
+  label ending at x 395.5 - because its English value is 31 characters and its Arabic value 24, and the threshold is 30.
+  The document decides the shape, not the language: where the two languages would classify a block differently, the
+  longer one wins and the section is given that shape explicitly. A reader comparing the two languages is comparing one
+  document, and it has to be the same document.
+
 ### Tables
 
 * The first column is the row's label and takes twice the width of a figure column (`flex: 2`), or `flex: 3` when it holds
@@ -227,7 +236,8 @@ Measured on the export harness's own builds (2026-12-22), Arabic and English.
 | business report | the totals row of the acquisition table alone on page 2; a table column header pushed across its neighbour |
 | ticket | a different scale from the rest (8.5 pt body, 7 pt footer) but internally consistent — it is the one document that already followed its own standard |
 | medical report / review notice / detailed report | a 38 % label column (the good pattern) but 10 pt body with 1.5 leading, two rules under the letterhead, no shared section spacing |
-| prescription | A5, and the details block spread across the column |
+| prescription | A5, and the details block spread across the column; the prescriber block is wide in English and narrow in Arabic, because the wide/narrow test counts characters |
+| every document with a key-value block | the block's shape is classified per language, so the same block can print wide in one language and narrow in the other (measured on the prescription: 32 % label column in English, 48 % in Arabic) |
 | treatment plan / photo consent / chart / perio / skin / stability / visit summary | the same section and totals defects through the shared shell |
 
 ## 4. The invoice as the reference
@@ -238,7 +248,8 @@ wording, the figures or the order of the document changed.
 
 ## 5. Rollout checklist
 
-Each item is a separate change; none of them changes a word, a figure or a document's order.
+Each item is a separate change; none of them changes a word, a figure or a document's order. The batches they ship in,
+their order, and what each pull request has to carry are in `docs/design/pdf-rollout-plan.md`.
 
 1. **Visit-document shell** (`visitDocumentParts.tsx`): take the type scale and the spacing from `PRINT` (body 9.5,
    paragraphs 1.4 leading, one rule under the letterhead instead of two, section gap 14). *medical report, review notice,
@@ -269,3 +280,10 @@ npx playwright test -c exports/exports.config.ts --update-snapshots   # approve 
 ```
 
 Then read the page images. A layout change that no one has looked at is not done.
+
+**A tab in extracted text is not in the file.** Checked on 2026-12-23 against every document the harness builds (72 files):
+`pdftotext` returns no tab character in any of them, with or without `-layout`, and the file's own text layer holds none.
+On the business report's period line the harness's own reader rebuilds `Period 1 – 3 Oct 2026` with U+0020 around
+U+2013, the spec's needle is the same string with the same characters, and the `fields` check passes; the three words sit
+at x 188.3, 207.0 and 222.9 on one baseline. So a tab seen in extracted text belongs to the extraction that produced it,
+and the first thing to do is re-extract with the harness's own reader before a needle is touched.
