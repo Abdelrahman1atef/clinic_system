@@ -94,7 +94,7 @@ const run = (over: { statusFile?: string; TMPDIR?: string; extraEnv?: Record<str
     },
     encoding: 'utf8',
   });
-  return { status: result.status, stderr: result.stderr, calls: fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) };
+  return { status: result.status, stderr: result.stderr, stdout: result.stdout ?? '', calls: fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) };
 };
 
 // #222: a signalled run is spawned detached and killed as a group afterwards. A phase left running would keep this process's pipe open, which is how
@@ -243,10 +243,46 @@ describe('backup.sh records what the run did (T071-02)', () => {
     expect(insert[0]).toContain("'success'");
     // The count is the last column of the row, and the connection string is the last argument of the call - psql's own rule, visible in the logged
     // line: everything after the database name is ignored on Windows, so the URL goes last and the count stays where the row puts it.
-    expect(insert[0]).toMatch(/, 2\) postgresql:/);
+    // T092: the document count is followed by the attempt id and the scope, and the connection string is still the last argument of the call.
+    expect(insert[0]).toMatch(/, 2, NULLIF\('',''\), 'database_and_documents'\) postgresql:/);
     expect(status()).toMatchObject({ outcome: 'success', documents: 2 });
     expect(r.calls.filter((c) => c.includes('files/scan-1.pdf.age'))).toHaveLength(1);
     expect(r.calls.filter((c) => c.includes('files/scan-2.pdf.age'))).toHaveLength(1);
+  });
+
+  it('carries the attempt id and the scope into the row, the heartbeat and the output', () => {
+    // T092: the identity is minted by the recovery service and reaches the shell in the environment; the scope is decided by the shell from the same
+    // facts the mirror acts on. Both have to appear in all three records, or the service and the screen cannot be correlated with the artifact.
+    const uploads = path.join(tmp, 'uploads');
+    fs.mkdirSync(uploads);
+    dumpCompletes();
+    ageWritesCiphertext();
+    remoteCompletes();
+    nodeDefers();
+    const statusFile = path.join(tmp, 'status.json');
+    const r = run({ statusFile: posix(statusFile), extraEnv: { CLINIC_UPLOAD_DIR: posix(uploads), RECOVERY_ATTEMPT_ID: 'attempt-1234', FAKE_BYPASS_OK: 'ok-group' } });
+
+    expect(r.status).toBe(0);
+    const insert = inserts();
+    expect(insert).toHaveLength(1);
+    expect(insert[0]).toContain("'attempt-1234'");
+    expect(insert[0]).toContain("'database_and_documents'");
+    expect(JSON.parse(fs.readFileSync(statusFile, 'utf8'))).toMatchObject({ outcome: 'success', attempt_id: 'attempt-1234', scope: 'database_and_documents' });
+    expect(r.stdout).toContain('"event":"backup_scope"');
+    expect(r.stdout).toContain('"scope":"database_and_documents"');
+  });
+
+  it('records unknown, not database_only, when a local installation has no documents directory to have covered', () => {
+    // The three values are a contract between the records. A missing uploads directory on a local installation means nobody can say what the clinic's
+    // documents were, and `database_only` would claim the backup was complete while excluding them.
+    dumpCompletes();
+    ageWritesCiphertext();
+    remoteCompletes();
+    nodeDefers();
+    const r = run({ extraEnv: { CLINIC_UPLOAD_DIR: posix(path.join(tmp, 'missing-uploads')), FAKE_BYPASS_OK: 'ok-group' } });
+    expect(r.status).toBe(0);
+    expect(inserts()[0]).toContain("'unknown'");
+    expect(r.stdout).toContain('"scope":"unknown"');
   });
 
   it('records a run stopped in the middle of the dump, and still cleans up after it', async () => {
@@ -327,7 +363,7 @@ exit 0`);
       const insert = inserts();
       expect(insert).toHaveLength(1);
       expect(insert[0]).toContain("'stopped-by-signal'");
-      expect(insert[0]).toMatch(/, 1\) postgresql:/);
+      expect(insert[0]).toMatch(/, 1, NULLIF\('',''\), 'database_and_documents'\) postgresql:/);
       expect(status().documents).toBe(1);
     } finally {
       killGroup();

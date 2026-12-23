@@ -109,20 +109,26 @@ record_run() {
   [ -n "${FAIL_DETAIL:-}" ] || FAIL_DETAIL="$(state_get detail)"
   DOCS="${DOCUMENTS:-$(state_get documents)}"
   DOCS="${DOCS:-0}"
+  # T092: what the run covered and which run it was. Both are read back from the state file for the same reason the document count is: the body runs
+  # in a subshell, and a variable set there is not visible to this trap. An absent scope is `unknown`, never `database_only` - zero documents is a
+  # clinic with no documents as easily as it is a backup that left them out.
+  SCOPE="${SCOPE:-$(state_get scope)}"
+  SCOPE="${SCOPE:-unknown}"
+  ATTEMPT_ID="${RECOVERY_ATTEMPT_ID:-$(state_get attempt_id)}"
   if [ "$RC" = "0" ]; then OUTCOME=success; REASON=""; else OUTCOME=failed; REASON="${FAIL_REASON:-unexpected-exit}"; fi
   NOW_EPOCH="$(date -u +%s)"
   DETAIL="$(printf '%s' "${FAIL_DETAIL:-}" | tr -d "'" | cut -c1-500)"
   # Never let the record itself fail the run: a clinic whose screen is wrong still has its backup, and this trap must not change the exit code.
   if [ -n "${DUMP_URL:-}" ] && command -v "$PSQL" >/dev/null 2>&1; then
-    RECORD_SQL="INSERT INTO backup_runs (id, started_at, outcome, reason, detail, target_kind, documents) VALUES (gen_random_uuid(), to_timestamp(${START_EPOCH:-$NOW_EPOCH}), '${OUTCOME}', NULLIF('${REASON}',''), NULLIF('${DETAIL}',''), CASE WHEN '${BACKUP_REMOTE:-}' LIKE '%:%' THEN 'remote' ELSE 'local' END, ${DOCS})"
+    RECORD_SQL="INSERT INTO backup_runs (id, started_at, outcome, reason, detail, target_kind, documents, attempt_id, scope) VALUES (gen_random_uuid(), to_timestamp(${START_EPOCH:-$NOW_EPOCH}), '${OUTCOME}', NULLIF('${REASON}',''), NULLIF('${DETAIL}',''), CASE WHEN '${BACKUP_REMOTE:-}' LIKE '%:%' THEN 'remote' ELSE 'local' END, ${DOCS}, NULLIF('${ATTEMPT_ID}',''), '${SCOPE}')"
     "$PSQL" -X -q -w -v ON_ERROR_STOP=1 -c "$RECORD_SQL" "$DUMP_URL" >/dev/null \
       || echo "{\"event\":\"backup_record_failed\",\"ts\":\"$TS\"}" >&2
   fi
   # The same facts as a file, at the path the local profile already requires (`BACKUP_HEARTBEAT_FILE`, the dead-man switch the API's readiness
   # reads). This is the half that works when the database is the thing that is broken: the row needs a connection, this needs a disk.
   if [ -n "${BACKUP_HEARTBEAT_FILE:-}" ]; then
-    printf '{"outcome":"%s","finished_at":"%s","reason":"%s","documents":%s}\n' "$OUTCOME" \
-      "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$REASON" "$DOCS" > "$BACKUP_HEARTBEAT_FILE" 2>/dev/null \
+    printf '{"outcome":"%s","finished_at":"%s","reason":"%s","documents":%s,"attempt_id":"%s","scope":"%s"}\n' "$OUTCOME" \
+      "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$REASON" "$DOCS" "$ATTEMPT_ID" "$SCOPE" > "$BACKUP_HEARTBEAT_FILE" 2>/dev/null \
       || echo "{\"event\":\"backup_status_file_failed\",\"ts\":\"$TS\"}" >&2
   fi
   return 0
@@ -245,6 +251,23 @@ psql_value() {
 {
 TARGET_GUARD="${TARGET_GUARD:-/target-guard.sh}"
 sh "$TARGET_GUARD" "$BACKUP_REMOTE" "$LOCAL_UPLOAD_DIR" || fail "backup-target"
+
+# T092: what this run covers, decided once here from the same facts the mirror below acts on - so the manifest, the run row, the heartbeat and the
+# service's state cannot disagree about it. It is recorded rather than derived later: a document count cannot tell a clinic with no documents from a
+# backup that excluded them, and `unknown` is the honest answer when the documents directory a local installation should have is not there.
+case "$STORAGE_DRIVER" in
+  local)
+    if [ -d "$LOCAL_UPLOAD_DIR" ]; then SCOPE=database_and_documents; else SCOPE=unknown; fi
+    ;;
+  *)
+    # Documents live in an object store this script does not mirror, so this recovery point is the database. Said plainly, because a restore of it
+    # brings back a clinic whose document links point at storage that is still somebody else's to keep.
+    SCOPE=database_only
+    ;;
+esac
+state_set scope "$SCOPE"
+state_set attempt_id "${RECOVERY_ATTEMPT_ID:-}"
+export RECOVERY_SCOPE="$SCOPE"
 
 # 043: libpq (pg_dump, psql) refuses Prisma's `?schema=public` ("invalid URI query parameter") — and
 # deploy/env.production.example writes it into every database URL, so every backup failed on a real server. Prisma-only
@@ -502,6 +525,7 @@ if [ -n "${BACKUP_HEARTBEAT_URL:-}" ]; then
   curl -fsS -o /dev/null "$BACKUP_HEARTBEAT_URL" || echo "{\"event\":\"backup_heartbeat_failed\",\"ts\":\"$TS\"}" >&2
 fi
 
+echo "{\"event\":\"backup_scope\",\"ts\":\"$TS\",\"scope\":\"$SCOPE\",\"attempt_id\":\"${RECOVERY_ATTEMPT_ID:-}\"}"
 echo "backup: ok $TS (hourly/$TS.dump.age)"
 } &
 RUN_PID=$!
