@@ -75,3 +75,42 @@ export const deactivate = async (id: string): Promise<CatalogItem<CatalogKind>> 
 
 export const activate = async (id: string): Promise<CatalogItem<CatalogKind>> =>
   (await api.post<CatalogItem<CatalogKind>>(`/clinical-catalog/${id}/activate`, {})).data;
+
+/** The shipped fields of one catalogue entry: what an update writes, and what the clinic may have changed. */
+export interface CatalogContent {
+  kind: CatalogKind;
+  code_system: CatalogCodeSystem;
+  code: string | null;
+  name: string;
+  name_ar: string;
+  synonyms: string[];
+  dental_condition: ToothConditionType | null;
+  tooth_status: ToothStatus | null;
+}
+
+/**
+ * #604 (docs/agents/content-packs.md): an entry where the installed version ships new content and the clinic had
+ * already changed it, so nothing was overwritten. `current` is the clinic's, `shipped` is what this version carries.
+ * `unknown-base` means the row predates the fingerprint: it may be an edit or an older release, and the product cannot
+ * tell, so it is offered rather than applied.
+ */
+export interface CatalogContentUpdate {
+  seed_key: string;
+  reason: 'edited' | 'unknown-base';
+  shipped: CatalogContent;
+  current: CatalogContent | null;
+}
+
+/** The entries waiting for the owner's decision (Clinical Catalogue Write). */
+export const contentUpdates = async (): Promise<CatalogContentUpdate[]> =>
+  (await api.get<{ items: CatalogContentUpdate[] }>('/clinical-catalog/content-updates')).data.items;
+
+/** The owner chose the new wording: the shipped content replaces the clinic's. */
+export const applyContentUpdate = async (seedKey: string): Promise<void> => {
+  await api.post(`/clinical-catalog/content-updates/${encodeURIComponent(seedKey)}/apply`, {});
+};
+
+/** The owner keeps their own wording: nothing changes, and the entry stops being raised for this version. */
+export const keepContentUpdate = async (seedKey: string): Promise<void> => {
+  await api.post(`/clinical-catalog/content-updates/${encodeURIComponent(seedKey)}/keep`, {});
+};

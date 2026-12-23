@@ -3620,6 +3620,27 @@
     "synonym_remove": "Remove synonym {{name}}",
     "total": "{{count}} entries"
   },
+  "content_updates": {
+    "title": "Ready-made content updated ({{count}})",
+    "intro": "This version carries corrected wording and catalogue entries. Where your clinic changed the same entry, nothing was overwritten - your text is kept and both versions are shown here. Choose one per entry, or take the new wording everywhere.",
+    "yours": "Yours",
+    "new": "New in this version",
+    "apply": "Use the new wording",
+    "keep": "Keep mine",
+    "apply_all": "Use the new wording for all ({{count}})",
+    "confirm_title": "Replace your wording?",
+    "confirm_body": "This replaces the clinic's own text in {{count}} entries with the wording this version ships. It cannot be undone from here.",
+    "applied": "Updated to the new wording",
+    "applied_all": "Updated {{count}} entries",
+    "partly_failed": "{{count}} entries could not be updated. They are still listed.",
+    "kept": "Your wording is kept",
+    "failed": "That did not go through. Nothing was changed.",
+    "reason_edited": "You edited this",
+    "reason_unknown": "From an earlier version",
+    "pack_catalog": "Clinical catalogue",
+    "pack_suggestions": "Suggested wording",
+    "empty_value": "(empty)"
+  },
   "text_suggestions": {
     "button": "Suggestions",
     "button_for": "Suggestions for {{field}}",

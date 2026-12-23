@@ -73,6 +73,11 @@ GET  /api/v1/text-suggestions/content-updates
 POST /api/v1/text-suggestions/content-updates/:seed_key/apply | /keep
 ```
 
+The clinical-content page carries a card above its tabs: each entry shows *yours* beside *the new wording*, with "use the new
+wording" or "keep mine" per entry and one bulk action, because on the first version that ships corrections an established
+clinic sees every entry whose shipped text changed since it was installed. The card renders nothing when there is nothing
+to decide.
+
 `apply` writes the shipped content over the clinic's; `keep` records the new fingerprint and changes no text. Both are
 audited against the row they changed - the generic middleware audits by `:id`, and these routes carry a seed key, so the
 controller records the entry itself. Each reconcile logs one line per pack with what it added, updated and left for review.

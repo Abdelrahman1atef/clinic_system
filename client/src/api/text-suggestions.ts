@@ -54,3 +54,31 @@ export const update = async (id: string, patch: TextSuggestionPatch): Promise<Te
 export const remove = async (id: string): Promise<void> => {
   await api.delete(`/text-suggestions/${id}`);
 };
+
+/** The shipped fields of one suggested sentence: what an update writes, and what the clinic may have changed. */
+export interface TextSuggestionContent {
+  title: string;
+  body: string;
+}
+
+/** #604 (docs/agents/content-packs.md): a sentence where this version ships new wording and the clinic had changed it. */
+export interface TextSuggestionContentUpdate {
+  seed_key: string;
+  reason: 'edited' | 'unknown-base';
+  context: TextSuggestionContext;
+  language: TextSuggestionLanguage;
+  shipped: TextSuggestionContent;
+  current: TextSuggestionContent | null;
+}
+
+/** The sentences waiting for the owner's decision (Text Suggestions Write). */
+export const contentUpdates = async (): Promise<TextSuggestionContentUpdate[]> =>
+  (await api.get<{ items: TextSuggestionContentUpdate[] }>('/text-suggestions/content-updates')).data.items;
+
+export const applyContentUpdate = async (seedKey: string): Promise<void> => {
+  await api.post(`/text-suggestions/content-updates/${encodeURIComponent(seedKey)}/apply`, {});
+};
+
+export const keepContentUpdate = async (seedKey: string): Promise<void> => {
+  await api.post(`/text-suggestions/content-updates/${encodeURIComponent(seedKey)}/keep`, {});
+};

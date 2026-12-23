@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import type { CatalogKind } from '../api/clinical-catalog';
 import { usePermissions } from '../hooks/usePermissions';
 import { PageHeader, Skeleton, TabPanel, Tabs } from '../components/ui';
+import ContentUpdatesCard from '../components/content-updates/ContentUpdatesCard';
 
 const ClinicalCatalog = lazy(() => import('./AdminClinicalCatalog'));
 const TextSuggestions = lazy(() => import('./AdminTextSuggestions'));
@@ -51,6 +52,8 @@ export default function AdminClinicalContent() {
   return (
     <div className="min-w-0">
       <PageHeader title={title} icon={<BookMarked />} />
+      {/* #604: what this version ships and the clinic changed too - nothing is overwritten, so it is decided here. */}
+      <ContentUpdatesCard />
       {active && (
         <>
           <Tabs
