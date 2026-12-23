@@ -1087,6 +1087,38 @@ jobs:
           if (-not (Test-Path -LiteralPath $target)) { throw ('nothing was installed into ' + $target) }
           Set-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Value $target
 
+      # 079 (#531): the reset tool has to work from the folder the clinic chose, and the shortcut has to follow it there. The tool derived the
+      # installation from `C:\Program Files\KelanCare` in its first version, which is a path that does not exist on this machine - so the shortcut
+      # would open, and then fail looking for a node that is on a disk the clinic never installed to. Asserted by running the installed tool, not by
+      # reading it: a wrong code must reach the code check and stop there, which is only possible if it found its runtime and its CLI.
+      - name: the reset tool runs from the folder the clinic chose
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
+          $bin = Join-Path $target 'Host\bin'
+          foreach ($file in @('reset-admin.cmd', 'reset-admin.ps1', 'recovery-code-acl.ps1')) {
+            $path = Join-Path $bin $file
+            if (-not (Test-Path -LiteralPath $path)) { throw ('the reset tool is not in the chosen folder: ' + $path) }
+          }
+          $link = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KelanCare\Reset the administrator password.lnk'
+          if (-not (Test-Path -LiteralPath $link)) { throw ('the shortcut was not written: ' + $link) }
+          $shell = New-Object -ComObject WScript.Shell
+          $linkTarget = $shell.CreateShortCut($link).TargetPath
+          $expected = Join-Path $bin 'reset-admin.cmd'
+          if ($linkTarget -ne $expected) { throw ('the shortcut opens ' + $linkTarget + ' instead of ' + $expected) }
+          # Run it. A wrong code has to get as far as the code check - which needs the node and the CLI this tool resolves from its own location.
+          $password = Join-Path $env:TEMP 'kelancare-reset-test-password.txt'
+          [System.IO.File]::WriteAllText($password, 'Not-The-Password-1', (New-Object System.Text.UTF8Encoding($false)))
+          $said = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $bin 'reset-admin.ps1') -Code 'AAAA-AAAA-AAAA' -PasswordFile $password 2>&1 | Out-String)
+          $code = $LASTEXITCODE
+          Remove-Item -LiteralPath $password -Force -ErrorAction SilentlyContinue
+          Write-Host $said
+          if ($code -eq 3) { throw ('the reset tool could not find its own runtime from ' + $bin + ': it is looking at a path that is not this installation') }
+          if ($code -ne 1) { throw ('a wrong recovery code answered ' + $code + ' instead of 1: ' + $said) }
+          if ($said -notmatch 'not the recovery code for this installation') { throw ('the refusal did not name the code as the reason: ' + $said) }
+          Write-Host 'the reset tool runs from the chosen folder, and refuses a wrong code there'
+
       # 079 (#434): the setup now records the clinic it was given, and this is the only place that can prove it on a real install. The unit case drives
       # the script; this reads the record the setup actually left on the machine, after an install that created a clinic from the environment values
       # above, and compares it to them character for character.
@@ -1214,6 +1246,12 @@ jobs:
             $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $name + "'")
             if ($null -ne $service) { throw ($name + ' is still installed after the uninstall') }
           }
+          # 079 (#531): the shortcut the setup wrote is the uninstaller's to remove, and the tool it opens lives in `Host\bin` inside the folder below. Until
+          # the feature existed this `Delete` line was never exercised, because there was never a file to delete - a line that cannot fail is not a check.
+          # Checked before the folder itself, so a partial removal is reported as what it is rather than as "still there".
+          $resetLink = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KelanCare\Reset the administrator password.lnk'
+          if (Test-Path -LiteralPath $resetLink) { throw ('the reset shortcut is still in the Start menu after the uninstall: ' + $resetLink) }
+          if (Test-Path -LiteralPath (Join-Path $target 'Host\bin')) { throw ('the uninstall left the tool behind: ' + (Join-Path $target 'Host\bin') + ' - an elevated shortcut pointed into it') }
           if (Test-Path -LiteralPath $target) { throw ('the installation is still at ' + $target) }
           # This job installed into the chosen folder, so Program Files must be empty of this product - under either spelling, because Windows compares
           # paths without case and `Kelancare` and `KelanCare` are one folder there.

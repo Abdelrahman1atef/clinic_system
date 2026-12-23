@@ -35,7 +35,9 @@
 #>
 param(
   [string]$CodeFile = 'C:\ProgramData\Kelancare\Configuration\recovery-code.txt',
-  [string]$InstallRoot = 'C:\Program Files\KelanCare',
+  # Empty means "the installation this file is in": `Host\bin\reset-admin.ps1` is two levels below the root the setup was told to use. A literal here
+  # would be a shortcut to a path that does not exist on the machine that chose `D:\Clinic` - and the folder question is one the setup offers.
+  [string]$InstallRoot = '',
   [string]$EnvFile = 'C:\ProgramData\Kelancare\Configuration\.env',
   [string]$NodeExe = '',
   [string]$CliScript = '',
@@ -59,6 +61,10 @@ if (-not $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Adm
   Fail 5 'this needs administrator rights: close this window and open "Reset the administrator password" from the KelanCare folder in the Start menu, which asks Windows for them'
 }
 
+if ($InstallRoot -eq '') {
+  # `$PSScriptRoot` is `<root>\Host\bin`, so the root is two levels up. Derived rather than passed, because the shortcut runs this with no arguments.
+  $InstallRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+}
 if ($NodeExe -eq '') { $NodeExe = Join-Path $InstallRoot 'Host\node\node.exe' }
 if ($CliScript -eq '') { $CliScript = Join-Path $InstallRoot 'Host\app\dist\recovery\reset-admin-cli.js' }
 if ($WorkDir -eq '') { $WorkDir = Join-Path $InstallRoot 'Host\app' }

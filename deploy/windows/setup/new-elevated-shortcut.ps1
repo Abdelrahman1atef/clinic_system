@@ -17,7 +17,7 @@
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File new-elevated-shortcut.ps1 `
     -Path "C:\ProgramData\Microsoft\Windows\Start Menu\Programs\KelanCare\Reset the administrator password.lnk" `
-    -Target "powershell.exe" -Arguments "-NoProfile -ExecutionPolicy Bypass -File `"C:\Program Files\KelanCare\Host\app\reset-admin.ps1`""
+    -Target "C:\Program Files\KelanCare\Host\bin\reset-admin.cmd"
 #>
 param(
   [Parameter(Mandatory = $true)][string]$Path,
