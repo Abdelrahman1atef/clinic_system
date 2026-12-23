@@ -113,7 +113,10 @@ $path = Join-Path $configurationDir 'installation.json'
 $raw = Read-TextFile $path
 $parsed = $raw | ConvertFrom-Json
 $written = $parsed.version
-if ([string]$written -ne $Version) {
+# Ordinal, not `-ne`: PowerShell's string comparison is case-insensitive, so `-ne` would pass a record that wrote "smile clinic" back for "Smile Clinic" -
+# and this check exists to prove a character-for-character round trip. The cases in `test-installation-record.ps1` compare the same way, deliberately, so
+# the product and its proof cannot drift apart.
+if (-not [string]::Equals([string]$written, $Version, [System.StringComparison]::Ordinal)) {
   throw ('the installation record at ' + $path + ' says "' + $written + '" after writing "' + $Version + '"')
 }
 $writtenClinic = ''
@@ -124,7 +127,7 @@ if ($clinic -ne $null) {
     $expected = [string]$clinic[$key]
     $actual = ''
     if ($parsed.PSObject.Properties.Name -contains 'clinic') { $actual = [string]$parsed.clinic.$key }
-    if ($actual -ne $expected) {
+    if (-not [string]::Equals($actual, $expected, [System.StringComparison]::Ordinal)) {
       throw ('the installation record at ' + $path + ' holds "' + $actual + '" for the clinic ' + $key + ' after writing "' + $expected + '"')
     }
   }
