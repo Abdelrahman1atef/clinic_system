@@ -20,6 +20,8 @@ export interface MedicalReportProps {
   visitCancelled: boolean;
   /** The clinic's logo as a data URL (react-pdf cannot read an object URL), or null. */
   logo: string | null;
+  /** #535: the opacity the logo watermarks the page at, derived from the logo's ink; the fallback when unmeasured. */
+  logoOpacity?: number | null;
   /** Fixed to English / Arabic. */
   tEn: TFunction;
   tAr: TFunction;
@@ -64,7 +66,7 @@ const BilingualSection = ({ titleEn, titleAr, rows, compact = false }: { titleEn
   </View>
 );
 
-export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, language }: MedicalReportProps) => {
+export const MedicalReport = ({ document: doc, visitCancelled, logo, logoOpacity, tEn, tAr, language }: MedicalReportProps) => {
   const tr = { tEn, tAr };
   const pair = pairOf(tr);
   const rest = doc.kind === 'medical_rest_recommendation';
@@ -98,6 +100,8 @@ export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, l
     <VisitDocumentPage
       size="A4"
       language={language}
+      logo={logo}
+      logoOpacity={logoOpacity}
       marks={{
         cancelled: cancelled ? [tEn('visitDocumentReports.cancelled_mark'), tAr('visitDocumentReports.cancelled_mark')] : undefined,
         sample: doc.wording_confirmed ? undefined : [tEn('visitDocumentReports.sample_mark'), tAr('visitDocumentReports.sample_mark')],

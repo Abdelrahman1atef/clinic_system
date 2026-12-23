@@ -4,6 +4,7 @@ import * as reportEventsApi from '../../api/report-events';
 import type { Letterhead, Prescription } from '../../api/prescriptions';
 import { printPdf } from '../billing/reportHeaders';
 import { dateLocale } from '../../utils/date';
+import { logoWatermarkOpacity } from '../../reports/watermark';
 
 /**
  * 053 (MVP v1.51 §28 RX15): the prescription's PDF in its own language with the other language's headings — the report is a
@@ -26,15 +27,19 @@ export const prescriptionPdf = async (prescription: Prescription, letterhead: Le
   const other = language === 'ar' ? 'en' : 'ar';
   await i18n.loadLanguages([language, other]);
   let logo: string | null = null;
+  // #535: the logo's own ink decides how strongly it watermarks the page (a pale logo needs more than a dark one)
+  let logoOpacity: number | null = null;
   if (letterhead.clinic?.has_logo) {
     try {
       logo = await toDataUrl(await organizationsApi.fetchLogo(letterhead.clinic.id));
+      logoOpacity = await logoWatermarkOpacity(logo);
     } catch {
       logo = null;
+      logoOpacity = null;
     }
   }
   const { buildPrescriptionBlob } = await import('../../reports/PrescriptionReport');
-  return buildPrescriptionBlob({ prescription, letterhead, logo, t: i18n.getFixedT(language), tOther: i18n.getFixedT(other), locale: dateLocale(language) });
+  return buildPrescriptionBlob({ prescription, letterhead, logo, logoOpacity, t: i18n.getFixedT(language), tOther: i18n.getFixedT(other), locale: dateLocale(language) });
 };
 
 /** *Issue and print* / *Print prescription*: the report event first (a failed record never stops the print), then the PDF into the browser's print dialog. */

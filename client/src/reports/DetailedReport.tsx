@@ -33,6 +33,8 @@ export interface EmbeddedImage {
 export interface DetailedReportProps {
   report: DetailedReportData;
   logo: string | null;
+  /** #535: the opacity the logo watermarks the page at, derived from the logo's ink; the fallback when unmeasured. */
+  logoOpacity?: number | null;
   /** The ticked images, already read; only those the report lists as `embeddable` are drawn, and no more than ten. */
   images: readonly EmbeddedImage[];
   tEn: TFunction;
@@ -98,7 +100,7 @@ export const intakeRows = (intake: Record<string, unknown>, tEn: TFunction, tAr:
   return rows;
 };
 
-export const DetailedReport = ({ report, logo, images, tEn, tAr, language, toothMode }: DetailedReportProps) => {
+export const DetailedReport = ({ report, logo, logoOpacity, images, tEn, tAr, language, toothMode }: DetailedReportProps) => {
   const tr = { tEn, tAr };
   const pair = pairOf(tr);
   const { letterhead, encounter } = report;
@@ -141,7 +143,7 @@ export const DetailedReport = ({ report, logo, images, tEn, tAr, language, tooth
   const showsTeeth = report.diagnoses.some((d) => d.tooth_numbers.length > 0) || report.procedures.some((p) => p.tooth_number !== null) || embedded.some((e) => e.attachment.tooth_numbers.length > 0);
 
   return (
-    <VisitDocumentPage size="A4" language={language}>
+    <VisitDocumentPage size="A4" language={language} logo={logo} logoOpacity={logoOpacity}>
       <LetterheadBlock letterhead={letterhead} logo={logo} tr={tr} />
       <TitleBlock title={pairOf(tr, ' - ')('visitDocumentReports.title_detailed')} />
       {patient && (

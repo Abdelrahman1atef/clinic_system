@@ -133,3 +133,59 @@ describe('ReportDocument — the A5 leading rides on the text, never on the Page
     expect(wrapped).toBe(false);
   });
 });
+
+/**
+ * #535: the clinic's logo watermarks the document. The mark is the organisation's own logo (the one the letterhead draws), it is derived from the logo's
+ * ink, it is absent when the clinic has no logo, and it never sits on a document that already carries a state label - a cancelled prescription keeps
+ * CANCELLED as its only mark.
+ */
+describe('#535 — the clinic logo as the watermark', () => {
+  const logo = 'data:image/png;base64,CLINIC-LOGO';
+  const pageOf = (element: { props: { children: unknown } }) => element.props.children as { props: { children: unknown } };
+  // the page's content sits inside the direction provider (`RtlProvider`), so unwrap one level
+  const childrenOf = (page: { props: { children: unknown } }) => {
+    const children = page.props.children;
+    const list = Array.isArray(children) ? children : [children];
+    return list.flatMap((child) => {
+      const inner = (child as { props?: { children?: unknown } } | null)?.props?.children;
+      return Array.isArray(inner) ? inner : [child];
+    });
+  };
+  const imagesOf = (page: { props: { children: unknown } }) =>
+    childrenOf(page).filter((child) => (child as { type?: { displayName?: string } } | null)?.type?.displayName === 'Image');
+
+  it('draws the logo behind the content at the opacity derived from it', () => {
+    const doc = ReportDocument({ title: 't', rtl: false, organization: { name: 'Smile Clinic', logo, logo_opacity: 0.11 }, children: null });
+    const images = imagesOf(pageOf(doc));
+    expect(images).toHaveLength(1);
+    expect((images[0] as { props: { src: string } }).props.src).toBe(logo);
+    expect((images[0] as { props: { style: unknown[] } }).props.style).toEqual([styles.watermarkImage, { opacity: 0.11 }]);
+    // behind the content: the mark is drawn before the body of the document
+    const order = childrenOf(pageOf(doc)).map((child) => (child as { type?: { displayName?: string } } | null)?.type?.displayName ?? String(child));
+    expect(order.indexOf('Image')).toBeLessThan(order.length - 1);
+    expect(order.indexOf('Image')).toBeGreaterThan(-1);
+  });
+
+  it('draws it at the fallback opacity when nothing measured the logo', () => {
+    const images = imagesOf(pageOf(ReportDocument({ title: 't', rtl: false, organization: { name: 'Smile Clinic', logo }, children: null })));
+    expect((images[0] as { props: { style: unknown[] } }).props.style).toEqual([styles.watermarkImage, { opacity: 0.06 }]);
+  });
+
+  it('draws no mark at all when the clinic has set no logo', () => {
+    expect(imagesOf(pageOf(ReportDocument({ title: 't', rtl: false, organization: { name: 'Smile Clinic', logo: null }, children: null })))).toHaveLength(0);
+    expect(imagesOf(pageOf(ReportDocument({ title: 't', rtl: false, children: null })))).toHaveLength(0);
+  });
+
+  it('keeps a state label as the only mark of a document that carries one', () => {
+    const doc = ReportDocument({ title: 't', rtl: false, watermark: 'CANCELLED', organization: { name: 'Smile Clinic', logo, logo_opacity: 0.11 }, children: null });
+    expect(imagesOf(pageOf(doc))).toHaveLength(0);
+    // the label itself is untouched: same style, same place, still printed
+    expect(serialize(doc)).toContain('CANCELLED');
+    expect(styles.watermark).toMatchObject({ top: '42%', opacity: 0.18, transform: 'rotate(-30deg)' });
+  });
+
+  it('places the mark in the band the print standard reserves for it, on both papers', () => {
+    expect(styles.watermarkImage).toMatchObject({ top: '28%', left: '22.5%', width: '55%', height: '26%', objectFit: 'contain' });
+    expect(JSON.stringify(styles.watermarkImage)).not.toMatch(/rotate|scaleX/);
+  });
+});
