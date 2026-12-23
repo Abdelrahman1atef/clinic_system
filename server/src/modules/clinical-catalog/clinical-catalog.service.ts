@@ -9,6 +9,8 @@ import {
 } from './clinical-catalog.constants';
 import type { CatalogStatus } from './clinical-catalog.constants';
 import { runAsOrganization } from '../../shared/request-context';
+import type { ClinicalCodeSystem, ClinicalFindingKind, ToothConditionType, ToothStatus } from '@prisma/client';
+import { reconcile, type PackDecision } from '../content-pack/content-pack';
 
 export interface SearchQuery {
   q?: string;
@@ -149,32 +151,108 @@ export const setActive = async (id: string, is_active: boolean, organization_id:
 };
 
 /**
- * Research R6: insert-only seeding. Every seed entry whose `seed_key` is missing for the organisation is
- * added with `is_system = true`; existing rows are never updated, so clinic edits survive later releases.
- * Returns how many rows were added.
+ * What a pack entry ships, and exactly what a later release writes back over a row that still matches it.
+ * `is_active` is the clinic's state and is deliberately absent: an update never switches an entry on or off.
+ */
+/** The shipped fields of one entry: the row's own shape, so a mistyped field is a compile error and not a silent no-op. */
+interface CatalogContent {
+  kind: ClinicalFindingKind;
+  code_system: ClinicalCodeSystem;
+  code: string | null;
+  name: string;
+  name_ar: string;
+  synonyms: string[];
+  dental_condition: ToothConditionType | null;
+  tooth_status: ToothStatus | null;
+}
+
+const seedContent = (entry: {
+  kind: ClinicalFindingKind; code_system: ClinicalCodeSystem; code: string | null; name: string; name_ar: string;
+  synonyms: readonly string[]; dental_condition?: ToothConditionType | null; tooth_status?: ToothStatus | null;
+}): CatalogContent => ({
+  kind: entry.kind,
+  code_system: entry.code_system,
+  code: entry.code ?? null,
+  name: entry.name,
+  name_ar: entry.name_ar,
+  synonyms: [...entry.synonyms],
+  dental_condition: entry.dental_condition ?? null,
+  tooth_status: entry.tooth_status ?? null,
+});
+
+/** The decision for every entry of a pack against what this organisation holds now (docs/agents/content-packs.md). */
+const decide = async (organization_id: string, entries: readonly SeedEntry[]) => {
+  const rows = await catalogRepository.seedRows(organization_id);
+  const decisions = reconcile(
+    entries.map((entry) => ({ seed_key: entry.seed_key, content: seedContent(entry) })),
+    rows.map((row) => ({
+      seed_key: row.seed_key as string,
+      deleted: !row.is_active,
+      content: seedContent(row),
+      seed_hash: row.seed_hash,
+    })),
+  );
+  return { rows: new Map(rows.map((row) => [row.seed_key as string, row])), decisions };
+};
+
+/**
+ * Research R6, extended (#604): seeding inserts what the clinic does not have, and now also carries a later
+ * release's correction to the entries it does have — but only over a row whose content is still exactly what
+ * the product shipped last time. A row the clinic edited is left alone and listed by `contentUpdates` instead,
+ * and a row the clinic switched off is never resurrected. Returns how many rows were added.
  */
 const seedEntriesIn = async (organization_id: string, entries: readonly SeedEntry[]): Promise<number> => {
-  const have = await catalogRepository.existingSeedKeys(organization_id);
-  const missing = entries.filter((e) => !have.has(e.seed_key));
-  for (let i = 0; i < missing.length; i += SEED_CHUNK) {
-    await catalogRepository.createMany(
-      missing.slice(i, i + SEED_CHUNK).map((e) => ({
+  const { rows, decisions } = await decide(organization_id, entries);
+  const byKey = new Map(entries.map((entry) => [entry.seed_key, entry]));
+  const inserts: Prisma.ClinicalCatalogItemCreateManyInput[] = [];
+
+  for (const decision of decisions) {
+    const entry = byKey.get(decision.seed_key) as SeedEntry;
+    if (decision.action === 'insert') {
+      inserts.push({
         organization_id,
-        seed_key: e.seed_key,
-        kind: e.kind,
-        code_system: e.code_system,
-        code: e.code,
-        name: e.name,
-        name_ar: e.name_ar,
-        synonyms: [...e.synonyms],
-        search_text: buildSearchText(e),
-        dental_condition: e.dental_condition ?? null,
-        tooth_status: e.tooth_status ?? null,
+        seed_key: entry.seed_key,
+        ...seedContent(entry),
+        search_text: buildSearchText(entry),
         is_system: true,
-      })),
-    );
+        seed_hash: decision.fingerprint,
+      });
+      continue;
+    }
+    const row = rows.get(decision.seed_key);
+    if (!row) continue;
+    if (decision.action === 'update') {
+      await catalogRepository.writeSeedContent(row.id, {
+        ...seedContent(entry),
+        search_text: buildSearchText(entry),
+        seed_hash: decision.fingerprint,
+      });
+    } else if (decision.action === 'adopt') {
+      // Seeded before `seed_hash` existed and still identical to the pack: record the provenance, change no content.
+      await catalogRepository.setSeedHash(row.id, decision.fingerprint);
+    }
   }
-  return missing.length;
+
+  for (let i = 0; i < inserts.length; i += SEED_CHUNK) {
+    await catalogRepository.createMany(inserts.slice(i, i + SEED_CHUNK));
+  }
+  return inserts.length;
+};
+
+/**
+ * The entries where the product changed the shipped content and the clinic had changed it too: the owner's
+ * decision list. Nothing here has been written; each one waits for "use the new wording" or "keep mine".
+ */
+export const contentUpdates = async (organization_id: string) => {
+  const { decisions } = await decide(organization_id, CLINICAL_CATALOG_SEED);
+  const byKey = new Map(CLINICAL_CATALOG_SEED.map((entry) => [entry.seed_key, entry]));
+  return decisions
+    .filter((decision): decision is Extract<PackDecision, { action: 'review' }> => decision.action === 'review')
+    .map((decision) => ({
+      seed_key: decision.seed_key,
+      reason: decision.reason,
+      shipped: seedContent(byKey.get(decision.seed_key) as SeedEntry),
+    }));
 };
 
 const seedOrganizationIn = (organization_id: string): Promise<number> => seedEntriesIn(organization_id, CLINICAL_CATALOG_SEED);
