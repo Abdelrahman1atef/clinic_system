@@ -37,6 +37,8 @@ import fs from 'fs';
 import { isWeakPassword } from '../shared/weak-passwords';
 import * as organizationService from '../modules/organization/organization.service';
 import * as branchService from '../modules/branch/branch.service';
+import * as serviceService from '../modules/service/service.service';
+import type { BranchServiceSeedSummary } from '../modules/service/service.service';
 import * as userRepository from '../modules/user/user.repository';
 import * as roleRepository from '../modules/role/role.repository';
 // 035 (MVP v1.31 §6 rules 28-33): the password is the person's, not the clinic's - it lives on `identities`, which the clinic's own database role
@@ -153,6 +155,21 @@ export const runBootstrap = async (
   // 028: from here on everything is that organisation's own data, written under its policies.
   return runAsOrganization(organization.id, async () => {
     const branch = await branchService.createBranch({ name: args.branchName, code: 'MAIN', country: args.country }, organization.id);
+    // Owner report 2026-12-23: this command created the clinic and its branch and left the price list empty, while the
+    // console's provisioning seeded it - so every clinic installed from the Windows installer started with no services at
+    // all, and nothing in the product could fill them. The same insert-only seeder, so a repair or a reinstall fills gaps
+    // and never overwrites a price the clinic set. Not the boot provisioner: a price list is curated, and re-applying it on
+    // every start would put back a service the clinic renamed or stopped offering.
+    let services: BranchServiceSeedSummary = { added: 0, present: 0, renamed: [] };
+    let servicesError: string | null = null;
+    try {
+      services = await serviceService.seedBranchServicesReport(branch.id, organization.id);
+    } catch (error) {
+      // A price list is not worth a failed install: the clinic and its Owner are created either way, and `seed-services`
+      // fills the list afterwards. The reason travels with the result rather than being swallowed - the setup's report
+      // carries it and the line below says what to run.
+      servicesError = error instanceof Error ? error.message : String(error);
+    }
     const ownerRole = await roleRepository.findBySlug(organization.id, 'owner');
     if (!ownerRole) throw new BootstrapRefusal('the owner role was not provisioned — this should never happen');
 
@@ -194,7 +211,7 @@ export const runBootstrap = async (
       await withRequestOrganization(organization.id, (tx) => openLocalBook(tx, { organizationId: organization.id, actorId: owner.id }));
     }
 
-    return { organization, branch, owner };
+    return { organization, branch, owner, services, servicesError };
   });
 };
 
@@ -501,8 +518,21 @@ const main = async () => {
     }
     const password = await resolvePassword();
     const result = await runBootstrap(args, password);
-    writeReport(reportFile, { ok: true, organization: result.organization.name, owner: result.owner.email });
-    console.log(`bootstrap complete: org=${result.organization.name} branch=${result.branch.code} owner=${result.owner.email}`);
+    writeReport(reportFile, {
+      ok: true,
+      organization: result.organization.name,
+      owner: result.owner.email,
+      servicesAdded: result.services.added,
+      servicesPresent: result.services.present,
+      servicesError: result.servicesError,
+    });
+    if (result.servicesError) {
+      console.error(`bootstrap: the price list was not seeded - ${result.servicesError}. Run seed-services.js on this installation to fill it.`);
+    }
+    console.log(
+      `bootstrap complete: org=${result.organization.name} branch=${result.branch.code} owner=${result.owner.email} ` +
+        `services=${result.services.added} added, ${result.services.present} already present`,
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     writeReport(reportFile, { ok: false, alreadyExists: err instanceof BootstrapAlreadyExists, refused: message });

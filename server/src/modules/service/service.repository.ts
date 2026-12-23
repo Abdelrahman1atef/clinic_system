@@ -41,7 +41,7 @@ export const update = (id: string, data: Prisma.ServiceUncheckedUpdateInput) => 
 
 /** Service names and Arabic labels of every branch row, whatever its status. */
 export const findSeedCandidatesOfBranch = (branch_id: string) =>
-  prisma.service.findMany({ where: { branch_id }, select: { id: true, name: true, name_ar: true, code: true, category_id: true } });
+  prisma.service.findMany({ where: { branch_id }, select: { id: true, name: true, name_ar: true, code: true, category_id: true, description: true } });
 
 /** Fill a missing seeded Arabic label without replacing a clinic's own label. */
 export const fillMissingArabicName = (id: string, branch_id: string, name_ar: string) =>

@@ -111,8 +111,20 @@ export const deactivateService = async (id: string, organization_id: string) => 
   return present(await repo.update(id, { status: 'inactive' }));
 };
 
+/** What one branch's seeding did. Provisioning and `bootstrap` only need `added`; a command an operator runs by hand
+ * reports the rest, so "nothing was there" and "everything was already there" are different answers (owner report
+ * 2026-12-23). */
+export interface BranchServiceSeedSummary {
+  /** Rows this run created. */
+  added: number;
+  /** Entries the branch already had: by name or alias, by source code, or by the source-name note an earlier run wrote. */
+  present: number;
+  /** Entries found under an English name the clinic chose. They are left alone rather than added a second time. */
+  renamed: { seed: string; kept: string; code: string | null }[];
+}
+
 /** Add missing defaults by English name and fill only missing Arabic labels on matching rows. Prices, statuses,
- * categories, and non-empty clinic-edited names remain untouched. Returns how many services were added. */
+ * categories, and non-empty clinic-edited names remain untouched. */
 const normalizedServiceName = (name: string) => name.trim().toLocaleLowerCase('en').replace(/\s+/g, ' ');
 
 const seedBranchServicesIn = async (
@@ -120,15 +132,15 @@ const seedBranchServicesIn = async (
   organization_id: string,
   list: readonly ServiceSeed[] = DEFAULT_SERVICES,
   includeDentalCatalogue = false,
-): Promise<number> => {
+): Promise<BranchServiceSeedSummary> => {
   let existing = await repo.findSeedCandidatesOfBranch(branch_id);
   const byName = new Set(existing.map((row) => row.name));
   const missingDefaults = list.filter((seed) => !byName.has(seed.name));
   if (missingDefaults.length) {
     await repo.createMany(missingDefaults.map((seed) => ({ branch_id, organization_id, ...seed })));
   }
-  let added = missingDefaults.length;
-  if (!includeDentalCatalogue) return added;
+  const summary: BranchServiceSeedSummary = { added: missingDefaults.length, present: list.length - missingDefaults.length, renamed: [] };
+  if (!includeDentalCatalogue) return summary;
 
   const categoryIds = await serviceCategoryService.seedDentalCategories(organization_id, DENTAL_CATEGORIES);
   const currency = await repo.findOrganizationCurrency(organization_id);
@@ -139,7 +151,19 @@ const seedBranchServicesIn = async (
 
   for (const seed of DENTAL_CATALOGUE) {
     const candidates = new Set([seed.name, ...(seed.aliases ?? [])].map(normalizedServiceName));
-    const row = existing.find((candidate) => !claimed.has(candidate.id) && candidates.has(normalizedServiceName(candidate.name)));
+    const named = existing.find((candidate) => !claimed.has(candidate.id) && candidates.has(normalizedServiceName(candidate.name)));
+    // Owner report 2026-12-23: a clinic renames a service it sells differently. Matching by name alone made that row look
+    // missing and put the catalogue's own name back beside it, so a second run produced two rows for one entry. The
+    // source code, or the note an earlier run wrote, still names the entry under the clinic's chosen name.
+    const byCode = seed.code === null
+      ? undefined
+      : existing.find((candidate) => !claimed.has(candidate.id) && candidate.code === seed.code);
+    const sourceNameMarker = `Source catalogue name: ${seed.name} / ${seed.name_ar}.`;
+    const byNote = named || byCode
+      ? undefined
+      : existing.find((candidate) => !claimed.has(candidate.id) && (candidate.description ?? '').includes(sourceNameMarker));
+    const row = named ?? byCode ?? byNote;
+    if (row && !named) summary.renamed.push({ seed: seed.name, kept: row.name, code: row.code });
     const categoryId = categoryIds.get(seed.category.toLowerCase());
     if (!categoryId) throw new AppError(500, 'service.category_not_found');
     const referenceRange = dentalReferencePrice(seed.price);
@@ -153,6 +177,7 @@ const seedBranchServicesIn = async (
 
     if (row) {
       claimed.add(row.id);
+      summary.present += 1;
       if (!row.name_ar?.trim()) await repo.fillMissingArabicName(row.id, branch_id, seed.name_ar);
       if (!row.category_id) await repo.fillMissingCategory(row.id, branch_id, categoryId);
       if (seed.code && !row.code && !usedCodes.has(seed.code)) {
@@ -181,24 +206,28 @@ const seedBranchServicesIn = async (
       duration: seed.duration ?? 30,
       status,
     }]);
-    added += 1;
+    summary.added += 1;
     if (code) usedCodes.add(code);
   }
-  return added;
+  return summary;
 };
 
 /** 028: seeds one branch's services as its organisation (row-level security). */
-export const seedBranchServices = (branch_id: string, organization_id: string): Promise<number> =>
+export const seedBranchServicesReport = (branch_id: string, organization_id: string): Promise<BranchServiceSeedSummary> =>
   runAsOrganization(organization_id, async () => {
     const includeDentalCatalogue = (await repo.findOrganizationType(organization_id)) === 'dental_clinic';
     return seedBranchServicesIn(branch_id, organization_id, DEFAULT_SERVICES, includeDentalCatalogue);
   });
 
+/** How many services the seeding added. The command that reports to an operator uses `seedBranchServicesReport`. */
+export const seedBranchServices = async (branch_id: string, organization_id: string): Promise<number> =>
+  (await seedBranchServicesReport(branch_id, organization_id)).added;
+
 /** 038 (§27.1 DM3): a specialty module's starter services in every branch of the organisation (insert-only by name). */
 export const seedOrganizationServiceList = (organization_id: string, list: readonly ServiceSeed[]): Promise<number> =>
   runAsOrganization(organization_id, async () => {
     let added = 0;
-    for (const branch_id of await repo.findBranchIdsOf(organization_id)) added += await seedBranchServicesIn(branch_id, organization_id, list);
+    for (const branch_id of await repo.findBranchIdsOf(organization_id)) added += (await seedBranchServicesIn(branch_id, organization_id, list)).added;
     return added;
   });
 

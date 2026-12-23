@@ -5,7 +5,7 @@ import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/aut
 import { seedBranchCalendar, seedProvider } from '../setup/scheduling';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg, msgWith } from '../setup/i18n';
-import { seedBranchServices } from '../../src/modules/service/service.service';
+import { seedBranchServices, seedBranchServicesReport } from '../../src/modules/service/service.service';
 
 type WorkRow = { id: string; kind: string; surfaces: string[]; material_code: string | null; parapulpal_pin: boolean; covered_teeth: number[]; material: string | null };
 type ToothRow = { id: string; tooth_number: number; status: string; missing_detail: string | null; procedures: WorkRow[] };
@@ -265,5 +265,19 @@ describe('dental depth: restorations, prosthetics and endodontics', () => {
     for (const kind of ['removable_partial_denture', 'removable_full_denture', 'healing_abutment', 'locator_attachment', 'locator_overdenture', 'apicoectomy', 'endo_dressing', 'crown_preparation']) {
       expect(kinds.has(kind)).toBe(true);
     }
+  });
+
+  // Owner report 2026-12-23 (#527): a clinic renames a service it sells differently. Matching by English name alone made
+  // that row look missing, so a second run of the seeder put the catalogue's name back beside it - two rows for one entry,
+  // and two prices a receptionist could pick between. The source code still names the entry under the clinic's own name.
+  it('keeps a renamed catalogue entry and reports it, instead of adding it a second time', async () => {
+    await seedBranchServices(ctx.branchId, ctx.organizationId);
+    const row = await prisma.service.findFirstOrThrow({ where: { branch_id: ctx.branchId, code: 'DENT-37' } });
+    await prisma.service.update({ where: { id: row.id }, data: { name: 'Denture, complete (upper)' } });
+
+    const summary = await seedBranchServicesReport(ctx.branchId, ctx.organizationId);
+    expect(summary.added).toBe(0);
+    expect(summary.renamed).toEqual([{ seed: 'Complete Acrylic Denture', kept: 'Denture, complete (upper)', code: 'DENT-37' }]);
+    expect(await prisma.service.count({ where: { branch_id: ctx.branchId, code: 'DENT-37' } })).toBe(1);
   });
 });
