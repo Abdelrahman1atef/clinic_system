@@ -151,20 +151,28 @@ Set-Content -LiteralPath $adminFile -Value 'x' -Encoding ASCII
 # `runneradmin`, and skipped - while the ACE on the file proved the account was there. A clinic whose built-in Administrator has been renamed is exactly the
 # clinic this check exists for, so a name lookup would skip on the machines that matter most.
 $builtInSid = ''
+$lookupError = ''
 try {
   $builtInSid = (Get-LocalUser -ErrorAction Stop | Where-Object { $_.SID.Value -match '^S-1-5-21-(\d+-){3}500$' } | Select-Object -First 1).SID.Value
-} catch { $builtInSid = '' }
+} catch { $lookupError = 'Get-LocalUser: ' + $_.Exception.Message }
 if (-not $builtInSid) {
-  try { $builtInSid = (Get-CimInstance Win32_UserAccount -Filter "LocalAccount=True AND SID LIKE '%-500'" | Select-Object -First 1).SID } catch { $builtInSid = '' }
+  try { $builtInSid = (Get-CimInstance Win32_UserAccount -Filter "LocalAccount=True AND SID LIKE '%-500'" | Select-Object -First 1).SID } catch { $lookupError = $lookupError + ' CIM: ' + $_.Exception.Message }
 }
+# **A missing RID-500 account is a broken lookup, not an absent principal, so it fails.** Every Windows machine has this account: it can be renamed and it
+# can be disabled, but it cannot be deleted - so "no S-1-5-21-*-500 on this machine" is not a state that exists, and a case that skipped on it would be
+# reporting its own failed lookup in a line that does not fail the run. That is a check that cannot fail, which is the defect this whole feature has been
+# chasing. It carries the exception text so the next person reads the reason instead of guessing at it.
+Check 'this machine has the built-in Administrator account (RID 500), which no Windows machine can be without' ($builtInSid -match '^S-1-5-21-(\d+-){3}500$') ('lookup returned "' + $builtInSid + '" ' + $lookupError)
+
 if ($builtInSid -match '^S-1-5-21-(\d+-){3}500$') {
   $null = & icacls.exe $adminFile '/grant' ('*' + $builtInSid + ':(F)') 2>&1
   $verdict = Set-RecoveryCodeAclToAdministrators -Path $adminFile
   Check 'the built-in Administrator account is admitted as an administrator' ($verdict.Ok) (($verdict.Bad) -join '; ')
 }
 else {
-  # Not a skip: a machine without a RID-500 account cannot answer this, and saying so is better than a case that passes by not running.
-  Write-Host ('  SKIP  the built-in Administrator account is admitted - this machine has no S-1-5-21-*-500 account (' + $builtInSid + ')')
+  # Unreachable when the check above holds, and kept so the case cannot pass by silently doing nothing if that check is ever removed: the failure is already
+  # counted above, and this line makes the missing proof visible in the log rather than leaving a gap where a PASS should be.
+  Write-Host '  the built-in Administrator case did not run: the lookup above failed, and that failure is the red line'
 }
 
 $reportText = Get-Content -LiteralPath $report -Raw
