@@ -484,11 +484,7 @@ FunctionEnd
       ; nobody is there to dismiss; the result file carries the line either way.
       DetailPrint "The installation record was not written: write-installation-record.ps1 exited $R0. The update gate will refuse every update until it exists."
       ${IfNot} ${Silent}
-        MessageBox MB_ICONEXCLAMATION|MB_OK "Kelan Care Server is installed and working, but the setup could not write its record of what your clinic is called.$$
-$$
-What this means: the clinic's name, its Arabic name, its country and the Owner's e-mail are not written down on this computer, so an update will refuse to install until the record exists.$$
-$$
-What to do: run this setup again when it is convenient. It keeps the clinic and its data and writes the record. If it says the same thing, send us the file kelancare-setup-result.txt from your temporary folder."
+        MessageBox MB_ICONEXCLAMATION|MB_OK "Kelan Care Server is installed and working, but the setup could not write its record of what your clinic is called.$\r$\n$\r$\nWhat this means: the clinic's name, its Arabic name, its country and the Owner's e-mail are not written down on this computer, so an update will refuse to install until the record exists.$\r$\n$\r$\nWhat to do: run this setup again when it is convenient. It keeps the clinic and its data and writes the record. If it says the same thing, send us the file kelancare-setup-result.txt from your temporary folder."
       ${EndIf}
     ${EndIf}
   ${Else}
