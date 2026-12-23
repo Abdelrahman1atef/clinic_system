@@ -265,15 +265,24 @@ const valuesFor = (params: unknown, language: MessageLanguage): Record<string, u
   return values;
 };
 
+/**
+ * #537 (owner 2026-12-23): opening a visit still tells the desk and still refreshes the boards, but it must not chime — the
+ * person who opened it hears the notification too. Only this key is silent: `row.type === 'appointment'` also covers a new arrival
+ * at the desk, which the desk does want to hear, and the rest of the `notification.activity.*` keys are not part of this change.
+ */
+const SILENT_TITLE_KEYS: ReadonlySet<string> = new Set(['notification.activity.visit_started']);
+
 /** A row as the reader reads it: title and body written from the stored keys in the request's language. */
 export const present = (row: notificationRepository.NotificationRow, reader: Reader): Notification => {
   // Names are text, not HTML: i18next must not escape them (the client renders text).
   const options = { ...valuesFor(row.params, reader.language), interpolation: { escapeValue: false } };
+  const audible = !SILENT_TITLE_KEYS.has(row.title_key) &&
+    (row.title_key.startsWith('notification.activity.') || row.type === 'appointment');
   return {
     id: row.id,
     type: row.type,
     title: reader.t(row.title_key, options),
-    ...(row.title_key.startsWith('notification.activity.') || row.type === 'appointment' ? { audible: true as const } : {}),
+    ...(audible ? { audible: true as const } : {}),
     body: reader.t(row.body_key, options),
     action_url: row.action_url,
     is_read: row.is_read,
