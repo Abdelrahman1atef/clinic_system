@@ -1,0 +1,109 @@
+name: Printed pages
+
+# 062 export harness, layer A (#473): `e2e/exports` is the only thing in this repository that measures a printed page -
+# the page size, the margin a line sits against, the direction and order of the columns, and a page-1 image per document
+# per language. Nothing ran it: no file under `.github/workflows` referenced `exports/config`, so a layout change to
+# `ReportDocument` or `printStandard.ts` landed on visual review alone. On 2026-12-23 the harness found exactly that: the
+# prescription's page had changed since its approved image was taken on 2026-11-09, and nobody had seen it.
+#
+# Path-filtered on purpose. The matrix builds 31 documents in both languages - 62 PDFs, 1,069 tests, about four minutes -
+# and running it on every pull request would undo the CI speed work (`ci.yml` records what the split saved). A harness
+# that makes every pull request slow is a harness someone disables, so this runs when a change touches what a printed
+# page is made of, or the harness itself.
+#
+# A positive `paths` list can leave out the file that decides whether the gate runs - `ci.yml`'s own header records that,
+# which is why pull-request CI there uses `paths-ignore`. This list therefore names this workflow file itself: an edit to
+# the gate can never be the change that skips it. Do not "simplify" that line away.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/exports.yml'
+      - 'client/src/reports/**'
+      - 'client/src/components/reports/**'
+      - 'client/src/components/prescriptions/**'
+      - 'client/src/components/billing/**'
+      - 'client/src/utils/date.ts'
+      - 'client/public/locales/**'
+      - 'packages/ui/fonts/**'
+      - 'e2e/exports/**'
+      - 'e2e/package.json'
+      - 'e2e/package-lock.json'
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/exports.yml'
+      - 'client/src/reports/**'
+      - 'client/src/components/reports/**'
+      - 'client/src/components/prescriptions/**'
+      - 'client/src/components/billing/**'
+      - 'client/src/utils/date.ts'
+      - 'client/public/locales/**'
+      - 'packages/ui/fonts/**'
+      - 'e2e/exports/**'
+      - 'e2e/package.json'
+      - 'e2e/package-lock.json'
+  workflow_dispatch:
+
+concurrency:
+  group: exports-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  exports:
+    # The check a person reads on a red pull request is `<workflow> / <job>`, so the job says what it measured rather than
+    # naming the directory: "Printed pages / every PDF export, both languages".
+    name: every PDF export, both languages
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # Node 24 explicitly, not `node-version-file: .nvmrc` like the other workflows: the harness's page-1 images are
+      # compared pixel for pixel and Node 22 produces false failures on it (recorded on #473). `.nvmrc` is 24 today, and
+      # this job should not silently follow it if it moves.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            e2e/package-lock.json
+
+      # Two installs: `e2e` is not one of the npm workspaces, and the harness bundles the client's own report components,
+      # so it needs the repository's packages as well as its own.
+      - name: the repository's packages
+        run: npm ci
+
+      - name: the harness's own packages
+        run: npm ci
+        working-directory: e2e
+
+      - name: the browser that renders page 1
+        run: npx playwright install --with-deps chromium
+        working-directory: e2e
+
+      - name: build every PDF and check every page
+        working-directory: e2e
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/exports-report.json
+        run: npx playwright test -c exports/exports.config.ts --reporter=line,json --output "$RUNNER_TEMP/exports-results"
+
+      # A failure has to say which document and which language, without opening the log. Runs on success too, so the
+      # number of checks held open by `known-gaps.ts` is visible on every green run instead of only in the file.
+      - name: what changed on the page
+        if: always()
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/exports-report.json
+        run: node e2e/exports/ci-summary.mjs
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: exports-failure
+          path: |
+            e2e/exports/report
+            ${{ runner.temp }}/exports-results
+          retention-days: 7
