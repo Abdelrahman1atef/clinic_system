@@ -14,6 +14,17 @@ const A5 = { width: 419.53, height: 595.28 };
 const TICKET_WIDTH = 226.77;
 const near = (a: number, b: number, tolerance = 2) => Math.abs(a - b) <= tolerance;
 
+/**
+ * Whether a line holds `needle`: as written for Latin text, and for Arabic by the letters of each word (pdf.js draws a
+ * lam-alef or a joined pair with its letters swapped, so the same text is compared as a set of letters, as `text.ts` does).
+ */
+const holds = (text: string, needle: string): boolean => {
+  if (!ARABIC_LETTER.test(needle)) return text.includes(needle);
+  const wanted = needle.split(/\s+/).filter(Boolean).map(skeleton);
+  const have = new Set(text.split(/[\s:،,؛;()/-]+/).filter(Boolean).map(skeleton));
+  return wanted.every((w) => have.has(w));
+};
+
 const footerZone = (pdf: ParsedPdf, pageNumber: number) => {
   const page = pdf.pages[pageNumber - 1];
   return page.lines.filter((l) => l.y < 56);
@@ -122,6 +133,31 @@ export const checks: Record<string, Check> = {
       const right = Math.max(...lines.map((l) => l.right));
       if (left < margin - SLACK) out.push(`page ${page.number}: the leftmost line starts at ${left.toFixed(1)} pt, ${(margin - left).toFixed(1)} pt outside the ${margin} pt margin`);
       if (right > page.width - margin + SLACK) out.push(`page ${page.number}: the rightmost line ends at ${right.toFixed(1)} pt, ${(right - (page.width - margin)).toFixed(1)} pt past the ${margin} pt margin`);
+    }
+    return out;
+  },
+
+  /**
+   * #483: the blocks whose position is part of the promise, read off the coordinates the file already carries. A line that
+   * is not on any page is a failure too - a block that disappears is a bigger change than one that moves.
+   */
+  blocks: (pdf, { spec, lang }) => {
+    const out: string[] = [];
+    for (const block of spec.blocks ?? []) {
+      if (block.lang && block.lang !== lang) continue;
+      const needle = typeof block.line === 'string' ? block.line : block.line[lang];
+      const within = block.within ?? 2;
+      const hits = pdf.pages.flatMap((page) => page.lines.filter((l) => holds(l.text, needle)).map((line) => ({ page: page.number, line })));
+      if (hits.length === 0) {
+        out.push(`${block.name}: no page prints "${needle}", so the block is not where the promise says it is`);
+        continue;
+      }
+      for (const { page, line } of hits) {
+        const at = block.edge === 'left' ? line.left : block.edge === 'right' ? line.right : line.y;
+        if (Math.abs(at - block.at) > within) {
+          out.push(`${block.name}: on page ${page} the "${needle}" line's ${block.edge} edge is at ${at.toFixed(1)} pt, ${(at - block.at).toFixed(1)} pt from the ${block.at} pt it promises`);
+        }
+      }
     }
     return out;
   },

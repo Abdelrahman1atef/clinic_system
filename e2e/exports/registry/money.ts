@@ -59,6 +59,17 @@ export const registry: ExportSpec[] = [
     ...base,
     id: 'invoice',
     title: 'Invoice (§12, 022 R12; discounts FIN-05)',
+    // #483: the positions that mean something, measured off the approved page. The English totals panel's left edge is the
+    // edge that moved 65 pt on #476 while the page-one image stayed green. The Arabic block is mirrored into the left half
+    // of the sheet and its labels are right-aligned, so 223.0 is its own promise - the end margin at 565.3 is what the
+    // `margins` check already proves, and repeating it here would say nothing new. The footer strip is the line a reader
+    // uses to know the page is complete, so its baseline is pinned too.
+    blocks: [
+      { name: 'the totals panel', line: 'Patient balance', edge: 'left', at: 416.3, lang: 'en' },
+      { name: 'the totals panel', line: 'رصيد المريض', edge: 'right', at: 223.0, lang: 'ar' },
+      { name: 'the footer strip', line: 'Printed on', edge: 'bottom', at: 18.3, lang: 'en' },
+      { name: 'the footer strip', line: 'تاريخ الطباعة', edge: 'bottom', at: 18.3, lang: 'ar' },
+    ],
     required: {
       en: [...patient.en, 'Invoice INV-2026-00042', 'New consultation', 'Composite filling', 'Scaling and polishing', 'Partially paid', ...invoiceFigures('en'), 'Discount', '16'],
       ar: [...patient.ar, 'فاتورة INV-2026-00042', 'استشارة جديدة', 'Composite filling', 'Scaling and polishing', ...invoiceFigures('ar'), 'الخصم', '16'],
@@ -237,6 +248,8 @@ export const registry: ExportSpec[] = [
     ...base,
     id: 'platform-invoice',
     title: "The platform's tax invoice to a clinic, in US dollars (§25 rule B18; FR-014)",
+    // #483: the other arrangement in the same family - a left-aligned totals block, pinned at the start margin it sits on.
+    blocks: [{ name: 'the totals block', line: 'Subtotal (excluding VAT)', edge: 'left', at: 30.0, lang: 'en' }],
     // the issuer is the platform: it has no clinic letterhead; the buyer is the clinic
     clinic: { en: 'Clinic Platform Co.', ar: 'شركة منصة العيادة' },
     user: undefined,
