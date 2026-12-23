@@ -626,14 +626,17 @@ const isEmptyEncounter = (row: EncounterDetailRow) =>
  * patient paid for the consultation anyway - but only with a stated reason. The completion itself is untouched: the billing draft,
  * `last_visit_date`, the visit counts and the appointment all move exactly as they did before, so the money path has no change here.
  */
-export const completeEncounter = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope, meta: RequestMeta = NO_META) => {
+export const completeEncounter = async (id: string, body: Record<string, unknown> | undefined, actor: Actor, scope: Scope, meta: RequestMeta = NO_META) => {
   await assertProvider(actor);
   const existing = await getEncounterForAction(id, actor, scope);
   assertTransition(existing.status, 'completed');
   // Owner review 2026-10-31: a visit still pending classification is not completed - the doctor decides first.
   if (existing.visit_category === 'pending_classification') throw conflict('encounter.classification_pending');
   const empty = isEmptyEncounter(existing);
-  const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+  // Express 5 leaves `req.body` undefined when a request carries no body at all, and this body is optional: a completion with
+  // nothing to say about why sends none.
+  const named = body?.reason;
+  const reason = typeof named === 'string' ? named.trim() : '';
   // No reason: the refusal names the field, so the client asks and retries with one (the same key it always answered with).
   if (empty && !reason) throw validationError([{ field: 'reason', key: 'errors.encounter_empty' }]);
   // Audit T2-4's shape, as reopen: a stated reason is 3-300 characters (the validator checks it first; this is the service's own).
