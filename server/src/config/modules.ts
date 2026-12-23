@@ -45,6 +45,13 @@ export const MODULES: readonly ModuleDefinition[] = [
   mod('core.billing', 'records', 'core', ['services', 'billing_settings', 'invoices', 'payments', 'income', 'einvoicing', 'cash_counts']),
   mod('core.billing.insurance', 'records', 'core', ['insurance_companies']),
   mod('core.accounting', 'records', 'core', ['accounting', 'accounting_payroll']),
+  // 079 WP-15 T098 (master §13.2, §13.3): inventory, procurement and equipment are capabilities of their own, so a clinic
+  // can run operational stock without buying full accounting. `records` kind: when one is withheld its existing records stay
+  // readable and every other action is refused (P33). The stock routes accept either pair — entitlement pruning in
+  // permission.service.ts leaves exactly one of them in each state, so a clinic that already bought accounting is unchanged.
+  mod('core.inventory', 'records', 'core', ['inventory']),
+  mod('core.procurement', 'records', 'core', ['procurement']),
+  mod('core.equipment', 'records', 'core', ['equipment']),
   mod('core.communication.manual', 'records', 'core', ['messages', 'message_templates']),
   mod('core.communication.automations.basic', 'tool', 'core'),
   mod('core.communication.automations.all', 'tool', 'core'),

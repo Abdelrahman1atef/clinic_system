@@ -26,10 +26,11 @@ const keysIn = (sql: string): string[] => [...sql.matchAll(/'([a-z]+(?:\.[a-z0-9
 const arrays = (sql: string): string[] => [...sql.matchAll(/ARRAY\[([^\]]*)\]/g)].map((m) => m[1]);
 
 describe('module registry (P31)', () => {
-  // 034 added org.custom_domains (the 21st), 038 derm.chart (the 22nd), 053 core.prescriptions (the 23rd).
-  it('has 24 modules with unique keys and a locale name key each', () => {
-    expect(MODULES).toHaveLength(24);
-    expect(new Set(MODULE_KEYS).size).toBe(24);
+  // 034 added org.custom_domains (the 21st), 038 derm.chart (the 22nd), 053 core.prescriptions (the 23rd),
+  // 079 WP-15 T098 added the three independent capabilities (the 25th to 27th).
+  it('has 27 modules with unique keys and a locale name key each', () => {
+    expect(MODULES).toHaveLength(27);
+    expect(new Set(MODULE_KEYS).size).toBe(27);
     expect(MODULES.every((m) => m.name_key === `modules.${m.key}.name`)).toBe(true);
   });
 
