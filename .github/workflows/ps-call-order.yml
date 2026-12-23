@@ -17,11 +17,13 @@ on:
     paths:
       - '.github/workflows/ps-call-order.yml'
       - '**.ps1'
+      - 'tools/lint/**'
   push:
     branches: [master]
     paths:
       - '.github/workflows/ps-call-order.yml'
       - '**.ps1'
+      - 'tools/lint/**'
   workflow_dispatch:
 
 concurrency:
@@ -41,4 +43,4 @@ jobs:
 
       # `pwsh` ships on the Ubuntu runners; no setup step is needed and nothing is installed for this check.
       - name: the check, with its own self test first
-        run: pwsh -NoLogo -NoProfile -File deploy/windows/lint/assert-call-order.ps1 -SelfTest
+        run: pwsh -NoLogo -NoProfile -File tools/lint/assert-call-order.ps1 -SelfTest

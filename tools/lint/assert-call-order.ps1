@@ -47,7 +47,7 @@ function Get-RepositoryRoot {
     if (Test-Path -LiteralPath (Join-Path $directory.FullName '.git')) { return $directory.FullName }
     $directory = $directory.Parent
   }
-  return (Join-Path $PSScriptRoot '..')   # not a git checkout: fall back to deploy/windows
+  return (Join-Path $PSScriptRoot '..')   # not a git checkout: scan the folder that holds this one
 }
 
 if (-not $Root) { $Root = Get-RepositoryRoot }
