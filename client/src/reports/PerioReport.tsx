@@ -1,3 +1,4 @@
+import { View } from '@react-pdf/renderer';
 import { ReportDocument, ReportSection, ReportImage, ReportTable } from './ReportDocument';
 import { buildPerioReportSections, type PerioReportSource } from './builders';
 import { renderPdfBlob } from './pdf';
@@ -23,9 +24,12 @@ export const PerioReport = ({ source, can, rtl, t }: PerioReportProps) => {
       ) : (
         <ReportSection title={t('reports.perio.readings')} lines={sections.readings} rtl={rtl} />
       )}
-      <ReportSection title={t('reports.perio.summary')} lines={sections.summary} rtl={rtl} />
-      <ReportSection title={t('reports.perio.staging')} lines={sections.staging} rtl={rtl} />
-      <ReportSection title={t('reports.perio.recall')} lines={sections.recall} rtl={rtl} />
+      {/* the summary, the staging and the recall are one reading unit: they take the page break together, so the recall never ends up as the appointment alone on a last page (#469) */}
+      <View wrap={false}>
+        <ReportSection title={t('reports.perio.summary')} lines={sections.summary} rtl={rtl} />
+        <ReportSection title={t('reports.perio.staging')} lines={sections.staging} rtl={rtl} />
+        <ReportSection title={t('reports.perio.recall')} lines={sections.recall} rtl={rtl} />
+      </View>
       {sections.comparison && <ReportSection title={t('reports.perio.comparison')} lines={sections.comparison} rtl={rtl} />}
     </ReportDocument>
   );
