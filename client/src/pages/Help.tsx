@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowUpRight, BookOpen, Mail, MessageCircle, Phone, Search } from 'lucide-react';
+import { ArrowUpRight, BookOpen, FileText, Mail, MessageCircle, Phone, Search } from 'lucide-react';
 import i18n from '../i18n';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
@@ -146,6 +146,13 @@ export default function Help() {
             ))}
           </ul>
         )}
+      </section>
+      {/* 079 (WP-03 T128): where a clinic reads the third-party notices the installation carries. */}
+      <section aria-label={tCommon('licences.title')} className="border-t border-border pt-ds-4">
+        <Link to="/licences" className="inline-flex items-center gap-ds-2 text-primary hover:underline">
+          <FileText className="h-4 w-4" aria-hidden="true" />
+          {tCommon('licences.title')}
+        </Link>
       </section>
       {supportLinks.length > 0 && (
         <section aria-label={t('ui.support_heading')} className="space-y-ds-2 border-t border-border pt-ds-4">

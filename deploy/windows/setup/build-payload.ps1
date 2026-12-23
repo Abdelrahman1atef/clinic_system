@@ -237,6 +237,24 @@ Copy-Item -LiteralPath $clientDist -Destination (Join-Path $payload 'client\dist
 $clientMaps = @(Get-ChildItem -LiteralPath (Join-Path $payload 'client\dist') -Recurse -File -Filter '*.map' -ErrorAction SilentlyContinue)
 foreach ($map in $clientMaps) { Remove-Item -LiteralPath $map.FullName -Force }
 if ($clientMaps.Count -gt 0) { Say ('    - ' + $clientMaps.Count + ' source map(s) from client\dist') }
+# 079 (WP-03 T128): and the notices for everything this step put in the payload. Until this existed the installation carried one notice file, for one
+# piece of borrowed artwork, while every dependency's licence travelled only as that package's own LICENSE file inside node_modules - and the app's
+# dependencies travelled as compiled bytes with no notice at all. `scripts/third-party-notices.mjs` reads the tree as it now stands, after the prune,
+# and stops the build rather than writing a file that leaves a package out. It runs on the payload's own pinned runtime, so the file was produced by
+# the same node.exe the services run.
+$noticesScript = Join-Path $RepoRoot 'scripts\third-party-notices.mjs'
+if (-not (Test-Path -LiteralPath $noticesScript)) { throw ('the notices generator is not in the checkout: ' + $noticesScript) }
+$bundleManifest = Join-Path $payload 'client\dist\licenses\bundle-packages.json'
+if (-not (Test-Path -LiteralPath $bundleManifest)) {
+  throw ('the clinic app did not record the packages it bundled: ' + $bundleManifest + ' is missing. Rebuild the app (npm run build -w client), which writes it.')
+}
+$noticesOut = Join-Path $payload 'THIRD_PARTY_NOTICES.txt'
+& (Join-Path $payload 'node\node.exe') $noticesScript '--payload' $payload '--root' $RepoRoot '--bundle' $bundleManifest '--out' $noticesOut
+if ($LASTEXITCODE -ne 0) { throw ('the third-party notices were not generated: scripts\third-party-notices.mjs exited ' + $LASTEXITCODE) }
+# The same file where the app serves it, so the licence page reads the artifact's notices rather than a second copy. It replaces the artwork notices
+# Vite copied from `client\public\licenses`; the generator reproduces those inside the file, so nothing leaves the served path.
+Copy-Item -LiteralPath $noticesOut -Destination (Join-Path $payload 'client\dist\licenses\THIRD_PARTY_NOTICES.txt') -Force
+Say ('    THIRD_PARTY_NOTICES.txt: ' + [math]::Round((Get-Item -LiteralPath $noticesOut).Length / 1KB) + ' KB, at the payload root and beside the app')
 
 # 5 - the installation scripts themselves
 Step 'the installation scripts'
@@ -283,6 +301,9 @@ $manifest = [ordered]@{
   postgresArchive = Split-Path -Leaf $PostgresZip
   postgresArchiveSha256 = (Get-FileHash -LiteralPath (Join-Path $payload (Split-Path -Leaf $PostgresZip)) -Algorithm SHA256).Hash.ToLower()
   portableGit = $PortableGitVersion
+  # 079 (WP-03 T128): the notices file's digest, recorded the way the binaries' are, so what an installation carries can be compared with what this
+  # build produced without trusting either side's word for it.
+  thirdPartyNoticesSha256 = (Get-FileHash -LiteralPath (Join-Path $payload 'THIRD_PARTY_NOTICES.txt') -Algorithm SHA256).Hash.ToLower()
 }
 foreach ($file in @('age.exe', 'age-keygen.exe', 'rclone.exe', 'WinSW.exe', 'caddy.exe')) {
   $manifest.binaries[$file] = (Get-FileHash -LiteralPath (Join-Path $binDir $file) -Algorithm SHA256).Hash.ToLower()

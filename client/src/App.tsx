@@ -121,6 +121,8 @@ const AdminClinicalExport = lazy(() => import('./pages/AdminClinicalExport'));
 const AdminBranchSettings = lazy(() => import('./pages/AdminBranchSettings'));
 // 026 US9 (R29, D19, FR-054): the in-app guide — any signed-in user, no permission of its own.
 const Help = lazy(() => import('./pages/Help'));
+// 079 (WP-03 T128): the third-party notices the installation carries, on a page. No permission: it is the same file for every clinic.
+const Licences = lazy(() => import('./pages/Licences'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 // 031 US4: opened once per clinic — kept off the main chunk (the bot-check solver comes with it).
 const Signup = lazy(() => import('./pages/Signup'));
@@ -267,6 +269,7 @@ export function AppRoutes() {
         <Route path="admin/branch" element={<RequirePermission permission="branches:read"><LazyPage><AdminBranchSettings /></LazyPage></RequirePermission>} />
         <Route path="help" element={<LazyPage><Help /></LazyPage>} />
         <Route path="help/:topicId" element={<LazyPage><Help /></LazyPage>} />
+        <Route path="licences" element={<LazyPage><Licences /></LazyPage>} />
         {/* Developer-only component gallery (not linked from navigation). */}
         <Route path="dev/gallery" element={<LazyPage><Gallery /></LazyPage>} />
         {/* Final walk 2026-10-23: an unknown address shows a not-found page inside the shell (it rendered nothing). */}

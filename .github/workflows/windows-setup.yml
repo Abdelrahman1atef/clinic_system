@@ -20,6 +20,8 @@ on:
       - 'desktop/installer/**'
       - 'server/**'
       - 'client/**'
+      # 079 (WP-03 T128): the notices generator the payload build runs, and the texts it quotes, are inputs to this artifact.
+      - 'scripts/**'
       - '.github/workflows/windows-setup.yml'
   workflow_dispatch:
 

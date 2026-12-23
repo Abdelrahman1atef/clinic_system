@@ -341,6 +341,11 @@ jobs:
       - run: node scripts/snapshot.mjs
         working-directory: landing
       - run: npm test -w landing
+      # 079 (WP-03 T128): the third-party notices generator and its guard. `node --test` and not a vitest suite, because it is a build script rather
+      # than a React module: it reads a tree of installed packages and the bundle manifest, and the cases that matter - a package npm nested, a package
+      # with no licence file, a dependency added after the notices were written - are ones a fixture builds in a second.
+      - name: third-party notices
+        run: node --test scripts/tests/*.test.mjs
 
   # T021 (079 WP-27): the desktop shell is an Electron app, and until this job existed nothing in CI could tell whether it even started. The Tauri
   # shell it replaces was compiled here and never once opened a window, so a call that does not exist and a page that renders nothing both shipped

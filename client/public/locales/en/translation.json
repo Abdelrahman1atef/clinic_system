@@ -8580,5 +8580,12 @@
     "preview_title": "Print preview",
     "preview_print": "Print",
     "preview_close": "Close"
+  },
+  "licences": {
+    "title": "Third-party notices",
+    "intro": "The clinic app is built with third-party software. This is the notices file the installation carries: every package that ships, the licence it declares, and the licence text it carries.",
+    "download": "Download the notices file",
+    "loading": "Reading the notices file...",
+    "missing": "The notices file is not in this installation. Reinstall, or take THIRD_PARTY_NOTICES.txt from the setup."
   }
 }

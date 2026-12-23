@@ -1,12 +1,98 @@
-import { defineConfig } from 'vite'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, sep } from 'node:path'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+
+/**
+ * 079 (WP-03 T128): the packages the clinic app's bundle contains, recorded so the notices file can name them.
+ *
+ * The app has no `node_modules` in the installation: its dependencies are compiled into `dist/assets`, so a notices file built from the payload's
+ * `server\node_modules` alone would leave out every package the browser actually runs. The bundle is the only place that list exists, and the
+ * bundler is the only thing that knows it, so this reads the modules the build put in its chunks and writes their owning packages to
+ * `dist/licenses/bundle-packages.json`. `scripts/third-party-notices.mjs` reads that file, resolves each package in the tree that built the bundle,
+ * and quotes its licence text after checking the installed version is the version the bundle recorded.
+ *
+ * It is not taken from `package.json` or the lockfile: neither knows what the bundler kept, and a dependency that is installed but never imported
+ * would be a notice for code that does not ship. A build that finds no modules, or no third-party package among them, fails here rather than writing
+ * an empty list - an empty list would make the notices file silently short of the browser's dependencies.
+ */
+function bundlePackagesPlugin(): Plugin {
+  const manifestOf = (dir: string): Record<string, unknown> | null => {
+    try {
+      return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Record<string, unknown>
+    } catch {
+      return null
+    }
+  }
+  /** The package a module belongs to: the nearest `package.json` above it. */
+  const packageOf = (id: string): { dir: string; manifest: Record<string, unknown> } | null => {
+    let dir = dirname(id)
+    for (;;) {
+      if (existsSync(join(dir, 'package.json'))) {
+        const manifest = manifestOf(dir)
+        if (manifest) return { dir, manifest }
+      }
+      const parent = dirname(dir)
+      if (parent === dir) return null
+      dir = parent
+    }
+  }
+  return {
+    name: 'clinic:bundle-packages',
+    apply: 'build',
+    generateBundle(_outputOptions, bundle) {
+      const ids = new Set<string>()
+      for (const item of Object.values(bundle)) {
+        if (item.type !== 'chunk') continue
+        for (const id of Object.keys(item.modules ?? {})) ids.add(id)
+      }
+      if (ids.size === 0) {
+        this.error('the bundle has no modules, so the packages it contains cannot be recorded - the notices file would be short of them')
+      }
+      const packages = new Map<string, string>()
+      const firstParty = new Set<string>()
+      for (const id of ids) {
+        if (!id || id.startsWith('\0') || id.startsWith('virtual:')) continue
+        const owner = packageOf(id)
+        if (!owner) continue
+        const name = typeof owner.manifest.name === 'string' ? owner.manifest.name : ''
+        if (!name) continue
+        if (!owner.dir.split(sep).includes('node_modules')) {
+          firstParty.add(name)
+          continue
+        }
+        packages.set(name, typeof owner.manifest.version === 'string' ? owner.manifest.version : '')
+      }
+      if (packages.size === 0) {
+        this.error(
+          'no third-party package was found among the bundle\'s modules: the app imports its dependencies, so an empty list means this plugin ' +
+            'could not read them and the notices file would be short of every package the browser runs',
+        )
+      }
+      this.emitFile({
+        type: 'asset',
+        fileName: 'licenses/bundle-packages.json',
+        source: `${JSON.stringify(
+          {
+            builtFrom: 'client',
+            packages: [...packages.entries()].map(([name, version]) => ({ name, version })).sort((a, b) => a.name.localeCompare(b.name)),
+            firstParty: [...firstParty].sort(),
+          },
+          null,
+          2,
+        )}\n`,
+      })
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     tailwindcss(),
-    react()
+    react(),
+    bundlePackagesPlugin()
   ],
   build: {
     // 026 (R21): the modulePreload polyfill is an inline <script> in index.html — Caddy's CSP for the app has no
