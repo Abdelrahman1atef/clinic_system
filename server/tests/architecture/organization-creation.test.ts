@@ -73,7 +73,8 @@ describe('every organisation is created with a currency and a country (#250)', (
     // Pinned, not a floor: `> 100` lets a rename of sixty files through while six still match, and a guard that reports on a subset of its subject is the defect
     // this file exists to catch. When a call site is added or removed on purpose, this number changes with it and the reviewer sees that.
     const sources = files(ROOT).map((file) => fs.readFileSync(file, 'utf8'));
-    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(128);
+    // 128 -> 129: 079 WP-02 #553 adds one call site, `tests/accounting/local-book.test.ts`, which creates the organisation its book is opened for.
+    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(129);
     expect(sources.filter((source) => /createOrganization\(\{/.test(source)).length).toBe(11);
   });
 
