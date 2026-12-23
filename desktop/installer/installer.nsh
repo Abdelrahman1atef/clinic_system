@@ -470,14 +470,20 @@ FunctionEnd
       FileWriteUTF16LE $R8 "$ClinicCountry$\r$\n"
       FileWriteUTF16LE $R8 "$ClinicOwnerEmail$\r$\n"
       FileClose $R8
-      nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\write-installation-record.ps1" -Version "${VERSION}" -ClinicValuesFile "$R7"'
+      ; `ExecToStack`, not `ExecToLog`: when this step fails, the reason it failed is the only thing that can fix it, and `ExecToLog` writes to a detail
+      ; view that a silent install never shows. The output goes into the result file below, which is the file a clinic is asked to send.
+      nsExec::ExecToStack 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\write-installation-record.ps1" -Version "${VERSION}" -ClinicValuesFile "$R7"'
       Delete "$R7"
     ${Else}
-      nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\write-installation-record.ps1" -Version "${VERSION}"'
+      nsExec::ExecToStack 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\write-installation-record.ps1" -Version "${VERSION}"'
     ${EndIf}
     Pop $R0
+    Pop $R1
     !insertmacro AppendResultLine "installation record: exit $R0 (0 = written, version ${VERSION})"
     ${If} $R0 != 0
+      ; What the script said, in the file that gets sent to support. Without this the result file says "exit 1" and nobody - not the clinic, not us - can
+      ; tell a missing values file from a value that came out wrong.
+      !insertmacro AppendResultLine "installation record: the script said: $R1"
       ; 079 (#434): said out loud, not only written to a log. A record step that fails does not fail the install - the clinic is installed and working
       ; at this point, and killing it over a missing convenience record would be worse - so without this the operator sees a green wizard while the
       ; values the receptionist typed are gone, which is the failure #434 exists to prevent, happening silently. Silent installs never block on a box
