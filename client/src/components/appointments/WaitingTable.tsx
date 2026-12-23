@@ -18,7 +18,7 @@ import { useTodayActions, type TodayAction } from './useTodayActions';
 import { WaitingFilters } from './WaitingFilters';
 import { ALERTS, OPEN_ARRIVALS, WAITING_GROUPS, byTicket, type WaitingFilter } from './waitingShared';
 
-const ROW_ACTIONS = ['call', 'open_visit', 'close_visit', 'receipt', 'open_invoice', 'rx_print'] as const;
+const ROW_ACTIONS = ['call', 'open_visit', 'visit_ticket', 'close_visit', 'receipt', 'open_invoice', 'rx_print'] as const;
 const VISIBLE_ICONS = 3;
 
 const staffLabel = (staff: appointmentsApi.StaffRef | null | undefined, language: string) => {

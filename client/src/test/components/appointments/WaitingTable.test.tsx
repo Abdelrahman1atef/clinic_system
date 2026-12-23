@@ -10,7 +10,7 @@ import * as paymentsApi from '../../../api/payments';
 import { recordReportEvent } from '../../../api/report-events';
 import { printPdf } from '../../../components/billing/reportHeaders';
 import { buildInvoicePdfBlob } from '../../../components/billing/invoicePdf';
-import { buildNoChargeTicketBlob, buildPaymentTicketBlob } from '../../../components/billing/ticketPdf';
+import { buildPaymentTicketBlob, buildVisitTicketBlob } from '../../../components/billing/ticketPdf';
 import { renderPage } from '../../render';
 import { doctorUser } from '../../mocks/api';
 import { switchLanguage } from '../../setup';
@@ -27,7 +27,7 @@ vi.mock('../../../components/billing/reportHeaders', () => ({
 vi.mock('../../../components/billing/ticketPdf', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../components/billing/ticketPdf')>()),
   buildPaymentTicketBlob: vi.fn(),
-  buildNoChargeTicketBlob: vi.fn(),
+  buildVisitTicketBlob: vi.fn(),
 }));
 vi.mock('../../../components/billing/invoicePdf', () => ({ buildInvoicePdfBlob: vi.fn() }));
 vi.mock('../../../api/encounters', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/encounters')>()), complete: vi.fn() }));
@@ -221,36 +221,92 @@ describe('<WaitingTable>', () => {
 
     await user.click(screen.getByRole('button', { name: 'Print receipts' }));
     await waitFor(() => expect(buildPaymentTicketBlob).toHaveBeenCalledWith(expect.objectContaining({ paymentId: 'pay-service' })));
-    expect(buildNoChargeTicketBlob).not.toHaveBeenCalled();
+    expect(buildVisitTicketBlob).not.toHaveBeenCalled();
   });
 
-  it.each(['waiting list', 'invoice list'])('prints a no-charge follow-up ticket from the %s without a payment', async (entry) => {
+  // v1.73.3 (owner decision): the ticket comes from the arrival, not from an invoice. Every patient who takes a queue number prints
+  // one, whatever he owes - so each of the four cases below ends in one visit ticket and no payment ticket.
+  it('prints a visit ticket for a plain check-in that never made an invoice, with the file and queue numbers', async () => {
     const user = userEvent.setup();
-    const invoice = {
-      id: 'inv-free', appointment_id: 'f', invoice_number: 'INV-FREE', status: 'paid', total: '0.00', currency: 'SAR',
-      patient: { id: 'p-f', patient_number: 'P-f', name: 'Patient f', name_ar: null },
-      items: [{ line_kind: 'consultation', service_id: null, description: 'Follow-up consultation', unit_price: '0.00' }],
-    } as invoicesApi.Invoice;
-    vi.mocked(invoicesApi.get).mockResolvedValue(invoice);
-    vi.mocked(paymentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 1 });
-    renderTable([waitingCard('f', 'checked_in', {
-      ticket: 3, visit_category: null, checkin_invoice: { id: invoice.id, status: 'paid' },
-    })]);
-
-    if (entry === 'invoice list') {
-      await user.click(screen.getByRole('button', { name: 'Invoices' }));
-      const dialog = within(await screen.findByRole('dialog', { name: 'Invoices' }));
-      await user.click(await dialog.findByRole('button', { name: 'Print ticket' }));
-    } else {
-      await user.click(screen.getByRole('button', { name: 'Print receipts' }));
-    }
-
-    await waitFor(() => expect(buildNoChargeTicketBlob).toHaveBeenCalledWith(expect.objectContaining({
-      invoice, visit: { ticketNumber: 3, room: 'Room 1' },
+    renderTable([waitingCard('a', 'checked_in', { ticket: 7, consultation_fee: '300.00' })]);
+    await user.click(screen.getByRole('button', { name: 'Print visit ticket' }));
+    await waitFor(() => expect(buildVisitTicketBlob).toHaveBeenCalledWith(expect.objectContaining({
+      patient: expect.objectContaining({ patient_number: 'P-a' }),
+      provider: expect.objectContaining({ name: 'Dina Doctor' }),
+      visit: { ticketNumber: 7, room: 'Room 1', date: today },
+      amount: '300.00',
+      currency: 'SAR',
     })));
+    expect(printPdf).toHaveBeenCalledTimes(1);
     expect(buildPaymentTicketBlob).not.toHaveBeenCalled();
-    expect(recordReportEvent).toHaveBeenCalledWith({ kind: 'invoice', patient_id: 'p-f', subject_id: invoice.id, format: 'pdf' });
+    expect(recordReportEvent).toHaveBeenCalledWith({ kind: 'ticket', patient_id: 'p-a', subject_id: 'a', format: 'pdf' });
   });
+
+  it('prints zero for an invoice a discount settled at zero, and counts it once', async () => {
+    const user = userEvent.setup();
+    // the card names the same check-in invoice twice: as `checkin_invoice` and as `invoice` with `source: 'check_in'`
+    const settled = { id: 'inv-b', status: 'paid', patient_balance: '0.00' };
+    renderTable([waitingCard('b', 'awaiting_payment', { ticket: 4, checkin_invoice: settled, invoice: { ...settled, source: 'check_in' } })]);
+    await user.click(screen.getByRole('button', { name: 'Print visit ticket' }));
+    await waitFor(() => expect(buildVisitTicketBlob).toHaveBeenCalledWith(expect.objectContaining({
+      amount: '0.00', visit: expect.objectContaining({ ticketNumber: 4 }),
+    })));
+    expect(buildVisitTicketBlob).toHaveBeenCalledTimes(1);
+  });
+
+  it('prints one ticket at zero for a free follow-up', async () => {
+    const user = userEvent.setup();
+    renderTable([waitingCard('c', 'checked_in', {
+      ticket: 3, visit_category: 'follow_up', consultation_fee: '0',
+      checkin_invoice: { id: 'inv-c', status: 'paid', patient_balance: '0.00' },
+    })]);
+    await user.click(screen.getByRole('button', { name: 'Print visit ticket' }));
+    await waitFor(() => expect(buildVisitTicketBlob).toHaveBeenCalledWith(expect.objectContaining({ amount: '0.00' })));
+    expect(buildVisitTicketBlob).toHaveBeenCalledTimes(1);
+    expect(printPdf).toHaveBeenCalledTimes(1);
+    expect(buildPaymentTicketBlob).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { mode: 'the desk collects first', status: 'awaiting_payment' as const },
+    { mode: 'the patient walks in unpaid', status: 'checked_in' as const },
+  ])('prints the visit ticket for a patient let in without payment ($mode)', async ({ status }) => {
+    const user = userEvent.setup();
+    renderTable([waitingCard('d', status, { ticket: 9, consultation_fee: '300.00' })]);
+    await user.click(screen.getByRole('button', { name: 'Print visit ticket' }));
+    await waitFor(() => expect(buildVisitTicketBlob).toHaveBeenCalledWith(expect.objectContaining({
+      amount: '300.00', visit: expect.objectContaining({ ticketNumber: 9 }),
+    })));
+  });
+
+  it('offers no visit ticket for an arrival that has no queue number (before v1.40)', () => {
+    renderTable([waitingCard('s', 'checked_in', { ticket: null })]);
+    expect(screen.queryByRole('button', { name: 'Print visit ticket' })).toBeNull();
+  });
+
+  // v1.73.3: the desk prints the visit ticket at the moment of arrival, so it belongs inline on the row and not behind More.
+  // A desk-collects arrival already carries call, open visit, receipt and invoices; before this the ticket - the document the
+  // front desk prints most often - was the one action pushed into the menu, and no test pinned that order.
+  it('keeps the visit ticket inline on a desk-collects row, ahead of the receipts', async () => {
+    const user = userEvent.setup();
+    renderTable([waitingCard('e', 'awaiting_payment', {
+      ticket: 5, consultation_fee: '300.00',
+      checkin_invoice: { id: 'inv-e', status: 'paid', patient_balance: '0.00' },
+    })]);
+    const cell = within(rows()[0]).getAllByRole('cell')[1];
+    const inline = within(cell).getAllByRole('button').map((button) => button.getAttribute('aria-label'));
+    expect(inline).toContain('Print visit ticket');
+    // the desk reads left to right: the ticket, then the receipts, then the invoices list
+    expect(inline.indexOf('Print visit ticket')).toBeLessThan(inline.indexOf('Print receipts'));
+    expect(inline.indexOf('Print receipts')).toBeLessThan(inline.indexOf('Invoices'));
+    // and it is not offered a second time inside the row's More menu
+    const more = within(cell).queryByRole('button', { name: 'More actions' });
+    if (more) {
+      await user.click(more);
+      expect(screen.queryByRole('menuitem', { name: 'Print visit ticket' })).toBeNull();
+    }
+  });
+
 
   it('opens the check-in invoice and later service invoices for a follow-up visit and prints either document', async () => {
     const user = userEvent.setup();

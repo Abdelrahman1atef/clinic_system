@@ -96,7 +96,7 @@ export default function PatientHub() {
   const [uploadFiles, setUploadFiles] = useState<File[] | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
   // 037 (MVP v1.33 §8 rule 21): the check-in invoice paid right after a walk-in (*Take the consultation fee now*).
-  const [payment, setPayment] = useState<Pick<PaymentDialogProps, 'invoiceId' | 'ticketVisit'> | null>(null);
+  const [payment, setPayment] = useState<Pick<PaymentDialogProps, 'invoiceId'> | null>(null);
   const perioExam = useStartPerioExam(id);
   // #407: the pinned block is the compact line plus the tab row from the first paint, at every width. Measured on the real
   // client, the full identity block took 239 px of a 736 px content area at 1280 and 328 px at 390 (Arabic) - and at 390 the
@@ -446,10 +446,7 @@ export default function PatientHub() {
               const done = booked.status === 'awaiting_payment' ? 'patient_profile.walk_in_checkin.done_awaiting' : 'patient_profile.walk_in_checkin.done';
               toast.show({ variant: 'success', message: t(done, { time: fmt(booked.start_time) }) });
             }}
-            onPay={(invoice, booked) => setPayment({
-              invoiceId: invoice.id,
-              ticketVisit: { ticketNumber: booked.ticket_number, room: booked.room?.name },
-            })}
+            onPay={(invoice) => setPayment({ invoiceId: invoice.id })}
           />
           {payment && (
             <PaymentDialog

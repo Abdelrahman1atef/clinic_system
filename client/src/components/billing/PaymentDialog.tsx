@@ -18,7 +18,7 @@ import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { ReportMenu } from '../reports/ReportMenu';
 import { loadOrganizationHeader, patientHeaderOf } from './reportHeaders';
 import { buildInvoicePdfBlob } from './invoicePdf';
-import { buildNoChargeTicketBlob, buildPaymentTicketBlob, isNoChargeFollowUpInvoice, type NoChargeTicketVisit } from './ticketPdf';
+import { buildPaymentTicketBlob } from './ticketPdf';
 import { invoiceLabel, lineDescription, personName, warningKey } from './status';
 import { useCurrency } from '../../hooks/useCurrency';
 import { PERCENT_STEP } from '../../utils/currencyUnits';
@@ -28,7 +28,6 @@ export interface PaymentDialogProps {
   invoiceId: string;
   /** The invoice when the caller has it already (the invoice page); otherwise the dialog reads it. */
   invoice?: invoicesApi.Invoice | null;
-  ticketVisit?: NoChargeTicketVisit;
   onClose: () => void;
   /** After a payment was saved (the dialog stays open on its receipt step until closed). */
   onSaved?: (payment: paymentsApi.RecordedPayment) => void;
@@ -45,7 +44,7 @@ export interface PaymentDialogProps {
  * as paid and needs no payment; a payment refused after the issue leaves the issued invoice in the dialog to try again.
  * Callers offer a draft only to users who may both issue invoices and take payments.
  */
-export function PaymentDialog({ open, invoiceId, invoice: given, ticketVisit, onClose, onSaved }: PaymentDialogProps) {
+export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSaved }: PaymentDialogProps) {
   const { t, i18n } = useTranslation();
   const units = useCurrency();
   const [toothMode] = useToothLabelMode();
@@ -86,11 +85,10 @@ export function PaymentDialog({ open, invoiceId, invoice: given, ticketVisit, on
   const isDraft = invoice?.status === 'draft';
   const draftNothingDue = isDraft && Number(invoice.patient_balance) <= 0;
   // Issued with nothing left to pay (a zero total is issued as paid, rule 17): the dialog only confirms the issue.
-  const noChargeFollowUp = !!invoice && isNoChargeFollowUpInvoice(invoice);
   const invoiceReadScope = scopeOf('invoices', 'read');
   const mayPrintInvoice = invoiceReadScope === 'all' ||
     (invoiceReadScope !== null && !!user && invoice?.provider?.id === user.id);
-  const issuedOnly = !saved && (noChargeFollowUp || (!!issued && Number(issued.patient_balance) <= 0));
+  const issuedOnly = !saved && !!issued && Number(issued.patient_balance) <= 0;
 
   // Opening starts a fresh payment: reads the invoice when it was not handed over, then pre-fills the balance.
   useEffect(() => {
@@ -246,21 +244,8 @@ export function PaymentDialog({ open, invoiceId, invoice: given, ticketVisit, on
               {t('payment.issued_nothing_due', { number: invoiceLabel(invoice, t('invoice.draft')) })}
             </span>
           </Alert>
-          {noChargeFollowUp && mayPrintInvoice && (
+          {mayPrintInvoice && (
             <div className="flex flex-wrap gap-ds-2">
-              {can('payments', 'read') && (
-                <ReportMenu
-                  label={t('payment.print_ticket')}
-                  kind="invoice"
-                  patientId={invoice.patient.id}
-                  subjectId={invoice.id}
-                  fileName={`${invoice.invoice_number}-ticket.pdf`}
-                  buildPdfBlob={() => buildNoChargeTicketBlob({
-                    invoice, visit: ticketVisit ?? {}, organization: user?.organization,
-                    rtl: i18n.language.startsWith('ar'), language: i18n.language, t,
-                  })}
-                />
-              )}
               <ReportMenu
                 label={t('invoice.actions.print')}
                 kind="invoice"

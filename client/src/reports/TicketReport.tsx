@@ -9,8 +9,6 @@ import { registerReportFonts, FONT_FAMILY } from './fonts';
 import { renderPdfBlob } from './pdf';
 import type { QrPath } from './qr';
 import type { ReportOrganizationHeader } from './builders';
-import type { Invoice } from '../api/invoices';
-import type { NoChargeTicketVisit } from '../components/billing/ticketPdf';
 import type { PaymentTicket } from '../api/payments';
 import { formatMoney } from '../utils/money';
 import { personName, type Translate } from '../components/billing/status';
@@ -304,28 +302,43 @@ function rollTicket({
 
 export const buildTicketReportBlob = (props: TicketReportProps) => renderPdfBlob(<TicketReport {...props} />);
 
-type NoChargeTicketReportProps = Omit<TicketReportProps, 'ticket' | 'qr' | 'copy'> & {
-  invoice: Pick<Invoice, 'provider' | 'patient' | 'visit_date' | 'invoice_date' | 'invoice_number' | 'total' | 'currency'>;
-  visit: NoChargeTicketVisit;
-};
+export interface VisitTicketReportProps {
+  patient: { name: string; name_ar: string | null; patient_number: string };
+  provider: { name: string; name_ar: string | null } | null;
+  visit: { ticketNumber: number | null; room: string | null; date: string };
+  /** What the patient owes at the moment it prints; `null` prints a dash. */
+  amount: string | null;
+  currency: string;
+  organization: ReportOrganizationHeader | null;
+  rtl: boolean;
+  language: string;
+  t: Translate;
+}
 
-export const NoChargeTicketReport = ({ invoice, visit, organization, rtl, language, t }: NoChargeTicketReportProps) => {
+/**
+ * The 80 mm visit ticket of one arrival: the patient, his file number and his place in the queue, and the amount he owes now -
+ * printed whatever that amount is, zero included. It carries no payment, no collection number and no QR: it proves the patient is
+ * in the building and where he is in the line, and the money on it is only what the desk already knows. A payment's own document
+ * (*Payment receipt*, `TicketReport`) stays a different ticket for the money that actually moved.
+ */
+export const VisitTicketReport = ({ patient, provider, visit, amount, currency, organization, rtl, language, t }: VisitTicketReportProps) => {
   const lines: TicketLine[] = [];
-  if (visit.ticketNumber != null) lines.push({ label: t('reports.ticket.ticket_number'), value: localDigits(String(visit.ticketNumber), rtl) });
+  if (visit.ticketNumber !== null && visit.ticketNumber !== undefined) {
+    lines.push({ label: t('reports.ticket.ticket_number'), value: localDigits(String(visit.ticketNumber), language === 'ar') });
+  }
   if (visit.room) lines.push({ label: t('reports.ticket.room'), value: visit.room });
-  if (invoice.provider) lines.push({ label: t('reports.ticket.doctor'), value: personName(invoice.provider, language) });
+  if (provider) lines.push({ label: t('reports.ticket.doctor'), value: personName(provider, language) });
   lines.push(
-    { label: t('reports.ticket.patient'), value: personName(invoice.patient, language) },
-    { label: t('reports.ticket.file_number'), value: invoice.patient.patient_number },
-    { label: t('reports.ticket.visit_date'), value: formatLongDay(invoice.visit_date ?? invoice.invoice_date, language) },
-    { label: t('reports.ticket.invoice'), value: invoice.invoice_number ?? '—' },
-    { label: t('reports.ticket.total'), value: formatMoney(invoice.total, invoice.currency, language), strong: true },
+    { label: t('reports.ticket.patient'), value: personName(patient, language) },
+    { label: t('reports.ticket.file_number'), value: patient.patient_number },
+    { label: t('reports.ticket.visit_date'), value: formatLongDay(visit.date, language) },
+    { label: t('reports.ticket.amount_due'), value: amount === null ? '—' : formatMoney(amount, currency, language), strong: true },
   );
   const org = { name: organization?.name ?? '', name_ar: organization?.name_ar ?? null, tax_id: organization?.tax_id };
   return rollTicket({
-    org, organization, qr: null, rtl, language, t, title: t('reports.ticket.no_charge_title'), blocks: [{ key: 'visit', lines }],
+    org, organization, qr: null, rtl, language, t, title: t('reports.ticket.visit_title'), blocks: [{ key: 'visit', lines }],
   });
 };
 
-export const buildNoChargeTicketReportBlob = (props: NoChargeTicketReportProps) =>
-  renderPdfBlob(<NoChargeTicketReport {...props} />);
+export const buildVisitTicketReportBlob = (props: VisitTicketReportProps) =>
+  renderPdfBlob(<VisitTicketReport {...props} />);

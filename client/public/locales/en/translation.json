@@ -4524,7 +4524,7 @@
     "ticket": {
       "title": "Payment receipt · إيصال دفع",
       "refund_title": "Refund receipt · إيصال استرداد",
-      "no_charge_title": "No-charge visit ticket · تذكرة زيارة مجانية",
+      "visit_title": "Visit ticket · تذكرة زيارة",
       "visit_date": "Visit date",
       "not_tax_invoice": "This is not a tax invoice · هذا ليس فاتورة ضريبية",
       "copy": "Copy · نسخة",
@@ -4554,6 +4554,7 @@
       "insurer_company": "Insurer share - {{company}}",
       "copay": "Patient co-pay",
       "patient_share": "Patient share",
+      "amount_due": "Amount due",
       "paid_so_far": "Paid so far",
       "remaining": "Remaining"
     },
@@ -8301,6 +8302,7 @@
     "actions": {
       "call": "Call patient",
       "more": "More actions",
+      "visit_ticket": "Print visit ticket",
       "receipt": "Print receipts",
       "invoices": "Invoices"
     },

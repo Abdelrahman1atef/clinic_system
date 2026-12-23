@@ -1,6 +1,7 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.80
+> **Document Version:** 1.81
+> (1.81 — 2026-12-23, owner approved: the visit ticket prints from the arrival, whatever the patient owes, §§8, 12 and 20.)
 > (1.80 — 2026-11-30, owner supplied the bilingual dental service catalogue; editable SAR reference prices, branch-safe seeding, and unresolved rows held inactive, §12.)
 > (1.79 — 2026-11-29, owner approved: manage clinic options from Clinical content, §§7, 9, 12 and 20.)
 > (1.78 — 2026-11-29, owner approved: front-desk dashboard layout and branch team management, §§5, 6 and 15.)
@@ -2087,8 +2088,9 @@ payment readers only.
     *More* (record intake, let in without payment, and the card's other actions). The six visit actions appear directly
     on eligible rows. *Print receipts* loads collections on paid check-in and encounter invoices under Invoices Read
     and Payments Read, prints the original collection ticket as a copy, and offers a choice for multiple printable collections.
-    The payment ticket's existing scope applies in full (§12 rule 46, §20). *v1.73.2*: a settled zero-fee follow-up check-in
-    invoice offers its visit ticket beside any real payment receipts. If it is the sole printable ticket, print it directly.
+    The payment ticket's existing scope applies in full (§12 rule 46, §20). *v1.81*: *Print visit ticket* prints the arrival's own
+    ticket for any patient who has taken a queue number, whatever he owes — paid, unpaid, discounted to zero or a free follow-up — and
+    needs no invoice at all. A settled zero-fee follow-up is covered by it, so its check-in invoice no longer offers a ticket of its own.
     *Invoices* uses Invoices Read; *Print prescription*
     uses Prescriptions Print and its scope (§28 RX16).
     *File number*; *Patient* (name in the interface language, alert icons); *Doctor / room*; *Visit* (new consultation,
@@ -4322,12 +4324,14 @@ rule 23).
       its payment rows already carry a print control). The Today card's *Receipt* and *My collections* open the invoice, whose payment rows carry the button, so neither needs one of its own. A reprint is marked **Copy** on the ticket (the first print, made from the dialog, is not), and the audit counts it.
     - **Printing**: the ticket opens as the PDF in the print preview at 80 mm; nothing is sent to a device, and no driver or thermal-printer protocol is built (a clinic's roll printer prints a page of that size). A narrower roll is a later setting.
     - **Who can print**: whoever can read the payment (Payments Read); a doctor with own-scope access can print only the payments they recorded, while an assistant has no Payments Read. A cancelled invoice's payment cannot exist (rule 19).
-    - **No-charge follow-up ticket** (*v1.73.2*): the check-in invoice success dialog, the waiting-room print shortcut (§8 rules 27 and 32),
-      and *Print ticket* in the visit's invoice list offer an 80 mm visit ticket for an issued, settled check-in invoice with a
-      zero-priced follow-up line and zero total. The ticket shows the patient's name and file number, visit date, doctor, invoice number, zero total, and the
-      waiting number and room when available. The title identifies it as a no-charge visit ticket. Printing requires Invoices
-      Read and Payments Read as for the waiting-room shortcut (§20), and uses the invoice print audit. No payment, collection
-      reference, receipt number, or payment method is created. The success dialog also offers *Print invoice* to users who can read the invoice.
+    - **Visit ticket** (*v1.81*, replacing the v1.73.2 no-charge follow-up ticket): *Print visit ticket* on an arrived row (§8 rule 27)
+      prints an 80 mm ticket of the arrival itself — the patient's name and file number, the queue number, the room, the doctor, the visit
+      date, and the amount the patient owes at that moment, printed as it stands and zero included (a dash when the visit has no invoice
+      and the clinic never chose a fee). It needs no invoice and no payment, so a plain check-in that never made an invoice, an invoice a
+      discount settled at zero, a free follow-up and a patient let in without payment all print the same ticket. It carries no payment
+      method, received-by, collection or receipt number and no QR — the collection ticket above stays the document for money that moved.
+      Printing requires Invoices Read and Payments Read (§20) and records the `ticket` print audit against the appointment. No money is
+      created or recalculated: the amount is read from the card the desk already has.
     - **The second step (not built here)**: the clinic choosing which of the lines 1-7 to print (a setting under Billing settings) and a narrower roll; the fixed list above is kept as one list in one place so that setting only filters it.
     - **Not built - a QR "to view on the mobile"** (the tester's request): a code the patient scans to see their payment on a phone needs a **public page showing a patient's money with no sign-in**, a separate decision the owner has not
       made (privacy, what it may show, how long a link lives). Until then the only QR on the ticket is the invoice's e-invoice QR; no link, no patient identifier and no amount is ever put in a code by this feature.
@@ -5805,8 +5809,9 @@ migrations/
   plans' and appointments' invoices (list, detail, outstanding) and see the payment chip of their Today cards.
 - *v1.71* (feature 073, §8 rules 26–27): recall uses Appointments Update, including own-provider and branch scope.
   The waiting-room receipt shortcut uses Invoices Read to find invoices and Payments Read to print tickets, including
-  the existing own-collection scope. *v1.73.2*: the no-charge visit ticket requires the same grants, scoped to the readable
-  check-in invoice. Open and close visit and prescription print continue to use their §9 and §28 grants.
+  the existing own-collection scope. *v1.81*: the visit ticket of an arrival requires the same grants — Invoices Read for the amount
+  it prints, Payments Read for its audit — and no invoice at all. Open and close visit and prescription print continue to use their
+  §9 and §28 grants.
 - *v1.20* (reporting, §15 *Reporting Amendment* rule 3): Reports Read covers the dashboard figures and every
   `/reports` route. (b) for Reports = the doctor's **own practice** — their appointments, their encounters' patients
   and the money attributed to them, as totals and breakdowns; no other provider's figures, no patient list with money
