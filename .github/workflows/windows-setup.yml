@@ -255,17 +255,28 @@ jobs:
             (Redact ($tail -join [Environment]::NewLine))
             '```'
           ) -join [Environment]::NewLine
-          $file = Join-Path $env:TEMP 'service-access-comment.md'
-          Set-Content -LiteralPath $file -Value $body -Encoding utf8
-          gh pr comment $event.pull_request.number --body-file $file
-          if ($LASTEXITCODE -ne 0) {
+          # `gh` is not usable in this job and no ordering fixes that: it shells out to git, and the step before this one takes Git off the machine on
+          # purpose. The REST API needs nothing but the token, so this reporter does not depend on another step's side effects. That is also why the
+          # first version of it posted nothing and said so only in a job log nobody could read.
+          $uri = 'https://api.github.com/repos/' + $env:GITHUB_REPOSITORY + '/issues/' + $event.pull_request.number + '/comments'
+          $payload = ConvertTo-Json -Compress -Depth 4 @{ body = $body }
+          $headers = @{
+            Authorization          = 'Bearer ' + $env:GH_TOKEN
+            Accept                 = 'application/vnd.github+json'
+            'X-GitHub-Api-Version' = '2022-11-28'
+            'User-Agent'           = 'clinic-setup-lane'
+          }
+          try {
+            $posted = Invoke-RestMethod -Method Post -Uri $uri -Headers $headers -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($payload))
+            Write-Host ('the probe output was posted to the pull request as comment ' + $posted.id)
+          }
+          catch {
             # In the summary as well as the log: this step's whole purpose is to put the finding somewhere a reader without a token can see it, and a
             # report of its own failure has to be somewhere that reader looks.
-            $said = 'THE COMMENT COULD NOT BE POSTED (gh exited ' + $LASTEXITCODE + '): the probe output above is the only record of this failure, and reading a job log needs a token this lane does not have'
+            $said = 'THE COMMENT COULD NOT BE POSTED (' + $_.Exception.Message + '): the probe output above is the only record of this failure, and reading a job log needs a token this lane does not have'
             Write-Host $said
             if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $said -Encoding utf8 }
           }
-          else { Write-Host 'the probe output was posted to the pull request as a comment' }
           exit 0
 
       # The payload is a download, and the installer deletes it: the clinic has to keep working once it is gone. So it goes now, and the three

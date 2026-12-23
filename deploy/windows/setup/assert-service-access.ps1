@@ -25,6 +25,11 @@
        the administrator running this script. The token is duplicated from the running service process, so this is the same identity the product uses.
        This is the one row that needs a live process, and it says so when there is none instead of going quiet.
 
+  **Every row says which mechanism established it**, and none of them borrows another's words: `by an effective access check` for what Windows will
+  allow the account, `by a real mkdir under its own token` for a directory that exists and then is removed, `by a real read under its own token` for the
+  `.env`. The distinction is not decoration. On 2026-12-23 this file printed `ok clinic-api can create a directory under Uploads` from a rule-by-rule
+  walk of the ACL's text, on a machine where nothing had created anything - and the row was read, twice, as a write that had succeeded.
+
   It is a read, plus probe directories it removes. It changes no permission. Run it after an install, after `native-stack.ps1 -ServicesOnly`, and after
   the recovery service is installed: those are the three moments a writer replaces the set.
 
@@ -223,8 +228,95 @@ public static class ClinicPrivilege {
 }
 
 <#
-  What Windows will apply to this path for this SID, from the ACL the path itself carries - which includes the entries inherited into it, because
-  Windows writes them down when the parent's ACL is set. A deny wins over any allow.
+  Who this probe is, for a row that could not be performed: the caller's elevation, its integrity level, and whether `SeDebugPrivilege` is in its token.
+  "Why could you not look" belongs on the same line as the row that did not run, not in a log somebody has to correlate afterwards.
+#>
+function Get-CallerNote {
+  $elevated = 'not elevated'
+  try {
+    $principal = New-Object System.Security.Principal.WindowsPrincipal([System.Security.Principal.WindowsIdentity]::GetCurrent())
+    if ($principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) { $elevated = 'elevated' }
+  }
+  catch { }
+  $integrity = 'unknown'
+  $privilege = 'unknown'
+  try {
+    $label = @(& whoami.exe /groups 2>$null) | Where-Object { $_ -match 'Mandatory Label' } | Select-Object -First 1
+    if ($label) { $integrity = ($label.Trim() -split '\s{2,}')[-1].Trim() }
+    $priv = @(& whoami.exe /priv 2>$null) | Where-Object { $_ -match 'SeDebugPrivilege' } | Select-Object -First 1
+    if ($priv) { if ($priv -match 'Enabled') { $privilege = 'present and enabled' } else { $privilege = 'present, not enabled' } }
+    else { $privilege = 'not in the token' }
+  }
+  catch { }
+  return ('caller ' + $elevated + ', integrity ' + $integrity + ', SeDebugPrivilege ' + $privilege)
+}
+
+<#
+  What Windows will apply to this path for this SID - asked of the access-check machinery, not read off the ACL's text.
+
+  079 (the upload blocker, and the review of 2026-12-23). This used to walk `(Get-Acl $path).Access` and ask whether some rule named the SID and carried
+  the bits. That is not an access check, and it was wrong in both directions: an allow that arrives through a group the account belongs to read as
+  "cannot", and a deny naming such a group read as allowed. Worse, it is the row that printed "ok clinic-api can create a directory under Uploads" on a
+  machine where nothing had created anything - the words of a write around the result of a string comparison. The defect this whole file exists to catch
+  survived its own check because of those words.
+
+  `GetEffectiveRightsFromAcl` computes the effective mask for a trustee: it expands the account's group membership, applies deny entries, and returns
+  what the account may do. No process and no logon are involved, which is what makes it usable for a service that is not running - and on a machine
+  where a service's process token cannot be opened.
+#>
+if (-not ('ClinicEffectiveRights' -as [type])) {
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class ClinicEffectiveRights {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct TRUSTEE {
+    public IntPtr pMultipleTrustee;
+    public int MultipleTrusteeOperation;
+    public int TrusteeForm;
+    public int TrusteeType;
+    public IntPtr ptstrName;
+  }
+
+  // The W suffix is added by the marshaller from CharSet.Unicode; naming the export with the suffix here would ask for `...WW`.
+  [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  public static extern uint GetNamedSecurityInfo(string objectName, int objectType, uint securityInfo,
+    out IntPtr owner, out IntPtr group, out IntPtr dacl, out IntPtr sacl, out IntPtr securityDescriptor);
+  [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  public static extern bool ConvertStringSidToSid(string stringSid, out IntPtr sid);
+  [DllImport("authz.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  public static extern uint GetEffectiveRightsFromAcl(IntPtr pAcl, ref TRUSTEE pTrustee, out uint accessMask);
+  [DllImport("kernel32.dll")]
+  public static extern IntPtr LocalFree(IntPtr handle);
+
+  // 0 when the mask was computed. Anything else is the Win32 error, and the caller reports that as "not established" rather than as "not allowed".
+  public static uint Effective(string path, string sid, out uint mask) {
+    mask = 0;
+    const int SE_FILE_OBJECT = 1;
+    const uint DACL_SECURITY_INFORMATION = 0x00000004;
+    IntPtr owner, group, dacl, sacl, sd;
+    uint rc = GetNamedSecurityInfo(path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, out owner, out group, out dacl, out sacl, out sd);
+    if (rc != 0) return rc;
+    IntPtr sidPointer;
+    if (!ConvertStringSidToSid(sid, out sidPointer)) { LocalFree(sd); return (uint)Marshal.GetLastWin32Error(); }
+    try {
+      // A null DACL grants everything; that is Windows' own rule, not an assumption of ours.
+      if (dacl == IntPtr.Zero) { mask = 0x1F01FF; return 0; }
+      TRUSTEE trustee = new TRUSTEE();
+      trustee.TrusteeForm = 0;   // TRUSTEE_IS_SID
+      trustee.TrusteeType = 0;   // TRUSTEE_IS_UNKNOWN
+      trustee.ptstrName = sidPointer;
+      return GetEffectiveRightsFromAcl(dacl, ref trustee, out mask);
+    } finally { LocalFree(sidPointer); LocalFree(sd); }
+  }
+}
+'@
+}
+
+<#
+  The mask, as a yes/no for one right. `Established` is what keeps this honest: when the check itself cannot run, the answer is "nothing established",
+  which is a different sentence from "not allowed" and must not be printed as one.
 #>
 function Test-EffectiveRight {
   param(
@@ -232,26 +324,21 @@ function Test-EffectiveRight {
     [Parameter(Mandatory = $true)][string]$Sid,
     [Parameter(Mandatory = $true)][System.Security.AccessControl.FileSystemRights]$Right
   )
-  if (-not (Test-Path -LiteralPath $Path)) { return [pscustomobject]@{ Allowed = $false; Why = 'the path is not there' } }
-  $acl = Get-Acl -LiteralPath $Path
-  $seen = @()
-  $denied = $false
-  $allowed = $false
-  foreach ($rule in $acl.Access) {
-    $ruleSid = ''
-    try { $ruleSid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $ruleSid = '' }
-    if ($ruleSid -ne $Sid) { continue }
-    $seen += ([string]$rule.FileSystemRights + ' ' + [string]$rule.AccessControlType + $(if ($rule.IsInherited) { ' (inherited)' } else { '' }))
-    if (($rule.FileSystemRights -band $Right) -ne $Right) { continue }
-    if ($rule.AccessControlType -eq 'Deny') { $denied = $true } else { $allowed = $true }
+  if (-not (Test-Path -LiteralPath $Path)) { return [pscustomobject]@{ Allowed = $false; Established = $false; Why = 'the path is not there' } }
+  $mask = [uint32]0
+  $rc = [ClinicEffectiveRights]::Effective($Path, $Sid, [ref]$mask)
+  if ($rc -ne 0) {
+    return [pscustomobject]@{ Allowed = $false; Established = $false; Why = ('the effective access check could not run (Win32 ' + $rc + ')') }
   }
+  $need = [uint32]$Right
+  # A GENERIC_WRITE ace has not been mapped to the specific bits; FILE_GENERIC_WRITE includes FILE_ADD_SUBDIRECTORY and FILE_WRITE_DATA, so it satisfies
+  # both of the rights this file asks for.
+  $allowed = ((($mask -band $need) -eq $need) -or (($mask -band 0x40000000) -ne 0))
   $why = ''
-  if ($denied) { $why = 'a deny entry covers it' }
-  elseif (-not $allowed) {
-    if ($seen.Count -eq 0) { $why = 'the account has no entry on this path at all' }
-    else { $why = 'it has ' + ($seen -join '; ') + ', which does not include ' + [string]$Right }
+  if (-not $allowed) {
+    $why = ('its effective access mask is 0x' + $mask.ToString('X8') + ', which does not include ' + [string]$Right)
   }
-  return [pscustomobject]@{ Allowed = ($allowed -and -not $denied); Why = $why }
+  return [pscustomobject]@{ Allowed = $allowed; Established = $true; Mask = $mask; Why = $why }
 }
 
 <#
@@ -276,6 +363,10 @@ function Get-ServiceIdentity {
       }
     }
   }
+  # The account the rights rows are about, as a reader should see it: the process's own account when it is running, and the account the SCM will start it
+  # as when it is not. Every row prints it, so a row can never be read as being about an account the machine is not using.
+  $rightsAs = $runningName
+  if ($rightsAs -eq '') { $rightsAs = 'NT SERVICE\' + $Name }
   return [pscustomobject]@{
     Name = $Name
     StartName = [string]$service.StartName
@@ -283,6 +374,7 @@ function Get-ServiceIdentity {
     ProcessId = [int]$service.ProcessId
     RunningAs = $runningName
     RunningSid = $runningSid
+    RightsAs = $rightsAs
     # The account the SCM will start this service as, resolved whether or not it is running. The ACL names `NT SERVICE\<name>`; that account exists as
     # soon as the service does, so this is available on the machine where the process is not.
     RegisteredSid = (Get-RegisteredServiceAccountSid -Name $Name)
@@ -364,13 +456,19 @@ foreach ($service in $services) {
     $path = $directories[$requirement.Directory]
     $result = Test-EffectiveRight -Path $path -Sid $sid -Right ([System.Security.AccessControl.FileSystemRights]$requirement.Right)
     $mustWrite = -not ($isRecovery -and $requirement.Directory -ne 'Logs')
-    if ($mustWrite) {
-      if ($result.Allowed) { Say ('  ok       ' + $service.Name + ' can ' + $requirement.What) }
-      else { Bad ($service.Name + ' cannot ' + $requirement.What + ' (' + $path + '): ' + $result.Why) }
+    # The words matter as much as the check. An ACL row that says "can create a directory" is read as a write, and was: the log of 2026-12-23 said
+    # exactly that on a machine where nothing had created anything. So every row names the mechanism that established it, and this one says what it
+    # checked - the effective access of the account - rather than what the account can do.
+    if (-not $result.Established) {
+      Bad ($service.Name + ': nothing is established about whether it may ' + $requirement.What + ' (' + $path + '): ' + $result.Why)
+    }
+    elseif ($mustWrite) {
+      if ($result.Allowed) { Say ('  ok       ' + $service.Name + ' may ' + $requirement.What + ' (' + $path + ') - by an effective access check for ' + $service.RightsAs + ': the DACL grants it ' + $requirement.Right + ' through its own entry or its groups, and no deny takes it away') }
+      else { Bad ($service.Name + ' may not ' + $requirement.What + ' (' + $path + '): ' + $result.Why) }
     }
     else {
-      if ($result.Allowed) { Bad ($service.Name + ' can ' + $requirement.What + ' (' + $path + '), and it must not: a backup service that can write the uploads can delete a file and back up the absence') }
-      else { Say ('  ok       ' + $service.Name + ' cannot ' + $requirement.What + ' - read only is the point') }
+      if ($result.Allowed) { Bad ($service.Name + ' may ' + $requirement.What + ' (' + $path + '), and it must not: a backup service that can write the uploads can delete a file and back up the absence') }
+      else { Say ('  ok       ' + $service.Name + ' may not ' + $requirement.What + ' - read only is the point (by an effective access check)') }
     }
   }
 }
@@ -400,13 +498,17 @@ if (-not $SkipWriteProbe) {
       else { Say ('  ' + $line + ' - and the identity above is the failure') }
       continue
     }
+    # A negative exit code is this probe's own failure to borrow a token; a non-negative one is `cmd`'s answer, which is a fact about the account.
+    # The two must never be reported as each other: "the account may not write" and "I was not allowed to look" send a reader to different places, and
+    # the second one is not a finding about the product at all.
     $readError = ''
     $readCode = [ClinicTokenRunner]::RunAs($service.ProcessId, ('/c type "' + $envFile + '" > nul'), [ref]$readError)
-    if ($readCode -eq 0) { Say ('  ok       ' + $service.Name + ' can read ' + $envFile) }
+    if ($readCode -lt 0) {
+      Say ('  note     ' + $service.Name + ': the token borrow was refused (' + $readError + '), so ' + $envFile + ' was not opened as it. The row above was established by the effective access check, not by a read. ' + (Get-CallerNote))
+    }
+    elseif ($readCode -eq 0) { Say ('  ok       ' + $service.Name + ' opened ' + $envFile + ' as itself - by a real read under its own token') }
     else {
-      $why = 'cmd exited ' + $readCode
-      if ($readError -ne '') { $why = $readError }
-      Bad ($service.Name + ' cannot read ' + $envFile + ' as itself: ' + $why + ' - a service that cannot read its own .env does not start')
+      Bad ($service.Name + ' cannot read ' + $envFile + ' as itself: cmd exited ' + $readCode + ' - a service that cannot read its own .env does not start')
     }
     $mustWrite = -not ($RecoveryServiceNames -contains $service.Name)
     foreach ($directory in @('Uploads', 'Uploads\images')) {
@@ -417,17 +519,23 @@ if (-not $SkipWriteProbe) {
       $probeError = ''
       $code = [ClinicTokenRunner]::RunAs($service.ProcessId, ('/c mkdir "' + $probe + '"'), [ref]$probeError)
       $exists = Test-Path -LiteralPath $probe
+      if ($code -lt 0) {
+        # The borrow itself was refused. The row above already answered the question by an effective access check, so this is a note naming the
+        # mechanism that could not run and why - not a red, because nothing here says the account may not write.
+        Say ('  note     ' + $service.Name + ': the token borrow was refused (' + $probeError + '), so no directory was created under ' + $directory + ' as it. The row above was established by the effective access check. ' + (Get-CallerNote))
+        continue
+      }
       if (-not $mustWrite) {
         # The negative case, performed rather than reasoned about: the recovery service tries to create a directory under the uploads and is refused.
         if ($code -eq 0 -and $exists) {
           Bad ($service.Name + ' created ' + $probe + ', and it must not be able to: the backup reads the uploads and never writes them')
           Remove-Item -LiteralPath $probe -Recurse -Force -ErrorAction SilentlyContinue
         }
-        else { Say ('  ok       ' + $service.Name + ' was refused ' + $directory + ', as it must be') }
+        else { Say ('  ok       ' + $service.Name + ' was refused ' + $directory + ' - by a real mkdir under its own token, which is the proof this row wants') }
         continue
       }
       if ($code -eq 0 -and $exists) {
-        Say ('  ok       ' + $service.Name + ' created ' + $probe)
+        Say ('  ok       ' + $service.Name + ' created ' + $probe + ' - by a real mkdir under its own token')
         Remove-Item -LiteralPath $probe -Recurse -Force -ErrorAction SilentlyContinue
       }
       else {
@@ -454,5 +562,5 @@ if ($script:failures -gt 0) {
   Say '  repair: powershell -ExecutionPolicy Bypass -File deploy\windows\native\native-stack.ps1 -ServicesOnly'
   exit 1
 }
-Say 'every service, as the account it is running as, can create the directories the product needs and read what it must'
+Say 'every service may reach what the product needs, and every row above names the mechanism that established it: an effective access check, or a real write under the service''s own token'
 exit 0
