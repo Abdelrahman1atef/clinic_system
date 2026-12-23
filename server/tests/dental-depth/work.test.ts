@@ -273,11 +273,16 @@ describe('dental depth: restorations, prosthetics and endodontics', () => {
   it('keeps a renamed catalogue entry and reports it, instead of adding it a second time', async () => {
     await seedBranchServices(ctx.branchId, ctx.organizationId);
     const row = await prisma.service.findFirstOrThrow({ where: { branch_id: ctx.branchId, code: 'DENT-37' } });
-    await prisma.service.update({ where: { id: row.id }, data: { name: 'Denture, complete (upper)' } });
+    // A price the clinic set is part of what must survive, not only the name: the row is recognised by its code now, and the
+    // seeder writes only into columns that are still empty.
+    await prisma.service.update({ where: { id: row.id }, data: { name: 'Denture, complete (upper)', default_price: 1234 } });
 
     const summary = await seedBranchServicesReport(ctx.branchId, ctx.organizationId);
     expect(summary.added).toBe(0);
     expect(summary.renamed).toEqual([{ seed: 'Complete Acrylic Denture', kept: 'Denture, complete (upper)', code: 'DENT-37' }]);
     expect(await prisma.service.count({ where: { branch_id: ctx.branchId, code: 'DENT-37' } })).toBe(1);
+    const kept = await prisma.service.findFirstOrThrow({ where: { branch_id: ctx.branchId, code: 'DENT-37' } });
+    expect(Number(kept.default_price)).toBe(1234);
+    expect(kept.name).toBe('Denture, complete (upper)');
   });
 });
