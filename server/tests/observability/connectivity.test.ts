@@ -47,12 +47,34 @@ describe('the eight §6.2 conditions (T019)', () => {
   });
 
   it('answers the condition that actually holds instead of a single offline', async () => {
-    const diagnosis = await diagnoseConnectivity(['database']);
+    const original = { session: env.SESSION_STORE, queueDriver: env.QUEUE_DRIVER };
+    const mutable = env as unknown as { SESSION_STORE: string; QUEUE_DRIVER: string };
+    try {
+      // On an installation that does use Redis, a database failure must not mark Redis unavailable beside it: each
+      // condition is read off its own entry in the readiness answer, and this is the assertion that says so.
+      mutable.SESSION_STORE = 'redis';
+      mutable.QUEUE_DRIVER = 'redis';
+      resetConnectivityHistory();
+      const diagnosis = await diagnoseConnectivity(['database']);
+      const byId = Object.fromEntries(diagnosis.conditions.map((entry) => [entry.condition, entry]));
+      expect(byId.database.state).toBe('unavailable');
+      expect(byId.redis.state).toBe('ok');
+      expect(byId.host.state).toBe('ok');
+      expect(byId.cloud_backup.state).not.toBe('unavailable');
+    } finally {
+      mutable.SESSION_STORE = original.session;
+      mutable.QUEUE_DRIVER = original.queueDriver;
+      resetConnectivityHistory();
+    }
+  });
+
+  it('leaves the eight alone when only file storage failed, because storage is not one of them', async () => {
+    // §6.2 names eight conditions and file storage is not among them: a storage failure is readiness's own `failing`
+    // entry, which the caller already reports to the monitor. This pins the boundary instead of leaving it implicit.
+    const diagnosis = await diagnoseConnectivity(['storage']);
     const byId = Object.fromEntries(diagnosis.conditions.map((entry) => [entry.condition, entry]));
-    expect(byId.database.state).toBe('unavailable');
-    // The rest are still answered as themselves: a database outage does not turn the host or the backup into a guess.
-    expect(byId.host.state).toBe('ok');
-    expect(byId.cloud_backup.state).not.toBe('unavailable');
+    expect(byId.database.state).toBe('ok');
+    expect(diagnosis.conditions.map((entry) => entry.condition)).toEqual([...CONDITIONS]);
   });
 
   it('reports Redis as itself on an installation that uses it, in both directions, and not at all on one that does not', async () => {
@@ -117,16 +139,17 @@ describe('the eight §6.2 conditions (T019)', () => {
     // The cache the module promises, measured rather than asserted from the constant.
     setConnectivityCacheMs(3000);
     const counts = jest.spyOn(queue, 'queueCounts').mockResolvedValue({});
+    // 1.5 s apart, inside a 3 s window: the second answer is the first one.
     await diagnoseConnectivity([], 1_000_000);
-    await diagnoseConnectivity([], 1_500_000);
+    await diagnoseConnectivity([], 1_001_500);
     expect(counts).toHaveBeenCalledTimes(1);
 
-    // The same request after the window asks again.
-    await diagnoseConnectivity([], 1_000_000 + 3001);
+    // 3.001 s after the answer was stored, so the window has passed and the queue is read again.
+    await diagnoseConnectivity([], 1_003_001);
     expect(counts).toHaveBeenCalledTimes(2);
 
     // A changed readiness answer is a different question, so it cannot be answered from the cache.
-    await diagnoseConnectivity(['database'], 1_000_000 + 3002);
+    await diagnoseConnectivity(['database'], 1_003_002);
     expect(counts).toHaveBeenCalledTimes(3);
   });
 

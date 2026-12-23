@@ -110,19 +110,25 @@ const unknown = (detail: string): Observation => ({ state: 'unknown', detail });
 /** The stores the installation actually has: a local install keeps sessions and jobs in its own database. */
 const usesRedis = (): boolean => env.SESSION_STORE === 'redis' || env.QUEUE_DRIVER === 'redis';
 
-/** The dependency conditions, read off the readiness answer the caller already has. */
-const fromReadiness = (failing: readonly HealthDependency[], condition: 'database' | 'redis' | 'storage'): Observation => {
+/**
+ * The dependency conditions, read off the readiness answer the caller already has - one condition per dependency, so a
+ * database outage cannot mark Redis unavailable beside it.
+ *
+ * **File storage is deliberately not one of these.** §6.2 names eight conditions and storage is not among them; a
+ * storage failure stays in readiness's own `failing` list, which the caller already reports to the monitor. A ninth
+ * condition here would invent one the plan does not have.
+ */
+const fromReadiness = (failing: readonly HealthDependency[], condition: 'database' | 'redis'): Observation => {
   if (condition === 'redis' && !usesRedis()) {
     return notApplicable('this installation keeps sessions and background jobs in its own database, so it has no Redis to lose');
   }
+  const usedFor = env.SESSION_STORE === 'redis' ? 'sessions and background jobs' : 'background jobs';
   if (failing.includes(condition)) {
-    if (condition === 'database') return unavailable('the clinic database did not answer');
-    if (condition === 'redis') return unavailable(`Redis did not answer, and this installation uses it for ${env.SESSION_STORE === 'redis' ? 'sessions and background jobs' : 'background jobs'}`);
-    return unavailable('file storage did not answer');
+    return condition === 'database'
+      ? unavailable('the clinic database did not answer')
+      : unavailable(`Redis did not answer, and this installation uses it for ${usedFor}`);
   }
-  if (condition === 'database') return ok('the clinic database answered');
-  if (condition === 'redis') return ok('Redis answered');
-  return ok('file storage answered');
+  return condition === 'database' ? ok('the clinic database answered') : ok('Redis answered');
 };
 
 /**
