@@ -149,7 +149,30 @@ const startServer = async () => {
     // 079 (WP-02 T018; §23): the responsibilities are claimed before anything is scheduled, and a second process that
     // would own one is refused here with a readable reason. The claim is a lease: a worker that dies stops renewing it,
     // and the next start takes it over.
-    ownership = await claimResponsibilities(processOwnershipContext());
+    // What to stop if a lease is lost after the claim: closing a responsibility's queue lets a job already in hand
+    // finish and takes nothing new, so a lost claim never leaves two processes running the same scheduler.
+    const stopResponsibility: Record<Responsibility, () => Promise<unknown>> = {
+      accounting: closeAccounting,
+      audit: closeAudit,
+      billing: closeBilling,
+      messages: closeMessages,
+      communication: closeCommunication,
+      usage: closeUsage,
+      trials: closeTrials,
+      'tenant-lifecycle': closeLifecycle,
+      'subscription-billing': closeSubscriptionBilling,
+      einvoices: closeEInvoice,
+      campaigns: closeCampaigns,
+      'patient-imports': closePatientImportJobs,
+    };
+    ownership = await claimResponsibilities(processOwnershipContext(), {
+      onLost: (responsibility, reason) => {
+        // Losing a claim is not a warning: another process may own this responsibility now, and two owners run every job
+        // twice. Stop it, and say so at the level an operator will see.
+        logEvent('jobs.ownership_lost', { responsibility, reason });
+        void Promise.resolve(stopResponsibility[responsibility]()).catch(() => undefined);
+      },
+    });
     const owns = (responsibility: Responsibility): boolean => ownership?.responsibilities.includes(responsibility) ?? false;
     if (ownership.responsibilities.length > 0) {
       logger.info('Job responsibilities claimed', { responsibilities: ownership.responsibilities });

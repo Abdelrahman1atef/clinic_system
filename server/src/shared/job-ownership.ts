@@ -99,7 +99,9 @@ const lockKey = (responsibility: Responsibility): string => `job-owner:${respons
 
 export interface OwnershipClaim {
   responsibilities: Responsibility[];
-  /** Releases every claim this process holds. Safe to call twice. */
+  /** The responsibilities whose lease was lost after the claim - the caller has been told to stop each one. */
+  lost: () => Responsibility[];
+  /** Releases every claim this process still holds. Safe to call twice. */
   release: () => Promise<void>;
 }
 
@@ -108,6 +110,16 @@ export interface ClaimOptions {
   leaseMs?: number;
   /** How often the claim is renewed - well inside the lease, so a slow renewal is not a lost claim. */
   renewMs?: number;
+  /**
+   * Called once for a responsibility whose lease could not be renewed. The claim is **gone**: `extendLock` answers
+   * `false` when the token no longer holds the key, which means the lease expired and another process may already own
+   * it. Continuing to run that responsibility beside the new owner is the failure this module exists to prevent - every
+   * job twice, with no symptom until a clinic has two of something - so the caller stops it here.
+   *
+   * What "stop" means for work in flight: the caller closes that responsibility's queue, which lets a job already in
+   * hand finish and takes nothing new. A job is never abandoned mid-transaction by this path.
+   */
+  onLost?: (responsibility: Responsibility, reason: 'expired' | 'error') => void;
 }
 
 const DEFAULT_LEASE_MS = 60_000;
@@ -122,10 +134,11 @@ const DEFAULT_RENEW_MS = 20_000;
  */
 export const claimResponsibilities = async (
   ctx: OwnershipContext,
-  { leaseMs = DEFAULT_LEASE_MS, renewMs = DEFAULT_RENEW_MS }: ClaimOptions = {},
+  { leaseMs = DEFAULT_LEASE_MS, renewMs = DEFAULT_RENEW_MS, onLost }: ClaimOptions = {},
 ): Promise<OwnershipClaim> => {
   const owned = ownedResponsibilities(ctx);
   const tokens = new Map<Responsibility, string>();
+  const lost: Responsibility[] = [];
   const release = async (): Promise<void> => {
     const held = [...tokens];
     tokens.clear();
@@ -147,8 +160,22 @@ export const claimResponsibilities = async (
   }
 
   const timer = setInterval(() => {
-    for (const [responsibility, token] of tokens) {
-      void extendLock(lockKey(responsibility), token, leaseMs).catch(() => undefined);
+    for (const [responsibility, token] of [...tokens]) {
+      void extendLock(lockKey(responsibility), token, leaseMs)
+        .then((renewed) => {
+          if (renewed) return;
+          // `false` is `extendLock`'s own answer for "this token no longer holds the key": the lease lapsed and another
+          // process may have taken it. A lease that cannot be renewed is not a lease.
+          tokens.delete(responsibility);
+          lost.push(responsibility);
+          onLost?.(responsibility, 'expired');
+        })
+        .catch(() => {
+          // An error is not proof of renewal either, so it is treated the same way rather than assumed harmless.
+          tokens.delete(responsibility);
+          lost.push(responsibility);
+          onLost?.(responsibility, 'error');
+        });
     }
   }, renewMs);
   // A renewal timer must not be the reason a process stays alive.
@@ -156,6 +183,7 @@ export const claimResponsibilities = async (
 
   return {
     responsibilities: owned,
+    lost: () => [...lost],
     release: async () => {
       clearInterval(timer);
       await release();

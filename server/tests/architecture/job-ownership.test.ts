@@ -5,6 +5,7 @@ import {
   RESPONSIBILITIES, RESPONSIBILITY_TABLE, claimResponsibilities, ownedResponsibilities, ownsResponsibility,
   type OwnershipClaim, type OwnershipContext,
 } from '../../src/shared/job-ownership';
+import * as lock from '../../src/shared/lock';
 import { disconnectDb } from '../setup/db';
 
 /**
@@ -58,6 +59,7 @@ describe('job ownership (§23, T018)', () => {
     afterEach(async () => {
       await held?.release();
       held = undefined;
+      jest.restoreAllMocks();
     });
 
     it('refuses a second process that would own the same responsibility', async () => {
@@ -73,6 +75,22 @@ describe('job ownership (§23, T018)', () => {
       await held.release();
       held = await claimResponsibilities(local, { leaseMs: 30_000, renewMs: 10_000 });
       expect(held.responsibilities).toContain('accounting');
+    });
+
+    it('tells the caller to stop a responsibility whose lease cannot be renewed', async () => {
+      // `extendLock` answers false when the token no longer holds the key, which means the lease lapsed and another
+      // process may own the responsibility now. Discarding that answer is how two owners run every job twice.
+      const lost: Array<[string, string]> = [];
+      jest.spyOn(lock, 'extendLock').mockResolvedValue(false);
+      held = await claimResponsibilities(local, {
+        leaseMs: 30_000,
+        renewMs: 5,
+        onLost: (responsibility, reason) => lost.push([responsibility, reason]),
+      });
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      expect(lost.length).toBeGreaterThan(0);
+      expect(lost[0][1]).toBe('expired');
+      expect(held.lost()).toContain(lost[0][0]);
     });
   });
 });
