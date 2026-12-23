@@ -1,6 +1,5 @@
 import { Text, StyleSheet } from '@react-pdf/renderer';
 import { FONT_FAMILY } from './fonts';
-import { PRINT } from './printStandard';
 import { getPrintContext, type PrintName } from './printContext';
 import { keepSpaceBeforeFi } from './arabicText';
 import { dateLocale } from '../utils/date';
