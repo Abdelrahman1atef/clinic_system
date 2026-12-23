@@ -111,6 +111,15 @@ jobs:
           $ErrorActionPreference = 'Stop'
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-runtime-pin.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-runtime-pin.ps1 failed at its case above' }
+      # 079 (#566): sharp's WebAssembly fallback is pruned from the payload, and the prune is conditional on sharp being in the payload at all -
+      # the branch this lands on has no sharp, and a guard that ran there would fail a build over a package the payload never had. The cases below
+      # hold both directions, plus the check that the native DLLs and the addon survive and that the payload's node still loads sharp without it.
+      - name: the sharp prune is conditional, and the native path survives it
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-sharp-prune.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-sharp-prune.ps1 failed at its case above' }
       # 079 (WP-03): the qualification record's own cases. The script that measures a clinic's machine writes `not determined` rather than a plausible
       # value, records an absence as carefully as a presence, and never claims a failure path it did not exercise - which are the properties a record
       # quoted in a qualification row has to have.
