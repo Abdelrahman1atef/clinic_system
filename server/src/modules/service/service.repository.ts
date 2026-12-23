@@ -113,3 +113,7 @@ export const copyPriceList = (from_branch_id: string, to_branch_id: string, orga
 /** The oldest other branch of the organisation that has a price list — where a new branch's copy comes from. */
 export const findPriceListSource = (organization_id: string, excludeBranchId: string, tx: Prisma.TransactionClient) =>
   tx.branch.findFirst({ where: { organization_id, id: { not: excludeBranchId }, services: { some: {} } }, orderBy: { created_at: 'asc' }, select: { id: true } });
+
+/** 527: releases the connection pool. The client belongs to this layer, so releasing it does too - the one-shot seeding
+ * command (`cli/seed-services.ts`) has no business importing it just to end the process. */
+export const disconnect = (): Promise<void> => prisma.$disconnect();

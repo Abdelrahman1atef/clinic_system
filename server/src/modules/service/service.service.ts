@@ -247,3 +247,7 @@ export const copyPriceListToNewBranch = async (
   const source = await repo.findPriceListSource(organization_id, to_branch_id, tx);
   return source ? repo.copyPriceListWithin(tx, source.id, to_branch_id, organization_id) : 0;
 };
+
+/** 527: releases the Prisma pool, so the one-shot seeding command's process can end instead of waiting on an idle engine.
+ * The CLI calls this rather than importing the client (layering: Prisma values only from approved layers). */
+export const disconnect = (): Promise<void> => repo.disconnect();

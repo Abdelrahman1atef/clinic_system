@@ -12,7 +12,6 @@
  *
  * No `assertNotProduction` guard: like `bootstrap`, this is meant to run on a clinic's own installation.
  */
-import prisma from '../config/db';
 import redis from '../config/redis';
 import { withBypass } from '../shared/bypass';
 import * as serviceService from '../modules/service/service.service';
@@ -157,7 +156,7 @@ if (require.main === module) {
       process.exitCode = 1;
     })
     .finally(async () => {
-      await prisma.$disconnect();
+      await serviceService.disconnect();
       redis.disconnect();
     });
 }
