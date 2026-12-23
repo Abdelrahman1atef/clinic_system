@@ -190,8 +190,9 @@ app.get('/health', (_req, res) => {
 app.get('/health/ready', async (_req, res) => {
   const failing = await checkReadiness();
   // 079 (WP-02 T019; §6.2): the eight conditions beside the dependencies, each reported as itself. Additive on purpose:
-  // every field a monitor already reads keeps its meaning, so a hosted probe sees the same contract it always did.
-  const connectivity = await diagnoseConnectivity();
+  // every field a monitor already reads keeps its meaning, so a hosted probe sees the same contract it always did. The
+  // readiness answer is passed in, so this asks the database once per request and not twice.
+  const connectivity = await diagnoseConnectivity(failing);
   // T036-02 (079 WP-05): the backup's freshness is reported beside the dependencies and never as one of them. Readiness answers "can the
   // application serve", and a backup that is behind does not change that answer - it is a fact for a person, not a reason to take the clinic's
   // app away from a dentist mid-patient. `backup.state === 'stale'` is the word to alert on; `failing` is the word that means unready.

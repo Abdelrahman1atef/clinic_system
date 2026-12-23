@@ -1,12 +1,11 @@
 import request from 'supertest';
 import app from '../../src/app';
 import * as db from '../../src/config/db';
-import redis from '../../src/config/redis';
 import { env } from '../../src/config/env';
 import * as queue from '../../src/shared/queue';
 import * as backup from '../../src/shared/backup-heartbeat';
 import {
-  CONDITIONS, diagnoseConnectivity, resetConnectivityHistory, setConnectivityCacheMs, setConnectivityTimeout,
+  CONDITIONS, diagnoseConnectivity, resetConnectivityHistory, setConnectivityCacheMs,
   type ConditionState,
 } from '../../src/shared/connectivity';
 import { setHealthCheckTimeout, setReadinessCacheMs } from '../../src/shared/health';
@@ -21,8 +20,7 @@ const STATES: ConditionState[] = ['ok', 'degraded', 'unavailable', 'not_applicab
 describe('the eight §6.2 conditions (T019)', () => {
   afterEach(() => {
     jest.restoreAllMocks();
-    setConnectivityTimeout(2000);
-    setConnectivityCacheMs(0);
+    setConnectivityCacheMs(3000); // the production default, so a test cannot leave the cache off for the next one
     setHealthCheckTimeout(2000);
     setReadinessCacheMs(0);
     resetConnectivityHistory();
@@ -32,10 +30,12 @@ describe('the eight §6.2 conditions (T019)', () => {
 
   beforeEach(() => {
     jest.spyOn(queue, 'queueCounts').mockResolvedValue({});
+    // Most tests here are about the diagnosis, not about the cache, so they ask for a fresh one and say so.
+    setConnectivityCacheMs(0);
   });
 
   it('reports all eight, each with a state, a timestamp and the state before it', async () => {
-    const diagnosis = await diagnoseConnectivity();
+    const diagnosis = await diagnoseConnectivity([]);
     expect(diagnosis.conditions.map((entry) => entry.condition)).toEqual([...CONDITIONS]);
     for (const entry of diagnosis.conditions) {
       expect(STATES).toContain(entry.state);
@@ -47,8 +47,7 @@ describe('the eight §6.2 conditions (T019)', () => {
   });
 
   it('answers the condition that actually holds instead of a single offline', async () => {
-    jest.spyOn(db, 'pingDatabase').mockRejectedValue(new Error('the database is down'));
-    const diagnosis = await diagnoseConnectivity();
+    const diagnosis = await diagnoseConnectivity(['database']);
     const byId = Object.fromEntries(diagnosis.conditions.map((entry) => [entry.condition, entry]));
     expect(byId.database.state).toBe('unavailable');
     // The rest are still answered as themselves: a database outage does not turn the host or the backup into a guess.
@@ -56,40 +55,26 @@ describe('the eight §6.2 conditions (T019)', () => {
     expect(byId.cloud_backup.state).not.toBe('unavailable');
   });
 
-  it('does not blame Redis on an installation that does not run it', async () => {
+  it('reports Redis as itself on an installation that uses it, in both directions, and not at all on one that does not', async () => {
     const original = { session: env.SESSION_STORE, queueDriver: env.QUEUE_DRIVER };
     const mutable = env as unknown as { SESSION_STORE: string; QUEUE_DRIVER: string };
-    try {
-      mutable.SESSION_STORE = 'postgres';
-      mutable.QUEUE_DRIVER = 'postgres';
-      resetConnectivityHistory();
-      const local = await diagnoseConnectivity();
-      expect(local.conditions.find((entry) => entry.condition === 'redis')?.state).toBe('not_applicable');
-    } finally {
-      mutable.SESSION_STORE = original.session;
-      mutable.QUEUE_DRIVER = original.queueDriver;
-      resetConnectivityHistory();
-    }
-  });
-
-  it('reports Redis as itself on an installation that uses it, in both directions', async () => {
-    // The other direction of the same decision: an install that does use Redis must get `ok` or `unavailable` from it,
-    // never `not_applicable`. Without this, `usesRedis()` could return false unconditionally and every other test would
-    // still pass - while a hosted clinic with a dead Redis was told the condition cannot happen on its machine.
-    const original = { session: env.SESSION_STORE, queueDriver: env.QUEUE_DRIVER };
-    const mutable = env as unknown as { SESSION_STORE: string; QUEUE_DRIVER: string };
-    const ping = jest.spyOn(redis, 'ping');
+    const redisState = async (failing: Array<'database' | 'redis' | 'storage' | 'queue'>) =>
+      (await diagnoseConnectivity(failing)).conditions.find((entry) => entry.condition === 'redis')?.state;
     try {
       mutable.SESSION_STORE = 'redis';
       mutable.QUEUE_DRIVER = 'redis';
-
       resetConnectivityHistory();
-      ping.mockResolvedValueOnce('PONG');
-      expect((await diagnoseConnectivity()).conditions.find((entry) => entry.condition === 'redis')?.state).toBe('ok');
-
+      expect(await redisState([])).toBe('ok');
       resetConnectivityHistory();
-      ping.mockRejectedValueOnce(new Error('ECONNREFUSED'));
-      expect((await diagnoseConnectivity()).conditions.find((entry) => entry.condition === 'redis')?.state).toBe('unavailable');
+      expect(await redisState(['redis'])).toBe('unavailable');
+
+      mutable.SESSION_STORE = 'postgres';
+      mutable.QUEUE_DRIVER = 'postgres';
+      resetConnectivityHistory();
+      expect(await redisState([])).toBe('not_applicable');
+      // And a readiness answer that names redis on an installation without one cannot flip it: the profile decides.
+      resetConnectivityHistory();
+      expect(await redisState(['redis'])).toBe('not_applicable');
     } finally {
       mutable.SESSION_STORE = original.session;
       mutable.QUEUE_DRIVER = original.queueDriver;
@@ -98,38 +83,51 @@ describe('the eight §6.2 conditions (T019)', () => {
   });
 
   it('keeps the state it first saw, and records what it was before', async () => {
-    const ping = jest.spyOn(db, 'pingDatabase').mockResolvedValue(true);
-    const first = await diagnoseConnectivity(1_000_000);
+    const first = await diagnoseConnectivity([], 1_000_000);
     const since = first.conditions.find((entry) => entry.condition === 'database')?.since;
 
-    ping.mockRejectedValue(new Error('down'));
-    const second = await diagnoseConnectivity(2_000_000);
+    const second = await diagnoseConnectivity(['database'], 2_000_000);
     const database = second.conditions.find((entry) => entry.condition === 'database');
     expect(database?.state).toBe('unavailable');
     expect(database?.last_known).toBe('ok');
     expect(database?.since).not.toBe(since);
 
-    const third = await diagnoseConnectivity(3_000_000);
+    const third = await diagnoseConnectivity(['database'], 3_000_000);
     // Still unavailable: the state did not change, so its start time does not move.
     expect(third.conditions.find((entry) => entry.condition === 'database')?.since).toBe(database?.since);
   });
 
   it('reports a delayed backlog as degraded, and an unreadable queue as unknown rather than as fine', async () => {
     jest.spyOn(queue, 'queueCounts').mockResolvedValue({ communication: { waiting: 4, active: 0, delayed: 0, failed: 0 } });
-    expect((await diagnoseConnectivity()).conditions.find((entry) => entry.condition === 'processing')?.state).toBe('degraded');
+    expect((await diagnoseConnectivity([])).conditions.find((entry) => entry.condition === 'processing')?.state).toBe('degraded');
 
-    resetConnectivityHistory();
     jest.spyOn(queue, 'queueCounts').mockRejectedValue(new Error('unreadable'));
-    expect((await diagnoseConnectivity()).conditions.find((entry) => entry.condition === 'processing')?.state).toBe('unknown');
+    expect((await diagnoseConnectivity([])).conditions.find((entry) => entry.condition === 'processing')?.state).toBe('unknown');
   });
 
   it('reads the backup record rather than assuming one', async () => {
     jest.spyOn(backup, 'backupFreshness').mockReturnValue({ state: 'stale', at: null, age_seconds: 900, outcome: null, reason: null, clock_skew: false });
-    expect((await diagnoseConnectivity()).conditions.find((entry) => entry.condition === 'cloud_backup')?.state).toBe('degraded');
+    expect((await diagnoseConnectivity([])).conditions.find((entry) => entry.condition === 'cloud_backup')?.state).toBe('degraded');
 
-    resetConnectivityHistory();
     jest.spyOn(backup, 'backupFreshness').mockReturnValue({ state: 'not-configured', at: null, age_seconds: null, outcome: null, reason: null, clock_skew: false });
-    expect((await diagnoseConnectivity()).conditions.find((entry) => entry.condition === 'cloud_backup')?.state).toBe('not_applicable');
+    expect((await diagnoseConnectivity([])).conditions.find((entry) => entry.condition === 'cloud_backup')?.state).toBe('not_applicable');
+  });
+
+  it('reuses an answer inside the window, refreshes after it, and never reuses one across a changed dependency list', async () => {
+    // The cache the module promises, measured rather than asserted from the constant.
+    setConnectivityCacheMs(3000);
+    const counts = jest.spyOn(queue, 'queueCounts').mockResolvedValue({});
+    await diagnoseConnectivity([], 1_000_000);
+    await diagnoseConnectivity([], 1_500_000);
+    expect(counts).toHaveBeenCalledTimes(1);
+
+    // The same request after the window asks again.
+    await diagnoseConnectivity([], 1_000_000 + 3001);
+    expect(counts).toHaveBeenCalledTimes(2);
+
+    // A changed readiness answer is a different question, so it cannot be answered from the cache.
+    await diagnoseConnectivity(['database'], 1_000_000 + 3002);
+    expect(counts).toHaveBeenCalledTimes(3);
   });
 
   it('adds the conditions to the readiness answer without changing the contract beside them', async () => {
@@ -146,6 +144,7 @@ describe('the eight §6.2 conditions (T019)', () => {
     // The contract a monitor already depends on is unchanged; the conditions sit beside it.
     expect(notReady.body.error).toMatchObject({ status: 'not_ready', failing: ['database'] });
     expect(notReady.body.error.conditions.map((entry: { condition: string }) => entry.condition)).toEqual([...CONDITIONS]);
+    expect(notReady.body.error.conditions.find((entry: { condition: string }) => entry.condition === 'database').state).toBe('unavailable');
   });
 
   it('carries no connection string, path, address, token or patient identifier', async () => {
