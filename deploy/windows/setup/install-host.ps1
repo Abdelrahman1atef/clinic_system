@@ -132,7 +132,13 @@ foreach ($item in $required) {
 # 079 (#497): the runtime this installation will run, against the runtime the payload recorded. The check is a comparison of two values, so a payload
 # whose record says one version and whose executable says another fails here rather than being qualified as if they agreed. A payload built before the
 # pin existed has no digest in its record and is refused with a sentence that says so - an unrecorded runtime is the thing this exists to stop.
-. (Join-Path $PSScriptRoot 'runtime-pin.ps1')
+# The pin is part of the payload, so it is here; a payload assembled before it is not, and that is the pre-pin payload this refuses by name rather than
+# dying on a missing command with the reason in a stack trace.
+$pinScript = Join-Path $PSScriptRoot 'runtime-pin.ps1'
+if (-not (Test-Path -LiteralPath $pinScript)) {
+  Fail-Preflight 'the runtime pin' ($pinScript + ' is not in the payload, so it was built before the Node runtime was pinned (#497): it cannot say which runtime it ships, and this installation will not run one it cannot name.')
+}
+. $pinScript
 $payloadNode = Read-PayloadNodeRecord -ManifestPath (Join-Path $PayloadRoot 'manifest.json')
 $runningNode = [string](& (Join-Path $PayloadRoot 'node\node.exe') --version 2>&1 | Select-Object -First 1)
 Assert-InstalledNodeMatchesRecord -InstalledVersion $runningNode -RecordedVersion $payloadNode.version -InstalledPath (Join-Path $PayloadRoot 'node\node.exe') | Out-Null

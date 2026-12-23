@@ -239,12 +239,16 @@ foreach ($item in @('deploy\local', 'deploy\windows', 'desktop\installer')) {
 }
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'deploy\env.local.example') -Destination (Join-Path $payload 'deploy\env.local.example') -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'install-host.ps1') -Destination (Join-Path $payload 'install-host.ps1') -Force
+# 079 (#497): and the pin travels with it, because `install-host.ps1` dot-sources this file to compare the runtime it is about to run against the runtime
+# this payload recorded. The first payload built with the pin did not stage it, and the installation stopped at `D:\payload\runtime-pin.ps1 is not
+# recognized` on a machine with nothing on it - the check was in the repo and absent from the thing a clinic runs.
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'runtime-pin.ps1') -Destination (Join-Path $payload 'runtime-pin.ps1') -Force
 # 079 (#357): and not the script that built this payload. `deploy\windows\setup\build-payload.ps1` is a build tool - it downloads a portable Git and runs
 # `npm ci` - and it was travelling in every setup because the whole `deploy\windows` tree was copied. The installation runs `install-host.ps1` and
 # `deploy\windows\native\*`; this is the one file in that tree that is not for it.
 $buildScript = Join-Path $payload 'deploy\windows\setup\build-payload.ps1'
 if (Test-Path -LiteralPath $buildScript) { Remove-Item -LiteralPath $buildScript -Force }
-Say '    deploy\, desktop\installer\, install-host.ps1'
+Say '    deploy\, desktop\installer\, install-host.ps1, runtime-pin.ps1'
 
 # 6 - the database archive, as it is: native-stack.ps1 verifies it by content before it unpacks anything
 Step 'the database archive'

@@ -87,6 +87,20 @@ try {
   $pinned = (Get-NodeExeVersion).Trim().TrimStart('v')
   Check '.nvmrc names the exact version the pin names' ($nvmrc -eq $pinned) ('.nvmrc says ' + $nvmrc + ', the pin says ' + $pinned)
   Check 'the pin is a sha256, not a placeholder' ((Get-NodeExePin) -match '^[0-9a-f]{64}$') ('it is ' + (Get-NodeExePin))
+
+  Say 'every file the installation reaches for beside itself is in the payload'
+  # The first payload built with this pin did not stage `runtime-pin.ps1`, and the installation died on a machine with nothing on it at
+  # `D:\payload\runtime-pin.ps1 is not recognized` - the check was in the repo and absent from the thing a clinic runs. The installation reads those files
+  # from its own folder, so the folder the build assembles is the folder this must hold for. Read as text, because the alternative is building a 700 MB
+  # payload to find out.
+  $installHost = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'install-host.ps1'))
+  $buildScript = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-payload.ps1'))
+  $siblings = @([regex]::Matches($installHost, "Join-Path \`$PSScriptRoot '([^']+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+  Check 'the installation reads at least one file from beside itself' ($siblings.Count -gt 0) 'the scan found none, so this case would pass on nothing'
+  foreach ($sibling in $siblings) {
+    $staged = $buildScript -match ("Copy-Item[^\r\n]*'" + [regex]::Escape($sibling) + "'[^\r\n]*\`$payload")
+    Check ($sibling + ' is staged into the payload') $staged ('build-payload.ps1 copies nothing named ' + $sibling + ' into the payload, so the installation that dot-sources it cannot run')
+  }
 }
 finally {
   Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
