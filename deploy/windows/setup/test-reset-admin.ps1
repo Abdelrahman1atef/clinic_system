@@ -124,6 +124,15 @@ Check 'the reset tool loads the shared ACL rule rather than carrying its own' ($
 Check 'the shortcut opens a file the payload carries' (Test-Path -LiteralPath $target) $target
 Check 'the payload copies the whole setup directory, so these files ship' ((Get-Content -LiteralPath (Join-Path $setup 'build-payload.ps1') -Raw) -match "deploy\\\\windows") 'build-payload.ps1'
 
+# And the installer puts them where they survive it. The payload is removed at the end of a successful install, so a copy that only ever lives there is a
+# copy that is gone by the time a clinic needs it - which is exactly what the first version of this step did: it was called twice and copied nothing, and
+# every message promising a Start-menu shortcut was a promise the machine did not keep. The post-install tree is asserted by the installer job; this is
+# the source-level half, so the wiring cannot go missing without a case going red.
+$nsh = Get-Content -LiteralPath (Join-Path $RepoRoot 'desktop\installer\installer.nsh') -Raw
+Check 'the installer copies the tool into the installation itself' ($nsh.Contains('"$INSTDIR\resources\payload\deploy\windows\setup\reset-admin.cmd" "$ClinicHost\bin"')) 'installer.nsh copies reset-admin.cmd'
+Check 'the installer copies the ACL rule beside it' ($nsh.Contains('"$INSTDIR\resources\payload\deploy\windows\setup\recovery-code-acl.ps1" "$ClinicHost\bin"')) 'installer.nsh copies recovery-code-acl.ps1'
+Check 'the shortcut the installer writes points at the installed copy, not at the payload' ($nsh.Contains('-Target "$ClinicHost\bin\reset-admin.cmd"')) 'installer.nsh shortcut target'
+
 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 if ($script:failures -gt 0) { Write-Host ($script:failures.ToString() + ' case(s) failed'); exit 1 }
 Write-Host 'every case holds'

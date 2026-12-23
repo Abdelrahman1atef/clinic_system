@@ -1,7 +1,7 @@
 /**
  * 079 (#531): the command the machine's reset tool runs. One command, `reset`, and everything a person needs to read on stdout.
  *
- *   node --env-file <env> dist/recovery/reset-admin-cli.js reset --email <owner> --code-file <file> --code <code> --password-file <file>
+ *   node --env-file <env> dist/recovery/reset-admin-cli.js reset --email <owner> --recovery-file <file> --code-value-file <file> --password-file <file>
  *
  * `reset-admin.ps1` is the part a person sees: it asks for the code and the new password, hides what is typed, and calls this. The split is deliberate -
  * the rules live here, where a test can reach them, and the prompt lives there, where the machine is.
@@ -16,14 +16,16 @@ import { resetAdminPassword, type ResetDependencies, type ResetOutcome } from '.
 
 export interface ResetOptions {
   email: string;
-  code: string;
+  /** Where the typed code is, in a file: the code is a secret, and a secret on a command line is a secret every process on the machine can read. */
+  codeValueFile: string;
+  /** The installation's recovery code file. */
   codeFile: string;
   passwordFile: string;
 }
 
 export const parseResetArgs = (argv: string[]): ResetOptions => {
   if (argv[0] !== 'reset') throw new Error('the command is `reset`');
-  const options: ResetOptions = { email: '', code: '', codeFile: '', passwordFile: '' };
+  const options: ResetOptions = { email: '', codeValueFile: '', codeFile: '', passwordFile: '' };
   for (let index = 1; index < argv.length; index += 1) {
     const arg = argv[index];
     const next = (): string => {
@@ -33,14 +35,14 @@ export const parseResetArgs = (argv: string[]): ResetOptions => {
       return value;
     };
     if (arg === '--email') options.email = next();
-    else if (arg === '--code') options.code = next();
-    else if (arg === '--code-file') options.codeFile = next();
+    else if (arg === '--code-value-file') options.codeValueFile = next();
+    else if (arg === '--recovery-file') options.codeFile = next();
     else if (arg === '--password-file') options.passwordFile = next();
     else throw new Error(`unknown argument: ${arg}`);
   }
   if (options.email === '') throw new Error('--email is required: the Owner whose password is being reset');
-  if (options.codeFile === '') throw new Error('--code-file is required: the file the installation wrote at install time');
-  if (options.code === '') throw new Error('--code is required: the recovery code from the install summary');
+  if (options.codeFile === '') throw new Error('--recovery-file is required: the file the installation wrote at install time');
+  if (options.codeValueFile === '') throw new Error('--code-value-file is required: the code from the install summary, in a file the caller removes afterwards');
   if (options.passwordFile === '') throw new Error('--password-file is required: the new password, in a file the caller removes afterwards');
   return options;
 };
@@ -81,10 +83,8 @@ const printOutcome = (outcome: ResetOutcome): void => {
 export const runReset = async (options: ResetOptions, dependencies?: ResetDependencies): Promise<number> => {
   const deps = dependencies ?? (await defaultDependencies());
   const password = fs.readFileSync(options.passwordFile, 'utf8').replace(/\r\n/g, '\n').replace(/\n+$/, '');
-  const outcome = await resetAdminPassword(
-    { codeFile: options.codeFile, code: options.code, password, email: options.email },
-    deps,
-  );
+  const code = fs.readFileSync(options.codeValueFile, 'utf8').replace(/\r\n/g, '\n').replace(/\n+$/, '');
+  const outcome = await resetAdminPassword({ codeFile: options.codeFile, code, password, email: options.email }, deps);
   printOutcome(outcome);
   return outcome.ok ? 0 : 1;
 };

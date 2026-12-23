@@ -816,6 +816,42 @@ jobs:
           Write-Host 'a colleague can be invited on a machine with no Redis'
 
 
+      # 079 (#531): the recovery path has to survive the install. The tool the shortcut opens lived only in `resources\payload`, and the setup removes that
+      # directory at the end of a successful install - so the first version of this feature wrote a shortcut to nothing and told the clinic it had a way
+      # back in. This is that finding as a case, asserted on the installed tree rather than on the source tree: the payload must be gone, the tool must
+      # still be there, the shortcut must point at it, and the code file must be administrators-only.
+      - name: the reset tool survives the install, and the shortcut points at it
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = Join-Path $env:ProgramFiles 'KelanCare\Host\bin'
+          foreach ($file in @('reset-admin.cmd', 'reset-admin.ps1', 'recovery-code-acl.ps1')) {
+            $path = Join-Path $bin $file
+            if (-not (Test-Path -LiteralPath $path)) { throw ('the reset tool is not in the installation: ' + $path + ' - the shortcut would open a file that is not there') }
+          }
+          $payload = Join-Path $env:ProgramFiles 'KelanCare\resources\payload'
+          if (Test-Path -LiteralPath $payload) { throw ('the payload is still there, so this case cannot tell whether the tool came from the installation or was only ever sitting in the payload: ' + $payload) }
+          $link = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KelanCare\Reset the administrator password.lnk'
+          if (-not (Test-Path -LiteralPath $link)) { throw ('the Start-menu shortcut the setup promises was not written: ' + $link) }
+          $shell = New-Object -ComObject WScript.Shell
+          $target = $shell.CreateShortCut($link).TargetPath
+          $expected = Join-Path $bin 'reset-admin.cmd'
+          if ($target -ne $expected) { throw ('the shortcut opens ' + $target + ' instead of ' + $expected) }
+          $flags = [System.BitConverter]::ToUInt32([System.IO.File]::ReadAllBytes($link), 0x14)
+          if (($flags -band 0x2000) -eq 0) { throw 'the shortcut does not ask Windows for administrator rights, so the reset fails at its first step' }
+          $codeFile = 'C:\ProgramData\Kelancare\Configuration\recovery-code.txt'
+          if (-not (Test-Path -LiteralPath $codeFile)) { throw ('no recovery code was written: ' + $codeFile) }
+          $acl = Get-Acl -LiteralPath $codeFile
+          $sids = @()
+          foreach ($rule in $acl.Access) {
+            try { $sids += $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $sids += '?' }
+          }
+          $others = @($sids | Where-Object { $_ -ne 'S-1-5-32-544' -and $_ -ne 'S-1-5-18' })
+          if (-not $acl.AreAccessRulesProtected -or $others.Count -gt 0) {
+            throw ('the recovery code file is readable by more than administrators: protected=' + $acl.AreAccessRulesProtected + ' sids=' + ($sids -join ','))
+          }
+          Write-Host 'the tool is in the installation, the shortcut is elevated and points at it, and the code file is administrators-only'
+
       # A clinic's Owner typed an address that has no account and the screen answered a 500 with a reference instead of "wrong e-mail or password".
       # A mistyped address must not look like a broken product, and the sign-in path must not throw on a person who does not exist: this is the answer
       # on a real installation, in the same job that proves the sign-in works at all.

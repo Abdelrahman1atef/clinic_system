@@ -12,8 +12,9 @@
     1. **it refuses to run without elevation.** The reset writes to the installation's `.env`, reads an administrator-only file and changes a password in
        the clinic's database; every one of those needs the rights the shortcut asks Windows for. A run without them fails somewhere in the middle, which
        is the worst place for a password change to stop;
-    2. it asks for the recovery code, hidden, and for the new password twice, hidden. The code is never echoed and never passed on a command line: it goes
-       into the CLI as an argument to a process this script started, and the password goes through a file that is deleted in a `finally`;
+    2. it asks for the recovery code, hidden, and for the new password twice, hidden. **Neither goes on a command line**: a command line is readable by
+       every process on the machine while it runs, so the code and the password are written to files that are deleted in a `finally`. The command line
+       carries the paths and nothing else;
     3. `reset-admin-cli.js` decides everything else - whether the code is right, whether the file has been edited, the password rules, the sessions it
        ends, the audit rows, and the rotation;
     4. **the rotated file is restricted again.** The CLI writes the new code by renaming a temporary over the old file, so the new file carries the
@@ -104,9 +105,14 @@ if ($temporaryPassword -eq '') {
   $createdPasswordFile = $true
 }
 
+# The code, in a file for the same reason the password is: a command line is readable by every process on the machine while it runs, and this one carries
+# the two things that must not be read.
+$temporaryCode = Join-Path ([System.IO.Path]::GetTempPath()) ('kelancare-reset-code-' + [Guid]::NewGuid().ToString('N') + '.txt')
+[System.IO.File]::WriteAllText($temporaryCode, $Code, (New-Object System.Text.UTF8Encoding($false)))
+
 $nodeArguments = @()
 if (Test-Path -LiteralPath $EnvFile) { $nodeArguments += @('--env-file', $EnvFile) }
-$nodeArguments += @($CliScript, 'reset', '--email', $Email, '--code-file', $CodeFile, '--code', $Code, '--password-file', $temporaryPassword)
+$nodeArguments += @($CliScript, 'reset', '--email', $Email, '--recovery-file', $CodeFile, '--code-value-file', $temporaryCode, '--password-file', $temporaryPassword)
 
 $previous = Get-Location
 try {
@@ -115,8 +121,9 @@ try {
   $code = $LASTEXITCODE
 } finally {
   Set-Location -LiteralPath $previous
-  # The password exists on this disk only while the command runs. A `finally` so a refusal leaves nothing behind either.
+  # The password and the code exist on this disk only while the command runs. A `finally` so a refusal leaves neither behind.
   if ($createdPasswordFile) { Remove-Item -LiteralPath $temporaryPassword -Force -ErrorAction SilentlyContinue }
+  Remove-Item -LiteralPath $temporaryCode -Force -ErrorAction SilentlyContinue
   Remove-Item Env:\OWNER_PASSWORD_FILE -ErrorAction SilentlyContinue
 }
 

@@ -299,8 +299,36 @@ FunctionEnd
 
 ; 079 (#531): the tool that does the reset, and the Start-menu shortcut that runs it with the rights it needs. Written on every run, including an
 ; upgrade: the files are this version's, and an installation made before the feature has neither of them.
+;
+; **Into `Host\bin`, not left in the payload.** The payload is removed at the end of a successful install - a gigabyte beside the program the clinic never
+; asked to keep - so a shortcut pointing into it would open a file that is gone by the time anybody needs it, and the modal that says "the Start menu has
+; a shortcut for this" would be a promise the machine does not keep. This is the step that makes that sentence true.
 Function WriteResetTool
+  CreateDirectory "$ClinicHost\bin"
+  CopyFiles /SILENT "$INSTDIR\resources\payload\deploy\windows\setup\reset-admin.ps1" "$ClinicHost\bin"
+  CopyFiles /SILENT "$INSTDIR\resources\payload\deploy\windows\setup\recovery-code-acl.ps1" "$ClinicHost\bin"
+  CopyFiles /SILENT "$INSTDIR\resources\payload\deploy\windows\setup\reset-admin.cmd" "$ClinicHost\bin"
+  ; The tool is asserted here, not assumed: a copy that did not happen is a shortcut to nothing, and the setup is the last place that can say so.
+  ${IfNot} ${FileExists} "$ClinicHost\bin\reset-admin.cmd"
+    !insertmacro AppendResultLine "reset tool: NOT written - $ClinicHost\bin\reset-admin.cmd is missing"
+    DetailPrint "The reset tool was not copied into $ClinicHost\bin."
+  ${ElseIfNot} ${FileExists} "$ClinicHost\bin\recovery-code-acl.ps1"
+    !insertmacro AppendResultLine "reset tool: NOT complete - $ClinicHost\bin\recovery-code-acl.ps1 is missing, so the tool cannot restrict the code file"
+    DetailPrint "The reset tool is incomplete: recovery-code-acl.ps1 was not copied beside it."
+  ${Else}
+    !insertmacro AppendResultLine "reset tool: $ClinicHost\bin\reset-admin.cmd, beside the rule that restricts the code file"
+  ${EndIf}
 
+  nsExec::ExecToStack /TIMEOUT=60000 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\new-elevated-shortcut.ps1" -Path "$SMPROGRAMS\KelanCare\Reset the administrator password.lnk" -Target "$ClinicHost\bin\reset-admin.cmd"'
+  Pop $0
+  Pop $7
+  ${If} $0 == 0
+    !insertmacro AppendResultLine "reset shortcut: $SMPROGRAMS\KelanCare\Reset the administrator password.lnk, and Windows is asked for administrator rights when it runs"
+  ${Else}
+    !insertmacro AppendResultLine "reset shortcut: NOT written - new-elevated-shortcut.ps1 exited $0"
+    !insertmacro AppendResultLine "$7"
+    DetailPrint "The reset shortcut was not written: new-elevated-shortcut.ps1 exited $0."
+  ${EndIf}
 FunctionEnd
 
 ; The answers a managed install puts beside the setup: the same two files the page writes, so one reader in `create-owner.ps1` serves both. UTF-16 with a
