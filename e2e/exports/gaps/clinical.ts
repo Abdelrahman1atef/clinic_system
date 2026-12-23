@@ -13,6 +13,14 @@ const TITLES_LEFT = 'in Arabic the title, the notation line and every section he
 const WESTERN = 'Arabic document with Western digits (counts, values, percentages; tooth codes are identifiers and stay Western by FR-003): one digit system per document (FR-003)';
 
 export const gaps: Gap[] = [
+  {
+    id: 'photo-consent',
+    lang: 'ar',
+    check: 'margins',
+    tranche: 'unassigned (#483)',
+    reason:
+      'the Arabic photo consent has one paragraph whose last line ends 1.9 pt past the 30 pt right margin (rightmost line 567.2 pt on a 595.3 pt page). Measured twice, independently: pdf.js gives x+w = 567.2 and the poppler `pdftotext -bbox` gives xMax = 567.15, so it is the page and not the reader. A line-breaking overflow, not a print risk - 28 pt of margin remain - but it is outside the margin the print standard names, and #483 is the check that now says so',
+  },
   // ---- chart-report
 
   // ---- perio-report

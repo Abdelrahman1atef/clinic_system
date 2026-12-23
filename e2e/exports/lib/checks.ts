@@ -103,6 +103,29 @@ export const checks: Record<string, Check> = {
     return out;
   },
 
+  /**
+   * #483: every line of ink sits inside the page's own margin. The snapshots compare a whole sheet, and a sheet is mostly
+   * white - a block can move or shrink and stay under a 2% ratio. This is the same question asked of the numbers the file
+   * already carries: where does the leftmost line start, where does the rightmost end. The margins are the print
+   * standard's (`client/src/reports/printStandard.ts`: 30 pt on A4, 24 pt on A5), and the ticket's own 10 pt, which is
+   * what its pages measure. One point of slack: a glyph's advance is not its ink, and a rounded coordinate is not a defect.
+   */
+  margins: (pdf, { spec }) => {
+    const out: string[] = [];
+    const margin = spec.size === 'ticket' ? 10 : spec.size === 'A5' ? 24 : 30;
+    const SLACK = 1;
+    for (const page of pdf.pages) {
+      // a rotated run (the cancelled watermark) has a box that says nothing about a line's margin
+      const lines = page.lines.filter((l) => l.items.some((i) => !i.rotated));
+      if (lines.length === 0) continue;
+      const left = Math.min(...lines.map((l) => l.left));
+      const right = Math.max(...lines.map((l) => l.right));
+      if (left < margin - SLACK) out.push(`page ${page.number}: the leftmost line starts at ${left.toFixed(1)} pt, ${(margin - left).toFixed(1)} pt outside the ${margin} pt margin`);
+      if (right > page.width - margin + SLACK) out.push(`page ${page.number}: the rightmost line ends at ${right.toFixed(1)} pt, ${(right - (page.width - margin)).toFixed(1)} pt past the ${margin} pt margin`);
+    }
+    return out;
+  },
+
   /** Footer: page x of y on every page, the clinic, the printing user (full); the clinic alone (short). */
   footer: (pdf, { spec, lang }) => {
     const out: string[] = [];
