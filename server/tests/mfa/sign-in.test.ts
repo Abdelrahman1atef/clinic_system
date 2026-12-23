@@ -23,7 +23,6 @@ describe('second factor at sign-in', () => {
     ctx = await seedOrgBranchAdmin();
     await prisma.organization.update({ where: { id: ctx.organizationId }, data: { locale: 'en' } });
   });
-  afterAll(disconnectDb);
   beforeEach(() => resetOutbox());
   afterEach(() => setEnforcement(false));
 
@@ -216,7 +215,6 @@ describe('the second factor on a local installation', () => {
     ctx = await seedOrgBranchAdmin();
     await prisma.organization.update({ where: { id: ctx.organizationId }, data: { locale: 'en' } });
   });
-  afterAll(disconnectDb);
   beforeEach(() => resetOutbox());
   afterEach(async () => {
     setEnforcement(false);
@@ -285,3 +283,11 @@ describe('the second factor on a local installation', () => {
     expect(hasCookie(done)).toBe(true);
   });
 });
+
+/**
+ * **One teardown for the file, at the bottom.** `disconnectDb` closes the one `prisma` client the whole suite shares, so an `afterAll` inside a
+ * `describe` closes it for every `describe` after that one - and those cases then fail with `Connection is closed` while the ones before them pass. The
+ * second block in this file is new (#557), which is what turned a latent ordering bug into five failures in the block that ran second. Every other
+ * suite with more than one block does it this way, and so does this one now.
+ */
+afterAll(disconnectDb);
