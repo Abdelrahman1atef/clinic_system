@@ -54,6 +54,27 @@ function Get-RegisteredServiceSid {
 }
 
 <#
+  The account a service runs as, set by the service control manager's own tool and then read back. WinSW takes `<serviceaccount>` in its definition and
+  the clean-machine job says it did not apply it: `clinic-api` was defined as `NT SERVICE\clinic-api` and installed as `LocalSystem`, which is the
+  clinic's defect reproduced on a machine that never had a clinic on it. So the account is set here, by `sc.exe config`, and then asserted - the XML
+  stays as the description of what the service should be, and this is what makes it so.
+#>
+function Set-ServiceLogonAccount {
+  param(
+    [Parameter(Mandatory = $true)][string]$Name,
+    [Parameter(Mandatory = $true)][string]$Account
+  )
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { $output = & sc.exe config $Name ('obj=') $Account ('password=') '' 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE }
+  finally { $ErrorActionPreference = $previous }
+  if ($code -ne 0) {
+    throw ('sc.exe config ' + $Name + ' obj= ' + $Account + ' failed: ' + (($output | Where-Object { $_ -ne '' }) -join ' '))
+  }
+  return (Assert-ServiceLogonAccount -Name $Name -Expected $Account)
+}
+
+<#
   The account a service is registered to log on as, read back from the service control manager, compared with the account its permissions were written
   for. This is the check the clinic's installation did not make: `clinic-api` was configured as `NT SERVICE\clinic-api` in the definition WinSW was
   given, ran as `LocalSystem`, and the ACL named the virtual account - so the first upload was refused with `EPERM` on a machine where every service was

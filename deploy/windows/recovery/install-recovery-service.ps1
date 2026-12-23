@@ -317,7 +317,7 @@ if ($registered -eq $null) {
   Fail 3 'the service to exist after install' 'no such service' 'The account below cannot be granted anything until the service exists, so this stops here rather than failing at the next step.'
 }
 # The account it will actually log on as, read back: every grant below names this account, and a service running as another one cannot use them.
-try { $null = Assert-ServiceLogonAccount -Name 'clinic-recovery' -Expected $account }
+try { $null = Set-ServiceLogonAccount -Name 'clinic-recovery' -Account $account }
 catch { Fail 3 'the service to log on as the account its permissions name' ($_.Exception.Message) 'The definition WinSW was given is the one step 3 wrote.' }
 Say ('    clinic-recovery: ' + $registered.Status + ', log on as ' + $account)
 

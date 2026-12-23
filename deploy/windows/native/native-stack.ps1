@@ -1163,7 +1163,9 @@ $envLines
   # 079 (the upload blocker of 2026-12-23): the account the service was actually registered with, read back rather than assumed from the XML above. A
   # clinic's services were defined for `NT SERVICE\clinic-api` and ran as LocalSystem, so every ACL written for them named an account nothing ran as -
   # and the installation reported success, because nothing asked.
-  try { $null = Assert-ServiceLogonAccount -Name $service.Name -Expected $serviceAccount }
+  # Set, then read back: WinSW's `<serviceaccount>` did not reach the service control manager on the clean machine, and a definition that describes an
+  # account the service does not run as is the defect this whole change is about.
+  try { $null = Set-ServiceLogonAccount -Name $service.Name -Account $serviceAccount }
   catch { Fail 8 ('the ' + $service.Name + ' service to log on as ' + $serviceAccount) ($_.Exception.Message) ('The definition WinSW was given is ' + $serviceXml + '.') }
   Say ('    ' + $service.Name + ': ' + $registered.Status + ', log on as ' + $serviceAccount)
 }
@@ -1386,7 +1388,7 @@ if ($gatewayStart.Code -ne 0 -and $gatewayStart.Output -notmatch '1056') {
   Fail 9 ('the ' + $GatewayServiceName + ' service to start') ($gatewayStart.Output) ('Its own log is in ' + $logsDir + '. Port 443 already taken, and a Caddyfile that does not parse, are the two usual causes.')
 }
 # Read back rather than announced: the line below used to say the account the XML asked for, whether or not the service control manager took it.
-try { $null = Assert-ServiceLogonAccount -Name $GatewayServiceName -Expected $gatewayAccount }
+try { $null = Set-ServiceLogonAccount -Name $GatewayServiceName -Account $gatewayAccount }
 catch { Fail 9 ('the ' + $GatewayServiceName + ' service to log on as ' + $gatewayAccount) ($_.Exception.Message) ('The definition WinSW was given is ' + $gatewayXml + '.') }
 Say ('    ' + $GatewayServiceName + ' is running as ' + $gatewayAccount)
 

@@ -126,7 +126,10 @@ foreach ($definition in $definitions) {
   Check ($definition.Name + ' grants the virtual account a logon right') ($definition.Text -match '<allowservicelogon>true</allowservicelogon>') 'a virtual account cannot log on as a service without it'
 }
 Check 'no service definition carries an empty password element' (-not ($nativeStack -match '<password></password>') -and -not ($recovery -match '<password></password>')) 'an empty <password> is a password account with no password, not a virtual account'
-Check 'and every one of them reads the account back from the SCM' (([regex]::Matches($nativeStack, 'Assert-ServiceLogonAccount')).Count -ge 2 -and ([regex]::Matches($recovery, 'Assert-ServiceLogonAccount')).Count -ge 1) 'the installation never asks which account the service actually logs on as'
+# The definition alone was not enough: on the clean machine `clinic-api` was written as `NT SERVICE\clinic-api` and installed as `LocalSystem`. So the
+# account is set through the service control manager's own tool and then read back - and the read-back is what fails the step.
+Check 'every service has its account set, not only described' (([regex]::Matches($nativeStack, 'Set-ServiceLogonAccount')).Count -ge 2 -and ([regex]::Matches($recovery, 'Set-ServiceLogonAccount')).Count -ge 1) 'the installation never sets the account, and WinSW does not apply <serviceaccount>'
+Check 'and the setter runs sc.exe config, then asserts what the SCM holds' (([regex]::Matches($sharedText, 'sc\.exe config')).Count -ge 1 -and ([regex]::Matches($sharedText, 'Assert-ServiceLogonAccount -Name \$Name')).Count -ge 1) 'the account is written without asking the service control manager whether it took'
 
 Say 'the repair path runs alone'
 Check 'native-stack has -ServicesOnly' ($nativeStack -match '\[switch\]\$ServicesOnly') 'there is no way to re-apply the permissions without re-running the installation'
