@@ -52,7 +52,7 @@ export interface AssignmentContext {
     provider_before: AssignmentPerson | null; provider_after: AssignmentPerson | null;
     receptionist_before: AssignmentPerson | null; receptionist_after: AssignmentPerson | null;
   }>;
-  capabilities: { offer_provider: boolean; handover_desk: boolean; resolve_assignment: boolean };
+  capabilities: { offer_provider: boolean; handover_desk: boolean; resolve_assignment: boolean; reassign_provider: boolean };
 }
 
 export interface TransferOffer {
@@ -94,6 +94,14 @@ export const createAssignmentOffer = async (parentType: 'appointment' | 'encount
   expected_revision: number; target_user_id: string; idempotency_key: string; reason_category: string; reason: string; evidence_reference?: string;
 }) => (await api.post<{ id: string; status: string; expires_in_hours?: number }>(
   `/care-episodes/${parentType}s/${parentId}/${action}`,
+  input,
+)).data;
+
+/** The manager path: immediate, so it returns the new responsibility revision rather than an offer id. */
+export const reassignProvider = async (parentType: 'appointment' | 'encounter', parentId: string, input: {
+  expected_revision: number; target_user_id: string; idempotency_key: string; reason_category: string; reason: string;
+}) => (await api.post<{ episode_id: string; responsible_provider_id: string; revision: number }>(
+  `/care-episodes/${parentType}s/${parentId}/provider-reassignments`,
   input,
 )).data;
 

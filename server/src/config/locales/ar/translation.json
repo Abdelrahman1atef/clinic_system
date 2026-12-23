@@ -117,6 +117,7 @@
     "care_episode_target_not_eligible": "الموظف المحدد غير نشط أو غير مؤهل في هذا الفرع.",
     "care_episode_assignment_not_missing": "لا يوجد تعيين استقبال مفقود لحله.",
     "care_episode_transfer_self": "لا يمكنك نقل المسؤولية إلى نفسك.",
+    "care_episode_reassign_same_provider": "هذا الطبيب مسؤول بالفعل عن الزيارة.",
     "care_episode_transfer_unavailable": "لا يمكن نقل هذه الزيارة في حالتها الحالية.",
     "care_episode_transfer_not_found": "طلب النقل غير موجود.",
     "care_episode_transfer_not_for_you": "طلب النقل هذا غير موجه إليك.",
@@ -487,6 +488,7 @@
   },
   "messages": {
     "care_episode_taken_over": "تم نقل مسؤولية الزيارة بنجاح.",
+    "care_episode_provider_reassigned": "تم نقل الزيارة إلى الطبيب الجديد.",
     "financial_request_submitted": "تم إرسال طلب الاسترداد للموافقة المستقلة.",
     "insurer_allocation_request_submitted": "تم إرسال طلب توزيع دفعة التأمين للموافقة المستقلة.",
     "insurer_reversal_request_submitted": "تم إرسال طلب عكس دفعة التأمين للموافقة المستقلة.",
@@ -1569,6 +1571,10 @@
     "care_episode_takeover": {
       "title": "تغيّرت مسؤولية الزيارة",
       "body": "تولى مقدم رعاية مسؤولية هذه الزيارة. افتح الزيارة لمراجعة الفريق الحالي."
+    },
+    "care_episode_reassigned": {
+      "title": "نُقلت الزيارة إلى طبيب آخر",
+      "body": "نقل مدير الزيارة إلى طبيب آخر. افتح الزيارة لمراجعة الفريق الحالي."
     },
     "bill_sent": {
       "title": "فاتورة جديدة للتحصيل",

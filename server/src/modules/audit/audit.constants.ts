@@ -12,7 +12,7 @@ export const DEFAULT_PAGE_SIZE = 20;
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const RESOURCE_PATH = new RegExp(`^/api/v1/([a-z-]+)(?:/(${UUID}))?(?:/([a-z-]+))?/?$`, 'i');
 const CARE_EPISODE_SELF_AUDITED = new RegExp(
-  `^/api/v1/care-episodes/(?:encounters|appointments)/${UUID}/(?:takeover-context|takeover|provider-transfers|desk-handovers|resolve-assignment)$|^/api/v1/care-episodes/transfers/${UUID}/(?:accept|reject|withdraw)$`,
+  `^/api/v1/care-episodes/(?:encounters|appointments)/${UUID}/(?:takeover-context|takeover|provider-transfers|provider-reassignments|desk-handovers|resolve-assignment)$|^/api/v1/care-episodes/transfers/${UUID}/(?:accept|reject|withdraw)$`,
   'i',
 );
 

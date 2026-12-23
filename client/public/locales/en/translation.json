@@ -1906,7 +1906,8 @@
       "desk_handover": "Reception handover",
       "emergency_takeover": "Emergency takeover",
       "missing_assignment_resolution": "Missing assignment resolved",
-      "historical_backfill": "Historical assignment reconstructed"
+      "historical_backfill": "Historical assignment reconstructed",
+      "manager_reassignment": "Reassigned by a manager"
     },
     "historical_actor": "Historical record; actor not recorded",
     "responsible_provider": "Responsible doctor",
@@ -1920,6 +1921,10 @@
     "resolve_assignment": "Resolve missing assignment",
     "provider_transfer": "Doctor transfer",
     "desk_handover": "Reception handover",
+    "reassign_provider": "Reassign doctor",
+    "reassign_explanation": "This moves the visit now, without waiting for the current doctor. The new doctor and the one being replaced are both told, and you can reassign again if you pick the wrong one.",
+    "reassign_reason": "Reason for the reassignment",
+    "reassign_now": "Reassign now",
     "offer_from": "From",
     "offer_status": "Status",
     "offer_reason": "Reason",

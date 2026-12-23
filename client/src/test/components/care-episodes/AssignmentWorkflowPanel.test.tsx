@@ -10,7 +10,7 @@ import { doctorUser } from '../../mocks/api';
 import { switchLanguage } from '../../setup';
 
 vi.mock('../../../api/care-episodes', () => ({
-  assignmentContext: vi.fn(), assignmentTargets: vi.fn(), createAssignmentOffer: vi.fn(),
+  assignmentContext: vi.fn(), assignmentTargets: vi.fn(), createAssignmentOffer: vi.fn(), reassignProvider: vi.fn(),
 }));
 
 const doctor = { ...doctorUser, permissions: [...doctorUser.permissions, 'care_episodes:read_context', 'care_episodes:transfer', 'encounters:update'] };
@@ -33,7 +33,7 @@ const context: careEpisodesApi.AssignmentContext = {
     provider_after: { id: doctor.id, first_name: doctor.first_name, last_name: doctor.last_name, first_name_ar: null, last_name_ar: null },
     receptionist_before: null, receptionist_after: null,
   }],
-  capabilities: { offer_provider: true, handover_desk: false, resolve_assignment: false },
+  capabilities: { offer_provider: true, handover_desk: false, resolve_assignment: false, reassign_provider: false },
 };
 
 describe('<AssignmentWorkflowPanel>', () => {
@@ -95,6 +95,34 @@ describe('<AssignmentWorkflowPanel>', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Next visit' }));
     expect(careEpisodesApi.assignmentContext).toHaveBeenLastCalledWith('encounter', 'enc-2');
     expect(screen.queryByRole('button', { name: 'Doctor transfer' })).not.toBeInTheDocument();
+  });
+
+  it('offers a manager the immediate reassignment, and never the doctor\'s own transfer', async () => {
+    const user = userEvent.setup();
+    const manager = {
+      ...doctorUser,
+      permissions: [...doctorUser.permissions, 'care_episodes:read_context', 'care_episodes:reassign_provider', 'encounters:update'],
+    };
+    vi.mocked(careEpisodesApi.assignmentContext).mockResolvedValue({
+      ...context, parent_type: 'appointment', parent_id: 'apt-1', encounter_status: null, appointment_status: 'checked_in',
+      capabilities: { offer_provider: false, handover_desk: false, resolve_assignment: false, reassign_provider: true },
+    });
+    vi.mocked(careEpisodesApi.reassignProvider).mockReset()
+      .mockResolvedValue({ episode_id: 'ep-1', responsible_provider_id: target.id, revision: 6 });
+    vi.spyOn(crypto, 'randomUUID').mockReturnValue('33333333-3333-4333-8333-333333333333');
+    renderPage(<AssignmentWorkflowPanel parentType="appointment" parentId="apt-1" status="checked_in" />, { user: manager as typeof doctorUser });
+    expect(await screen.findByText('Responsible doctor:')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Doctor transfer' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reassign doctor' }));
+    expect(await screen.findByRole('option', { name: 'Mona Doctor' })).toBeInTheDocument();
+    expect(careEpisodesApi.assignmentTargets).toHaveBeenLastCalledWith('appointment', 'apt-1', 'provider');
+    await user.type(screen.getByRole('textbox', { name: 'Reason for the reassignment' }), 'The doctor left and the patient is waiting');
+    await user.click(screen.getByRole('button', { name: 'Reassign now' }));
+    await waitFor(() => expect(careEpisodesApi.reassignProvider).toHaveBeenCalledWith('appointment', 'apt-1', {
+      expected_revision: 5, target_user_id: target.id, idempotency_key: '33333333-3333-4333-8333-333333333333',
+      reason_category: 'coverage', reason: 'The doctor left and the patient is waiting',
+    }));
+    expect(careEpisodesApi.createAssignmentOffer).not.toHaveBeenCalled();
   });
 
   it('does not request assignment context without the explicit read capability', () => {

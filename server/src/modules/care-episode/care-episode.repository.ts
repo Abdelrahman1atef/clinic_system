@@ -61,9 +61,11 @@ export const assignmentHistory = (organizationId: string, episodeId: string) => 
   orderBy: [{ responsibility_revision: 'desc' }, { id: 'desc' }], take: 50,
 });
 
-export const assignmentTargets = (input: { organizationId: string; branchId: string; actorId: string; kind: CareTransferKind }) => prisma.user.findMany({
+/** `includeActor` keeps the actor in the list when they may make themselves the responsible provider (a manager who is one). */
+export const assignmentTargets = (input: { organizationId: string; branchId: string; actorId: string; kind: CareTransferKind; includeActor?: boolean }) => prisma.user.findMany({
   where: {
-    organization_id: input.organizationId, status: 'active', id: { not: input.actorId },
+    organization_id: input.organizationId, status: 'active',
+    ...(input.includeActor ? {} : { id: { not: input.actorId } }),
     OR: [{ branch_id: input.branchId }, { branches: { some: { branch_id: input.branchId } } }],
     ...(input.kind === 'provider' ? { is_provider: true } : { user_roles: { some: { role: { slug: 'receptionist' } } } }),
   },

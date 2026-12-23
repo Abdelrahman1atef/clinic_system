@@ -1,6 +1,13 @@
 import type { Prisma } from '@prisma/client';
 import * as notificationService from '../notification/notification.service';
 
+export interface ResponsibilityNoticeOptions {
+  /** People who must hear about the change beyond the episode's own team - the new provider on a manager reassignment. */
+  recipients?: readonly string[];
+  /** Wording for a change that is not a takeover; the takeover notice is the default. */
+  keys?: { title: string; body: string };
+}
+
 export interface ResponsibilityNotificationEpisode {
   id: string;
   organization_id: string;
@@ -16,6 +23,7 @@ export const createResponsibilityChangedNotifications = async (
   actorId: string,
   encounterId: string | null,
   revision: number,
+  options: ResponsibilityNoticeOptions = {},
 ) => {
   const reviewers = await tx.user.findMany({
     where: {
@@ -30,13 +38,13 @@ export const createResponsibilityChangedNotifications = async (
     },
     select: { id: true },
   });
-  const recipients = [episode.responsible_provider_id, episode.responsible_receptionist_id, actorId, ...reviewers.map(({ id }) => id)]
+  const recipients = [episode.responsible_provider_id, episode.responsible_receptionist_id, actorId, ...(options.recipients ?? []), ...reviewers.map(({ id }) => id)]
     .filter((id): id is string => id !== null);
   return notificationService.createForActiveUsersWithin(tx, recipients, {
     organization_id: episode.organization_id,
     type: 'system',
-    title_key: 'notification.care_episode_takeover.title',
-    body_key: 'notification.care_episode_takeover.body',
+    title_key: options.keys?.title ?? 'notification.care_episode_takeover.title',
+    body_key: options.keys?.body ?? 'notification.care_episode_takeover.body',
     params: {},
     action_url: encounterId ? `/encounters/${encounterId}` : null,
     event_key: `care-episode:${episode.id}:responsibility:${revision}`,

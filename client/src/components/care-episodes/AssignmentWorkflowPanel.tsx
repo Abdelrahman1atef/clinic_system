@@ -6,7 +6,7 @@ import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
 import { dateLocale } from '../../utils/date';
 
-type AssignmentAction = 'provider-transfers' | 'desk-handovers' | 'resolve-assignment';
+type AssignmentAction = 'provider-transfers' | 'provider-reassignments' | 'desk-handovers' | 'resolve-assignment';
 
 type PanelProps = {
   parentType: 'appointment' | 'encounter'; parentId: string; status: string; onChanged?: () => void;
@@ -66,7 +66,9 @@ function AssignmentPanelContent({ parentType, parentId, onChanged }: PanelProps)
     setError(null);
     setLoadingTargets(true);
     try {
-      const candidates = await careEpisodesApi.assignmentTargets(parentType, parentId, next === 'provider-transfers' ? 'provider' : 'receptionist');
+      const candidates = await careEpisodesApi.assignmentTargets(
+        parentType, parentId, next === 'provider-transfers' || next === 'provider-reassignments' ? 'provider' : 'receptionist',
+      );
       if (request !== targetRequest.current) return;
       setTargets(candidates);
       setTargetId(candidates[0]?.id ?? '');
@@ -88,14 +90,21 @@ function AssignmentPanelContent({ parentType, parentId, onChanged }: PanelProps)
           intent.current.reason !== normalizedReason || intent.current.evidence !== evidence.trim()) {
         intent.current = { revision: context.revision, action, targetId, reason: normalizedReason, evidence: evidence.trim(), key: crypto.randomUUID() };
       }
-      await careEpisodesApi.createAssignmentOffer(parentType, parentId, action, {
+      const shared = {
         expected_revision: context.revision,
         target_user_id: targetId,
         idempotency_key: intent.current.key,
-        reason_category: action === 'provider-transfers' ? 'coverage' : action === 'resolve-assignment' ? 'missing_assignment' : 'handover',
         reason: normalizedReason,
-        ...(action === 'resolve-assignment' ? { evidence_reference: evidence.trim() } : {}),
-      });
+      };
+      if (action === 'provider-reassignments') {
+        await careEpisodesApi.reassignProvider(parentType, parentId, { ...shared, reason_category: 'coverage' });
+      } else {
+        await careEpisodesApi.createAssignmentOffer(parentType, parentId, action, {
+          ...shared,
+          reason_category: action === 'provider-transfers' ? 'coverage' : action === 'resolve-assignment' ? 'missing_assignment' : 'handover',
+          ...(action === 'resolve-assignment' ? { evidence_reference: evidence.trim() } : {}),
+        });
+      }
       intent.current = null;
       setAction(null);
       await refresh();
@@ -113,6 +122,7 @@ function AssignmentPanelContent({ parentType, parentId, onChanged }: PanelProps)
       ? `${person.first_name_ar ?? person.first_name} ${person.last_name_ar ?? person.last_name}`
       : `${person.first_name} ${person.last_name}`;
   const actionLabel = action === 'provider-transfers' ? t('careEpisode.provider_transfer')
+    : action === 'provider-reassignments' ? t('careEpisode.reassign_provider')
     : action === 'desk-handovers' ? t('careEpisode.desk_handover') : t('careEpisode.resolve_assignment');
 
   return <section className="rounded-md border border-border p-ds-3" aria-label={t('careEpisode.assignment')}>
@@ -136,21 +146,25 @@ function AssignmentPanelContent({ parentType, parentId, onChanged }: PanelProps)
     </details>}
     <div className="mt-ds-2 flex flex-wrap gap-ds-2">
       {context.capabilities.offer_provider && <Button size="sm" variant="secondary" onClick={() => void begin('provider-transfers')}>{t('careEpisode.provider_transfer')}</Button>}
+      {context.capabilities.reassign_provider && <Button size="sm" variant="secondary" onClick={() => void begin('provider-reassignments')}>{t('careEpisode.reassign_provider')}</Button>}
       {context.capabilities.handover_desk && <Button size="sm" variant="secondary" onClick={() => void begin('desk-handovers')}>{t('careEpisode.desk_handover')}</Button>}
       {context.capabilities.resolve_assignment && <Button size="sm" variant="secondary" onClick={() => void begin('resolve-assignment')}>{t('careEpisode.resolve_assignment')}</Button>}
     </div>
     <Modal open={action !== null} title={actionLabel} onClose={() => !saving && close()}>
       <form onSubmit={submit} className="flex flex-col gap-ds-3">
         {error && <Alert variant="error">{error}</Alert>}
+        {action === 'provider-reassignments' && <p className="text-sm text-text-secondary">{t('careEpisode.reassign_explanation')}</p>}
         {loadingTargets ? <p>{t('common.loading')}</p> : <Select name="assignment_target" label={t('careEpisode.assignment_target')} value={targetId}
           onChange={(event) => setTargetId(event.target.value)} options={targets.map((person) => ({ value: person.id, label: nameOf(person) }))} />}
-        <Textarea name="assignment_reason" label={t('careEpisode.assignment_reason')} required minLength={10} maxLength={500}
+        <Textarea name="assignment_reason" label={action === 'provider-reassignments' ? t('careEpisode.reassign_reason') : t('careEpisode.assignment_reason')} required minLength={10} maxLength={500}
           value={reason} dir="auto" onChange={(event) => setReason(event.target.value)} />
         {action === 'resolve-assignment' && <Input name="assignment_evidence" label={t('careEpisode.assignment_evidence')} required maxLength={255}
           value={evidence} onChange={(event) => setEvidence(event.target.value)} />}
         <div className="flex justify-end gap-ds-2">
           <Button type="button" variant="secondary" disabled={saving} onClick={close}>{t('common.cancel')}</Button>
-          <Button type="submit" disabled={loadingTargets || !targetId} isLoading={saving}>{t('careEpisode.send_offer')}</Button>
+          <Button type="submit" disabled={loadingTargets || !targetId} isLoading={saving}>
+            {action === 'provider-reassignments' ? t('careEpisode.reassign_now') : t('careEpisode.send_offer')}
+          </Button>
         </div>
       </form>
     </Modal>
