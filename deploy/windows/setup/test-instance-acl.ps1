@@ -78,7 +78,28 @@ $gatewaySid = '*S-1-5-80-1111111111-2222222222-3333333333-4444444444-5555555555'
 $logsWithGateway = Get-InstanceAclGrants -Directory 'Logs' -ApiAccounts @($apiSid) -RecoveryAccounts @($recoverySid) -GatewayAccounts @($gatewaySid) -InstallerAccount $installer
 Check 'the gateway has modify on Logs' (HasGrant $logsWithGateway ($gatewaySid + ':(OI)(CI)M')) ($logsWithGateway -join ' | ')
 # Modify rather than append: the wrapper creates the file itself, before its child exists.
-Check 'and it can create the file, not only append to one' (HasGrant $logsWithGateway ($gatewaySid + ':(OI)(CI)M')) 'an append-only grant cannot create the log it opens first'
+# The requirement, not the string. `assert-service-access.ps1` asks `Logs` for `Write`, and in the file-system bits that is `FILE_WRITE_DATA` (0x2) -
+# the right to create a file. `AppendData` (0x4) is a different bit: it lets the account add to a file that is already there and cannot create the one the
+# wrapper opens first. So the set's own right letters are mapped to bits and asked the same question the probe asks.
+function Get-GrantMask {
+  param([string[]]$Grant, [string]$Sid)
+  $bits = @{ 'F' = 0x1F01FF; 'M' = 0x1301BF; 'W' = 0x120116; 'R' = 0x120089; 'AD' = 0x4; 'WD' = 0x2 }
+  $mask = 0
+  foreach ($entry in $Grant) {
+    if (-not $entry.StartsWith($Sid + ':')) { continue }
+    $rights = $entry.Substring(($Sid + ':').Length)
+    foreach ($letter in @('F', 'M', 'W', 'AD', 'WD', 'R')) {
+      if ($rights -match ('(?<![A-Z])' + [regex]::Escape($letter) + '(?![A-Z])')) { $mask = $mask -bor $bits[$letter] }
+    }
+  }
+  return $mask
+}
+$writeBit = 0x2
+$gatewayMask = Get-GrantMask -Grant $logsWithGateway -Sid $gatewaySid
+Check 'the gateway can create the file its wrapper opens first' (($gatewayMask -band $writeBit) -eq $writeBit) ('the set gives it 0x' + $gatewayMask.ToString('X'))
+# And the case can fail: an append-only grant is the shape this row exists to refuse, and it is refused by the same predicate.
+$appendOnly = Get-GrantMask -Grant @($gatewaySid + ':(OI)(CI)AD') -Sid $gatewaySid
+Check 'and an append-only grant would not pass it' (($appendOnly -band $writeBit) -eq 0) ('append-only reads as 0x' + $appendOnly.ToString('X') + ', which must not contain 0x2')
 $uploadsWithGateway = Get-InstanceAclGrants -Directory 'Uploads' -ApiAccounts @($apiSid) -RecoveryAccounts @($recoverySid) -GatewayAccounts @($gatewaySid) -InstallerAccount $installer
 Check 'and nothing on the uploads, which it never writes' (-not (HasGrant $uploadsWithGateway ($gatewaySid + ':(OI)(CI)M')) -and -not (HasGrant $uploadsWithGateway ($gatewaySid + ':(OI)(CI)R'))) ($uploadsWithGateway -join ' | ')
 
@@ -134,7 +155,12 @@ Check "and so does the recovery installer's step 4" ($recovery -match 'Repair-Se
 # And the gate asks the machine about all three services that write to `Logs`. It asked about two of them, so a missing grant on the third was green.
 $probe = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'assert-service-access.ps1') -Raw
 Check "the probe's default list names the gateway" ($probe -match '\[string\[\]\]\$GatewayServiceNames = @\(''clinic-gateway''\)') 'assert-service-access.ps1 does not ask about clinic-gateway'
-Check 'and the gateway is granted by the set the repair writes' ($sharedText -match 'GatewayAccounts') 'Repair-ServicePermissions does not pass a gateway account to the set'
+# The invocation, not the word: `GatewayAccounts` appears in the parameter declarations too, so a case that matches it stays green while the repair
+# stops passing the gateway to the set - which is the regression it is for.
+$setCalls = @([regex]::Matches($sharedText, 'Set-InstanceDirectoryAcl[^\r\n]*'))
+$withoutGateway = @($setCalls | Where-Object { $_.Value -notmatch '-GatewayAccounts \$gateway' })
+Check 'the repair finds the calls it writes the set with' ($setCalls.Count -ge 3) ('found ' + $setCalls.Count + ' call(s)')
+Check 'and passes the gateway account to every one of them' ($withoutGateway.Count -eq 0) (($withoutGateway | ForEach-Object { $_.Value.Trim() }) -join ' / ')
 # The exact defect: a second, local list for these three directories. `Set-DirectoryAcl` stays in both files for the directories that belong to one
 # script only - the recovery service's own, and the secrets - so the case names the paths rather than the function.
 foreach ($path in @('uploadsDir', 'logsDir', 'configurationDir')) {
