@@ -69,7 +69,10 @@
       "runAfterFinish": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "KelanCare"
+      "shortcutName": "KelanCare",
+      "installerLanguages": ["en_US", "ar_SA"],
+      "multiLanguageInstaller": true,
+      "displayLanguageSelector": true
     },
     "compression": "store"
   }
