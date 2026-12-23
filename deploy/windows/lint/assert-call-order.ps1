@@ -25,7 +25,8 @@
   that is dot-sourced later, and calls that reach a function through an alias or a `Set-Item function:` definition.
 
 .PARAMETER Root
-  The directory to scan. Defaults to `deploy/windows`.
+  The directory to scan. Defaults to the repository root: the nearest parent of this script that holds `.git`. Every `.ps1`
+  below it is scanned, except the fixtures and anything under `node_modules` (third-party scripts, not ours) or `.git`.
 
 .PARAMETER SelfTest
   Runs the fixtures in `lint/fixtures` first: one file that calls before defining, which must be reported, and one that
@@ -33,12 +34,23 @@
 #>
 [CmdletBinding()]
 param(
-  [string] $Root = (Join-Path $PSScriptRoot '..'),
+  [string] $Root,
   [switch] $SelfTest
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+function Get-RepositoryRoot {
+  $directory = Get-Item -LiteralPath $PSScriptRoot
+  while ($directory) {
+    if (Test-Path -LiteralPath (Join-Path $directory.FullName '.git')) { return $directory.FullName }
+    $directory = $directory.Parent
+  }
+  return (Join-Path $PSScriptRoot '..')   # not a git checkout: fall back to deploy/windows
+}
+
+if (-not $Root) { $Root = Get-RepositoryRoot }
 
 function Get-ScriptAnalysis {
   param([string] $Path)
@@ -95,8 +107,13 @@ function Get-ScriptAnalysis {
 function Invoke-Check {
   param([string] $Directory)
 
-  $files = @(Get-ChildItem -LiteralPath $Directory -Filter '*.ps1' -Recurse -File |
-    Where-Object { $_.FullName -notmatch '[\\/]lint[\\/]fixtures[\\/]' })
+  # `-Force`, because a directory whose name starts with a dot is hidden on the Linux runner and would be skipped without
+  # it: `.specify/` holds 11 of this repository's scripts, and a check that silently ignores them is not the check its
+  # name promises. `node_modules` is the only source exclusion - it is not our code - and `.git` is not source at all.
+  $files = @(Get-ChildItem -LiteralPath $Directory -Filter '*.ps1' -Recurse -File -Force |
+    Where-Object { $_.FullName -notmatch '[\\/]lint[\\/]fixtures[\\/]' -and
+                   $_.FullName -notmatch '[\\/]node_modules[\\/]' -and
+                   $_.FullName -notmatch '[\\/]\.git[\\/]' })
   $findings = New-Object System.Collections.Generic.List[object]
   $parseErrors = New-Object System.Collections.Generic.List[string]
   foreach ($file in $files) {

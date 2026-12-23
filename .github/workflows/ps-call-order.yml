@@ -1,26 +1,27 @@
 name: PowerShell call order
 
 # The defect this exists for: `native-stack.ps1` called a function at line 1217 that was defined at line 1381. Under
-# `$ErrorActionPreference = 'Stop'` that is a CommandNotFoundException that kills the install at the step, and no test could
-# see it because nothing in CI runs a script's step order.
+# `$ErrorActionPreference = 'Stop'` that is a CommandNotFoundException that kills the install at the step, and no test
+# could see it because nothing in CI runs a script's step order.
 #
-# `test-instance-acl.ps1` (the installer lane's case) checks the same property for `native-stack.ps1` alone, by scanning its
-# lines for a function's name above its `function` statement. That case stays as the one that runs in the Windows job. This
-# one generalises the property across every script under `deploy/windows/`, with the PowerShell AST rather than a regex, so
-# a name in a comment or a string is not a call and a definition inside a block is found where it is.
+# `test-instance-acl.ps1` (the installer lane's case) checks the same property for `native-stack.ps1` alone, by scanning
+# its lines for a function's name above its `function` statement. That case stays as the one that runs in the Windows
+# job. This one generalises the property across every `.ps1` in the repository - 75 files at the commit that added it -
+# with the PowerShell AST rather than a regex, so a name in a comment or a string is not a call and a definition inside
+# a block is found where it is. `node_modules` is excluded: third-party scripts are not ours to fix.
 #
-# Path-filtered, like the other per-area workflows: it reads only `.ps1` files under `deploy/windows/`, so a change
-# elsewhere cannot affect it. The workflow file names itself, so an edit to the gate is never the change that skips it.
+# Path-filtered, like the other per-area workflows: it reads only `.ps1` files, so a change elsewhere cannot affect it.
+# The workflow file names itself, so an edit to the gate is never the change that skips it.
 on:
   pull_request:
     paths:
       - '.github/workflows/ps-call-order.yml'
-      - 'deploy/windows/**/*.ps1'
+      - '**.ps1'
   push:
     branches: [master]
     paths:
       - '.github/workflows/ps-call-order.yml'
-      - 'deploy/windows/**/*.ps1'
+      - '**.ps1'
   workflow_dispatch:
 
 concurrency:
@@ -40,4 +41,4 @@ jobs:
 
       # `pwsh` ships on the Ubuntu runners; no setup step is needed and nothing is installed for this check.
       - name: the check, with its own self test first
-        run: pwsh -NoLogo -NoProfile -File deploy/windows/lint/assert-call-order.ps1 -SelfTest -Root deploy/windows
+        run: pwsh -NoLogo -NoProfile -File deploy/windows/lint/assert-call-order.ps1 -SelfTest
