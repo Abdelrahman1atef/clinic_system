@@ -64,8 +64,6 @@ export interface AuthUser {
   features?: string[];
   /** 028 (§6 rule 22): whether this user has a second factor and whether one is required of them. */
   mfa?: { enrolled: boolean; required: boolean };
-  /** What the installation's profile offers. `mfa: false` on a local installation, where there is no second factor at all. */
-  capabilities?: { mfa: boolean };
   /** 028 (P47, P51): present only in a support session - who is acting as this user, how, and until when. */
   support_session?: { id: string; mode: 'read_only' | 'full'; operator_name: string; ends_at: string };
 }

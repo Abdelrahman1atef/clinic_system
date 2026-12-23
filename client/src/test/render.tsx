@@ -52,24 +52,6 @@ export const renderPage = (
   );
 };
 
-/** Renders the way a browser does after a reload: the session comes from the API, not from a hand-built user object. The caller mocks `authApi.refresh`
- * and hands back a response shaped like the server's - which is the only way a test can catch a field that is dropped between the two. */
-export const renderFromSession = (ui: ReactElement, { route = '/', path = '/' }: { route?: string; path?: string } = {}) => {
-  const router = memoryRouter(
-    <>
-      <Route path={path} element={ui} />
-    </>,
-    entryFor(route, undefined)
-  );
-  return render(
-    <ToastProvider>
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
-    </ToastProvider>
-  );
-};
-
 export const renderAnonymous = (ui: ReactElement, route = '/') => {
   const router = memoryRouter(<Route path="*" element={ui} />, route);
   return render(
