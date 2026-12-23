@@ -5,9 +5,31 @@ import { prisma } from '../setup/db';
 import { seedOrgBranchAdmin, ADMIN_PASSWORD, loginAs, type SeededContext } from '../setup/auth';
 
 // ---- minimal valid file buffers (research R18) -----------------------------------------------
+//
+// #518: `png()` and `jpeg()` used to be a signature followed by a few bytes - a file no decoder could read. That was
+// enough while an upload was judged on its signature alone, and it stopped being enough when the resize began decoding
+// every image: a phone photograph has to be decoded to be brought under the stored ceiling, so a file that is only a
+// signature is now refused as `image.invalid_type`, which is the correct answer for it. These are real 8x8 images, encoded
+// once and kept as base64, so a fixture is the same bytes on every run and any decoder can read it.
+const PNG_8X8 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVR4nGPgEpH7jw8zjAwFAEFATsEMoZOnAAAAAElFTkSuQmCC',
+  'base64'
+);
+const JPEG_8X8 = Buffer.from(
+  '/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAwT/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCbAFAH/9k=',
+  'base64'
+);
 
-export const jpeg = () => Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 2, 3, 4, 5]);
-export const png = () => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 1, 2, 3]);
+/** A complete image followed by zero bytes: every decoder ignores what comes after the image, so a file can be any size and still be a real one. */
+const paddedTo = (image: Buffer, size: number): Buffer => {
+  if (size <= image.length) return Buffer.from(image);
+  const out = Buffer.alloc(size, 0);
+  image.copy(out);
+  return out;
+};
+
+export const jpeg = (size = JPEG_8X8.length) => paddedTo(JPEG_8X8, size);
+export const png = (size = PNG_8X8.length) => paddedTo(PNG_8X8, size);
 export const pdf = () => Buffer.from('%PDF-1.4\n1 0 obj\n<< >>\nendobj\n%%EOF');
 export const tiff = () => Buffer.from([0x49, 0x49, 0x2a, 0x00, 8, 0, 0, 0, 1, 2, 3, 4]);
 export const dicom = () => Buffer.concat([Buffer.alloc(128), Buffer.from('DICM'), Buffer.from([1, 2, 3, 4, 5])]);
