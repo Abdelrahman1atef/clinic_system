@@ -247,3 +247,81 @@ export const delegateOf = (name: ModelName): string => name.charAt(0).toLowerCas
 
 /** The database table of a model. */
 export const tableOf = (name: ModelName): string => modelInfo(name).dbName ?? name;
+
+// ---- retention (079 WP-02 T118; G66, SEC-05) ----------------------------------------------------------------
+
+/**
+ * What keeps a row and what removes it. This is the second half of the classification the export registry above
+ * carries: KEEP/DELETE say what happens when a clinic is deleted, and this says what happens to the rows before
+ * that, and why.
+ *
+ * - `clinic_record` - part of the clinic's own records. It lives as long as the clinic does and leaves with it.
+ * - `platform_record` - kept past the clinic's deletion, because the platform's own history, audit or tax records
+ *   point at it.
+ * - `expiring` - a clock removes it before the clinic lifecycle reaches it. Every entry names the code that does the
+ *   pruning and the period, and `tests/architecture/tenant-retention.test.ts` proves both against that code, so a
+ *   claimed expiry that nothing implements fails instead of reading as retention work.
+ */
+export const RETENTION_CLASSES = ['clinic_record', 'platform_record', 'expiring'] as const;
+export type RetentionClass = (typeof RETENTION_CLASSES)[number];
+
+export interface RetentionRule {
+  class: RetentionClass;
+  /** Why these rows are kept, in the clinic's terms. */
+  basis: string;
+  /** `expiring` only: the module that removes them. */
+  pruned_by?: string;
+  /** `expiring` only: how long the row is kept before the clock takes it. */
+  days?: number;
+  /** `expiring` only: which rows the clock takes - the rest follow the clinic lifecycle. */
+  applies_to?: string;
+}
+
+/**
+ * The exception list: rows a clock removes. Everything absent from this table is retained by the KEEP/DELETE split
+ * above, so this list is deliberately short and every entry is a claim the architecture test verifies.
+ */
+export const EXPIRING: Readonly<Record<ModelName, RetentionRule>> = {
+  Notification: {
+    class: 'expiring',
+    basis: 'FR-033: a notification that has been read is operational state, not clinic record; the clinic does not need it and nothing else points at it.',
+    pruned_by: 'server/src/modules/notification/notification.repository.ts',
+    days: 90,
+    applies_to: 'read',
+  },
+};
+
+/** The basis of each class, and the models whose basis is materially different from their class default. */
+const RETENTION_BASIS: Readonly<Record<string, string>> = {
+  default: 'Part of the clinic\'s own records: it lives as long as the clinic does and leaves with it when the clinic is deleted.',
+  Patient: 'A patient record: retained with the clinic, and an erasure request records the medical-record retention note instead of removing it (data-request.service.ts).',
+  Encounter: 'A patient record: retained with the clinic, and an erasure request records the medical-record retention note instead of removing it (data-request.service.ts).',
+  Diagnosis: 'A patient record: retained with the clinic, and an erasure request records the medical-record retention note instead of removing it (data-request.service.ts).',
+  Document: 'A patient record: the document and its file are retained with the clinic, and an erasure request records the retention note instead of removing them.',
+  Invoice: 'A money record: retained with the clinic, and it leaves with it on deletion like the rest of the billing history.',
+  Payment: 'A money record: retained with the clinic, and it leaves with it on deletion like the rest of the billing history.',
+  AuditLog: 'Immutable clinic history (MVP §17): retained past the clinic\'s deletion because every later audit read depends on it.',
+  PlatformAuditLog: 'Immutable operator history: retained past the clinic\'s deletion because it is the platform\'s own record.',
+  PlatformInvoice: 'The operator\'s tax records: retained past the clinic\'s deletion.',
+  Organization: 'The clinic\'s tombstone: the row survives deletion, anonymised, so the installation remembers that the clinic existed.',
+  TenantDeletion: 'The deletion\'s own record: it survives the deletion it describes.',
+  OrganizationSlugHistory: 'A former name stays reserved after the clinic leaves, so a new clinic cannot inherit it.',
+  TenantExport: 'An export is operator-side history: it is never in an export, and it is retained past the clinic\'s deletion as the record that an exit happened.',
+  DataSubjectRequest: 'A person\'s request and its outcome: retained with the clinic, because the clinic has to be able to show it honoured or refused the request.',
+};
+
+const PLATFORM_DEFAULT = 'Kept past the clinic\'s deletion: the platform\'s own history points at it.';
+
+/** The retention class of a model, and the reason for it. Total over `organisationModels()`. */
+export const retentionOf = (name: ModelName): RetentionRule => {
+  const expiring = EXPIRING[name];
+  if (expiring) return expiring;
+  if ((KEEP as readonly string[]).includes(name)) {
+    return { class: 'platform_record', basis: RETENTION_BASIS[name] ?? PLATFORM_DEFAULT };
+  }
+  return { class: 'clinic_record', basis: RETENTION_BASIS[name] ?? (RETENTION_BASIS.default as string) };
+};
+
+/** The classification table: every organisation model, its retention class and the basis. */
+export const retentionTable = (): Array<{ model: ModelName; class: RetentionClass; basis: string; pruned_by?: string; days?: number; applies_to?: string }> =>
+  organisationModels().map((model) => ({ model, ...retentionOf(model) }));
