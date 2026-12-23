@@ -69,9 +69,12 @@ try {
   $nameAr = 'عيادة النصر للأسنان - Dr. Ädel'
   $ownerEmail = 'owner@example.com'
   New-ValuesFile -Path $values -Lines @($nameEn, $nameAr, 'EG', $ownerEmail)
+  # The reason a call failed is kept and reported: a catch that swallows the message turns "the script refused" and "the script has no such parameter"
+  # into the same case, and the first CI run of this file proved it - the failure said only that the values file was not taken, not why.
   $wrote = $true
-  try { & $recordScript -Version '0.1.0' -DataRoot $dataRoot -ClinicValuesFile $values | Out-Null } catch { $wrote = $false }
-  Check 'the script takes the values file at all' $wrote 'the record script has no way to be given the clinic values'
+  $why = ''
+  try { & $recordScript -Version '0.1.0' -DataRoot $dataRoot -ClinicValuesFile $values | Out-Null } catch { $wrote = $false; $why = $_.Exception.Message }
+  Check 'the script takes the values file at all' $wrote ('the record script did not take the clinic values: ' + $why)
   $parsed = $null
   if ($wrote) { $parsed = (Read-Record $dataRoot) | ConvertFrom-Json } else { $parsed = '{"clinic":{}}' | ConvertFrom-Json }
   # Ordinal, and deliberately the same comparison `test-clinic-values.ps1` uses for the reader: `-ceq` on strings is culture-sensitive and treats a byte
