@@ -8,7 +8,7 @@
 // needs the clinic's plan to hold `core.prescriptions` (every plan does since migration 20261029150000).
 import fs from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, closeDialog } from './helpers/fixtures';
+import { test, expect, closeDialog, closePreview } from './helpers/fixtures';
 import { signIn, switchUser } from './helpers/sign-in';
 import { t } from './helpers/i18n';
 
@@ -192,6 +192,8 @@ test('the doctor prescribes: licence, allergy warning acknowledged, issued with 
     const report = await printed;
     expect(report.status()).toBeLessThan(300);
     expect(report.request().postDataJSON()).toMatchObject({ kind: 'prescription', subject_id: prescriptionId, format: 'pdf' });
+    // Issue and print shows the document first (#448); the card below is behind that dialog until it is closed.
+    await closePreview(page);
   });
 
   await test.step('the issued card shows the number, status, drug and regimen', async () => {
@@ -216,6 +218,7 @@ test('the doctor prescribes: licence, allergy warning acknowledged, issued with 
     const again = await reprinted;
     expect(again.status()).toBeLessThan(300);
     expect(again.request().postDataJSON()).toMatchObject({ kind: 'prescription', subject_id: prescriptionId });
+    await closePreview(page);
 
     await card.getByRole('button', { name: t('en', 'prescriptions.panel.more'), exact: true }).click();
     // The hidden print iframe may also trigger a download in headless Chromium — only the named one is ours.

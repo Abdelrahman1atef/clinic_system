@@ -60,6 +60,7 @@ export const PrintPreviewDialog = () => {
       {url !== null && (
         <iframe
           title={t('print.preview_title')}
+          data-testid="print-preview-frame"
           src={url}
           // A viewport-relative height, so a 1366x768 front desk still sees the footer rather than a dialog taller than the screen.
           style={{ height: 'min(70vh, calc(100vh - 12rem))' }}

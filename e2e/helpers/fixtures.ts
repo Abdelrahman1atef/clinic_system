@@ -31,3 +31,14 @@ export async function closeDialog(page: import('@playwright/test').Page) {
   await page.keyboard.press('Escape');
   await baseExpect(page.getByRole('dialog')).toHaveCount(0);
 }
+
+/**
+ * #448: every print now shows the document first, in a modal, and the print is asked for from there. A spec that prints and then clicks
+ * something behind it waits out the 30 s click timeout instead, because the dialog covers the button - that is what prescriptions.spec.ts
+ * and prescriptions-speed.spec.ts did on the first run after the preview landed. Waiting for the frame and then closing keeps the preview
+ * part of what those specs prove (the document really was shown) without leaving it in the way of the next step.
+ */
+export async function closePreview(page: import('@playwright/test').Page) {
+  await baseExpect(page.getByTestId('print-preview-frame')).toBeVisible({ timeout: 60_000 });
+  await closeDialog(page);
+}
