@@ -202,6 +202,13 @@ $shared = [System.IO.File]::ReadAllText((Join-Path $RepoRoot 'deploy\windows\nat
 Check 'the repair path creates the images directory' ($shared -match "Join-Path \(Join-Path \`$DataRoot 'Uploads'\) 'images'") 'nothing creates Uploads\images at install time'
 Check 'and gives it the shared set rather than leaving it to inherit' ($shared -match "Set-InstanceDirectoryAcl -Path \`$imagesDir") 'the images directory inherits, which is what was wrong'
 
+Say 'the repair grants the account the backup runs the engine it runs it with'
+# The invocation, not the word: `icacls.exe $engineDir '/grant' (<sid> + ':(OI)(CI)RX')` is the call, and a case that matched the path alone would pass on a
+# comment that names it. `/grant` and not `/grant:r`: `Host` also carries the database account's rights on the engine, and a rewrite here would take them.
+Check 'the repair adds read and run on the engine directory' ($shared -match "icacls\.exe \`$engineDir '/grant'") 'the account the backup runs as cannot execute psql, so no backup is taken'
+Check 'adds it rather than replacing the set on Host' (-not ($shared -match "icacls\.exe \`$engineDir '/grant:r'")) 'Host carries the database account''s rights on the engine, and a rewrite would take them away'
+Check 'and says so in the account it reports' ($shared -match "read and run for the account the backup runs as") 'the repair log does not say what it granted'
+
 if ($script:failures -gt 0) {
   Say ''
   Say ('the shared directory permissions: ' + $script:failures + ' case(s) failed')

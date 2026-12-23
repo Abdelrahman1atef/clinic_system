@@ -315,5 +315,23 @@ function Repair-ServicePermissions {
   $imagesGrant = Set-InstanceDirectoryAcl -Path $imagesDir -Directory 'Uploads' -ApiAccounts $api -RecoveryAccounts $recovery -GatewayAccounts $gateway -InstallerAccount $InstallerAccount
   & $report ('    ' + $imagesDir + ': ' + ($imagesGrant -join ', '))
 
+  # The engine the backup runs. `psql` and `pg_dump` live in `Host\pgsql\bin`, and the account the backup runs as has to be able to execute them - it
+  # could not, refused every backup with "psql is not on PATH" for a file that was on `PATH`, and every check in this product passed. `Host`'s ACL is
+  # written by `native-stack.ps1` step 1, before the recovery service exists, so a machine that already has one needs the grant added here: `-ServicesOnly`
+  # is the repair path, and a repair that leaves the backup unable to run its client repairs nothing. **Added, never rewritten**: `Host` also carries the
+  # database account's rights on the engine.
+  $engineDir = Join-Path $DataRoot 'Host'
+  if ((Test-Path -LiteralPath $engineDir) -and ($recovery.Count -gt 0)) {
+    foreach ($sid in $recovery) {
+      $previous = $ErrorActionPreference
+      $ErrorActionPreference = 'Continue'
+      try { $output = & icacls.exe $engineDir '/grant' ($sid + ':(OI)(CI)RX') 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE }
+      finally { $ErrorActionPreference = $previous }
+      if ($code -ne 0) { throw ('icacls ' + $engineDir + ' /grant ' + $sid + ' failed: ' + ($output -join "`n")) }
+    }
+    & $report ('    ' + $engineDir + ': read and run for the account the backup runs as (' + ($recovery -join ', ') + ')')
+  }
+  else { & $report ('    ' + $engineDir + ': not there, or no recovery service registered, so no engine grant was written') }
+
   return [pscustomobject]@{ ApiAccounts = $api; RecoveryAccounts = $recovery; GatewayAccounts = $gateway; ImagesDir = $imagesDir }
 }

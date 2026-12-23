@@ -512,6 +512,34 @@ foreach ($service in $services) {
   }
 }
 
+# The client the backup runs. Every row above asks about a directory the product writes to; this one asks whether the account the backup runs as can
+# **execute the program it cannot back up without**, and until now nothing asked. The recovery service could not run `psql`, refused every backup with
+# "psql is not on PATH", and passed every check here - because no check named the engine. The engine lives under `Host`, whose ACL the installation
+# writes for the database account and the installing account, and the recovery installer adds this service to it.
+$recoveryService = @($services | Where-Object { $RecoveryServiceNames -contains $_.Name }) | Select-Object -First 1
+if ($null -ne $recoveryService) {
+  $recoverySid = $recoveryService.RunningSid
+  if ($recoverySid -eq '') { $recoverySid = $recoveryService.RegisteredSid }
+  $psqlPath = Join-Path $DataRoot 'Host\pgsql\bin\psql.exe'
+  if ($recoverySid -eq '') {
+    Bad ($recoveryService.Name + ': neither its process nor its registered account could be resolved, so nothing is established about whether it can run ' + $psqlPath)
+  }
+  else {
+    $run = Test-EffectiveRight -Path $psqlPath -Sid $recoverySid -Right ([System.Security.AccessControl.FileSystemRights]'ReadAndExecute')
+    if (-not $run.Established) {
+      Bad ($recoveryService.Name + ': nothing is established about whether it can run ' + $psqlPath + ': ' + $run.Why)
+    }
+    elseif ($run.Allowed) {
+      Say ('  ok       ' + $recoveryService.Name + ' may run ' + $psqlPath + ' - by an effective access check for ' + $recoveryService.RightsAs + ': the DACL grants it ReadAndExecute through its own entry or its groups, and no deny takes it away [row=recovery-can-run-psql]')
+    }
+    else {
+      # The row a clinic's machine would have failed on: a backup service that cannot run the client takes no backups, records `backup_failed`, and the
+      # screen goes on saying the clinic is fine.
+      Bad ($recoveryService.Name + ' may not run ' + $psqlPath + ': ' + $run.Why + ' - the backup would refuse with "the database client could not be run" and no dump would be taken [row=recovery-cannot-run-psql]')
+    }
+  }
+}
+
 if (-not $SkipWriteProbe) {
   Say ''
   # Borrowing a service's token needs this, and an elevated PowerShell has it switched off.
