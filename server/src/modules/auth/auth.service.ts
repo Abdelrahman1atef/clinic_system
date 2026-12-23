@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { env, isTest, capabilitiesOf } from '../../config/env';
+import { env, isTest } from '../../config/env';
 import { logger } from '../../config/logger';
 import { AppError } from '../../shared/errors';
 import { sendMail } from '../../shared/mailer';
@@ -211,12 +211,7 @@ const buildSession = async (user: SessionUser, ctx: SessionContext, issue: Issue
     refresh_expires_in: pair.refresh_expires_in,
     refreshToken: pair.refreshToken,
     user: {
-      ...safeUser, avatar_url, default_room, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes, mfa,
-      // 079: what this installation's profile can do, so a screen does not offer a control that does nothing. It travels **inside `user`**, which is the
-      // object the client reads and the one every sign-in path already carries - a sibling of `user` was dropped by `SessionPayload` on login, refresh,
-      // change-password, handoff and quick-login, and the card went on offering a factor that would never be asked for.
-      capabilities: { mfa: capabilitiesOf(env).mfa },
-      ...entitlementPayload(entitlements),
+      ...safeUser, avatar_url, default_room, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes, mfa, ...entitlementPayload(entitlements),
       // #47: pairs the roles grant that the plan removes - the client shows the control disabled with its reason, not missing.
       withheld_permissions: permissionService.permissionKeys(withheld),
       // 047 (MVP v1.45 §6 rule 35): the branches the header's switcher offers (every active one with `branches:access_all`).

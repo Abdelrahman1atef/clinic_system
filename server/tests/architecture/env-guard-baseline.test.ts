@@ -72,8 +72,6 @@ describe('the deployment profile derives its capabilities in one place', () => {
       trial: true,
       // #130: a hosted deployment is a platform holding many clinics; only a clinic's own machine is single-tenant.
       singleTenant: false,
-      // #557: a second factor exists on a hosted deployment, and can be enrolled and required there.
-      mfa: true,
     });
   });
 
@@ -88,9 +86,6 @@ describe('the deployment profile derives its capabilities in one place', () => {
       trial: false,
       // #130: and one clinic. A machine the clinic bought runs that clinic, and there is no owner-facing way to make a second organisation.
       singleTenant: true,
-      // #557: and no second factor. The local setup never asks for one, and sign-in on a local profile never demands one - not even from an account that
-      // enrolled one on an older build. The code path stays; the capability is what turns it off. #531 is the only way back in on a local install.
-      mfa: false,
     });
   });
 
@@ -103,8 +98,6 @@ describe('the deployment profile derives its capabilities in one place', () => {
       trial: false,
       // #130: the console is a page on that machine, not a second clinic behind it.
       singleTenant: true,
-      // #557: and still no second factor - the console being on does not make an authenticator available on a clinic's own machine.
-      mfa: false,
     });
   });
 });

@@ -28,10 +28,6 @@ export const adminUser = {
   scopes: undefined as Record<string, string> | undefined,
   preferences: { time_format: '24h' } as Record<string, unknown>,
   is_provider: true,
-  // The deployment's capabilities travel with the session (`AuthUser.capabilities`), and a mock that omits them is a mock whose inferred type has no room
-  // for them - so a test that varies one is a type error in `npm run build` while `vitest` stays green, which is exactly what happened here. Hosted is the
-  // default: a factor can be enrolled, and required.
-  capabilities: { mfa: true },
 };
 adminUser.scopes = Object.fromEntries(adminUser.permissions.map((p) => [p, 'all']));
 
