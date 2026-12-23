@@ -72,6 +72,9 @@ test('the installer is a per-machine NSIS build, and every file it names is in t
   assert.deepEqual(build.extraResources, [
     { from: 'installer/generated/trust-root.ps1', to: 'trust-root.ps1' },
     { from: 'installer/create-owner.ps1', to: 'create-owner.ps1' },
+    // 079 (#431): the reader for the values file, beside the script that dot-sources it. A reader inside `create-owner.ps1` could not be driven by a
+    // test without copying it, and a test that calls a copy proves nothing about the code the installer runs - so it is a file, and it ships.
+    { from: 'installer/read-values.ps1', to: 'read-values.ps1' },
     // 079 (#356): the uninstall's own step - the line this installation put in the hosts file, removed again. It ships beside the trust script for the
     // same reason: it runs from the installation, with the address the build compiled in, while the setup is still there to run it.
     { from: 'installer/remove-clinic-host.ps1', to: 'remove-clinic-host.ps1' },

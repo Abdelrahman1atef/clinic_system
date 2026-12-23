@@ -103,6 +103,15 @@ jobs:
           $ErrorActionPreference = 'Stop'
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-wait-for-ready.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-wait-for-ready.ps1 failed at its case above' }
+      # 079 (#431): the clinic's values survive the trip. The reader that ships - `desktop/installer/read-values.ps1`, loaded by `create-owner.ps1` -
+      # gives back a mixed-script Arabic name character for character, reads a UTF-8 values file as UTF-8, and the same name written through the ANSI code
+      # page does not survive, which is the defect the UTF-16 writer exists to prevent.
+      - name: the clinic's Arabic name survives the reader the installer runs
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-clinic-values.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-clinic-values.ps1 failed at its case above' }
       # 079 (#434): the record the setup leaves behind carries the clinic it was given, character for character, and never the password. Before this
       # the values existed only in the setup's temporary folder and in the head of the person who typed them, so a value that came out wrong - an Arabic
       # name that reached the database as question marks (#431) - had nothing on the machine to repair it from.

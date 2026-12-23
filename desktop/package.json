@@ -38,6 +38,10 @@
         "to": "create-owner.ps1"
       },
       {
+        "from": "installer/read-values.ps1",
+        "to": "read-values.ps1"
+      },
+      {
         "from": "installer/remove-clinic-host.ps1",
         "to": "remove-clinic-host.ps1"
       },

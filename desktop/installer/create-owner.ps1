@@ -45,14 +45,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Read a file the installer wrote, whatever encoding it used: the installer is Unicode and writes UTF-16, a byte order mark says so, and an ANSI build
-# is read as ANSI rather than as UTF-16 nonsense. Nothing here needs a module - this runs in the same kind of shell the installation does.
-function Read-TextFile([string]$Path) {
-  $bytes = [System.IO.File]::ReadAllBytes($Path)
-  if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { return [System.Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2) }
-  if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { return [System.Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3) }
-  return [System.Text.Encoding]::UTF8.GetString($bytes)
-}
+# The reader for a values file the installer wrote, whatever encoding it used. It lives in its own file so the shipped reader is the one a test drives -
+# a test that calls a copy of it proves nothing about the code the installer runs. It has to sit beside this script in the installed product; the
+# `extraResources` entry in `desktop/package.json` is what puts it there, and a case in `deploy/windows/setup/test-clinic-values.ps1` fails if that
+# entry is ever dropped, because the failure it would cause is a setup that cannot create a clinic at all.
+. (Join-Path $PSScriptRoot 'read-values.ps1')
 
 # JSON by hand, with the two characters that can break it escaped: a name with a quotation mark must not be a setup that fails with "not valid JSON".
 function Get-JsonString([string]$Value) {
