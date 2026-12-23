@@ -7,6 +7,7 @@ import { msg, msgWith } from '../setup/i18n';
 import { outbox, resetOutbox } from '../../src/shared/mailer';
 import * as authRepository from '../../src/modules/auth/auth.repository';
 import { env, capabilitiesOf } from '../../src/config/env';
+import { runAsOrganization } from '../../src/shared/request-context';
 import * as mfaService from '../../src/modules/mfa/mfa.service';
 
 /** 028 US7 (MVP v1.23 §6 rule 22, FR-031–FR-034, SC-005): the second step of a clinic sign-in. */
@@ -209,6 +210,10 @@ describe('the second factor on a local installation', () => {
   let ctx: SeededContext;
   const local = capabilitiesOf({ DEPLOYMENT_PROFILE: 'local', LOCAL_CONSOLE_ENABLED: false });
   const hosted = capabilitiesOf({ DEPLOYMENT_PROFILE: 'hosted', LOCAL_CONSOLE_ENABLED: false });
+  // The organisation is in scope for both answers, because it is in scope in the product: `users` is FORCE ROW LEVEL SECURITY on `organization_id`, so a
+  // call with no context reads no member at all, `challengeKind` finds nobody, and every profile answers `null` - a case that would pass for the local
+  // profile without ever asking the question it is named for.
+  const ask = (userId: string, able: typeof local) => runAsOrganization(ctx.organizationId, () => mfaService.challengeKind(userId, able));
 
   beforeAll(async () => {
     await resetDb();
@@ -226,17 +231,17 @@ describe('the second factor on a local installation', () => {
     const staff = await createStaff(ctx, ['doctor']);
     await enrolFactor(staff.userId);
 
-    expect(await mfaService.challengeKind(staff.userId, local)).toBeNull();
-    expect(await mfaService.challengeKind(staff.userId, hosted)).toBe('code');
+    expect(await ask(staff.userId, local)).toBeNull();
+    expect(await ask(staff.userId, hosted)).toBe('code');
   });
 
   it('does not send a privileged account to the setup step', async () => {
     // The screen the owner hit: `factor_setup` after the password, on the machine he had just installed.
     const owner = await createStaff(ctx, ['owner']);
-    expect(await mfaService.challengeKind(owner.userId, local)).toBeNull();
+    expect(await ask(owner.userId, local)).toBeNull();
     setEnforcement(true);
     try {
-      expect(await mfaService.challengeKind(owner.userId, hosted)).toBe('factor_setup');
+      expect(await ask(owner.userId, hosted)).toBe('factor_setup');
     } finally {
       setEnforcement(false);
     }
