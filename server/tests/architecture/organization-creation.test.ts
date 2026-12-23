@@ -76,7 +76,9 @@ describe('every organisation is created with a currency and a country (#250)', (
     // 128 -> 129: 079 WP-02 #553 adds one call site, `tests/accounting/local-book.test.ts`, which creates the organisation its book is opened for.
     // 129 -> 130: 079 WP-15 T098-02 adds `tests/accounting/stock-without-book.test.ts`, which creates a clinic with no book row at all.
     // 130 -> 131: 079 WP-15 T122-02 adds `tests/accounting/stock-opening.test.ts`, which creates clinics that hold stock before they open.
-    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(131);
+    // 131 -> 132: #446's ticket case adds `tests/billing/payment-ticket.test.ts`, the only way to ask whether a payment in another
+    // organisation is refused.
+    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(132);
     expect(sources.filter((source) => /createOrganization\(\{/.test(source)).length).toBe(11);
   });
 

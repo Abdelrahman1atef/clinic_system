@@ -1424,7 +1424,8 @@
     "return_already_open": "A return has already been requested for this service",
     "return_not_found": "Return request not found",
     "return_not_open": "This return request has already been decided",
-    "return_exceeds_request": "The amount is more than was asked for in the request"
+    "return_exceeds_request": "The amount is more than was asked for in the request",
+    "payment_branch_forbidden": "This payment belongs to a branch you do not work in"
   },
   "invoice": {
     "encounter_not_completed": "The visit is not completed yet",

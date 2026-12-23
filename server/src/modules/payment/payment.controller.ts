@@ -7,7 +7,6 @@ import { resolvedPermission } from '../../middleware/role.middleware';
 import { clientIp, userAgent } from '../../shared/request-meta';
 import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 import * as refundApproval from './payment.refund-approval';
-import * as permissionService from '../permission/permission.service';
 
 const actorOf = (req: Request): paymentService.Actor => {
   const { id, organization_id, branch_id } = currentUser(req);
@@ -80,15 +79,12 @@ export const withdrawRefundRequest = async (req: Request, res: Response) =>
   successResponse(res, await refundApproval.closeRefundRequest(req.params.id as string, actorOf(req), 'withdrawn', req.body.reason as string | undefined));
 
 /**
- * #446 (Owner's decision, 2026-12-22): the ticket is judged by the invoice read, not by the payments work list - a reader who
- * may read every invoice reprints the slip of a payment a colleague took. Anything narrower is refused (`paymentTicket`).
+ * `GET /payments/:id/ticket` - v1.63.12, MVP §12 rule 46. **Payments Read, and the branch the invoice belongs to** (Owner's decision,
+ * 2026-12-22, #446): a reader with the grant reprints the slip of a payment a colleague recorded. The `self` scope narrows the payments
+ * *work lists* - rule 37's one person's collections of a day - and deliberately does not narrow a single document about a payment the
+ * reader can already see on an invoice, which is what `permissions.ts` already says beside the row: "a patient's or an invoice's
+ * payments stay whole". So `scopeOf` is not consulted here, and the branch is checked in `paymentTicket`.
  */
-const readsEveryInvoice = async (req: Request): Promise<boolean> => {
-  const granted = await permissionService.effectivePermissions(currentUser(req).id);
-  const read = granted?.find((p) => p.resource === 'invoices' && p.action === 'read');
-  return read?.scope === 'all';
-};
-
 /** `GET /payments/:id/ticket` - v1.63.12, MVP §12 rule 46 (Payments Read, and a full invoice read). */
 export const getTicket = async (req: Request, res: Response) =>
-  successResponse(res, await paymentService.paymentTicket(req.params.id as string, actorOf(req), await readsEveryInvoice(req)));
+  successResponse(res, await paymentService.paymentTicket(req.params.id as string, actorOf(req)));
