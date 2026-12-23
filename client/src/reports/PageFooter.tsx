@@ -1,5 +1,6 @@
 import { Text, StyleSheet } from '@react-pdf/renderer';
 import { FONT_FAMILY } from './fonts';
+import { PRINT } from './printStandard';
 import { getPrintContext, type PrintName } from './printContext';
 import { keepSpaceBeforeFi } from './arabicText';
 import { dateLocale } from '../utils/date';
@@ -10,13 +11,14 @@ import { dateLocale } from '../utils/date';
  * The 80 mm ticket has its own one-line `TicketFooter` below (a ticket is one page).
  */
 const s = StyleSheet.create({
-  footer: { position: 'absolute' as const, left: 28, right: 28, bottom: 14, textAlign: 'center' as const, fontFamily: FONT_FAMILY, fontSize: 8, color: '#555555' },
+  // the print standard (docs/design/pdf-print-standard.md): the footer sits inside the page margins, 14 pt off the foot, in the secondary size
+  footer: { position: 'absolute' as const, left: 36, right: 36, bottom: 14, textAlign: 'center' as const, fontFamily: FONT_FAMILY, fontSize: 7.5, color: '#555555' },
   rtl: { direction: 'rtl' as const },
   ticket: { marginTop: 6, textAlign: 'center' as const, fontFamily: FONT_FAMILY, fontSize: 7, color: '#555555' },
 });
 
 /** The room a page leaves under its content for the footer (added to the page's own bottom padding). */
-export const FOOTER_ROOM = 22;
+export const FOOTER_ROOM = PRINT.footer.room;
 
 const nameOf = (n: PrintName | null | undefined, language: string) => (n ? (language === 'ar' && n.name_ar ? n.name_ar : n.name) : '');
 

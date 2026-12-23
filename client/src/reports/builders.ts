@@ -308,16 +308,38 @@ export interface ReportOrganizationHeader {
   tax_id?: string | null;
   /** The translated label in front of the tax number (e.g. "Tax number"). */
   tax_id_label?: string;
+  /** The clinic's own details, printed one line each at the foot of the document; a blank field prints nothing. */
+  address?: string | null;
+  phone?: string | null;
+  payment_instructions?: string | null;
   logo?: string | null;
 }
 
 /** The letterhead of an organisation; `null` when there is not even a name to print. */
 export const buildOrganizationHeader = (
-  org: { name?: string | null; name_ar?: string | null; tax_id?: string | null } | null | undefined,
+  org: {
+    name?: string | null;
+    name_ar?: string | null;
+    tax_id?: string | null;
+    address?: string | null;
+    phone?: string | null;
+    payment_instructions?: string | null;
+  } | null | undefined,
   logo: string | null | undefined,
   taxLabel: string
 ): ReportOrganizationHeader | null =>
-  org?.name ? { name: org.name, name_ar: org.name_ar ?? null, tax_id: org.tax_id || null, tax_id_label: taxLabel, logo: logo || null } : null;
+  org?.name
+    ? {
+        name: org.name,
+        name_ar: org.name_ar ?? null,
+        tax_id: org.tax_id || null,
+        tax_id_label: taxLabel,
+        address: org.address || null,
+        phone: org.phone || null,
+        payment_instructions: org.payment_instructions || null,
+        logo: logo || null,
+      }
+    : null;
 
 // ---- Sources shared by the pages and the export harness (062 tranche 4) -----------------------------------------
 

@@ -34,7 +34,8 @@ const patient = { id: 'p1', patient_number: 'P-1', first_name: 'Sara', last_name
 describe('billing reports', () => {
   it('builds the organisation header with name, tax number, label and logo; nothing without a name', () => {
     expect(buildOrganizationHeader({ name: 'Smile Clinic', name_ar: 'عيادة', tax_id: '3100' }, 'data:image/png;base64,abc', 'Tax number')).toEqual({
-      name: 'Smile Clinic', name_ar: 'عيادة', tax_id: '3100', tax_id_label: 'Tax number', logo: 'data:image/png;base64,abc',
+      name: 'Smile Clinic', name_ar: 'عيادة', tax_id: '3100', tax_id_label: 'Tax number',
+      address: null, phone: null, payment_instructions: null, logo: 'data:image/png;base64,abc',
     });
     expect(buildOrganizationHeader({ name: 'Smile Clinic' }, null, 'Tax number')).toMatchObject({ tax_id: null, logo: null, name_ar: null });
     expect(buildOrganizationHeader(null, null, 'x')).toBeNull();
