@@ -1184,11 +1184,11 @@ try {
   # `Uploads` (and its `images` directory), `Logs` and `Configuration`, from the one definition in `instance-acl.ps1`. The same function is the
   # `-ServicesOnly` repair path and the recovery installer's step 4, which is the point: the set that is written last is the set that names everybody.
   $shared = Repair-ServicePermissions -DataRoot $DataRoot -InstallerAccount $env:USERNAME -RequireApi -Say { param($text) Say $text }
-  # The .env is read and never written: a service that can rewrite the file it was started with can change its own database password. The master key
-  # is the one thing an encrypted backup cannot be read without, so it is read and never written here either.
-  $envGrants = @(($ADMINS + ':F'), ($SYSTEM + ':F'), ($env:USERNAME + ':F'))
-  foreach ($account in $readGrants) { $envGrants += ($account + ':R') }
-  Set-DirectoryAcl -Path $envFile -Grant $envGrants
+  # The .env is read and never written, and its entries are the shared definition's: it is a file with inheritance removed, so a grant on the folder
+  # beside it does not reach it, and every service that must read it has to be named on the file itself. A service that can rewrite the file it was
+  # started with can change its own database password.
+  $envGrant = Set-InstanceDirectoryAcl -Path $envFile -Directory 'EnvFile' -ApiAccounts $readGrants -RecoveryAccounts @($shared.RecoveryAccounts) -InstallerAccount $env:USERNAME
+  Say ('    .env: ' + ($envGrant -join ', '))
   Set-SecretsAcl -Path $secretsDir -ReadAccounts $readGrants
   # The program and the runtime, here rather than with the gateway's grants in step 9: both are inside Program Files now, a Program Files directory
   # grants a virtual service account nothing, and this step starts the services a few lines below. A grant that arrives after the first start arrives

@@ -74,6 +74,15 @@ Check 'the API can read the .env' (HasGrant $configuration ($apiSid + ':(OI)(CI)
 Check 'the recovery service can read the .env' (HasGrant $configuration ($recoverySid + ':(OI)(CI)R')) ($configuration -join ' | ')
 Check 'the API cannot write it' (-not (HasGrant $configuration ($apiSid + ':(OI)(CI)M'))) ($configuration -join ' | ')
 
+Say 'the .env: a file with its own entries, so the folder grant does not reach it'
+# Inheritance removed from the file means a grant on `Configuration` beside it does nothing. The recovery service said exactly that the moment it stopped
+# running as LocalSystem: "the installation's .env is not readable ... this is not an installation".
+$envFile = Get-InstanceAclGrants -Directory 'EnvFile' -ApiAccounts @($apiSid) -RecoveryAccounts @($recoverySid) -InstallerAccount $installer
+Check 'the API can read the .env' (HasGrant $envFile ($apiSid + ':R')) ($envFile -join ' | ')
+Check 'the recovery service can read it too' (HasGrant $envFile ($recoverySid + ':R')) ($envFile -join ' | ')
+Check 'and neither of them can write it' (-not (HasGrant $envFile ($apiSid + ':M')) -and -not (HasGrant $envFile ($recoverySid + ':M'))) ($envFile -join ' | ')
+Check 'the installer and the system keep full control' ((HasGrant $envFile ('*S-1-5-32-544:F')) -and (HasGrant $envFile ('*S-1-5-18:F'))) ($envFile -join ' | ')
+
 Say 'an account that is not passed is not invented'
 $bare = Get-InstanceAclGrants -Directory 'Uploads' -InstallerAccount $installer
 Check 'no API account, no API grant' (-not (@($bare | Where-Object { $_ -like '*S-1-5-80*' }).Count -gt 0)) ($bare -join ' | ')

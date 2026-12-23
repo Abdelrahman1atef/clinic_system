@@ -279,8 +279,10 @@ if (-not $SkipWriteProbe) {
     foreach ($directory in @('Uploads', 'Uploads\images')) {
       $parent = $directories[$directory]
       $probe = Join-Path $parent ('probe-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-      $error = ''
-      $code = [ClinicTokenRunner]::RunAs($service.ProcessId, ('/c mkdir "' + $probe + '"'), [ref]$error)
+      # Not `$error`: that is PowerShell's own read-only variable, and assigning it fails at run time with "Cannot overwrite variable Error" - which is
+      # how this probe reported a permissions problem it never looked for.
+      $probeError = ''
+      $code = [ClinicTokenRunner]::RunAs($service.ProcessId, ('/c mkdir "' + $probe + '"'), [ref]$probeError)
       $exists = Test-Path -LiteralPath $probe
       if ($code -eq 0 -and $exists) {
         Say ('  ok       ' + $service.Name + ' created ' + $probe)
@@ -288,7 +290,7 @@ if (-not $SkipWriteProbe) {
       }
       else {
         $why = 'cmd exited ' + $code
-        if ($error -ne '') { $why = $error }
+        if ($probeError -ne '') { $why = $probeError }
         elseif (-not $exists) { $why = $why + ' and no directory appeared' }
         Bad ($service.Name + ' could not create a directory under ' + $directory + ' as itself: ' + $why)
         if (Test-Path -LiteralPath $probe) { Remove-Item -LiteralPath $probe -Recurse -Force -ErrorAction SilentlyContinue }

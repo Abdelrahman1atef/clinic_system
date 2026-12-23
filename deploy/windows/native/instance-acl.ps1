@@ -110,13 +110,17 @@ function Assert-ServiceLogonAccount {
 #>
 function Get-InstanceAclGrants {
   param(
-    [Parameter(Mandatory = $true)][ValidateSet('Uploads', 'Logs', 'Configuration')][string]$Directory,
+    [Parameter(Mandatory = $true)][ValidateSet('Uploads', 'Logs', 'Configuration', 'EnvFile')][string]$Directory,
     [string[]]$ApiAccounts = @(),
     [string[]]$RecoveryAccounts = @(),
     [string]$InstallerAccount = ''
   )
-  $grants = @(($script:InstanceAdmins + ':(OI)(CI)F'), ($script:InstanceSystem + ':(OI)(CI)F'))
-  if ($InstallerAccount -ne '') { $grants += ($InstallerAccount + ':(OI)(CI)F') }
+  # A file has nothing to inherit into, so the inheritance flags are the directory's shape and not the file's: `(OI)(CI)` on `.env` is a set of
+  # instructions about children it will never have, and `icacls` records it as if it meant something.
+  $inheritance = ':(OI)(CI)'
+  if ($Directory -eq 'EnvFile') { $inheritance = ':' }
+  $grants = @(($script:InstanceAdmins + $inheritance + 'F'), ($script:InstanceSystem + $inheritance + 'F'))
+  if ($InstallerAccount -ne '') { $grants += ($InstallerAccount + $inheritance + 'F') }
   switch ($Directory) {
     'Uploads' {
       foreach ($account in $ApiAccounts) { $grants += ($account + ':(OI)(CI)M') }
@@ -129,6 +133,14 @@ function Get-InstanceAclGrants {
     'Configuration' {
       foreach ($account in $ApiAccounts) { $grants += ($account + ':(OI)(CI)R') }
       foreach ($account in $RecoveryAccounts) { $grants += ($account + ':(OI)(CI)R') }
+    }
+    'EnvFile' {
+      # The `.env` itself. It carries its own explicit entries - inheritance removed - so a grant on `Configuration` does not reach it, and a service
+      # that cannot read it says "this is not an installation, or it was not set up by the installer". That is what the recovery service said the moment
+      # it stopped running as LocalSystem and started running as itself. Read and never write: a service that can rewrite the file it was started with
+      # can change its own database password.
+      foreach ($account in $ApiAccounts) { $grants += ($account + ':R') }
+      foreach ($account in $RecoveryAccounts) { $grants += ($account + ':R') }
     }
   }
   return $grants
@@ -256,6 +268,14 @@ function Repair-ServicePermissions {
     $grant = Set-InstanceDirectoryAcl -Path $target.Path -Directory $target.Directory -ApiAccounts $api -RecoveryAccounts $recovery -InstallerAccount $InstallerAccount
     & $report ('    ' + $target.Path + ': ' + ($grant -join ', '))
   }
+
+  # The `.env`, which is a file and does not inherit from the directory beside it.
+  $envFile = Join-Path (Join-Path $DataRoot 'Configuration') '.env'
+  if (Test-Path -LiteralPath $envFile) {
+    $envGrant = Set-InstanceDirectoryAcl -Path $envFile -Directory 'EnvFile' -ApiAccounts $api -RecoveryAccounts $recovery -InstallerAccount $InstallerAccount
+    & $report ('    ' + $envFile + ': ' + ($envGrant -join ', '))
+  }
+  else { & $report ('    ' + $envFile + ': not there, so no entry was written for it') }
 
   # The product's own first directory. The API writes `images\<organisation>\<kind>\` and needs to create `images` before it can; a directory made here
   # with the set written here is a directory that either works or fails at install, rather than on a clinic's first logo upload.
