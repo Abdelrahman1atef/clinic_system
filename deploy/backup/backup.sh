@@ -41,9 +41,10 @@ LOCAL_UPLOAD_DIR="${CLINIC_UPLOAD_DIR:-/uploads}"
 # this is the compose deployment, where both are on `PATH` and that is the contract.
 PSQL="${CLINIC_PSQL:-psql}"
 PG_DUMP="${CLINIC_PG_DUMP:-pg_dump}"
+PG_RESTORE="${CLINIC_PG_RESTORE:-pg_restore}"
 # Exported, because the dump half runs in its own shell (`bash "$WORK/dump.sh"`, written below and started from inside psql with `\!`): a variable this
 # shell keeps to itself is an empty word there, and the dump would start with `-w` as its command.
-export PSQL PG_DUMP
+export PSQL PG_DUMP PG_RESTORE
 
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
 # T071-02: the run's start, so the screen can show how long a run took and the record does not depend on when the trap happens to fire.
@@ -398,7 +399,7 @@ echo "backup: dump and manifest written"
 # D2 (audit C7-31): a dump that pg_restore cannot even list is not a backup - found now, not on the day it is needed.
 # One listing, written down: the integrity check reads it, and so does the schema check below. Piping `pg_restore` into `grep -q` instead would let grep exit
 # early and hand `pg_restore` a SIGPIPE, which under `pipefail` fails the step that was only asking a question.
-pg_restore -w --list "$WORK/backup.dump" > "$WORK/dump.list" || fail "dump-integrity"
+"$PG_RESTORE" -w --list "$WORK/backup.dump" > "$WORK/dump.list" || fail "dump-integrity"
 # **The queue's schema has to be in there.** The integrity check only says the archive reads; it says nothing about what is missing from it, and a missing
 # schema is invisible to a restore. The next person to hit a permission error on this dump will otherwise reach for `--exclude-schema`, which is how a backup
 # quietly stops being one - so the check that makes that loud lives here, in every backup, not only in the rehearsal.

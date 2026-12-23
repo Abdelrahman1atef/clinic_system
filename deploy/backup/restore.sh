@@ -101,15 +101,23 @@ SAFE_TARGET=$(printf '%s' "$TARGET_URL" | sed -E 's#(://[^:/@]+):[^@]*@#\1:***@#
 # The answer, its stderr and psql's own status. A pipeline would return `tr`'s status, so a psql that could not connect would read as one that answered
 # nothing; and the value has its carriage return removed, because psql writes text mode on Windows - `0\r` is not `0`, so a restore into an empty
 # database was refused as "not empty", and `clinic_app\r` is not `clinic_app`, so the guard below let a restore as the application role through.
+# The clients, by absolute path when the caller names one. This script is the other half of the backup: a restore rehearsal that cannot run `psql` or
+# `pg_restore` rehearses nothing, and on Windows the installation keeps both in `Host\pgsql\bin` - a directory the account has to be granted, and not
+# something `PATH` answers for. `CLINIC_PSQL` / `CLINIC_PG_RESTORE` / `CLINIC_PG_DUMP` are that path, set by the service; unset means compose, where
+# they are on `PATH`.
+PSQL="${CLINIC_PSQL:-psql}"
+PG_RESTORE="${CLINIC_PG_RESTORE:-pg_restore}"
+PG_DUMP="${CLINIC_PG_DUMP:-pg_dump}"
+export PSQL PG_RESTORE PG_DUMP
 PSQL_VALUE=""
-PSQL_ERROR=""
+PSQL_ERROR=
 # The connection string is the FIRST argument here and the LAST one on psql's command line: options come first, the database name comes last, and anything
 # after it is a trailing argument psql ignores.
 psql_value() {
   local url="$1" err status
   shift
   err="$(mktemp)"
-  PSQL_VALUE="$(psql -w "$@" "$url" 2>"$err")"
+  PSQL_VALUE="$("$PSQL" -w "$@" "$url" 2>"$err")"
   status=$?
   PSQL_ERROR="$(tr -d '\r' < "$err")"
   rm -f "$err"
@@ -183,7 +191,7 @@ echo "restore: application roles (db-roles), before the data"
 node "$APP_DIR/dist/cli/db-roles.js" --url "$TARGET_URL"
 
 echo "restore: pg_restore into $SAFE_TARGET as $ROLE"
-pg_restore -w --clean --if-exists --no-owner --no-privileges --dbname "$TARGET_URL" "$WORK/backup.dump"
+"$PG_RESTORE" -w --clean --if-exists --no-owner --no-privileges --dbname "$TARGET_URL" "$WORK/backup.dump"
 
 echo "restore: application roles and grants (db-roles)"
 node "$APP_DIR/dist/cli/db-roles.js" --url "$TARGET_URL"

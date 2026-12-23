@@ -193,7 +193,11 @@ export const buildChildEnv = (config: RecoveryConfig, base: NodeJS.ProcessEnv): 
     // enough: the bundled `psql` sits in `Host\pgsql\bin`, a directory the recovery account has to be granted, and `command -v psql` answered "not on
     // PATH" for a file that was on PATH and unreachable - which reads as a transient failure and leaves a clinic with no backups.
     ...(process.platform === 'win32'
-      ? { CLINIC_PSQL: path.join(config.pgBinDir, 'psql.exe'), CLINIC_PG_DUMP: path.join(config.pgBinDir, 'pg_dump.exe') }
+      ? {
+          CLINIC_PSQL: path.join(config.pgBinDir, 'psql.exe'),
+          CLINIC_PG_DUMP: path.join(config.pgBinDir, 'pg_dump.exe'),
+          CLINIC_PG_RESTORE: path.join(config.pgBinDir, 'pg_restore.exe'),
+        }
       : {}),
   };
   Object.assign(env, derived);

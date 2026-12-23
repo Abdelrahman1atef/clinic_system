@@ -34,7 +34,7 @@ describe('the backup shell outside the image', () => {
         .split('\n')
         // The client is a variable now (`$PSQL`, `$PG_DUMP`), because on Windows the path is the installation's own and not `PATH`'s. An invocation is
         // still an invocation: the command at the start of a line, after a `\!`, or inside a `$( )`, whether it is spelled out or held in a variable.
-        .filter((line) => /^\s*(\\!\s+)?("?\$(PSQL|PG_DUMP)"?|psql|pg_dump|pg_restore)\s/.test(line) || /\$\(("?\$(PSQL|PG_DUMP)"?|psql|pg_dump|pg_restore)\s/.test(line));
+        .filter((line) => /^\s*(\\!\s+)?("?\$(PSQL|PG_DUMP|PG_RESTORE)"?|psql|pg_dump|pg_restore)\s/.test(line) || /\$\(("?\$(PSQL|PG_DUMP|PG_RESTORE)"?|psql|pg_dump|pg_restore)\s/.test(line));
       for (const line of invocations) {
         expect({ name, line: line.trim().slice(0, 60), nonInteractive: /\s-w\s|\s--no-password\b/.test(line) }).toEqual({
           name,
