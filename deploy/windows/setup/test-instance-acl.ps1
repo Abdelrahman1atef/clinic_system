@@ -202,6 +202,20 @@ $shared = [System.IO.File]::ReadAllText((Join-Path $RepoRoot 'deploy\windows\nat
 Check 'the repair path creates the images directory' ($shared -match "Join-Path \(Join-Path \`$DataRoot 'Uploads'\) 'images'") 'nothing creates Uploads\images at install time'
 Check 'and gives it the shared set rather than leaving it to inherit' ($shared -match "Set-InstanceDirectoryAcl -Path \`$imagesDir") 'the images directory inherits, which is what was wrong'
 
+Say 'the account is set before the service starts, and read back from the process'
+# A process keeps the token it started with. A service configured **after** it started runs as the account it was started as, and a row that prints the
+# configuration while the process runs as something else is the defect this file exists to catch - the gateway was that shape: started, then set, then
+# reported as the account it had just been set to, while it ran as SYSTEM and the `Logs` grant written for the virtual account was satisfied by an account
+# that never opens the file.
+$gatewaySet = $nativeStack.IndexOf("Set-ServiceLogonAccount -Name `$GatewayServiceName")
+$gatewayStart = $nativeStack.IndexOf("'start', `$GatewayServiceName")
+Check 'the gateway is set before it is started' ($gatewaySet -gt -1 -and $gatewayStart -gt -1 -and $gatewaySet -lt $gatewayStart) ('the set is at ' + $gatewaySet + ' and the start at ' + $gatewayStart + ': the process would keep the token it started with')
+$loopSet = $nativeStack.IndexOf("Set-ServiceLogonAccount -Name `$service.Name")
+$loopStart = $nativeStack.IndexOf("'start', `$service.Name")
+Check 'the API and the worker are set before they are started' ($loopSet -gt -1 -and $loopStart -gt -1 -and $loopSet -lt $loopStart) ('the set is at ' + $loopSet + ' and the start at ' + $loopStart)
+$runningCalls = [regex]::Matches($nativeStack, 'Get-RunningAccount -Name').Count
+Check 'and every start is followed by reading the account off the process' (($nativeStack -match 'function Get-RunningAccount') -and $runningCalls -ge 2) ('the helper is defined: ' + ($nativeStack -match 'function Get-RunningAccount') + '; calls: ' + $runningCalls + ' - the gateway and the loop are the two starts, and the account must come from the process rather than from the configuration')
+
 Say 'the repair grants the account the backup runs the engine it runs it with'
 # The invocation, not the word: `icacls.exe $engineDir '/grant' (<sid> + ':(OI)(CI)RX')` is the call, and a case that matched the path alone would pass on a
 # comment that names it. `/grant` and not `/grant:r`: `Host` also carries the database account's rights on the engine, and a rewrite here would take them.

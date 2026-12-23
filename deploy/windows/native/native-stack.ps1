@@ -1211,6 +1211,15 @@ foreach ($service in $services) {
   if ($start.Code -ne 0 -and $start.Output -notmatch '1056') {
     Fail 8 ('the ' + $service.Name + ' service to start') ($start.Output) ('The service''s own log is in ' + $logsDir + '.')
   }
+  # And what it is running as, from the process. The account is set before this start, so the two should agree - and a row that reports what the SCM
+  # holds while the process runs as something else is exactly what this change exists to stop saying.
+  $expected = 'NT SERVICE\' + $service.Name
+  $running = Get-RunningAccount -Name $service.Name
+  if ($running -eq '') { Fail 8 ('the ' + $service.Name + ' service to say which account it runs as') 'its process, or that process''s owner, could not be read' 'The SCM holds ' + $expected + '; a process keeps the token it started with, so a start after the set is what makes them agree.' }
+  if (-not [string]::Equals($running, $expected, [System.StringComparison]::OrdinalIgnoreCase)) {
+    Fail 8 ('the ' + $service.Name + ' service to run as ' + $expected) ('it is running as ' + $running) 'The account is set on the service and the process is running as another: every ACL written for the virtual account names an account nothing runs as.'
+  }
+  Say ('    ' + $service.Name + ' is running as ' + $running)
 }
 $ready = Wait-Http -Url ('http://127.0.0.1:' + $ApiPort + '/health/ready') -Seconds $TimeoutSeconds
 if (-not $ready.Ok) {
@@ -1366,6 +1375,20 @@ catch {
   Fail 9 'the gateway to be given the access its own state needs' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
 }
 
+# The account a service's process is **actually** running as, read from the process's own token - not from `StartName`, which is what the SCM will use at
+# the next start. The two disagree exactly when a service was configured after it started, and a line that reports the configuration while the process runs
+# as something else is the defect this whole change is about.
+function Get-RunningAccount {
+  param([Parameter(Mandatory = $true)][string]$Name)
+  $svc = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $Name + "'") -ErrorAction SilentlyContinue
+  if ($null -eq $svc -or $svc.ProcessId -le 0) { return '' }
+  $proc = Get-CimInstance -ClassName Win32_Process -Filter ('ProcessId=' + $svc.ProcessId) -ErrorAction SilentlyContinue
+  if ($null -eq $proc) { return '' }
+  $owner = Invoke-CimMethod -InputObject $proc -MethodName GetOwner -ErrorAction SilentlyContinue
+  if ($null -eq $owner -or $owner.ReturnValue -ne 0) { return '' }
+  return ($owner.Domain + '\' + $owner.User)
+}
+
 # The shared set is written once more now that the gateway's account is real. Step 8 wrote it before this service existed, and the set is complete by
 # rule rather than incremental - so without this line a `-ServicesOnly` repair would drop the gateway out of `Logs` again. That is the one directory it
 # needs: WinSW opens `clinic-gateway.wrapper.log` there before Caddy exists, and an account with no entry is a gateway that starts during the install
@@ -1389,14 +1412,37 @@ catch {
   Fail 9 'the services to be able to read what they run' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
 }
 
+# **The account first, then the start.** This block used to start the gateway and set its account afterwards, and a process keeps the token it started
+# with - so the gateway ran as `NT AUTHORITY\SYSTEM` for a whole install while the line under it reported the account the XML asked for. The `Logs` grant
+# is written for `NT SERVICE\clinic-gateway`, and SYSTEM was the account that opened the wrapper log: the check that exists to catch a missing grant was
+# satisfied by an account that never uses it.
+try { $null = Set-ServiceLogonAccount -Name $GatewayServiceName -Account $gatewayAccount }
+catch { Fail 9 ('the ' + $GatewayServiceName + ' service to log on as ' + $gatewayAccount) ($_.Exception.Message) ('The definition WinSW was given is ' + $gatewayXml + '.') }
+
+# A service that is already running keeps the old token, so it is stopped before the start below: without this the set above changes the configuration
+# and nothing else, which is precisely how the two came apart.
+$current = Get-Service -Name $GatewayServiceName -ErrorAction SilentlyContinue
+if ($null -ne $current -and $current.Status -ne 'Stopped') {
+  $null = Invoke-Native -Exe 'sc.exe' -ArgList @('stop', $GatewayServiceName) -Quiet
+  $deadline = (Get-Date).AddSeconds(60)
+  while ((Get-Service -Name $GatewayServiceName).Status -ne 'Stopped' -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+}
+
 $gatewayStart = Invoke-Native -Exe 'sc.exe' -ArgList @('start', $GatewayServiceName) -Quiet
 if ($gatewayStart.Code -ne 0 -and $gatewayStart.Output -notmatch '1056') {
   Fail 9 ('the ' + $GatewayServiceName + ' service to start') ($gatewayStart.Output) ('Its own log is in ' + $logsDir + '. Port 443 already taken, and a Caddyfile that does not parse, are the two usual causes.')
 }
-# Read back rather than announced: the line below used to say the account the XML asked for, whether or not the service control manager took it.
-try { $null = Set-ServiceLogonAccount -Name $GatewayServiceName -Account $gatewayAccount }
-catch { Fail 9 ('the ' + $GatewayServiceName + ' service to log on as ' + $gatewayAccount) ($_.Exception.Message) ('The definition WinSW was given is ' + $gatewayXml + '.') }
-Say ('    ' + $GatewayServiceName + ' is running as ' + $gatewayAccount)
+
+# Read back from the process, not from the service: `StartName` is what the SCM will use at the next start, and the process's own token is what is
+# running now. The line says both, because they are two different facts.
+$gatewayRunning = Get-RunningAccount -Name $GatewayServiceName
+if ($gatewayRunning -eq '') {
+  Fail 9 ('the ' + $GatewayServiceName + ' service to say which account it runs as') 'its process, or that process''s owner, could not be read' ('The SCM holds ' + $gatewayAccount + '.')
+}
+if (-not [string]::Equals($gatewayRunning, $gatewayAccount, [System.StringComparison]::OrdinalIgnoreCase)) {
+  Fail 9 ('the ' + $GatewayServiceName + ' service to run as ' + $gatewayAccount) ('it is running as ' + $gatewayRunning) 'The account is set on the service and the process is running as another: every ACL written for the virtual account names an account nothing runs as.'
+}
+Say ('    ' + $GatewayServiceName + ' is running as ' + $gatewayRunning + ', and the SCM holds ' + $gatewayAccount)
 
 # The trust step, run here because this is the elevated moment the decision names - and the same script the installer carries, not a second copy of
 # it: the template is generated with this address and run. A failure here never fails the install: a clinic with the product and no certificate can
