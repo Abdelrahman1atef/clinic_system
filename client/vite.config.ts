@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -33,6 +33,13 @@ function bundlePackagesPlugin(): Plugin {
    * module id that arrived with forward slashes.
    */
   const clientRoot = dirname(fileURLToPath(import.meta.url))
+  // The repository root, so the recorded directory travels as a relative path: an absolute one would carry the build machine's layout into a file
+  // that ships, and would be wrong on the machine that reads it. `client/` is a workspace of the root package, so the root is its parent.
+  const repoRoot = resolve(clientRoot, '..')
+  const recordedDir = (dir: string): string => {
+    const path = relative(repoRoot, dir).split(/[\\/]/).join('/')
+    return path === '' || path.startsWith('..') ? dir : path
+  }
   const pathOf = (id: string): string => {
     let path = id.split('?')[0]
     if (path.startsWith('file://')) {
@@ -66,7 +73,7 @@ function bundlePackagesPlugin(): Plugin {
       if (ids.size === 0) {
         this.error('the bundle has no modules, so the packages it contains cannot be recorded - the notices file would be short of them')
       }
-      const packages = new Map<string, string>()
+      const packages = new Map<string, { name: string; version: string; dir: string }>()
       const firstParty = new Set<string>()
       for (const id of ids) {
         if (!id || id.startsWith('\0') || id.startsWith('virtual:')) continue
@@ -78,7 +85,14 @@ function bundlePackagesPlugin(): Plugin {
           firstParty.add(name)
           continue
         }
-        packages.set(name, typeof owner.manifest.version === 'string' ? owner.manifest.version : '')
+        // The directory is recorded, not just the name: two copies of one package at different versions can be in the tree at once (a nested
+        // 0.0.8 under a dependent, a 1.5.1 at the top), and a notices file that resolved the name would quote the wrong copy's licence text. The
+        // generator quotes from this directory, and searches only when it is absent - and says so when it had to.
+        packages.set(name, {
+          name,
+          version: typeof owner.manifest.version === 'string' ? owner.manifest.version : '',
+          dir: recordedDir(owner.dir),
+        })
       }
       if (packages.size === 0) {
         this.error(
@@ -93,7 +107,7 @@ function bundlePackagesPlugin(): Plugin {
         source: `${JSON.stringify(
           {
             builtFrom: 'client',
-            packages: [...packages.entries()].map(([name, version]) => ({ name, version })).sort((a, b) => a.name.localeCompare(b.name)),
+            packages: [...packages.values()].sort((a, b) => a.name.localeCompare(b.name)),
             firstParty: [...firstParty].sort(),
           },
           null,

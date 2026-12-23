@@ -34,7 +34,7 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -207,14 +207,59 @@ export function bundledPackages(bundleFile, modulesRoots) {
   return { listed, firstParty, builtFrom: manifest.builtFrom ?? '' , modulesRoots };
 }
 
-function resolveInstalled(name, version, modulesRoots) {
-  for (const root of modulesRoots) {
-    const dir = join(root, ...name.split('/'));
-    if (!existsSync(join(dir, 'package.json'))) continue;
-    const manifest = readJson(join(dir, 'package.json'));
-    return { dir, version: typeof manifest.version === 'string' ? manifest.version : '' };
+/**
+ * Every installed package, by `name@version`, across the trees this build can read.
+ *
+ * A name alone is not enough: the tree holds two copies of the same package at different versions whenever a dependency pins its own (a nested
+ * `base64-js@0.0.8` under a dependent and `1.5.1` at the top), and a workspace can have a copy the root does not (the app's own `axios`). The index is
+ * keyed by both, so the search below can only ever find the version the bundle recorded.
+ */
+function installedIndex(modulesRoots) {
+  const index = new Map();
+  for (const modulesRoot of modulesRoots) {
+    let packages = [];
+    try {
+      packages = findPackages(modulesRoot);
+    } catch {
+      continue;
+    }
+    for (const pkg of packages) {
+      const key = `${pkg.name}@${pkg.version}`;
+      if (!index.has(key)) index.set(key, pkg.dir);
+    }
   }
-  return null;
+  return index;
+}
+
+/**
+ * Where a bundled package's licence text is read from: the directory the bundler recorded, and nothing else unless that directory is gone.
+ *
+ * The bundler records the directory each package's code actually came from (`client/vite.config.ts`), because the notices have to state the licence of
+ * the code in the bundle - and a lookup by name finds whichever copy sits at the top of the tree, which is a different version's text. When the
+ * recorded directory is absent, or no longer holds that name and version, the fallback is an exact `name@version` search, and the entry says it fell
+ * back and why, so a reviewer can see that it did.
+ */
+function resolveInstalled(entry, index, root) {
+  const recorded = typeof entry.dir === 'string' ? entry.dir.trim() : '';
+  let why = '';
+  if (recorded !== '') {
+    const dir = isAbsolute(recorded) ? recorded : join(root, recorded);
+    const manifestPath = join(dir, 'package.json');
+    if (!existsSync(manifestPath)) {
+      why = `the recorded directory ${recorded} is not there`;
+    } else {
+      const manifest = readJson(manifestPath);
+      const name = typeof manifest.name === 'string' ? manifest.name : '';
+      const version = typeof manifest.version === 'string' ? manifest.version : '';
+      if (name === entry.name && version === entry.version) return { dir, from: 'the directory the bundler recorded' };
+      why = `the recorded directory ${recorded} holds ${name || 'no name'}@${version || 'no version'}, not ${entry.name}@${entry.version}`;
+    }
+  } else {
+    why = 'the bundle recorded no directory';
+  }
+  const found = index.get(`${entry.name}@${entry.version}`);
+  if (!found) return { dir: '', from: '', why };
+  return { dir: found, from: `found by searching the installed trees, because ${why}`, why };
 }
 
 function renderTextBlock(label, file, text, provenance) {
@@ -401,14 +446,14 @@ export function renderNotices(options) {
   let bundle = null;
   if (bundleFile) {
     bundle = bundledPackages(bundleFile, [modulesDir, join(root, 'node_modules')]);
+    bundle.index = installedIndex(bundle.modulesRoots);
     for (const entry of bundle.listed) {
-      const installed = resolveInstalled(entry.name, entry.version, bundle.modulesRoots);
-      if (!installed) {
-        problems.push(`${entry.name}@${entry.version} is in the app's bundle and is not installed in any tree this build can read, so its licence text cannot be quoted`);
-        continue;
-      }
-      if (installed.version !== entry.version) {
-        problems.push(`${entry.name}: the bundle records ${entry.version} and the installed package is ${installed.version}; the notice would quote a different version's text`);
+      const resolved = resolveInstalled(entry, bundle.index, root);
+      if (resolved.dir === '') {
+        problems.push(
+          `${entry.name}@${entry.version} is in the app's bundle and no installed directory holds that name and version (${resolved.why}), so its ` +
+            'licence text cannot be quoted',
+        );
       }
     }
   }
@@ -472,12 +517,15 @@ export function renderNotices(options) {
     lines.push('================================================================================');
     lines.push('');
     lines.push('The app has no node_modules of its own: these packages are compiled into the files under client\\dist.');
-    lines.push('Their licence text is quoted from the same version as installed in the tree that built the bundle, and the');
-    lines.push('version the bundle recorded is compared with the installed version before it is quoted.');
+    lines.push('Each entry quotes the licence text of the directory the bundler recorded as the source of the code it kept,');
+    lines.push('not whichever copy of that name happens to sit at the top of the tree: two versions of one package can be');
+    lines.push('installed at once, and the top-level one is not necessarily the one in the bundle. Where that directory was');
+    lines.push('gone, the entry says so and quotes an exact name@version match found by searching instead.');
     lines.push('');
     for (const entry of [...bundle.listed].sort((a, b) => a.name.localeCompare(b.name))) {
-      const installed = resolveInstalled(entry.name, entry.version, bundle.modulesRoots);
-      if (!installed) continue;
+      const resolved = resolveInstalled(entry, bundle.index, root);
+      if (resolved.dir === '') continue;
+      const installed = resolved;
       const manifest = readJson(join(installed.dir, 'package.json'));
       lines.push(
         renderPackageEntry(
@@ -488,7 +536,7 @@ export function renderNotices(options) {
             declared: declaredLicence(manifest),
             repository: repositoryOf(manifest),
             homepage: typeof manifest.homepage === 'string' ? manifest.homepage : '',
-            foundIn: `${installed.dir} (the build tree the bundle was compiled from)`,
+            foundIn: `${installed.dir} (${installed.from})`,
           },
           { texts },
         ).text,

@@ -169,25 +169,80 @@ test('the file a previous run wrote is compared with the tree, and a package add
   assert.equal(missing.status, 1);
 });
 
-test('a package the app bundles is quoted from the installed version, and a version that differs stops the run', () => {
+test('a bundled package is quoted from the directory the bundler recorded, not from a copy of the same name', () => {
+  // The shape that failed on Windows (runs 51394289817 and 51394289865): `base64-js@0.0.8` is nested under a dependent while `1.5.1` sits at the top,
+  // and `axios` exists only inside the app's own `node_modules`. A lookup by name finds the wrong copy or none.
+  const root = tree({
+    ...support(),
+    'node_modules/base64-js/package.json': pkg('base64-js', '1.5.1', { license: 'MIT' }),
+    'node_modules/base64-js/LICENSE': 'MIT License\n\nCopyright (c) 2026 Top Level\n',
+    'node_modules/linebreak/package.json': pkg('linebreak', '1.1.0', { license: 'MIT' }),
+    'node_modules/linebreak/LICENSE': MIT,
+    'node_modules/linebreak/node_modules/base64-js/package.json': pkg('base64-js', '0.0.8', { license: 'MIT' }),
+    'node_modules/linebreak/node_modules/base64-js/LICENSE': 'MIT License\n\nCopyright (c) 2026 Nested Copy\n',
+    'client/node_modules/axios/package.json': pkg('axios', '1.23.0', { license: 'MIT' }),
+    'client/node_modules/axios/LICENSE': 'MIT License\n\nCopyright (c) 2026 Axios In The App\n',
+    'client/dist/licenses/bundle-packages.json': JSON.stringify(
+      {
+        packages: [
+          { name: 'base64-js', version: '0.0.8', dir: 'node_modules/linebreak/node_modules/base64-js' },
+          { name: 'axios', version: '1.23.0', dir: 'client/node_modules/axios' },
+        ],
+        firstParty: ['@clinic/ui'],
+      },
+      null,
+      2,
+    ),
+  });
+  const out = join(root, 'n.txt');
+  const result = run(['--modules', join(root, 'node_modules'), '--root', root, '--bundle', join(root, 'client/dist/licenses/bundle-packages.json'), '--out', out]);
+  assert.equal(result.status, 0, result.stderr);
+  const text = readFileSync(out, 'utf8');
+  assert.match(text, /Packages compiled into the clinic app's bundle/);
+  assert.match(text, /First-party packages in the bundle.*@clinic\/ui/);
+  // The nested copy's text, not the top-level 1.5.1's: that is the whole point of recording the directory.
+  const bundleSection = text.slice(text.indexOf("3. Packages compiled into the clinic app's bundle"));
+  assert.ok(bundleSection.includes('Copyright (c) 2026 Nested Copy'), 'the nested 0.0.8 copy is the one quoted');
+  assert.ok(!bundleSection.includes('Copyright (c) 2026 Top Level'), 'the top-level 1.5.1 copy is not quoted for 0.0.8');
+  // A package with no top-level install at all resolves from its own workspace tree.
+  assert.ok(bundleSection.includes('Copyright (c) 2026 Axios In The App'));
+  assert.match(text, /Read from: .*linebreak[\\/]node_modules[\\/]base64-js \(the directory the bundler recorded\)/);
+  assert.match(text, /Read from: .*client[\\/]node_modules[\\/]axios \(the directory the bundler recorded\)/);
+});
+
+test('a bundle entry with no recorded directory falls back to an exact version, and says that it did', () => {
   const root = tree({
     ...support(),
     'modules/react/package.json': pkg('react', '19.2.8', { license: 'MIT' }),
     'modules/react/LICENSE': MIT,
-    'client/dist/licenses/bundle-packages.json': JSON.stringify({ packages: [{ name: 'react', version: '19.2.8' }], firstParty: ['@clinic/ui'] }, null, 2),
+    'client/dist/licenses/bundle-packages.json': JSON.stringify({ packages: [{ name: 'react', version: '19.2.8' }], firstParty: [] }, null, 2),
   });
   const out = join(root, 'n.txt');
   const result = run(['--modules', join(root, 'modules'), '--root', root, '--bundle', join(root, 'client/dist/licenses/bundle-packages.json'), '--out', out]);
   assert.equal(result.status, 0, result.stderr);
   const text = readFileSync(out, 'utf8');
-  assert.match(text, /Packages compiled into the clinic app's bundle/);
-  assert.match(text, /First-party packages in the bundle.*@clinic\/ui/);
-  assert.ok(text.includes(MIT.trim()));
+  assert.match(text, /found by searching the installed trees, because the bundle recorded no directory/);
+});
 
-  writeFileSync(join(root, 'client/dist/licenses/bundle-packages.json'), JSON.stringify({ packages: [{ name: 'react', version: '19.3.0' }], firstParty: [] }, null, 2));
-  const mismatch = run(['--modules', join(root, 'modules'), '--root', root, '--bundle', join(root, 'client/dist/licenses/bundle-packages.json'), '--out', out]);
+test('a recorded directory that holds a different version, with no exact match anywhere, stops the run', () => {
+  const root = tree({
+    ...support(),
+    'modules/react/package.json': pkg('react', '19.2.8', { license: 'MIT' }),
+    'modules/react/LICENSE': MIT,
+    'client/dist/licenses/bundle-packages.json': JSON.stringify({ packages: [{ name: 'react', version: '19.3.0', dir: 'modules/react' }], firstParty: [] }, null, 2),
+  });
+  const mismatch = run([
+    '--modules',
+    join(root, 'modules'),
+    '--root',
+    root,
+    '--bundle',
+    join(root, 'client/dist/licenses/bundle-packages.json'),
+    '--out',
+    join(root, 'n.txt'),
+  ]);
   assert.equal(mismatch.status, 1, 'quoting 19.2.8 text beside 19.3.0 code is the defect this stops');
-  assert.match(mismatch.stderr, /the bundle records 19\.3\.0 and the installed package is 19\.2\.8/);
+  assert.match(mismatch.stderr, /no installed directory holds that name and version \(the recorded directory modules\/react holds react@19\.2\.8/);
 });
 
 test('libvips: the version comes from the package that carries it, and the LGPL text it does not carry is quoted from the checked-in copy', () => {
