@@ -22,8 +22,8 @@
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File create-owner.ps1 `
     -ValuesFile "$env:TEMP\kelancare-clinic.txt" -PasswordFile "$env:TEMP\kelancare-owner-password.txt" `
-    -NodeExe "C:\Program Files\Kelancare\Host\node\node.exe" `
-    -BootstrapScript "C:\Program Files\Kelancare\Host\app\dist\cli\bootstrap.js" `
+    -NodeExe "C:\Program Files\KelanCare\Host\node\node.exe" `
+    -BootstrapScript "C:\Program Files\KelanCare\Host\app\dist\cli\bootstrap.js" `
     -EnvFile "C:\ProgramData\Kelancare\Configuration\.env"
 #>
 param(

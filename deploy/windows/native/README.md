@@ -45,7 +45,7 @@ and then adds its service on top; nothing in it belongs to one caller.
 |---|---|---|
 | `-PostgresZip` | required | the EDB `postgresql-16.11-1-windows-x64-binaries.zip` |
 | `-RepoRoot` | the repository root above this file | where `server/`, `deploy/` and the built `dist/` are |
-| `-InstallRoot` | `C:\Program Files\Kelancare` | `Host` and `Desktop` live here |
+| `-InstallRoot` | `C:\Program Files\KelanCare` | `Host` and `Desktop` live here |
 | `-DataRoot` | `C:\ProgramData\Kelancare` | the clinic's data, the `.env`, `Secrets`, `Recovery`, `Backups` |
 | `-PostgresPort` | `5433` | the port the clinic profile uses |
 | `-ApiPort` | `3000` | the port `/health/ready` answers on |

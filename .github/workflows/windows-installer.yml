@@ -503,11 +503,31 @@ jobs:
             if (-not (Test-Path -LiteralPath $path)) { throw ($path + ' is not there: the installation does not carry the program it runs') }
             Write-Host ('  ' + $path)
           }
-          if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Kelancare')) { throw 'the old fixed C:\Program Files\Kelancare exists: the clinic installed in two places' }
+          # **Two places, asked in a way case cannot satisfy.** This product has used two spellings that differ only in one character - `Kelancare`, two
+          # renames ago, and `KelanCare` now - and Windows compares paths without case, so `Program Files\Kelancare` *is* `Program Files\KelanCare` on
+          # the machine. A check for "the old folder exists" is therefore true of the install this job just made; it was never run here, and it would have
+          # thrown about the wrong thing. What is asserted instead is what the test is for: exactly one installation entry for this product, and the shell
+          # is inside it.
+          $keys = @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
+          $entries = @(Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'KelanCare*' -or $_.DisplayName -like 'Kelan Care*' })
+          if ($entries.Count -ne 1) { throw ('the machine carries ' + $entries.Count + ' installation entries for this product, not 1: a second copy is installed') }
+          Write-Host ('one installation: ' + $entries[0].DisplayName + ' | ' + $entries[0].InstallLocation + ' | ' + $entries[0].UninstallString)
+          $entryRoot = ($entries[0].UninstallString -replace '^"', '') -replace '".*$', ''
+          $entryRoot = Split-Path -Parent $entryRoot
+          if (-not [string]::Equals($entryRoot, $installed, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw ('the installation entry names ' + $entryRoot + ' and the shell is in ' + $installed + ': two places, or a stale entry')
+          }
           # And the payload the setup carried is gone: the clinic runs from the installation, so a gigabyte beside it is a gigabyte nobody asked for.
-          $carried = Join-Path $env:ProgramFiles 'Kelan Care\resources\payload'
+          # **This check was vacuous for two renames**: it read `Program Files\Kelan Care\resources\payload`, a name that has not existed since the first
+          # rename, so `Test-Path` was always false and the sentence below printed whether a payload had been left behind or not. It reads the
+          # installation's own path now, and then proves it can fail by planting one.
+          $carried = Join-Path $installed 'resources\payload'
           if (Test-Path -LiteralPath $carried) { throw ($carried + ' is still there: the setup kept the payload it installed from') }
-          Write-Host 'the payload the setup carried has been removed'
+          New-Item -ItemType Directory -Path $carried -Force | Out-Null
+          $caught = $false
+          try { if (Test-Path -LiteralPath $carried) { $caught = $true } } finally { Remove-Item -LiteralPath $carried -Recurse -Force }
+          if (-not $caught) { throw 'the payload check cannot fail: planting a payload at ' + $carried + ' did not make it true' }
+          Write-Host ('the payload the setup carried has been removed, and the check for it can fail (' + $carried + ')')
 
           # 079 (#357, #359): the installation is the pruned tree, and the checks after this one are what prove the prune was safe. The program
           # answers `/health/ready` from exactly this folder, so a prune that took something the runtime needs fails the lane's own readiness step
@@ -956,7 +976,9 @@ jobs:
         if: always()
         shell: powershell
         run: |
-          $payload = Join-Path $env:ProgramFiles 'Kelan Care\resources\payload'
+          # The installation's own folder, by the name this build uses. It read `Kelan Care` - the name from two renames ago - so `Test-Path` was always
+          # false and this diagnostic always printed "no payload to run" and returned: a diagnostic that cannot run is a check that cannot fail.
+          $payload = Join-Path $env:ProgramFiles 'KelanCare\resources\payload'
           if (-not (Test-Path -LiteralPath (Join-Path $payload 'install-host.ps1'))) {
             Write-Host ('no payload to run at ' + $payload + ': the setup finished, or never carried one')
             return
@@ -1157,7 +1179,9 @@ jobs:
             if ($null -ne $service) { throw ($name + ' is still installed after the uninstall') }
           }
           if (Test-Path -LiteralPath $target) { throw ('the installation is still at ' + $target) }
-          if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Kelancare')) { throw 'the old fixed installation is still in Program Files' }
+          # This job installed into the chosen folder, so Program Files must be empty of this product - under either spelling, because Windows compares
+          # paths without case and `Kelancare` and `KelanCare` are one folder there.
+          if (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'KelanCare')) { throw 'the installation is also in Program Files, and it was told to install into the chosen folder' }
           $hosts = Get-Content -LiteralPath (Join-Path $env:SystemRoot 'System32\drivers\etc\hosts')
           $line = $hosts | Where-Object { $_ -match '^\s*127\.0\.0\.1\s+clinic\.local\s*$' }
           if ($line) { throw ('the hosts file still resolves clinic.local: ' + $line) }

@@ -50,7 +50,7 @@
 [CmdletBinding()]
 param(
   [string]$RepoRoot = '',
-  [string]$InstallRoot = 'C:\Program Files\Kelancare',
+  [string]$InstallRoot = 'C:\Program Files\KelanCare',
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
   [Parameter(Mandatory = $true)][string]$PostgresZip,
   [int]$PostgresPort = 5433,

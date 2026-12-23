@@ -551,7 +551,7 @@ FunctionEnd
   ${EndIf}
   DetailPrint "The result of this setup is in $TEMP\kelancare-setup-result.txt"
 
-  ; The payload has done its job once the clinic is installed: the program and its runtime are in `C:\Program Files\Kelancare\Host\app` and
+  ; The payload has done its job once the clinic is installed: the program and its runtime are in `C:\Program Files\KelanCare\Host\app` and
   ; `Host\node`, the app is in `Host\web` and the gateway's configuration in `Host\gateway`. A gigabyte left beside them is a gigabyte the clinic
   ; never asked to keep, and on a laptop it is the first thing anyone notices.
   ${If} $1 == 0
