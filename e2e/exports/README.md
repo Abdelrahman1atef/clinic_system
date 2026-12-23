@@ -12,6 +12,16 @@ npx playwright show-report exports/report                             # the HTML
 
 `HARNESS_GROUPS` limits the run to some groups (`visit`, `money`, `clinical`; default all), `HARNESS_RUN=<name>` gives the run a private output folder (`exports/.out-<name>`), so two people never delete each other's PDFs. Always give your own `--output` folder too.
 
+## In CI
+
+`.github/workflows/exports.yml` runs this matrix on a pull request and on a push to master, when a change touches a
+printed page - the report components, the prescription labels, the locale files, the fonts, the print standard - or the
+harness itself. It is path-filtered on purpose: 31 documents in both languages is 62 PDFs and about four minutes, which
+belongs on the changes that can move a page and not on every pull request. The job's summary names the documents that
+changed and the checks `known-gaps.ts` is holding open, so a red check says what to look at without opening the log.
+
+Node 24 is pinned in that workflow rather than read from `.nvmrc`: Node 22 produces false failures on this harness (#473).
+
 ## How it works
 
 1. `build/run-build.mjs` generates an entry for the groups of the run, bundles it with esbuild (`@client/...` = `client/src/...`) and builds each PDF under node. Builders live in `build/groups/<group>.tsx` (`Record<exportId, (lang) => Promise<Uint8Array>>`); the Cairo fonts are read from `packages/ui/fonts`.

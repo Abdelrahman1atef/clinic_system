@@ -39,6 +39,11 @@ for (const spec of REGISTRY) {
       }
 
       test('page 1 snapshot', async ({ page }, testInfo) => {
+        // #473: the approved images are held to the same list as the checks. A page whose layout changed on purpose has
+        // to say so in `known-gaps.ts` with a reason, and the entry is deleted (not the test) once the image is approved
+        // again - a failing snapshot that is silently re-approved is how a footer goes missing without anyone noticing.
+        const gap = gapFor(spec.id, lang, 'page 1 snapshot');
+        test.fail(!!gap, gap ? `known gap, closed by tranche ${gap.tranche}: ${gap.reason}` : undefined);
         await page.setViewportSize(VIEWPORT[spec.size]);
         await page.goto(`${pathToFileURL(file).href}#page=1&view=FitH&toolbar=0&navpanes=0`);
         await page.waitForTimeout(1500);

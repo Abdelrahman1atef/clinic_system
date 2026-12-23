@@ -1,10 +1,12 @@
 import type { Gap } from '../known-gaps';
 
 /**
- * Gaps of the clinical documents (chart, perio, stability, visit summary, skin summary, photo consent), found by the first run of the clinical group (2026-11-06).
- * Not listed on purpose: skin-summary [ar] letterhead + columns and photo-consent [ar] fields + letterhead + digits. Those fail because pdf.js cannot read the glyphs the Cairo
- * subsets of these PDFs draw (see the report of the clinical group: harness false positives for the first four, a glyph defect of the product behind the last), so they stay red
- * until the harness reads Arabic reliably.
+ * Gaps of the clinical documents (chart, perio, stability, visit summary, skin summary, photo consent).
+ *
+ * Empty, and it stays empty while the group passes: the checks that were once left out of this file on purpose -
+ * skin-summary [ar] letterhead and columns, photo-consent [ar] fields, letterhead and digits, which failed because pdf.js
+ * could not read the glyphs the Cairo subsets drew - pass on the 2026-12-23 run (#473). That was a reader limit that has
+ * since gone, not a promise the product kept; if one of them fails again it belongs here with its reason, not in a comment.
  */
 const LETTERHEAD = 'the page shell prints no letterhead: the report never passes `organization` to ReportDocument, so the clinic is not named on page 1 (FR-001 letterhead and own date)';
 const TITLES_LEFT = 'in Arabic the title, the notation line and every section heading are set against the left margin while the patient line sits at the right (ReportDocument has no right alignment for its Text blocks)';

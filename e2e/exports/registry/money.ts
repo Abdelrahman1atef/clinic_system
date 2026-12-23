@@ -242,7 +242,7 @@ export const registry: ExportSpec[] = [
     id: 'business-report-revenue',
     title: 'Business report: revenue (§15 rule 15)',
     required: {
-      en: ['Revenue report', 'Report details', '1–3 Oct 2026', 'All branches', 'Billed and collected', 'By doctor', 'Sara Ali', 'Omar Hasan', 'By service', 'Composite filling', 'Night guard', 'By payment method', num(212.5, 'en')],
+      en: ['Revenue report', 'Report details', '1 – 3 Oct 2026', 'All branches', 'Billed and collected', 'By doctor', 'Sara Ali', 'Omar Hasan', 'By service', 'Composite filling', 'Night guard', 'By payment method', num(212.5, 'en')],
       ar: ['تقرير الإيرادات', 'تفاصيل التقرير', '٣–١ أكتوبر ٢٠٢٦', 'حسب الطبيب', 'سارة علي', 'Omar Hasan', 'ترميمي', 'Night guard', 'حسب طريقة الدفع', num(212.5, 'ar')],
     },
     samples: { en: [{ text: 'By doctor', side: 'left' }], ar: [{ text: 'حسب الطبيب', side: 'right' }] },
@@ -257,7 +257,7 @@ export const registry: ExportSpec[] = [
     id: 'business-report-patients',
     title: 'Business report: patients (§15 rule 15)',
     required: {
-      en: ['Patients report', 'Report details', '1–3 Oct 2026', 'All branches', 'New and returning patients', 'Where patients come from', 'Social media', 'Referral', 'Not recorded', '26.7%'],
+      en: ['Patients report', 'Report details', '1 – 3 Oct 2026', 'All branches', 'New and returning patients', 'Where patients come from', 'Social media', 'Referral', 'Not recorded', '26.7%'],
       ar: ['تقرير المرضى', 'تفاصيل التقرير', '٣–١ أكتوبر ٢٠٢٦', 'وسائل التواصل الاجتماعي', 'حضور مباشر', 'إحالة', 'المصدر', '٢٦٫٧٪'],
     },
     samples: { en: [{ text: 'Report details', side: 'left' }], ar: [{ text: 'تفاصيل التقرير', side: 'right' }] },
