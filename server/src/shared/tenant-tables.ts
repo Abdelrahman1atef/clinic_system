@@ -269,7 +269,7 @@ export interface RetentionRule {
   class: RetentionClass;
   /** Why these rows are kept, in the clinic's terms. */
   basis: string;
-  /** `expiring` only: the module that removes them. */
+  /** `expiring` only: the module that removes them, written from the repository root (`server/src/...`) - the path a person types. The architecture test resolves it from there. */
   pruned_by?: string;
   /** `expiring` only: the exported function in that module that does it. The test reads that function's own body, so the predicate below is checked against the pruner and not against the file it lives in. */
   pruner?: string;

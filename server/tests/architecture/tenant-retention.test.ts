@@ -20,7 +20,16 @@ import {
  */
 describe('tenant retention classification', () => {
   const all = organisationModels();
-  const root = path.resolve(__dirname, '../..');
+  // `pruned_by` is a path a person types, so it is written from the repository root: `server/src/...`. This file lives
+  // at <repo>/server/tests/architecture, so the repository root is three levels up. One convention, stated here, so the
+  // next entry cannot be written the other way and fail on an ENOENT instead of on the rule.
+  const root = path.resolve(__dirname, '../../..');
+  const prunerFile = (rule: { pruned_by?: string }): { file: string; source: string } => {
+    const file = path.resolve(root, rule.pruned_by as string);
+    // ENOENT from readFileSync names a path nobody wrote. This names the registry value and what it resolved to.
+    if (!fs.existsSync(file)) throw new Error(`the pruner path does not resolve: ${rule.pruned_by} resolved to ${file}`);
+    return { file, source: fs.readFileSync(file, 'utf8') };
+  };
   const moduleSource = (file: string): string =>
     fs.readdirSync(path.dirname(file)).filter((entry) => entry.endsWith('.ts'))
       .map((entry) => fs.readFileSync(path.join(path.dirname(file), entry), 'utf8')).join('\n');
@@ -47,6 +56,15 @@ describe('tenant retention classification', () => {
     for (const model of KEEP) expect(retentionOf(model).class).toBe('platform_record');
   });
 
+  it('states every pruner path from the repository root, and resolves it from there', () => {
+    for (const [model, rule] of Object.entries(EXPIRING)) {
+      // The convention, asserted as a string so a second convention fails on the rule rather than on an ENOENT:
+      // a registry value written from `server/` would be `src/modules/...` and fail here first.
+      expect(`${model}: ${rule.pruned_by}`).toMatch(/: server\/src\//);
+      expect(fs.existsSync(path.resolve(root, rule.pruned_by as string))).toBe(true);
+    }
+  });
+
   it('does not let one model be both clock-pruned and platform history', () => {
     for (const model of Object.keys(EXPIRING)) {
       expect((KEEP as readonly string[]).includes(model)).toBe(false);
@@ -55,10 +73,8 @@ describe('tenant retention classification', () => {
 
   it('proves the period against the constant the code prunes by, not against a comment that mentions it', () => {
     for (const [model, rule] of Object.entries(EXPIRING)) {
-      const file = path.resolve(root, rule.pruned_by as string);
-      expect(fs.existsSync(file)).toBe(true);
+      const { file, source } = prunerFile(rule);
       // The pruning module has to name the rows it removes, by delegate, table or model.
-      const source = fs.readFileSync(file, 'utf8');
       const names = [delegateOf(model), tableOf(model), model];
       expect(names.some((name) => source.includes(name))).toBe(true);
 
@@ -73,8 +89,7 @@ describe('tenant retention classification', () => {
 
   it('proves which rows the clock takes against the pruner body, not against its file', () => {
     for (const [, rule] of Object.entries(EXPIRING)) {
-      const file = path.resolve(root, rule.pruned_by as string);
-      const source = fs.readFileSync(file, 'utf8');
+      const { source } = prunerFile(rule);
       expect(rule.applies_to).toBeTruthy();
       expect(rule.pruner).toBeTruthy();
       // The exported pruner's own body, from its declaration to the next declaration or block comment. A predicate
