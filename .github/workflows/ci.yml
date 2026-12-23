@@ -671,6 +671,11 @@ jobs:
       WHATSAPP_PROVIDER: log
       SMS_PROVIDER: log
       EMAIL_PROVIDER: log
+      # 079 (#269-#279): the locks and the idempotency records run on the store role's own connection and have no
+      # fallback, so the job provisions that role the way the installer does and hands the API its connection. The
+      # migrations create the role NOLOGIN; `db:roles` is what gives it a login and the password below.
+      DB_STORE_PASSWORD: ci-only-store-password-for-the-wp-01-linux-run
+      DATABASE_SESSION_STORE_URL: postgresql://app_session_store:ci-only-store-password-for-the-wp-01-linux-run@127.0.0.1:5433/clinic_system?schema=public
       # The demo clinic the harness signs in to. A test-only password, created by the seed step below.
       DEMO_PASSWORD: 'WalkDemo2026!x'
       RUN_DIR: ${{ github.workspace }}/poc-evidence
@@ -688,6 +693,9 @@ jobs:
       - run: npm ci
         working-directory: server
       - run: npx prisma migrate deploy
+        working-directory: server
+      - name: provision the store role
+        run: npm run db:roles
         working-directory: server
       - name: seed the demo clinic
         run: npx tsx src/cli/demo-clinic.ts --size small
