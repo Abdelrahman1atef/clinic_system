@@ -35,6 +35,11 @@ export interface RecoveryCodeFile {
   salt: string;
   created_at: string;
   installation_id: string | null;
+  /**
+   * The Owner's sign-in address, so the reset tool knows whose password it is resetting without asking a locked-out clinic to remember it. Not a
+   * secret - it is the name on the sign-in screen - and the file is administrator-only anyway.
+   */
+  owner_email?: string;
 }
 
 export interface CreatedRecoveryCode {
@@ -50,7 +55,7 @@ const storedOf = (entry: RecoveryCodeFile): StoredRecoveryCode[] => [{ hash: ent
  * A new code for this installation. `generate` is the shared implementation - one code, of this length - so the alphabet and the hash never drift from
  * the ones the second-factor codes use.
  */
-export const createRecoveryCode = (installationId: string | null, now: Date = new Date()): CreatedRecoveryCode => {
+export const createRecoveryCode = (installationId: string | null, now: Date = new Date(), ownerEmail: string | null = null): CreatedRecoveryCode => {
   const made = generate(1, RECOVERY_CODE_LENGTH);
   const plain = made.plain[0];
   const stored = made.stored[0];
@@ -61,6 +66,7 @@ export const createRecoveryCode = (installationId: string | null, now: Date = ne
     salt: stored.salt,
     created_at: now.toISOString(),
     installation_id: installationId,
+    ...(ownerEmail === null ? {} : { owner_email: ownerEmail }),
   };
   return { display: plain, json: JSON.stringify(file, null, 2) + '\n' };
 };

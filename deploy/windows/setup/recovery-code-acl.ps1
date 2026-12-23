@@ -1,0 +1,55 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  The one definition of "this file is readable by administrators only", used by the step that writes the recovery code and by the step that rotates it.
+
+.DESCRIPTION
+  079 (#531). Two scripts put a recovery code on the disk - the install (`create-recovery-code.ps1`) and the reset, which rotates the code after a
+  successful password change (`reset-admin.ps1`) - and the second one has the harder job: the CLI writes the new file by renaming a temporary over the
+  old one, so the new file inherits the directory's ACL and is readable by every account that can read `Configuration`. A rotation that prints a new
+  code and leaves it world-readable is worse than no rotation at all, because the operator believes it is safe.
+
+  So the grant and the read-back are one function, and both callers use it: written once, asserted once, and the assertion is the same in both places.
+
+  The read-back is the point. `icacls` exits 0 for several shapes that leave the file readable, and a step that trusted the exit code would be the same
+  shape of defect as the probe that reported a `psql` on `PATH` as missing: a line that describes a state the machine is not in.
+#>
+
+$script:AdminsSid = 'S-1-5-32-544'
+$script:SystemSid = 'S-1-5-18'
+
+<#
+  Replaces the file's ACL with inheritance off, Administrators and SYSTEM full control, then reads it back.
+
+  Returns an object: { Ok; Found; Bad } - `Found` is what the file now carries, `Bad` is every entry that should not be there, and `Ok` is `Bad` empty.
+  It never deletes the file; the caller decides, because the two callers want different sentences for the same failure.
+#>
+function Set-RecoveryCodeAclToAdministrators {
+  param([Parameter(Mandatory = $true)][string]$Path)
+
+  $admins = '*S-1-5-32-544'
+  $system = '*S-1-5-18'
+  $output = & icacls.exe $Path '/inheritance:r' '/grant:r' ($admins + ':(F)') ($system + ':(F)') 2>&1 | ForEach-Object { "$_" }
+  if ($LASTEXITCODE -ne 0) {
+    return [pscustomobject]@{ Ok = $false; Found = @(); Bad = @('icacls exited ' + $LASTEXITCODE + ': ' + ($output -join ' ')) }
+  }
+
+  $acl = Get-Acl -LiteralPath $Path
+  $found = @()
+  $bad = @()
+  foreach ($rule in $acl.Access) {
+    $sid = ''
+    try { $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $sid = '' }
+    $found += ($sid + ':' + $rule.FileSystemRights.ToString())
+    $allowed = ($rule.AccessControlType -eq 'Allow') -and
+      (($sid -eq $script:AdminsSid) -or ($sid -eq $script:SystemSid)) -and
+      (($rule.FileSystemRights.ToString()) -match 'FullControl')
+    if (-not $allowed) { $bad += ($sid + ':' + $rule.FileSystemRights.ToString() + ':' + $rule.AccessControlType) }
+  }
+  # Inheritance off is its own assertion: a file whose rules are still inherited from `Configuration` carries whatever that directory carries, and the
+  # entries `Get-Acl` lists for it would be the inherited ones.
+  if (-not $acl.AreAccessRulesProtected) { $bad += 'inheritance is still on, so the directory''s readers can read this file' }
+  if ($found.Count -eq 0) { $bad += 'the file has no access rules at all' }
+
+  return [pscustomobject]@{ Ok = ($bad.Count -eq 0); Found = $found; Bad = $bad }
+}

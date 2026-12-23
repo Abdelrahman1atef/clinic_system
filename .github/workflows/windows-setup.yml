@@ -143,6 +143,15 @@ jobs:
           $ErrorActionPreference = 'Stop'
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-clinic-values.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-clinic-values.ps1 failed at its case above' }
+      # 079 (#531): the recovery code is written where only administrators can read it, the reset shortcut is written elevated, and both assertions can
+      # fail - the ACL is read back by the test itself rather than taken from the script's claim, and the same reader is shown a file that is not
+      # administrators-only so it cannot pass by looking at nothing.
+      - name: the recovery code is administrators-only, and the reset shortcut is elevated
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-reset-admin.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-reset-admin.ps1 failed at its case above' }
       # 079 (#434): the record the setup leaves behind carries the clinic it was given, character for character, and never the password. Before this
       # the values existed only in the setup's temporary folder and in the head of the person who typed them, so a value that came out wrong - an Arabic
       # name that reached the database as question marks (#431) - had nothing on the machine to repair it from.

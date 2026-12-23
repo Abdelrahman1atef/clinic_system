@@ -1,0 +1,130 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  The recovery code is written where only administrators can read it, the reset tool is reachable and elevated, and both assertions can fail.
+
+.DESCRIPTION
+  079 (#531). This feature's whole value is that it works when nothing else does, on a machine with no internet, at the moment a clinic cannot sign in. A
+  case that passes because it ran as the wrong account, or because the file was readable when it should not have been, is worse here than anywhere else -
+  so every case below is paired with the case that would fail if the check were vacuous.
+
+  What is driven, and it is the shipped code rather than a copy:
+
+    1. `create-recovery-code.ps1` with a stub CLI: the file is written, the report says so, and **the ACL is read back by this test, not taken from the
+       script's own claim** - `Get-Acl` here has to see Administrators and SYSTEM and nothing else, with inheritance off;
+    2. the same file with an extra grant on it: this test's own reader has to see the extra entry, which is what proves case 1 is not passing by
+       looking at nothing;
+    3. `create-recovery-code.ps1` when the CLI refuses: a non-zero exit, no file left behind, and a report that says why;
+    4. `new-elevated-shortcut.ps1`: the shortcut's `RunAsUser` bit is set and read back from the bytes, and the same reader reports it absent on a
+       shortcut written without it;
+    5. the two files the shortcut opens are shipped with the payload, and the tool dot-sources the one definition of the ACL rule.
+
+  Exits 0 when every case holds, 1 otherwise. Needs a temporary directory and the node on the runner.
+#>
+param(
+  [string]$RepoRoot = ''
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
+$RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
+
+$script:failures = 0
+function Say { param([string]$Text) Write-Host $Text }
+function Check {
+  param([string]$Name, [bool]$Holds, [string]$Detail)
+  if ($Holds) { Write-Host ('  PASS  ' + $Name) } else { Write-Host ('  FAIL  ' + $Name + ' - ' + $Detail); $script:failures = $script:failures + 1 }
+}
+
+$setup = Join-Path $RepoRoot 'deploy\windows\setup'
+$work = Join-Path ([System.IO.Path]::GetTempPath()) ('kelancare-reset-test-' + [Guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $work -Force
+$node = (Get-Command node -ErrorAction Stop).Source
+
+# A stub for `recovery-code-cli.js create`: it writes a file shaped like the real one and prints a code, so this test is about the install step's own
+# duties - the ACL, the report, the refusal path - and not about the code generator, which `tests/recovery/recovery-code.test.ts` owns.
+$stub = Join-Path $work 'stub-cli.js'
+@'
+const fs = require('fs');
+const path = process.argv[process.argv.indexOf('--path') + 1];
+if (process.env.STUB_REFUSE === '1') { process.stderr.write('the stub refused\n'); process.exit(1); }
+fs.writeFileSync(path, JSON.stringify({ version: 1, code: 'AAAA-BBBB-CCCC', hash: 'x', salt: 'y', created_at: new Date().toISOString(), installation_id: null }), 'utf8');
+process.stdout.write('AAAA-BBBB-CCCC\n');
+'@ | Set-Content -LiteralPath $stub -Encoding ASCII
+
+$env:STUB_REFUSE = '0'
+$codeFile = Join-Path $work 'Configuration\recovery-code.txt'
+$report = Join-Path $work 'report.json'
+$codeOut = Join-Path $work 'code.txt'
+$null = New-Item -ItemType Directory -Path (Split-Path -Parent $codeFile) -Force
+
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setup 'create-recovery-code.ps1') -NodeExe $node -CliScript $stub -EnvFile (Join-Path $work 'none.env') -CodeFile $codeFile -OwnerEmail 'owner@elnasr.clinic' -ReportFile $report -CodeOutFile $codeOut | Out-Null
+$code = $LASTEXITCODE
+Check 'the install step wrote the code file' ($code -eq 0 -and (Test-Path -LiteralPath $codeFile)) ('exit ' + $code)
+
+# Read back independently: this is the assertion the feature exists for, and it must not be the script's own claim about itself.
+$acl = Get-Acl -LiteralPath $codeFile
+$sids = @()
+foreach ($rule in $acl.Access) {
+  try { $sids += ($rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value) } catch { $sids += '?' }
+}
+$onlyAdmins = ($acl.AreAccessRulesProtected) -and (@($sids | Where-Object { $_ -ne 'S-1-5-32-544' -and $_ -ne 'S-1-5-18' }).Count -eq 0) -and ($sids -contains 'S-1-5-32-544')
+Check 'the file is readable by administrators and SYSTEM only, with inheritance off' $onlyAdmins ('protected=' + $acl.AreAccessRulesProtected + ' sids=' + ($sids -join ','))
+
+# And the reader can fail: a file with Users on it must be seen as not-administrators-only. Without this, case above could be passing by looking at
+# nothing at all.
+$loose = Join-Path $work 'loose.txt'
+Set-Content -LiteralPath $loose -Value 'x' -Encoding ASCII
+$null = & icacls.exe $loose '/grant' '*S-1-5-32-545:(R)' 2>&1
+$looseAcl = Get-Acl -LiteralPath $loose
+$looseSids = @()
+foreach ($rule in $looseAcl.Access) {
+  try { $looseSids += ($rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value) } catch { $looseSids += '?' }
+}
+Check 'the same reader sees a file that is not administrators-only' (-not (($looseAcl.AreAccessRulesProtected) -and (@($looseSids | Where-Object { $_ -ne 'S-1-5-32-544' -and $_ -ne 'S-1-5-18' }).Count -eq 0))) ('sids=' + ($looseSids -join ','))
+
+$reportText = Get-Content -LiteralPath $report -Raw
+Check 'the report says what it wrote, and where' (($reportText -match '"ok":true') -and ($reportText -match 'recovery-code\.txt')) $reportText
+Check 'the code the summary prints is the code the file was made from' ((Test-Path -LiteralPath $codeOut) -and ((Get-Content -LiteralPath $codeOut -Raw).Trim() -eq 'AAAA-BBBB-CCCC')) 'code.txt'
+
+# The refusal path: a CLI that exits 1 must leave no file behind for a reset to find.
+$env:STUB_REFUSE = '1'
+$refusedFile = Join-Path $work 'refused\recovery-code.txt'
+$null = New-Item -ItemType Directory -Path (Split-Path -Parent $refusedFile) -Force
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setup 'create-recovery-code.ps1') -NodeExe $node -CliScript $stub -EnvFile (Join-Path $work 'none.env') -CodeFile $refusedFile -ReportFile (Join-Path $work 'refused.json') -CodeOutFile (Join-Path $work 'refused.txt') | Out-Null
+$refusedCode = $LASTEXITCODE
+$env:STUB_REFUSE = '0'
+Check 'a CLI that refuses leaves no code file and a non-zero exit' (($refusedCode -eq 1) -and (-not (Test-Path -LiteralPath $refusedFile))) ('exit ' + $refusedCode)
+
+# The shortcut: the bit is in the file, and the reader can see it missing.
+$link = Join-Path $work 'KelanCare\Reset the administrator password.lnk'
+$target = Join-Path $setup 'reset-admin.cmd'
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setup 'new-elevated-shortcut.ps1') -Path $link -Target $target | Out-Null
+$linkCode = $LASTEXITCODE
+$flags = 0
+if (Test-Path -LiteralPath $link) {
+  $bytes = [System.IO.File]::ReadAllBytes($link)
+  $flags = [System.BitConverter]::ToUInt32($bytes, 0x14)
+}
+Check 'the shortcut is written and asks Windows for administrator rights' (($linkCode -eq 0) -and (($flags -band 0x2000) -ne 0)) ('exit ' + $linkCode + ' flags 0x' + $flags.ToString('X'))
+
+$plain = Join-Path $work 'plain.lnk'
+$shell = New-Object -ComObject WScript.Shell
+$made = $shell.CreateShortCut($plain)
+$made.TargetPath = $target
+$made.Save()
+$plainFlags = [System.BitConverter]::ToUInt32([System.IO.File]::ReadAllBytes($plain), 0x14)
+Check 'a shortcut made without the flag does not read as elevated' (($plainFlags -band 0x2000) -eq 0) ('flags 0x' + $plainFlags.ToString('X'))
+
+# The tool ships beside the one definition of the ACL rule, and the setup's own copy of it is the shipped file.
+$tool = Join-Path $setup 'reset-admin.ps1'
+$toolText = Get-Content -LiteralPath $tool -Raw
+Check 'the reset tool loads the shared ACL rule rather than carrying its own' ($toolText -match "recovery-code-acl\.ps1") 'reset-admin.ps1'
+Check 'the shortcut opens a file the payload carries' (Test-Path -LiteralPath $target) $target
+Check 'the payload copies the whole setup directory, so these files ship' ((Get-Content -LiteralPath (Join-Path $setup 'build-payload.ps1') -Raw) -match "deploy\\\\windows") 'build-payload.ps1'
+
+Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+if ($script:failures -gt 0) { Write-Host ($script:failures.ToString() + ' case(s) failed'); exit 1 }
+Write-Host 'every case holds'
+exit 0

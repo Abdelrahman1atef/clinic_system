@@ -7,7 +7,7 @@
  * It lives here rather than in `src/cli` because it is the recovery service's own code: the alphabet, the hash and the file are one subject, and the
  * reset path is the only caller.
  *
- *   node dist/recovery/recovery-code-cli.js create --path <file> [--installation-id <id>]
+ *   node dist/recovery/recovery-code-cli.js create --path <file> [--installation-id <id>] [--owner-email <address>]
  *   node dist/recovery/recovery-code-cli.js verify --path <file> --code <code>
  *
  * Exit: 0 when the command did what it was asked, 1 when it refused (and the reason on stderr). `verify` exits 1 for a wrong code - that is a refusal,
@@ -23,10 +23,11 @@ interface Options {
   path: string;
   code: string;
   installationId: string | null;
+  ownerEmail: string | null;
 }
 
 export const parseArgs = (argv: string[]): Options => {
-  const options: Options = { command: argv[0] ?? '', path: '', code: '', installationId: null };
+  const options: Options = { command: argv[0] ?? '', path: '', code: '', installationId: null, ownerEmail: null };
   for (let index = 1; index < argv.length; index += 1) {
     const arg = argv[index];
     const next = (): string => {
@@ -38,6 +39,7 @@ export const parseArgs = (argv: string[]): Options => {
     if (arg === '--path') options.path = next();
     else if (arg === '--code') options.code = next();
     else if (arg === '--installation-id') options.installationId = next();
+    else if (arg === '--owner-email') options.ownerEmail = next();
     else throw new Error(`unknown argument: ${arg}`);
   }
   if (options.command !== 'create' && options.command !== 'verify') throw new Error('the command is `create` or `verify`');
@@ -57,7 +59,7 @@ const writeAtomically = (file: string, contents: string): void => {
 
 export const run = (options: Options): number => {
   if (options.command === 'create') {
-    const made = createRecoveryCode(options.installationId);
+    const made = createRecoveryCode(options.installationId, new Date(), options.ownerEmail);
     writeAtomically(options.path, made.json);
     // The code, and nothing else on stdout: the caller prints it in the summary and must not have to parse a sentence to find it.
     process.stdout.write(made.display + '\n');
