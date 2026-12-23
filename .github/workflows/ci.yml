@@ -663,6 +663,14 @@ jobs:
       TS_NODE_TRANSPILE_ONLY: 'true'
       NODE_OPTIONS: --max-old-space-size=2048
       TZ: UTC
+      # 026 (R30): the demo clinic refuses to seed unless every channel provider is the log-only one - its recipients
+      # are fictional, so a real provider would be a real message sent to nobody. The schema defaults are `none`, and
+      # the seeder refuses those as firmly as a live provider, so the job states the three values itself rather than
+      # inheriting a default that cannot seed. `log` is refused in production (MSG-04); this job runs the development
+      # profile, and the e2e stack carries the same three values in server/.env.test.
+      WHATSAPP_PROVIDER: log
+      SMS_PROVIDER: log
+      EMAIL_PROVIDER: log
       # The demo clinic the harness signs in to. A test-only password, created by the seed step below.
       DEMO_PASSWORD: 'WalkDemo2026!x'
       RUN_DIR: ${{ github.workspace }}/poc-evidence
