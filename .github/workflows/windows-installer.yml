@@ -1095,6 +1095,15 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          # The setup's own account of what it did, printed before anything is asserted: a job that throws on a missing file without printing the file that
+          # says why costs a matrix every time, and this job did exactly that once.
+          $resultPath = Join-Path $env:TEMP 'kelancare-setup-result.txt'
+          Write-Host '=== the setup''s own result file'
+          if (Test-Path -LiteralPath $resultPath) {
+            Get-Content -LiteralPath $resultPath | ForEach-Object { Write-Host ('  ' + $_) }
+          } else {
+            Write-Host ('  ' + $resultPath + ' was not written: the setup did not reach its end')
+          }
           $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
           $bin = Join-Path $target 'Host\bin'
           foreach ($file in @('reset-admin.cmd', 'reset-admin.ps1', 'recovery-code-acl.ps1')) {

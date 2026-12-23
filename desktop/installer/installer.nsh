@@ -284,7 +284,7 @@ Function WriteRecoveryCode
     !insertmacro AppendResultLine "recovery: write the code down - if the code and that file are both lost, the way back in is a restore from backup"
     DetailPrint "The recovery code is $R0, in C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only)."
     ${IfNot} ${Silent}
-      MessageBox MB_ICONINFORMATION|MB_OK "Write this down - it is how this clinic's administrator password is reset if it is ever lost.$\r$\n$\r$\n$R0$\r$\n$\r$\nIt is also in C:\ProgramData\Kelancare\Configuration\recovery-code.txt, which only administrators can read. If the code and that file are both lost, the way back in is a restore from backup.$\r$\n$\r$\nThe Start menu has a shortcut for this: KelanCare > Reset the administrator password."
+      MessageBox MB_ICONINFORMATION|MB_OK "Write this down - it is how this clinic's administrator password is reset if it is ever lost.$\r$\n$\r$\n$R0$\r$\n$\r$\nIt is also in C:\ProgramData\Kelancare\Configuration\recovery-code.txt, which only administrators can read. If the code and that file are both lost, the way back in is a restore from backup.$\r$\n$\r$\nThe tool that uses it is in $ClinicHost\bin, and this setup puts a shortcut to it in the Start menu under KelanCare."
     ${EndIf}
   ${Else}
     !insertmacro AppendResultLine "recovery code: NOT written - create-recovery-code.ps1 exited $0"
@@ -319,15 +319,32 @@ Function WriteResetTool
     !insertmacro AppendResultLine "reset tool: $ClinicHost\bin\reset-admin.cmd, beside the rule that restricts the code file"
   ${EndIf}
 
-  nsExec::ExecToStack /TIMEOUT=60000 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\new-elevated-shortcut.ps1" -Path "$SMPROGRAMS\KelanCare\Reset the administrator password.lnk" -Target "$ClinicHost\bin\reset-admin.cmd"'
+  ; **Both paths go in a file, not on the command line.** The installation folder can be Arabic - this product has installed into
+  ; `D:\Programing\عيادة النصر\KelanCare` - and a command line crosses the console's code page on its way to the child: the target arrives truncated at
+  ; its first space, or with its letters replaced by question marks, and no shortcut is written. `create-owner.ps1` takes the clinic's values in a UTF-16
+  ; file for exactly this reason; this is the same input through the same route.
+  FileOpen $8 "$TEMP\kelancare-shortcut.txt" w
+  FileWriteByte $8 0xFF
+  FileWriteByte $8 0xFE
+  FileWriteUTF16LE $8 "$SMPROGRAMS\KelanCare\Reset the administrator password.lnk$\r$\n"
+  FileWriteUTF16LE $8 "$ClinicHost\bin\reset-admin.cmd$\r$\n"
+  FileClose $8
+  nsExec::ExecToStack /TIMEOUT=60000 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\new-elevated-shortcut.ps1" -ValuesFile "$TEMP\kelancare-shortcut.txt"'
   Pop $0
   Pop $7
+  Delete "$TEMP\kelancare-shortcut.txt"
   ${If} $0 == 0
     !insertmacro AppendResultLine "reset shortcut: $SMPROGRAMS\KelanCare\Reset the administrator password.lnk, and Windows is asked for administrator rights when it runs"
   ${Else}
     !insertmacro AppendResultLine "reset shortcut: NOT written - new-elevated-shortcut.ps1 exited $0"
     !insertmacro AppendResultLine "$7"
     DetailPrint "The reset shortcut was not written: new-elevated-shortcut.ps1 exited $0."
+    ; **The operator is told, and the install is not failed.** The tool is in `Host\bin` and runs by hand, so the clinic is not locked out - but an install
+    ; that says it succeeded while a promised way back in is missing is the defect this whole step exists to avoid, and silence is the only unacceptable
+    ; answer. What it must not do is claim a shortcut that is not there.
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONEXCLAMATION|MB_OK "KelanCare is installed and the clinic was created, but the Start menu shortcut for resetting the administrator password could not be written.$\r$\n$\r$\nThe tool itself is there: open $ClinicHost\bin\reset-admin.cmd, which asks Windows for administrator rights when you run it. Write that path down with the recovery code.$\r$\n$\r$\nThe reason is in kelancare-setup.log in your temporary folder."
+    ${EndIf}
   ${EndIf}
 FunctionEnd
 

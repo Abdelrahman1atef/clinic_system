@@ -20,14 +20,30 @@
     -Target "C:\Program Files\KelanCare\Host\bin\reset-admin.cmd"
 #>
 param(
-  [Parameter(Mandatory = $true)][string]$Path,
-  [Parameter(Mandatory = $true)][string]$Target,
+  # **Both paths arrive in a file when the installer calls this.** A command line crosses the console's code page on its way to a child process, and the
+  # installation folder can be Arabic - `D:\Programing\عيادة النصر\KelanCare` is a path this product has already installed into - so a target passed as
+  # an argument arrives truncated at its first space or with its letters replaced by question marks. That is the same lesson `create-owner.ps1` already
+  # carries: the clinic's values go in a UTF-16 file for exactly this reason, and #431 was the Arabic name arriving as question marks.
+  #
+  # Two lines, UTF-16: the shortcut's path, then the file it opens.
+  [string]$ValuesFile = '',
+  [string]$Path = '',
+  [string]$Target = '',
   [string]$Arguments = '',
   [string]$Description = 'Reset the KelanCare administrator password with the recovery code',
   [string]$WorkingDirectory = ''
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ($ValuesFile -ne '') {
+  if (-not (Test-Path -LiteralPath $ValuesFile)) { Write-Host ('the values file is not there: ' + $ValuesFile); exit 1 }
+  $lines = @(Get-Content -LiteralPath $ValuesFile -Encoding Unicode)
+  if ($lines.Count -lt 2) { Write-Host ('the values file needs two lines - the shortcut path and the file it opens - and it has ' + $lines.Count); exit 1 }
+  $Path = ([string]$lines[0]).Trim()
+  $Target = ([string]$lines[1]).Trim()
+}
+if ($Path -eq '' -or $Target -eq '') { Write-Host 'a shortcut needs a path and a target: give -ValuesFile, or -Path and -Target'; exit 1 }
 
 $RunAsUser = 0x2000
 $LinkFlagsOffset = 0x14
