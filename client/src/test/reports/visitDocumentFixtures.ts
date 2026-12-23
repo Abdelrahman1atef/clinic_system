@@ -127,3 +127,69 @@ export const collect = (root: Node): Collected => {
 
 /** Every printed text of the report on one string. */
 export const printed = (root: Node): string => collect(root).texts.join('\n');
+
+export interface TreeElement {
+  name: string;
+  props: Record<string, unknown>;
+}
+
+const isTreeElement = (node: Node): node is TreeElement => {
+  const candidate = node as { name?: unknown; props?: unknown; type?: unknown };
+  return typeof candidate === 'object' && candidate !== null && typeof candidate.name === 'string' && candidate.props !== undefined && candidate.type === undefined;
+};
+
+/** Every element of the report in document order, a function component replaced by what it returns. */
+export const elements = (root: Node): TreeElement[] => {
+  const out: TreeElement[] = [];
+  const walk = (node: Node): void => {
+    if (node === null || node === undefined || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
+    if (isTreeElement(node)) {
+      out.push(node);
+      walk(node.props.children);
+      return;
+    }
+    const element = node as { type?: unknown; props?: Record<string, unknown> };
+    if (element.type === undefined || element.props === undefined) return;
+    const { type, props } = element;
+    if (typeof type === 'function' && !(type as { displayName?: string }).displayName) {
+      walk((type as (p: Record<string, unknown>) => Node)(props));
+      return;
+    }
+    out.push({ name: typeof type === 'function' ? ((type as { displayName?: string }).displayName ?? '') : String(type), props });
+    walk(props.children);
+  };
+  walk(root);
+  return out;
+};
+
+/** The text a part of the tree prints. */
+export const textOf = (node: Node): string =>
+  elements(node)
+    .filter((e) => e.name === 'Text')
+    .map((e) => flat(e.props.children))
+    .join('\n');
+
+/** The innermost element of that kind whose printed text holds every one of these lines - the part that carries a pattern, not the page around it. */
+export const innermostHolding = (root: Node, name: string, lines: string[]): TreeElement | null => {
+  const found = elements(root).filter((e) => e.name === name && lines.every((line) => textOf(e).includes(line)));
+  return found.length > 0 ? found[found.length - 1] : null;
+};
+
+/** The margin under a style: an array of styles applies last-wins, as react-pdf reads it. */
+const marginOf = (style: unknown): number | undefined => {
+  const styles = Array.isArray(style) ? style : [style];
+  return styles.reduce<number | undefined>((margin, one) => {
+    const value = (one as { marginBottom?: unknown } | null | undefined)?.marginBottom;
+    return typeof value === 'number' ? value : margin;
+  }, undefined);
+};
+
+/** Every printed text of a part of the tree with the margin under it, in document order. */
+export const textMargins = (root: Node): { text: string; marginBottom: number | undefined }[] =>
+  elements(root)
+    .filter((e) => e.name === 'Text')
+    .map((e) => ({ text: flat(e.props.children), marginBottom: marginOf(e.props.style) }));

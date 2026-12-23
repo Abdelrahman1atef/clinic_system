@@ -50,6 +50,7 @@ const s = StyleSheet.create({
   para: { fontSize: PRINT.type.body, lineHeight: PRINT.leading.small, marginBottom: PRINT.space.sm, textAlign: 'left' as const },
   paraRtl: { fontSize: PRINT.type.body, lineHeight: PRINT.leading.small, marginBottom: PRINT.space.sm, textAlign: 'right' as const, direction: 'rtl' as const },
   gap: { height: 6 },
+  paraTight: { marginBottom: 0 },
   // the rule under the header sits on each cell, not on the row: a cell that wraps carries the rule down to its own bottom, and a row measured from one line cannot draw it in the wrong place
   tableHead: { flexDirection: 'row' as const, paddingVertical: 2 },
   tableRow: { flexDirection: 'row' as const, borderBottomWidth: 0.5, borderBottomColor: '#dddddd', paddingVertical: 2 },
@@ -88,20 +89,47 @@ export const dayOf = (iso: string): string => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
-/** The wording in paragraphs: a newline starts a new paragraph and an empty line is a gap. `rtl` fixes the direction; left out, every line follows its own first letter. */
-export const Paragraphs = ({ text, rtl }: { text: string; rtl?: boolean }) => (
-  <View>
-    {text.split(/\r?\n/).map((line, i) =>
-      line.trim() === '' ? (
-        <View key={i} style={s.gap} />
-      ) : (
-        <Text key={i} style={(rtl ?? startsArabic(line)) ? s.paraRtl : s.para}>
-          {line}
-        </Text>
-      )
-    )}
-  </View>
-);
+/**
+ * The wording in paragraphs: a newline starts a new paragraph and an empty line is a gap. `rtl` fixes the direction; left out, every line follows its own first
+ * letter. `tight` drops the paragraph gap under the last line, so the block that follows it starts on the next line instead of a paragraph below it.
+ */
+export const Paragraphs = ({ text, rtl, tight }: { text: string; rtl?: boolean; tight?: boolean }) => {
+  const lines = text.split(/\r?\n/);
+  const lastLine = lines.reduce((last, line, i) => (line.trim() === '' ? last : i), -1);
+  return (
+    <View>
+      {lines.map((line, i) =>
+        line.trim() === '' ? (
+          <View key={i} style={s.gap} />
+        ) : (
+          <Text key={i} style={[(rtl ?? startsArabic(line)) ? s.paraRtl : s.para, tight && i === lastLine ? s.paraTight : undefined]}>
+            {line}
+          </Text>
+        )
+      )}
+    </View>
+  );
+};
+
+/**
+ * The two languages of one note: English first and its Arabic directly under it, with no paragraph gap between them - the pairing the prescription's dose lines
+ * already print. A note that exists in both languages then reads as one note printed twice, not as two notes that happen to say the same thing. Each language keeps
+ * its own paragraphs, and a language that is empty is left out.
+ */
+export const PairedWording = ({ en, ar }: { en?: string | null; ar?: string | null }) => {
+  const blocks = [
+    { text: en ?? '', rtl: false },
+    { text: ar ?? '', rtl: true },
+  ].filter((block) => block.text.trim() !== '');
+  if (blocks.length === 0) return null;
+  return (
+    <View>
+      {blocks.map((block, i) => (
+        <Paragraphs key={i} text={block.text} rtl={block.rtl} tight={i < blocks.length - 1} />
+      ))}
+    </View>
+  );
+};
 
 /** A titled box of label / value rows; nothing at all when there is no row. */
 export const InfoBox = ({ title, rows }: { title: string; rows: Row[] }) =>

@@ -5,12 +5,12 @@ import type { ReviewNotice } from '../api/visit-documents';
 import { formatLongDay } from '../utils/date';
 import { renderPdfBlob } from './pdf';
 import {
-  InfoBox, LetterheadBlock, Paragraphs, TitleBlock, VisitDocumentPage, bothNames, letterheadPatientNames, pairOf, patientRows,
+  InfoBox, LetterheadBlock, PairedWording, TitleBlock, VisitDocumentPage, bothNames, letterheadPatientNames, pairOf, patientRows,
 } from './visitDocumentParts';
 
 /**
  * v1.63.14 (MVP §29 VD6, VD9): the review notice - a short A4 courtesy note (one page even with a long reason) printed from the visit's live data (nothing numbered or stored): letterhead, the
- * title in both languages, the patient, the follow-up date (and time) and reason set large, the clinic's wording as an Arabic and an English block, the doctor.
+ * title in both languages, the patient, the follow-up date (and time) and reason set large, the clinic's wording as one note in both languages (English first, its Arabic directly under it), the doctor.
  * No number, no signature box, no mark.
  */
 export interface ReviewNoticeProps {
@@ -55,14 +55,9 @@ export const ReviewNoticeReport = ({ notice, logo, tEn, tAr, language }: ReviewN
         {followUp.reason && <Text style={local.followUpLine}>{`${pair('visitDocumentReports.follow_up_reason')}: ${followUp.reason}`}</Text>}
         {doctor && <Text style={local.followUpLine}>{`${pair('visitDocumentReports.doctor')}: ${bothNames(doctor.name, doctor.name_ar)}`}</Text>}
       </View>
-      {notice.body_ar.trim() !== '' && (
+      {(notice.body_en.trim() !== '' || notice.body_ar.trim() !== '') && (
         <View style={local.wording}>
-          <Paragraphs text={notice.body_ar} rtl />
-        </View>
-      )}
-      {notice.body_en.trim() !== '' && (
-        <View style={local.wording}>
-          <Paragraphs text={notice.body_en} rtl={false} />
+          <PairedWording en={notice.body_en} ar={notice.body_ar} />
         </View>
       )}
     </VisitDocumentPage>
