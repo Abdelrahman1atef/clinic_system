@@ -2425,6 +2425,9 @@ model ClinicalCatalogItem {
   tooth_status          ToothStatus?
   is_system             Boolean             @default(false)
   is_active             Boolean             @default(true)
+  /// Fingerprint of the content the product shipped when it last wrote this row (docs/agents/content-packs.md, #604).
+  /// An update writes the row only while its content still matches it; a clinic's edit is never overwritten.
+  seed_hash             String?             @db.VarChar(64)
   created_at            DateTime            @default(now())
   updated_at            DateTime            @updatedAt
 
@@ -6119,6 +6122,8 @@ model TextSuggestion {
   sort_order      Int                    @default(0)
   is_active       Boolean                @default(true)
   seed_key        String?                @db.VarChar(80)
+  /// Fingerprint of the content the product shipped when it last wrote this row (docs/agents/content-packs.md, #604).
+  seed_hash       String?                @db.VarChar(64)
   search_text     String                 @default("")
   created_at      DateTime               @default(now())
   updated_at      DateTime               @updatedAt
