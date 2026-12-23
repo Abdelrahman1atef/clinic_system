@@ -415,7 +415,21 @@ jobs:
           #   f5a260dd - every job green and `publish` cancelled at 10:50:14Z by the shared `publish-master` group, the same
           #              defect, and also before the per-run group. Nothing deploys a merge from before #87, so the drop is
           #              recorded rather than re-published.
-          KNOWN_MISSING: ""
+          #   2026-12-23 - two commits whose whole run was cancelled, which is a different shape from the two above (there
+          #   the run finished and only `publish` was dropped). Recording them was a decision, not a shrug: see below.
+          #   ecef61d1 - `CI main` push run 51182235734 was cancelled mid-flight on 2026-12-22, so its `publish` job never
+          #              built an image. `rerun-failed-jobs` (attempt 2) re-ran the cancelled *test* jobs and did not restore
+          #              the cancelled `publish` job at all - it is absent from attempt 2's job list - and that is not
+          #              documented anywhere obvious, which is what makes "just re-run it" quietly not work. Restoring the
+          #              images would mean a full re-run of the workflow, 45-60 minutes for one commit, to publish a tree that
+          #              `e5e2989d`, `0a8716d8` and `b5fc3bf9` have already superseded.
+          #   70946cd8 - `CI main` push run 51190817718, the same shape: cancelled from `build` onward on 2026-12-22, and the
+          #              cheap re-run does not restore `publish` for the same reason. Same supersession.
+          #   Nothing deploys a commit from before those merges, and that is checked rather than assumed: no workflow here
+          #   has a deploy job, `publish` pushes only `<sha>` tags (there is no `latest`), and the clinic install takes
+          #   `IMAGE_TAG` from `deploy/.env` through `deploy/scripts/deploy.sh`, so an old sha is deployed only when a
+          #   person types it. If someone needs one of these two deployable, a targeted rebuild is the right answer.
+          KNOWN_MISSING: "ecef61d126cb182306f898948ce9f90dd5cd0698 70946cd88c6f89dd61d18ee3026a48ff3266bb03"
           # A run that has not concluded gets this long before the sweep stops waiting and calls it a missing image. The
           # bound is the point: an exemption with no bound becomes the bug it was meant to catch.
           STUCK_HOURS: '6'
