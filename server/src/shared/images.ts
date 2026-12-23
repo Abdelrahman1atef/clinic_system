@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import multer from 'multer';
+import { Jimp, JimpMime } from 'jimp';
 import type { NextFunction, Request, Response } from 'express';
 import type { Readable } from 'stream';
 import { logger } from '../config/logger';
@@ -15,6 +16,23 @@ import { MULTIPART_FIELD_LIMITS } from './multipart';
  * records: replacing one removes the previous file once the new key is saved.
  */
 export const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * What a phone may send us. A photograph taken on a phone is three to eight megabytes and the ceiling for a stored image
+ * is two, so the bytes are brought down before anything measures or charges them: decoded once, resized to a bounded
+ * longest edge, re-encoded. `IMAGE_MAX_BYTES` now describes what is stored and what the plan is charged for, not what a
+ * clinic is allowed to choose in the camera app.
+ */
+export const IMAGE_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
+
+/** The longest edge an image keeps. A patient's face or a logo is legible well below a phone's native resolution. */
+export const IMAGE_MAX_EDGE = 1600;
+
+/** High enough that a resized photograph is not visibly worse than the original at the size it is printed or shown. */
+const IMAGE_JPEG_QUALITY = 82;
+
+/** The floor the edge is taken down to when a format cannot otherwise be brought under the ceiling (a large transparent PNG). */
+export const IMAGE_MIN_EDGE = 480;
 
 /** Who the image belongs to: the organisation's logo, a user's photo (`avatar`) or a patient's photo. */
 export type ImageKind = 'logo' | 'avatar' | 'photo';
@@ -44,12 +62,68 @@ export const imageUrl = (path: string, key: string | null | undefined): string |
 
 const refusal = (key: 'image.invalid_type' | 'image.too_large') => new AppError(422, key, [{ field: 'file', key }]);
 
-/** The image's own format, or a 422 refusal (`image.invalid_type` / `image.too_large`). */
-export const checkImage = (buffer: Buffer): { ext: ImageExt; mime: string } => {
-  if (buffer.length > IMAGE_MAX_BYTES) throw refusal('image.too_large');
+/** What the bytes are, decided from the bytes and never from the name or the declared type (`image.invalid_type` otherwise). */
+const checkType = (buffer: Buffer): { ext: ImageExt; mime: string } => {
   const detected = detectFileType(buffer);
   if (!detected || !(detected.ext in IMAGE_MIME)) throw refusal('image.invalid_type');
   return { ext: detected.ext as ImageExt, mime: detected.mime };
+};
+
+/** The image's own format and its stored size, or a 422 refusal (`image.invalid_type` / `image.too_large`). */
+export const checkImage = (buffer: Buffer): { ext: ImageExt; mime: string } => {
+  if (buffer.length > IMAGE_MAX_BYTES) throw refusal('image.too_large');
+  return checkType(buffer);
+};
+
+/**
+ * The bytes as they will be stored: recognised first, then brought under the stored ceiling if they are not already.
+ *
+ * Order matters and is the point of this function. The signature check runs on the bytes exactly as they arrived, so a file
+ * that is not a JPEG or a PNG is refused before anything decodes it. Only then is the picture decoded, and it is decoded
+ * only to be resized: an image already within both limits is returned untouched, so an existing logo keeps its exact bytes
+ * and no upload that works today starts looking different.
+ *
+ * Format on re-encode: a JPEG stays a JPEG. A PNG keeps its format only when it carries transparency, because that is the
+ * one thing a PNG does that a JPEG cannot; a PNG without it is a photograph in the wrong container, and writing it back as
+ * a PNG would leave it as large as it started, which is the problem being solved. The key's extension follows the result,
+ * so the stored file's name never lies about its format.
+ */
+export const prepareImage = async (buffer: Buffer): Promise<{ buffer: Buffer; ext: ImageExt; mime: string }> => {
+  const detected = checkType(buffer);
+  let image: Awaited<ReturnType<typeof Jimp.read>>;
+  try {
+    image = await Jimp.read(buffer);
+  } catch {
+    // The signature said JPEG or PNG but the bytes will not decode: a truncated or corrupt file is not an image we can store.
+    throw refusal('image.invalid_type');
+  }
+  const { width, height } = image.bitmap;
+  const longest = Math.max(width, height);
+  if (buffer.length <= IMAGE_MAX_BYTES && longest <= IMAGE_MAX_EDGE) {
+    return { buffer, ext: detected.ext, mime: detected.mime };
+  }
+  const keepPng = detected.ext === '.png' && image.hasAlpha();
+  const encode = async () =>
+    Buffer.from(keepPng ? await image.getBuffer(JimpMime.png) : await image.getBuffer(JimpMime.jpeg, { quality: IMAGE_JPEG_QUALITY }));
+  let edge = longest;
+  const shrinkTo = (target: number) => {
+    if (width >= height) image.resize({ w: target });
+    else image.resize({ h: target });
+    edge = target;
+  };
+  if (edge > IMAGE_MAX_EDGE) shrinkTo(IMAGE_MAX_EDGE);
+  let out = await encode();
+  // A PNG keeps its size in a way a JPEG does not: a transparent picture re-encoded at 1600 px can still be several
+  // megabytes. Rather than refuse it, take the edge down until it fits - a logo at 900 px is still a logo - and only
+  // refuse at the floor, where the picture would no longer be worth storing.
+  while (out.length > IMAGE_MAX_BYTES && edge > IMAGE_MIN_EDGE) {
+    shrinkTo(Math.max(IMAGE_MIN_EDGE, Math.floor(edge * 0.75)));
+    out = await encode();
+  }
+  if (out.length > IMAGE_MAX_BYTES) throw refusal('image.too_large');
+  return keepPng
+    ? { buffer: out, ext: '.png', mime: 'image/png' }
+    : { buffer: out, ext: '.jpg', mime: 'image/jpeg' };
 };
 
 /** Checks and writes the image; returns its storage key (the caller saves it on the owner record). */
@@ -84,13 +158,25 @@ export const IMAGE_CACHE_CONTROL = 'private, max-age=300';
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: IMAGE_MAX_BYTES, files: 1, fields: 5, fieldSize: 1024, ...MULTIPART_FIELD_LIMITS },
+  limits: { fileSize: IMAGE_UPLOAD_MAX_BYTES, files: 1, fields: 5, fieldSize: 1024, ...MULTIPART_FIELD_LIMITS },
 }).single('file');
 
 /** The multipart `file` of an image upload (memory storage, one file, 2 MB) — multer errors become `AppError`s. */
 export const uploadImage = (req: Request, res: Response, next: NextFunction) => {
   upload(req, res, (err: unknown) => {
-    if (!err) return next();
+    if (!err) {
+      // The bytes every caller downstream sees are the bytes that will be stored, so the plan's `storage_bytes` charge and
+      // the record's `*_bytes` column both describe the file that exists rather than the one the camera produced.
+      const file = req.file;
+      if (!file) return next();
+      prepareImage(file.buffer).then((prepared) => {
+        file.buffer = prepared.buffer;
+        file.size = prepared.buffer.length;
+        file.mimetype = prepared.mime;
+        next();
+      }, next);
+      return;
+    }
     if (err instanceof multer.MulterError) {
       if (err.code === 'LIMIT_FILE_SIZE') return next(refusal('image.too_large'));
       if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') return next(badRequest('errors.document_single_file'));
