@@ -42,6 +42,11 @@ export interface Attempt {
    */
   attempt_id: string;
   scope: AttemptScope;
+  /**
+   * The destination this run wrote to, recorded with the run rather than read from the settings afterwards. After a destination change the setting says
+   * where the next backup goes, and this says where this one went - two different facts that a screen must not merge.
+   */
+  target: string | null;
   started_at: string;
   finished_at: string;
   outcome: AttemptOutcome;
@@ -83,6 +88,8 @@ export interface RecoveryState {
   service_started_at: string | null;
   /** The last scheduled tick that ran, whatever it did. Its age is how a dead service is detected. */
   last_tick_at: string | null;
+  /** The account the service process is actually running as, read from its own identity at startup. Null when it could not be read. */
+  service_account: string | null;
   last_attempt: Attempt | null;
   last_success: Attempt | null;
   last_failure: Attempt | null;
@@ -117,6 +124,7 @@ export const emptyState = (): RecoveryState => ({
   installation_id: null,
   service_started_at: null,
   last_tick_at: null,
+  service_account: null,
   last_attempt: null,
   last_success: null,
   last_failure: null,
@@ -141,6 +149,7 @@ const normalizeAttempt = (attempt: Attempt | null | undefined): Attempt | null =
     ...attempt,
     attempt_id: typeof attempt.attempt_id === 'string' ? attempt.attempt_id : '',
     scope: attempt.scope === 'database_only' || attempt.scope === 'database_and_documents' ? attempt.scope : 'unknown',
+    target: typeof attempt.target === 'string' ? attempt.target : null,
   };
 };
 

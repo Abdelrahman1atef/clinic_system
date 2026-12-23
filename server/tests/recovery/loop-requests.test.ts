@@ -15,6 +15,7 @@ import { createRecoveryService, runServiceLoop, type LoopDeps, type RecoveryServ
 import { newRequestId, publishRequest, readResult, type RecoveryRequest } from '../../src/recovery/requests';
 import { readSettings, settingsPath } from '../../src/recovery/settings';
 import { emptyState, type RecoveryState } from '../../src/recovery/state';
+import { productStatusPath, readProductStatus } from '../../src/recovery/statusfile';
 
 const OK_LINE = 'backup: ok 20261223T100000Z (hourly/20261223T100000Z.dump.age)';
 
@@ -124,6 +125,8 @@ const harness = (options: { guard?: ChildResult; backup?: () => Promise<ChildRes
       if (holder.sleeps >= limit) holder.stop = true;
     },
     isStopping: () => holder.stop,
+    // The account the process is running as, as the service asks itself once at startup. Recorded in the state and published for the proof to compare.
+    readAccount: () => 'nt service\\clinic-recovery',
   };
   return { deps, state: () => holder.state, calls, stop: () => (holder.stop = true) };
 };
@@ -182,6 +185,25 @@ describe('a backup asked for from the product', () => {
     publishRequest(harnessed.deps.config.recoveryDir, backupRequest());
     await runServiceLoop(harnessed.deps);
     expect(harnessed.state().last_attempt?.scope).toBe('unknown');
+  });
+});
+
+describe('what the product reads', () => {
+  it('publishes the account it is running as, the verdict and the last run, in one document', async () => {
+    const harnessed = harness({ iterations: 2 });
+    publishRequest(harnessed.deps.config.recoveryDir, backupRequest());
+    await runServiceLoop(harnessed.deps);
+
+    const published = readProductStatus(productStatusPath(harnessed.deps.config.recoveryDir));
+    expect(published.readable).toBe(true);
+    // The account is the process's own answer, not the one the service definition named.
+    expect(published.status?.service.account).toBe('nt service\\clinic-recovery');
+    expect(published.status?.verdict).toBeDefined();
+    expect(published.status?.settings.path).toBe(target);
+    expect(published.status?.last_success?.scope).toBe('database_and_documents');
+    expect(published.status?.last_success?.target).toBe(target);
+    expect(published.status?.last_success?.attempt_id).toBeTruthy();
+    expect(published.status?.requests.last?.state).toBe('applied');
   });
 });
 

@@ -28,6 +28,7 @@ import { absentKeyCheck, runKeyCheck } from '../recovery/key-check';
 import { createLogger } from '../recovery/log';
 import { runRehearsal } from '../recovery/rehearsal';
 import { createRecoveryService, defaultFileExists, runServiceLoop } from '../recovery/service';
+import { readProcessAccount } from '../recovery/identity';
 import { resolveSettings, settingsPath } from '../recovery/settings';
 import { buildStatus, exitCodeFor, formatStatus } from '../recovery/status';
 import { emptyState, readState, writeState, type RecoveryState } from '../recovery/state';
@@ -139,6 +140,8 @@ const main = async (): Promise<number> => {
       now: () => new Date(),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       isStopping: () => stopping.value,
+      // Recorded in the state and the status file, so a proof can compare the account the process runs as with the one the service definition named.
+      readAccount: () => readProcessAccount(spawnChild),
       register: (service) => {
         running = service;
       },

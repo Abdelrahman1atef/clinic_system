@@ -141,6 +141,8 @@ export interface RunBackupInput {
   daily: boolean;
   /** Minted by the service before the run starts, and carried into the run row and the manifest by the shell. */
   attemptId: string;
+  /** The destination this run is about to write to, recorded with the attempt so a later settings change cannot rewrite history. */
+  target: string | null;
 }
 
 export const runBackup = async (input: RunBackupInput, spawn: SpawnFn = spawnChild): Promise<Attempt> => {
@@ -157,6 +159,7 @@ export const runBackup = async (input: RunBackupInput, spawn: SpawnFn = spawnChi
   return {
     attempt_id: input.attemptId,
     scope: classification.scope,
+    target: input.target,
     started_at: input.startedAt.toISOString(),
     finished_at: finishedAt.toISOString(),
     outcome: classification.outcome,

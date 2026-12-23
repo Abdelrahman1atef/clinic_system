@@ -134,12 +134,24 @@ export class RequestQueueFullError extends Error {
  */
 export const publishRequest = (recoveryDir: string, request: RecoveryRequest, options: { maxUnclaimed?: number } = {}): string => {
   ensureRequestDirs(recoveryDir);
+  return publishRequestFile(requestsDir(recoveryDir), request, options);
+};
+
+/**
+ * Publish into a directory that already exists, without creating anything.
+ *
+ * This is the form the product uses. It is granted permission to create a file in `Recovery\requests` and nothing else - not to create the directory, not
+ * to touch its siblings - so a publisher that made the directory would be a publisher that needs a wider grant than the one the boundary document
+ * allows. A missing directory is therefore an error here rather than something to fix by creating it: it means the service has not started yet, which
+ * the caller reports as exactly that.
+ */
+export const publishRequestFile = (directory: string, request: RecoveryRequest, options: { maxUnclaimed?: number } = {}): string => {
   const limit = options.maxUnclaimed ?? MAX_UNCLAIMED_REQUESTS;
-  const pending = listPending(recoveryDir).length;
+  const pending = listPendingIn(directory).length;
   if (pending >= limit) throw new RequestQueueFullError(pending);
-  const file = path.join(requestsDir(recoveryDir), `${request.request_id}.json`);
+  const file = path.join(directory, `${request.request_id}.json`);
   if (fs.existsSync(file)) throw new Error(`a request with id ${request.request_id} is already published`);
-  const temporary = path.join(requestsDir(recoveryDir), `${request.request_id}.tmp`);
+  const temporary = path.join(directory, `${request.request_id}.tmp`);
   fs.writeFileSync(temporary, `${JSON.stringify(request, null, 2)}\n`, 'utf8');
   fs.renameSync(temporary, file);
   return file;
@@ -151,17 +163,20 @@ export interface PendingRequest {
 }
 
 /** The unclaimed requests, oldest first. A file that does not parse is left alone and reported by `status`, not deleted here. */
-export const listPending = (recoveryDir: string): PendingRequest[] => {
+export const listPending = (recoveryDir: string): PendingRequest[] => listPendingIn(requestsDir(recoveryDir));
+
+/** The unclaimed requests in one directory, oldest first. Split from `listPending` so a reader can be pointed at the queue itself. */
+export const listPendingIn = (directory: string): PendingRequest[] => {
   let names: string[];
   try {
-    names = fs.readdirSync(requestsDir(recoveryDir));
+    names = fs.readdirSync(directory);
   } catch {
     return [];
   }
   const pending: PendingRequest[] = [];
   for (const name of names) {
     if (!name.endsWith('.json')) continue;
-    const file = path.join(requestsDir(recoveryDir), name);
+    const file = path.join(directory, name);
     const read = readRequestFile(file);
     if (read.request) pending.push({ file, request: read.request });
   }

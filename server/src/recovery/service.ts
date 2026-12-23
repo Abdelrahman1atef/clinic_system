@@ -29,11 +29,13 @@ import { answerBackupNow, applyDestinationRequest } from './apply';
 import { claimedDir, claimRequest, countExpired, ensureRequestDirs, expireUnclaimed, latestResult, listPending, retireClaimed, writeResult, type PendingRequest } from './requests';
 import { runBackup } from './run';
 import { resolveSettings, settingsPath } from './settings';
-import { dailyAt, isDue, nextDue } from './schedule';
+import { buildProductStatus, productStatusPath, writeProductStatus } from './statusfile';
+import { HOURLY_INTERVAL_MINUTES, dailyAt, isDue, nextDue } from './schedule';
 import {
   emptyState,
   mergeState,
   readState,
+  verdictOf,
   writeState as writeStateFile,
   type Attempt,
   type AttemptOutcome,
@@ -165,6 +167,7 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
           startedAt: now,
           daily,
           attemptId,
+          target: config.targetWindowsPath,
         },
         spawnHeld,
       );
@@ -279,6 +282,11 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
 export interface LoopDeps extends ServiceDeps {
   sleep: (ms: number) => Promise<void>;
   isStopping: () => boolean;
+  /**
+   * The account this process is running as, read from its own identity. Optional so a test does not have to shell out, and best effort in production:
+   * a null account is a missing fact, not a failure.
+   */
+  readAccount?: () => Promise<string | null> | string | null;
   /** Called once the service exists, so a signal handler can terminate the run in progress instead of waiting for WinSW's timeout. */
   register?: (service: RecoveryService) => void;
 }
@@ -313,12 +321,37 @@ export const runServiceLoop = async (deps: LoopDeps): Promise<void> => {
   let resolved = resolveSettings({ config: deps.config, settingsFile, now: deps.now() });
   service.reconfigure(resolved.config, resolved.applied);
 
+  // Asked once, of the process itself. The service definition's account is a statement of intent; this is the fact the proof compares against.
+  const account = deps.readAccount ? await deps.readAccount() : null;
+
   const initial = service.current();
   if (initial.service_started_at === null) {
     initial.service_started_at = deps.now().toISOString();
     initial.installation_id = deps.config.installationId;
   }
+  initial.service_account = account;
   deps.writeState(deps.config.statePath, initial);
+
+  /**
+   * Publish what the product reads, after every attempt, every answered request and every settings change. One file, one shape, written atomically: the
+   * API is granted read on this and nothing else in the recovery directory.
+   */
+  const publishStatus = (): void => {
+    const current = service.current();
+    const verdict = verdictOf({
+      state: current,
+      readable: true,
+      missing: false,
+      now: deps.now(),
+      intervalMinutes: HOURLY_INTERVAL_MINUTES,
+      targetConfigured: resolved.config.targetWindowsPath !== null,
+    });
+    writeProductStatus(
+      productStatusPath(deps.config.recoveryDir),
+      buildProductStatus({ state: current, verdict: verdict.verdict, reasons: verdict.reasons, account, now: deps.now() }),
+    );
+  };
+  publishStatus();
   deps.log('service_started', {
     installation: deps.config.installationId,
     target: resolved.config.targetWindowsPath,
@@ -408,6 +441,7 @@ export const runServiceLoop = async (deps: LoopDeps): Promise<void> => {
       JSON.stringify(state.settings) !== before.settings || JSON.stringify(summary) !== before.requests || claimed.length > 0;
     service.noteRequests(summary);
     if (changed) deps.writeState(deps.config.statePath, state);
+    if (changed || due) publishStatus();
 
     if (due) continue;
 
