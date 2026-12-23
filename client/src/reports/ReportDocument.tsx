@@ -363,7 +363,7 @@ export const ReportSection = ({ title, lines, rtl, compact = false, variant = 's
         </View>
       )}
       {!totals && labelled.length > 0 && (
-        <View style={wide ? [styles.blockWide] : [styles.block, anchor]}>
+        <View style={wide ? [styles.blockWide] : [styles.block, ...(compact ? [{ width: PRINT.a5.blockWidth }] : []), anchor]}>
           {labelled.map((line, i) => (
             <View key={i} style={[wide ? (rtl ? styles.rowWideRtl : styles.rowWide) : rtl ? styles.lineReverse : styles.line, ...(compact ? [styles.lineA5] : [])]}>
               <Text style={[wide ? styles.labelWide : styles.label, rtl ? styles.gapRtl : styles.gapLtr]}>{line.label}</Text>
