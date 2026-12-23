@@ -15,8 +15,14 @@ on:
     paths:
       - 'desktop/**'
       - 'deploy/windows/**'
-      # 079 (WP-03 T128): the notices generator the payload build runs, and the texts it quotes, are inputs to this artifact.
-      - 'scripts/**'
+      # 079 (WP-03 T128, #563): the generator and the texts it quotes are inputs to this artifact, and these four files are the whole of what the
+      # payload build reads outside its own tree. Not `scripts/**`: a change to an unrelated script in that directory does not reach the setup, and a
+      # Windows package built for it is a package nobody asked for. Not `scripts/tests/**` either - the build does not run the guard, and `ci.yml` runs
+      # it on every pull request with no path filter - and not `scripts/notices/README.md`, which the generator does not read.
+      - 'scripts/third-party-notices.mjs'
+      - 'scripts/notices/components.json'
+      - 'scripts/notices/LGPL-3.0.txt'
+      - 'scripts/notices/exceptions.json'
       - '.github/workflows/windows-installer.yml'
   workflow_dispatch:
 
