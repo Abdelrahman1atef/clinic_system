@@ -1,7 +1,8 @@
 import redis from '../../config/redis';
 import { logger } from '../../config/logger';
 import { cacheConfigured, cacheKey } from '../../shared/cache';
-import { FEATURE_KEYS, MODULES, SUB_FEATURES } from '../../config/modules';
+import { env, type DeploymentProfile } from '../../config/env';
+import { FEATURE_KEYS, MODULE_KEYS, MODULES, SUB_FEATURES } from '../../config/modules';
 import * as entitlementRepository from './entitlement.repository';
 
 /** Why a key is (not) entitled — what the console's *Features* tab shows as source chips. */
@@ -29,11 +30,31 @@ const TTL_SECONDS = 60;
 
 const keyOf = (organizationId: string) => cacheKey(organizationId, 'entitlements');
 
+/**
+ * 079 WP-02 (#552): a local installation has no plan, so it has nothing to withhold.
+ *
+ * The plan exists because a platform administrator sells modules per clinic. A local installation has no platform administrator - the console prefix is
+ * refused for it - and no plan record, so every module this build can run is included, and the screen that tells an owner to "ask the owner about the plan"
+ * must be unreachable there.
+ *
+ * `sources` is empty on purpose rather than filled with plausible values: nothing was consulted, and a source chip claiming `plan: true` would be a lie a
+ * reader could not tell from a hosted clinic that really bought the module. The console that renders those chips is not served on this profile anyway.
+ */
+export const localEntitlements = (): Entitlements => ({
+  modules: [...MODULE_KEYS],
+  readOnlyModules: [],
+  features: [...FEATURE_KEYS],
+  sources: {},
+});
+
 /** Pure resolution of MVP §25 P32 — exported for the table test. */
 export const compute = (
   inputs: Awaited<ReturnType<typeof entitlementRepository.findInputs>>,
-  now: Date
+  now: Date,
+  profile: DeploymentProfile = 'hosted'
 ): Entitlements => {
+  // #552: on a local installation the inputs are not consulted at all. The default keeps every existing caller and table case on the hosted path.
+  if (profile === 'local') return localEntitlements();
   const plan = new Set(inputs.planKeys);
   const overrides = new Map(inputs.overrides.filter((o) => o.ends_at > now).map((o) => [o.key, o]));
   const specialtySlugs = new Set(inputs.specialties.map((s) => s.slug));
@@ -124,7 +145,13 @@ export const withheldReason = async (organizationId: string, key: string): Promi
  * serving a plan that has been taken away, accepted for this app at this scale. The 60 s TTL still bounds the one input
  * that changes with time rather than with a write: an override whose `ends_at` passes.
  */
-export const resolve = async (organizationId: string): Promise<Entitlements> => {
+export const resolve = async (
+  organizationId: string,
+  profile: DeploymentProfile = env.DEPLOYMENT_PROFILE
+): Promise<Entitlements> => {
+  // #552: a local installation skips the stamp, the cache and the inputs. There is no plan to read, so there is nothing to keep fresh - and this is the
+  // path `requirePermission` takes on every request, so the bypass also takes a stamp query and a Redis probe off it.
+  if (profile === 'local') return localEntitlements();
   const key = keyOf(organizationId);
   let version = '0';
   // The stamp is what makes the cache follow a change the API never heard about. The version stamp only moves when this

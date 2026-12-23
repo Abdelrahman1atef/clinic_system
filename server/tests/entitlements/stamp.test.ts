@@ -93,3 +93,41 @@ describe('entitlement resolution follows a plan written behind the API', () => {
     }
   });
 });
+
+/**
+ * 079 WP-02 (#552): on a local installation `resolve` must not read the plan at all. This is the failure path the bypass is for - a resolution that still
+ * consults `findInputs` would pass every unit test above and still gate a clinic on a plan it has no way to have - so the spy is asserted to be zero.
+ */
+describe('a local installation resolves without reading a plan (079 #552)', () => {
+  let ctx2: SeededContext;
+
+  beforeAll(async () => {
+    await resetDb();
+    ctx2 = await seedOrgBranchAdmin();
+    const plan = await prisma.plan.create({
+      data: { code: 'local-narrow', name: 'Narrow', name_ar: 'ضيق', module_keys: ['core.patients'] },
+    });
+    await prisma.organization.update({ where: { id: ctx2.organizationId }, data: { plan_id: plan.id } });
+    await entitlementService.bust(ctx2.organizationId);
+  });
+
+  it('entitles every module and reads neither the inputs nor the stamp', async () => {
+    const inputsSpy = jest.spyOn(entitlementRepository, 'findInputs');
+    const stampSpy = jest.spyOn(entitlementRepository, 'findStamp');
+    try {
+      const e = await entitlementService.resolve(ctx2.organizationId, 'local');
+      expect(e.modules).toContain('core.accounting');
+      expect(e.readOnlyModules).toEqual([]);
+      expect(inputsSpy).not.toHaveBeenCalled();
+      expect(stampSpy).not.toHaveBeenCalled();
+    } finally {
+      inputsSpy.mockRestore();
+      stampSpy.mockRestore();
+    }
+  });
+
+  it('the same organisation on the hosted path is withheld, which is what makes the case above a bypass rather than a change', async () => {
+    const hosted = await entitlementService.resolve(ctx2.organizationId, 'hosted');
+    expect(hosted.readOnlyModules).toContain('core.accounting');
+  });
+});

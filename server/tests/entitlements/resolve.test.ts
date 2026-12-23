@@ -1,5 +1,5 @@
-import { compute } from '../../src/modules/entitlement/entitlement.service';
-import { ESSENTIAL_MODULE_KEYS, MODULES } from '../../src/config/modules';
+import { compute, localEntitlements, withheldReasonOf } from '../../src/modules/entitlement/entitlement.service';
+import { ESSENTIAL_MODULE_KEYS, FEATURE_KEYS, MODULE_KEYS, MODULES } from '../../src/config/modules';
 
 /** 028 (§25 P32): plan ∋ / ∌, override on / off / expired, specialty has / lacks, flag on / off / scheduled, essentials. */
 const NOW = new Date('2026-10-15T12:00:00Z');
@@ -85,5 +85,41 @@ describe('entitlement resolution (P32)', () => {
     const r = compute(inputs({ overrides: [{ key: 'core.segmentation', enabled: false, ends_at: later }], flags: [{ key: 'core.segmentation', default_enabled: true, starts_at: null }] }), NOW);
     expect(r.sources['core.segmentation']).toMatchObject({ plan: true, override: 'off', specialty: true, flag: true, essential: false });
     expect(r.sources['core.patients']).toMatchObject({ essential: true });
+  });
+});
+
+/**
+ * 079 WP-02 (#552): a local installation has no plan to consult. Every module and every sub-feature is entitled whatever the inputs say, nothing is
+ * withheld, and the "ask the owner about the plan" screen is therefore unreachable. The last case is the one that matters: hosted is untouched.
+ */
+describe('a local installation has no plan (079 #552)', () => {
+  const nothing = { planKeys: [], overrides: [], specialties: [], flags: [] };
+
+  it('entitles every module and every feature, including the ones a hosted plan would withhold', () => {
+    const e = compute(inputs(nothing), NOW, 'local');
+    expect(e.modules).toEqual([...MODULE_KEYS]);
+    expect(e.features).toEqual([...FEATURE_KEYS]);
+    expect(e.readOnlyModules).toEqual([]);
+    expect(e.modules).toContain('core.accounting');
+    expect(e.modules).toContain('core.communication.manual');
+  });
+
+  it('withholds no module, so no screen can render the not-in-plan message', () => {
+    const e = compute(inputs(nothing), NOW, 'local');
+    // Every module key, which is what the permission filter and `withheldReason` are asked about. A new module added to
+    // `MODULES` is covered by this loop without anyone editing the test, which is the point of it.
+    for (const key of MODULE_KEYS) expect(withheldReasonOf(e, key)).toBeNull();
+  });
+
+  it('records no entitlement source, because nothing was consulted', () => {
+    expect(compute(inputs(nothing), NOW, 'local').sources).toEqual({});
+    expect(localEntitlements().sources).toEqual({});
+  });
+
+  it('does not change hosted: the same empty inputs still withhold everything but the essentials', () => {
+    const hosted = compute(inputs(nothing), NOW);
+    expect(hosted.modules).not.toContain('core.accounting');
+    expect(hosted.readOnlyModules).toContain('core.accounting');
+    expect(withheldReasonOf(hosted, 'core.accounting')).toBe('plan');
   });
 });
