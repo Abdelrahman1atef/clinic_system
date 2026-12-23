@@ -40,11 +40,21 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $script:failures = 0
-function Say { param([string]$Text) Write-Host $Text }
+$script:findings = New-Object 'System.Collections.Generic.List[string]'
+
+# Every line goes to the log and, when there is one, to the job summary. A check whose failure reason exists only inside a job log is a check that gets
+# merged red by accident: reading that log needs a token nobody outside the runner has, and the summary is the one place it does not.
+function Say {
+  param([string]$Text)
+  Write-Host $Text
+  if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $Text -Encoding utf8 }
+}
 function Bad {
   param([string]$Text)
   Write-Host ('  FAIL  ' + $Text)
+  $script:findings.Add($Text)
   $script:failures = $script:failures + 1
+  if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value ('  FAIL  ' + $Text) -Encoding utf8 }
 }
 
 . (Join-Path $PSScriptRoot '..\native\instance-acl.ps1')
@@ -258,8 +268,7 @@ Say 'the rights on the directories, for the account each process is running as'
 $requirements = @(
   @{ Directory = 'Uploads'; Right = 'CreateDirectories, Write'; What = 'create a directory under Uploads' },
   @{ Directory = 'Uploads\images'; Right = 'CreateDirectories, Write'; What = 'create a directory under Uploads\images' },
-  @{ Directory = 'Logs'; Right = 'Write'; What = 'write its own log' },
-  @{ Directory = 'Configuration'; Right = 'ReadData'; What = 'read the .env' }
+  @{ Directory = 'Logs'; Right = 'Write'; What = 'write its own log' }
 )
 foreach ($service in $services) {
   if ($service.RunningSid -eq '') { continue }
@@ -273,9 +282,21 @@ foreach ($service in $services) {
 
 if (-not $SkipWriteProbe) {
   Say ''
-  Say "the write, under the service's own token"
+  Say "the write, under the service's own token - and the .env, opened rather than reasoned about"
+  # The `.env` row used to check the `Configuration` directory's ACL: a right to look at the folder, not a right to read the file inside it. That is why
+  # this probe passed while the recovery service could not start - it was checking something adjacent to the property it claimed. So the file is opened,
+  # as the service's own identity, and read.
+  $envFile = Join-Path (Join-Path $DataRoot 'Configuration') '.env'
   foreach ($service in $services) {
     if ($service.ProcessId -le 0) { Bad ($service.Name + ': no process to take a token from'); continue }
+    $readError = ''
+    $readCode = [ClinicTokenRunner]::RunAs($service.ProcessId, ('/c type "' + $envFile + '" > nul'), [ref]$readError)
+    if ($readCode -eq 0) { Say ('  ok       ' + $service.Name + ' can read ' + $envFile) }
+    else {
+      $why = 'cmd exited ' + $readCode
+      if ($readError -ne '') { $why = $readError }
+      Bad ($service.Name + ' cannot read ' + $envFile + ' as itself: ' + $why + ' - a service that cannot read its own .env does not start')
+    }
     foreach ($directory in @('Uploads', 'Uploads\images')) {
       $parent = $directories[$directory]
       $probe = Join-Path $parent ('probe-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -302,6 +323,11 @@ if (-not $SkipWriteProbe) {
 Say ''
 if ($script:failures -gt 0) {
   Say ('the services cannot reach what they need: ' + $script:failures + ' finding(s)')
+  if ($env:GITHUB_STEP_SUMMARY) {
+    Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value '' -Encoding utf8
+    Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value ('### ' + $script:failures + ' finding(s) on this machine') -Encoding utf8
+    foreach ($finding in $script:findings) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value ('- ' + $finding) -Encoding utf8 }
+  }
   Say '  the ACL as it is:'
   foreach ($directory in @('Uploads', 'Uploads\images', 'Logs', 'Configuration')) { Say ('    icacls "' + $directories[$directory] + '"') }
   Say '  repair: powershell -ExecutionPolicy Bypass -File deploy\windows\native\native-stack.ps1 -ServicesOnly'

@@ -37,6 +37,9 @@ function Check {
 }
 
 . (Join-Path $RepoRoot 'deploy\windows\native\instance-acl.ps1')
+# The file itself, for the cases that hold a property of the source rather than of a returned value - read once, here, because a case near the top and a
+# case near the bottom both need it.
+$sharedText = [System.IO.File]::ReadAllText((Join-Path $RepoRoot 'deploy\windows\native\instance-acl.ps1'))
 
 $apiSid = '*S-1-5-80-1111111111-2222222222-3333333333-4444444444-5555555555'
 $recoverySid = '*S-1-5-80-6666666666-7777777777-8888888888-9999999999-1010101010'
@@ -82,6 +85,8 @@ Check 'the API can read the .env' (HasGrant $envFile ($apiSid + ':R')) ($envFile
 Check 'the recovery service can read it too' (HasGrant $envFile ($recoverySid + ':R')) ($envFile -join ' | ')
 Check 'and neither of them can write it' (-not (HasGrant $envFile ($apiSid + ':M')) -and -not (HasGrant $envFile ($recoverySid + ':M'))) ($envFile -join ' | ')
 Check 'the installer and the system keep full control' ((HasGrant $envFile ('*S-1-5-32-544:F')) -and (HasGrant $envFile ('*S-1-5-18:F'))) ($envFile -join ' | ')
+# And the repair path applies it to the file, not only to the folder beside it - a folder grant reaches nothing inside a file that has its own entries.
+Check 'the repair path writes the .env entries' ($sharedText -match "-Directory 'EnvFile'") 'Repair-ServicePermissions grants the folder and not the file'
 
 Say 'an account that is not passed is not invented'
 $bare = Get-InstanceAclGrants -Directory 'Uploads' -InstallerAccount $installer
@@ -100,7 +105,6 @@ Check 'and says which service it could not find' ($message -match 'kelancare-no-
 Say 'a set is complete, which takes removing what is not in it'
 # `/inheritance:r` removes what was inherited and `/grant:r` replaces only the principals it names, so neither of them takes away an explicit grant for
 # somebody else. "And nobody else" is the property this function exists for, and it is a second command.
-$sharedText = [System.IO.File]::ReadAllText((Join-Path $RepoRoot 'deploy\windows\native\instance-acl.ps1'))
 # The invocation, not the word: the comment above the function names `/remove:g` too, and a case that a comment satisfies is the defect it was written
 # against. This is the command line the removal is built from.
 Check 'an explicit grant for a principal outside the set is removed' ($sharedText -match "\`$removeArgs = @\(\`$Path, '/remove:g'\)") 'the set is applied on top of whatever was granted explicitly before it'
