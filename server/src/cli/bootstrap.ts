@@ -48,11 +48,10 @@ import * as auditService from '../modules/audit/audit.service';
 // repositories - `revokeUser` is two statements about tokens and is not worth a second implementation.
 import * as authService from '../modules/auth/auth.service';
 import { closeAudit } from '../modules/audit/audit.queue';
-import prisma from '../config/db';
+import prisma, { withRequestOrganization } from '../config/db';
 import { capabilities, type DeploymentCapabilities } from '../config/env';
 import { withBypass } from '../shared/bypass';
 import { runAsOrganization } from '../shared/request-context';
-import { withOrganization } from '../shared/tenant-tx';
 import { openLocalBook } from '../modules/accounting/local-book.service';
 import redis from '../config/redis';
 import bcrypt from 'bcryptjs';
@@ -189,7 +188,10 @@ export const runBootstrap = async (
     // reinstall or an update that runs this command again finds the book it already has and writes nothing. A hosted deployment is unaffected:
     // it has a plan, an administrator and a clinic that chooses its own cutover day.
     if (caps.singleTenant) {
-      await withOrganization(organization.id, (tx) => openLocalBook(tx, { organizationId: organization.id, actorId: owner.id }));
+      // `withRequestOrganization`, not the cross-tenant helper: it refuses unless the transaction's organisation is the one the context already
+      // holds, so this call cannot be pointed at another clinic even if someone later passes a different id here (audit C1-09,
+      // tests/architecture/bypass-transitive.test.ts).
+      await withRequestOrganization(organization.id, (tx) => openLocalBook(tx, { organizationId: organization.id, actorId: owner.id }));
     }
 
     return { organization, branch, owner };

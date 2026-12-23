@@ -1,5 +1,7 @@
+import type { Prisma } from '@prisma/client';
 import { disconnectDb, prisma, seedReferenceRows } from '../setup/db';
-import { withOrganization } from '../../src/shared/tenant-tx';
+import { runAsOrganization } from '../../src/shared/request-context';
+import { withRequestOrganization } from '../../src/config/db';
 import { openLocalBook } from '../../src/modules/accounting/local-book.service';
 import { STARTER_CHART } from '../../src/modules/accounting/starter-chart';
 
@@ -30,11 +32,15 @@ const makeClinic = async (name: string, timezone = 'Africa/Cairo') => {
   return { organization, branch, owner };
 };
 
+/** The same two calls `runBootstrap` makes: enter the organisation's context, then take a transaction that can only be that organisation's. */
+const asClinic = <T>(organizationId: string, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
+  runAsOrganization(organizationId, () => withRequestOrganization(organizationId, work));
+
 describe('a local installation opens its accounting book (079 #553)', () => {
   it('creates the book and its chart, activated, with no opening balances', async () => {
     const { organization, owner } = await makeClinic('Local book clinic');
 
-    const result = await withOrganization(organization.id, (tx) =>
+    const result = await asClinic(organization.id, (tx) =>
       openLocalBook(tx, { organizationId: organization.id, actorId: owner.id }));
 
     expect(result.created).toBe(true);
@@ -53,9 +59,9 @@ describe('a local installation opens its accounting book (079 #553)', () => {
   it('writes nothing the second time: no second book, no second chart, no second activation', async () => {
     const { organization, owner } = await makeClinic('Local book reinstall clinic');
 
-    const first = await withOrganization(organization.id, (tx) =>
+    const first = await asClinic(organization.id, (tx) =>
       openLocalBook(tx, { organizationId: organization.id, actorId: owner.id }));
-    const second = await withOrganization(organization.id, (tx) =>
+    const second = await asClinic(organization.id, (tx) =>
       openLocalBook(tx, { organizationId: organization.id, actorId: owner.id }));
 
     expect(first.created).toBe(true);
@@ -81,7 +87,7 @@ describe('a local installation opens its accounting book (079 #553)', () => {
       },
     });
 
-    const result = await withOrganization(organization.id, (tx) =>
+    const result = await asClinic(organization.id, (tx) =>
       openLocalBook(tx, { organizationId: organization.id, actorId: owner.id }));
 
     expect(result.created).toBe(false);
@@ -94,5 +100,16 @@ describe('a local installation opens its accounting book (079 #553)', () => {
     expect(after!.fiscal_start_month).toBe(7);
     expect(after!.stock_method).toBe('fifo');
     expect(after!.activated_at).not.toBeNull();
+  });
+
+  it('cannot be pointed at another clinic: the tenant transaction refuses an organisation the context does not hold', async () => {
+    const mine = await makeClinic('Local book context clinic');
+    const other = await makeClinic('Local book other clinic');
+
+    await expect(runAsOrganization(mine.organization.id, () =>
+      withRequestOrganization(other.organization.id, (tx) => openLocalBook(tx, { organizationId: other.organization.id, actorId: other.owner.id })),
+    )).rejects.toThrow(/does not match the authenticated tenant context/);
+    // And nothing was written for the clinic that was not in context.
+    expect(await prisma.accountingBook.count({ where: { organization_id: other.organization.id } })).toBe(0);
   });
 });
