@@ -342,7 +342,11 @@ describe('<Invoice>', () => {
       await user.click(screen.getByRole('button', { name: 'Save payment' }));
       await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' }), expect.any(String)));
       const reads = vi.mocked(invoicesApi.get).mock.calls.length;
-      await user.click((await screen.findAllByRole('button', { name: 'Close' })).at(-1) as HTMLElement);
+      // #536: the payment's own notice carries an icon-only Close and is portalled into the open dialog, so the last Close on the
+      // page is no longer the dialog's. Close the dialog by its footer button (the only Close that carries the word), because the
+      // invoice is read again only once the dialog has actually closed.
+      const dialog = (await screen.findAllByRole('dialog')).at(-1) as HTMLElement;
+      await user.click(within(dialog).getAllByRole('button', { name: 'Close' }).find((button) => button.textContent?.trim() === 'Close') as HTMLElement);
       await waitFor(() => expect(vi.mocked(invoicesApi.get).mock.calls.length).toBeGreaterThan(reads));
     });
 

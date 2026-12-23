@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PaymentDialog } from '../../../components/billing/PaymentDialog';
 import * as invoicesApi from '../../../api/invoices';
@@ -96,7 +96,8 @@ describe('<PaymentDialog> — the payment notice (#536)', () => {
     await user.click(screen.getByRole('button', { name: 'Save payment' }));
     await waitFor(() => expect(notices()).toHaveLength(1));
 
-    await user.click(screen.getAllByRole('button', { name: 'Close' })[0]);
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getAllByRole('button', { name: 'Close' }).find((button) => button.textContent?.trim() === 'Close') as HTMLElement);
     await user.click(screen.getByRole('button', { name: 'reopen' }));
     await user.click(await screen.findByRole('button', { name: 'Save payment' }));
 
