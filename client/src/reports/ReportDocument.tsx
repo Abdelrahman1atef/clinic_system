@@ -18,8 +18,15 @@ export const styles = StyleSheet.create({
   },
   // direction rtl for the page and every paragraph right-aligned by default (react-pdf passes text alignment down; a cell that must sit elsewhere says so)
   pageRtl: { direction: 'rtl' as const, textAlign: 'right' as const },
-  // A5 sets its own body size, so its leading is a ratio of that size - see PRINT.a5.leading for why it is not the inherited-box number
-  pageCompact: { lineHeight: PRINT.a5.leading },
+  /**
+   * A5 sets its own body size, so its leading is a ratio of that size - see PRINT.a5.leading for why it is not the inherited-box number.
+   *
+   * It goes on a View that wraps the document's text, never on the Page: react-pdf resolves an inherited `lineHeight` again on every pagination pass (it takes the
+   * number the parent resolved and multiplies it by the child's font size once more), so a leading on the Page grows by a factor of the type size each pass - four
+   * passes turn 1.35 into 8857 pt - and text whose box is anchored to the foot of the page is drawn off the sheet. On the wrapper the value is resolved once,
+   * against the A5 body size, and every text inside inherits that line box.
+   */
+  pageCompact: { fontSize: PRINT.a5.body, lineHeight: PRINT.a5.leading },
   header: { marginBottom: PRINT.space.xl, borderBottomWidth: 0.5, borderBottomColor: '#bbbbbb', paddingBottom: PRINT.space.md },
   rowReverse: { flexDirection: 'row-reverse' as const },
   row: { flexDirection: 'row' as const },
@@ -257,18 +264,8 @@ const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
 export const ReportDocument = ({ title, patient, rtl, organization: given, notation, size = 'A4', watermark, footerClinic, latinDigits, clinicLetterhead, metaLines, compactLineSpacing, anchor, children }: ReportDocumentProps) => {
   const organization = given ?? (clinicLetterhead ? contextLetterhead() : null);
   const page = size === 'A5' ? styles.pageA5 : styles.page;
-  return (
-  <Document>
-    <Page size={size} style={rtl || compactLineSpacing
-      ? [page, ...(rtl ? [styles.pageRtl] : []), ...(compactLineSpacing ? [styles.pageCompact] : [])]
-      : page}
-    >
-      <RtlProvider value={rtl}>
-      {watermark && (
-        <Text fixed style={styles.watermark}>
-          {watermark}
-        </Text>
-      )}
+  const body = (
+    <>
       {organization && (
         <View style={[rtl ? styles.orgHeaderRtl : styles.orgHeader, ...(size === 'A5' ? [styles.orgHeaderA5] : [])]}>
           {organization.logo && <Image src={organization.logo} style={styles.orgLogo} />}
@@ -297,6 +294,18 @@ export const ReportDocument = ({ title, patient, rtl, organization: given, notat
         ))}
       </View>
       {children}
+    </>
+  );
+  return (
+  <Document>
+    <Page size={size} style={rtl ? [page, styles.pageRtl] : page}>
+      <RtlProvider value={rtl}>
+      {watermark && (
+        <Text fixed style={styles.watermark}>
+          {watermark}
+        </Text>
+      )}
+      {compactLineSpacing ? <View style={styles.pageCompact}>{body}</View> : body}
       <View style={styles.anchorSpacer} />
       {anchor && <View style={styles.anchor}>{anchor}</View>}
       <PageFooter language={rtl ? 'ar' : 'en'} clinic={footerClinic} latinDigits={latinDigits} />

@@ -20,6 +20,7 @@ vi.mock('@react-pdf/renderer', () => {
 });
 
 import { ReportDocument, ReportImage, styles } from '../../reports/ReportDocument';
+import { PRINT } from '../../reports/printStandard';
 import { ChartReport } from '../../reports/ChartReport';
 import { serialize } from './serialize';
 
@@ -82,5 +83,53 @@ describe('ReportDocument (021 US13) — Arabic direction and chart images', () =
     const doc = ReportDocument({ title: 't', patient, rtl: false, notation: 'Tooth numbering: FDI', children: null });
     expect(serialize(doc)).toContain('Tooth numbering: FDI');
     expect(serialize(ReportDocument({ title: 't', patient, rtl: false, children: null }))).not.toContain('Tooth numbering');
+  });
+});
+
+/**
+ * #474: the A5 prescription printed no page footer at all. The cause was the A5 leading itself: `lineHeight` on the Page is re-resolved on every pagination
+ * pass - react-pdf takes the number the parent resolved and multiplies it by the child's font size again - so after four passes 1.35 had become 8857 pt, and
+ * the footer, whose box is anchored 14 pt off the foot, was drawn thousands of points above the sheet. The leading now sits on one wrapper View around the
+ * document's text, where it is resolved once; the Page carries none, and the footer stays outside the wrapper.
+ */
+describe('ReportDocument — the A5 leading rides on the text, never on the Page (#474)', () => {
+  type Node = { props?: Record<string, unknown> };
+  const walk = (node: unknown, visit: (n: Node) => void): void => {
+    if (Array.isArray(node)) {
+      node.forEach((child) => walk(child, visit));
+      return;
+    }
+    if (!node || typeof node !== 'object') return;
+    const n = node as Node;
+    if (n.props) visit(n);
+    if (n.props && n.props.children !== undefined) walk(n.props.children, visit);
+  };
+
+  it('keeps lineHeight off the Page and puts the A5 leading on a wrapper around the text', () => {
+    const doc = ReportDocument({ title: 'A5 title', patient, rtl: false, size: 'A5', compactLineSpacing: true, children: null });
+    const page = doc.props.children as Node;
+    // the Page's own style: no leading of any kind - an inherited one compounds by the type size on every pass
+    expect(JSON.stringify(page.props?.style)).not.toContain('lineHeight');
+    // the leading itself is the A5 ratio against the A5 body size
+    expect(styles.pageCompact).toMatchObject({ fontSize: PRINT.a5.body, lineHeight: PRINT.a5.leading });
+
+    let wrapper: Node | undefined;
+    walk(page, (node) => {
+      if (node.props?.style === styles.pageCompact) wrapper = node;
+    });
+    expect(wrapper).toBeDefined();
+    // the document's text is inside the wrapper; the footer element is a sibling of it, so it keeps the page's own frame
+    expect(serialize(wrapper)).toContain('A5 title');
+    expect(serialize(wrapper)).not.toContain('"language":"en"');
+    expect(serialize(page)).toContain('"language":"en"');
+  });
+
+  it('leaves an A4 document without the wrapper', () => {
+    const doc = ReportDocument({ title: 'A4 title', patient, rtl: false, children: null });
+    let wrapped = false;
+    walk(doc, (node) => {
+      if (node.props?.style === styles.pageCompact) wrapped = true;
+    });
+    expect(wrapped).toBe(false);
   });
 });
