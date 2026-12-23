@@ -10,7 +10,7 @@ import SignInEmailForm from '../components/auth/SignInEmailForm';
 import { ImageAvatar } from '../components/ImageAvatar';
 import { SecondName } from '../components/SecondName';
 import { IMAGE_TYPES, checkPhotoFile } from '../components/photo';
-import { personNames } from '../utils/names';
+import { clinicName, personNames } from '../utils/names';
 import { DocumentAssets } from '../components/visit-documents/DocumentAssets';
 
 /**
@@ -91,7 +91,9 @@ export default function MyProfileDialog({ open, onClose }: { open: boolean; onCl
         {user.phone && <DetailRow label={t('topbar.profile_phone')} value={<span dir="ltr">{user.phone}</span>} />}
         {user.specialty && <DetailRow label={t('topbar.profile_specialty')} value={user.specialty} />}
         {user.employee_number && <DetailRow label={t('topbar.profile_employee_number')} value={<span dir="ltr">{user.employee_number}</span>} />}
-        {user.organization && <DetailRow label={t('topbar.profile_organization')} value={user.organization.name} />}
+        {user.organization && (
+          <DetailRow label={t('topbar.profile_organization')} value={clinicName(user.organization.name, user.organization.name_ar, i18n.language)} />
+        )}
       </dl>
       {open && user.is_provider && !user.support_session && <div className="mt-ds-5"><DocumentAssets /></div>}
     </Modal>

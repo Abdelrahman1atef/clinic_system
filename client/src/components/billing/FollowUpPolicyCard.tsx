@@ -70,8 +70,9 @@ export default function FollowUpPolicyCard({ settings, onFeeSaved }: Props) {
     }
     setSaving(true);
     try {
-      const org = await organizationsApi.get(user.organization_id);
-      await organizationsApi.update(user.organization_id, { name: org.name, follow_up_window_days: window, free_follow_ups: noLimit ? null : count });
+      // This card owns two fields: it sends those two and nothing else, so it can never write back a column it does not edit (and it no longer re-reads the
+      // organisation to carry its name along, which also removes the window in which a read-then-write pair could revert someone else's change).
+      await organizationsApi.update(user.organization_id, { follow_up_window_days: window, free_follow_ups: noLimit ? null : count });
       const typed = fee.trim();
       if (typed !== '' && typed !== (settings.default_follow_up_fee ?? '')) {
         const saved = await settingsApi.update({ default_follow_up_fee: typed });
