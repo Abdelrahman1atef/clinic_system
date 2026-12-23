@@ -16,7 +16,8 @@
     "test:client": "npm test -w client",
     "test:admin": "npm test -w admin",
     "lint:web": "npm run lint -w client && npm run lint -w admin && npm run lint -w landing && npm run lint -w packages/ui",
-    "test:landing": "npm test -w landing"
+    "test:landing": "npm test -w landing",
+    "postinstall": "patch-package"
   },
   "overrides": {
     "ws": "^8.23.4",
@@ -24,5 +25,8 @@
     "svgo": {
       "css-select": "^7.0.0"
     }
+  },
+  "devDependencies": {
+    "patch-package": "^8.0.1"
   }
 }
