@@ -70,7 +70,10 @@ const sessionCookieAttributes = (path: string, maxAgeSeconds?: number): string =
  * default to the clinic cookie; the lifetime does not (#470).
  */
 export const setSessionCookie = (res: Response, token: string, target: SessionCookieTarget): void => {
-  const { name = SESSION_COOKIE_NAME, path = COOKIE_PATH, maxAgeSeconds } = target;
+  // The type makes `target` required; a caller that reaches here through a cast can still hand over nothing at all, and a
+  // destructure of `undefined` would be a TypeError from the language rather than the refusal below. `{}` is not a
+  // substitute lifetime: it is what makes the missing one arrive at the check that names it.
+  const { name = SESSION_COOKIE_NAME, path = COOKIE_PATH, maxAgeSeconds } = (target ?? {}) as SessionCookieTarget;
   // #470: the writer refuses rather than writing a cookie with no lifetime or a substituted one. Unreachable from a typed
   // call site, which is why it is a backstop and not a policy: a cast or a hand-built target still cannot get past it.
   if (typeof maxAgeSeconds !== 'number' || !Number.isFinite(maxAgeSeconds) || maxAgeSeconds <= 0) {
