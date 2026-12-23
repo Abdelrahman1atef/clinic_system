@@ -215,8 +215,43 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\assert-service-access.ps1
+          # Captured as well as printed: a red here has to name its own row somewhere a person can read it, and the job log needs a token.
+          $capture = Join-Path $env:TEMP 'assert-service-access.out'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\assert-service-access.ps1 2>&1 | Tee-Object -FilePath $capture
           if ($LASTEXITCODE -ne 0) { throw 'a service cannot write where the product needs it' }
+
+      # What the probe found, posted where a reader without a token can see it. The recovery workflow learned this first: a failure whose reason exists
+      # only inside a job log gets merged red by accident, because the next person cannot open it.
+      - name: what the probe found, on the pull request
+        if: failure()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $capture = Join-Path $env:TEMP 'assert-service-access.out'
+          if (-not (Test-Path -LiteralPath $capture)) { Write-Host 'the probe wrote no output: it did not run'; exit 0 }
+          function Redact {
+            param([string]$Text)
+            $Text = [regex]::Replace($Text, '(?i)(password|secret|token|apikey|api_key)\s*=\s*[^\s;]+', '$1=***')
+            $Text = [regex]::Replace($Text, '(?i)postgres(ql)?://[^@\s]+@', 'postgresql://***@')
+            return $Text
+          }
+          $tail = @(Get-Content -LiteralPath $capture -ErrorAction SilentlyContinue)
+          $tail | ForEach-Object { Write-Host $_ }
+          $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+          if ($env:GITHUB_EVENT_NAME -ne 'pull_request' -or $null -eq $event.pull_request) { Write-Host 'not a pull request: the output above is the record'; exit 0 }
+          $head = $event.pull_request.head.sha
+          $body = @(
+            ('**The service-access probe on `' + $head.Substring(0, 8) + '` failed.** Every line it printed is below, so the finding names itself rather than needing this log.')
+            ''
+            '```'
+            (Redact ($tail -join [Environment]::NewLine))
+            '```'
+          ) -join [Environment]::NewLine
+          $file = Join-Path $env:TEMP 'service-access-comment.md'
+          Set-Content -LiteralPath $file -Value $body -Encoding utf8
+          gh pr comment $event.pull_request.number --body-file $file
+          if ($LASTEXITCODE -ne 0) { Write-Host 'THE COMMENT COULD NOT BE POSTED: the output above is the only record of this failure' }
 
       # The payload is a download, and the installer deletes it: the clinic has to keep working once it is gone. So it goes now, and the three
       # services are restarted, before the assertion below asks for the clinic. An installation that still runs from where it was unpacked fails

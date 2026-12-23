@@ -270,13 +270,25 @@ $requirements = @(
   @{ Directory = 'Uploads\images'; Right = 'CreateDirectories, Write'; What = 'create a directory under Uploads\images' },
   @{ Directory = 'Logs'; Right = 'Write'; What = 'write its own log' }
 )
+# What each role may do is not the same set. The API and the worker write the uploads; **the recovery service reads them and must not write them** - a
+# backup service that can delete a patient's file before copying it is not a backup. Asking all three the same question made this probe fail on a machine
+# where every grant was exactly right, so the roles are asked separately, and the recovery account's read-only is asserted as a fact rather than left to
+# be inferred from the absence of a failure.
 foreach ($service in $services) {
   if ($service.RunningSid -eq '') { continue }
+  $isRecovery = ($RecoveryServiceNames -contains $service.Name)
   foreach ($requirement in $requirements) {
     $path = $directories[$requirement.Directory]
     $result = Test-EffectiveRight -Path $path -Sid $service.RunningSid -Right ([System.Security.AccessControl.FileSystemRights]$requirement.Right)
-    if ($result.Allowed) { Say ('  ok       ' + $service.Name + ' can ' + $requirement.What) }
-    else { Bad ($service.Name + ' cannot ' + $requirement.What + ' (' + $path + '): ' + $result.Why) }
+    $mustWrite = -not ($isRecovery -and $requirement.Directory -ne 'Logs')
+    if ($mustWrite) {
+      if ($result.Allowed) { Say ('  ok       ' + $service.Name + ' can ' + $requirement.What) }
+      else { Bad ($service.Name + ' cannot ' + $requirement.What + ' (' + $path + '): ' + $result.Why) }
+    }
+    else {
+      if ($result.Allowed) { Bad ($service.Name + ' can ' + $requirement.What + ' (' + $path + '), and it must not: a backup service that can write the uploads can delete a file and back up the absence') }
+      else { Say ('  ok       ' + $service.Name + ' cannot ' + $requirement.What + ' - read only is the point') }
+    }
   }
 }
 
@@ -297,6 +309,7 @@ if (-not $SkipWriteProbe) {
       if ($readError -ne '') { $why = $readError }
       Bad ($service.Name + ' cannot read ' + $envFile + ' as itself: ' + $why + ' - a service that cannot read its own .env does not start')
     }
+    $mustWrite = -not ($RecoveryServiceNames -contains $service.Name)
     foreach ($directory in @('Uploads', 'Uploads\images')) {
       $parent = $directories[$directory]
       $probe = Join-Path $parent ('probe-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -305,6 +318,15 @@ if (-not $SkipWriteProbe) {
       $probeError = ''
       $code = [ClinicTokenRunner]::RunAs($service.ProcessId, ('/c mkdir "' + $probe + '"'), [ref]$probeError)
       $exists = Test-Path -LiteralPath $probe
+      if (-not $mustWrite) {
+        # The negative case, performed rather than reasoned about: the recovery service tries to create a directory under the uploads and is refused.
+        if ($code -eq 0 -and $exists) {
+          Bad ($service.Name + ' created ' + $probe + ', and it must not be able to: the backup reads the uploads and never writes them')
+          Remove-Item -LiteralPath $probe -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        else { Say ('  ok       ' + $service.Name + ' was refused ' + $directory + ', as it must be') }
+        continue
+      }
       if ($code -eq 0 -and $exists) {
         Say ('  ok       ' + $service.Name + ' created ' + $probe)
         Remove-Item -LiteralPath $probe -Recurse -Force -ErrorAction SilentlyContinue
