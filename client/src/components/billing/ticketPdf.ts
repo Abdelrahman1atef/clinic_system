@@ -65,7 +65,8 @@ export const visitTicketAmount = (
     const digits = minorDigits(currency);
     return fromMinor(balances.reduce((sum, balance) => sum + toMinor(balance as string, digits), 0), digits);
   }
-  if (card.billing_state?.state === 'no_charge') return '0.00';
+  // zero in the currency's own digits: a two-decimal zero would round fils away in a three-decimal currency (12 rule 36)
+  if (card.billing_state?.state === 'no_charge') return fromMinor(0, minorDigits(currency));
   return card.consultation_fee ?? null;
 };
 
