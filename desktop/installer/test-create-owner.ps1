@@ -13,11 +13,14 @@
   These cases drive the shipped `create-owner.ps1` against a stub runtime, so what is proved is the script the installer runs rather than a copy:
 
     1. a report carrying `servicesError` exits 0 (a warning, not an abort) and the result file names the failure and `seed-services.js`;
-    2. the same line reaches `kelancare-price-list.txt`, which is the file the installer reads;
+    2. the same line reaches `kelancare-price-list.txt`, which is the file the installer reads, in the encoding it reads it with;
     3. a successful seed is reported as numbers, not as a warning - the negative case, without which case 1 would pass on a script that always warns;
     4. a report that says nothing about the price list writes no file at all, so an older CLI cannot make the setup claim a failure that did not happen.
 
-  Exits 0 when every case holds, 1 otherwise. Needs a temporary directory and `cmd.exe`; nothing else.
+  A harness that dies on the first thing it finds reports nothing, which is the failure this file exists to catch in the installer. So every case is
+  guarded, and a case that throws is a failed case with its reason rather than the end of the run: the summary at the bottom always prints.
+
+  Exits 0 when every case holds, 1 otherwise. Needs a temporary directory and a way to run a child process; nothing else.
 #>
 param(
   [string]$RepoRoot = ''
@@ -45,51 +48,48 @@ New-Item -ItemType Directory -Path $work -Force | Out-Null
 # rather than assumed, so the same cases run where the product runs and where it is only being checked.
 if (-not $env:TEMP) { $env:TEMP = [System.IO.Path]::GetTempPath() }
 
-# The stub runtime. `create-owner.ps1` runs the clinic's own node; here a stand-in writes the report the CLI would have written. The report is passed in an
-# environment variable so one stub serves every case, and the path comes from the argument the script actually passes (`--report-file=<path>`), so the
-# file the script reads is the file the stub wrote. A `.cmd` where the product runs, and a shell script elsewhere so the same cases can be run on a
-# machine that is not Windows - the script under test is the same either way; only the stand-in for node differs.
-$onWindows = [System.Environment]::OSVersion.Platform -eq 'Win32NT'
-if ($onWindows) {
-  $stub = Join-Path $work 'stub-node.cmd'
-  @'
-@echo off
-setlocal enabledelayedexpansion
-set "REPORT=%~3"
-set "REPORT=!REPORT:--report-file=!"
-> "!REPORT!" echo %KELAN_TEST_REPORT%
-exit /b 0
-'@ | Set-Content -LiteralPath $stub -Encoding ASCII
-} else {
-  $stub = Join-Path $work 'stub-node.sh'
-  @'
-#!/bin/sh
-report=""
-for arg in "$@"; do
-  case "$arg" in --report-file=*) report="${arg#--report-file=}" ;; esac
-done
-printf '%s' "$KELAN_TEST_REPORT" > "$report"
-exit 0
-'@ | Set-Content -LiteralPath $stub -Encoding UTF8
-  & chmod +x $stub
-}
+# Windows PowerShell 5.1 on a Windows runner, `pwsh` where that is the only one installed. The child has to be a separate process: `create-owner.ps1`
+# ends with `exit`, which would end this file too.
+$shell = Get-Command powershell -ErrorAction SilentlyContinue
+if ($null -eq $shell) { $shell = Get-Command pwsh -ErrorAction SilentlyContinue }
+if ($null -eq $shell) { Write-Host 'FAIL  no PowerShell to run the script under'; exit 1 }
 
 $values = Join-Path $work 'clinic-values.txt'
 $password = Join-Path $work 'owner-password.txt'
 $envFile = Join-Path $work 'clinic.env'
 $bootstrap = Join-Path $work 'bootstrap.js'
 [System.IO.File]::WriteAllText($values, ("Example Dental Clinic`r`n`r`nSA`r`nowner@example.com`r`n`r`n"), (New-Object System.Text.UTF8Encoding($false)))
-[System.IO.File]::WriteAllText($password, 'Tr0ub4dor-Strong!', (New-Object System.Text.UTF8Encoding($false)))
 [System.IO.File]::WriteAllText($envFile, "APP_ENV=production`r`n", (New-Object System.Text.UTF8Encoding($false)))
 [System.IO.File]::WriteAllText($bootstrap, "// stand-in for dist/cli/bootstrap.js`r`n", (New-Object System.Text.UTF8Encoding($false)))
 
 $priceListFile = Join-Path ([System.IO.Path]::GetTempPath()) 'kelancare-price-list.txt'
 
-# Windows PowerShell 5.1 on a Windows runner, `pwsh` where that is the only one installed. The child has to be a separate process: `create-owner.ps1`
-# ends with `exit`, which would end this file too.
-$shell = Get-Command powershell -ErrorAction SilentlyContinue
-if ($null -eq $shell) { $shell = Get-Command pwsh -ErrorAction SilentlyContinue }
-if ($null -eq $shell) { Write-Host 'FAIL  no PowerShell to run the script under'; exit 1 }
+# The stub runtime. `create-owner.ps1` runs the clinic's own node and hands it `--report-file=<path>`; the stand-in has to leave a report there. It does
+# that by copying a file this script already wrote, not by echoing the JSON through a command line: a `.cmd` that echoes quotes, braces and colons is a
+# quoting puzzle, and the first version of this harness lost the report to it and reported the installer broken. Both paths are written into the stub,
+# so there is nothing to parse and nothing to escape.
+function New-Stub {
+  param([string]$SourceJson, [string]$ReportPath)
+  $source = Join-Path $work ('report-' + [Guid]::NewGuid().ToString('N') + '.json')
+  [System.IO.File]::WriteAllText($source, $SourceJson, (New-Object System.Text.UTF8Encoding($false)))
+  if ([System.Environment]::OSVersion.Platform -eq 'Win32NT') {
+    $stub = Join-Path $work ('stub-node-' + [Guid]::NewGuid().ToString('N') + '.cmd')
+    @"
+@echo off
+copy /y "$source" "$ReportPath" >nul
+exit /b 0
+"@ | Set-Content -LiteralPath $stub -Encoding ASCII
+  } else {
+    $stub = Join-Path $work ('stub-node-' + [Guid]::NewGuid().ToString('N') + '.sh')
+    @"
+#!/bin/sh
+cp "$source" "$ReportPath"
+exit 0
+"@ | Set-Content -LiteralPath $stub -Encoding UTF8
+    & chmod +x $stub
+  }
+  return $stub
+}
 
 function Invoke-CreateOwner {
   param([string]$ReportJson)
@@ -98,15 +98,11 @@ function Invoke-CreateOwner {
   Remove-Item -LiteralPath $priceListFile -Force -ErrorAction SilentlyContinue
   # `create-owner.ps1` deletes the password file on every path, by design - it is a secret and the setup does not leave it behind. Each run gets its own.
   [System.IO.File]::WriteAllText($password, 'Tr0ub4dor-Strong!', (New-Object System.Text.UTF8Encoding($false)))
-  $env:KELAN_TEST_REPORT = $ReportJson
-  try {
-    $output = & $shell.Source -NoProfile -ExecutionPolicy Bypass -File $script `
-      -ValuesFile $values -PasswordFile $password -NodeExe $stub -BootstrapScript $bootstrap `
-      -EnvFile $envFile -WorkDir $work -ResultFile $result -ReportFile $report 2>&1 | ForEach-Object { "$_" }
-    $code = $LASTEXITCODE
-  } finally {
-    Remove-Item Env:\KELAN_TEST_REPORT -ErrorAction SilentlyContinue
-  }
+  $stub = New-Stub $ReportJson $report
+  $output = & $shell.Source -NoProfile -ExecutionPolicy Bypass -File $script `
+    -ValuesFile $values -PasswordFile $password -NodeExe $stub -BootstrapScript $bootstrap `
+    -EnvFile $envFile -WorkDir $work -ResultFile $result -ReportFile $report 2>&1 | ForEach-Object { "$_" }
+  $code = $LASTEXITCODE
   $text = ''
   if (Test-Path -LiteralPath $result) { $text = [System.IO.File]::ReadAllText($result) }
   $priceLine = ''
@@ -126,10 +122,12 @@ try {
   Say 'the same line reaches the file the installer reads'
   Check 'kelancare-price-list.txt holds the warning' ($run.PriceList.Contains('the price list was not seeded')) ('it held: "' + $run.PriceList + '"')
   # The installer reads this file with `FileReadUTF16LE`, so it has to be UTF-16LE without a byte order mark: an ANSI file read that way is mojibake,
-  # and a mark on the front would arrive as the first character of the line.
-  $bytes = [System.IO.File]::ReadAllBytes($priceListFile)
+  # and a mark on the front would arrive as the first character of the line. Read only when there is a file: a case that throws takes the rest of the
+  # run with it, and a harness that dies on the first finding reports nothing.
+  $bytes = @()
+  if (Test-Path -LiteralPath $priceListFile) { $bytes = [System.IO.File]::ReadAllBytes($priceListFile) }
   # 't' then a zero byte: UTF-16LE, and no byte order mark in front of it.
-  Check 'it is UTF-16LE without a byte order mark' ($bytes.Length -ge 2 -and $bytes[0] -eq 0x74 -and $bytes[1] -eq 0x00) ('first bytes: ' + (($bytes[0..1] | ForEach-Object { $_.ToString('X2') }) -join ' '))
+  Check 'it is UTF-16LE without a byte order mark' ($bytes.Length -ge 2 -and $bytes[0] -eq 0x74 -and $bytes[1] -eq 0x00) ('the file was ' + $bytes.Length + ' bytes')
 
   Say 'a successful seed is reported as numbers, not as a warning'
   $ok = Invoke-CreateOwner '{"ok":true,"organization":"Example Dental Clinic","owner":"owner@example.com","servicesAdded":121,"servicesPresent":0,"servicesError":null}'
@@ -141,6 +139,10 @@ try {
   $silent = Invoke-CreateOwner '{"ok":true,"organization":"Example Dental Clinic","owner":"owner@example.com"}'
   Check 'it exits 0' ($silent.Code -eq 0) ('exited ' + $silent.Code + ': ' + $silent.Output)
   Check 'no price list file is left behind' (-not (Test-Path -LiteralPath $priceListFile)) 'a file was written for a report that said nothing'
+} catch {
+  # A harness that stops at the first thing it finds is the defect it is meant to catch: the reason becomes a failed case and the summary still prints.
+  Write-Host ('  FAIL  the run stopped before its last case - ' + $_.Exception.Message)
+  $script:failures = $script:failures + 1
 } finally {
   Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $priceListFile -Force -ErrorAction SilentlyContinue
