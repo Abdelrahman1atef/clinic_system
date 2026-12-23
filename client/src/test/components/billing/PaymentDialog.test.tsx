@@ -8,17 +8,12 @@ import * as reportEventsApi from '../../../api/report-events';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
 import { adminUser, makeApiError } from '../../mocks/api';
-import { buildNoChargeTicketBlob } from '../../../components/billing/ticketPdf';
 import { buildInvoicePdfBlob } from '../../../components/billing/invoicePdf';
 
 vi.mock('../../../api/invoices');
 vi.mock('../../../api/payments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/payments')>()), create: vi.fn() }));
 vi.mock('../../../api/report-events');
 vi.mock('../../../api/organizations', () => ({ fetchLogo: vi.fn().mockRejectedValue(new Error('no logo')) }));
-vi.mock('../../../components/billing/ticketPdf', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../components/billing/ticketPdf')>()),
-  buildNoChargeTicketBlob: vi.fn().mockResolvedValue(new Blob()),
-}));
 vi.mock('../../../components/billing/invoicePdf', () => ({
   buildInvoicePdfBlob: vi.fn().mockResolvedValue(new Blob()),
 }));
@@ -192,11 +187,11 @@ describe('<PaymentDialog>', () => {
       expect(screen.queryByRole('button', { name: 'Print ticket' })).toBeNull();
     });
 
+    // v1.73.3: the ticket is the arrival's, not the invoice's - a zero follow-up offers its invoice here and its ticket on the row.
     it.each([
-      { paymentsRead: true, invoicesRead: true },
-      { paymentsRead: false, invoicesRead: true },
-      { paymentsRead: true, invoicesRead: false },
-    ])('offers free follow-up print actions according to read permissions (%o)', async ({ paymentsRead, invoicesRead }) => {
+      { invoicesRead: true, offered: true },
+      { invoicesRead: false, offered: false },
+    ])('offers the invoice print of a zero follow-up according to Invoices Read, and never a ticket (%o)', async ({ invoicesRead, offered }) => {
       const user = userEvent.setup();
       const freeDraft = {
         ...draft, appointment_id: 'a1', encounter: null, total: '0.00', patient_balance: '0.00',
@@ -204,26 +199,18 @@ describe('<PaymentDialog>', () => {
       };
       const settled = { ...freeDraft, status: 'paid' as const, invoice_number: 'INV-2026-00008' };
       vi.mocked(invoicesApi.issue).mockResolvedValue(settled);
-      const ticketVisit = { ticketNumber: 12, room: 'Room 1' };
-      const permissions = ['invoices:create', 'payments:create'];
+      const permissions = ['invoices:create', 'payments:create', 'payments:read'];
       if (invoicesRead) permissions.push('invoices:read');
-      if (paymentsRead) permissions.push('payments:read');
-      renderPage(<PaymentDialog open invoiceId="inv1" invoice={freeDraft} ticketVisit={ticketVisit} onClose={vi.fn()} />, {
+      renderPage(<PaymentDialog open invoiceId="inv1" invoice={freeDraft} onClose={vi.fn()} />, {
         user: { ...adminUser, permissions, scopes: undefined },
       });
 
       await user.click(screen.getByRole('button', { name: 'Issue invoice' }));
       expect(await screen.findByText('Invoice INV-2026-00008 issued — nothing is due.')).toBeInTheDocument();
       expect(paymentsApi.create).not.toHaveBeenCalled();
-      const ticket = screen.queryByRole('button', { name: 'Print ticket' });
+      expect(screen.queryByRole('button', { name: 'Print ticket' })).toBeNull();
       const printInvoice = screen.queryByRole('button', { name: 'Print invoice' });
-      expect(!!ticket).toBe(invoicesRead && paymentsRead);
-      expect(!!printInvoice).toBe(invoicesRead);
-      if (ticket) {
-        await user.click(ticket);
-        await user.click(screen.getByRole('button', { name: 'Print' }));
-        await waitFor(() => expect(buildNoChargeTicketBlob).toHaveBeenCalledWith(expect.objectContaining({ invoice: settled, visit: ticketVisit })));
-      }
+      expect(!!printInvoice).toBe(offered);
       if (printInvoice) {
         await user.click(printInvoice);
         await user.click(screen.getByRole('button', { name: 'Print' }));

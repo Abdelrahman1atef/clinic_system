@@ -19,7 +19,7 @@ vi.mock('@react-pdf/renderer', () => {
   };
 });
 
-import { TICKET_WIDTH, NoChargeTicketReport, TicketReport, isStacked, ticketBlocks, ticketHeight } from '../../reports/TicketReport';
+import { TICKET_WIDTH, TicketReport, VisitTicketReport, isStacked, ticketBlocks, ticketHeight } from '../../reports/TicketReport';
 import type { PaymentTicket } from '../../api/payments';
 import { switchLanguage, t } from '../setup';
 
@@ -95,24 +95,41 @@ describe('TicketReport', () => {
     await switchLanguage('en');
   });
 
-  it('prints the zero-fee visit and invoice on 80 mm paper without payment details', () => {
-    const ticket = plain();
-    const invoice = {
-      invoice_number: 'INV-FREE', invoice_date: '2026-11-05', currency: 'SAR', total: '0.00',
-      patient: ticket.patient, provider: ticket.doctor,
-    };
-    const doc = JSON.stringify(NoChargeTicketReport({
-      invoice, visit: { ticketNumber: 3, room: 'Room 2' }, organization: null, rtl: false, language: 'en', t,
-    }));
-    expect(doc).toContain('No-charge visit ticket');
+  // v1.73.3: the visit ticket of one arrival - no invoice, no payment, no QR: the file number, the queue number and what is owed.
+  const visitOf = (over: Partial<Parameters<typeof VisitTicketReport>[0]> = {}) => JSON.stringify(VisitTicketReport({
+    patient: { name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-00001' },
+    provider: { name: 'Khaled Harbi', name_ar: 'خالد الحربي' },
+    visit: { ticketNumber: 3, room: 'Room 2', date: '2026-11-05' },
+    amount: '0.00', currency: 'SAR', organization: null, rtl: false, language: 'en', t,
+    ...over,
+  }));
+
+  it('prints the visit ticket of an arrival on 80 mm paper without payment details', () => {
+    const doc = visitOf();
+    expect(doc).toContain('Visit ticket');
     expect(doc).toContain(NOT_TAX);
     expect(doc).toContain(`"width":${TICKET_WIDTH}`);
-    expect(doc).toContain('INV-FREE');
     expect(doc).toContain('P-00001');
     expect(doc).toContain('Room 2');
+    expect(doc).toContain('Khaled Harbi');
     expect(doc).toContain('0.00');
     expect(doc).not.toContain('Payment method');
     expect(doc).not.toContain('Received by');
+    expect(doc).not.toContain('Payment no.');
+  });
+
+  it('prints what the patient owes as it stands, and a dash when nothing was decided yet', () => {
+    expect(visitOf({ amount: '300.00' })).toContain('300.00');
+    const undecided = visitOf({ amount: null });
+    expect(undecided).toContain('\u2014');
+    expect(undecided).not.toContain('0.00');
+  });
+
+  it('prints the visit ticket in Arabic right to left, with the queue number in Arabic digits', async () => {
+    await switchLanguage('ar');
+    const doc = visitOf({ rtl: true, language: 'ar', amount: '0.00' });
+    expect(doc).toContain('تذكرة زيارة');
+    expect(doc).toContain('"direction":"rtl"');
   });
 
   it('is titled Payment receipt and says it is not a tax invoice - in Arabic and English - in an English render, with and without a QR', () => {

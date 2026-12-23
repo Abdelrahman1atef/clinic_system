@@ -946,7 +946,9 @@ server/src/
                                      #   parts, AdminOrg has the toggle.
   # The tester's notes of 2026-11-05 (no feature folders; see 16-status-2026-10-31.md): paid services locked (v1.63.8, §12 rule 44): a service on an issued invoice answers 409
                                      #   procedure.billed_locked; a return request approved by an Invoices Update holder issues the credit note in one transaction. Statement (v1.63.11): GET /patients/:id/statement,
-                                     #   tables per doctor. Payment receipt (v1.63.12): GET /payments/:id/ticket, an 80 mm bilingual PDF, not a tax invoice. Cash count (v1.63.13): modules/cash-count, pages/CashCounts,
+                                     #   tables per doctor. Payment receipt (v1.63.12): GET /payments/:id/ticket, an 80 mm bilingual PDF, not a tax invoice; the visit ticket
+                                     #   (v1.81) is built in the client from the arrival (reports/TicketReport VisitTicketReport, components/billing/ticketPdf
+                                     #   buildVisitTicketBlob) and needs no invoice or payment. Cash count (v1.63.13): modules/cash-count, pages/CashCounts,
                                      #   components/billing/CashCount*; custody lock shared with payments and refunds; the first count is a baseline. Visit documents (v1.63.14, §29): modules/visit-document,
                                      #   components/visit-documents/; a medical report, a review notice and a doctor's report; the sick leave is not built. Visit summaries (v1.63.15): GET /encounters?summary=true.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
@@ -1174,7 +1176,8 @@ Staff chat adds a recipient cue and sidebar message count. See `specs/072-visit-
 
 MVP v1.71 §8 rules 26–27 and 32 and §20. Waiting is the default arrival filter in the dashboard and queue drawer.
 Today's open visits can be recalled without a state change. Waiting-room actions use the existing grants, and receipt
-reprints reuse scoped payment tickets and report events. See `specs/073-waiting-room-actions/`.
+reprints reuse scoped payment tickets and report events. v1.81 adds *Print visit ticket* to every arrived row: the arrival's
+own ticket, printed whatever the patient owes. See `specs/073-waiting-room-actions/`.
 
 # 074 — Clinic workflow follow-up
 
