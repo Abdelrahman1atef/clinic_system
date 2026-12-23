@@ -463,6 +463,33 @@
       "load_error": "The cost allocations could not be read.",
       "approve_error": "That allocation could not be approved.",
       "book_inactive": "The clinic's books are not activated yet, so there is nothing to allocate. Activate them on the accounting setup screen first."
+    },
+    "inventory": {
+      "title": "Inventory and purchasing",
+      "description": "What is on the shelf, what moved, who supplies it and what they billed. Read-only.",
+      "on_hand": "On hand",
+      "branch": "Branch",
+      "quantity": "Quantity",
+      "value": "Value",
+      "movements": "Stock movements",
+      "day": "Day",
+      "kind": "Kind",
+      "kind_consumption": "Consumption",
+      "kind_transfer": "Transfer",
+      "kind_return": "Return",
+      "kind_write_down": "Write-down",
+      "kind_loss": "Loss",
+      "suppliers": "Suppliers",
+      "code": "Code",
+      "tax_reference": "Tax reference",
+      "bills": "Supplier bills",
+      "supplier_number": "Supplier's number",
+      "supplier": "Supplier",
+      "due": "Due",
+      "total": "Total",
+      "outstanding": "Outstanding",
+      "load_error": "The stock and purchasing figures could not be read.",
+      "book_inactive": "The clinic's books are not activated yet, so there is no stock to show. Only the Owner can activate them, on the accounting setup screen."
     }
   },
   "provider_assets": {

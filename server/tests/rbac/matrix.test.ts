@@ -86,6 +86,17 @@ const readsPracticeReports = (slug: SystemRoleSlug) => ['owner', 'admin', 'docto
 const readsOutstandingReport = (slug: SystemRoleSlug) => ['owner', 'admin', 'accountant'].includes(slug);
 
 const ROUTES: GuardedRoute[] = [
+  // Owner ruling of 2026-12-23: the accountant reads inventory and purchasing. These five read routes take either the accounting
+  // book's grant or the capability's own pair; every write below still asks for `accounting:prepare`, which the accountant does not hold.
+  { method: 'get', path: () => '/api/v1/accounting/stock-items', permission: ['accounting:read', 'inventory:read'], any: true },
+  { method: 'get', path: () => '/api/v1/accounting/stock-balances', permission: ['accounting:read', 'inventory:read'], any: true },
+  { method: 'get', path: () => '/api/v1/accounting/stock-movements', permission: ['accounting:read', 'inventory:read'], any: true },
+  { method: 'get', path: () => '/api/v1/accounting/suppliers', permission: ['accounting:read', 'procurement:read'], any: true },
+  { method: 'get', path: () => '/api/v1/accounting/supplier-bills', permission: ['accounting:read', 'procurement:read'], any: true },
+  { method: 'post', path: () => '/api/v1/accounting/stock-items', permission: 'accounting:prepare',
+    body: () => ({ sku: `SKU-${Math.random().toString(36).slice(2, 8)}`, name: 'probe item', unit: 'box' }) },
+  { method: 'post', path: () => '/api/v1/accounting/suppliers', permission: 'accounting:prepare',
+    body: () => ({ code: `SUP-${Math.random().toString(36).slice(2, 8)}`, name: 'probe supplier' }) },
   { method: 'get', path: () => '/api/v1/staff-chat/settings', permission: 'staff_chat:manage' },
   { method: 'put', path: () => '/api/v1/staff-chat/settings', permission: 'staff_chat:manage', body: () => ({ enabled: false }) },
   { method: 'put', path: (c) => `/api/v1/staff-chat/members/${c.userId}`, permission: 'staff_chat:manage', body: () => ({ enabled: false }) },

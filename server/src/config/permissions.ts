@@ -189,9 +189,13 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   // assets are no longer reachable only through `accounting`: an inventory-only clinic holds these, and a clinic that already
   // bought accounting keeps its own pair on the same routes. Owner and Admin hold them; nothing here confers posting, payroll
   // or general-ledger access.
-  row('inventory', 'read',                        true,  true,  false,      false,     false,     false),
+  // Owner ruling of 2026-12-23 (after T098 merged): the Accountant reads inventory and purchasing - quantities, what was
+  // ordered and what it cost - and changes neither. `prepare` stays with the Owner and Admin, so every write path still
+  // refuses the Accountant; the stock and purchasing read routes accept either the accounting pair or this one. Equipment
+  // is not part of the ruling and stays with the Owner and Admin.
+  row('inventory', 'read',                        true,  true,  false,      false,     false,     true),
   row('inventory', 'prepare',                     true,  true,  false,      false,     false,     false),
-  row('procurement', 'read',                      true,  true,  false,      false,     false,     false),
+  row('procurement', 'read',                      true,  true,  false,      false,     false,     true),
   row('procurement', 'prepare',                   true,  true,  false,      false,     false,     false),
   row('equipment', 'read',                        true,  true,  false,      false,     false,     false),
   row('equipment', 'prepare',                     true,  true,  false,      false,     false,     false),
