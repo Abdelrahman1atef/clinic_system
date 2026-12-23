@@ -1,6 +1,6 @@
 import i18next from 'i18next';
 import type { Prisma } from '@prisma/client';
-import { env, capabilities } from '../../config/env';
+import { env, capabilities, type DeploymentCapabilities } from '../../config/env';
 import { logger } from '../../config/logger';
 import { AppError } from '../../shared/errors';
 import { sendMail } from '../../shared/mailer';
@@ -50,10 +50,15 @@ const translatorFor = (user: User): Translate =>
   i18next.getFixedT(user.organization.locale === 'en' ? 'en' : 'ar') as unknown as Translate;
 
 /** Whether the factor is mandatory for this user: a privileged grant or system role (unless switched off outside development) or the organisation's setting. */
-export const isRequired = async (user: { id: string; organization: { mfa_required_for_all: boolean } }): Promise<boolean> => {
+export const isRequired = async (
+  user: { id: string; organization: { mfa_required_for_all: boolean } },
+  // The profile's capabilities, by the seam `capabilitiesOf` exists for: a test passes a local profile rather than mutating the singleton, which would
+  // leak into every other test in the file. The running installation passes nothing and gets its own.
+  able: DeploymentCapabilities = capabilities
+): Promise<boolean> => {
   // The profile decides before anything else. On a local installation there is no second factor, so neither the privileged rule nor the organisation's
   // setting can turn one on - checked first for exactly that reason.
-  if (!capabilities.mfa) return false;
+  if (!able.mfa) return false;
   if (user.organization.mfa_required_for_all) return true;
   if (!env.MFA_ENFORCE_PRIVILEGED) return false;
   const roles = await permissionService.rolesOfUser(user.id);
@@ -62,11 +67,11 @@ export const isRequired = async (user: { id: string; organization: { mfa_require
 };
 
 /** `null` = no second step; otherwise the step the sign-in must take next. */
-export const challengeKind = async (userId: string): Promise<'code' | 'factor_setup' | null> => {
+export const challengeKind = async (userId: string, able: DeploymentCapabilities = capabilities): Promise<'code' | 'factor_setup' | null> => {
   // Before `isEnrolled`, and that order is the point: an account that enrolled a factor on a build that asked for one must not be locked out of the
   // installation that stopped asking. The person who set the clinic up is the person standing at it, and a six-digit prompt with no way past it is a
   // clinic nobody can open.
-  if (!capabilities.mfa) return null;
+  if (!able.mfa) return null;
   const user = await repo.findFactorUser(userId);
   if (!user) return null;
   if (isEnrolled(user)) return 'code';

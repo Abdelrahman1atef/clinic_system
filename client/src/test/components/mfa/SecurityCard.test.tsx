@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import SecurityCard from '../../../components/mfa/SecurityCard';
 import * as mfaApi from '../../../api/mfa';
 import { renderPage } from '../../render';
+import { adminUser } from '../../mocks/api';
 import { makeApiError } from '../../mocks/api';
 import { t } from '../../setup';
 
@@ -76,5 +77,23 @@ describe('<SecurityCard>', () => {
     expect(await screen.findByText(t('mfa.required_note'))).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: t('mfa.turn_off') })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: t('mfa.new_codes') })).toBeInTheDocument();
+  });
+
+  // 079 (owner decision, 2026-12-23): a local installation has no second factor. A card that offers to set one up - which would never be asked for - is a
+  // control reporting a state the product does not have, so there is nothing here to offer.
+  it('offers nothing at all on an installation with no second factor', async () => {
+    vi.mocked(mfaApi.getStatus).mockResolvedValue({ enrolled: false, required: false, recovery_codes_left: 0 });
+    renderPage(<SecurityCard />, { user: { ...adminUser, capabilities: { mfa: false } } });
+    await waitFor(() => expect(mfaApi.getStatus).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: t('mfa.turn_on') })).not.toBeInTheDocument();
+    expect(screen.queryByText(t('mfa.title'))).not.toBeInTheDocument();
+  });
+
+  it('and still lets an account that enrolled on an older build turn it off', async () => {
+    // Hiding the card outright would leave a factor nobody can remove.
+    vi.mocked(mfaApi.getStatus).mockResolvedValue({ enrolled: true, required: false, recovery_codes_left: 10 });
+    renderPage(<SecurityCard />, { user: { ...adminUser, capabilities: { mfa: false } } });
+    expect(await screen.findByRole('button', { name: t('mfa.turn_off') })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('mfa.turn_on') })).not.toBeInTheDocument();
   });
 });

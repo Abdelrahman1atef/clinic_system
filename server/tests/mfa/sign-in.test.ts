@@ -6,7 +6,8 @@ import { createStaff, enrolFactor, freshCode, rawCode } from '../setup/mfa';
 import { msg, msgWith } from '../setup/i18n';
 import { outbox, resetOutbox } from '../../src/shared/mailer';
 import * as authRepository from '../../src/modules/auth/auth.repository';
-import { env, capabilities } from '../../src/config/env';
+import { env, capabilitiesOf } from '../../src/config/env';
+import * as mfaService from '../../src/modules/mfa/mfa.service';
 
 /** 028 US7 (MVP v1.23 §6 rule 22, FR-031–FR-034, SC-005): the second step of a clinic sign-in. */
 const login = (email: string, password = ADMIN_PASSWORD) => request(app).post('/api/v1/auth/login').send({ email, password });
@@ -199,12 +200,16 @@ describe('second factor at sign-in', () => {
 
 /**
  * 079 (owner decision, 2026-12-23): the second factor is a hosted feature. A clinic installs this on one machine, the person who set it up is the person
- * standing at it, and a six-digit prompt with no way past it is a clinic nobody can open. The profile switch is checked before the privileged rule and
- * before the organisation's setting, so nothing can turn it back on for a local installation.
+ * standing at it, and a six-digit prompt with no way past it is a clinic nobody can open.
+ *
+ * The profile is passed through the seam `capabilitiesOf` exists for - a test hands in a local profile rather than assigning over the running
+ * installation's singleton, which would leak into every case after it. Each case asks the same question twice, once per profile, so the only difference
+ * between the two answers is the switch under test.
  */
-describe('on a local installation, where there is no second factor at all', () => {
+describe('the second factor on a local installation', () => {
   let ctx: SeededContext;
-  const setProfile = (value: boolean) => Object.assign(capabilities as unknown as Record<string, boolean>, { mfa: value });
+  const local = capabilitiesOf({ DEPLOYMENT_PROFILE: 'local', LOCAL_CONSOLE_ENABLED: false });
+  const hosted = capabilitiesOf({ DEPLOYMENT_PROFILE: 'hosted', LOCAL_CONSOLE_ENABLED: false });
 
   beforeAll(async () => {
     await resetDb();
@@ -214,54 +219,42 @@ describe('on a local installation, where there is no second factor at all', () =
   afterAll(disconnectDb);
   beforeEach(() => resetOutbox());
   afterEach(async () => {
-    setProfile(true);
+    setEnforcement(false);
     await prisma.organization.update({ where: { id: ctx.organizationId }, data: { mfa_required_for_all: false } });
   });
 
-  it('signs an account that already enrolled a factor in with the password alone', async () => {
-    // Enrolled on a build that asked for one. The prompt must not come back on a build that does not, or the Owner is locked out of his own clinic.
+  it('asks an account that already enrolled a factor for nothing, and still asks it on hosted', async () => {
+    // Enrolled on a build that asked. The prompt must not come back on a build that does not, or the Owner is locked out of his own clinic.
     const staff = await createStaff(ctx, ['doctor']);
     await enrolFactor(staff.userId);
-    setProfile(false);
 
-    const res = await login(staff.email);
-    expect(res.status).toBe(200);
-    expect(res.body.data.challenge).toBeUndefined();
-    expect(res.body.data.token).toEqual(expect.any(String));
-    expect(hasCookie(res)).toBe(true);
-    // The factor is still there and still visible; it is simply not asked for.
-    expect(res.body.data.user.mfa).toEqual({ enrolled: true, required: false });
+    expect(await mfaService.challengeKind(staff.userId, local)).toBeNull();
+    expect(await mfaService.challengeKind(staff.userId, hosted)).toBe('code');
   });
 
   it('does not send a privileged account to the setup step', async () => {
-    // This is the screen the owner hit: `factor_setup` after the password, on the machine he had just installed.
+    // The screen the owner hit: `factor_setup` after the password, on the machine he had just installed.
     const owner = await createStaff(ctx, ['owner']);
-    setProfile(false);
-
-    const res = await login(owner.email);
-    expect(res.status).toBe(200);
-    expect(res.body.data.challenge).toBeUndefined();
-    expect(res.body.data.token).toEqual(expect.any(String));
-    expect(res.body.data.user.mfa).toEqual({ enrolled: false, required: false });
+    expect(await mfaService.challengeKind(owner.userId, local)).toBeNull();
+    setEnforcement(true);
+    try {
+      expect(await mfaService.challengeKind(owner.userId, hosted)).toBe('factor_setup');
+    } finally {
+      setEnforcement(false);
+    }
   });
 
   it('and the organisation cannot switch it back on', async () => {
     const staff = await createStaff(ctx, ['doctor']);
-    await enrolFactor(staff.userId);
-    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { mfa_required_for_all: true } });
-    setProfile(false);
-
-    const res = await login(staff.email);
-    expect(res.status).toBe(200);
-    expect(res.body.data.challenge).toBeUndefined();
-    expect(hasCookie(res)).toBe(true);
+    const user = { id: staff.userId, organization: { mfa_required_for_all: true } };
+    expect(await mfaService.isRequired(user, local)).toBe(false);
+    expect(await mfaService.isRequired(user, hosted)).toBe(true);
   });
 
-  it('while a hosted installation still asks', async () => {
-    // The other side of the switch, in the same file: this is what must not change.
+  it('while a hosted installation still answers a sign-in with the challenge', async () => {
+    // The side that must not change, over HTTP and with the installation's own capabilities: challenge, no session, no cookie.
     const staff = await createStaff(ctx, ['doctor']);
     const factor = await enrolFactor(staff.userId);
-    setProfile(true);
 
     const first = await login(staff.email);
     expect(first.body.data.challenge).toBe('code');

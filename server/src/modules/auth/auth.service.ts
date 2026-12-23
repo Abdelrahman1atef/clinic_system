@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { env, isTest } from '../../config/env';
+import { env, isTest, capabilities } from '../../config/env';
 import { logger } from '../../config/logger';
 import { AppError } from '../../shared/errors';
 import { sendMail } from '../../shared/mailer';
@@ -217,6 +217,9 @@ const buildSession = async (user: SessionUser, ctx: SessionContext, issue: Issue
       // 047 (MVP v1.45 §6 rule 35): the branches the header's switcher offers (every active one with `branches:access_all`).
       branches: await memberBranchList(user),
     },
+    // 079: what this installation's profile can do, so a screen does not offer a control that does nothing. `mfa` is the first one the client needs: a
+    // local installation has no second factor at all, and the Security card must not offer to set one up.
+    capabilities: { mfa: capabilities.mfa },
     support: supportContact(),
   };
 };
