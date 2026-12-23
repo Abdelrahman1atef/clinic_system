@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join, sep } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -25,9 +26,24 @@ function bundlePackagesPlugin(): Plugin {
       return null
     }
   }
+  /**
+   * A module id as a filesystem path. Rolldown hands these over in whatever form it resolved them: absolute on one platform, `file://` or
+   * root-relative on another, and always with a query on the ones it versioned. The walk below only works on a real absolute path, so this
+   * makes one - and it is the reason the third-party test below does not split on `sep`, which is `\\` on Windows and would never match a
+   * module id that arrived with forward slashes.
+   */
+  const clientRoot = dirname(fileURLToPath(import.meta.url))
+  const pathOf = (id: string): string => {
+    let path = id.split('?')[0]
+    if (path.startsWith('file://')) {
+      path = decodeURIComponent(path.slice('file://'.length))
+      if (/^\/[A-Za-z]:[\\/]/.test(path)) path = path.slice(1)
+    }
+    return isAbsolute(path) ? path : resolve(clientRoot, path)
+  }
   /** The package a module belongs to: the nearest `package.json` above it. */
   const packageOf = (id: string): { dir: string; manifest: Record<string, unknown> } | null => {
-    let dir = dirname(id)
+    let dir = dirname(pathOf(id))
     for (;;) {
       if (existsSync(join(dir, 'package.json'))) {
         const manifest = manifestOf(dir)
@@ -58,7 +74,7 @@ function bundlePackagesPlugin(): Plugin {
         if (!owner) continue
         const name = typeof owner.manifest.name === 'string' ? owner.manifest.name : ''
         if (!name) continue
-        if (!owner.dir.split(sep).includes('node_modules')) {
+        if (!owner.dir.split(/[\\/]/).includes('node_modules')) {
           firstParty.add(name)
           continue
         }
@@ -67,7 +83,8 @@ function bundlePackagesPlugin(): Plugin {
       if (packages.size === 0) {
         this.error(
           'no third-party package was found among the bundle\'s modules: the app imports its dependencies, so an empty list means this plugin ' +
-            'could not read them and the notices file would be short of every package the browser runs',
+            'could not read them and the notices file would be short of every package the browser runs. The first module ids the bundle reported ' +
+            `were ${[...ids].slice(0, 5).map((id) => JSON.stringify(id)).join(', ')}`,
         )
       }
       this.emitFile({
