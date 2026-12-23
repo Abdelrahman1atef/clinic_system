@@ -6,13 +6,18 @@ import AdminOrg, { changedFields } from '../../pages/AdminOrg';
 import { adminUser, makeApiError } from '../mocks/api';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
+import FollowUpPolicyCard from '../../components/billing/FollowUpPolicyCard';
+import type * as settingsApi from '../../api/billing-settings';
 
 vi.mock('../../api/organizations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/organizations')>()),
   get: vi.fn(),
   update: vi.fn(),
+  uploadLogo: vi.fn(),
   fetchLogo: vi.fn(),
 }));
+
+vi.mock('../../api/billing-settings', () => ({ update: vi.fn() }));
 
 const organization = (overrides: Partial<organizationsApi.Organization> = {}): organizationsApi.Organization => ({
   id: adminUser.organization_id,
@@ -100,5 +105,45 @@ describe('changedFields', () => {
     const saved = organization({ mfa_required_for_all: false });
     expect(changedFields(saved, { ...saved, mfa_required_for_all: true })).toEqual({ mfa_required_for_all: true });
     expect(changedFields(saved, { ...saved })).toEqual({});
+  });
+});
+
+/**
+ * The logo upload's response is the baseline a later save compares against, so it has to carry the record. If that response were ever narrowed, this save would
+ * find differences everywhere and write them back - the original bug with an extra step.
+ */
+describe('<AdminOrg> the logo upload keeps the baseline', () => {
+  it('sends nothing on the next save, because the upload response carried the record', async () => {
+    const org = organization();
+    serve(org);
+    vi.mocked(organizationsApi.uploadLogo).mockResolvedValue({ ...org, logo: 'images/org1/logo/x.png', logo_url: '/organizations/org1/logo' });
+    URL.createObjectURL = vi.fn(() => 'blob:logo');
+    URL.revokeObjectURL = vi.fn();
+
+    mount(org);
+    fireEvent.change(await screen.findByTestId('organization_logo-input'), {
+      target: { files: [new File([new Uint8Array(10)], 'logo.png', { type: 'image/png' })] },
+    });
+    await screen.findByText('Logo saved');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await act(async () => {});
+    expect(organizationsApi.update).not.toHaveBeenCalled();
+  });
+});
+
+/** The dashboard's follow-up policy card edits two fields; it sends those two and nothing else. */
+describe('<FollowUpPolicyCard> sends only the fields it owns', () => {
+  it('saves the window and the allowance, and never the clinic name', async () => {
+    const org = organization({ follow_up_window_days: 14, free_follow_ups: 1 });
+    serve(org);
+    const settings = { currency: 'EGP', default_follow_up_fee: null } as unknown as settingsApi.BillingSettings;
+
+    renderPage(<FollowUpPolicyCard settings={settings} onFeeSaved={vi.fn()} />, { route: '/dashboard', path: '/dashboard' });
+    fireEvent.change(await screen.findByRole('spinbutton', { name: 'Follow-up window (days)' }), { target: { value: '21' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save follow-up policy' }));
+    await act(async () => {});
+
+    expect(organizationsApi.update).toHaveBeenCalledExactlyOnceWith(adminUser.organization_id, { follow_up_window_days: 21, free_follow_ups: 1 });
   });
 });
