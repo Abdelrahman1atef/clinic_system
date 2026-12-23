@@ -26,8 +26,8 @@ function addDays(isoDate: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** `selectOption({ label })` needs the option's exact text (e.g. "Dental Cleaning (150.00)", price and all) —
- * found by reading the rendered `<option>` text instead of guessing the server's price formatting. */
+/** `selectOption({ label })` needs the option's exact text (e.g. "Dental cleaning (scaling) (200.00)", price and
+ * all) — found by reading the rendered `<option>` text instead of guessing the server's price formatting. */
 /** The slot buttons show a 12-hour clock ("3:00 PM"); the appointment's actual start time is needed in 24-hour
  * form for the communication-tick's `--at` argument (step 7's 24-hour reminder). */
 function to24Hour(label: string): string {
@@ -55,6 +55,12 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   // apply to and silently does nothing, which is how this was originally miswritten).
   test.setTimeout(420_000);
   const doctor = { email: 'doctor@e2e.clinic.test', password: 'Doctor-E2e-1Aa!' };
+/** The seeded service this story bills: `DEFAULT_SERVICES[1]` (name and placeholder price) in
+ * server/src/modules/service/service.seed.ts. send-bill.spec.ts bills the same row. */
+const SEEDED_SERVICE = 'Dental cleaning (scaling)';
+const SEEDED_SERVICE_PRICE = '200.00';
+/** A service the seed does not produce, so step 3 still drives the "Add service" dialog against a real installation. */
+const CLINIC_SERVICE = 'Night guard';
   const receptionist = { email: 'reception@e2e.clinic.test', password: 'Frontdesk-E2e-1Aa!' };
   // A retry runs this story against the database the failed attempt left (e2e/README.md). The patient is the fixture
   // that cannot simply be asked for: a delete exists (DELETE /patients/:id soft-deletes behind patients.delete,
@@ -115,8 +121,13 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await createUser(page, { firstName: 'Reem', lastName: 'Nasser', email: receptionist.email, password: receptionist.password, role: 'Receptionist' });
   });
 
-  await test.step('3. create a service', async () => {
-    await createService(page, { name: 'Dental Cleaning', price: '150' });
+  // 527 (owner report 2026-12-23): `bootstrap` now seeds a new installation's price list, so this story no longer
+  // creates the service it bills - it bills the row the install produced, which is what a real clinic finds waiting for
+  // it. The name and price below are `DEFAULT_SERVICES[1]` in server/src/modules/service/service.seed.ts, and the price
+  // is asserted rather than assumed: a change to the seeded catalogue fails here, at the row, with the number.
+  await test.step('3. the installed price list already holds the service this story bills, and the Owner adds one of its own', async () => {
+    await expectSeededService(page, { name: SEEDED_SERVICE, price: SEEDED_SERVICE_PRICE });
+    await createService(page, { name: CLINIC_SERVICE, price: '400' });
   });
 
   // 049 (MVP v1.47 §5 SR2–SR4, §22 step 0 note): the bootstrapped clinic starts not ready — its default consultation fees are not
@@ -310,7 +321,7 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await page.getByRole('button', { name: 'Plan procedure' }).click();
     await page.locator('input[name="new_plan_title"]').fill('Routine care plan');
     await page.locator('input[name="new_phase_name"]').fill('Phase 1');
-    await selectByPartialLabel(page.locator('select[name="service_id"]'), 'Dental Cleaning');
+    await selectByPartialLabel(page.locator('select[name="service_id"]'), SEEDED_SERVICE);
     await page.locator('button[type="submit"][form="plan-teeth-form"]').click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     // 044 (audit TST-01): the plan exists and is linked to this visit — its section lists it.
@@ -328,8 +339,8 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     // 051 replaced this dialog's service <select> with a search Combobox (ProcedureDialog.tsx:618), so the option is
     // reached by typing, the way a person does it. The plan dialog in step 13 still has its native select.
     const procedureDialog = page.getByRole('dialog');
-    await procedureDialog.getByRole('combobox', { name: 'Service' }).fill('Dental Cleaning');
-    await procedureDialog.getByRole('option', { name: /Dental Cleaning/ }).click();
+    await procedureDialog.getByRole('combobox', { name: 'Service' }).fill(SEEDED_SERVICE);
+    await procedureDialog.getByRole('option', { name: SEEDED_SERVICE }).click();
     // 051 (MVP v1.49 §9 rule 26): the visit's only diagnosis is pre-picked — no extra click.
     await expect(page.locator('select[name="diagnosis_id"] option:checked')).toHaveText(/Mild sensitivity/);
     await page.locator('button[type="submit"][form="procedure-form"]').click();
@@ -490,13 +501,12 @@ async function openPanel(page: import('@playwright/test').Page, encounterId: str
   await expect(page.locator(`#step-${panel}`)).toHaveAttribute('data-panel-open', 'true');
 }
 
-/**
- * Step 3's service, created only when the list does not already hold it. A retry finds the service the failed attempt
- * created, and a second "Dental Cleaning" is not cosmetic: step 13's `selectByPartialLabel` expects exactly one option
- * with that name and sees two, which is how the retry-proof run failed (run 49520324632, job 152478627219, issue #24).
- * The name stays fixed rather than per-attempt because send-bill.spec.ts depends on it.
- */
-async function createService(page: import('@playwright/test').Page, opts: { name: string; price: string }) {
+/** Step 3's service: the row `bootstrap` seeds into every new branch (`DEFAULT_SERVICES`, service.seed.ts), not one
+ * this story invents. Until 527 wired the seed into the install path a new clinic's list was empty, so this journey
+ * created "Dental Cleaning" at 150 itself; with the seed in place that create found a row its case-insensitive guard
+ * took for its own ("Dental cleaning (scaling)") and created nothing, and step 13 then looked for a name no option
+ * held. The fixture now asserts the seeded row and its seeded price instead, which is the stronger claim anyway. */
+async function expectSeededService(page: import('@playwright/test').Page, opts: { name: string; price: string }) {
   const listed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/services' && r.request().method() === 'GET');
   await page.goto('/admin/services');
   await listed;
@@ -505,6 +515,24 @@ async function createService(page: import('@playwright/test').Page, opts: { name
   // true (:58) and clears only after both lists resolve (:74-85). So waiting for `table tbody tr` would resolve on that
   // skeleton at the first paint and prove nothing - the row is there before any service is. Wait for the skeleton to
   // leave, which is the commit that carries the rows this count is about.
+  await page.locator('table tbody tr .animate-pulse').first().waitFor({ state: 'detached', timeout: 15_000 });
+  const row = page.getByRole('row').filter({ hasText: opts.name });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(opts.price);
+}
+
+/**
+ * Step 3's own service: a row the seed does not produce, created through the admin dialog. It keeps a real caller on the
+ * "Add service" path - a component test is not the path running against an installed clinic - and it is created only
+ * when the list does not already hold it, so a retry finds the row the failed attempt made instead of a 409. Its name
+ * must stay clear of the seeded list: the guard's `hasText` match is case-insensitive, which is exactly how the seeded
+ * "Dental cleaning (scaling)" once swallowed this step's create.
+ */
+async function createService(page: import('@playwright/test').Page, opts: { name: string; price: string }) {
+  const listed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/services' && r.request().method() === 'GET');
+  await page.goto('/admin/services');
+  await listed;
+  // Same skeleton gate as expectSeededService: `table tbody tr` exists at the first paint holding a Skeleton row.
   await page.locator('table tbody tr .animate-pulse').first().waitFor({ state: 'detached', timeout: 15_000 });
   if ((await page.getByRole('row').filter({ hasText: opts.name }).count()) > 0) {
     await expect(page.getByText(opts.name).first()).toBeVisible();
