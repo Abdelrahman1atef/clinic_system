@@ -74,10 +74,13 @@ try {
   Check 'the script takes the values file at all' $wrote 'the record script has no way to be given the clinic values'
   $parsed = $null
   if ($wrote) { $parsed = (Read-Record $dataRoot) | ConvertFrom-Json } else { $parsed = '{"clinic":{}}' | ConvertFrom-Json }
-  Check 'the English name is recorded exactly' ([string]$parsed.clinic.name -ceq $nameEn) ('recorded "' + $parsed.clinic.name + '"')
-  Check 'the Arabic name is recorded exactly' ([string]$parsed.clinic.name_ar -ceq $nameAr) ('recorded "' + $parsed.clinic.name_ar + '"')
-  Check 'the country is recorded' ([string]$parsed.clinic.country -eq 'EG') ('recorded "' + $parsed.clinic.country + '"')
-  Check 'the Owner e-mail is recorded' ([string]$parsed.clinic.owner_email -ceq $ownerEmail) ('recorded "' + $parsed.clinic.owner_email + '"')
+  # Ordinal, and deliberately the same comparison `test-clinic-values.ps1` uses for the reader: `-ceq` on strings is culture-sensitive and treats a byte
+  # order mark as ignorable, so a value that came back with one in front would pass. The exposure is smaller here - this parses JSON written without a
+  # mark - but two cases in one change disagreeing about how to compare a string is how the next person picks the wrong one.
+  Check 'the English name is recorded exactly' ([string]::Equals([string]$parsed.clinic.name, $nameEn, [System.StringComparison]::Ordinal)) ('recorded "' + $parsed.clinic.name + '"')
+  Check 'the Arabic name is recorded exactly' ([string]::Equals([string]$parsed.clinic.name_ar, $nameAr, [System.StringComparison]::Ordinal)) ('recorded "' + $parsed.clinic.name_ar + '"')
+  Check 'the country is recorded' ([string]::Equals([string]$parsed.clinic.country, 'EG', [System.StringComparison]::Ordinal)) ('recorded "' + $parsed.clinic.country + '"')
+  Check 'the Owner e-mail is recorded' ([string]::Equals([string]$parsed.clinic.owner_email, $ownerEmail, [System.StringComparison]::Ordinal)) ('recorded "' + $parsed.clinic.owner_email + '"')
   Check 'the version and the time are still there' ([string]$parsed.version -eq '0.1.0' -and [string]$parsed.installed_at -ne '') 'version or installed_at missing'
 
   # 2. A name that would break JSON if it were pasted together by hand.
@@ -88,7 +91,7 @@ try {
   New-ValuesFile -Path $values -Lines @($awkward, 'عيادة', 'SA', 'owner2@example.com')
   & $recordScript -Version '0.1.0' -DataRoot $dataRoot -ClinicValuesFile $values | Out-Null
   $parsed = (Read-Record $dataRoot) | ConvertFrom-Json
-  Check 'a quotation mark survives the record' ([string]$parsed.clinic.name -ceq $awkward) ('recorded "' + $parsed.clinic.name + '"')
+  Check 'a quotation mark survives the record' ([string]::Equals([string]$parsed.clinic.name, $awkward, [System.StringComparison]::Ordinal)) ('recorded "' + $parsed.clinic.name + '"')
 
   # 3. The record is what the gate reads: UTF-8, no byte order mark, parseable.
   Say 'the record is the JSON the update gate reads'
