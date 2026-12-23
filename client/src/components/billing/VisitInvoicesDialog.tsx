@@ -28,7 +28,7 @@ interface VisitInvoicesDialogProps {
 export default function VisitInvoicesDialog({ encounterId, checkInInvoiceId, patientId, ticketVisit, onClose }: VisitInvoicesDialogProps) {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
-  const { can, canFully } = usePermissions();
+  const { can } = usePermissions();
   const [toothMode] = useToothLabelMode();
   const toast = useToast();
   const [rows, setRows] = useState<InvoiceRow[]>();
@@ -76,9 +76,9 @@ export default function VisitInvoicesDialog({ encounterId, checkInInvoiceId, pat
         await recordReportEvent({ kind, patient_id: patientId, subject_id: invoiceId, format: 'pdf' }).catch(() => undefined);
         return;
       }
-      const page = await payments.list({
-        invoice_id: invoiceId, kind: 'payment', take: 1, received_by: canFully('payments', 'read') ? undefined : user?.id,
-      });
+      // #446: an invoice's payments are the invoice's, not the collector's. Filtering by `received_by` here hid a colleague's payment
+      // from a reader whose grant is scoped to `self`, so the slip she is allowed to reprint had no row to press.
+      const page = await payments.list({ invoice_id: invoiceId, kind: 'payment', take: 1 });
       const payment = page.items[0];
       if (!payment) {
         if (source === 'check_in' && status === 'paid') {

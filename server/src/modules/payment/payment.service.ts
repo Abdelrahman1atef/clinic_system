@@ -563,29 +563,23 @@ export const refundPayment = async (paymentId: string, input: RefundInput, actor
 /**
  * v1.63.12 (MVP §12 rule 46): `GET /payments/:id/ticket` - everything the 80 mm *Payment receipt* of one payment prints.
  *
- * **Who may read it: a reader who may read every invoice of the clinic**, and this endpoint deliberately does NOT narrow to
- * the reader's own collections the way the payments work list does. That is the Owner's decision of 2026-12-22 (#446): a
- * receptionist at the desk reprints the slip of a payment a colleague recorded. She already sees that row on the invoice she
- * may read, and she can already print its full-page receipt, which the browser builds from the row itself - refusing the
- * fuller document while serving the smaller one was the product contradicting itself, not a policy. The work list says the
- * same thing in `listPayments`: "a patient's or an invoice's payments are their file".
+ * **Who may read it: anyone who holds Payments Read and works in the branch the invoice belongs to.** That is the Owner's decision of
+ * 2026-12-22 (#446): a receptionist at the desk reprints the slip of a payment a colleague recorded. It is also what `permissions.ts`
+ * already says beside the row - the `self` scope governs "the work lists (the payment list, the cash summary, My collections)", and
+ * "a patient's or an invoice's payments stay whole". A work-list scope must not narrow one document about a payment the reader can
+ * already see, so this endpoint does not consult it.
  *
- * Anything less than a full invoice read is refused, deliberately. A `summary` invoice reader is shown no payment rows at all
- * (`invoice.service` `presentDetail` empties them) and is refused the invoice's e-invoice block, so a ticket served to them
- * would hand over what their read withholds - the payment itself and the QR with it. Nothing here gates the QR separately: no
- * permission key governs it, the invoice endpoint's `einvoice: null` is the only gate, and it is never reached from here.
- *
- * The organization check is the query's own (`findForTicket` scopes by `organization_id`); the branch check is `worksIn`.
+ * The two refusals are two different facts and now say so: a payment that is not in this organisation does not exist (`404`), and one
+ * in a branch the reader does not work in is not theirs to read (`403`, `billing.payment_branch_forbidden`). The `404` this route used
+ * to answer for a payment on the reader's own screen was the defect: it said the payment was missing when it was merely elsewhere.
  */
-export const paymentTicket = async (id: string, actor: Actor, mayReadEveryInvoice: boolean) => {
+export const paymentTicket = async (id: string, actor: Actor) => {
   const row = await repo.findForTicket(id, actor.organization_id);
-  if (!row || !mayReadEveryInvoice || !worksIn(row.invoice.branch_id)) throw notFound('billing.payment_not_found');
+  if (!row) throw notFound('billing.payment_not_found');
+  if (!worksIn(row.invoice.branch_id)) throw forbidden('billing.payment_branch_forbidden');
   const documents = await runDocumentsOf(actor.organization_id, row.invoice.id);
   const document = documents.find((d) => d.kind === 'invoice' && d.buyer_kind === 'patient') ?? null;
-  // #446: the ticket shows what the invoice read shows, no more. `GET /invoices/:id` attaches the e-invoice block - and with it
-  // the QR - when the invoice scope is `all`, and returns `einvoice: null` for anyone else (`invoice.service` `detailOf`), so a
-  // ticket fetched by a summary reader carries no QR either. Two things worth knowing before touching this: no permission key
-  // governs the QR, that `null` is the only gate on it; and the full-page receipt carries no QR at all, so on one row the 80 mm
-  // ticket is the only printed document with one.
-  return buildTicket(row, { documentQr: document ? { qr: document.qr, test: document.test } : null, showInvoiceQr: invoiceScope === 'all' });
+  // The ticket shows what the invoice's own print shows: `payment.ticket.ts` draws the Phase 1 QR only when the invoice carries its
+  // seller row, the same `einvoice_seller && einvoice_qr` rule `invoice.service` uses to build `phase1` for the PDF.
+  return buildTicket(row, { documentQr: document ? { qr: document.qr, test: document.test } : null });
 };

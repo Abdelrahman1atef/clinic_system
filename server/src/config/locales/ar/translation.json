@@ -1419,7 +1419,8 @@
     "return_already_open": "سبق طلب استرجاع هذه الخدمة",
     "return_not_found": "طلب الاسترجاع غير موجود",
     "return_not_open": "تم البتّ في طلب الاسترجاع هذا من قبل",
-    "return_exceeds_request": "المبلغ أكبر من المطلوب في الطلب"
+    "return_exceeds_request": "المبلغ أكبر من المطلوب في الطلب",
+    "payment_branch_forbidden": "هذه الدفعة في فرع لا تعمل فيه"
   },
   "invoice": {
     "encounter_not_completed": "الزيارة لم تكتمل بعد",
