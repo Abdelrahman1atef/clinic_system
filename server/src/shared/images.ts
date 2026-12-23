@@ -75,19 +75,6 @@ export const checkImage = (buffer: Buffer): { ext: ImageExt; mime: string } => {
   return checkType(buffer);
 };
 
-/**
- * The bytes as they will be stored: recognised first, then brought under the stored ceiling if they are not already.
- *
- * Order matters and is the point of this function. The signature check runs on the bytes exactly as they arrived, so a file
- * that is not a JPEG or a PNG is refused before anything decodes it. Only then is the picture decoded, and it is decoded
- * only to be resized: an image already within both limits is returned untouched, so an existing logo keeps its exact bytes
- * and no upload that works today starts looking different.
- *
- * Format on re-encode: a JPEG stays a JPEG. A PNG keeps its format only when it carries transparency, because that is the
- * one thing a PNG does that a JPEG cannot; a PNG without it is a photograph in the wrong container, and writing it back as
- * a PNG would leave it as large as it started, which is the problem being solved. The key's extension follows the result,
- * so the stored file's name never lies about its format.
- */
 /** The decoded header, or the same 422 a file that will not decode gets: a truncated or corrupt file is not an image we can store. */
 const readHeader = async (buffer: Buffer): Promise<{ width: number; height: number; hasAlpha: boolean }> => {
   try {
@@ -110,6 +97,24 @@ const carriesTransparency = async (buffer: Buffer, hasAlpha: boolean): Promise<b
   }
 };
 
+/**
+ * The bytes as they will be stored: recognised first, then brought under the stored ceiling if they are not already.
+ *
+ * Order matters and is the point of this function. The signature check runs on the bytes exactly as they arrived, so a file
+ * that is not a JPEG or a PNG is refused before anything decodes it. Only then is the picture decoded, and it is decoded
+ * only to be resized: an image already within both limits is returned untouched, so an existing logo keeps its exact bytes
+ * and no upload that works today starts looking different.
+ *
+ * Format on re-encode: a JPEG stays a JPEG. A PNG keeps its format only when it carries transparency, because that is the
+ * one thing a PNG does that a JPEG cannot; a PNG without it is a photograph in the wrong container, and writing it back as
+ * a PNG would leave it as large as it started, which is the problem being solved. The key's extension follows the result,
+ * so the stored file's name never lies about its format.
+ *
+ * "Carries transparency" means a pixel that is actually see-through, not a file that has an alpha channel: the two are not
+ * the same question, and this library answers the second one with `hasAlpha`. Reading the channel's own range is what keeps
+ * the behaviour the resize had before the library changed (#518) - a PNG written by a tool that always includes alpha, and
+ * fully opaque, is still stored as a JPEG rather than kept as a several-megabyte PNG.
+ */
 export const prepareImage = async (buffer: Buffer): Promise<{ buffer: Buffer; ext: ImageExt; mime: string }> => {
   const detected = checkType(buffer);
   const header = await readHeader(buffer);

@@ -62,7 +62,7 @@
     "nodemailer": "^10.2.1",
     "pg-boss": "^12.43.0",
     "prisma": "^5.22.0",
-    "sharp": "^0.33.5",
+    "sharp": "^0.35.6",
     "winston": "^3.19.0",
     "xml-crypto": "6.4.0"
   },
