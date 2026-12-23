@@ -155,6 +155,25 @@ FunctionEnd
 ; One handle, opened at the start of the install and closed at the end: the file is written in order and nothing re-opens it. Opening it again
 ; for every line looked simpler and was wrong in the build - the result file came back with the beginnings of earlier lines overwritten, so the
 ; one account a silent install leaves was unreadable exactly when it was needed. `$6` is the handle and nothing else may use it.
+; A value read from a file keeps the line's terminator, and anything that writes it into another file turns that terminator into a blank line. One
+; macro, used at the single place values are read, rather than a trim in every reader that might forget.
+!macro TrimTrailingNewline VAR
+  ${Do}
+    StrCpy $R9 "${VAR}" 2 -2
+    ${If} $R9 == "$\r$\n"
+      StrCpy ${VAR} "${VAR}" -2
+    ${Else}
+      StrCpy $R9 "${VAR}" 1 -1
+      ${If} $R9 == "$\r"
+      ${OrIf} $R9 == "$\n"
+        StrCpy ${VAR} "${VAR}" -1
+      ${Else}
+        ${ExitDo}
+      ${EndIf}
+    ${EndIf}
+  ${Loop}
+!macroend
+
 !macro AppendResultLine LINE
   FileWrite $6 "${LINE}$\r$\n"
   ; `FileWrite` buffers: without this, the file only reaches the disk when the handle closes, and a setup killed half way through - the case this file
@@ -250,6 +269,16 @@ Function ReadClinicValues
   FileOpen $0 "$ClinicPasswordFile" r
   FileReadUTF16LE $0 $ClinicPassword
   FileClose $0
+  ; `FileReadUTF16LE` leaves the line's terminator on the value, and a value that still carries `$\r$\n` breaks the moment something writes it into a
+  ; second file: the record step did exactly that, the terminator became a blank line, every field below it moved up one, and the setup reported the
+  ; record step failed while the clinic itself was created correctly (`create-owner.ps1` trims each value, so it never noticed). The values are the
+  ; values, and the trimming happens once, here, rather than in each reader.
+  !insertmacro TrimTrailingNewline $ClinicNameEn
+  !insertmacro TrimTrailingNewline $ClinicNameAr
+  !insertmacro TrimTrailingNewline $ClinicCountry
+  !insertmacro TrimTrailingNewline $ClinicOwnerEmail
+  !insertmacro TrimTrailingNewline $ClinicOwnerName
+  !insertmacro TrimTrailingNewline $ClinicPassword
   ${If} $ClinicCountry == ""
     StrCpy $ClinicCountry "EG"
   ${EndIf}
