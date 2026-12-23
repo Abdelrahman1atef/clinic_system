@@ -147,7 +147,11 @@ export const checks: Record<string, Check> = {
       if (block.lang && block.lang !== lang) continue;
       const needle = typeof block.line === 'string' ? block.line : block.line[lang];
       const within = block.within ?? 2;
-      const hits = pdf.pages.flatMap((page) => page.lines.filter((l) => holds(l.text, needle)).map((line) => ({ page: page.number, line })));
+      const hits = pdf.pages.flatMap((page) =>
+        page.lines
+          .filter((l) => holds(l.text, needle) && (!block.in || (l.y >= block.in.from && l.y <= block.in.to)))
+          .map((line) => ({ page: page.number, line }))
+      );
       if (hits.length === 0) {
         out.push(`${block.name}: no page prints "${needle}", so the block is not where the promise says it is`);
         continue;

@@ -67,8 +67,17 @@ export const registry: ExportSpec[] = [
     blocks: [
       { name: 'the totals panel', line: 'Patient balance', edge: 'left', at: 416.3, lang: 'en' },
       { name: 'the totals panel', line: 'رصيد المريض', edge: 'right', at: 223.0, lang: 'ar' },
-      { name: 'the footer strip', line: 'Printed on', edge: 'bottom', at: 18.3, lang: 'en' },
-      { name: 'the footer strip', line: 'تاريخ الطباعة', edge: 'bottom', at: 18.3, lang: 'ar' },
+      // #484/#483: the footer strip is three lines on an invoice - who printed it, from where, and how to pay it - and
+      // their order is part of the promise: a reader who sees the payment line where the clinic's name belongs is reading a
+      // different document. Pinning each baseline pins the order, because 77.2 > 65.3 > 53.4 > 18.3 and a swap cannot match.
+      { name: 'the footer strip: the clinic line', line: 'Tax number', edge: 'bottom', at: 77.2, lang: 'en', in: { from: 0, to: 110 }},
+      { name: 'the footer strip: the clinic line', line: 'الرقم الرضييب', edge: 'bottom', at: 77.2, lang: 'ar', in: { from: 0, to: 110 }},
+      { name: 'the footer strip: the address', line: '12 Nile Street', edge: 'bottom', at: 65.3, lang: 'en', in: { from: 0, to: 110 }},
+      { name: 'the footer strip: the address', line: 'شارع النيل', edge: 'bottom', at: 65.3, lang: 'ar', in: { from: 0, to: 110 }},
+      { name: 'the footer strip: how to pay', line: 'InstaPay', edge: 'bottom', at: 53.4, lang: 'en', in: { from: 0, to: 110 }},
+      { name: 'the footer strip: how to pay', line: 'فودافون كاش', edge: 'bottom', at: 53.4, lang: 'ar', in: { from: 0, to: 110 }},
+      { name: 'the footer strip: the page line', line: 'Printed on', edge: 'bottom', at: 18.3, lang: 'en', in: { from: 0, to: 110 }},
+      { name: 'the footer strip: the page line', line: 'تاريخ الطباعة', edge: 'bottom', at: 18.3, lang: 'ar', in: { from: 0, to: 110 }},
     ],
     required: {
       en: [...patient.en, 'Invoice INV-2026-00042', 'New consultation', 'Composite filling', 'Scaling and polishing', 'Partially paid', ...invoiceFigures('en'), 'Discount', '16',
