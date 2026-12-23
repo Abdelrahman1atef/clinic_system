@@ -4,6 +4,7 @@ import { ShapedText as Text } from './RtlText';
 import type { Letterhead } from '../api/visit-documents';
 import { ageParts, formatLongAny } from '../utils/date';
 import { styles as base } from './ReportDocument';
+import { PRINT } from './printStandard';
 import { PageFooter } from './PageFooter';
 
 /**
@@ -35,24 +36,25 @@ export interface Column {
 const s = StyleSheet.create({
   letterhead: { alignItems: 'center' as const, marginBottom: 6 },
   logo: { width: 52, height: 52, objectFit: 'contain' as const, marginBottom: 3 },
-  clinicName: { fontSize: 13, fontWeight: 700, textAlign: 'center' as const },
-  clinicNameAr: { fontSize: 13, fontWeight: 700, textAlign: 'center' as const, direction: 'rtl' as const },
-  letterheadLine: { fontSize: 9, color: '#555555', textAlign: 'center' as const },
+  clinicName: { fontSize: PRINT.type.org, lineHeight: PRINT.leading.heading, fontWeight: 700, textAlign: 'center' as const },
+  clinicNameAr: { fontSize: PRINT.type.org, lineHeight: PRINT.leading.heading, fontWeight: 700, textAlign: 'center' as const, direction: 'rtl' as const },
+  letterheadLine: { fontSize: PRINT.type.small, lineHeight: PRINT.leading.small, color: '#555555', textAlign: 'center' as const },
   titleBlock: { borderTopWidth: 1, borderTopColor: '#cccccc', borderBottomWidth: 1, borderBottomColor: '#cccccc', paddingVertical: 6, marginBottom: 6 },
-  title: { fontSize: 16, fontWeight: 700, textAlign: 'center' as const },
+  title: { fontSize: PRINT.type.title, lineHeight: PRINT.leading.heading, fontWeight: 700, textAlign: 'center' as const },
   number: { fontSize: 11, textAlign: 'center' as const, marginTop: 2 },
-  subline: { fontSize: 9, color: '#555555', textAlign: 'center' as const, marginTop: 2 },
+  subline: { fontSize: PRINT.type.small, lineHeight: PRINT.leading.small, color: '#555555', textAlign: 'center' as const, marginTop: 2 },
   box: { borderWidth: 0.75, borderColor: '#999999', padding: 5 },
   row: { flexDirection: 'row' as const, paddingVertical: 1.5 },
-  rowLabel: { width: '38%', fontSize: 9, color: '#555555', paddingRight: 6 },
+  rowLabel: { width: '32%', fontSize: PRINT.type.body, lineHeight: PRINT.leading.small, color: '#555555', paddingRight: PRINT.space.md },
   rowValue: { flex: 1, fontWeight: 500 },
-  para: { fontSize: 10, lineHeight: 1.5, marginBottom: 3, textAlign: 'left' as const },
-  paraRtl: { fontSize: 10, lineHeight: 1.5, marginBottom: 3, textAlign: 'right' as const, direction: 'rtl' as const },
+  para: { fontSize: PRINT.type.body, lineHeight: PRINT.leading.small, marginBottom: PRINT.space.sm, textAlign: 'left' as const },
+  paraRtl: { fontSize: PRINT.type.body, lineHeight: PRINT.leading.small, marginBottom: PRINT.space.sm, textAlign: 'right' as const, direction: 'rtl' as const },
   gap: { height: 6 },
-  tableHead: { flexDirection: 'row' as const, borderBottomWidth: 1, borderBottomColor: '#999999', paddingVertical: 2 },
+  // the rule under the header sits on each cell, not on the row: a cell that wraps carries the rule down to its own bottom, and a row measured from one line cannot draw it in the wrong place
+  tableHead: { flexDirection: 'row' as const, paddingVertical: 2 },
   tableRow: { flexDirection: 'row' as const, borderBottomWidth: 0.5, borderBottomColor: '#dddddd', paddingVertical: 2 },
-  headCell: { fontSize: 8, fontWeight: 600, paddingRight: 4 },
-  cell: { fontSize: 9, paddingRight: 4 },
+  headCell: { fontSize: PRINT.type.small, lineHeight: PRINT.leading.small, fontWeight: 600, paddingRight: PRINT.space.sm, borderBottomWidth: 1, borderBottomColor: '#999999' },
+  cell: { fontSize: PRINT.type.table, lineHeight: PRINT.leading.table, paddingRight: PRINT.space.sm },
   boxes: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, marginTop: 8, direction: 'ltr' as const },
   signBox: { width: '45%', height: 46, borderWidth: 0.75, borderColor: '#999999', padding: 4 },
   signLabel: { fontSize: 7, color: '#555555' },

@@ -3,6 +3,7 @@ import { Image, StyleSheet, View } from '@react-pdf/renderer';
 import { ShapedText as Text } from './RtlText';
 import type { DetailedReport as DetailedReportData, DetailedReportAttachment } from '../api/visit-documents';
 import { amount } from '../components/prescriptions/labels';
+import { PRINT } from './printStandard';
 import { INTAKE_FIELD_NAMES, formatIntakeNumber, pressureText, valueWithUnit, type IntakeFieldName } from '../components/intake/intake';
 import { toothLabelOf, type LabelMode } from '../components/dental/teeth';
 import { dateLocale, formatLongDay } from '../utils/date';
@@ -48,14 +49,15 @@ const local = StyleSheet.create({
   rxNumber: { fontSize: 10, fontWeight: 600 },
   rxDrug: { fontSize: 10, fontWeight: 700, marginTop: 3 },
   rxLine: { fontSize: 9 },
-  rxLineAr: { fontSize: 9, textAlign: 'right' as const, direction: 'rtl' as const },
+  // the Arabic dose line sits under its medicine on a left-to-right bilingual page: aligned to the block's start, like the English line above it, not to the far edge of the sheet
+  rxLineAr: { fontSize: 9, textAlign: 'left' as const, direction: 'rtl' as const },
   attachment: { marginTop: 8 },
   attachmentTitle: { fontSize: 10, fontWeight: 600 },
   attachmentMeta: { fontSize: 9, color: '#555555', marginBottom: 3 },
   attachmentImage: { width: '100%', maxHeight: 420, objectFit: 'contain' as const },
   listLine: { fontSize: 9, paddingVertical: 1 },
   visitCancelled: { marginTop: 8, fontSize: 11, fontWeight: 700, color: '#b00020' },
-  notation: { fontSize: 8, color: '#555555', marginTop: 4 },
+  notation: { fontSize: PRINT.type.small, lineHeight: PRINT.leading.small, color: '#555555', marginTop: PRINT.space.sm },
 });
 
 /** The embedded images of a report: ticked, listed as embeddable, in the order given, at most ten. */

@@ -134,6 +134,12 @@ under `direction: rtl` and draws a label and its value as one run with the value
   longer one wins and the section is given that shape explicitly. A reader comparing the two languages is comparing one
   document, and it has to be the same document.
 
+**A gap this standard carries knowingly.** A fixed share of the content width is not right for a block whose labels are short
+and whose values are long: measured on the visit documents, the widest label is 63 pt while the label column at 32 % of A4 is
+171 pt, so two thirds of it is dead space - a smaller version of the complaint this work exists to answer. The column should
+be sized to the longest label in its block plus a gutter, with a cap so a long label cannot eat the value column. That is its
+own change after the rollout, not a part of it: 32 % is what the documents use until then.
+
 ### Tables
 
 * The first column is the row's label and takes twice the width of a figure column (`flex: 2`), or `flex: 3` when it holds
@@ -235,7 +241,7 @@ Measured on the export harness's own builds (2026-12-22), Arabic and English.
 | platform invoice | the QR block alone on page 2 |
 | business report | the totals row of the acquisition table alone on page 2; a table column header pushed across its neighbour |
 | ticket | a different scale from the rest (8.5 pt body, 7 pt footer) but internally consistent — it is the one document that already followed its own standard |
-| medical report / review notice / detailed report | a 38 % label column (the good pattern) but 10 pt body with 1.5 leading, two rules under the letterhead, no shared section spacing |
+| medical report / review notice / detailed report | a 38 % label column where this standard says 32 %, 10 pt body with 1.5 leading, two rules under the letterhead, no shared section spacing |
 | prescription | A5, and the details block spread across the column |
 | every document with a key-value block | the block's shape is still classified per language by default, because the test counts characters; a document that prints in both languages has to decide the shape for the document and pass it (`blockIsWide`), and the prescription is the only one that does. Every other document with a key-value block is a candidate until its two languages are compared, and the comparison is what closes this row |
 | treatment plan / photo consent / chart / perio / skin / stability / visit summary | the same section and totals defects through the shared shell |
@@ -252,8 +258,11 @@ Each item is a separate change; none of them changes a word, a figure or a docum
 their order, and what each pull request has to carry are in `docs/design/pdf-rollout-plan.md`.
 
 1. **Visit-document shell** (`visitDocumentParts.tsx`): take the type scale and the spacing from `PRINT` (body 9.5,
-   paragraphs 1.4 leading, one rule under the letterhead instead of two, section gap 14). *medical report, review notice,
-   detailed report, prescription.*
+   paragraphs 1.4 leading, section gap 14). The letterhead keeps **two** rules and they are not a defect: one closes the
+   letterhead, one closes the centred title band. Remove the upper one and the title hangs off the address block; remove
+   the lower one and the title merges into the patient block. The "one rule" in the header section above was written for a
+   document without a centred title band; a document that has one carries both. *medical report, review notice, detailed
+   report, prescription.*
 2. **Prescription (A5)**: the details block becomes one bounded block; the prescriber and signature boxes align to the
    same grid as the page; the QR keeps its own column.
 3. **Statement**: give the money columns their own width (`flex 1.4`), the sub-lines 7.5 pt, and drop the cell padding to
