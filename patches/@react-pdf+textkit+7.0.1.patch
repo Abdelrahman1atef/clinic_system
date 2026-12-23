@@ -1,0 +1,26 @@
+diff --git a/node_modules/@react-pdf/textkit/lib/textkit.js b/node_modules/@react-pdf/textkit/lib/textkit.js
+index 7bfe0d9..f43afa0 100644
+--- a/node_modules/@react-pdf/textkit/lib/textkit.js
++++ b/node_modules/@react-pdf/textkit/lib/textkit.js
+@@ -1213,6 +1213,21 @@ const layoutRun = (string) => {
+             throw new Error('Invalid font');
+         // passing LTR To force fontkit to not reverse the string
+         const glyphRun = font[0].layout(runString, features, undefined, undefined, 'ltr');
++        // 459: forcing LTR above means a pair adjustment's advance is spent on the next glyph in
++        // the array. In an RTL run that glyph is the logical predecessor, not the one the pair
++        // belongs to: Cairo's -199 on the ف/ي pair landed on the alef before the ف and hid it.
++        // Move such an adjustment one glyph back. The run's total width is unchanged by
++        // construction, so nothing after the word moves. See patches/@react-pdf+textkit+7.0.1.patch
++        if ((run.attributes?.bidiLevel ?? 0) % 2 === 1) {
++            for (let i = 1; i < glyphRun.positions.length; i += 1) {
++                if (!glyphRun.positions[i].xOffset) continue;
++                const adjustment = glyphRun.positions[i].xAdvance - (glyphRun.glyphs[i]?.advanceWidth ?? 0);
++                if (adjustment) {
++                    glyphRun.positions[i].xAdvance -= adjustment;
++                    glyphRun.positions[i - 1].xAdvance += adjustment;
++                }
++            }
++        }
+         const positions = scalePositions(run, glyphRun.positions);
+         const stringIndices = resolve$1(glyphRun.glyphs);
+         const glyphIndices = resolve(glyphRun.glyphs);
