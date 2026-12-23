@@ -271,10 +271,14 @@ export interface RetentionRule {
   basis: string;
   /** `expiring` only: the module that removes them. */
   pruned_by?: string;
+  /** `expiring` only: the exported function in that module that does it. The test reads that function's own body, so the predicate below is checked against the pruner and not against the file it lives in. */
+  pruner?: string;
+  /** `expiring` only: the exported constant that holds the period. The test reads it and compares, so the number below is checked against the code rather than restated beside it. */
+  period_constant?: string;
   /** `expiring` only: how long the row is kept before the clock takes it. */
   days?: number;
-  /** `expiring` only: which rows the clock takes - the rest follow the clinic lifecycle. */
-  applies_to?: string;
+  /** `expiring` only: the predicate the pruner filters on, so "which rows" is checked against the code instead of asserted here. */
+  applies_to?: { column: string; value: string | number | boolean };
 }
 
 /**
@@ -286,8 +290,10 @@ export const EXPIRING: Readonly<Record<ModelName, RetentionRule>> = {
     class: 'expiring',
     basis: 'FR-033: a notification that has been read is operational state, not clinic record; the clinic does not need it and nothing else points at it.',
     pruned_by: 'server/src/modules/notification/notification.repository.ts',
+    pruner: 'deleteReadBefore',
+    period_constant: 'RETENTION_DAYS',
     days: 90,
-    applies_to: 'read',
+    applies_to: { column: 'is_read', value: true },
   },
 };
 
@@ -323,5 +329,5 @@ export const retentionOf = (name: ModelName): RetentionRule => {
 };
 
 /** The classification table: every organisation model, its retention class and the basis. */
-export const retentionTable = (): Array<{ model: ModelName; class: RetentionClass; basis: string; pruned_by?: string; days?: number; applies_to?: string }> =>
+export const retentionTable = (): Array<RetentionRule & { model: ModelName }> =>
   organisationModels().map((model) => ({ model, ...retentionOf(model) }));

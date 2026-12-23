@@ -1,23 +1,33 @@
 import fs from 'fs';
 import path from 'path';
 import {
-  DELETE, EXPIRING, KEEP, RETENTION_CLASSES, delegateOf, organisationModels, retentionOf, retentionTable, tableOf,
+  DELETE, EXPIRING, KEEP, RETENTION_CLASSES, delegateOf, modelInfo, organisationModels, retentionOf, retentionTable, tableOf,
 } from '../../src/shared/tenant-tables';
 
 /**
  * 079 (WP-02 T118; G66 "all tenant models classified", SEC-05): every organisation model is classified for retention,
  * the classification agrees with the export and deletion registries instead of restating them, and no model claims an
- * expiry that nothing implements. A table nobody can falsify is a table that drifts, so each of these four checks can
- * fail on a real mistake rather than on a missing import.
+ * expiry that nothing implements.
+ *
+ * Each check here is written against the mutation it exists to catch, and each was replayed against that mutation: a
+ * period that disagrees with the constant the code prunes by, a pruner that stops filtering on the rows the registry
+ * names, a model name that no longer exists, and a model moved between KEEP and DELETE.
+ *
+ * The one thing this file cannot check is a model that is in neither KEEP nor DELETE: `retentionTable()` is total over
+ * `organisationModels()` by construction, so it would classify such a model anyway. That guard is
+ * `tenant-tables.test.ts` ("classifies every organisation table exactly once as kept or deleted"), and this file
+ * depends on it rather than repeating it.
  */
 describe('tenant retention classification', () => {
   const all = organisationModels();
   const root = path.resolve(__dirname, '../..');
+  const moduleSource = (file: string): string =>
+    fs.readdirSync(path.dirname(file)).filter((entry) => entry.endsWith('.ts'))
+      .map((entry) => fs.readFileSync(path.join(path.dirname(file), entry), 'utf8')).join('\n');
 
-  it('classifies every organisation model once, in a class the registry knows, with a stated basis', () => {
-    const table = retentionTable();
-    expect(table.map((row) => row.model).sort()).toEqual([...all].sort());
-    for (const row of table) {
+  it('names models that exist, and gives each of them a basis a reader can act on', () => {
+    for (const model of Object.keys(EXPIRING)) expect(() => modelInfo(model)).not.toThrow();
+    for (const row of retentionTable()) {
       expect(RETENTION_CLASSES).toContain(row.class);
       // A basis is the reason a row is kept; an empty or one-word one is a placeholder, not a classification.
       expect(row.basis.trim().length).toBeGreaterThan(20);
@@ -43,25 +53,40 @@ describe('tenant retention classification', () => {
     }
   });
 
-  it('proves every claimed expiry against the code that does the pruning', () => {
+  it('proves the period against the constant the code prunes by, not against a comment that mentions it', () => {
     for (const [model, rule] of Object.entries(EXPIRING)) {
-      expect(rule.class).toBe('expiring');
-      expect(rule.days ?? 0).toBeGreaterThan(0);
-      expect((rule.applies_to ?? '').trim()).not.toBe('');
-
       const file = path.resolve(root, rule.pruned_by as string);
       expect(fs.existsSync(file)).toBe(true);
-      const source = fs.readFileSync(file, 'utf8');
       // The pruning module has to name the rows it removes, by delegate, table or model.
+      const source = fs.readFileSync(file, 'utf8');
       const names = [delegateOf(model), tableOf(model), model];
       expect(names.some((name) => source.includes(name))).toBe(true);
 
-      // And the period this registry states has to be the period the code uses. The number normally lives in a
-      // constants file beside the pruner rather than in the delete itself, so the whole module directory is read:
-      // the claim is checked against the module, not against one file's spelling of it.
-      const dir = path.dirname(file);
-      const module = fs.readdirSync(dir).filter((entry) => entry.endsWith('.ts')).map((entry) => fs.readFileSync(path.join(dir, entry), 'utf8'));
-      expect(module.some((text) => text.includes(String(rule.days)))).toBe(true);
+      // The period: the exported constant, read out of the module and compared with the number the registry states.
+      // Digits anywhere else in the module - a comment, an example, another constant - cannot satisfy this.
+      expect(rule.period_constant).toBeTruthy();
+      const declared = new RegExp(`export const ${rule.period_constant}\\s*=\\s*(\\d+)`).exec(moduleSource(file));
+      expect(declared).not.toBeNull();
+      expect(Number(declared?.[1])).toBe(rule.days);
+    }
+  });
+
+  it('proves which rows the clock takes against the pruner body, not against its file', () => {
+    for (const [, rule] of Object.entries(EXPIRING)) {
+      const file = path.resolve(root, rule.pruned_by as string);
+      const source = fs.readFileSync(file, 'utf8');
+      expect(rule.applies_to).toBeTruthy();
+      expect(rule.pruner).toBeTruthy();
+      // The exported pruner's own body, from its declaration to the next declaration or block comment. A predicate
+      // anywhere else in the file does not count: the same column appears in the mark-read paths above it, and a check
+      // that accepted those would stay green while the pruner itself stopped filtering on them.
+      const at = source.indexOf(`export const ${rule.pruner}`);
+      expect(at).toBeGreaterThan(-1);
+      const rest = source.slice(at);
+      const stop = rest.search(/\n\nexport |\n\n\/\*\*/);
+      const body = stop < 0 ? rest : rest.slice(0, stop);
+      const { column, value } = rule.applies_to as { column: string; value: string | number | boolean };
+      expect(new RegExp(`${column}\\s*:\\s*${String(value)}`).test(body)).toBe(true);
     }
   });
 });

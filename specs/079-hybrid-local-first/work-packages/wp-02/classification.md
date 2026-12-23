@@ -42,19 +42,28 @@ the clinic; only the read ones are operational state a clock may take.
 
 ## What the architecture check fails on
 
-`server/tests/architecture/tenant-retention.test.ts`:
+`server/tests/architecture/tenant-retention.test.ts`. Each check is written against the mutation it exists to catch:
 
-1. **An organisation model with no class**, a class the registry does not know, or a basis short enough to be a
-   placeholder.
+1. **A model name the schema does not have.** An `EXPIRING` key that no longer resolves fails on `modelInfo`, and a
+   basis short enough to be a placeholder fails beside it.
 2. **A classification that contradicts the deletion registry**, in both directions. A model that leaves with the clinic
    cannot be classed `platform_record`, and a kept model cannot be classed `clinic_record` or `expiring`. This is the
    check that makes the second registry worth having: it fails when somebody moves a model between `KEEP` and `DELETE`
    without reviewing what that means for retention.
-3. **An expiry claimed with no code behind it.** For every `expiring` entry the test opens the named pruner, requires it
-   to exist, requires it to name the rows it removes, and requires the stated period to appear in that module. A model
-   marked "pruned after N days" that nothing prunes fails here instead of reading as retention work.
-4. **A model that is both clock-pruned and platform history.** Those cannot both be true, and the ambiguity would hide a
+3. **A period that disagrees with the constant the code prunes by.** The registry names the exported constant
+   (`RETENTION_DAYS`), the test reads that constant out of the module and compares the number. Change the constant to 30
+   while the registry says 90 and it fails; digits in a comment cannot satisfy it.
+4. **A claim about which rows expire that the pruner does not implement.** The test reads the exported pruner's own body
+   and requires the predicate the registry names (`is_read: true`) inside it. The same column appears in the mark-read
+   paths above the pruner, so a check that accepted "anywhere in the file" would stay green while the pruner itself
+   stopped filtering on it - which is why it is scoped to the body.
+5. **A model that is both clock-pruned and platform history.** Those cannot both be true, and the ambiguity would hide a
    real decision.
+
+**What this file does not check, and does not claim to.** A model that is in neither `KEEP` nor `DELETE` is invisible
+here, because `retentionTable()` is total over `organisationModels()` by construction - it would classify such a model
+anyway. That guard is `tenant-tables.test.ts` ("classifies every organisation table exactly once as kept or deleted"),
+and this file depends on it rather than restating it.
 
 ## What this deliberately does not decide
 
