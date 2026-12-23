@@ -25,10 +25,27 @@ const here = dirname(fileURLToPath(import.meta.url));
 const GENERATOR = join(here, 'manifest-gen.mjs');
 const DOCUMENT = join(here, 'manifest.md');
 
-/** Markdown tables in a text, keyed by their header line. A table is a header, a separator, then data rows. */
+/**
+ * Tables the document owns and the generator does not print: the payload's pieces (§1) and what does not ship (§4).
+ * They are prose, and they are named here so that a *third* one has to be a deliberate addition rather than a paste
+ * that slipped past the comparison - which is what the review of the first version of this guard found.
+ */
+const PROSE_TABLES = new Set([
+  '| Piece | What it is | Where it comes from |',
+  '| Component | Where it is | Licence | Why it is out of scope |',
+]);
+
+/**
+ * Markdown tables in a text, in order. A table is a header, a separator, then data rows.
+ *
+ * Two tables may share a header - the manifest has two licence histograms, one for the tree that ships and one for
+ * the tree that does not - so a table is identified by its header *and its position among that header's tables*.
+ * That is also what makes a pasted second copy visible: it is a third table with a header the generator prints twice,
+ * where a header-keyed map would have kept the first, skipped the copy, and stayed green.
+ */
 export function parseTables(text) {
   const lines = text.split(/\r?\n/);
-  const tables = new Map();
+  const tables = [];
   for (let i = 0; i < lines.length - 1; i += 1) {
     const header = lines[i].trim();
     const separator = lines[i + 1]?.trim() ?? '';
@@ -39,28 +56,60 @@ export function parseTables(text) {
       rows.push(lines[j].trim());
       j += 1;
     }
-    if (!tables.has(header)) tables.set(header, rows);
+    tables.push({ header, rows });
     i = j - 1;
   }
   return tables;
 }
 
+/** The tables grouped by header, keeping their order within each header. */
+function byHeader(tables) {
+  const grouped = new Map();
+  for (const table of tables) {
+    const list = grouped.get(table.header) ?? [];
+    list.push(table);
+    grouped.set(table.header, list);
+  }
+  return grouped;
+}
+
 /** Every difference between the generated tables and the document's, as sentences a reviewer can act on. */
 export function compareTables(generated, document) {
   const problems = [];
-  for (const [header, rows] of generated) {
-    const inDocument = document.get(header);
-    if (!inDocument) {
+  const generatedByHeader = byHeader(generated);
+  const documentByHeader = byHeader(document);
+
+  for (const [header, list] of generatedByHeader) {
+    const inDocument = documentByHeader.get(header) ?? [];
+    if (inDocument.length < list.length) {
       problems.push(`the document has no table with the header the generator prints: ${header}`);
       continue;
     }
-    for (const row of rows) {
-      if (!inDocument.includes(row)) problems.push(`the document is missing or has changed this row: ${row}`);
-    }
-    for (const row of inDocument) {
-      if (!rows.includes(row)) problems.push(`the document has a row the pins no longer produce: ${row}`);
+    list.forEach((table, index) => {
+      const rows = inDocument[index].rows;
+      for (const row of table.rows) {
+        if (!rows.includes(row)) problems.push(`the document is missing or has changed this row: ${row}`);
+      }
+      for (const row of rows) {
+        if (!table.rows.includes(row)) problems.push(`the document has a row the pins no longer produce: ${row}`);
+      }
+    });
+    if (inDocument.length > list.length) {
+      problems.push(
+        `the document has ${inDocument.length} tables with the header the generator prints ${list.length} time(s), so a stale copy can sit beside the real one: ${header}`,
+      );
     }
   }
+
+  for (const [header, list] of documentByHeader) {
+    if (!generatedByHeader.has(header) && !PROSE_TABLES.has(header)) {
+      problems.push(`the document has a table the generator does not print, and it is not one of the prose tables: ${header}`);
+    }
+    if (PROSE_TABLES.has(header) && list.length > 1) {
+      problems.push(`a prose table appears more than once, so a stale copy can sit beside the real one: ${header}`);
+    }
+  }
+
   return problems;
 }
 
@@ -68,7 +117,7 @@ function main() {
   const generated = execFileSync(process.execPath, [GENERATOR], { encoding: 'utf8' });
   const problems = compareTables(parseTables(generated), parseTables(readFileSync(DOCUMENT, 'utf8')));
   if (problems.length === 0) {
-    console.log('manifest.md matches the pins: every table the generator prints is in the document, and nothing else is.');
+    console.log('manifest.md matches the pins: every table the generator prints is present and identical, none appears twice, and the only other tables are the two prose tables this check names.');
     return 0;
   }
   console.error(`manifest.md no longer matches the pins (${problems.length} difference${problems.length === 1 ? '' : 's'}):`);
