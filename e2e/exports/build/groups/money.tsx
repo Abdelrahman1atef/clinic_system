@@ -12,6 +12,18 @@ const context = async (lang: Lang) => {
   return { t, rtl: lang === 'ar', language: lang, organization: buildOrganizationHeader(fx.ORGANIZATION, null, t('reports.tax_number')) };
 };
 
+/**
+ * #466: the invoice is the document whose foot prints the clinic's address and payment line, and it prints the one in its own
+ * language. Only the invoice builders take this, so no other document's page changes.
+ */
+const invoiceOrganization = (organization: ReturnType<typeof Object> | null) => ({
+  ...(organization as Record<string, unknown>),
+  address: '12 Nile Street, Mansoura',
+  address_ar: '١٢ شارع النيل، المنصورة',
+  payment_instructions: 'InstaPay smile@instapay',
+  payment_instructions_ar: 'فودافون كاش 01001234567',
+});
+
 /** `components/billing/reportHeaders.ts` patientHeaderOf: a display name only becomes the first name. */
 const patientHeader = {
   id: fx.PATIENT.id,
@@ -33,7 +45,7 @@ const PRINTED_AT = '2026-11-20T12:42:00';
 export const builders: Record<string, Builder> = {
   invoice: async (lang) => {
     const [{ buildInvoiceReportBlob }, c] = await Promise.all([import('@client/reports/InvoiceReport'), context(lang)]);
-    return bytes(await buildInvoiceReportBlob({ invoice: fx.INVOICE, patient: patientHeader, ...c, einvoice: null }));
+    return bytes(await buildInvoiceReportBlob({ invoice: fx.INVOICE, patient: patientHeader, ...c, organization: invoiceOrganization(c.organization), einvoice: null }));
   },
   'invoice-einvoice': async (lang) => {
     const [{ buildInvoiceReportBlob }, c, e] = await Promise.all([import('@client/reports/InvoiceReport'), context(lang), einvoice()]);

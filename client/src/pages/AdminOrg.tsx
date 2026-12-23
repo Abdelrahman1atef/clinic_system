@@ -121,6 +121,8 @@ export default function AdminOrg() {
         // The clinic's own details on the invoice's foot: sent on every save, so clearing a field clears it on the document too.
         address: org.address?.trim() || null,
         payment_instructions: org.payment_instructions?.trim() || null,
+        address_ar: org.address_ar?.trim() || null,
+        payment_instructions_ar: org.payment_instructions_ar?.trim() || null,
         patient_number_prefix: org.patient_number_prefix ?? undefined,
         voice_dictation_enabled: org.voice_dictation_enabled ?? false,
         mfa_required_for_all: org.mfa_required_for_all ?? false,
@@ -180,9 +182,12 @@ export default function AdminOrg() {
             <Input name="name_ar" dir="rtl" label={t('organization.name_ar')} maxLength={255} value={org.name_ar ?? ''} error={fieldErrors.name_ar} onChange={handleChange} />
             {/* The clinic's own details on the invoice's foot: optional, and a blank field prints nothing. */}
             <Input name="address" label={t('organization.address')} maxLength={255} hint={t('organization.address_hint')} value={org.address ?? ''} error={fieldErrors.address} onChange={handleChange} />
+            {/* #466: the same line in Arabic; a document prints the one in its own language, falling back to the other. */}
+            <Input name="address_ar" dir="rtl" label={t('organization.address_ar')} maxLength={255} hint={t('organization.address_ar_hint')} value={org.address_ar ?? ''} error={fieldErrors.address_ar} onChange={handleChange} />
             <Input type="email" dir="ltr" name="email" label={t('organization.email')} value={org.email || ''} error={fieldErrors.email} onChange={handleChange} />
             <Input dir="ltr" name="phone" label={t('organization.phone')} value={org.phone || ''} error={fieldErrors.phone} onChange={handleChange} />
             <Input name="payment_instructions" label={t('organization.payment_instructions')} maxLength={255} hint={t('organization.payment_instructions_hint')} value={org.payment_instructions ?? ''} error={fieldErrors.payment_instructions} onChange={handleChange} />
+            <Input name="payment_instructions_ar" dir="rtl" label={t('organization.payment_instructions_ar')} maxLength={255} hint={t('organization.payment_instructions_ar_hint')} value={org.payment_instructions_ar ?? ''} error={fieldErrors.payment_instructions_ar} onChange={handleChange} />
             {/* 053 (MVP v1.51 §5, §28 RX15): printed on the prescription letterhead. */}
             <Input
               dir="ltr"

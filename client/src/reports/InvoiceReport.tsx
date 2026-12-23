@@ -95,10 +95,20 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
    * ("0100 123 4567" prints as "4567 123 0100"), which is a wrong number on a clinic's own invoice. The line is laid out left to right so the groups keep the
    * order the clinic typed them in; it stays where the other lines sit.
    */
+  /**
+   * #466: the address and the payment line print in the document's own language, and fall back to the other one when it is
+   * empty - a clinic that has filled one language keeps its foot on both documents, and a clinic that has filled both never
+   * prints its Arabic address on an English invoice. A clinic with neither prints nothing, exactly as before.
+   */
+  const inDocumentLanguage = (plain?: string | null, arabic?: string | null) => {
+    const english = (plain ?? '').trim();
+    const arabicText = (arabic ?? '').trim();
+    return rtl ? arabicText || english : english || arabicText;
+  };
   const clinicDetails = [
-    { text: organization?.address, ltr: false },
+    { text: inDocumentLanguage(organization?.address, organization?.address_ar), ltr: false },
     { text: organization?.phone, ltr: true },
-    { text: organization?.payment_instructions, ltr: false },
+    { text: inDocumentLanguage(organization?.payment_instructions, organization?.payment_instructions_ar), ltr: false },
   ]
     .map((line) => ({ ...line, text: (line.text ?? '').trim() }))
     .filter((line) => line.text.length > 0);
