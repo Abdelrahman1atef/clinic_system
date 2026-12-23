@@ -1,0 +1,134 @@
+import request from 'supertest';
+import app from '../../src/app';
+import * as db from '../../src/config/db';
+import { env } from '../../src/config/env';
+import * as queue from '../../src/shared/queue';
+import * as backup from '../../src/shared/backup-heartbeat';
+import {
+  CONDITIONS, diagnoseConnectivity, resetConnectivityHistory, setConnectivityCacheMs, setConnectivityTimeout,
+  type ConditionState,
+} from '../../src/shared/connectivity';
+import { setHealthCheckTimeout, setReadinessCacheMs } from '../../src/shared/health';
+import { disconnectDb } from '../setup/db';
+
+/**
+ * 079 (WP-02 T019; §6.2, G18, G33): the eight conditions are diagnosed and reported separately, the readiness contract
+ * is unchanged beside them, and the payload carries nothing a clinic would not want on a public endpoint.
+ */
+const STATES: ConditionState[] = ['ok', 'degraded', 'unavailable', 'not_applicable', 'unknown'];
+
+describe('the eight §6.2 conditions (T019)', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+    setConnectivityTimeout(2000);
+    setConnectivityCacheMs(0);
+    setHealthCheckTimeout(2000);
+    setReadinessCacheMs(0);
+    resetConnectivityHistory();
+  });
+
+  afterAll(disconnectDb);
+
+  beforeEach(() => {
+    jest.spyOn(queue, 'queueCounts').mockResolvedValue({});
+  });
+
+  it('reports all eight, each with a state, a timestamp and the state before it', async () => {
+    const diagnosis = await diagnoseConnectivity();
+    expect(diagnosis.conditions.map((entry) => entry.condition)).toEqual([...CONDITIONS]);
+    for (const entry of diagnosis.conditions) {
+      expect(STATES).toContain(entry.state);
+      expect(Number.isNaN(Date.parse(entry.since))).toBe(false);
+      expect(entry.detail.length).toBeGreaterThan(10);
+      // The first answer since the process started has nothing before it.
+      expect(entry.last_known).toBeNull();
+    }
+  });
+
+  it('answers the condition that actually holds instead of a single offline', async () => {
+    jest.spyOn(db, 'pingDatabase').mockRejectedValue(new Error('the database is down'));
+    const diagnosis = await diagnoseConnectivity();
+    const byId = Object.fromEntries(diagnosis.conditions.map((entry) => [entry.condition, entry]));
+    expect(byId.database.state).toBe('unavailable');
+    // The rest are still answered as themselves: a database outage does not turn the host or the backup into a guess.
+    expect(byId.host.state).toBe('ok');
+    expect(byId.cloud_backup.state).not.toBe('unavailable');
+  });
+
+  it('does not blame Redis on an installation that does not run it', async () => {
+    const original = { session: env.SESSION_STORE, queueDriver: env.QUEUE_DRIVER };
+    const mutable = env as unknown as { SESSION_STORE: string; QUEUE_DRIVER: string };
+    try {
+      mutable.SESSION_STORE = 'postgres';
+      mutable.QUEUE_DRIVER = 'postgres';
+      resetConnectivityHistory();
+      const local = await diagnoseConnectivity();
+      expect(local.conditions.find((entry) => entry.condition === 'redis')?.state).toBe('not_applicable');
+    } finally {
+      mutable.SESSION_STORE = original.session;
+      mutable.QUEUE_DRIVER = original.queueDriver;
+      resetConnectivityHistory();
+    }
+  });
+
+  it('keeps the state it first saw, and records what it was before', async () => {
+    const ping = jest.spyOn(db, 'pingDatabase').mockResolvedValue(true);
+    const first = await diagnoseConnectivity(1_000_000);
+    const since = first.conditions.find((entry) => entry.condition === 'database')?.since;
+
+    ping.mockRejectedValue(new Error('down'));
+    const second = await diagnoseConnectivity(2_000_000);
+    const database = second.conditions.find((entry) => entry.condition === 'database');
+    expect(database?.state).toBe('unavailable');
+    expect(database?.last_known).toBe('ok');
+    expect(database?.since).not.toBe(since);
+
+    const third = await diagnoseConnectivity(3_000_000);
+    // Still unavailable: the state did not change, so its start time does not move.
+    expect(third.conditions.find((entry) => entry.condition === 'database')?.since).toBe(database?.since);
+  });
+
+  it('reports a delayed backlog as degraded, and an unreadable queue as unknown rather than as fine', async () => {
+    jest.spyOn(queue, 'queueCounts').mockResolvedValue({ communication: { waiting: 4, active: 0, delayed: 0, failed: 0 } });
+    expect((await diagnoseConnectivity()).conditions.find((entry) => entry.condition === 'processing')?.state).toBe('degraded');
+
+    resetConnectivityHistory();
+    jest.spyOn(queue, 'queueCounts').mockRejectedValue(new Error('unreadable'));
+    expect((await diagnoseConnectivity()).conditions.find((entry) => entry.condition === 'processing')?.state).toBe('unknown');
+  });
+
+  it('reads the backup record rather than assuming one', async () => {
+    jest.spyOn(backup, 'backupFreshness').mockReturnValue({ state: 'stale', at: null, age_seconds: 900, outcome: null, reason: null, clock_skew: false });
+    expect((await diagnoseConnectivity()).conditions.find((entry) => entry.condition === 'cloud_backup')?.state).toBe('degraded');
+
+    resetConnectivityHistory();
+    jest.spyOn(backup, 'backupFreshness').mockReturnValue({ state: 'not-configured', at: null, age_seconds: null, outcome: null, reason: null, clock_skew: false });
+    expect((await diagnoseConnectivity()).conditions.find((entry) => entry.condition === 'cloud_backup')?.state).toBe('not_applicable');
+  });
+
+  it('adds the conditions to the readiness answer without changing the contract beside them', async () => {
+    const ready = await request(app).get('/health/ready');
+    expect(ready.status).toBe(200);
+    expect(ready.body).toMatchObject({ status: 'success', data: { status: 'ready' } });
+    expect(ready.body.data.conditions.map((entry: { condition: string }) => entry.condition)).toEqual([...CONDITIONS]);
+    expect(typeof ready.body.data.diagnosed_at).toBe('string');
+
+    jest.spyOn(db, 'pingDatabase').mockRejectedValue(new Error('down'));
+    setReadinessCacheMs(0);
+    const notReady = await request(app).get('/health/ready');
+    expect(notReady.status).toBe(503);
+    // The contract a monitor already depends on is unchanged; the conditions sit beside it.
+    expect(notReady.body.error).toMatchObject({ status: 'not_ready', failing: ['database'] });
+    expect(notReady.body.error.conditions.map((entry: { condition: string }) => entry.condition)).toEqual([...CONDITIONS]);
+  });
+
+  it('carries no connection string, path, address, token or patient identifier', async () => {
+    const res = await request(app).get('/health/ready');
+    const payload = JSON.stringify(res.body);
+    expect(payload).not.toMatch(/:\/\//);            // a connection string or a URL
+    expect(payload).not.toMatch(/postgres|redis:\/\/|@/); // a driver name or a user@host
+    expect(payload).not.toMatch(/\/(home|Users|var|tmp|etc)\//); // a filesystem path
+    expect(payload).not.toMatch(/[A-Za-z0-9_-]{32,}/); // a token, key or hash pasted in
+    expect(payload).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/); // a uuid, which is how a patient or tenant id looks
+  });
+});
