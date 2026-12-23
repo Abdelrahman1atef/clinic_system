@@ -4,7 +4,7 @@ Deliverable for T128, with the T061-03 first pass it depends on. Rewritten 2026-
 
 **Why this file was rewritten.** The 2026-12-16 version described a clinic installation as five container images, and inventoried `redis:7-alpine`, `postgres:15-alpine`, `caddy:2.11.9-alpine` and `bitnamilegacy/minio`. A clinic is not given any of those. `deploy/windows/native/native-stack.ps1` installs the database from the EDB archive, the runtime from the payload's own `node.exe`, a portable MSYS2 shell, Caddy, age, rclone and WinSW as Windows services, and no Redis at all (master §7.5, amended 19 December 2026). An inventory of the wrong artifact is worse than none: it lists rights nobody needs and omits the ones somebody has to honour.
 
-**Method, and why the tables are generated.** Every version and digest below is read out of the repository by `manifest-gen.mjs` in this directory, which prints the tables in §§2 and 5. It reads `deploy/windows/setup/archive-digest.ps1`, `deploy/windows/native/native-stack.ps1`, `deploy/windows/setup/build-payload.ps1`, `.nvmrc`, `desktop/package.json` and the two lockfiles; it writes nothing. Run it from the repository root:
+**Method, and why the tables are generated.** Every version and digest below is read out of the repository by `manifest-gen.mjs` in this directory, which prints the tables in §§2 and 5. It reads `deploy/windows/setup/archive-digest.ps1`, `deploy/windows/native/native-stack.ps1`, `deploy/windows/setup/build-payload.ps1`, `deploy/windows/setup/runtime-pin.ps1`, `.nvmrc`, `desktop/package.json` and the two lockfiles; it writes nothing. Run it from the repository root:
 
 ```
 node specs/079-hybrid-local-first/work-packages/wp-03/manifest-gen.mjs
@@ -22,7 +22,7 @@ The installer is one `.exe`. Inside it: an Electron shell, and a payload the she
 | The Electron shell | The clinic's window onto `https://clinic.local` | `desktop/`, Electron |
 | `payload\server` | The built API (`dist`), `prisma/`, and `npm ci --omit=dev` production dependencies | `build-payload.ps1`, step 4 |
 | `payload\client\dist` | The built clinic app the gateway serves | `build-payload.ps1`, step 4 |
-| `payload\node\node.exe` | The Node runtime the services run | `build-payload.ps1`, step 2 |
+| `payload\node\node.exe` | The Node runtime the services run, at the digest `runtime-pin.ps1` pins | `build-payload.ps1`, step 2 |
 | `payload\git` | A portable MSYS2 shell, pruned to `usr` and `etc` - the shell `deploy/local/start.sh` runs in | `build-payload.ps1`, step 3 |
 | `payload\postgresql-16.11-1-windows-x64-binaries.zip` | The database binaries, unpacked on the clinic's machine | EDB, digest-pinned |
 | `payload\bin` (staged by `-BinariesOnly`) | `caddy.exe`, `age.exe`, `age-keygen.exe`, `rclone.exe`, `WinSW.exe` | `native-stack.ps1`, step 2 |
@@ -38,7 +38,7 @@ The payload's non-npm components are pinned by content, and the pins are checked
 | Component | Version | Digest (SHA-256, as recorded in the repository) | The pin lives in |
 |---|---|---|---|
 | PostgreSQL binaries | postgresql-16.11-1-windows-x64-binaries.zip | `3761aee1252a2083679020b5dc79c75df2d567eea708a2cbb9f6ff5402e27101` | `deploy/windows/setup/archive-digest.ps1` |
-| Node.js runtime | major 24 (`.nvmrc`); the payload carries the build host's `node.exe` | none - the executable is copied, not fetched by digest | `deploy/windows/setup/build-payload.ps1` (`-NodeExe`, else the PATH) |
+| Node.js runtime | v24.24.0 (`.nvmrc` names the same version) | `48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e` | `deploy/windows/setup/runtime-pin.ps1` |
 | Portable Git (MSYS2 shell) | v2.56.1.windows.2 | archive `61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391` | `deploy/windows/setup/build-payload.ps1` |
 | Caddy | 2.11.9 | archive `ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472`, `caddy.exe` `2622e239c79df700b0eb92cbd950d1edee365e155a7859f358f0e55f002df591` | `deploy/windows/native/native-stack.ps1` |
 | age | v1.3.2 | archive `f48d8f8f9ebe903ab5027ed067652f2cc1db94bc206976430133b905dcd8e8c7`, `age.exe` `2821a4ed191da07372acd302e5f6feae7a7985e285e1417765ebe74025af45f0`, `age-keygen.exe` `1549c7049be32695594bedd09bbd352a94b6013a9d5c43364f3c6cd7a09ab61c` | `deploy/windows/native/native-stack.ps1` |
@@ -46,10 +46,18 @@ The payload's non-npm components are pinned by content, and the pins are checked
 | WinSW | v2.15.0 | `WinSW-x64.exe` `224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a` | `deploy/windows/native/native-stack.ps1` |
 | Electron (the shell) | 45.8.2 | none in the repository - resolved from the range at install time | `desktop/package.json` |
 
-Two gaps this table makes visible, and neither is a licence question:
+One gap this table makes visible, and it is not a licence question:
 
-- **The Node runtime has no digest** ([#497](https://github.com/Abdelrahman1atef/clinic_system/issues/497)). The payload copies whatever `node.exe` the build machine has, which is `actions/setup-node` resolving `.nvmrc`'s `24` on the day of the build. The run this package's evidence comes from carried v24.24.0. So the runtime a clinic receives is not pinned by the repository, and the qualified version is only as good as the build that happened to run. T062's version check exists for this, and it needs the payload to record the version it carried.
 - **The Electron version is a range.** `desktop/package.json` asks for `45.8.2` and the lockfile pins it, but the installer is built from that range resolving at build time; the version inside a shipped setup is read from the setup, not from the repository. The same version check has to cover it.
+
+**The Node runtime was the other gap, and it is closed** ([#497](https://github.com/Abdelrahman1atef/clinic_system/issues/497)). Until 2026-12-23 the
+payload copied whatever `node.exe` the build machine had - `actions/setup-node` resolving `.nvmrc`'s `24` on the day of the build - so the version a clinic
+received was not pinned by the repository, and T062's version check had nothing to check against. It is now pinned by digest and by version in
+`deploy/windows/setup/runtime-pin.ps1`, checked twice like every other component: the build refuses a `node.exe` that is not the pinned release, and the
+installation compares the runtime it is about to run against the version and digest the payload recorded in `manifest.json`. `.nvmrc` names that exact
+version, so the executable `setup-node` puts on the PATH is the one the payload ships, and the generator above fails rather than print a row that claims
+they agree when they do not. What the pin does not establish is that the vendor's release was sound - that is a signature question, and it is #419, not
+this.
 
 **The files the packaging step has to carry**, which the same generator prints because a font without its licence is the same defect as a package without its notice:
 
@@ -162,11 +170,12 @@ Electron is MIT; the Chromium runtime inside it carries a large notice set of it
 3. **A vulnerability disposition with an accountable deadline per component**, which is the OPS-03 half of the task. None exists today; the OpenSSF/OSV feeds are the obvious source, and the disposition - fixed, mitigated, accepted with a date - is the deliverable, not a scan report.
 4. **The three unverified notice questions in §6.1, §6.2 and §6.5 closed by a listing of the installed tree**, not by reading the packaging script.
 5. **Signed build provenance** (#419 is the open item): the PostgreSQL archive is pinned to the bytes the builds have shipped, cross-checked against the host's `content-length` and not against a vendor-published digest, because EDB does not publish one for the portable zip. A pin to a vendor's bytes is not a signature, and the difference is what an attacker who controls the download path exploits.
-6. **Repeat on patch, dependency change and end of support** (master §7.6). The Node runtime's missing digest (§2) is the first thing that makes this recurring rather than one-off.
+6. **Repeat on patch, dependency change and end of support** (master §7.6). The Node runtime is now the clearest case: its pin names one patch release, so a Node security release makes this recurring rather than one-off, and the pin and `.nvmrc` move together in one pull request or the build stops.
 
 ## 8. Sources
 
-- The pins, versions and digests: read from the repository files named in §2 by `manifest-gen.mjs` on 2026-12-23 at `b12641a3`.
+- The pins, versions and digests: read from the repository files named in §2 by `manifest-gen.mjs` on 2026-12-23 at `b12641a3`, and re-read on
+  `fix/pin-payload-node` when the Node runtime was pinned (#497).
 - EDB's PostgreSQL binaries page, read 2026-12-23: https://www.enterprisedb.com/download-postgresql-binaries (Windows x86-64 only; installer version 16.16 current for the 16 line).
 - PostgreSQL versioning policy, for the November 2028 end of the 16 line: https://www.postgresql.org/support/versioning/
 - The clinic profile's switches: `deploy/env.local.example`; master §7.5's 19 December amendment.

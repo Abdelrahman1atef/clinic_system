@@ -7,6 +7,7 @@ can be given: a payload that carries everything they need, and the one file that
 |---|---|
 | `build-payload.ps1` | assembles the payload: the pinned binaries (staged by `native-stack.ps1 -BinariesOnly`, so the payload's copies are the ones that script verifies), `node.exe`, a pruned portable Git, the built server with its production dependencies, the built app, the installation scripts, the EDB archive, and a manifest |
 | `install-host.ps1` | the payload's entry point. It checks every piece is present and then runs the same nine steps with the payload's paths - the file the installer runs, and the file `.github/workflows/windows-setup.yml` runs on a machine that has nothing |
+| `runtime-pin.ps1` | the Node runtime this repo ships, pinned by digest and by version, and the two checks that hold it: the build refuses a `node.exe` that is not the pinned release, and the installation refuses a runtime that disagrees with the one its payload recorded. It is copied into the payload beside `install-host.ps1`, which dot-sources it |
 
 ## Building it
 
@@ -29,7 +30,9 @@ powershell -ExecutionPolicy Bypass -File D:\payload\install-host.ps1 -PayloadRoo
 
 - **the binaries** - age, age-keygen, rclone, WinSW and caddy, at the releases `native-stack.ps1` pins. Staged by that script rather than downloaded
   here, so there is one list of releases and one set of digests in the tree.
-- **node.exe** - the services run `node dist/server.js`; a clinic's machine has no Node.js and is not going to get one.
+- **node.exe** - the services run `node dist/server.js`; a clinic's machine has no Node.js and is not going to get one. It is the one binary a clinic's
+  services actually execute, so it is pinned by digest and by version like the rest (#497): the build refuses a different one, `manifest.json` records
+  the version and the digest it shipped, and the installation compares what it is about to run against that record.
 - **a portable Git** - `deploy/local/start.sh` writes the installation's secrets and is a shell script. The alternative is a second implementation of
   the secret generation, which is exactly the thing that would drift from the one the tests cover. Pruned to `usr` and `etc`: Git itself is never run
   by this installation.
