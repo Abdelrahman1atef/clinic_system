@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { Prisma } from '@prisma/client';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
@@ -147,7 +148,7 @@ describe('billing: the collection ticket of a payment (§12 rule 46)', () => {
   // This fails on the old fallback, which tested `einvoice_qr` alone.
   it('gives a reader who did not collect the payment no QR where the invoice PDF draws none, and the QR where it does', async () => {
     // the accountant collected `first`; the receptionist did not, and holds Payments Read in this branch
-    await prisma.invoice.update({ where: { id: invoiceId }, data: { einvoice_mode: 'phase1', einvoice_qr: 'QRTEXT-PHASE1', einvoice_seller: null } });
+    await prisma.invoice.update({ where: { id: invoiceId }, data: { einvoice_mode: 'phase1', einvoice_qr: 'QRTEXT-PHASE1', einvoice_seller: Prisma.DbNull } });
     const noSeller = await ticket(ctx.receptionist.token, first.id);
     expect(noSeller.status).toBe(200);
     expect(noSeller.body.data.qr).toBeNull();
