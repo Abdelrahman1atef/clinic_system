@@ -64,9 +64,10 @@ export interface TodayActionsOptions {
   /** After an action changed the appointment: the board reloads at once. */
   onChanged: () => void;
   /**
-   * Another day on the dashboard's waiting room (reception notes N11/N19; v1.52 §8 rule 27): only *Open visit* of a visit that
-   * exists, *Close visit*, the invoice, receipt and prescription look-ups and *Patient file* — nothing that checks in, calls,
-   * starts a visit, takes money or books.
+   * Another day on the dashboard's waiting room (reception notes N11/N19; v1.52 §8 rule 27, amended by the owner's report
+   * 2026-12-23): *Open visit* of a visit that exists or of an arrival that never got one, *Close visit*, the invoice, receipt
+   * and prescription look-ups and *Patient file* — nothing that checks in, calls, takes money, records intake, marks a no-show
+   * or books.
    */
   readOnly?: boolean;
   waitingRoom?: boolean;
@@ -134,10 +135,15 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
   // 051 (MVP v1.49 §8 rule 27): one *Open visit*. It starts the visit of a checked-in patient (or resumes its open one) — §9
   // rule 8: providers only, their own patients or any with full appointment access —, opens an in-progress visit, and opens a
   // completed one read-only (Encounters Read with its scope). Never while the patient pays at the desk (rule 22) — the card's
-  // visit is never a cancelled one. Another day's board only opens visits (reception notes N11/N19, v1.52): starting needs today's.
+  // visit is never a cancelled one. Another day's board opens a visit that exists (reception notes N11/N19, v1.52), and since the
+  // owner's report 2026-12-23 also an arrival that never got one: a clinic day does not close the way the software's does — a
+  // patient added at 23:50 and seen after midnight, the paperwork finished the next morning — and the server already accepts it
+  // (`createEncounter` takes a `checked_in` appointment of any date). Check-in, payment, call, intake, no-show and booking stay
+  // today's only, because those act on a day rather than open a record that was missed.
   const atDesk = status === 'awaiting_payment';
+  const mayStartHere = writable || (status === 'checked_in' && !encounter);
   const mayStart =
-    writable && isProvider && can('encounters', 'create') && (own || canFully('appointments', 'read')) && (status === 'checked_in' || (status === 'in_progress' && !encounter));
+    mayStartHere && isProvider && can('encounters', 'create') && (own || canFully('appointments', 'read')) && (status === 'checked_in' || (status === 'in_progress' && !encounter));
   const mayOpenInProgress =
     encounter?.status === 'in_progress' && can('encounters', 'read') && (own || canFully('encounters', 'read') || canFully('encounters', 'record_findings'));
   const mayOpenCompleted = encounter?.status === 'completed' && can('encounters', 'read') && (own || canFully('encounters', 'read'));

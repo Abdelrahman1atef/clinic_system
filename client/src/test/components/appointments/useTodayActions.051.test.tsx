@@ -106,9 +106,20 @@ describe('useTodayActions — Open visit and Close visit (051)', () => {
       expect(actions().queryByRole('button', { name: 'Open visit' })).toBeNull();
     });
 
-    it("does not start a visit from another day's board", () => {
+    // Owner report 2026-12-23: a visit that was not opened on its own day could not be opened afterwards. The board of that day
+    // is the only screen a doctor works through, so an arrival that never got a visit is opened from it.
+    it("opens the visit of an arrival that was never opened, from another day's board", async () => {
+      vi.mocked(encountersApi.create).mockResolvedValue({ id: 'e-late' } as encountersApi.EncounterDetail);
       renderCard(card('a1', 'checked_in'), { readOnly: true, boardDate: addDays(localToday(), -1) });
-      expect(actions().queryByRole('button', { name: 'Open visit' })).toBeNull();
+      await userEvent.click(actions().getByRole('button', { name: 'Open visit' }));
+      expect(encountersApi.create).toHaveBeenCalledWith({ appointment_id: 'a1' });
+      expect(await screen.findByText('target /encounters/e-late?from=today')).toBeInTheDocument();
+    });
+
+    it("keeps everything else that is today's off another day's board", () => {
+      renderCard(card('a1', 'checked_in'), { readOnly: true, boardDate: addDays(localToday(), -1) });
+      expect(actions().queryByRole('button', { name: 'Call patient' })).toBeNull();
+      expect(actions().queryByRole('button', { name: 'No-show' })).toBeNull();
     });
 
     // Clinic feedback 2026-10-30 (MVP v1.52 §8 rule 27): a visit left open on an earlier day is opened and closed from that day's list.

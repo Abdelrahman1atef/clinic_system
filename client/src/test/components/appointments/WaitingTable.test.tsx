@@ -349,7 +349,8 @@ describe('<WaitingTable>', () => {
   });
 
   // Clinic feedback 2026-10-30 (MVP v1.52 §8 rule 27): another day's visits keep *Open visit*, *Close visit* and *Patient file* —
-  // nothing that checks in, calls, starts a visit or takes money.
+  // nothing that checks in, calls, starts a visit or takes money. Owner report 2026-12-23: an arrival that never got a visit is
+  // opened from that day's list too, because that list is the only screen showing it.
   it("another day keeps the visits' Open visit, Close visit and Patient file, and nothing else", async () => {
     const user = userEvent.setup();
     renderTable(four(), { user: doctorUser, readOnly: true });
@@ -359,8 +360,8 @@ describe('<WaitingTable>', () => {
     expect(inChair.getByRole('button', { name: 'Close visit' })).toBeInTheDocument();
     expect(done.getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
     expect(done.queryByRole('button', { name: 'Close visit' })).toBeNull();
-    // A patient checked in that day without a visit: no visit is started from another day's list.
-    expect(waiting.queryByRole('button', { name: 'Open visit' })).toBeNull();
+    // A patient checked in that day without a visit: the visit is opened from that day's list — the only place they still appear.
+    expect(waiting.getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
     for (const row of [awaiting, done, waiting, inChair]) expect(row.getByRole('button', { name: 'Open patient' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Call patient' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Take payment' })).toBeNull();
