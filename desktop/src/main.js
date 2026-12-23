@@ -104,7 +104,7 @@ function createWindow() {
     height: 860,
     minWidth: 1024,
     minHeight: 700,
-    title: 'Kelan Care Server',
+    title: 'KelanCare',
     backgroundColor: '#fbfcfd',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

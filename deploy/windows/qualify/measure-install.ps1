@@ -95,7 +95,7 @@ function Get-InstallPath {
   foreach ($root in $roots) {
     try {
       foreach ($entry in (Get-ItemProperty -Path $root -ErrorAction Stop)) {
-        if ([string]$entry.DisplayName -like 'Kelan Care Server*' -and [string]$entry.InstallLocation -ne '') {
+        if ([string]$entry.DisplayName -like 'KelanCare*' -and [string]$entry.InstallLocation -ne '') {
           return ([string]$entry.InstallLocation).TrimEnd('\')
         }
       }

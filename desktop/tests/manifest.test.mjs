@@ -673,7 +673,7 @@ test('the Windows proof takes the install root from the uninstall entry, and pro
   assert.match(finder[0], /@\('UninstallString', 'DisplayIcon'\)/, 'UninstallString first, DisplayIcon as the fallback');
   assert.match(finder[0], /Groups\[1\]/, 'a quoted path is read whole, spaces and all');
   // Whitespace-tolerant on purpose: these pin which form a line takes, not how it is spaced, so a reformat does not red a test about behaviour.
-  assert.match(script, /\$app\s*=\s*Join-Path\s+\$installed\s+'Kelan Care Server\.exe'[\s\S]{0,200}Test-Path\s+-LiteralPath\s+\$app/, 'the directory is proved by the executable');
+  assert.match(script, /\$app\s*=\s*Join-Path\s+\$installed\s+'KelanCare\.exe'[\s\S]{0,200}Test-Path\s+-LiteralPath\s+\$app/, 'the directory is proved by the executable');
 });
 
 test('the folder file the installer writes can be read back by the script it hands it to', () => {
