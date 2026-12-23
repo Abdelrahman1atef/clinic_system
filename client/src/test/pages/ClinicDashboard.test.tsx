@@ -418,6 +418,9 @@ describe('<ClinicDashboard>', () => {
       vi.mocked(appointmentsApi.today).mockImplementation(async (query) => ({ ...BOARD(), date: query?.date ?? localToday() }));
       const today = localToday();
       const yesterday = addDays(today, -1);
+      // Owner report 2026-12-23: a visit that was never opened on its own day is opened from that day's board, so the
+      // notice names it and still keeps check-in, payments and new visits on today's list.
+      const otherDayNotice = /open the visit of a patient who arrived and whose visit was never opened that day, close a visit that is still open, and look up patient files here\. Check-in, payments and new visits are done on today's list\./;
       renderDashboard(receptionistUser);
       const list = await region('Waiting room');
       expect(within(await rowOf('Omar Hasan')).getByRole('button', { name: 'Record intake' })).toBeInTheDocument();
@@ -425,7 +428,7 @@ describe('<ClinicDashboard>', () => {
 
       await user.click(within(list).getByRole('button', { name: 'Previous day' }));
       await waitFor(() => expect(appointmentsApi.today).toHaveBeenLastCalledWith({ date: yesterday }));
-      expect(await within(list).findByText(/open or close its visits/)).toBeInTheDocument();
+      expect(await within(list).findByText(otherDayNotice)).toBeInTheDocument();
       expect(within(list).getByLabelText('Day shown')).toHaveValue(yesterday);
       await waitFor(() => expect(within(list).queryByRole('button', { name: 'Record intake' })).toBeNull());
       // The row still opens the pre-visit panel; the figures stay on today, as their title says.
@@ -434,7 +437,7 @@ describe('<ClinicDashboard>', () => {
 
       await user.click(within(list).getByRole('button', { name: 'Today' }));
       await waitFor(() => expect(appointmentsApi.today).toHaveBeenLastCalledWith({}));
-      expect(within(list).queryByText(/open or close its visits/)).toBeNull();
+      expect(within(list).queryByText(otherDayNotice)).toBeNull();
       expect(within(await rowOf('Omar Hasan')).getByRole('button', { name: 'Record intake' })).toBeInTheDocument();
     });
 
