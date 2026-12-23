@@ -92,3 +92,59 @@ test('the page\'s own print route prints nothing in the shell - the reason the w
 
   await app.close();
 });
+
+/**
+ * #448: the preview. A PDF can only be previewed inside the window if the window can render one, and Chromium's viewer is a plugin. So the question
+ * this case answers is not "is the flag set" but "did a page appear": the same region is photographed with the document in it and with the frame
+ * removed, and the document's photograph has to be materially larger than an empty one. A flat region compresses to a couple of kilobytes; a page
+ * with text on it does not.
+ *
+ * The `navigator.pdfViewerEnabled` line is printed, not asserted as the proof: it is the platform's own answer to "can this process show a PDF", and
+ * it is useful in the log whichever way the screenshot goes.
+ */
+test('a PDF renders inside the window, in a frame the page owns', async () => {
+  compile('https://clinic.local');
+  const app = await electron.launch({ args: [path.join(root, 'src', 'main.js')], env: { ...process.env, BROWSER: '/bin/true' } });
+  const page = await app.firstWindow();
+  await page.waitForLoadState('domcontentloaded');
+
+  const bytes = await app.evaluate(async ({ webContents }) => {
+    const buffer = await webContents.getAllWebContents()[0].printToPDF({});
+    return buffer.toString('base64');
+  });
+
+  const viewerEnabled = await page.evaluate(() => navigator.pdfViewerEnabled);
+  console.log('navigator.pdfViewerEnabled =', viewerEnabled);
+
+  // A flat white box of the same size first: that is what "nothing rendered" looks like, and it is the baseline the document has to beat. The
+  // app's own page underneath is not flat, so comparing against it would prove nothing.
+  await page.evaluate(() => {
+    const blank = document.createElement('div');
+    blank.id = 'preview-probe';
+    Object.assign(blank.style, { position: 'fixed', top: '0px', left: '0px', width: '600px', height: '800px', background: '#ffffff', zIndex: '2147483647' });
+    document.body.appendChild(blank);
+  });
+  const clip = { x: 0, y: 0, width: 600, height: 800 };
+  const blank = await page.screenshot({ clip, path: '/tmp/preview-blank.png' });
+
+  await page.evaluate((data) => {
+    const binary = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([binary], { type: 'application/pdf' }));
+    const holder = document.getElementById('preview-probe');
+    const frame = document.createElement('iframe');
+    Object.assign(frame.style, { width: '600px', height: '800px', border: '0' });
+    frame.src = url;
+    holder.appendChild(frame);
+    return new Promise((resolve) => { frame.onload = resolve; });
+  }, bytes);
+  await page.waitForTimeout(2500);
+
+  const withDocument = await page.screenshot({ clip, path: '/tmp/preview-document.png' });
+  console.log('screenshot bytes: blank', blank.length, 'with the document', withDocument.length);
+
+  expect(Buffer.compare(withDocument, blank)).not.toBe(0);
+  // A flat box compresses to almost nothing. A rendered page carries text, a toolbar and a page shadow, and does not.
+  expect(withDocument.length).toBeGreaterThan(blank.length * 2);
+
+  await app.close();
+});
