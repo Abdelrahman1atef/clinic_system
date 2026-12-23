@@ -48,12 +48,18 @@ describe('<AdminOrg> Arabic name', () => {
     fireEvent.click(screen.getByRole('button', { name: 'حفظ التغييرات' }));
 
     expect(await screen.findByRole('link', { name: corrected })).toBeInTheDocument();
-    expect(organizationsApi.update).toHaveBeenCalledExactlyOnceWith(stored.id, expect.objectContaining({ name: 'Example Clinic', name_ar: corrected }));
+    // The Arabic name is the only field the person changed, so it is the only field the save sends. The primary name is not in the payload at all - and that is
+    // exactly why it survives: a save can no longer write back a column the form was not editing.
+    expect(organizationsApi.update).toHaveBeenCalledExactlyOnceWith(stored.id, { name_ar: corrected });
+    const [, payload] = vi.mocked(organizationsApi.update).mock.calls[0];
+    expect(payload).not.toHaveProperty('name');
     first.unmount();
 
     mount(stored);
     expect(await screen.findByRole('textbox', { name: label })).toHaveValue(corrected);
+    // The primary name the server held is still there, untouched by the save that repaired the Arabic one.
     expect(screen.getByRole('textbox', { name: 'اسم المؤسسة' })).toHaveValue('Example Clinic');
+    expect(stored.name).toBe('Example Clinic');
     expect(screen.getByRole('link', { name: corrected })).toBeInTheDocument();
     expect(organizationsApi.get).toHaveBeenCalledTimes(2);
   });
