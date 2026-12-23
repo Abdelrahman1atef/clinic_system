@@ -138,7 +138,9 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\assert-service-access.ps1
+          # `clinic-recovery` by name and nothing else: the proof's own clean-up stops it in step 7, so there is no process to borrow a token from. The
+          # probe prints a line saying its write was not established, which is the honest answer - and any other service stopped here is still a failure.
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\assert-service-access.ps1 -AllowStopped clinic-recovery
           if ($LASTEXITCODE -ne 0) { throw 'the recovery install took access away from a service that needs it' }
 
       # A failure has already printed its log; this keeps it readable after the runner is gone - and puts it somewhere this lane can read without a

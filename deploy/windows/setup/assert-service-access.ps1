@@ -35,6 +35,9 @@ param(
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
   [string[]]$ApiServiceNames = @('clinic-api', 'clinic-worker'),
   [string[]]$RecoveryServiceNames = @('clinic-recovery'),
+  # Services the caller has deliberately stopped. Their configured account and its rights are still checked; the write probe cannot run, because there
+  # is no running process to borrow a token from, and saying that is not the same as failing the account.
+  [string[]]$AllowStopped = @(),
   [switch]$SkipWriteProbe
 )
 
@@ -160,6 +163,61 @@ public static class ClinicTokenRunner {
 }
 
 <#
+  `SeDebugPrivilege`, enabled for this process. An elevated administrator holds it and PowerShell leaves it disabled, so `OpenProcessToken` against
+  another process answers ACCESS_DENIED - which the probe would otherwise report as "the account cannot write". That is the same mistake as the rest of
+  today: an answer about the probe's own permissions, read as an answer about the product's. Enabling it is bounded to this process and this run.
+#>
+function Enable-DebugPrivilege {
+  if (-not ('ClinicPrivilege' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class ClinicPrivilege {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct LUID { public uint LowPart; public int HighPart; }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct LUID_AND_ATTRIBUTES { public LUID Luid; public uint Attributes; }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct TOKEN_PRIVILEGES { public uint PrivilegeCount; public LUID_AND_ATTRIBUTES Privilege; }
+
+  [DllImport("advapi32.dll", SetLastError = true)]
+  public static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+  [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  public static extern bool LookupPrivilegeValue(string system, string name, out LUID luid);
+  [DllImport("advapi32.dll", SetLastError = true)]
+  public static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TOKEN_PRIVILEGES state, uint length, IntPtr previous, IntPtr returnLength);
+  [DllImport("kernel32.dll")]
+  public static extern IntPtr GetCurrentProcess();
+  [DllImport("kernel32.dll", SetLastError = true)]
+  public static extern bool CloseHandle(IntPtr handle);
+
+  // 0 when the privilege is now enabled. A non-zero value is the Win32 error: 5 means this is not elevated, 1300 means the account does not hold it.
+  public static int Enable(string name) {
+    const uint TOKEN_ADJUST_PRIVILEGES = 0x0020;
+    const uint TOKEN_QUERY = 0x0008;
+    const uint SE_PRIVILEGE_ENABLED = 0x0002;
+    IntPtr token;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, out token)) return Marshal.GetLastWin32Error();
+    try {
+      LUID luid;
+      if (!LookupPrivilegeValue(null, name, out luid)) return Marshal.GetLastWin32Error();
+      TOKEN_PRIVILEGES state = new TOKEN_PRIVILEGES();
+      state.PrivilegeCount = 1;
+      state.Privilege.Luid = luid;
+      state.Privilege.Attributes = SE_PRIVILEGE_ENABLED;
+      if (!AdjustTokenPrivileges(token, false, ref state, 0, IntPtr.Zero, IntPtr.Zero)) return Marshal.GetLastWin32Error();
+      // AdjustTokenPrivileges reports success when it changed nothing; the last error is the only way to tell.
+      return Marshal.GetLastWin32Error();
+    } finally { CloseHandle(token); }
+  }
+}
+'@
+  }
+  return [ClinicPrivilege]::Enable('SeDebugPrivilege')
+}
+
+<#
   What Windows will apply to this path for this SID, from the ACL the path itself carries - which includes the entries inherited into it, because
   Windows writes them down when the parent's ACL is set. A deny wins over any allow.
 #>
@@ -249,7 +307,13 @@ if ($services.Count -eq 0) {
 Say 'the identity each service runs as'
 foreach ($service in $services) {
   Say ('  ' + $service.Name + ': log on as "' + $service.StartName + '", ' + $service.State + ', running as "' + $service.RunningAs + '" (pid ' + $service.ProcessId + ')')
-  if ($service.State -ne 'Running') { Bad ($service.Name + ' is ' + $service.State + ': nothing is running as it, so nothing can be proved about what it can write') }
+  if ($service.State -ne 'Running') {
+    if ($AllowStopped -contains $service.Name) {
+      # A line where a pass would have been, not a silence: the reader has to be able to see that this service's write was never established, and why.
+      Say ('  not established: ' + $service.Name + ' is ' + $service.State + ' - the caller named it in -AllowStopped, so the write probe did not run. Its configured account and its rights are checked below')
+    }
+    else { Bad ($service.Name + ' is ' + $service.State + ': nothing is running as it, so nothing can be proved about what it can write') }
+  }
   # The identity the ACL was written for is the virtual account. `StartName` is what the SCM will use at the next start, so a disagreement here is a
   # service that is running as one account and will run as another - and the one that matters is the one running now.
   if ($service.StartName -ne ('NT SERVICE\' + $service.Name)) {
@@ -258,7 +322,7 @@ foreach ($service in $services) {
   if ($service.RunningAs -ne '' -and $service.RunningAs -ne $service.StartName) {
     Bad ($service.Name + ' is configured as "' + $service.StartName + '" and running as "' + $service.RunningAs + '": the permissions on disk were granted to the configured account, not to this process')
   }
-  if ($service.RunningSid -eq '') {
+  if ($service.RunningSid -eq '' -and $service.State -eq 'Running') {
     Bad ($service.Name + ': the account its process runs as could not be resolved, so no right can be attributed to it')
   }
 }
@@ -294,6 +358,13 @@ foreach ($service in $services) {
 
 if (-not $SkipWriteProbe) {
   Say ''
+  # Borrowing a service's token needs this, and an elevated PowerShell has it switched off.
+  $privilege = Enable-DebugPrivilege
+  if ($privilege -ne 0) {
+    # A failure, not a note. Without it every token is refused and every row below would say "the account cannot write" - which is an answer about this
+    # probe's permissions, reported as an answer about the product's. 5 is "not elevated", 1300 is "this account does not hold it".
+    Bad ('SeDebugPrivilege could not be enabled (' + $privilege + '), so no running process token can be borrowed and nothing below can be established about what a service may write. Run this from an elevated shell: the check refuses rather than downgrading to a question it did not ask')
+  }
   Say "the write, under the service's own token - and the .env, opened rather than reasoned about"
   # The `.env` row used to check the `Configuration` directory's ACL: a right to look at the folder, not a right to read the file inside it. That is why
   # this probe passed while the recovery service could not start - it was checking something adjacent to the property it claimed. So the file is opened,
@@ -308,6 +379,10 @@ if (-not $SkipWriteProbe) {
       $why = 'cmd exited ' + $readCode
       if ($readError -ne '') { $why = $readError }
       Bad ($service.Name + ' cannot read ' + $envFile + ' as itself: ' + $why + ' - a service that cannot read its own .env does not start')
+    }
+    if ($service.State -ne 'Running') {
+      Say ('  not established: ' + $service.Name + ' is not running, so no directory was created as it and no .env was read as it')
+      continue
     }
     $mustWrite = -not ($RecoveryServiceNames -contains $service.Name)
     foreach ($directory in @('Uploads', 'Uploads\images')) {
