@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { env } from '../config/env';
-import { REFRESH_TOKEN_TTL_SECONDS } from '../modules/auth/auth.constants';
+import { AppError } from './errors';
 
 /** The only cookie the application sets: the refresh token (026 R1, D2). */
 export const SESSION_COOKIE_NAME = 'clinic_rt';
@@ -29,12 +29,34 @@ export const readCookie = (req: Request, name: string): string | undefined => {
 /** 027: the platform realm's own cookie — host-only (no Domain), scoped to the platform auth routes. */
 export const PLATFORM_COOKIE = { name: 'clinic_prt', path: '/api/v1/platform/auth' } as const;
 
+/** What a cleared cookie needs: where it lives. Nothing about a lifetime, because it has none. */
 export interface CookieTarget {
   name?: string;
   path?: string;
-  /** Overrides the clinic refresh-token lifetime (the platform session is 8 hours). */
-  maxAgeSeconds?: number;
 }
+
+/**
+ * What a cookie that carries a session needs. `maxAgeSeconds` is required and has no default (#470): a cookie's Max-Age is
+ * the session's own remaining absolute lifetime, and a writer that substitutes a constant tells the browser a limit the
+ * session does not have. It is required in the type so a new call site cannot fall back to a default by accident.
+ */
+export interface SessionCookieTarget extends CookieTarget {
+  maxAgeSeconds: number;
+}
+
+/**
+ * The lifetime to write, taken from the session that produced the token. It refuses rather than substitutes (#470): a
+ * session that reaches a cookie writer without a lifetime fails the request and says so, because the alternative is a
+ * silently wrong Max-Age that no assertion would catch. The type above makes this unreachable from a new call site; this
+ * is the runtime backstop for a value that arrives through a cast or a hand-built object.
+ */
+export const cookieLifetimeOf = (session: { refresh_expires_in?: number }): number => {
+  const value = session.refresh_expires_in;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw new AppError(500, 'errors.service_unavailable');
+  }
+  return value;
+};
 
 const sessionCookieAttributes = (path: string, maxAgeSeconds?: number): string => {
   const parts = ['HttpOnly', 'SameSite=Strict', `Path=${path}`];
@@ -43,9 +65,17 @@ const sessionCookieAttributes = (path: string, maxAgeSeconds?: number): string =
   return parts.join('; ');
 };
 
-/** Sets the refresh-token cookie (login, rotation, reset, change-password, dev quick login — 026 R1). Defaults: the clinic cookie. */
-export const setSessionCookie = (res: Response, token: string, target: CookieTarget = {}): void => {
-  const { name = SESSION_COOKIE_NAME, path = COOKIE_PATH, maxAgeSeconds = REFRESH_TOKEN_TTL_SECONDS } = target;
+/**
+ * Sets the refresh-token cookie (login, rotation, reset, change-password, dev quick login — 026 R1). The name and path
+ * default to the clinic cookie; the lifetime does not (#470).
+ */
+export const setSessionCookie = (res: Response, token: string, target: SessionCookieTarget): void => {
+  const { name = SESSION_COOKIE_NAME, path = COOKIE_PATH, maxAgeSeconds } = target;
+  // #470: the writer refuses rather than writing a cookie with no lifetime or a substituted one. Unreachable from a typed
+  // call site, which is why it is a backstop and not a policy: a cast or a hand-built target still cannot get past it.
+  if (typeof maxAgeSeconds !== 'number' || !Number.isFinite(maxAgeSeconds) || maxAgeSeconds <= 0) {
+    throw new AppError(500, 'errors.service_unavailable');
+  }
   res.append('Set-Cookie', `${name}=${encodeURIComponent(token)}; ${sessionCookieAttributes(path, maxAgeSeconds)}`);
 };
 

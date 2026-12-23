@@ -38,7 +38,7 @@ const stripRefreshToken = <T extends { refreshToken?: string }>(session: T) => {
  * session therefore leaves a cookie that dies in ten days, not one that claims another thirty.
  */
 const setSession = (res: Response, session: { refreshToken: string; refresh_expires_in?: number }) =>
-  setSessionCookie(res, session.refreshToken, { maxAgeSeconds: session.refresh_expires_in });
+  setSessionCookie(res, session.refreshToken, { maxAgeSeconds: cookieLifetimeOf(session) });
 
 export const login = async (req: Request, res: Response) => {
   const { email, password, remember_me } = req.body as { email: string; password: string; remember_me?: boolean };

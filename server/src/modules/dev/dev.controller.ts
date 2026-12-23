@@ -3,7 +3,7 @@ import { Request, Response } from 'express';
 import * as devService from './dev.service';
 import * as devClock from './dev.clock';
 import { errorResponse, successResponse } from '../../utils/response';
-import { PLATFORM_COOKIE, setSessionCookie } from '../../shared/cookies';
+import { PLATFORM_COOKIE, cookieLifetimeOf, setSessionCookie } from '../../shared/cookies';
 import { REFRESH_TOKEN_TTL_SECONDS } from '../platform-auth/platform-auth.constants';
 
 /** Development only (owner request 2026-10-24): *Skip for now* on the factor set-up step — the same cookie session a sign-in gives. */
@@ -11,7 +11,7 @@ export const skipFactorSetup = async (req: Request, res: Response) => {
   const { challenge_token } = req.body as { challenge_token: string };
   const meta = { ip_address: clientIp(req), user_agent: userAgent(req) };
   const result = await devService.skipFactorSetup(challenge_token, { user_agent: meta.user_agent, ip_address: meta.ip_address }, meta);
-  setSessionCookie(res, result.refreshToken);
+  setSessionCookie(res, result.refreshToken, { maxAgeSeconds: cookieLifetimeOf(result) });
   const { refreshToken: _omitted, ...body } = result;
   return successResponse(res, body, 'messages.dev_quick_login_success');
 };
@@ -26,7 +26,7 @@ export const quickLogin = async (req: Request, res: Response) => {
   const meta = { ip_address: clientIp(req), user_agent: userAgent(req) };
   const result = await devService.quickLogin(user_id, { user_agent: meta.user_agent }, meta);
   // 026 (R1): the development quick login hands out exactly the same cookie session a typed sign-in would.
-  setSessionCookie(res, result.refreshToken);
+  setSessionCookie(res, result.refreshToken, { maxAgeSeconds: cookieLifetimeOf(result) });
   const { refreshToken: _omitted, ...body } = result;
   return successResponse(res, body, 'messages.dev_quick_login_success');
 };
