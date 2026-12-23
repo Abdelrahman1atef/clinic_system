@@ -36,5 +36,21 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # The files this workflow names are checked before anything runs, so a rename goes red naming the missing file
+      # instead of leaving the job to match nothing and pass. The `paths` filter cannot report a file that moved out
+      # of it: it simply stops firing, and a guard that stops firing looks exactly like a guard that passes.
+      - name: the guard's files are where this workflow says they are
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in \
+            specs/079-hybrid-local-first/work-packages/wp-03/manifest-gen.mjs \
+            specs/079-hybrid-local-first/work-packages/wp-03/manifest-check.mjs \
+            specs/079-hybrid-local-first/work-packages/wp-03/manifest.md; do
+            if [ ! -f "$file" ]; then
+              echo "::error file=$file::the WP-03 manifest guard names a file that is not there - if it moved, this workflow's paths and this list move with it"
+              exit 1
+            fi
+          done
       - name: the check
         run: node specs/079-hybrid-local-first/work-packages/wp-03/manifest-check.mjs
