@@ -3,6 +3,7 @@ import { Archive, Download, Inbox, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import * as lifecycleApi from '../api/lifecycle';
 import * as backupApi from '../api/backups';
+import { BackupServiceCard } from '../components/BackupServiceCard';
 import * as custodyApi from '../api/backup-key';
 import { navigateExternal } from '../utils/navigateExternal';
 import { isApiError } from '../api/client';
@@ -288,6 +289,9 @@ export default function ClinicData() {
                       ? t('clinic_data.backup_rpo_none')
                       : t(backup.rpo_within_target ? 'clinic_data.backup_rpo_within' : 'clinic_data.backup_rpo_over', { age: ageText(backup.rpo_seconds) })}
                 </p>
+                {/* T092: the local service's own answer, beside the run rows and never merged with them. `backupAttempt` is bumped after a request so
+                    the page reads again on its own cadence rather than assuming the request was applied. */}
+                <BackupServiceCard local={backup.local ?? null} onRequested={() => setBackupAttempt((attempt) => attempt + 1)} />
               </>
             )}
           </Card>

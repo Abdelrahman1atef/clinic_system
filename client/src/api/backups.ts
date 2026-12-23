@@ -6,6 +6,51 @@ import api from './client';
  */
 export type BackupHealth = 'ok' | 'late' | 'failing' | 'unknown';
 
+/**
+ * T092: what the local recovery service published about itself. Four states, and the difference between them is the point: "there is no service on this
+ * machine", "there is one and it has not published anything yet", "its status cannot be read" and "here it is" are different sentences, and only the
+ * last of them is about the backups.
+ */
+export type LocalServiceState = 'ok' | 'not-installed' | 'not-started' | 'unreadable';
+
+/** What a run covered, written at backup time by the run itself. Never derived from a document count. */
+export type AttemptScope = 'database_only' | 'database_and_documents' | 'unknown';
+
+export interface ServiceAttempt {
+  attempt_id: string;
+  scope: AttemptScope;
+  /** The destination this run wrote to, which after a change is not the destination in force. */
+  target: string | null;
+  started_at: string;
+  finished_at: string;
+  outcome: 'success' | 'failed' | 'timed-out' | 'stopped-by-service';
+  reason: string | null;
+  detail: string | null;
+  documents: number;
+  duration_seconds: number;
+}
+
+export interface ServiceStatus {
+  written_at: string;
+  verdict: 'ok' | 'late' | 'failing' | 'blocked' | 'stalled' | 'never-run' | 'unreadable' | 'not-configured';
+  reasons: string[];
+  service: { started_at: string | null; last_tick_at: string | null; account: string | null };
+  settings: { path: string | null; source: 'config.json' | 'env' | 'none'; updated_at: string | null; error: string | null };
+  last_attempt: ServiceAttempt | null;
+  last_success: ServiceAttempt | null;
+  last_failure: ServiceAttempt | null;
+  next_due_at: string | null;
+  requests: { pending: number; expired: number; last: { request_id: string; operation: string; state: string; reason: string | null; decided_at: string } | null };
+}
+
+export interface LocalServiceView {
+  state: LocalServiceState;
+  configured: boolean;
+  installed: boolean;
+  status: ServiceStatus | null;
+  error: string | null;
+}
+
 export interface BackupStatus {
   health: BackupHealth;
   last_success: { finished_at: string; age_seconds: number; target_kind: string } | null;
@@ -18,6 +63,8 @@ export interface BackupStatus {
   rpo_target_seconds: number;
   rpo_within_target: boolean | null;
   clock_skew: boolean;
+  /** T092: the local service's own answer, reported beside the run rows and never merged with them. */
+  local?: LocalServiceView;
 }
 
 /**
@@ -26,6 +73,16 @@ export interface BackupStatus {
  * short enough that they see the failure while they are still looking at it.
  */
 export const STATUS_TIMEOUT_MS = 8000;
+
+/**
+ * T092: asking the service for something. The answer is that the request was published, not that anything changed: the service validates the destination
+ * and writes its own settings, and until it does, the screen shows the change as requested.
+ */
+export const changeDestination = async (target: string): Promise<{ request_id: string; state: 'requested' }> =>
+  (await api.put<{ request_id: string; state: 'requested' }>('/backups/destination', { target })).data;
+
+export const runNow = async (): Promise<{ request_id: string; state: 'requested' }> =>
+  (await api.post<{ request_id: string; state: 'requested' }>('/backups/run', {})).data;
 
 export const getStatus = async (): Promise<BackupStatus> => {
   const controller = new AbortController();
