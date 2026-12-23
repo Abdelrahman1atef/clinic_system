@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as patientsApi from '../../api/patients';
 import { isApiError } from '../../api/client';
-import { ALLERGY_OPTIONS } from '../patients/medical-options';
 import { usePatientCatalogOptions } from '../patients/usePatientCatalogOptions';
 import { Button, Card, ChipListInput, Modal, useToast } from '../ui';
 
@@ -15,7 +14,8 @@ export function VisitAllergiesCard({ patientId, summary, editable, onSaved }: {
   const { t } = useTranslation();
   const toast = useToast();
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
-  const options = usePatientCatalogOptions('allergy', ALLERGY_OPTIONS, !!patient);
+  // #534: the catalogue's allergy rows are the only suggestions (no client array any more)
+  const options = usePatientCatalogOptions('allergy', [], !!patient);
   const [allergies, setAllergies] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const title = t('encounter.alert_allergies');

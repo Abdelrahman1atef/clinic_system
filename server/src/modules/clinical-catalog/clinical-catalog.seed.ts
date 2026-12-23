@@ -40,6 +40,15 @@ const local = (
   kind: ClinicalFindingKind, slug: string, name: string, name_ar: string, synonyms: readonly string[],
 ): SeedEntry => ({ seed_key: `local:${slug}`, kind, code_system: 'local', code: null, name, name_ar, synonyms });
 
+/**
+ * #534: an allergy the patient form offers. The sixteen below are the sixteen `ALLERGY_OPTIONS` the client used to carry, word for word -
+ * nothing was added, removed or re-worded, and every Arabic name is the one the client already had. The only text this adds is the search
+ * phrase "حساسية <name>" / "<name> allergy", which is the entry's own term with the word for allergy in front of it, so the picker finds
+ * the list by typing either word.
+ */
+const allergy = (slug: string, name: string, name_ar: string): SeedEntry =>
+  local('allergy', slug, name, name_ar, [`حساسية ${name_ar}`, `${name} allergy`]);
+
 export const CLINICAL_CATALOG_SEED: readonly SeedEntry[] = Object.freeze([
   // ── Diagnoses — ICD-10-CM K00–K14 ──
   dx('K00.0', 'Anodontia', 'انعدام الأسنان الخلقي', ['congenital missing teeth', 'hypodontia', 'agenesis', 'غياب الأسنان الخلقي', 'عدم تكوّن الأسنان']),
@@ -344,4 +353,23 @@ export const CLINICAL_CATALOG_SEED: readonly SeedEntry[] = Object.freeze([
   local('chronic_condition', 'prosthetic-heart-valve', 'Prosthetic heart valve', 'صمام قلب صناعي', ['heart valve', 'valve replacement', 'artificial valve', 'endocarditis prophylaxis', 'استبدال صمام القلب', 'صمام صناعي', 'وقاية من التهاب الشغاف']),
   local('chronic_condition', 'cancer-under-treatment', 'Cancer under treatment', 'سرطان قيد العلاج', ['cancer', 'chemotherapy', 'radiotherapy', 'oncology', 'malignancy', 'سرطان', 'علاج كيميائي', 'علاج إشعاعي', 'ورم']),
   local('chronic_condition', 'cardiac-pacemaker', 'Cardiac pacemaker', 'جهاز تنظيم ضربات القلب', ['pacemaker', 'ICD', 'defibrillator', 'منظم ضربات القلب', 'ناظم القلب']),
+
+  // ── Allergies (#534) — the sixteen the patient form has always suggested, so the *الحساسية* tab, the doctor's picker and the
+  // catalogue are one list. No ICD-10 code and no chart mapping: an allergy is neither a diagnosis nor a tooth state.
+  allergy('penicillin', 'Penicillin', 'البنسلين'),
+  allergy('amoxicillin', 'Amoxicillin', 'الأموكسيسيلين'),
+  allergy('sulfa-drugs', 'Sulfa drugs', 'أدوية السلفا'),
+  allergy('aspirin', 'Aspirin', 'الأسبرين'),
+  allergy('ibuprofen', 'Ibuprofen', 'الإيبوبروفين'),
+  allergy('codeine', 'Codeine', 'الكودايين'),
+  allergy('lidocaine', 'Local anesthetic (lidocaine)', 'المخدر الموضعي (ليدوكايين)'),
+  allergy('latex', 'Latex', 'اللاتكس'),
+  allergy('iodine', 'Iodine', 'اليود'),
+  allergy('nickel', 'Nickel', 'النيكل'),
+  allergy('acrylic', 'Acrylic / methacrylate', 'الأكريليك / الميثاكريلات'),
+  allergy('eugenol', 'Eugenol', 'اليوجينول'),
+  allergy('nuts', 'Nuts', 'المكسرات'),
+  allergy('seafood', 'Seafood', 'المأكولات البحرية'),
+  allergy('eggs', 'Eggs', 'البيض'),
+  allergy('pollen-dust', 'Pollen / dust', 'حبوب اللقاح / الغبار'),
 ]);
