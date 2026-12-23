@@ -18,6 +18,8 @@ What it **does not** qualify, and must never be recorded as qualifying: a client
 
 **The client-edition row that exists**: the owner's Windows 11 Home 26H2, build 26300.10251, AMD Ryzen 7 5800H x64 (master §4.4), on which he has since installed and used the product. That is one row, measured by the person the product is for, and it is recorded in the register as his field acceptance rather than as a run record.
 
+**No client edition can ever come from CI, and this is the answer to the question that gets asked every time.** Every GitHub-hosted Windows runner is a **Server** edition - 2019, 2022 or 2025 - and `windows-latest` today is Windows Server 2025, which is what run `51311453499` ran on. So a runner proves the mechanism and runs the suite, and it cannot satisfy a client-edition row however many times it runs. The only client-edition evidence this package can hold comes from a machine a person owns, and §3 is written to say so. If somebody asks whether a row can be closed in CI, the answer is no, and the reason is the edition, not the runner's willingness.
+
 ## 3. The rows to qualify
 
 Each row needs: the exact build, the edition, the architecture, the install form (payload by hand, or the one-file setup), the runtime version the payload carried, the database version, the outcome, and the run or the person that observed it.
@@ -28,11 +30,11 @@ Each row needs: the exact build, the edition, the architecture, the install form
 | 2 | Windows 11 26H2, 26300.x | Pro | one-file setup | The management surface a clinic with policy expects, on the same build | A Windows 11 Pro machine or VM. Closes when someone owns a Pro host - the owner's own machine is Home, so this is not his to supply by accident |
 | 3 | Windows 11 25H2, 26200.x | Home and Pro | one-file setup | An existing installation is not forced to move | A 25H2 machine or VM. Closes with a VM built from Microsoft's 25H2 media; no hardware purchase needed |
 | 4 | Windows 11 24H2, 26100.x | Home and Pro | one-file setup | A machine that no longer receives updates still runs the product | A 24H2 machine or VM, same route as row 3 |
-| 5 | Windows 10 22H2, 19045.x | Home and Pro | one-file setup | The owner's decision that Windows 10 is supported | A Windows 10 22H2 machine or VM. This is the row the owner's decision most needs and the one with the least evidence behind it |
+| 5 | Windows 10 x64 - **release to be confirmed**; the row is written against 22H2, 19045.x, until his VM says otherwise | Home or Pro, as the VM has it | one-file setup | The owner's decision that Windows 10 is supported - the row with the most decision behind it and the least evidence | **His own Windows 10 x64 VM.** He has it; its release is not yet recorded, and this row is filled when it is rather than guessed. A VM is a client edition and counts as one - and because it is a VM, the row says what it covers: the install, the services, `/health/ready` and a clinic's day. It does not cover graphics or disk timing, where a virtual device reports the hypervisor rather than the clinic |
 | 6 | Windows 11 IoT Enterprise LTSC 2024, 26100.x | IoT Enterprise | one-file setup | The fixed-function branch | A clinic that buys LTSC. Closes when a buyer exists, not before - there is no reason to qualify a branch nobody runs |
 | 7 | Windows Server 2025, 26100.x | Datacenter | payload + `native-stack.ps1` | The mechanism, automatically, on every change | **Done**: run `51311453499`, and every future `windows-native` run |
 
-Rows 2-6 have no hardware today. That is a fact about the plan, not a gap in it: they are listed so nobody claims them, and each names the machine that closes it. Rows 3 and 4 are a VM each and need no purchase; rows 2 and 5 need a host somebody owns; row 6 waits for a buyer. The install form is the same as row 1's in every case.
+Each row names the machine that closes it, because a row that says "not measured" with no owner reads as nobody's job. Row 1 and row 5 are his own machines - his Windows 11 desktop and his Windows 10 VM - so those two are his to give; rows 3 and 4 are a VM each and need no purchase; row 2 needs a Windows 11 Pro host somebody owns; row 6 waits for a buyer. The install form is the same as row 1's in every case. **None of them blocks anything else**: the package is documents-complete with measurement pending, and that is the state it records.
 
 ## 4. The version check, which is the exit condition and does not exist yet
 
