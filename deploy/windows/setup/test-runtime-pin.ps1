@@ -93,12 +93,37 @@ try {
   # `D:\payload\runtime-pin.ps1 is not recognized` - the check was in the repo and absent from the thing a clinic runs. The installation reads those files
   # from its own folder, so the folder the build assembles is the folder this must hold for. Read as text, because the alternative is building a 700 MB
   # payload to find out.
-  $installHost = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'install-host.ps1'))
+  # Every statement in `install-host.ps1` that mentions `$PSScriptRoot`, and every file name that statement contains - however the path is spelled.
+  # The first version of this case matched `Join-Path $PSScriptRoot 'x'` with single quotes only, which meant `Join-Path $PSScriptRoot "x"` and
+  # `& "$PSScriptRoot\x.ps1"` were invisible to it: the next sibling someone adds is only caught if they happen to write it the way the one before was.
+  # A guard that holds for the current spelling and not for the next one is the defect it was written to catch.
+  $installHost = [System.IO.File]::ReadAllLines((Join-Path $PSScriptRoot 'install-host.ps1'))
   $buildScript = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'build-payload.ps1'))
-  $siblings = @([regex]::Matches($installHost, "Join-Path \`$PSScriptRoot '([^']+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-  Check 'the installation reads at least one file from beside itself' ($siblings.Count -gt 0) 'the scan found none, so this case would pass on nothing'
+  $named = New-Object 'System.Collections.Generic.List[string]'
+  for ($i = 0; $i -lt $installHost.Count; $i++) {
+    if ($installHost[$i] -notmatch '\$PSScriptRoot') { continue }
+    # One statement, not one line: a `Join-Path` wrapped with a trailing backtick still names the file on the following line.
+    $statement = $installHost[$i]
+    while ($statement -match '`\s*$' -and ($i + 1) -lt $installHost.Count) {
+      $i = $i + 1
+      $statement = $statement + ' ' + $installHost[$i]
+    }
+    # A quoted bare name (`Join-Path ... 'x.ps1'`) and a path segment (`"$PSScriptRoot\x.ps1"`), because a file is named both ways in this tree.
+    $patterns = @(
+      '[''"]([^''"\\/]+\.[A-Za-z0-9]+)[''"]',
+      '[\\/]([^\\/\s"'']+\.[A-Za-z0-9]+)'
+    )
+    foreach ($pattern in $patterns) {
+      foreach ($m in [regex]::Matches($statement, $pattern)) {
+        if (-not $named.Contains($m.Groups[1].Value)) { $named.Add($m.Groups[1].Value) }
+      }
+    }
+  }
+  $siblings = @($named | Sort-Object -Unique)
+  Check 'the scan finds the file the installation reads from beside itself' ($siblings -contains 'runtime-pin.ps1') ('the scan found: ' + ($siblings -join ', ') + ' - and it has to find runtime-pin.ps1, or this case is holding nothing')
   foreach ($sibling in $siblings) {
-    $staged = $buildScript -match ("Copy-Item[^\r\n]*'" + [regex]::Escape($sibling) + "'[^\r\n]*\`$payload")
+    # Either quote on the staged name, for the same reason as above: a correctly staged file written with double quotes is not a missing one.
+    $staged = $buildScript -match ("Copy-Item[^\r\n]*['`"]" + [regex]::Escape($sibling) + "['`"][^\r\n]*\`$payload")
     Check ($sibling + ' is staged into the payload') $staged ('build-payload.ps1 copies nothing named ' + $sibling + ' into the payload, so the installation that dot-sources it cannot run')
   }
 }
