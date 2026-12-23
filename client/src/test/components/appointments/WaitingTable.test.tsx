@@ -284,6 +284,30 @@ describe('<WaitingTable>', () => {
     expect(screen.queryByRole('button', { name: 'Print visit ticket' })).toBeNull();
   });
 
+  // v1.73.3: the desk prints the visit ticket at the moment of arrival, so it belongs inline on the row and not behind More.
+  // A desk-collects arrival already carries call, open visit, receipt and invoices; before this the ticket - the document the
+  // front desk prints most often - was the one action pushed into the menu, and no test pinned that order.
+  it('keeps the visit ticket inline on a desk-collects row, ahead of the receipts', async () => {
+    const user = userEvent.setup();
+    renderTable([waitingCard('e', 'awaiting_payment', {
+      ticket: 5, consultation_fee: '300.00',
+      checkin_invoice: { id: 'inv-e', status: 'paid', patient_balance: '0.00' },
+    })]);
+    const cell = within(rows()[0]).getAllByRole('cell')[1];
+    const inline = within(cell).getAllByRole('button').map((button) => button.getAttribute('aria-label'));
+    expect(inline).toContain('Print visit ticket');
+    // the desk reads left to right: the ticket, then the receipts, then the invoices list
+    expect(inline.indexOf('Print visit ticket')).toBeLessThan(inline.indexOf('Print receipts'));
+    expect(inline.indexOf('Print receipts')).toBeLessThan(inline.indexOf('Invoices'));
+    // and it is not offered a second time inside the row's More menu
+    const more = within(cell).queryByRole('button', { name: 'More actions' });
+    if (more) {
+      await user.click(more);
+      expect(screen.queryByRole('menuitem', { name: 'Print visit ticket' })).toBeNull();
+    }
+  });
+
+
   it('opens the check-in invoice and later service invoices for a follow-up visit and prints either document', async () => {
     const user = userEvent.setup();
     const consultation: invoicesApi.VisitConsultation = {
