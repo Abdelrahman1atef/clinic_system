@@ -44,7 +44,7 @@ export const PrintPreviewDialog = () => {
       open={preview !== null}
       onClose={closePreview}
       title={t('print.preview_title')}
-      size="lg"
+      size="xl"
       // Nothing here can be edited, so there is nothing to warn about losing: Escape and the close button just close.
       confirmClose={false}
       footer={
