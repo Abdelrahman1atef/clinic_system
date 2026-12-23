@@ -32,6 +32,9 @@ param(
 $ErrorActionPreference = 'Continue'
 
 $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+# 079 (#545): the arguments the clinic's own health check runs with, and the sentence a failure prints - the same helper the installer's check uses, so
+# the two cannot disagree about `--ssl-no-revoke` or about what a failure means.
+. (Join-Path $PSScriptRoot 'setup\health-check.ps1')
 $script:LogFile = $LogPath
 if ($script:LogFile -eq '') {
   $dir = Join-Path $env:ProgramData 'ClinicInstaller\logs'
@@ -137,15 +140,23 @@ Say ('waiting up to ' + $TimeoutSeconds + 's for https://' + $name + '/health/re
 $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
 $ready = $false
 $last = ''
+$lastCode = 0
+$healthArgv = @(Get-HealthCheckArgv -Url ('https://' + $name + '/health/ready'))
 while ((Get-Date) -lt $deadline) {
-  $body = & $curl.Source -fsS ('https://' + $name + '/health/ready') 2>&1
+  $body = & $curl.Source @healthArgv 2>&1
   $code = $LASTEXITCODE
   if ($code -eq 0) { $ready = $true; $last = (($body | Out-String).Trim()); break }
   $last = (($body | Out-String).Trim())
+  $lastCode = $code
   Start-Sleep -Seconds 10
 }
 if (-not $ready) {
-  Fail 7 ('https://' + $name + '/health/ready did not answer within ' + $TimeoutSeconds + 's. Last answer: ' + $last)
+  # 079 (#545): the sentence names which failure it is, because "did not answer" sent the operator to the trust step whether or not the certificate was
+  # the problem. A machine that cannot reach a CRL - every offline clinic - got there on a good certificate.
+  $why = ('https://' + $name + '/health/ready did not answer within ' + $TimeoutSeconds + 's')
+  if ($lastCode -ne 0) { $why = $why + '. ' + (Get-HealthCheckFailure -ExitCode $lastCode -Output $last) }
+  else { $why = $why + ', and no attempt completed' }
+  Fail 7 $why
 }
 Say ('ready: ' + $last)
 Say 'the clinic is up'
