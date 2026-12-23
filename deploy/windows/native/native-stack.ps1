@@ -52,7 +52,9 @@ param(
   [string]$RepoRoot = '',
   [string]$InstallRoot = 'C:\Program Files\Kelancare',
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
-  [Parameter(Mandatory = $true)][string]$PostgresZip,
+  # Not mandatory at the parameter: `-ServicesOnly` repairs permissions and touches no archive, and a repair that demands a 324 MB zip the machine does
+  # not have is a repair nobody runs. Step 2 checks it before it is used, which is where an empty value has to fail.
+  [string]$PostgresZip = '',
   [int]$PostgresPort = 5433,
   [string]$ServiceName = 'kelancare-postgres',
   [string]$ServiceAccount = 'NT AUTHORITY\NetworkService',
@@ -108,7 +110,11 @@ param(
   # The archive this installer was built and tested against, by content. A version number in a filename is a claim; this is the file. If you
   # downloaded a different EDB build, pass the digest of the file you have - and know that you are then installing a build nobody has run.
   # Empty means the pinned value in `deploy\windows\setup\archive-digest.ps1`, which is the one copy the build and the workflows load too.
-  [string]$PostgresZipSha256 = ''
+  [string]$PostgresZipSha256 = '',
+  # 079 (the upload blocker of 2026-12-23): re-apply the permissions on the shared directories and stop. The repair path for a clinic whose services
+  # cannot write where they must - after a re-run that stopped between step 1 and step 8, or after another script replaced a set it did not compose.
+  # It needs the services to exist and changes nothing else: no tree, no cluster, no service definition, no restart.
+  [switch]$ServicesOnly
 )
 
 # 079 (#340): every read of a variable that was never set is an error on the line that made it, not a silent `$null` forty lines later.
@@ -129,6 +135,9 @@ $ErrorActionPreference = 'Stop'
 # workflows load. This script keeps its own comparison and its own words, because the person reading it is at a clinic and the useful advice there is
 # "pass -PostgresZipSha256 <what you have>", not the build's "do not unpack it". One value, two audiences; a second copy of the number is what drifts.
 . (Join-Path $PSScriptRoot '..\setup\archive-digest.ps1')
+# The one definition of who may write the shared directories, shared with the recovery installer: see `instance-acl.ps1` for what went wrong when each
+# script wrote its own.
+. (Join-Path $PSScriptRoot 'instance-acl.ps1')
 if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = Get-PostgresZipPin }
 $script:Total = 9
 $script:Step = 1
@@ -467,6 +476,22 @@ $backupsDir = Join-Path $DataRoot 'Backups'
 $envFile = Join-Path $configurationDir '.env'
 $masterKey = Join-Path $secretsDir 'platform-master-key.json'
 
+# 079: the repair path, before anything is created or replaced. It reads the accounts off the machine's own services, so it repairs a clinic that
+# already has one rather than deciding who the services are.
+if ($ServicesOnly) {
+  Head 8 'the shared directories, given the permissions the services need'
+  try {
+    $repaired = Repair-ServicePermissions -DataRoot $DataRoot -InstallerAccount $env:USERNAME -RequireApi -Say { param($text) Say $text }
+  }
+  catch {
+    Fail 8 'the shared directories to be given their permissions' ($_.Exception.Message) 'icacls needs to run as an administrator to change these. If it says it cannot map an account, the service is not registered and step 8 installs it.'
+  }
+  Say ''
+  Say ('repaired: ' + $DataRoot + '\{Uploads,Uploads\images,Logs,Configuration} for ' + (@($repaired.ApiAccounts) -join ', '))
+  Say '    the services were not restarted and nothing was re-created: run this, then ask the clinic for the upload that failed'
+  exit 0
+}
+
 # 1 - the tree, and who may write each part of it
 Head 1 'the installation tree'
 foreach ($dir in @($hostDir, (Join-Path $DataRoot 'Host'), $databaseDir, $uploadsDir, $configurationDir, $secretsDir, $logsDir, $recoveryDir, $backupsDir)) {
@@ -491,15 +516,26 @@ try {
   $engineGrants = @(($databaseAccount + ':(OI)(CI)RX'), ($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
   foreach ($account in $RecoveryAccounts) { $engineGrants += ($account + ':(OI)(CI)RX') }
   Set-DirectoryAcl -Path (Join-Path $DataRoot 'Host') -Grant $engineGrants
-  # The uploads and the logs: the accounts that run the API and the worker.
-  $apiGrants = @()
-  foreach ($account in $ApiAccounts) { $apiGrants += ($account + ':(OI)(CI)M') }
-  Set-DirectoryAcl -Path $uploadsDir -Grant $apiGrants
-  Set-DirectoryAcl -Path $logsDir -Grant ($apiGrants + @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F')))
-  # The configuration: the installer and the system write it, the API accounts read it, and the database service is not on the list at all.
-  $configGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
-  foreach ($account in $ApiAccounts) { $configGrants += ($account + ':(OI)R') }
-  Set-DirectoryAcl -Path $configurationDir -Grant $configGrants
+  # The uploads, the logs and the configuration: the set comes from `instance-acl.ps1`, because this script, step 8 and the recovery installer all
+  # write these three and a list written in each of them is a list that the last one wins.
+  #
+  # The service accounts are named here as well as in step 8 whenever the services already exist. They did not always: `-ApiAccounts` defaults to the
+  # account running the install, so on a re-run this step replaced `Uploads` with the installing account and step 8 was what put the services back -
+  # and a re-run that failed anywhere in between left a clinic whose API could not create a directory under `Uploads`, with nothing in the log to say
+  # so. Naming them here costs a translation that returns empty on a first install and the account on every run after it.
+  $sharedApi = @($ApiAccounts)
+  foreach ($name in @($ApiServiceName, $WorkerServiceName)) {
+    $sid = Get-RegisteredServiceSid -Name $name
+    if ($sid -ne '') { $sharedApi += $sid }
+  }
+  $sharedRecovery = @($RecoveryAccounts)
+  foreach ($name in @('clinic-recovery')) {
+    $sid = Get-RegisteredServiceSid -Name $name
+    if ($sid -ne '') { $sharedRecovery += $sid }
+  }
+  Set-InstanceDirectoryAcl -Path $uploadsDir -Directory 'Uploads' -ApiAccounts $sharedApi -RecoveryAccounts $sharedRecovery -InstallerAccount $installerAccount | Out-Null
+  Set-InstanceDirectoryAcl -Path $logsDir -Directory 'Logs' -ApiAccounts $sharedApi -RecoveryAccounts $sharedRecovery -InstallerAccount $installerAccount | Out-Null
+  Set-InstanceDirectoryAcl -Path $configurationDir -Directory 'Configuration' -ApiAccounts $sharedApi -RecoveryAccounts $sharedRecovery -InstallerAccount $installerAccount | Out-Null
   # The recovery service's two: its own state (the backup heartbeat among it) and the local backup target. Kept out of Logs, because a service that
   # can rewrite the record of when it last backed up can hide its own failure.
   $recoveryGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
@@ -1091,7 +1127,7 @@ foreach ($service in $services) {
 $envLines
   <serviceaccount>
     <username>$serviceAccount</username>
-    <password></password>
+    <allowservicelogon>true</allowservicelogon>
   </serviceaccount>
   <logpath>$logsDir</logpath>
   <log mode="roll-by-size">
@@ -1124,7 +1160,12 @@ $envLines
   }
   $registered = Get-Service -Name $service.Name -ErrorAction SilentlyContinue
   if ($registered -eq $null) { Fail 8 ('the ' + $service.Name + ' service to exist after install') 'no such service' 'The account it runs as cannot be granted anything until the service exists, so this stops here rather than failing at the next step.' }
-  Say ('    ' + $service.Name + ': ' + $registered.Status)
+  # 079 (the upload blocker of 2026-12-23): the account the service was actually registered with, read back rather than assumed from the XML above. A
+  # clinic's services were defined for `NT SERVICE\clinic-api` and ran as LocalSystem, so every ACL written for them named an account nothing ran as -
+  # and the installation reported success, because nothing asked.
+  try { $null = Assert-ServiceLogonAccount -Name $service.Name -Expected $serviceAccount }
+  catch { Fail 8 ('the ' + $service.Name + ' service to log on as ' + $serviceAccount) ($_.Exception.Message) ('The definition WinSW was given is ' + $serviceXml + '.') }
+  Say ('    ' + $service.Name + ': ' + $registered.Status + ', log on as ' + $serviceAccount)
 }
 
 # The accounts exist now, and only now: `icacls` cannot map a virtual account that has not been registered, so a grant in step 1 would fail on a
@@ -1133,15 +1174,14 @@ try {
   # The SID the wait returns is the account. `icacls` is given it as `*S-1-5-...` rather than the name, because the name lookup is the thing that
   # failed twice: .NET's translation resolving `NT SERVICE\clinic-gateway` does not mean `icacls` will, and a grant that names the account is a
   # grant that depends on a second lookup agreeing with the first.
-  $serviceGrants = @()
   $readGrants = @()
   foreach ($service in $services) {
     $sid = Wait-Account -Name ('NT SERVICE\' + $service.Name)
-    $serviceGrants += ('*' + $sid + ':(OI)(CI)M')
     $readGrants += ('*' + $sid)
   }
-  Set-DirectoryAcl -Path $uploadsDir -Grant $serviceGrants
-  Set-DirectoryAcl -Path $logsDir -Grant ($serviceGrants + @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F')))
+  # `Uploads` (and its `images` directory), `Logs` and `Configuration`, from the one definition in `instance-acl.ps1`. The same function is the
+  # `-ServicesOnly` repair path and the recovery installer's step 4, which is the point: the set that is written last is the set that names everybody.
+  $shared = Repair-ServicePermissions -DataRoot $DataRoot -InstallerAccount $env:USERNAME -RequireApi -Say { param($text) Say $text }
   # The .env is read and never written: a service that can rewrite the file it was started with can change its own database password. The master key
   # is the one thing an encrypted backup cannot be read without, so it is read and never written here either.
   $envGrants = @(($ADMINS + ':F'), ($SYSTEM + ':F'), ($env:USERNAME + ':F'))
@@ -1277,7 +1317,7 @@ $gatewayXmlText = @"
   <workingdirectory>$gatewayDir</workingdirectory>
   <serviceaccount>
     <username>$gatewayAccount</username>
-    <password></password>
+    <allowservicelogon>true</allowservicelogon>
   </serviceaccount>
   <logpath>$logsDir</logpath>
   <log mode="roll-by-size">
@@ -1345,6 +1385,9 @@ $gatewayStart = Invoke-Native -Exe 'sc.exe' -ArgList @('start', $GatewayServiceN
 if ($gatewayStart.Code -ne 0 -and $gatewayStart.Output -notmatch '1056') {
   Fail 9 ('the ' + $GatewayServiceName + ' service to start') ($gatewayStart.Output) ('Its own log is in ' + $logsDir + '. Port 443 already taken, and a Caddyfile that does not parse, are the two usual causes.')
 }
+# Read back rather than announced: the line below used to say the account the XML asked for, whether or not the service control manager took it.
+try { $null = Assert-ServiceLogonAccount -Name $GatewayServiceName -Expected $gatewayAccount }
+catch { Fail 9 ('the ' + $GatewayServiceName + ' service to log on as ' + $gatewayAccount) ($_.Exception.Message) ('The definition WinSW was given is ' + $gatewayXml + '.') }
 Say ('    ' + $GatewayServiceName + ' is running as ' + $gatewayAccount)
 
 # The trust step, run here because this is the elevated moment the decision names - and the same script the installer carries, not a second copy of

@@ -1,0 +1,135 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  The cases for the one definition of the shared directories' permissions.
+
+.DESCRIPTION
+  079 (the upload blocker of 2026-12-23). Three scripts wrote the ACLs on `Uploads`, `Logs` and `Configuration`, each with its own list, and each write
+  replaced the whole set. Two defects came out of that, and both are held here:
+
+    1. **A script that writes the set without naming an account takes that account's access away.** The recovery installer replaced `Uploads` with
+       Administrators, SYSTEM, itself and the installing person - and `clinic-api` could no longer create a directory, which is `EPERM` on the first
+       photo upload and on nothing else. So every set for a shared directory is checked here for the accounts that have to survive it, not for the
+       accounts its own caller cares about.
+    2. **`(OI)R` inherits to files and not to containers.** The recovery account's read on `Uploads` was `(OI)R`, and the API creates a container under
+       `Uploads` on every upload, so nothing inside one was readable by the backup. The case that holds this is the one that would have caught a
+       backup quietly omitting every patient photo.
+
+  The rest is about the writers rather than the sets: the recovery installer and native-stack must reach the definition instead of composing one, and
+  `-ServicesOnly` must be the repair path that applies it without re-running an installation.
+
+  Needs no Windows: the sets are strings, and the scripts are read as text. Exits 0 when every case holds, 1 otherwise.
+#>
+param(
+  [string]$RepoRoot = ''
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
+$RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
+
+$script:failures = 0
+function Say { param([string]$Text) Write-Host $Text }
+function Check {
+  param([string]$Name, [bool]$Holds, [string]$Detail)
+  if ($Holds) { Write-Host ('  PASS  ' + $Name) } else { Write-Host ('  FAIL  ' + $Name + ' - ' + $Detail); $script:failures = $script:failures + 1 }
+}
+
+. (Join-Path $RepoRoot 'deploy\windows\native\instance-acl.ps1')
+
+$apiSid = '*S-1-5-80-1111111111-2222222222-3333333333-4444444444-5555555555'
+$recoverySid = '*S-1-5-80-6666666666-7777777777-8888888888-9999999999-1010101010'
+$installer = 'CLINIC\installer'
+
+function HasGrant {
+  param([string[]]$Grant, [string]$Entry)
+  return ($Grant -contains $Entry)
+}
+
+Say 'every shared directory names the administrators and the system'
+foreach ($directory in @('Uploads', 'Logs', 'Configuration')) {
+  $grant = Get-InstanceAclGrants -Directory $directory -ApiAccounts @($apiSid) -RecoveryAccounts @($recoverySid) -InstallerAccount $installer
+  Check ($directory + ': Administrators have full control') (HasGrant $grant ('*S-1-5-32-544:(OI)(CI)F')) ($grant -join ' | ')
+  Check ($directory + ': SYSTEM has full control') (HasGrant $grant ('*S-1-5-18:(OI)(CI)F')) ($grant -join ' | ')
+  Check ($directory + ': the installing account keeps full control') (HasGrant $grant ($installer + ':(OI)(CI)F')) ($grant -join ' | ')
+}
+
+Say 'Uploads: the API writes, the backup reads, and both survive either writer'
+$uploads = Get-InstanceAclGrants -Directory 'Uploads' -ApiAccounts @($apiSid) -RecoveryAccounts @($recoverySid) -InstallerAccount $installer
+Check 'the API has modify' (HasGrant $uploads ($apiSid + ':(OI)(CI)M')) ($uploads -join ' | ')
+Check "the API's modify inherits to containers and files" (HasGrant $uploads ($apiSid + ':(OI)(CI)M')) 'the API needs to create a directory under Uploads'
+# The defect: `(OI)R` gives the files a new subdirectory holds nothing, because OI inherits to files only - and every upload creates a subdirectory.
+Check 'the recovery account reads through containers, not only files' (HasGrant $uploads ($recoverySid + ':(OI)(CI)R')) ('the recovery grant is: ' + (($uploads | Where-Object { $_ -like ($recoverySid + '*') }) -join ', '))
+Check 'and it is not given write' (-not (HasGrant $uploads ($recoverySid + ':(OI)(CI)M'))) 'a backup service that can write the uploads can delete a file and back up the absence'
+
+Say 'Logs: the API writes its own log, the recovery service appends'
+$logs = Get-InstanceAclGrants -Directory 'Logs' -ApiAccounts @($apiSid) -RecoveryAccounts @($recoverySid) -InstallerAccount $installer
+Check 'the API has modify' (HasGrant $logs ($apiSid + ':(OI)(CI)M')) ($logs -join ' | ')
+Check 'the recovery service has modify' (HasGrant $logs ($recoverySid + ':(OI)(CI)M')) ($logs -join ' | ')
+
+Say 'Configuration: read for the services, write for nobody but the installer and the system'
+$configuration = Get-InstanceAclGrants -Directory 'Configuration' -ApiAccounts @($apiSid) -RecoveryAccounts @($recoverySid) -InstallerAccount $installer
+Check 'the API can read the .env' (HasGrant $configuration ($apiSid + ':(OI)(CI)R')) ($configuration -join ' | ')
+Check 'the recovery service can read the .env' (HasGrant $configuration ($recoverySid + ':(OI)(CI)R')) ($configuration -join ' | ')
+Check 'the API cannot write it' (-not (HasGrant $configuration ($apiSid + ':(OI)(CI)M'))) ($configuration -join ' | ')
+
+Say 'an account that is not passed is not invented'
+$bare = Get-InstanceAclGrants -Directory 'Uploads' -InstallerAccount $installer
+Check 'no API account, no API grant' (-not (@($bare | Where-Object { $_ -like '*S-1-5-80*' }).Count -gt 0)) ($bare -join ' | ')
+
+Say 'the accounts are read off the machine, not taken on trust'
+# The repair path must resolve the service accounts itself: a caller that could pass them is a caller that can forget one, which is this whole defect.
+$absent = Get-RegisteredServiceSid -Name 'kelancare-no-such-service'
+Check 'a service that is not registered resolves to nothing rather than throwing' ($absent -eq '') ('it answered ' + $absent)
+$refused = $false
+$message = ''
+try { Repair-ServicePermissions -DataRoot '/tmp' -ApiServiceNames @('kelancare-no-such-service') -RequireApi | Out-Null } catch { $refused = $true; $message = $_.Exception.Message }
+Check 'and the repair path refuses to write a set without the API' $refused 'it wrote a set that omits the account the API runs as'
+Check 'and says which service it could not find' ($message -match 'kelancare-no-such-service') ('it said: ' + $message)
+
+Say 'the writers reach the definition instead of composing one'
+$nativeStack = [System.IO.File]::ReadAllText((Join-Path $RepoRoot 'deploy\windows\native\native-stack.ps1'))
+$recovery = [System.IO.File]::ReadAllText((Join-Path $RepoRoot 'deploy\windows\recovery\install-recovery-service.ps1'))
+Check 'native-stack loads the shared definition' ($nativeStack -match "instance-acl\.ps1") 'it does not dot-source instance-acl.ps1'
+Check 'the recovery installer loads it too' ($recovery -match "instance-acl\.ps1") 'it does not dot-source instance-acl.ps1'
+Check "native-stack's step 8 applies the shared set" ($nativeStack -match 'Repair-ServicePermissions') 'step 8 does not call Repair-ServicePermissions'
+Check "and so does the recovery installer's step 4" ($recovery -match 'Repair-ServicePermissions') 'step 4 does not call Repair-ServicePermissions'
+# The exact defect: a second, local list for these three directories. `Set-DirectoryAcl` stays in both files for the directories that belong to one
+# script only - the recovery service's own, and the secrets - so the case names the paths rather than the function.
+foreach ($path in @('uploadsDir', 'logsDir', 'configurationDir')) {
+  Check ('the recovery installer writes no ' + $path + ' set of its own') (-not ($recovery -match ('Set-DirectoryAcl -Path \$' + $path))) ('it still calls Set-DirectoryAcl on $' + $path)
+}
+
+Say 'the services log on as the accounts their permissions name'
+# The clinic's services were defined for the virtual accounts and ran as LocalSystem, so every ACL written for them named an account nothing ran as.
+# WinSW applies `<serviceaccount>` at install; a virtual account needs `allowservicelogon`, and an empty `<password>` element is what a service defined
+# for a password account looks like - which is how the definition was read.
+$definitions = @(
+  @{ Name = 'native-stack.ps1, the API and the worker'; Text = $nativeStack },
+  @{ Name = 'native-stack.ps1, the gateway'; Text = $nativeStack },
+  @{ Name = 'install-recovery-service.ps1'; Text = $recovery }
+)
+foreach ($definition in $definitions) {
+  Check ($definition.Name + ' grants the virtual account a logon right') ($definition.Text -match '<allowservicelogon>true</allowservicelogon>') 'a virtual account cannot log on as a service without it'
+}
+Check 'no service definition carries an empty password element' (-not ($nativeStack -match '<password></password>') -and -not ($recovery -match '<password></password>')) 'an empty <password> is a password account with no password, not a virtual account'
+Check 'and every one of them reads the account back from the SCM' (([regex]::Matches($nativeStack, 'Assert-ServiceLogonAccount')).Count -ge 2 -and ([regex]::Matches($recovery, 'Assert-ServiceLogonAccount')).Count -ge 1) 'the installation never asks which account the service actually logs on as'
+
+Say 'the repair path runs alone'
+Check 'native-stack has -ServicesOnly' ($nativeStack -match '\[switch\]\$ServicesOnly') 'there is no way to re-apply the permissions without re-running the installation'
+Check 'and it stops before the tree is touched' ($nativeStack -match '(?s)if \(\$ServicesOnly\) \{.*?exit 0.*?Head 1 ') '-ServicesOnly does not return before step 1'
+Check 'step 1 names the services when they already exist' ($nativeStack -match '(?s)step 1.*?Get-RegisteredServiceSid|Get-RegisteredServiceSid.*?\$sharedApi') 'a re-run still replaces Uploads with the installing account alone'
+
+$shared = [System.IO.File]::ReadAllText((Join-Path $RepoRoot 'deploy\windows\native\instance-acl.ps1'))
+Check 'the repair path creates the images directory' ($shared -match "Join-Path \(Join-Path \`$DataRoot 'Uploads'\) 'images'") 'nothing creates Uploads\images at install time'
+Check 'and gives it the shared set rather than leaving it to inherit' ($shared -match "Set-InstanceDirectoryAcl -Path \`$imagesDir") 'the images directory inherits, which is what was wrong'
+
+if ($script:failures -gt 0) {
+  Say ''
+  Say ('the shared directory permissions: ' + $script:failures + ' case(s) failed')
+  exit 1
+}
+Say ''
+Say 'the shared directory permissions: every case holds'
+exit 0

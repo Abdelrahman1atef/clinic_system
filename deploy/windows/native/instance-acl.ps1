@@ -1,0 +1,201 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  The one definition of who may read and write the directories a clinic's services share, and the function that puts it on a machine.
+
+.DESCRIPTION
+  079 (WP-06, the upload blocker of 2026-12-23). Three scripts write the permissions on the same directories - `native-stack.ps1` step 1, its step 8,
+  and `deploy\windows\recovery\install-recovery-service.ps1` step 4 - and each wrote its own list. Every one of them used `icacls /inheritance:r` with
+  `/grant:r`, which replaces the whole set rather than adding to it. So the directory belonged to whichever script ran last, and each script named only
+  the accounts it cared about:
+
+    - the recovery installer replaced `Uploads` with Administrators, SYSTEM, its own account and the installing person - and dropped `clinic-api` and
+      `clinic-worker` entirely. The API is then unable to create a directory under `Uploads`, which is `EPERM` on the first upload and on nothing else.
+    - the same script replaced `Configuration` the same way, dropping the API's read of `.env`: the clinic keeps working until the next restart and then
+      the API cannot start.
+    - the same script replaced `Logs`, dropping the API's and worker's write, so the services cannot write their own logs afterwards.
+    - `native-stack.ps1` step 1 replaced `Uploads` with the account running the install, because `-ApiAccounts` defaults to it and neither the installer
+      nor the workflow passes the service accounts. Step 8 is what puts the services back. A re-run that fails anywhere between step 1 and step 8
+      therefore leaves a working clinic unable to write its uploads, with nothing in the log to say so.
+
+  The recovery account's grant on `Uploads` was `(OI)R`. `OI` inherits to files and not to containers, and the API creates a container under `Uploads`
+  on every upload - `images\<organisation>\<kind>\` - so the files inside it inherited nothing and the backup could not read a patient's photo. That is
+  data loss nobody notices until a restore.
+
+  What this file is: `Get-InstanceAclGrants` composes the set for one directory, naming every principal that has to survive, and
+  `Repair-ServicePermissions` applies it to the whole set of shared directories by reading the accounts off the machine's own services rather than
+  taking a caller's word for them. Both scripts call it. A grant is written once here, so the next script to write one cannot drop it by forgetting it.
+
+  Two rules this file is built on:
+
+    - the set is complete, not incremental: every directory's list names every account that needs it, because the write replaces what was there;
+    - the accounts come from the service control manager, not from a parameter. `clinic-api` and `clinic-worker` are the services that run the API and
+      the worker; a script that grants `Uploads` asks the machine which accounts those are.
+#>
+
+$script:InstanceAdmins = '*S-1-5-32-544'
+$script:InstanceSystem = '*S-1-5-18'
+
+<#
+  The SID of a virtual service account, as `icacls` wants it: `*S-1-5-80-...`. Empty when the service is not registered on this machine, because
+  `icacls` cannot map an account the service control manager has not created - which is why the grants live in step 8 and in the recovery installer's
+  step 4 rather than in step 1.
+#>
+function Get-RegisteredServiceSid {
+  param([Parameter(Mandatory = $true)][string]$Name)
+  try {
+    $account = New-Object System.Security.Principal.NTAccount('NT SERVICE\' + $Name)
+    $sid = $account.Translate([System.Security.Principal.SecurityIdentifier])
+    return ('*' + $sid.Value)
+  }
+  catch {
+    return ''
+  }
+}
+
+<#
+  The account a service is registered to log on as, read back from the service control manager, compared with the account its permissions were written
+  for. This is the check the clinic's installation did not make: `clinic-api` was configured as `NT SERVICE\clinic-api` in the definition WinSW was
+  given, ran as `LocalSystem`, and the ACL named the virtual account - so the first upload was refused with `EPERM` on a machine where every service was
+  Running and every check had passed. A service running as an account its own permissions do not name cannot use them.
+#>
+function Assert-ServiceLogonAccount {
+  param(
+    [Parameter(Mandatory = $true)][string]$Name,
+    [Parameter(Mandatory = $true)][string]$Expected
+  )
+  $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $Name + "'") -ErrorAction SilentlyContinue
+  if ($null -eq $service) { throw ('the ' + $Name + ' service is not registered on this machine') }
+  $actual = [string]$service.StartName
+  if ($actual -ne $Expected) {
+    throw ('the ' + $Name + ' service logs on as "' + $actual + '" and its permissions are written for "' + $Expected + '". A service running as an account its own ACL does not name cannot write the directories it was granted - which is what a clinic found as EPERM on its first photo upload. WinSW applies <serviceaccount> at install, and <allowservicelogon>true</allowservicelogon> is what lets a virtual account log on at all.')
+  }
+  return $actual
+}
+
+<#
+  The complete set for one shared directory, as `principal:rights` strings for `icacls`. `-Directory` is the name the directory has in the layout, not
+  its path, because the set is about the role the directory plays.
+
+  `Uploads` and `Logs`: the API and the worker write, the recovery service reads, administrators and the system keep full control. The recovery
+  account's read is `(OI)(CI)R` and not `(OI)R`: the API creates a container under `Uploads` on every upload, and an `OI`-only grant gives that
+  container nothing, which is a backup that silently omits every photo and document.
+
+  `Configuration`: the API and the recovery service read the `.env`, and nothing but the installing account and the system writes it. A service that
+  can rewrite the file it was started with can change its own database password.
+#>
+function Get-InstanceAclGrants {
+  param(
+    [Parameter(Mandatory = $true)][ValidateSet('Uploads', 'Logs', 'Configuration')][string]$Directory,
+    [string[]]$ApiAccounts = @(),
+    [string[]]$RecoveryAccounts = @(),
+    [string]$InstallerAccount = ''
+  )
+  $grants = @(($script:InstanceAdmins + ':(OI)(CI)F'), ($script:InstanceSystem + ':(OI)(CI)F'))
+  if ($InstallerAccount -ne '') { $grants += ($InstallerAccount + ':(OI)(CI)F') }
+  switch ($Directory) {
+    'Uploads' {
+      foreach ($account in $ApiAccounts) { $grants += ($account + ':(OI)(CI)M') }
+      foreach ($account in $RecoveryAccounts) { $grants += ($account + ':(OI)(CI)R') }
+    }
+    'Logs' {
+      foreach ($account in $ApiAccounts) { $grants += ($account + ':(OI)(CI)M') }
+      foreach ($account in $RecoveryAccounts) { $grants += ($account + ':(OI)(CI)M') }
+    }
+    'Configuration' {
+      foreach ($account in $ApiAccounts) { $grants += ($account + ':(OI)(CI)R') }
+      foreach ($account in $RecoveryAccounts) { $grants += ($account + ':(OI)(CI)R') }
+    }
+  }
+  return $grants
+}
+
+<#
+  Inheritance removed, then the named principals and nobody else. Not `/grant` on top of whatever is there: a directory in this layout holds patient
+  data, and "whatever the volume gave it" is not a permission anybody chose.
+#>
+function Set-InstanceDirectoryAcl {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)][string]$Directory,
+    [string[]]$ApiAccounts = @(),
+    [string[]]$RecoveryAccounts = @(),
+    [string]$InstallerAccount = ''
+  )
+  if (-not (Test-Path -LiteralPath $Path)) { throw ('there is no ' + $Path + ' to give permissions to') }
+  $grant = Get-InstanceAclGrants -Directory $Directory -ApiAccounts $ApiAccounts -RecoveryAccounts $RecoveryAccounts -InstallerAccount $InstallerAccount
+  $icaclsArgs = @($Path, '/inheritance:r')
+  $first = $true
+  foreach ($entry in $grant) {
+    if ($first) { $icaclsArgs += '/grant:r' } else { $icaclsArgs += '/grant' }
+    $icaclsArgs += $entry
+    $first = $false
+  }
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { $output = & icacls.exe @icaclsArgs 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE }
+  finally { $ErrorActionPreference = $previous }
+  if ($code -ne 0) { throw ('icacls ' + $Path + ' failed: ' + ($output -join "`n")) }
+  return $grant
+}
+
+<#
+  The whole set, applied to a machine that already has the services. This is step 8's permission half, the `-ServicesOnly` repair path, and the
+  recovery installer's step 4 - one function, because the three of them writing their own lists is what caused this.
+
+  It reads the accounts off the services rather than taking them as arguments. `-RequireApi` is the difference between the two callers: native-stack's
+  step 8 has just created the services and cannot proceed without them, while the recovery installer only needs to not lose them - so there, a missing
+  `clinic-api` is reported and skipped rather than fatal.
+
+  `Uploads\images` is created here and given the same set explicitly, rather than left to inherit: the first upload is not the place to discover that a
+  directory the product needs was never made, and an inherited set is the thing that turned out to be wrong.
+#>
+function Repair-ServicePermissions {
+  param(
+    [Parameter(Mandatory = $true)][string]$DataRoot,
+    [string]$InstallerAccount = '',
+    [string[]]$ApiServiceNames = @('clinic-api', 'clinic-worker'),
+    [string[]]$RecoveryServiceNames = @('clinic-recovery'),
+    [switch]$RequireApi,
+    [scriptblock]$Say = $null
+  )
+  $report = {
+    param([string]$Text)
+    if ($null -ne $Say) { & $Say $Text }
+  }
+
+  $api = @()
+  foreach ($name in $ApiServiceNames) {
+    $sid = Get-RegisteredServiceSid -Name $name
+    if ($sid -eq '') {
+      if ($RequireApi) { throw ('the ' + $name + ' service is not registered on this machine, so its account cannot be granted anything. Step 8 installs it before this runs.') }
+      & $report ('    ' + $name + ' is not registered: no grant written for it')
+    }
+    else { $api += $sid }
+  }
+  $recovery = @()
+  foreach ($name in $RecoveryServiceNames) {
+    $sid = Get-RegisteredServiceSid -Name $name
+    if ($sid -eq '') { & $report ('    ' + $name + ' is not registered: no grant written for it') }
+    else { $recovery += $sid }
+  }
+
+  $targets = @(
+    @{ Path = (Join-Path $DataRoot 'Uploads'); Directory = 'Uploads' },
+    @{ Path = (Join-Path $DataRoot 'Logs'); Directory = 'Logs' },
+    @{ Path = (Join-Path $DataRoot 'Configuration'); Directory = 'Configuration' }
+  )
+  foreach ($target in $targets) {
+    $grant = Set-InstanceDirectoryAcl -Path $target.Path -Directory $target.Directory -ApiAccounts $api -RecoveryAccounts $recovery -InstallerAccount $InstallerAccount
+    & $report ('    ' + $target.Path + ': ' + ($grant -join ', '))
+  }
+
+  # The product's own first directory. The API writes `images\<organisation>\<kind>\` and needs to create `images` before it can; a directory made here
+  # with the set written here is a directory that either works or fails at install, rather than on a clinic's first logo upload.
+  $imagesDir = Join-Path (Join-Path $DataRoot 'Uploads') 'images'
+  if (-not (Test-Path -LiteralPath $imagesDir)) { New-Item -ItemType Directory -Path $imagesDir -Force | Out-Null }
+  $imagesGrant = Set-InstanceDirectoryAcl -Path $imagesDir -Directory 'Uploads' -ApiAccounts $api -RecoveryAccounts $recovery -InstallerAccount $InstallerAccount
+  & $report ('    ' + $imagesDir + ': ' + ($imagesGrant -join ', '))
+
+  return [pscustomobject]@{ ApiAccounts = $api; RecoveryAccounts = $recovery; ImagesDir = $imagesDir }
+}

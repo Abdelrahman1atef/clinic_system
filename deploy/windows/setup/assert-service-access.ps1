@@ -1,0 +1,302 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  Proves that each clinic service, as the identity it is actually running as, can create a directory where the product needs one - and says what it
+  found when it cannot.
+
+.DESCRIPTION
+  079 (the upload blocker of 2026-12-23). A clinic could not upload a patient's photo: `EPERM` on `mkdir` of `images` under `Uploads`, before a single
+  byte was written. Nothing on the machine said so. The installation had finished, every service was Running, and `/health/ready` had answered.
+
+  What the machine turned out to hold: `Uploads` with inheritance removed and explicit grants for the virtual accounts `NT SERVICE\clinic-api` and
+  `NT SERVICE\clinic-worker` - and **the services running as `LocalSystem`**. The token attempting the `mkdir` contained none of the principals the ACL
+  names. The grant was correct and the identity was not the one it was written for, which is a fact neither the ACL nor the script can show on its own.
+
+  So this checks three things, in the order that makes the third meaningful:
+
+    1. **the identity** - the account each service is configured to log on as, and the account of the `node.exe` actually running under it. A service
+       configured for one account and running as another is reported as itself;
+    2. **the rights** - whether the ACL on `Uploads`, `Uploads\images`, `Logs` and `Configuration` grants that account what it needs, read from the
+       directory's own ACL (which carries the inherited entries Windows wrote into it);
+    3. **the write** - a directory created under `Uploads` and under `Uploads\images` **by a process running under that service's own token**, not by
+       the administrator running this script. The token is duplicated from the running service process, so this is the same identity the product uses.
+
+  It is a read, plus probe directories it removes. It changes no permission. Run it after an install, after `native-stack.ps1 -ServicesOnly`, and after
+  the recovery service is installed: those are the three moments a writer replaces the set.
+
+.PARAMETER DataRoot
+  The clinic's data directory. `C:\ProgramData\Kelancare` by default, which is what the installer passes.
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File deploy\windows\setup\assert-service-access.ps1
+#>
+[CmdletBinding()]
+param(
+  [string]$DataRoot = 'C:\ProgramData\Kelancare',
+  [string[]]$ApiServiceNames = @('clinic-api', 'clinic-worker'),
+  [string[]]$RecoveryServiceNames = @('clinic-recovery'),
+  [switch]$SkipWriteProbe
+)
+
+$ErrorActionPreference = 'Stop'
+$script:failures = 0
+function Say { param([string]$Text) Write-Host $Text }
+function Bad {
+  param([string]$Text)
+  Write-Host ('  FAIL  ' + $Text)
+  $script:failures = $script:failures + 1
+}
+
+. (Join-Path $PSScriptRoot '..\native\instance-acl.ps1')
+
+# Running a command under another process's token. A virtual service account cannot be logged on as - it has no password and no profile - so the only
+# way to act as it is to borrow the token of a process it is already running. `CreateProcessWithTokenW` rather than `CreateProcessAsUser` because the
+# privilege it needs (SeImpersonatePrivilege) is one an elevated administrator actually holds, while the other is not.
+if (-not ('ClinicTokenRunner' -as [type])) {
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class ClinicTokenRunner {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public struct STARTUPINFO {
+    public int cb;
+    public string lpReserved;
+    public string lpDesktop;
+    public string lpTitle;
+    public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+    public short wShowWindow, cbReserved2;
+    public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+  }
+
+  [StructLayout(LayoutKind.Sequential)]
+  public struct PROCESS_INFORMATION {
+    public IntPtr hProcess, hThread;
+    public int dwProcessId, dwThreadId;
+  }
+
+  [DllImport("kernel32.dll", SetLastError = true)]
+  public static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  public static extern bool CloseHandle(IntPtr handle);
+  [DllImport("advapi32.dll", SetLastError = true)]
+  public static extern bool OpenProcessToken(IntPtr process, int access, out IntPtr token);
+  [DllImport("advapi32.dll", SetLastError = true)]
+  public static extern bool DuplicateTokenEx(IntPtr existing, int access, IntPtr attributes, int level, int type, out IntPtr duplicate);
+  [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  public static extern bool CreateProcessWithTokenW(IntPtr token, int logonFlags, string application, StringBuilder commandLine, int creationFlags, IntPtr environment, string currentDirectory, ref STARTUPINFO startup, out PROCESS_INFORMATION info);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  public static extern int WaitForSingleObject(IntPtr handle, int milliseconds);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  public static extern bool GetExitCodeProcess(IntPtr process, out int exitCode);
+
+  // The exit code of `cmd.exe /c <command>`, run as the identity behind `pid`. A negative number is this function's own failure, not the command's:
+  // -1 cannot open the process, -2 cannot open its token, -3 cannot duplicate it, -4 cannot start the child (the last error is in `error`).
+  public static int RunAs(int pid, string command, out string error) {
+    error = "";
+    const int PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    const int TOKEN_DUPLICATE = 0x0002;
+    const int TOKEN_ASSIGN_PRIMARY = 0x0001;
+    const int TOKEN_QUERY = 0x0008;
+    const int TOKEN_IMPERSONATE = 0x0004;
+    const int MAXIMUM_ALLOWED = 0x02000000;
+    const int SecurityImpersonation = 2;
+    const int TokenPrimary = 1;
+    const int LOGON_WITH_PROFILE = 0x00000001;
+    const int CREATE_NO_WINDOW = 0x08000000;
+
+    IntPtr process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+    if (process == IntPtr.Zero) { error = "OpenProcess(" + pid + ") failed with " + Marshal.GetLastWin32Error(); return -1; }
+    try {
+      IntPtr token;
+      if (!OpenProcessToken(process, TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_QUERY | TOKEN_IMPERSONATE, out token)) {
+        error = "OpenProcessToken failed with " + Marshal.GetLastWin32Error();
+        return -2;
+      }
+      try {
+        IntPtr primary;
+        if (!DuplicateTokenEx(token, MAXIMUM_ALLOWED, IntPtr.Zero, SecurityImpersonation, TokenPrimary, out primary)) {
+          error = "DuplicateTokenEx failed with " + Marshal.GetLastWin32Error();
+          return -3;
+        }
+        try {
+          STARTUPINFO startup = new STARTUPINFO();
+          startup.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+          PROCESS_INFORMATION info;
+          StringBuilder line = new StringBuilder(command);
+          string system32 = Environment.GetEnvironmentVariable("SystemRoot") + "\\System32\\cmd.exe";
+          if (!CreateProcessWithTokenW(primary, LOGON_WITH_PROFILE, system32, line, CREATE_NO_WINDOW, IntPtr.Zero, null, ref startup, out info)) {
+            error = "CreateProcessWithTokenW failed with " + Marshal.GetLastWin32Error();
+            return -4;
+          }
+          try {
+            WaitForSingleObject(info.hProcess, 60000);
+            int code;
+            GetExitCodeProcess(info.hProcess, out code);
+            return code;
+          } finally {
+            CloseHandle(info.hProcess);
+            CloseHandle(info.hThread);
+          }
+        } finally { CloseHandle(primary); }
+      } finally { CloseHandle(token); }
+    } finally { CloseHandle(process); }
+  }
+}
+'@
+}
+
+<#
+  What Windows will apply to this path for this SID, from the ACL the path itself carries - which includes the entries inherited into it, because
+  Windows writes them down when the parent's ACL is set. A deny wins over any allow.
+#>
+function Test-EffectiveRight {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)][string]$Sid,
+    [Parameter(Mandatory = $true)][System.Security.AccessControl.FileSystemRights]$Right
+  )
+  if (-not (Test-Path -LiteralPath $Path)) { return [pscustomobject]@{ Allowed = $false; Why = 'the path is not there' } }
+  $acl = Get-Acl -LiteralPath $Path
+  $seen = @()
+  $denied = $false
+  $allowed = $false
+  foreach ($rule in $acl.Access) {
+    $ruleSid = ''
+    try { $ruleSid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $ruleSid = '' }
+    if ($ruleSid -ne $Sid) { continue }
+    $seen += ([string]$rule.FileSystemRights + ' ' + [string]$rule.AccessControlType + $(if ($rule.IsInherited) { ' (inherited)' } else { '' }))
+    if (($rule.FileSystemRights -band $Right) -ne $Right) { continue }
+    if ($rule.AccessControlType -eq 'Deny') { $denied = $true } else { $allowed = $true }
+  }
+  $why = ''
+  if ($denied) { $why = 'a deny entry covers it' }
+  elseif (-not $allowed) {
+    if ($seen.Count -eq 0) { $why = 'the account has no entry on this path at all' }
+    else { $why = 'it has ' + ($seen -join '; ') + ', which does not include ' + [string]$Right }
+  }
+  return [pscustomobject]@{ Allowed = ($allowed -and -not $denied); Why = $why }
+}
+
+<#
+  A service, as the machine has it: the account it is configured to log on as, the account its process is actually running as, and whether those are
+  the same. `StartName` is what the SCM will use on the next start; the process owner is what is running now, and a service that was started before its
+  definition changed has the two disagree.
+#>
+function Get-ServiceIdentity {
+  param([Parameter(Mandatory = $true)][string]$Name)
+  $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $Name + "'") -ErrorAction SilentlyContinue
+  if ($null -eq $service) { return $null }
+  $runningSid = ''
+  $runningName = ''
+  if ($service.ProcessId -gt 0) {
+    $process = Get-CimInstance -ClassName Win32_Process -Filter ('ProcessId=' + $service.ProcessId) -ErrorAction SilentlyContinue
+    if ($null -ne $process) {
+      $owner = Invoke-CimMethod -InputObject $process -MethodName GetOwner -ErrorAction SilentlyContinue
+      if ($null -ne $owner -and $owner.ReturnValue -eq 0) {
+        $account = $owner.Domain + '\' + $owner.User
+        $runningName = $account
+        try { $runningSid = (New-Object System.Security.Principal.NTAccount($account)).Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $runningSid = '' }
+      }
+    }
+  }
+  return [pscustomobject]@{
+    Name = $Name
+    StartName = [string]$service.StartName
+    State = [string]$service.State
+    ProcessId = [int]$service.ProcessId
+    RunningAs = $runningName
+    RunningSid = $runningSid
+  }
+}
+
+$directories = [ordered]@{
+  'Uploads' = Join-Path $DataRoot 'Uploads'
+  'Uploads\images' = Join-Path $DataRoot 'Uploads\images'
+  'Logs' = Join-Path $DataRoot 'Logs'
+  'Configuration' = Join-Path $DataRoot 'Configuration'
+}
+
+$services = @()
+foreach ($name in @($ApiServiceNames) + @($RecoveryServiceNames)) {
+  $identity = Get-ServiceIdentity -Name $name
+  if ($null -eq $identity) { Say ('  skipped  ' + $name + ' is not installed on this machine'); continue }
+  $services += $identity
+}
+if ($services.Count -eq 0) {
+  Say 'no clinic service is installed on this machine: nothing to check'
+  exit 0
+}
+
+Say 'the identity each service runs as'
+foreach ($service in $services) {
+  Say ('  ' + $service.Name + ': log on as "' + $service.StartName + '", ' + $service.State + ', running as "' + $service.RunningAs + '" (pid ' + $service.ProcessId + ')')
+  if ($service.State -ne 'Running') { Bad ($service.Name + ' is ' + $service.State + ': nothing is running as it, so nothing can be proved about what it can write') }
+  # The identity the ACL was written for is the virtual account. `StartName` is what the SCM will use at the next start, so a disagreement here is a
+  # service that is running as one account and will run as another - and the one that matters is the one running now.
+  if ($service.StartName -ne ('NT SERVICE\' + $service.Name)) {
+    Bad ($service.Name + ' logs on as "' + $service.StartName + '", and its own permissions are written for "NT SERVICE\' + $service.Name + '": the account the service runs as is not the account the ACL names')
+  }
+  if ($service.RunningAs -ne '' -and $service.RunningAs -ne $service.StartName) {
+    Bad ($service.Name + ' is configured as "' + $service.StartName + '" and running as "' + $service.RunningAs + '": the permissions on disk were granted to the configured account, not to this process')
+  }
+  if ($service.RunningSid -eq '') {
+    Bad ($service.Name + ': the account its process runs as could not be resolved, so no right can be attributed to it')
+  }
+}
+
+Say ''
+Say 'the rights on the directories, for the account each process is running as'
+$requirements = @(
+  @{ Directory = 'Uploads'; Right = 'CreateDirectories, Write'; What = 'create a directory under Uploads' },
+  @{ Directory = 'Uploads\images'; Right = 'CreateDirectories, Write'; What = 'create a directory under Uploads\images' },
+  @{ Directory = 'Logs'; Right = 'Write'; What = 'write its own log' },
+  @{ Directory = 'Configuration'; Right = 'ReadData'; What = 'read the .env' }
+)
+foreach ($service in $services) {
+  if ($service.RunningSid -eq '') { continue }
+  foreach ($requirement in $requirements) {
+    $path = $directories[$requirement.Directory]
+    $result = Test-EffectiveRight -Path $path -Sid $service.RunningSid -Right ([System.Security.AccessControl.FileSystemRights]$requirement.Right)
+    if ($result.Allowed) { Say ('  ok       ' + $service.Name + ' can ' + $requirement.What) }
+    else { Bad ($service.Name + ' cannot ' + $requirement.What + ' (' + $path + '): ' + $result.Why) }
+  }
+}
+
+if (-not $SkipWriteProbe) {
+  Say ''
+  Say "the write, under the service's own token"
+  foreach ($service in $services) {
+    if ($service.ProcessId -le 0) { Bad ($service.Name + ': no process to take a token from'); continue }
+    foreach ($directory in @('Uploads', 'Uploads\images')) {
+      $parent = $directories[$directory]
+      $probe = Join-Path $parent ('probe-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+      $error = ''
+      $code = [ClinicTokenRunner]::RunAs($service.ProcessId, ('/c mkdir "' + $probe + '"'), [ref]$error)
+      $exists = Test-Path -LiteralPath $probe
+      if ($code -eq 0 -and $exists) {
+        Say ('  ok       ' + $service.Name + ' created ' + $probe)
+        Remove-Item -LiteralPath $probe -Recurse -Force -ErrorAction SilentlyContinue
+      }
+      else {
+        $why = 'cmd exited ' + $code
+        if ($error -ne '') { $why = $error }
+        elseif (-not $exists) { $why = $why + ' and no directory appeared' }
+        Bad ($service.Name + ' could not create a directory under ' + $directory + ' as itself: ' + $why)
+        if (Test-Path -LiteralPath $probe) { Remove-Item -LiteralPath $probe -Recurse -Force -ErrorAction SilentlyContinue }
+      }
+    }
+  }
+}
+
+Say ''
+if ($script:failures -gt 0) {
+  Say ('the services cannot reach what they need: ' + $script:failures + ' finding(s)')
+  Say '  the ACL as it is:'
+  foreach ($directory in @('Uploads', 'Uploads\images', 'Logs', 'Configuration')) { Say ('    icacls "' + $directories[$directory] + '"') }
+  Say '  repair: powershell -ExecutionPolicy Bypass -File deploy\windows\native\native-stack.ps1 -ServicesOnly'
+  exit 1
+}
+Say 'every service, as the account it is running as, can create the directories the product needs and read what it must'
+exit 0

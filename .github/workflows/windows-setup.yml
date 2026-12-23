@@ -120,6 +120,16 @@ jobs:
           $ErrorActionPreference = 'Stop'
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\qualify\test-measure-install.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-measure-install.ps1 failed at its case above' }
+      # 079 (the upload blocker of 2026-12-23): the shared directories have one definition, every set names the accounts that have to survive it, and the
+      # backup's read inherits through a container rather than only to a file - which is the difference between a backup that holds a patient's photo and
+      # one that silently omits it.
+      - name: the shared directories name every account that has to survive a rewrite
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-instance-acl.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-instance-acl.ps1 failed at its case above' }
+
       # 079 (#431): the clinic's values survive the trip. The reader that ships - `desktop/installer/read-values.ps1`, loaded by `create-owner.ps1` -
       # gives back a mixed-script Arabic name character for character, reads a UTF-8 values file as UTF-8, and the same name written through the ANSI code
       # page does not survive, which is the defect the UTF-16 writer exists to prevent.
@@ -198,6 +208,16 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File D:\payload\install-host.ps1 -PayloadRoot D:\payload
 
+      # 079 (the upload blocker of 2026-12-23): every service, as the account it is actually running as, creates a directory under `Uploads` and under
+      # `Uploads\images` - and reads what it must. The clinic that could not upload a photo had every service Running and every earlier check green,
+      # because none of them asked the running process anything. This does: the token is taken from the service's own process, not from the shell.
+      - name: the services can create what the product needs, as themselves
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\assert-service-access.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'a service cannot write where the product needs it' }
+
       # The payload is a download, and the installer deletes it: the clinic has to keep working once it is gone. So it goes now, and the three
       # services are restarted, before the assertion below asks for the clinic. An installation that still runs from where it was unpacked fails
       # here, on the runner, rather than on a clinic's machine the day someone tidies up their downloads.
@@ -215,6 +235,22 @@ jobs:
             (Get-Service -Name $name).WaitForStatus('Running', [TimeSpan]::FromSeconds(120))
             Write-Host ($name + ': ' + (Get-Service -Name $name).Status)
           }
+
+      # The repair path, on the machine that just had the problem: re-apply the permissions without re-running the installation, then ask the same
+      # question again. This is the sequence a clinic would be walked through on the phone, so it is the sequence that is proved.
+      - name: the permissions can be repaired in place, and the clinic still works afterwards
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\native-stack.ps1 -ServicesOnly
+          if ($LASTEXITCODE -ne 0) { throw "native-stack.ps1 -ServicesOnly failed at its step $LASTEXITCODE" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\assert-service-access.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'the repair did not restore what a service needs' }
+          Restart-Service -Name 'clinic-api' -Force
+          (Get-Service -Name 'clinic-api').WaitForStatus('Running', [TimeSpan]::FromSeconds(120))
+          $poll = Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\setup\wait-for-ready.ps1'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $poll -Url 'https://clinic.local/health/ready' -TimeoutSeconds 180
+          if ($LASTEXITCODE -ne 0) { throw 'the clinic did not answer 200 after a repair' }
 
       # The assertion, made again here rather than taken from the install's own log: the clinic answers on its address, with the certificate
       # verified, and every service it needs is running. A step that trusted the install's word for it would pass on an installation that announced

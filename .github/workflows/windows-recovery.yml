@@ -131,6 +131,16 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\prove-recovery.ps1 -BackupTimeoutMinutes 10 -RehearsalTimeoutMinutes 10 -KeyCheckTimeoutMinutes 2
           if ($LASTEXITCODE -ne 0) { throw "prove-recovery.ps1 failed at its step $LASTEXITCODE" }
 
+      # 079 (the upload blocker of 2026-12-23): the recovery install replaces the ACL on `Uploads`, `Logs` and `Configuration` - it used to replace them
+      # with a set that did not name `clinic-api` at all, which is how a clinic lost its uploads. This is the third of the three moments a writer
+      # replaces the set, and the one that broke it.
+      - name: the API can still write where the recovery install has been
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\assert-service-access.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'the recovery install took access away from a service that needs it' }
+
       # A failure has already printed its log; this keeps it readable after the runner is gone - and puts it somewhere this lane can read without a
       # token. The job log needs one; a pull request comment does not. Artifacts would not help: downloading one needs a token too.
       - name: the log, when it failed
