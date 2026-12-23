@@ -98,7 +98,8 @@ export const visitCategory = async (req: Request, res: Response) =>
   successResponse(res, await visitCategoryOf(queryOf<VisitCategoryQuery>(req), actorOf(req), scopeOf(req)));
 
 export const completeEncounter = async (req: Request, res: Response) => {
-  const encounter = await encounterService.completeEncounter(req.params.id as string, actorOf(req), scopeOf(req), requestMeta(req));
+  // #538: `reason` names why a visit with nothing recorded is being closed; absent on a visit that has work.
+  const encounter = await encounterService.completeEncounter(req.params.id as string, req.body, actorOf(req), scopeOf(req), requestMeta(req));
   return successResponse(res, encounter, 'messages.encounter_completed');
 };
 

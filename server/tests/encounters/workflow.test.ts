@@ -63,7 +63,8 @@ describe('encounters: workflow', () => {
 
     const empty = await request(app).post(`/api/v1/encounters/${id}/complete`).set(bearer(provider.token)).send();
     expect(empty.status).toBe(400);
-    expect(empty.body.message).toBe(msg('errors.encounter_empty'));
+    // #538: the refusal names the field so the client can ask for the reason and retry with it.
+    expect(empty.body.error).toEqual([{ field: 'reason', message: msg('errors.encounter_empty') }]);
 
     await request(app).put(`/api/v1/encounters/${id}`).set(bearer(provider.token)).send({ chief_complaint: 'Checkup' });
     const done = await request(app).post(`/api/v1/encounters/${id}/complete`).set(bearer(provider.token)).send();

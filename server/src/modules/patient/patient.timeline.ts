@@ -20,6 +20,8 @@ export interface TimelineItem {
   actor?: { id: string; name: string } | null;
   /** 046 (MVP v1.44 §9 rule 25): a completed visit reopened later — *Edited after completion*, by whom and when. */
   edited?: { at: string; by: { id: string; name: string } | null } | null;
+  /** #538: a visit closed with nothing recorded — when, and why. */
+  closed_empty?: { at: string; reason: string } | null;
   ref: { entity_type: string; id: string };
 }
 

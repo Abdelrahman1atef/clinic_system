@@ -192,6 +192,12 @@ export interface EncounterDetail {
   reopened_by?: string | null;
   reopen_reason?: string | null;
   reopened_by_user?: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null } | null;
+  /** #538: the visit was closed with nothing recorded - why, by whom and when (absent on a visit that recorded work). */
+  closed_empty_reason?: string | null;
+  closed_empty_by?: string | null;
+  closed_empty_at?: string | null;
+  /** #538: what the completion counts as work besides the notes and findings - prescriptions written, chart work recorded. */
+  counts?: { prescriptions: number; chart_work: number };
   patient: EncounterPatient;
   provider: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null; is_provider: boolean };
   appointment: { id: string; appointment_number: string; status: string; date: string; start_time: string; unpaid_admission_reason?: string | null } | null;
@@ -351,7 +357,10 @@ export const classify = async (id: string, body: { as: 'treatment_session'; trea
 export const setCase = async (id: string, closed: boolean, expected_updated_at?: string): Promise<EncounterDetail> =>
   (await api.put<EncounterDetail>(`/encounters/${id}/case`, { closed, expected_updated_at })).data;
 
-export const complete = async (id: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/complete`, {})).data;
+/** #538: closes the visit. `reason` is what an empty visit is closed with - the server asks for it (a field error on `reason`)
+ * when the visit has nothing recorded. A visit with work closes without one, exactly as before. */
+export const complete = async (id: string, reason?: string): Promise<EncounterDetail> =>
+  (await api.post<EncounterDetail>(`/encounters/${id}/complete`, reason ? { reason } : {})).data;
 
 export const cancel = async (id: string, reason: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/cancel`, { reason })).data;
 

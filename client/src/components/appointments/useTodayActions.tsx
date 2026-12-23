@@ -104,6 +104,9 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
   const [confirmNoShow, setConfirmNoShow] = useState(false);
   // 051 (MVP v1.49 §8 rule 27): *Close visit* from the row waits for the doctor's confirmation, as on the visit page.
   const [confirmClose, setConfirmClose] = useState(false);
+  // #538: a visit with nothing recorded is closed with a reason - the row asks for it once the server refuses without one.
+  const [needsCloseReason, setNeedsCloseReason] = useState(false);
+  const [emptyCloseReason, setEmptyCloseReason] = useState('');
   // 059 (MVP §9 rule 25): *Reopen visit* from a *Closed visits* row waits for the same confirmation as the visit page.
   const [confirmReopen, setConfirmReopen] = useState(false);
   // Audit T2-4 (D21): the reason a completed visit is reopened (3-300 characters).
@@ -309,10 +312,22 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
     });
 
   // 051 (MVP v1.49 §8 rule 27): *Close visit* from the row — the page's completion (billing draft, empty visit refused).
-  const closeVisit = () =>
+  // #538: an empty visit is refused once, with a field error asking for a reason; the same dialog then asks for it.
+  const closeVisit = (reason?: string) =>
     act('close_visit', async () => {
       if (!encounter) return;
-      await encountersApi.complete(encounter.id);
+      try {
+        await (reason ? encountersApi.complete(encounter.id, reason) : encountersApi.complete(encounter.id));
+      } catch (err) {
+        if (isApiError(err) && err.fieldErrors.reason) {
+          setNeedsCloseReason(true);
+          setConfirmClose(true);
+          return;
+        }
+        throw err;
+      }
+      setNeedsCloseReason(false);
+      setEmptyCloseReason('');
       toast.show({ variant: 'success', message: t('today.visit_closed', { name }) });
       onChanged();
     });
@@ -472,17 +487,18 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
       {confirmClose && (
         <Modal
           open
-          onClose={() => setConfirmClose(false)}
+          onClose={() => { setConfirmClose(false); setNeedsCloseReason(false); }}
           title={t('today.close_visit_title', { name })}
           size="sm"
           footer={
             <>
-              <Button variant="secondary" onClick={() => setConfirmClose(false)}>{t('common.cancel')}</Button>
+              <Button variant="secondary" onClick={() => { setConfirmClose(false); setNeedsCloseReason(false); }}>{t('common.cancel')}</Button>
               <Button
                 isLoading={busy === 'close_visit'}
+                disabled={needsCloseReason && (emptyCloseReason.trim().length < 3 || emptyCloseReason.trim().length > 300)}
                 onClick={() => {
                   setConfirmClose(false);
-                  void closeVisit();
+                  void closeVisit(needsCloseReason ? emptyCloseReason.trim() : undefined);
                 }}
               >
                 {t('encounter.actions.complete')}
@@ -490,7 +506,19 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
             </>
           }
         >
-          <p className="text-md text-text">{t('encounter.complete_confirm')}</p>
+          <p className="text-md text-text">{needsCloseReason ? t('encounter.close_empty_confirm') : t('encounter.complete_confirm')}</p>
+          {needsCloseReason && (
+            <Textarea
+              name="reason"
+              required
+              label={t('encounter.close_empty_reason')}
+              hint={t('encounter.close_empty_reason_hint')}
+              maxLength={300}
+              value={emptyCloseReason}
+              onChange={(e) => setEmptyCloseReason(e.target.value)}
+              rows={2}
+            />
+          )}
         </Modal>
       )}
       {confirmReopen && (

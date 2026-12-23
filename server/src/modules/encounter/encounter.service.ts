@@ -111,11 +111,17 @@ const serializeProcedure = (
 /** 021 US6 (rule 19): a procedure write answers with the contradictions it went through with, when there are any. */
 const withWarnings = <T extends object>(body: T, derived: { warnings?: string[] }) => (derived.warnings?.length ? { ...body, warnings: derived.warnings } : body);
 
-export const serializeDetail = (row: EncounterDetailRow) => ({
-  ...row,
-  patient: serializePatient(row.patient),
-  procedures: row.procedures.map(serializeProcedure),
-});
+export const serializeDetail = (row: EncounterDetailRow) => {
+  const { _count, ...rest } = row;
+  return {
+    ...rest,
+    patient: serializePatient(row.patient),
+    procedures: row.procedures.map(serializeProcedure),
+    // #538: the two signals the completion reads. They ride on the detail row so closing a visit costs no extra query, and so the
+    // client can say why a visit with nothing recorded still needs a reason.
+    counts: { prescriptions: _count.prescriptions, chart_work: _count.tooth_conditions + _count.procedures },
+  };
+};
 
 /** v1.63.15 (MVP §9 rule 32): the excerpt of the visit's notes shown beside it in a list, cut here and never longer than this. */
 export const SUMMARY_EXCERPT_LENGTH = 200;
@@ -606,20 +612,46 @@ export const classifyVisit = async (id: string, body: Record<string, unknown>, a
   return serializeDetail(updated as EncounterDetailRow);
 };
 
+/**
+ * #538 (owner rule): a visit where the doctor recorded nothing. The five fields the guard has always read, plus the two signals a
+ * doctor's work leaves elsewhere: a prescription and chart work. Everything the desk can do before anyone sees the patient (an
+ * attached document, the intake, the vitals, a plan session link, a booked follow-up) stays outside this list on purpose.
+ */
 const isEmptyEncounter = (row: EncounterDetailRow) =>
-  !row.chief_complaint?.trim() && !row.clinical_notes?.trim() && !row.examination_notes?.trim() && row.diagnoses.length === 0 && row.procedures.length === 0;
+  !row.chief_complaint?.trim() && !row.clinical_notes?.trim() && !row.examination_notes?.trim() && row.diagnoses.length === 0 && row.procedures.length === 0 &&
+  row._count.prescriptions === 0 && row._count.tooth_conditions === 0 && row._count.procedures === 0;
 
-export const completeEncounter = async (id: string, actor: Actor, scope: Scope, meta: RequestMeta = NO_META) => {
+/**
+ * #538 (owner rule, 2026-12-23): an empty visit closes - it still bills its consultation and still counts as a visit, because the
+ * patient paid for the consultation anyway - but only with a stated reason. The completion itself is untouched: the billing draft,
+ * `last_visit_date`, the visit counts and the appointment all move exactly as they did before, so the money path has no change here.
+ */
+export const completeEncounter = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope, meta: RequestMeta = NO_META) => {
   await assertProvider(actor);
   const existing = await getEncounterForAction(id, actor, scope);
   assertTransition(existing.status, 'completed');
   // Owner review 2026-10-31: a visit still pending classification is not completed - the doctor decides first.
   if (existing.visit_category === 'pending_classification') throw conflict('encounter.classification_pending');
-  if (isEmptyEncounter(existing)) throw badRequest('errors.encounter_empty');
+  const empty = isEmptyEncounter(existing);
+  const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+  // No reason: the refusal names the field, so the client asks and retries with one (the same key it always answered with).
+  if (empty && !reason) throw validationError([{ field: 'reason', key: 'errors.encounter_empty' }]);
+  // Audit T2-4's shape, as reopen: a stated reason is 3-300 characters (the validator checks it first; this is the service's own).
+  if (reason && (reason.length < 3 || reason.length > 300)) throw validationError([{ field: 'reason', key: 'validation.required' }]);
 
   // Audit CLN-04: from the status read above only - a second tab completing, cancelling or reopening it at once loses (409).
   const updated = await repo.updateFromStatus(
-    id, existing.status, { status: 'completed', end_time: new Date() },
+    id, existing.status,
+    {
+      status: 'completed',
+      end_time: new Date(),
+      // The marker is only ever set on a visit that was empty, and a visit completed with work recorded clears it: a visit reopened
+      // after an empty close keeps its reason (see reopen), but once someone records work and completes it again, it is not an empty
+      // close any more.
+      ...(empty
+        ? { closed_empty_reason: reason, closed_empty_by: actor.id, closed_empty_at: new Date() }
+        : { closed_empty_reason: null, closed_empty_by: null, closed_empty_at: null }),
+    },
     (tx) => invalidatePendingForEncounter(tx, id),
     (tx) => assertEncounterProviderResponsible(id, actor, tx),
   );

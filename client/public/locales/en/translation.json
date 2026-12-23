@@ -2311,7 +2311,12 @@
     "reopen_reason": "Why is it being reopened?",
     "reopen_reason_hint": "Required, 3-300 characters - shown with the visit in its history.",
     "edited_reason": "Reason: {{reason}}",
-    "edited_on": "Reopened on {{date}}"
+    "edited_on": "Reopened on {{date}}",
+    "closed_empty": "Closed with nothing recorded",
+    "closed_empty_on": "Closed empty on {{date}}",
+    "close_empty_reason": "Why is it being closed with nothing recorded?",
+    "close_empty_reason_hint": "Required, 3-300 characters. The consultation is still billed and the visit still counts.",
+    "close_empty_confirm": "This visit has nothing recorded. Give a reason to close it: the consultation is still billed and the visit still counts as a visit."
   },
   "dental": {
     "set_status": "Set status",

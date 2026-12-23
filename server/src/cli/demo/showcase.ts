@@ -341,7 +341,7 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
   await treatmentPlanService.presentPlan(plan.id, doctor);
   await treatmentPlanService.acceptPlan(plan.id, { acknowledgment_method: 'verbal', acknowledgment_note: 'Explained chair-side; agreed to start with tooth 30.' }, doctor);
 
-  await encounterService.completeEncounter(pastVisit.id, doctor, 'all');
+  await encounterService.completeEncounter(pastVisit.id, {}, doctor, 'all');
 
   // The insurer invoice: issued, the patient pays half of her share by card, the insurer's share stays receivable.
   const { invoice } = await invoiceService.invoiceForEncounter(pastVisit.id, owner, NO_META);

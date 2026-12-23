@@ -74,6 +74,7 @@ import {
   Alert, Badge, Button, Card, FileTrigger, EmptyState, Modal, PageHeader, Skeleton, Toggle, cn, useToast, type BadgeVariant,
 } from '../components/ui';
 import { EditedMark } from '../components/encounters/EditedMark';
+import { ClosedEmptyMark } from '../components/encounters/ClosedEmptyMark';
 import { visitDocumentsApi, type VisitDocument } from '../api/visit-documents';
 import { VisitDocumentDialogs } from '../components/visit-documents/VisitDocumentDialogs';
 import { DocumentsMenu } from '../components/visit-documents/DocumentsMenu';
@@ -229,6 +230,9 @@ export default function Encounter() {
   const [confirmAction, setConfirmAction] = useState<'complete' | 'reopen' | null>(null);
   // Audit T2-4 (D21): why a completed visit is reopened (3-300 characters).
   const [reopenReason, setReopenReason] = useState('');
+  // #538: a visit with nothing recorded closes only with a reason - the server asks for it, and the dialog asks here.
+  const [emptyClose, setEmptyClose] = useState(false);
+  const [emptyCloseReason, setEmptyCloseReason] = useState('');
   const [removeDiagnosisId, setRemoveDiagnosisId] = useState<string | null>(null);
   const [removeDiagnosisFeedback, setRemoveDiagnosisFeedback] = useState<{ variant: 'success' | 'error'; message: string } | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
@@ -617,7 +621,7 @@ export default function Encounter() {
     }
   };
 
-  const complete = async () => {
+  const complete = async (reason?: string) => {
     if (!episodeAllowsUpdate || busy || caseBusy) return;
     setBusy(true);
     form.reset();
@@ -632,7 +636,8 @@ export default function Encounter() {
       return;
     }
     try {
-      const updated = await encountersApi.complete(encounter.id);
+      // #538: a visit with nothing recorded is closed with a reason - the server answers with a field error on `reason` first.
+      const updated = reason ? await encountersApi.complete(encounter.id, reason) : await encountersApi.complete(encounter.id);
       setEncounter(updated);
       // 021 FR-030: *Next steps* until the user leaves this visit.
       markJustCompleted(updated.id);
@@ -642,11 +647,20 @@ export default function Encounter() {
       setAnsweredBilling(updated.billing_state ?? null);
       if (updated.warnings?.length) toast.show({ variant: 'warning', message: t(`encounter.warning_${updated.warnings[0]}`) });
       else toast.show({ variant: 'success', message: t('encounter.completed') });
+      setEmptyClose(false);
+      setEmptyCloseReason('');
+      setConfirmAction(null);
     } catch (err) {
+      // #538: nothing recorded yet - keep the dialog open and ask for the reason, instead of a toast the user cannot act on.
+      if (isApiError(err) && err.fieldErrors.reason) {
+        setEmptyClose(true);
+        setConfirmAction('complete');
+        return;
+      }
       toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+      setConfirmAction(null);
     } finally {
       setBusy(false);
-      setConfirmAction(null);
     }
   };
 
@@ -1070,6 +1084,8 @@ export default function Encounter() {
               setFollowUp(followUpOf(fresh));
             }} />
             <EditedMark at={encounter.reopened_at} by={encounter.reopened_by_user ? providerName(encounter.reopened_by_user, i18n.language) : null} reason={encounter.reopen_reason} />
+            {/* #538: the visit was closed with nothing recorded - the marker carries the reason in its title. */}
+            <ClosedEmptyMark at={encounter.closed_empty_at} reason={encounter.closed_empty_reason} />
             {/* 013 B009-6: only providers complete visits (§9 rule 8). */}
             {isOpen && isProvider && episodeAllowsUpdate && (
               <Button size="sm" isLoading={busy} onClick={() => setConfirmAction('complete')}>
@@ -1655,17 +1671,43 @@ export default function Encounter() {
 
       <Modal
         open={confirmAction !== null}
-        onClose={() => setConfirmAction(null)}
+        onClose={() => { setConfirmAction(null); setEmptyClose(false); }}
         title={t('common.confirm')}
         size="sm"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setConfirmAction(null)}>{t('common.cancel')}</Button>
-            <Button isLoading={busy} disabled={confirmAction === 'reopen' && (reopenReason.trim().length < 3 || reopenReason.trim().length > 300)} onClick={confirmAction === 'complete' ? complete : reopen}>{t('common.confirm')}</Button>
+            <Button variant="secondary" onClick={() => { setConfirmAction(null); setEmptyClose(false); }}>{t('common.cancel')}</Button>
+            <Button
+              isLoading={busy}
+              disabled={
+                (confirmAction === 'reopen' && (reopenReason.trim().length < 3 || reopenReason.trim().length > 300)) ||
+                (confirmAction === 'complete' && emptyClose && (emptyCloseReason.trim().length < 3 || emptyCloseReason.trim().length > 300))
+              }
+              onClick={() => (confirmAction === 'complete' ? void complete(emptyClose ? emptyCloseReason.trim() : undefined) : void reopen())}
+            >
+              {t('common.confirm')}
+            </Button>
           </>
         }
       >
-        <p className="text-md text-text">{confirmAction === 'complete' ? t('encounter.complete_confirm') : t('encounter.reopen_confirm')}</p>
+        <p className="text-md text-text">
+          {confirmAction === 'complete'
+            ? (emptyClose ? t('encounter.close_empty_confirm') : t('encounter.complete_confirm'))
+            : t('encounter.reopen_confirm')}
+        </p>
+        {confirmAction === 'complete' && emptyClose && (
+          <SuggestedTextarea
+            suggestions="cancellation_reason"
+            name="reason"
+            required
+            label={t('encounter.close_empty_reason')}
+            hint={t('encounter.close_empty_reason_hint')}
+            maxLength={300}
+            value={emptyCloseReason}
+            onValueChange={setEmptyCloseReason}
+            rows={2}
+          />
+        )}
         {confirmAction === 'reopen' && (
           <SuggestedTextarea
             suggestions="cancellation_reason"

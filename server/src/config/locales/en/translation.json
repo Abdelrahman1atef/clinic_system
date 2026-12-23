@@ -226,7 +226,7 @@
     "duplicate_tooth_service": "This service is already recorded for this tooth in this visit.",
     "duplicate_tooth_finding": "This tooth finding is already recorded in this visit. Edit the existing finding to add teeth.",
     "execution_progress_only": "Save procedure status separately from other service changes.",
-    "encounter_empty": "Record at least a complaint, note, diagnosis or procedure before closing the visit",
+    "encounter_empty": "This visit has nothing recorded. Give a reason to close it, or record the visit first",
     "diagnosis_link_invalid": "Choose a diagnosis of this patient from this visit or an earlier one that was not cancelled",
     "procedure_diagnosis_required": "This clinic links every service to a diagnosis — choose the diagnosis it treats",
     "quantity_per_tooth": "A service on a tooth is recorded once per tooth — set the quantity to 1",

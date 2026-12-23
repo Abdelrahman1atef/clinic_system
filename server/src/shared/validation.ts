@@ -59,6 +59,21 @@ export const reasonText = (field: string, min = 3, max = 500): ValidationChain =
     .isLength({ max })
     .withMessage(msg('validation.max_length', field, { max }));
 
+/**
+ * #538: a reason that may be absent. The completion of a visit with nothing recorded needs one, a visit with work does not, and a
+ * client that always sends the field sends an empty one - both read as "no reason given", which the service answers with the field
+ * error that asks for it.
+ */
+export const optionalReasonText = (field: string, min = 3, max = 500): ValidationChain =>
+  body(field)
+    .optional({ values: 'falsy' })
+    .trim()
+    .isLength({ min })
+    .withMessage(msg('validation.min_length', field, { min }))
+    .bail()
+    .isLength({ max })
+    .withMessage(msg('validation.max_length', field, { max }));
+
 export const optionalString = (field: string, max = 255): ValidationChain =>
   body(field)
     .optional({ values: 'null' })

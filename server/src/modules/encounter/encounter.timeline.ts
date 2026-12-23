@@ -32,6 +32,8 @@ registerTimelineSource({
       edited: e.reopened_at
         ? { at: e.reopened_at.toISOString(), by: e.reopened_by_user ? { id: e.reopened_by_user.id, name: `${e.reopened_by_user.first_name} ${e.reopened_by_user.last_name}` } : null, reason: e.reopen_reason ?? null }
         : null,
+      // #538: the visit was closed with nothing recorded - the timeline says so, and why.
+      closed_empty: e.closed_empty_at && e.closed_empty_reason ? { at: e.closed_empty_at.toISOString(), reason: e.closed_empty_reason } : null,
       ref: { entity_type: 'encounter', id: e.id },
     }));
   },

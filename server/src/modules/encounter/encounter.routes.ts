@@ -8,7 +8,7 @@ import * as c from './encounter.controller';
 import {
   validateCancelEncounter, validateCreateEncounter, validateDiagnosis, validateDiagnosisId, validateDiagnosisUpdate, validateDismissSuggestion,
   validateEncounterId, validateListEncounters, validateProcedure, validateProcedureUpdate, validateClassifyVisit, validateSetCase, validateSetTreatmentPlan, validateUpdateEncounter, validateUpdateFollowUp,
-  validateVisitCategory, validateReopen, validateRemoveProcedure
+  validateVisitCategory, validateReopen, validateComplete, validateRemoveProcedure
 } from './encounter.validator';
 import { validateProcedureDental } from '../dental/dental.validator';
 import { authenticate } from '../../middleware/auth.middleware';
@@ -39,7 +39,8 @@ encounters.post(
   validateRequest,
   c.dismissFindingSuggestion,
 );
-encounters.post('/:id/complete',requirePermission('encounters', 'update'), validateEncounterId, validateRequest, c.completeEncounter);
+// #538: the completion takes an optional reason for closing a visit with nothing recorded.
+encounters.post('/:id/complete', requirePermission('encounters', 'update'), validateComplete, validateRequest, c.completeEncounter);
 encounters.post('/:id/cancel', requirePermission('encounters', 'update'), validateCancelEncounter, validateRequest, c.cancelEncounter);
 encounters.post('/:id/reopen', requirePermission('encounters', 'update'), validateEncounterId, validateReopen, validateRequest, c.reopenEncounter);
 

@@ -2306,6 +2306,11 @@ model Encounter {
   reopened_by          String?                 @db.Uuid
   /// Audit T2-4 (D21, MVP v1.61.1 Â§9 rule 9): why the completed visit was reopened - shown with *Edited after completion* in the timeline.
   reopen_reason        String?                 @db.Text
+  /// #538: a visit closed with nothing recorded - why (3-300 characters), by whom and when. The visit still bills its
+  /// consultation and still counts as a visit; the marker only says the doctor recorded nothing.
+  closed_empty_reason  String?                 @db.Text
+  closed_empty_by      String?                 @db.Uuid
+  closed_empty_at      DateTime?
   status               EncounterStatus         @default(in_progress)
   cancel_reason        String?                 @db.VarChar(500)
   /// Spec Â§12 rule 27 (v1.17, revised 2026-10-08): a completed visit with no invoice and a reason is *No charge*; written by
