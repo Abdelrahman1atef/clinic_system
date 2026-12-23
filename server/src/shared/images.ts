@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import multer from 'multer';
-import { Jimp, JimpMime } from 'jimp';
+import sharp from 'sharp';
 import type { NextFunction, Request, Response } from 'express';
 import type { Readable } from 'stream';
 import { logger } from '../config/logger';
@@ -88,37 +88,54 @@ export const checkImage = (buffer: Buffer): { ext: ImageExt; mime: string } => {
  * a PNG would leave it as large as it started, which is the problem being solved. The key's extension follows the result,
  * so the stored file's name never lies about its format.
  */
-export const prepareImage = async (buffer: Buffer): Promise<{ buffer: Buffer; ext: ImageExt; mime: string }> => {
-  const detected = checkType(buffer);
-  let image: Awaited<ReturnType<typeof Jimp.read>>;
+/** The decoded header, or the same 422 a file that will not decode gets: a truncated or corrupt file is not an image we can store. */
+const readHeader = async (buffer: Buffer): Promise<{ width: number; height: number; hasAlpha: boolean }> => {
   try {
-    image = await Jimp.read(buffer);
+    const meta = await sharp(buffer).metadata();
+    if (!meta.width || !meta.height) throw new Error('no dimensions');
+    return { width: meta.width, height: meta.height, hasAlpha: meta.hasAlpha === true };
   } catch {
-    // The signature said JPEG or PNG but the bytes will not decode: a truncated or corrupt file is not an image we can store.
     throw refusal('image.invalid_type');
   }
-  const { width, height } = image.bitmap;
-  const longest = Math.max(width, height);
+};
+
+/** Whether any pixel is actually see-through, which is the question the format rule asks; a PNG can carry an alpha channel and be fully opaque. */
+const carriesTransparency = async (buffer: Buffer, hasAlpha: boolean): Promise<boolean> => {
+  if (!hasAlpha) return false;
+  try {
+    const stats = await sharp(buffer).stats();
+    return stats.channels.length > 3 && stats.channels[3].min < 255;
+  } catch {
+    throw refusal('image.invalid_type');
+  }
+};
+
+export const prepareImage = async (buffer: Buffer): Promise<{ buffer: Buffer; ext: ImageExt; mime: string }> => {
+  const detected = checkType(buffer);
+  const header = await readHeader(buffer);
+  const longest = Math.max(header.width, header.height);
   if (buffer.length <= IMAGE_MAX_BYTES && longest <= IMAGE_MAX_EDGE) {
     return { buffer, ext: detected.ext, mime: detected.mime };
   }
-  const keepPng = detected.ext === '.png' && image.hasAlpha();
-  const encode = async () =>
-    Buffer.from(keepPng ? await image.getBuffer(JimpMime.png) : await image.getBuffer(JimpMime.jpeg, { quality: IMAGE_JPEG_QUALITY }));
-  let edge = longest;
-  const shrinkTo = (target: number) => {
-    if (width >= height) image.resize({ w: target });
-    else image.resize({ h: target });
-    edge = target;
+  const keepPng = detected.ext === '.png' && (await carriesTransparency(buffer, header.hasAlpha));
+  // The longest edge is the bound, and `fit: 'inside'` scales the other one with it, so a portrait and a landscape photo
+  // come out at the same bound rather than the same width.
+  const encode = async (edge: number) => {
+    const resized = sharp(buffer).resize({ width: edge, height: edge, fit: 'inside', withoutEnlargement: true });
+    try {
+      return await (keepPng ? resized.png() : resized.jpeg({ quality: IMAGE_JPEG_QUALITY })).toBuffer();
+    } catch {
+      throw refusal('image.invalid_type');
+    }
   };
-  if (edge > IMAGE_MAX_EDGE) shrinkTo(IMAGE_MAX_EDGE);
-  let out = await encode();
+  let edge = Math.min(longest, IMAGE_MAX_EDGE);
+  let out = await encode(edge);
   // A PNG keeps its size in a way a JPEG does not: a transparent picture re-encoded at 1600 px can still be several
   // megabytes. Rather than refuse it, take the edge down until it fits - a logo at 900 px is still a logo - and only
   // refuse at the floor, where the picture would no longer be worth storing.
   while (out.length > IMAGE_MAX_BYTES && edge > IMAGE_MIN_EDGE) {
-    shrinkTo(Math.max(IMAGE_MIN_EDGE, Math.floor(edge * 0.75)));
-    out = await encode();
+    edge = Math.max(IMAGE_MIN_EDGE, Math.floor(edge * 0.75));
+    out = await encode(edge);
   }
   if (out.length > IMAGE_MAX_BYTES) throw refusal('image.too_large');
   return keepPng
