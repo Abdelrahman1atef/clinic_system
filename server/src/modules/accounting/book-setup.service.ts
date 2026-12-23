@@ -8,7 +8,7 @@ import { SOURCE_MAPPING_TYPES } from './accounting-mappings';
 
 export const ACCOUNTING_REMINDERS = ['deposit_tax', 'prior_corrections', 'payer_terms', 'doctor_contracts'] as const satisfies readonly AccountingReminder[];
 
-type SetupAccount = Pick<Prisma.AccountingAccountCreateManyBookInput,
+export type SetupAccount = Pick<Prisma.AccountingAccountCreateManyBookInput,
   'code' | 'name_en' | 'name_ar' | 'type' | 'statement_key' | 'source_mapping'> & { is_control: boolean };
 
 export interface BookSetup {
