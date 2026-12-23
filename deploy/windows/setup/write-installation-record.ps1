@@ -17,7 +17,8 @@
   It writes, and prints one line:
 
     C:\ProgramData\Kelancare\Configuration\installation.json
-    {"version": "0.1.0", "installed_at": "2026-12-22T14:00:00Z"}
+    {"version": "0.1.0", "installed_at": "2026-12-22T14:00:00Z",
+     "clinic": {"name": "Example Dental Clinic", "name_ar": "\u0639\u064a\u0627\u062f\u0629", "country": "EG", "owner_email": "owner@example.com"}}
 
 .PARAMETER Version
   The shell's version - the one a clinic would name, and the one electron-builder stamped into the setup. `installer.nsh` passes `${VERSION}`.
@@ -25,12 +26,24 @@
 .PARAMETER DataRoot
   `C:\ProgramData\Kelancare` by default; the folder the installation's configuration lives in.
 
+.PARAMETER ClinicValuesFile
+  The four clinic answers the setup was given, in the same file shape `create-owner.ps1` reads: one value per line, in order - the name, the Arabic
+  name, the country code, the Owner's e-mail - written UTF-16LE with a byte order mark. Optional: an install that created no clinic passes nothing and
+  the record keeps the shape it had.
+
+  079 (#434). The setup used to destroy the values it was given: they went into `%TEMP%`, the clinic was created from them, and the folder went with
+  them. When a value came out wrong - an Arabic name that reached the database as question marks - there was nothing left on the machine to repair it
+  from, and the only copy of the correct value was in the head of the person who typed it. This is where that copy now lives.
+
+  The password is not in this file, is not read from it, and is not written to the record: it is a credential, not a record of what the clinic is.
+
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File write-installation-record.ps1 -Version 0.1.0
 #>
 param(
   [Parameter(Mandatory = $true)][string]$Version,
-  [string]$DataRoot = 'C:\ProgramData\Kelancare'
+  [string]$DataRoot = 'C:\ProgramData\Kelancare',
+  [string]$ClinicValuesFile = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,17 +59,77 @@ if (-not (Test-Path -LiteralPath $configurationDir)) {
   New-Item -ItemType Directory -Path $configurationDir -Force | Out-Null
 }
 
+# Read a file the setup wrote, whatever encoding it used - the same three cases `create-owner.ps1` handles, because the two read the same file shape
+# from the same writer: UTF-16LE with a byte order mark, UTF-8 with one, or UTF-8 without.
+function Read-TextFile([string]$Path) {
+  $bytes = [System.IO.File]::ReadAllBytes($Path)
+  if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { return [System.Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2) }
+  if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { return [System.Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3) }
+  return [System.Text.Encoding]::UTF8.GetString($bytes)
+}
+
+$clinic = $null
+if ($ClinicValuesFile -ne '') {
+  if (-not (Test-Path -LiteralPath $ClinicValuesFile)) {
+    throw ('the setup named ' + $ClinicValuesFile + ' as the clinic values to record, and it is not there. Nothing was written.')
+  }
+  $lines = (Read-TextFile $ClinicValuesFile) -split "`r?`n"
+  # The first four lines, by position, exactly as `create-owner.ps1` reads them. A fifth line - which is where a password would be if anyone ever put one
+  # here - is never read, so it cannot reach the record.
+  $clinicName = ''
+  $clinicNameAr = ''
+  $clinicCountry = ''
+  $clinicOwnerEmail = ''
+  if ($lines.Length -gt 0) { $clinicName = $lines[0].Trim() }
+  if ($lines.Length -gt 1) { $clinicNameAr = $lines[1].Trim() }
+  if ($lines.Length -gt 2) { $clinicCountry = $lines[2].Trim() }
+  if ($lines.Length -gt 3) { $clinicOwnerEmail = $lines[3].Trim() }
+  # A record of an empty clinic is a record that lies about what was installed: the setup's own rule is that a clinic needs a name and an Owner e-mail,
+  # so a values file without them is a setup fault and is refused here rather than written.
+  if ($clinicName -eq '' -or $clinicOwnerEmail -eq '') {
+    throw ('the clinic values in ' + $ClinicValuesFile + ' have no name or no Owner e-mail. Nothing was written.')
+  }
+  $clinic = [ordered]@{
+    name = $clinicName
+    name_ar = $clinicNameAr
+    country = $clinicCountry
+    owner_email = $clinicOwnerEmail
+  }
+}
+
 $record = [ordered]@{
   version = $Version
   installed_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 }
+if ($clinic -ne $null) { $record['clinic'] = $clinic }
 $path = Join-Path $configurationDir 'installation.json'
 # No byte order mark: the gate parses this as JSON, and a BOM makes `JSON.parse` fail on the first character.
 [System.IO.File]::WriteAllText($path, ($record | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
 
 # Read back in a separate statement: an assertion that echoes what it wrote is not a read of the state.
-$written = (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).version
+$raw = Get-Content -LiteralPath $path -Raw
+$parsed = $raw | ConvertFrom-Json
+$written = $parsed.version
 if ([string]$written -ne $Version) {
   throw ('the installation record at ' + $path + ' says "' + $written + '" after writing "' + $Version + '"')
 }
-Write-Host ('installation record: ' + $path + ' (version ' + $written + ')')
+$writtenClinic = ''
+if ($clinic -ne $null) {
+  # Each value read back and compared, character for character: the whole point of this record is a value that came out wrong once, so a write that
+  # quietly mangles one is exactly the failure it exists to prevent - and it would look like success from here without this.
+  foreach ($key in @('name', 'name_ar', 'country', 'owner_email')) {
+    $expected = [string]$clinic[$key]
+    $actual = ''
+    if ($parsed.PSObject.Properties.Name -contains 'clinic') { $actual = [string]$parsed.clinic.$key }
+    if ($actual -ne $expected) {
+      throw ('the installation record at ' + $path + ' holds "' + $actual + '" for the clinic ' + $key + ' after writing "' + $expected + '"')
+    }
+  }
+  $writtenClinic = ', clinic ' + $parsed.clinic.name + ' (' + $parsed.clinic.country + ')'
+}
+# The password is never in this record. The setup does not pass it here and this script does not read a fifth line, so this can only fire on a change
+# that put it back - which is the change this sentence exists to stop.
+if ($raw -match '(?i)password') {
+  throw ('the installation record at ' + $path + ' mentions a password. It must not: a credential is not a record of what the clinic is.')
+}
+Write-Host ('installation record: ' + $path + ' (version ' + $written + $writtenClinic + ')')

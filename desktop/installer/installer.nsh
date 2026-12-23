@@ -453,7 +453,28 @@ FunctionEnd
   ; was skipped with a line in the log, the install reported success, and on every real installation the gate found no version and refused every
   ; update. A failed install leaves the previous record rather than claiming a version that is half-installed.
   ${If} $1 == 0
-    nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\write-installation-record.ps1" -Version "${VERSION}"'
+    ; 079 (#434): the four answers this setup was given go into the record before the temporary files that hold them are deleted. They used to exist
+    ; only in `%TEMP%` and in the head of the person who typed them, so a value that came out wrong had nothing on the machine to repair it from. Not
+    ; the password: a credential is not a record of what the clinic is, and it is not written here.
+    ;
+    ; UTF-16 with a byte order mark, from the same writer shape `clinic-page.nsh` uses and for the same reason: `FileWrite` converts to the system code
+    ; page and a name outside it becomes one `?` per character. A setup that created no clinic passes no file, and the record keeps the shape it had.
+    StrCpy $R7 "$TEMP\kelancare-record.txt"
+    Delete "$R7"
+    ${If} $ClinicNameEn != ""
+      FileOpen $R8 "$R7" w
+      FileWriteByte $R8 0xFF
+      FileWriteByte $R8 0xFE
+      FileWriteUTF16LE $R8 "$ClinicNameEn$\r$\n"
+      FileWriteUTF16LE $R8 "$ClinicNameAr$\r$\n"
+      FileWriteUTF16LE $R8 "$ClinicCountry$\r$\n"
+      FileWriteUTF16LE $R8 "$ClinicOwnerEmail$\r$\n"
+      FileClose $R8
+      nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\write-installation-record.ps1" -Version "${VERSION}" -ClinicValuesFile "$R7"'
+      Delete "$R7"
+    ${Else}
+      nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\write-installation-record.ps1" -Version "${VERSION}"'
+    ${EndIf}
     Pop $R0
     !insertmacro AppendResultLine "installation record: exit $R0 (0 = written, version ${VERSION})"
     ${If} $R0 != 0
