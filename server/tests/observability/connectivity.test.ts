@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import * as db from '../../src/config/db';
+import redis from '../../src/config/redis';
 import { env } from '../../src/config/env';
 import * as queue from '../../src/shared/queue';
 import * as backup from '../../src/shared/backup-heartbeat';
@@ -71,6 +72,31 @@ describe('the eight §6.2 conditions (T019)', () => {
     }
   });
 
+  it('reports Redis as itself on an installation that uses it, in both directions', async () => {
+    // The other direction of the same decision: an install that does use Redis must get `ok` or `unavailable` from it,
+    // never `not_applicable`. Without this, `usesRedis()` could return false unconditionally and every other test would
+    // still pass - while a hosted clinic with a dead Redis was told the condition cannot happen on its machine.
+    const original = { session: env.SESSION_STORE, queueDriver: env.QUEUE_DRIVER };
+    const mutable = env as unknown as { SESSION_STORE: string; QUEUE_DRIVER: string };
+    const ping = jest.spyOn(redis, 'ping');
+    try {
+      mutable.SESSION_STORE = 'redis';
+      mutable.QUEUE_DRIVER = 'redis';
+
+      resetConnectivityHistory();
+      ping.mockResolvedValueOnce('PONG');
+      expect((await diagnoseConnectivity()).conditions.find((entry) => entry.condition === 'redis')?.state).toBe('ok');
+
+      resetConnectivityHistory();
+      ping.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+      expect((await diagnoseConnectivity()).conditions.find((entry) => entry.condition === 'redis')?.state).toBe('unavailable');
+    } finally {
+      mutable.SESSION_STORE = original.session;
+      mutable.QUEUE_DRIVER = original.queueDriver;
+      resetConnectivityHistory();
+    }
+  });
+
   it('keeps the state it first saw, and records what it was before', async () => {
     const ping = jest.spyOn(db, 'pingDatabase').mockResolvedValue(true);
     const first = await diagnoseConnectivity(1_000_000);
@@ -125,10 +151,15 @@ describe('the eight §6.2 conditions (T019)', () => {
   it('carries no connection string, path, address, token or patient identifier', async () => {
     const res = await request(app).get('/health/ready');
     const payload = JSON.stringify(res.body);
-    expect(payload).not.toMatch(/:\/\//);            // a connection string or a URL
-    expect(payload).not.toMatch(/postgres|redis:\/\/|@/); // a driver name or a user@host
-    expect(payload).not.toMatch(/\/(home|Users|var|tmp|etc)\//); // a filesystem path
-    expect(payload).not.toMatch(/[A-Za-z0-9_-]{32,}/); // a token, key or hash pasted in
-    expect(payload).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/); // a uuid, which is how a patient or tenant id looks
+    // Case-insensitive on purpose: a future sentence will say "PostgreSQL", not "postgres", and a redaction check that
+    // only catches the spelling the fixtures happen to use is a check that stops working the day it matters.
+    //
+    // A driver or product *name* is not a leak - "Redis did not answer" is the diagnosis a clinic needs. What must
+    // never appear is the connection that reaches it: a scheme, a user@host, a path, a token or an identifier.
+    expect(payload).not.toMatch(/:\/\//i);                      // any scheme: a connection string or a URL
+    expect(payload).not.toMatch(/@/);                           // a user@host
+    expect(payload).not.toMatch(/\/(home|users|var|tmp|etc)\//i);  // a filesystem path
+    expect(payload).not.toMatch(/[A-Za-z0-9_-]{32,}/);           // a token, key or hash pasted in
+    expect(payload).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/i);    // a uuid, which is how a patient or tenant id looks
   });
 });

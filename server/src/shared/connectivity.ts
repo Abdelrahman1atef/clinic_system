@@ -16,6 +16,10 @@ import { queueCounts } from './queue';
  * - **A condition never carries a secret.** No detail holds a connection string, a path, a hostname, a token or a
  *   patient. Redaction is part of the requirement (G33), so the test asserts the whole payload against it rather than
  *   trusting this file to be careful.
+ * - **Readiness costs two pings per request.** `checkReadiness()` answers the dependency question and this answers the
+ *   condition question, and both ask the database, because one is not derivable from the other: readiness says "can the
+ *   application serve", this says "which condition holds". The `cacheMs` below is what keeps that affordable - remove
+ *   it and every public probe becomes two queries.
  * - **State has a history.** Each condition carries `since` (when this state began) and `last_known` (the state
  *   before it), so a reader can tell a recovery from a condition that was always there, and a restart shows up as a
  *   `since` at boot rather than as a permanent `ok`.
