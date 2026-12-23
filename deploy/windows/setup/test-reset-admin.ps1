@@ -73,25 +73,48 @@ Write-Host $said
 Check 'the install step wrote the code file' ($code -eq 0 -and (Test-Path -LiteralPath $codeFile)) ('exit ' + $code)
 
 # Read back independently: this is the assertion the feature exists for, and it must not be the script's own claim about itself.
-$acl = Get-Acl -LiteralPath $codeFile
-$sids = @()
-foreach ($rule in $acl.Access) {
-  try { $sids += ($rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value) } catch { $sids += '?' }
+#
+# **It is a copy of the rule, and that is a risk worth naming.** An independent reader that called the shipped function would not be independent; one that
+# restates the rule can drift from it - and this one did: it kept the two-principal rule for a day after the product was widened to three, and failed on a
+# machine where the product was right. So the rule is stated once here, in the same three terms, and the drift is caught by the agreement case below: this
+# reader and the shipped function have to reach the same verdict on the same two files. **What it must never do is pass by being less strict than the thing
+# it checks** - a reader that accepts more than the product is a reader that proves nothing.
+function Get-AdministratorsOnlyVerdict {
+  param([Parameter(Mandatory = $true)][string]$Path)
+  $acl = Get-Acl -LiteralPath $Path
+  $sids = @()
+  $foreign = @()
+  foreach ($rule in $acl.Access) {
+    $sid = ''
+    try { $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $sid = '?' }
+    $sids += $sid
+    $isBuiltInAdmin = ($sid -match '^S-1-5-21-(\d+-){3}500$')
+    $allowed = ($rule.AccessControlType -eq 'Allow') -and (($sid -eq 'S-1-5-32-544') -or ($sid -eq 'S-1-5-18') -or $isBuiltInAdmin) -and (($rule.FileSystemRights.ToString()) -match 'FullControl')
+    if (-not $allowed) { $foreign += ($sid + ':' + $rule.FileSystemRights.ToString()) }
+  }
+  return [pscustomobject]@{
+    Ok = ($acl.AreAccessRulesProtected) -and ($foreign.Count -eq 0) -and ($sids -contains 'S-1-5-32-544')
+    Sids = $sids
+    Foreign = $foreign
+  }
 }
-$onlyAdmins = ($acl.AreAccessRulesProtected) -and (@($sids | Where-Object { $_ -ne 'S-1-5-32-544' -and $_ -ne 'S-1-5-18' }).Count -eq 0) -and ($sids -contains 'S-1-5-32-544')
-Check 'the file is readable by administrators and SYSTEM only, with inheritance off' $onlyAdmins ('protected=' + $acl.AreAccessRulesProtected + ' sids=' + ($sids -join ','))
+
+$verdict = Get-AdministratorsOnlyVerdict -Path $codeFile
+Check 'the file is readable by administrators, SYSTEM and the built-in Administrator, with inheritance off' $verdict.Ok ('sids=' + ($verdict.Sids -join ',') + ' foreign=' + ($verdict.Foreign -join ','))
+
+# The drift guard: the independent reader and the shipped function must agree. If they ever disagree, one of them is wrong and this says so before a machine
+# does.
+. (Join-Path $setup 'recovery-code-acl.ps1')
+$shipped = Set-RecoveryCodeAclToAdministrators -Path $codeFile
+Check 'the independent reader and the shipped function agree on the installed file' ($verdict.Ok -eq $shipped.Ok) ('reader=' + $verdict.Ok + ' shipped=' + $shipped.Ok)
 
 # And the reader can fail: a file with Users on it must be seen as not-administrators-only. Without this, case above could be passing by looking at
 # nothing at all.
 $loose = Join-Path $work 'loose.txt'
 Set-Content -LiteralPath $loose -Value 'x' -Encoding ASCII
 $null = & icacls.exe $loose '/grant' '*S-1-5-32-545:(R)' 2>&1
-$looseAcl = Get-Acl -LiteralPath $loose
-$looseSids = @()
-foreach ($rule in $looseAcl.Access) {
-  try { $looseSids += ($rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value) } catch { $looseSids += '?' }
-}
-Check 'the same reader sees a file that is not administrators-only' (-not (($looseAcl.AreAccessRulesProtected) -and (@($looseSids | Where-Object { $_ -ne 'S-1-5-32-544' -and $_ -ne 'S-1-5-18' }).Count -eq 0))) ('sids=' + ($looseSids -join ','))
+$looseVerdict = Get-AdministratorsOnlyVerdict -Path $loose
+Check 'the same reader sees a file that is not administrators-only' (-not $looseVerdict.Ok) ('sids=' + ($looseVerdict.Sids -join ',') + ' foreign=' + ($looseVerdict.Foreign -join ','))
 
 # **The negative case, which is the reason the check can be loosened at all.** A file that keeps a grant for `Users` must make the install refuse: exit 4,
 # the file removed, and the sentence naming the principal that was wrong. Without this, "the built-in Administrator is an administrator" is indistinguishable
@@ -124,8 +147,16 @@ Check 'and the sentence names the principal that was wrong' ($looseSaid -match '
 . (Join-Path $setup 'recovery-code-acl.ps1')
 $adminFile = Join-Path $work 'admin-account.txt'
 Set-Content -LiteralPath $adminFile -Value 'x' -Encoding ASCII
+# **By SID, never by name.** The first version of this looked the account up as `Administrator`, found nothing on a machine where it is called
+# `runneradmin`, and skipped - while the ACE on the file proved the account was there. A clinic whose built-in Administrator has been renamed is exactly the
+# clinic this check exists for, so a name lookup would skip on the machines that matter most.
 $builtInSid = ''
-try { $builtInSid = (New-Object System.Security.Principal.NTAccount('Administrator')).Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $builtInSid = '' }
+try {
+  $builtInSid = (Get-LocalUser -ErrorAction Stop | Where-Object { $_.SID.Value -match '^S-1-5-21-(\d+-){3}500$' } | Select-Object -First 1).SID.Value
+} catch { $builtInSid = '' }
+if (-not $builtInSid) {
+  try { $builtInSid = (Get-CimInstance Win32_UserAccount -Filter "LocalAccount=True AND SID LIKE '%-500'" | Select-Object -First 1).SID } catch { $builtInSid = '' }
+}
 if ($builtInSid -match '^S-1-5-21-(\d+-){3}500$') {
   $null = & icacls.exe $adminFile '/grant' ('*' + $builtInSid + ':(F)') 2>&1
   $verdict = Set-RecoveryCodeAclToAdministrators -Path $adminFile
@@ -182,7 +213,11 @@ $tool = Join-Path $setup 'reset-admin.ps1'
 $toolText = Get-Content -LiteralPath $tool -Raw
 Check 'the reset tool loads the shared ACL rule rather than carrying its own' ($toolText -match "recovery-code-acl\.ps1") 'reset-admin.ps1'
 Check 'the shortcut opens a file the payload carries' (Test-Path -LiteralPath $target) $target
-Check 'the payload copies the whole setup directory, so these files ship' ((Get-Content -LiteralPath (Join-Path $setup 'build-payload.ps1') -Raw) -match "deploy\\\\windows") 'build-payload.ps1'
+# A `-match` that matches nothing either fails always or passes for the wrong reason; this one did the latter, and cost a run. `Contains` on the literal,
+# and then the same call against a string that is NOT in the file - so a reader that stopped matching would fail here rather than pass quietly.
+$payloadText = Get-Content -LiteralPath (Join-Path $setup 'build-payload.ps1') -Raw
+Check 'the payload copies the whole setup directory, so these files ship' ($payloadText.Contains('deploy\windows')) 'build-payload.ps1'
+Check 'and that check can say no: a path it does not carry is not found' (-not $payloadText.Contains('deploy\not-a-directory')) 'build-payload.ps1'
 
 # And the installer puts them where they survive it. The payload is removed at the end of a successful install, so a copy that only ever lives there is a
 # copy that is gone by the time a clinic needs it - which is exactly what the first version of this step did: it was called twice and copied nothing, and
