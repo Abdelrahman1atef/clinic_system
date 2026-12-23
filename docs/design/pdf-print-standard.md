@@ -167,6 +167,23 @@ documents keep their signature blocks where they already are, at the end of thei
 * A continued table repeats its column header. **Not implemented yet** — see the checklist (`statement`,
   `collections-slip`, `detailed-report`, `perio-report`).
 
+### The paper size is fixed
+
+Every page is the size its document asks for: A4, or A5 for the prescription. A page's height never depends on how much
+content a document happens to carry, so a short document prints on a full sheet with the foot where the foot belongs.
+Nothing in the report layer computes a page height.
+
+What the layer does compute is where the foot goes:
+
+* The foot of a document that fills its paper sits at the foot of its **last** page only, never repeated on page 1. The
+  room left on that page is measured from a first build (`client/src/reports/pdf.ts`, `client/src/reports/paperFit.ts`)
+  and the document is built again with a spacer of exactly that height. If the page count changes, the unpinned build is
+  the one returned.
+* A one-page document has no continuation page to close: its foot sits directly under its last block.
+
+Anything that reads page dimensions can rely on the paper: `e2e/exports/lib/checks.ts` requires the exact A4 or A5 page,
+on every page, for every document. That check is not to be widened for a layout choice.
+
 ### Arabic rules that the standard depends on
 
 1. Direction is a property of the page and of each paragraph, never of a row's `justifyContent`.
@@ -221,8 +238,8 @@ Each item is a separate change; none of them changes a word, a figure or a docum
    the block) so a page break cannot orphan them.
 6. **Every document with a long table** (`statement`, `collections-slip`, `detailed-report`, `perio-report`): repeat the
    column header on continuation.
-7. **Perio report**: it now breaks with two lines on page 2 — fit the readings table to the page or move the block that
-   spills.
+7. **Perio report**: fixed in #458 — the summary, the staging and the recall are one keep-together block, so the
+   appointment no longer lands alone on page 2.
 8. **Ticket**: adopt `PRINT`'s names for its own scale (8.5 body, 7 footer) so the two standards are visibly the same
    family, and take the 1.5 pt row gap.
 

@@ -1,6 +1,5 @@
 import { Text, StyleSheet } from '@react-pdf/renderer';
 import { FONT_FAMILY } from './fonts';
-import { PRINT } from './printStandard';
 import { getPrintContext, type PrintName } from './printContext';
 import { keepSpaceBeforeFi } from './arabicText';
 import { dateLocale } from '../utils/date';
@@ -17,8 +16,8 @@ const s = StyleSheet.create({
   ticket: { marginTop: 6, textAlign: 'center' as const, fontFamily: FONT_FAMILY, fontSize: 7, color: '#555555' },
 });
 
-/** The room a page leaves under its content for the footer (added to the page's own bottom padding). */
-export const FOOTER_ROOM = PRINT.footer.room;
+/** The room a page leaves under its content for the footer; it is defined in `footerRoom.ts` so `pdf.ts` can read it without importing this file's styles. */
+export { FOOTER_ROOM } from './footerRoom';
 
 const nameOf = (n: PrintName | null | undefined, language: string) => (n ? (language === 'ar' && n.name_ar ? n.name_ar : n.name) : '');
 

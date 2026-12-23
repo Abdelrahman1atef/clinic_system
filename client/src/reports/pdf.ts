@@ -1,6 +1,9 @@
 import type { ReactElement } from 'react';
 import { pdf, type DocumentProps } from '@react-pdf/renderer';
 import { resetReportFonts } from './fonts';
+import { clearLayout, measuredLayout, setFootGap, setMeasuring } from './paperFit';
+import { PRINT } from './printStandard';
+import { FOOTER_ROOM } from './footerRoom';
 
 /**
  * Renders a react-pdf `<Document>` element to a Blob. `@react-pdf/renderer` is never imported from a
@@ -13,11 +16,38 @@ import { resetReportFonts } from './fonts';
  */
 let tail: Promise<unknown> = Promise.resolve();
 
+/**
+ * #464: the foot of a document closes the foot of its LAST page, never page 1. The room left on that page is read from a first build (react-pdf reports the laid-out
+ * tree through the document's `onRender`), and the document is then built a second time at the SAME paper with a spacer of exactly that height, so the foot lands
+ * where a foot belongs. The second build decides nothing but where the foot goes: the paper size is the document's own, in both builds, always.
+ *
+ * Both builds are inside the queue, so the measurement of one document can never be read by another.
+ */
+const build = async (doc: ReactElement<DocumentProps>): Promise<Blob> => {
+  clearLayout();
+  resetReportFonts();
+  setMeasuring(true);
+  const measured = await pdf(doc).toBlob();
+  setMeasuring(false);
+  const layout = measuredLayout();
+  if (!layout || layout.contentBottom <= 0 || layout.pageHeight <= 0) return measured;
+  // the room between the last thing the document draws and the foot of the paper it was laid out on
+  const gap = Math.floor(layout.pageHeight - PRINT.margin - FOOTER_ROOM - layout.contentBottom);
+  if (gap <= 0) return measured;
+  setFootGap(gap);
+  resetReportFonts();
+  try {
+    const closed = await pdf(doc).toBlob();
+    const after = measuredLayout();
+    // the second build must hold the same pages and must actually have moved the foot down; anything else keeps the measured build
+    return after && after.pages === layout.pages && after.contentBottom > layout.contentBottom ? closed : measured;
+  } finally {
+    setFootGap(null);
+  }
+};
+
 export const renderPdfBlob = (doc: ReactElement<DocumentProps>): Promise<Blob> => {
-  const run = tail.then(() => {
-    resetReportFonts();
-    return pdf(doc).toBlob();
-  });
+  const run = tail.then(() => build(doc));
   tail = run.catch(() => undefined);
   return run;
 };
