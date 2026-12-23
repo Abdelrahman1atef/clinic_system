@@ -331,8 +331,8 @@ export const ReportSection = ({ title, lines, rtl, compact = false, variant = 's
   const labelled = lines.filter((line) => line.label !== '');
   const paragraphs = lines.filter((line) => line.label === '');
   const totals = variant === 'totals';
-  // a section sits at the reading start; a totals panel sits against the end margin in both directions, so English and Arabic draw the same panel, mirrored
-  const anchor = totals ? styles.blockEnd : rtl ? styles.blockEnd : styles.blockStart;
+  // a section sits at the reading start; a totals panel sits against the reading END - the right in English, the left in Arabic - so the two languages draw the same panel, mirrored
+  const anchor = totals ? (rtl ? styles.blockStart : styles.blockEnd) : rtl ? styles.blockEnd : styles.blockStart;
   // a short value sits in the narrow block; a sentence, an address or a long name keeps the full width, so it never wraps into a column of two words
   const wide = !totals && labelled.some((line) => line.value.length > WIDE_VALUE || line.label.length > WIDE_LABEL);
   const heading = title !== '' ? <Text style={compact ? styles.sectionTitleA5 : styles.sectionTitle}>{title}</Text> : null;

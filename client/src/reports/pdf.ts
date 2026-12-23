@@ -17,37 +17,34 @@ import { FOOTER_ROOM } from './footerRoom';
 let tail: Promise<unknown> = Promise.resolve();
 
 /**
- * #464: the foot of a document that fills its paper is pushed to the foot of its LAST page, never repeated on page 1. The room left on that page is read from
- * the laid-out tree react-pdf reports through the document's `onRender`, and the document is then built again with a spacer of exactly that height. Both builds
- * are inside the queue, so the measurement of one document can never be read by another.
+ * #464: the foot of a document closes the foot of its LAST page, never page 1. The room left on that page is read from a first build (react-pdf reports the laid-out
+ * tree through the document's `onRender`), and the document is then built a second time at the SAME paper with a spacer of exactly that height, so the foot lands
+ * where a foot belongs. The second build decides nothing but where the foot goes: the paper size is the document's own, in both builds, always.
  *
- * The paper size is the document's own - A4 or A5. Nothing here changes the height of a page.
+ * Both builds are inside the queue, so the measurement of one document can never be read by another.
  */
 const build = async (doc: ReactElement<DocumentProps>): Promise<Blob> => {
   clearLayout();
   resetReportFonts();
   setMeasuring(true);
-  const first = await pdf(doc).toBlob();
+  const measured = await pdf(doc).toBlob();
   setMeasuring(false);
   const layout = measuredLayout();
-  if (!layout || layout.contentBottom <= 0) return first;
-  // a one-page document has no page 2 to close at its foot, and a layout whose page height cannot be read keeps the foot where the content ends
-  if (layout.pages < 2 || layout.pageHeight <= 0) return first;
-  // the document fills its paper: its foot is pushed to the foot of the LAST page by a spacer exactly as tall as the room left on it, so the clinic
-  // identity closes the document once - never repeated on page 1.
+  if (!layout || layout.contentBottom <= 0 || layout.pageHeight <= 0) return measured;
+  // the room between the last thing the document draws and the foot of the paper it was laid out on
   const gap = Math.floor(layout.pageHeight - PRINT.margin - FOOTER_ROOM - layout.contentBottom);
-  if (gap <= 0 || gap > 400) return first;
+  if (gap <= 0) return measured;
   setFootGap(gap);
   resetReportFonts();
   try {
-    const pinned = await pdf(doc).toBlob();
+    const closed = await pdf(doc).toBlob();
     const after = measuredLayout();
-    return after && after.pages === layout.pages && after.contentBottom > layout.contentBottom ? pinned : first;
+    // the second build must hold the same pages and must actually have moved the foot down; anything else keeps the measured build
+    return after && after.pages === layout.pages && after.contentBottom > layout.contentBottom ? closed : measured;
   } finally {
     setFootGap(null);
   }
 };
-
 
 export const renderPdfBlob = (doc: ReactElement<DocumentProps>): Promise<Blob> => {
   const run = tail.then(() => build(doc));
