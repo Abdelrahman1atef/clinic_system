@@ -49,6 +49,12 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Out of the installation folder before anything else: on an installation whose folder is Arabic, `Get-Acl`'s module failed to autoload in a child process
+# started from it. `$env:SystemRoot` is ASCII and always there.
+Write-Host ('working directory: ' + (Get-Location).Path)
+Write-Host ('PSModulePath: ' + $env:PSModulePath)
+Set-Location -LiteralPath $env:SystemRoot
+
 $ADMINS = '*S-1-5-32-544'
 $SYSTEM = '*S-1-5-18'
 $ADMINS_SID = 'S-1-5-32-544'

@@ -51,6 +51,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Out of the installation folder before anything else. On an installation whose folder is Arabic, a child process started from it could not autoload
+# `Microsoft.PowerShell.Security`, and this tool reads the ACL too. `$env:SystemRoot` is ASCII and always exists; nothing here uses a relative path.
+Set-Location -LiteralPath $env:SystemRoot
+
 function Say([string]$Text) { Write-Host $Text }
 function Fail([int]$Code, [string]$Text) { Write-Host $Text; exit $Code }
 

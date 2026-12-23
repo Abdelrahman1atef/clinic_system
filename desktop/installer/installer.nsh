@@ -180,7 +180,7 @@ FunctionEnd
 !macroend
 
 !macro AppendResultLine LINE
-  FileWrite $6 "${LINE}$\r$\n"
+  FileWriteUTF16LE $6 "${LINE}$\r$\n"
   ; `FileWrite` buffers: without this, the file only reaches the disk when the handle closes, and a setup killed half way through - the case this file
   ; exists for - leaves nothing at all. Seeking to the end it is already at pushes the buffer out and keeps the single handle.
   FileSeek $6 0 END
@@ -538,9 +538,14 @@ FunctionEnd
   FileOpen $6 "$TEMP\kelancare-setup-result.txt" w
   ; The setup's result file is `$6`. `$9` belongs to the uninstall, and this says so before any macro that can be expanded in either place runs.
   StrCpy $UninstallResultOpen 0
-  FileWrite $6 "KelanCare setup$\r$\n"
-  FileWrite $6 "clinic: ${CLINIC_ADDRESS}$\r$\n"
-  FileWrite $6 "payload: $INSTDIR\resources\payload$\r$\n"
+  ; **UTF-16, with the mark written by hand.** `FileWrite` converts to the system code page, so the file that exists to explain a failure could not spell the
+  ; path it failed on: a clinic installed into `D:\Programing\عيادة النصر\KelanCare` read back as `D:\Programing\????? ?????\KelanCare`. The same reason
+  ; the install root and the clinic's answers travel in UTF-16 files.
+  FileWriteByte $6 0xFF
+  FileWriteByte $6 0xFE
+  FileWriteUTF16LE $6 "KelanCare setup$\r$\n"
+  FileWriteUTF16LE $6 "clinic: ${CLINIC_ADDRESS}$\r$\n"
+  FileWriteUTF16LE $6 "payload: $INSTDIR\resources\payload$\r$\n"
   FileSeek $6 0 END
 
   ; The name changed from `Kelan Care` to `KelanCare`, so this setup installs into a different folder from the one an earlier build used.

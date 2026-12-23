@@ -27,6 +27,16 @@ $script:SystemSid = 'S-1-5-18'
 function Set-RecoveryCodeAclToAdministrators {
   param([Parameter(Mandatory = $true)][string]$Path)
 
+  # **Loaded explicitly, and its failure is the answer rather than an autoload.** On an installation whose folder is Arabic, `Get-Acl` reported "the command
+  # was found in the module 'Microsoft.PowerShell.Security', but the module could not be loaded" - an autoload that fails silently inside a security script,
+  # which is the class of defect this whole feature exists to remove. If it cannot load, that is the reason the file is not restricted, and the caller says
+  # so with the exception text.
+  try {
+    Import-Module "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules\Microsoft.PowerShell.Security" -ErrorAction Stop
+  } catch {
+    return [pscustomobject]@{ Ok = $false; Found = @(); Bad = @('Microsoft.PowerShell.Security could not be loaded, so the ACL cannot be read: ' + $_.Exception.Message) }
+  }
+
   $admins = '*S-1-5-32-544'
   $system = '*S-1-5-18'
   # The shape `instance-acl.ps1` already uses on this machine: `/grant:r` for the first grantee and `/grant` for the rest, with the error preference relaxed

@@ -36,6 +36,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# **Out of the installation folder before anything else.** Both failures on an Arabic installation happened in a child process whose current directory was
+# that folder - a module autoload and a COM property set, which are two different mechanisms and share only that directory. `$env:SystemRoot` is ASCII, always
+# exists, and is nobody's working data; nothing here reads or writes relative paths.
+Set-Location -LiteralPath $env:SystemRoot
+Write-Host ('working directory: ' + (Get-Location).Path)
+Write-Host ('PSModulePath: ' + $env:PSModulePath)
+
 if ($ValuesFile -ne '') {
   if (-not (Test-Path -LiteralPath $ValuesFile)) { Write-Host ('the values file is not there: ' + $ValuesFile); exit 1 }
   $lines = @(Get-Content -LiteralPath $ValuesFile -Encoding Unicode)
@@ -52,6 +59,13 @@ $directory = Split-Path -Parent $Path
 if (-not (Test-Path -LiteralPath $directory)) { $null = New-Item -ItemType Directory -Path $directory -Force }
 
 # The shortcut itself, through the only supported interface there is.
+# The value, before it is used: a COM property set that refuses a path says only "Value does not fall within the expected range", which is not a diagnosis.
+# The length and the code points of the first few characters are, and they cost nothing when it works.
+$codes = ''
+foreach ($ch in $Target.ToCharArray()) { $codes += ([int][char]$ch).ToString('X4') + ' ' }
+Write-Host ('target: ' + $Target)
+Write-Host ('target length: ' + $Target.Length + '; code points: ' + $codes)
+
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortCut($Path)
 $shortcut.TargetPath = $Target
