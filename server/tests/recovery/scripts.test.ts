@@ -203,7 +203,11 @@ describe('the backup shell outside the image', () => {
     for (const name of ['backup.sh', 'restore.sh', 'check-key.sh']) {
       const lines = code(read(name))
         .split('\n')
-        .filter((line) => /(^|\s)("?\$(PSQL|PG_DUMP)"?|psql|pg_dump)\s/.test(line) && !line.includes('command -v'));
+        // **`psql` only, and that is the property being checked.** This is psql's getopt: it drops everything after the database name. `pg_dump` takes its
+        // connection string as `--dbname=` and accepts flags after it, so scanning `$PG_DUMP` lines here asserts a rule that does not exist - which is what
+        // this case did once the client became a variable, and it failed on the one `pg_dump` line that has `-f` after `--dbname=`. The rule is psql's,
+        // and `$PSQL` is psql.
+        .filter((line) => /(^|\s)("?\$PSQL"?|psql)\s/.test(line) && !line.includes('command -v'));
       for (const line of lines) {
         const tokens = line.trim().split(/\s+/);
         const at = tokens.findIndex((token) => /URL"?$/.test(token) || token.startsWith('postgresql://') || token === '"$url"');
@@ -230,7 +234,9 @@ describe('the backup shell outside the image', () => {
         const fn = text.slice(start, text.indexOf('\n}', start) + 2);
         const run = spawnSync(
           'bash',
-          ['-c', `${fn}\npsql_value postgresql://clinic_bypass:secret@127.0.0.1:5432/db -X -A -t -v ON_ERROR_STOP=1 -c 'SELECT 1'; printf '%s' "$PSQL_VALUE"`],
+          // `PSQL=psql`: the function runs the variable - the service sets it to an absolute path on Windows - and the stub is on `PATH` here. Without
+          // it the call is an empty command and the case reads `last: ""`, which is how this one failed.
+          ['-c', `PSQL=psql\n${fn}\npsql_value postgresql://clinic_bypass:secret@127.0.0.1:5432/db -X -A -t -v ON_ERROR_STOP=1 -c 'SELECT 1'; printf '%s' "$PSQL_VALUE"`],
           { env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ''}` }, encoding: 'utf8' },
         );
         const argv = (run.stdout ?? '').split('\n');
