@@ -33,7 +33,7 @@ for (const spec of REGISTRY) {
         test(name, async () => {
           const gap = gapFor(spec.id, lang, name);
           test.fail(!!gap, gap ? `known gap, closed by tranche ${gap.tranche}: ${gap.reason}` : undefined);
-          const problems = checks[name](parsed, { spec, lang });
+          const problems = checks[name](parsed, { spec, lang, file });
           expect(problems, problems.join('\n')).toEqual([]);
         });
       }
