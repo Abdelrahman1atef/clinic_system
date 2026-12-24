@@ -47,12 +47,13 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # Read a file the installer wrote, whatever encoding it used: UTF-16 when it says so with a byte order mark, UTF-8 otherwise. Nothing here needs a module.
+# The same text as the other two copies (`desktop/installer/read-values.ps1` says why there are three); `test-clinic-values.ps1` fails when they differ.
 function Read-TextFile([string]$Path) {
   $bytes = [System.IO.File]::ReadAllBytes($Path)
   if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { return [System.Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2) }
   if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { return [System.Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3) }
-  # No mark: UTF-16 can still be recognised by its shape, because text written that way has a zero in every odd byte. The installer writes the mark
-  # now, so this is for a file written by something else that did not - and it is the check that would have caught the NULs the first time.
+  # No mark: UTF-16 can still be recognised by its shape, because Latin text written that way has a zero in every odd byte. The installer writes the
+  # mark now, so this is for a file written by something else that did not - and it is the check that would have caught the NULs the first time.
   if ($bytes.Length -ge 2 -and ($bytes.Length % 2) -eq 0) {
     $odd = 0
     for ($i = 1; $i -lt $bytes.Length; $i += 2) { if ($bytes[$i] -eq 0) { $odd++ } }
@@ -60,7 +61,7 @@ function Read-TextFile([string]$Path) {
   }
   $text = [System.Text.Encoding]::UTF8.GetString($bytes)
   # A file that decodes to text with NULs in it is a file this cannot read. Handing back the text anyway is how a path full of NULs gets used for ten
-  # minutes of work before anything notices, so it refuses instead and the installer says which file it could not read.
+  # minutes of work, or a clinic's name full of them is stored, before anything notices - so it answers null, and the caller says which file it was.
   if ($text.IndexOf([char]0) -ge 0) { return $null }
   return $text
 }

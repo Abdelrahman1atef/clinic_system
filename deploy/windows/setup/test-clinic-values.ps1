@@ -17,7 +17,9 @@
     3. the same name written the old way - through the ANSI code page - does not survive, which is the defect, and is why the writer's encoding is
        load-bearing rather than a detail;
     4. the reader ships beside the script that loads it: `desktop/package.json` copies both into `resources\`, and `create-owner.ps1` dot-sources the file
-       rather than carrying its own copy.
+       rather than carrying its own copy;
+    5. #482: the same reader is written out in two scripts that ship inside the payload, where this file is not. They have to be the same text: one of the
+       three was once corrected on its own, and the other two went on handing back a name full of NULs.
 
   Exits 0 when every case holds, 1 otherwise. Needs nothing but a temporary directory.
 #>
@@ -97,6 +99,14 @@ try {
   $letters = @($nameAr.ToCharArray() | Where-Object { [int]$_ -gt 127 }).Count
   Check 'it is question marks, one per character' ($oldLines[0].Length -eq $nameAr.Length -and $marks -eq $letters) ('read "' + $oldLines[0] + '": ' + $marks + ' marks for ' + $letters + ' letters, ' + $oldLines[0].Length + ' characters for ' + $nameAr.Length)
 
+  # The writer puts the mark there by hand, so a file without one is a file somebody else wrote, or a writer that lost it.
+  Say 'UTF-16 with no byte order mark is read by its shape, or refused - never handed back full of NULs'
+  $path = Join-Path $work 'values-utf16-nomark.txt'
+  [System.IO.File]::WriteAllBytes($path, [System.Text.Encoding]::Unicode.GetBytes($text.Replace($mixed, 'Al Nasr')))
+  Check 'Latin text is read as what it is' ([string]::Equals((@((Read-TextFile $path) -split "`r?`n"))[0], $nameEn, [System.StringComparison]::Ordinal)) 'the value came back wrong'
+  [System.IO.File]::WriteAllBytes($path, [System.Text.Encoding]::Unicode.GetBytes($text))
+  Check 'a file that cannot be told apart is refused' ($null -eq (Read-TextFile $path)) 'text with NULs in it was handed back as the clinic''s name'
+
   # 4. The reader ships with the script that loads it.
   Say 'the reader is shipped beside create-owner.ps1'
   $package = Get-Content -LiteralPath (Join-Path $RepoRoot 'desktop\package.json') -Raw | ConvertFrom-Json
@@ -106,6 +116,23 @@ try {
   $creator = Get-Content -LiteralPath (Join-Path $RepoRoot 'desktop\installer\create-owner.ps1') -Raw
   Check 'create-owner.ps1 loads the shared reader' ($creator -match "\.\s*\(Join-Path \`$PSScriptRoot 'read-values\.ps1'\)") 'create-owner.ps1 does not dot-source read-values.ps1'
   Check 'create-owner.ps1 carries no copy of the reader' (-not ($creator -match 'function Read-TextFile')) 'a second copy of the reader is back in create-owner.ps1'
+
+  # 5. One reader, wherever it is written out. Compared as text, so a correction made in one place fails here until it is made in the others, and counted, so
+  #    a new copy is one this knows about.
+  Say 'every copy of the reader is the same reader'
+  $copies = @{}
+  foreach ($folder in @('desktop\installer', 'deploy\windows')) {
+    foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $RepoRoot $folder) -Filter '*.ps1' -Recurse)) {
+      $source = [System.IO.File]::ReadAllText($file.FullName).Replace("`r`n", "`n")
+      $found = [regex]::Match($source, '(?ms)^function Read-TextFile\b.*?^\}')
+      if ($found.Success) { $copies[$file.Name] = $found.Value }
+    }
+  }
+  $names = @($copies.Keys | Sort-Object)
+  Check 'the copies are the three that are known' (($names -join ', ') -eq 'install-host.ps1, read-values.ps1, write-installation-record.ps1') ($names -join ', ')
+  foreach ($name in $names) {
+    Check ($name + ' carries the same reader as read-values.ps1') ([string]::Equals($copies[$name], $copies['read-values.ps1'], [System.StringComparison]::Ordinal)) 'the two are different text'
+  }
 }
 finally {
   Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
