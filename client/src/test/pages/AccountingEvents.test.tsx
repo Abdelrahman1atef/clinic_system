@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import * as accounting from '../../api/accounting';
 import AccountingEvents from '../../components/accounting/AccountingEvents';
 import { adminUser } from '../mocks/api';
+import { answerConfirm } from '../confirm';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 
@@ -19,7 +20,6 @@ const user = { ...adminUser, permissions: [...adminUser.permissions, 'accounting
 
 it('shows review reasons and queues a reviewed event after explicit confirmation', async () => {
   await switchLanguage('en');
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   vi.mocked(accounting.listAccountingEvents).mockResolvedValue([{
     id: 'event-1', book_id: 'book-1', source_kind: 'invoice', source_id: 'source-1', event_kind: 'issued', source_version: 1,
     effective_day: '2026-12-01', status: 'review', attempt_count: 8, last_attempt_at: null, next_attempt_at: null,
@@ -30,8 +30,9 @@ it('shows review reasons and queues a reviewed event after explicit confirmation
   renderPage(<AccountingEvents />, { user });
   expect(await screen.findByText('The accounting period or source state must be checked.')).toBeInTheDocument();
   await actor.click(screen.getByRole('button', { name: 'Retry posting' }));
+  expect(accounting.retryAccountingEvent).not.toHaveBeenCalled();
+  await answerConfirm(actor, 'Return this event to automatic posting?');
   await waitFor(() => expect(accounting.retryAccountingEvent).toHaveBeenCalledWith('event-1'));
-  expect(window.confirm).toHaveBeenCalledWith('Return this event to automatic posting?');
 });
 
 it('renders the review empty state in Arabic', async () => {

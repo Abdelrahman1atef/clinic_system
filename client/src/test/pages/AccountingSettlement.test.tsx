@@ -6,6 +6,7 @@ import * as invoicesApi from '../../api/invoices';
 import AccountingAdvances from '../../components/accounting/AccountingAdvances';
 import AccountingPayerReview from '../../components/accounting/AccountingPayerReview';
 import { adminUser } from '../mocks/api';
+import { answerConfirm } from '../confirm';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 
@@ -53,7 +54,6 @@ it('shows advance balances, movement history and actual posting state in English
 it('resolves an appeal with required reason and evidence and records the action', async () => {
   vi.mocked(accounting.listInsurerAdjudications).mockResolvedValue([appeal]);
   vi.mocked(accounting.resolveAppeal).mockResolvedValue({} as never);
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   await switchLanguage('en');
   const actor = userEvent.setup();
   renderPage(<AccountingPayerReview />, { user: financeUser });
@@ -66,6 +66,7 @@ it('resolves an appeal with required reason and evidence and records the action'
   await actor.clear(evidenceInput);
   await actor.type(evidenceInput, 'Appeal reference AR-15');
   await actor.click(screen.getByRole('button', { name: 'Record resolution' }));
+  await answerConfirm(actor, 'Record this immutable appeal resolution?');
   await waitFor(() => expect(accounting.resolveAppeal).toHaveBeenCalledWith('invoice-1', expect.objectContaining({
     resolves_adjudication_id: 'appeal-1', decision: 'appeal_upheld', amount: '5', payer_reason: 'Insurer accepted the appeal', contract_reference: 'Appeal reference AR-15',
   }), expect.any(String)));
@@ -78,7 +79,6 @@ it('opens denial review from an insurer invoice and records a permitted responsi
   vi.mocked(invoicesApi.get).mockResolvedValue(invoice);
   vi.mocked(accounting.listInsurerAdjudications).mockResolvedValue([]);
   vi.mocked(accounting.recordInsurerDecision).mockResolvedValue({} as never);
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   await switchLanguage('en');
   const actor = userEvent.setup();
   renderPage(<AccountingPayerReview />, { user: financeUser, route: '/billing/accounting/payers?invoice=invoice-1', path: '/billing/accounting/payers' });
@@ -88,6 +88,7 @@ it('opens denial review from an insurer invoice and records a permitted responsi
   await actor.type(document.querySelector<HTMLInputElement>('input[name="new-denial-reason"]')!, 'Verified contractual exclusion');
   await actor.type(document.querySelector<HTMLInputElement>('input[name="new-denial-evidence"]')!, 'Policy section 8');
   await actor.click(screen.getByRole('button', { name: 'Record decision' }));
+  await answerConfirm(actor, 'Confirm this immutable insurer responsibility decision?');
   await waitFor(() => expect(accounting.recordInsurerDecision).toHaveBeenCalledWith('invoice-1', expect.objectContaining({
     decision: 'credit_loss', amount: '10', payer_reason: 'Verified contractual exclusion', contract_reference: 'Policy section 8',
   }), expect.any(String)));

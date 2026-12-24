@@ -5,6 +5,7 @@ import * as accounting from '../../api/accounting';
 import * as providersApi from '../../api/providers';
 import AccountingPayroll from '../../components/accounting/AccountingPayroll';
 import { adminUser } from '../mocks/api';
+import { answerConfirm } from '../confirm';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 
@@ -25,7 +26,6 @@ it('previews and applies payroll rows with review outcomes and bilingual labels'
     { provider_id: provider.id, branch_id: provider.branch_id, component_key: 'dec-conflict', amount_minor: '5001', expected_minor: '5000', outcome: 'review_conflict' },
   ] });
   vi.mocked(accounting.applyPayroll).mockResolvedValue({ id: 'batch-1', batch_key: 'batch-key', period_start: '2026-12-01', rows: [] });
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   await switchLanguage('en');
   const actor = userEvent.setup();
   renderPage(<AccountingPayroll />, { user });
@@ -41,6 +41,7 @@ it('previews and applies payroll rows with review outcomes and bilingual labels'
   expect(await screen.findByText('Ready to accrue')).toBeInTheDocument();
   expect(screen.getByText('Amount differs from approved terms')).toBeInTheDocument();
   await actor.click(screen.getByRole('button', { name: 'Apply valid rows' }));
+  await answerConfirm(actor, 'Apply the reviewed payroll rows? Valid rows will create payroll accruals; review rows remain unapplied.');
   await waitFor(() => expect(accounting.applyPayroll).toHaveBeenCalledWith('2026-12-01', [
     expect.objectContaining({ provider_id: provider.id, branch_id: provider.branch_id, component_key: 'dec-doctor', amount_minor: '5000' }),
     expect.objectContaining({ provider_id: provider.id, branch_id: provider.branch_id, component_key: 'dec-conflict', amount_minor: '5001' }),

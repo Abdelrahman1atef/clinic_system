@@ -5,6 +5,7 @@ import * as accountingApi from '../../api/accounting';
 import * as invoicesApi from '../../api/invoices';
 import * as insurerApi from '../../api/insurer-payments';
 import AccountingPayerReview from '../../components/accounting/AccountingPayerReview';
+import { answerConfirm } from '../confirm';
 import { renderPage } from '../render';
 import { adminUser } from '../mocks/api';
 import { switchLanguage } from '../setup';
@@ -31,7 +32,6 @@ describe('<AccountingPayerReview>', () => {
 
   it('submits episode-linked payer decisions as exact approval requests', async () => {
     const user = userEvent.setup();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const requester = { ...adminUser, permissions: [...adminUser.permissions, 'invoices:update', 'care_episodes:financial_request'] };
     renderPage(<AccountingPayerReview />, { user: requester, path: '/billing/accounting/payers', route: '/billing/accounting/payers?invoice=invoice-linked' });
 
@@ -41,6 +41,7 @@ describe('<AccountingPayerReview>', () => {
     await user.type(screen.getByRole('textbox', { name: 'Decision reason' }), 'Coverage limit reached');
     await user.type(screen.getByRole('textbox', { name: 'Contract reference or evidence' }), 'POLICY-ADJ-25');
     await user.click(screen.getByRole('button', { name: 'Record decision' }));
+    await answerConfirm(user, 'Confirm this immutable insurer responsibility decision?');
 
     await waitFor(() => expect(insurerApi.submitAdjudicationRequest).toHaveBeenCalledWith('invoice-linked', expect.objectContaining({
       decision: 'transfer_to_patient', amount: '25', payer_reason: 'Coverage limit reached', contract_reference: 'POLICY-ADJ-25',

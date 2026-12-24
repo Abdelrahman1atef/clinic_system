@@ -6,11 +6,13 @@ import * as accounting from '../../api/accounting';
 import * as patientsApi from '../../api/patients';
 import * as invoicesApi from '../../api/invoices';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useConfirm } from '../../hooks/useConfirm';
 import { useCurrency } from '../../hooks/useCurrency';
 
 export default function AccountingAdvances() {
   const { t } = useTranslation();
   const { can } = usePermissions();
+  const { confirm, confirmDialog } = useConfirm();
   const { step: moneyStep } = useCurrency();
   const [items, setItems] = useState<accounting.PatientAdvanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -64,9 +66,9 @@ export default function AccountingAdvances() {
     } catch (e) { setError(e instanceof Error ? e.message : t('accounting.advances.load_error')); }
   }
 
-  const confirm = (key: string) => window.confirm(t(key));
   return <div className="space-y-4">
     <PageHeader title={t('accounting.advances.title')} />
+    {confirmDialog}
     {error && <Alert variant="error">{error}</Alert>}{notice && <Alert variant="success">{notice}</Alert>}
     {can('payments', 'create') && <Card className="space-y-3 p-4">
       <h2 className="font-semibold">{t('accounting.advances.receive')}</h2>
@@ -106,10 +108,10 @@ export default function AccountingAdvances() {
               <Input name={`refund-amount-${item.id}`} label={t('accounting.advances.refund_amount')} value={movementAmount[`refund:${item.id}`] ?? ''}
                 onChange={(event) => setMovementAmount((current) => ({ ...current, [`refund:${item.id}`]: event.target.value }))} />
               <Button type="button" disabled={saving || !movementAmount[`refund:${item.id}`]}
-                onClick={() => confirm('accounting.advances.confirm_refund') && void run(() => accounting.refundPatientAdvance(item.id,
+                onClick={async () => (await confirm(t('accounting.advances.confirm_refund'))) && void run(() => accounting.refundPatientAdvance(item.id,
                   { amount: movementAmount[`refund:${item.id}`], payment_method: item.payment_method as 'cash' | 'card' | 'bank_transfer' | 'other', reason: t('accounting.advances.default_reason') }, crypto.randomUUID()), 'accounting.advances.refund_success')}>{t('accounting.advances.refund')}</Button>
               <Button type="button" disabled={saving || !movementAmount[`refund:${item.id}`]}
-                onClick={() => confirm('accounting.advances.confirm_reversal') && void run(() => accounting.reversePatientAdvance(item.id,
+                onClick={async () => (await confirm(t('accounting.advances.confirm_reversal'))) && void run(() => accounting.reversePatientAdvance(item.id,
                   { amount: movementAmount[`refund:${item.id}`], reason: t('accounting.advances.reversal_reason') }, crypto.randomUUID()), 'accounting.advances.reversal_success')}>{t('accounting.advances.reverse')}</Button>
             </>}
           </div>}

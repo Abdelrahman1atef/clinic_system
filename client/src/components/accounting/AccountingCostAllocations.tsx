@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Button, Card, PageHeader, Skeleton } from '../ui';
 import * as accounting from '../../api/accounting';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useConfirm } from '../../hooks/useConfirm';
 import { useCurrency } from '../../hooks/useCurrency';
 import { formatMoney } from '../../utils/money';
 
@@ -19,6 +20,7 @@ import { formatMoney } from '../../utils/money';
 export default function AccountingCostAllocations() {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
+  const { confirm, confirmDialog } = useConfirm();
   const { currency, digits } = useCurrency();
   const [rows, setRows] = useState<accounting.CostAllocation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -47,7 +49,7 @@ export default function AccountingCostAllocations() {
   }, [reload]);
 
   async function approve(row: accounting.CostAllocation) {
-    if (!window.confirm(t('accounting.cost_allocations.confirm_approve'))) return;
+    if (!(await confirm(t('accounting.cost_allocations.confirm_approve')))) return;
     setBusy(row.id);
     setError('');
     setNotice('');
@@ -67,6 +69,7 @@ export default function AccountingCostAllocations() {
   return (
     <div className="space-y-4">
       <PageHeader title={t('accounting.cost_allocations.title')} />
+      {confirmDialog}
       <p className="text-sm text-text-secondary">{t('accounting.cost_allocations.intro')}</p>
       {error && <Alert variant="error">{error}</Alert>}
       {notice && <Alert variant="success">{notice}</Alert>}

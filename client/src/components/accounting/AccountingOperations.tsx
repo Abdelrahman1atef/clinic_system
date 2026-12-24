@@ -4,12 +4,14 @@ import { Alert, Button, Card, Input, PageHeader, Select, Skeleton, Table, TableB
 import * as accounting from '../../api/accounting';
 import * as branchesApi from '../../api/branches';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useConfirm } from '../../hooks/useConfirm';
 import AccountingReconciliation from './AccountingReconciliation';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const month = () => today().slice(0, 7);
 export default function AccountingOperations() {
   const { t } = useTranslation(); const { can } = usePermissions();
+  const { confirm, confirmDialog } = useConfirm();
   const [accounts, setAccounts] = useState<accounting.AccountingChartAccount[]>([]);
   const [branches, setBranches] = useState<branchesApi.Branch[]>([]);
   const [suppliers, setSuppliers] = useState<accounting.AccountingSupplier[]>([]);
@@ -83,6 +85,7 @@ export default function AccountingOperations() {
     setReceiptForBill(null); setSupplierInvoice({ supplier_number: '', invoice_day: today(), due_day: today(), net_minor: '', tax_minor: '0' });
   }
   return <div className="space-y-4"><PageHeader title={t('accounting.operations.title')} />
+    {confirmDialog}
     {error && <Alert variant="error">{error}</Alert>}{notice && <Alert variant="success">{notice}</Alert>}
     {loading ? <Skeleton className="h-32" /> : <>
       <AccountingReconciliation accounts={accounts} branches={branches} />
@@ -181,7 +184,7 @@ export default function AccountingOperations() {
       <Card className="overflow-x-auto p-4"><h2 className="mb-3 font-semibold">{t('accounting.operations.supplier_bills')}</h2>
         {bills.length === 0 ? <p>{t('accounting.operations.no_bills')}</p> : <div className="overflow-x-auto"><Table numbered={false}><TableHead><TableRow><TableHeaderCell>{t('accounting.operations.supplier')}</TableHeaderCell><TableHeaderCell>{t('accounting.operations.bill')}</TableHeaderCell><TableHeaderCell>{t('accounting.operations.outstanding_minor')}</TableHeaderCell><TableHeaderCell>{t('accounting.operations.due_date')}</TableHeaderCell>{can('accounting', 'disburse') && <TableHeaderCell>{t('accounting.operations.pay')}</TableHeaderCell>}</TableRow></TableHead>
           <TableBody>{bills.map((bill) => <TableRow key={bill.id}><TableCell>{bill.supplier.code} · {bill.supplier.name}</TableCell><TableCell>{bill.supplier_number}</TableCell><TableCell>{bill.outstanding_minor}</TableCell><TableCell>{bill.due_day.slice(0, 10)}</TableCell>{can('accounting', 'disburse') && <TableCell><div className="flex min-w-48 gap-2"><Input name={`supplier-payment-${bill.id}`} aria-label={t('accounting.operations.payment_amount')} value={paymentAmounts[bill.id] ?? ''} onChange={(event) => setPaymentAmounts({ ...paymentAmounts, [bill.id]: event.target.value })} />
-            <Button type="button" disabled={saving || BigInt(bill.outstanding_minor) <= 0n || !/^[1-9]\d*$/.test(paymentAmounts[bill.id] ?? '')} onClick={() => window.confirm(t('accounting.operations.confirm_payment')) && void save(() => accounting.payAccountingSupplierBill(bill.id,
+            <Button type="button" disabled={saving || BigInt(bill.outstanding_minor) <= 0n || !/^[1-9]\d*$/.test(paymentAmounts[bill.id] ?? '')} onClick={async () => (await confirm(t('accounting.operations.confirm_payment'))) && void save(() => accounting.payAccountingSupplierBill(bill.id,
               { amount_minor: paymentAmounts[bill.id], payment_method: 'bank_transfer', paid_on: today() }, crypto.randomUUID()), 'accounting.operations.payment_saved')}>{t('accounting.operations.pay')}</Button></div></TableCell>}</TableRow>)}</TableBody></Table></div>}
       </Card>
     </>}

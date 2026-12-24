@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Card, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from '../ui';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useConfirm } from '../../hooks/useConfirm';
 import * as accounting from '../../api/accounting';
 
 export default function AccountingEvents() {
   const { t } = useTranslation();
   const { can } = usePermissions();
+  const { confirm, confirmDialog } = useConfirm();
   const [events, setEvents] = useState<accounting.AccountingEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState<string | null>(null);
@@ -31,7 +33,7 @@ export default function AccountingEvents() {
   }, [t]);
 
   async function retry(id: string) {
-    if (!window.confirm(t('accounting.events.confirm_retry'))) return;
+    if (!(await confirm(t('accounting.events.confirm_retry')))) return;
     setWorking(id);
     setError('');
     try {
@@ -45,6 +47,7 @@ export default function AccountingEvents() {
   return (
     <div className="space-y-4">
       <PageHeader title={t('accounting.events.title')} />
+      {confirmDialog}
       {error && <Alert variant="error">{error}</Alert>}
       {loading ? <Skeleton className="h-24" /> : events.length === 0 ? (
         <Card className="p-4"><p>{t('accounting.events.empty')}</p></Card>

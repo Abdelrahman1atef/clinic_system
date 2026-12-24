@@ -4,10 +4,12 @@ import { Alert, Button, Card, Input, PageHeader, Select, Skeleton, Table, TableB
 import * as accounting from '../../api/accounting';
 import * as providersApi from '../../api/providers';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useConfirm } from '../../hooks/useConfirm';
 
 export default function AccountingPayroll() {
   const { t } = useTranslation();
   const { can } = usePermissions();
+  const { confirm, confirmDialog } = useConfirm();
   const [providers, setProviders] = useState<providersApi.Provider[]>([]);
   const [batches, setBatches] = useState<accounting.PayrollBatch[]>([]);
   const [providerId, setProviderId] = useState('');
@@ -63,7 +65,7 @@ export default function AccountingPayroll() {
   }
 
   async function apply() {
-    if (!preview || !rows.length || !window.confirm(t('accounting.payroll.confirm_apply'))) return;
+    if (!preview || !rows.length || !(await confirm(t('accounting.payroll.confirm_apply')))) return;
     setSaving(true); setError(''); setNotice('');
     try {
       await accounting.applyPayroll(period, rows, crypto.randomUUID());
@@ -74,6 +76,7 @@ export default function AccountingPayroll() {
 
   return <div className="space-y-4">
     <PageHeader title={t('accounting.payroll.title')} />
+    {confirmDialog}
     {error && <Alert variant="error">{error}</Alert>}{notice && <Alert variant="success">{notice}</Alert>}
     {loading ? <Skeleton className="h-24" /> : <>
       {writable && <>
