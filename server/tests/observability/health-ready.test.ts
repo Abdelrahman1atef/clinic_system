@@ -49,12 +49,25 @@ describe('GET /health/ready (FR-017)', () => {
     }
   });
 
+  it('says never-run on an installation whose first backup is still ahead of it, and still answers 200 (#547)', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ready-heartbeat-'));
+    process.env.BACKUP_HEARTBEAT_FILE = path.join(dir, 'last-success');
+    try {
+      const res = await request(app).get('/health/ready');
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({ status: 'ready', backup: { state: 'never-run', reason: null } });
+    } finally {
+      delete process.env.BACKUP_HEARTBEAT_FILE;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('reports an unreadable backup file as a detail and still answers 200', async () => {
     process.env.BACKUP_HEARTBEAT_FILE = '/nonexistent/clinic/last-success';
     try {
       const res = await request(app).get('/health/ready');
       expect(res.status).toBe(200);
-      expect(res.body.data.backup).toMatchObject({ state: 'unreadable' });
+      expect(res.body.data.backup).toMatchObject({ state: 'unreadable', reason: 'directory-missing' });
     } finally {
       delete process.env.BACKUP_HEARTBEAT_FILE;
     }

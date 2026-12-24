@@ -133,6 +133,12 @@ describe('the eight §6.2 conditions (T019)', () => {
 
     jest.spyOn(backup, 'backupFreshness').mockReturnValue({ state: 'not-configured', at: null, age_seconds: null, outcome: null, reason: null, clock_skew: false });
     expect((await diagnoseConnectivity([])).conditions.find((entry) => entry.condition === 'cloud_backup')?.state).toBe('not_applicable');
+
+    // #547: neither `ok` nor "could not be read" - nothing has run, so there is nothing to have read.
+    jest.spyOn(backup, 'backupFreshness').mockReturnValue({ state: 'never-run', at: null, age_seconds: null, outcome: null, reason: null, clock_skew: false });
+    expect((await diagnoseConnectivity([])).conditions.find((entry) => entry.condition === 'cloud_backup')).toMatchObject({
+      state: 'unknown', detail: 'no backup has run on this installation yet, so there is no record to judge',
+    });
   });
 
   it('reuses an answer inside the window, refreshes after it, and never reuses one across a changed dependency list', async () => {

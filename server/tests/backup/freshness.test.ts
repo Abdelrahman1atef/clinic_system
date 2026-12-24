@@ -27,13 +27,30 @@ describe('the local backup heartbeat', () => {
     expect(backupFreshness(now, '   ').state).toBe('not-configured');
   });
 
-  it('is unreadable when the path is set and the file is not there', () => {
-    expect(backupFreshness(now, path.join(dir, 'missing')).state).toBe('unreadable');
+  // #547: a fresh installation has the path and the directory, and no file until its first backup. That is not a fault, and it must not read as one.
+  it('is never-run when the directory is there and no backup has written the file yet', () => {
+    expect(backupFreshness(now, path.join(dir, 'missing'))).toEqual({
+      state: 'never-run', at: null, age_seconds: null, outcome: null, reason: null, clock_skew: false,
+    });
+  });
+
+  // The other half: a path that leads nowhere is a wrong setting, and calling it "never run" would hide it for as long as the installation lives.
+  it('is unreadable, and says the directory is missing, when the path leads nowhere', () => {
+    expect(backupFreshness(now, path.join(dir, 'no-such-directory', 'last-success'))).toMatchObject({ state: 'unreadable', reason: 'directory-missing' });
   });
 
   it('is unreadable when the file is not the JSON backup.sh writes', () => {
     expect(backupFreshness(now, write('not json')).state).toBe('unreadable');
     expect(backupFreshness(now, write('{"finished_at":"nonsense"}')).state).toBe('unreadable');
+  });
+
+  it('names which kind of unreadable it is, in every branch', () => {
+    // A directory in the file's place is the one refusal to open that every platform and every account gives.
+    expect(backupFreshness(now, dir)).toMatchObject({ state: 'unreadable', reason: 'open-failed:EISDIR' });
+    expect(backupFreshness(now, write('not json'))).toMatchObject({ state: 'unreadable', reason: 'not-json' });
+    for (const body of ['{"finished_at":"nonsense"}', '{"outcome":"success"}', '{"finished_at":5}', 'null', '[]']) {
+      expect(backupFreshness(now, write(body))).toMatchObject({ state: 'unreadable', reason: 'no-finished-at' });
+    }
   });
 
   it('is fresh, with the run it describes', () => {
@@ -62,6 +79,7 @@ describe('the local backup heartbeat', () => {
     const freshness = backupFreshness(now, write(JSON.stringify({ outcome: 'success', finished_at: ahead })));
     expect(freshness.state).toBe('unreadable');
     expect(freshness.clock_skew).toBe(true);
+    expect(freshness.reason).toBe('clock-skew');
     expect(freshness.age_seconds).toBeNull();
   });
 
