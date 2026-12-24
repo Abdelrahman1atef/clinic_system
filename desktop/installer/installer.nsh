@@ -48,6 +48,14 @@ Var ClinicHost
 ; How many attempts the removal of an earlier name's folder has made. Declared here, with the install's other variables, because the macro that uses it is
 ; expanded into the install section.
 Var OldFolderTry
+; #674: which of the reset tool's three files did not arrive, and the sentence the recovery-code box ends with, both set by WriteResetTool.
+; Inside `BUILD_UNINSTALLER` they would be declared and never used - every reference is in the setup's own steps - and electron-builder compiles with
+; `-WX`, so the uninstaller's pass failed on `warning 6001: Variable "ResetToolMissing" not referenced or never set`. A declaration belongs in the pass
+; that uses it.
+!ifndef BUILD_UNINSTALLER
+Var ResetToolMissing
+Var ResetToolNote
+!endif
 ; 1 once the uninstall has opened its own result file, so a macro shared with the setup knows whether `$9` is a handle it may seek.
 Var UninstallResultOpen
 !macro ResolveClinicPaths
@@ -339,12 +347,14 @@ FunctionEnd
 ; The failure path matters as much as the success one: a clinic whose code was not written is a clinic whose only way back in is a restore from
 ; backup, and the person has to know that at the end of the install rather than on the morning they cannot sign in.
 Function WriteRecoveryCode
+  ; #674: the tool is copied and checked first, because both boxes below name it - the recovery-code box says where it is, and the shortcut box says it
+  ; is there. A sentence about the tool is only true if the copy has already been checked when the sentence is shown.
+  Call WriteResetTool
   ; A code that is already there is the clinic's, and this run does not get to replace it: somebody wrote it down, and the sheet in the drawer is the
   ; only copy until it is used. The repair case is the other way round - an installation made before this feature has no file at all, and gets one.
   ${If} ${FileExists} "C:\ProgramData\Kelancare\Configuration\recovery-code.txt"
     DetailPrint "This installation already has a recovery code; it was not replaced."
     !insertmacro AppendResultLine "recovery code: kept - this installation already had one, and it was not replaced"
-    Call WriteResetTool
     Return
   ${EndIf}
   DetailPrint "Writing the recovery code..."
@@ -375,7 +385,6 @@ Function WriteRecoveryCode
       MessageBox MB_ICONEXCLAMATION|MB_OK "$(MsgRecoveryCodeNotWritten)"
     ${EndIf}
   ${EndIf}
-  Call WriteResetTool
 FunctionEnd
 
 ; 079 (#531): the tool that does the reset, and the Start-menu shortcut that runs it with the rights it needs. Written on every run, including an
@@ -389,16 +398,41 @@ Function WriteResetTool
   CopyFiles /SILENT "$INSTDIR\resources\payload\deploy\windows\setup\reset-admin.ps1" "$ClinicHost\bin"
   CopyFiles /SILENT "$INSTDIR\resources\payload\deploy\windows\setup\recovery-code-acl.ps1" "$ClinicHost\bin"
   CopyFiles /SILENT "$INSTDIR\resources\payload\deploy\windows\setup\reset-admin.cmd" "$ClinicHost\bin"
-  ; The tool is asserted here, not assumed: a copy that did not happen is a shortcut to nothing, and the setup is the last place that can say so.
+  ; The tool is asserted here, not assumed, and **file by file**: `reset-admin.cmd` only starts `reset-admin.ps1`, so a setup that checked the one and
+  ; not the other reports a tool that cannot run. A copy that did not happen is a shortcut to nothing, and the setup is the last place that can say so.
+  StrCpy $ResetToolMissing ""
   ${IfNot} ${FileExists} "$ClinicHost\bin\reset-admin.cmd"
-    !insertmacro AppendResultLine "reset tool: NOT written - $ClinicHost\bin\reset-admin.cmd is missing"
-    DetailPrint "The reset tool was not copied into $ClinicHost\bin."
-  ${ElseIfNot} ${FileExists} "$ClinicHost\bin\recovery-code-acl.ps1"
-    !insertmacro AppendResultLine "reset tool: NOT complete - $ClinicHost\bin\recovery-code-acl.ps1 is missing, so the tool cannot restrict the code file"
-    DetailPrint "The reset tool is incomplete: recovery-code-acl.ps1 was not copied beside it."
-  ${Else}
-    !insertmacro AppendResultLine "reset tool: $ClinicHost\bin\reset-admin.cmd, beside the rule that restricts the code file"
+    StrCpy $ResetToolMissing "reset-admin.cmd"
   ${EndIf}
+  ${IfNot} ${FileExists} "$ClinicHost\bin\reset-admin.ps1"
+    ${If} $ResetToolMissing == ""
+      StrCpy $ResetToolMissing "reset-admin.ps1"
+    ${Else}
+      StrCpy $ResetToolMissing "$ResetToolMissing, reset-admin.ps1"
+    ${EndIf}
+  ${EndIf}
+  ${IfNot} ${FileExists} "$ClinicHost\bin\recovery-code-acl.ps1"
+    ${If} $ResetToolMissing == ""
+      StrCpy $ResetToolMissing "recovery-code-acl.ps1"
+    ${Else}
+      StrCpy $ResetToolMissing "$ResetToolMissing, recovery-code-acl.ps1"
+    ${EndIf}
+  ${EndIf}
+
+  ; **Nothing is written when the tool is incomplete.** A shortcut to a file that is not there is worse than no shortcut: the operator writes the path
+  ; down beside the recovery code and finds out it was wrong on the morning the administrator password is lost.
+  ${If} $ResetToolMissing != ""
+    StrCpy $ResetToolNote "The tool that uses this code could not be copied onto this computer: $ResetToolMissing is missing from $ClinicHost\bin."
+    !insertmacro AppendResultLine "reset tool: NOT written - $ResetToolMissing is missing from $ClinicHost\bin"
+    !insertmacro AppendResultLine "reset shortcut: NOT written - the tool it would point at is incomplete"
+    DetailPrint "The reset tool was not copied into $ClinicHost\bin: $ResetToolMissing."
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONEXCLAMATION|MB_OK "$(MsgResetToolMissing)"
+    ${EndIf}
+    Return
+  ${EndIf}
+  StrCpy $ResetToolNote "This setup puts the tool in $ClinicHost\bin."
+  !insertmacro AppendResultLine "reset tool: $ClinicHost\bin\reset-admin.cmd, beside the rule that restricts the code file"
 
   ; **Both paths go in a file, not on the command line.** The installation folder can be Arabic - this product has installed into
   ; `D:\Programing\عيادة النصر\KelanCare` - and a command line crosses the console's code page on its way to the child: the target arrives truncated at

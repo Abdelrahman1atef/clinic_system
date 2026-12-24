@@ -18,10 +18,11 @@ const boxes = lines.flatMap((text, i) => (/^\s*MessageBox\s/.test(text) ? [{ tex
 test('the recovery-code box says where this setup puts the tool, and promises nothing that is not there yet (#609)', () => {
   assert.equal(boxes.filter(({ text }) => text.includes('$(MsgRecoveryCode)')).length, 1, 'one box shows the recovery code');
   const { ENGLISH, ARABIC } = strings.get('MsgRecoveryCode');
-  // The box is shown before `WriteResetTool` copies the tool and writes the Start menu shortcut, and either can fail. So it says what the setup does,
-  // not that the tool is already in the folder, and it does not mention the shortcut.
-  assert.ok(ENGLISH.endsWith('$\\r$\\nThis setup puts the tool in $ClinicHost\\bin.'), ENGLISH);
-  assert.ok(ARABIC.endsWith('$\\r$\\nهذا التثبيت يضع الأداة التي تستخدم الرمز في $ClinicHost\\bin.'), ARABIC);
+  // The sentence about the tool is a value, not a promise: `WriteResetTool` runs before this box and sets `$ResetToolNote` to either where the tool is
+  // or which of its three files did not arrive (#674). The box still says what the setup does, never that the tool is in the folder regardless, and it
+  // does not mention the shortcut - the intent of #609 is unchanged, and the variable serves it better than the literal did.
+  assert.ok(ENGLISH.endsWith('$\\r$\\n$ResetToolNote'), ENGLISH);
+  assert.ok(ARABIC.endsWith('$\\r$\\n$ResetToolNote'), ARABIC);
   assert.doesNotMatch(ENGLISH, /shortcut|Start menu/i);
   assert.doesNotMatch(ARABIC, /اختصار|قائمة ابدأ/);
 });
