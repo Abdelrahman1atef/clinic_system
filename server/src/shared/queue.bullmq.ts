@@ -140,7 +140,12 @@ export const bullWorker = <T>(name: string, processor: JobProcessor<T>, options:
     },
     {
       connection: queueConnection(),
-      concurrency: options.concurrency,
+      // Omitted when the caller did not set it, never passed as `undefined`: BullMQ merges its defaults with `Object.assign({ concurrency: 1, ... }, opts)`,
+      // so an explicit `undefined` OVERWRITES the default 1, and the constructor's concurrency setter then throws "concurrency must be a finite number
+      // greater than 0". `WorkerOptions.concurrency` is optional at this seam, so a worker built without it must get BullMQ's own default - which is
+      // what the database driver already does (`queue.pg.ts`: `Math.max(1, options.concurrency ?? 1)`), and the two drivers have to answer the same way.
+      // Found by `tests/queue/installation-isolation.test.ts` on its first execution (#612).
+      ...(options.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
       // BullMQ's own rate limiter, which is the hosted profile's guarantee. The local profile's equivalent is the shared Postgres window in `queue.pg.ts`.
       ...(options.limiter ? { limiter: { max: options.limiter.max, duration: options.limiter.duration } } : {}),
     },
