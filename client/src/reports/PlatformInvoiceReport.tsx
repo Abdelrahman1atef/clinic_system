@@ -74,24 +74,27 @@ export const PlatformInvoiceReport = ({ invoice, rtl, language, t, qr }: Platfor
           ))}
         </View>
       </View>
-      <ReportSection
-        title={t('reports.platform_invoice.totals')}
-        rtl={rtl}
-        lines={[
-          { label: t('reports.platform_invoice.subtotal'), value: money(invoice.subtotal) },
-          { label: t('reports.platform_invoice.vat', { rate: localDigits(invoice.vat_rate, rtl) }), value: money(invoice.vat_amount) },
-          { label: t('reports.platform_invoice.total'), value: money(invoice.total) },
-          { label: t('reports.platform_invoice.paid'), value: money(invoice.amount_paid) },
-        ]}
-      />
-      {qr && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t('reports.platform_invoice.qr')}</Text>
-          <Svg width={120} height={120} viewBox={`0 0 ${qr.size} ${qr.size}`}>
-            <Path d={qr.d} fill="#000000" />
-          </Svg>
-        </View>
-      )}
+      {/* the totals and the QR are one block: a page break between them left the QR alone on page 2 */}
+      <View wrap={false}>
+        <ReportSection
+          title={t('reports.platform_invoice.totals')}
+          rtl={rtl}
+          lines={[
+            { label: t('reports.platform_invoice.subtotal'), value: money(invoice.subtotal) },
+            { label: t('reports.platform_invoice.vat', { rate: localDigits(invoice.vat_rate, rtl) }), value: money(invoice.vat_amount) },
+            { label: t('reports.platform_invoice.total'), value: money(invoice.total) },
+            { label: t('reports.platform_invoice.paid'), value: money(invoice.amount_paid) },
+          ]}
+        />
+        {qr && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{t('reports.platform_invoice.qr')}</Text>
+            <Svg width={120} height={120} viewBox={`0 0 ${qr.size} ${qr.size}`}>
+              <Path d={qr.d} fill="#000000" />
+            </Svg>
+          </View>
+        )}
+      </View>
     </ReportDocument>
   );
 };
