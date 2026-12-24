@@ -10,8 +10,20 @@ export interface PrintName {
   name_ar?: string | null;
 }
 
+/**
+ * #535: the clinic of the print context also carries its logo, so a document whose letterhead comes from the session can
+ * draw the watermark. It used to be the name alone, which left every document that passes `clinicLetterhead` and no
+ * organisation with nothing to draw.
+ */
+export interface PrintClinic extends PrintName {
+  /** The logo as a `data:` URL (react-pdf cannot read an object URL), or null when the clinic has none. */
+  logo?: string | null;
+  /** The opacity the logo's own ink asks for (`reports/watermark.ts`); absent, the shell uses its fixed fallback. */
+  logo_opacity?: number | null;
+}
+
 export interface PrintContext {
-  clinic: PrintName | null;
+  clinic: PrintClinic | null;
   user: PrintName | null;
   timeFormat: '12h' | '24h';
   t: TFunction;

@@ -1,16 +1,6 @@
-import * as organizationsApi from '../../api/organizations';
 import { buildOrganizationHeader, type ReportOrganizationHeader, type ReportPatientHeader } from '../../reports/builders';
 import { openPreview } from '../printing/previewStore';
-import { logoWatermarkOpacity } from '../../reports/watermark';
-
-/** A blob (the logo) as a `data:` URL — react-pdf cannot read an object URL. */
-const toDataUrl = (blob: Blob): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
+import { loadClinicLogo } from '../../reports/clinicLogo';
 
 /**
  * 022 R12: the letterhead of a billing document — the session's organisation (name, tax number) and its logo as a data
@@ -29,17 +19,10 @@ export const loadOrganizationHeader = async (
   taxLabel: string
 ): Promise<ReportOrganizationHeader | null> => {
   if (!org) return null;
-  let logo: string | null = null;
-  // #535: the same logo watermarks the document, at the opacity its own ink asks for
-  let logoOpacity: number | null = null;
-  try {
-    logo = await toDataUrl(await organizationsApi.fetchLogo(org.id));
-    logoOpacity = await logoWatermarkOpacity(logo);
-  } catch {
-    logo = null;
-    logoOpacity = null;
-  }
-  return buildOrganizationHeader(org, logo, taxLabel, logoOpacity);
+  // #535: the same logo watermarks the document, at the opacity its own ink asks for. `loadClinicLogo` is the one place
+  // that turns the blob into a data URL and measures its ink, so the print context and this header cannot drift apart.
+  const { logo, logo_opacity } = await loadClinicLogo(org.id);
+  return buildOrganizationHeader(org, logo, taxLabel, logo_opacity);
 };
 
 /** The patient line of a billing document from a reference that carries a display name only (invoice and payment rows). */

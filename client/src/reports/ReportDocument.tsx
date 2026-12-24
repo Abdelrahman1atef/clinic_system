@@ -265,10 +265,16 @@ export interface ReportDocumentProps {
   children: React.ReactNode;
 }
 
-/** The letterhead a clinical document without an organisation header prints: the clinic of the print context (name only - no logo or tax number are known there). */
+/**
+ * The letterhead a clinical document without an organisation header prints: the clinic of the print context. It carries the
+ * logo and its derived opacity as well as the name (#535) - without them the watermark had nothing to draw on the five
+ * clinical documents that take their letterhead from the session rather than from an organisation header.
+ */
 const contextLetterhead = (): ReportOrganizationHeader | null => {
   const clinic = getPrintContext()?.clinic;
-  return clinic ? { name: clinic.name, name_ar: clinic.name_ar ?? null } : null;
+  return clinic
+    ? { name: clinic.name, name_ar: clinic.name_ar ?? null, logo: clinic.logo ?? null, logo_opacity: clinic.logo_opacity ?? null }
+    : null;
 };
 
 const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
