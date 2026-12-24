@@ -4,7 +4,7 @@ import { runAsOrganization } from '../../src/shared/request-context';
 import { withRequestOrganization } from '../../src/config/db';
 import { createStockItem, createSupplier, listStockBalances, receiveStock } from '../../src/modules/accounting/costs.service';
 import { activateAccountingBook } from '../../src/modules/accounting/opening.service';
-import { openLocalBook } from '../../src/modules/accounting/local-book.service';
+import { localDayIn, openLocalBook } from '../../src/modules/accounting/local-book.service';
 import { prepareBookSetup } from '../../src/modules/accounting/book-setup.service';
 import { STARTER_CHART } from '../../src/modules/accounting/starter-chart';
 
@@ -154,7 +154,9 @@ describe('the stock kept before the book (079 WP-15 T122-02)', () => {
     // `captureAccountingSource` refuses a second capture that differs - so this is the state that tells the two replay paths apart.
     await asClinic(organization.id, (tx) => receiveStock(tx, {
       organizationId: organization.id, actorId: owner.id, idempotencyKey: `receipt-after-${item.id}`,
-      body: { supplier_id: supplier.id, branch_id: branch.id, receipt_number: 'R-3', received_on: day,
+      // On the cutover day or later: `captureAccountingSource` refuses a receipt dated before the book opened, and the cutover day is the
+      // clinic's own day, so it is read from the same helper the install path uses.
+      body: { supplier_id: supplier.id, branch_id: branch.id, receipt_number: 'R-3', received_on: localDayIn('Africa/Cairo'),
         lines: [{ item_id: item.id, quantity_milli: '1000', unit_cost_minor: '1500' }] },
     }));
 
@@ -212,22 +214,17 @@ describe('the stock kept before the book (079 WP-15 T122-02)', () => {
     }))).rejects.toMatchObject({ status: 409, messageKey: 'accounting.stock_opening_accounts_missing' });
   });
 
-  it('refuses to open a branch whose stock values below zero', async () => {
-    const { organization, owner, item, branch } = await clinicWithStock('Stock opening negative clinic');
+  it('cannot open on a negative balance, because the table refuses to store one', async () => {
+    const { organization, item, branch } = await clinicWithStock('Stock opening negative clinic');
     const book = await prisma.accountingBook.findUniqueOrThrow({ where: { organization_id: organization.id } });
-    // A branch that issued more than it ever held: the balance is the defect the opening must not carry into the balance sheet.
-    await prisma.accountingStockBalance.update({
+    // The reason `linesFor` carries no negative guard: `accounting_stock_balances` has CHECK ("quantity_milli" >= 0) and
+    // CHECK ("value_minor" >= 0) (20261205150000_accounting_supplier_stock/migration.sql:36-37), so the state a guard would protect
+    // against cannot exist. If this case ever starts passing, the constraint is gone and the opening needs the guard back.
+    await expect(prisma.accountingStockBalance.update({
       where: { organization_id_book_id_item_id_branch_id: {
         organization_id: organization.id, book_id: book.id, item_id: item.id, branch_id: branch.id } },
       data: { quantity_milli: -1000n, value_minor: -1500n },
-    });
-    await asClinic(organization.id, (tx) => prepareBookSetup(tx, organization.id, owner.id, {
-      cutover_day: day, fiscal_start_month: 1, stock_method: 'moving_average', accounts: [...STARTER_CHART],
-    }));
-
-    await expect(asClinic(organization.id, (tx) => activateAccountingBook(tx, {
-      organizationId: organization.id, bookId: book.id, actorId: owner.id, lines: [], items: [],
-    }))).rejects.toMatchObject({ status: 409, messageKey: 'accounting.stock_opening_negative' });
+    })).rejects.toThrow(/check constraint/);
   });
 
   it('opens a clinic with no stock exactly as before', async () => {

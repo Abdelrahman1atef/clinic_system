@@ -52,7 +52,6 @@
     "stock_layer_reconciliation_required": "The stock layers have to be reconciled before this can be posted.",
     "stock_opening_accounts_missing": "This book's chart has no inventory account or no opening-balance equity account, so the stock on hand cannot be opened with it.",
     "stock_opening_already_entered": "The stock you hold is brought into the opening automatically. Remove the inventory line you entered and try again.",
-    "stock_opening_negative": "The stock on hand has a negative value, so the book cannot open with it. Correct the stock first.",
     "stock_method_invalid": "The stock valuation method is not valid.",
     "stock_movement_duplicate_item": "The same item appears twice in this movement.",
     "stock_transfer_target_invalid": "The branch you are transferring to is not valid.",

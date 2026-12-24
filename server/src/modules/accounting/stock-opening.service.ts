@@ -60,8 +60,11 @@ async function openingAccounts(tx: Prisma.TransactionClient, organizationId: str
 /**
  * The lines that reconcile a set of stock items: one debit to inventory and one credit to opening equity per branch.
  *
- * A branch whose stock values below zero is refused rather than posted: a negative stock balance is a data defect (a movement issued more
- * than the branch ever held), and an opening that credits inventory would carry the defect into the first balance sheet the clinic reads.
+ * No branch can open on a negative amount, and there is deliberately no guard for it here: `accounting_stock_balances` carries
+ * `CHECK ("quantity_milli" >= 0)` and `CHECK ("value_minor" >= 0)`
+ * (`prisma/migrations/20261205150000_accounting_supplier_stock/migration.sql:36-37`), so a negative balance cannot be written, let alone
+ * summed. A guard that no state can reach is the same defect as a catch that no error can reach: it reads as protection and is never
+ * exercised. `stock-opening.test.ts` pins the constraint instead, so if it is ever dropped that case fails and the guard belongs here.
  */
 function linesFor(
   items: readonly OpeningItem[],
@@ -73,7 +76,6 @@ function linesFor(
   const lines: PostingLine[] = [];
   let totalMinor = 0n;
   for (const [branchId, amount] of [...perBranch.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    if (amount < 0n) throw conflict('accounting.stock_opening_negative');
     if (amount === 0n) continue;
     totalMinor += amount;
     lines.push({ accountId: accounts.inventory, branchId, debitMinor: amount, creditMinor: 0n });
