@@ -44,7 +44,9 @@ describe('the hosted profile is unchanged (079 T020-01, OPS-10)', () => {
       heartbeat: 'external',
       trial: true,
       singleTenant: false,
-      mfa: true,
+      // The owner's decision of 2026-12-24 removed the second factor from every profile, hosted included. This record is key by key so a change to
+      // it is a diff a reviewer reads, and that is what makes this line a record of a decision rather than an accident.
+      mfa: false,
     });
   });
 

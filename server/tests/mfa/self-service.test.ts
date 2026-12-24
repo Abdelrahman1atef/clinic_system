@@ -10,6 +10,7 @@ import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
 import { PLATFORM_API, createAdmin, platformBearer, platformSignIn, stepUp, type PlatformSessionInfo } from '../setup/platform';
 import { settle } from '../../src/modules/platform-audit/platform-audit.service';
 import * as authRepository from '../../src/modules/auth/auth.repository';
+import { issueChallenge } from '../../src/shared/challenge';
 import bcrypt from 'bcryptjs';
 
 /** 028 US7 (MVP v1.23 §6 rule 22, FR-034, FR-035): the user's own factor, an administrator's reset and the console's reset. */
@@ -76,10 +77,12 @@ describe('own factor', () => {
     expect(fresh.status).toBe(200);
     expect(fresh.body.data.recovery_codes).toHaveLength(10);
     expect(outbox.some((m) => m.to === me.email && m.subject === msg('mail.factor_regenerated_subject'))).toBe(true);
-    const signIn = await request(app).post('/api/v1/auth/login').send({ email: me.email, password: ADMIN_PASSWORD });
-    const oldCode = await request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: signIn.body.data.challenge_token, recovery_code: on.recoveryCodes[0] });
+    // A challenge is minted here rather than taken from a sign-in: since the owner's decision of 2026-12-24 a sign-in never issues one, and the
+    // endpoint it feeds is kept and still has to refuse a replaced code.
+    const token = await issueChallenge('clinic', { user_id: me.userId, organization_id: ctx.organizationId, purpose: 'code' });
+    const oldCode = await request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: token, recovery_code: on.recoveryCodes[0] });
     expect(oldCode.status).toBe(401);
-    const newCode = await request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: signIn.body.data.challenge_token, recovery_code: fresh.body.data.recovery_codes[0] });
+    const newCode = await request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: token, recovery_code: fresh.body.data.recovery_codes[0] });
     expect(newCode.status).toBe(200);
     await authRepository.clearLoginFailures(me.userId);
 

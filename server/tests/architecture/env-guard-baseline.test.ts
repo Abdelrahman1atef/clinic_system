@@ -72,8 +72,8 @@ describe('the deployment profile derives its capabilities in one place', () => {
       trial: true,
       // #130: a hosted deployment is a platform holding many clinics; only a clinic's own machine is single-tenant.
       singleTenant: false,
-      // #557: a second factor exists on a hosted deployment, and can be enrolled and required there.
-      mfa: true,
+      // #557 put a second factor on a hosted deployment. The owner removed it from every profile on 2026-12-24, and this record says so.
+      mfa: false,
     });
   });
 

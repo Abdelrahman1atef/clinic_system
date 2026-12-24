@@ -3,6 +3,7 @@ import app from '../../src/app';
 import { resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, ADMIN_PASSWORD, type SeededContext } from '../setup/auth';
 import { createStaff, enrolFactor } from '../setup/mfa';
+import { issueChallenge } from '../../src/shared/challenge';
 import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
 import { env } from '../../src/config/env';
 import redis from '../../src/config/redis';
@@ -61,9 +62,12 @@ describe('parallel sign-in guesses (audit AUD-22)', () => {
     const staff = await createStaff(ctx, ['doctor']);
     await enrolFactor(staff.userId);
     const first = await login(staff.email, ADMIN_PASSWORD);
-    expect(first.body.data.challenge).toBe('code');
+    // No challenge from a sign-in any more (owner's decision, 2026-12-24); the endpoint is still rate-limited, so the burst is aimed at a challenge
+    // minted directly. That is the shape a reversal would put back in front of a person.
+    expect(first.body.data.challenge).toBeUndefined();
+    const token = await issueChallenge('clinic', { user_id: staff.userId, organization_id: ctx.organizationId, purpose: 'code' });
     const answers = statuses(
-      await Promise.all(Array.from({ length: BURST }, () => request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: first.body.data.challenge_token, code: '000000' })))
+      await Promise.all(Array.from({ length: BURST }, () => request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: token, code: '000000' })))
     );
     expect(count(answers, 401)).toBeLessThanOrEqual(env.LOGIN_MAX_FAILURES);
     expect(count(answers, 401) + count(answers, 423)).toBe(BURST);

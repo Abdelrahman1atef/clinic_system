@@ -483,14 +483,15 @@ export type DeploymentCapabilities = {
    */
   singleTenant: boolean;
   /**
-   * 079 (owner decision, 2026-12-23): **the second factor is a hosted feature.** A clinic installs this on one machine, the person who set it up is the
-   * person standing at it, and the phone would be the only key to the clinic's own records - so the local profile has no authenticator at all: no
-   * enrolment step after the password, no six-digit prompt, and no enforcement for an account that enrolled one before this changed. `hosted` keeps it
-   * exactly as it was, because there a clinic manager's account is reachable from anywhere.
+   * **The second factor is off, on every profile - the owner's decision of 2026-12-24.** It was a hosted-only feature from 2026-12-23; he then had it
+   * removed from hosted as well, and was told once, plainly, what that costs: hosted is the only surface reachable from the internet, so a leaked
+   * password now stands between someone and a clinic's patient records with nothing behind it. He confirmed. This is a decision, not an oversight, and
+   * the record of it is the register's entry for that date.
    *
-   * The feature is not removed: the endpoints, the tables and their tests stay, and `MFA_ENFORCE_PRIVILEGED` still turns the *requirement* off on
-   * hosted. This flag is the profile-level switch, and it is checked before both the privileged rule and the organisation's `mfa_required_for_all` -
-   * "off for a local installation" that a setting could switch back on is not off, and the account it would lock out is the clinic's only Owner.
+   * The feature is not deleted, so this is one line to reverse: the endpoints, the tables, the enrolment and challenge code and their tests all stay, and
+   * they still work when a capability object asks for them - which is what the cases that exercise those endpoints hand in explicitly. What no
+   * installation asks for any more is the requirement itself, and this flag is checked before both the privileged rule and the organisation's
+   * `mfa_required_for_all`, so neither can switch it back on. An account that enrolled a factor on a build that asked for one signs in without it.
    */
   mfa: boolean;
 };
@@ -508,7 +509,9 @@ export const capabilitiesOf = (vars: Pick<typeof env, 'DEPLOYMENT_PROFILE' | 'LO
     heartbeat: local ? 'file' : 'external',
     trial: !local,
     singleTenant: local,
-    mfa: !local,
+    // The owner's decision of 2026-12-24: no second factor on any profile. Kept as a capability rather than removed with the code, so reversing it is
+    // this line and the client contract does not change shape when it happens.
+    mfa: false,
   };
 };
 
