@@ -7152,6 +7152,9 @@
   },
   "modules": {
     "core": {
+      "accounting": {
+        "name": "المحاسبة"
+      },
       "patients": {
         "name": "المرضى"
       },
@@ -7173,11 +7176,20 @@
       "documents": {
         "name": "المستندات"
       },
+      "equipment": {
+        "name": "المعدات"
+      },
+      "inventory": {
+        "name": "المخزون"
+      },
       "plans": {
         "name": "خطط العلاج"
       },
       "prescriptions": {
         "name": "الوصفات الطبية"
+      },
+      "procurement": {
+        "name": "المشتريات"
       },
       "billing": {
         "name": "الفوترة",
