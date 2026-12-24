@@ -46,6 +46,20 @@ describe('password step', () => {
     expect(cookie).toBeTruthy();
   });
 
+  /**
+   * #694: `verifyFactor` recorded the sign-in on the account and `startSession` does not, so the password-only path calls `touchLogin` itself. A line that
+   * exists only because the step it replaced did it, with nothing that fails when it is dropped, is the shape this change was caught by twice - so this
+   * case reads the row.
+   */
+  it('records the sign-in on the account, as the second step used to', async () => {
+    const admin = await createAdmin();
+    const before = await prisma.platformAdmin.findUniqueOrThrow({ where: { id: admin.id }, select: { last_login_at: true } });
+    expect(before.last_login_at).toBeNull();
+    await platformSignIn(app, admin);
+    const after = await prisma.platformAdmin.findUniqueOrThrow({ where: { id: admin.id }, select: { last_login_at: true } });
+    expect(after.last_login_at).not.toBeNull();
+  });
+
   // #694: an administrator the old flow left in `pending_factor` has nothing left to set up. Every guarded route reads `status === 'active'`, so the
   // sign-in clears the status rather than handing out a session that is refused on its first request.
   it('signs in an administrator left pending_factor by the old flow, and clears the status', async () => {

@@ -80,6 +80,9 @@ describe('invite → accept → set up the authenticator', () => {
 
     // Signed in, and a support role still cannot read the administrator list.
     expect((await request(app).get(`${PLATFORM_API}/admins`).set(platformBearer(accepted.body.data.access_token))).status).toBe(403);
+    // #694: the invitation ends in a session the way a sign-in does, so it records the sign-in too - the console's list is where an owner reads who has
+    // been in.
+    expect((await prisma.platformAdmin.findFirstOrThrow({ where: { email: 'new.support@platform.test' } })).last_login_at).not.toBeNull();
   });
 
   it('refuses a duplicate e-mail (any case), a bad role and a weak invited password', async () => {

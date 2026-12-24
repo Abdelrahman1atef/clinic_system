@@ -197,6 +197,11 @@ export const login = async (email: string, password: string, ctx: PlatformContex
     // And the other thing the second step used to do: `verifyFactor` records the sign-in on the account. Without it an operator's last sign-in would stop
     // moving on the console's own list, which is the record an owner reads when someone asks who has been in.
     await adminRepository.touchLogin(admin.id);
+    // What deliberately does not run here is `codeSignInPolicy`. It recorded `auth.factor_downgrade` / `auth.factor_recovery` and mailed the operator when a
+    // **code** was used by someone holding passkeys, and returned `register_passkey` so the console asked them to enrol one. No code is used on this path,
+    // so there is no downgrade to record and no recovery to announce - the audit trail says `auth.login.succeeded` with `method: password`, which is what
+    // happened. The consequence worth knowing: an operator is never *prompted* to register a passkey now, because the prompt was a consequence of a code
+    // sign-in; passkeys still work for step-up where an operator has one.
     return startSession(signedIn, ctx);
   }
 
