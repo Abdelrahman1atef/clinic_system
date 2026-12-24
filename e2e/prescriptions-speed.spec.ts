@@ -175,7 +175,7 @@ test('a set printed in three clicks, the print in Arabic, and the Receptionist p
   await test.step('RX16: the Receptionist sees the prescription ready on the Today board and prints it', async () => {
     await switchUser(page, RECEPTIONIST.email, RECEPTIONIST.password, 'en');
     await page.goto('/dashboard');
-    const row = page.getByRole('row', { name: new RegExp(patientName) }).first();
+    const row = await rowOf(page, patientName);
     await expect(row).toBeVisible({ timeout: 30_000 });
     const reprinted = page.waitForResponse(isPost(/\/api\/v1\/report-events$/), { timeout: 60_000 });
     await boardAction(page, row, t('en', 'today.actions.print_prescription'));
@@ -186,7 +186,7 @@ test('a set printed in three clicks, the print in Arabic, and the Receptionist p
   });
 
   await test.step('RX17: the Receptionist sends the prescription to the patient from the same card (the log channel delivers it)', async () => {
-    const row = page.getByRole('row', { name: new RegExp(patientName) }).first();
+    const row = await rowOf(page, patientName);
     await boardAction(page, row, t('en', 'today.actions.send_prescription'));
     const dialog = page.getByTestId('prescription-send-dialog');
     await expect(dialog).toBeVisible({ timeout: 20_000 });
@@ -196,6 +196,18 @@ test('a set printed in three clicks, the print in Arabic, and the Receptionist p
     await expect(page.getByText(t('en', 'prescriptions.send.sent', { number })).first()).toBeVisible();
   });
 });
+
+/**
+ * The Today board row of this attempt's patient. A row's accessible name is every cell joined, so a plain regex on it matches the
+ * wrong patient: `Karim Speedwell 2` (a retry's name) also matches the first attempt's row, whose next cell starts `24 Dec ...`.
+ * That only shows on a retry, and it is how RX17 opened the other patient's menu and found no *Send prescription* in it. The
+ * patient's own button carries the name alone, so the row is the one that holds it.
+ */
+async function rowOf(page: Page, name: string) {
+  const row = page.getByRole('row').filter({ has: page.getByRole('button', { name, exact: true }) }).first();
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  return row;
+}
 
 /**
  * A row's action by its name: inline on the row, else under the overflow menu (the board keeps the primary actions

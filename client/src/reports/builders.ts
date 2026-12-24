@@ -316,6 +316,11 @@ export interface ReportOrganizationHeader {
   address_ar?: string | null;
   payment_instructions_ar?: string | null;
   logo?: string | null;
+  /**
+   * #535: the opacity the logo is drawn at as the document's watermark, derived from the logo's own ink when the caller measured it
+   * (`reports/watermark.ts`). Absent or null keeps the fallback, so a document built without a measurement still prints a mark.
+   */
+  logo_opacity?: number | null;
 }
 
 /** The letterhead of an organisation; `null` when there is not even a name to print. */
@@ -331,7 +336,8 @@ export const buildOrganizationHeader = (
     payment_instructions_ar?: string | null;
   } | null | undefined,
   logo: string | null | undefined,
-  taxLabel: string
+  taxLabel: string,
+  logoOpacity?: number | null
 ): ReportOrganizationHeader | null =>
   org?.name
     ? {
@@ -345,6 +351,9 @@ export const buildOrganizationHeader = (
         address_ar: org.address_ar || null,
         payment_instructions_ar: org.payment_instructions_ar || null,
         logo: logo || null,
+        // #535: the opacity is carried only when a caller measured it, so a header built without a measurement keeps the shape it
+        // always had and `ReportDocument` falls back to the standard opacity rather than reading a null.
+        ...(logoOpacity === undefined || logoOpacity === null ? {} : { logo_opacity: logoOpacity }),
       }
     : null;
 

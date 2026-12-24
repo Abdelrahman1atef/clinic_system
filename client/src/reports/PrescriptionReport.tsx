@@ -21,6 +21,8 @@ export interface PrescriptionReportProps {
   letterhead: Letterhead;
   /** The clinic's logo as a data URL (react-pdf cannot read an object URL), or null. */
   logo: string | null;
+  /** #535: the opacity the logo watermarks the page at, derived from the logo's ink; the fallback when unmeasured. */
+  logoOpacity?: number | null;
   /** Fixed to the prescription's language. */
   t: TFunction;
   /** Fixed to the other language — the second half of every heading. */
@@ -61,7 +63,7 @@ const ageText = (months: number | null, t: TFunction): string | null => {
   return months < 24 ? t('prescriptions.report.age_months', { count: months }) : t('prescriptions.report.age_years', { count: Math.floor(months / 12) });
 };
 
-export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOther, locale, qr }: PrescriptionReportProps & { qr: QrPath | null }) => {
+export const PrescriptionReport = ({ prescription: rx, letterhead, logo, logoOpacity, t, tOther, locale, qr }: PrescriptionReportProps & { qr: QrPath | null }) => {
   const rtl = rx.print_language === 'ar';
   // Planner decision of 2026-11-08: a prescription prints Western digits on every line, the footer and the dates included - its drug names and doses are Latin and a pharmacist
   // reads them, and FR-003 wants one digit system per document. (053 D6 only fixes the Latin generic names and the directions in the patient's language.)
@@ -144,7 +146,7 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
       rtl={rtl}
       size={clinic?.paper_size === 'a4' ? 'A4' : 'A5'}
       watermark={rx.status === 'cancelled' ? both('prescriptions.report.cancelled') : undefined}
-      organization={clinic ? { name: clinic.name, name_ar: clinic.name_ar, tax_id: clinic.license_number, tax_id_label: both('prescriptions.report.clinic_license'), logo } : null}
+      organization={clinic ? { name: clinic.name, name_ar: clinic.name_ar, tax_id: clinic.license_number, tax_id_label: both('prescriptions.report.clinic_license'), logo, logo_opacity: logoOpacity ?? null } : null}
       patient={patient ? { ...patient } : undefined}
       compactLineSpacing={a5}
       latinDigits

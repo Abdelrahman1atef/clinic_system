@@ -94,6 +94,18 @@ describe('PrescriptionReport', () => {
     expect(text(render({ print_language, prescriber_snapshot: { ...prescriber, assets: { signature: null, stamp } } }))).toContain(stamp);
   });
 
+  it('#535: hands the clinic logo and the opacity derived from it to the page, and keeps CANCELLED alone on a cancelled one', () => {
+    const logo = 'data:image/png;base64,CLINIC-LOGO';
+    const props = { letterhead, t: i18n.getFixedT('en'), tOther: i18n.getFixedT('ar'), locale: 'en-GB', qr: { d: 'M2 2h1v1h-1z', size: 25 } };
+    const plain = PrescriptionReport({ prescription: issued(), logo, logoOpacity: 0.11, ...props });
+    expect(plain.props.organization).toMatchObject({ logo, logo_opacity: 0.11 });
+    expect(plain.props.watermark).toBeUndefined();
+    const cancelled = PrescriptionReport({ prescription: issued({ status: 'cancelled', cancel_reason: 'Wrong drug' }), logo, logoOpacity: 0.11, ...props });
+    // the label is still the document's mark, and it still reads CANCELLED
+    expect(cancelled.props.watermark).toMatch(/CANCELLED/);
+    expect(cancelled.props.organization).toMatchObject({ logo, logo_opacity: 0.11 });
+  });
+
   it('gives ReportDocument the page size and the mark', () => {
     const doc = ReportDocument({ title: 't', rtl: false, size: 'A5', watermark: 'CANCELLED', children: null });
     const page = doc.props.children as { props: { size: string; children: unknown[] } };

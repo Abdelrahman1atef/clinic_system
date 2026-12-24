@@ -16,6 +16,8 @@ import {
 export interface ReviewNoticeProps {
   notice: ReviewNotice;
   logo: string | null;
+  /** #535: the opacity the logo watermarks the page at, derived from the logo's ink; the fallback when unmeasured. */
+  logoOpacity?: number | null;
   tEn: TFunction;
   tAr: TFunction;
   /** The interface language - the locale of the dates only. */
@@ -30,7 +32,7 @@ const local = StyleSheet.create({
   wording: { marginTop: 10 },
 });
 
-export const ReviewNoticeReport = ({ notice, logo, tEn, tAr, language }: ReviewNoticeProps) => {
+export const ReviewNoticeReport = ({ notice, logo, logoOpacity, tEn, tAr, language }: ReviewNoticeProps) => {
   const tr = { tEn, tAr };
   const pair = pairOf(tr);
   const { letterhead, follow_up: followUp, doctor } = notice;
@@ -38,7 +40,7 @@ export const ReviewNoticeReport = ({ notice, logo, tEn, tAr, language }: ReviewN
   const on = notice.encounter.encounter_date.slice(0, 10);
 
   return (
-    <VisitDocumentPage size="A4" language={language}>
+    <VisitDocumentPage size="A4" language={language} logo={logo} logoOpacity={logoOpacity}>
       <LetterheadBlock letterhead={letterhead} logo={logo} tr={tr} />
       <TitleBlock title={pairOf(tr, ' - ')('visitDocumentReports.title_review')} />
       {/* a notice needs the patient's name and file number only: it stays one short page */}

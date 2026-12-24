@@ -6,6 +6,7 @@ import { getPrintContext } from './printContext';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
 import { PRINT } from './printStandard';
 import { footGap, isMeasuring, noteLayout } from './paperFit';
+import { WATERMARK_BOX, WATERMARK_OPACITY } from './watermark';
 
 export { PRINT };
 
@@ -113,6 +114,15 @@ export const styles = StyleSheet.create({
   watermark: {
     position: 'absolute' as const, top: '42%', left: 0, right: 0, textAlign: 'center' as const, fontSize: 54, fontWeight: 700, color: '#b00020',
     opacity: 0.18, transform: 'rotate(-30deg)',
+  },
+  /**
+   * #535: the clinic's logo behind the content, in the band `reports/watermark.ts` places it in. Its opacity is the logo's own
+   * (derived from how dark the logo is), so a pale logo is not lost and a black one is not a slab; it is never drawn on a page that
+   * already carries a state label - the mark of a cancelled document stays the only one.
+   */
+  watermarkImage: {
+    position: 'absolute' as const, top: WATERMARK_BOX.top, left: WATERMARK_BOX.left, width: WATERMARK_BOX.width, height: WATERMARK_BOX.height,
+    objectFit: 'contain' as const,
   },
 });
 
@@ -270,10 +280,16 @@ export interface ReportDocumentProps {
   children: React.ReactNode;
 }
 
-/** The letterhead a clinical document without an organisation header prints: the clinic of the print context (name only - no logo or tax number are known there). */
+/**
+ * The letterhead a clinical document without an organisation header prints: the clinic of the print context. It carries the
+ * logo and its derived opacity as well as the name (#535) - without them the watermark had nothing to draw on the five
+ * clinical documents that take their letterhead from the session rather than from an organisation header.
+ */
 const contextLetterhead = (): ReportOrganizationHeader | null => {
   const clinic = getPrintContext()?.clinic;
-  return clinic ? { name: clinic.name, name_ar: clinic.name_ar ?? null } : null;
+  return clinic
+    ? { name: clinic.name, name_ar: clinic.name_ar ?? null, logo: clinic.logo ?? null, logo_opacity: clinic.logo_opacity ?? null }
+    : null;
 };
 
 const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
@@ -284,6 +300,11 @@ const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
 /** Shared page shell for every report: patient header, interface direction, Cairo font (R27); 053: the paper size and a mark. */
 export const ReportDocument = ({ title, patient, rtl, organization: given, notation, size = 'A4', watermark, footerClinic, latinDigits, clinicLetterhead, metaLines, compactLineSpacing, anchor, children }: ReportDocumentProps) => {
   const organization = given ?? (clinicLetterhead ? contextLetterhead() : null);
+  // #535: the clinic's logo watermarks the document unless the document already carries a state label (a cancelled prescription's
+  // CANCELLED, the test-document label of an e-invoice). One mark per document; a clinic with no logo gets no mark at all.
+  const logoWatermark = !watermark && organization?.logo
+    ? { src: organization.logo, opacity: organization.logo_opacity ?? WATERMARK_OPACITY.fallback }
+    : null;
   const page = size === 'A5' ? styles.pageA5 : styles.page;
   // the paper is the document's own size: a document's height never depends on how much content it happens to carry (#464, owner decision of 2026-12-23)
   const paper = size;
@@ -328,6 +349,7 @@ export const ReportDocument = ({ title, patient, rtl, organization: given, notat
           {watermark}
         </Text>
       )}
+      {logoWatermark && <Image fixed src={logoWatermark.src} style={[styles.watermarkImage, { opacity: logoWatermark.opacity }]} />}
       {compactLineSpacing ? <View style={styles.pageCompact}>{body}</View> : body}
       {!isMeasuring() && (footGap() !== null ? <View style={{ height: footGap() as number }} /> : <View style={styles.anchorSpacer} />)}
       {anchor && <View style={styles.anchor}>{anchor}</View>}

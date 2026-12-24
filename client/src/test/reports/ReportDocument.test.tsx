@@ -133,3 +133,89 @@ describe('ReportDocument — the A5 leading rides on the text, never on the Page
     expect(wrapped).toBe(false);
   });
 });
+
+/**
+ * #535: the clinic's logo watermarks the document. The mark is the organisation's own logo (the one the letterhead draws), it is derived from the logo's
+ * ink, it is absent when the clinic has no logo, and it never sits on a document that already carries a state label - a cancelled prescription keeps
+ * CANCELLED as its only mark.
+ */
+describe('#535 — the clinic logo as the watermark', () => {
+  const logo = 'data:image/png;base64,CLINIC-LOGO';
+  const pageOf = (element: { props: { children: unknown } }) => element.props.children as { props: { children: unknown } };
+  // the page's content sits inside the direction provider (`RtlProvider`), so unwrap one level
+  const childrenOf = (page: { props: { children: unknown } }) => {
+    const children = page.props.children;
+    const list = Array.isArray(children) ? children : [children];
+    return list.flatMap((child) => {
+      const inner = (child as { props?: { children?: unknown } } | null)?.props?.children;
+      return Array.isArray(inner) ? inner : [child];
+    });
+  };
+  const imagesOf = (page: { props: { children: unknown } }) =>
+    childrenOf(page).filter((child) => (child as { type?: { displayName?: string } } | null)?.type?.displayName === 'Image');
+
+  it('draws the logo behind the content at the opacity derived from it', () => {
+    const doc = ReportDocument({ title: 't', rtl: false, organization: { name: 'Smile Clinic', logo, logo_opacity: 0.11 }, children: null });
+    const images = imagesOf(pageOf(doc));
+    expect(images).toHaveLength(1);
+    expect((images[0] as { props: { src: string } }).props.src).toBe(logo);
+    expect((images[0] as { props: { style: unknown[] } }).props.style).toEqual([styles.watermarkImage, { opacity: 0.11 }]);
+    // `fixed` is what makes it a watermark rather than a first-page mark: without it pages 2 onward of a long report are unmarked, and every other
+    // assertion in this file stays green, so the prop itself is the property and it is asserted on the element that carries it.
+    expect((images[0] as { props: { fixed?: boolean } }).props.fixed).toBe(true);
+    // behind the content: the mark is drawn before the body of the document
+    const order = childrenOf(pageOf(doc)).map((child) => (child as { type?: { displayName?: string } } | null)?.type?.displayName ?? String(child));
+    expect(order.indexOf('Image')).toBeLessThan(order.length - 1);
+    expect(order.indexOf('Image')).toBeGreaterThan(-1);
+  });
+
+  it('repeats the mark on every page, not only the first', () => {
+    // A multi-page document draws its page element once and @react-pdf repeats what is `fixed` on each page it lays out. Removing the prop would leave
+    // page 1 marked and pages 2 onward blank, which no other case here and no export pin would notice - the harness pins page one.
+    const doc = ReportDocument({ title: 't', rtl: false, organization: { name: 'Smile Clinic', logo, logo_opacity: 0.11 }, children: null });
+    const marks = childrenOf(pageOf(doc)).filter((child) => {
+      const displayName = (child as { type?: { displayName?: string } } | null)?.type?.displayName;
+      return displayName === 'Image' || displayName === 'Text';
+    });
+    const image = marks.find((child) => (child as { type?: { displayName?: string } }).type?.displayName === 'Image');
+    expect((image as { props: { fixed?: boolean } }).props.fixed).toBe(true);
+    // the state label is the other mark, and it repeats for the same reason. Walk the tree rather than one level: the label is wrapped in the
+    // direction provider, and a search that assumes its depth is a second thing that can rot.
+    const labelled = ReportDocument({ title: 't', rtl: false, watermark: 'CANCELLED', organization: { name: 'Smile Clinic', logo: null }, children: null });
+    const withStyle = (element: unknown, style: unknown, seen: unknown[] = []): { props: { fixed?: boolean } }[] => {
+      if (element === null || typeof element !== 'object' || seen.includes(element)) return [];
+      seen.push(element);
+      const node = element as { props?: { style?: unknown; children?: unknown }; type?: unknown };
+      const here = node.props?.style === style ? [node as { props: { fixed?: boolean } }] : [];
+      const children = node.props?.children;
+      const list = Array.isArray(children) ? children : children === undefined ? [] : [children];
+      return [...here, ...list.flatMap((child) => withStyle(child, style, seen))];
+    };
+    const labels = withStyle(labelled, styles.watermark);
+    expect(labels).toHaveLength(1);
+    expect(labels[0].props.fixed).toBe(true);
+  });
+
+  it('draws it at the fallback opacity when nothing measured the logo', () => {
+    const images = imagesOf(pageOf(ReportDocument({ title: 't', rtl: false, organization: { name: 'Smile Clinic', logo }, children: null })));
+    expect((images[0] as { props: { style: unknown[] } }).props.style).toEqual([styles.watermarkImage, { opacity: 0.06 }]);
+  });
+
+  it('draws no mark at all when the clinic has set no logo', () => {
+    expect(imagesOf(pageOf(ReportDocument({ title: 't', rtl: false, organization: { name: 'Smile Clinic', logo: null }, children: null })))).toHaveLength(0);
+    expect(imagesOf(pageOf(ReportDocument({ title: 't', rtl: false, children: null })))).toHaveLength(0);
+  });
+
+  it('keeps a state label as the only mark of a document that carries one', () => {
+    const doc = ReportDocument({ title: 't', rtl: false, watermark: 'CANCELLED', organization: { name: 'Smile Clinic', logo, logo_opacity: 0.11 }, children: null });
+    expect(imagesOf(pageOf(doc))).toHaveLength(0);
+    // the label itself is untouched: same style, same place, still printed
+    expect(serialize(doc)).toContain('CANCELLED');
+    expect(styles.watermark).toMatchObject({ top: '42%', opacity: 0.18, transform: 'rotate(-30deg)' });
+  });
+
+  it('places the mark in the band the print standard reserves for it, on both papers', () => {
+    expect(styles.watermarkImage).toMatchObject({ top: '28%', left: '22.5%', width: '55%', height: '26%', objectFit: 'contain' });
+    expect(JSON.stringify(styles.watermarkImage)).not.toMatch(/rotate|scaleX/);
+  });
+});

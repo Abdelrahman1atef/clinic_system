@@ -6,6 +6,7 @@ import type { DetailedReport, Letterhead, ReviewNotice, VisitDocument, VisitDocu
 import { getPreference } from '../../preferences/store';
 import { printPdf } from '../billing/reportHeaders';
 import { printLabelMode } from '../dental/teeth';
+import { logoWatermarkOpacity } from '../../reports/watermark';
 import { saveBlob } from '../../utils/download';
 
 /**
@@ -36,12 +37,14 @@ const translators = async () => {
   return { tEn: i18n.getFixedT('en'), tAr: i18n.getFixedT('ar') };
 };
 
-const logoOf = async (letterhead: Letterhead): Promise<string | null> => {
-  if (!letterhead.clinic?.has_logo) return null;
+/** #535: the letterhead's logo and the opacity it watermarks the page at (measured from the logo's own ink). */
+const logoOf = async (letterhead: Letterhead): Promise<{ logo: string | null; logoOpacity: number | null }> => {
+  if (!letterhead.clinic?.has_logo) return { logo: null, logoOpacity: null };
   try {
-    return await toDataUrl(await organizationsApi.fetchLogo(letterhead.clinic.id));
+    const logo = await toDataUrl(await organizationsApi.fetchLogo(letterhead.clinic.id));
+    return { logo, logoOpacity: await logoWatermarkOpacity(logo) };
   } catch {
-    return null;
+    return { logo: null, logoOpacity: null };
   }
 };
 
@@ -50,9 +53,9 @@ export const medicalRestFileName = (doc: Pick<VisitDocument, 'number'>) => `medi
 export const reviewNoticeFileName = (notice: ReviewNotice) => `review-notice-${notice.encounter.encounter_number}.pdf`;
 
 export const medicalReportPdf = async (doc: VisitDocumentWithLetterhead, visitCancelled: boolean): Promise<Blob> => {
-  const [{ tEn, tAr }, logo] = await Promise.all([translators(), doc.kind === 'medical_rest_recommendation' ? null : logoOf(doc.letterhead)]);
+  const [{ tEn, tAr }, read] = await Promise.all([translators(), doc.kind === 'medical_rest_recommendation' ? null : logoOf(doc.letterhead)]);
   const { buildMedicalReportBlob } = await import('../../reports/MedicalReportReport');
-  return buildMedicalReportBlob({ document: doc, visitCancelled, logo, tEn, tAr, language: contextOf().language });
+  return buildMedicalReportBlob({ document: doc, visitCancelled, logo: read?.logo ?? null, logoOpacity: read?.logoOpacity ?? null, tEn, tAr, language: contextOf().language });
 };
 
 /** *Print*: the PDF into the browser's print dialog, and the `medical_report` report event. */
@@ -67,9 +70,9 @@ export const downloadMedicalRest = async (doc: VisitDocumentWithLetterhead): Pro
 };
 
 export const reviewNoticePdf = async (notice: ReviewNotice, _patientId: string): Promise<Blob> => {
-  const [{ tEn, tAr }, logo] = await Promise.all([translators(), logoOf(notice.letterhead)]);
+  const [{ tEn, tAr }, read] = await Promise.all([translators(), logoOf(notice.letterhead)]);
   const { buildReviewNoticeBlob } = await import('../../reports/ReviewNoticeReport');
-  return buildReviewNoticeBlob({ notice, logo, tEn, tAr, language: contextOf().language });
+  return buildReviewNoticeBlob({ notice, logo: read?.logo ?? null, logoOpacity: read?.logoOpacity ?? null, tEn, tAr, language: contextOf().language });
 };
 
 export const printReviewNotice = async (notice: ReviewNotice, patientId: string): Promise<void> => {
@@ -102,9 +105,9 @@ export const readImages = async (report: DetailedReport, imageIds: readonly stri
 };
 
 export const detailedReportPdf = async (report: DetailedReport, _patientId: string, imageIds: readonly string[]): Promise<Blob> => {
-  const [{ tEn, tAr }, logo, images] = await Promise.all([translators(), logoOf(report.letterhead), readImages(report, imageIds)]);
+  const [{ tEn, tAr }, read, images] = await Promise.all([translators(), logoOf(report.letterhead), readImages(report, imageIds)]);
   const { buildDetailedReportBlob } = await import('../../reports/DetailedReport');
-  return buildDetailedReportBlob({ report, logo, images, tEn, tAr, language: contextOf().language, toothMode: printLabelMode(getPreference('tooth_label_mode')) });
+  return buildDetailedReportBlob({ report, logo: read?.logo ?? null, logoOpacity: read?.logoOpacity ?? null, images, tEn, tAr, language: contextOf().language, toothMode: printLabelMode(getPreference('tooth_label_mode')) });
 };
 
 export const printDetailedReport = async (report: DetailedReport, patientId: string, imageIds: readonly string[]): Promise<void> => {

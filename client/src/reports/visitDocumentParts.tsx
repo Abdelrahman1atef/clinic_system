@@ -6,6 +6,7 @@ import { ageParts, formatLongAny } from '../utils/date';
 import { styles as base } from './ReportDocument';
 import { PRINT } from './printStandard';
 import { PageFooter } from './PageFooter';
+import { WATERMARK_BOX, WATERMARK_OPACITY } from './watermark';
 
 /**
  * v1.63.14 (MVP §29 VD9): the parts the three visit-document prints share - the letterhead, the centred title, a labelled box, wording paragraphs, a table, the page
@@ -64,6 +65,11 @@ const s = StyleSheet.create({
   },
   sampleText: { fontSize: 24, fontWeight: 700, color: '#b00020', textAlign: 'center' as const },
   cancelledMark: { position: 'absolute' as const, top: '38%', left: 0, right: 0, alignItems: 'center' as const, opacity: 0.16, transform: 'rotate(-30deg)' },
+  /** #535: the clinic's logo behind the content, in the band `reports/watermark.ts` places it in (never beside a state mark). */
+  watermark: {
+    position: 'absolute' as const, top: WATERMARK_BOX.top, left: WATERMARK_BOX.left, width: WATERMARK_BOX.width, height: WATERMARK_BOX.height,
+    objectFit: 'contain' as const,
+  },
   cancelledText: { fontSize: 60, fontWeight: 700, color: '#b00020', textAlign: 'center' as const },
 });
 
@@ -272,10 +278,20 @@ export interface PageMarks {
   sample?: [string, string];
 }
 
-/** The page shell of the three prints: a light page, the marks on every page, the content. Never carries a code or a QR (decision of 2026-11-06). */
-export const VisitDocumentPage = ({ size, marks = {}, language, children }: { size: 'A4' | 'A5'; marks?: PageMarks; language: string; children: React.ReactNode }) => (
+/**
+ * The page shell of the three prints: a light page, the marks on every page, the content. Never carries a code or a QR (decision of 2026-11-06).
+ *
+ * #535: the clinic's logo is the page's watermark, drawn behind the content. A page that already carries a mark of its own (a cancelled
+ * report, an unconfirmed wording's sample mark) keeps that mark alone - one mark per page, the rule `reports/watermark.ts` states.
+ */
+export const VisitDocumentPage = ({ size, marks = {}, language, logo, logoOpacity, children }: {
+  size: 'A4' | 'A5'; marks?: PageMarks; language: string; logo?: string | null; logoOpacity?: number | null; children: React.ReactNode;
+}) => (
   <Document>
     <Page size={size} style={size === 'A5' ? base.pageA5 : base.page}>
+      {!marks.cancelled && !marks.sample && logo && (
+        <Image fixed src={logo} style={[s.watermark, { opacity: logoOpacity ?? WATERMARK_OPACITY.fallback }]} />
+      )}
       {marks.cancelled && (
         <View fixed style={s.cancelledMark}>
           <Text style={s.cancelledText}>{marks.cancelled[0]}</Text>
