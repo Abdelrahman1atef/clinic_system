@@ -109,7 +109,7 @@ async function restartApi() {
   }
   for (let attempt = 0; attempt < 30; attempt += 1) {
     try {
-      await call('GET', '/health/live', { timeoutMs: 1500 });
+      await call('GET', '/health', { timeoutMs: 1500 });
     } catch {
       break;
     }

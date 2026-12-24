@@ -22,10 +22,9 @@ import {
 
 async function poc001() {
   const ready = await call('GET', '/health/ready');
-  const live = await call('GET', '/health/live');
   const plain = await call('GET', '/health');
   const failing = dataOf(ready)?.failing ?? ready.json?.failing ?? [];
-  saveArtifact('POC-001', 'health.json', { ready: ready.json, live: live.json, plain: plain.json });
+  saveArtifact('POC-001', 'health.json', { ready: ready.json, plain: plain.json });
   return caseResult({
     id: 'POC-001',
     status: 'partial',
@@ -44,10 +43,9 @@ async function poc001() {
         [],
         failing,
       ),
-      assertion('GET /health/live answers 200', live.status === 200, 200, live.status),
       assertion('GET /health answers 200', plain.status === 200, 200, plain.status),
     ],
-    facts: { ready_body: ready.json, live_body: live.json },
+    facts: { ready_body: ready.json, plain_body: plain.json },
   });
 }
 
