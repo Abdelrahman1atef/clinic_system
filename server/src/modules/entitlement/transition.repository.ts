@@ -219,7 +219,8 @@ export const tally = async (tx: Prisma.TransactionClient, organizationId: string
     tx.accountingStockLayer.count({ where }),
     tx.accountingJournal.count({ where }),
     tx.accountingPeriod.count({ where: { ...where, status: 'open' } }),
-    tx.accountingPeriod.count({ where: { ...where, status: 'closed' } }),
+    // A closed period is a published one: `AccountingPeriodStatus` has open, in_review and published, and publishing is what closes it.
+    tx.accountingPeriod.count({ where: { ...where, status: 'published' } }),
     tx.accountingSourceEvent.count({ where: { ...where, status: 'pending' } }),
     tx.accountingStockBalance.aggregate({ where, _sum: { quantity_milli: true } }),
   ]);

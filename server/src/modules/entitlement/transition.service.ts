@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { conflict } from '../../shared/errors';
+import { recordWithin } from '../audit/audit.service';
 import {
   bitsOf,
   compare,
@@ -144,7 +145,7 @@ export const applySwitch = async (tx: Prisma.TransactionClient, input: SwitchInp
   if (unexpectedDifferences(differences, NOTHING_MOVES).length > 0) throw conflict('errors.transition_moved_stock');
 
   const revision = current + 1;
-  await repository.recordApplied(tx, {
+  const row = await repository.recordApplied(tx, {
     organizationId: input.organizationId,
     key: input.idempotencyKey,
     directionId: direction.id,
@@ -153,6 +154,20 @@ export const applySwitch = async (tx: Prisma.TransactionClient, input: SwitchInp
     revision,
     actorId: input.actorId,
     differences,
+  });
+
+  await recordWithin(tx, {
+    organization_id: input.organizationId,
+    user_id: input.actorId,
+    action: 'update',
+    entity_type: 'organization_access',
+    entity_id: row.id,
+    description: `access switch ${direction.from} -> ${direction.to}`,
+    changes: {
+      access_state: { before: direction.from, after: direction.to },
+      revision: { before: current, after: revision },
+      approved_by: { before: null, after: input.approvedBy ?? null },
+    },
   });
 
   return { replayed: false, directionId: direction.id, revision, from, to: input.to, checks: decision.checks, differences };
