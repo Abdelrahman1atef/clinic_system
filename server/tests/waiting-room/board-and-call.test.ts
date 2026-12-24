@@ -65,9 +65,15 @@ describe('waiting room: the board and Call patient (rules 25–27)', () => {
     const opened = await post(ctx.doctor.token, 'encounters', { appointment_id: apt.id, chief_complaint: 'Checkup' });
     expect(opened.status).toBe(201);
     const receptionistNotes = await list(ctx.receptionist.token);
-    expect(receptionistNotes.body.data.items).toEqual(expect.arrayContaining([
-      expect.objectContaining({ audible: true, title: 'Visit opened', action_url: expect.stringContaining(apt.id) }),
-    ]));
+    // #537 (owner 2026-12-23): opening a visit still reaches the desk's bell and still refreshes its boards, but it no longer
+    // chimes — the person who opened the visit hears the notification too. The check-in arrival asserted above keeps its chime,
+    // so what changed is this one key, not appointment notices.
+    const visitOpened = (receptionistNotes.body.data.items as { action_url: string | null; title: string }[]).filter(
+      (item) => item.action_url?.includes(apt.id) && item.title === 'Visit opened',
+    );
+    expect(visitOpened).toHaveLength(1);
+    expect(visitOpened[0]).toMatchObject({ type: 'appointment', is_read: false, action_url: expect.stringContaining(apt.id) });
+    expect(visitOpened[0]).not.toHaveProperty('audible');
   });
 
 

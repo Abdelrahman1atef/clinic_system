@@ -198,10 +198,12 @@ export default function AlertsBell() {
         },
       });
     }
-    const activity = arrivals.filter((note) => note.audible);
-    if (activity.length > 0) window.dispatchEvent(new Event(VISIT_ACTIVITY_EVENT));
-    if (activity.some((note) => note.type === 'payment')) window.dispatchEvent(new Event(BILLING_ACTIVITY_EVENT));
-    if ((chat && chatSound) || activity.length > 0) playChime({ quiet: true });
+    // The refresh events go out for every arrival; `audible` decides only whether the chime plays. A visit opened at the desk is silent on purpose
+    // (#537), and that must not leave the board waiting for its 30-second poll: the event is what refreshes it at once.
+    if (arrivals.length > 0) window.dispatchEvent(new Event(VISIT_ACTIVITY_EVENT));
+    if (arrivals.some((note) => note.type === 'payment')) window.dispatchEvent(new Event(BILLING_ACTIVITY_EVENT));
+    const audible = arrivals.filter((note) => note.audible);
+    if ((chat && chatSound) || audible.length > 0) playChime({ quiet: true });
   }, [chatSound, markRead, navigate, notifications, t, toast]);
 
   const markAllRead = async () => {
