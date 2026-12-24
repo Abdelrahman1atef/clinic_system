@@ -8,16 +8,14 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, createUserWithRoles } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
-import { IMAGE_MAX_BYTES } from '../../src/shared/images';
+import { IMAGE_UPLOAD_MAX_BYTES } from '../../src/shared/images';
+import { jpeg, png } from '../documents/fixtures';
 import { COUNTRIES, countryOf, isCountryCode } from '../../src/shared/countries';
 import { createAppointment, seedCycleContext, type CycleContext } from '../cycle/fixtures';
 
-const jpeg = (size = 16) => {
-  const buf = Buffer.alloc(size, 1);
-  buf.set([0xff, 0xd8, 0xff, 0xe0]);
-  return buf;
-};
-const png = () => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 1, 2, 3]);
+// #518: an upload is now decoded before it is stored, so a signature followed by filler is refused as
+// `image.invalid_type` - correctly, since no decoder can read it. The valid-image fixtures are the real 8x8
+// encodings from the documents fixtures; only the deliberately invalid ones stay local.
 const gif = () => Buffer.from('GIF89a----', 'ascii');
 const pdf = () => Buffer.from('%PDF-1.4\n1 0 obj\n<< >>\nendobj\n%%EOF');
 
@@ -229,7 +227,9 @@ describe('staff photo (POST /users/:id/avatar, POST /users/me/avatar, GET /users
   it.each([
     ['a GIF', gif(), 'me.gif', 'image.invalid_type'],
     ['a PDF named .jpg', pdf(), 'me.jpg', 'image.invalid_type'],
-    ['3 MB', jpeg(IMAGE_MAX_BYTES + 1), 'big.jpg', 'image.too_large'],
+    // #518: a photograph over the stored ceiling is resized and stored, not refused - that is the point of the resize. What is
+    // refused here is a file larger than the upload itself allows, which never reaches a decoder.
+    ['21 MB', Buffer.alloc(IMAGE_UPLOAD_MAX_BYTES + 1, 1), 'huge.jpg', 'image.too_large'],
   ])('refuses %s with 422 and keeps the previous photo', async (_label, buffer, name, key) => {
     for (const send of [() => upload(ctx.ownerToken, ctx.doctor.id, { buffer, name }), () => uploadOwn(ctx.doctor.token, { buffer, name })]) {
       const before = await avatarOf(ctx.doctor.id);
@@ -344,7 +344,8 @@ describe('patient nationality and photo (POST/PUT /patients, POST/GET /patients/
   it.each([
     ['a GIF', gif(), 'p.gif', 'image.invalid_type'],
     ['a PDF named .png', pdf(), 'p.png', 'image.invalid_type'],
-    ['3 MB', jpeg(IMAGE_MAX_BYTES + 1), 'big.jpg', 'image.too_large'],
+    // #518: see the staff-photo table above - the ceiling that refuses an upload is the upload's own, not the stored one.
+    ['21 MB', Buffer.alloc(IMAGE_UPLOAD_MAX_BYTES + 1, 1), 'huge.jpg', 'image.too_large'],
   ])('refuses %s with 422 and keeps the previous photo', async (_label, buffer, name, key) => {
     const before = await photoKey(ctx.patientId);
     const res = await upload(ctx.receptionist.token, ctx.patientId, { buffer, name });

@@ -1,22 +1,20 @@
+import { randomBytes } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import request from 'supertest';
+import sharp from 'sharp';
 import app from '../../src/app';
 import { env } from '../../src/config/env';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { ADMIN_EMAIL, ADMIN_PASSWORD, bearer, createUserWithRoles, loginAs, seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
-import { IMAGE_MAX_BYTES, imageKey, isImageKey, readImage, removeImage, storeImage } from '../../src/shared/images';
+import { IMAGE_MAX_BYTES, IMAGE_MAX_EDGE, IMAGE_UPLOAD_MAX_BYTES, imageKey, isImageKey, readImage, removeImage, storeImage } from '../../src/shared/images';
 
-const jpeg = (size = 16) => {
-  const buf = Buffer.alloc(size, 1);
-  buf.set([0xff, 0xd8, 0xff, 0xe0]);
-  return buf;
-};
-const png = () => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 1, 2, 3]);
-const gif = () => Buffer.from('GIF89a----', 'ascii');
-const pdf = () => Buffer.from('%PDF-1.4\n1 0 obj\n<< >>\nendobj\n%%EOF');
+// #518: the pictures come from the shared fixtures, which are real 8x8 images. A signature followed by a few bytes was enough
+// while an upload was judged on its signature alone; the resize now decodes every image, and a file that only looks like one is
+// refused - correctly - so a fixture that is not an image would be testing the refusal rather than the upload.
+import { gif, jpeg, pdf, png } from '../documents/fixtures';
 
 const stored = (key: string) => path.join(env.UPLOAD_DIR, key);
 
@@ -146,13 +144,28 @@ describe('organisation logo (POST/GET /organizations/:id/logo)', () => {
     expect(fs.existsSync(stored(before as string))).toBe(true);
   });
 
-  it('accepts exactly 2 MB and refuses one byte more with 422 image.too_large', async () => {
-    const atLimit = await upload(owner, { buffer: jpeg(IMAGE_MAX_BYTES), name: 'max.jpg' });
-    expect(atLimit.status).toBe(200);
+  it('brings a phone photograph under the stored ceiling instead of refusing it, and refuses one the upload cannot carry', async () => {
+    // #516/#518: the 2 MB ceiling describes what is stored and what the plan is charged for, not what a clinic may choose in
+    // the camera app. The case is a real phone photograph, both ways it is too big: 4000x3000 is well over the longest edge a
+    // stored picture keeps, and noise at that size will not compress under the ceiling, so the arrival genuinely is several
+    // megabytes and the test cannot pass on a small file wearing a label.
+    const photograph = await sharp(randomBytes(4000 * 3000 * 3), { raw: { width: 4000, height: 3000, channels: 3 } })
+      .jpeg({ quality: 90 })
+      .toBuffer();
+    expect(photograph.length).toBeGreaterThan(IMAGE_MAX_BYTES);
+    const over = await upload(owner, { buffer: photograph, name: 'photo.jpg' });
+    expect(over.status).toBe(200);
+    const storedKey = over.body.data.logo as string;
+    // What lands on disk is the bounded picture, not the arrival: inside the stored ceiling and inside the edge bound.
+    expect(fs.statSync(stored(storedKey)).size).toBeLessThanOrEqual(IMAGE_MAX_BYTES);
+    const storedMeta = await sharp(fs.readFileSync(stored(storedKey))).metadata();
+    expect(Math.max(storedMeta.width ?? 0, storedMeta.height ?? 0)).toBeLessThanOrEqual(IMAGE_MAX_EDGE);
+
+    // What is still refused is a file bigger than the upload itself allows, before anything decodes it.
     const before = await currentKey();
-    const over = await upload(owner, { buffer: jpeg(IMAGE_MAX_BYTES + 1), name: 'big.jpg' });
-    expect(over.status).toBe(422);
-    expect(over.body.message).toBe(msg('image.too_large'));
+    const tooBig = await upload(owner, { buffer: jpeg(IMAGE_UPLOAD_MAX_BYTES + 1), name: 'huge.jpg' });
+    expect(tooBig.status).toBe(422);
+    expect(tooBig.body.message).toBe(msg('image.too_large'));
     expect(await currentKey()).toBe(before);
   });
 
