@@ -4331,9 +4331,10 @@
         ],
         "x-required-permissions": [
           {
-            "mode": "all",
+            "mode": "any",
             "permissions": [
-              "accounting:prepare"
+              "accounting:prepare",
+              "inventory:prepare"
             ]
           }
         ],
@@ -4694,9 +4695,10 @@
         ],
         "x-required-permissions": [
           {
-            "mode": "all",
+            "mode": "any",
             "permissions": [
-              "accounting:prepare"
+              "accounting:prepare",
+              "inventory:prepare"
             ]
           }
         ],
@@ -4911,9 +4913,10 @@
         ],
         "x-required-permissions": [
           {
-            "mode": "all",
+            "mode": "any",
             "permissions": [
-              "accounting:prepare"
+              "accounting:prepare",
+              "inventory:prepare"
             ]
           }
         ],
@@ -5372,9 +5375,10 @@
         ],
         "x-required-permissions": [
           {
-            "mode": "all",
+            "mode": "any",
             "permissions": [
-              "accounting:prepare"
+              "accounting:prepare",
+              "procurement:prepare"
             ]
           }
         ],
