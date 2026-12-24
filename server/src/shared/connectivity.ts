@@ -158,6 +158,7 @@ const diagnoseCloudBackup = (): Observation => {
   if (backup.state === 'fresh') return degraded('the last backup finished but reported a failure');
   if (backup.state === 'stale') return degraded('the last backup is older than the expected interval');
   if (backup.state === 'not-configured') return notApplicable('no backup heartbeat is configured on this installation, so there is no backup to judge');
+  if (backup.state === 'never-run') return unknown('no backup has run on this installation yet, so there is no record to judge');
   return unknown('the backup record could not be read');
 };
 

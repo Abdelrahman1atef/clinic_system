@@ -184,7 +184,8 @@ describe('the heartbeat the service writes for /health/ready', () => {
     expect(heartbeatFrom(emptyState())).toBeNull();
     expect(writeHeartbeat(file, emptyState())).toBe(false);
     expect(fs.existsSync(file)).toBe(false);
-    expect(backupFreshness(NOW, file).state).toBe('unreadable');
+    // #547: the service is installed and its first run is still ahead of it, which is not a record that cannot be read.
+    expect(backupFreshness(NOW, file).state).toBe('never-run');
   });
 
   it('records a timed-out run as a failure, never as a success with no reason', () => {

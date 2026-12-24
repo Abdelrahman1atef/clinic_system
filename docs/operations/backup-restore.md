@@ -96,13 +96,20 @@ people act on them:
 | **a stale backup** | the application serves, and the last backup is older than twice the hourly interval | a person, soon |
 
 A backup that is behind is never a reason to take the clinic's app away from a dentist mid-patient. `backup.state` is `not-configured` on a hosted
-installation (which pings a URL instead of writing a file), `unreadable` when the configured file cannot be read **or is dated more than a minute
-ahead of now**, and `fresh` or `stale` from the file `backup.sh` writes.
+installation (which pings a URL instead of writing a file), `never-run` when the file's directory is there and no backup has written the file yet (every
+local installation until its first run), `unreadable` when the configured file cannot be read **or is dated more than a minute ahead of now**, and
+`fresh` or `stale` from the file `backup.sh` writes.
 
-`unreadable` covers both causes on purpose, and `clock_skew: true` says which one it is: a file that reads and parses perfectly is `unreadable`
-when its timestamp is in the future, because its age cannot be trusted. If a monitor pages you with `unreadable`, check the machine's clock before
-you go looking at permissions and mounts - the file may be fine and the time wrong. A fifth state was considered and rejected: one cause does not
-justify a word every reader would have to hold, and the flag carries the distinction for anyone who needs it.
+`unreadable` always carries a `reason`, so read that first:
+
+| `reason` | What to look at |
+| --- | --- |
+| `directory-missing` | `BACKUP_HEARTBEAT_FILE` points at a directory that does not exist |
+| `open-failed:<code>` | the file is there and the API could not open it: `EACCES` and `EPERM` are permissions |
+| `not-json`, `no-finished-at` | the file is damaged, or something else wrote it |
+| `clock-skew` | the file is fine and the machine's clock is not; `clock_skew: true` says the same |
+
+A wrong clock has no state of its own: the reason and the flag carry it. `never-run` does have one (#547), because it is not a fault and `unreadable` is.
 
 ## What each run records — and where the clinic sees it
 
