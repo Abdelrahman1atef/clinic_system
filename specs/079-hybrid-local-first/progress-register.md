@@ -161,6 +161,18 @@ product questions the plan was built around without answering.
 | Commercial model | **Perpetual use of the version bought, plus paid updates after a year** | Matches the owner's own rule that clinical operation never expires while commercial change keeps a horizon (OD-32), and it is what a small clinic expects to buy | #625, #626, and the licence file |
 | Re-activation after a disaster restore (OD-34's open half) | **The clinic's Owner alone, recorded in the audit log.** No vendor confirmation, no support code | Needs no internet, which is the point of a local installation, and it keeps the vendor out of the clinic's own recovery | WP-05's runbook, and the write-lock the restore leaves behind |
 
+### What the spare-key decision does and does not mean
+
+Recorded with the decision above, because the two are easy to read as one and they are not.
+
+- **Encrypted cloud backup and spare-key custody are two separate choices.** Cloud backup is optional and paid, and the clinic owns its data. With cloud backup alone we hold only encrypted copies, the clinic keeps the means to decrypt, and we cannot recover the contents if the clinic loses all of its recovery material.
+- **Spare-key custody is a separate opt-in, off by default.** Only with written consent, given at the moment the clinic enables it, may we hold a spare key and use it to help restore their backups with their authorisation. It changes who can decrypt, not who owns the data. Enrolling in backup alone, silence, or existing use is not consent to key custody.
+- **The no-access promise therefore covers the baseline and names the exception.** The wording below is **proposed future customer wording, not a published term**: nothing implements the custody tier yet and no customer terms have been published. "The data is the clinic's and we have no access to it" stays true for every clinic that does not opt in.
+
+> Proposed future customer wording: "Your clinic's data is yours. Backups are optional and encrypted; without your written consent we cannot read them, and if you ask us to keep a spare key we can help you restore them - that is the only case in which we can."
+
+**Not resolved here, and deliberately not promised:** what exactly the consent covers, and what happens to the spare key if the clinic withdraws it or stops being a customer. Neither a deletion deadline nor a recovery guarantee is written down, because neither is defined.
+
 **Still open, and not to be built on:**
 
 - **#430 - a sole clinic Owner who loses the authenticator.** The premise has narrowed: the second factor is a **hosted** feature, and a local installation has none at all - `capabilitiesOf` sets `mfa: !local`, `isRequired` returns false before any other rule, and `challengeKind` returns null for an enrolled account rather than locking the person out (`server/src/config/env.ts`, `server/src/modules/mfa/mfa.service.ts`). So on the desktop product an Owner signs in with the password alone and there is no authenticator to lose; what remains is the hosted case, where recovery codes are the only way back and the CLI resets a platform administrator rather than a clinic user. The owner is being asked which of those he meant.
