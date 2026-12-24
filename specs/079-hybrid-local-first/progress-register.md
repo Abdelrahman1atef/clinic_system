@@ -145,6 +145,27 @@ Append a scoped row when a lead is assigned or an authorized change is proposed.
 | Contract or migration ID | Producer and version | Consumers | Predecessor and reservation | Compatibility and recovery | Review and test evidence |
 |---|---|---|---|---|---|
 
+## Owner decisions recorded 24 December 2026 (product and commercial)
+
+Answered by the owner in one sitting, in reply to a list of nine questions. Seven are settled and recorded here with the basis each rests on; two are visibly
+open at the end and nothing is built on them until they are answered. These are not OD-numbered plan decisions except where noted - they are the commercial and
+product questions the plan was built around without answering.
+
+| Decision | What was decided | Basis, and what it settles | Where it lands |
+|---|---|---|---|
+| Expected clinic count, first year | **Ten.** Plan at that ceiling rather than treating scale as unknown | The answer to a question open since 17 December. It settles that the vendor-side admin tool and the paid hosted backup are needed work, not options to run by hand for a handful of clinics | WP-02's hosted profile, WP-24, and the backup option in WP-05 |
+| Desktop shell and the browser | **Both.** The desktop app sits beside the browser rather than replacing it | Closes the open half of the 17 December desktop decision. One local server already serves both, so the browser costs nothing and gives the reception desk a second screen | `desktop/`, `clinic.local`, and the hosted profile's own web delivery |
+| Backup key: a spare held by the vendor | **One spare copy, held by us, off by default, enabled with the clinic's written consent - and no ceremony around it.** His instruction was explicitly against complexity here | Resolves the disagreement between his words of 18 December ("موافقه ان نحفظه عندنا احتياطى") and the record's reading ("no key; a lost key means unreadable"). The consent requirement is what keeps it compatible with "the data is the clinic's and we have no access to it" | WP-05 key custody, and the clinic's own restore path |
+| Packaging | **One installer for every clinic, plus a signed per-clinic licence file** | His "build per client" of 17 December is superseded. One artefact to test and sign, and the feature set a clinic bought travels in the file | WP-03 T128 and the licensing model below |
+| Governing law | **Egyptian law** | The half of #626 that was asked and answered. **The liability limit is not decided** - he answered the law only, so #626 stays open for that half rather than being closed with it | `LICENSE`, #626 |
+| Commercial model | **Perpetual use of the version bought, plus paid updates after a year** | Matches the owner's own rule that clinical operation never expires while commercial change keeps a horizon (OD-32), and it is what a small clinic expects to buy | #625, #626, and the licence file |
+| Re-activation after a disaster restore (OD-34's open half) | **The clinic's Owner alone, recorded in the audit log.** No vendor confirmation, no support code | Needs no internet, which is the point of a local installation, and it keeps the vendor out of the clinic's own recovery | WP-05's runbook, and the write-lock the restore leaves behind |
+
+**Still open, and not to be built on:**
+
+- **#430 - a sole clinic Owner who loses the authenticator.** The premise has narrowed: the second factor is a **hosted** feature, and a local installation has none at all - `capabilitiesOf` sets `mfa: !local`, `isRequired` returns false before any other rule, and `challengeKind` returns null for an enrolled account rather than locking the person out (`server/src/config/env.ts`, `server/src/modules/mfa/mfa.service.ts`). So on the desktop product an Owner signs in with the password alone and there is no authenticator to lose; what remains is the hosted case, where recovery codes are the only way back and the CLI resets a platform administrator rather than a clinic user. The owner is being asked which of those he meant.
+- **#604 - corrections to the shipped clinical lists.** He asked whether the question was about the clinic's own content; it is not. It is the product's own lists - drugs, diagnoses, procedure codes - that ship with a release: a correction to one of them never reaches a clinic that already installed the older release, while the clinic's own edits are untouched either way. Awaiting his answer on whether a signed content update the clinic applies and may refuse is the right shape.
+
 ## Open decision coordinators
 
 The owner decides. WP-23 records decisions and preserves contributors from the prompts. These open decisions have one coordinator each. OD-40 is approved for method only, and **OD-20, OD-21, OD-32 and OD-41 were answered by the owner on 2026-12-24**; the plan master's §33 still lists them as open because the master changes only through change control, so this register is where their state lives until WP-23 amends it.
@@ -154,7 +175,7 @@ The owner decides. WP-23 records decisions and preserves contributors from the p
 | WP-02 | OD-32, OD-41 - **both answered 2026-12-24**, recorded in [the matrix §6](work-packages/wp-02/availability-matrix.md): clinical operation never expires, commercial change keeps a horizon, ZATCA stays off in a local installation, and the draft and conflict rules stand as written |
 | WP-03 | OD-16, OD-17, OD-35 |
 | WP-04 | OD-33, OD-42 |
-| WP-05 | OD-13 decided and implemented (T038-02); OD-34 decided 2026-12-18 (edition protection), incident authority still open |
+| WP-05 | OD-13 decided and implemented (T038-02); OD-34 decided 2026-12-18 (edition protection), and **its incident authority was answered on 2026-12-24**: the clinic's Owner alone, recorded in the audit log ([owner decisions](#owner-decisions-recorded-24-december-2026-product-and-commercial)) |
 | WP-06 | OD-15, OD-18 |
 | WP-07 | OD-01, OD-02, OD-03, OD-04, OD-07, OD-08, OD-09, OD-10, OD-31, OD-37 |
 | WP-08 | OD-05, OD-06 |
