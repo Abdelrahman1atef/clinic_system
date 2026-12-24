@@ -86,13 +86,16 @@ export const withdrawRefundRequest = async (req: Request, res: Response) =>
  * reader can already see on an invoice, which is what `permissions.ts` already says beside the row: "a patient's or an invoice's
  * payments stay whole". So `scopeOf` is not consulted here, and the branch is checked in `paymentTicket`.
  */
-/** `GET /payments/:id/ticket` - v1.63.12, MVP §12 rule 46 (Payments Read, and a full invoice read). */
-/** #446: the ticket is a document of the invoice, so the caller's Invoices Read decides it - the same grants the invoice routes resolve. */
-const invoiceReadOf = async (req: Request): Promise<paymentService.InvoiceRead> => {
+/** The two grants the ticket judges by, resolved the same way the invoice and payment routes resolve theirs. */
+const ticketAccessOf = async (req: Request): Promise<paymentService.TicketAccess> => {
   const grants = (await permissionService.effectivePermissions(currentUser(req).id)) ?? [];
-  const scope = permissionService.permissionScopes(grants)['invoices:read'];
-  return scope === 'all' || scope === 'summary' ? scope : 'none';
+  const scopes = permissionService.permissionScopes(grants);
+  const invoice = scopes['invoices:read'];
+  return {
+    invoiceRead: invoice === 'all' || invoice === 'summary' ? invoice : 'none',
+    paymentsRead: scopes['payments:read'] === 'all' ? 'all' : 'own',
+  };
 };
 
 export const getTicket = async (req: Request, res: Response) =>
-  successResponse(res, await paymentService.paymentTicket(req.params.id as string, actorOf(req), await invoiceReadOf(req)));
+  successResponse(res, await paymentService.paymentTicket(req.params.id as string, actorOf(req), await ticketAccessOf(req)));

@@ -46,6 +46,16 @@ describe('billing: the collection ticket of a payment (§12 rule 46)', () => {
     expect(res.status).toBe(201);
     return res.body.data as { id: string; payment_number: string };
   };
+  const billedVisitBy = async (token: string, patient: string, name: string, price: string) => {
+    const visit = await startVisit(app, token, { patient_id: patient, chief_complaint: 'Pain' });
+    expect((await post(token, `encounters/${visit.id}/procedures`, { name, unit_price: price })).status).toBe(201);
+    const done = await post(token, `encounters/${visit.id}/complete`);
+    expect(done.status).toBe(200);
+    const id = done.body.data.invoice_id as string;
+    expect((await post(ctx.accountant.token, `invoices/${id}/issue`)).status).toBe(200);
+    return id;
+  };
+
   const billedVisit = async (patient: string, name: string, price: string) => {
     const visit = await startVisit(app, ctx.doctor.token, { patient_id: patient, chief_complaint: 'Pain' });
     expect((await post(ctx.doctor.token, `encounters/${visit.id}/procedures`, { name, unit_price: price })).status).toBe(201);
@@ -158,17 +168,23 @@ describe('billing: the collection ticket of a payment (§12 rule 46)', () => {
     expect((await ticket(ctx.receptionist.token, first.id)).body.data.qr).toEqual({ text: 'QRTEXT-PHASE1', test: false });
   });
 
-  // The boundary recorded on #446 (an agent-recorded note of the owner's answer): a non-reader stays refused. A doctor's Invoices Read
-  // is `summary`, which shows no payment rows at all, so the ticket is not theirs - even when the invoice is attributed to them.
-  it('a summary invoice reader is refused', async () => {
-    // The invoice is the fixture doctor's own (the visit was started by them, so the attribution is already recorded and the trigger
-    // that keeps it immutable refuses any rewrite), and they still do not get the ticket: a summary read shows no payment rows.
-    expect((await ticket(ctx.doctor.token, first.id)).status).toBe(404);
+  // The Owner's rule (24 Dec): a reader may print the ticket if they collected the payment, OR they can read the invoice at all, OR
+  // their Payments Read is `all`. Wider than master for one case - a summary invoice reader who is not the collector - and that
+  // widening is deliberate. The four directions below cover it.
+  it('a summary invoice reader who collected the payment gets the ticket', async () => {
+    const mine = await pay(ctx.doctor.token, invoiceId, '5.00');
+    expect((await ticket(ctx.doctor.token, mine.id)).status).toBe(200);
   });
 
-  // The other half of the same boundary: no Invoices Read at all. Payments Read alone is not a way into an invoice's data, so the
-  // refusal is the one a payment outside this organisation gets.
-  it('a reader who cannot read the invoice at all is refused - the ticket is not a way into an invoice', async () => {
+  it('a summary invoice reader who did not collect the payment gets the ticket - the widening the owner decided', async () => {
+    // an invoice of the second doctor's, paid by the accountant: the reader can read the invoice (summary), did not collect it, and
+    // their payments read is `own` - master refused exactly this reader
+    const otherInvoice = await billedVisitBy(ctx.otherDoctor.token, patientId, 'Sealant', '40.00');
+    const paid = await pay(ctx.accountant.token, otherInvoice, '40.00');
+    expect((await ticket(ctx.doctor.token, paid.id)).status).toBe(200);
+  });
+
+  it('a payments-only reader with no invoice read at all gets the ticket', async () => {
     const role = await prisma.role.create({ data: { organization_id: ctx.organizationId, name: 'Till only', slug: 'till-only' } });
     const read = await prisma.permission.findUniqueOrThrow({ where: { resource_action: { resource: 'payments', action: 'read' } } });
     await prisma.rolePermission.create({ data: { role_id: role.id, permission_id: read.id, scope: 'all' } });
@@ -181,7 +197,24 @@ describe('billing: the collection ticket of a payment (§12 rule 46)', () => {
       },
     });
     const till = await loginAs(app, 'till-only@test.clinic');
-    expect((await ticket(till, first.id)).status).toBe(404);
+    // payments read `all` is the third arm of the rule, so this reader is admitted even with no invoice read at all
+    expect((await ticket(till, first.id)).status).toBe(200);
+  });
+
+  it('a reader with no payments read is refused at the route', async () => {
+    const role = await prisma.role.create({ data: { organization_id: ctx.organizationId, name: 'Invoices only', slug: 'invoices-only' } });
+    const read = await prisma.permission.findUniqueOrThrow({ where: { resource_action: { resource: 'invoices', action: 'read' } } });
+    await prisma.rolePermission.create({ data: { role_id: role.id, permission_id: read.id, scope: 'all' } });
+    const bcrypt = await import('bcryptjs');
+    const { ADMIN_PASSWORD } = await import('../setup/auth');
+    await prisma.user.create({
+      data: {
+        organization_id: ctx.organizationId, branch_id: ctx.branchId, email: 'invoices-only@test.clinic', password_hash: await bcrypt.hash(ADMIN_PASSWORD, 4),
+        first_name: 'Invoices', last_name: 'Only', user_roles: { create: [{ role_id: role.id }] },
+      },
+    });
+    const only = await loginAs(app, 'invoices-only@test.clinic');
+    expect((await ticket(only, first.id)).status).toBe(403);
   });
 
   it('a payment in another organization is refused', async () => {
