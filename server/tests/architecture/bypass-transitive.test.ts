@@ -125,6 +125,11 @@ const APPROVED: Record<string, string[]> = {
     'staleExports',
   ],
   'modules/tenant-host/tenant-host.service.ts -> modules/platform-lifecycle/platform-lifecycle.hosts.repository.ts': ['findBySlug'],
+  // 079 (#531): the reset an administrator runs at the machine, with the installation's recovery code. Two reaches and both are the point of the
+  // feature rather than a shortcut: the password goes through `runSetPassword`, so the rules, the revoked sessions and the clinic's own audit row are
+  // the ones the product already has, and the refusal is recorded on the platform trail through the repository that owns that table.
+  'recovery/reset-admin-cli.ts -> cli/bootstrap.ts': ['runSetPassword'],
+  'recovery/reset-admin-cli.ts -> modules/platform-audit/platform-audit.repository.ts': ['create'],
   'modules/user/user.repository.ts -> modules/identity/identity.repository.ts': ['enrolmentOf'],
   // 079 (#279 part 2): `shared/queue.pg.ts` used to be on this list, because its two count reads went through the bypass client. They run on the queue's own
   // connection now (`getDb().executeSql`) and the import is gone, so the edge is no longer a bypass path and the entry is not just unused - it is false.

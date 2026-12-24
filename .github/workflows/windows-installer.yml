@@ -736,6 +736,48 @@ jobs:
           Write-Host 'a colleague can be invited on a machine with no Redis'
 
 
+      # 079 (#531): the recovery path has to survive the install. The tool the shortcut opens lived only in `resources\payload`, and the setup removes that
+      # directory at the end of a successful install - so the first version of this feature wrote a shortcut to nothing and told the clinic it had a way
+      # back in. This is that finding as a case, asserted on the installed tree rather than on the source tree: the payload must be gone, the tool must
+      # still be there, the shortcut must point at it, and the code file must be administrators-only.
+      - name: the reset tool survives the install, and the shortcut points at it
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = Join-Path $env:ProgramFiles 'KelanCare\Host\bin'
+          foreach ($file in @('reset-admin.cmd', 'reset-admin.ps1', 'recovery-code-acl.ps1')) {
+            $path = Join-Path $bin $file
+            if (-not (Test-Path -LiteralPath $path)) { throw ('the reset tool is not in the installation: ' + $path + ' - the shortcut would open a file that is not there') }
+          }
+          $payload = Join-Path $env:ProgramFiles 'KelanCare\resources\payload'
+          if (Test-Path -LiteralPath $payload) { throw ('the payload is still there, so this case cannot tell whether the tool came from the installation or was only ever sitting in the payload: ' + $payload) }
+          $link = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KelanCare\Reset the administrator password.lnk'
+          if (-not (Test-Path -LiteralPath $link)) { throw ('the Start-menu shortcut the setup promises was not written: ' + $link) }
+          # **Read as a wide string.** `WScript.Shell`'s `TargetPath` goes through the process ANSI code page in both directions: on this runner - 1252,
+          # `en-US` - it answered a shortcut to an Arabic folder with `?????`, which is why this check went red after the shortcut itself was written
+          # correctly. `read-shortcut-target.ps1` reads it through `IShellLinkW::GetPath`, and hands the answer back in a file because the console this
+          # step captures would mangle it on the way.
+          $linkTargetFile = Join-Path $env:TEMP 'kelancare-link-target.txt'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\read-shortcut-target.ps1 -Path $link -OutFile $linkTargetFile
+          if ($LASTEXITCODE -ne 0) { throw ('the shortcut target could not be read: ' + $link) }
+          $target = [System.IO.File]::ReadAllText($linkTargetFile, [System.Text.Encoding]::UTF8).Trim()
+          $expected = Join-Path $bin 'reset-admin.cmd'
+          if ($target -ne $expected) { throw ('the shortcut opens ' + $target + ' instead of ' + $expected) }
+          $flags = [System.BitConverter]::ToUInt32([System.IO.File]::ReadAllBytes($link), 0x14)
+          if (($flags -band 0x2000) -eq 0) { throw 'the shortcut does not ask Windows for administrator rights, so the reset fails at its first step' }
+          $codeFile = 'C:\ProgramData\Kelancare\Configuration\recovery-code.txt'
+          if (-not (Test-Path -LiteralPath $codeFile)) { throw ('no recovery code was written: ' + $codeFile) }
+          $acl = Get-Acl -LiteralPath $codeFile
+          $sids = @()
+          foreach ($rule in $acl.Access) {
+            try { $sids += $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $sids += '?' }
+          }
+          $others = @($sids | Where-Object { $_ -ne 'S-1-5-32-544' -and $_ -ne 'S-1-5-18' })
+          if (-not $acl.AreAccessRulesProtected -or $others.Count -gt 0) {
+            throw ('the recovery code file is readable by more than administrators: protected=' + $acl.AreAccessRulesProtected + ' sids=' + ($sids -join ','))
+          }
+          Write-Host 'the tool is in the installation, the shortcut is elevated and points at it, and the code file is administrators-only'
+
       # A clinic's Owner typed an address that has no account and the screen answered a 500 with a reference instead of "wrong e-mail or password".
       # A mistyped address must not look like a broken product, and the sign-in path must not throw on a person who does not exist: this is the answer
       # on a real installation, in the same job that proves the sign-in works at all.
@@ -971,6 +1013,52 @@ jobs:
           if (-not (Test-Path -LiteralPath $target)) { throw ('nothing was installed into ' + $target) }
           Set-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Value $target
 
+      # 079 (#531): the reset tool has to work from the folder the clinic chose, and the shortcut has to follow it there. The tool derived the
+      # installation from `C:\Program Files\KelanCare` in its first version, which is a path that does not exist on this machine - so the shortcut
+      # would open, and then fail looking for a node that is on a disk the clinic never installed to. Asserted by running the installed tool, not by
+      # reading it: a wrong code must reach the code check and stop there, which is only possible if it found its runtime and its CLI.
+      - name: the reset tool runs from the folder the clinic chose
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The setup's own account of what it did, printed before anything is asserted: a job that throws on a missing file without printing the file that
+          # says why costs a matrix every time, and this job did exactly that once.
+          $resultPath = Join-Path $env:TEMP 'kelancare-setup-result.txt'
+          Write-Host '=== the setup''s own result file'
+          if (Test-Path -LiteralPath $resultPath) {
+            Get-Content -LiteralPath $resultPath | ForEach-Object { Write-Host ('  ' + $_) }
+          } else {
+            Write-Host ('  ' + $resultPath + ' was not written: the setup did not reach its end')
+          }
+          $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
+          $bin = Join-Path $target 'Host\bin'
+          foreach ($file in @('reset-admin.cmd', 'reset-admin.ps1', 'recovery-code-acl.ps1')) {
+            $path = Join-Path $bin $file
+            if (-not (Test-Path -LiteralPath $path)) { throw ('the reset tool is not in the chosen folder: ' + $path) }
+          }
+          $link = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KelanCare\Reset the administrator password.lnk'
+          if (-not (Test-Path -LiteralPath $link)) { throw ('the shortcut was not written: ' + $link) }
+          # **What it opens is checked in the step below, after the checkout.** The reader for a wide target is a file in this repository, and this job
+          # installs from an artifact: at this point there is no `deploy\windows\setup\` on the machine, so a call to it here would fail on a missing file
+          # and report the shortcut as broken. A check that lives in the repository cannot be called from a job that has not got the repository - the
+          # check's own precondition, asserted where the check runs.
+          # Run it. A wrong code has to get as far as the code check - which needs the node and the CLI this tool resolves from its own location.
+          $password = Join-Path $env:TEMP 'kelancare-reset-test-password.txt'
+          [System.IO.File]::WriteAllText($password, 'Not-The-Password-1', (New-Object System.Text.UTF8Encoding($false)))
+          $said = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $bin 'reset-admin.ps1') -Code 'AAAA-AAAA-AAAA' -PasswordFile $password 2>&1 | Out-String)
+          $code = $LASTEXITCODE
+          Remove-Item -LiteralPath $password -Force -ErrorAction SilentlyContinue
+          Write-Host $said
+          if ($code -eq 3) { throw ('the reset tool could not find its own runtime from ' + $bin + ': it is looking at a path that is not this installation') }
+          if ($code -ne 1) { throw ('a wrong recovery code answered ' + $code + ' instead of 1: ' + $said) }
+          if ($said -notmatch 'not the recovery code for this installation') { throw ('the refusal did not name the code as the reason: ' + $said) }
+          Write-Host 'the reset tool runs from the chosen folder, and refuses a wrong code there'
+          # **The step ends on its own verdict, not on the last thing it ran.** The runner's wrapper closes a step with `exit $LASTEXITCODE`, so the 1 that
+          # the tool returned on purpose - the case this step asserts - becomes the step's failure the moment the script ends. Every assertion above had
+          # passed and the step still went red. `windows-recovery.yml` already ends its deliberate-negative case with `exit 0` for the same reason; this is
+          # that idiom, here.
+          exit 0
+
       # 079 (#434): the setup now records the clinic it was given, and this is the only place that can prove it on a real install. The unit case drives
       # the script; this reads the record the setup actually left on the machine, after an install that created a clinic from the environment values
       # above, and compares it to them character for character.
@@ -1049,6 +1137,29 @@ jobs:
       # not exist on the machine until here. The checkout is AFTER the install on purpose: a job called "the setup, run on a machine that has nothing"
       # must have nothing on the machine when the setup runs, and a checkout afterwards does not change what the install saw.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # 079 (#531): the shortcut in the Start menu has to open the tool in the folder the clinic chose, and the reader that can see a wide target lives in
+      # this repository - so the assertion waits for the checkout rather than the checkout moving up to meet it. The checkout's late position is
+      # deliberate (see the note below): this job must have nothing on the machine when the setup runs.
+      - name: the shortcut opens the tool in the folder the clinic chose
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $reader = Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\setup\read-shortcut-target.ps1'
+          # The path, not the symptom: without this, a reader that is not in the tree reads as a shortcut that opens the wrong file.
+          if (-not (Test-Path -LiteralPath $reader)) { throw ('the shortcut reader is not in the tree: ' + $reader) }
+          $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
+          $expected = Join-Path $target 'Host\bin\reset-admin.cmd'
+          $link = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KelanCare\Reset the administrator password.lnk'
+          if (-not (Test-Path -LiteralPath $link)) { throw ('the shortcut was not written: ' + $link) }
+          # Read as a wide string, and the answer comes back in a file: `WScript.Shell`'s `TargetPath` goes through the process ANSI code page in both
+          # directions, and this runner is 1252 - it answered `?????` for a shortcut that was written correctly. A captured console would mangle the answer
+          # on the way back for the same reason, which is why the reader writes it out.
+          $linkTargetFile = Join-Path $env:TEMP 'kelancare-link-target.txt'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $reader -Path $link -OutFile $linkTargetFile
+          if ($LASTEXITCODE -ne 0) { throw ('the shortcut target could not be read: ' + $link) }
+          $linkTarget = [System.IO.File]::ReadAllText($linkTargetFile, [System.Text.Encoding]::UTF8).Trim()
+          if ($linkTarget -ne $expected) { throw ('the shortcut opens ' + $linkTarget + ' instead of ' + $expected) }
+          Write-Host ('the shortcut opens ' + $expected + ' in the chosen folder')
       - name: the clinic answers on the chosen installation
         shell: pwsh
         run: |
@@ -1098,6 +1209,12 @@ jobs:
             $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $name + "'")
             if ($null -ne $service) { throw ($name + ' is still installed after the uninstall') }
           }
+          # 079 (#531): the shortcut the setup wrote is the uninstaller's to remove, and the tool it opens lives in `Host\bin` inside the folder below. Until
+          # the feature existed this `Delete` line was never exercised, because there was never a file to delete - a line that cannot fail is not a check.
+          # Checked before the folder itself, so a partial removal is reported as what it is rather than as "still there".
+          $resetLink = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KelanCare\Reset the administrator password.lnk'
+          if (Test-Path -LiteralPath $resetLink) { throw ('the reset shortcut is still in the Start menu after the uninstall: ' + $resetLink) }
+          if (Test-Path -LiteralPath (Join-Path $target 'Host\bin')) { throw ('the uninstall left the tool behind: ' + (Join-Path $target 'Host\bin') + ' - an elevated shortcut pointed into it') }
           if (Test-Path -LiteralPath $target) { throw ('the installation is still at ' + $target) }
           # This job installed into the chosen folder, so Program Files must be empty of this product - under either spelling, because Windows compares
           # paths without case and `Kelancare` and `KelanCare` are one folder there.

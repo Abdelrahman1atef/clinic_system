@@ -424,7 +424,10 @@ test('the clinic page asks the database whether an Owner exists, and a silent in
   assert.match(nsh, /a silent install was given no answers, in the environment or in a file beside the setup"[\s\S]{0,200}?SetErrorLevel 1/);
   // The result file is one handle (nothing re-opens it, which is what corrupted it), and every write pushes its buffer out: a setup killed half way
   // through still leaves what it had reached, which is the only reason the file exists.
-  assert.match(nsh, /!macro AppendResultLine LINE[\s\S]{0,600}?FileWrite \$6[\s\S]{0,600}?FileSeek \$6 0 END/);
+  // Either spelling of the write: the line reaches the file and its buffer is pushed out. **The file is UTF-16 now**, because `FileWrite` converts to the
+  // system code page and the setup's own account of a custom Arabic path read `D:\Programing\????? ?????\KelanCare` - the record that exists to explain a
+  // failure could not spell the path it failed on. Pinning this to `FileWrite` would fail the case for the fix, which is what it did.
+  assert.match(nsh, /!macro AppendResultLine LINE[\s\S]{0,600}?FileWrite(?:UTF16LE)? \$6[\s\S]{0,600}?FileSeek \$6 0 END/);
   assert.match(nsh, /FileOpen \$6 "\$TEMP\\kelancare-setup-result\.txt" w/);
 });
 
