@@ -128,7 +128,10 @@ describe('#538: a visit with nothing recorded closes with a reason', () => {
       data: {
         organization_id: ctx.organizationId, branch_id: ctx.branchId, patient_id: ctx.patientId,
         encounter_id: id, prescriber_id: ctx.doctor.id, created_by: ctx.doctor.id, status: 'cancelled', cancelled_at: new Date(),
-        // RX8 (`prescriptions_cancelled_check`): a cancelled prescription says when and why - without the reason the row is refused.
+        // RX7 (`prescriptions_issued_check`) and RX8 (`prescriptions_cancelled_check`): anything that is not a draft carries its
+        // number, code and issue time, and a cancellation says when and why. The raw insert must satisfy both, or Postgres
+        // refuses the row (23514) before the endpoint is ever called.
+        number: 'RX-2026-90001', verification_code: 'E2ECAN01', issued_at: new Date(),
         cancel_reason: 'Patient asked to stop the course',
       },
     });
