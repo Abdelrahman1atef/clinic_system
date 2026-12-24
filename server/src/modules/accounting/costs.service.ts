@@ -21,8 +21,35 @@ async function activeBook(tx: Prisma.TransactionClient, organizationId: string) 
   return book;
 }
 
+/**
+ * The book row stock hangs from, activated or not (079 WP-15 T098-02, OD-20 decided 2026-12-24).
+ *
+ * Stock is operational: a clinic that bought inventory and not bookkeeping keeps its stock in the one book row the organisation has, and
+ * the ledger capture is skipped while that book is not activated. The row is created here when the clinic has none, with the
+ * organisation's own currency and timezone, no chart of accounts, no opening and no activation - so nothing about it is a ledger.
+ * `AccountingBook.organization_id` is unique, so there is one row per clinic and activating it later is the ordinary book setup: it finds
+ * the same row, and every stock figure already written stays exactly as it was.
+ */
+async function stockBook(tx: Prisma.TransactionClient, organizationId: string) {
+  const existing = await tx.accountingBook.findFirst({ where: { organization_id: organizationId } });
+  if (existing) return existing;
+  const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { currency: true, timezone: true } });
+  if (!organization) throw notFound('errors.organization_not_found');
+  return tx.accountingBook.create({ data: {
+    organization_id: organizationId,
+    currency: organization.currency,
+    minor_digits: 2,
+    timezone: organization.timezone,
+    fiscal_start_month: 1,
+    // The day the clinic started keeping stock; it carries no ledger meaning while the book is not activated.
+    cutover_day: new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`),
+    stock_method: 'moving_average',
+    activated_at: null,
+  } });
+}
+
 export async function createSupplier(tx: Prisma.TransactionClient, input: { organizationId: string; actorId: string; code: string; name: string; taxReference?: string }) {
-  const book = await activeBook(tx, input.organizationId);
+  const book = await stockBook(tx, input.organizationId);
   const supplier = await tx.accountingSupplier.create({ data: {
     organization_id: input.organizationId, book_id: book.id, code: input.code, name: input.name, tax_reference: input.taxReference ?? null,
   } });
@@ -32,12 +59,12 @@ export async function createSupplier(tx: Prisma.TransactionClient, input: { orga
 }
 
 export async function listSuppliers(tx: Prisma.TransactionClient, organizationId: string) {
-  const book = await activeBook(tx, organizationId);
+  const book = await stockBook(tx, organizationId);
   return tx.accountingSupplier.findMany({ where: { organization_id: organizationId, book_id: book.id, active: true }, orderBy: { name: 'asc' }, take: 500 });
 }
 
 export async function createStockItem(tx: Prisma.TransactionClient, input: { organizationId: string; actorId: string; sku: string; name: string; unit: string }) {
-  const book = await activeBook(tx, input.organizationId);
+  const book = await stockBook(tx, input.organizationId);
   const item = await tx.accountingStockItem.create({ data: {
     organization_id: input.organizationId, book_id: book.id, sku: input.sku, name: input.name, unit: input.unit,
   } });
@@ -47,13 +74,13 @@ export async function createStockItem(tx: Prisma.TransactionClient, input: { org
 }
 
 export async function listStockItems(tx: Prisma.TransactionClient, organizationId: string) {
-  const book = await activeBook(tx, organizationId);
+  const book = await stockBook(tx, organizationId);
   return tx.accountingStockItem.findMany({ where: { organization_id: organizationId, book_id: book.id, active: true },
     select: { id: true, sku: true, name: true, unit: true }, orderBy: { sku: 'asc' }, take: 1000 });
 }
 
 export async function listStockBalances(tx: Prisma.TransactionClient, organizationId: string, branchIds?: readonly string[]) {
-  const book = await activeBook(tx, organizationId);
+  const book = await stockBook(tx, organizationId);
   const rows = await tx.accountingStockBalance.findMany({
     where: { organization_id: organizationId, book_id: book.id, ...(branchIds ? { branch_id: { in: [...branchIds] } } : {}) },
     include: { item: { select: { id: true, sku: true, name: true, unit: true } }, branch: { select: { id: true, name: true, name_ar: true } } },
@@ -64,7 +91,7 @@ export async function listStockBalances(tx: Prisma.TransactionClient, organizati
 
 export async function listStockMovements(tx: Prisma.TransactionClient, input: { organizationId: string; branchIds?: readonly string[];
   branchId?: string; itemId?: string; movementKind?: StockMovementInput['movement_kind']; skip: number; take: number }) {
-  const book = await activeBook(tx, input.organizationId);
+  const book = await stockBook(tx, input.organizationId);
   if (input.branchId && input.branchIds && !input.branchIds.includes(input.branchId)) throw notFound('errors.branch_not_found');
   const allowed = input.branchIds;
   const where: Prisma.AccountingStockMovementWhereInput = {
@@ -102,7 +129,7 @@ export async function listStockMovements(tx: Prisma.TransactionClient, input: { 
 export async function receiveStock(tx: Prisma.TransactionClient, input: {
   organizationId: string; actorId: string; idempotencyKey: string; branchIds?: readonly string[]; body: ReceiptInput;
 }) {
-  const book = await activeBook(tx, input.organizationId);
+  const book = await stockBook(tx, input.organizationId);
   const body = input.body;
   if (input.branchIds && !input.branchIds.includes(body.branch_id)) throw notFound('errors.branch_not_found');
   const branch = await tx.branch.findFirst({ where: { id: body.branch_id, organization_id: input.organizationId }, select: { id: true } });
@@ -171,11 +198,14 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
   const payload = { receipt_id: receipt.id, branch_id: branch.id, supplier_id: supplier.id, total_minor: total.toString(),
     lines: receiptLines.map((line) => ({ line_id: line.id, item_id: line.item_id, quantity_milli: line.quantity_milli.toString(), value_minor: line.value_minor.toString() })) };
   const payloadHash = hash(payload);
-  await captureAccountingSource(tx, {
-    organization_id: input.organizationId, book_id: book.id, source_kind: 'supplier_receipt', source_id: receipt.id,
-    event_kind: 'received', source_version: 1, predecessor_id: null, effective_day: day(body.received_on), payload,
-    payload_hash: payloadHash, attempt_count: 0, next_attempt_at: new Date(),
-  });
+  // No ledger while the book is not activated: the stock is real, the accounting entry is not (079 WP-15 T098-02).
+  if (book.activated_at) {
+    await captureAccountingSource(tx, {
+      organization_id: input.organizationId, book_id: book.id, source_kind: 'supplier_receipt', source_id: receipt.id,
+      event_kind: 'received', source_version: 1, predecessor_id: null, effective_day: day(body.received_on), payload,
+      payload_hash: payloadHash, attempt_count: 0, next_attempt_at: new Date(),
+    });
+  }
   await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'create', entity_type: 'accounting_stock_receipt',
     entity_id: receipt.id, description: `receive stock ${receipt.receipt_number}`, changes: { total_minor: { before: null, after: total.toString() } } });
   return { ...receipt, lines: receiptLines, total_minor: total.toString(), replayed: false };
@@ -185,7 +215,7 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
 export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
   organizationId: string; actorId: string; idempotencyKey: string; branchIds?: readonly string[]; body: StockMovementInput;
 }) {
-  const book = await activeBook(tx, input.organizationId);
+  const book = await stockBook(tx, input.organizationId);
   const body = input.body;
   if (input.branchIds && !input.branchIds.includes(body.branch_id)) throw notFound('errors.branch_not_found');
   const branch = await tx.branch.findFirst({ where: { id: body.branch_id, organization_id: input.organizationId }, select: { id: true } });
@@ -369,9 +399,12 @@ export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
     movement_kind: movement.movement_kind, total_minor: total.toString(), lines: postingLines };
   const predecessor = await tx.accountingSourceEvent.findFirst({ where: { organization_id: input.organizationId, book_id: book.id,
     source_kind: { in: ['supplier_receipt', 'supplier_bill', 'stock_movement'] } }, orderBy: [{ captured_at: 'desc' }, { id: 'desc' }] });
-  await captureAccountingSource(tx, { organization_id: input.organizationId, book_id: book.id, source_kind: 'stock_movement', source_id: movement.id,
-    event_kind: 'movement', source_version: 1, predecessor_id: predecessor?.id ?? null, effective_day: day(body.effective_day), payload,
-    payload_hash: hash(payload), attempt_count: 0, next_attempt_at: new Date() });
+  // No ledger while the book is not activated: the movement and its cost basis are recorded, the accounting entry is not (079 WP-15 T098-02).
+  if (book.activated_at) {
+    await captureAccountingSource(tx, { organization_id: input.organizationId, book_id: book.id, source_kind: 'stock_movement', source_id: movement.id,
+      event_kind: 'movement', source_version: 1, predecessor_id: predecessor?.id ?? null, effective_day: day(body.effective_day), payload,
+      payload_hash: hash(payload), attempt_count: 0, next_attempt_at: new Date() });
+  }
   await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'create', entity_type: 'accounting_stock_movement',
     entity_id: movement.id, description: `${body.movement_kind} stock: ${normalized.reason}`, changes: { total_minor: { before: null, after: total.toString() } } });
   return { ...movement, total_minor: total.toString(), lines: persistentLines.map((line) => ({ ...line,
