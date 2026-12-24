@@ -25,7 +25,7 @@ import path from 'path';
  */
 const yaml = require('js-yaml') as { safeLoad: (text: string) => unknown };
 
-type Step = { name?: string; run?: string; 'timeout-minutes'?: number };
+type Step = { name?: string; id?: string; uses?: string; run?: string; 'timeout-minutes'?: number };
 type Job = { 'timeout-minutes'?: number; steps: Step[] };
 type Workflow = { jobs: Record<string, Job> };
 
@@ -105,7 +105,7 @@ const imagesWorstCase = (): number => {
  */
 const otherStepCaps = (job: Job, longest: RegExp): number =>
   job.steps
-    .filter((step) => !longest.test(step.run ?? ''))
+    .filter((step) => !longest.test(step.run ?? '') && !longest.test(step.uses ?? ''))
     .reduce((total, step) => total + (typeof step['timeout-minutes'] === 'number' ? step['timeout-minutes'] * 60 : 0), 0);
 
 /** The inside chain, as the sentences that say which link is broken. */
@@ -130,7 +130,12 @@ const e2eProblems = (file: string): string[] => {
   return problems;
 };
 
-/** The jobs that build the images, read and checked against the images' worst case plus their own other steps. */
+/**
+ * The jobs that build the images. Every step carries a cap of its own except the image builds, whose bound is the images'
+ * worst case itself (`imagesWorstCase`), and the job cap clears the worst case plus the caps of everything else. A step with
+ * no cap is a step that can sit for the job's whole budget, which is the defect this file exists for.
+ */
+const IMAGE_BUILD_STEP = /docker\/build-push-action/;
 const imageProblems = (): string[] => {
   const worst = imagesWorstCase();
   const problems: string[] = [];
@@ -141,7 +146,11 @@ const imageProblems = (): string[] => {
   ] as const) {
     const definition = parse(file).jobs[job];
     const seconds = cap(definition['timeout-minutes'], `${file} ${job}`);
-    const other = otherStepCaps(definition, /docker\/build-push-action/);
+    const uncapped = definition.steps
+      .filter((step) => !IMAGE_BUILD_STEP.test(step.uses ?? '') && typeof step['timeout-minutes'] !== 'number')
+      .map((step) => step.name ?? step.uses ?? step.run ?? 'a step');
+    if (uncapped.length) problems.push(`${file}: the ${job} job has steps with no cap of their own: ${uncapped.join(', ')}`);
+    const other = otherStepCaps(definition, IMAGE_BUILD_STEP);
     if (seconds <= worst + other) problems.push(`${file}: the ${job} job ${seconds}s does not clear the images' ${worst}s + its other steps' ${other}s`);
   }
   return problems;

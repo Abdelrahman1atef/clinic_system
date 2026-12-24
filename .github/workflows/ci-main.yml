@@ -218,12 +218,15 @@ jobs:
   build:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    # #689: three images at their worst case - api and backup 2 stages x 2 attempts x 315s, web 1 x 2 x 315s = 3150s - plus the
-    # node build steps and the Trivy scan, so this cap never fires before an install's own guard has failed in the image.
-    timeout-minutes: 75
+    # #689: three images at their worst case - api and backup 2 stages x 2 attempts x 315s, web 1 x 2 x 315s = 3150s - plus
+    # the caps of every other step in the job (2580s: four node steps at 5, the scan at 10, checkout/setup/buildx/retry at 2,
+    # the upload at 5), so this cap never fires before an install's own guard has failed in the image.
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        timeout-minutes: 2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        timeout-minutes: 2
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -245,8 +248,10 @@ jobs:
       # #672: the install's two attempts, exercised before three images build with them. A rule nothing exercises is a rule
       # nobody has seen work, and this one decides whether a stalled registry costs an evening; the whole file takes a second.
       - name: The image-install retry rule (#672)
+        timeout-minutes: 2
         run: sh scripts/tests/npm-ci-retry.test.sh
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        timeout-minutes: 2
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: server
@@ -278,6 +283,7 @@ jobs:
       # D3 P10 (audit SEC-10): every image of the release is scanned for known vulnerabilities (a fixable CRITICAL one stops the build) and gets a
       # CycloneDX software bill of materials, kept as a build artifact. Trivy itself is pinned by digest (0.76.1).
       - name: Scan the images and write their SBOMs
+        timeout-minutes: 10
         run: |
           mkdir -p sbom
           for image in api web backup; do
@@ -285,6 +291,7 @@ jobs:
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/sbom:/out" mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c image --no-progress --format cyclonedx --output "/out/clinic-$image.cdx.json" "clinic-$image:ci"
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        timeout-minutes: 5
         with:
           name: sbom
           path: sbom
@@ -333,9 +340,9 @@ jobs:
     # 044 (audit REL-01): every other job, the backup drill included — no image is published that was not proven.
     needs: [server-test, migrations, build, e2e, backup-restore]
     runs-on: ubuntu-latest
-    # #689: the three images at their worst case (3150s) plus the capped setup steps (checkout, buildx, login, the two tag
-    # steps) - above the guard, so a slow publish finishes and a stalled one fails inside the image with the guard's own words.
-    timeout-minutes: 65
+    # #689: the three images at their worst case (3150s) plus the caps of its other steps (900s: five setup steps at 2, the
+    # tag check at 5) - above the guard, so a slow publish finishes and a stalled one fails inside the image with its own words.
+    timeout-minutes: 70
     permissions:
       contents: read
       packages: write
@@ -398,6 +405,7 @@ jobs:
       # Reading each tag back from the registry is the only check that proves what is actually there; it cannot catch a job
       # that never ran at all, which is why the sweep below exists as well.
       - name: Every tag this run pushed resolves in the registry
+        timeout-minutes: 5
         env:
           OWNER: ${{ steps.owner.outputs.name }}
         run: |

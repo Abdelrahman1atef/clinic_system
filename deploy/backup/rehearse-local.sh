@@ -90,10 +90,14 @@ on_exit() {
   [ -n "${BUILD_LOG:-}" ] && rm -f "$BUILD_LOG"
   cleanup
 }
-# #689: a job cap that fires reports `cancelled` and loses the stage name the EXIT trap would have printed. The runner sends
-# SIGTERM before it kills a step, so the same sentence is printed on the way out of a cap kill - the shape e2e/phases.ts uses
-# (`installPhaseSignalHandlers`) for the same reason, and the step cap in both workflows is what keeps the job cap from being
-# the thing that fires.
+# #689: a job cap that fires reports `cancelled` and loses the stage name the EXIT trap would have printed. This prints it on
+# the way out of a cap kill - the shape e2e/phases.ts uses (`installPhaseSignalHandlers`) for the same reason, and the step cap
+# in both workflows is what keeps the job cap from being the thing that fires.
+#
+# What this depends on, because it is not obvious and it will look broken if it changes: bash runs the trap only after the
+# foreground command returns, so a TERM to this shell's own pid prints nothing while a docker call is running. A TERM to the
+# process group - which is what a runner sends when it terminates a step - reaches the call and the shell, and prints
+# `KILLED in stage: …`. Nothing prints on SIGKILL, which no handler can catch; that is what the step cap is there to avoid.
 on_signal() {
   printf '\n[%s] KILLED in stage: %s (signal %s)\n' "$(date +%H:%M:%S)" "$CURRENT_STEP" "$1"
   exit 143
