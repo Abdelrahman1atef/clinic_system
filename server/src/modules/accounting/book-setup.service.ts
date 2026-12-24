@@ -71,6 +71,27 @@ export async function prepareBookSetup(
   await changeCurrency(tx, organizationId);
   const existing = await findBookSetup(tx, organizationId);
   if (existing) {
+    // A book row with no chart is not an initialised book. It exists because stock needed somewhere to hang before the clinic bought
+    // bookkeeping (079 WP-15 T098-02, OD-20): `costs.service.ts` creates it un-activated and with no accounts. Completing it is this
+    // call's job - refusing here, which is what the key comparison below does to an empty chart, would leave a clinic with a book row
+    // it cannot finish and a stock module it cannot use, and the install path would later activate a book with no accounts because it
+    // saw a row and concluded the setup had been done.
+    if (existing.accounts.length === 0) {
+      await tx.accountingBook.update({ where: { organization_id: organizationId }, data: {
+        cutover_day: cutover, fiscal_start_month: input.fiscal_start_month, stock_method: input.stock_method,
+      } });
+      await tx.accountingAccount.createMany({ data: input.accounts.map((account) => ({
+        ...account, organization_id: organizationId, book_id: existing.id,
+      })) });
+      const completed = await findBookSetup(tx, organizationId);
+      if (!completed) throw notFound();
+      await recordWithin(tx, {
+        organization_id: organizationId, user_id: actorId, action: 'update', entity_type: 'accounting_book', entity_id: existing.id,
+        description: describe('update', 'accounting_book', existing.id),
+        changes: { accounts: { before: 0, after: completed.accounts.length } },
+      });
+      return completed;
+    }
     if (existing.cutover_day.getTime() !== cutover.getTime() || existing.stock_method !== input.stock_method ||
         existing.fiscal_start_month !== input.fiscal_start_month ||
         accountSetupKey(existing.accounts) !== accountSetupKey(input.accounts)) throw conflict();

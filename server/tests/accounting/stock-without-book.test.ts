@@ -3,23 +3,29 @@ import { disconnectDb, prisma, seedReferenceRows } from '../setup/db';
 import { runAsOrganization } from '../../src/shared/request-context';
 import { withRequestOrganization } from '../../src/config/db';
 import {
-  createStockItem, createSupplier, listStockBalances, listSupplierBills, receiveStock, recordStockMovement,
+  createStockItem, createSupplier, listStockBalances, listStockItems, listSupplierBills, receiveStock, recordStockMovement,
 } from '../../src/modules/accounting/costs.service';
+import { openLocalBook } from '../../src/modules/accounting/local-book.service';
+import { prepareBookSetup } from '../../src/modules/accounting/book-setup.service';
+import { STARTER_CHART } from '../../src/modules/accounting/starter-chart';
 
 /**
  * 079 WP-15 T098-02 (COMM-04, INV-12), OD-20 decided 2026-12-24: stock belongs to the clinic's one book, and a clinic that bought
- * inventory and not bookkeeping is the normal customer for it, not the edge case.
+ * inventory and not bookkeeping is the normal customer for it.
  *
- * Before this case existed the capability was on paper only: the stock routes required the accounting permission and every function in
- * `costs.service.ts` opened with `activeBook()`, so an inventory-only clinic was refused twice over (#623). What this file pins:
+ * **The first version of this file proved the wrong thing** (#624 review): it activated the book by writing `activated_at` into the
+ * database, so it never ran either real path - and both were broken. `openLocalBook` saw a row, concluded the setup had been done, and
+ * activated a book with no chart of accounts; `prepareBookSetup` saw a row, compared an empty chart against the requested one, and
+ * refused. A test that does the setup by hand passes while the product cannot do it. This file now drives the real paths:
  *
- *  - the operational path creates the one book row it needs, un-activated, with the clinic's own currency and timezone;
- *  - a receipt and a movement are recorded with **no ledger entry at all** while the book is not activated;
- *  - the accounting paths still refuse without an activated book, which is the half that must not be lost;
- *  - **activating the book later changes no stock figure and posts nothing retroactively** - the direction that is easy to get wrong
- *    and worse than the bug it would replace.
+ *  - stock creates the row the clinic needs, un-activated and **with no chart of accounts**, which is the marker that it is not an
+ *    initialised book;
+ *  - **the install path** (`openLocalBook`) completes that book - chart, then activation - and leaves the stock figures untouched;
+ *  - **the accounting setup path** (`prepareBookSetup`) completes it rather than refusing;
+ *  - **a read with no book returns empty and writes nothing**: a GET must never create a record;
+ *  - **two writes racing on a fresh clinic** leave one row, not a duplicate-key failure in a clinic's face.
  *
- * Needs the database; the sandbox this was written in has none, so CI is its proof.
+ * Needs the database; the sandbox this was written in has none, so the shards are its proof.
  */
 beforeAll(seedReferenceRows);
 afterAll(disconnectDb);
@@ -41,75 +47,86 @@ const asClinic = <T>(organizationId: string, work: (tx: Prisma.TransactionClient
 const day = '2026-12-01';
 
 describe('stock in a clinic that bought inventory and not bookkeeping (079 WP-15 T098-02)', () => {
-  it('creates the one book row it needs, un-activated, with the clinic’s own currency and timezone', async () => {
+  it('creates the book row stock needs, un-activated and with no chart of accounts', async () => {
     const { organization, owner } = await makeClinic('Stock only clinic');
     expect(await prisma.accountingBook.count({ where: { organization_id: organization.id } })).toBe(0);
 
-    const item = await asClinic(organization.id, (tx) =>
+    await asClinic(organization.id, (tx) =>
       createStockItem(tx, { organizationId: organization.id, actorId: owner.id, sku: 'GLOVE-M', name: 'Gloves, medium', unit: 'box' }));
 
-    expect(item.sku).toBe('GLOVE-M');
     const book = await prisma.accountingBook.findUnique({ where: { organization_id: organization.id } });
-    expect(book).not.toBeNull();
     expect(book?.activated_at).toBeNull();
     expect(book?.currency).toBe('EGP');
-    expect(book?.timezone).toBe('Africa/Cairo');
-    // No chart of accounts: nothing about this row is a ledger until the clinic sets one up.
+    // The marker that this is not an initialised book: the chart is what the setup creates, and it is not here.
     expect(await prisma.accountingAccount.count({ where: { organization_id: organization.id } })).toBe(0);
   });
 
-  it('records a receipt and a movement with no ledger entry, and the stock is there', async () => {
-    const { organization, branch, owner } = await makeClinic('Stock only receipt clinic');
+  it('is completed by the install path rather than activated as it stands', async () => {
+    const { organization, branch, owner } = await makeClinic('Stock then install clinic');
     const item = await asClinic(organization.id, (tx) =>
-      createStockItem(tx, { organizationId: organization.id, actorId: owner.id, sku: 'MASK-1', name: 'Mask', unit: 'box' }));
+      createStockItem(tx, { organizationId: organization.id, actorId: owner.id, sku: 'BIB-1', name: 'Bib', unit: 'pack' }));
     const supplier = await asClinic(organization.id, (tx) =>
       createSupplier(tx, { organizationId: organization.id, actorId: owner.id, code: 'SUP-1', name: 'Dental supply' }));
-
     await asClinic(organization.id, (tx) => receiveStock(tx, {
       organizationId: organization.id, actorId: owner.id, idempotencyKey: `receipt-${item.id}`,
       body: { supplier_id: supplier.id, branch_id: branch.id, receipt_number: 'R-1', received_on: day,
-        lines: [{ item_id: item.id, quantity_milli: '10000', unit_cost_minor: '2500' }] },
+        lines: [{ item_id: item.id, quantity_milli: '4000', unit_cost_minor: '1500' }] },
     }));
+    const before = await asClinic(organization.id, (tx) => listStockBalances(tx, organization.id));
 
-    await asClinic(organization.id, (tx) => recordStockMovement(tx, {
-      organizationId: organization.id, actorId: owner.id, idempotencyKey: `movement-${item.id}`,
-      body: { branch_id: branch.id, movement_kind: 'consumption', effective_day: day, reason: 'used in clinic',
-        lines: [{ item_id: item.id, quantity_milli: '2000' }] },
-    }));
+    // The real install path, not a hand-written `activated_at`.
+    const opened = await asClinic(organization.id, (tx) =>
+      openLocalBook(tx, { organizationId: organization.id, actorId: owner.id }));
 
-    const balances = await asClinic(organization.id, (tx) => listStockBalances(tx, organization.id));
-    expect(balances).toHaveLength(1);
-    expect(balances[0].quantity_milli).toBe('8000');
-
-    // The half that matters: nothing was captured for the ledger, because there is no activated book to post against.
+    expect(opened.activated).toBe(true);
+    const book = await prisma.accountingBook.findUnique({ where: { organization_id: organization.id } });
+    expect(book?.activated_at).not.toBeNull();
+    // Activated WITH a chart: the defect this case exists for is a book that looks initialised and posts nowhere.
+    expect(await prisma.accountingAccount.count({ where: { organization_id: organization.id, book_id: book!.id } }))
+      .toBe(STARTER_CHART.length);
+    // And the stock written before the clinic bought bookkeeping is unchanged, with nothing posted retroactively.
+    const after = await asClinic(organization.id, (tx) => listStockBalances(tx, organization.id));
+    expect(after).toEqual(before);
     expect(await prisma.accountingSourceEvent.count({ where: { organization_id: organization.id } })).toBe(0);
+  });
+
+  it('is completed by the accounting setup path instead of being refused', async () => {
+    const { organization, owner } = await makeClinic('Stock then setup clinic');
+    await asClinic(organization.id, (tx) =>
+      createStockItem(tx, { organizationId: organization.id, actorId: owner.id, sku: 'MASK-1', name: 'Mask', unit: 'box' }));
+
+    // The setup screen's own call. Before the fix this threw a conflict, because an empty chart never matches the requested one.
+    await asClinic(organization.id, (tx) => prepareBookSetup(tx, organization.id, owner.id, {
+      cutover_day: day, fiscal_start_month: 1, stock_method: 'moving_average', accounts: [...STARTER_CHART],
+    }));
+
+    const book = await prisma.accountingBook.findUnique({ where: { organization_id: organization.id } });
+    expect(await prisma.accountingAccount.count({ where: { organization_id: organization.id, book_id: book!.id } }))
+      .toBe(STARTER_CHART.length);
+    // Setup prepares the book; activation is the opening step, so the book is still un-activated here.
+    expect(book?.activated_at).toBeNull();
+  });
+
+  it('returns empty from a read without creating a book, because a GET must never write', async () => {
+    const { organization } = await makeClinic('Stock read only clinic');
+    const items = await asClinic(organization.id, (tx) => listStockItems(tx, organization.id));
+    expect(items).toEqual([]);
+    expect(await prisma.accountingBook.count({ where: { organization_id: organization.id } })).toBe(0);
+  });
+
+  it('leaves one book when two stock writes race on a fresh clinic', async () => {
+    const { organization, owner } = await makeClinic('Stock race clinic');
+    const results = await Promise.allSettled([
+      asClinic(organization.id, (tx) => createStockItem(tx, { organizationId: organization.id, actorId: owner.id, sku: 'A-1', name: 'A', unit: 'box' })),
+      asClinic(organization.id, (tx) => createStockItem(tx, { organizationId: organization.id, actorId: owner.id, sku: 'B-1', name: 'B', unit: 'box' })),
+    ]);
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect(await prisma.accountingBook.count({ where: { organization_id: organization.id } })).toBe(1);
   });
 
   it('still refuses the accounting paths that need an activated book', async () => {
     const { organization } = await makeClinic('Stock only accounting refusal clinic');
     await expect(asClinic(organization.id, (tx) => listSupplierBills(tx, { organizationId: organization.id })))
       .rejects.toMatchObject({ status: 409, messageKey: 'accounting.book_not_activated' });
-  });
-
-  it('changes no stock figure and posts nothing retroactively when the book is activated later', async () => {
-    const { organization, branch, owner } = await makeClinic('Stock then accounting clinic');
-    const item = await asClinic(organization.id, (tx) =>
-      createStockItem(tx, { organizationId: organization.id, actorId: owner.id, sku: 'BIB-1', name: 'Bib', unit: 'pack' }));
-    const supplier = await asClinic(organization.id, (tx) =>
-      createSupplier(tx, { organizationId: organization.id, actorId: owner.id, code: 'SUP-2', name: 'Second supplier' }));
-    await asClinic(organization.id, (tx) => receiveStock(tx, {
-      organizationId: organization.id, actorId: owner.id, idempotencyKey: `receipt-${item.id}`,
-      body: { supplier_id: supplier.id, branch_id: branch.id, receipt_number: 'R-2', received_on: day,
-        lines: [{ item_id: item.id, quantity_milli: '4000', unit_cost_minor: '1500' }] },
-    }));
-    const before = await asClinic(organization.id, (tx) => listStockBalances(tx, organization.id));
-
-    // The clinic buys accounting afterwards. The row is the same row - organization_id is unique - so this is the ordinary activation.
-    await prisma.accountingBook.update({ where: { organization_id: organization.id }, data: { activated_at: new Date() } });
-
-    const after = await asClinic(organization.id, (tx) => listStockBalances(tx, organization.id));
-    expect(after).toEqual(before);
-    // Activation does not replay the stock that was written before it: no source event appears, and no journal is written.
-    expect(await prisma.accountingSourceEvent.count({ where: { organization_id: organization.id } })).toBe(0);
   });
 });

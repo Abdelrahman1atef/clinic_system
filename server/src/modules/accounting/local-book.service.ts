@@ -44,6 +44,23 @@ export async function openLocalBook(
   const existing = await findBookSetup(tx, input.organizationId);
   if (existing) {
     if (existing.activated_at) return { bookId: existing.id, created: false, activated: false };
+    // A row with no chart was created by stock before the clinic bought bookkeeping (079 WP-15 T098-02). Activating it as it stands
+    // would give the clinic an activated book with no accounts - a book that looks initialised to every later check and posts
+    // nowhere. The setup is completed first, then activated.
+    if (existing.accounts.length === 0) {
+      const organization = await tx.organization.findUnique({ where: { id: input.organizationId }, select: { timezone: true } });
+      if (!organization) throw new Error('openLocalBook: no such organisation');
+      await prepareBookSetup(tx, input.organizationId, input.actorId, {
+        cutover_day: localDayIn(organization.timezone, input.now),
+        fiscal_start_month: existing.fiscal_start_month,
+        stock_method: existing.stock_method,
+        accounts: STARTER_CHART,
+      });
+      await activateAccountingBook(tx, {
+        organizationId: input.organizationId, bookId: existing.id, actorId: input.actorId, lines: [], items: [],
+      });
+      return { bookId: existing.id, created: true, activated: true };
+    }
     await activateAccountingBook(tx, {
       organizationId: input.organizationId, bookId: existing.id, actorId: input.actorId, lines: [], items: [],
     });
