@@ -325,6 +325,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'the clinic did not answer 200 on its own address' }
           $app = Invoke-WebRequest -Uri 'https://clinic.local/' -UseBasicParsing -TimeoutSec 60
           if ($app.StatusCode -ne 200) { throw 'the app was not served' }
+          # 079 (#625): the licence travels with the installation, and this is the one place it is proven from the INSTALLED web root rather than from
+          # the build tree - the payload this was installed from is deleted by the time this step runs. A 200 on an empty file would pass a status
+          # check, so the body is checked for the sentence the licence opens with.
+          $licence = Invoke-WebRequest -Uri 'https://clinic.local/licenses/LICENSE.txt' -UseBasicParsing -TimeoutSec 60
+          if ($licence.StatusCode -ne 200) { throw 'the licence was not served from the installed web root' }
+          if ($licence.Content -notmatch 'All rights reserved') { throw ('the licence served is not the product licence: ' + $licence.Content.Substring(0, [math]::Min(120, $licence.Content.Length))) }
+          Write-Host ('licence: ' + $licence.RawContentLength + ' bytes, served from /licenses/LICENSE.txt after the payload was deleted')
           foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
             $service = Get-Service -Name $name -ErrorAction SilentlyContinue
             if ($null -eq $service) { throw ($name + ' is not installed') }
