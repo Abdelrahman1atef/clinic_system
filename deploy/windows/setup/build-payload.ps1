@@ -256,6 +256,18 @@ if ($LASTEXITCODE -ne 0) { throw ('the third-party notices were not generated: s
 Copy-Item -LiteralPath $noticesOut -Destination (Join-Path $payload 'client\dist\licenses\THIRD_PARTY_NOTICES.txt') -Force
 Say ('    THIRD_PARTY_NOTICES.txt: ' + [math]::Round((Get-Item -LiteralPath $noticesOut).Length / 1KB) + ' KB, at the payload root and beside the app')
 
+# 079 (#625): and the licence itself. The notices file says what is inside the installation; this says what the clinic may do with it, and it is the one
+# document that has to be readable from the installed product rather than from the repository - a clinic that bought a machine has no repository. It is
+# copied as it stands: the wording is the owner's, and this step does not touch a byte of it. Missing at the root stops the build, because a payload
+# without it ships a product whose terms nobody was given.
+$licenceSource = Join-Path $RepoRoot 'LICENSE'
+if (-not (Test-Path -LiteralPath $licenceSource)) {
+  throw ('the licence is not in the checkout: ' + $licenceSource + ' is missing, and every installation carries it')
+}
+$licenceOut = Join-Path $payload 'client\dist\licenses\LICENSE.txt'
+Copy-Item -LiteralPath $licenceSource -Destination $licenceOut -Force
+Say ('    LICENSE.txt: ' + [math]::Round((Get-Item -LiteralPath $licenceOut).Length / 1KB) + ' KB, beside the notices')
+
 # 5 - the installation scripts themselves
 Step 'the installation scripts'
 foreach ($item in @('deploy\local', 'deploy\windows', 'desktop\installer')) {
@@ -304,6 +316,8 @@ $manifest = [ordered]@{
   # 079 (WP-03 T128): the notices file's digest, recorded the way the binaries' are, so what an installation carries can be compared with what this
   # build produced without trusting either side's word for it.
   thirdPartyNoticesSha256 = (Get-FileHash -LiteralPath (Join-Path $payload 'THIRD_PARTY_NOTICES.txt') -Algorithm SHA256).Hash.ToLower()
+  # 079 (#625): the licence's digest too, so an installation can be compared with the tree it was built from rather than taken on trust.
+  licenceSha256 = (Get-FileHash -LiteralPath (Join-Path $payload 'client\dist\licenses\LICENSE.txt') -Algorithm SHA256).Hash.ToLower()
 }
 foreach ($file in @('age.exe', 'age-keygen.exe', 'rclone.exe', 'WinSW.exe', 'caddy.exe')) {
   $manifest.binaries[$file] = (Get-FileHash -LiteralPath (Join-Path $binDir $file) -Algorithm SHA256).Hash.ToLower()
