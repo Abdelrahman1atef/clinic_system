@@ -52,16 +52,13 @@ export const latestWeightForPatient = (patient_id: string) =>
   prisma.visitIntake.findFirst({ where: { patient_id, weight: { not: null } }, orderBy: { updated_at: 'desc' }, select: { weight: true, updated_at: true } });
 
 /**
- * First save. Answers `null` when another request created the row for the same parent a moment earlier (the
- * unique index refused this one) — the caller then replaces that row instead.
+ * First save. Answers `null` when another request created the row for the same parent a moment earlier (the unique index refused this one) - the caller
+ * then replaces that row instead, in the same transaction. The insert is told to do nothing on a duplicate rather than caught failing: a statement that
+ * fails ends the transaction, and the caller's next read with it (#642).
  */
-export const create = async (data: Prisma.VisitIntakeUncheckedCreateInput, client: Prisma.TransactionClient = prisma): Promise<IntakeRow | null> => {
-  try {
-    return await client.visitIntake.create({ data, include: INTAKE_INCLUDE });
-  } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return null;
-    throw err;
-  }
+export const create = async (data: Prisma.VisitIntakeCreateManyInput, client: Prisma.TransactionClient = prisma): Promise<IntakeRow | null> => {
+  const [created] = await client.visitIntake.createManyAndReturn({ data: [data], skipDuplicates: true, include: INTAKE_INCLUDE });
+  return created ?? null;
 };
 
 export const update = (id: string, data: Prisma.VisitIntakeUncheckedUpdateInput, client: Prisma.TransactionClient = prisma) =>
