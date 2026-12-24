@@ -7229,6 +7229,7 @@ enum CareEpisodeAssignmentMode {
   emergency_takeover
   missing_assignment_resolution
   historical_backfill
+  manager_reassignment
 }
 
 enum InvoiceAttributionSource {

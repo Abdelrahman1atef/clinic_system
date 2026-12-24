@@ -184,6 +184,14 @@ What the layer does compute is where the foot goes:
 Anything that reads page dimensions can rely on the paper: `e2e/exports/lib/checks.ts` requires the exact A4 or A5 page,
 on every page, for every document. That check is not to be widened for a layout choice.
 
+### A signed prescription carries its signature with its last medicine
+
+Accepted, not a defect. `PrescriptionReport` keeps the last medicine, the notes, the prescriber, and the signature, stamp
+and QR row in one `wrap={false}` block, so a page can end with white space above its foot rather than print a signature
+block on a page with no medicine on it. Measured on the long prescription (A5, content ends at 549 pt): page 1 ends at
+y 367 with 182 pt free, and the kept-together block is 294 pt, so it moves whole. The white space is the price of the
+rule; the fix, if anyone ever wants one, belongs in that document and never in `PRINT`.
+
 ### Arabic rules that the standard depends on
 
 1. Direction is a property of the page and of each paragraph, never of a row's `justifyContent`.

@@ -117,7 +117,11 @@ describe('<BillingTab>', () => {
     expect(await screen.findByLabelText(/Amount/)).toHaveValue(100);
     await user.click(screen.getByRole('button', { name: 'Save payment' }));
     await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '100.00' }), expect.any(String)));
-    await user.click((await screen.findAllByRole('button', { name: 'Close' })).at(-1) as HTMLElement);
+    // #536: the payment's own notice carries an icon-only Close too (the toast is portalled into the open dialog), so close the
+    // dialog with its footer button — the only Close that carries the word.
+    const dialog = await screen.findByRole('dialog');
+    const closeDialog = within(dialog).getAllByRole('button', { name: 'Close' }).find((button) => button.textContent?.trim() === 'Close');
+    await user.click(closeDialog as HTMLElement);
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
 

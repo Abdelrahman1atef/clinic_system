@@ -12,7 +12,7 @@ export interface ModalProps {
   confirmClose?: boolean;
   title: string;
   footer?: ReactNode;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   /** `sheet` (021 ui §3): a full-height panel on one side of the screen — drawers and side panels. */
   variant?: 'dialog' | 'sheet';
   /** Which side a sheet sits on (logical: mirrors in Arabic). Default `end`. */
@@ -23,7 +23,8 @@ export interface ModalProps {
   children: ReactNode;
 }
 
-const sizes = { sm: 'max-w-[420px]', md: 'max-w-[560px]', lg: 'max-w-[760px]' };
+// `xl` is for a dialog whose content is a page rather than a form: the print preview (#448), where 760 px shows an invoice at half size.
+const sizes = { sm: 'max-w-[420px]', md: 'max-w-[560px]', lg: 'max-w-[760px]', xl: 'max-w-[min(1200px,calc(100vw-4rem))]' };
 
 const sheetSides = { start: 'start-0 end-auto border-e', end: 'end-0 start-auto border-s' };
 

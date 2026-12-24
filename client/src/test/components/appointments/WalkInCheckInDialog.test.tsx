@@ -105,6 +105,44 @@ describe('<WalkInCheckInDialog> — 037', () => {
     expect(appointmentsApi.checkInInvoice).toHaveBeenCalledWith('a9');
   });
 
+  // #533 (owner 2026-12-23): a free follow-up records no payment, so its invoice is not a choice — and the locked box says why
+  // rather than looking disabled for no reason. The invoice service refuses a past day, so an untick would lose it for good.
+  it('locks Prepare the invoice now for a free follow-up, explains the lock, and prepares the invoice anyway', async () => {
+    const user = userEvent.setup();
+    const onPay = vi.fn();
+    vi.mocked(appointmentsApi.visitCategory).mockResolvedValue({
+      category: 'follow_up', anchor: null, follow_ups_since: 1, last_follow_up_date: null, window_days: 14, consultation_fee: '0.00',
+    });
+    renderPage(<WalkInCheckInDialog open patientId="p1" onClose={vi.fn()} onDone={vi.fn()} onPay={onPay} />, { user: desk as typeof adminUser });
+    await chooseDoctor(user, 'Dina Doctor');
+    const box = await screen.findByRole('checkbox', { name: 'Prepare the invoice now' });
+    expect(box).toBeChecked();
+    expect(box).toBeDisabled();
+    expect(screen.getByTestId('walk-in-invoice-required')).toHaveTextContent(/not a choice/);
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+    await waitFor(() => expect(appointmentsApi.checkInInvoice).toHaveBeenCalledWith('a9'));
+    expect(onPay).toHaveBeenCalledWith(invoice, expect.objectContaining({ id: 'a9' }));
+  });
+
+  // #533: the box stays a real choice wherever money is involved — a follow-up that carries a fee keeps the untick.
+  it('leaves Take the consultation fee now a choice on a follow-up that carries a fee, and prepares no invoice when it is cleared', async () => {
+    const user = userEvent.setup();
+    vi.mocked(appointmentsApi.visitCategory).mockResolvedValue({
+      category: 'follow_up', anchor: null, follow_ups_since: 1, last_follow_up_date: null, window_days: 14, consultation_fee: '150.00',
+    });
+    renderPage(<WalkInCheckInDialog open patientId="p1" onClose={vi.fn()} onDone={vi.fn()} onPay={vi.fn()} />, { user: desk as typeof adminUser });
+    await chooseDoctor(user, 'Dina Doctor');
+    const box = await screen.findByRole('checkbox', { name: 'Take the consultation fee now' });
+    expect(box).toBeChecked();
+    expect(box).toBeEnabled();
+    expect(screen.queryByTestId('walk-in-invoice-required')).toBeNull();
+    await user.click(box);
+    expect(box).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+    await waitFor(() => expect(appointmentsApi.walkIn).toHaveBeenCalled());
+    expect(appointmentsApi.checkInInvoice).not.toHaveBeenCalled();
+  });
+
   // 039 (MVP v1.35 §8 rule 22): while the clinic collects before the waiting room, the fee is not optional.
   it('locks Take the consultation fee now when payment comes before the waiting room, then hands the invoice to the payment', async () => {
     const user = userEvent.setup();

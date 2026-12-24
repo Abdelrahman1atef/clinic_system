@@ -933,7 +933,7 @@ describe('spec §20 permission matrix', () => {
     const roleGrants = PERMISSION_CATALOGUE.filter((permission) => permission.resource !== 'staff_chat' || permission.action === 'manage');
     // 2026-12: a care-episode role default is an explicit capability, not the old Owner/Admin all-permissions bypass.
     const noDefaultCareEpisodeGrants = roleGrants.filter((permission) => permission.resource === 'care_episodes'
-      && !['read_context', 'resolve_assignment'].includes(permission.action)).length;
+      && !['read_context', 'resolve_assignment', 'reassign_provider'].includes(permission.action)).length;
     const scopeOf = (slug: (typeof SYSTEM_ROLE_SLUGS)[number], resource: string, action: string) =>
       DEFAULT_ROLE_GRANTS[slug].find((g) => g.resource === resource && g.action === action)?.scope ?? null;
     expect(grants('owner').size).toBe(roleGrants.length - noDefaultCareEpisodeGrants);
@@ -988,6 +988,10 @@ describe('spec §20 permission matrix', () => {
       'all', 'all', 'all', null, 'all', null,
     ]);
     expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'care_episodes', 'resolve_assignment'))).toEqual([
+      'all', 'all', null, null, null, null,
+    ]);
+    // 2026-12-23: the manager's immediate provider reassignment - Owner and Admin only; the doctor keeps `transfer`.
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'care_episodes', 'reassign_provider'))).toEqual([
       'all', 'all', null, null, null, null,
     ]);
     expect(SYSTEM_ROLE_SLUGS.every((slug) => !grants(slug).has('care_episodes:takeover'))).toBe(true);

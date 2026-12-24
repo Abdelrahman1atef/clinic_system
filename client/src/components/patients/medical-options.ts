@@ -4,12 +4,12 @@
  */
 const pair = (en: string, ar: string) => `${en} / ${ar}`;
 
-export const ALLERGY_OPTIONS = [
-  pair('Penicillin', 'البنسلين'), pair('Amoxicillin', 'الأموكسيسيلين'), pair('Sulfa drugs', 'أدوية السلفا'), pair('Aspirin', 'الأسبرين'),
-  pair('Ibuprofen', 'الإيبوبروفين'), pair('Codeine', 'الكودايين'), pair('Local anesthetic (lidocaine)', 'المخدر الموضعي (ليدوكايين)'),
-  pair('Latex', 'اللاتكس'), pair('Iodine', 'اليود'), pair('Nickel', 'النيكل'), pair('Acrylic / methacrylate', 'الأكريليك / الميثاكريلات'),
-  pair('Eugenol', 'اليوجينول'), pair('Nuts', 'المكسرات'), pair('Seafood', 'المأكولات البحرية'), pair('Eggs', 'البيض'), pair('Pollen / dust', 'حبوب اللقاح / الغبار'),
-];
+/**
+ * #534: there is no allergy list here any more. The sixteen suggestions are rows of the clinical catalogue (`kind = allergy`), seeded on
+ * the server (`server/src/modules/clinical-catalog/clinical-catalog.seed.ts`) and read by `usePatientCatalogOptions('allergy')`, so the
+ * picker, the *الحساسية* tab and the catalogue cannot disagree. The field still accepts anything typed: the catalogue is a set of
+ * suggestions, not a closed list.
+ */
 
 export const CHRONIC_OPTIONS = [
   pair('Diabetes mellitus', 'داء السكري'), pair('Hypertension', 'ارتفاع ضغط الدم'), pair('Heart disease', 'أمراض القلب'), pair('Asthma', 'الربو'),

@@ -117,8 +117,10 @@
     "care_episode_target_not_eligible": "The selected staff member is not active or eligible in this branch.",
     "care_episode_assignment_not_missing": "There is no missing desk assignment to resolve.",
     "care_episode_transfer_self": "You cannot transfer responsibility to yourself.",
+    "care_episode_reassign_same_provider": "This doctor is already responsible for the visit.",
     "care_episode_transfer_unavailable": "This visit cannot be transferred in its current state.",
     "care_episode_transfer_not_found": "Transfer request not found.",
+    "care_episode_not_found": "This visit could not be found.",
     "care_episode_transfer_not_for_you": "This transfer request is not assigned to you.",
     "stale_write": "This record was changed by someone else - reload it and try again",
     "patient_not_found": "Patient not found",
@@ -487,6 +489,7 @@
   },
   "messages": {
     "care_episode_taken_over": "Visit responsibility transferred successfully.",
+    "care_episode_provider_reassigned": "The visit has been moved to the new doctor.",
     "financial_request_submitted": "Refund request submitted for independent approval.",
     "insurer_allocation_request_submitted": "Insurer allocation request submitted for independent approval.",
     "insurer_reversal_request_submitted": "Insurer reversal request submitted for independent approval.",
@@ -1569,6 +1572,10 @@
     "care_episode_takeover": {
       "title": "Visit responsibility changed",
       "body": "A provider took responsibility for this visit. Open the visit to review its current team."
+    },
+    "care_episode_reassigned": {
+      "title": "Visit moved to another doctor",
+      "body": "A manager moved this visit to another doctor. Open the visit to review its current team."
     },
     "bill_sent": {
       "title": "New bill to collect",

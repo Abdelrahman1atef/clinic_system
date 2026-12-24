@@ -57,7 +57,7 @@ export const styles = StyleSheet.create({
   value: { width: PRINT.valueWidth, flexShrink: 0, lineHeight: PRINT.leading.body, fontWeight: 500 },
   valueStart: { textAlign: 'left' as const },
   valueEnd: { textAlign: 'right' as const },
-  valueRtl: { textAlign: 'left' as const },
+  valueRtl: { textAlign: 'right' as const },
   // chart/graph images keep the patient's right on the viewer's left regardless of document direction (US13).
   chartImage: { width: '100%', marginVertical: PRINT.space.lg },
   // 022 R12: the organisation's letterhead on billing documents.
@@ -131,8 +131,9 @@ const WIDE_LABEL = 18;
 const ARABIC = /[؀-ۿ]/;
 
 /**
- * The alignment of a value in a key-value block: the block's own end (left in Arabic, right in English) so a column of figures lines up on one edge, and the
- * value's internal direction follows its own first strong letter.
+ * The alignment of a value in a key-value block: inside its column, the value is aligned to the side its column ends on - right in English, and right in
+ * Arabic too, because the Arabic column sits at the block's other end and a left-aligned value there parks against the far page edge instead of beside its
+ * label (#577). The value's internal direction still follows its own first strong letter.
  */
 const valueStyles = (value: string, rtl: boolean) => {
   const align = rtl ? styles.valueRtl : styles.valueEnd;

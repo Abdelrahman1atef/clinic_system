@@ -54,6 +54,9 @@ $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
 # and a copy there could drift, and each would still pass its own comparison.
 . (Join-Path $PSScriptRoot 'archive-digest.ps1')
 if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = Get-PostgresZipPin }
+# 079 (#566): sharp's WebAssembly fallback, and the check that the native path still holds without it. Dot-sourced rather than inlined so
+# `test-sharp-prune.ps1` can drive the same function against a temporary tree instead of reading this file.
+. (Join-Path $PSScriptRoot 'sharp-prune.ps1')
 
 if (-not (Test-Path -LiteralPath $PostgresZip)) { throw ('the PostgreSQL archive is not at ' + $PostgresZip) }
 $postgresDigest = Assert-ArchiveDigest -Path $PostgresZip -Expected $PostgresZipSha256 -What 'the PostgreSQL archive'
@@ -214,6 +217,12 @@ foreach ($file in @(Get-ChildItem -LiteralPath $nodeModules -Recurse -File -Filt
   $pruned++
 }
 Say ('    - ' + $pruned + ' test, docs and map file(s) from node_modules (' + [math]::Round($freed / 1MB) + ' MB)')
+# 079 (#566): and sharp's WebAssembly fallback, which npm installs on Windows because it declares no `os` and no `cpu` and which a Windows payload
+# never loads. The function is conditional on sharp being in this payload at all: on a branch whose server does not depend on it there is nothing
+# to prune and nothing to check, and the build says so instead of failing over a package it never had. What it prunes, it then proves: the libvips
+# DLLs and the addon are still there, the fallback is gone, and this payload's own node.exe loads sharp without it.
+$sharpPrune = Invoke-SharpPrune -NodeModules $nodeModules -NodeExe (Join-Path $payload 'node\node.exe') -WorkingDirectory $serverTarget
+if ($sharpPrune.Pruned) { Say ('    - sharp''s WebAssembly fallback removed (' + [math]::Round($sharpPrune.PrunedBytes / 1MB) + ' MB), and the native binary still loads') }
 # And the lockfile leaves with them: it was an input to the install above, and it is not part of the program.
 $payloadLock = Join-Path $serverTarget 'package-lock.json'
 if (Test-Path -LiteralPath $payloadLock) { Remove-Item -LiteralPath $payloadLock -Force }
@@ -248,6 +257,12 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'runtime-pin.ps1') -Destination 
 # `deploy\windows\native\*`; this is the one file in that tree that is not for it.
 $buildScript = Join-Path $payload 'deploy\windows\setup\build-payload.ps1'
 if (Test-Path -LiteralPath $buildScript) { Remove-Item -LiteralPath $buildScript -Force }
+# 079 (#566): and the two files that prune, for the same reason - the installation never runs them. `sharp-prune.ps1` is dot-sourced by the build
+# above, and `test-sharp-prune.ps1` is its test.
+foreach ($buildOnly in @('sharp-prune.ps1', 'test-sharp-prune.ps1')) {
+  $stale = Join-Path $payload ('deploy\windows\setup\' + $buildOnly)
+  if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Force }
+}
 Say '    deploy\, desktop\installer\, install-host.ps1, runtime-pin.ps1'
 
 # 6 - the database archive, as it is: native-stack.ps1 verifies it by content before it unpacks anything

@@ -50,6 +50,18 @@ const offer = (kind: assignment.TransferKind, resolveMissing = false) => async (
   }));
 
 export const providerTransferOffer = offer('provider');
+
+/** The manager path: an immediate move, so it takes no target acceptance and returns the new responsibility revision. */
+export const providerReassignment = async (req: Request, res: Response) =>
+  successResponse(res, await assignment.reassignProvider({
+    episodeId: req.params.episodeId as string,
+    actor: assignmentActor(req),
+    targetId: req.body.target_user_id as string,
+    expectedRevision: Number(req.body.expected_revision),
+    idempotencyKey: req.body.idempotency_key as string,
+    reason: req.body.reason as string,
+    reasonCategory: req.body.reason_category as string,
+  }), 'messages.care_episode_provider_reassigned');
 export const deskHandoverOffer = offer('receptionist');
 export const resolveMissingAssignment = offer('receptionist', true);
 

@@ -180,7 +180,7 @@ FunctionEnd
 !macroend
 
 !macro AppendResultLine LINE
-  FileWrite $6 "${LINE}$\r$\n"
+  FileWriteUTF16LE $6 "${LINE}$\r$\n"
   ; `FileWrite` buffers: without this, the file only reaches the disk when the handle closes, and a setup killed half way through - the case this file
   ; exists for - leaves nothing at all. Seeking to the end it is already at pushes the buffer out and keeps the single handle.
   FileSeek $6 0 END
@@ -247,6 +247,105 @@ Function WriteOwnerMarker
   FileWriteByte $3 0xFE
   FileWriteUTF16LE $3 "owner: $ClinicOwnerEmail$\r$\n"
   FileClose $3
+FunctionEnd
+
+; 079 (#531): the code that lets a clinic reset its own administrator password, and the Start-menu shortcut that asks for it.
+;
+; Written once, at the moment the clinic is created: a setup run a second time must not replace a code the clinic has already written down and pinned
+; to a wall. The step writes the file, restricts it to administrators and reads the restriction back - `create-recovery-code.ps1` owns all three - and
+; this function's job is to put the value in front of the person, because a recovery code nobody wrote down is a recovery code the clinic has lost.
+;
+; The failure path matters as much as the success one: a clinic whose code was not written is a clinic whose only way back in is a restore from
+; backup, and the person has to know that at the end of the install rather than on the morning they cannot sign in.
+Function WriteRecoveryCode
+  ; A code that is already there is the clinic's, and this run does not get to replace it: somebody wrote it down, and the sheet in the drawer is the
+  ; only copy until it is used. The repair case is the other way round - an installation made before this feature has no file at all, and gets one.
+  ${If} ${FileExists} "C:\ProgramData\Kelancare\Configuration\recovery-code.txt"
+    DetailPrint "This installation already has a recovery code; it was not replaced."
+    !insertmacro AppendResultLine "recovery code: kept - this installation already had one, and it was not replaced"
+    Call WriteResetTool
+    Return
+  ${EndIf}
+  DetailPrint "Writing the recovery code..."
+  nsExec::ExecToStack /TIMEOUT=120000 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\create-recovery-code.ps1" -NodeExe "$ClinicHost\node\node.exe" -CliScript "$ClinicHost\app\dist\recovery\recovery-code-cli.js" -EnvFile "${CLINIC_ENV}" -OwnerEmail "$ClinicOwnerEmail" -WorkDir "$ClinicHost\app"'
+  Pop $0
+  Pop $7
+  ${If} $0 == 0
+  ${AndIf} ${FileExists} "$TEMP\kelancare-recovery-code.txt"
+    ClearErrors
+    FileOpen $8 "$TEMP\kelancare-recovery-code.txt" r
+    FileRead $8 $R0
+    FileClose $8
+    Delete "$TEMP\kelancare-recovery-code.txt"
+    ; The line ending the step wrote, not part of the code.
+    StrCpy $R0 $R0 -2
+    !insertmacro AppendResultLine "recovery code: $R0"
+    !insertmacro AppendResultLine "recovery code file: C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only)"
+    !insertmacro AppendResultLine "recovery: write the code down - if the code and that file are both lost, the way back in is a restore from backup"
+    DetailPrint "The recovery code is $R0, in C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only)."
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONINFORMATION|MB_OK "Write this down - it is how this clinic's administrator password is reset if it is ever lost.$\r$\n$\r$\n$R0$\r$\n$\r$\nIt is also in C:\ProgramData\Kelancare\Configuration\recovery-code.txt, which only administrators can read. If the code and that file are both lost, the way back in is a restore from backup.$\r$\n$\r$\nThe tool that uses it is in $ClinicHost\bin, and this setup puts a shortcut to it in the Start menu under KelanCare."
+    ${EndIf}
+  ${Else}
+    !insertmacro AppendResultLine "recovery code: NOT written - create-recovery-code.ps1 exited $0"
+    !insertmacro AppendResultLine "$7"
+    DetailPrint "The recovery code was not written: create-recovery-code.ps1 exited $0."
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONEXCLAMATION|MB_OK "KelanCare is installed and the clinic was created, but the recovery code could not be written.$\r$\n$\r$\nThat code is how the administrator password is reset if it is lost. Without it, the way back in is a restore from backup. The reason is in kelancare-setup.log in your temporary folder - send it to us.$\r$\n$\r$\nRunning this setup again will try to write the code again."
+    ${EndIf}
+  ${EndIf}
+  Call WriteResetTool
+FunctionEnd
+
+; 079 (#531): the tool that does the reset, and the Start-menu shortcut that runs it with the rights it needs. Written on every run, including an
+; upgrade: the files are this version's, and an installation made before the feature has neither of them.
+;
+; **Into `Host\bin`, not left in the payload.** The payload is removed at the end of a successful install - a gigabyte beside the program the clinic never
+; asked to keep - so a shortcut pointing into it would open a file that is gone by the time anybody needs it, and the modal that says "the Start menu has
+; a shortcut for this" would be a promise the machine does not keep. This is the step that makes that sentence true.
+Function WriteResetTool
+  CreateDirectory "$ClinicHost\bin"
+  CopyFiles /SILENT "$INSTDIR\resources\payload\deploy\windows\setup\reset-admin.ps1" "$ClinicHost\bin"
+  CopyFiles /SILENT "$INSTDIR\resources\payload\deploy\windows\setup\recovery-code-acl.ps1" "$ClinicHost\bin"
+  CopyFiles /SILENT "$INSTDIR\resources\payload\deploy\windows\setup\reset-admin.cmd" "$ClinicHost\bin"
+  ; The tool is asserted here, not assumed: a copy that did not happen is a shortcut to nothing, and the setup is the last place that can say so.
+  ${IfNot} ${FileExists} "$ClinicHost\bin\reset-admin.cmd"
+    !insertmacro AppendResultLine "reset tool: NOT written - $ClinicHost\bin\reset-admin.cmd is missing"
+    DetailPrint "The reset tool was not copied into $ClinicHost\bin."
+  ${ElseIfNot} ${FileExists} "$ClinicHost\bin\recovery-code-acl.ps1"
+    !insertmacro AppendResultLine "reset tool: NOT complete - $ClinicHost\bin\recovery-code-acl.ps1 is missing, so the tool cannot restrict the code file"
+    DetailPrint "The reset tool is incomplete: recovery-code-acl.ps1 was not copied beside it."
+  ${Else}
+    !insertmacro AppendResultLine "reset tool: $ClinicHost\bin\reset-admin.cmd, beside the rule that restricts the code file"
+  ${EndIf}
+
+  ; **Both paths go in a file, not on the command line.** The installation folder can be Arabic - this product has installed into
+  ; `D:\Programing\عيادة النصر\KelanCare` - and a command line crosses the console's code page on its way to the child: the target arrives truncated at
+  ; its first space, or with its letters replaced by question marks, and no shortcut is written. `create-owner.ps1` takes the clinic's values in a UTF-16
+  ; file for exactly this reason; this is the same input through the same route.
+  FileOpen $8 "$TEMP\kelancare-shortcut.txt" w
+  FileWriteByte $8 0xFF
+  FileWriteByte $8 0xFE
+  FileWriteUTF16LE $8 "$SMPROGRAMS\KelanCare\Reset the administrator password.lnk$\r$\n"
+  FileWriteUTF16LE $8 "$ClinicHost\bin\reset-admin.cmd$\r$\n"
+  FileClose $8
+  nsExec::ExecToStack /TIMEOUT=60000 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\new-elevated-shortcut.ps1" -ValuesFile "$TEMP\kelancare-shortcut.txt"'
+  Pop $0
+  Pop $7
+  Delete "$TEMP\kelancare-shortcut.txt"
+  ${If} $0 == 0
+    !insertmacro AppendResultLine "reset shortcut: $SMPROGRAMS\KelanCare\Reset the administrator password.lnk, and Windows is asked for administrator rights when it runs"
+  ${Else}
+    !insertmacro AppendResultLine "reset shortcut: NOT written - new-elevated-shortcut.ps1 exited $0"
+    !insertmacro AppendResultLine "$7"
+    DetailPrint "The reset shortcut was not written: new-elevated-shortcut.ps1 exited $0."
+    ; **The operator is told, and the install is not failed.** The tool is in `Host\bin` and runs by hand, so the clinic is not locked out - but an install
+    ; that says it succeeded while a promised way back in is missing is the defect this whole step exists to avoid, and silence is the only unacceptable
+    ; answer. What it must not do is claim a shortcut that is not there.
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONEXCLAMATION|MB_OK "KelanCare is installed and the clinic was created, but the Start menu shortcut for resetting the administrator password could not be written.$\r$\n$\r$\nThe tool itself is there: open $ClinicHost\bin\reset-admin.cmd, which asks Windows for administrator rights when you run it. Write that path down with the recovery code.$\r$\n$\r$\nThe reason is in kelancare-setup.log in your temporary folder."
+    ${EndIf}
+  ${EndIf}
 FunctionEnd
 
 ; The answers a managed install puts beside the setup: the same two files the page writes, so one reader in `create-owner.ps1` serves both. UTF-16 with a
@@ -374,10 +473,14 @@ Function CreateOwnerStep
     DetailPrint "The clinic was created. Its Owner signs in as $ClinicOwnerEmail."
     !insertmacro AppendResultLine "clinic: created for $ClinicOwnerEmail"
     Call WriteOwnerMarker
+    Call WriteRecoveryCode
   ${ElseIf} $0 == 2
     DetailPrint "A clinic and its Owner already exist on this computer; nothing was created."
     !insertmacro AppendResultLine "clinic: already existed"
     Call WriteOwnerMarker
+    ; The recovery code and the tool are not the clinic: an installation made before this feature has neither, and this run is its chance to get them
+    ; without being reinstalled. The code step keeps a code that is already there.
+    Call WriteRecoveryCode
   ${ElseIf} $0 == "timeout"
     DetailPrint "The clinic was not created: creating it did not finish within five minutes."
     ; A hang is a failure with a name, not silence: the job's own wait is ninety minutes, and a step that says nothing for ninety minutes is the same
@@ -435,9 +538,14 @@ FunctionEnd
   FileOpen $6 "$TEMP\kelancare-setup-result.txt" w
   ; The setup's result file is `$6`. `$9` belongs to the uninstall, and this says so before any macro that can be expanded in either place runs.
   StrCpy $UninstallResultOpen 0
-  FileWrite $6 "KelanCare setup$\r$\n"
-  FileWrite $6 "clinic: ${CLINIC_ADDRESS}$\r$\n"
-  FileWrite $6 "payload: $INSTDIR\resources\payload$\r$\n"
+  ; **UTF-16, with the mark written by hand.** `FileWrite` converts to the system code page, so the file that exists to explain a failure could not spell the
+  ; path it failed on: a clinic installed into `D:\Programing\عيادة النصر\KelanCare` read back as `D:\Programing\????? ?????\KelanCare`. The same reason
+  ; the install root and the clinic's answers travel in UTF-16 files.
+  FileWriteByte $6 0xFF
+  FileWriteByte $6 0xFE
+  FileWriteUTF16LE $6 "KelanCare setup$\r$\n"
+  FileWriteUTF16LE $6 "clinic: ${CLINIC_ADDRESS}$\r$\n"
+  FileWriteUTF16LE $6 "payload: $INSTDIR\resources\payload$\r$\n"
   FileSeek $6 0 END
 
   ; The name changed from `Kelan Care` to `KelanCare`, so this setup installs into a different folder from the one an earlier build used.
@@ -849,6 +957,15 @@ FunctionEnd
     FileWrite $9 "installation: not found at $ClinicRoot, nothing removed there$\r$\n"
     FileSeek $9 0 END
   ${EndIf}
+  ; 4c. The reset shortcut (#531). An uninstall that leaves a Start-menu entry opening a file that is gone is a dead link in front of a person who is
+  ;     already having a bad day. An upgrade keeps it: the new version's setup writes it again, and the tool it opens is replaced by the new install.
+  ${If} $ClinicUpgrade != "1"
+    Delete "$SMPROGRAMS\KelanCare\Reset the administrator password.lnk"
+    RMDir "$SMPROGRAMS\KelanCare"
+    FileWrite $9 "reset shortcut: removed$\r$\n"
+    FileSeek $9 0 END
+  ${EndIf}
+
   ; 5. The folder the earlier name used, so an installation made before the rename does not survive this one.
   !insertmacro RemoveOldInstallFolder "uninstall"
 

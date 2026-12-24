@@ -6,8 +6,6 @@ import { captureLogs, LogCapture } from '../setup/log-capture';
 
 /** 026 (R13, FR-018): every response carries a reference — in the `X-Request-Id` header, and in error envelopes. */
 describe('request reference (R13, FR-018)', () => {
-  afterAll(disconnectDb);
-
   it('sets X-Request-Id on a successful response', async () => {
     const res = await request(app).get('/health');
     expect(res.headers['x-request-id']).toMatch(/^[0-9A-Z]{8}$/);
@@ -48,7 +46,6 @@ describe('incoming reference from a trusted proxy (FR-006)', () => {
     settings.TRUST_PROXY = original;
     capture.restore();
   });
-  afterAll(disconnectDb);
 
   it('ignores the header without a trusted proxy', async () => {
     settings.TRUST_PROXY = 0;
@@ -84,3 +81,7 @@ describe('incoming reference from a trusted proxy (FR-006)', () => {
     expect(capture.text()).not.toContain('A'.repeat(65));
   });
 });
+
+// One teardown for the file, at the bottom and outside every describe: `disconnectDb` closes the single client the whole file shares, so a
+// teardown inside a block leaves every case after it failing with "Connection is closed", which reads like a product failure (#576).
+afterAll(disconnectDb);

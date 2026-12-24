@@ -140,7 +140,6 @@ describe('GET /patients/:id/documents?tooth= (US6)', () => {
     await resetDb();
     ctx = await seedDocumentsContext(app);
   });
-  afterAll(disconnectDb);
 
   it('returns X-rays/photos tagged with the tooth, not archived, not others', async () => {
     const xray = await uploadAs(app, ctx.doctorToken, { patient_id: ctx.activePatientId, category: 'xray', tooth_numbers: [29, 30, 31] }, { buffer: jpeg(), name: 'xr.jpg' });

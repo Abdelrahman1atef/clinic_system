@@ -905,7 +905,8 @@
       "collect": "Take the consultation fee now",
       "prepare_invoice": "Prepare the invoice now",
       "nothing_to_collect": "Nothing to collect for this visit.",
-      "collect_required": "The consultation is paid before the waiting room (Billing settings)."
+      "collect_required": "The consultation is paid before the waiting room (Billing settings).",
+      "invoice_required": "No fee is due, so this is not a choice: the invoice is prepared with the check-in so the visit has its document, and it takes no payment. A later day cannot prepare it."
     }
   },
   "appointments": {
@@ -1528,6 +1529,7 @@
     "accept_transfer": "Accept responsibility transfer",
     "handover_desk": "Hand over desk responsibility",
     "resolve_assignment": "Resolve missing assignment",
+    "reassign_provider": "Reassign the visit's doctor",
     "takeover": "Emergency visit takeover",
     "financial_request": "Submit financial request",
     "financial_decide": "Decide financial request",
@@ -1906,7 +1908,8 @@
       "desk_handover": "Reception handover",
       "emergency_takeover": "Emergency takeover",
       "missing_assignment_resolution": "Missing assignment resolved",
-      "historical_backfill": "Historical assignment reconstructed"
+      "historical_backfill": "Historical assignment reconstructed",
+      "manager_reassignment": "Reassigned by a manager"
     },
     "historical_actor": "Historical record; actor not recorded",
     "responsible_provider": "Responsible doctor",
@@ -1920,6 +1923,10 @@
     "resolve_assignment": "Resolve missing assignment",
     "provider_transfer": "Doctor transfer",
     "desk_handover": "Reception handover",
+    "reassign_provider": "Reassign doctor",
+    "reassign_explanation": "This moves the visit now, without waiting for the current doctor. The new doctor and the one being replaced are both told, and you can reassign again if you pick the wrong one.",
+    "reassign_reason": "Reason for the reassignment",
+    "reassign_now": "Reassign now",
     "offer_from": "From",
     "offer_status": "Status",
     "offer_reason": "Reason",
@@ -5688,6 +5695,7 @@
     "for_invoice": "Invoice {{number}} · {{patient}}",
     "balance_due": "Balance due {{balance}}",
     "recorded": "Payment {{number}} recorded: {{amount}}",
+    "toast_recorded": "Payment {{amount}} recorded · Invoice {{number}} · {{patient}}",
     "balance_now": "Balance left on the invoice: {{balance}}",
     "print_receipt": "Receipt",
     "print_ticket": "Print ticket",
@@ -8567,5 +8575,10 @@
     "select_all": "Select all",
     "copy_cell": "Copy cell",
     "copy_row": "Copy row"
+  },
+  "print": {
+    "preview_title": "Print preview",
+    "preview_print": "Print",
+    "preview_close": "Close"
   }
 }

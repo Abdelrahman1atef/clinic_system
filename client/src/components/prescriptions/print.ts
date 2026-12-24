@@ -40,5 +40,5 @@ export const prescriptionPdf = async (prescription: Prescription, letterhead: Le
 /** *Issue and print* / *Print prescription*: the report event first (a failed record never stops the print), then the PDF into the browser's print dialog. */
 export const printPrescription = async (prescription: Prescription, letterhead: Letterhead): Promise<void> => {
   await reportEventsApi.recordReportEvent({ kind: 'prescription', patient_id: prescription.patient_id, subject_id: prescription.id, format: 'pdf' }).catch(() => undefined);
-  await printPdf(() => prescriptionPdf(prescription, letterhead));
+  await printPdf(() => prescriptionPdf(prescription, letterhead), { preview: true });
 };

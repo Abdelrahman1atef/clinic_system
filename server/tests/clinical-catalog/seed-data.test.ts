@@ -80,6 +80,28 @@ describe('clinical catalogue seed data', () => {
     expect(chronic.find((e) => e.code === 'E11.9')?.name).toBe('Type 2 diabetes mellitus without complications');
   });
 
+  it('#534: carries the sixteen allergies the patient form suggests, in both languages, uncoded and with no chart mapping', () => {
+    const allergies = ofKind('allergy');
+    expect(allergies).toHaveLength(16);
+    // the sixteen the client's ALLERGY_OPTIONS held, in its order and word for word: nothing added, removed or re-worded
+    expect(allergies.map((e) => e.name)).toEqual([
+      'Penicillin', 'Amoxicillin', 'Sulfa drugs', 'Aspirin', 'Ibuprofen', 'Codeine', 'Local anesthetic (lidocaine)',
+      'Latex', 'Iodine', 'Nickel', 'Acrylic / methacrylate', 'Eugenol', 'Nuts', 'Seafood', 'Eggs', 'Pollen / dust',
+    ]);
+    for (const e of allergies) {
+      expect(e.code_system).toBe('local');
+      expect(e.code).toBeNull();
+      expect(e.dental_condition).toBeUndefined();
+      expect(e.tooth_status).toBeUndefined();
+      expect(e.name_ar).toMatch(/[؀-ۿ]/);
+      expect(e.seed_key).toMatch(/^local:[a-z0-9-]+$/);
+    }
+    // the Arabic names the client already carried
+    expect(allergies.find((e) => e.name === 'Penicillin')?.name_ar).toBe('البنسلين');
+    expect(allergies.find((e) => e.name === 'Local anesthetic (lidocaine)')?.name_ar).toBe('المخدر الموضعي (ليدوكايين)');
+    expect(allergies.find((e) => e.name === 'Pollen / dust')?.name_ar).toBe('حبوب اللقاح / الغبار');
+  });
+
   it('maps to the chart only on diagnoses, never both, and only to valid enum values', () => {
     for (const e of CLINICAL_CATALOG_SEED) {
       const hasCondition = e.dental_condition !== undefined;

@@ -35,7 +35,7 @@ describe('pre-activation missing-assignment resolution', () => {
     } });
     const parent = `/api/v1/care-episodes/appointments/${appointment.id}`;
     const context = await request(app).get(`${parent}/assignment-context`).set(bearer(ctx.ownerToken));
-    expect(context.body.data.capabilities).toEqual({ resolve_assignment: true, offer_provider: false, handover_desk: false });
+    expect(context.body.data.capabilities).toEqual({ resolve_assignment: true, offer_provider: false, handover_desk: false, reassign_provider: false });
     const offer = await request(app).post(`${parent}/resolve-assignment`).set(bearer(ctx.ownerToken)).send({
       expected_revision: episode.revision, target_user_id: ctx.receptionist.id,
       idempotency_key: 'legacy-appointment-desk-0001', reason_category: 'missing_assignment',

@@ -51,6 +51,9 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('care_episodes', 'accept_transfer',    false, false, true,       false,     true,      false),
   row('care_episodes', 'handover_desk',      false, false, false,      false,     true,      false),
   row('care_episodes', 'resolve_assignment', true,  true,  false,      false,     false,     false),
+  // 2026-12-23: a manager moves a waiting visit off a doctor who is not there to hand it over, immediately. Owner and Admin
+  // only: the doctor keeps `transfer` (his own offer), the desk keeps `handover_desk`, and no role implies another's.
+  row('care_episodes', 'reassign_provider',  true,  true,  false,      false,     false,     false),
   row('care_episodes', 'takeover',           false, false, false,      false,     false,     false),
   row('care_episodes', 'financial_request',  false, false, false,      false,     false,     false),
   row('care_episodes', 'financial_decide',   false, false, false,      false,     false,     true),
