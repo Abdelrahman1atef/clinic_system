@@ -87,6 +87,7 @@ Var UninstallResultOpen
   !define MUI_LANGDLL_ALWAYSSHOW
 !endif
 !include "${__FILEDIR__}\clinic-page.nsh"
+!include "${__FILEDIR__}\setup-messages.nsh"
 
 ; 079 (#592): the words, in both languages the setup offers, and the two hooks that make the choice travel.
 ;
@@ -98,6 +99,7 @@ Var UninstallResultOpen
     !insertmacro ClinicPageStrings
   !endif
   !insertmacro UninstallPageStrings
+  !insertmacro SetupMessageStrings
   !define MUI_LANGDLL_WINDOWTITLE "$(LangPickTitle)"
   !define MUI_LANGDLL_INFO "$(LangPickInfo)"
 !macroend
@@ -363,14 +365,14 @@ Function WriteRecoveryCode
     !insertmacro AppendResultLine "recovery: write the code down - if the code and that file are both lost, the way back in is a restore from backup"
     DetailPrint "The recovery code is $R0, in C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only)."
     ${IfNot} ${Silent}
-      MessageBox MB_ICONINFORMATION|MB_OK "Write this down - it is how this clinic's administrator password is reset if it is ever lost.$\r$\n$\r$\n$R0$\r$\n$\r$\nIt is also in C:\ProgramData\Kelancare\Configuration\recovery-code.txt, which only administrators can read. If the code and that file are both lost, the way back in is a restore from backup.$\r$\n$\r$\nThis setup puts the tool in $ClinicHost\bin."
+      MessageBox MB_ICONINFORMATION|MB_OK "$(MsgRecoveryCode)"
     ${EndIf}
   ${Else}
     !insertmacro AppendResultLine "recovery code: NOT written - create-recovery-code.ps1 exited $0"
     !insertmacro AppendResultLine "$7"
     DetailPrint "The recovery code was not written: create-recovery-code.ps1 exited $0."
     ${IfNot} ${Silent}
-      MessageBox MB_ICONEXCLAMATION|MB_OK "KelanCare is installed and the clinic was created, but the recovery code could not be written.$\r$\n$\r$\nThat code is how the administrator password is reset if it is lost. Without it, the way back in is a restore from backup. The reason is in kelancare-setup.log in your temporary folder - send it to us.$\r$\n$\r$\nRunning this setup again will try to write the code again."
+      MessageBox MB_ICONEXCLAMATION|MB_OK "$(MsgRecoveryCodeNotWritten)"
     ${EndIf}
   ${EndIf}
   Call WriteResetTool
@@ -422,7 +424,7 @@ Function WriteResetTool
     ; that says it succeeded while a promised way back in is missing is the defect this whole step exists to avoid, and silence is the only unacceptable
     ; answer. What it must not do is claim a shortcut that is not there.
     ${IfNot} ${Silent}
-      MessageBox MB_ICONEXCLAMATION|MB_OK "KelanCare is installed and the clinic was created, but the Start menu shortcut for resetting the administrator password could not be written.$\r$\n$\r$\nThe tool itself is there: open $ClinicHost\bin\reset-admin.cmd, which asks Windows for administrator rights when you run it. Write that path down with the recovery code.$\r$\n$\r$\nThe reason is in kelancare-setup.log in your temporary folder."
+      MessageBox MB_ICONEXCLAMATION|MB_OK "$(MsgResetShortcut)"
     ${EndIf}
   ${EndIf}
 FunctionEnd
@@ -556,7 +558,7 @@ Function CreateOwnerStep
     !insertmacro AppendResultLine "clinic: not created - the setup received no answers"
     SetErrorLevel 1
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "KelanCare is installed and running, but no clinic was created, because the setup did not receive the clinic's name and the Owner's sign-in.$\r$\n$\r$\nRun this setup again; it will ask for them. If it does not ask, send us this message and the file kelancare-setup-result.txt from your temporary folder."
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgNoClinicAnswers)"
     ${EndIf}
     Return
   ${EndIf}
@@ -602,13 +604,13 @@ Function CreateOwnerStep
     !insertmacro AppendResultLine "clinic: not created - creating it did not finish within five minutes"
     !insertmacro AppendResultLine "$7"
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "KelanCare is installed, but the clinic was not created: the step that creates it did not finish within five minutes.$\r$\n$\r$\nSend us the file kelancare-setup-result.txt from your temporary folder - it holds what that step was given and what it said."
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgClinicTimedOut)"
     ${EndIf}
   ${ElseIf} $0 == 3
     DetailPrint "The clinic was not created: the setup could not find the clinic's runtime or the file that creates it."
     !insertmacro AppendResultLine "clinic: not created - the runtime or create-owner.ps1 was missing"
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "KelanCare is installed, but the clinic itself was not created: the files the setup needs to create it are missing.$\r$\n$\r$\nSend us the file kelancare-setup-result.txt from your temporary folder, and the log named kelancare-setup.log beside it."
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgClinicFilesMissing)"
     ${EndIf}
   ${Else}
     DetailPrint "The clinic was not created: create-owner.ps1 exited $0."
@@ -617,7 +619,7 @@ Function CreateOwnerStep
     !insertmacro AppendResultLine "clinic: not created - create-owner.ps1 exited $0, and it said:"
     !insertmacro AppendResultLine "$7"
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "KelanCare is installed, but the clinic was not created.$\r$\n$\r$\nThe usual reason is the password: it needs at least 8 characters with a capital letter, a small letter and a digit, and it cannot be one everybody knows.$\r$\n$\r$\nRun this setup again and choose another password. The reason the setup was given is in kelancare-setup.log in your temporary folder."
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgClinicNotCreated)"
     ${EndIf}
   ${EndIf}
 FunctionEnd
@@ -691,17 +693,17 @@ FunctionEnd
     DetailPrint "The setup is incomplete: install-host.ps1 exited 10, its own check of the files it carries."
     ; Silent (the CI lane installs this way) must never block on a box nobody is there to dismiss.
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "KelanCare is installed, but the clinic could not be started.$\r$\n$\r$\nThe setup found that a file it carries is missing or incomplete, before it changed anything on this machine. That is a fault in the file you downloaded, not in your computer.$\r$\n$\r$\nDownload the setup again, and if it says the same thing send us this message - there is a log in your temporary folder ($TEMP) named native-stack-*.log."
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgPayloadDamaged)"
     ${EndIf}
   ${ElseIf} $0 == "error"
     DetailPrint "The installation could not be started at all: nsExec could not run PowerShell."
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "KelanCare is installed, but the clinic could not be started.$\r$\n$\r$\nThe setup could not run the program that installs it - Windows did not let it start. Nothing on this machine was changed.$\r$\n$\r$\nRestart the computer and run the setup again. If it says the same thing, send us this message."
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgInstallerBlocked)"
     ${EndIf}
   ${Else}
     DetailPrint "The clinic did not start: install-host.ps1 exited $0, which is the step of nine it stopped at."
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "KelanCare is installed, but the clinic itself did not start.$\r$\n$\r$\nThe setup stopped at step $0 of 9. Nothing you did caused it and nothing is lost - the same setup can be run again once the cause is fixed.$\r$\n$\r$\nThere is a log in your temporary folder ($TEMP) named native-stack-*.log. Send it to us and we will tell you what to do next."
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgStoppedAtStep)"
     ${EndIf}
   ${EndIf}
 
@@ -765,7 +767,7 @@ FunctionEnd
       ; nobody is there to dismiss; the result file carries the line either way.
       DetailPrint "The installation record was not written: write-installation-record.ps1 exited $R0. The update gate will refuse every update until it exists."
       ${IfNot} ${Silent}
-        MessageBox MB_ICONEXCLAMATION|MB_OK "KelanCare is installed and working, but the setup could not write its record of what your clinic is called.$\r$\n$\r$\nWhat this means: the clinic's name, its Arabic name, its country and the Owner's e-mail are not written down on this computer, so an update will refuse to install until the record exists.$\r$\n$\r$\nWhat to do: run this setup again when it is convenient. It keeps the clinic and its data and writes the record. If it says the same thing, send us the file kelancare-setup-result.txt from your temporary folder."
+        MessageBox MB_ICONEXCLAMATION|MB_OK "$(MsgRecordNotWritten)"
       ${EndIf}
     ${EndIf}
   ${Else}
@@ -844,9 +846,11 @@ FunctionEnd
         ; uninstall, and "run this setup again" during an uninstall sends them to the wrong file.
         ${IfNot} ${Silent}
           !if "${ACTION}" == "uninstall"
-            MessageBox MB_ICONSTOP|MB_OK "KelanCare could not remove the older copy of the program from this computer: Windows would not delete a file in ${FOLDER}, which almost always means something from that copy was still running.$\r$\n$\r$\nNothing else was changed, and the clinic's data is untouched.$\r$\n$\r$\nRestart the computer, then run this uninstall again."
+            StrCpy $R8 "${FOLDER}"
+            MessageBox MB_ICONSTOP|MB_OK "$(MsgOldCopyUninstall)"
           !else
-            MessageBox MB_ICONSTOP|MB_OK "KelanCare could not remove the older copy of the program from this computer: Windows would not delete a file in ${FOLDER}, which almost always means something from that copy was still running.$\r$\n$\r$\nNothing else was changed, and the clinic's data is untouched.$\r$\n$\r$\nRestart the computer, then run this setup again. It finishes the removal first, before it writes anything."
+            StrCpy $R8 "${FOLDER}"
+            MessageBox MB_ICONSTOP|MB_OK "$(MsgOldCopySetup)"
           !endif
         ${EndIf}
         SetErrorLevel 2
