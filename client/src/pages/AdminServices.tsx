@@ -27,9 +27,12 @@ interface ServiceForm {
   duration: string;
   vat_exempt: boolean;
   description: string;
+  exclusive_group: string;
 }
 
-const emptyService: ServiceForm = { code: '', name: '', name_ar: '', category_id: '', line_kind: 'procedure', default_price: '', duration: '30', vat_exempt: false, description: '' };
+const emptyService: ServiceForm = {
+  code: '', name: '', name_ar: '', category_id: '', line_kind: 'procedure', default_price: '', duration: '30', vat_exempt: false, description: '', exclusive_group: '',
+};
 
 interface CategoryForm {
   name: string;
@@ -131,6 +134,7 @@ export default function AdminServices() {
     setForm({
       code: s.code ?? '', name: s.name, name_ar: s.name_ar ?? '', category_id: s.category_id ?? '', line_kind: s.line_kind ?? 'procedure',
       default_price: s.default_price, duration: String(s.duration), vat_exempt: s.vat_exempt ?? false, description: s.description ?? '',
+      exclusive_group: s.exclusive_group ?? '',
     });
     setEditing(s);
   };
@@ -154,6 +158,8 @@ export default function AdminServices() {
       duration: Number(form.duration) || 30,
       vat_exempt: form.vat_exempt,
       description: form.description.trim() || null,
+      // Owner decision 2026-12-24: the group the invoice guard reads, so the clinic sets it here rather than in code.
+      exclusive_group: form.exclusive_group.trim() || null,
     };
     try {
       if (editing === 'new') await servicesApi.create(input);
@@ -415,6 +421,15 @@ export default function AdminServices() {
               onChange={(e) => set('line_kind', e.target.value as servicesApi.ServiceLineKind)}
             />
           </div>
+          <Input
+            name="exclusive_group"
+            label={t('services.exclusive_group')}
+            maxLength={30}
+            value={form.exclusive_group}
+            error={fieldErrors.exclusive_group}
+            hint={t('services.exclusive_group_hint')}
+            onChange={(e) => set('exclusive_group', e.target.value)}
+          />
           <Toggle name="vat_exempt" label={t('services.vat_exempt')} checked={form.vat_exempt} onChange={(v) => set('vat_exempt', v)} />
           <Textarea name="description" label={t('services.description')} maxLength={2000} value={form.description} error={fieldErrors.description} onChange={(e) => set('description', e.target.value)} />
         </form>

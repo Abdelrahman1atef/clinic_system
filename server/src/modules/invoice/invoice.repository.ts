@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import { InvoiceStatus, type Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { PERSON_SELECT } from '../../shared/person';
 import { attributedTo } from '../../shared/attribution';
@@ -595,7 +595,28 @@ export const findServicesTx = (tx: Tx, ids: string[], organization_id: string) =
   tx.service.findMany({ where: { id: { in: ids }, organization_id }, select: { id: true, vat_exempt: true } });
 
 export const findServices = (ids: string[], organization_id: string) =>
-  prisma.service.findMany({ where: { id: { in: ids }, organization_id }, select: { id: true, name: true, default_price: true, line_kind: true, vat_exempt: true, status: true } });
+  prisma.service.findMany({
+    where: { id: { in: ids }, organization_id },
+    select: { id: true, name: true, default_price: true, line_kind: true, vat_exempt: true, status: true, exclusive_group: true },
+  });
+
+/**
+ * The services of an exclusive group already on a visit's bill: this invoice's own lines and the lines of the visit's other
+ * live invoices. Owner decision 2026-12-24: two services of one group are one clinical choice, so the second is refused.
+ */
+export const findExclusiveGroupLines = (tx: Tx, invoice: { id: string; encounter_id: string | null }) =>
+  tx.invoiceItem.findMany({
+    where: {
+      service: { is: { exclusive_group: { not: null } } },
+      OR: [
+        { invoice_id: invoice.id },
+        ...(invoice.encounter_id
+          ? [{ invoice: { is: { encounter_id: invoice.encounter_id, status: { not: InvoiceStatus.cancelled } } } }]
+          : []),
+      ],
+    },
+    select: { id: true, service_id: true, service: { select: { name: true, exclusive_group: true } } },
+  });
 
 // ---- balances (US5) ---------------------------------------------------------------------------------------------
 

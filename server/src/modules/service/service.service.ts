@@ -30,6 +30,7 @@ export const present = (s: ServiceRow) => ({
   line_kind: s.line_kind,
   vat_exempt: s.vat_exempt,
   dental_kind: s.dental_kind ?? null,
+  exclusive_group: s.exclusive_group ?? null,
   category_id: s.category_id,
   category: s.category,
 });
@@ -74,7 +75,7 @@ const text = (value: unknown) => (typeof value === 'string' && value.trim() !== 
 const columns = async (body: Record<string, unknown>, organization_id: string, excludeId?: string) => {
   const data = pick(body, SERVICE_FIELDS) as Record<string, unknown>;
   const out: Record<string, unknown> = { ...data };
-  for (const key of ['code', 'name_ar', 'description', 'specialty'] as const) if (key in data) out[key] = text(data[key]);
+  for (const key of ['code', 'name_ar', 'description', 'specialty', 'exclusive_group'] as const) if (key in data) out[key] = text(data[key]);
   if ('name' in data) out.name = String(data.name).trim();
   if ('code' in data && out.code) {
     if (await repo.findByCode(organization_id, out.code as string, excludeId)) throw codeTaken();
@@ -189,6 +190,7 @@ const seedBranchServicesIn = async (
       summary.present += 1;
       if (!row.name_ar?.trim()) await repo.fillMissingArabicName(row.id, branch_id, seed.name_ar);
       if (!row.category_id) await repo.fillMissingCategory(row.id, branch_id, categoryId);
+      if (seed.exclusive_group && !row.exclusive_group) await repo.fillMissingExclusiveGroup(row.id, branch_id, seed.exclusive_group);
       if (seed.code && !row.code && !usedCodes.has(seed.code)) {
         const result = await repo.fillMissingCode(row.id, branch_id, seed.code);
         if (result.count) usedCodes.add(seed.code);
@@ -219,6 +221,7 @@ const seedBranchServicesIn = async (
       description,
       default_price,
       duration: seed.duration ?? 30,
+      exclusive_group: seed.exclusive_group ?? null,
       status,
     }]);
     summary.added += 1;

@@ -1048,11 +1048,17 @@ export interface ItemInput {
   vat_exempt?: boolean;
 }
 
+type LineService = Awaited<ReturnType<typeof repo.findServices>>[number];
+
 /** A client's line as a stored one: a price-list service supplies the missing description, price, kind and VAT flag. */
-const lineFromInput = async (input: ItemInput, organization_id: string, base?: repo.InvoiceItemRow): Promise<NewLine> => {
+const lineFromInput = async (input: ItemInput, organization_id: string, base?: repo.InvoiceItemRow): Promise<{ line: NewLine; service?: LineService }> => {
   const serviceId = input.service_id !== undefined ? input.service_id : (base?.service_id ?? null);
   const service = serviceId ? (await repo.findServices([serviceId], organization_id))[0] : undefined;
   if (serviceId && !service) throw fieldError('service_id', 'service.not_found');
+  // Owner decision 2026-12-24 (the dental catalogue's overlaps): a service that is not active is not billable. The price list
+  // keeps a retired service out of the picker, but the picker is not the rule - a request that names its id is refused here.
+  // A line that already carries its own service stays editable, so only naming a different inactive service is refused.
+  if (service && service.status !== 'active' && serviceId !== base?.service_id) throw fieldError('service_id', 'billing.service_inactive');
   const description = input.description?.trim() || base?.description || service?.name || '';
   if (!description) throw fieldError('description', 'validation.required');
   const unit_price = input.unit_price ?? base?.unit_price.toString() ?? service?.default_price.toString() ?? 0;
@@ -1070,7 +1076,42 @@ const lineFromInput = async (input: ItemInput, organization_id: string, base?: r
     vat_exempt: service ? service.vat_exempt : (input.vat_exempt ?? base?.vat_exempt ?? false),
   };
   assertDiscount(line);
-  return line;
+  return { line, service };
+};
+
+/**
+ * Owner decision 2026-12-24 (the dental catalogue's overlaps): two services of one exclusive group are one clinical choice -
+ * the two sedation levels are the case it was written for - so a visit's bill takes one service from each group. The group
+ * lives on the service (`services.exclusive_group`), not as a list of codes here, so a clinic that bills two of them together
+ * changes the service rather than the code.
+ */
+const exclusiveClash = (
+  group: string | null | undefined,
+  lines: { id: string; service: { name: string; exclusive_group: string | null } | null }[],
+  excludeItemId?: string,
+) => (group ? lines.find((line) => line.id !== excludeItemId && line.service?.exclusive_group === group) : undefined);
+
+const exclusiveRefusal = (name: string) =>
+  new AppError(409, 'billing.service_exclusive', [{ field: 'service_id', key: 'billing.service_exclusive' }], { name });
+
+/** The visit already bills another service of this group: refused inside the draft's own transaction. */
+const assertExclusiveGroupFree = async (
+  tx: repo.Tx, invoice: { id: string; encounter_id: string | null }, service: LineService | undefined, excludeItemId?: string,
+) => {
+  if (!service?.exclusive_group) return;
+  const clash = exclusiveClash(service.exclusive_group, await repo.findExclusiveGroupLines(tx, invoice), excludeItemId);
+  if (clash) throw exclusiveRefusal(clash.service?.name ?? service.name);
+};
+
+/** The same rule over the lines of one request, before the invoice exists. */
+const assertOnePerExclusiveGroup = (resolved: { line: NewLine; service?: LineService }[]) => {
+  const seen = new Map<string, string>();
+  for (const { service } of resolved) {
+    if (!service?.exclusive_group) continue;
+    const first = seen.get(service.exclusive_group);
+    if (first) throw exclusiveRefusal(first);
+    seen.set(service.exclusive_group, service.name);
+  }
 };
 
 /** `POST /invoices`: a manual draft for a patient, priced on today's coverage. The audit middleware records the create. */
@@ -1079,8 +1120,10 @@ export const createManual = async (body: { patient_id: string; items?: ItemInput
   const patient = await requireActivePatient(body.patient_id, actor.organization_id);
   const settings = await settingsOrThrow(actor.organization_id);
   const day = nowInZone(settings.timezone).date;
-  const lines = await Promise.all((body.items ?? []).map((item) => lineFromInput(item, actor.organization_id)));
+  const resolved = await Promise.all((body.items ?? []).map((item) => lineFromInput(item, actor.organization_id)));
+  const lines = resolved.map(({ line }) => line);
   for (const line of lines) await assertMayAddAtPrice(line, actor);
+  assertOnePerExclusiveGroup(resolved);
   const snapshot = await snapshotOn(patient, actor.organization_id, day, settings);
   const invoice = await persistDraft(
     // 047 (MVP v1.45 §6 rule 35): made in the member's active branch (was the patient's home branch — the same in a one-branch clinic).
@@ -1560,11 +1603,12 @@ const routeSnapshot = async (id: string, billAs: BillAs, actor: Actor, settings:
 /** `POST /invoices/:id/items`: the new line (the client re-reads the invoice for the totals). */
 export const addItem = async (id: string, input: ItemInput, actor: Actor) => {
   await assertMayDiscountLines([input], actor);
-  const line = await lineFromInput(input, actor.organization_id);
+  const { line, service } = await lineFromInput(input, actor.organization_id);
   await assertMayAddAtPrice(line, actor);
   const created = await onDraft(id, actor, async (tx) => {
     const invoice = await repo.findPlain(tx, id);
     const header = headerOfInvoice(invoice);
+    await assertExclusiveGroupFree(tx, invoice, service);
     return repo.createItem(tx, itemData(id, line, header));
   });
   return presentItem(created);
@@ -1601,7 +1645,7 @@ export const updateItem = async (itemId: string, input: ItemInput, actor: Actor)
   const item = await requireItem(itemId, actor.organization_id);
   assertAgreementLineUntouched(item, input);
   await assertMayDiscountLines([input], actor, item);
-  const line = await lineFromInput(input, actor.organization_id, item);
+  const { line, service } = await lineFromInput(input, actor.organization_id, item);
   // Audit FIN-06 (D4): a lower price or quantity is a discount; so is taking the VAT off a line (Invoices Discount, no cap).
   // A line that ends as a catalogue line of the user's own (a service, no procedure, plan or consultation source) is held to the NEW service's
   // default price - also when the service was just switched (the old price stays on the line, which is a discount without a grant);
@@ -1610,12 +1654,13 @@ export const updateItem = async (itemId: string, input: ItemInput, actor: Actor)
   else await assertMayCut(item, { net: toUnits(line.unit_price) * line.quantity - toUnits(line.discount), quantity: line.quantity }, actor);
   // Taking the VAT off a line the user priced is a discount; a service line's flag follows its service (061), which is not.
   if (!line.service_id && line.vat_exempt && !item.vat_exempt && !(await discountRights(actor)).discount) throw forbidden();
-  await onDraft(item.invoice_id, actor, (tx) =>
-    repo.updateItem(tx, itemId, {
+  await onDraft(item.invoice_id, actor, async (tx) => {
+    await assertExclusiveGroupFree(tx, await repo.findPlain(tx, item.invoice_id), service, itemId);
+    return repo.updateItem(tx, itemId, {
       service_id: line.service_id, line_kind: line.line_kind, description: line.description, quantity: line.quantity, unit_price: line.unit_price, discount: line.discount,
       tooth_number: line.tooth_number, vat_exempt: line.vat_exempt,
-    })
-  );
+    });
+  });
   const after = await repo.findItem(itemId, actor.organization_id);
   return presentItem(after as repo.InvoiceItemRow);
 };

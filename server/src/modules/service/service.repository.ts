@@ -41,7 +41,7 @@ export const update = (id: string, data: Prisma.ServiceUncheckedUpdateInput) => 
 
 /** Service names and Arabic labels of every branch row, whatever its status. */
 export const findSeedCandidatesOfBranch = (branch_id: string) =>
-  prisma.service.findMany({ where: { branch_id }, select: { id: true, name: true, name_ar: true, code: true, category_id: true, description: true } });
+  prisma.service.findMany({ where: { branch_id }, select: { id: true, name: true, name_ar: true, code: true, category_id: true, description: true, exclusive_group: true } });
 
 /** Fill a missing seeded Arabic label without replacing a clinic's own label. */
 export const fillMissingArabicName = (id: string, branch_id: string, name_ar: string) =>
@@ -58,6 +58,10 @@ export const fillMissingCode = (id: string, branch_id: string, code: string) =>
 
 export const fillMissingDescription = (id: string, branch_id: string, description: string) =>
   prisma.service.updateMany({ where: { id, branch_id, OR: [{ description: null }, { description: '' }] }, data: { description } });
+
+/** The catalogue's exclusive group reaches a row that has none (a clinic's own group is never replaced). */
+export const fillMissingExclusiveGroup = (id: string, branch_id: string, exclusive_group: string) =>
+  prisma.service.updateMany({ where: { id, branch_id, exclusive_group: null }, data: { exclusive_group } });
 
 export const findCodesOfOrganization = async (organization_id: string) =>
   new Set((await prisma.service.findMany({ where: { organization_id, code: { not: null } }, select: { code: true } })).map((row) => row.code!));
@@ -96,7 +100,7 @@ export const copyPriceListWithin = async (
     where: { organization_id, branch_id: from_branch_id, name: { notIn: existing.map((s) => s.name) } },
     select: {
       name: true, name_ar: true, description: true, specialty: true, duration: true, default_price: true,
-      status: true, line_kind: true, vat_exempt: true, dental_kind: true, category_id: true,
+      status: true, line_kind: true, vat_exempt: true, dental_kind: true, category_id: true, exclusive_group: true,
     },
     distinct: ['name'],
     orderBy: [{ created_at: 'asc' }, { id: 'asc' }],

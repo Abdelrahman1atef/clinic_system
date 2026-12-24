@@ -14,6 +14,8 @@ const common = [
   optionalString('name_ar', 255),
   optionalString('description', 2000),
   optionalString('specialty', 50),
+  // Owner decision 2026-12-24: the group two services share when they are one clinical choice per visit (`sedation`).
+  optionalString('exclusive_group', 30),
   body('duration').optional({ values: 'null' }).isInt({ min: 1, max: 1440 }).withMessage(msg('validation.invalid_value', 'duration')).toInt(),
   clinicMoney('default_price'),
   enumIn('status', SERVICE_STATUSES),

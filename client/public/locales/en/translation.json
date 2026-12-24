@@ -6155,6 +6155,8 @@
     "price": "Price",
     "duration": "Duration (min)",
     "kind": "Kind",
+    "exclusive_group": "Exclusive group",
+    "exclusive_group_hint": "Two services with the same group cannot both be billed on one visit, for example the two sedation levels. Leave it empty when there is no such rule.",
     "vat_exempt": "VAT-exempt",
     "description": "Description",
     "empty": "No services match",

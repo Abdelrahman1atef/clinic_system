@@ -18,6 +18,8 @@ export interface Service {
   default_price: string;
   status: 'active' | 'inactive';
   dental_kind: DentalProcedureKind | null;
+  /** Owner decision 2026-12-24: two services that are one clinical choice per visit share a group (`sedation`). */
+  exclusive_group?: string | null;
   /** 022 (MVP v1.17 §12): price-list fields — absent on older fixtures. */
   code?: string | null;
   /** Organisation-wide source code, shown on branch copies without duplicating the unique stored code. */
@@ -42,6 +44,7 @@ export interface ServiceInput {
   line_kind?: ServiceLineKind;
   vat_exempt?: boolean;
   category_id?: string | null;
+  exclusive_group?: string | null;
 }
 
 export const list = async (
