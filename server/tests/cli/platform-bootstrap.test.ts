@@ -9,7 +9,7 @@ import { createAdmin } from '../setup/platform';
 /**
  * 027 T037 (FR-020, research R5, MVP v1.22 §25 P8): the platform bootstrap command — the password only from a file or
  * the prompt (never argv), a weak password refused, a second run refused once an owner exists, the account starts
- * `pending_factor`, a platform audit entry `auth.bootstrap` — and the single-owner authenticator reset.
+ * `active` (#694: no factor to wait for), a platform audit entry `auth.bootstrap` — and the single-owner authenticator reset.
  */
 const ARGS = { email: 'first.owner@platform.test', name: 'First Owner' };
 const GOOD = 'Tr0ub4dor-Strong!';
@@ -18,9 +18,11 @@ beforeEach(resetDb);
 afterAll(disconnectDb);
 
 describe('platform bootstrap', () => {
-  it('creates the first owner pending the authenticator, with a hashed password', async () => {
+  // #694 inverted: this expected `status: 'pending_factor'`, the state the first sign-in set the authenticator up from. With no second factor the
+  // owner is active at creation - `pending_factor` would be a state nothing can clear, and every guarded route reads `active`.
+  it('creates the first owner active, with a hashed password', async () => {
     const admin = await runPlatformBootstrap(ARGS, GOOD);
-    expect(admin).toMatchObject({ email: ARGS.email, role: 'platform_owner', status: 'pending_factor', totp_secret: null });
+    expect(admin).toMatchObject({ email: ARGS.email, role: 'platform_owner', status: 'active', totp_secret: null });
     const stored = await prisma.platformAdmin.findUniqueOrThrow({ where: { id: admin.id } });
     expect(stored.password_hash).not.toContain(GOOD);
     expect(await bcrypt.compare(GOOD, stored.password_hash!)).toBe(true);
@@ -90,10 +92,12 @@ describe('arguments', () => {
 });
 
 describe('authenticator reset from the server', () => {
+  // #694: the status stays `active` - there is no set-up to send the account back to. What the command still does, and what the owner relied on when a
+  // device was lost, is clear the stored factor and end every session.
   it('clears the factor, ends sessions and records the reset', async () => {
     const admin = await createAdmin();
     const updated = await runPlatformResetFactor(admin.email);
-    expect(updated).toMatchObject({ status: 'pending_factor', totp_secret: null, totp_last_step: null });
+    expect(updated).toMatchObject({ status: 'active', totp_secret: null, totp_last_step: null });
     expect(updated.recovery_codes).toEqual([]);
     const entry = await prisma.platformAuditLog.findFirstOrThrow({ where: { action: 'auth.factor_reset_cli' } });
     expect(entry).toMatchObject({ target_id: admin.id, outcome: 'success' });
