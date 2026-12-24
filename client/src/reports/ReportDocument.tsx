@@ -127,6 +127,16 @@ const VALUE_CHAR = 5.6;
 const WIDE_VALUE = 30;
 const WIDE_LABEL = 18;
 
+/**
+ * Whether a section's rows need the full width (a label column and the value beside it) rather than the narrow block. The test
+ * counts characters, and characters belong to the language, so a document that prints in both can classify the same block two
+ * ways and print two different shapes: the prescription's prescriber block is wide in English (31 characters) and narrow in
+ * Arabic (24). A document that prints in both therefore asks this of **both** languages and passes the answer to `ReportSection`,
+ * so the two print the same block - the longer language decides.
+ */
+export const blockIsWide = (lines: ReportLine[]): boolean =>
+  lines.some((line) => line.label !== '' && (line.value.length > WIDE_VALUE || line.label.length > WIDE_LABEL));
+
 /** A value with no Arabic letter (a date, an amount, a code) keeps its own left-to-right order inside a right-to-left block. */
 const ARABIC = /[؀-ۿ]/;
 
@@ -190,6 +200,15 @@ export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTa
   // the header row is a plain row of the cells already put in reading order (`ordered`), never a reversed row as well
   const headStyle = styles.tableHead;
   const rowStyle = rtl ? styles.tableRowRtl : styles.tableRow;
+  const dataRow = (row: readonly string[], r: number) => (
+    <View key={r} style={rowStyle} wrap={false}>
+      {ordered(row).map(({ cell, index }) => (
+        <Text key={index} style={cellStyle(index)}>
+          {cell}
+        </Text>
+      ))}
+    </View>
+  );
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -201,22 +220,18 @@ export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTa
             </Text>
           ))}
         </View>
-        {rows.map((row, r) => (
-          <View key={r} style={rowStyle} wrap={false}>
-            {ordered(row).map(({ cell, index }) => (
-              <Text key={index} style={cellStyle(index)}>
-                {cell}
-              </Text>
-            ))}
-          </View>
-        ))}
+        {rows.slice(0, total ? Math.max(rows.length - 1, 0) : rows.length).map(dataRow)}
         {total && (
-          <View style={rowStyle} wrap={false}>
-            {ordered(total).map(({ cell, index }) => (
-              <Text key={index} style={cellStyle(index, [styles.total])}>
-                {cell}
-              </Text>
-            ))}
+          // the totals row and the row above it are one block: a page break between them left the totals of the acquisition table alone on page 2
+          <View wrap={false}>
+            {rows.length > 0 && dataRow(rows[rows.length - 1], rows.length - 1)}
+            <View style={rowStyle} wrap={false}>
+              {ordered(total).map(({ cell, index }) => (
+                <Text key={index} style={cellStyle(index, [styles.total])}>
+                  {cell}
+                </Text>
+              ))}
+            </View>
           </View>
         )}
       </View>
@@ -327,7 +342,7 @@ export const ReportDocument = ({ title, patient, rtl, organization: given, notat
  * A section of the document: a heading and its rows. A labelled row is a key-value pair inside one bounded block at the reading start (`PRINT.blockWidth`),
  * the value aligned to the block's end so a column of amounts lines up; a row without a label is a paragraph and keeps the full width.
  */
-export const ReportSection = ({ title, lines, rtl, compact = false, variant = 'section' }: { title: string; lines?: ReportLine[]; rtl: boolean; compact?: boolean; variant?: 'section' | 'totals' }) => {
+export const ReportSection = ({ title, lines, rtl, compact = false, variant = 'section', wide: givenWide }: { title: string; lines?: ReportLine[]; rtl: boolean; compact?: boolean; variant?: 'section' | 'totals'; /** The block's shape, when the document decides it for both languages (`blockIsWide`); left out, it is worked out from this language's own rows. */ wide?: boolean }) => {
   if (!lines) return null;
   const labelled = lines.filter((line) => line.label !== '');
   const paragraphs = lines.filter((line) => line.label === '');
@@ -335,7 +350,7 @@ export const ReportSection = ({ title, lines, rtl, compact = false, variant = 's
   // a section sits at the reading start; a totals panel sits against the reading END - the right in English, the left in Arabic - so the two languages draw the same panel, mirrored
   const anchor = totals ? (rtl ? styles.blockStart : styles.blockEnd) : rtl ? styles.blockEnd : styles.blockStart;
   // a short value sits in the narrow block; a sentence, an address or a long name keeps the full width, so it never wraps into a column of two words
-  const wide = !totals && labelled.some((line) => line.value.length > WIDE_VALUE || line.label.length > WIDE_LABEL);
+  const wide = !totals && (givenWide ?? blockIsWide(labelled));
   const heading = title !== '' ? <Text style={compact ? styles.sectionTitleA5 : styles.sectionTitle}>{title}</Text> : null;
   /**
    * #465: a totals panel is sized to its own content - the label column to the longest label, the value column to the longest amount - and the panel takes the

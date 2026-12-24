@@ -287,6 +287,48 @@ export const checks: Record<string, Check> = {
     return out;
   },
 
+  /**
+   * #463: a table that runs past one page repeats its column headers at the top of every page it continues onto. A reader
+   * who picks up page 2 must not see rows of figures with nothing above them naming the columns.
+   *
+   * Read off the file's own coordinates, with no per-document declaration. The header row is found where the spec's header
+   * cells are (the lookup the `columns` check uses); a line on a later page is a row of that table when it has at least as
+   * many cells as the header row and starts at the same left edge (6 pt), and on such a page the header cells must sit
+   * **above** the first of those rows - not merely somewhere on the page, because a document can start a second table
+   * lower down and its header would then be below the rows that lost theirs. Measured on the statement (page 2 of 3): the
+   * rows of Table 1 run from y 800.5 down, and the only header cells on the page are Table 2's at y 381.3 - the
+   * continuation carries none, which is what this asserts against.
+   */
+  continued: (pdf, { spec, lang }) => {
+    const out: string[] = [];
+    // Three, not one: at one, two pages of the registry fire that are not continuations - the revenue report's page 2 opens the
+    // "by payment method" table, whose own header row has the same cell count and reading edge as the rows of the table above
+    // it, and the perio report's page 2 opens with a summary row that matches the readings table's columns by accident. Three
+    // rows of the same table is the smallest number that is a continuation and not another block that happens to share the
+    // columns; the statement's continuation carries about twenty.
+    const ROWS = 3;
+    const cells = (line: { items: Item[] }) => line.items.filter((i) => i.str.trim() !== '').length;
+    for (const table of spec.tables ?? []) {
+      const headers = table.headers[lang];
+      const first = pdf.pages.map((p) => ({ p, line: p.lines.find((l) => headers.every((h) => l.items.some((i) => findItem([i], h)))) })).find((x) => x.line);
+      if (!first?.line) continue; // no page prints the header row: the `columns` check's finding, not this one
+      const headerLine = first.line;
+      const cellCount = cells(headerLine);
+      // the reading start of the table is the header row's left edge in English and its right edge in Arabic, so either edge may anchor a row
+      const rowLike = (line: { items: Item[]; left: number; right: number }) =>
+        cells(line) >= cellCount && (Math.abs(line.left - headerLine.left) <= 6 || Math.abs(line.right - headerLine.right) <= 6);
+      // only the pages after the one that prints the header row: a page that holds two tables has rows of the second below the first's header, and that is not a continuation
+      for (const page of pdf.pages.filter((p) => p.number > first.p.number)) {
+        const rows = page.lines.filter((l) => l.y >= 56 && rowLike(l));
+        if (rows.length < ROWS) continue;
+        const firstRow = Math.max(...rows.map((l) => l.y));
+        const missing = headers.filter((h) => !page.items.some((i) => findItem([i], h) && i.y > firstRow - 2));
+        if (missing.length > 0) out.push(`${table.name}: page ${page.number} continues the table from y ${firstRow.toFixed(1)} with no column header above it (missing: ${missing.join(', ')})`);
+      }
+    }
+    return out;
+  },
+
   /** One digit system per document: no mixing; Arabic-Indic in Arabic, Western in English; identifiers aside. */
   digits: (pdf, { spec, lang }) => {
     if (spec.digits === 'skip' || spec.direction === 'bilingual') return [];

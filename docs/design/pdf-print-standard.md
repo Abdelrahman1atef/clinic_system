@@ -125,6 +125,21 @@ This is the rule that fixes the gutter.
 In Arabic the block's container stays left-to-right and the rows are `row-reverse`: react-pdf ignores `space-between`
 under `direction: rtl` and draws a label and its value as one run with the value at the far edge of the sheet.
 
+* A block has **one shape in both languages**. The wide/narrow test above counts characters, and characters belong to the
+  language, so a bilingual document can print the same block wide in one language and narrow in the other. Measured on
+  the current build (A5 prescription, content width 371.5 pt), the prescriber block is wide in English - a `32 %` label
+  column, label at x 24.0, value at x 142.9 - and narrow in Arabic - a `48 %` label column, value at x 24.0 with its
+  label ending at x 395.5 - because its English value is 31 characters and its Arabic value 24, and the threshold is 30.
+  The document decides the shape, not the language: where the two languages would classify a block differently, the
+  longer one wins and the section is given that shape explicitly. A reader comparing the two languages is comparing one
+  document, and it has to be the same document.
+
+**A gap this standard carries knowingly.** A fixed share of the content width is not right for a block whose labels are short
+and whose values are long: measured on the visit documents, the widest label is 63 pt while the label column at 32 % of A4 is
+171 pt, so two thirds of it is dead space - a smaller version of the complaint this work exists to answer. The column should
+be sized to the longest label in its block plus a gutter, with a cap so a long label cannot eat the value column. That is its
+own change after the rollout, not a part of it: 32 % is what the documents use until then.
+
 ### Tables
 
 * The first column is the row's label and takes twice the width of a figure column (`flex: 2`), or `flex: 3` when it holds
@@ -192,6 +207,12 @@ block on a page with no medicine on it. Measured on the long prescription (A5, c
 y 367 with 182 pt free, and the kept-together block is 294 pt, so it moves whole. The white space is the price of the
 rule; the fix, if anyone ever wants one, belongs in that document and never in `PRINT`.
 
+### A table's totals row travels with the row above it
+
+The totals row of a table is one block with the data row above it, and the invoice's totals section is one block with its
+QR. A page break between them put a totals row at the top of page 2 with nothing above it - seen on the Arabic business
+report's acquisition table - so the break now falls before the pair instead of between them. The price is white space at
+the foot of the previous page, which is the same trade the foot rule already makes.
 ### Arabic rules that the standard depends on
 
 1. Direction is a property of the page and of each paragraph, never of a row's `justifyContent`.
@@ -219,8 +240,9 @@ Measured on the export harness's own builds (2026-12-22), Arabic and English.
 | platform invoice | the QR block alone on page 2 |
 | business report | the totals row of the acquisition table alone on page 2; a table column header pushed across its neighbour |
 | ticket | a different scale from the rest (8.5 pt body, 7 pt footer) but internally consistent — it is the one document that already followed its own standard |
-| medical report / review notice / detailed report | a 38 % label column (the good pattern) but 10 pt body with 1.5 leading, two rules under the letterhead, no shared section spacing |
+| medical report / review notice / detailed report | a 38 % label column where this standard says 32 %, 10 pt body with 1.5 leading, two rules under the letterhead, no shared section spacing |
 | prescription | A5, and the details block spread across the column |
+| every document with a key-value block | the block's shape is still classified per language by default, because the test counts characters; a document that prints in both languages has to decide the shape for the document and pass it (`blockIsWide`), and the prescription is the only one that does. Every other document with a key-value block is a candidate until its two languages are compared, and the comparison is what closes this row |
 | treatment plan / photo consent / chart / perio / skin / stability / visit summary | the same section and totals defects through the shared shell |
 
 ## 4. The invoice as the reference
@@ -231,11 +253,15 @@ wording, the figures or the order of the document changed.
 
 ## 5. Rollout checklist
 
-Each item is a separate change; none of them changes a word, a figure or a document's order.
+Each item is a separate change; none of them changes a word, a figure or a document's order. The batches they ship in,
+their order, and what each pull request has to carry are in `docs/design/pdf-rollout-plan.md`.
 
 1. **Visit-document shell** (`visitDocumentParts.tsx`): take the type scale and the spacing from `PRINT` (body 9.5,
-   paragraphs 1.4 leading, one rule under the letterhead instead of two, section gap 14). *medical report, review notice,
-   detailed report, prescription.*
+   paragraphs 1.4 leading, section gap 14). The letterhead keeps **two** rules and they are not a defect: one closes the
+   letterhead, one closes the centred title band. Remove the upper one and the title hangs off the address block; remove
+   the lower one and the title merges into the patient block. The "one rule" in the header section above was written for a
+   document without a centred title band; a document that has one carries both. *medical report, review notice, detailed
+   report, prescription.*
 2. **Prescription (A5)**: the details block becomes one bounded block; the prescriber and signature boxes align to the
    same grid as the page; the QR keeps its own column.
 3. **Statement**: give the money columns their own width (`flex 1.4`), the sub-lines 7.5 pt, and drop the cell padding to
@@ -262,3 +288,10 @@ npx playwright test -c exports/exports.config.ts --update-snapshots   # approve 
 ```
 
 Then read the page images. A layout change that no one has looked at is not done.
+
+**A tab in extracted text is not in the file.** Checked on 2026-12-23 against every document the harness builds (72 files):
+`pdftotext` returns no tab character in any of them, with or without `-layout`, and the file's own text layer holds none.
+On the business report's period line the harness's own reader rebuilds `Period 1 – 3 Oct 2026` with U+0020 around
+U+2013, the spec's needle is the same string with the same characters, and the `fields` check passes; the three words sit
+at x 188.3, 207.0 and 222.9 on one baseline. So a tab seen in extracted text belongs to the extraction that produced it,
+and the first thing to do is re-extract with the harness's own reader before a needle is touched.

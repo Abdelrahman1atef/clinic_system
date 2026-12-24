@@ -5,13 +5,13 @@ import type { VisitDocumentWithLetterhead } from '../api/visit-documents';
 import { formatLongDay } from '../utils/date';
 import { renderPdfBlob } from './pdf';
 import {
-  InfoBox, LetterheadBlock, Paragraphs, SignatureBoxes, TitleBlock, VisitDocumentPage, bothNames, dateText, dayOf, pairOf, patientRows, type Row,
+  InfoBox, LetterheadBlock, PairedWording, Paragraphs, SignatureBoxes, TitleBlock, VisitDocumentPage, bothNames, dateText, dayOf, pairOf, patientRows, type Row,
 } from './visitDocumentParts';
 
 /**
  * v1.63.14 (MVP §29 VD5, VD7, VD9, VD11): the medical report - A4, light, every heading in Arabic and English whatever the interface language (it is shown to
- * employers and insurers). Letterhead, title and number, patient (the ID number only when the report holds one), the doctor's wording as an Arabic block (right to
- * left) and an English block (each only when written), the FIXED LINE in both languages (never omitted, under the wording), the signer with a signature and a stamp
+ * employers and insurers). Letterhead, title and number, patient (the ID number only when the report holds one), the doctor's wording as one note in both
+ * languages - English first and its Arabic directly under it, each only when written - the FIXED LINE in both languages (never omitted, under the wording), the signer with a signature and a stamp
  * box. Marks: a sample mark while the wording was not confirmed when it was issued, CANCELLED (with the reason) when cancelled, "Visit cancelled" when the visit
  * was. No verification code, no QR (decision of 2026-11-06) and no leave of any kind.
  */
@@ -143,14 +143,9 @@ export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, l
           <Paragraphs text={doc.rest_template.wording_ar} rtl />
         </View>
       )}
-      {doc.body_ar && doc.body_ar.trim() !== '' && (
+      {((doc.body_en ?? '').trim() !== '' || (doc.body_ar ?? '').trim() !== '') && (
         <View style={local.wording}>
-          <Paragraphs text={doc.body_ar} rtl />
-        </View>
-      )}
-      {doc.body_en && doc.body_en.trim() !== '' && (
-        <View style={local.wording}>
-          <Paragraphs text={doc.body_en} rtl={false} />
+          <PairedWording en={doc.body_en} ar={doc.body_ar} />
         </View>
       )}
       <View style={local.fixedLine} wrap={false}>

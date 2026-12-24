@@ -23,7 +23,7 @@ vi.mock('@react-pdf/renderer', () => {
 import i18n from '../../i18n';
 import { MedicalReport } from '../../reports/MedicalReportReport';
 import type { VisitDocumentWithLetterhead } from '../../api/visit-documents';
-import { FIXED_AR, FIXED_EN, collect, medicalDocument, printed } from './visitDocumentFixtures';
+import { FIXED_AR, FIXED_EN, collect, innermostHolding, medicalDocument, printed, textMargins } from './visitDocumentFixtures';
 
 const render = (document: VisitDocumentWithLetterhead, visitCancelled = false, language = 'en') =>
   MedicalReport({ document, visitCancelled, logo: null, tEn: i18n.getFixedT('en'), tAr: i18n.getFixedT('ar'), language });
@@ -85,12 +85,20 @@ describe('MedicalReport', () => {
     }
   });
 
-  it('prints the Arabic and English wording as two blocks, each only when present, one paragraph per line', () => {
+  it('prints the wording as one note in both languages - English first, its Arabic directly under it - each only when present, one paragraph per line', () => {
     const both = printed(render(medicalDocument()));
     expect(both).toContain('راجعت المريضة اليوم.');
     expect(both).toContain('تم إجراء حشوة للسن 16.');
     expect(both).toContain('The patient attended today.');
     expect(both).toContain('A filling was placed on tooth 16.');
+    // the pair reads English then Arabic, and the two languages sit together: no paragraph gap between the English's last line and the Arabic's first
+    expect(both.indexOf('A filling was placed on tooth 16.')).toBeLessThan(both.indexOf('راجعت المريضة اليوم.'));
+    const note = innermostHolding(render(medicalDocument()), 'View', ['The patient attended today.', 'راجعت المريضة اليوم.']);
+    expect(note).not.toBeNull();
+    const margins = textMargins(note!);
+    const marginUnder = (line: string) => margins.find((m) => m.text.includes(line))?.marginBottom;
+    expect(marginUnder('A filling was placed on tooth 16.')).toBe(0); // the English's last line, so the Arabic starts on the very next line
+    expect(marginUnder('تم إجراء حشوة للسن 16.')).toBeGreaterThan(0); // the Arabic's last line keeps the note's own paragraph margin
     const onlyEnglish = printed(render(medicalDocument({ body_ar: null })));
     expect(onlyEnglish).toContain('The patient attended today.');
     expect(onlyEnglish).not.toContain('راجعت المريضة');
