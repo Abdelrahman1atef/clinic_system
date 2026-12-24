@@ -307,6 +307,27 @@ describe('clinical writes at the version the writer saw (CLN-04)', () => {
       else expect(row.case_closed_by).not.toBe(ctx.doctor.id);
     });
 
+    // #405: the one versioned write that answers before it looks at the version. Asking for the state the visit is already in writes nothing, so there is
+    // nothing to conflict with, and a refusal would tell a person that somebody else changed what they changed themselves.
+    it('*Treatment finished* asked again from an old read answers 200, writes nothing, and keeps the first decision', async () => {
+      const visit = await openDoctorVisit();
+      const v = (await owner('get', `encounters/${visit.id}`)).body.data.updated_at as string;
+      expect((await asDoctor('put', `encounters/${visit.id}/case`, { closed: true, expected_updated_at: v })).status).toBe(200);
+      const first = await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } });
+      expect(first.updated_at.toISOString()).not.toBe(v);
+      for (const again of [asDoctor, owner]) {
+        const answer = await again('put', `encounters/${visit.id}/case`, { closed: true, expected_updated_at: v });
+        expect(answer.status).toBe(200);
+        expect(answer.body.data.case_closed).toBe(true);
+      }
+      expect(await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).toEqual(first);
+      // The other direction is a change, so the old read is refused.
+      const reopened = await asDoctor('put', `encounters/${visit.id}/case`, { closed: false, expected_updated_at: v });
+      expect(reopened.status).toBe(409);
+      expect(reopened.body.error?.code).toBe('stale_write');
+      expect(await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).toEqual(first);
+    });
+
     it('two people linking different plans of the patient from one read: one wins and the visit is a session of it', async () => {
       const visit = await openDoctorVisit();
       const [first, second] = await twoPlans(await patientOf(visit.id));
