@@ -1,6 +1,6 @@
 import { describe, it, expect } from '@jest/globals';
 import {
-  DIRECTIONS, bitsOf, compare, directionOf, preview, stateOf, unexpectedDifferences,
+  DIRECTIONS, bitsOf, compare, directionOf, preview, retryGuard, revisionGuard, stateOf, unexpectedDifferences,
   type CheckResult, type TransitionCheck, type TransitionDirection, type TransitionTally,
 } from '../../src/modules/entitlement/transition';
 import type { Entitlements } from '../../src/modules/entitlement/entitlement.service';
@@ -104,5 +104,29 @@ describe('the before/after comparison', () => {
   it('reports the delta of a key that moved as expected', () => {
     const differences = compare(before, { ...before, quantities: 12 }, ['quantities']);
     expect(differences).toEqual([{ key: 'quantities', before: 10, after: 12, delta: 2 }]);
+  });
+});
+
+describe('the revision check', () => {
+  it('accepts the revision the caller read, and refuses one that has moved', () => {
+    expect(revisionGuard(7, 7)).toEqual({ ok: true });
+    expect(revisionGuard(8, 7)).toEqual({ ok: false, reason: 'stale', current: 8 });
+  });
+});
+
+describe('the idempotent retry', () => {
+  const applied = { key: 'k-1', directionId: 5, revision: 3, appliedAt: '2026-12-24T21:00:00.000Z' };
+
+  it('lets a first call through', () => {
+    expect(retryGuard('k-1', 5, null)).toEqual({ kind: 'first' });
+    expect(retryGuard('k-2', 5, applied)).toEqual({ kind: 'first' });
+  });
+
+  it('answers the same key and the same direction with the result it already produced', () => {
+    expect(retryGuard('k-1', 5, applied)).toEqual({ kind: 'replay', applied });
+  });
+
+  it('refuses the same key used for a different direction rather than replaying the wrong switch', () => {
+    expect(retryGuard('k-1', 6, applied)).toEqual({ kind: 'conflict', applied });
   });
 });

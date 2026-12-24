@@ -147,3 +147,33 @@ export const compare = (before: TransitionTally, after: TransitionTally, expect:
 /** A difference is only acceptable when the key was expected to move; anything else is a refusal with the key named. */
 export const unexpectedDifferences = (differences: TallyDifference[], expect: readonly TallyKey[]): TallyDifference[] =>
   differences.filter((d) => !expect.includes(d.key));
+
+/**
+ * The revision check (spec §4: "a revision check"). A switch is applied against the revision the caller read; if the organisation's access has moved
+ * since, the caller is looking at a stale screen and the switch is refused rather than applied over somebody else's change.
+ *
+ * `revision` is the organisation's access revision - bumped by every applied switch - and `expected` is what the caller's preview reported.
+ */
+export type RevisionOutcome = { ok: true } | { ok: false; reason: 'stale'; current: number };
+
+export const revisionGuard = (current: number, expected: number): RevisionOutcome =>
+  current === expected ? { ok: true } : { ok: false, reason: 'stale', current };
+
+/**
+ * The idempotent retry (spec §4: "deduplicated retries"). A switch carries a key; the same key with the same request answers the result it already
+ * produced, and the same key with a **different** request is refused - a key reused for another intent is a bug in the caller, and answering it with the
+ * first result would apply the wrong switch silently.
+ */
+export interface AppliedSwitch {
+  key: string;
+  directionId: number;
+  revision: number;
+  appliedAt: string;
+}
+
+export type RetryOutcome = { kind: 'first' } | { kind: 'replay'; applied: AppliedSwitch } | { kind: 'conflict'; applied: AppliedSwitch };
+
+export const retryGuard = (key: string, directionId: number, applied: AppliedSwitch | null): RetryOutcome => {
+  if (!applied || applied.key !== key) return { kind: 'first' };
+  return applied.directionId === directionId ? { kind: 'replay', applied } : { kind: 'conflict', applied };
+};
