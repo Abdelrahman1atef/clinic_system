@@ -2,7 +2,7 @@ import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import app from '../../src/app';
 import { env, capabilitiesOf } from '../../src/config/env';
-import * as userService from '../../src/modules/user/user.service';
+import * as mfaService from '../../src/modules/mfa/mfa.service';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
@@ -146,14 +146,13 @@ describe('staff invitations', () => {
     // The clinic realm's session carries `token` (the platform realm's carries `access_token`); the point is that a session came back at all.
     expect(typeof res.body.data.token).toBe('string');
 
-    // The same flow with the capability a reversal restores: the invitation ends in a set-up challenge, and no session.
+    // What a reversal turns back on, asked of the function that decides it: with the capability the profile used to have, an invited Admin who has no
+    // factor yet must set one up before a session exists. Asked here rather than through the route because the route no longer carries a capability -
+    // so on a reversal the HTTP-level case above would have to be written again, and this is the coverage the flow keeps until then.
     await invite({ email: 'admin3@clinic.test', role_ids: [ctx.roles.admin] });
-    const token3 = linkFor('admin3@clinic.test')!;
-    const challenged = await userService.acceptInvitation(
-      token3, PASSWORD, { ip_address: '127.0.0.1', user_agent: 'jest' }, { ip_address: '127.0.0.1', user_agent: 'jest' }, { ...capabilitiesOf(env), mfa: true }
-    );
-    expect(challenged).toMatchObject({ challenge: 'factor_setup', challenge_token: expect.any(String) });
-    expect(challenged).not.toHaveProperty('token');
+    const invitedAdmin = await prisma.user.findFirstOrThrow({ where: { email: 'admin3@clinic.test' } });
+    expect(await mfaService.challengeKind(invitedAdmin.id, { ...capabilitiesOf(env), mfa: true })).toBe('factor_setup');
+    expect(await mfaService.challengeKind(invitedAdmin.id)).toBeNull();
   });
 
   it('is for Users Write holders only', async () => {
