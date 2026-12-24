@@ -12,6 +12,8 @@ COPY client/package.json client/package.json
 COPY admin/package.json admin/package.json
 COPY landing/package.json landing/package.json
 COPY packages/ui/package.json packages/ui/package.json
+# #459: the root `postinstall` applies these to the PDF renderer, and finds nothing to apply - without failing - if they arrive after the install.
+COPY patches patches
 # Same fetch retries and timeout as `server/Dockerfile`: the same registry, the same failure mode, and the same silence when
 # it stalls (run 49847577180 stalled the api build; the web build in that run finished only because it got further first).
 # #341: and the same overall bound, for the same reason - the per-request timeout does not bound the install.
@@ -20,6 +22,12 @@ RUN timeout -k 15 300 npm ci --fetch-retries=5 --fetch-timeout=120000; code=$?; 
       echo "npm ci did not finish within 300s: the package registry stalled (#341)" >&2; \
     fi; \
     exit "$code"
+# #459: the folder being there does not prove a patch was applied, and the install can succeed without applying one. So the patched file itself is
+# asked for a line the patch adds, and an image without it is not built.
+RUN grep -qF 'glyphRun.positions[i - 1].xAdvance += adjustment;' node_modules/@react-pdf/textkit/lib/textkit.js || { \
+      echo "patches/@react-pdf+textkit+7.0.1.patch is not applied: this image would print Arabic words with a letter missing (#459)" >&2; \
+      exit 1; \
+    }
 COPY client client
 COPY admin admin
 COPY landing landing
