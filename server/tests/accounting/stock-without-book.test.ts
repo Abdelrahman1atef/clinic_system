@@ -87,7 +87,13 @@ describe('stock in a clinic that bought inventory and not bookkeeping (079 WP-15
     // And the stock written before the clinic bought bookkeeping is unchanged, with nothing posted retroactively.
     const after = await asClinic(organization.id, (tx) => listStockBalances(tx, organization.id));
     expect(after).toEqual(before);
-    expect(await prisma.accountingSourceEvent.count({ where: { organization_id: organization.id } })).toBe(0);
+    // Activation writes the book's own opening event (`source_kind: 'book'`, `event_kind: 'opening'`, zero lines here), and that is the
+    // only source event there is: the stock received while the book was not activated captured nothing and is not posted retroactively.
+    // Asserting a bare count of 0 was wrong - it counted the opening too (#624, first run of this suite).
+    const events = await prisma.accountingSourceEvent.findMany({
+      where: { organization_id: organization.id }, select: { source_kind: true, event_kind: true },
+    });
+    expect(events).toEqual([{ source_kind: 'book', event_kind: 'opening' }]);
   });
 
   it('is completed by the accounting setup path instead of being refused', async () => {
