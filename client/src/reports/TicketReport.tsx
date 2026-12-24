@@ -44,6 +44,7 @@ const s = StyleSheet.create({
   valueEnd: { textAlign: 'left' as const },
   full: { paddingHorizontal: 2 },
   strong: { fontWeight: 700 },
+  blockHeading: { fontSize: 8, fontWeight: 700, paddingHorizontal: 2, marginBottom: 1 },
   qrBlock: { alignItems: 'center' as const, marginTop: 2 },
   qrCaption: { fontSize: 7.5, textAlign: 'center' as const, marginTop: 4 },
 });
@@ -71,6 +72,8 @@ export interface TicketLine {
 
 export interface TicketBlock {
   key: 'visit' | 'collection' | 'payment' | 'breakdown' | 'standing';
+  /** A small heading over the block's rows (the patient account block's *Patient account*); a block without one prints only its rows. */
+  heading?: string;
   lines: TicketLine[];
 }
 
@@ -151,9 +154,13 @@ export const ticketBlocks = (ticket: PaymentTicket, { language, t }: TicketConte
   }
   figures.push({ label: t('reports.ticket.patient_share'), value: money(breakdown.patient_share), strong: true });
 
+  // the patient's account as a ledger: what the invoice put on him (his share), what he has paid by now (this payment included),
+  // and the balance between them. The two figures are the ticket's own (rule 46: the stored standing, so a reprint a month later
+  // shows exactly the first print); the debit is the same patient share the breakdown above prints.
   const standing: TicketLine[] = [
-    { label: t('reports.ticket.paid_so_far'), value: money(ticket.standing.paid_so_far) },
-    { label: t('reports.ticket.remaining'), value: money(ticket.standing.remaining), strong: true },
+    { label: t('reports.ticket.debit'), value: money(breakdown.patient_share) },
+    { label: t('reports.ticket.credit'), value: money(ticket.standing.paid_so_far) },
+    { label: t('reports.ticket.balance'), value: money(ticket.standing.remaining), strong: true },
   ];
 
   const blocks: TicketBlock[] = [
@@ -161,7 +168,7 @@ export const ticketBlocks = (ticket: PaymentTicket, { language, t }: TicketConte
     { key: 'collection', lines: collection },
     { key: 'payment', lines: paymentLines },
     { key: 'breakdown', lines: figures },
-    { key: 'standing', lines: standing },
+    { key: 'standing', heading: t('reports.ticket.account_heading'), lines: standing },
   ];
   return blocks.filter((b) => b.lines.length > 0);
 };
@@ -173,6 +180,8 @@ const NAME_ROW = 21;
 const NAME_CHARS = 28;
 const TITLE_ROWS = 2;
 const SEPARATOR = 10;
+/** A block's small heading, one line above its rows. */
+const HEADING = 13;
 const LOGO = 52;
 const QR_SIZE = 100;
 const QR_BLOCK = QR_SIZE + 4 + 2 * 11 + 6;
@@ -214,7 +223,7 @@ const rollHeight = (
   const names = [...clinicNames(org, false), ...(org.name_ar ? [org.name_ar] : [])].filter((n, i, all) => all.indexOf(n) === i);
   const head = names.reduce((n, name) => n + wrapped(name, NAME_CHARS) * NAME_ROW, 0) + letterheadLines(org, ctx).length * ROW + (options.logo ? LOGO : 0);
   const title = (TITLE_ROWS + (options.copy ? 1 : 0)) * ROW;
-  const body = lines + (blocks.length + 1) * SEPARATOR + (options.qr ? QR_BLOCK + SEPARATOR : 0) + (getPrintContext() ? ROW : 0);
+  const body = lines + blocks.filter((b) => b.heading).length * HEADING + (blocks.length + 1) * SEPARATOR + (options.qr ? QR_BLOCK + SEPARATOR : 0) + (getPrintContext() ? ROW : 0);
   return Math.max(MIN_HEIGHT, Math.ceil((MARGIN * 2 + head + title + body) * SLACK + EXTRA));
 };
 
@@ -263,6 +272,7 @@ function rollTicket({
         {blocks.map((block) => (
           <View key={block.key}>
             {separator(`sep-${block.key}`)}
+            {block.heading && <Text style={[s.blockHeading, rtl ? s.labelEnd : s.labelStart, ...(rtl ? [s.textRtl] : [])]}>{block.heading}</Text>}
             {block.lines.map((line) =>
               isStacked(line) ? (
                 // a long label / value: two lines, each the full width, the value on the value side

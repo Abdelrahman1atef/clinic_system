@@ -235,7 +235,7 @@ describe('TicketReport', () => {
       expect(doc).not.toContain(absent);
     }
     // what it always has
-    for (const present of ['Invoice total', 'Patient share', 'Paid so far', 'Remaining', 'Received by', 'Payment no.', 'File no.']) expect(doc).toContain(present);
+    for (const present of ['Invoice total', 'Patient share', 'Patient account', 'Debit (owed)', 'Credit (paid)', 'Balance', 'Received by', 'Payment no.', 'File no.']) expect(doc).toContain(present);
   });
 
   it('prints the lines that exist: licence, VAT, ticket and room, doctor licence, reference, employee number, the back-dated payment date', () => {
@@ -256,6 +256,49 @@ describe('TicketReport', () => {
     // a fixed discount shows the amount
     const fixed = ticketBlocks(full({ breakdown: { ...full().breakdown, discount: { type: 'fixed', value: '15.000' } } }), { language: 'en', t }).flatMap((b) => b.lines);
     expect(fixed.find((l) => l.label === 'Discount')?.value).toMatch(/15\.00/);
+  });
+
+  // the ticket's standing block became the patient's account: a small heading and three rows - the invoice's patient share as a debit,
+  // the paid total as a credit, and the balance between them. The two figures it always printed (paid so far, remaining) keep their
+  // values and their meaning; the share they are measured against now prints above them.
+  it('the patient account block is a heading and three rows - debit, credit, and the balance in bold', async () => {
+    const blockOf = (language: string, ticket = full()) => ticketBlocks(ticket, { language, t }).find((b) => b.key === 'standing')!;
+
+    // the formatter keeps its bidi marks and no-break spaces; the test compares the words and the digits it prints
+    const clean = (text: string) => text.replace(/[\u200e\u200f\u061c]/g, '').replace(/\u00a0/g, ' ');
+
+    const en = blockOf('en');
+    expect(en.heading).toBe('Patient account');
+    expect(en.lines.map((line) => [line.label, clean(line.value), !!line.strong])).toEqual([
+      ['Debit (owed)', 'SAR 100.00', false],
+      ['Credit (paid)', 'SAR 60.00', false],
+      ['Balance', 'SAR 40.00', true],
+    ]);
+    // the two upper rows are plain weight; the balance is the only emphasised row, as Remaining was
+    expect(en.lines.map((line) => !!line.strong)).toEqual([false, false, true]);
+
+    // the identity the three rows promise, in the currency's minor units: debit - credit = balance
+    const minor = (line: { value: string }) => Math.round(Number(line.value.replace(/[^\d.]/g, '')) * 100);
+    expect(minor(en.lines[0]) - minor(en.lines[1])).toBe(minor(en.lines[2]));
+
+    // Arabic: the same block, its own labels, the same Arabic-Indic digits as the rest of the Arabic ticket
+    await switchLanguage('ar');
+    const ar = blockOf('ar');
+    expect(ar.heading).toBe('حساب المريض');
+    expect(ar.lines.map((line) => line.label)).toEqual(['مدين (عليه)', 'دائن (دفع)', 'الرصيد']);
+    expect(ar.lines.map((line) => clean(line.value))).toEqual(['١٠٠٫٠٠ ر.س.', '٦٠٫٠٠ ر.س.', '٤٠٫٠٠ ر.س.']);
+    expect(ar.lines.map((line) => !!line.strong)).toEqual([false, false, true]);
+  });
+
+  it('the balance is the stored standing remaining - the ticket prints the same figure a reprint showed, never one worked out again', () => {
+    // rule 46: Remaining is the patient's share less the credit notes dated before this payment and less the net payment, never below 0.
+    // With no credit note it is exactly the debit less the credit; with one, the printed balance stays the figure the invoice itself shows.
+    const credited = full({ standing: { paid_so_far: '60.00', remaining: '25.00' } });
+    const block = ticketBlocks(credited, { language: 'en', t }).find((b) => b.key === 'standing')!;
+    expect(block.lines[2].value).toContain('25.00');
+    // the paid figure and the share are untouched by that
+    expect(block.lines[0].value).toContain('100.00');
+    expect(block.lines[1].value).toContain('60.00');
   });
 
   it('a check-in invoice without a number prints the Check-in fee wording', () => {

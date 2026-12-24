@@ -4593,8 +4593,10 @@
       "copay": "Patient co-pay",
       "patient_share": "Patient share",
       "amount_due": "Amount due",
-      "paid_so_far": "Paid so far",
-      "remaining": "Remaining"
+      "account_heading": "Patient account",
+      "debit": "Debit (owed)",
+      "credit": "Credit (paid)",
+      "balance": "Balance"
     },
     "statement": {
       "title": "Account statement",
