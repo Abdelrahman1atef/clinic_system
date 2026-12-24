@@ -143,6 +143,72 @@ test('a package with neither a licence field nor a licence file stops the run, a
   assert.match(text, /the package states no licence anywhere/, 'the reason is printed beside the package, so a reader sees it');
 });
 
+test('a bundle that names one package at two versions quotes each from its own directory', () => {
+  // #563: the plugin records name@version, so the manifest can carry both copies of one package. Each is quoted from the directory recorded beside it;
+  // resolving the name once would put one version's text beside the other version's code.
+  const root = tree({
+    ...support(),
+    'node_modules/base64-js/package.json': pkg('base64-js', '1.5.1', { license: 'MIT' }),
+    'node_modules/base64-js/LICENSE': 'MIT License\n\nCopyright (c) 2026 Top Level\n',
+    'node_modules/linebreak/package.json': pkg('linebreak', '1.1.0', { license: 'MIT' }),
+    'node_modules/linebreak/LICENSE': MIT,
+    'node_modules/linebreak/node_modules/base64-js/package.json': pkg('base64-js', '0.0.8', { license: 'MIT' }),
+    'node_modules/linebreak/node_modules/base64-js/LICENSE': 'MIT License\n\nCopyright (c) 2026 Nested Copy\n',
+    'client/dist/licenses/bundle-packages.json': JSON.stringify(
+      {
+        packages: [
+          { name: 'base64-js', version: '0.0.8', dir: 'node_modules/linebreak/node_modules/base64-js' },
+          { name: 'base64-js', version: '1.5.1', dir: 'node_modules/base64-js' },
+        ],
+        firstParty: [],
+      },
+      null,
+      2,
+    ),
+  });
+  const out = join(root, 'n.txt');
+  const result = run(['--modules', join(root, 'node_modules'), '--root', root, '--bundle', join(root, 'client/dist/licenses/bundle-packages.json'), '--out', out]);
+  assert.equal(result.status, 0, result.stderr);
+  const text = readFileSync(out, 'utf8');
+  assert.match(text, /^base64-js 0\.0\.8$/m);
+  assert.match(text, /^base64-js 1\.5\.1$/m);
+  assert.ok(text.includes('Copyright (c) 2026 Nested Copy'), 'the nested copy\'s own text is quoted');
+  assert.ok(text.includes('Copyright (c) 2026 Top Level'), 'the top-level copy\'s own text is quoted');
+  assert.match(text, /Packages in the clinic app's bundle: 2/);
+});
+
+test('a bundled package with neither a licence field nor a licence file stops the run, and an exception states it instead', () => {
+  // #563: the payload tree refused this and the bundle half did not, so a bundled package that states nothing shipped as an entry quoting no licence.
+  const root = tree({
+    ...support(),
+    'node_modules/alpha/package.json': pkg('alpha', '1.0.0', { license: 'MIT' }),
+    'node_modules/alpha/LICENSE': MIT,
+    'node_modules/mystery/package.json': pkg('mystery', '0.0.1'),
+    'client/dist/licenses/bundle-packages.json': JSON.stringify(
+      { packages: [{ name: 'mystery', version: '0.0.1', dir: 'node_modules/mystery' }], firstParty: [] },
+      null,
+      2,
+    ),
+  });
+  const out = join(root, 'n.txt');
+  const bundle = join(root, 'client/dist/licenses/bundle-packages.json');
+  const failed = run(['--modules', join(root, 'node_modules'), '--root', root, '--bundle', bundle, '--out', out]);
+  assert.equal(failed.status, 1, 'a bundled package nothing can be said about is a failure, not an entry with no licence');
+  assert.match(failed.stderr, /mystery@0\.0\.1 is in the app's bundle, declares no licence and ships no licence file/);
+
+  writeFileSync(
+    join(root, 'scripts/notices/exceptions.json'),
+    JSON.stringify(
+      { packages: [{ package: 'mystery', reason: 'the package states no licence anywhere', evidence: 'opened 0.0.1: package.json has no license field and the tarball has no licence file' }] },
+      null,
+      2,
+    ),
+  );
+  const accepted = run(['--modules', join(root, 'node_modules'), '--root', root, '--bundle', bundle, '--out', out]);
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.match(readFileSync(out, 'utf8'), /mystery 0\.0\.1/);
+});
+
 test('the file a previous run wrote is compared with the tree, and a package added afterwards fails', () => {
   const root = tree({
     ...support(),

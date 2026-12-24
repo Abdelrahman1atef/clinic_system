@@ -394,6 +394,18 @@ function renderComponent(component, packages, options) {
 /**
  * The whole notices file, as text. Deterministic: the same tree produces the same bytes, which is what makes `--check` meaningful.
  */
+/**
+ * A package with neither a licence field nor a licence file has nothing to state, and the run stops on it. The payload tree and the clinic app's
+ * bundle both read this one predicate, so the two halves cannot drift: the bundle half was missing it, and a bundled package that declares nothing and
+ * carries no licence file was rendered as an entry quoting no licence at all - a silent gap in the file that ships, which is the defect this
+ * generator exists to close. An exception in `scripts/notices/exceptions.json` states it instead, with the reason, as for the payload tree.
+ */
+function statesNothing(pkg, exceptions) {
+  if (pkg.declared) return false;
+  if (licenceFilesOf(pkg.dir).length > 0) return false;
+  return !exceptions.has(pkg.name);
+}
+
 export function renderNotices(options) {
   const { root, payload, bundleFile, modulesRoot } = options;
   const modulesDir = modulesRoot ?? join(payload, 'server', 'node_modules');
@@ -418,14 +430,11 @@ export function renderNotices(options) {
   const problems = [];
   const withoutFiles = shipped.filter((pkg) => licenceFilesOf(pkg.dir).length === 0);
   for (const pkg of withoutFiles) {
-    if (pkg.declared && licenceParts(pkg.declared).some((part) => texts.has(part))) continue;
-    if (exceptionsByPackage.has(pkg.name)) continue;
-    if (!pkg.declared) {
-      problems.push(
-        `${pkg.name}@${pkg.version} declares no licence and ships no licence file, so there is nothing to state. Add it to scripts/notices/exceptions.json ` +
-          'with the reason, or make the package state its licence',
-      );
-    }
+    if (!statesNothing(pkg, exceptionsByPackage)) continue;
+    problems.push(
+      `${pkg.name}@${pkg.version} declares no licence and ships no licence file, so there is nothing to state. Add it to scripts/notices/exceptions.json ` +
+        'with the reason, or make the package state its licence',
+    );
   }
 
   // Every package's entry is rendered once, before the components that ship inside one of them: a component's licence text is quoted under its carrier
@@ -453,6 +462,15 @@ export function renderNotices(options) {
         problems.push(
           `${entry.name}@${entry.version} is in the app's bundle and no installed directory holds that name and version (${resolved.why}), so its ` +
             'licence text cannot be quoted',
+        );
+        continue;
+      }
+      // The same rule as the payload tree: a bundled package that states nothing stops the run rather than becoming an entry with no licence in it.
+      const bundledManifest = readJson(join(resolved.dir, 'package.json'));
+      if (statesNothing({ name: entry.name, dir: resolved.dir, declared: declaredLicence(bundledManifest) }, exceptionsByPackage)) {
+        problems.push(
+          `${entry.name}@${entry.version} is in the app's bundle, declares no licence and ships no licence file, so there is nothing to state. Add it to ` +
+            'scripts/notices/exceptions.json with the reason, or make the package state its licence',
         );
       }
     }

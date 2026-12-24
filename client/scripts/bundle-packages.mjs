@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+// 079 (WP-03 T128) / #563: which packages the clinic app's bundle contains, read from the module ids the bundler kept.
+//
+// The app has no `node_modules` in the installation: its dependencies are compiled into `dist/assets`, so a notices file built from the payload's
+// `server\node_modules` alone would leave out every package the browser actually runs. The bundle is the only place that list exists, and the
+// bundler is the only thing that knows it, so `client/vite.config.ts` calls this with the ids of the build and writes the result to
+// `dist/licenses/bundle-packages.json`, which `scripts/third-party-notices.mjs` reads.
+//
+// It lives here rather than inside the Vite plugin so the rules below can be held by a test without a build: they are the part that is wrong in a way
+// nothing notices - a list that is short of a package still produces a plausible notices file.
+
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+
+const manifestOf = (dir) => {
+  try {
+    return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The packages behind a set of bundled module ids.
+ *
+ * @param {Iterable<string>} ids module ids as the bundler reports them
+ * @param {{ root: string, repoRoot?: string }} options `root` is the app directory (`client/`), the base a relative id is resolved against;
+ *   `repoRoot` is the repository, so a recorded directory travels as a relative path rather than carrying the build machine's layout into a file
+ *   that ships.
+ * @returns {{ packages: { name: string, version: string, dir: string }[], firstParty: string[] }}
+ */
+export function collectBundlePackages(ids, { root, repoRoot = root }) {
+  const recordedDir = (dir) => {
+    const path = relative(repoRoot, dir).split(/[\\/]/).join('/');
+    return path === '' || path.startsWith('..') ? dir : path;
+  };
+  /**
+   * A module id as a filesystem path. Rolldown hands these over in whatever form it resolved them: absolute on one platform, `file://` or
+   * root-relative on another, and always with a query on the ones it versioned. The walk below only works on a real absolute path, so this
+   * makes one - and it is the reason the third-party test below does not split on `sep`, which is `\\` on Windows and would never match a
+   * module id that arrived with forward slashes.
+   */
+  const pathOf = (id) => {
+    let path = id.split('?')[0];
+    if (path.startsWith('file://')) {
+      path = decodeURIComponent(path.slice('file://'.length));
+      if (/^\/[A-Za-z]:[\\/]/.test(path)) path = path.slice(1);
+    }
+    return isAbsolute(path) ? path : resolve(root, path);
+  };
+  /** The package a module belongs to: the nearest `package.json` above it. */
+  const packageOf = (id) => {
+    let dir = dirname(pathOf(id));
+    for (;;) {
+      if (existsSync(join(dir, 'package.json'))) {
+        const manifest = manifestOf(dir);
+        if (manifest) return { dir, manifest };
+      }
+      const parent = dirname(dir);
+      if (parent === dir) return null;
+      dir = parent;
+    }
+  };
+
+  const packages = new Map();
+  const firstParty = new Set();
+  for (const id of ids) {
+    if (!id || id.startsWith('\0') || id.startsWith('virtual:')) continue;
+    const owner = packageOf(id);
+    if (!owner) continue;
+    const name = typeof owner.manifest.name === 'string' ? owner.manifest.name : '';
+    if (!name) continue;
+    if (!owner.dir.split(/[\\/]/).includes('node_modules')) {
+      firstParty.add(name);
+      continue;
+    }
+    const version = typeof owner.manifest.version === 'string' ? owner.manifest.version : '';
+    // #563: the key is name AND version, not the name. Two copies of one package can be in the tree at once - a nested 0.0.8 under a dependent and a
+    // 1.5.1 at the top - and both can be in the bundle. Keyed by name alone the second copy overwrote the first, so the notices file named one version
+    // and quoted one directory for code that shipped twice. The directory is recorded for the same reason: the notices quote the licence of the code
+    // that is actually in the bundle, and a lookup by name finds whichever copy sits at the top of the tree.
+    packages.set(`${name}@${version}`, { name, version, dir: recordedDir(owner.dir) });
+  }
+
+  return {
+    packages: [...packages.values()].sort((a, b) => (a.name === b.name ? a.version.localeCompare(b.version) : a.name.localeCompare(b.name))),
+    firstParty: [...firstParty].sort(),
+  };
+}

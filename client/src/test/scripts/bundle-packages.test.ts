@@ -1,0 +1,77 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { collectBundlePackages } from '../../../scripts/bundle-packages.mjs';
+
+// 079 (WP-03 T128) / #563: what the Vite plugin records about the packages the bundle contains.
+//
+// The list is the only account of the browser's dependencies, and it is wrong in a way nothing notices: a list that names one version of a package the
+// bundle carries twice still produces a plausible notices file, quoting one licence for code that ships under two.
+
+const MIT = 'MIT License\n\nCopyright (c) 2026 Example\n';
+
+/** A throwaway repository: `files` maps a path relative to the repository root to its content, and the app is `client/` inside it. */
+function repo(files: Record<string, string>): { root: string; repoRoot: string } {
+  const repoRoot = mkdtempSync(join(tmpdir(), 'bundle-packages-'));
+  for (const [relative, content] of Object.entries(files)) {
+    const full = join(repoRoot, relative);
+    mkdirSync(join(full, '..'), { recursive: true });
+    writeFileSync(full, content, 'utf8');
+  }
+  return { root: join(repoRoot, 'client'), repoRoot };
+}
+
+const manifest = (name: string, version: string) => JSON.stringify({ name, version }, null, 2);
+
+describe('collectBundlePackages', () => {
+  it('keeps one package at two versions as two entries, each with its own directory', () => {
+    // The shape that reaches the notices file: `base64-js@0.0.8` nested under a dependent and `1.5.1` at the top, both compiled into the bundle.
+    const { root, repoRoot } = repo({
+      'client/node_modules/base64-js/package.json': manifest('base64-js', '1.5.1'),
+      'client/node_modules/base64-js/LICENSE': MIT,
+      'client/node_modules/linebreak/package.json': manifest('linebreak', '1.1.0'),
+      'client/node_modules/linebreak/node_modules/base64-js/package.json': manifest('base64-js', '0.0.8'),
+      'client/node_modules/linebreak/node_modules/base64-js/LICENSE': MIT,
+    });
+    const ids = [
+      join(root, 'node_modules/base64-js/index.js'),
+      join(root, 'node_modules/linebreak/lib/linebreak.js'),
+      join(root, 'node_modules/linebreak/node_modules/base64-js/index.js'),
+    ];
+
+    const { packages } = collectBundlePackages(ids, { root, repoRoot });
+
+    expect(packages.map((entry) => `${entry.name}@${entry.version}`)).toEqual(['base64-js@0.0.8', 'base64-js@1.5.1', 'linebreak@1.1.0']);
+    // Each entry keeps the directory its own copy came from: the notices quote that directory's licence text, and a name lookup would find the wrong
+    // copy for one of the two. The directory is repository-relative, so the file that ships does not carry the build machine's layout.
+    expect(packages.filter((entry) => entry.name === 'base64-js').map((entry) => entry.dir)).toEqual([
+      'client/node_modules/linebreak/node_modules/base64-js',
+      'client/node_modules/base64-js',
+    ]);
+  });
+
+  it('lists a module outside node_modules as first-party rather than as a package', () => {
+    const { root, repoRoot } = repo({
+      'client/package.json': manifest('clinic-client', '1.0.0'),
+      'client/src/main.tsx': '',
+      'client/node_modules/react/package.json': manifest('react', '19.0.0'),
+    });
+
+    const { packages, firstParty } = collectBundlePackages([join(root, 'src/main.tsx'), join(root, 'node_modules/react/index.js')], {
+      root,
+      repoRoot,
+    });
+
+    expect(packages.map((entry) => `${entry.name}@${entry.version}`)).toEqual(['react@19.0.0']);
+    expect(firstParty).toEqual(['clinic-client']);
+  });
+
+  it('reads a versioned module id as the package behind it', () => {
+    const { root, repoRoot } = repo({ 'client/node_modules/zod/package.json': manifest('zod', '3.23.8') });
+
+    const { packages } = collectBundlePackages([`${join(root, 'node_modules/zod/index.js')}?v=abc123`], { root, repoRoot });
+
+    expect(packages).toEqual([{ name: 'zod', version: '3.23.8', dir: 'client/node_modules/zod' }]);
+  });
+});
