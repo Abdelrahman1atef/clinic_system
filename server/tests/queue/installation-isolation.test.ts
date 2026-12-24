@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { installationId } from '../../src/config/env';
 import { createQueue, createWorker, queueName } from '../../src/shared/queue';
 import { bullQueue } from '../../src/shared/queue.bullmq';
@@ -25,6 +26,16 @@ import { bullQueue } from '../../src/shared/queue.bullmq';
  *
  * Gated on the queue driver, not on the environment: the clinic profile runs `QUEUE_DRIVER=postgres`, which has no Redis, and
  * that is the only reason this suite does not run. Everywhere else it runs, so a missing Redis is a failure rather than a skip.
+ *
+ * **Why this case's own queue carries a token, and why that is not a weakening.** Under test `installationId` IS `NODE_ENV`, so
+ * every suite in a shard shares one namespace, and every suite that audits through `audit.service.ts` adds to `audit-test` on the
+ * same Redis database. A worker this case starts on `audit-test` therefore takes those jobs too, and it should - they are the same
+ * installation as far as the environment can tell. The first version of this case asserted that its worker took exactly one job,
+ * and it went red on master in shard 1 with four audit ids from other suites in the list while the same file was green in shard 3:
+ * it was asserting an isolation the test environment does not have. The case now names its own queue with a per-run token, so what
+ * it observes is only what it added, and the exact-equality assertion means what it says. The boundary is unchanged: the worker
+ * still listens on a name `queueName` built, and the other installation's job still sits on a differently named queue that no
+ * worker here consumes.
  */
 const suite = process.env.QUEUE_DRIVER === 'postgres' ? describe.skip : describe;
 
@@ -46,8 +57,9 @@ const waitFor = async (predicate: () => Promise<boolean> | boolean, timeoutMs = 
 
 suite('queue isolation between two installations on one Redis (079 T121)', () => {
   it('processes its own installation’s job and never the other installation’s', async () => {
-    // The name the product uses, built the way a module builds it.
-    const AUDIT_QUEUE = queueName('audit');
+    // The name the product uses, built the way a module builds it, with a per-run token in the base: the header says why the
+    // ambient `audit-<NODE_ENV>` namespace cannot be used to observe this case's own job.
+    const AUDIT_QUEUE = queueName(`audit-probe-${randomUUID()}`);
     const mine = createQueue<Probe>(AUDIT_QUEUE);
     const other = bullQueue<Probe>(OTHER_INSTALLATION_QUEUE);
     const processed: string[] = [];
