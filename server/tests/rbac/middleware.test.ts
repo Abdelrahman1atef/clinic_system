@@ -17,7 +17,6 @@ describe('requirePermission middleware', () => {
     ctx = await seedOrgBranchAdmin();
     ownerToken = await loginAs(app);
   });
-  afterAll(disconnectDb);
 
   it('refuses a deactivated user on the very next request with 401 account_inactive', async () => {
     const { userId, token } = await createUserWithRoles(app, ctx, ['receptionist']);
@@ -160,3 +159,6 @@ describe('requirePermissions (multi-grant gate, 012-documents)', () => {
     expect(res.status).toHaveBeenCalledWith(401);
   });
 });
+
+// Last, and outside every block: they share one client (#620).
+afterAll(disconnectDb);
