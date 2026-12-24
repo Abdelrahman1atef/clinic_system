@@ -442,6 +442,27 @@ Function ReadClinicValues
     !insertmacro AppendResultLine "clinic: not created - $ClinicValuesFile is beside the setup and $ClinicPasswordFile is not"
     Return
   ${EndIf}
+  ; #481: a file in any other encoding reads as nonsense rather than as nothing, so its mark is looked at before the first value is read. Without the mark the
+  ; clinic's name stays empty, and the silent path refuses that with exit code 1 and creates nothing. UTF-8 is refused and not decoded, because this compiler
+  ; has no instruction that reads it. The password file is not held to this: `create-owner.ps1` reads it itself, in either encoding.
+  FileOpen $R8 "$ClinicValuesFile" r
+  FileReadByte $R8 $R9
+  FileReadByte $R8 $R7
+  FileClose $R8
+  ${If} "$R9 $R7" != "255 254"
+    StrCpy $R8 "has no byte order mark"
+    ${If} "$R9 $R7" == "239 187"
+      StrCpy $R8 "is UTF-8"
+    ${ElseIf} "$R9 $R7" == "254 255"
+      StrCpy $R8 "is UTF-16 big-endian"
+    ${ElseIf} $R9 == ""
+      StrCpy $R8 "is empty"
+    ${EndIf}
+    StrCpy $ClinicNameEn ""
+    DetailPrint "No clinic was created: $ClinicValuesFile $R8, and this setup reads UTF-16 little-endian with a byte order mark (FF FE)."
+    !insertmacro AppendResultLine "clinic: not created - $ClinicValuesFile $R8; save it as UTF-16 little-endian with a byte order mark (FF FE) and run the setup again"
+    Return
+  ${EndIf}
   FileOpen $0 "$ClinicValuesFile" r
   FileReadUTF16LE $0 $ClinicNameEn
   FileReadUTF16LE $0 $ClinicNameAr
