@@ -363,7 +363,7 @@ Function WriteRecoveryCode
     !insertmacro AppendResultLine "recovery: write the code down - if the code and that file are both lost, the way back in is a restore from backup"
     DetailPrint "The recovery code is $R0, in C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only)."
     ${IfNot} ${Silent}
-      MessageBox MB_ICONINFORMATION|MB_OK "Write this down - it is how this clinic's administrator password is reset if it is ever lost.$\r$\n$\r$\n$R0$\r$\n$\r$\nIt is also in C:\ProgramData\Kelancare\Configuration\recovery-code.txt, which only administrators can read. If the code and that file are both lost, the way back in is a restore from backup.$\r$\n$\r$\nThe tool that uses it is in $ClinicHost\bin, and this setup puts a shortcut to it in the Start menu under KelanCare."
+      MessageBox MB_ICONINFORMATION|MB_OK "Write this down - it is how this clinic's administrator password is reset if it is ever lost.$\r$\n$\r$\n$R0$\r$\n$\r$\nIt is also in C:\ProgramData\Kelancare\Configuration\recovery-code.txt, which only administrators can read. If the code and that file are both lost, the way back in is a restore from backup.$\r$\n$\r$\nThe tool that uses it is in $ClinicHost\bin."
     ${EndIf}
   ${Else}
     !insertmacro AppendResultLine "recovery code: NOT written - create-recovery-code.ps1 exited $0"
