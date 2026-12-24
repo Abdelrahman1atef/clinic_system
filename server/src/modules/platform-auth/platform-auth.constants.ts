@@ -19,6 +19,17 @@ export const STEP_UP_TTL_SECONDS = 5 * 60;
 export { CHALLENGE_TTL_SECONDS } from '../../shared/challenge';
 export const INVITE_TTL_SECONDS = 60 * 60;
 
+/**
+ * Owner decision 2026-12-24 (#694): the console asks for a password and nothing else. The second step is gone here for the same reason it went from
+ * the clinic realm - one credential to keep, instead of two where the second was the one people shared, photographed or left on a sticky note beside
+ * the machine. The cost is recorded in #695, and it is larger here than there: a platform account reaches every clinic.
+ *
+ * This is the single line the sign-in path reads. Everything that implements the second step - the challenge, the codes, the passkeys, the step-up
+ * window - is still here and still tested where it does not depend on a challenge, so putting this back to `true` restores the old flow rather than
+ * requiring it to be rewritten.
+ */
+export const SECOND_FACTOR = false;
+
 export const MAX_FAILURES = 5;
 export const BASE_LOCK_SECONDS = 15 * 60;
 export const MAX_LOCK_SECONDS = 24 * 60 * 60;

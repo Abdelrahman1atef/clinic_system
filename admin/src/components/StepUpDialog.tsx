@@ -7,10 +7,13 @@ import { setStepUpHandler } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 
 /**
- * 027 (MVP v1.22 §25 P5, contracts/ui.md): sensitive actions ask for a fresh authenticator code. The API answers 403
- * `step_up_required`; the client library hands the request here, the administrator types one code, and the action
- * continues (the request is repeated once). One code entry, a dialog over the action — never a separate screen.
+ * 027 (MVP v1.22 §25 P5, contracts/ui.md): sensitive actions ask for the credential again. The API answers 403
+ * `step_up_required`; the client library hands the request here, the administrator re-enters it, and the action
+ * continues (the request is repeated once). One entry, a dialog over the action — never a separate screen.
  * 028 US10: an administrator with a passkey can confirm with it instead (one button; the browser prompt does the rest).
+ *
+ * #694: that credential is the **password**, not a code - the second factor is gone, and a live session alone must not be enough for an action that
+ * reaches every clinic. This is a re-entry: it creates no session, and it is not satisfied by having signed in a minute ago.
  */
 const StepUpContext = createContext<{ ask: () => Promise<boolean> } | null>(null);
 
@@ -24,7 +27,7 @@ export const useStepUp = () => {
 export function StepUpProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [hasPasskey, setHasPasskey] = useState(false);
   const resolver = useRef<((ok: boolean) => void) | null>(null);
@@ -33,7 +36,7 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
   const close = useCallback(
     (ok: boolean) => {
       setOpen(false);
-      setCode('');
+      setPassword('');
       reset();
       resolver.current?.(ok);
       resolver.current = null;
@@ -91,7 +94,7 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
     reset();
     setLoading(true);
     try {
-      await authApi.stepUp(code);
+      await authApi.stepUp(password);
       close(true);
     } catch (err) {
       setFromError(err);
@@ -123,16 +126,15 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
           <p className="text-md text-text-secondary">{t('stepup.explain')}</p>
           {banner && <Alert variant="error">{banner}</Alert>}
           <Input
-            name="code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={7}
+            name="password"
+            type="password"
+            autoComplete="current-password"
             required
-            label={t('signin.code')}
-            hint={t('signin.code_hint')}
-            value={code}
-            error={fieldErrors.code}
-            onChange={(e) => setCode(e.target.value)}
+            label={t('stepup.password_label')}
+            hint={t('stepup.password_hint')}
+            value={password}
+            error={fieldErrors.password}
+            onChange={(e) => setPassword(e.target.value)}
             dir="ltr"
           />
           {hasPasskey && (

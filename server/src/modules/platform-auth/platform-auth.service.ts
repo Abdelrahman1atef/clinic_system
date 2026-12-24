@@ -18,7 +18,7 @@ import * as supportSessionService from '../support-session/support-session.servi
 import * as repo from './platform-auth.repository';
 import { logEvent } from '../../shared/log/events';
 import {
-  ACCESS_TOKEN_TTL_SECONDS, MAX_FAILURES, PLATFORM_AUDIENCE, PLATFORM_ISSUER, STEP_UP_TTL_SECONDS,
+  ACCESS_TOKEN_TTL_SECONDS, MAX_FAILURES, PLATFORM_AUDIENCE, PLATFORM_ISSUER, SECOND_FACTOR, STEP_UP_TTL_SECONDS,
   opaqueToken, platformSecret, totpAad, type PlatformSession,
 } from './platform-auth.constants';
 
@@ -80,7 +80,16 @@ export const verifyAccessToken = (token: string): PlatformTokenClaims | null => 
   }
 };
 
-export const startSession = async (admin: Admin, ctx: PlatformContext, sid: string = crypto.randomUUID(), armIdle = true) => {
+export interface PlatformSessionResult {
+  access_token: string;
+  refreshToken: string;
+  expires_in: number;
+  admin: PublicAdmin;
+}
+
+export const startSession = async (
+  admin: Admin, ctx: PlatformContext, sid: string = crypto.randomUUID(), armIdle = true
+): Promise<PlatformSessionResult> => {
   const refreshToken = opaqueToken();
   const session: PlatformSession = { admin_id: admin.id, sid, issued_at: new Date().toISOString(), user_agent: ctx.user_agent };
   try {
@@ -89,7 +98,7 @@ export const startSession = async (admin: Admin, ctx: PlatformContext, sid: stri
     logger.error('Cannot persist a platform session', { error: (err as Error).message });
     throw new AppError(503, 'errors.service_unavailable');
   }
-  logEvent('auth.login.succeeded', { realm: 'platform', method: 'code' });
+  logEvent('auth.login.succeeded', { realm: 'platform', method: SECOND_FACTOR ? 'code' : 'password' });
   return { access_token: signAccessToken(admin, sid), refreshToken, expires_in: ACCESS_TOKEN_TTL_SECONDS, admin: publicAdmin(admin) };
 };
 
@@ -165,7 +174,7 @@ export interface LoginResult {
   factors?: Array<'passkey' | 'code'>;
 }
 
-export const login = async (email: string, password: string, ctx: PlatformContext): Promise<LoginResult> => {
+export const login = async (email: string, password: string, ctx: PlatformContext): Promise<LoginResult | PlatformSessionResult> => {
   const admin = await adminRepository.findByEmail(email);
   if (!admin || !admin.password_hash || admin.status === 'deactivated' || admin.status === 'invited') {
     // Same work and same answer as a wrong password: no enumeration of administrators.
@@ -174,6 +183,15 @@ export const login = async (email: string, password: string, ctx: PlatformContex
     throw new AppError(401, 'errors.invalid_credentials');
   }
   if (!(await checkPassword({ id: admin.id, password_hash: admin.password_hash }, password, ctx.ip_address ?? null))) throw new AppError(401, 'errors.invalid_credentials');
+
+  // #694: with no second step the password is the whole sign-in. The challenge, the passkeys and the code paths below are untouched, so this branch
+  // is what a reversal removes.
+  if (!SECOND_FACTOR) {
+    // An administrator left `pending_factor` by the old flow has nothing left to set up. Clearing the status here rather than only at creation keeps
+    // the state from outliving the step: every guarded route reads `status === 'active'`, so the alternative is a session that signs in and is refused.
+    const signedIn = admin.status === 'pending_factor' ? await adminRepository.update(admin.id, { status: 'active' }) : admin;
+    return startSession(signedIn, ctx);
+  }
 
   const purpose = admin.status === 'pending_factor' ? 'factor_setup' : 'code';
   const token = opaqueToken(32);
@@ -342,12 +360,28 @@ export const logout = async (refreshToken: string | undefined): Promise<void> =>
   }
 };
 
-/** `POST /auth/step-up`: a fresh code opens a five-minute window for the session's sensitive actions. */
-export const stepUp = async (adminId: string, sid: string, code: string) => {
+/**
+ * `POST /auth/step-up`: a fresh credential opens a five-minute window for the session's sensitive actions.
+ *
+ * #694: with the second factor gone the credential is the **password**, re-entered. That is a deliberate step down from something held to something
+ * known, not a relaxation: a stolen session is exactly what a step-up exists to stop, and the console reaches every clinic, so the gate has to keep
+ * gating. It is a re-entry, not a sign-in - no session is created, no token is issued, and the account and session must already be live. It is counted
+ * on the same attempt counter as the password step of sign-in, so it locks like one: a step-up that can be guessed is worse than none, because it
+ * looks like one.
+ */
+export const stepUp = async (adminId: string, sid: string, input: { code?: string; password?: string }) => {
   const admin = await adminRepository.findById(adminId);
   if (!admin || admin.status !== 'active') throw new AppError(401, 'errors.platform_unauthorized');
   await assertNotLocked(admin.id);
-  await checkCode(admin, code);
+  if (SECOND_FACTOR) {
+    await checkCode(admin, String(input.code ?? ''));
+  } else {
+    // Fails closed: a wrong password, a locked account, or a password hash that is somehow absent all leave the window shut.
+    if (!admin.password_hash) throw new AppError(401, 'errors.invalid_credentials');
+    if (!(await checkPassword({ id: admin.id, password_hash: admin.password_hash }, String(input.password ?? ''), null))) {
+      throw new AppError(401, 'errors.invalid_credentials');
+    }
+  }
   await repo.clearFailures(admin.id);
   await repo.grantStepUp(sid);
   return { valid_until: new Date(Date.now() + STEP_UP_TTL_SECONDS * 1000).toISOString() };
@@ -399,11 +433,17 @@ export const sendInvitation = async (admin: Admin, t: Translate): Promise<void> 
   await sendMail({ to: admin.email, subject: t('platform_mail.invite_subject'), text, kind: 'platform_invite' });
 };
 
-export const acceptInvite = async (token: string, password: string): Promise<LoginResult> => {
+export const acceptInvite = async (token: string, password: string, ctx: PlatformContext): Promise<LoginResult | PlatformSessionResult> => {
   const adminId = await repo.consumeInvite(token);
   const admin = adminId ? await adminRepository.findById(adminId) : null;
   if (!admin || admin.status !== 'invited') throw new AppError(401, 'errors.invalid_invitation');
   if (isWeakPassword(password)) throw new AppError(422, 'validation.password_weak', [{ field: 'password', key: 'validation.password_weak' }]);
+  // #694: the password the administrator has just chosen is the credential; there is no set-up step to land on, so the invitation ends in a session
+  // and in `active`, which is what every guarded route reads.
+  if (!SECOND_FACTOR) {
+    const activated = await adminRepository.update(admin.id, { password_hash: await bcrypt.hash(password, 12), status: 'active' });
+    return startSession(activated, ctx);
+  }
   await adminRepository.update(admin.id, { password_hash: await bcrypt.hash(password, 12), status: 'pending_factor' });
   const challenge = opaqueToken(32);
   await repo.saveChallenge(challenge, { admin_id: admin.id, purpose: 'factor_setup' });

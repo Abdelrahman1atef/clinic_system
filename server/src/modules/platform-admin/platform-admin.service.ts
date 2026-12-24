@@ -4,6 +4,7 @@ import { logger } from '../../config/logger';
 import { sendMail } from '../../shared/mailer';
 import * as repo from './platform-admin.repository';
 import * as authService from '../platform-auth/platform-auth.service';
+import { SECOND_FACTOR } from '../platform-auth/platform-auth.constants';
 import * as supportSessionService from '../support-session/support-session.service';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -62,9 +63,11 @@ export const updateAdmin = async (id: string, input: UpdateInput) => {
 
   const data: Parameters<typeof repo.update>[1] = {};
   if (input.role !== undefined) data.role = input.role;
-  // deactivated → reactivate goes back through the factor set-up (data-model.md state machine); anything else is a no-op.
+  // deactivated → reactivate goes back through the factor set-up (data-model.md state machine); anything else is a no-op. #694: with no second step
+  // there is no set-up to go back through, so a reactivated administrator is simply active again - and one who never chose a password is still invited.
   if (deactivating) data.status = 'deactivated';
-  else if (input.status === 'active' && target.status === 'deactivated') data.status = target.factor_enrolled_at ? 'pending_factor' : 'invited';
+  else if (input.status === 'active' && target.status === 'deactivated')
+    data.status = SECOND_FACTOR ? (target.factor_enrolled_at ? 'pending_factor' : 'invited') : target.factor_enrolled_at ? 'active' : 'invited';
   const updated = Object.keys(data).length ? await repo.update(id, data) : target;
 
   // A role change or a deactivation applies at once: sessions end, the next request re-reads the role.
@@ -81,7 +84,7 @@ export const resetFactor = async (id: string, actorId: string, t: Translate) => 
   if (id === actorId) throw conflict('errors.cannot_reset_own_factor');
   const target = await repo.findById(id);
   if (!target) throw notFound('errors.not_found');
-  const updated = await repo.resetFactor(id, target.status === 'active' ? 'pending_factor' : target.status);
+  const updated = await repo.resetFactor(id, SECOND_FACTOR && target.status === 'active' ? 'pending_factor' : target.status);
   await authService.revokeAllSessions(id);
   await sendMail({ to: target.email, subject: t('platform_mail.factor_reset_subject'), text: t('platform_mail.factor_reset_body'), kind: 'platform_factor_reset' }).catch((err: unknown) =>
     logger.warn('Could not send the factor-reset e-mail', { error: (err as Error).message })

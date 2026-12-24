@@ -1,5 +1,6 @@
 import { body, param } from 'express-validator';
 import { msg, requiredEmail, strongPassword } from '../../shared/validation';
+import { SECOND_FACTOR } from './platform-auth.constants';
 
 const challengeToken = body('challenge_token')
   .isString()
@@ -42,7 +43,13 @@ export const validateFactorVerify = [
   body().custom((value: { code?: string; recovery_code?: string }) => !!(value?.code || value?.recovery_code)).withMessage(msg('validation.required', 'code')),
 ];
 
-export const validateStepUp = [codeField('code')];
+/**
+ * #694: the second factor is gone, so the window is opened by the password instead - the credential the operator still has and knows. Re-entering it
+ * is a re-entry, not a sign-in: it creates no session, and the session that asks for it must be live already. The code field comes back with the flag.
+ */
+export const validateStepUp = SECOND_FACTOR
+  ? [codeField('code')]
+  : [body('password').isString().notEmpty().withMessage(msg('validation.required', 'password'))];
 
 export const validatePlatformChangePassword = [
   body('current_password').isString().notEmpty().withMessage(msg('validation.required', 'current_password')),

@@ -1,6 +1,6 @@
 {
   "common": {
-      "loading": "Loading…",
+    "loading": "Loading…",
     "close": "Close",
     "dismiss": "Dismiss",
     "first_page": "First page",
@@ -190,10 +190,12 @@
     "continue": "Continue"
   },
   "stepup": {
-    "title": "Confirm with your code",
-    "explain": "This action needs a fresh authenticator code. If you just signed in, wait for the next code.",
+    "title": "Confirm with your password",
+    "explain": "This action needs your password again. Signing in a moment ago does not count.",
     "confirm": "Confirm",
-    "use_passkey": "Confirm with a passkey instead"
+    "use_passkey": "Confirm with a passkey instead",
+    "password_label": "Password",
+    "password_hint": "The password you sign in with"
   },
   "account": {
     "title": "My account",

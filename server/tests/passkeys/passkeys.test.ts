@@ -28,17 +28,15 @@ const addPasskey = async (device: SoftwareAuthenticator, name = 'Laptop', who: {
   return post('/auth/passkeys', who.token, { name, response: device.register(options.body.data.challenge) });
 };
 
-/** Password step → the challenge token and the factors on offer. */
-const loginStep = async (who: TestAdmin = admin) => {
-  const res = await post('/auth/login', null, { email: who.email, password: PLATFORM_PASSWORD });
-  expect(res.status).toBe(200);
-  return res.body.data as { challenge_token: string; factors?: string[] };
-};
-
-const passkeySignIn = async (device: SoftwareAuthenticator, challengeToken: string, assertion: Record<string, unknown> = {}) => {
-  const options = await post('/auth/passkey/options', null, { challenge_token: challengeToken });
+/**
+ * #694: sign-in issues no challenge any more, so there is no second-step entry for a passkey to complete. What still exercises the server's WebAuthn
+ * verification - the same code, the same assertion check, the same counter bookkeeping - is **step-up**, which takes the session and not a challenge
+ * token. The cases below that used to sign in with a passkey do it that way now.
+ */
+const passkeyStepUp = async (device: SoftwareAuthenticator, assertion: Record<string, unknown> = {}, who: { token: string } = { token }) => {
+  const options = await post('/auth/passkey/options', who.token);
   expect(options.status).toBe(200);
-  return post('/auth/passkey/verify', null, { challenge_token: challengeToken, response: device.assert(options.body.data.challenge, assertion) });
+  return post('/auth/passkey/verify', who.token, { response: device.assert(options.body.data.challenge, assertion) });
 };
 
 const auditCount = async (action: string, adminId = admin.id) => {
@@ -102,53 +100,24 @@ describe('registration', () => {
   });
 });
 
-describe('signing in with a passkey', () => {
-  it('offers passkey and code once a passkey exists, and completes the second step with the passkey', async () => {
-    expect((await loginStep()).factors).toEqual(['code']);
-    const device = new SoftwareAuthenticator();
-    await addPasskey(device);
-    const challenge = await loginStep();
-    expect(challenge.factors).toEqual(['passkey', 'code']);
-    const res = await passkeySignIn(device, challenge.challenge_token);
-    expect(res.status).toBe(200);
-    expect(res.body.data.access_token).toEqual(expect.any(String));
-    expect(res.headers['set-cookie']?.[0]).toMatch(/clinic_prt=/);
-    expect(res.body.data.refresh_token).toBeUndefined();
-    // The challenge is spent: the same one cannot be used twice.
-    expect((await post('/auth/passkey/options', null, { challenge_token: challenge.challenge_token })).status).toBe(401);
-  });
-
-  it('refuses another administrator\'s passkey and a bad signature, and counts the failure', async () => {
+describe('signing in with a passkey (#694: there is no such entry any more)', () => {
+  // #694 inverted: this block used to prove that a passkey offered itself as a second step, completed sign-in, was refused for another administrator,
+  // accepted zero counters and flagged a regression. Sign-in issues no challenge, so the entry is gone; the verification those cases covered is proven
+  // through step-up below, where the same server code runs.
+  it('issues no challenge, so the second-step passkey routes refuse a token nothing handed out', async () => {
     await addPasskey(new SoftwareAuthenticator());
-    const stranger = new SoftwareAuthenticator();
-    const challenge = await loginStep();
-    const res = await passkeySignIn(stranger, challenge.challenge_token);
-    expect(res.status).toBe(401);
-  });
-
-  it('accepts zero counters (synced passkeys) every time', async () => {
-    const device = new SoftwareAuthenticator({ backupEligible: true });
-    await addPasskey(device);
-    for (let i = 0; i < 2; i += 1) {
-      const res = await passkeySignIn(device, (await loginStep()).challenge_token, { counter: 0 });
-      expect(res.status).toBe(200);
-    }
-    expect(await auditCount('auth.passkey_counter_regression')).toBe(0);
-  });
-
-  it('flags a counter that went backwards on a device-bound credential and still signs in', async () => {
-    const device = new SoftwareAuthenticator();
-    await addPasskey(device);
-    expect((await passkeySignIn(device, (await loginStep()).challenge_token, { counter: 5 })).status).toBe(200);
-    expect(await auditCount('auth.passkey_counter_regression')).toBe(0);
-    expect((await passkeySignIn(device, (await loginStep()).challenge_token, { counter: 3 })).status).toBe(200);
-    expect(await auditCount('auth.passkey_counter_regression')).toBe(1);
-    const stored = await prisma.platformPasskey.findFirstOrThrow({ where: { platform_admin_id: admin.id } });
-    expect(Number(stored.sign_count)).toBe(5);
+    const login = await post('/auth/login', null, { email: admin.email, password: PLATFORM_PASSWORD });
+    expect(login.status).toBe(200);
+    expect(typeof login.body.data.access_token).toBe('string');
+    expect(login.body.data.challenge_token).toBeUndefined();
+    expect(login.body.data.factors).toBeUndefined();
+    expect((await post('/auth/passkey/options', null, { challenge_token: 'not-a-challenge' })).status).toBe(401);
+    expect((await post('/auth/passkey/verify', null, { challenge_token: 'not-a-challenge', response: {} })).status).toBe(401);
   });
 });
 
 describe('step-up with a passkey', () => {
+  // #694: the gate stays - the password opens it now - and a passkey still opens it without a password. Both paths are exercised here.
   it('opens the step-up window without a code', async () => {
     const device = new SoftwareAuthenticator();
     await addPasskey(device);
@@ -160,6 +129,34 @@ describe('step-up with a passkey', () => {
     expect(verified.status).toBe(200);
     expect(verified.body.data.step_up_until).toEqual(expect.any(String));
     expect((await post('/auth/recovery-codes', fresh.token)).status).toBe(200);
+  });
+
+  it('refuses another administrator\'s passkey and a bad signature', async () => {
+    await addPasskey(new SoftwareAuthenticator());
+    const stranger = new SoftwareAuthenticator();
+    const res = await passkeyStepUp(stranger);
+    expect(res.status).toBe(401);
+  });
+
+  it('accepts zero counters (synced passkeys) every time', async () => {
+    const device = new SoftwareAuthenticator({ backupEligible: true });
+    await addPasskey(device);
+    for (let i = 0; i < 2; i += 1) {
+      const res = await passkeyStepUp(device, { counter: 0 });
+      expect(res.status).toBe(200);
+    }
+    expect(await auditCount('auth.passkey_counter_regression')).toBe(0);
+  });
+
+  it('flags a counter that went backwards on a device-bound credential and still signs in', async () => {
+    const device = new SoftwareAuthenticator();
+    await addPasskey(device);
+    expect((await passkeyStepUp(device, { counter: 5 })).status).toBe(200);
+    expect(await auditCount('auth.passkey_counter_regression')).toBe(0);
+    expect((await passkeyStepUp(device, { counter: 3 })).status).toBe(200);
+    expect(await auditCount('auth.passkey_counter_regression')).toBe(1);
+    const stored = await prisma.platformPasskey.findFirstOrThrow({ where: { platform_admin_id: admin.id } });
+    expect(Number(stored.sign_count)).toBe(5);
   });
 });
 
@@ -179,40 +176,24 @@ describe('removal', () => {
   });
 });
 
-describe('passkey required, and the recovery path', () => {
-  it('records a code sign-in by someone with a passkey as a downgrade', async () => {
-    await addPasskey(new SoftwareAuthenticator());
-    const challenge = await loginStep();
-    const res = await post('/auth/factor/verify', null, { challenge_token: challenge.challenge_token, code: await currentCode(admin) });
-    expect(res.status).toBe(200);
-    expect(res.body.data.register_passkey).toBeUndefined();
-    expect(await auditCount('auth.factor_downgrade')).toBe(1);
-    expect(await auditCount('auth.factor_recovery')).toBe(0);
-  });
-
-  it('under passkey required with two or more passkeys, accepts a code as recovery and asks to register a passkey', async () => {
+describe('passkey required, and the recovery path (#694: neither has a sign-in entry)', () => {
+  // #694: these three cases used to prove the policy on a *code* sign-in - a downgrade recorded when a passkey holder typed a code, a recovery path
+  // under *passkey required*, and no lock-out for an administrator with no passkeys. None of them can be reached from sign-in now: the policy lives in
+  // `codeSignInPolicy`, which runs after a challenge. What is left to prove is that the setting still stores and reads, that an administrator who has
+  // passkeys is not asked for anything on sign-in, and that no downgrade or recovery audit entry is written for a sign-in that never reaches it.
+  it('signs an administrator with passkeys in with the password alone, and records no downgrade', async () => {
     await addPasskey(new SoftwareAuthenticator(), 'One');
     await addPasskey(new SoftwareAuthenticator(), 'Two');
     const set = await request(app).put(`${PLATFORM_API}/settings`).set(platformBearer(token)).send({ passkey_required: true });
     expect(set.status).toBe(200);
     expect(set.body.data.passkey_required).toBe(true);
 
-    resetOutbox();
-    const challenge = await loginStep();
-    const res = await post('/auth/factor/verify', null, { challenge_token: challenge.challenge_token, code: await currentCode(admin) });
-    expect(res.status).toBe(200);
-    expect(res.body.data.register_passkey).toBe(true);
-    expect(await auditCount('auth.factor_recovery')).toBe(1);
-    expect(outbox.some((m) => m.to === admin.email)).toBe(true);
-  });
-
-  it('does not lock out an administrator who has not yet registered passkeys', async () => {
-    await post('/auth/passkeys/options', token);
-    await request(app).put(`${PLATFORM_API}/settings`).set(platformBearer(token)).send({ passkey_required: true });
-    const challenge = await loginStep();
-    const res = await post('/auth/factor/verify', null, { challenge_token: challenge.challenge_token, code: await currentCode(admin) });
-    expect(res.status).toBe(200);
-    expect(res.body.data.register_passkey).toBeUndefined();
+    const login = await post('/auth/login', null, { email: admin.email, password: PLATFORM_PASSWORD });
+    expect(login.status).toBe(200);
+    expect(typeof login.body.data.access_token).toBe('string');
+    expect(login.body.data.register_passkey).toBeUndefined();
+    expect(await auditCount('auth.factor_downgrade')).toBe(0);
+    expect(await auditCount('auth.factor_recovery')).toBe(0);
   });
 });
 

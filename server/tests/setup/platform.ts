@@ -9,6 +9,7 @@ import { seal } from '../../src/shared/secret-box';
 import * as totp from '../../src/shared/totp';
 import { totpAad } from '../../src/modules/platform-auth/platform-auth.constants';
 import { generateRecoveryCodes } from '../../src/modules/platform-auth/platform-auth.service';
+import { SECOND_FACTOR } from '../../src/modules/platform-auth/platform-auth.constants';
 
 /** 027: helpers for the platform realm's tests — administrators, TOTP codes, and a signed-in console session. */
 export const PLATFORM_PASSWORD = 'Operator-Pass1';
@@ -71,10 +72,17 @@ const cookieOf = (res: { headers: Record<string, unknown> }): string => {
   return found.split(';')[0];
 };
 
-/** Password → code → access token + cookie. */
+/**
+ * Sign-in, following whatever the server asks for. #694 removed the second step, so a password answers with the session itself; the challenge branch
+ * stays because the endpoints still exist and the flow is one constant away from coming back. A helper that assumed either shape would have to be
+ * rewritten by the reversal it is meant to survive.
+ */
 export const platformSignIn = async (app: Express, admin: TestAdmin, password = PLATFORM_PASSWORD): Promise<PlatformSessionInfo> => {
   const login = await request(app).post(`${API}/auth/login`).send({ email: admin.email, password });
   if (login.status !== 200) throw new Error(`platform login failed: ${login.status} ${JSON.stringify(login.body)}`);
+  if (typeof login.body.data?.access_token === 'string') {
+    return { token: login.body.data.access_token as string, cookie: cookieOf(login), admin };
+  }
   const verify = await request(app)
     .post(`${API}/auth/factor/verify`)
     .send({ challenge_token: login.body.data.challenge_token, code: await currentCode(admin) });
@@ -84,12 +92,15 @@ export const platformSignIn = async (app: Express, admin: TestAdmin, password = 
 
 export const platformBearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
-/** Opens the five-minute step-up window of a signed-in session. */
+/**
+ * Opens the five-minute step-up window of a signed-in session. #694: with no second factor the window is opened by the password, re-entered; the code
+ * branch stays for the reversal.
+ */
 export const stepUp = async (app: Express, session: PlatformSessionInfo) => {
   const res = await request(app)
     .post(`${API}/auth/step-up`)
     .set(platformBearer(session.token))
-    .send({ code: await currentCode(session.admin) });
+    .send(SECOND_FACTOR ? { code: await currentCode(session.admin) } : { password: PLATFORM_PASSWORD });
   if (res.status !== 200) throw new Error(`step-up failed: ${res.status} ${JSON.stringify(res.body)}`);
 };
 

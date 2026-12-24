@@ -12,9 +12,13 @@ import {
 } from '../setup/platform';
 
 /**
- * 027 T033 (FR-020–FR-023, MVP v1.22 §25 P5–P8, research R5): the platform sign-in — password then authenticator code,
- * factor set-up with recovery codes, replay protection, the shared failure counter and lock, the idle timeout, the
- * step-up window and the session cookie.
+ * 027 T033 (FR-020–FR-023, MVP v1.22 §25 P5–P8, research R5): the platform sign-in, the shared failure counter and lock, the idle timeout and the
+ * session cookie.
+ *
+ * #694 removed the second step from the console: the password is the whole sign-in, on every profile. The cases that described the challenge, the
+ * code, the recovery code and the passkey entry are kept below in the shape the change leaves them - the routes still exist and are still refused when
+ * nothing issued them a token, and the stored factor is untouched - so a reversal is the constant, not a rewrite of this file. What each of them used
+ * to prove is named where it stood.
  */
 const post = (path: string, body: object = {}) => request(app).post(`${PLATFORM_API}${path}`).send(body);
 
@@ -28,17 +32,29 @@ afterAll(async () => {
 const login = (admin: TestAdmin, password = PLATFORM_PASSWORD) => post('/auth/login', { email: admin.email, password });
 
 describe('password step', () => {
-  it('answers a code challenge for an active administrator', async () => {
+  // #694 inverted: this case used to expect `{ challenge: 'code' }` and a challenge token. The password now answers with the session itself.
+  it('answers the session for an active administrator, and issues no challenge at all', async () => {
     const admin = await createAdmin();
     const res = await login(admin);
     expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ challenge: 'code' });
-    expect(typeof res.body.data.challenge_token).toBe('string');
+    expect(typeof res.body.data.access_token).toBe('string');
+    expect(res.body.data.admin).toMatchObject({ id: admin.id, email: admin.email, role: 'platform_owner' });
+    expect(res.body.data.challenge).toBeUndefined();
+    expect(res.body.data.challenge_token).toBeUndefined();
+    expect(JSON.stringify(res.body)).not.toContain('refreshToken');
+    const cookie = (res.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith('clinic_prt='));
+    expect(cookie).toBeTruthy();
   });
 
-  it('answers a factor set-up challenge while the authenticator is not set up', async () => {
+  // #694: an administrator the old flow left in `pending_factor` has nothing left to set up. Every guarded route reads `status === 'active'`, so the
+  // sign-in clears the status rather than handing out a session that is refused on its first request.
+  it('signs in an administrator left pending_factor by the old flow, and clears the status', async () => {
     const admin = await createAdmin({ status: 'pending_factor' });
-    expect((await login(admin)).body.data.challenge).toBe('factor_setup');
+    const res = await login(admin);
+    expect(res.status).toBe(200);
+    expect(typeof res.body.data.access_token).toBe('string');
+    expect((await prisma.platformAdmin.findUniqueOrThrow({ where: { id: admin.id } })).status).toBe('active');
+    expect((await request(app).get(`${PLATFORM_API}/auth/me`).set(platformBearer(res.body.data.access_token))).status).toBe(200);
   });
 
   it('refuses a wrong password, an unknown e-mail and a deactivated administrator with the same answer', async () => {
@@ -60,124 +76,53 @@ describe('password step', () => {
   });
 });
 
-describe('factor set-up', () => {
-  it('shows the secret once per challenge, activates on the first valid code and returns ten recovery codes', async () => {
-    const admin = await createAdmin({ status: 'pending_factor' });
-    const challenge = (await login(admin)).body.data.challenge_token as string;
-
-    const first = await post('/auth/factor/setup', { challenge_token: challenge });
-    expect(first.status).toBe(200);
-    expect(first.body.data.otpauth_uri).toContain(`secret=${first.body.data.secret}`);
-    expect((await post('/auth/factor/setup', { challenge_token: challenge })).body.data.secret).toBe(first.body.data.secret);
-
-    const wrong = await post('/auth/factor/confirm', { challenge_token: challenge, code: '000000' });
-    expect(wrong.status).toBe(401);
-
-    const code = totp.codeAt(first.body.data.secret, totp.stepOf(Date.now()));
-    const confirmed = await post('/auth/factor/confirm', { challenge_token: challenge, code });
-    expect(confirmed.status).toBe(200);
-    expect(confirmed.body.data.recovery_codes).toHaveLength(10);
-    expect(confirmed.body.data.access_token).toBeTruthy();
-    expect(confirmed.body.data.admin).toMatchObject({ id: admin.id, role: 'platform_owner' });
-    expect(JSON.stringify(confirmed.body)).not.toContain('refreshToken');
-
-    const stored = await prisma.platformAdmin.findUniqueOrThrow({ where: { id: admin.id } });
-    expect(stored.status).toBe('active');
-    expect(stored.factor_enrolled_at).not.toBeNull();
-    // The secret is sealed, and a recovery code is never stored in the clear.
-    expect(JSON.stringify(stored.totp_secret)).not.toContain(first.body.data.secret);
-    expect(JSON.stringify(stored.recovery_codes)).not.toContain(confirmed.body.data.recovery_codes[0].replace('-', ''));
-  });
-
-  it('refuses the set-up routes with a code challenge, and the code route with a set-up challenge', async () => {
+describe('the second step, and the routes that served it (#694)', () => {
+  // The cases that stood here proved the set-up secret, the first valid code, the ten recovery codes, replay protection, one step of clock skew, a
+  // recovery code used once and the challenge's purpose. None of them has an entry any more: sign-in issues no challenge, so there is nothing for a
+  // client to send to `/factor/setup`, `/factor/confirm` or `/factor/verify`. What is still worth proving is that the routes are still there and
+  // still refuse, and that the factor of an enrolled administrator is left exactly as it was.
+  it('issues no challenge, so the set-up and code routes refuse a token nothing handed out', async () => {
     const active = await createAdmin();
     const pending = await createAdmin({ status: 'pending_factor' });
-    const codeChallenge = (await login(active)).body.data.challenge_token;
-    const setupChallenge = (await login(pending)).body.data.challenge_token;
-    expect((await post('/auth/factor/setup', { challenge_token: codeChallenge })).status).toBe(401);
-    expect((await post('/auth/factor/verify', { challenge_token: setupChallenge, code: '123456' })).status).toBe(401);
+    for (const admin of [active, pending]) {
+      const res = await login(admin);
+      expect(res.status).toBe(200);
+      expect(res.body.data.challenge_token).toBeUndefined();
+    }
     expect((await post('/auth/factor/setup', { challenge_token: 'not-a-challenge' })).status).toBe(401);
-  });
-});
-
-describe('code step', () => {
-  it('signs in with a current code and sets the session cookie', async () => {
-    const admin = await createAdmin();
-    const challenge = (await login(admin)).body.data.challenge_token;
-    const res = await post('/auth/factor/verify', { challenge_token: challenge, code: await currentCode(admin) });
-    expect(res.status).toBe(200);
-    expect(res.body.data.admin.email).toBe(admin.email);
-    expect(res.body.data.recovery_codes_left).toBe(10);
-    const cookie = (res.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith('clinic_prt='))!;
-    expect(cookie).toContain('HttpOnly');
-    expect(cookie).toContain('SameSite=Strict');
-    expect(cookie).toContain('Path=/api/v1/platform/auth');
-    expect(cookie).not.toMatch(/Domain=/i);
-    // The clinic cookie is never set by the platform realm.
-    expect((res.headers['set-cookie'] as unknown as string[]).some((c) => c.startsWith('clinic_rt='))).toBe(false);
+    expect((await post('/auth/factor/confirm', { challenge_token: 'not-a-challenge', code: '123456' })).status).toBe(401);
+    expect((await post('/auth/factor/verify', { challenge_token: 'not-a-challenge', code: '123456' })).status).toBe(401);
+    expect((await post('/auth/factor/verify', { challenge_token: 'not-a-challenge', recovery_code: 'AAAAA-AAAAA' })).status).toBe(401);
   });
 
-  it('refuses a replayed code (code_already_used) but accepts the next step', async () => {
+  it('leaves an enrolled administrator\'s factor untouched, and consumes no recovery code', async () => {
     const admin = await createAdmin();
-    const code = await currentCode(admin);
-    const first = (await login(admin)).body.data.challenge_token;
-    expect((await post('/auth/factor/verify', { challenge_token: first, code })).status).toBe(200);
-    const second = (await login(admin)).body.data.challenge_token;
-    const replay = await post('/auth/factor/verify', { challenge_token: second, code });
-    expect(replay.status).toBe(401);
-    expect(replay.body.message).toMatch(/already used/i);
-    const next = totp.codeAt(admin.secret, totp.stepOf(Date.now()) + 1);
-    expect((await post('/auth/factor/verify', { challenge_token: second, code: next })).status).toBe(200);
-  });
-
-  it('accepts one step of clock skew either side and refuses two', async () => {
-    const admin = await createAdmin();
-    const attempt = async (offset: number) => {
-      const challenge = (await login(admin)).body.data.challenge_token;
-      return post('/auth/factor/verify', { challenge_token: challenge, code: await currentCode(admin, offset) });
-    };
-    expect((await attempt(-1)).status).toBe(200);
-    expect((await attempt(1)).status).toBe(200);
-    expect((await attempt(-2)).status).toBe(401);
-    expect((await attempt(2)).status).toBe(401);
-  });
-
-  it('uses a recovery code once, tells the administrator by e-mail and counts what is left', async () => {
-    const admin = await createAdmin();
-    outbox.length = 0;
-    const challenge = (await login(admin)).body.data.challenge_token;
-    const res = await post('/auth/factor/verify', { challenge_token: challenge, recovery_code: admin.recoveryCodes[0] });
-    expect(res.status).toBe(200);
-    expect(res.body.data.recovery_codes_left).toBe(9);
-    expect(outbox.some((m) => m.to === admin.email)).toBe(true);
-
-    const again = (await login(admin)).body.data.challenge_token;
-    const reuse = await post('/auth/factor/verify', { challenge_token: again, recovery_code: admin.recoveryCodes[0] });
-    expect(reuse.status).toBe(401);
-    // Case and the dash do not matter.
-    const loose = admin.recoveryCodes[1].replace('-', '').toLowerCase();
-    expect((await post('/auth/factor/verify', { challenge_token: again, recovery_code: loose })).status).toBe(200);
+    const before = await prisma.platformAdmin.findUniqueOrThrow({ where: { id: admin.id } });
+    const session = await platformSignIn(app, admin);
+    const after = await prisma.platformAdmin.findUniqueOrThrow({ where: { id: admin.id } });
+    expect(after.totp_secret).toEqual(before.totp_secret);
+    expect(after.recovery_codes).toEqual(before.recovery_codes);
+    expect(after.factor_enrolled_at).toEqual(before.factor_enrolled_at);
+    expect(after.totp_last_step).toBe(before.totp_last_step);
+    const me = await request(app).get(`${PLATFORM_API}/auth/me`).set(platformBearer(session.token));
+    expect(me.body.data.recovery_codes_left).toBe(10);
   });
 });
 
 describe('failures and lock', () => {
-  it('locks after five failures shared by password, code and recovery code, and doubles the next lock', async () => {
+  // #694: the counter used to be shared by the password, the code and the recovery code. Only the password can reach it now, so this counts five wrong
+  // passwords; the shared-counter behaviour it proved is unchanged for the calls that still exist.
+  it('locks after five wrong passwords, and doubles the next lock', async () => {
     const admin = await createAdmin();
-    await login(admin, 'Wrong-Password1');
-    await login(admin, 'Wrong-Password1');
-    const challenge = (await login(admin)).body.data.challenge_token;
-    await post('/auth/factor/verify', { challenge_token: challenge, code: '000000' });
-    await post('/auth/factor/verify', { challenge_token: challenge, recovery_code: 'AAAAA-AAAAA' });
-    const fifth = await login(admin, 'Wrong-Password1');
-    expect(fifth.status).toBe(401);
+    for (let i = 0; i < 5; i += 1) expect((await login(admin, 'Wrong-Password1')).status).toBe(401);
 
     const locked = await login(admin);
     expect(locked.status).toBe(423);
     expect(locked.body.error.retry_after_seconds).toBeGreaterThan(14 * 60);
     expect(locked.body.error.retry_after_seconds).toBeLessThanOrEqual(15 * 60);
 
-    // The right code does not help while locked.
-    expect((await post('/auth/factor/verify', { challenge_token: challenge, code: await currentCode(admin) })).status).toBe(423);
+    // The right password does not help while locked.
+    expect((await login(admin)).status).toBe(423);
 
     // The second lock lasts twice as long.
     await redis.del(`platform:lock:${admin.id}`);
@@ -265,18 +210,23 @@ describe('session: refresh, idle, logout', () => {
 });
 
 describe('step-up', () => {
-  it('guards sensitive routes until a fresh code is entered, then for five minutes', async () => {
-    const session = await platformSignIn(app, await createAdmin());
+  // #694 inverted, then re-decided: the window used to be opened by a fresh authenticator code. With no second factor it is opened by the password,
+  // re-entered - a step down from something held to something known. The gate itself stays, because a stolen session is exactly what it exists to stop.
+  it('guards sensitive routes until the password is re-entered, then for five minutes', async () => {
+    const admin = await createAdmin();
+    const session = await platformSignIn(app, admin);
     const probe = () => request(app).post(`${PLATFORM_API}/auth/recovery-codes`).set(platformBearer(session.token));
     const refused = await probe();
     expect(refused.status).toBe(403);
-    expect(refused.body.message).toMatch(/code/i);
 
-    const bad = await request(app).post(`${PLATFORM_API}/auth/step-up`).set(platformBearer(session.token)).send({ code: '000000' });
+    // A wrong password does not open it, and it is the same answer as a wrong password anywhere else.
+    const bad = await request(app).post(`${PLATFORM_API}/auth/step-up`).set(platformBearer(session.token)).send({ password: 'Wrong-Password1' });
     expect(bad.status).toBe(401);
+    expect((await probe()).status).toBe(403);
 
-    await stepUp(app, session);
     const sid = (jwt.decode(session.token) as { sid: string }).sid;
+    const opened = await request(app).post(`${PLATFORM_API}/auth/step-up`).set(platformBearer(session.token)).send({ password: PLATFORM_PASSWORD });
+    expect(opened.status).toBe(200);
     expect(await redis.ttl(`platform:stepup:${sid}`)).toBeGreaterThan(280);
     expect(await redis.ttl(`platform:stepup:${sid}`)).toBeLessThanOrEqual(300);
 
@@ -288,13 +238,41 @@ describe('step-up', () => {
     expect((await probe()).status).toBe(403);
   });
 
-  it('replaces the recovery-code set: the old codes stop working', async () => {
+  // #694: it is a re-entry, not a sign-in. A window must not create a session, and the right password must not be usable to mint one from here.
+  it('opens the window without creating a session or a token', async () => {
     const admin = await createAdmin();
     const session = await platformSignIn(app, admin);
-    await stepUp(app, session);
-    await request(app).post(`${PLATFORM_API}/auth/recovery-codes`).set(platformBearer(session.token));
-    const challenge = (await login(admin)).body.data.challenge_token;
-    expect((await post('/auth/factor/verify', { challenge_token: challenge, recovery_code: admin.recoveryCodes[2] })).status).toBe(401);
+    const before = await prisma.platformAuditLog.count({ where: { action: 'auth.login.succeeded' } });
+    const opened = await request(app).post(`${PLATFORM_API}/auth/step-up`).set(platformBearer(session.token)).send({ password: PLATFORM_PASSWORD });
+    expect(opened.status).toBe(200);
+    expect(opened.body.data.access_token).toBeUndefined();
+    expect((opened.headers['set-cookie'] as unknown as string[] | undefined) ?? []).toEqual([]);
+    expect(await prisma.platformAuditLog.count({ where: { action: 'auth.login.succeeded' } })).toBe(before);
+  });
+
+  // #694: a password prompt that can be guessed is worse than no gate, because it looks like one. It counts on the same counter as sign-in.
+  it('counts a wrong password on the sign-in counter, and locks like a sign-in', async () => {
+    const admin = await createAdmin();
+    const session = await platformSignIn(app, admin);
+    const attempt = () => request(app).post(`${PLATFORM_API}/auth/step-up`).set(platformBearer(session.token)).send({ password: 'Wrong-Password1' });
+    for (let i = 0; i < 4; i += 1) expect((await attempt()).status).toBe(401);
+    expect(await redis.get(`platform:fail:${admin.id}`)).toBe('4');
+    expect((await attempt()).status).toBe(401);
+    // The fifth wrong password is the lock: even the right one is refused now, and the gate stays shut.
+    const locked = await request(app).post(`${PLATFORM_API}/auth/step-up`).set(platformBearer(session.token)).send({ password: PLATFORM_PASSWORD });
+    expect(locked.status).toBe(423);
+    expect((await request(app).post(`${PLATFORM_API}/auth/recovery-codes`).set(platformBearer(session.token))).status).toBe(403);
+  });
+
+  it('replaces the recovery-code set: the old codes are gone from the stored row', async () => {
+    const admin = await createAdmin();
+    const session = await platformSignIn(app, admin);
+    const before = await prisma.platformAdmin.findUniqueOrThrow({ where: { id: admin.id } });
+    const res = await request(app).post(`${PLATFORM_API}/auth/recovery-codes`).set(platformBearer(session.token));
+    expect(res.status).toBe(200);
+    const after = await prisma.platformAdmin.findUniqueOrThrow({ where: { id: admin.id } });
+    expect(after.recovery_codes).not.toEqual(before.recovery_codes);
+    expect(JSON.stringify(after.recovery_codes)).not.toContain(admin.recoveryCodes[2].replace('-', '').toLowerCase());
   });
 
   it('changes the password with a step-up, refuses the same password and e-mails the administrator', async () => {
@@ -351,17 +329,18 @@ describe('password attempts are counted before the comparison (C2-06)', () => {
     expect(await redis.get(`platform:locklevel:${admin.id}`)).toBe('1');
   });
 
-  it('the code step counts its attempt before the comparison too: 20 parallel wrong codes lock once, on the same counter', async () => {
+  // #694 inverted: this case used to prove that the code step counted its attempt before comparing, on the same counter as the password. The code step
+  // has no entry any more, so what it proves now is the boundary that is still reachable - a token nothing issued is refused before any comparison, and
+  // a caller cannot spend an administrator's attempt budget through a route that cannot sign anyone in.
+  it('the code route refuses a token nothing issued, before any comparison, and counts no attempt', async () => {
     const admin = await createAdmin();
-    const challenge = (await login(admin)).body.data.challenge_token;
     const verify = jest.spyOn(totp, 'verify');
     try {
-      const answers = await Promise.all(Array.from({ length: 20 }, () => post('/auth/factor/verify', { challenge_token: challenge, code: '000000' })));
-      expect(answers.every((r) => r.status === 401 || r.status === 423)).toBe(true);
-      expect(verify.mock.calls.length).toBeLessThanOrEqual(10); // each comparison runs verify at most twice; only five attempts reach it
-      expect(await redis.ttl(`platform:lock:${admin.id}`)).toBeLessThanOrEqual(900);
-      expect(await redis.get(`platform:locklevel:${admin.id}`)).toBe('1');
-      expect((await post('/auth/factor/verify', { challenge_token: challenge, code: await currentCode(admin) })).status).toBe(423);
+      const answers = await Promise.all(Array.from({ length: 20 }, () => post('/auth/factor/verify', { challenge_token: 'not-a-challenge', code: '000000' })));
+      expect(answers.every((r) => r.status === 401)).toBe(true);
+      expect(verify.mock.calls.length).toBe(0);
+      expect(await redis.get(`platform:fail:${admin.id}`)).toBeNull();
+      expect(await redis.ttl(`platform:lock:${admin.id}`)).toBeLessThan(0);
     } finally {
       verify.mockRestore();
     }
