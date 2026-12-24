@@ -175,7 +175,7 @@ test('a set printed in three clicks, the print in Arabic, and the Receptionist p
   await test.step('RX16: the Receptionist sees the prescription ready on the Today board and prints it', async () => {
     await switchUser(page, RECEPTIONIST.email, RECEPTIONIST.password, 'en');
     await page.goto('/dashboard');
-    const row = rowOf(page, patientName);
+    const row = await rowOf(page, patientName);
     await expect(row).toBeVisible({ timeout: 30_000 });
     const reprinted = page.waitForResponse(isPost(/\/api\/v1\/report-events$/), { timeout: 60_000 });
     await boardAction(page, row, t('en', 'today.actions.print_prescription'));
@@ -186,7 +186,7 @@ test('a set printed in three clicks, the print in Arabic, and the Receptionist p
   });
 
   await test.step('RX17: the Receptionist sends the prescription to the patient from the same card (the log channel delivers it)', async () => {
-    const row = rowOf(page, patientName);
+    const row = await rowOf(page, patientName);
     await boardAction(page, row, t('en', 'today.actions.send_prescription'));
     const dialog = page.getByTestId('prescription-send-dialog');
     await expect(dialog).toBeVisible({ timeout: 20_000 });
