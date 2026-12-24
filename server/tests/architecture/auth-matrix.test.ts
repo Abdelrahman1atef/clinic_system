@@ -15,6 +15,8 @@ const PUBLIC: Route[] = [
   // Nothing about a clinic, and the same answer for every visitor.
   { method: 'get', path: '/api/v1/auth/installation' },
   { method: 'post', path: '/api/v1/auth/login' },
+  // #702: Google sign-in through Firebase Auth — the Firebase ID token is the credential, checked server-side; no session exists yet.
+  { method: 'post', path: '/api/v1/auth/google' },
   { method: 'post', path: '/api/v1/auth/refresh' },
   // 026 (R2): logout no longer needs a JWT — the cookie plus the cross-site check (requireSameSiteRequest) guard it.
   { method: 'post', path: '/api/v1/auth/logout' },

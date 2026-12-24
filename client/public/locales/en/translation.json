@@ -777,16 +777,21 @@
     "services_need_record_hint": "A new service on a visit cannot be saved until the visit has its chief complaint, a sign or symptom and a diagnosis. For a routine visit with nothing to find, choose “No signs or symptoms”. Off by default."
   },
   "login": {
-    "title": "Sign in to your clinic",
     "email": "Email address",
-    "password": "Password",
-    "sign_in": "Sign in",
-    "signing_in": "Signing in...",
     "error": "Sign in failed",
     "forgot_password": "Forgot your password?",
+    "google_blocked": "Google sign-in is blocked here: this address is not on the Firebase project's authorised domains, or the browser stopped the popup. Sign in with your e-mail and password.",
+    "google_failed": "Google sign-in did not complete. Please try again, or sign in with your e-mail and password.",
+    "google_sign_in": "Sign in with Google",
+    "google_signing_in": "Opening Google…",
     "new_clinic": "New clinic?",
+    "or": "or",
+    "password": "Password",
+    "remember_me": "Keep me signed in",
+    "sign_in": "Sign in",
+    "signing_in": "Signing in...",
     "start_trial": "Start a free trial",
-    "remember_me": "Keep me signed in"
+    "title": "Sign in to your clinic"
   },
   "dev_login": {
     "title": "Quick sign-in (development)",

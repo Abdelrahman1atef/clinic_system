@@ -43,7 +43,7 @@ https://{$CLINIC_HOST} {
 		Referrer-Policy "no-referrer"
 		Permissions-Policy "camera=(), microphone=(self), geolocation=()"
 		Cross-Origin-Opener-Policy "same-origin-allow-popups"
-		Content-Security-Policy "default-src 'self'; script-src 'self' https://connect.facebook.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://www.facebook.com https://graph.facebook.com data:; worker-src 'self' blob:; frame-src 'self' blob: https://www.facebook.com https://web.facebook.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://connect.facebook.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://www.facebook.com https://graph.facebook.com data: https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; worker-src 'self' blob:; frame-src 'self' blob: https://www.facebook.com https://web.facebook.com https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 
 	@assets path /assets/*

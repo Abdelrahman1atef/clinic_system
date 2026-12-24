@@ -308,6 +308,18 @@ export const env = {
    */
   BACKUP_HEARTBEAT_FILE: optional('BACKUP_HEARTBEAT_FILE', ''),
 
+  // ---- #702: Google sign-in through Firebase Auth, on the hosted clinic sign-in path ------------------------------
+  /**
+   * The Firebase project a Google sign-in is verified against — the ID token's issuer and its audience. **Empty is a supported state**:
+   * with nothing here there is no Google button and the Google route answers `errors.google_sign_in_unavailable`, and the password
+   * sign-in is exactly what it was. Filling it is a configuration change, never a code change.
+   *
+   * This is the whole server side of the feature. An ID token is verified against the certificates Google publishes for
+   * `securetoken@system.gserviceaccount.com` (`modules/auth/auth.firebase.ts`), so no service-account key is needed, stored or read,
+   * and no secret of any kind belongs in this repository or in a clinic's environment file for it.
+   */
+  FIREBASE_PROJECT_ID: optionalMax('FIREBASE_PROJECT_ID', 128),
+
   // ---- 027 (MVP v1.22 §25, App. B): platform core ----------------------------------------------------------------
   /** Where the operator console is served (admin.<domain>); its origin is the only one allowed for platform cookies. */
   ADMIN_URL: optional('ADMIN_URL', 'http://localhost:5174'),
@@ -495,13 +507,23 @@ export type DeploymentCapabilities = {
    * `mfa_required_for_all`, so neither can switch it back on. An account that enrolled a factor on a build that asked for one signs in without it.
    */
   mfa: boolean;
+  /**
+   * #702: Google sign-in through Firebase Auth. A hosted installation that has been given a Firebase project (`FIREBASE_PROJECT_ID`)
+   * offers it; a local one never does — a machine with no internet cannot reach Firebase or Google, and the clinic's own password is
+   * the only sign-in it has. Unconfigured is a normal state rather than a broken one: the sign-in screen simply does not offer it.
+   */
+  googleSignIn: boolean;
 };
 
 /**
  * The capabilities of a profile, derived in one place so the guards and the routes cannot hold two copies of the same
  * logic (WP-02 T016-01 §3). Takes the parsed object rather than reading `process.env`, so a test can pass a profile.
  */
-export const capabilitiesOf = (vars: Pick<typeof env, 'DEPLOYMENT_PROFILE' | 'LOCAL_CONSOLE_ENABLED'>): DeploymentCapabilities => {
+export const capabilitiesOf = (
+  // `FIREBASE_PROJECT_ID` is optional in the type so every existing caller — and every case that hands in a profile — keeps compiling;
+  // a caller that does not pass it is a hosted installation without Google sign-in, which is the state before anyone configures it.
+  vars: Pick<typeof env, 'DEPLOYMENT_PROFILE' | 'LOCAL_CONSOLE_ENABLED'> & Partial<Pick<typeof env, 'FIREBASE_PROJECT_ID'>>
+): DeploymentCapabilities => {
   const local = vars.DEPLOYMENT_PROFILE === 'local';
   return {
     console: !local || vars.LOCAL_CONSOLE_ENABLED,
@@ -513,6 +535,9 @@ export const capabilitiesOf = (vars: Pick<typeof env, 'DEPLOYMENT_PROFILE' | 'LO
     // The owner's decision of 2026-12-24: no second factor on any profile. Kept as a capability rather than removed with the code, so reversing it is
     // this line and the client contract does not change shape when it happens.
     mfa: false,
+    // #702: Google sign-in is hosted-only and needs a project to verify tokens against. The profile is checked first: a local installation
+    // that was somehow handed a project id still has no Google sign-in, because it has no internet to reach Firebase with.
+    googleSignIn: !local && Boolean(vars.FIREBASE_PROJECT_ID),
   };
 };
 

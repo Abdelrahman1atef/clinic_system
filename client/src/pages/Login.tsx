@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { lastEmail, returnPath } from '../context/sessionReturn';
 import * as authApi from '../api/auth';
+import { googleSignInConfigured, signInWithGoogle } from '../auth/firebase';
 import { expiryReason } from '../api/client';
 import { isChallenge, type FactorChallenge } from '../api/mfa';
 import { useFieldErrors } from '../hooks/useFieldErrors';
@@ -45,6 +46,9 @@ export default function Login() {
   // 035 (MVP v1.31 §6 rule 29): a person in several clinics with none to open by itself chooses one.
   const [choice, setChoice] = useState<authApi.ClinicChoice['choose'] | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
+  // #702: the Google step — busy while the popup is open and the token is on its way, and the reason to show if it did not get there.
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googleError, setGoogleError] = useState<string | null>(null);
 
   /** The end of a sign-in step: the code step, the hand-over to the clinic's own address, or the session. */
   const finish = (result: Awaited<ReturnType<typeof authApi.chooseMembership>>) => {
@@ -98,6 +102,31 @@ export default function Login() {
       setFromError(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  /**
+   * #702: sign in with Google. The SDK is imported on demand inside the press, and the Firebase ID token it hands back is the credential the
+   * server verifies — this screen never decides who anyone is, and never sees a password for a Google account.
+   */
+  const handleGoogle = async () => {
+    reset();
+    setGoogleError(null);
+    setGoogleBusy(true);
+    try {
+      const answer = await signInWithGoogle();
+      if ('failure' in answer) {
+        // Closing the popup is the person changing their mind, not a failure worth a red banner.
+        if (answer.failure !== 'cancelled') setGoogleError(answer.failure === 'blocked' ? 'login.google_blocked' : 'login.google_failed');
+        return;
+      }
+      const result = await authApi.loginWithGoogle(answer.idToken, remember);
+      if (authApi.isChoice(result)) setChoice(result.choose);
+      else finish(result);
+    } catch (err) {
+      setFromError(err);
+    } finally {
+      setGoogleBusy(false);
     }
   };
 
@@ -298,6 +327,18 @@ export default function Login() {
         <Button type="submit" isLoading={loading} className="w-full">
           {loading ? t('login.signing_in') : t('login.sign_in')}
         </Button>
+
+        {/* #702: offered only where the server says it can verify a Firebase token AND this build carries the Firebase web config — the two
+            halves have to agree, and a build with neither shows exactly what it showed before. */}
+        {installation?.google_sign_in && googleSignInConfigured && (
+          <div className="space-y-ds-4 border-t border-border pt-ds-5">
+            <p className="text-center text-sm text-text-secondary">{t('login.or')}</p>
+            <Button type="button" variant="secondary" className="w-full" isLoading={googleBusy} onClick={() => void handleGoogle()}>
+              {googleBusy ? t('login.google_signing_in') : t('login.google_sign_in')}
+            </Button>
+            {googleError && <Alert variant="error">{t(googleError)}</Alert>}
+          </div>
+        )}
       </form>
     </AuthLayout>
   );

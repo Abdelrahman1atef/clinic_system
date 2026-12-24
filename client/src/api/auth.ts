@@ -150,6 +150,15 @@ export const login = async (email: string, password: string, remember = false): 
   return isChoice(data) || isPasswordChange(data) ? data : answerOf(data);
 };
 
+/**
+ * #702: the Google step — the Firebase ID token the browser was handed instead of a password. The answer is one of the same shapes a
+ * password sign-in answers (the second step, a hand-over, the chooser, or the session), so the screen handles it with the same code.
+ */
+export const loginWithGoogle = async (idToken: string, remember = false): Promise<SignInAnswer | ClinicChoice> => {
+  const data = (await api.post<SessionPayload | FactorChallenge | Handoff | ClinicChoice>('/auth/google', { id_token: idToken, remember_me: remember })).data;
+  return isChoice(data) ? data : answerOf(data);
+};
+
 /** `POST /auth/choose` (035): the chosen clinic — the ordinary sign-in of that membership follows (factor, hand-over). */
 export const chooseMembership = async (token: string, userId: string): Promise<SignInAnswer> =>
   answerOf((await api.post<SessionPayload | FactorChallenge | Handoff>('/auth/choose', { token, user_id: userId }, { headers: { 'X-Requested-With': 'clinic-web' } })).data);
@@ -282,6 +291,8 @@ export interface InstallationFacts {
   profile: 'hosted' | 'local';
   trial: boolean;
   signup: boolean;
+  /** #702: the server can verify a Firebase ID token, so the screen may offer *sign in with Google*. Absent on an older server = no offer. */
+  google_sign_in?: boolean;
 }
 
 export const installation = async (): Promise<InstallationFacts> => (await api.get<InstallationFacts>('/auth/installation')).data;
