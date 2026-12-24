@@ -32,7 +32,7 @@ defined-term scaffolding beyond what the sentence needs, and nothing a clinic ow
 **حدود المسؤولية**
 
 ١. تقتصر المسؤولية الإجمالية لصاحب حقوق النشر تجاه العيادة، بموجب هذا الترخيص أو بشأنه — سواء كانت مسؤولية تعاقدية أو تقصيرية (بما في ذلك الإهمال) أو
-قانونية أو غير ذلك — على إجمالي المبلغ الذي دفعته العيادة مقابل الترخيص خلال الاثني عشر شهرًا السابقة للواقعة التي نشأ عنها المطالبة.
+قانونية أو غير ذلك — على إجمالي المبلغ الذي دفعته العيادة مقابل الترخيص خلال الاثني عشر شهرًا السابقة مباشرةً للواقعة التي نشأ عنها المطالبة.
 
 ٢. لا شيء في هذا الترخيص يحدّ من المسؤولية عن الوفاة أو الإصابة الشخصية الناشئة عن الإهمال، أو عن الغش أو التضليل المتعمد، أو عن أي مسؤولية لا يسمح
 قانون جمهورية مصر العربية بتحديدها أو استبعادها.
@@ -59,12 +59,17 @@ Each of these is a decision for the owner, not a default to accept:
    one narrows what a clinic can recover. Removing any of them widens the exposure; keeping them is the defensible version.
 4. **Data responsibility (paragraph 4).** This is the sentence that matters most in a clinic, and it is the one an owner should read carefully: it
    places the accuracy of the clinical record and the keeping of copies on the clinic, while the product provides the tools. It does **not** disclaim
-   responsibility for corrupting data through the software's own fault, and it should not be read as if it did.
+   responsibility for corrupting data through the software's own fault, and it should not be read as if it did. **The alternative is to say nothing
+   here** - which leaves the duty to keep copies on the clinic by default under the law, but without the sentence that makes the backup tools part of
+   the bargain, and without telling an owner plainly that the record is theirs to keep. The other direction - placing the integrity of the data on the
+   copyright holder - is not on offer and would not survive a lawyer's reading of a product that runs on the clinic's own machine.
 5. **The carve-outs in paragraph 2.** They are written as *what the law does not allow to be excluded*, not as a list of things the owner has agreed
    to be liable for. A cap cannot exclude what Egyptian law will not let it exclude, and a clause that pretends otherwise is worse than no clause: it
    reads as protection and is not.
 6. **No monetary figure is fixed here.** The cap is defined by reference to what the clinic paid, not by a number, so it does not need updating when
-   prices change.
+   prices change. **The alternative is a stated figure in the text** - a cap of a named amount - which is easier to read at a glance and does not
+   change when the price does; the trade is that it must be revisited whenever the price is, and a figure set once for a cheap edition silently caps an
+   expensive one.
 
 ## What this clause does not do
 
