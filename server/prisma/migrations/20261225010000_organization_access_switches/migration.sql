@@ -13,7 +13,9 @@ CREATE TABLE "organization_access_switches" (
   "applied_at" timestamptz(6) NOT NULL DEFAULT now(),
   CONSTRAINT "organization_access_switches_pkey" PRIMARY KEY ("id")
 );
-CREATE UNIQUE INDEX "organization_access_switches_organization_id_idempotency_key_key"
+-- Postgres truncates an identifier at 63 characters, and Prisma names this unique index `..._idempotency_ke_key`. Spelling the truncated name here
+-- is what keeps the two in agreement: a 64-character name would be silently shortened by the server and every drift check would report a rename.
+CREATE UNIQUE INDEX "organization_access_switches_organization_id_idempotency_ke_key"
   ON "organization_access_switches"("organization_id", "idempotency_key");
 CREATE INDEX "organization_access_switches_organization_id_revision_idx"
   ON "organization_access_switches"("organization_id", "revision");
