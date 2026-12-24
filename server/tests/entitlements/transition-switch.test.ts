@@ -1,7 +1,9 @@
+import type { Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { provisionRoles, ADMIN_PASSWORD, SeededContext } from '../setup/auth';
 import { withRequestOrganization } from '../../src/config/db';
+import { runAsOrganization } from '../../src/shared/request-context';
 import { accessRevision, applySwitch, previewSwitch } from '../../src/modules/entitlement/transition.service';
 import { bust, resolve } from '../../src/modules/entitlement/entitlement.service';
 import { bitsOf, stateOf } from '../../src/modules/entitlement/transition';
@@ -39,6 +41,10 @@ const setBits = async (organizationId: string, actorId: string, bits: { inventor
 
 const stateOfOrg = async (organizationId: string) => stateOf(bitsOf(await resolve(organizationId)));
 
+/** `withRequestOrganization` refuses outside a request, so the tenant context is set the way the other service suites set it. */
+const withOrg = <T,>(organizationId: string, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
+  runAsOrganization(organizationId, () => withRequestOrganization(organizationId, work));
+
 describe('access transitions against real rows (T098-04)', () => {
   let org: SeededContext;
 
@@ -55,7 +61,7 @@ describe('access transitions against real rows (T098-04)', () => {
 
   it('refuses 00 -> 01 on a clinic with no book, and names the check that refused', async () => {
     await setBits(org.organizationId, org.userId, { inventory: false, accounting: false });
-    const preview = await withRequestOrganization(org.organizationId, (tx) =>
+    const preview = await withOrg(org.organizationId, (tx) =>
       previewSwitch(tx, { organizationId: org.organizationId, actorId: org.userId, to: '01' })
     );
     expect(preview.direction.id).toBe(1);
@@ -65,7 +71,7 @@ describe('access transitions against real rows (T098-04)', () => {
 
   it('refuses to apply what the preview refuses, and writes nothing', async () => {
     await expect(
-      withRequestOrganization(org.organizationId, (tx) =>
+      withOrg(org.organizationId, (tx) =>
         applySwitch(tx, { organizationId: org.organizationId, actorId: org.userId, to: '01', expectedRevision: 0, idempotencyKey: 'key-refused-01' })
       )
     ).rejects.toThrow();
@@ -75,8 +81,8 @@ describe('access transitions against real rows (T098-04)', () => {
 
   it('applies 10 -> 00, and the resolver reports the new state on the next request', async () => {
     await setBits(org.organizationId, org.userId, { inventory: true, accounting: false });
-    const revision = await withRequestOrganization(org.organizationId, (tx) => accessRevision(tx, org.organizationId));
-    const result = await withRequestOrganization(org.organizationId, (tx) =>
+    const revision = await withOrg(org.organizationId, (tx) => accessRevision(tx, org.organizationId));
+    const result = await withOrg(org.organizationId, (tx) =>
       applySwitch(tx, { organizationId: org.organizationId, actorId: org.userId, to: '00', expectedRevision: revision, idempotencyKey: 'key-apply-10-00' })
     );
     await bust(org.organizationId);
@@ -90,11 +96,11 @@ describe('access transitions against real rows (T098-04)', () => {
 
   it('replays the same key with the same direction instead of applying twice', async () => {
     await setBits(org.organizationId, org.userId, { inventory: true, accounting: false });
-    const revision = await withRequestOrganization(org.organizationId, (tx) => accessRevision(tx, org.organizationId));
-    const first = await withRequestOrganization(org.organizationId, (tx) =>
+    const revision = await withOrg(org.organizationId, (tx) => accessRevision(tx, org.organizationId));
+    const first = await withOrg(org.organizationId, (tx) =>
       applySwitch(tx, { organizationId: org.organizationId, actorId: org.userId, to: '00', expectedRevision: revision, idempotencyKey: 'key-replay' })
     );
-    const second = await withRequestOrganization(org.organizationId, (tx) =>
+    const second = await withOrg(org.organizationId, (tx) =>
       applySwitch(tx, { organizationId: org.organizationId, actorId: org.userId, to: '00', expectedRevision: revision, idempotencyKey: 'key-replay' })
     );
     expect(first.replayed).toBe(false);
@@ -105,9 +111,9 @@ describe('access transitions against real rows (T098-04)', () => {
 
   it('refuses a key reused for a different direction', async () => {
     await setBits(org.organizationId, org.userId, { inventory: false, accounting: false });
-    const revision = await withRequestOrganization(org.organizationId, (tx) => accessRevision(tx, org.organizationId));
+    const revision = await withOrg(org.organizationId, (tx) => accessRevision(tx, org.organizationId));
     await expect(
-      withRequestOrganization(org.organizationId, (tx) =>
+      withOrg(org.organizationId, (tx) =>
         applySwitch(tx, { organizationId: org.organizationId, actorId: org.userId, to: '10', expectedRevision: revision, idempotencyKey: 'key-replay' })
       )
     ).rejects.toThrow();
@@ -117,7 +123,7 @@ describe('access transitions against real rows (T098-04)', () => {
     await setBits(org.organizationId, org.userId, { inventory: true, accounting: false });
     const before = await prisma.organizationAccessSwitch.count({ where: { organization_id: org.organizationId } });
     await expect(
-      withRequestOrganization(org.organizationId, (tx) =>
+      withOrg(org.organizationId, (tx) =>
         applySwitch(tx, { organizationId: org.organizationId, actorId: org.userId, to: '00', expectedRevision: 99, idempotencyKey: 'key-stale' })
       )
     ).rejects.toThrow();
@@ -127,7 +133,7 @@ describe('access transitions against real rows (T098-04)', () => {
   it('refuses a direction that does not exist from where the clinic is', async () => {
     await setBits(org.organizationId, org.userId, { inventory: false, accounting: false });
     await expect(
-      withRequestOrganization(org.organizationId, (tx) =>
+      withOrg(org.organizationId, (tx) =>
         applySwitch(tx, { organizationId: org.organizationId, actorId: org.userId, to: '00', expectedRevision: 0, idempotencyKey: 'key-same-state' })
       )
     ).rejects.toThrow();

@@ -487,7 +487,11 @@
     "support_session_no_store": "Support sessions need this installation to share a cache with its console, and it does not have one",
     "idempotency_key_reused": "This request was already recorded with different details. Reload the visit and record it again.",
     "idempotency_key_invalid": "The request key is not usable. Reload the visit and try again.",
-    "idempotency_key_removed": "This work was recorded and then removed from the bill. Reload the visit before recording it again."
+    "idempotency_key_removed": "This work was recorded and then removed from the bill. Reload the visit before recording it again.",
+    "transition_not_available": "This clinic cannot move to that access state from where it is now.",
+    "transition_stale": "Someone else changed this clinic's access after you opened this screen. Reload and try again.",
+    "transition_refused": "The switch was refused because a required check did not pass. The preview names each one.",
+    "transition_moved_stock": "The switch was refused because it would have changed stock or ledger records. A licence change never moves them."
   },
   "messages": {
     "care_episode_taken_over": "Visit responsibility transferred successfully.",

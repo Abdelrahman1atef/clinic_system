@@ -78,7 +78,8 @@ describe('every organisation is created with a currency and a country (#250)', (
     // 130 -> 131: 079 WP-15 T122-02 adds `tests/accounting/stock-opening.test.ts`, which creates clinics that hold stock before they open.
     // 131 -> 132: #446's ticket case adds `tests/billing/payment-ticket.test.ts`, the only way to ask whether a payment in another
     // organisation is refused.
-    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(132);
+    // 132 -> 133: 079 WP-15 T098-04 adds `tests/entitlements/transition-switch.test.ts`, which creates the clinic its access switches are applied to.
+    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(133);
     expect(sources.filter((source) => /createOrganization\(\{/.test(source)).length).toBe(11);
   });
 
