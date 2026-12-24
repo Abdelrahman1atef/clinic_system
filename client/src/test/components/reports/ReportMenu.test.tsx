@@ -72,7 +72,10 @@ describe('ReportMenu (021 US13) — Print / Save PDF / Save to documents', () =>
     renderPage(<ReportMenu kind="chart" patientId="p1" fileName="chart.pdf" buildPdfBlob={buildPdfBlob} />);
     fireEvent.click(screen.getByRole('button', { name: /print|save/i }));
     fireEvent.click(await screen.findByText(/^print$/i));
-    await waitFor(() => expect(printPdf).toHaveBeenCalledWith(buildPdfBlob));
+    // #448: the report is one of the documents that is shown before it is printed, so the call carries the preview option as well as the builder.
+    // Asserted here rather than left to the dialog's own cases, because a call site that quietly stopped asking for a preview would still pass a
+    // check on the builder alone.
+    await waitFor(() => expect(printPdf).toHaveBeenCalledWith(buildPdfBlob, { preview: true }));
     expect(order).toEqual(['record', 'print']);
     expect(printSpy).not.toHaveBeenCalled();
   });

@@ -1,5 +1,6 @@
 import * as organizationsApi from '../../api/organizations';
 import { buildOrganizationHeader, type ReportOrganizationHeader, type ReportPatientHeader } from '../../reports/builders';
+import { openPreview } from '../printing/previewStore';
 
 /** A blob (the logo) as a `data:` URL — react-pdf cannot read an object URL. */
 const toDataUrl = (blob: Blob): Promise<string> =>
@@ -47,17 +48,15 @@ export const patientHeaderOf = (p: { id: string; patient_number: string; name: s
 });
 
 /**
- * Prints a PDF built on demand: the blob goes into an invisible frame that calls `print()` once loaded (no new window, so no
- * pop-up blocker); the frame removes itself a minute later. The frame is laid out — zero size, hidden, off-screen — never
- * `display: none`, which some browsers do not load or print.
+ * Prints a PDF that has already been built: into the shell's own print when the window carries one, into the browser's print dialog otherwise.
+ * The frame below is the browser route and is unchanged - a hidden 0x0 iframe, printed once loaded, removed and revoked after a minute.
  */
-export const printPdf = async (build: () => Promise<Blob>): Promise<void> => {
-  const blob = await build();
+export const printBlob = async (blob: Blob, fileName = 'document.pdf'): Promise<void> => {
   // In the desktop shell there is no iframe to print: Electron does not implement `contentWindow.print()` for a PDF, and the call returns without
   // printing anything. The shell prints the document instead, through the operating system, and the browser keeps the route below unchanged.
   const shell = (window as unknown as { shellMenu?: { print?: (bytes: ArrayBuffer, filename?: string) => Promise<unknown> } }).shellMenu;
   if (shell !== undefined && typeof shell.print === 'function') {
-    await shell.print(await blob.arrayBuffer(), 'document.pdf');
+    await shell.print(await blob.arrayBuffer(), fileName);
     return;
   }
   const url = URL.createObjectURL(blob);
@@ -72,4 +71,49 @@ export const printPdf = async (build: () => Promise<Blob>): Promise<void> => {
     frame.remove();
     URL.revokeObjectURL(url);
   }, 60_000);
+};
+
+/**
+ * #448: a document's object URL, and the one call that releases it.
+ *
+ * It lives here rather than in the dialog because this module is where the product already owns a document URL - the print frame's, released after
+ * sixty seconds - and because `export-plumbing.architecture.test.ts` allows `revokeObjectURL` only in the files that own a URL deliberately. The
+ * caller gets both halves in one object, so a URL cannot be created without the way to release it, and `release` is idempotent so a close and an
+ * unmount cannot double-free it.
+ */
+export const previewUrlOf = (blob: Blob): { url: string; release: () => void } => {
+  const url = URL.createObjectURL(blob);
+  let released = false;
+  return {
+    url,
+    release: () => {
+      if (released) return;
+      released = true;
+      URL.revokeObjectURL(url);
+    },
+  };
+};
+
+export interface PrintOptions {
+  /**
+   * #448: show the document before it is printed. Off by default, and deliberately so: the 80 mm collection ticket is printed in a queue at a desk,
+   * sometimes for a payment someone else took, and a dialog in front of every one of those changes the job. It is on for the documents a person hands
+   * to a patient - the invoice, the report, the medical report, the prescription and the detailed report.
+   */
+  preview?: boolean;
+  /** What the document is called when it reaches a printer or a reader. */
+  fileName?: string;
+}
+
+/**
+ * Builds a PDF and either prints it or shows it first. The blob is built once, so a preview shows exactly the bytes that will be printed and the two
+ * cannot drift apart.
+ */
+export const printPdf = async (build: () => Promise<Blob>, options: PrintOptions = {}): Promise<void> => {
+  const blob = await build();
+  if (options.preview === true) {
+    openPreview({ blob, fileName: options.fileName ?? 'document.pdf' });
+    return;
+  }
+  await printBlob(blob, options.fileName);
 };

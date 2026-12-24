@@ -7,7 +7,7 @@
 // Written without a run (todo-later T021 / T039): the first run on the built stack is the check; a selector that does not match is the thing to fix, not the intent.
 import fs from 'node:fs';
 import type { Locator, Page, Response } from '@playwright/test';
-import { test, expect, closeDialog } from './helpers/fixtures';
+import { test, expect, closeDialog, closePreview } from './helpers/fixtures';
 import { signIn, switchUser, switchLanguage } from './helpers/sign-in';
 import { t } from './helpers/i18n';
 
@@ -145,6 +145,8 @@ test('a set printed in three clicks, the print in Arabic, and the Receptionist p
     expect(report.status()).toBeLessThan(300);
     expect(report.request().postDataJSON()).toMatchObject({ kind: 'prescription', subject_id: prescriptionId, format: 'pdf' });
     await expect(page.getByTestId('issued-prescription').getByRole('heading', { name: number })).toBeVisible();
+    // Issue and print shows the document first (#448); the language switch below is behind that dialog until it is closed.
+    await closePreview(page);
   });
 
   await test.step('the print in Arabic: the Arabic interface prints the issued prescription and saves a real PDF named after the number', async () => {
@@ -157,6 +159,7 @@ test('a set printed in three clicks, the print in Arabic, and the Receptionist p
     const again = await reprinted;
     expect(again.status()).toBeLessThan(300);
     expect(again.request().postDataJSON()).toMatchObject({ kind: 'prescription', subject_id: prescriptionId });
+    await closePreview(page);
 
     await card.getByRole('button', { name: t('ar', 'prescriptions.panel.more'), exact: true }).click();
     const download = page.waitForEvent('download', { predicate: (d) => d.suggestedFilename().startsWith('prescription-'), timeout: 60_000 });
@@ -179,6 +182,7 @@ test('a set printed in three clicks, the print in Arabic, and the Receptionist p
     const report = await reprinted;
     expect(report.status()).toBeLessThan(300);
     expect(report.request().postDataJSON()).toMatchObject({ kind: 'prescription', subject_id: prescriptionId });
+    await closePreview(page);
   });
 
   await test.step('RX17: the Receptionist sends the prescription to the patient from the same card (the log channel delivers it)', async () => {

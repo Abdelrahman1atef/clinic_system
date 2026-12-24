@@ -71,7 +71,7 @@ export default function VisitInvoicesDialog({ encounterId, checkInInvoiceId, pat
     try {
       if (kind === 'invoice') {
         const invoice = await get(invoiceId);
-        await printPdf(() => buildInvoicePdfBlob(invoice, user?.organization, i18n.language, t, toothMode));
+        await printPdf(() => buildInvoicePdfBlob(invoice, user?.organization, i18n.language, t, toothMode), { preview: true });
         await recordReportEvent({ kind, patient_id: patientId, subject_id: invoiceId, format: 'pdf' }).catch(() => undefined);
         return;
       }

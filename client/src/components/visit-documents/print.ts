@@ -57,7 +57,7 @@ export const medicalReportPdf = async (doc: VisitDocumentWithLetterhead, visitCa
 
 /** *Print*: the PDF into the browser's print dialog, and the `medical_report` report event. */
 export const printMedicalReport = async (doc: VisitDocumentWithLetterhead, visitCancelled = false): Promise<void> => {
-  await printPdf(() => medicalReportPdf(doc, visitCancelled));
+  await printPdf(() => medicalReportPdf(doc, visitCancelled), { preview: true, fileName: medicalReportFileName(doc) });
   await reportEventsApi.recordReportEvent({ kind: doc.kind, patient_id: doc.patient.id, subject_id: doc.id, format: 'pdf' }).catch(() => undefined);
 };
 
@@ -108,6 +108,6 @@ export const detailedReportPdf = async (report: DetailedReport, _patientId: stri
 };
 
 export const printDetailedReport = async (report: DetailedReport, patientId: string, imageIds: readonly string[]): Promise<void> => {
-  await printPdf(() => detailedReportPdf(report, patientId, imageIds));
+  await printPdf(() => detailedReportPdf(report, patientId, imageIds), { preview: true });
   await reportEventsApi.recordReportEvent({ kind: 'detailed_report', patient_id: patientId, subject_id: report.encounter.id, format: 'pdf' }).catch(() => undefined);
 };

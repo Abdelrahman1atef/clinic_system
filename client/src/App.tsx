@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import ThemeSync from './layout/ThemeSync';
 import PrintContextSync from './layout/PrintContextSync';
 import DesktopContextMenu from './layout/DesktopContextMenu';
+import { PrintPreviewMount } from './components/printing/PrintPreviewMount';
 import WorkspaceLayout from './layout/WorkspaceTabs';
 import { Skeleton, ToastProvider } from './components/ui';
 import KitPreferences from './components/KitPreferences';
@@ -290,6 +291,8 @@ function App() {
       <PrintContextSync />
       {/* Owner 2026-12-22: the shell's right-click menu, once for the whole app. Renders nothing in a browser. */}
       <DesktopContextMenu />
+      {/* #448: the print preview, once for the whole app; it renders nothing until a document is shown. */}
+      <PrintPreviewMount />
       <KitPreferences>
         <ToastProvider>
           <RouterProvider router={router} />
