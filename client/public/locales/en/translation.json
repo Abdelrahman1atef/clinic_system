@@ -6980,6 +6980,9 @@
   },
   "modules": {
     "core": {
+      "accounting": {
+        "name": "Accounting"
+      },
       "patients": {
         "name": "Patients"
       },
@@ -7001,11 +7004,20 @@
       "documents": {
         "name": "Documents"
       },
+      "equipment": {
+        "name": "Equipment"
+      },
+      "inventory": {
+        "name": "Inventory"
+      },
       "plans": {
         "name": "Treatment plans"
       },
       "prescriptions": {
         "name": "Prescriptions"
+      },
+      "procurement": {
+        "name": "Procurement"
       },
       "billing": {
         "name": "Billing",

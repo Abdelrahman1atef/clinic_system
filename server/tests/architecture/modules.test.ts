@@ -25,6 +25,15 @@ const keysIn = (sql: string): string[] => [...sql.matchAll(/'([a-z]+(?:\.[a-z0-9
 /** The text between `ARRAY[` and its matching `]` — every array literal of the migration. */
 const arrays = (sql: string): string[] => [...sql.matchAll(/ARRAY\[([^\]]*)\]/g)].map((m) => m[1]);
 
+// The clinic's own names for the modules live in the client's locale files, because a module's name is read on a screen rather
+// than by the server. Read from disk rather than through i18next: this is a guard on the files, not on the runtime.
+const LOCALES_DIR = path.resolve(__dirname, '../../../client/public/locales');
+const localeTree = (lang: 'en' | 'ar'): unknown =>
+  JSON.parse(fs.readFileSync(path.join(LOCALES_DIR, lang, 'translation.json'), 'utf8')) as unknown;
+/** `modules.core.inventory.name` read out of a nested locale file. */
+const atPath = (tree: unknown, dotted: string): unknown =>
+  dotted.split('.').reduce<unknown>((node, part) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined), tree);
+
 describe('module registry (P31)', () => {
   // 034 added org.custom_domains (the 21st), 038 derm.chart (the 22nd), 053 core.prescriptions (the 23rd),
   // 079 WP-15 T098 added the three independent capabilities (the 25th to 27th).
@@ -36,6 +45,19 @@ describe('module registry (P31)', () => {
 
   it('keeps the four essential modules', () => {
     expect([...ESSENTIAL_MODULE_KEYS].sort()).toEqual(['core.admin', 'core.encounters', 'core.patients', 'core.scheduling']);
+  });
+
+  // 079 WP-15 T098-01: a module with no name in a locale is a module a clinic sees as `modules.core.inventory.name` on the
+  // plan screen. The registry check above proves the key has the right SHAPE; this proves the key EXISTS, in both languages,
+  // for every module - including the three independent capabilities T098 added.
+  it('names every module in English and in Arabic, so no screen shows a raw key', () => {
+    const trees = { en: localeTree('en'), ar: localeTree('ar') } as const;
+    const missing = MODULES.flatMap((m) =>
+      (['en', 'ar'] as const)
+        .filter((lang) => typeof atPath(trees[lang], m.name_key) !== 'string' || !String(atPath(trees[lang], m.name_key)).trim())
+        .map((lang) => `${lang}: ${m.name_key}`),
+    );
+    expect(missing).toEqual([]);
   });
 
   it('gives every catalogued permission pair a module', () => {
