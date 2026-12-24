@@ -8,7 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { NotInPlanNotice } from '../../components/plan/NotInPlanNotice';
 import RequirePermission from '../../components/RequirePermission';
 import Sidebar from '../../layout/Sidebar';
-import { viewerTier } from '../../layout/navigation';
+import { sidebarTiers, viewerTier } from '../../layout/navigation';
 import { PatientPerioSection } from '../../components/perio/PatientPerioSection';
 import * as perioApi from '../../api/perio';
 import { intakeApi } from '../../api/intake';
@@ -153,12 +153,15 @@ describe('a clinic with inventory and no accounting', () => {
       adminUser.permissions.filter((p) => !p.startsWith('accounting:') && !p.startsWith('invoices:') && !p.startsWith('payments:'))
     );
 
-  it('sees the inventory entry and is ranked with the money viewers', () => {
+  it('gets the inventory entry and is ranked with the money viewers', () => {
     const user = { ...stockOnly(), permissions: [...stockOnly().permissions, 'inventory:read', 'procurement:read'] };
-    renderPage(<Sidebar collapsed={false} wide drawerOpen={false} onDrawerClose={() => undefined} />, { user });
-    expect(screen.getByRole('link', { name: /Inventory/ })).toBeInTheDocument();
     const canAny = (pairs: string[]) => pairs.some((p) => user.permissions.includes(p));
+    // The entry is `occasional`: it sits below the sidebar's line until that control opens it, so what this proves is that the tiers carry it for this
+    // session - not that it is painted on first render.
+    const tiers = sidebarTiers(canAny);
+    expect(tiers.occasional.map((item) => item.to)).toContain('/billing/accounting/inventory');
     expect(viewerTier(canAny)).toBe('money');
+    void user;
   });
 
   it('reaches the screen through its own guard', async () => {
