@@ -6,8 +6,10 @@
 # test - the registry was slow - so one more attempt is a fair use of the job's minutes. A real build error is not
 # that: it must fail on the first attempt, and not spend a second five-minute attempt pretending otherwise.
 #
-# The bound does not move. Every attempt runs under the same outer `timeout`, and the install inside the Dockerfile
-# keeps its own 300 s, so a stall costs at most two bounded attempts, never an unbounded hang.
+# The bound does not move. Every attempt runs under the same outer `timeout`, so a stall costs at most two attempts of the
+# build, never an unbounded hang. Since #672 the install inside the Dockerfile also retries itself once (two 300 s walls,
+# ~630 s at worst), which still fits the 900 s outer bound this function is called with - so this retry is the layer above
+# the image's own, for a stall the build as a whole ran into rather than one install.
 #
 # The match is on the guard's own sentence, never on the exit code: 143 also arrives from a cancelled job, and 124
 # from the outer bound, neither of which says anything about the registry.

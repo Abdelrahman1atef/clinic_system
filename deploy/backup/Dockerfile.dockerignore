@@ -11,6 +11,9 @@
 !server/tsconfig.test.json
 !server/scripts
 !server/src
+# #672: the install's retry script, at the repository root - the same file the web image reads. `*` above excludes the
+# folder itself, so the folder is named here too, like server/scripts.
+!scripts
 !deploy/backup/backup.sh
 !deploy/backup/restore.sh
 !deploy/backup/crontab

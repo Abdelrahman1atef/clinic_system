@@ -23,7 +23,10 @@ export const currentPhase = (): string | null => current;
 
 const budgets: Record<string, number> = {
   'reset the stack': 180,
-  'build the images': 900,
+  // #672: an image's install is two attempts of 300s plus the 15s kill grace each, so the api image - whose build and runtime
+  // stages both install - can legitimately spend 1260s inside the guard before it fails. 900 was the single-attempt bound, and a
+  // phase shorter than the guard it contains kills the build the guard was about to let through, which is #672 one level up.
+  'build the images': 1500,
   'start the stack': 420,
   'create the storage bucket': 120,
   'wait for /health/ready': 240,

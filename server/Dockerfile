@@ -21,13 +21,16 @@ COPY prisma ./prisma
 # #341: those flags bound one request, not the install, and on 2026-12-20 this line sat for the e2e build phase's whole 900s
 # budget (run 50666216279, job 156340797737: `#31 [api build 6/10] RUN npm ci`, then nothing for fifteen minutes). `timeout`
 # bounds the step itself, so a registry that stops answering fails the build in five minutes and says which line did it. The
-# bound is 300s against a whole observed build of 79-119s for both images, and `server/tests/architecture/docker-context.test.ts`
-# keeps it: every install carries one, and one image's installs add up to less than the e2e build phase's own budget.
-RUN timeout -k 15 300 npm ci --fetch-retries=5 --fetch-timeout=120000; code=$?; \
-    if [ "$code" -eq 124 ] || [ "$code" -eq 137 ] || [ "$code" -eq 143 ]; then \
-      echo "npm ci did not finish within 300s: the package registry stalled (#341)" >&2; \
-    fi; \
-    exit "$code"
+# bound is 300s against a whole observed build of 79-119s for both images.
+#
+# #672: the wall's length was right and its count was not. On 2026-12-24 it fired on three trees with nothing wrong with them
+# (#667's build at 13:34, master's publish at 15:32 - job 159537716371, `build 6/10`, at 300.2s - and once more), so the
+# install now gets two attempts of 300s each, in `scripts/npm-ci-retry.sh`. The rule, its reasons and its test live there;
+# `server/scripts/npm-ci-retry.sh` is the same bytes, because this image's build context is `server/` and the script lives at
+# the repository root. `server/tests/architecture/image-install-retry.test.ts` keeps the wiring: every install in every image
+# goes through the script, and one image's worst case - two attempts per install - still fits the e2e build phase's budget.
+COPY --chmod=755 scripts/npm-ci-retry.sh /usr/local/bin/npm-ci-retry
+RUN npm-ci-retry npm ci --fetch-retries=5 --fetch-timeout=120000
 COPY tsconfig.json tsconfig.test.json ./
 COPY scripts ./scripts
 COPY src ./src
@@ -42,12 +45,9 @@ COPY package.json package-lock.json ./
 # Kept in the final image: the `migrate` compose service runs `prisma migrate deploy` from this same image, and a
 # fresh `npm ci --omit=dev` here regenerates the Prisma client without carrying the build stage's dev dependencies.
 COPY prisma ./prisma
-RUN timeout -k 15 300 npm ci --omit=dev --fetch-retries=5 --fetch-timeout=120000; code=$?; \
-    if [ "$code" -eq 124 ] || [ "$code" -eq 137 ] || [ "$code" -eq 143 ]; then \
-      echo "npm ci --omit=dev did not finish within 300s: the package registry stalled (#341)" >&2; \
-    fi; \
-    [ "$code" -eq 0 ] && npm cache clean --force; \
-    exit "$code"
+# #672: the same two bounded attempts as the build stage, and the cache is cleaned only after an install that finished.
+COPY --chmod=755 scripts/npm-ci-retry.sh /usr/local/bin/npm-ci-retry
+RUN npm-ci-retry npm ci --omit=dev --fetch-retries=5 --fetch-timeout=120000 && npm cache clean --force
 COPY --from=build /app/dist ./dist
 # The compose `uploads` named volume mounts here; a volume's first use inherits this directory's ownership from
 # the image, so the unprivileged `node` user can still read/write it (shared/storage.ts `ready()`/`put()`).
