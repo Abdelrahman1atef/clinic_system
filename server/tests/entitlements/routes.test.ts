@@ -175,7 +175,9 @@ describe('entitlements on the routes (P33)', () => {
       expect((await as(tokenA).get('/accounting/stock-items')).status).not.toBe(403);
       const write = await as(tokenA).post('/accounting/stock-items', { sku: 'SKU-1', name: 'Gloves' });
       expect(write.status).toBe(403);
-      expect(JSON.stringify(write.body)).toMatch(/switched off for your clinic/i);
+      // The code, not the sentence: the sentence names *why* the module is gone (plan, specialty, override or flag), and this case withholds it
+      // with an override - so pinning the wording would pin a reason the assertion is not about.
+      expect(write.body.error).toMatchObject({ code: 'module_not_entitled' });
       expect((await as(tokenA).post('/accounting/stock-movements', { item_id: UUID, kind: 'receipt', quantity_milli: 1000 })).status).toBe(403);
       // The other clinic still writes its own stock.
       expect((await as(tokenB).post('/accounting/stock-items', { sku: 'SKU-2', name: 'Masks' })).status).not.toBe(403);
@@ -186,7 +188,9 @@ describe('entitlements on the routes (P33)', () => {
       expect((await as(tokenA).get('/accounting/suppliers')).status).not.toBe(403);
       const write = await as(tokenA).post('/accounting/suppliers', { name: 'Supplier' });
       expect(write.status).toBe(403);
-      expect(JSON.stringify(write.body)).toMatch(/switched off for your clinic/i);
+      // The code, not the sentence: the sentence names *why* the module is gone (plan, specialty, override or flag), and this case withholds it
+      // with an override - so pinning the wording would pin a reason the assertion is not about.
+      expect(write.body.error).toMatchObject({ code: 'module_not_entitled' });
       expect((await as(tokenB).post('/accounting/suppliers', { name: 'Other supplier' })).status).not.toBe(403);
     });
   });
