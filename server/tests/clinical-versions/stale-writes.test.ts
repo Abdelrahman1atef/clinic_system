@@ -250,6 +250,28 @@ describe('clinical writes at the version the writer saw (CLN-04)', () => {
     const openDoctorVisit = async () => startVisit(app, ctx.doctor.token, { patient_id: await newPatient(), chief_complaint: 'Pain' });
     const asOtherDoctor = (method: 'get' | 'post' | 'put', url: string, body?: Record<string, unknown>) => call(method, ctx.otherDoctor.token, url, body);
     const patientOf = async (encounterId: string) => (await prisma.encounter.findUniqueOrThrow({ where: { id: encounterId } })).patient_id;
+    /**
+     * #665: sends the requests while the visit's row is locked, and lets go only once PostgreSQL has all of them waiting. A request waits after it has read the
+     * visit, so each of them decided from the open one. `Promise.all` alone does not promise that: one that arrives after the first has committed reads a
+     * finished visit, and that answer is 200 on purpose (#405).
+     */
+    const whileVisitIsHeld = async <T>(encounterId: string, send: () => PromiseLike<T>[]): Promise<T[]> => {
+      let sent: Promise<T[]> | undefined;
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM encounters WHERE id = ${encounterId}::uuid FOR UPDATE`;
+        const requests = send();
+        sent = Promise.all(requests);
+        sent.catch(() => undefined); // awaited below, after the lock is gone
+        for (let tries = 0; ; tries += 1) {
+          const [{ waiting }] = await prisma.$queryRaw<{ waiting: number }[]>`
+            SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+          if (waiting >= requests.length) break;
+          if (tries > 400) throw new Error(`only ${waiting} of ${requests.length} requests reached the visit`);
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+      }, { timeout: 20_000 });
+      return sent!;
+    };
     /** Two open plans of the patient, for the plan-link race. */
     const twoPlans = async (patientId: string) => {
       const ids: string[] = [];
@@ -295,7 +317,7 @@ describe('clinical writes at the version the writer saw (CLN-04)', () => {
     it('two people deciding *Treatment finished* at once from the same read: one wins and the visit carries that decision', async () => {
       const visit = await openDoctorVisit();
       const v = (await owner('get', `encounters/${visit.id}`)).body.data.updated_at as string;
-      const answers = await Promise.all([
+      const answers = await whileVisitIsHeld(visit.id, () => [
         owner('put', `encounters/${visit.id}/case`, { closed: true, expected_updated_at: v }),
         asDoctor('put', `encounters/${visit.id}/case`, { closed: true, expected_updated_at: v }),
       ]);
