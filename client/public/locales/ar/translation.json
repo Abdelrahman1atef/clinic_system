@@ -4622,8 +4622,10 @@
       "copay": "مشاركة المريض",
       "patient_share": "حصة المريض",
       "amount_due": "المستحق",
-      "paid_so_far": "المدفوع حتى الآن",
-      "remaining": "المتبقي"
+      "account_heading": "حساب المريض",
+      "debit": "مدين (عليه)",
+      "credit": "دائن (دفع)",
+      "balance": "الرصيد"
     },
     "statement": {
       "title": "كشف حساب",

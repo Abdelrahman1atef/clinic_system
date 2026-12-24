@@ -253,12 +253,12 @@ export const registry: ExportSpec[] = [
     pages: 1,
     // the title and the not-a-tax-invoice line are printed in both languages whatever the interface language; every other label follows it
     required: {
-      en: ['Payment receipt', 'إيصال دفع', 'This is not a tax invoice', 'ليس فاتورة ضريبية', 'Smile Clinic', 'عيادة الابتسامة', 'Licence no.', 'Sara Ali', 'Khaled Harbi', 'Rana Nader', 'Room 2', num(300, 'en'), num(786.6, 'en'), num(486.6, 'en'), '10%', 'Scan to verify the e-invoice'],
-      ar: ['Payment receipt', 'إيصال دفع', 'This is not a tax invoice', 'ليس فاتورة ضريبية', 'Smile Clinic', 'عيادة الابتسامة', 'سارة علي', 'خالد الحربي', 'Room 2', 'حصة المريض', num(300, 'ar'), num(786.6, 'ar'), num(486.6, 'ar'), '١٠%', 'Scan to verify the e-invoice'],
+      en: ['Payment receipt', 'إيصال دفع', 'This is not a tax invoice', 'ليس فاتورة ضريبية', 'Smile Clinic', 'عيادة الابتسامة', 'Licence no.', 'Sara Ali', 'Khaled Harbi', 'Rana Nader', 'Room 2', 'Patient account', 'Debit (owed)', 'Credit (paid)', 'Balance', num(300, 'en'), num(786.6, 'en'), num(486.6, 'en'), '10%', 'Scan to verify the e-invoice'],
+      ar: ['Payment receipt', 'إيصال دفع', 'This is not a tax invoice', 'ليس فاتورة ضريبية', 'Smile Clinic', 'عيادة الابتسامة', 'سارة علي', 'خالد الحربي', 'Room 2', 'حصة المريض', 'حساب المريض', 'مدين (عليه)', 'دائن (دفع)', 'الرصيد', num(300, 'ar'), num(786.6, 'ar'), num(486.6, 'ar'), '١٠%', 'Scan to verify the e-invoice'],
     },
     // the room is a clinic-chosen name ("Room 2"): verbatim
     identifiers: ['PAY-00007', 'INV-2026-00042', PATIENT_ID, 'DR-5521', 'LIC-77', 'AUTH-4821', 'E-204', 'Room 2'],
-    samples: { en: [{ text: 'Remaining', side: 'left' }], ar: [{ text: 'المتبقي', side: 'right' }] },
+    samples: { en: [{ text: 'Balance', side: 'left' }], ar: [{ text: 'الرصيد', side: 'right' }] },
   },
   {
     ...base,
