@@ -146,6 +146,13 @@ try {
   $refused = $false
   try { & $recordScript -Version '0.2.0' -DataRoot $dataRoot -ClinicValuesFile $empty | Out-Null } catch { $refused = $true }
   Check 'a values file with no name or e-mail is refused' $refused 'the script wrote a record for a clinic with no name'
+  # #482: UTF-16 with its mark lost. Read as UTF-8 it is the same letters with a NUL between them, which is a name like any other to everything after this.
+  $unmarked = Join-Path $work 'clinic-6b.txt'
+  [System.IO.File]::WriteAllBytes($unmarked, [System.Text.Encoding]::Unicode.GetBytes("Example Dental Clinic`r`nعيادة`r`nEG`r`nowner@example.com`r`n"))
+  $why = 'it was accepted'
+  try { & $recordScript -Version '0.2.0' -DataRoot $dataRoot -ClinicValuesFile $unmarked | Out-Null } catch { $why = $_.Exception.Message }
+  Check 'a values file in an encoding it cannot read is refused, by name' ($why.Contains('clinic-6b.txt') -and $why.Contains('not in an encoding this can read')) $why
+  Check 'and the previous record is still untouched' ((Read-Record $dataRoot) -eq $before) 'the record changed after a refused write'
 
   # 7. The wiring: the setup passes the file, and writes it UTF-16 with a byte order mark rather than through FileWrite.
   Say 'installer.nsh passes the values, in the encoding the reader expects'
