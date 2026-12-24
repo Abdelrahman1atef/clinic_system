@@ -1,7 +1,7 @@
 import {
   canonicalJson, classify, fingerprint, pendingReview, reconcile, summarise,
   type PackEntry, type PackRow,
-} from '../../src/modules/content-pack/content-pack';
+} from '../../src/shared/content-pack';
 
 /**
  * Pre-recorded clinic content that updates with the product (docs/agents/content-packs.md, #604).
@@ -88,7 +88,9 @@ describe('content pack: reconcile', () => {
       seed_key: shipped.seed_key,
       deleted: false,
       content: { title: 'Treatment explained', body: 'The clinic rewrote this sentence.' },
-      seed_hash: fingerprint(shipped.content),
+      // Seeded from the previous release's wording and then rewritten by the clinic: the recorded base is that older
+      // text. (`seed_hash` equal to the wording shipping now is a "keep mine" row - the case above, which stays current.)
+      seed_hash: fingerprint({ title: 'Treatment explained', body: 'Options were explained and the patient agreed.' }),
     };
     expect(classify(shipped, edited)).toMatchObject({ action: 'review', reason: 'edited' });
     expect(classify(shipped, { ...edited, deleted: true })).toEqual({ seed_key: shipped.seed_key, action: 'skip', reason: 'removed-by-clinic' });

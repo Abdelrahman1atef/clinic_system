@@ -6,7 +6,7 @@ import { runAsOrganization } from '../../shared/request-context';
 import { logger } from '../../config/logger';
 import * as repo from './text-suggestion.repository';
 import { TEXT_SUGGESTION_SEED, type TextSuggestionSeed } from './text-suggestion.seed';
-import { fingerprint, reconcile, summarise, type PackDecision } from '../content-pack/content-pack';
+import { fingerprint, reconcile, summarise, type PackDecision } from '../../shared/content-pack';
 import { MAX_PERSONAL_PER_USER, SORT_STEP, UPDATE_FIELDS, type TextSuggestionScope } from './text-suggestion.constants';
 
 /** Who asks: the member, their organisation, and whether they hold Text Suggestions Write (clinic-wide rows). */

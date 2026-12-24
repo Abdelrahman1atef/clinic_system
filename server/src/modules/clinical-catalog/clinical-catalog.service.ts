@@ -11,7 +11,7 @@ import type { CatalogStatus } from './clinical-catalog.constants';
 import { runAsOrganization } from '../../shared/request-context';
 import { logger } from '../../config/logger';
 import type { ClinicalCodeSystem, ClinicalFindingKind, ToothConditionType, ToothStatus } from '@prisma/client';
-import { fingerprint, reconcile, summarise, type PackDecision } from '../content-pack/content-pack';
+import { fingerprint, reconcile, summarise, type PackDecision } from '../../shared/content-pack';
 
 export interface SearchQuery {
   q?: string;

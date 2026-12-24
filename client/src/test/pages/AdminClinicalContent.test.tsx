@@ -12,12 +12,16 @@ vi.mock('../../api/clinical-catalog');
 vi.mock('../../api/text-suggestions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/text-suggestions')>()),
   manage: vi.fn().mockResolvedValue([]),
+  contentUpdates: vi.fn().mockResolvedValue([]),
 }));
 
 describe('clinical content settings', () => {
   beforeEach(() => {
     vi.mocked(catalogApi.list).mockReset().mockResolvedValue({ items: [], total: 0, limit: 25, page: 1 });
     vi.mocked(textSuggestionsApi.manage).mockReset().mockResolvedValue([]);
+    // #604: the shipped-content card above the tabs reads both packs; nothing to decide in this fixture.
+    vi.mocked(textSuggestionsApi.contentUpdates).mockReset().mockResolvedValue([]);
+    vi.mocked(catalogApi.contentUpdates).mockReset().mockResolvedValue([]);
   });
 
   it('shows every reference tab and switches the catalogue table in place without edit grants', async () => {
