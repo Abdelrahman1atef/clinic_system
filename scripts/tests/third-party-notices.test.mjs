@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { collectBundlePackages } from '../../client/scripts/bundle-packages.mjs';
 
 /**
  * 079 (WP-03 T128): the notices file a clinic receives, and the guard that keeps it equal to the tree that ships.
@@ -141,6 +142,56 @@ test('a package with neither a licence field nor a licence file stops the run, a
   const text = readFileSync(out, 'utf8');
   assert.match(text, /mystery 0\.0\.1/);
   assert.match(text, /the package states no licence anywhere/, 'the reason is printed beside the package, so a reader sees it');
+});
+
+/**
+ * #563, the whole path rather than the walk alone: the plugin's discovery decides the bundle manifest, and the generator
+ * decides whether the tree can be stated. These two cases run both, in the two directions one rule has to hold.
+ */
+const bundleManifestOf = (root, ids) => {
+  const { packages, firstParty } = collectBundlePackages(ids, { root: join(root, 'client'), repoRoot: root });
+  const file = join(root, 'client/dist/licenses/bundle-packages.json');
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ builtFrom: 'client', packages, firstParty }, null, 2));
+  return file;
+};
+
+test('a package\'s own private entry point reaches the generator as its owner and fails nothing', () => {
+  const root = tree({
+    ...support(),
+    'client/node_modules/write-excel-file/package.json': pkg('write-excel-file', '4.1.1', { license: 'MIT' }),
+    'client/node_modules/write-excel-file/LICENSE': MIT,
+    'client/node_modules/write-excel-file/browser/package.json': JSON.stringify(
+      { private: true, name: 'write-excel-file/browser', version: '1.0.0' },
+      null,
+      2,
+    ),
+  });
+  const bundle = bundleManifestOf(root, [join(root, 'client/node_modules/write-excel-file/browser/index.js')]);
+  const out = join(root, 'n.txt');
+  const result = run(['--modules', join(root, 'client/node_modules'), '--root', root, '--bundle', bundle, '--out', out]);
+  assert.equal(result.status, 0, result.stderr);
+  const text = readFileSync(out, 'utf8');
+  assert.match(text, /^write-excel-file 4\.1\.1$/m);
+  assert.ok(!text.includes('write-excel-file/browser'), 'the shim is not a package of its own');
+});
+
+test('an independent private dependency with no licence reaches the generator and fails under its own name', () => {
+  // The other direction of the same rule: private means "subdirectory marker inside another package", not "exempt". A
+  // private package installed as its own dependency states nothing, and the run must say so with its own name - not its
+  // parent's, not a shim's.
+  const root = tree({
+    ...support(),
+    'client/node_modules/host/package.json': pkg('host', '1.0.0', { license: 'MIT' }),
+    'client/node_modules/host/LICENSE': MIT,
+    'client/node_modules/vendored-private/package.json': JSON.stringify({ private: true, name: 'vendored-private', version: '2.0.0' }, null, 2),
+  });
+  const bundle = bundleManifestOf(root, [join(root, 'client/node_modules/vendored-private/index.js')]);
+  const out = join(root, 'n.txt');
+  const failed = run(['--modules', join(root, 'client/node_modules'), '--root', root, '--bundle', bundle, '--out', out]);
+  assert.equal(failed.status, 1, 'a private dependency that states nothing is still a failure');
+  assert.match(failed.stderr, /vendored-private@2\.0\.0 is in the app's bundle, declares no licence and ships no licence file/);
+  assert.ok(!/host@1\.0\.0 is in the app's bundle/.test(failed.stderr), 'the failure names the package, not its neighbour');
 });
 
 test('a bundle that names one package at two versions quotes each from its own directory', () => {
