@@ -218,10 +218,14 @@ function Set-InstanceDirectoryAcl {
   }
   if ($remove.Count -gt 0) {
     $removeArgs = @($Path, '/remove:g') + @($remove | Select-Object -Unique)
+    # Cleared before the call and read after the `finally`, here and at the other two calls in this file (#606). Either half alone reports a grant that was
+    # not written: a command that never started leaves the last command's 0 in `$LASTEXITCODE`, and reading inside the `try` leaves the last call's in `$code`.
+    $global:LASTEXITCODE = $null
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    try { $output = & icacls.exe @removeArgs 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE }
+    try { $output = & icacls.exe @removeArgs 2>&1 | ForEach-Object { "$_" } }
     finally { $ErrorActionPreference = $previous }
+    $code = $LASTEXITCODE
     if ($code -ne 0) { throw ('icacls ' + $Path + ' /remove:g failed: ' + ($output -join "`n")) }
   }
 
@@ -232,10 +236,13 @@ function Set-InstanceDirectoryAcl {
     $icaclsArgs += $entry
     $first = $false
   }
+  # The removal above has already left a 0 behind (#606).
+  $global:LASTEXITCODE = $null
   $previous = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
-  try { $output = & icacls.exe @icaclsArgs 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE }
+  try { $output = & icacls.exe @icaclsArgs 2>&1 | ForEach-Object { "$_" } }
   finally { $ErrorActionPreference = $previous }
+  $code = $LASTEXITCODE
   if ($code -ne 0) { throw ('icacls ' + $Path + ' failed: ' + ($output -join "`n")) }
   return $grant
 }
@@ -323,10 +330,13 @@ function Repair-ServicePermissions {
   $engineDir = Join-Path $DataRoot 'Host'
   if ((Test-Path -LiteralPath $engineDir) -and ($recovery.Count -gt 0)) {
     foreach ($sid in $recovery) {
+      # And here the account before this one has (#606).
+      $global:LASTEXITCODE = $null
       $previous = $ErrorActionPreference
       $ErrorActionPreference = 'Continue'
-      try { $output = & icacls.exe $engineDir '/grant' ($sid + ':(OI)(CI)RX') 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE }
+      try { $output = & icacls.exe $engineDir '/grant' ($sid + ':(OI)(CI)RX') 2>&1 | ForEach-Object { "$_" } }
       finally { $ErrorActionPreference = $previous }
+      $code = $LASTEXITCODE
       if ($code -ne 0) { throw ('icacls ' + $engineDir + ' /grant ' + $sid + ' failed: ' + ($output -join "`n")) }
     }
     & $report ('    ' + $engineDir + ': read and run for the account the backup runs as (' + ($recovery -join ', ') + ')')
