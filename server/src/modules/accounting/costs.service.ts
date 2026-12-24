@@ -40,27 +40,22 @@ async function stockBook(tx: Prisma.TransactionClient, organizationId: string) {
   if (existing) return existing;
   const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { currency: true, timezone: true } });
   if (!organization) throw notFound('errors.organization_not_found');
-  try {
-    return await tx.accountingBook.create({ data: {
-      organization_id: organizationId,
-      currency: organization.currency,
-      minor_digits: 2,
-      timezone: organization.timezone,
-      fiscal_start_month: 1,
-      // The day the clinic started keeping stock; it carries no ledger meaning while the book is not activated.
-      cutover_day: new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`),
-      stock_method: 'moving_average',
-      activated_at: null,
-    } });
-  } catch (error) {
-    // Two stock writes on a fresh clinic race on the unique `organization_id`. The loser reads the winner's row rather than failing:
-    // it is the same row, and a duplicate-key error here would reach a clinic as "stock is broken" on its first two screens.
-    if (typeof error === 'object' && error !== null && (error as { code?: string }).code === 'P2002') {
-      const raced = await findStockBook(tx, organizationId);
-      if (raced) return raced;
-    }
-    throw error;
-  }
+  // Two stock writes on a fresh clinic race on the unique `organization_id`, and the loser has to read the winner's row rather than fail:
+  // it is the same row, and a duplicate-key error here would reach a clinic as "stock is broken" on its first two screens.
+  //
+  // It cannot be done with `create` and a `P2002` catch. This runs inside the request transaction (`withRequestOrganization` is
+  // `prisma.$transaction`), and Postgres aborts a transaction on the first error: every statement after the duplicate key fails with
+  // "current transaction is aborted", so the recovery read would throw too and the loser's request would fail anyway (#624 review).
+  // `ON CONFLICT DO NOTHING` never raises - the loser's insert waits for the winner's commit, does nothing, and the read below takes
+  // whichever row won. Same one row, same unique key, no aborted transaction.
+  await tx.$executeRaw`
+    INSERT INTO "accounting_books" ("id", "organization_id", "currency", "minor_digits", "timezone", "fiscal_start_month", "cutover_day", "stock_method")
+    VALUES (gen_random_uuid(), ${organizationId}::uuid, ${organization.currency}, 2, ${organization.timezone}, 1,
+      ${new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`)}::date, 'moving_average'::"AccountingStockMethod")
+    ON CONFLICT ("organization_id") DO NOTHING`;
+  const created = await findStockBook(tx, organizationId);
+  if (!created) throw new Error('stock: the book row is missing inside the transaction that just inserted it');
+  return created;
 }
 
 export async function createSupplier(tx: Prisma.TransactionClient, input: { organizationId: string; actorId: string; code: string; name: string; taxReference?: string }) {

@@ -136,6 +136,12 @@ describe('stock in a clinic that bought inventory and not bookkeeping (079 WP-15
     ]);
     expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
     expect(await prisma.accountingBook.count({ where: { organization_id: organization.id } })).toBe(1);
+    // Both writes landed, and both hang from the one book: the loser read the winner's row instead of failing or making its own.
+    const items = await asClinic(organization.id, (tx) => listStockItems(tx, organization.id));
+    expect(items.map((item) => item.sku).sort()).toEqual(['A-1', 'B-1']);
+    const book = await prisma.accountingBook.findUnique({ where: { organization_id: organization.id } });
+    const itemBooks = await prisma.accountingStockItem.findMany({ where: { organization_id: organization.id }, select: { book_id: true } });
+    expect(itemBooks.map((item) => item.book_id)).toEqual([book!.id, book!.id]);
   });
 
   it('still refuses the accounting paths that need an activated book', async () => {
