@@ -20,6 +20,12 @@ harness itself. It is path-filtered on purpose: 31 documents in both languages i
 belongs on the changes that can move a page and not on every pull request. The job's summary names the documents that
 changed and the checks `known-gaps.ts` is holding open, so a red check says what to look at without opening the log.
 
+**Getting a page out of CI.** Every run uploads the rendered pages as the `exports-pages` artifact, green or red. When a layout
+change legitimately alters a page, dispatch the workflow by hand with `update_snapshots` set - it runs the harness with
+`--update-snapshots`, which is this harness's own approval path, and the artifact then holds the new PNGs to download, look at
+and commit. The check does not loosen: the 2% tolerance and every assertion are unchanged, and a regenerated image still has to
+be looked at by a person before it is committed.
+
 Node 24 is pinned in that workflow rather than read from `.nvmrc`: Node 22 produces false failures on this harness (#473).
 
 ## How it works

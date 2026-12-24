@@ -43,6 +43,15 @@ on:
       - 'e2e/package.json'
       - 'e2e/package-lock.json'
   workflow_dispatch:
+    # A layout change that legitimately alters a page cannot be committed from a green run unless the run can WRITE the new
+    # images. This input runs the harness with `--update-snapshots`, which is the harness's own approval path, and the upload
+    # below leaves the regenerated PNGs as an artifact to download, look at and commit. The 2% tolerance and every assertion
+    # are untouched: this changes what a run can produce, not what it accepts.
+    inputs:
+      update_snapshots:
+        description: 'Regenerate the page-1 reference images and upload them as an artifact'
+        type: boolean
+        default: false
 
 concurrency:
   group: exports-${{ github.ref }}
@@ -100,7 +109,9 @@ jobs:
         working-directory: e2e
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/exports-report.json
-        run: npx playwright test -c exports/exports.config.ts --reporter=line,json --output "$RUNNER_TEMP/exports-results"
+        # `--update-snapshots` only when the dispatch input asks for it. On a pull request `inputs.update_snapshots` is empty,
+        # so the command is exactly what it was.
+        run: npx playwright test -c exports/exports.config.ts --reporter=line,json --output "$RUNNER_TEMP/exports-results" ${{ inputs.update_snapshots && '--update-snapshots' || '' }}
 
       # A failure has to say which document and which language, without opening the log. Runs on success too, so the
       # number of checks held open by `known-gaps.ts` is visible on every green run instead of only in the file.
@@ -110,6 +121,20 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/exports-report.json
         run: node e2e/exports/ci-summary.mjs
 
+      # 2026-12-24: the rendered pages are uploaded on EVERY run, not only on a red one. Until this step existed the reference
+      # images were the only copy a green run produced, and the reference images are committed PNGs compared at 2% tolerance -
+      # so when a layout change legitimately altered a page (the Arabic prescription's prescriber block, #581), nobody could get
+      # the new image out of CI at all. A run that cannot be inspected can only be trusted, and the point of this harness is that
+      # a page is looked at. The directory is small; `if: always()` is the whole cost.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: exports-pages
+          path: e2e/exports/report
+          retention-days: 7
+
+      # The machine-readable results stay a failure artifact: on a green run the summary step above has already read them, and
+      # what a person needs from a green run is the pages.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
