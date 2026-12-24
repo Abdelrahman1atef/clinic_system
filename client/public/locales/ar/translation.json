@@ -5791,6 +5791,7 @@
     "for_invoice": "الفاتورة {{number}} · {{patient}}",
     "balance_due": "المتبقي {{balance}}",
     "recorded": "تم تسجيل الدفعة {{number}}: {{amount}}",
+    "toast_recorded": "تم تسجيل الدفعة {{amount}} · الفاتورة {{number}} · {{patient}}",
     "balance_now": "المتبقي على الفاتورة: {{balance}}",
     "print_receipt": "الإيصال",
     "print_ticket": "طباعة التذكرة",

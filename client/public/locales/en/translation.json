@@ -5695,6 +5695,7 @@
     "for_invoice": "Invoice {{number}} · {{patient}}",
     "balance_due": "Balance due {{balance}}",
     "recorded": "Payment {{number}} recorded: {{amount}}",
+    "toast_recorded": "Payment {{amount}} recorded · Invoice {{number}} · {{patient}}",
     "balance_now": "Balance left on the invoice: {{balance}}",
     "print_receipt": "Receipt",
     "print_ticket": "Print ticket",

@@ -214,9 +214,10 @@ describe('ProcedureDialog — restorations, prosthetics and endodontics', () => 
     const alert = await screen.findByTestId('procedure-warnings');
     expect(alert).toHaveTextContent('Note: this tooth is recorded as missing.');
     expect(onSaved).not.toHaveBeenCalled();
-    // The footer's Close (the header's × does the same).
-    const closes = screen.getAllByRole('button', { name: 'Close' });
-    await u.click(closes[closes.length - 1]);
+    // The footer's Close (the header's x does the same), taken by the word it carries and not by being the last Close on the page:
+    // a notice portalled into an open dialog brings an icon-only Close of its own (#536), and "last on the page" would then pick it.
+    const closes = within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Close' });
+    await u.click(closes.find((button) => button.textContent?.trim() === 'Close') as HTMLElement);
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 'proc1' }), { again: false });
   });
 });
