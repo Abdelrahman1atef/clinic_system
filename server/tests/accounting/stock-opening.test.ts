@@ -144,20 +144,90 @@ describe('the stock kept before the book (079 WP-15 T122-02)', () => {
     }))).rejects.toMatchObject({ status: 409, messageKey: 'accounting.stock_opening_already_entered' });
   });
 
-  it('replays the same opening instead of posting a second journal', async () => {
-    const { organization, owner } = await clinicWithStock('Stock opening replay clinic');
+  it('replays the opening the book already posted, even after the stock has moved', async () => {
+    const { organization, owner, item, supplier, branch } = await clinicWithStock('Stock opening replay clinic');
     const opened = await asClinic(organization.id, (tx) => openLocalBook(tx, { organizationId: organization.id, actorId: owner.id }));
     expect(opened.activated).toBe(true);
     const book = await prisma.accountingBook.findUniqueOrThrow({ where: { organization_id: organization.id } });
 
-    // The setup screen retrying after a successful opening: the stock has not moved, and neither has the opening.
+    // Stock moves after the book opened. Rebuilding the stock portion from the balances now would give a different payload, and
+    // `captureAccountingSource` refuses a second capture that differs - so this is the state that tells the two replay paths apart.
+    await asClinic(organization.id, (tx) => receiveStock(tx, {
+      organizationId: organization.id, actorId: owner.id, idempotencyKey: `receipt-after-${item.id}`,
+      body: { supplier_id: supplier.id, branch_id: branch.id, receipt_number: 'R-3', received_on: day,
+        lines: [{ item_id: item.id, quantity_milli: '1000', unit_cost_minor: '1500' }] },
+    }));
+
+    const openingEvent = await prisma.accountingSourceEvent.findFirstOrThrow({
+      where: { organization_id: organization.id, book_id: book.id, source_kind: 'book', event_kind: 'opening' },
+      select: { id: true },
+    });
+    const openingJournal = await prisma.accountingJournal.findFirstOrThrow({
+      where: { organization_id: organization.id, book_id: book.id, event_id: openingEvent.id }, select: { id: true },
+    });
+    const journalsBefore = await prisma.accountingJournal.count({ where: { organization_id: organization.id, book_id: book.id } });
+
+    // The setup screen retrying after a successful opening: the opening is the one that posted, and it is not posted again.
     const replay = await asClinic(organization.id, (tx) => activateAccountingBook(tx, {
       organizationId: organization.id, bookId: book.id, actorId: owner.id, lines: [], items: [],
     }));
-    const journals = await prisma.accountingJournal.findMany({ where: { organization_id: organization.id, book_id: book.id } });
     expect(replay.replayed).toBe(true);
-    expect(journals).toHaveLength(1);
-    expect(replay.journalId).toBe(journals[0].id);
+    expect(replay.journalId).toBe(openingJournal.id);
+    expect(await prisma.accountingJournal.count({ where: { organization_id: organization.id, book_id: book.id } })).toBe(journalsBefore);
+  });
+
+  it('adds several items on one branch into that branch\'s opening', async () => {
+    const { organization, owner, supplier, branch } = await clinicWithStock('Stock opening several items clinic', '4000', '1500');
+    const second = await asClinic(organization.id, (tx) =>
+      createStockItem(tx, { organizationId: organization.id, actorId: owner.id, sku: 'MASK-1', name: 'Mask', unit: 'box' }));
+    await asClinic(organization.id, (tx) => receiveStock(tx, {
+      organizationId: organization.id, actorId: owner.id, idempotencyKey: `receipt-mask-${second.id}`,
+      body: { supplier_id: supplier.id, branch_id: branch.id, receipt_number: 'R-4', received_on: day,
+        lines: [{ item_id: second.id, quantity_milli: '2000', unit_cost_minor: '2500' }] },
+    }));
+
+    await asClinic(organization.id, (tx) => openLocalBook(tx, { organizationId: organization.id, actorId: owner.id }));
+    const book = await prisma.accountingBook.findUniqueOrThrow({ where: { organization_id: organization.id } });
+    const { inventory, equity } = await accountsOf(organization.id, book.id);
+    const lines = await prisma.accountingJournalLine.findMany({
+      where: { organization_id: organization.id, book_id: book.id },
+      select: { account_id: true, debit_minor: true, credit_minor: true },
+    });
+    // 6000 for the gloves and 5000 for the masks are one inventory line and one equity line, not four.
+    expect(lines).toHaveLength(2);
+    expect(lines.find((line) => line.account_id === inventory)?.debit_minor).toBe(11000n);
+    expect(lines.find((line) => line.account_id === equity)?.credit_minor).toBe(11000n);
+  });
+
+  it('refuses to open a chart that has no inventory account', async () => {
+    const { organization, owner } = await clinicWithStock('Stock opening no accounts clinic');
+    const book = await prisma.accountingBook.findUniqueOrThrow({ where: { organization_id: organization.id } });
+    const scope = { organization_id: organization.id, book_id: book.id };
+    // A chart with an equity account but no inventory mapping: there is nothing to debit the stock to.
+    await prisma.accountingAccount.create({ data: { ...scope, code: '3100', name_en: 'Opening balance equity', name_ar: 'حقوق أرصدة الافتتاح',
+      type: 'equity', statement_key: 'equity', source_mapping: 'opening_equity' } });
+
+    await expect(asClinic(organization.id, (tx) => activateAccountingBook(tx, {
+      organizationId: organization.id, bookId: book.id, actorId: owner.id, lines: [], items: [],
+    }))).rejects.toMatchObject({ status: 409, messageKey: 'accounting.stock_opening_accounts_missing' });
+  });
+
+  it('refuses to open a branch whose stock values below zero', async () => {
+    const { organization, owner, item, branch } = await clinicWithStock('Stock opening negative clinic');
+    const book = await prisma.accountingBook.findUniqueOrThrow({ where: { organization_id: organization.id } });
+    // A branch that issued more than it ever held: the balance is the defect the opening must not carry into the balance sheet.
+    await prisma.accountingStockBalance.update({
+      where: { organization_id_book_id_item_id_branch_id: {
+        organization_id: organization.id, book_id: book.id, item_id: item.id, branch_id: branch.id } },
+      data: { quantity_milli: -1000n, value_minor: -1500n },
+    });
+    await asClinic(organization.id, (tx) => prepareBookSetup(tx, organization.id, owner.id, {
+      cutover_day: day, fiscal_start_month: 1, stock_method: 'moving_average', accounts: [...STARTER_CHART],
+    }));
+
+    await expect(asClinic(organization.id, (tx) => activateAccountingBook(tx, {
+      organizationId: organization.id, bookId: book.id, actorId: owner.id, lines: [], items: [],
+    }))).rejects.toMatchObject({ status: 409, messageKey: 'accounting.stock_opening_negative' });
   });
 
   it('opens a clinic with no stock exactly as before', async () => {
