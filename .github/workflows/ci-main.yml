@@ -51,10 +51,16 @@ on:
       # from `deploy/backup/Dockerfile` directly (`rehearse-local.sh`) and never reads compose.
       - 'server/prisma/migrations/**'
 
-# A merge must never cancel the run before it: this is the verdict on the merged tree, so every run is its own group.
+# #559: the newest master push cancels the one before it. Only the tip is deployable, and the older tree was proved on its
+# pull request; six queued runs for six merges held the runners for trees nobody could deploy. What this gives up: a commit
+# that was the tip for a few minutes has no green run of its own and no images. The sweep below calls that `superseded`.
+#
+# Both halves of the name are needed, because a group is shared by every run that names it. Without `github.ref` a pull
+# request with a migration, or a dispatch from any branch, cancels master; without `github.event_name` a merge cancels the
+# nightly backup drill. Re-running an old master run also joins the group, and cancels the tip if the tip is still running.
 concurrency:
-  group: ci-main-${{ github.run_id }}
-  cancel-in-progress: false
+  group: ci-main-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

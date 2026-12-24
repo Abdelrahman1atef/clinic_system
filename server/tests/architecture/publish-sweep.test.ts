@@ -92,6 +92,52 @@ describe('the publish sweep', () => {
     expect(out).toContain('concluded cancelled without its images');
   });
 
+  /**
+   * #559: the newest master push cancels the one before it, so a cancelled run with a newer one after it is the ordinary result of merging twice in an
+   * afternoon. The window is newest first, as `git log` lists it.
+   */
+  const cancelled = (id: number, sha: string) =>
+    commit({ sha: sha.repeat(40), imageExists: false, run: { id, status: 'completed', conclusion: 'cancelled', startedAt: '2026-12-16T12:00:00Z' } });
+
+  it('reports a cancelled run as superseded when a newer commit has a run, and names that commit', () => {
+    const { status, out } = sweep({ commits: [commit({ sha: 'd'.repeat(40) }), cancelled(20, 'e')] });
+    expect(status).toBe(0);
+    expect(out).toContain('superseded: eeeeeeee');
+    expect(out).toContain('dddddddd');
+  });
+
+  it('fails a cancelled run that nothing newer superseded, however many older commits are fine', () => {
+    const { status, out } = sweep({ commits: [cancelled(21, 'e'), commit({ sha: 'd'.repeat(40) })] });
+    expect(status).toBe(1);
+    expect(out).toContain('run 21 concluded cancelled without its images');
+  });
+
+  it('does not take a documentation-only commit for the one that superseded it', () => {
+    // A push the filter ignores starts no run, so it cancelled nothing - and its tree is the same code, still without images. Calling this superseded
+    // would leave the newest code on master with no images and the sweep green.
+    const { status, out } = sweep({ commits: [commit({ sha: 'd'.repeat(40), files: ['specs/079/notes.md'], imageExists: false, run: null }), cancelled(22, 'e')] });
+    expect(status).toBe(1);
+    expect(out).toContain('run 22 concluded cancelled without its images');
+  });
+
+  it('fails the newest of an afternoon of cancelled runs, and only that one', () => {
+    const { status, out } = sweep({ commits: [cancelled(25, 'c'), cancelled(24, 'd'), cancelled(23, 'e')] });
+    expect(status).toBe(1);
+    expect(out).toContain('1 of 3 commits');
+    expect(out).toContain('run 25 concluded cancelled without its images');
+  });
+
+  it.each([
+    ['success', 'completed', 'success', 'concluded success without its images'],
+    ['failure', 'completed', 'failure', 'concluded failure without its images'],
+    ['a run past the bound', 'queued', null, 'past the 6h bound'],
+  ])('still fails %s with no images when a newer commit is fine: only a cancelled run can be superseded', (_name, runStatus, conclusion, said) => {
+    const missing = commit({ sha: 'e'.repeat(40), imageExists: false, run: { id: 26, status: runStatus, conclusion, startedAt: '2026-12-16T05:00:00Z' } });
+    const { status, out } = sweep({ commits: [commit({ sha: 'd'.repeat(40) }), missing] });
+    expect(status).toBe(1);
+    expect(out).toContain(said);
+  });
+
   it('accepts a known-missing commit and reports the rest of the window', () => {
     const sha = 'b'.repeat(40);
     const { status, out } = sweep({ knownMissing: [sha], commits: [commit({ sha, imageExists: false, run: null }), commit()] });
