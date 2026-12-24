@@ -294,7 +294,9 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/credit-notes`, permission: 'invoices:read' },
   // 022 US3: payments — the probe invoice is a draft, so an allowed role is refused by state (409), never by grant (403)
   { method: 'get', path: () => '/api/v1/payments', permission: 'payments:read' },
-  // v1.63.12 (§12 rule 46): the data of the 80 mm collection ticket of one payment - Payments Read.
+  // v1.63.12 (§12 rule 46): the data of the 80 mm collection ticket of one payment - **Payments Read, and the branch the invoice
+  // belongs to** (#446, Owner's decision 2026-12-22). The `self` scope narrows the payments work lists (rule 37), not this document,
+  // so the grant below is the whole of the permission; the branch is checked in `paymentTicket` and refuses with 403.
   { method: 'get', path: (c) => `/api/v1/payments/${(c as MatrixCtx).paymentId}/ticket`, permission: 'payments:read' },
   // v1.63.13 (§12 rule 47, §20): the cash count - read ((a) own), record, review, void (Owner only).
   { method: 'get', path: () => '/api/v1/billing/cash-position', permission: 'cash_counts:read' },

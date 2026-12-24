@@ -60,6 +60,11 @@ const lockPaymentEpisode = async (tx: invoiceRepo.Tx, invoiceId: string, actor: 
  */
 
 export type Actor = invoiceService.Actor;
+/** The two grants this endpoint judges by: can the caller read the invoice at all, and is their payments read whole or own-only. */
+export interface TicketAccess {
+  invoiceRead: 'all' | 'summary' | 'none';
+  paymentsRead: 'own' | 'all';
+}
 export type RequestMeta = invoiceService.RequestMeta;
 
 const moneyOf = (d: { toString(): string }) => money(d.toString());
@@ -561,13 +566,32 @@ export const refundPayment = async (paymentId: string, input: RefundInput, actor
 };
 
 /**
- * v1.63.12 (MVP §12 rule 46): `GET /payments/:id/ticket` - everything the 80 mm *Payment receipt* of one payment prints. Payments Read: a reader limited to their own collections
- * (rule 37) gets the tickets of the payments they took; another's, or one of a branch the reader does not work in, is simply not found.
+ * v1.63.12 (MVP §12 rule 46): `GET /payments/:id/ticket` - everything the 80 mm *Payment receipt* of one payment prints.
+ *
+ * **Who may read it - the Owner's rule of 24 Dec:** a reader may print the ticket if they collected the payment, OR they can read the
+ * invoice at all (a full or a summary read), OR their Payments Read is `all`; and in every case they must work in the branch the invoice
+ * belongs to. This is WIDER than master for exactly one case - a summary invoice reader who is not the collector, whom master refused -
+ * and that widening is deliberate, not an oversight.
+ *
+ * The refusals are distinct facts: a payment that is not in this organisation does not exist (`404`); one in a branch the reader does not
+ * work in is not theirs to read (`403`, `billing.payment_branch_forbidden`); and a reader who satisfies none of the three arms gets the
+ * same `404` a payment that is not there gets. The `404` this route used to answer for a payment on the reader's own screen was the
+ * defect: it said the payment was missing when it was merely elsewhere.
  */
-export const paymentTicket = async (id: string, actor: Actor, scope: ListScope) => {
+export const paymentTicket = async (id: string, actor: Actor, access: TicketAccess) => {
+  // The Owner's rule (24 Dec): a reader may print the ticket if they collected the payment, OR they can read the invoice at all, OR
+  // their Payments Read is `all`. A reader who satisfies none of the three gets the answer a payment outside this organisation gets.
+  // This is WIDER than master for one case - a summary invoice reader who is not the collector, whom master refused - and that
+  // widening is deliberate. Tenant and branch are unchanged above: another organisation is 404, another branch is 403.
   const row = await repo.findForTicket(id, actor.organization_id);
-  if (!row || !worksIn(row.invoice.branch_id) || (scope !== 'all' && row.received_by !== actor.id)) throw notFound('billing.payment_not_found');
+  if (!row) throw notFound('billing.payment_not_found');
+  if (!worksIn(row.invoice.branch_id)) throw forbidden('billing.payment_branch_forbidden');
+  const collected = row.received_by === actor.id;
+  if (!collected && access.invoiceRead === 'none' && access.paymentsRead !== 'all') throw notFound('billing.payment_not_found');
   const documents = await runDocumentsOf(actor.organization_id, row.invoice.id);
   const document = documents.find((d) => d.kind === 'invoice' && d.buyer_kind === 'patient') ?? null;
+  // The ticket shows what the invoice's own print shows: `payment.ticket.ts` draws the Phase 1 QR only when the invoice carries its
+  // seller row, the same `einvoice_seller && einvoice_qr` rule `invoice.service` uses to build `phase1` for the PDF. The QR question
+  // is left exactly as it was here: #446 records field visibility as undecided between the two owners, so this change does not settle it.
   return buildTicket(row, { documentQr: document ? { qr: document.qr, test: document.test } : null });
 };

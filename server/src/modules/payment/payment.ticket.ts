@@ -44,9 +44,12 @@ export const buildTicket = (row: TicketRow, source: InvoiceQrSource) => {
   const discountValue = units(invoice.discount_amount);
   const filePct = invoice.discount_pct ? Number(invoice.discount_pct.toString()) : 0;
   const insurerTotal = units(invoice.insurer_total);
+  // #446: the same visibility rule the invoice PDF draws by. A Phase 1 invoice's own QR is only printed when the invoice also
+  // carries its seller row - `invoice.service` `detailOf` builds `phase1` from `einvoice_seller && einvoice_qr`, and the PDF
+  // renders no QR block without it. Mirroring that here keeps a reprint from showing a QR the invoice's own print hides.
   const qr: TicketQr | null = source.documentQr
     ? { text: source.documentQr.qr, test: source.documentQr.test }
-    : invoice.einvoice_qr
+    : invoice.einvoice_seller && invoice.einvoice_qr
       ? { text: invoice.einvoice_qr, test: false }
       : null;
 

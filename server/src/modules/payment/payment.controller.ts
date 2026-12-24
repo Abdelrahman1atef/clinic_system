@@ -4,6 +4,7 @@ import * as paymentService from './payment.service';
 import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
+import * as permissionService from '../permission/permission.service';
 import { clientIp, userAgent } from '../../shared/request-meta';
 import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 import * as refundApproval from './payment.refund-approval';
@@ -78,5 +79,23 @@ export const declineRefundRequest = async (req: Request, res: Response) =>
 export const withdrawRefundRequest = async (req: Request, res: Response) =>
   successResponse(res, await refundApproval.closeRefundRequest(req.params.id as string, actorOf(req), 'withdrawn', req.body.reason as string | undefined));
 
-/** `GET /payments/:id/ticket` - v1.63.12, MVP §12 rule 46 (Payments Read; a narrower grant gets the reader's own collections' tickets only). */
-export const getTicket = async (req: Request, res: Response) => successResponse(res, await paymentService.paymentTicket(req.params.id as string, actorOf(req), scopeOf(req)));
+/**
+ * `GET /payments/:id/ticket` - v1.63.12, MVP §12 rule 46. **Payments Read, and the branch the invoice belongs to** (Owner's decision,
+ * 2026-12-22, #446): a reader with the grant reprints the slip of a payment a colleague recorded. The `self` scope narrows the payments
+ * *work lists* - rule 37's one person's collections of a day - and deliberately does not narrow a single document about a payment the
+ * reader can already see on an invoice, which is what `permissions.ts` already says beside the row: "a patient's or an invoice's
+ * payments stay whole". So `scopeOf` is not consulted here, and the branch is checked in `paymentTicket`.
+ */
+/** The two grants the ticket judges by, resolved the same way the invoice and payment routes resolve theirs. */
+const ticketAccessOf = async (req: Request): Promise<paymentService.TicketAccess> => {
+  const grants = (await permissionService.effectivePermissions(currentUser(req).id)) ?? [];
+  const scopes = permissionService.permissionScopes(grants);
+  const invoice = scopes['invoices:read'];
+  return {
+    invoiceRead: invoice === 'all' || invoice === 'summary' ? invoice : 'none',
+    paymentsRead: scopes['payments:read'] === 'all' ? 'all' : 'own',
+  };
+};
+
+export const getTicket = async (req: Request, res: Response) =>
+  successResponse(res, await paymentService.paymentTicket(req.params.id as string, actorOf(req), await ticketAccessOf(req)));
