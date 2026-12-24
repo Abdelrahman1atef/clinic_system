@@ -7161,14 +7161,15 @@
     "regenerate_hint": "Enter a current code. The old recovery codes will stop working.",
     "turned_off": "Two-step sign-in is off.",
     "require_all": "Require two-step sign-in for everyone",
-    "require_all_hint": "Every staff member must set up an authenticator before their next sign-in. Owners and Admins always need one.",
+    "require_all_hint": "Every staff member must set up an authenticator before their next sign-in.",
     "factor_column": "Two-step",
     "reset_factor": "Reset second factor",
-    "reset_confirm": "Clear {{name}}'s authenticator and recovery codes? They are told by e-mail and set up a new one at their next sign-in if it is required.",
+    "reset_confirm": "Clear {{name}}'s authenticator and recovery codes? They are told by e-mail. No new one is set up while two-step sign-in is off.",
     "reset_done": "The second factor was reset.",
     "codes_left": "Recovery codes left: {{count}}",
     "dev_skip": "Skip for now (development only)",
-    "dev_skip_hint": "Shown on a development server only. You will be asked again at the next sign-in."
+    "dev_skip_hint": "Shown on a development server only. You will be asked again at the next sign-in.",
+    "require_all_off_hint": "Two-step sign-in is off on this installation, so this setting is stored but changes nothing. It comes back if the feature does."
   },
   "theme": {
     "label": "Theme",

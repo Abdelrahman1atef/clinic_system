@@ -113,6 +113,8 @@ function weekDayOptions(language: string) {
 
 export default function AdminOrg() {
   const { user, updateUser } = useAuth();
+  // #694: whether this installation has a second factor at all. The same read the account's own security card makes.
+  const mfaAvailable = user?.capabilities?.mfa !== false;
   const { t, i18n } = useTranslation();
   const [org, setOrg] = useState<organizationsApi.Organization | null>(null);
   /** The record the server last returned: the baseline a save compares against, so it writes only what the owner changed. */
@@ -310,15 +312,19 @@ export default function AdminOrg() {
                 }}
               />
             </div>
+            {/* #694: the second factor is off on every profile, so this setting stores a value and changes nothing. It stays visible and disabled, with a
+                line that says so - hiding it would leave a setting an owner once turned on with no trace, and the wording it used to carry ("every staff
+                member must set up an authenticator; Owners and Admins always need one") would have been a promise the product does not keep. */}
             <div className="flex items-center justify-between gap-ds-4 rounded-md border border-border bg-surface-subtle p-ds-4">
               <div>
                 <p className="text-md font-medium text-text">{t('mfa.require_all')}</p>
-                <p className="text-sm text-text-secondary">{t('mfa.require_all_hint')}</p>
+                <p className="text-sm text-text-secondary">{mfaAvailable ? t('mfa.require_all_hint') : t('mfa.require_all_off_hint')}</p>
               </div>
               <Toggle
                 name="mfa_required_for_all"
                 aria-label={t('mfa.require_all')}
                 checked={!!org.mfa_required_for_all}
+                disabled={!mfaAvailable}
                 onChange={(next) => {
                   setOrg((prev) => (prev ? { ...prev, mfa_required_for_all: next } : prev));
                   setSuccess(null);

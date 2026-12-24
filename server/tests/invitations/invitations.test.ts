@@ -1,7 +1,9 @@
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import app from '../../src/app';
-import { env } from '../../src/config/env';
+import { env, capabilitiesOf } from '../../src/config/env';
+import * as mfaService from '../../src/modules/mfa/mfa.service';
+import { runAsOrganization } from '../../src/shared/request-context';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
@@ -129,13 +131,35 @@ describe('staff invitations', () => {
     expect(await prisma.user.count({ where: { email: 'too-many@clinic.test' } })).toBe(0);
   });
 
-  it('asks an invited Admin to set up the second factor first when it is required', async () => {
+  /**
+   * #694 inverted: this case expected `{ challenge: 'factor_setup', challenge_token }` after an invitation was accepted, because the sign-in that ends
+   * an invitation asked for the second step. With the capability off it signs the person in - so the HTTP case below is the shipped behaviour, and the
+   * challenge is kept reachable at the service boundary with a literal capability, which is what `challengeKind` and `signInAfterPasswordSet` now take.
+   * On a reversal the HTTP-level case would have to be written again; this pair is what covers the flow until then.
+   */
+  it('signs an invited Admin in with no second step, and still answers a challenge when the profile asks for one', async () => {
     await useLimits(ctx.organizationId, {});
-    setEnforcement(true);
     await invite({ email: 'admin2@clinic.test', role_ids: [ctx.roles.admin] });
     const res = await accept(linkFor('admin2@clinic.test')!);
     expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ challenge: 'factor_setup', challenge_token: expect.any(String) });
+    expect(res.body.data.challenge).toBeUndefined();
+    expect(res.body.data.challenge_token).toBeUndefined();
+    // The clinic realm's session carries `token` (the platform realm's carries `access_token`); the point is that a session came back at all.
+    expect(typeof res.body.data.token).toBe('string');
+
+    // What a reversal turns back on, asked of the function that decides it: with the capability the profile used to have, an invited Admin who has no
+    // factor yet must set one up before a session exists. Asked here rather than through the route because the route no longer carries a capability -
+    // so on a reversal the HTTP-level case above would have to be written again, and this is the coverage the flow keeps until then.
+    await invite({ email: 'admin3@clinic.test', role_ids: [ctx.roles.admin] });
+    const invitedAdmin = await prisma.user.findFirstOrThrow({ where: { email: 'admin3@clinic.test' } });
+    // The capability alone is not enough: `isRequired` reads `MFA_ENFORCE_PRIVILEGED` for the privileged-role rule, and the harness sets it false for
+    // every jest run so the thousands of sign-ins that are not about the factor keep working. Both halves have to be asked for, as the product had them.
+    setEnforcement(true);
+    // The organisation context is not optional: `users` is FORCE RLS on `organization_id`, so `challengeKind`'s `findFactorUser` reads nobody without it
+    // and answers null whatever the capability says. `mfa/sign-in.test.ts` wraps its own calls the same way.
+    expect(await runAsOrganization(ctx.organizationId, () => mfaService.challengeKind(invitedAdmin.id, { ...capabilitiesOf(env), mfa: true }))).toBe('factor_setup');
+    setEnforcement(false);
+    expect(await runAsOrganization(ctx.organizationId, () => mfaService.challengeKind(invitedAdmin.id))).toBeNull();
   });
 
   it('is for Users Write holders only', async () => {

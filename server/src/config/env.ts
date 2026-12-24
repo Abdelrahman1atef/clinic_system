@@ -361,13 +361,14 @@ export const env = {
   /** Relying-party display name shown by the passkey prompt. */
   WEBAUTHN_RP_NAME: optional('WEBAUTHN_RP_NAME', 'Clinic platform'),
   /**
-   * Whether holding the `owner` or `admin` role makes the second factor mandatory (MVP v1.23 §6 rule 22, SC-005).
+   * **Inert since #694** (owner's decision of 2026-12-24: no second factor on any profile). There is no factor for an Owner or Admin to be required to
+   * use, so this flag no longer decides anything and no start-up reads it. It is still parsed so an existing environment file that sets it keeps
+   * loading instead of failing on an unknown key; setting it, in either direction, changes nothing.
    *
-   * On unless turned off, **in production too** — but it is a setting, not a constant, and #360 is why. It used to be `production ? true : flag(...)`, with a
-   * start-up refusal on top, so an installation could not turn it off even deliberately: every other store and policy in this tree has a seam and this one had
-   * none, which meant a support case had no setting to change. The default is unchanged and the start-up warns loudly when it is off; what changed is that a
-   * clinic whose Owner cannot complete an enrolment has a way out that is not a code change. The test harness sets it to `false` so the thousands of sign-ins
-   * that are not about the factor keep working. An enrolled factor and the organisation's *require for everyone* setting always apply.
+   * #360 is the history: this used to be a setting rather than a constant, with a start-up refusal on the hosted profile so a clinic could not run
+   * without a factor. The refusal was right while the factor existed and became a trap the moment it did not - it would have stopped a hosted
+   * installation from starting over a setting that does nothing. Do not add a new rule that reads this flag; if the factor comes back, it comes back
+   * with its own switch.
    */
   MFA_ENFORCE_PRIVILEGED: flag('MFA_ENFORCE_PRIVILEGED', true),
 
@@ -483,14 +484,15 @@ export type DeploymentCapabilities = {
    */
   singleTenant: boolean;
   /**
-   * 079 (owner decision, 2026-12-23): **the second factor is a hosted feature.** A clinic installs this on one machine, the person who set it up is the
-   * person standing at it, and the phone would be the only key to the clinic's own records - so the local profile has no authenticator at all: no
-   * enrolment step after the password, no six-digit prompt, and no enforcement for an account that enrolled one before this changed. `hosted` keeps it
-   * exactly as it was, because there a clinic manager's account is reachable from anywhere.
+   * **The second factor is off, on every profile - the owner's decision of 2026-12-24.** It was a hosted-only feature from 2026-12-23; he then had it
+   * removed from hosted as well, and was told once, plainly, what that costs: hosted is the only surface reachable from the internet, so a leaked
+   * password now stands between someone and a clinic's patient records with nothing behind it. He confirmed. This is a decision, not an oversight, and
+   * the record of it - what it costs, what is left, and what is not covered - is #695.
    *
-   * The feature is not removed: the endpoints, the tables and their tests stay, and `MFA_ENFORCE_PRIVILEGED` still turns the *requirement* off on
-   * hosted. This flag is the profile-level switch, and it is checked before both the privileged rule and the organisation's `mfa_required_for_all` -
-   * "off for a local installation" that a setting could switch back on is not off, and the account it would lock out is the clinic's only Owner.
+   * The feature is not deleted, so this is one line to reverse: the endpoints, the tables, the enrolment and challenge code and their tests all stay, and
+   * they still work when a capability object asks for them - which is what the cases that exercise those endpoints hand in explicitly. What no
+   * installation asks for any more is the requirement itself, and this flag is checked before both the privileged rule and the organisation's
+   * `mfa_required_for_all`, so neither can switch it back on. An account that enrolled a factor on a build that asked for one signs in without it.
    */
   mfa: boolean;
 };
@@ -508,7 +510,9 @@ export const capabilitiesOf = (vars: Pick<typeof env, 'DEPLOYMENT_PROFILE' | 'LO
     heartbeat: local ? 'file' : 'external',
     trial: !local,
     singleTenant: local,
-    mfa: !local,
+    // The owner's decision of 2026-12-24: no second factor on any profile. Kept as a capability rather than removed with the code, so reversing it is
+    // this line and the client contract does not change shape when it happens.
+    mfa: false,
   };
 };
 
@@ -631,13 +635,10 @@ export const assertNoDeveloperSwitches = (vars: typeof env = env): void => {
   if (vars.DEV_QUICK_LOGIN_ANY_ADDRESS) throw new Error('DEV_QUICK_LOGIN_ANY_ADDRESS is refused outside development');
   if (vars.DEV_TIME_TRAVEL) throw new Error('DEV_TIME_TRAVEL is refused outside development — it moves the clock');
   if (vars.NODE_ENV === 'development') throw new Error('NODE_ENV=development with APP_ENV=' + vars.APP_ENV + ' is refused — stack traces would reach the browser; set NODE_ENV=production');
-  // #360: the second factor is a setting for the local profile only, and the narrowest reading of "a clinic install". A clinic's Owner enrols a TOTP factor at
-  // the first sign-in, which needs no network - but if that enrolment cannot be completed on a particular machine, the installation that may turn the
-  // requirement off is the one whose sessions already live in its own database. A hosted deployment keeps the hard refusal: it has mail, it has staff, and
-  // turning the factor off there is the thing this rule exists to prevent.
-  if (!vars.MFA_ENFORCE_PRIVILEGED && vars.SESSION_STORE !== 'postgres') {
-    throw new Error('MFA_ENFORCE_PRIVILEGED=false is refused unless this installation runs the local profile (SESSION_STORE=postgres) — Owners and Admins must use a second factor');
-  }
+  // #694: the second factor is gone on every profile, so the #360 refusal below it had to go too. It refused a hosted start-up that set
+  // MFA_ENFORCE_PRIVILEGED=false, which was right while the factor existed and became a start-up failure over a setting that no longer does anything -
+  // the one shape of dead code that stops an installation rather than sitting quietly. The flag is still parsed (an existing environment file must keep
+  // loading); nothing reads it.
 };
 
 export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => {

@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { env, isTest, capabilitiesOf } from '../../config/env';
+import { env, isTest, capabilitiesOf, type DeploymentCapabilities } from '../../config/env';
 import { logger } from '../../config/logger';
 import { AppError } from '../../shared/errors';
 import { sendMail } from '../../shared/mailer';
@@ -762,7 +762,13 @@ export const resetPassword = async (token: string, newPassword: string, ctx: Ses
  * §6 rule 25, §26 G21): records the change and, for an active account, opens a session — or first asks for the second
  * factor when the user has, or must set up, one (028 FR-033). `null` for an account that may not sign in.
  */
-export const signInAfterPasswordSet = async (userId: string, ctx: SessionContext, meta: ResetMeta, description: string) => {
+export const signInAfterPasswordSet = async (
+  userId: string, ctx: SessionContext, meta: ResetMeta, description: string,
+  // #694: the profile's capabilities, read per call like `challengeKind` and `isRequired` do. The route passes nothing and gets the running
+  // installation's; a case that still exercises the second step passes a literal, which is what keeps the old assertion reachable after the
+  // capability went off.
+  able: DeploymentCapabilities = capabilitiesOf(env)
+) => {
   const user = await authRepository.findUserById(userId);
   if (!user) return null;
   const entry = { organization_id: user.organization_id, branch_id: user.branch_id, user_id: user.id, entity_type: 'user', entity_id: user.id, changes: null, ...meta };
@@ -770,7 +776,7 @@ export const signInAfterPasswordSet = async (userId: string, ctx: SessionContext
   if (user.status !== 'active') return null;
 
   // 028 (FR-033): never a session for someone who has — or must set up — a second factor without that step.
-  const challenge = await runAsOrganization(user.organization_id, () => mfaService.challengeKind(user.id));
+  const challenge = await runAsOrganization(user.organization_id, () => mfaService.challengeKind(user.id, able));
   if (challenge) return issueFactorChallenge(user, challenge);
 
   await Promise.all([authRepository.updateLastLogin(user.id), identityService.touchLogin(user.identity_id, user.id)]);

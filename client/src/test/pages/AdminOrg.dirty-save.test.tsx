@@ -33,6 +33,27 @@ const organization = (overrides: Partial<organizationsApi.Organization> = {}): o
   ...overrides,
 });
 
+/**
+ * #694: the second factor is off on every profile, so the organisation's "require for everyone" setting stores a value and changes nothing. The screen
+ * says that instead of promising a rule the product no longer keeps - and the control is disabled, because a toggle that appears to work is worse than
+ * no toggle.
+ */
+describe('the second-factor setting on an installation without one', () => {
+  it('is disabled, and the hint says it changes nothing', async () => {
+    const org = organization();
+    vi.mocked(organizationsApi.get).mockResolvedValue({ ...org });
+    vi.mocked(organizationsApi.fetchLogo).mockRejectedValue(makeApiError(404, 'No logo'));
+    const owner = {
+      ...adminUser, roles: ['owner'], capabilities: { mfa: false },
+      organization: { id: org.id, name: org.name, name_ar: org.name_ar ?? null },
+    };
+    renderPage(<><OrgLogo /><AdminOrg /></>, { route: '/admin/org', path: '/admin/org', user: owner });
+    const toggle = await screen.findByRole('checkbox', { name: /Require two-step sign-in/ });
+    expect(toggle).toBeDisabled();
+    expect(screen.getByText(/off on this installation, so this setting is stored but changes nothing/i)).toBeInTheDocument();
+  });
+});
+
 const mount = (org: organizationsApi.Organization) => {
   const owner = { ...adminUser, roles: ['owner'], organization: { id: org.id, name: org.name, name_ar: org.name_ar ?? null } };
   return renderPage(<><OrgLogo /><AdminOrg /></>, { route: '/admin/org', path: '/admin/org', user: owner });

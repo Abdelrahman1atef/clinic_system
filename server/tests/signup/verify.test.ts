@@ -84,13 +84,15 @@ describe('POST /api/public/signup/verify', () => {
     expect((await request(app).post(`${API}/signup/verify`).send({ token })).status).toBe(400);
   });
 
-  it('asks the new Owner to set up the second factor when it is required', async () => {
+  it('signs the new Owner straight in, even with enforcement on, because no profile asks for a second factor', async () => {
+    // Inverted, not deleted: this case asserted the set-up step for a new Owner on a hosted build. The owner removed the second factor from every
+    // profile on 2026-12-24, so what a new Owner gets now is the session itself - and a change that quietly puts the step back fails here.
     setEnforcement(true);
     const token = await signUpAndGetToken({ email: 'owner-mfa@clinic.test', clinic_name: 'Factor Clinic' });
     const res = await request(app).post(`${API}/signup/verify`).send({ token });
     expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ challenge: 'factor_setup', challenge_token: expect.any(String) });
-    expect(res.body.data).not.toHaveProperty('token');
+    expect(res.body.data).not.toHaveProperty('challenge');
+    expect(res.body.data.token).toEqual(expect.any(String));
   });
 
   // 049 (MVP v1.47 §5 SR2, SR8; §26 G21): "Do you also treat patients?" — kept on the pending sign-up, then the Owner is created a

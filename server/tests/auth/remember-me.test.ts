@@ -5,6 +5,7 @@ import redis from '../../src/config/redis';
 import { resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, sessionCookieOf, sameSite, ADMIN_EMAIL, ADMIN_PASSWORD, type SeededContext } from '../setup/auth';
 import { enrolFactor, freshCode } from '../setup/mfa';
+import { issueChallenge } from '../../src/shared/challenge';
 import {
   hashToken, IDLE_KEY, REFRESH_KEY, REFRESH_TOKEN_TTL_SECONDS, REMEMBERED_ABSOLUTE_SECONDS, REMEMBERED_IDLE_SECONDS, SESSION_ABSOLUTE_SECONDS,
   SESSION_IDLE_SECONDS,
@@ -101,16 +102,18 @@ describe('remember me', () => {
     expect(await redis.ttl(REFRESH_KEY(fresh))).toBeLessThanOrEqual(10 * DAY + 60);
   });
 
-  it('a ticked box does not finish the sign-in without a valid code, and the session it opens is the long one', async () => {
+  it('a ticked box opens the long session with the password alone, and the code endpoint still refuses what it should', async () => {
     const { secret } = await enrolFactor(ctx.userId);
 
+    // Since the owner's decision of 2026-12-24 no profile asks for a second factor, so the ticked box no longer decides whether a code is asked for:
+    // the password opens the session and the cookie's lifetime is the remembered one. The endpoint below is kept, and exercised with a challenge
+    // minted directly, because it is what a reversal would turn back on.
     const challenged = await signIn({ remember_me: true });
     expect(challenged.status).toBe(200);
-    expect(challenged.body.data.challenge).toBe('code');
-    // No session and no session cookie at all until the second step is taken, ticked box or not - asserted on the header
-    // itself, because a cookie with no Max-Age would also read as a null age.
-    expect(sessionCookies(challenged)).toEqual([]);
-    const token = challenged.body.data.challenge_token as string;
+    expect(challenged.body.data.challenge).toBeUndefined();
+    // `remembered` travels in the challenge, not in the cookie the second step is asked from: a challenge minted without it is the ordinary session,
+    // which is exactly what the assertion at the end of this case is about.
+    const token = await issueChallenge('clinic', { user_id: ctx.userId, organization_id: ctx.organizationId, purpose: 'code', remembered: true });
 
     const wrong = await request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: token, code: '000000' });
     expect(wrong.status).toBe(401);

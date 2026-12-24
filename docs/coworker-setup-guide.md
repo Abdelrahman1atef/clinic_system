@@ -71,13 +71,13 @@ DB_BYPASS_PASSWORD=<another local password>
 JWT_SECRET=<any long random string>
 PLATFORM_JWT_SECRET=<a different long random string, 32+ characters>
 DEV_QUICK_LOGIN=true                # one-click sign-in buttons (development only)
-MFA_ENFORCE_PRIVILEGED=false        # optional: lets Owners/Admins sign in without a second factor on your machine
 ```
 
 - Keep `NODE_ENV=development`, `REDIS_HOST=localhost`, `REDIS_PORT=6379`, `REDIS_DB=0`. Leave `REDIS_PASSWORD` empty unless
   you set one on Redis.
-- `MFA_ENFORCE_PRIVILEGED` is **on by default**: an Owner or Admin signing in with a password is asked to set up an
-  authenticator. Turn it off locally unless you are testing the second factor (it is always on in production).
+- There is **no second factor** any more (#694): an Owner or Admin signs in with a password. `MFA_ENFORCE_PRIVILEGED` is
+  still read from the environment so an older file keeps loading, but it no longer changes anything - setting it either way
+  has no effect.
 - `PLATFORM_MASTER_KEY_FILE` can stay empty locally (a development key is used and a warning is logged). If you set it,
   the file must be JSON — `{ "keys": { "k1": "<base64 of 32 random bytes>" } }` — and `PLATFORM_MASTER_KEY_ID` must be
   one of its keys; the API now refuses to start otherwise.
@@ -370,7 +370,7 @@ lanes (`AGENTS.md` §0):
 | `column ... organization_id does not exist` | Migrations not applied to the database you are using: `npm run prisma:deploy`. |
 | Prisma "migration was modified after it was applied" | You have an older dev database. Use a fresh one (`docker exec clinic_postgres psql -U postgres -c "CREATE DATABASE clinic_system_dev2"`, point `DB_NAME` at it) — only reset a database that holds nothing you need. |
 | Login works but pages are empty / 403 | Re-run `npm run seed`; check the user's role. |
-| Signing in as an Owner/Admin asks for an authenticator code | `MFA_ENFORCE_PRIVILEGED` is on (the default) — set it to `false` locally or set up an authenticator. |
+| Signing in as an Owner/Admin asks for an authenticator code | It does not any more (#694) — a build that still asks is older than that change. |
 | Dental chart says "not part of your clinic plan" although the plan includes it | The clinic has no specialty (clinics made by `bootstrap`/`demo-clinic` before 2026-10-20). Console → the clinic → **Edit specialties** → Dentistry. |
 | Subscription page: "No plans are available right now" | Publish a plan in the console (step 11). |
 | *Send* stays disabled in the message dialog ("Placeholders without a value: {{branch_phone}}") | The branch and the clinic have no phone: **Branch settings** → edit the branch → phone. |

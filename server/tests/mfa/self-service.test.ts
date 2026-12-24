@@ -10,6 +10,7 @@ import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
 import { PLATFORM_API, createAdmin, platformBearer, platformSignIn, stepUp, type PlatformSessionInfo } from '../setup/platform';
 import { settle } from '../../src/modules/platform-audit/platform-audit.service';
 import * as authRepository from '../../src/modules/auth/auth.repository';
+import { issueChallenge } from '../../src/shared/challenge';
 import bcrypt from 'bcryptjs';
 
 /** 028 US7 (MVP v1.23 §6 rule 22, FR-034, FR-035): the user's own factor, an administrator's reset and the console's reset. */
@@ -76,10 +77,12 @@ describe('own factor', () => {
     expect(fresh.status).toBe(200);
     expect(fresh.body.data.recovery_codes).toHaveLength(10);
     expect(outbox.some((m) => m.to === me.email && m.subject === msg('mail.factor_regenerated_subject'))).toBe(true);
-    const signIn = await request(app).post('/api/v1/auth/login').send({ email: me.email, password: ADMIN_PASSWORD });
-    const oldCode = await request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: signIn.body.data.challenge_token, recovery_code: on.recoveryCodes[0] });
+    // A challenge is minted here rather than taken from a sign-in: since the owner's decision of 2026-12-24 a sign-in never issues one, and the
+    // endpoint it feeds is kept and still has to refuse a replaced code.
+    const token = await issueChallenge('clinic', { user_id: me.userId, organization_id: ctx.organizationId, purpose: 'code' });
+    const oldCode = await request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: token, recovery_code: on.recoveryCodes[0] });
     expect(oldCode.status).toBe(401);
-    const newCode = await request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: signIn.body.data.challenge_token, recovery_code: fresh.body.data.recovery_codes[0] });
+    const newCode = await request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: token, recovery_code: fresh.body.data.recovery_codes[0] });
     expect(newCode.status).toBe(200);
     await authRepository.clearLoginFailures(me.userId);
 
@@ -91,15 +94,19 @@ describe('own factor', () => {
     expect((await factor(me.token)).body.data.enrolled).toBe(false);
   });
 
-  it('refuses to turn it off where it is required (403 mfa_required)', async () => {
+  /**
+   * #694 inverted: this refused the removal with 403 `mfa_required` while the organisation required a factor of everyone. Nothing is required any more -
+   * the profile decides before the organisation's setting - so the removal goes through even with the setting on, which is what this proves now. The
+   * refusal's own code stays in the service for a reversal.
+   */
+  it('lets a person turn it off even where the organisation asks everyone to keep one (#694)', async () => {
     const me = await createUserWithRoles(app, ctx, ['receptionist']);
     const on = await turnOn(me.token);
     await prisma.organization.update({ where: { id: ctx.organizationId }, data: { mfa_required_for_all: true } });
     try {
       const res = await request(app).delete('/api/v1/users/me/factor').set(bearer(me.token)).send({ code: await freshCode(me.userId, on.secret) });
-      expect(res.status).toBe(403);
-      expect(res.body.message).toBe(msg('errors.mfa_required'));
-      expect((await factor(me.token)).body.data).toMatchObject({ enrolled: true, required: true });
+      expect(res.status).toBe(204);
+      expect((await factor(me.token)).body.data).toMatchObject({ enrolled: false, required: false });
     } finally {
       await prisma.organization.update({ where: { id: ctx.organizationId }, data: { mfa_required_for_all: false } });
     }
@@ -126,7 +133,9 @@ describe('the organisation setting', () => {
     const on = await request(app).put(`/api/v1/organizations/${ctx.organizationId}`).set(bearer(admin.token)).send({ mfa_required_for_all: true });
     expect(on.status).toBe(200);
     expect(on.body.data.mfa_required_for_all).toBe(true);
-    expect((await factor(reception.token)).body.data.required).toBe(true);
+    // #694 inverted: this asserted `required: true` for a member of a clinic that asks everyone for a factor. The setting still stores and still
+    // travels - the line above is unchanged - but `isRequired` answers from the profile first, and the profile says there is no second factor.
+    expect((await factor(reception.token)).body.data.required).toBe(false);
     const off = await request(app).put(`/api/v1/organizations/${ctx.organizationId}`).set(bearer(admin.token)).send({ mfa_required_for_all: false });
     expect(off.body.data.mfa_required_for_all).toBe(false);
     expect((await request(app).put(`/api/v1/organizations/${ctx.organizationId}`).set(bearer(admin.token)).send({ mfa_required_for_all: 'maybe' })).status).toBe(400);
