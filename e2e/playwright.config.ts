@@ -23,9 +23,11 @@ export default defineConfig({
   reporter: process.env.CI
     ? [['./progress-reporter.ts'], ['html', { open: 'never' }], ['github']]
     : [['html', { open: 'never' }], ['list']],
-  // #288: a run that hangs has to end by itself. The suite takes about thirteen minutes; the CI step is capped at 33, and the one time it reached that cap
-  // the kill lost the whole run's output and its report. Thirty minutes leaves the step room to finish, flush and write the report it already has.
-  globalTimeout: 30 * 60_000,
+  // #288: a run that hangs has to end by itself, and write the report it already has. #689: the phase budgets in `phases.ts` are
+  // the real bound on a stuck run - 3060s today - so this sits above them (65 min) and still leaves the specs room after the
+  // setup's worst case; the CI step (70) and job (105) sit above this. Before #689 the order was inverted: 51 minutes of phase
+  // budgets under a 30-minute global timeout, so a slow run was killed here before any phase could name itself.
+  globalTimeout: 65 * 60_000,
   timeout: 60_000,
   expect: { timeout: 15_000 },
   globalSetup: './global-setup.ts',

@@ -814,27 +814,40 @@ jobs:
   build:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # #689: three images at their worst case - api and backup 2 stages x 2 attempts x 315s, web 1 x 2 x 315s = 3150s - plus
+    # the caps of every other step in the job (2580s: four node steps at 5, the scan at 10, checkout/setup/buildx/retry at 2,
+    # the upload at 5), so this cap never fires before an install's own guard has failed in the image.
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        timeout-minutes: 2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        timeout-minutes: 2
         with:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: |
             server/package-lock.json
             package-lock.json
+      # #689: every step in this job carries its own cap, so the job cap is the sum of what it contains rather than a number
+      # with an invisible margin in it.
       - run: npm ci
         working-directory: server
+        timeout-minutes: 5
       - run: npm run build
         working-directory: server
+        timeout-minutes: 5
       - run: npm ci
+        timeout-minutes: 5
       - run: npm run build:check -w client
+        timeout-minutes: 5
       # #672: the install's two attempts, exercised before three images build with them. A rule nothing exercises is a rule
       # nobody has seen work, and this one decides whether a stalled registry costs an evening; the whole file takes a second.
       - name: The image-install retry rule (#672)
+        timeout-minutes: 2
         run: sh scripts/tests/npm-ci-retry.test.sh
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        timeout-minutes: 2
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: server
@@ -866,6 +879,7 @@ jobs:
       # D3 P10 (audit SEC-10): every image of the release is scanned for known vulnerabilities (a fixable CRITICAL one stops the build) and gets a
       # CycloneDX software bill of materials, kept as a build artifact. Trivy itself is pinned by digest (0.76.1).
       - name: Scan the images and write their SBOMs
+        timeout-minutes: 10
         run: |
           mkdir -p sbom
           for image in api web backup; do
@@ -873,6 +887,7 @@ jobs:
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/sbom:/out" mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c image --no-progress --format cyclonedx --output "/out/clinic-$image.cdx.json" "clinic-$image:ci"
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        timeout-minutes: 5
         with:
           name: sbom
           path: sbom
@@ -887,7 +902,8 @@ jobs:
     if: github.event_name != 'schedule'
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    # #689: above the sum of this job's step caps (10 + 15 + 70), so the job cap never fires before a step names itself.
+    timeout-minutes: 105
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -901,18 +917,19 @@ jobs:
       - run: npx playwright install --with-deps chromium
         timeout-minutes: 15
         working-directory: e2e
-      # A step timeout of 33, with the job's remaining minute or two as margin. The effective ceiling does move, by about a
-      # minute: setup before this step takes roughly that long on the observed runs, so the step used to be able to run to
-      # ~34 minutes before the job budget killed it and now stops at 33. Nothing is near it - the maximum observed is 14:31 -
-      # and what this buys is the diagnosis. On 2026-12-16 the job was killed at its budget, which GitHub reports as
-      # `cancelled`; killed at its own timeout the step is named, keeps its logs, and the log-dump step below runs.
+      # #689: the caps are a chain, and no cap may be the thing that fires. Inside: the phase budgets (3060s, the real bound on a
+      # stuck run) sit under `globalTimeout` (65 min, which also leaves the specs room and writes the report). Outside: this step
+      # (70) sits above `globalTimeout`, and the job (105) above the sum of this job's step caps - 10 + 15 + 70 - so a
+      # slow-but-legitimate run finishes and a stuck one dies at its phase, by name. What the caps buy is the diagnosis: on
+      # 2026-12-16 the job was killed at its budget, which GitHub reports as `cancelled`; killed at its own timeout the step is
+      # named, keeps its logs, and the log-dump step below runs.
       #
       # #288: `stdbuf -oL -eL` is not decoration. Playwright's reporters print as tests finish, and a process killed at the step
       # timeout loses whatever is still in the pipe: the run that hit this cap produced no spec name at all between
       # `bootstrap complete` and the kill. Line buffering puts each line in the log as it happens, and `globalTimeout` in
-      # playwright.config.ts ends the run itself at 30 minutes so the report is written before the cap rather than after it.
+      # playwright.config.ts ends the run itself at 65 minutes so the report is written before the cap rather than after it.
       - run: stdbuf -oL -eL npx playwright test
-        timeout-minutes: 33
+        timeout-minutes: 70
         working-directory: e2e
       # #19: the API runs in a container, so its own record of a failure - the request, the error class, the stack - dies
       # with the runner and a red run came back as "500" with nothing to read. The job log is where a person looks first,
