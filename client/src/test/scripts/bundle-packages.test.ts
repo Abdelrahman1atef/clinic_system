@@ -51,6 +51,32 @@ describe('collectBundlePackages', () => {
     ]);
   });
 
+  it('keeps a private package that is itself the installed package, rather than attributing it upwards', () => {
+    // The opposite direction of the shim case: a private manifest is skipped only while a non-private package sits above
+    // it in the same node_modules tree. At the top of the tree there is nothing above it, so it is the installed package
+    // and keeps its own name.
+    const { root, repoRoot } = repo({
+      'client/node_modules/private-tool/package.json': JSON.stringify({ name: 'private-tool', version: '3.1.0', private: true }, null, 2),
+      'client/node_modules/private-tool/LICENSE': MIT,
+      'client/node_modules/host/package.json': manifest('host', '1.0.0'),
+      'client/node_modules/host/LICENSE': MIT,
+      'client/node_modules/host/node_modules/nested-private/package.json': JSON.stringify(
+        { name: 'nested-private', version: '0.2.0', private: true },
+        null,
+        2,
+      ),
+      'client/node_modules/host/node_modules/nested-private/LICENSE': MIT,
+    });
+
+    const { packages } = collectBundlePackages(
+      [join(root, 'node_modules/private-tool/index.js'), join(root, 'node_modules/host/node_modules/nested-private/index.js')],
+      { root, repoRoot },
+    );
+
+    // Both keep their own identity: one at the top of the tree, one at the top of a nested tree inside `host`.
+    expect(packages.map((entry) => `${entry.name}@${entry.version}`)).toEqual(['nested-private@0.2.0', 'private-tool@3.1.0']);
+  });
+
   it('attributes a module inside a package\'s own private entry point to the package that owns it', () => {
     // #563: write-excel-file 4.1.1 ships `browser/`, `node/`, `utility/` and `universal/`, each with a manifest that is
     // `"private": true` and a name of `write-excel-file/browser`. The nearest manifest is one of those, so the walk used to
@@ -87,9 +113,11 @@ describe('collectBundlePackages', () => {
     expect(packages.map((entry) => entry.dir)).toEqual(['client/node_modules/other-tool', 'client/node_modules/write-excel-file']);
   });
 
-  it('lists a module outside node_modules as first-party rather than as a package', () => {
+  it('lists a module outside node_modules as first-party, private workspace package or not', () => {
+    // The real client/package.json is `"private": true`; a blanket "skip private manifests" rule dropped every first-party
+    // module from the list, which is the regression this case holds.
     const { root, repoRoot } = repo({
-      'client/package.json': manifest('clinic-client', '1.0.0'),
+      'client/package.json': JSON.stringify({ name: 'clinic-client', version: '1.0.0', private: true }, null, 2),
       'client/src/main.tsx': '',
       'client/node_modules/react/package.json': manifest('react', '19.0.0'),
     });

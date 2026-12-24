@@ -10,7 +10,7 @@
 // nothing notices - a list that is short of a package still produces a plausible notices file.
 
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 const manifestOf = (dir) => {
   try {
@@ -49,26 +49,44 @@ export function collectBundlePackages(ids, { root, repoRoot = root }) {
     return isAbsolute(path) ? path : resolve(root, path);
   };
   /**
-   * The package a module belongs to: the nearest `package.json` above it that is not `"private": true`.
+   * The package a module belongs to.
    *
    * A published package can ship private entry points of its own - `write-excel-file` carries `browser/`, `node/`,
    * `utility/` and `universal/`, each with a manifest that says `"private": true` and a name of
-   * `write-excel-file/browser`. Those are subdirectories of one package, not dependencies: npm never publishes them,
-   * they carry no licence of their own, and counting one attributes the owner's code to a package that does not exist
-   * and then fails the notices run over a package that has nothing wrong with it (#563). The nearest manifest that is
-   * not private is the package the code actually belongs to, and the walk skips any number of private ones on the way.
+   * `write-excel-file/browser`. npm never publishes a private manifest, so inside an installed tree it is a subdirectory
+   * marker rather than a dependency: counting one attributes the owner's code to a package that does not exist and then
+   * fails the notices run over a package that has nothing wrong with it (#563).
+   *
+   * That reading is bounded by the tree it sits in. A private manifest is skipped only while a non-private package sits
+   * above it in the same `node_modules` tree; a private package that is itself the installed directory keeps its own
+   * identity, and first-party code is never skipped at all - a workspace package is usually private, and it is still the
+   * package its modules belong to.
    */
-  const packageOf = (id) => {
-    let dir = dirname(pathOf(id));
-    for (;;) {
+  const nearestManifest = (start) => {
+    for (let dir = start; ; dir = dirname(dir)) {
       if (existsSync(join(dir, 'package.json'))) {
         const manifest = manifestOf(dir);
-        if (manifest && manifest.private !== true) return { dir, manifest };
+        if (manifest) return { dir, manifest };
       }
-      const parent = dirname(dir);
-      if (parent === dir) return null;
-      dir = parent;
+      if (dirname(dir) === dir) return null;
     }
+  };
+  const packageOf = (id) => {
+    const start = dirname(pathOf(id));
+    if (!start.split(/[\\/]/).includes('node_modules')) return nearestManifest(start);
+    let candidate = null;
+    for (let dir = start; ; dir = dirname(dir)) {
+      if (existsSync(join(dir, 'package.json'))) {
+        const manifest = manifestOf(dir);
+        if (manifest) {
+          if (manifest.private !== true) return { dir, manifest };
+          if (!candidate) candidate = { dir, manifest };
+        }
+      }
+      // The edge of this installed tree: nothing above it is part of the same dependency.
+      if (basename(dir) === 'node_modules' || dirname(dir) === dir) break;
+    }
+    return candidate;
   };
 
   const packages = new Map();
