@@ -9,7 +9,8 @@
 
     1. **It must do nothing when sharp is not in the payload.** The prune lands before the branch that adds sharp does, so on `master` there is no
        `node_modules\sharp`, no native package and nothing to prune. A guard that runs unconditionally fails that build for a package the payload
-       never had, which is a worse outcome than the 8.85 MiB it was trying to save.
+       never had, which is a worse outcome than the 8.85 MiB it was trying to save. **And only then** (#541): a server that declares sharp and a
+       payload without it is the clinic whose first photo upload fails, so what the server declares decides, not what the folder happens to hold.
     2. **The check after the prune has to be able to fail.** A prune followed by a check that cannot fail is a comment. So the case where the
        payload's node cannot load sharp, and the cases where the DLLs or the addon are missing, each have to stop the build - and they are driven
        here with a stand-in executable and a temporary tree, not by reading the script.
@@ -62,10 +63,12 @@ function New-FakeNode {
   return $path
 }
 
-# The payload's server\node_modules, built to order. Every piece is optional so a case can leave exactly one of them out.
+# The payload's server folder, built to order. Every piece is optional so a case can leave exactly one of them out. `-Declared` names the section of the
+# server's package.json that asks for sharp; without it the file is there, as it is in every payload, and asks for something else.
 function New-Tree {
   param(
     [string]$Root,
+    [string]$Declared = '',
     [switch]$Sharp,
     [switch]$Native,
     [switch]$Dlls,
@@ -74,6 +77,9 @@ function New-Tree {
   )
   $nodeModules = Join-Path $Root 'node_modules'
   New-Item -ItemType Directory -Path $nodeModules -Force | Out-Null
+  $manifest = '{"name":"server","dependencies":{"express":"^5.0.0"}}'
+  if ($Declared -ne '') { $manifest = '{"name":"server","' + $Declared + '":{"sharp":"^0.35.6"}}' }
+  Set-Content -LiteralPath (Join-Path $Root 'package.json') -Value $manifest -Encoding UTF8
   if ($Sharp) {
     $dir = Join-Path $nodeModules 'sharp'
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
@@ -102,7 +108,7 @@ function Invoke-Prune {
   param([string]$NodeModules, [string]$NodeExe, [string]$WorkingDirectory = '')
   $outcome = @{ Threw = $false; Message = ''; Result = $null }
   try {
-    $outcome.Result = Invoke-SharpPrune -NodeModules $NodeModules -NodeExe $NodeExe -WorkingDirectory $(if ($WorkingDirectory -eq '') { $NodeModules } else { $WorkingDirectory })
+    $outcome.Result = Invoke-SharpPrune -NodeModules $NodeModules -NodeExe $NodeExe -WorkingDirectory $(if ($WorkingDirectory -eq '') { Split-Path -Parent $NodeModules } else { $WorkingDirectory })
   } catch {
     $outcome.Threw = $true
     $outcome.Message = $_.Exception.Message
@@ -121,6 +127,22 @@ try {
   Check 'does not throw' (-not $outcome.Threw) $outcome.Message
   Check 'reports that sharp is absent' ($outcome.Result.SharpPresent -eq $false) 'SharpPresent was not false'
   Check 'reports that nothing was pruned' ($outcome.Result.Pruned -eq $false) 'Pruned was not false'
+
+  # #541: the same empty folder, on a server that declares sharp. The build used to say "sharp is not a dependency of this build" and go on.
+  foreach ($section in @('dependencies', 'optionalDependencies')) {
+    Write-Host ('a payload with no sharp in it, for a server that lists sharp in its ' + $section)
+    $lost = New-Tree -Root (Join-Path $work ('lost-' + $section)) -Declared $section
+    $outcome = Invoke-Prune -NodeModules $lost -NodeExe $ok
+    Check 'stops the build' ($outcome.Threw) 'it did not throw'
+    Check 'says the server declares it and the payload lacks it' ($outcome.Message -match 'declares sharp' -and $outcome.Message -match 'not in the payload') ('the message was: ' + $outcome.Message)
+  }
+
+  Write-Host 'a payload with no sharp in it, and no package.json to say whether it should be'
+  $unknown = New-Tree -Root (Join-Path $work 'unknown')
+  Remove-Item -LiteralPath (Join-Path (Split-Path -Parent $unknown) 'package.json') -Force
+  $outcome = Invoke-Prune -NodeModules $unknown -NodeExe $ok
+  Check 'stops the build rather than guessing' ($outcome.Threw) 'it did not throw'
+  Check 'names the file it needed' ($outcome.Message -match 'package\.json') ('the message was: ' + $outcome.Message)
 
   Write-Host 'a payload with sharp, its native package and the fallback'
   $full = New-Tree -Root (Join-Path $work 'full') -Sharp -Native -Dlls -Addon -Wasm

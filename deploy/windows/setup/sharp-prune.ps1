@@ -16,6 +16,9 @@
   binary to check, and a build that failed there would be failing over a package the payload never had. When sharp is absent it says so in the build
   log rather than passing in silence.
 
+  Whether the server depends on it is read from the payload's own `package.json`, not from the folder being absent (#541). A server that declares sharp
+  and a payload that does not hold it is not the case above: it is the build that ships and fails at a clinic's first photo, so it stops here.
+
   Paths are built with Join-Path one segment at a time, so the same file works on Windows and on a POSIX host - the test in `test-sharp-prune.ps1`
   runs on both, and a path with a backslash in it would make that test prove something other than what Windows does.
 #>
@@ -28,6 +31,15 @@ function Invoke-SharpPrune {
 
   $sharpDir = Join-Path $NodeModules 'sharp'
   if (-not (Test-Path -LiteralPath $sharpDir)) {
+    # Read with `-ErrorAction Stop`: a payload whose package.json cannot be read cannot answer the question, and "no" would be a guess.
+    $manifestPath = Join-Path $WorkingDirectory 'package.json'
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+    foreach ($section in @('dependencies', 'optionalDependencies')) {
+      $listed = $manifest.PSObject.Properties[$section]
+      if ($null -ne $listed -and $null -ne $listed.Value.PSObject.Properties['sharp']) {
+        throw ('the server declares sharp in ' + $section + ' (' + $manifestPath + ') and it is not in the payload: ' + $sharpDir)
+      }
+    }
     Write-Host '    - sharp is not a dependency of this build: no WebAssembly fallback to prune, and no native binary to check'
     return [pscustomobject]@{ SharpPresent = $false; Pruned = $false; PrunedBytes = 0 }
   }
