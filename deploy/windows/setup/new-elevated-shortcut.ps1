@@ -74,44 +74,135 @@ $systemLocale = ''
 try { $systemLocale = [System.Globalization.CultureInfo]::InstalledUICulture.Name } catch { $systemLocale = 'unreadable: ' + $_.Exception.Message }
 Write-Host ('ANSI code page: ' + $ansiCodePage + '; system locale: ' + $systemLocale)
 
+
+# **A wide-string writer, because the wrapper's property is not wide.** `WScript.Shell`'s `TargetPath` goes through the process ANSI code page: on a machine
+# whose code page is 1252 - measured, not assumed, on the run that produced `ANSI code page: 1252; system locale: en-US` - it refuses a target that is
+# provably correct, 60 characters with real Arabic code points and no byte order mark. The interface underneath it, `IShellLinkW::SetPath`, takes a wide
+# string and does not care what the code page is. This compiles only when the first route has already failed, so a machine where `WScript.Shell` works
+# never pays for it and cannot be regressed by it.
+$wideSource = @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class WideShortcut
+{
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+    private class ShellLink { }
+
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+    private interface IShellLinkW
+    {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszFile, int cch, IntPtr pfd, uint fFlags);
+        void GetIDList(out IntPtr ppidl);
+        void SetIDList(IntPtr pidl);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszName, int cch);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszDir, int cch);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string pszDir);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszArgs, int cch);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string pszArgs);
+        void GetHotkey(out short pwHotkey);
+        void SetHotkey(short wHotkey);
+        void GetShowCmd(out int piShowCmd);
+        void SetShowCmd(int iShowCmd);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszIconPath, int cch, out int piIcon);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string pszIconPath, int iIcon);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string pszPathRel, uint dwReserved);
+        void Resolve(IntPtr hwnd, uint fFlags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string pszFile);
+    }
+
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("0000010b-0000-0000-C000-000000000046")]
+    private interface IPersistFile
+    {
+        void GetClassID(out Guid pClassID);
+        void IsDirty();
+        void Load([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, uint dwMode);
+        void Save([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, [MarshalAs(UnmanagedType.Bool)] bool fRemember);
+        void SaveCompleted([MarshalAs(UnmanagedType.LPWStr)] string pszFileName);
+        void GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string ppszFileName);
+    }
+
+    public static void Write(string linkPath, string target, string arguments, string workingDirectory, string description, string iconPath, int iconIndex)
+    {
+        var link = (IShellLinkW)new ShellLink();
+        link.SetPath(target);
+        if (!string.IsNullOrEmpty(arguments)) { link.SetArguments(arguments); }
+        if (!string.IsNullOrEmpty(workingDirectory)) { link.SetWorkingDirectory(workingDirectory); }
+        if (!string.IsNullOrEmpty(description)) { link.SetDescription(description); }
+        if (!string.IsNullOrEmpty(iconPath)) { link.SetIconLocation(iconPath, iconIndex); }
+        ((IPersistFile)link).Save(linkPath, true);
+    }
+
+    public static string Read(string linkPath)
+    {
+        var link = (IShellLinkW)new ShellLink();
+        ((IPersistFile)link).Load(linkPath, 0);
+        var buffer = new StringBuilder(1024);
+        link.GetPath(buffer, buffer.Capacity, IntPtr.Zero, 0);
+        return buffer.ToString();
+    }
+}
+'@
+
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortCut($Path)
 
-# **The target, with a fallback rather than a single attempt.** On a machine whose system locale is not the folder's language, `TargetPath` answers
-# `E_INVALIDARG` for a value that is provably correct - 60 characters, `D:\` at the front, real Arabic, no byte order mark - because the property is
-# marshalled through the process code page. That is a hypothesis about WSH, not a measurement; the code page line above and the branch reported below are
-# what turn it into one. The 8.3 short path is ASCII by definition, so it sidesteps the marshalling: the shortcut then works and its properties box shows
-# `D:\PROGRA~1\...` instead of the folder's name, which is a trade worth taking over no shortcut at all.
-$targetWritten = ''
+# **Which writer made the file, said out loud.** A shortcut that exists is not the same claim as a shortcut that points where it should, and after two
+# routes the result file has to say which one did the work.
+$route = ''
 $targetRefusal = ''
-try { $shortcut.TargetPath = $Target; $targetWritten = $Target }
-catch {
+$wideRefusal = ''
+
+# Route one: the wrapper. It works wherever the target is representable in the process code page, which is most machines.
+try {
+  $shortcut.TargetPath = $Target
+  if ($Arguments -ne '') { $shortcut.Arguments = $Arguments }
+  if ($WorkingDirectory -ne '') { $shortcut.WorkingDirectory = $WorkingDirectory }
+  $shortcut.Description = $Description
+  $shortcut.IconLocation = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe,0"
+  $shortcut.Save()
+  $route = 'WScript.Shell'
+} catch {
   $targetRefusal = $_.Exception.Message
-  Write-Host ('the full target was refused: ' + $targetRefusal + ' - trying its 8.3 short path')
+  Write-Host ('WScript.Shell refused the target: ' + $targetRefusal + ' - trying the wide-string writer')
+
+  # The 8.3 short path is measured here and **not** used as a route: on any volume with 8dot3 name generation disabled - the default on modern Windows -
+  # `ShortPath` hands back the long path, so it is not a fallback at all. It cost a run to learn that. The line stays because a lookup that returns its own
+  # input is worth reporting, not worth retrying.
   $shortPath = ''
-  try {
-    $fso = New-Object -ComObject Scripting.FileSystemObject
-    $shortPath = [string]$fso.GetFile($Target).ShortPath
-  } catch { Write-Host ('the short path could not be read either: ' + $_.Exception.Message) }
-  if ($shortPath -ne '' -and $shortPath -ne $Target) {
-    Write-Host ('short path: ' + $shortPath)
-    try { $shortcut.TargetPath = $shortPath; $targetWritten = $shortPath; Write-Host 'the shortcut is pointed at the short path' }
-    catch { Write-Host ('the short path was refused too: ' + $_.Exception.Message) }
+  try { $shortPath = [string](New-Object -ComObject Scripting.FileSystemObject).GetFile($Target).ShortPath }
+  catch { Write-Host ('the short path could not be read: ' + $_.Exception.Message) }
+  if ($shortPath -eq '') { Write-Host 'short path: not readable, so it is not a route' }
+  elseif ($shortPath -eq $Target) { Write-Host ('short path: ' + $shortPath + ' - the short path is the long path, so 8dot3 name generation is off on this volume; not a route') }
+  else { Write-Host ('short path: ' + $shortPath + ' - available, but not used: the wide-string writer is the route that does not depend on the volume') }
+
+  # Route two: the interface the wrapper wraps. **A compile that fails is a report, not a crash** - no compiler, a locked-down machine, a policy - so the
+  # message goes into the line and the install still ends with the modal that names the tool.
+  $wideReady = $false
+  try { Add-Type -TypeDefinition $wideSource -Language CSharp -ErrorAction Stop; $wideReady = $true }
+  catch { Write-Host ('the wide-string writer could not be compiled: ' + $_.Exception.Message) }
+  if ($wideReady) {
+    try {
+      [WideShortcut]::Write($Path, $Target, $Arguments, $WorkingDirectory, $Description, "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe", 0)
+      $route = 'IShellLinkW'
+    } catch { $wideRefusal = $_.Exception.Message; Write-Host ('the wide-string writer refused it too: ' + $wideRefusal) }
   }
 }
-if ($targetWritten -eq '') {
+
+if ($route -eq '') {
   # **Not a silent failure and not a dead install.** The tool is in `Host\bin` and runs by hand, so the clinic is not locked out; the installer turns this
   # exit code into a result-file line carrying this text and a modal that names the tool. Silence is the only answer that is not allowed here.
-  Write-Host ('the shortcut was not written: WScript.Shell refused both the target and its short path. Target refused with: ' + $targetRefusal)
+  $why = 'WScript.Shell said: ' + $targetRefusal
+  if ($wideRefusal -ne '') { $why += '; IShellLinkW said: ' + $wideRefusal }
+  Write-Host ('the shortcut was not written: neither writer could point a shortcut at that path. ' + $why)
   exit 1
 }
-if ($Arguments -ne '') { $shortcut.Arguments = $Arguments }
-if ($WorkingDirectory -ne '') { $shortcut.WorkingDirectory = $WorkingDirectory }
-$shortcut.Description = $Description
-$shortcut.IconLocation = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe,0"
-$shortcut.Save()
+Write-Host ('the shortcut was written by ' + $route)
 
-# And the flag the COM object cannot set.
+# And the flag the COM object cannot set. **Whichever route made the file**, the bit is in the bytes and it is read back from the disk: a shortcut that
+# runs the tool without elevation is worse than no shortcut, because it fails at the first write and the operator concludes the code was wrong.
 $bytes = [System.IO.File]::ReadAllBytes($Path)
 if ($bytes.Length -lt ($LinkFlagsOffset + 4)) { Write-Host ('the shortcut at ' + $Path + ' is too short to carry its flags: it was not created'); exit 1 }
 $flags = [System.BitConverter]::ToUInt32($bytes, $LinkFlagsOffset)
@@ -128,12 +219,15 @@ if (($writtenFlags -band $RunAsUser) -eq 0) {
   exit 1
 }
 
-# The target too: a shortcut that runs something other than the reset tool is elevated and useless.
-$check = $shell.CreateShortCut($Path)
-if ($check.TargetPath -ne $targetWritten) {
-  Write-Host ('the shortcut runs ' + $check.TargetPath + ' instead of ' + $targetWritten)
+# The target too: a shortcut that runs something other than the reset tool is elevated and useless. Read back through the same route that wrote it, because
+# the wrapper that cannot write a wide path cannot read one either.
+$readBack = ''
+if ($route -eq 'WScript.Shell') { $readBack = $shell.CreateShortCut($Path).TargetPath }
+else { $readBack = [WideShortcut]::Read($Path) }
+if ($readBack -ne $Target) {
+  Write-Host ('the shortcut runs ' + $readBack + ' instead of ' + $Target)
   exit 1
 }
 
-Write-Host ('the shortcut is elevated and runs ' + $targetWritten + ' (LinkFlags 0x' + $writtenFlags.ToString('X') + ')')
+Write-Host ('the shortcut is elevated and runs ' + $Target + ' (written by ' + $route + ', LinkFlags 0x' + $writtenFlags.ToString('X') + ')')
 exit 0

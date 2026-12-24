@@ -32,6 +32,12 @@ The Start menu has **KelanCare > Reset the administrator password**. The shortcu
 administrator-only file, writes to the installation's configuration and changes a password in the clinic's database - all three need them, and a run
 without them fails halfway through a password change.
 
+The installation folder can be Arabic, and the shortcut has to survive that: on a machine whose system code page is not Arabic, the usual way of writing a
+shortcut refuses the path outright - a measured 1252 / `en-US` machine refused a correct 60-character target - so the setup writes it through the wide-string
+shell interface instead, and says in its log which of the two writers made the file. The "run as administrator" flag is set in the file's bytes and read
+back from the disk either way. If neither writer can do it, the install does not fail and the clinic is not locked out: the setup says so, names
+`Host\bin\reset-admin.cmd` as the tool to run by hand, and puts the reason in the operator's message.
+
 It asks for the recovery code (hidden) and the new password twice (hidden). It needs no internet, no vendor, and no support call. It refuses, with the
 reason, when:
 

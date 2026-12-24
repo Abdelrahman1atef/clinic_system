@@ -241,15 +241,43 @@ Check 'the shortcut the installer writes points at the installed copy, not at th
 Check 'and the shortcut is made from that file, not from a path on a command line' ($nsh.Contains('new-elevated-shortcut.ps1" -ValuesFile')) 'installer.nsh shortcut call'
 Check 'the file the shortcut is made from is deleted afterwards' ($nsh.Contains('Delete "$TEMP\kelancare-shortcut.txt"')) 'installer.nsh shortcut values file'
 
-# The target, when the machine's own locale cannot hold it. A 60-character target with correct code points and no byte order mark was refused by
-# `WScript.Shell.TargetPath` on a machine whose system locale is not the folder's language, so the script carries a second route: the 8.3 short path, which
-# is ASCII by definition. The Arabic run is the only thing that can exercise that branch end to end; this is the source-level half, so the route cannot go
-# missing without a case going red - and the second line is the negative that keeps the first honest: an install that cannot make the shortcut must carry
-# the exception text, not only an exit code.
+# **The target, when the machine's own code page cannot hold it.** `WScript.Shell.TargetPath` goes through the process ANSI code page, and on a machine
+# whose code page is 1252 it refuses a target that is provably correct - 60 characters, real Arabic code points, no byte order mark. The script therefore
+# carries a second route through `IShellLinkW::SetPath`, which takes a wide string. This case runs the real thing against a real Arabic folder, through the
+# same UTF-16 values file the installer uses - not a path on a command line, which would cross the console's code page and test the trap instead of the
+# route. Before the second writer existed this exited 1 on a runner whose locale is en-US; it is the failure, reproduced where it can be seen.
+# The name is built from its code points, not written as a literal: this file has no byte order mark, Windows PowerShell 5.1 reads it in the ANSI code
+# page, and a literal Arabic folder would arrive here as mojibake that the code page *can* represent - which would make the case pass without ever reaching
+# the defect. These are the same characters the real installation folder carries.
+$arabicName = -join ([char[]](0x0639, 0x064A, 0x0627, 0x062F, 0x0629, 0x0020, 0x0627, 0x0644, 0x0646, 0x0635, 0x0631))
+$arabicDir = Join-Path $work ($arabicName + '\bin')
+$null = New-Item -ItemType Directory -Path $arabicDir -Force
+$arabicTarget = Join-Path $arabicDir 'reset-admin.cmd'
+Copy-Item -LiteralPath $target -Destination $arabicTarget -Force
+$arabicLink = Join-Path $work 'Reset the administrator password.lnk'
+$arabicValues = Join-Path $work 'arabic-shortcut.txt'
+[System.IO.File]::WriteAllText($arabicValues, ($arabicLink + "`r`n" + $arabicTarget + "`r`n"), [System.Text.Encoding]::Unicode)
+$previousPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try { $arabicSaid = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setup 'new-elevated-shortcut.ps1') -ValuesFile $arabicValues 2>&1 | Out-String) }
+finally { $ErrorActionPreference = $previousPreference }
+$arabicCode = $LASTEXITCODE
+Write-Host $arabicSaid
+$arabicFlags = 0
+if (Test-Path -LiteralPath $arabicLink) { $arabicFlags = [System.BitConverter]::ToUInt32([System.IO.File]::ReadAllBytes($arabicLink), 0x14) }
+# **The target round trip is asserted inside the script, not here**: it reads the link back through the same writer that made it and exits 1 when the
+# stored path differs from the one it was given, so a zero exit is that assertion passing. It is deliberately not asserted from the child's output - a
+# console on a 1252 machine renders these characters as `?`, so an assertion on that text would be testing the console, not the shortcut.
+Check 'a shortcut to a folder this code page cannot carry is written and asks Windows for administrator rights' (($arabicCode -eq 0) -and (($arabicFlags -band 0x2000) -ne 0)) ('exit ' + $arabicCode + ' flags 0x' + $arabicFlags.ToString('X'))
+Check 'and the script says which writer made it' ($arabicSaid -match 'the shortcut was written by (WScript\.Shell|IShellLinkW)') 'new-elevated-shortcut.ps1 route line'
+
+# The source-level half, so the second route cannot go missing without a case going red, and the negative that keeps the first honest: an install that
+# cannot make the shortcut must carry both refusals, not only an exit code.
 $shortcutScript = Get-Content -LiteralPath (Join-Path $setup 'new-elevated-shortcut.ps1') -Raw
-Check 'the shortcut script falls back to the 8.3 short path when the full target is refused' ($shortcutScript.Contains('.ShortPath') -and $shortcutScript.Contains('TargetPath = $shortPath')) 'new-elevated-shortcut.ps1 fallback'
-Check 'and a shortcut it cannot make is reported with the exception text' ($shortcutScript.Contains('Target refused with: ')) 'new-elevated-shortcut.ps1 refusal'
-Check 'and that check can say no: a sentence it does not carry is not found' (-not $shortcutScript.Contains('Target refused without: ')) 'new-elevated-shortcut.ps1 refusal'
+Check 'the shortcut script has a wide-string writer for a target the code page cannot carry' ($shortcutScript.Contains('IShellLinkW') -and $shortcutScript.Contains('Add-Type -TypeDefinition $wideSource')) 'new-elevated-shortcut.ps1 wide writer'
+Check 'a writer that cannot be compiled is reported rather than thrown' ($shortcutScript.Contains('could not be compiled')) 'new-elevated-shortcut.ps1 compile failure'
+Check 'and a shortcut it cannot make names both refusals' ($shortcutScript.Contains('IShellLinkW said: ')) 'new-elevated-shortcut.ps1 refusal'
+Check 'and that check can say no: a sentence it does not carry is not found' (-not $shortcutScript.Contains('IShellLinkW said nothing: ')) 'new-elevated-shortcut.ps1 refusal'
 
 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 if ($script:failures -gt 0) { Write-Host ($script:failures.ToString() + ' case(s) failed'); exit 1 }
