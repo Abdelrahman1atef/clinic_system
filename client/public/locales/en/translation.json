@@ -7110,6 +7110,15 @@
       "chart": {
         "name": "Dermatology chart"
       }
+    },
+    "core.inventory": {
+      "name": "Inventory"
+    },
+    "core.procurement": {
+      "name": "Purchasing"
+    },
+    "core.equipment": {
+      "name": "Equipment"
     }
   },
   "mfa": {
