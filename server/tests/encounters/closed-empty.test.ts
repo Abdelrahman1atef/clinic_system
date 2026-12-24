@@ -34,7 +34,9 @@ describe('#538: a visit with nothing recorded closes with a reason', () => {
     ctx = await seedCycleContext(app);
     // A fee, so the completion has a consultation line to bill (049: a fee nobody chose makes no line).
     await prisma.user.update({ where: { id: ctx.doctor.id }, data: { new_consultation_fee: 200, follow_up_fee: 0 } });
-    chartId = (await get(ctx.ownerToken, `patients/${ctx.patientId}/dental-chart`)).body.data.id;
+    // The chart is created, not assumed: GET returns no chart for a patient who has none, so reading first left
+    // `chartId` undefined and killed every case in this file in its own setup.
+    chartId = (await post(ctx.ownerToken, `patients/${ctx.patientId}/dental-chart`, { chart_type: 'adult' })).body.data.id;
     const teeth = (await get(ctx.ownerToken, `dental-charts/${chartId}/teeth`)).body.data as { id: string; tooth_number: number }[];
     toothId = teeth.find((tooth) => tooth.tooth_number === 3)!.id;
   });
