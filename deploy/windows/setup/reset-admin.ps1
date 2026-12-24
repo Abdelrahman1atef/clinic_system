@@ -24,8 +24,9 @@
 
   Exit codes:
     0  the password was changed, a new code was written, and the file is administrators-only
-    1  the reset was refused; the sentence above says why (a wrong code, an edited file, a missing file, a password the product refuses)
-    3  the runtime or the CLI this needs is not there
+    1  the reset was refused; the sentence above says why (a wrong code, an edited file, a missing file or one that cannot be read, a password the product
+       refuses)
+    3  the runtime or the CLI this needs is not there, or the settings file is there and cannot be read
     4  the new code could not be restricted to administrators, so the file was removed
     5  this was not run as an administrator
 
@@ -77,6 +78,12 @@ if ($WorkDir -eq '') { $WorkDir = Join-Path $InstallRoot 'Host\app' }
 # sentence that cost a day of backups.
 if (-not (Test-Path -LiteralPath $NodeExe)) { Fail 3 ('the clinic''s own node is not at ' + $NodeExe) }
 if (-not (Test-Path -LiteralPath $CliScript)) { Fail 3 ('the reset command is not at ' + $CliScript) }
+# Opened here, before anything is typed: node calls a settings file it may not read "not found", and exits 9, which is not one of the codes above (#641).
+# Shared for writing, because a file that somebody else has open is still one node can read.
+if (Test-Path -LiteralPath $EnvFile) {
+  try { [System.IO.File]::Open($EnvFile, 'Open', 'Read', 'ReadWrite, Delete').Dispose() }
+  catch { Fail 3 ('the clinic''s settings file is there but could not be read, so nothing was changed: ' + $EnvFile + ' (' + $_.Exception.GetBaseException().GetType().Name + ')') }
+}
 
 # 2 - whose password. The file records it at install time; a file that cannot be parsed is left to the CLI, which has the sentence for that.
 if ($Email -eq '' -and (Test-Path -LiteralPath $CodeFile)) {
@@ -122,7 +129,10 @@ $temporaryCode = Join-Path ([System.IO.Path]::GetTempPath()) ('kelancare-reset-c
 
 $nodeArguments = @()
 if (Test-Path -LiteralPath $EnvFile) { $nodeArguments += @('--env-file', $EnvFile) }
-$nodeArguments += @($CliScript, 'reset', '--email', $Email, '--recovery-file', $CodeFile, '--code-value-file', $temporaryCode, '--password-file', $temporaryPassword)
+$nodeArguments += @($CliScript, 'reset')
+# Left out when there is none, never passed empty: Windows PowerShell 5.1 drops an empty argument, and `--email` would then take the next flag as its value.
+if ($Email -ne '') { $nodeArguments += @('--email', $Email) }
+$nodeArguments += @('--recovery-file', $CodeFile, '--code-value-file', $temporaryCode, '--password-file', $temporaryPassword)
 
 $previous = Get-Location
 try {

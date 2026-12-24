@@ -1,7 +1,10 @@
 /**
  * 079 (#531): the command the machine's reset tool runs. One command, `reset`, and everything a person needs to read on stdout.
  *
- *   node --env-file <env> dist/recovery/reset-admin-cli.js reset --email <owner> --recovery-file <file> --code-value-file <file> --password-file <file>
+ *   node --env-file <env> dist/recovery/reset-admin-cli.js reset [--email <owner>] --recovery-file <file> --code-value-file <file> --password-file <file>
+ *
+ * Without `--email` it is the Owner the recovery file names. The tool has no address to pass when that file is missing or cannot be read, and this command
+ * is the part that says so (#641).
  *
  * `reset-admin.ps1` is the part a person sees: it asks for the code and the new password, hides what is typed, and calls this. The split is deliberate -
  * the rules live here, where a test can reach them, and the prompt lives there, where the machine is.
@@ -15,6 +18,7 @@ import * as platformAudit from '../modules/platform-audit/platform-audit.reposit
 import { resetAdminPassword, type ResetDependencies, type ResetOutcome } from './reset-admin';
 
 export interface ResetOptions {
+  /** Empty when it was not given: `resetAdminPassword` then takes the Owner the recovery file names, or says the file names none. */
   email: string;
   /** Where the typed code is, in a file: the code is a secret, and a secret on a command line is a secret every process on the machine can read. */
   codeValueFile: string;
@@ -40,7 +44,6 @@ export const parseResetArgs = (argv: string[]): ResetOptions => {
     else if (arg === '--password-file') options.passwordFile = next();
     else throw new Error(`unknown argument: ${arg}`);
   }
-  if (options.email === '') throw new Error('--email is required: the Owner whose password is being reset');
   if (options.codeFile === '') throw new Error('--recovery-file is required: the file the installation wrote at install time');
   if (options.codeValueFile === '') throw new Error('--code-value-file is required: the code from the install summary, in a file the caller removes afterwards');
   if (options.passwordFile === '') throw new Error('--password-file is required: the new password, in a file the caller removes afterwards');
