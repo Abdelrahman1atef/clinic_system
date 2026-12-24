@@ -211,6 +211,8 @@ $chosenCli = Join-Path $chosenRoot 'Host\app\dist\recovery\reset-admin-cli.js'
 @'
 const fs = require('fs');
 const typed = fs.readFileSync(process.argv[process.argv.indexOf('--code-value-file') + 1], 'utf8');
+// What arrived, less the folders: a flag whose value went missing takes the next flag as its value, and only the list shows it.
+process.stdout.write('ARRIVED ' + process.argv.slice(2).map((value) => value.split('\\').pop()).join(' ') + '\n');
 if (typed === 'WRNG-WRNG-WRNG') { process.stderr.write('the recovery code is not the one this installation holds\n'); process.exit(1); }
 process.exit(7);
 '@ | Set-Content -LiteralPath $chosenCli -Encoding ASCII
@@ -221,12 +223,12 @@ Set-Content -LiteralPath $resetCodeFile -Value '{"owner_email":"owner@elnasr.cli
 Set-Content -LiteralPath $resetPassword -Value 'a password the stand-in never reads' -Encoding ASCII
 
 function Invoke-InstalledReset {
-  param([string]$Root)
+  param([string]$Root, [string]$CodeFile = $resetCodeFile, [string]$EnvFile = (Join-Path $work 'none.env'))
   # Relaxed for this function only, for the reason the first child above is: stderr from a native command stops Windows PowerShell 5.1 under `Stop`.
   $ErrorActionPreference = 'Continue'
   $tool = Join-Path $Root 'Host\bin\reset-admin.ps1'
   $global:LASTEXITCODE = $null
-  $said = (& powershell -NoProfile -ExecutionPolicy Bypass -File $tool -Code 'WRNG-WRNG-WRNG' -CodeFile $resetCodeFile -PasswordFile $resetPassword -EnvFile (Join-Path $work 'none.env') 2>&1 | Out-String -Width 4096)
+  $said = (& powershell -NoProfile -ExecutionPolicy Bypass -File $tool -Code 'WRNG-WRNG-WRNG' -CodeFile $CodeFile -PasswordFile $resetPassword -EnvFile $EnvFile 2>&1 | Out-String -Width 4096)
   $code = $LASTEXITCODE
   Write-Host $said
   return [pscustomobject]@{ Code = $code; Said = $said }
@@ -240,6 +242,60 @@ Check 'and passes on the sentence that says the code was wrong' ($wrongCode.Said
 $noClinic = Invoke-InstalledReset -Root $emptyRoot
 Check 'a tool with no clinic around it exits 3, not 1' ($noClinic.Code -eq 3) ('exit ' + $noClinic.Code)
 Check 'and names the folder it looked in, which is its own' ($noClinic.Said.Contains('Empty Folder\KelanCare\Host\node\node.exe')) $noClinic.Said
+
+# #641: a file this account may not read. The refusal is the operating system's, on a real file, and it is read back before it is relied on: a deny entry that
+# did not take would leave every case below passing for the wrong reason.
+function Deny-Reading {
+  param([string]$Path)
+  $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  $null = & icacls.exe $Path /deny ('*' + $sid + ':(RD)')
+  $denied = $false
+  try { $null = [System.IO.File]::ReadAllText($Path) } catch { $denied = $_.Exception.InnerException -is [System.UnauthorizedAccessException] }
+  Check ('this account may not read ' + (Split-Path -Leaf $Path)) $denied $Path
+}
+$deniedEnv = Join-Path $work 'reset\denied.env'
+Set-Content -LiteralPath $deniedEnv -Value 'A=1' -Encoding ASCII
+Deny-Reading -Path $deniedEnv
+$noSettings = Invoke-InstalledReset -Root $chosenRoot -EnvFile $deniedEnv
+Check 'a settings file that cannot be read exits 3, not 1' ($noSettings.Code -eq 3) ('exit ' + $noSettings.Code)
+Check 'and the sentence names it, and does not say it is missing' ($noSettings.Said.Contains('reset\denied.env') -and -not $noSettings.Said.Contains('not found')) $noSettings.Said
+
+# The code file is the command's to describe, so what is asked here is that the command is reached with its arguments whole. The sentence it answers with, on
+# a file that is really denied, is `tests/recovery/reset-admin.test.ts`'s.
+$deniedCode = Join-Path $work 'reset\denied-code.txt'
+Copy-Item -LiteralPath $resetCodeFile -Destination $deniedCode
+Deny-Reading -Path $deniedCode
+foreach ($unread in @($deniedCode, (Join-Path $work 'reset\absent-code.txt'))) {
+  $noOwner = Invoke-InstalledReset -Root $chosenRoot -CodeFile $unread
+  $leaf = Split-Path -Leaf $unread
+  Check ('with ' + $leaf + ' the command is given the file, and no e-mail flag without an e-mail') ($noOwner.Said.Contains('ARRIVED reset --recovery-file ' + $leaf + ' ')) $noOwner.Said
+}
+Check 'and with a file it can read, the command is given the Owner it names' ($wrongCode.Said.Contains('ARRIVED reset --email owner@elnasr.clinic --recovery-file ')) $wrongCode.Said
+
+# #641: the same tool without administrator rights. The runner's account is an administrator, so the process is started with those rights taken off its token;
+# exit 5 is itself the proof that they were, because the tool answers it for nothing else. `runas` does not wait and does not carry an exit code back, so the
+# process writes its own, under another name first: a file that is there is then a file that is finished.
+$plainRun = Join-Path $work 'plain-run'
+$null = New-Item -ItemType Directory -Path $plainRun -Force
+$plainTool = Join-Path $chosenRoot 'Host\bin\reset-admin.ps1'
+@(
+  '@echo off'
+  ('powershell -NoProfile -ExecutionPolicy Bypass -File "' + $plainTool + '" -Code WRNG-WRNG-WRNG -CodeFile "' + $resetCodeFile + '" -PasswordFile "' + $resetPassword + '" -EnvFile "' + (Join-Path $work 'none.env') + '" > "' + $plainRun + '\said.txt" 2>&1')
+  ('>"' + $plainRun + '\code.tmp" echo %ERRORLEVEL%')
+  ('move /y "' + $plainRun + '\code.tmp" "' + $plainRun + '\code.txt" >nul')
+) | Set-Content -LiteralPath (Join-Path $plainRun 'run.cmd') -Encoding ASCII
+$null = & runas.exe /trustlevel:0x20000 ('cmd.exe /c \"' + $plainRun + '\run.cmd\"')
+$deadline = (Get-Date).AddSeconds(60)
+while (-not (Test-Path -LiteralPath (Join-Path $plainRun 'code.txt')) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+$plainCode = 'no answer in 60 seconds'
+$plainSaid = ''
+if (Test-Path -LiteralPath (Join-Path $plainRun 'code.txt')) {
+  $plainCode = (Get-Content -LiteralPath (Join-Path $plainRun 'code.txt') -Raw).Trim()
+  $plainSaid = [string](Get-Content -LiteralPath (Join-Path $plainRun 'said.txt') -Raw)
+}
+Write-Host $plainSaid
+Check 'the tool without administrator rights exits 5' ($plainCode -eq '5') ('exit ' + $plainCode)
+Check 'and says where to open it so that Windows asks for them' ($plainSaid.Contains('from the KelanCare folder in the Start menu')) $plainSaid
 
 # The first folder again with its command taken away: the same tool and the same typed code, so the only thing that can move the answer from 1 to 3 is that.
 Remove-Item -LiteralPath $chosenCli -Force

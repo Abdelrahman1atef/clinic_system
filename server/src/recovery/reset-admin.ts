@@ -21,7 +21,7 @@ import path from 'path';
 import { createRecoveryCode, parseRecoveryCodeFile, recoveryCodeFingerprint, verifyRecoveryCode, type RecoveryCodeFile } from './recovery-code';
 
 /** Why a reset did not happen. Each one sends the person somewhere different, so they are separate values rather than one message. */
-export type ResetRefusal = 'missing-file' | 'tampered' | 'wrong-code' | 'password-refused' | 'write-failed';
+export type ResetRefusal = 'missing-file' | 'unreadable' | 'tampered' | 'wrong-code' | 'password-refused' | 'write-failed';
 
 export interface ResetOutcome {
   ok: boolean;
@@ -77,7 +77,8 @@ const writeAtomically = (file: string, contents: string): void => {
 };
 
 const refuse = async (deps: ResetDependencies, refusal: ResetRefusal, message: string): Promise<ResetOutcome> => {
-  await auditSafely(deps, { action: ACTION, outcome: refusal === 'write-failed' ? 'failed' : 'refused', reason: refusal });
+  const machineFault = refusal === 'write-failed' || refusal === 'unreadable';
+  await auditSafely(deps, { action: ACTION, outcome: machineFault ? 'failed' : 'refused', reason: refusal });
   return { ok: false, refusal, message };
 };
 
@@ -96,9 +97,21 @@ export const resetAdminPassword = async (request: ResetRequest, deps: ResetDepen
     );
   }
 
+  // Read apart from being parsed: a file this account may not open has not been edited by anybody, and the code that was typed may well be the right one.
+  let text: string;
+  try {
+    text = fs.readFileSync(request.codeFile, 'utf8');
+  } catch (error) {
+    return refuse(
+      deps,
+      'unreadable',
+      `the recovery code file at ${request.codeFile} is there but could not be read (${(error as NodeJS.ErrnoException).code ?? 'unknown'}): the code you typed was not checked, and nothing was changed`,
+    );
+  }
+
   let file: RecoveryCodeFile;
   try {
-    file = parseRecoveryCodeFile(fs.readFileSync(request.codeFile, 'utf8'));
+    file = parseRecoveryCodeFile(text);
   } catch (error) {
     return refuse(deps, 'tampered', (error as Error).message);
   }

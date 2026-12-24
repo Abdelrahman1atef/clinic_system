@@ -7,12 +7,14 @@
  * Every case injects `setPassword` and `audit`, so the rules are proved without a database - which is the only way they can be proved here at all,
  * because the machine this runs on is a clinic's with nothing else on it. What the real `setPassword` does is `runSetPassword`'s own test suite's job.
  */
+import { execFileSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
 import { createRecoveryCode, parseRecoveryCodeFile, verifyRecoveryCode } from '../../src/recovery/recovery-code';
 import { resetAdminPassword, type ResetDependencies } from '../../src/recovery/reset-admin';
+import { parseResetArgs, runReset } from '../../src/recovery/reset-admin-cli';
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'reset-admin-'));
 afterAll(() => {
@@ -132,6 +134,43 @@ describe('the recovery code resets the Owner password, and is spent by doing it 
     expect(outcome.message).toContain('restore from backup');
     expect(calls.passwords).toEqual([]);
     expect(calls.audits[0]).toMatchObject({ outcome: 'refused', reason: 'missing-file' });
+  });
+
+  it('a file the account may not read is not called an edited one, and the sentence names the file (#641)', async () => {
+    const { file, code } = install('denied');
+    // A refusal the operating system makes, not a stand-in for one.
+    if (process.platform === 'win32') execFileSync('icacls', [file, '/deny', `${os.userInfo().username}:(RD)`], { stdio: 'ignore' });
+    else fs.chmodSync(file, 0o000);
+    expect(() => fs.readFileSync(file)).toThrow(/EPERM|EACCES/);
+    const { calls, dependencies } = deps();
+
+    const outcome = await resetAdminPassword({ codeFile: file, code, password: 'Nasr-Clinic-2027', email: EMAIL }, dependencies);
+
+    expect(outcome.refusal).toBe('unreadable');
+    expect(outcome.message).toContain(file);
+    expect(outcome.message).toContain('the code you typed was not checked');
+    expect(calls.passwords).toEqual([]);
+    // `failed`, not `refused`: the machine was the problem, and an audit row that said "tampered" would accuse somebody.
+    expect(calls.audits).toEqual([expect.objectContaining({ outcome: 'failed', reason: 'unreadable' })]);
+  });
+
+  /**
+   * #641: the tool reads the Owner's address out of the code file, so a file that is missing or denied leaves it with none. The command has to go on
+   * without one, because it is the part that has the sentence for that file.
+   */
+  it('runs without an e-mail, and answers about the file rather than about its arguments', async () => {
+    const missing = path.join(work, 'no-email', 'recovery-code.txt');
+    const typed = path.join(work, 'typed.txt');
+    fs.writeFileSync(typed, 'AAAA-BBBB-CCCC\n', 'utf8');
+    const options = parseResetArgs(['reset', '--recovery-file', missing, '--code-value-file', typed, '--password-file', typed]);
+    const said: string[] = [];
+    const stderr = jest.spyOn(process.stderr, 'write').mockImplementation((text) => { said.push(String(text)); return true; });
+    try {
+      expect(await runReset(options, deps().dependencies)).toBe(1);
+    } finally {
+      stderr.mockRestore();
+    }
+    expect(said.join('')).toContain(`there is no recovery code file at ${missing}`);
   });
 
   it('a file somebody has edited is refused before the code is even compared', async () => {
