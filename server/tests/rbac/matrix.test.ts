@@ -1068,11 +1068,15 @@ describe('spec §20 permission matrix', () => {
         : route.body
           ? await req.send(route.body(ctx))
           : await req;
+      // #628: a refusal has to say which refusal it was. `module_not_entitled` means the plan dropped the pair before the
+      // route ran; a plain `errors.forbidden` means the guard refused. Without the body the log only shows the status.
+      const seen = `${route.method.toUpperCase()} ${route.path(ctx)} as ${slug} -> ${res.status}${
+        res.status >= 400 ? ` ${JSON.stringify(res.body)}` : ''}`;
       if (allowed) {
-        expect(res.status).not.toBe(403);
+        if (res.status === 403) throw new Error(`role should be allowed, got 403: ${seen}`);
         expect(res.status).toBeLessThan(500);
       } else {
-        expect(res.status).toBe(403);
+        if (res.status !== 403) throw new Error(`role should be refused, got: ${seen}`);
         expect(res.body.status).toBe('error');
       }
     });
