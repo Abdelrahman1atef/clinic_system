@@ -91,7 +91,8 @@ interface Harness {
  * ends it rather than waiting for a real minute.
  */
 const harness = (options: { guard?: ChildResult; backup?: () => Promise<ChildResult>; iterations?: number } = {}): Harness => {
-  const holder = {
+  // Typed explicitly: an object literal would narrow `next_due_at` to `string`, and the state the loop reads back has `string | null` there.
+  const holder: { now: Date; state: RecoveryState; stop: boolean; sleeps: number } = {
     now: new Date('2026-12-23T09:59:30Z'),
     state: { ...emptyState(), schedule: { next_due_at: '2026-12-23T12:00:00.000Z' } },
     stop: false,

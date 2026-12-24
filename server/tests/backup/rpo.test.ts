@@ -18,6 +18,8 @@ const successAt = (secondsAgo: number) => ({
   detail: null,
   target_kind: 'remote',
   documents: 0,
+  attempt_id: 'attempt-1',
+  scope: 'database_and_documents',
 });
 
 const arrange = (success: ReturnType<typeof successAt> | null) => {
