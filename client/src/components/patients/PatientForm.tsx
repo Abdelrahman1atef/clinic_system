@@ -7,7 +7,7 @@ import { Alert, Button, Checkbox, ChipListInput, Input, SegmentedControl, Select
 import { NATIONAL_ID_TYPES } from './identity';
 import { isAfterToday, joinList, splitList, type PatientFormValues } from './form-values';
 import { genderOptions } from './gender';
-import { ALLERGY_OPTIONS, CHRONIC_OPTIONS, MEDICATION_OPTIONS, PREGNANCY_STATUSES, TAG_OPTIONS } from './medical-options';
+import { CHRONIC_OPTIONS, MEDICATION_OPTIONS, PREGNANCY_STATUSES, TAG_OPTIONS } from './medical-options';
 import { usePatientCatalogOptions } from './usePatientCatalogOptions';
 import { CountryField } from './CountryField';
 import { ConsentChoices } from './ConsentChoices';
@@ -57,7 +57,8 @@ export default function PatientForm({
   initialValues, submitLabel, onSubmit, onValuesChange, notice, secondarySubmit, photo, consent, requireDob = true, requireGender = true, focusField,
 }: PatientFormProps) {
   const { t } = useTranslation();
-  const allergyOptions = usePatientCatalogOptions('allergy', ALLERGY_OPTIONS);
+  // #534: the allergies come from the clinical catalogue alone - one list, the one the *الحساسية* tab shows and a clinic can curate
+  const allergyOptions = usePatientCatalogOptions('allergy');
   const chronicOptions = usePatientCatalogOptions('chronic_condition', CHRONIC_OPTIONS);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const [values, setValues] = useState<PatientFormValues>(initialValues);

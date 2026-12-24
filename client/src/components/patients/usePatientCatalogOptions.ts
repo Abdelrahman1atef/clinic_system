@@ -3,9 +3,13 @@ import { patientOptions } from '../../api/clinical-catalog';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 
+/**
+ * The suggestions of one catalogue kind. `defaults` is a fallback list a caller may still pass (the chronic conditions keep theirs until
+ * they are seeded too); the allergies pass none, because the catalogue is their only source (#534).
+ */
 export function usePatientCatalogOptions(
   kind: 'allergy' | 'chronic_condition',
-  defaults: string[],
+  defaults: readonly string[] = [],
   enabled = true,
 ) {
   const { can } = usePermissions();
