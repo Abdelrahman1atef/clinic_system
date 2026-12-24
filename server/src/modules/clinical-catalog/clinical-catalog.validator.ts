@@ -1,10 +1,15 @@
-import { body, query } from 'express-validator';
+import { body, param, query } from 'express-validator';
 import { enumIn, msg, optionalString, requiredString, uuidParam } from '../../shared/validation';
 import {
   CATALOG_STATUSES, CODE_SYSTEMS, DENTAL_CONDITIONS, FINDING_KINDS, MAX_QUERY_LENGTH, MAX_SYNONYMS, MAX_SYNONYM_LENGTH, TOOTH_STATUSES,
 } from './clinical-catalog.constants';
 
 export const validateCatalogId = [uuidParam('id')];
+
+/** The seed key of one shipped entry (`K02.1`, `local:bruxism`, `allergy.penicillin`), never a row id. */
+export const validateSeedKey = [
+  param('seed_key').isString().trim().isLength({ min: 1, max: 64 }).withMessage(msg('validation.invalid_value', 'seed_key')),
+];
 
 const pageAndLimit = [
   query('page').optional().isInt({ min: 1 }).withMessage(msg('validation.invalid_value', 'page')).toInt(),

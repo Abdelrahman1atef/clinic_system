@@ -120,6 +120,27 @@ export const existingSeedKeys = async (organization_id: string): Promise<Set<str
   return new Set(rows.map((r) => r.seed_key as string));
 };
 
+/**
+ * Every seeded row of the organisation with what it holds now — the input to the content-pack decision
+ * (docs/agents/content-packs.md). `is_active` is the clinic's state, not the pack's.
+ */
+export const seedRows = (organization_id: string) =>
+  prisma.clinicalCatalogItem.findMany({
+    where: { organization_id, seed_key: { not: null } },
+    select: {
+      id: true, seed_key: true, seed_hash: true, is_active: true, kind: true, code_system: true,
+      code: true, name: true, name_ar: true, synonyms: true, dental_condition: true, tooth_status: true,
+    },
+  });
+
+/** Writes a later release's content over a row that still matches what the product shipped last time. */
+export const writeSeedContent = (id: string, data: Prisma.ClinicalCatalogItemUncheckedUpdateInput) =>
+  prisma.clinicalCatalogItem.update({ where: { id }, data });
+
+/** Records the fingerprint without changing the content: an adopted legacy row, or an update the owner kept their own text for. */
+export const setSeedHash = (id: string, seed_hash: string) =>
+  prisma.clinicalCatalogItem.update({ where: { id }, data: { seed_hash } });
+
 /** Insert-only; a concurrent seed of the same organisation is absorbed by the unique `(organization_id, seed_key)`. */
 export const createMany = (data: Prisma.ClinicalCatalogItemCreateManyInput[]) =>
   prisma.clinicalCatalogItem.createMany({ data, skipDuplicates: true });

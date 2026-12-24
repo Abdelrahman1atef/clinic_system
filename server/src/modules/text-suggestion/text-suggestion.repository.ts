@@ -65,5 +65,23 @@ export const existingSeedKeys = async (organization_id: string): Promise<Set<str
   return new Set(rows.map((r) => r.seed_key as string));
 };
 
+/**
+ * Every seeded sentence of the organisation with what it holds now - the input to the content-pack decision
+ * (docs/agents/content-packs.md). `deleted_at` is the clinic's state, not the pack's.
+ */
+export const seedRows = (organization_id: string) =>
+  prisma.textSuggestion.findMany({
+    where: { organization_id, seed_key: { not: null } },
+    select: { id: true, seed_key: true, seed_hash: true, deleted_at: true, context: true, language: true, title: true, body: true },
+  });
+
+/** Writes a later release's wording over a sentence that still matches what the product shipped last time. */
+export const writeSeedContent = (id: string, organization_id: string, data: Prisma.TextSuggestionUncheckedUpdateManyInput): Promise<number> =>
+  updateLive(id, organization_id, data);
+
+/** Records the fingerprint without changing the text: an adopted legacy row, or an update the owner kept their own wording for. */
+export const setSeedHash = (id: string, organization_id: string, seed_hash: string): Promise<number> =>
+  updateLive(id, organization_id, { seed_hash });
+
 /** Insert-only; a concurrent seed of the same organisation is absorbed by the unique `(organization_id, seed_key)`. */
 export const createMany = (data: Prisma.TextSuggestionCreateManyInput[]) => prisma.textSuggestion.createMany({ data, skipDuplicates: true });

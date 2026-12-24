@@ -139,6 +139,9 @@ export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   // 066: the same for a settlement's confirmation digest (rule 49 (d) replay of one confirmed settlement).
   InvoiceSettlement: ['request_hash'],
   CareFinancialRequest: ['payload_hash', 'target_authorizer_grants'],
+  // 604: the fingerprint of the content the product last shipped for a seeded row - product provenance, not clinic data.
+  ClinicalCatalogItem: ['seed_hash'],
+  TextSuggestion: ['seed_hash'],
   TenantDomain: ['verification_token'],
   // 063 (T057): the signed XML goes into the archive as one file per document (einvoice/<place>-<kind>.xml); the table files carry the index without it.
   EInvoiceDocument: ['xml', 'cleared_xml'],

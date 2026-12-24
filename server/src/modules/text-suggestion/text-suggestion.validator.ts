@@ -1,4 +1,4 @@
-import { body, query } from 'express-validator';
+import { body, param, query } from 'express-validator';
 import { enumIn, msg, requiredString, uuidParam } from '../../shared/validation';
 import {
   MAX_BODY, MAX_QUERY, MAX_SORT_ORDER, MAX_TITLE, TEXT_SUGGESTION_CONTEXTS, TEXT_SUGGESTION_LANGUAGES, TEXT_SUGGESTION_SCOPES,
@@ -56,3 +56,8 @@ export const validateUpdate = [
 ];
 
 export const validateTextSuggestionId = [uuidParam('id')];
+
+/** The seed key of one shipped sentence (`clinical_notes.03.ar`), never a row id. */
+export const validateSeedKey = [
+  param('seed_key').isString().trim().isLength({ min: 1, max: 80 }).withMessage(msg('validation.invalid_value', 'seed_key')),
+];
