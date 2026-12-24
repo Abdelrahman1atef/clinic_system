@@ -66,8 +66,9 @@ export const registry: ExportSpec[] = [
     // uses to know the page is complete, so its baseline is pinned too.
     blocks: [
       // #650 variant B: the totals panel is sized to its own measured content instead of a share of the sheet, so both edges moved with the labels'
-      // real width - 416.3 -> 445.3 in English, 223.0 -> 138.6 in Arabic. The Arabic move is the larger one and it is the point of the change: the
-      // character count over-estimated Arabic labels badly, and the values now end on the money column of the table above them instead of 84 pt short of it.
+      // real width - 416.3 -> 437.3 in English, 223.0 -> 185.0 in Arabic. The Arabic move is the larger one, 38 pt against 21, and it is the point
+      // of the change: the character count over-estimated Arabic labels badly, and the values now end on the money column of the table above them
+      // rather than where that estimate put them.
       { name: 'the totals panel', line: 'Patient balance', edge: 'left', at: 437.3, lang: 'en' },
       { name: 'the totals panel', line: 'رصيد المريض', edge: 'right', at: 185.0, lang: 'ar' },
       // #484/#483: the footer strip is three lines on an invoice - who printed it, from where, and how to pay it - and
