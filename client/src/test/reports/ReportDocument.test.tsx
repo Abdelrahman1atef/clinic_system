@@ -160,10 +160,40 @@ describe('#535 — the clinic logo as the watermark', () => {
     expect(images).toHaveLength(1);
     expect((images[0] as { props: { src: string } }).props.src).toBe(logo);
     expect((images[0] as { props: { style: unknown[] } }).props.style).toEqual([styles.watermarkImage, { opacity: 0.11 }]);
+    // `fixed` is what makes it a watermark rather than a first-page mark: without it pages 2 onward of a long report are unmarked, and every other
+    // assertion in this file stays green, so the prop itself is the property and it is asserted on the element that carries it.
+    expect((images[0] as { props: { fixed?: boolean } }).props.fixed).toBe(true);
     // behind the content: the mark is drawn before the body of the document
     const order = childrenOf(pageOf(doc)).map((child) => (child as { type?: { displayName?: string } } | null)?.type?.displayName ?? String(child));
     expect(order.indexOf('Image')).toBeLessThan(order.length - 1);
     expect(order.indexOf('Image')).toBeGreaterThan(-1);
+  });
+
+  it('repeats the mark on every page, not only the first', () => {
+    // A multi-page document draws its page element once and @react-pdf repeats what is `fixed` on each page it lays out. Removing the prop would leave
+    // page 1 marked and pages 2 onward blank, which no other case here and no export pin would notice - the harness pins page one.
+    const doc = ReportDocument({ title: 't', rtl: false, organization: { name: 'Smile Clinic', logo, logo_opacity: 0.11 }, children: null });
+    const marks = childrenOf(pageOf(doc)).filter((child) => {
+      const displayName = (child as { type?: { displayName?: string } } | null)?.type?.displayName;
+      return displayName === 'Image' || displayName === 'Text';
+    });
+    const image = marks.find((child) => (child as { type?: { displayName?: string } }).type?.displayName === 'Image');
+    expect((image as { props: { fixed?: boolean } }).props.fixed).toBe(true);
+    // the state label is the other mark, and it repeats for the same reason. Walk the tree rather than one level: the label is wrapped in the
+    // direction provider, and a search that assumes its depth is a second thing that can rot.
+    const labelled = ReportDocument({ title: 't', rtl: false, watermark: 'CANCELLED', organization: { name: 'Smile Clinic', logo: null }, children: null });
+    const withStyle = (element: unknown, style: unknown, seen: unknown[] = []): { props: { fixed?: boolean } }[] => {
+      if (element === null || typeof element !== 'object' || seen.includes(element)) return [];
+      seen.push(element);
+      const node = element as { props?: { style?: unknown; children?: unknown }; type?: unknown };
+      const here = node.props?.style === style ? [node as { props: { fixed?: boolean } }] : [];
+      const children = node.props?.children;
+      const list = Array.isArray(children) ? children : children === undefined ? [] : [children];
+      return [...here, ...list.flatMap((child) => withStyle(child, style, seen))];
+    };
+    const labels = withStyle(labelled, styles.watermark);
+    expect(labels).toHaveLength(1);
+    expect(labels[0].props.fixed).toBe(true);
   });
 
   it('draws it at the fallback opacity when nothing measured the logo', () => {
