@@ -27,7 +27,7 @@ test('the entry point exists, and so does every module it loads', () => {
     for (const entry of fs.readdirSync(path.join(root, directory), { withFileTypes: true })) {
       if (['node_modules', 'dist', 'generated', 'test-results', 'playwright-report'].includes(entry.name)) continue;
       // This file names the crate in order to look for it.
-      if (path.join(directory, entry.name) === 'tests/manifest.test.mjs') continue;
+      if (path.join(directory, entry.name) === path.join('tests', 'manifest.test.mjs')) continue;
       const relative = path.join(directory, entry.name);
       if (entry.isDirectory()) walk(relative);
       else if (/\.(js|mjs|json|md|nsh|in|html)$/.test(entry.name)) {
