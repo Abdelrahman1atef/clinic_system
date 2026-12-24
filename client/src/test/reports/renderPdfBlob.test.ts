@@ -16,6 +16,8 @@ vi.mock('@react-pdf/renderer', () => ({
   Font: {
     register: () => undefined,
     registerHyphenationCallback: () => undefined,
+    // #650: renderPdfBlob parses the report faces before each build, so a report that measures a text reads the metrics the layout uses
+    load: async () => undefined,
     get fontFamilies() {
       return { Cairo: { sources: [state.source] } };
     },

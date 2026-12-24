@@ -7,6 +7,7 @@ import { Document, Page, View, Image, StyleSheet, Svg, Path } from '@react-pdf/r
 import { ShapedText as Text } from './RtlText';
 import { registerReportFonts, FONT_FAMILY } from './fonts';
 import { renderPdfBlob } from './pdf';
+import { textWidth } from './textWidth';
 import type { QrPath } from './qr';
 import type { ReportOrganizationHeader } from './builders';
 import type { PaymentTicket } from '../api/payments';
@@ -18,6 +19,18 @@ registerReportFonts();
 /** v1.63.12 (MVP §12 rule 46): 80 mm roll paper = 226.77 pt wide; the margins are 8 pt. */
 export const TICKET_WIDTH = 226.77;
 const MARGIN = 8;
+/** The page's text size: every row of the ticket prints in it. */
+const FONT_SIZE = 8.5;
+/** Each text of a row carries this padding on both sides (`label` / `value` below). */
+const TEXT_PADDING = 2;
+/** The value's own ceiling inside a row, as `value` sets it. */
+const VALUE_MAX_PCT = 0.62;
+/** The least gap the label and the value keep between them on one line. */
+const ROW_GAP = 4;
+/** The width of a row, in points: the roll less its margins. */
+const ROW_WIDTH = TICKET_WIDTH - 2 * MARGIN;
+/** The width a row's label and value share, in points: the row less each text's own padding. */
+export const ROW_TEXT_WIDTH = ROW_WIDTH - 4 * TEXT_PADDING;
 
 const s = StyleSheet.create({
   page: { fontFamily: FONT_FAMILY, fontSize: 8.5, padding: MARGIN },
@@ -36,10 +49,10 @@ const s = StyleSheet.create({
   lineMirror: { flexDirection: 'row-reverse' as const, justifyContent: 'space-between' as const, paddingVertical: 1, direction: 'ltr' as const },
   textRtl: { direction: 'rtl' as const },
   stacked: { paddingVertical: 1 },
-  label: { flexGrow: 1, flexShrink: 1, flexBasis: 0, paddingHorizontal: 2 },
+  label: { flexGrow: 1, flexShrink: 1, flexBasis: 0, paddingHorizontal: TEXT_PADDING },
   labelStart: { textAlign: 'left' as const },
   labelEnd: { textAlign: 'right' as const },
-  value: { flexShrink: 0, maxWidth: '62%', paddingHorizontal: 2 },
+  value: { flexShrink: 0, maxWidth: `${VALUE_MAX_PCT * 100}%`, paddingHorizontal: TEXT_PADDING },
   valueStart: { textAlign: 'right' as const },
   valueEnd: { textAlign: 'left' as const },
   full: { paddingHorizontal: 2 },
@@ -179,19 +192,40 @@ const QR_BLOCK = QR_SIZE + 4 + 2 * 11 + 6;
 const SLACK = 1.02;
 const EXTRA = 12;
 const MIN_HEIGHT = 160;
-/** A row whose label and value do not both fit beside each other prints on two lines (the label, then the value) instead of squeezing the label. */
-const STACK_OVER = 38;
-const LINE_CHARS = 40;
-
-export const isStacked = (line: TicketLine): boolean => line.label.length + line.value.length > STACK_OVER;
 
 const ARABIC_LETTER = /[؀-ۿ]/;
 
-const wrapped = (text: string, perLine: number): number => Math.max(1, Math.ceil(text.length / perLine));
+/** The weight a line's own text prints in (`strong` is the bold figures). */
+const weightOf = (line: TicketLine): number => (line.strong ? 700 : 400);
+
+/**
+ * #650: a row prints on two lines - the label, then the value - only when the two texts do not both fit beside each other, and whether they fit is
+ * measured with the font that prints them, in points, not counted in characters. The old rule counted them: `Insurer share - Misr Insurance` and
+ * `SAR 486.60` are 149.61 pt of text in a 202.77 pt row and still broke, while a name whose glyphs are narrower could pass at the same count. When no
+ * face is loaded there is nothing to measure, and the row prints as one line: the layout engine then wraps the label inside its own column and never
+ * leaves the amount alone on a line of its own.
+ */
+export const isStacked = (line: TicketLine): boolean => {
+  const label = textWidth(line.label, FONT_SIZE);
+  const value = textWidth(line.value, FONT_SIZE, weightOf(line));
+  if (label === null || value === null) return false;
+  // a value wider than the row lets it have (its own ceiling) cannot sit beside a label either
+  if (value > ROW_WIDTH * VALUE_MAX_PCT) return true;
+  return label + value + ROW_GAP > ROW_TEXT_WIDTH;
+};
+
+/** How many lines of the ticket a text takes at the row's full width, measured; one line while no face is loaded. */
+const wrapped = (text: string, fontWeight: number): number => {
+  const width = textWidth(text, FONT_SIZE, fontWeight);
+  return width === null ? 1 : Math.max(1, Math.ceil(width / ROW_TEXT_WIDTH));
+};
 
 /** How many lines of the ticket a row takes (a stacked row is its label's lines plus its value's). */
 const rowHeight = (line: TicketLine): number =>
-  isStacked(line) ? ROW + (wrapped(line.label, LINE_CHARS) + wrapped(line.value, LINE_CHARS) - 1) * WRAPPED_LINE : ROW;
+  isStacked(line) ? ROW + (wrapped(line.label, 400) + wrapped(line.value, weightOf(line)) - 1) * WRAPPED_LINE : ROW;
+
+/** A clinic name is a rough estimate of its lines only (the height of the roll), not a decision about how it prints. */
+const nameLines = (name: string): number => Math.max(1, Math.ceil(name.length / NAME_CHARS));
 
 /**
  * react-pdf needs a page height and a roll has no fixed one: the estimate is the printed rows (letterhead, title block, every line of
@@ -212,7 +246,7 @@ const rollHeight = (
   const lines = blocks.reduce((n, b) => n + b.lines.reduce((m, line) => m + rowHeight(line), 0), 0);
   // a clinic name wraps over several lines when it is long (the Arabic and the English one each)
   const names = [...clinicNames(org, false), ...(org.name_ar ? [org.name_ar] : [])].filter((n, i, all) => all.indexOf(n) === i);
-  const head = names.reduce((n, name) => n + wrapped(name, NAME_CHARS) * NAME_ROW, 0) + letterheadLines(org, ctx).length * ROW + (options.logo ? LOGO : 0);
+  const head = names.reduce((n, name) => n + nameLines(name) * NAME_ROW, 0) + letterheadLines(org, ctx).length * ROW + (options.logo ? LOGO : 0);
   const title = (TITLE_ROWS + (options.copy ? 1 : 0)) * ROW;
   const body = lines + (blocks.length + 1) * SEPARATOR + (options.qr ? QR_BLOCK + SEPARATOR : 0) + (getPrintContext() ? ROW : 0);
   return Math.max(MIN_HEIGHT, Math.ceil((MARGIN * 2 + head + title + body) * SLACK + EXTRA));
