@@ -244,7 +244,8 @@ describe('<AlertsBell> — notifications (023 US7)', () => {
     renderBell();
     await screen.findByRole('button', { name: 'Alerts: 5' });
     // #537: a visit opened at the desk does not chime. It still has to refresh the board, or the reception waits for the poll.
-    const silent = note({ id: 'visit-opened', title: 'Visit opened', audible: false });
+    // `audible` is `?: true` on the wire: the server drops the property for a silent arrival rather than sending false.
+    const silent = note({ id: 'visit-opened', title: 'Visit opened' });
     vi.mocked(notificationsApi.list).mockResolvedValue(pageOf([silent, ...NOTES], 5));
     await act(async () => { vi.advanceTimersByTime(ACTIVITY_POLL_MS); });
     expect(activity).toHaveBeenCalledTimes(1);
