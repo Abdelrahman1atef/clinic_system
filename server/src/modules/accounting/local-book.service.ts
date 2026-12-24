@@ -54,7 +54,7 @@ export async function openLocalBook(
         cutover_day: localDayIn(organization.timezone, input.now),
         fiscal_start_month: existing.fiscal_start_month,
         stock_method: existing.stock_method,
-        accounts: STARTER_CHART,
+        accounts: [...STARTER_CHART],
       });
       await activateAccountingBook(tx, {
         organizationId: input.organizationId, bookId: existing.id, actorId: input.actorId, lines: [], items: [],
