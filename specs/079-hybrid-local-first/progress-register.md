@@ -118,6 +118,8 @@ Owner decision: **OD-20 is closed. An accountant reads inventory and does not mo
 
 **Where the code stands against it at `4378fe88`.** The matrix gives the accountant no cell at all on `inventory`, `procurement` or `equipment` - #438 made the three resources Owner and Admin only - and it holds nothing on `accounting` either. So the second list already holds and nothing has to be revoked; the first list is not granted yet, which makes this decision a grant to add rather than a permission to take away. The grant belongs on `read` and never on `prepare`, and the `prepare` and `approve` rows stay exactly as #438 wrote them. Whether cost and sale price ride on plain `read` or on the `financial` scope the matrix already uses for money visibility (`reports:read` is `financial` for the accountant) is a choice for the change that makes the grant, not a second owner decision.
 
+**One decision, two dates, two angles.** OD-20 keeps a single identifier. This record is the **permission shape** - who may see stock and who may move it. The 24 December answer is the **consequence for the books** - stock posts into the clinic's one book, one set of numbers, never a second ledger. They are the same decision seen from two sides, not two stock policies: the stock-book work cites the 24 December half of this same OD-20, so nothing needs reconciling and no reader has to decide which one is current.
+
 **What stays open.** OD-21, the legacy stock migration and the accounting cutover, is untouched by this. The frozen master still lists OD-20 as open at `:3044`, and this record does not amend it - a master amendment is change control.
 
 ## G19 coverage note, 23 December 2026
@@ -159,7 +161,7 @@ The owner decides. WP-23 records decisions and preserves contributors from the p
 | WP-10 | OD-19 |
 | WP-11 | OD-11, OD-12 |
 | WP-13 | OD-30 |
-| WP-15 | OD-20, OD-21 - **both answered 2026-12-24**: one book and one set of numbers (stock posts into the clinic's accounting), and one reconciled opening per branch at cutover rather than a replay of every historical movement; the 23 December record of what OD-20 means for permissions - accountant reads inventory and never moves it, the grant on `read` and never `prepare` - is kept below ([OD-20 decision](#od-20-decision-23-december-2026)) |
+| WP-15 | OD-20, OD-21 - **both answered 2026-12-24**: one book and one set of numbers (stock posts into the clinic's accounting), and one reconciled opening per branch at cutover rather than a replay of every historical movement; **OD-20 is one decision seen from two angles** - the 23 December record below is its permission shape (accountant reads inventory and never moves it, the grant on `read` and never `prepare`, cost and sale price on the `financial` scope) and 24 December is its consequence for the books ([OD-20 decision](#od-20-decision-23-december-2026)) |
 | WP-16 | OD-25, OD-39 |
 | WP-17 | OD-22, OD-23, OD-27 |
 | WP-18 | OD-24, OD-26 |
