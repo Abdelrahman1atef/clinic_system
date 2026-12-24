@@ -14,6 +14,9 @@ name: Printed pages
 # A positive `paths` list can leave out the file that decides whether the gate runs - `ci.yml`'s own header records that,
 # which is why pull-request CI there uses `paths-ignore`. This list therefore names this workflow file itself: an edit to
 # the gate can never be the change that skips it. Do not "simplify" that line away.
+#
+# #508: the rest of the list is every file a page is built from, and `patches/` with the root lockfile, which decide the renderer that draws it. It is not
+# kept by hand: `server/tests/architecture/exports-paths.test.ts` follows the harness's imports and names the file this list is missing.
 on:
   pull_request:
     paths:
@@ -22,9 +25,22 @@ on:
       - 'client/src/components/reports/**'
       - 'client/src/components/prescriptions/**'
       - 'client/src/components/billing/**'
+      - 'client/src/components/dental/*.ts'
+      - 'client/src/components/intake/intake.ts'
+      - 'client/src/utils/currencyUnits.ts'
       - 'client/src/utils/date.ts'
+      - 'client/src/utils/formatTime.ts'
+      - 'client/src/utils/money.ts'
+      - 'client/src/utils/names.ts'
+      - 'client/src/test/components/dental/fixtures.ts'
+      - 'client/src/test/components/prescriptions/fixtures.ts'
+      - 'client/src/test/components/reports/fixtures.ts'
+      - 'client/src/test/reports/visitDocumentFixtures.ts'
       - 'client/public/locales/**'
       - 'packages/ui/fonts/**'
+      - 'patches/**'
+      - 'package.json'
+      - 'package-lock.json'
       - 'e2e/exports/**'
       - 'e2e/package.json'
       - 'e2e/package-lock.json'
@@ -36,9 +52,22 @@ on:
       - 'client/src/components/reports/**'
       - 'client/src/components/prescriptions/**'
       - 'client/src/components/billing/**'
+      - 'client/src/components/dental/*.ts'
+      - 'client/src/components/intake/intake.ts'
+      - 'client/src/utils/currencyUnits.ts'
       - 'client/src/utils/date.ts'
+      - 'client/src/utils/formatTime.ts'
+      - 'client/src/utils/money.ts'
+      - 'client/src/utils/names.ts'
+      - 'client/src/test/components/dental/fixtures.ts'
+      - 'client/src/test/components/prescriptions/fixtures.ts'
+      - 'client/src/test/components/reports/fixtures.ts'
+      - 'client/src/test/reports/visitDocumentFixtures.ts'
       - 'client/public/locales/**'
       - 'packages/ui/fonts/**'
+      - 'patches/**'
+      - 'package.json'
+      - 'package-lock.json'
       - 'e2e/exports/**'
       - 'e2e/package.json'
       - 'e2e/package-lock.json'
