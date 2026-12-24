@@ -95,9 +95,9 @@ describe('compose hardening', () => {
     // #86 review: the sweep must not be able to pass on a listing it never got. The script fails an empty window rather
     // than reporting a clean sweep over nothing, and that case is one of its tests.
     expect(fs.existsSync(path.join(repo, 'server/scripts/publish-sweep.mjs'))).toBe(true);
-    // And a master run is never cancelled by a newer one. Before the split this was one workflow-level group that keyed on
-    // the ref and used `run_id` only for master; the master workflow now runs on master alone, so every one of its runs is
-    // its own group and nothing cancels in progress - the same property, with the condition it no longer needs dropped.
-    expect(ci).toMatch(/^concurrency:\n  group: ci-main-\$\{\{ github\.run_id \}\}\n  cancel-in-progress: false/m);
+    // #559 narrowed what this line used to hold ("a master run is never cancelled by a newer one"): a master run that has started
+    // is still never cancelled, `publish` included, but one still waiting is replaced by a newer push, and the sweep reports that
+    // commit as superseded. Nothing but a master push can do it, which is why the group names the event and the ref.
+    expect(ci).toMatch(/^concurrency:\n  group: ci-main-\$\{\{ github\.event_name \}\}-\$\{\{ github\.ref \}\}\n  cancel-in-progress: false/m);
   });
 });

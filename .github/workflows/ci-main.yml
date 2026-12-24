@@ -51,9 +51,19 @@ on:
       # from `deploy/backup/Dockerfile` directly (`rehearse-local.sh`) and never reads compose.
       - 'server/prisma/migrations/**'
 
-# A merge must never cancel the run before it: this is the verdict on the merged tree, so every run is its own group.
+# #559: master pushes share one group, so one run is running and at most one is waiting, and a newer push replaces only the
+# waiting one: six merges leave two runs, not six. The running one is left to finish. It takes 39 to 79 minutes and merges
+# arrive faster than that, so cancelling it on every merge would leave master without a verdict until merging stopped (the 200
+# pushes up to 2026-12-24, replayed at 60 minutes a run: 40 verdicts, against 109 this way).
+# What it costs: the tip can wait for one run before it starts (45 minutes on 2026-12-15). What it gives up: a commit replaced
+# while it waited has no green run of its own and no images. The sweep below calls that `superseded`.
+#
+# Both halves of the name are needed, because a group is shared by every run that names it. Without `github.ref` a pull
+# request with a migration, or a dispatch from any branch, takes master's place in the queue; without `github.event_name` a
+# merge takes the nightly backup drill's. Re-running an old master run also joins the group, and replaces the tip if the tip
+# is still waiting.
 concurrency:
-  group: ci-main-${{ github.run_id }}
+  group: ci-main-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:

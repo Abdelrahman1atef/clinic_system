@@ -2,7 +2,7 @@
 /**
  * The publish sweep: every recent first-parent master commit must carry its three images, or say why it never published.
  *
- * Two exemptions, and each one is written so that the thing the sweep exists to catch still fails:
+ * Three exemptions, and each one is written so that the thing the sweep exists to catch still fails:
  *
  *   1. A commit whose changed files are all matched by this workflow's own `paths-ignore` list never started a run, so
  *      publish never ran and no image should exist. The list is read from `ci-main.yml` at run time rather than copied
@@ -11,18 +11,29 @@
  *      or publish is still going - `8944e5cb` on 2026-12-16 was reported missing at 13:27:48Z and its publish succeeded
  *      at 13:43:45Z. The skip is bounded: a run that has not concluded after `STUCK_HOURS` is a failure, not a wait, so
  *      a workflow that hangs cannot hide a missing image behind "still running" forever.
+ *   3. A commit whose run was cancelled, when a newer commit in the window has a push run (#559). A master push replaces
+ *      the one still waiting before it, so this is what merging three times in an hour looks like, and nothing deploys the
+ *      older tree. The newer commit has to have a run: a documentation-only push starts none, so it cancelled nothing, and its
+ *      tree is the same code still without images.
+ *      This is wider than "superseded" - any cancelled run with a newer one after it is exempt, whatever cancelled it - and
+ *      that is not a hole: `newerRun` is looked for only among the commits newer than the one being decided, so the newest
+ *      commit that ran has none and can never be exempt. What the sweep protects is that the deployable tip has its images.
  *
- * What is never exempt: a commit that changed a file the filter does not ignore and published nothing. `f5a260dd` is
- * that case - every job green and `publish` cancelled at 10:50:14Z by the shared group #86 removed - and it fails under
- * both rules above because it changed code and its run concluded.
+ * What is never exempt: a commit that changed a file the filter does not ignore, published nothing, and was not cancelled
+ * by a newer run. A run that concluded `success` or `failure` without its images fails however many commits follow it.
+ *
+ * What rule 3 trades away: a genuine publish-cancellation defect on a commit that is not the tip now prints a notice instead
+ * of failing. `f5a260dd` is that case - every job green and `publish` alone cancelled at 10:50:14Z by the shared group #86
+ * removed. So the notice names the sha, its pull request and whether it held code: "cancelled" and "never had a result" look
+ * the same in a list, and on 2026-12-24 that hid `8962a64a`, a code merge whose run was cancelled to free the queue.
  *
  * Two modes:
  *   --collect            ask git, gh and the registry for the window and decide it (what the workflow runs)
  *   --decide <file>      decide a window described by a JSON file (what the tests drive; no network, no docker)
  *
- * The window JSON is `{ now, stuckHours, patterns, knownMissing, commits: [{ sha, files, run, imageExists }] }` where
- * `run` is `{ id, status, conclusion, startedAt }` or null. Every decision is printed; the process exits 1 when any
- * commit fails.
+ * The window JSON is `{ now, stuckHours, patterns, knownMissing, commits: [{ sha, subject, files, run, imageExists }] }`,
+ * newest commit first, where `run` is `{ id, status, conclusion, startedAt }` or null. Every decision is printed; the process
+ * exits 1 when any commit fails.
  */
 import { execFileSync } from 'node:child_process';
 import fs, { readFileSync } from 'node:fs';
@@ -69,14 +80,23 @@ export function isIgnoredOnly(files, patterns) {
   return files.length > 0 && files.every((file) => matchesIgnore(file, patterns));
 }
 
+/** `57ab12cd (#574, code)`: enough to tell a merge nobody needs from one somebody is waiting for, without opening it. */
+export function describeCommit({ sha, subject = '', files = [] }) {
+  // A squash merge ends with its pull request, after any issue it names; a merge commit starts with it.
+  const pull = /^Merge pull request #(\d+)/.exec(subject)?.[1] ?? /\(#(\d+)\)$/.exec(subject)?.[1];
+  const documentation = files.length > 0 && files.every((file) => /^(docs|specs)\/|\.md$/.test(file));
+  return `${sha.slice(0, 8)} (${pull ? `#${pull}` : 'no pull request named'}, ${documentation ? 'documentation only' : 'code'})`;
+}
+
 /**
  * The decision for one commit: `{ action, reason }` with action one of
  *   ok      - all three images are in the registry
  *   known   - missing, and on KNOWN_MISSING because the cause is already fixed
  *   skip    - nothing to check: the trigger ignores every file it changed, or its run has not concluded yet
+ *   superseded - its run was cancelled, and `newerRun` is the commit after it that has a run of its own
  *   fail    - missing with no exemption; `reason` says which, in the words the next person needs
  */
-export function decide(commit, options) {
+export function decide(commit, options, newerRun = null) {
   const { sha } = commit;
   const short = sha.slice(0, 8);
   if (options.knownMissing.includes(sha)) return { action: 'known', reason: `${short} is on KNOWN_MISSING` };
@@ -109,6 +129,10 @@ export function decide(commit, options) {
     };
   }
 
+  if (run.conclusion === 'cancelled' && newerRun) {
+    return { action: 'superseded', reason: `${describeCommit(commit)} run ${run.id} was cancelled, and ${describeCommit(newerRun)} has a newer run` };
+  }
+
   return {
     action: 'fail',
     reason: `${short} published nothing: run ${run.id} concluded ${run.conclusion} without its images`,
@@ -134,7 +158,11 @@ function decideWindow(window) {
     patterns: window.patterns,
     knownMissing: window.knownMissing ?? [],
   };
-  const decisions = window.commits.map((commit) => ({ sha: commit.sha, ...decide(commit, options) }));
+  const decisions = window.commits.map((commit, index) => {
+    // Newest first, so what came after this commit is before it in the list - and only a commit with a run can have cancelled this one's.
+    const newerRun = window.commits.slice(0, index).findLast((newer) => newer.run) ?? null;
+    return { sha: commit.sha, ...decide(commit, options, newerRun) };
+  });
   const failures = decisions.filter((decision) => decision.action === 'fail');
   // A suppression entry whose commit has left the window is one nobody will remove unless the sweep says so.
   const present = new Set(window.commits.map((commit) => commit.sha));
@@ -190,6 +218,7 @@ function collect(workflowPath, owner) {
     throw new Error(`expected ${WINDOW} first-parent commits on origin/master and listed ${shas.length}`);
   }
   const commits = shas.map((sha) => {
+    const subject = sh('git', ['log', '-1', '--format=%s', sha]);
     const files = sh('git', ['diff', '--name-only', `${sha}^`, sha]).split('\n').filter(Boolean);
     const runs = JSON.parse(
       sh('gh', ['api', `repos/${owner}/${repoName()}/actions/runs?head_sha=${sha}&per_page=20`]),
@@ -205,7 +234,7 @@ function collect(workflowPath, owner) {
         return false;
       }
     });
-    return { sha, files, run, imageExists };
+    return { sha, subject, files, run, imageExists };
   });
   return {
     now: new Date().toISOString(),
@@ -238,7 +267,7 @@ function main(argv) {
   const { decisions, failures, staleKnown } = decideWindow(window);
   if (decisions.length === 0) for (const failure of failures) console.log(`::error::${failure.reason}`);
   for (const decision of decisions) {
-    const prefix = decision.action === 'fail' ? '::error::' : decision.action === 'skip' || decision.action === 'known' ? 'notice: ' : '';
+    const prefix = decision.action === 'fail' ? '::error::' : ['skip', 'known', 'superseded'].includes(decision.action) ? 'notice: ' : '';
     console.log(`${prefix}${decision.action}: ${decision.reason}`);
   }
   for (const sha of staleKnown) console.log(`notice: ${sha} is no longer in the window - its KNOWN_MISSING entry can be deleted`);
@@ -246,7 +275,7 @@ function main(argv) {
     console.log(`::error::${failures.length} of ${decisions.length} commits in the window published nothing and are not exempt`);
     return 1;
   }
-  console.log(`swept ${decisions.length} commits: every image present, ignored, still running, or on KNOWN_MISSING`);
+  console.log(`swept ${decisions.length} commits: every image present, ignored, still running, superseded, or on KNOWN_MISSING`);
   return 0;
 }
 
