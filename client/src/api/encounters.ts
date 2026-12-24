@@ -196,8 +196,6 @@ export interface EncounterDetail {
   closed_empty_reason?: string | null;
   closed_empty_by?: string | null;
   closed_empty_at?: string | null;
-  /** #538: what the completion counts as work besides the notes and findings - prescriptions written, chart work recorded. */
-  counts?: { prescriptions: number; chart_work: number };
   patient: EncounterPatient;
   provider: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null; is_provider: boolean };
   appointment: { id: string; appointment_number: string; status: string; date: string; start_time: string; unpaid_admission_reason?: string | null } | null;

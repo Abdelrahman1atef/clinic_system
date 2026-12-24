@@ -112,14 +112,15 @@ const serializeProcedure = (
 const withWarnings = <T extends object>(body: T, derived: { warnings?: string[] }) => (derived.warnings?.length ? { ...body, warnings: derived.warnings } : body);
 
 export const serializeDetail = (row: EncounterDetailRow) => {
-  const { _count, ...rest } = row;
+  // `_count` is read by the completion guard (`isEmptyEncounter`) off the row it already has, so closing a visit costs no extra query - but it is
+  // not part of the response. #538 shipped it as `counts` for a screen that would pre-empt the refusal, and no screen reads it: the client learns
+  // what it needs from the 400 field error and then asks for the reason. A field nobody consumes is an aggregate query on every detail read.
+  const { _count: _guardCounts, ...rest } = row;
+  void _guardCounts;
   return {
     ...rest,
     patient: serializePatient(row.patient),
     procedures: row.procedures.map(serializeProcedure),
-    // #538: the two signals the completion reads. They ride on the detail row so closing a visit costs no extra query, and so the
-    // client can say why a visit with nothing recorded still needs a reason.
-    counts: { prescriptions: _count.prescriptions, chart_work: _count.tooth_conditions + _count.procedures },
   };
 };
 

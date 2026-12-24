@@ -65,7 +65,6 @@ const detail = (over: Partial<encountersApi.EncounterDetail> = {}): encountersAp
   id: 'e1', encounter_number: 'ENC-00001', encounter_date: '2026-10-04', start_time: '2026-10-04T09:00:00.000Z', end_time: null,
   status: 'in_progress', chief_complaint: null, clinical_notes: null, examination_notes: null,
   follow_up_needed: false, follow_up_date: null, follow_up_notes: null, cancel_reason: null,
-  counts: { prescriptions: 0, chart_work: 0 },
   patient: {
     id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', date_of_birth: '1990-02-01', gender: 'female', phone: '+966500000001',
     alerts: { allergies: null, chronic_conditions: null, current_medications: null, no_show_flag: false },

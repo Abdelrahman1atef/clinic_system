@@ -117,9 +117,9 @@ describe('#538: a visit with nothing recorded closes with a reason', () => {
     });
 
     const done = await post(ctx.doctor.token, `encounters/${id}/complete`);
+    // The 200 is the assertion: with the prescription uncounted the guard would read this visit as empty and refuse it for a reason.
     expect(done.status).toBe(200);
     expect(done.body.data.closed_empty_reason).toBeNull();
-    expect(done.body.data.counts).toMatchObject({ prescriptions: 1 });
   });
 
   it('a cancelled prescription is not: the visit still asks for a reason', async () => {
@@ -145,9 +145,9 @@ describe('#538: a visit with nothing recorded closes with a reason', () => {
     expect(condition.status).toBe(201);
 
     const done = await post(ctx.doctor.token, `encounters/${id}/complete`);
+    // As with the prescription above: a chart entry the guard did not count would make this visit empty and the close a 400.
     expect(done.status).toBe(200);
     expect(done.body.data.closed_empty_reason).toBeNull();
-    expect(done.body.data.counts).toMatchObject({ chart_work: 1 });
   });
 
   it('a booked follow-up is not the doctor\'s work: the visit still asks for a reason', async () => {
@@ -180,10 +180,12 @@ describe('#538: a visit with nothing recorded closes with a reason', () => {
     expect(checkInLines).toHaveLength(1);
   });
 
-  it('the detail row carries the counts the guard reads, and a reason sent with a recorded visit marks nothing', async () => {
+  it('the detail row does not carry the guard\'s counts, and a reason sent with a recorded visit marks nothing', async () => {
     const { id } = await openEmpty();
     const empty = await detail(id);
-    expect(empty.counts).toEqual({ prescriptions: 0, chart_work: 0 });
+    // #538 shipped `counts` here for a screen that would pre-empt the refusal; nothing reads it, so it is gone and the guard keeps its own
+    // `_count` on the row it already has. The pin moves with the field rather than pinning a field nobody consumes.
+    expect(empty).not.toHaveProperty('counts');
 
     await request(app).put(`/api/v1/encounters/${id}`).set(bearer(ctx.doctor.token)).send({ chief_complaint: 'Checkup' });
     const done = await post(ctx.doctor.token, `encounters/${id}/complete`, { reason: 'A reason nobody needs' });

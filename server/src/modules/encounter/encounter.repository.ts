@@ -65,8 +65,8 @@ export const DETAIL_INCLUDE = {
       additional_cost_request: { select: { id: true, status: true } },
     },
   },
-  // #538: the two signals that make a visit with no note, no finding and no service not empty. They ride on the detail read as
-  // counts so the completion needs no second query per visit.
+  // #538: the two signals that make a visit with no note, no finding and no service not empty. They ride on the detail read so the
+  // completion needs no second query per visit; `serializeDetail` keeps them out of the response, because the guard is the only reader.
   _count: { select: DETAIL_COUNTS },
 } as const;
 
