@@ -491,10 +491,9 @@ export default async function globalSetup() {
   // happens as `clinic_app` against `users` with row-level security on - the only place the difference between the test role and the clinic's role
   // can be seen. It signs in with the new password and not the old one, then puts the password back so the specs keep the one they were given.
   //
-  // **A sign-in in this product is not "a 200 with a token"**, and a lane has to say up front which of the two it is doing: a privileged Owner with no
-  // factor enrolled gets a `factor_setup` challenge instead of a session, so nothing in this harness can open the Owner's session at all. This phase
-  // therefore proves the reset (the new password signs in, the old one does not) as the clinic's own role; the sessions a reset ends are proved in
-  // `tests/cli/bootstrap.test.ts`, and enrolment itself is proved on a machine with no Redis by the Windows lane.
+  // **A sign-in in this product is not "a 200 with a token"**, and a lane has to say up front which of the two it is doing. #694 removed the second
+  // factor, so an Owner's password now opens the session directly and this phase no longer has to work around a challenge - it still proves the reset
+  // (the new password signs in, the old one does not) as the clinic's own role, and the sessions a reset ends are proved in `tests/cli/bootstrap.test.ts`.
   await phase("reset the Owner's password the offline way", async () => verifyOfflineReset(info));
   // A specialty's starter content (the dental drug catalogue, services, catalogue entries) is seeded at API boot for the organisations that
   // exist then, and when the console assigns a specialty - not by the bootstrap CLI. The API booted before the bootstrap, so restart it once

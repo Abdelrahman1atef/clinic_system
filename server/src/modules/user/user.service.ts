@@ -12,6 +12,7 @@ import {
 import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as authService from '../auth/auth.service';
+import { env, capabilitiesOf, type DeploymentCapabilities } from '../../config/env';
 import * as identityService from '../identity/identity.service';
 import { assertBranchField } from '../branch/branch.service';
 import { nowInZone } from '../../shared/time';
@@ -201,7 +202,12 @@ export const resendInvitation = async (id: string, actor: InviteActor, meta: Inv
  * `POST /api/public/invitations/accept` — a valid link and a strong password activate the user and sign them in like a
  * password reset (a factor challenge first for Owners and Admins when it is required).
  */
-export const acceptInvitation = async (token: string, password: string, ctx: authService.SessionContext, meta: InviteMeta) => {
+export const acceptInvitation = async (
+  token: string, password: string, ctx: authService.SessionContext, meta: InviteMeta,
+  // #694: the profile's capabilities, passed through to the sign-in this ends in. The route passes nothing; a case that still exercises the second
+  // step passes a literal, so the invitation flow keeps that coverage at the service boundary after the capability went off.
+  able: DeploymentCapabilities = capabilitiesOf(env)
+) => {
   const refused = () => new AppError(400, 'errors.validation_error', [{ field: 'token', key: 'errors.invitation_invalid' }]);
   const pendingId = await invitation.peekInvitation(token);
   const user = pendingId ? await authService.userForInvitation(pendingId) : null;
@@ -220,7 +226,7 @@ export const acceptInvitation = async (token: string, password: string, ctx: aut
   if ((await invitation.takeInvitation(token)) !== user.id) throw refused();
   if (!existingAccount) await identityService.setPassword(user.identity_id, await bcrypt.hash(password, HASH_ROUNDS));
   await runAsOrganization(user.organization_id, () => userRepository.update(user.id, { status: 'active' }));
-  return authService.signInAfterPasswordSet(user.id, ctx, meta, 'invite_accept');
+  return authService.signInAfterPasswordSet(user.id, ctx, meta, 'invite_accept', able);
 };
 
 /**

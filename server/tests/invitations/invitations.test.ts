@@ -1,7 +1,8 @@
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import app from '../../src/app';
-import { env } from '../../src/config/env';
+import { env, capabilitiesOf } from '../../src/config/env';
+import * as userService from '../../src/modules/user/user.service';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
@@ -129,13 +130,29 @@ describe('staff invitations', () => {
     expect(await prisma.user.count({ where: { email: 'too-many@clinic.test' } })).toBe(0);
   });
 
-  it('asks an invited Admin to set up the second factor first when it is required', async () => {
+  /**
+   * #694 inverted: this case expected `{ challenge: 'factor_setup', challenge_token }` after an invitation was accepted, because the sign-in that ends
+   * an invitation asked for the second step. With the capability off it signs the person in - so the HTTP case below is the shipped behaviour, and the
+   * challenge is kept reachable at the service boundary with a literal capability, which is what `challengeKind` and `signInAfterPasswordSet` now take.
+   * On a reversal the HTTP-level case would have to be written again; this pair is what covers the flow until then.
+   */
+  it('signs an invited Admin in with no second step, and still answers a challenge when the profile asks for one', async () => {
     await useLimits(ctx.organizationId, {});
-    setEnforcement(true);
     await invite({ email: 'admin2@clinic.test', role_ids: [ctx.roles.admin] });
     const res = await accept(linkFor('admin2@clinic.test')!);
     expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ challenge: 'factor_setup', challenge_token: expect.any(String) });
+    expect(res.body.data.challenge).toBeUndefined();
+    expect(res.body.data.challenge_token).toBeUndefined();
+    expect(typeof res.body.data.access_token).toBe('string');
+
+    // The same flow with the capability a reversal restores: the invitation ends in a set-up challenge, and no session.
+    await invite({ email: 'admin3@clinic.test', role_ids: [ctx.roles.admin] });
+    const token3 = linkFor('admin3@clinic.test')!;
+    const challenged = await userService.acceptInvitation(
+      token3, PASSWORD, { ip_address: '127.0.0.1', user_agent: 'jest' }, { ip_address: '127.0.0.1', user_agent: 'jest' }, { ...capabilitiesOf(env), mfa: true }
+    );
+    expect(challenged).toMatchObject({ challenge: 'factor_setup', challenge_token: expect.any(String) });
+    expect(challenged).not.toHaveProperty('access_token');
   });
 
   it('is for Users Write holders only', async () => {
