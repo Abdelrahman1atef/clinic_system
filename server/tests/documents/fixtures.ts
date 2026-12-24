@@ -21,9 +21,10 @@ const JPEG_8X8 = Buffer.from(
 );
 
 /** A complete image followed by zero bytes: every decoder ignores what comes after the image, so a file can be any size and still be a real one. */
-const paddedTo = (image: Buffer, size: number): Buffer => {
-  if (size <= image.length) return Buffer.from(image);
-  const out = Buffer.alloc(size, 0);
+const paddedTo = (image: Buffer, size: number): Buffer<ArrayBuffer> => {
+  // `Buffer.alloc` is `Buffer<ArrayBuffer>`; `Buffer.from(image)` is `Buffer<ArrayBufferLike>`, which the upload helper's
+  // `Buffer<ArrayBuffer>` parameter refuses (TS2345 at update.test.ts:40). Copying into an allocated buffer keeps one type.
+  const out = Buffer.alloc(Math.max(size, image.length), 0);
   image.copy(out);
   return out;
 };
