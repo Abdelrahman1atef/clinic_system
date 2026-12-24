@@ -22,6 +22,12 @@ RUN timeout -k 15 300 npm ci --fetch-retries=5 --fetch-timeout=120000; code=$?; 
       echo "npm ci did not finish within 300s: the package registry stalled (#341)" >&2; \
     fi; \
     exit "$code"
+# #459: the folder being there does not prove a patch was applied, and the install can succeed without applying one. So the patched file itself is
+# asked for a line the patch adds, and an image without it is not built.
+RUN grep -qF 'glyphRun.positions[i - 1].xAdvance += adjustment;' node_modules/@react-pdf/textkit/lib/textkit.js || { \
+      echo "patches/@react-pdf+textkit+7.0.1.patch is not applied: this image would print Arabic words with a letter missing (#459)" >&2; \
+      exit 1; \
+    }
 COPY client client
 COPY admin admin
 COPY landing landing

@@ -46,6 +46,23 @@ describe('web image renderer patches', () => {
     expect(copied).toBeLessThan(installed);
   });
 
+  it('asks each patched file for a line its patch adds, after the install', () => {
+    const installed = lines.findIndex((line) => /^RUN\b.*\bnpm ci\b/.test(line));
+    const patches = fs.readdirSync(path.join(root, 'patches')).filter((file) => file.endsWith('.patch'));
+    for (const file of patches) {
+      const patch = fs.readFileSync(path.join(root, 'patches', file), 'utf8').split(/\r?\n/);
+      const target = patch.find((line) => line.startsWith('+++ b/'))?.slice('+++ b/'.length) ?? file;
+      const added = patch.filter((line) => line.startsWith('+') && !line.startsWith('+++')).map((line) => line.slice(1).trim());
+      const alreadyThere = patch.filter((line) => /^[ -](?!--)/.test(line)).map((line) => line.slice(1).trim());
+
+      const check = lines.findIndex((line) => line.startsWith('RUN grep -qF ') && line.includes(` ${target} `));
+      expect(check).toBeGreaterThan(installed);
+      const asked = /^RUN grep -qF '([^']+)'/.exec(lines[check])?.[1];
+      expect(added).toContain(asked);
+      expect(alreadyThere).not.toContain(asked);
+    }
+  });
+
   it('does not keep the patches out of the build context', () => {
     const ignored = fs.readFileSync(path.join(root, '.dockerignore'), 'utf8').split(/\r?\n/).map((line) => line.trim());
     expect(ignored.filter((line) => /^(\*\*\/)?(patches\b|\*\.patch)/.test(line))).toEqual([]);
