@@ -111,7 +111,9 @@ export async function listStockMovements(tx: Prisma.TransactionClient, input: { 
   branchId?: string; itemId?: string; movementKind?: StockMovementInput['movement_kind']; skip: number; take: number }) {
   const book = await findStockBook(tx, input.organizationId);
   if (input.branchId && input.branchIds && !input.branchIds.includes(input.branchId)) throw notFound('errors.branch_not_found');
-  if (!book) return { rows: [], total: 0, skip: input.skip, take: input.take };
+  // The same envelope as the with-book path below, which returns `items` (review on #624): the client reads `items`, so a
+  // second key for the empty case is a clinic whose movement list is undefined until its book exists.
+  if (!book) return { items: [], total: 0, skip: input.skip, take: input.take };
   const allowed = input.branchIds;
   const where: Prisma.AccountingStockMovementWhereInput = {
     organization_id: input.organizationId, book_id: book.id,

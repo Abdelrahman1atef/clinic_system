@@ -3,7 +3,7 @@ import { disconnectDb, prisma, seedReferenceRows } from '../setup/db';
 import { runAsOrganization } from '../../src/shared/request-context';
 import { withRequestOrganization } from '../../src/config/db';
 import {
-  createStockItem, createSupplier, listStockBalances, listStockItems, listSupplierBills, receiveStock, recordStockMovement,
+  createStockItem, createSupplier, listStockBalances, listStockItems, listStockMovements, listSupplierBills, receiveStock, recordStockMovement,
 } from '../../src/modules/accounting/costs.service';
 import { openLocalBook } from '../../src/modules/accounting/local-book.service';
 import { prepareBookSetup } from '../../src/modules/accounting/book-setup.service';
@@ -112,6 +112,20 @@ describe('stock in a clinic that bought inventory and not bookkeeping (079 WP-15
     const items = await asClinic(organization.id, (tx) => listStockItems(tx, organization.id));
     expect(items).toEqual([]);
     expect(await prisma.accountingBook.count({ where: { organization_id: organization.id } })).toBe(0);
+  });
+
+  // The client reads `items` (`client/src/api/accounting.ts:163`), so the two states must answer with the same envelope: a
+  // no-book clinic whose movements come back under a different key is a broken list on the one screen this work exists for.
+  it('answers the movements list with the same envelope whether or not a book exists', async () => {
+    const { organization, owner } = await makeClinic('Stock envelope clinic');
+    const empty = await asClinic(organization.id, (tx) => listStockMovements(tx, { organizationId: organization.id, skip: 0, take: 25 }));
+    expect(Object.keys(empty).sort()).toEqual(['items', 'skip', 'take', 'total']);
+    expect(empty.items).toEqual([]);
+
+    await asClinic(organization.id, (tx) =>
+      createStockItem(tx, { organizationId: organization.id, actorId: owner.id, sku: 'ENV-1', name: 'Envelope', unit: 'box' }));
+    const withBook = await asClinic(organization.id, (tx) => listStockMovements(tx, { organizationId: organization.id, skip: 0, take: 25 }));
+    expect(Object.keys(withBook).sort()).toEqual(['items', 'skip', 'take', 'total']);
   });
 
   it('leaves one book when two stock writes race on a fresh clinic', async () => {
