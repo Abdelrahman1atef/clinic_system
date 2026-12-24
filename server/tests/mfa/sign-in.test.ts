@@ -151,10 +151,11 @@ describe('second factor at sign-in', () => {
     const enrolled = await runAsOrganization(ctx.organizationId, () => mfaService.challengeKind(staff.userId, asking));
     expect(enrolled).toBe('code');
     const owner = await createStaff(ctx, ['owner']);
-    expect(await runAsOrganization(ctx.organizationId, () => mfaService.challengeKind(owner.userId, asking))).toBe('factor_setup');
     // `isRequired` reads `MFA_ENFORCE_PRIVILEGED` for the privileged-role rule, and the harness sets it false for every jest run; the capability alone
-    // is not the whole rule.
+    // is not the whole rule. The owner's `factor_setup` above needs it for the same reason: an owner with no factor is only sent to set one up when the
+    // privileged rule is on.
     setEnforcement(true);
+    expect(await runAsOrganization(ctx.organizationId, () => mfaService.challengeKind(owner.userId, asking))).toBe('factor_setup');
     expect(await mfaService.isRequired({ id: staff.userId, organization: { mfa_required_for_all: true } }, asking)).toBe(true);
     setEnforcement(false);
     // And the code step that capability would drive still works.
