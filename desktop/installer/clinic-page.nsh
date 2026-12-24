@@ -11,6 +11,16 @@
 
 !include "nsDialogs.nsh"
 !include "WinMessages.nsh"
+
+; 079 (#592): the language id of Arabic, defined here rather than taken from the compiler.
+;
+; `makensis` only defines `LANG_ARABIC` once a language file for Arabic has been loaded, and this file is compiled *before* that happens:
+; electron-builder loads the languages from `addLangs`, which is inserted after the pages, while the functions below are compiled where they are
+; written. A `${LANG_ARABIC}` in one of them is therefore "unknown variable/constant" at compile time - and `-WX` makes that a failed build, which is
+; how this line was found. 1025 is the id the language file itself carries and the id electron-builder's `ar_SA` maps to.
+!ifndef LANG_ARABIC
+  !define LANG_ARABIC 1025
+!endif
 ; `EM_SETPASSWORDCHAR`, for the show-password box (#371).
 !include "LogicLib.nsh"
 
@@ -77,13 +87,13 @@ Function ValidateClinicAnswers
 
   ${If} $ClinicNameEn == ""
     StrCpy $ClinicErrorField "the clinic's name"
-    StrCpy $ClinicError "The clinic needs a name in English.$\r$\n$\r$\nIt is what the clinic is called on every screen and on every printed invoice."
+    StrCpy $ClinicError "$(ClinicErrName)"
     Return
   ${EndIf}
 
   ${If} $ClinicOwnerEmail == ""
     StrCpy $ClinicErrorField "the Owner's e-mail"
-    StrCpy $ClinicError "The Owner needs an e-mail address - it is the name they sign in with."
+    StrCpy $ClinicError "$(ClinicErrEmailEmpty)"
     Return
   ${EndIf}
   ; An e-mail has an @ and a dot. One character at a time, for the same reason as the password below: no plugin, no version to disagree about.
@@ -106,29 +116,29 @@ Function ValidateClinicAnswers
   ${Loop}
   ${If} $R1 == ""
     StrCpy $ClinicErrorField "the Owner's e-mail"
-    StrCpy $ClinicError "That e-mail address has no @ in it.$\r$\n$\r$\nIt should look like name@clinic.com."
+    StrCpy $ClinicError "$(ClinicErrEmailNoAt)"
     Return
   ${EndIf}
   ${If} $R2 == ""
     StrCpy $ClinicErrorField "the Owner's e-mail"
-    StrCpy $ClinicError "That e-mail address has no dot in it.$\r$\n$\r$\nIt should look like name@clinic.com."
+    StrCpy $ClinicError "$(ClinicErrEmailNoDot)"
     Return
   ${EndIf}
 
   ${If} $ClinicPassword == ""
     StrCpy $ClinicErrorField "the Owner's password"
-    StrCpy $ClinicError "The Owner needs a password to sign in with."
+    StrCpy $ClinicError "$(ClinicErrPasswordEmpty)"
     Return
   ${EndIf}
   ${If} $ClinicPassword != $ClinicPasswordAgain
     StrCpy $ClinicErrorField "the Owner's password"
-    StrCpy $ClinicError "The two passwords are not the same.$\r$\n$\r$\nType it again in both boxes - a password typed once and mistyped is a clinic nobody can sign in to."
+    StrCpy $ClinicError "$(ClinicErrPasswordMismatch)"
     Return
   ${EndIf}
   StrLen $0 $ClinicPassword
   ${If} $0 < 8
     StrCpy $ClinicErrorField "the Owner's password"
-    StrCpy $ClinicError "The password is too short: it needs at least 8 characters."
+    StrCpy $ClinicError "$(ClinicErrPasswordShort)"
     Return
   ${EndIf}
 
@@ -162,17 +172,17 @@ Function ValidateClinicAnswers
 
   ${If} $R2 == 0
     StrCpy $ClinicErrorField "the Owner's password"
-    StrCpy $ClinicError "The password has no capital letter in it.$\r$\n$\r$\nIt needs at least 8 characters, with a capital letter, a small letter and a digit - for example Clinic2026."
+    StrCpy $ClinicError "$(ClinicErrNoCapital)"
     Return
   ${EndIf}
   ${If} $R3 == 0
     StrCpy $ClinicErrorField "the Owner's password"
-    StrCpy $ClinicError "The password has no small letter in it.$\r$\n$\r$\nIt needs at least 8 characters, with a capital letter, a small letter and a digit - for example Clinic2026."
+    StrCpy $ClinicError "$(ClinicErrNoSmall)"
     Return
   ${EndIf}
   ${If} $R4 == 0
     StrCpy $ClinicErrorField "the Owner's password"
-    StrCpy $ClinicError "The password has no digit in it.$\r$\n$\r$\nIt needs at least 8 characters, with a capital letter, a small letter and a digit - for example Clinic2026."
+    StrCpy $ClinicError "$(ClinicErrNoDigit)"
     Return
   ${EndIf}
 FunctionEnd
@@ -182,9 +192,69 @@ FunctionEnd
 ; The wizard's header text lives in a function of its own, and that function is defined by a macro `customPageAfterChangeDir` expands rather than
 ; written here. electron-builder puts a custom include at the top of the script it generates - before `!include "MUI2.nsh"` - so `MUI_HEADER_TEXT` does
 ; not exist yet at this point in the compile. A macro expanded later does exist by then, and the function it defines is compiled there.
+; 079 (#592): every word this page says, in both languages the setup offers.
+;
+; These are `LangString`s rather than literals because the setup now asks which language to run in before it starts, and a page that answers in English
+; after a person chose Arabic is worse than never having offered the choice. They are declared in a macro and expanded from `customHeader`, which is
+; the first point at which the language files are loaded: a `LangString` compiled before `LoadLanguageFile` is `warning 7025`, and this build treats
+; a warning as an error.
+;
+; The English text is unchanged, word for word. The country list on this page is not here: it is a list of names the page reads back to decide the
+; clinic's country code (`Egypt` -> `EG`), so translating the names would mean translating the value they carry, which is a different change from
+; translating what a person reads.
+!macro ClinicPageStrings
+  LangString ClinicTitle ${LANG_ENGLISH} "The clinic"
+  LangString ClinicTitle ${LANG_ARABIC} "العيادة"
+  LangString ClinicSubtitle ${LANG_ENGLISH} "Its name, its country, and the sign-in for its Owner."
+  LangString ClinicSubtitle ${LANG_ARABIC} "اسمها، وبلدها، وبيانات دخول مالكها."
+
+  LangString ClinicIntro ${LANG_ENGLISH} "The setup is about to install the clinic's database, its services and its certificate on this computer.$\r$\nThese answers are the clinic's name and how its Owner signs in. This page appears once, when the clinic is created; running the setup again does not ask, and does not change the Owner's sign-in. The Owner can change the password later from inside the app."
+  LangString ClinicIntro ${LANG_ARABIC} "هذا التثبيت على وشك تثبيت قاعدة بيانات العيادة وخدماتها وشهادتها على هذا الجهاز.$\r$\nهذه الإجابات هي اسم العيادة وطريقة دخول مالكها. تظهر هذه الصفحة مرة واحدة عند إنشاء العيادة؛ وإعادة تشغيل التثبيت لا تسأل ولا تغيّر بيانات دخول المالك. ويمكن للمالك تغيير كلمة المرور لاحقًا من داخل التطبيق."
+
+  LangString ClinicNameEnLabel ${LANG_ENGLISH} "Clinic name (English)"
+  LangString ClinicNameEnLabel ${LANG_ARABIC} "اسم العيادة (بالإنجليزية)"
+  LangString ClinicNameArLabel ${LANG_ENGLISH} "Clinic name (Arabic)"
+  LangString ClinicNameArLabel ${LANG_ARABIC} "اسم العيادة (بالعربية)"
+  LangString ClinicCountryLabel ${LANG_ENGLISH} "Country"
+  LangString ClinicCountryLabel ${LANG_ARABIC} "البلد"
+  LangString ClinicEmailLabel ${LANG_ENGLISH} "Owner's e-mail"
+  LangString ClinicEmailLabel ${LANG_ARABIC} "البريد الإلكتروني للمالك"
+  LangString ClinicOwnerNameLabel ${LANG_ENGLISH} "Your name (optional)"
+  LangString ClinicOwnerNameLabel ${LANG_ARABIC} "اسمك (اختياري)"
+  LangString ClinicPasswordLabel ${LANG_ENGLISH} "Owner's password"
+  LangString ClinicPasswordLabel ${LANG_ARABIC} "كلمة مرور المالك"
+  LangString ClinicPasswordAgainLabel ${LANG_ENGLISH} "The same password again"
+  LangString ClinicPasswordAgainLabel ${LANG_ARABIC} "كلمة المرور مرة أخرى"
+  LangString ClinicShowPassword ${LANG_ENGLISH} "Show the password"
+  LangString ClinicShowPassword ${LANG_ARABIC} "إظهار كلمة المرور"
+  LangString ClinicPasswordHint ${LANG_ENGLISH} "At least 8 characters, with a capital letter, a small letter and a digit."
+  LangString ClinicPasswordHint ${LANG_ARABIC} "8 أحرف على الأقل، بحرف كبير وحرف صغير ورقم."
+
+  LangString ClinicErrName ${LANG_ENGLISH} "The clinic needs a name in English.$\r$\n$\r$\nIt is what the clinic is called on every screen and on every printed invoice."
+  LangString ClinicErrName ${LANG_ARABIC} "العيادة تحتاج اسمًا بالإنجليزية.$\r$\n$\r$\nفهو الاسم الذي تُعرف به العيادة على كل شاشة وعلى كل فاتورة مطبوعة."
+  LangString ClinicErrEmailEmpty ${LANG_ENGLISH} "The Owner needs an e-mail address - it is the name they sign in with."
+  LangString ClinicErrEmailEmpty ${LANG_ARABIC} "المالك يحتاج بريدًا إلكترونيًا - فهو الاسم الذي يدخل به."
+  LangString ClinicErrEmailNoAt ${LANG_ENGLISH} "That e-mail address has no @ in it.$\r$\n$\r$\nIt should look like name@clinic.com."
+  LangString ClinicErrEmailNoAt ${LANG_ARABIC} "هذا البريد الإلكتروني لا يحتوي على @.$\r$\n$\r$\nيجب أن يكون بالشكل name@clinic.com."
+  LangString ClinicErrEmailNoDot ${LANG_ENGLISH} "That e-mail address has no dot in it.$\r$\n$\r$\nIt should look like name@clinic.com."
+  LangString ClinicErrEmailNoDot ${LANG_ARABIC} "هذا البريد الإلكتروني لا يحتوي على نقطة.$\r$\n$\r$\nيجب أن يكون بالشكل name@clinic.com."
+  LangString ClinicErrPasswordEmpty ${LANG_ENGLISH} "The Owner needs a password to sign in with."
+  LangString ClinicErrPasswordEmpty ${LANG_ARABIC} "المالك يحتاج كلمة مرور يدخل بها."
+  LangString ClinicErrPasswordMismatch ${LANG_ENGLISH} "The two passwords are not the same.$\r$\n$\r$\nType it again in both boxes - a password typed once and mistyped is a clinic nobody can sign in to."
+  LangString ClinicErrPasswordMismatch ${LANG_ARABIC} "كلمتا المرور غير متطابقتين.$\r$\n$\r$\nاكتبها مرة أخرى في الحقلين - كلمة مرور مكتوبة مرة واحدة بخطأ تعني عيادة لا يستطيع أحد الدخول إليها."
+  LangString ClinicErrPasswordShort ${LANG_ENGLISH} "The password is too short: it needs at least 8 characters."
+  LangString ClinicErrPasswordShort ${LANG_ARABIC} "كلمة المرور قصيرة جدًا: تحتاج 8 أحرف على الأقل."
+  LangString ClinicErrNoCapital ${LANG_ENGLISH} "The password has no capital letter in it.$\r$\n$\r$\nIt needs at least 8 characters, with a capital letter, a small letter and a digit - for example Clinic2026."
+  LangString ClinicErrNoCapital ${LANG_ARABIC} "كلمة المرور لا تحتوي على حرف كبير.$\r$\n$\r$\nتحتاج 8 أحرف على الأقل، بحرف كبير وحرف صغير ورقم - مثل Clinic2026."
+  LangString ClinicErrNoSmall ${LANG_ENGLISH} "The password has no small letter in it.$\r$\n$\r$\nIt needs at least 8 characters, with a capital letter, a small letter and a digit - for example Clinic2026."
+  LangString ClinicErrNoSmall ${LANG_ARABIC} "كلمة المرور لا تحتوي على حرف صغير.$\r$\n$\r$\nتحتاج 8 أحرف على الأقل، بحرف كبير وحرف صغير ورقم - مثل Clinic2026."
+  LangString ClinicErrNoDigit ${LANG_ENGLISH} "The password has no digit in it.$\r$\n$\r$\nIt needs at least 8 characters, with a capital letter, a small letter and a digit - for example Clinic2026."
+  LangString ClinicErrNoDigit ${LANG_ARABIC} "كلمة المرور لا تحتوي على رقم.$\r$\n$\r$\nتحتاج 8 أحرف على الأقل، بحرف كبير وحرف صغير ورقم - مثل Clinic2026."
+!macroend
+
 !macro ClinicHeaderFunction
   Function ClinicPageHeader
-    !insertmacro MUI_HEADER_TEXT "The clinic" "Its name, its country, and the sign-in for its Owner."
+    !insertmacro MUI_HEADER_TEXT "$(ClinicTitle)" "$(ClinicSubtitle)"
   FunctionEnd
 !macroend
 
@@ -207,21 +277,26 @@ Function ClinicPageCreate
   ${If} $ClinicPageDialog == error
     Abort
   ${EndIf}
+  ; #592: in Arabic this page is read from the right, so it is drawn from the right: the plug-in mirrors the page and every control on it, which is
+  ; why the coordinates below stay in one reading order rather than being written twice. It has to be set before the first control exists.
+  ${If} $LANGUAGE == ${LANG_ARABIC}
+    nsDialogs::SetRTL 1
+  ${EndIf}
 
-  ${NSD_CreateLabel} 0 0 100% 26u "The setup is about to install the clinic's database, its services and its certificate on this computer.$\r$\nThese answers are the clinic's name and how its Owner signs in. This page appears once, when the clinic is created; running the setup again does not ask, and does not change the Owner's sign-in. The Owner can change the password later from inside the app."
+  ${NSD_CreateLabel} 0 0 100% 26u "$(ClinicIntro)"
   Pop $0
 
-  ${NSD_CreateLabel} 0 30u 40% 12u "Clinic name (English)"
+  ${NSD_CreateLabel} 0 30u 40% 12u "$(ClinicNameEnLabel)"
   Pop $0
   ${NSD_CreateText} 42% 28u 58% 13u "$ClinicNameEn"
   Pop $ClinicNameEnField
 
-  ${NSD_CreateLabel} 0 42u 40% 12u "Clinic name (Arabic)"
+  ${NSD_CreateLabel} 0 42u 40% 12u "$(ClinicNameArLabel)"
   Pop $0
   ${NSD_CreateText} 42% 40u 58% 13u "$ClinicNameAr"
   Pop $ClinicNameArField
 
-  ${NSD_CreateLabel} 0 54u 40% 12u "Country"
+  ${NSD_CreateLabel} 0 54u 40% 12u "$(ClinicCountryLabel)"
   Pop $0
   ${NSD_CreateDropList} 42% 52u 58% 60u ""
   Pop $ClinicCountryField
@@ -254,7 +329,7 @@ Function ClinicPageCreate
     ${NSD_CB_SelectString} $ClinicCountryField "Egypt"
   ${EndIf}
 
-  ${NSD_CreateLabel} 0 66u 40% 12u "Owner's e-mail"
+  ${NSD_CreateLabel} 0 66u 40% 12u "$(ClinicEmailLabel)"
   Pop $0
   ${NSD_CreateText} 42% 64u 58% 13u "$ClinicOwnerEmail"
   Pop $ClinicOwnerEmailField
@@ -262,17 +337,17 @@ Function ClinicPageCreate
   ; #450: the Owner's name, and it may be left empty. A clinic that does not want to type it during the setup is not stopped here - the app greets the
   ; person by name once it is set under *Users*, and until then it greets them without one. What is not allowed is a name nobody typed arriving in the
   ; database: that is what the CLI used to do ("Owner" / "Account"), and the Owner's dashboard read it back as *OWNER account*.
-  ${NSD_CreateLabel} 0 78u 40% 12u "Your name (optional)"
+  ${NSD_CreateLabel} 0 78u 40% 12u "$(ClinicOwnerNameLabel)"
   Pop $0
   ${NSD_CreateText} 42% 76u 58% 13u "$ClinicOwnerName"
   Pop $ClinicOwnerNameField
 
-  ${NSD_CreateLabel} 0 90u 40% 12u "Owner's password"
+  ${NSD_CreateLabel} 0 90u 40% 12u "$(ClinicPasswordLabel)"
   Pop $0
   ${NSD_CreatePassword} 42% 88u 58% 13u "$ClinicPassword"
   Pop $ClinicPasswordField
 
-  ${NSD_CreateLabel} 0 102u 40% 12u "The same password again"
+  ${NSD_CreateLabel} 0 102u 40% 12u "$(ClinicPasswordAgainLabel)"
   Pop $0
   ${NSD_CreatePassword} 42% 100u 58% 13u "$ClinicPasswordAgain"
   Pop $ClinicPasswordAgainField
@@ -280,11 +355,11 @@ Function ClinicPageCreate
   ; #371: a password field with no way to see what was typed, on the screen that creates the only account on the machine. The Owner asked for it after
   ; mistyping his own address and having no way to check either field. It reveals **both** fields or neither: a toggle that showed one and not the other
   ; would let the two disagree while the person is comparing them, which is the one thing this page must not do.
-  ${NSD_CreateCheckbox} 42% 112u 58% 12u "Show the password"
+  ${NSD_CreateCheckbox} 42% 112u 58% 12u "$(ClinicShowPassword)"
   Pop $ClinicShowPassword
   ${NSD_OnClick} $ClinicShowPassword RevealPassword
 
-  ${NSD_CreateLabel} 0 126u 100% 12u "At least 8 characters, with a capital letter, a small letter and a digit."
+  ${NSD_CreateLabel} 0 126u 100% 12u "$(ClinicPasswordHint)"
   Pop $0
 
   nsDialogs::Show

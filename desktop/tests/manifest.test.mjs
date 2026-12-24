@@ -185,7 +185,10 @@ test('the setup asks for the clinic, and creates its Owner before it finishes', 
   assert.match(page, /The clinic needs a name in English/);
   // 079 (#371): a password field with no way to see what was typed, on the screen that creates the only account on the machine. The toggle reveals both fields
   // or neither - one revealed and one masked would let the two disagree while the person is comparing them.
-  assert.match(page, /\$\{NSD_CreateCheckbox\}[^\n]*Show the password/);
+  // 079 (#592): the words are a `LangString` now, so the control names the string and the string carries the words - asserted in both places, because
+  // a control that names a string nobody declares draws as the literal `$(ClinicShowPassword)`.
+  assert.match(page, /\$\{NSD_CreateCheckbox\}[^\n]*\$\(ClinicShowPassword\)/);
+  assert.match(page, /LangString ClinicShowPassword \$\{LANG_ENGLISH\} "Show the password"/);
   assert.match(page, /\$\{NSD_OnClick\} \$ClinicShowPassword RevealPassword/);
   assert.match(page, /EM_SETPASSWORDCHAR/);
   for (const field of ['ClinicPasswordField', 'ClinicPasswordAgainField']) {
@@ -906,7 +909,8 @@ test('the setup asks for the Owner\'s name, and a name nobody typed is never inv
   const script = fs.readFileSync(path.join(root, 'installer/create-owner.ps1'), 'utf8');
 
   // The page: a field, read on leave, and no refusal for leaving it empty.
-  assert.match(page, /\$\{NSD_CreateLabel\}[^\n]*Your name \(optional\)/);
+  assert.match(page, /\$\{NSD_CreateLabel\}[^\n]*\$\(ClinicOwnerNameLabel\)/);
+  assert.match(page, /LangString ClinicOwnerNameLabel \$\{LANG_ENGLISH\} "Your name \(optional\)"/);
   assert.match(page, /\$\{NSD_CreateText\}[^\n]*\$ClinicOwnerName\b/);
   assert.match(page, /\$\{NSD_GetText\} \$ClinicOwnerNameField \$ClinicOwnerName/);
   assert.equal(/ClinicErrorField "your name"/.test(page), false, 'an empty name is not a refusal: a clinic may skip it and set it in the app');
@@ -960,4 +964,76 @@ test('the setup asks for the Owner\'s name, and a name nobody typed is never inv
   // And the read is in that step, not in the hand-off: the step that creates the clinic is not the step that checks what it created.
   assert.equal(/\$storedOwnerFirst/.test(handOff), false, 'the hand-off step does not read the database');
   assert.equal(/\$storedOwnerFirst/.test(answers), false, 'and neither does the step that writes the answers');
+});
+
+test('the setup offers English and Arabic before it starts, and says every word in both', () => {
+  // 079 (#592): the Owner asked to choose the setup's language rather than get whatever it decides. electron-builder loads the languages from
+  // `installerLanguages` and inserts its language dialog at the top of `.onInit` when `displayLanguageSelector` is on - before the welcome page, so
+  // the choice comes before the install starts rather than in the middle of it.
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.deepEqual(pkg.build.nsis.installerLanguages, ['en_US', 'ar_SA'], 'the two languages the setup loads');
+  assert.equal(pkg.build.nsis.displayLanguageSelector, true, 'the language dialog is shown before the first page');
+
+  // A `LangString` declared for English and not for Arabic draws Arabic readers the English words, which is the half-translated setup this change
+  // exists to avoid. Read from the two page files, where every word this setup says is declared.
+  for (const file of ['installer/clinic-page.nsh', 'installer/installer.nsh']) {
+    const text = fs.readFileSync(path.join(root, file), 'utf8');
+    const declared = new Map();
+    for (const [, name, lang] of text.matchAll(/LangString\s+(\S+)\s+\$\{LANG_(ENGLISH|ARABIC)\}/g)) {
+      declared.set(name, (declared.get(name) || new Set()).add(lang));
+    }
+    assert.ok(declared.size > 0, `${file} declares its words`);
+    for (const [name, langs] of declared) {
+      assert.deepEqual([...langs].sort(), ['ARABIC', 'ENGLISH'], `${name} is said in both languages`);
+    }
+  }
+
+  // #591: the uninstaller's page had its checkbox at 46u inside the paragraph that runs 30u-60u, so the one control that enabled the word field was
+  // drawn on top of text and nobody could find it. The same rule the wizard's page is held to applies here: every control inside the 140u page, and no
+  // two controls sharing a band.
+  const unPage = fs
+    .readFileSync(path.join(root, 'installer/installer.nsh'), 'utf8')
+    .slice(
+      fs.readFileSync(path.join(root, 'installer/installer.nsh'), 'utf8').indexOf('Function un.DataPageCreate'),
+      fs.readFileSync(path.join(root, 'installer/installer.nsh'), 'utf8').indexOf('Function un.DataDeleteToggled'),
+    );
+  const bands = [];
+  // The first control's y is a bare `0` and the rest carry the `u` suffix; both are dialog units.
+  for (const [, , y, , h] of unPage.matchAll(/\$\{NSD_Create\w+\}\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)/g)) {
+    if (!/^\d+u?$/.test(y) || !/^\d+u?$/.test(h)) continue;
+    const top = parseInt(y, 10);
+    bands.push([top, top + parseInt(h, 10)]);
+  }
+  assert.ok(bands.length >= 5, 'the uninstaller page lays out its controls');
+  bands.sort((a, b) => a[0] - b[0]);
+  assert.ok(bands[bands.length - 1][1] <= 140, 'no control on the uninstaller page is drawn past the 140u page');
+  for (let i = 1; i < bands.length; i += 1) {
+    assert.ok(bands[i][0] >= bands[i - 1][1], `two controls share the band ${bands[i - 1].join('-')}u / ${bands[i].join('-')}u`);
+  }
+  // And the field the person types in is created enabled: a disabled edit box takes no keystroke at all, which is the report this fixes.
+  assert.equal(/EnableWindow \$DataDeleteWordField 0/.test(unPage), false, 'the DELETE field is not created disabled');
+
+  // Arabic is read right to left, and the pages say so before their first control exists: `nsDialogs::SetRTL` after a control has been created
+  // mirrors nothing, and a page that renders Arabic left-to-right is the "broken" rendering this was asked for.
+  for (const file of ['installer/clinic-page.nsh', 'installer/installer.nsh']) {
+    const text = fs.readFileSync(path.join(root, file), 'utf8');
+    assert.match(text, /\$\{If\} \$LANGUAGE == \$\{LANG_ARABIC\}[\s\S]{0,120}?nsDialogs::SetRTL 1/, `${file} mirrors its page for Arabic`);
+  }
+
+  // The uninstaller runs in the language the setup was answered in: the answer is written down by the setup and read back by the uninstaller, which
+  // never asks the question a second time.
+  const nsh = fs.readFileSync(path.join(root, 'installer/installer.nsh'), 'utf8');
+  assert.match(nsh, /!define MUI_LANGDLL_REGISTRY_VALUENAME "Language"/);
+  assert.match(nsh, /!macro customInit[\s\S]{0,400}?!insertmacro MUI_LANGDLL_SAVELANGUAGE/);
+  assert.match(nsh, /!macro customUnInit[\s\S]{0,400}?ReadRegStr \$0 "\$\{MUI_LANGDLL_REGISTRY_ROOT\}"[\s\S]{0,200}?StrCpy \$LANGUAGE \$0/);
+  // And it does not ask: `MUI_UNGETLANGUAGE` would show the dialog again when the value is missing, and `MUI_LANGDLL_ALWAYSSHOW` in the
+  // uninstaller's pass would show it every time.
+  // Comments are stripped first: the prose above `customUnInit` names `MUI_UNGETLANGUAGE` while explaining why it is not used, and a check that
+  // counted a comment as a call would fail on the file that gets it right.
+  const nshCode = nsh
+    .split('\n')
+    .filter((line) => !line.trim().startsWith(';'))
+    .join('\n');
+  assert.equal(/MUI_UNGETLANGUAGE/.test(nshCode), false, 'the uninstaller reads the answer rather than asking');
+  assert.match(nsh, /!ifndef BUILD_UNINSTALLER\s*\n\s*!define MUI_LANGDLL_ALWAYSSHOW/);
 });

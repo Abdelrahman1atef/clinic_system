@@ -31,7 +31,11 @@ InstallDir "$TEMP\kelancare-compile-check"
     !insertmacro MUI_UNPAGE_WELCOME
   !endif
   !insertmacro MUI_UNPAGE_INSTFILES
+  ; 079 (#592): the two languages the build loads (`installerLanguages` in `desktop/package.json`), and the macro that declares every word this setup
+  ; says. `customHeader` is expanded here for the same reason electron-builder expands it in `installer.nsi`: after `addLangs`, before `.onInit`.
   !insertmacro MUI_LANGUAGE "English"
+  !insertmacro MUI_LANGUAGE "Arabic"
+  !insertmacro customHeader
   Section "Install"
     WriteUninstaller "${__FILEDIR__}\compile-check-uninstaller.exe"
   SectionEnd
@@ -56,6 +60,8 @@ InstallDir "$TEMP\kelancare-compile-check"
   !insertmacro customPageAfterChangeDir
   !insertmacro MUI_PAGE_INSTFILES
   !insertmacro MUI_LANGUAGE "English"
+  !insertmacro MUI_LANGUAGE "Arabic"
+  !insertmacro customHeader
 
   Section "Install"
     ; The real setup writes the uninstaller it ships, which is also what makes the uninstall section below valid.

@@ -66,7 +66,83 @@ Var UninstallResultOpen
 !endif
 
 !define OWNER_MARKER "C:\ProgramData\Kelancare\Configuration\owner-created.txt"
+
+; 079 (#592): the setup asks which language to run in before it does anything, and the uninstaller follows the same answer.
+;
+; The dialog is electron-builder's own: `displayLanguageSelector` in `desktop/package.json` makes it insert `MUI_LANGDLL_DISPLAY` at the top of
+; `.onInit`, before the welcome page, and `installerLanguages` makes it load the two language files. What is here is the part electron-builder
+; cannot know: where the answer is written down, so the uninstaller - a separate compile of this same script, run months later by somebody who was
+; not there when it was chosen - starts in the same language.
+;
+; `HKLM` and not `HKCU`: this is a per-machine installation (`nsis.perMachine`), so the answer belongs to the machine rather than to the account
+; that happened to run the setup. A clinic's administrator installing and its administrator uninstalling are often not the same Windows session.
+;
+; `MUI_LANGDLL_ALWAYSSHOW` in the setup's pass only: the question is asked every time a person runs the setup, and the uninstaller never asks it -
+; it reads the answer. Defined outside `BUILD_UNINSTALLER`, it would make the uninstaller ask a second time, which is the one thing following the
+; choice must not do.
+!define MUI_LANGDLL_REGISTRY_ROOT "HKLM"
+!define MUI_LANGDLL_REGISTRY_KEY "Software\KelanCare\Installer"
+!define MUI_LANGDLL_REGISTRY_VALUENAME "Language"
+!ifndef BUILD_UNINSTALLER
+  !define MUI_LANGDLL_ALWAYSSHOW
+!endif
 !include "${__FILEDIR__}\clinic-page.nsh"
+
+; 079 (#592): the words, in both languages the setup offers, and the two hooks that make the choice travel.
+;
+; `customHeader` is expanded by electron-builder's generated `installer.nsi` after `!insertmacro addLangs` - that is, after the language files are
+; loaded - and before `.onInit`. That order is the whole reason this macro exists: a `LangString` written at the top of this file is compiled before
+; any language is loaded, and this compiler answers `warning 7025: "${LANG_ENGLISH}" is not a valid language id`, which `-WX` turns into a failed build.
+!macro customHeader
+  !ifndef BUILD_UNINSTALLER
+    !insertmacro ClinicPageStrings
+  !endif
+  !insertmacro UninstallPageStrings
+  !define MUI_LANGDLL_WINDOWTITLE "$(LangPickTitle)"
+  !define MUI_LANGDLL_INFO "$(LangPickInfo)"
+!macroend
+
+; The question itself. It is drawn by the LangDLL plug-in, so its two lines are the only text here that is not on a page of our own; they are still
+; translated, because a person who reads Arabic should not meet the first window of the setup in English.
+!macro UninstallPageStrings
+  LangString LangPickTitle ${LANG_ENGLISH} "KelanCare - choose the language"
+  LangString LangPickTitle ${LANG_ARABIC} "KelanCare - اختر اللغة"
+  LangString LangPickInfo ${LANG_ENGLISH} "Choose the language for the setup. The uninstaller uses the same one."
+  LangString LangPickInfo ${LANG_ARABIC} "اختر لغة التثبيت. ستستخدم أداة الإزالة اللغة نفسها."
+
+  LangString UnDataTitle ${LANG_ENGLISH} "Remove KelanCare"
+  LangString UnDataTitle ${LANG_ARABIC} "إزالة KelanCare"
+  LangString UnDataSubtitle ${LANG_ENGLISH} "The clinic's data stays on this computer unless you say otherwise here."
+  LangString UnDataSubtitle ${LANG_ARABIC} "تبقى بيانات العيادة على هذا الجهاز ما لم تختر غير ذلك هنا."
+
+  LangString UnDataIntro ${LANG_ENGLISH} "Removing the program does not remove the clinic's data. The patients, the visits, the invoices and the documents you uploaded stay in C:\ProgramData\Kelancare, so installing KelanCare again on this computer finds them where you left them, with the same sign-in."
+  LangString UnDataIntro ${LANG_ARABIC} "إزالة البرنامج لا تحذف بيانات العيادة. يبقى المرضى والزيارات والفواتير والمستندات التي رفعتها في C:\ProgramData\Kelancare، فإذا ثبّتت KelanCare مرة أخرى على هذا الجهاز وجدتها كما تركتها، بنفس بيانات الدخول."
+
+  LangString UnDataKeeping ${LANG_ENGLISH} "Keeping them is what this setup does unless you tick the box below. The program's own folder goes either way. The database engine lives with the clinic's data in C:\ProgramData\Kelancare, so it stays when the data stays and goes when the data goes."
+  LangString UnDataKeeping ${LANG_ARABIC} "الإبقاء عليها هو ما يفعله هذا التثبيت ما لم تضع علامة في المربع أدناه. مجلد البرنامج نفسه يُحذف في الحالتين. محرك قاعدة البيانات يعيش مع بيانات العيادة في C:\ProgramData\Kelancare، فيبقى ببقاء البيانات ويذهب بذهابها."
+
+  LangString UnDataCheckbox ${LANG_ENGLISH} "Delete the clinic's data from this computer as well"
+  LangString UnDataCheckbox ${LANG_ARABIC} "احذف بيانات العيادة من هذا الجهاز أيضًا"
+
+  LangString UnDataWarning ${LANG_ENGLISH} "That deletes the patients, the visits, the invoices and the uploaded documents, and there is no copy of them anywhere else. If you are sure, type DELETE in the box."
+  LangString UnDataWarning ${LANG_ARABIC} "هذا يحذف المرضى والزيارات والفواتير والمستندات المرفوعة، ولا توجد نسخة منها في أي مكان آخر. إن كنت متأكدًا فاكتب DELETE في المربع."
+
+  LangString UnDataWrongWord ${LANG_ENGLISH} "To delete the clinic's data, type DELETE in the box - the whole word, in capitals.$\r$\n$\r$\nIf you would rather keep it, untick the box: the data stays on this computer and installing again finds it."
+  LangString UnDataWrongWord ${LANG_ARABIC} "لحذف بيانات العيادة اكتب DELETE في المربع - الكلمة كاملة وبحروف كبيرة.$\r$\n$\r$\nوإن كنت تفضّل الإبقاء عليها فأزل العلامة من المربع: تبقى البيانات على هذا الجهاز ويجدها التثبيت التالي."
+
+  LangString UnDataConfirm ${LANG_ENGLISH} "Delete the clinic's data?$\r$\n$\r$\nThis deletes the patients, the visits, the invoices and the documents that were uploaded, and the clinic's own settings and secrets with them. There is no copy of them anywhere else, and this cannot be undone."
+  LangString UnDataConfirm ${LANG_ARABIC} "حذف بيانات العيادة؟$\r$\n$\r$\nهذا يحذف المرضى والزيارات والفواتير والمستندات التي رُفعت، ومعها إعدادات العيادة وأسرارها. لا توجد نسخة منها في أي مكان آخر، ولا يمكن التراجع عن ذلك."
+!macroend
+
+; #592: the uninstaller runs in the language the setup was answered in. A plain registry read rather than `MUI_UNGETLANGUAGE`: that macro shows the
+; language dialog when the value is missing, and a person removing the program is not being asked to choose again - an installation made before this
+; change simply uninstalls in the default language, which is English.
+!macro customUnInit
+  ReadRegStr $0 "${MUI_LANGDLL_REGISTRY_ROOT}" "${MUI_LANGDLL_REGISTRY_KEY}" "${MUI_LANGDLL_REGISTRY_VALUENAME}"
+  ${If} $0 != ""
+    StrCpy $LANGUAGE $0
+  ${EndIf}
+!macroend
 
 ; The clinic's details, checked by the same function the page uses, without a window: the Windows lane runs the compiled setup with
 ; `/VALIDATEANSWERS` and one set of answers per case, and reads which field was refused from a file rather than from a box nobody can click. It is
@@ -117,6 +193,9 @@ Function ValidateAnswersFromEnvironment
 FunctionEnd
 
 !macro customInit
+  ; #592: the language dialog has already run - electron-builder puts `MUI_LANGDLL_DISPLAY` at the top of `.onInit` - so the answer is in `$LANGUAGE`
+  ; and this writes it down for the uninstaller. `IfAbort` inside the macro keeps it from saving a language nobody chose.
+  !insertmacro MUI_LANGDLL_SAVELANGUAGE
   ; `/VALIDATEANSWERS` is not an installation: it answers, writes the answer, and leaves. It is checked before anything else in `.onInit` so it
   ; cannot touch an installed clinic on a runner that already has one.
   ; Found by looking, not by a plugin: the same reason as `IsInSet` in the page - the compiler that builds this is NSIS 3.0.4.1, and its StrFunc has no
@@ -768,7 +847,7 @@ FunctionEnd
 !macroend
 
 
-; 079 (#153, #356): the uninstaller asks about the clinic's data, once, and **keep is the default**.
+; 079 (#153, #356, #591): the uninstaller asks about the clinic's data, once, and **keep is the default**.
 ;
 ; He uninstalled it and nothing asked him anything: the files stayed and the uninstaller said nothing about them. So the question exists, and it is built so
 ; that a person cannot delete a clinic by clicking through: the box starts unticked, and the word has to be typed as well. The destructive answer names what
@@ -776,6 +855,13 @@ FunctionEnd
 ;
 ; `customUnWelcomePage` is the hook electron-builder's uninstaller offers in place of its welcome page, and this is where the question goes: before anything
 ; is stopped or removed. A silent uninstall never sees a page, so it keeps, and says so in the result file.
+;
+; **#591: the box was disabled, and the thing that enabled it was invisible.** The word field was created with `EnableWindow ... 0` and only the checkbox
+; turned it on - and the checkbox was laid out at `46u`, inside the rectangle of the paragraph above it (`0 30u 100% 30u`, which ends at 60u). On his
+; machine that band draws as plain text and no checkbox: the paragraph is what the eye finds, the control underneath it is what a blind click can toggle.
+; So the field stayed disabled, a disabled edit box takes no typing at all - which is exactly what he reported - and the one branch that deletes a clinic
+; became unreachable. The field is now always enabled and the page is laid out one control to a band, top to bottom, with nothing overlapping. The guard
+; itself was never the defect and is unchanged: `un.DataPageLeave` still refuses to leave unless the box is ticked *and* the word is DELETE.
 !ifdef BUILD_UNINSTALLER
 ; Every variable here belongs to the uninstaller's pass: electron-builder includes `uninstaller.nsh`, which expands `customUnInstall`, in this pass only
 ; (`installer.nsi` line 130). Declared outside the `!ifdef` they would be memory the setup never uses, which this compiler reports as `warning 6001` - and
@@ -794,7 +880,7 @@ Var DataDeleteWord
 ; compile. The macro is expanded when the uninstaller's pages are inserted, which is after MUI2 - the same reason `clinic-page.nsh` does it this way.
 !macro customUnWelcomePage
   Function un.DataPageHeader
-    !insertmacro MUI_HEADER_TEXT "Remove KelanCare" "The clinic's data stays on this computer unless you say otherwise here."
+    !insertmacro MUI_HEADER_TEXT "$(UnDataTitle)" "$(UnDataSubtitle)"
   FunctionEnd
   UninstPage custom un.DataPageCreate un.DataPageLeave
 !macroend
@@ -806,34 +892,44 @@ Function un.DataPageCreate
   ${If} $DataPageDialog == error
     Abort
   ${EndIf}
+  ; #592: the uninstaller runs in the language the setup was answered in, so this page is drawn the way that language is read. `SetRTL` has to come
+  ; before the first control is created, and it mirrors the page and every control on it - which is why the coordinates below are written once, in the
+  ; reading order, and not twice.
+  ${If} $LANGUAGE == ${LANG_ARABIC}
+    nsDialogs::SetRTL 1
+  ${EndIf}
 
-  ${NSD_CreateLabel} 0 0 100% 26u "Removing the program does not remove the clinic's data. The patients, the visits, the invoices and the documents you uploaded stay in C:\ProgramData\Kelancare, so installing KelanCare again on this computer finds them where you left them, with the same sign-in."
+  ; #591: one band per control, and no band shared. The checkbox sits at 62u, below the paragraph that ends at 60u, and the word field at 100u, below
+  ; the warning that ends at 98u. Every band ends before 140u, which is the height of the page dialog (`nsDialogs::Create 1018`).
+  ${NSD_CreateLabel} 0 0 100% 26u "$(UnDataIntro)"
   Pop $0
 
-  ${NSD_CreateLabel} 0 30u 100% 30u "Keeping them is what this setup does unless you tick the box below. The program's own folder goes either way. The database engine lives with the clinic's data in C:\ProgramData\Kelancare, so it stays when the data stays and goes when the data goes."
+  ${NSD_CreateLabel} 0 30u 100% 30u "$(UnDataKeeping)"
   Pop $0
 
-  ${NSD_CreateCheckbox} 0 46u 100% 12u "Delete the clinic's data from this computer as well"
+  ${NSD_CreateCheckbox} 0 62u 100% 12u "$(UnDataCheckbox)"
   Pop $DataDeleteCheck
 
-  ${NSD_CreateLabel} 0 62u 100% 20u "That deletes the patients, the visits, the invoices and the uploaded documents, and there is no copy of them anywhere else. If you are sure, type DELETE in the box."
+  ${NSD_CreateLabel} 0 78u 100% 20u "$(UnDataWarning)"
   Pop $0
 
-  ${NSD_CreateText} 0 84u 40% 13u ""
+  ; #591: created enabled. A disabled edit box cannot take the focus, cannot take a keystroke and gives no sign of why - the person types into it and
+  ; nothing happens, which reads as a broken installer rather than as a guard. The guard is the tick and the word, both checked on the way out.
+  ${NSD_CreateText} 0 100u 40% 13u ""
   Pop $DataDeleteWordField
-  EnableWindow $DataDeleteWordField 0
 
   ${NSD_OnClick} $DataDeleteCheck un.DataDeleteToggled
 
   nsDialogs::Show
 FunctionEnd
 
+; #591: ticking the box is what makes the word meaningful, so the caret goes there - the next thing the person has to do is type. Unticking it clears
+; what was typed, because a word left in a box the person has just declined to arm is a word the next reader would believe.
 Function un.DataDeleteToggled
   ${NSD_GetState} $DataDeleteCheck $0
   ${If} $0 == ${BST_CHECKED}
-    EnableWindow $DataDeleteWordField 1
+    System::Call 'user32::SetFocus(p $DataDeleteWordField)'
   ${Else}
-    EnableWindow $DataDeleteWordField 0
     ${NSD_SetText} $DataDeleteWordField ""
   ${EndIf}
 FunctionEnd
@@ -844,10 +940,10 @@ Function un.DataPageLeave
   ${If} $0 == ${BST_CHECKED}
     ${NSD_GetText} $DataDeleteWordField $DataDeleteWord
     ${If} $DataDeleteWord != "DELETE"
-      MessageBox MB_ICONEXCLAMATION|MB_OK "To delete the clinic's data, type DELETE in the box - the whole word, in capitals.$\r$\n$\r$\nIf you would rather keep it, untick the box: the data stays on this computer and installing again finds it."
+      MessageBox MB_ICONEXCLAMATION|MB_OK "$(UnDataWrongWord)"
       Abort
     ${EndIf}
-    MessageBox MB_ICONEXCLAMATION|MB_YESNO|MB_DEFBUTTON2 "Delete the clinic's data?$\r$\n$\r$\nThis deletes the patients, the visits, the invoices and the documents that were uploaded, and the clinic's own settings and secrets with them. There is no copy of them anywhere else, and this cannot be undone." /SD IDNO IDYES unDataDeleteConfirmed
+    MessageBox MB_ICONEXCLAMATION|MB_YESNO|MB_DEFBUTTON2 "$(UnDataConfirm)" /SD IDNO IDYES unDataDeleteConfirmed
     Return
     unDataDeleteConfirmed:
     StrCpy $ClinicDataChoice "delete"
