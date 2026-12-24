@@ -11,9 +11,9 @@
  *      or publish is still going - `8944e5cb` on 2026-12-16 was reported missing at 13:27:48Z and its publish succeeded
  *      at 13:43:45Z. The skip is bounded: a run that has not concluded after `STUCK_HOURS` is a failure, not a wait, so
  *      a workflow that hangs cannot hide a missing image behind "still running" forever.
- *   3. A commit whose run was cancelled, when a newer commit in the window has a push run (#559). The newest master push
- *      cancels the one before it, so this is what merging twice in an afternoon looks like, and nothing deploys the older
- *      tree. The newer commit has to have a run: a documentation-only push starts none, so it cancelled nothing, and its
+ *   3. A commit whose run was cancelled, when a newer commit in the window has a push run (#559). A master push replaces
+ *      the one still waiting before it, so this is what merging three times in an hour looks like, and nothing deploys the
+ *      older tree. The newer commit has to have a run: a documentation-only push starts none, so it cancelled nothing, and its
  *      tree is the same code still without images.
  *      This is wider than "superseded" - any cancelled run with a newer one after it is exempt, whatever cancelled it - and
  *      that is not a hole: `newerRun` is looked for only among the commits newer than the one being decided, so the newest

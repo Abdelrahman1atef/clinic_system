@@ -95,9 +95,9 @@ describe('compose hardening', () => {
     // #86 review: the sweep must not be able to pass on a listing it never got. The script fails an empty window rather
     // than reporting a clean sweep over nothing, and that case is one of its tests.
     expect(fs.existsSync(path.join(repo, 'server/scripts/publish-sweep.mjs'))).toBe(true);
-    // #559 reversed what this line used to hold ("a master run is never cancelled by a newer one"): the newest master push now
-    // cancels the older run whole, `publish` included, and the sweep reports that commit as superseded. What must still hold is
-    // that nothing but a master push can do it, which is why the group names the event and the ref.
-    expect(ci).toMatch(/^concurrency:\n  group: ci-main-\$\{\{ github\.event_name \}\}-\$\{\{ github\.ref \}\}\n  cancel-in-progress: true/m);
+    // #559 narrowed what this line used to hold ("a master run is never cancelled by a newer one"): a master run that has started
+    // is still never cancelled, `publish` included, but one still waiting is replaced by a newer push, and the sweep reports that
+    // commit as superseded. Nothing but a master push can do it, which is why the group names the event and the ref.
+    expect(ci).toMatch(/^concurrency:\n  group: ci-main-\$\{\{ github\.event_name \}\}-\$\{\{ github\.ref \}\}\n  cancel-in-progress: false/m);
   });
 });

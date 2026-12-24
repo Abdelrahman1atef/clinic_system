@@ -93,7 +93,7 @@ describe('the publish sweep', () => {
   });
 
   /**
-   * #559: the newest master push cancels the one before it, so a cancelled run with a newer one after it is the ordinary result of merging twice in an
+   * #559: a master push replaces the one still waiting before it, so a cancelled run with a newer one after it is the ordinary result of merging often in an
    * afternoon. The window is newest first, as `git log` lists it.
    */
   const cancelled = (id: number, sha: string) =>

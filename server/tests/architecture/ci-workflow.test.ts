@@ -100,26 +100,28 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     expect(runs).toContain('npm run lint -w landing');
   });
 
-  it('serializes publishes without queueing master runs behind each other', () => {
+  it('serializes publishes, and never cancels a master run that has started', () => {
     // 2026-12-15: the workflow-level group `ci-${{ github.ref }}` with `cancel-in-progress` false on master put every
     // master run behind the one before it, so one slow run held every later commit's verdict (run 49633211731 held
     // 49639861605 pending, no job enumerated, for 45 minutes). Both properties are asserted, because each one alone has
-    // been wrong: a master run must never wait behind an older one, and a branch or PR push must still cancel the run it
-    // supersedes. The D2 publish guarantee is asserted on `publish`, where it lives.
+    // been wrong: a master run must never wait behind a queue of older ones, and a branch or PR push must still cancel the run
+    // it supersedes. The D2 publish guarantee is asserted on `publish`, where it lives.
     // 2026-12-16: the master matrix moved to `ci-main.yml`, so the pair is now one per file.
-    // 2026-12-24 (#559): master runs share a group again, and this time the newest one cancels the older instead of waiting
-    // for it. Which runs share it is the next case.
+    // 2026-12-24 (#559): master runs share a group again, so the newest one can wait for the one that is running, and for no
+    // other. That wait is the lesser cost: a group per run queued six runs for six merges, and cancelling the running one on
+    // every merge leaves master with no verdict while merges arrive faster than a run finishes. Which runs share the group is
+    // the next case.
     expect(workflow.concurrency).toEqual({ group: 'ci-${{ github.ref }}', 'cancel-in-progress': true });
-    expect(mainWorkflow.concurrency?.['cancel-in-progress']).toBe(true);
+    expect(mainWorkflow.concurrency?.['cancel-in-progress']).toBe(false);
     // #86: the shared `publish-${{ github.ref }}` group held one running and one *pending* job, and a third publish
     // cancelled the pending one - so the middle of three merges published nothing. A group per run leaves no pending slot.
     expect(mainWorkflow.jobs.publish.concurrency).toEqual({ group: 'publish-${{ github.run_id }}', 'cancel-in-progress': false });
   });
 
-  it('lets a master push cancel only an older master push, never another event\'s run (#559)', () => {
+  it('lets a master push replace only an older master push, never another event\'s run (#559)', () => {
     // A group is shared by every run that names it, whatever the event or the branch, and `ci-main.yml` has four triggers.
     // So the name is worked out for a run of each, rather than compared as text: a plain `ci-main` reads well and lets a
-    // pull request with a migration cancel master.
+    // pull request with a migration take master's place.
     const groupOf = (run: Record<string, string>) =>
       (mainWorkflow.concurrency?.group ?? '').replace(/\$\{\{\s*([\w.]+)\s*\}\}/g, (_match, name: string) => {
         if (!(name in run)) throw new Error(`the group reads ${name}, which this case does not know how to fill in`);
