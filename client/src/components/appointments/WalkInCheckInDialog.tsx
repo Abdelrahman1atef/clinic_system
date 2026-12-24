@@ -72,6 +72,10 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
   const offerCollect = mayCollect && fee !== null && (Number(fee) > 0 || freeFollowUp);
   // 039 (MVP v1.35 §8 rule 22): payment before the waiting room — the fee is then not optional (the check-in waits at the desk).
   const collectRequired = offerCollect && !freeFollowUp && feeOf.required;
+  // #533 (owner 2026-12-23): a free follow-up records no payment, so its box is not a choice about money. The invoice has to
+  // exist whether or not anything is taken today, and the invoice service refuses an appointment that is not today
+  // (`invoice.appointment_not_billable`), so an unticked box would mean the visit never gets an invoice at all.
+  const invoiceRequired = offerCollect && freeFollowUp;
   // 049 (MVP v1.47 §8 rule 23, §5 SR5): the doctor's fee is not set while the clinic collects first — the check-in would be refused
   // (before any appointment is made), so the dialog says so, with *Set the fee* for who may, and keeps *Check in* off.
   const feeMissing = !!feeKey && feeOf.key === feeKey && feeOf.fee === null && feeOf.required;
@@ -165,7 +169,10 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
       // 039 (MVP v1.35 §8 rule 22): a check-in that waits at the desk always goes on to the payment (for who may take it); without
       // the grants the patient waits there for a colleague, or to be let in.
       const atDesk = checkedIn.status === 'awaiting_payment';
-      const invoice = mayCollect && (atDesk || (offerCollect && collect)) ? (await appointmentsApi.checkInInvoice(checkedIn.id)).invoice : null;
+      // #533: where the box is locked (a free follow-up, or a fee the clinic collects before the waiting room) the invoice is
+      // made whether or not the tick is in the state; only a box that is a real choice can mean "no invoice".
+      const wantsInvoice = collect || collectRequired || invoiceRequired;
+      const invoice = mayCollect && (atDesk || (offerCollect && wantsInvoice)) ? (await appointmentsApi.checkInInvoice(checkedIn.id)).invoice : null;
       onDone(checkedIn);
       if (invoice) onPay?.(invoice, checkedIn);
     } catch (err) {
@@ -253,11 +260,16 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
             <Checkbox
               name="walk_in_collect"
               label={t(freeFollowUp ? 'patient_profile.walk_in_checkin.prepare_invoice' : 'patient_profile.walk_in_checkin.collect')}
-              checked={collect || collectRequired}
-              disabled={collectRequired}
+              checked={collect || collectRequired || invoiceRequired}
+              disabled={collectRequired || invoiceRequired}
               onChange={(e) => setCollect(e.target.checked)}
             />
             {collectRequired && <p className="mt-ds-1 text-sm text-text-secondary">{t('patient_profile.walk_in_checkin.collect_required')}</p>}
+            {invoiceRequired && (
+              <p className="mt-ds-1 text-sm text-text-secondary" data-testid="walk-in-invoice-required">
+                {t('patient_profile.walk_in_checkin.invoice_required')}
+              </p>
+            )}
           </div>
         )}
         <Input name="walk_in_complaint" label={t('encounter.chief_complaint')} value={complaint} onChange={(e) => setComplaint(e.target.value)} />
