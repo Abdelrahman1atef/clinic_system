@@ -50,17 +50,22 @@ router.get('/allocations', requirePermission('accounting', 'read'), listPlanAllo
 router.post('/events/:id/retry', requirePermission('accounting', 'reconcile'), validateAccountingEventId, validateRequestWith(422), retryAccountingEvent);
 router.post('/treatment-plans/:planId/allocations', requirePermission('accounting', 'prepare'), validatePlanAllocation, validateRequestWith(422), preparePlanAllocation);
 router.post('/allocations/:allocationId/approve', requirePermission('accounting', 'approve'), validatePlanAllocationId, validateRequestWith(422), approvePlanAllocation);
-// Owner ruling of 2026-12-23: the Accountant reads stock and purchasing without the accounting book's own grants. These five
-// read routes accept the capability pair or `accounting:read`; every write below still asks for `accounting:prepare` (or
-// `disburse` / `approve`), which the Accountant does not hold - so the read widens and nothing else does.
+// Owner ruling of 2026-12-23 (#628): the Accountant reads stock and purchasing without the accounting book's own grants. The five
+// read routes below accept the capability pair or `accounting:read`.
+//
+// The four writes below are #624's, and they are the reason that PR exists (079 WP-15 T098-02, OD-20): a clinic that bought inventory
+// and not bookkeeping has stock and no chart of accounts, so a stock write that demanded `accounting:prepare` would make the one thing
+// that clinic does every day impossible. They accept `accounting:prepare` or the capability that owns the record - `inventory:prepare`
+// for stock, `procurement:prepare` for a supplier - and nothing wider: the payments, approvals and disbursements further down still
+// ask for the accounting grants the Accountant does not hold.
 router.get('/suppliers', requireAnyPermission(['accounting', 'read'], ['procurement', 'read']), listAccountingSuppliers);
-router.post('/suppliers', requirePermission('accounting', 'prepare'), validateSupplier, validateRequestWith(422), createAccountingSupplier);
+router.post('/suppliers', requireAnyPermission(['accounting', 'prepare'], ['procurement', 'prepare']), validateSupplier, validateRequestWith(422), createAccountingSupplier);
 router.get('/stock-balances', requireAnyPermission(['accounting', 'read'], ['inventory', 'read']), listAccountingStockBalances);
 router.get('/stock-items', requireAnyPermission(['accounting', 'read'], ['inventory', 'read']), listAccountingStockItems);
 router.get('/stock-movements', requireAnyPermission(['accounting', 'read'], ['inventory', 'read']), validateStockMovementQuery, validateRequestWith(422), listAccountingStockMovements);
-router.post('/stock-items', requirePermission('accounting', 'prepare'), validateStockItem, validateRequestWith(422), createAccountingStockItem);
-router.post('/receipts', requirePermission('accounting', 'prepare'), validateStockReceipt, validateRequestWith(422), receiveAccountingStock);
-router.post('/stock-movements', requirePermission('accounting', 'prepare'), validateStockMovement, validateRequestWith(422), createAccountingStockMovement);
+router.post('/stock-items', requireAnyPermission(['accounting', 'prepare'], ['inventory', 'prepare']), validateStockItem, validateRequestWith(422), createAccountingStockItem);
+router.post('/receipts', requireAnyPermission(['accounting', 'prepare'], ['inventory', 'prepare']), validateStockReceipt, validateRequestWith(422), receiveAccountingStock);
+router.post('/stock-movements', requireAnyPermission(['accounting', 'prepare'], ['inventory', 'prepare']), validateStockMovement, validateRequestWith(422), createAccountingStockMovement);
 router.get('/supplier-bills', requireAnyPermission(['accounting', 'read'], ['procurement', 'read']), listAccountingSupplierBills);
 router.post('/supplier-bills', requirePermission('accounting', 'prepare'), validateSupplierBill, validateRequestWith(422), createAccountingSupplierBill);
 router.post('/supplier-bills/:billId/payments', requirePermission('accounting', 'disburse'), validateSupplierPayment, validateRequestWith(422), payAccountingSupplierBill);

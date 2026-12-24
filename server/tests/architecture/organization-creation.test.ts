@@ -74,7 +74,8 @@ describe('every organisation is created with a currency and a country (#250)', (
     // this file exists to catch. When a call site is added or removed on purpose, this number changes with it and the reviewer sees that.
     const sources = files(ROOT).map((file) => fs.readFileSync(file, 'utf8'));
     // 128 -> 129: 079 WP-02 #553 adds one call site, `tests/accounting/local-book.test.ts`, which creates the organisation its book is opened for.
-    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(129);
+    // 129 -> 130: 079 WP-15 T098-02 adds `tests/accounting/stock-without-book.test.ts`, which creates a clinic with no book row at all.
+    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(130);
     expect(sources.filter((source) => /createOrganization\(\{/.test(source)).length).toBe(11);
   });
 
