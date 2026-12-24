@@ -68,6 +68,8 @@ jobs:
           Write-Host "the archive is $size bytes, sha256 $digest"
 
       - name: the server, built the way the services run it
+        # #672: `npm ci` can finish and never exit. The step takes one or two minutes; without this, one hang holds the whole job.
+        timeout-minutes: 10
         working-directory: server
         run: |
           npm ci
