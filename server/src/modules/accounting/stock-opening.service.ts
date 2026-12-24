@@ -62,7 +62,7 @@ async function openingAccounts(tx: Prisma.TransactionClient, organizationId: str
  *
  * No branch can open on a negative amount, and there is deliberately no guard for it here: `accounting_stock_balances` carries
  * `CHECK ("quantity_milli" >= 0)` and `CHECK ("value_minor" >= 0)`
- * (`prisma/migrations/20261205150000_accounting_supplier_stock/migration.sql:36-37`), so a negative balance cannot be written, let alone
+ * (the `*_accounting_supplier_stock` migration, `migration.sql:36-37`), so a negative balance cannot be written, let alone
  * summed. A guard that no state can reach is the same defect as a catch that no error can reach: it reads as protection and is never
  * exercised. `stock-opening.test.ts` pins the constraint instead, so if it is ever dropped that case fails and the guard belongs here.
  */

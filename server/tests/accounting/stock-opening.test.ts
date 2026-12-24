@@ -218,7 +218,7 @@ describe('the stock kept before the book (079 WP-15 T122-02)', () => {
     const { organization, item, branch } = await clinicWithStock('Stock opening negative clinic');
     const book = await prisma.accountingBook.findUniqueOrThrow({ where: { organization_id: organization.id } });
     // The reason `linesFor` carries no negative guard: `accounting_stock_balances` has CHECK ("quantity_milli" >= 0) and
-    // CHECK ("value_minor" >= 0) (20261205150000_accounting_supplier_stock/migration.sql:36-37), so the state a guard would protect
+    // CHECK ("value_minor" >= 0) (the `*_accounting_supplier_stock` migration, `migration.sql:36-37`), so the state a guard would protect
     // against cannot exist. If this case ever starts passing, the constraint is gone and the opening needs the guard back.
     await expect(prisma.accountingStockBalance.update({
       where: { organization_id_book_id_item_id_branch_id: {
