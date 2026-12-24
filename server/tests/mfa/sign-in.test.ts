@@ -6,6 +6,7 @@ import { createStaff, enrolFactor, freshCode } from '../setup/mfa';
 import { env, capabilitiesOf } from '../../src/config/env';
 import { runAsOrganization } from '../../src/shared/request-context';
 import { issueChallenge } from '../../src/shared/challenge';
+import { outbox } from '../../src/shared/mailer';
 import * as mfaService from '../../src/modules/mfa/mfa.service';
 
 /**
@@ -104,6 +105,9 @@ describe('second factor at sign-in', () => {
     const again = await verify({ challenge_token: token, code: await freshCode(staff.userId, factor.secret) });
     expect(again.status).toBe(401);
     expect(hasCookie(again)).toBe(false);
+    // The message, not only the status: a replayed code is also 401, so a status-only assertion would pass with the single-use guard removed. A spent
+    // challenge is refused before any code is looked at, and says so.
+    expect(again.body.message).toMatch(/security check did not pass/i);
   });
 
   it('refuses a code that was already used, even inside its own time step', async () => {
@@ -114,7 +118,10 @@ describe('second factor at sign-in', () => {
 
     const replay = await verify({ challenge_token: await challengeFor(staff.userId, ctx.organizationId, 'code'), code });
     expect(replay.status).toBe(401);
-    expect(JSON.stringify(replay.body)).toMatch(/already used/i);
+    // The clinic realm answers `errors.mfa_code_invalid` for a code that is right but already used - `errors.code_already_used` belongs to the platform
+    // realm. The sequence is the proof of single use (without the guard the replay would be a 200 inside the same time step); the message pins that it
+    // was refused as a code, not as a bad challenge.
+    expect(replay.body.message).toMatch(/code is not valid/i);
     expect(hasCookie(replay)).toBe(false);
   });
 
@@ -123,9 +130,12 @@ describe('second factor at sign-in', () => {
     const factor = await enrolFactor(staff.userId);
     const [first, second] = factor.recoveryCodes;
 
+    outbox.length = 0;
     const used = await verify({ challenge_token: await challengeFor(staff.userId, ctx.organizationId, 'code'), recovery_code: first });
     expect(used.status).toBe(200);
-    expect(used.body.data.recovery_codes_left).toBe(9);
+    // A sign-in response carries no `recovery_codes_left` - `statusOf` is its only producer - so the fact that the code was spent is the e-mail the
+    // clinic sends when one is used, which is what the case this replaces asserted.
+    expect(outbox.some((m) => m.to === staff.email)).toBe(true);
 
     const reuse = await verify({ challenge_token: await challengeFor(staff.userId, ctx.organizationId, 'code'), recovery_code: first });
     expect(reuse.status).toBe(401);
@@ -142,7 +152,11 @@ describe('second factor at sign-in', () => {
     expect(enrolled).toBe('code');
     const owner = await createStaff(ctx, ['owner']);
     expect(await runAsOrganization(ctx.organizationId, () => mfaService.challengeKind(owner.userId, asking))).toBe('factor_setup');
+    // `isRequired` reads `MFA_ENFORCE_PRIVILEGED` for the privileged-role rule, and the harness sets it false for every jest run; the capability alone
+    // is not the whole rule.
+    setEnforcement(true);
     expect(await mfaService.isRequired({ id: staff.userId, organization: { mfa_required_for_all: true } }, asking)).toBe(true);
+    setEnforcement(false);
     // And the code step that capability would drive still works.
     const token = await challengeFor(staff.userId, ctx.organizationId, 'code');
     expect((await verify({ challenge_token: token, code: await freshCode(staff.userId, factor.secret) })).status).toBe(200);

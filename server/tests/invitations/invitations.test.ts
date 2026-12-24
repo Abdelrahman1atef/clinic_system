@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import app from '../../src/app';
 import { env, capabilitiesOf } from '../../src/config/env';
 import * as mfaService from '../../src/modules/mfa/mfa.service';
+import { runAsOrganization } from '../../src/shared/request-context';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
@@ -154,9 +155,11 @@ describe('staff invitations', () => {
     // The capability alone is not enough: `isRequired` reads `MFA_ENFORCE_PRIVILEGED` for the privileged-role rule, and the harness sets it false for
     // every jest run so the thousands of sign-ins that are not about the factor keep working. Both halves have to be asked for, as the product had them.
     setEnforcement(true);
-    expect(await mfaService.challengeKind(invitedAdmin.id, { ...capabilitiesOf(env), mfa: true })).toBe('factor_setup');
+    // The organisation context is not optional: `users` is FORCE RLS on `organization_id`, so `challengeKind`'s `findFactorUser` reads nobody without it
+    // and answers null whatever the capability says. `mfa/sign-in.test.ts` wraps its own calls the same way.
+    expect(await runAsOrganization(ctx.organizationId, () => mfaService.challengeKind(invitedAdmin.id, { ...capabilitiesOf(env), mfa: true }))).toBe('factor_setup');
     setEnforcement(false);
-    expect(await mfaService.challengeKind(invitedAdmin.id)).toBeNull();
+    expect(await runAsOrganization(ctx.organizationId, () => mfaService.challengeKind(invitedAdmin.id))).toBeNull();
   });
 
   it('is for Users Write holders only', async () => {
