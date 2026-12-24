@@ -8,6 +8,7 @@ import { lockSourceEvent, markSourcePosted } from './accounting.repository';
 import { captureAccountingSource, postAccountingSource, type PostingLine } from './accounting.service';
 import { isBalancedJournal } from './journal-math';
 import { activateBook, findOpeningBook, openingAccounts } from './opening.repository';
+import { buildStockOpening, stockOpeningFromEvent } from './stock-opening.service';
 
 interface OpeningItem {
   sourceKind: string;
@@ -66,11 +67,25 @@ export async function activateAccountingBook(tx: Prisma.TransactionClient, input
   const book = await findOpeningBook(tx, organizationId, bookId);
   if (!book) throw notFound();
 
+  // The stock the clinic kept before it had a book is part of this opening, not a second one (T122-02, #632). On a first activation it
+  // is read from the balances; on a replay it is read back out of the event that already posted, so the payload stays identical.
+  const stock = book.activated_at
+    ? await stockOpeningFromEvent(tx, { organizationId, bookId })
+    : await buildStockOpening(tx, { organizationId, bookId });
+  if (stock.items.length && stock.inventoryAccountId && lines.some(({ accountId }) => accountId === stock.inventoryAccountId)) {
+    // The clinic entered inventory by hand in the same opening that carries the stock it holds. Posting both would count it twice.
+    throw conflict('accounting.stock_opening_already_entered');
+  }
+  const opening = {
+    lines: [...lines, ...stock.lines],
+    items: [...items, ...stock.items],
+  };
+
   const payload = {
-    lines: lines.map(({ accountId, branchId, debitMinor, creditMinor }) => ({
+    lines: opening.lines.map(({ accountId, branchId, debitMinor, creditMinor }) => ({
       accountId, branchId, debitMinor: debitMinor.toString(), creditMinor: creditMinor.toString(),
     })),
-    items: items.map(({ accountId, branchId, sourceKind, sourceId, signedMinor }) => ({
+    items: opening.items.map(({ accountId, branchId, sourceKind, sourceId, signedMinor }) => ({
       accountId, branchId, sourceKind, sourceId, signedMinor: signedMinor.toString(),
     })),
   };
@@ -87,13 +102,13 @@ export async function activateAccountingBook(tx: Prisma.TransactionClient, input
   if (book.currency !== book.organization.currency || book.minor_digits !== minorDigits(book.currency) ||
       book.timezone !== book.organization.timezone) throw conflict();
 
-  await reconcileOpening(tx, input);
+  await reconcileOpening(tx, { ...input, lines: opening.lines, items: opening.items });
   const postingMonth = `${book.cutover_day.toISOString().slice(0, 7)}-01`;
   await activateBook(tx, organizationId, bookId, new Date(postingMonth));
   let journalId: string | null = null;
-  if (lines.length) {
+  if (opening.lines.length) {
     ({ journalId } = await postAccountingSource(tx, {
-      organizationId, bookId, eventId: event.id, payloadHash, postingMonth, actorId, lines,
+      organizationId, bookId, eventId: event.id, payloadHash, postingMonth, actorId, lines: opening.lines,
     }));
   } else {
     await markSourcePosted(tx, organizationId, bookId, event.id);
