@@ -32,8 +32,10 @@ describe('#538: a visit with nothing recorded closes with a reason', () => {
   beforeAll(async () => {
     await resetDb();
     ctx = await seedCycleContext(app);
-    // A fee, so the completion has a consultation line to bill (049: a fee nobody chose makes no line).
-    await prisma.user.update({ where: { id: ctx.doctor.id }, data: { new_consultation_fee: 200, follow_up_fee: 0 } });
+    // A fee, so the completion has a consultation line to bill (049: a fee nobody chose makes no line). Both fee tables carry
+    // it: the arrival fixes the visit's category (054, `arrivalCategoryFor`), and the seeded cycle's earlier visit can make
+    // today's a follow-up - the case below asserts the amount it is billed at, so a follow-up must have a fee to assert.
+    await prisma.user.update({ where: { id: ctx.doctor.id }, data: { new_consultation_fee: 200, follow_up_fee: 200 } });
     // The chart is created, not assumed: GET returns no chart for a patient who has none, so reading first left
     // `chartId` undefined and killed every case in this file in its own setup.
     chartId = (await post(ctx.ownerToken, `patients/${ctx.patientId}/dental-chart`, { chart_type: 'adult' })).body.data.id;
@@ -126,6 +128,8 @@ describe('#538: a visit with nothing recorded closes with a reason', () => {
       data: {
         organization_id: ctx.organizationId, branch_id: ctx.branchId, patient_id: ctx.patientId,
         encounter_id: id, prescriber_id: ctx.doctor.id, created_by: ctx.doctor.id, status: 'cancelled', cancelled_at: new Date(),
+        // RX8 (`prescriptions_cancelled_check`): a cancelled prescription says when and why - without the reason the row is refused.
+        cancel_reason: 'Patient asked to stop the course',
       },
     });
 
@@ -160,13 +164,16 @@ describe('#538: a visit with nothing recorded closes with a reason', () => {
     const done = await post(ctx.doctor.token, `encounters/${id}/complete`, { reason: 'Paid at the desk, nothing recorded' });
     expect(done.status).toBe(200);
     expect(done.body.data.closed_empty_reason).toBe('Paid at the desk, nothing recorded');
-    // No second charge: the consultation stands on the check-in invoice only, and no draft of the visit carries one.
-    const visitInvoiceId = done.body.data.invoice_id as string | undefined;
-    const lines = visitInvoiceId
-      ? await prisma.invoiceItem.findMany({ where: { invoice_id: visitInvoiceId, line_kind: 'consultation' } })
-      : [];
+    // No second charge: the consultation stands on the check-in invoice only, and the visit gets no invoice of its own.
+    // 037 (rule 29): with nothing else to bill the completion answers with the check-in invoice itself, so the id it returns is
+    // that invoice - what matters is that no invoice of the visit carries a consultation, not which id came back.
+    const checkInInvoiceId = checkIn.body.data.invoice.id as string;
+    expect(done.body.data.invoice_id).toBe(checkInInvoiceId);
+    const visitInvoices = await prisma.invoice.findMany({ where: { encounter_id: id }, select: { id: true } });
+    expect(visitInvoices).toHaveLength(0);
+    const lines = await prisma.invoiceItem.findMany({ where: { invoice_id: { in: visitInvoices.map((invoice) => invoice.id) }, line_kind: 'consultation' } });
     expect(lines).toHaveLength(0);
-    const checkInLines = await prisma.invoiceItem.findMany({ where: { invoice_id: checkIn.body.data.invoice.id as string, line_kind: 'consultation' } });
+    const checkInLines = await prisma.invoiceItem.findMany({ where: { invoice_id: checkInInvoiceId, line_kind: 'consultation' } });
     expect(checkInLines).toHaveLength(1);
   });
 
