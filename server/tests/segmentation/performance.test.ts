@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import type { Express } from 'express';
 import type request from 'supertest';
 import { chunkArray as chunks, pad } from '../../scripts/lib/generators';
@@ -6,11 +8,19 @@ import { chunkArray as chunks, pad } from '../../scripts/lib/generators';
  * 024 T042 (SC-001, SC-005): the segment engine at clinic scale — 20 000 patients of one organisation, a few hundred
  * visits, invoices, appointments and treatment plans so the computed fields' subqueries have work. Asserts that a preview
  * (the count, the marketing reach and the sample) answers within 2 seconds and that an export of 10 000 rows is ready
- * within 10 seconds, and logs the timings (T043 records them in `docs/status-report.md`).
+ * within 10 seconds, and logs the timings; the paragraph below says where they are kept.
  *
  * Skipped unless `PERF=1`: it seeds a large data set and must run alone —
  *   PERF=1 npx jest tests/segmentation/performance.test.ts --runInBand --forceExit
  * The app and the database helpers are imported inside `beforeAll`, so a skipped run opens no connection.
+ *
+ * **Where the timings go, and why the gate is `PERF=1` rather than CI (#618).** This file used to say "T043 records them in
+ * `docs/status-report.md`" - a task number from 079 that is e-invoice continuity, and a file that has never existed in the
+ * repository. Nothing recorded these numbers anywhere. `.github/workflows/perf-segmentation.yml` now runs this file weekly and
+ * on demand with `PERF=1`, and uploads `perf-segmentation.json`, which this file writes when `PERF_RECORD_PATH` is set: the
+ * four timings, the thresholds, the patient count, and the machine they were measured on. That workflow **records and does not
+ * gate**, because a wall-clock threshold on a shared runner is a number about the runner as much as about the code - the same
+ * shape this repository keeps closing. A threshold that matters is measured on a named machine, per the plan's OD-40 method.
  *
  * `chunks`/`pad` are 026 (T067)'s shared `scripts/lib/generators.ts` (`chunkArray`/`pad`) — the same helpers
  * `scripts/seed-report-demo.ts` and `scripts/perf-data.ts` use, rather than a third copy of each.
@@ -195,5 +205,32 @@ maybe('segmentation at 20 000 patients (SC-001, SC-005)', () => {
     expect(text.split('\r\n')).toHaveLength(PATIENTS / 2 + 1);
     expect(text).toContain('سارة');
     expect(timings.export_10000_rows).toBeLessThanOrEqual(EXPORT_LIMIT_MS);
+  });
+
+  // #618: the run leaves a record when it is asked to. A timing with no machine beside it cannot be compared to anything, so the
+  // record carries the machine as well as the four numbers, and the workflow uploads it as an artifact.
+  afterAll(() => {
+    const target = process.env.PERF_RECORD_PATH;
+    if (!target) return;
+    const cpus = os.cpus();
+    const record = {
+      ran_at: new Date().toISOString(),
+      machine: {
+        // The variables GitHub actually sets. `RUNNER_NAME` is a per-run container id (`fv-az1234-567`) and `hostname` has the same
+        // per-run problem, so neither identifies the machine - they identify the run. What makes two runs comparable is the CPU, the
+        // memory and the OS, and those are the three that are always filled.
+        os: process.env.RUNNER_OS ?? `${os.platform()} ${os.release()}`,
+        arch: process.env.RUNNER_ARCH ?? os.arch(),
+        runner_name: process.env.RUNNER_NAME ?? null,
+        hostname: os.hostname(),
+        cpu_model: cpus[0]?.model ?? null,
+        cpu_count: cpus.length,
+        total_memory_gb: Math.round(os.totalmem() / 1024 ** 3),
+      },
+      patients: PATIENTS,
+      limits_ms: { preview: PREVIEW_LIMIT_MS, export: EXPORT_LIMIT_MS },
+      timings_ms: timings,
+    };
+    fs.writeFileSync(target, `${JSON.stringify(record, null, 2)}\n`);
   });
 });
