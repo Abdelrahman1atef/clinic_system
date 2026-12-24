@@ -1,0 +1,26 @@
+{
+  "vendoredTexts": {
+    "LGPL-3.0-or-later": {
+      "file": "LGPL-3.0.txt",
+      "spdx": "LGPL-3.0",
+      "title": "GNU LESSER GENERAL PUBLIC LICENSE",
+      "source": "https://www.gnu.org/licenses/lgpl-3.0.txt",
+      "retrieved": "2026-12-23",
+      "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
+    }
+  },
+  "components": [
+    {
+      "name": "libvips",
+      "shipsIn": "@img/sharp-win32-x64",
+      "licence": "LGPL-3.0-or-later",
+      "versionFrom": { "file": "versions.json", "pointer": "/vips" },
+      "evidence": ["lib/libvips-42.dll", "lib/libvips-cpp-*.dll"],
+      "source": {
+        "url": "https://github.com/libvips/libvips/releases/tag/v{version}",
+        "note": "libvips upstream at the release this package records. The DLLs beside it are built by the sharp-libvips project, which is where the exact build of these binaries lives."
+      },
+      "buildSource": "https://github.com/lovell/sharp-libvips"
+    }
+  ]
+}

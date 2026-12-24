@@ -5,6 +5,8 @@
     "lib": ["ES2023"],
     "types": ["node"],
     "skipLibCheck": true,
+    // #563: vite.config.ts imports scripts/bundle-packages.mjs, the collection its plugin writes - allowJs lets tsc read that module's exports.
+    "allowJs": true,
 
     /* Bundler mode */
     "module": "nodenext",
