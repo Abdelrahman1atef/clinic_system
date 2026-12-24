@@ -1552,6 +1552,7 @@
     "accept_transfer": "قبول نقل المسؤولية",
     "handover_desk": "تسليم مسؤولية الاستقبال",
     "resolve_assignment": "حل تعيين المسؤولية المفقود",
+    "reassign_provider": "إعادة تعيين طبيب الزيارة",
     "takeover": "استلام الزيارة طارئًا",
     "financial_request": "إرسال طلب مالي",
     "financial_decide": "البت في طلب مالي",
@@ -1930,7 +1931,8 @@
       "desk_handover": "تسليم مسؤولية الاستقبال",
       "emergency_takeover": "استلام طارئ",
       "missing_assignment_resolution": "تسوية التعيين المفقود",
-      "historical_backfill": "إعادة بناء التعيين التاريخي"
+      "historical_backfill": "إعادة بناء التعيين التاريخي",
+      "manager_reassignment": "أُعيد تعيينها بواسطة مدير"
     },
     "historical_actor": "سجل تاريخي؛ لم يُسجّل المنفّذ",
     "responsible_provider": "الطبيب المسؤول",
@@ -1944,6 +1946,10 @@
     "resolve_assignment": "تعيين المسؤول المفقود",
     "provider_transfer": "نقل مسؤولية الطبيب",
     "desk_handover": "تسليم مسؤولية الاستقبال",
+    "reassign_provider": "إعادة تعيين الطبيب",
+    "reassign_explanation": "سينقل هذا الزيارة الآن دون انتظار الطبيب الحالي. سيُبلَّغ الطبيب الجديد والطبيب المستبدل، ويمكنك إعادة التعيين مرة أخرى إن اخترت غير المناسب.",
+    "reassign_reason": "سبب إعادة التعيين",
+    "reassign_now": "إعادة التعيين الآن",
     "offer_from": "من",
     "offer_status": "الحالة",
     "offer_reason": "السبب",
