@@ -487,7 +487,7 @@ export type DeploymentCapabilities = {
    * **The second factor is off, on every profile - the owner's decision of 2026-12-24.** It was a hosted-only feature from 2026-12-23; he then had it
    * removed from hosted as well, and was told once, plainly, what that costs: hosted is the only surface reachable from the internet, so a leaked
    * password now stands between someone and a clinic's patient records with nothing behind it. He confirmed. This is a decision, not an oversight, and
-   * the record of it is the register's entry for that date.
+   * the record of it - what it costs, what is left, and what is not covered - is #695.
    *
    * The feature is not deleted, so this is one line to reverse: the endpoints, the tables, the enrolment and challenge code and their tests all stay, and
    * they still work when a capability object asks for them - which is what the cases that exercise those endpoints hand in explicitly. What no

@@ -12,8 +12,8 @@ test.describe.serial('accounts', () => {
   /**
    * #694 inverted: this case used to type a wrong code, then a recovery code, and prove that each recovery code works once. The owner removed the second
    * factor from every profile, so there is no code step to reach and nothing to type into it. What the case proves now is the shipped behaviour - the
-   * password opens the session and no code is asked for - and the endpoint's own refusal and one-use rules stay covered by
-   * `server/tests/auth/remember-me.test.ts`, which mints a challenge directly.
+   * password opens the session and no code is asked for. The endpoint's refusal and its one-use rules - a spent challenge, a replayed code, a reused
+   * recovery code - are covered in `server/tests/mfa/sign-in.test.ts`, which mints a challenge directly.
    */
   test('the second factor is gone: the password alone signs the Owner in, and no code is asked for', async ({ page, bootstrapInfo }) => {
     await page.goto('/login');

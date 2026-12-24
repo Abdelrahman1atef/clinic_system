@@ -89,6 +89,50 @@ describe('second factor at sign-in', () => {
     expect(hasCookie(done)).toBe(true);
   });
 
+  /**
+   * The one-use rules, at the endpoint. The two cases that used to carry these were deleted with the flow they drove (a sign-in no longer issues a
+   * challenge), and the e2e journey that replaced one of them does not replay anything - so without these three the change would have removed the
+   * coverage of a security property while saying it had not. The token is minted directly, which is the only way to reach the endpoint now.
+   */
+  it('refuses a challenge that was already spent', async () => {
+    const staff = await createStaff(ctx, ['doctor']);
+    const factor = await enrolFactor(staff.userId);
+    const token = await challengeFor(staff.userId, ctx.organizationId, 'code');
+
+    expect((await verify({ challenge_token: token, code: await freshCode(staff.userId, factor.secret) })).status).toBe(200);
+    // The same token a second time: the challenge was consumed by the success above, so it is not a challenge any more.
+    const again = await verify({ challenge_token: token, code: await freshCode(staff.userId, factor.secret) });
+    expect(again.status).toBe(401);
+    expect(hasCookie(again)).toBe(false);
+  });
+
+  it('refuses a code that was already used, even inside its own time step', async () => {
+    const staff = await createStaff(ctx, ['doctor']);
+    const factor = await enrolFactor(staff.userId);
+    const code = await freshCode(staff.userId, factor.secret);
+    expect((await verify({ challenge_token: await challengeFor(staff.userId, ctx.organizationId, 'code'), code })).status).toBe(200);
+
+    const replay = await verify({ challenge_token: await challengeFor(staff.userId, ctx.organizationId, 'code'), code });
+    expect(replay.status).toBe(401);
+    expect(JSON.stringify(replay.body)).toMatch(/already used/i);
+    expect(hasCookie(replay)).toBe(false);
+  });
+
+  it('refuses a recovery code that was already used, and still accepts a fresh one', async () => {
+    const staff = await createStaff(ctx, ['doctor']);
+    const factor = await enrolFactor(staff.userId);
+    const [first, second] = factor.recoveryCodes;
+
+    const used = await verify({ challenge_token: await challengeFor(staff.userId, ctx.organizationId, 'code'), recovery_code: first });
+    expect(used.status).toBe(200);
+    expect(used.body.data.recovery_codes_left).toBe(9);
+
+    const reuse = await verify({ challenge_token: await challengeFor(staff.userId, ctx.organizationId, 'code'), recovery_code: first });
+    expect(reuse.status).toBe(401);
+    expect(hasCookie(reuse)).toBe(false);
+    expect((await verify({ challenge_token: await challengeFor(staff.userId, ctx.organizationId, 'code'), recovery_code: second })).status).toBe(200);
+  });
+
   it('keeps the revert path: a capability that asks for the factor is still answered', async () => {
     // The literal object is deliberate, and it is per case: a shared helper would move every case at once the day somebody changes the default.
     const asking = { ...capabilitiesOf({ DEPLOYMENT_PROFILE: 'hosted', LOCAL_CONSOLE_ENABLED: false }), mfa: true };

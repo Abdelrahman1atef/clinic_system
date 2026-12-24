@@ -151,7 +151,11 @@ describe('staff invitations', () => {
     // so on a reversal the HTTP-level case above would have to be written again, and this is the coverage the flow keeps until then.
     await invite({ email: 'admin3@clinic.test', role_ids: [ctx.roles.admin] });
     const invitedAdmin = await prisma.user.findFirstOrThrow({ where: { email: 'admin3@clinic.test' } });
+    // The capability alone is not enough: `isRequired` reads `MFA_ENFORCE_PRIVILEGED` for the privileged-role rule, and the harness sets it false for
+    // every jest run so the thousands of sign-ins that are not about the factor keep working. Both halves have to be asked for, as the product had them.
+    setEnforcement(true);
     expect(await mfaService.challengeKind(invitedAdmin.id, { ...capabilitiesOf(env), mfa: true })).toBe('factor_setup');
+    setEnforcement(false);
     expect(await mfaService.challengeKind(invitedAdmin.id)).toBeNull();
   });
 
