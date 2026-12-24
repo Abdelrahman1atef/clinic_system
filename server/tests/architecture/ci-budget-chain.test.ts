@@ -98,7 +98,15 @@ const imagesWorstCase = (): number => {
   return installsPerFile().reduce((total, entry) => total + entry.installs * perInstall, 0);
 };
 
-const IMAGE_BUILD_RESERVE_SECONDS = 300;
+
+/**
+ * What a job needs on top of its longest work: the caps of its other steps, read from the job itself. No hand-typed reserve,
+ * so a step that grows moves this number, and a step with no cap at all shows up as a job whose cap is smaller than its work.
+ */
+const otherStepCaps = (job: Job, longest: RegExp): number =>
+  job.steps
+    .filter((step) => !longest.test(step.run ?? ''))
+    .reduce((total, step) => total + (typeof step['timeout-minutes'] === 'number' ? step['timeout-minutes'] * 60 : 0), 0);
 
 /** The inside chain, as the sentences that say which link is broken. */
 const chainProblems = (phases: number[], timeout: number, step: number, job: number): string[] => {
@@ -122,7 +130,7 @@ const e2eProblems = (file: string): string[] => {
   return problems;
 };
 
-/** The image-building jobs, read and checked against the images' worst case. */
+/** The jobs that build the images, read and checked against the images' worst case plus their own other steps. */
 const imageProblems = (): string[] => {
   const worst = imagesWorstCase();
   const problems: string[] = [];
@@ -131,10 +139,33 @@ const imageProblems = (): string[] => {
     ['.github/workflows/ci-main.yml', 'build'],
     ['.github/workflows/ci-main.yml', 'publish'],
   ] as const) {
-    const seconds = cap(parse(file).jobs[job]['timeout-minutes'], `${file} ${job}`);
-    if (seconds <= worst + IMAGE_BUILD_RESERVE_SECONDS) {
-      problems.push(`${file}: the ${job} job ${seconds}s does not clear the images' ${worst}s + ${IMAGE_BUILD_RESERVE_SECONDS}s`);
-    }
+    const definition = parse(file).jobs[job];
+    const seconds = cap(definition['timeout-minutes'], `${file} ${job}`);
+    const other = otherStepCaps(definition, /docker\/build-push-action/);
+    if (seconds <= worst + other) problems.push(`${file}: the ${job} job ${seconds}s does not clear the images' ${worst}s + its other steps' ${other}s`);
+  }
+  return problems;
+};
+
+/**
+ * The drill's job. Its own work cannot be summed the way the images' can - the rehearsal's bound is per docker call, not per
+ * stage (see the PR body) - so what is asserted is what makes the cap safe: every step carries a cap, the job is above their
+ * sum, and the rehearsal step clears the image build it starts with, retry included.
+ */
+const drillProblems = (): string[] => {
+  const problems: string[] = [];
+  const build = Number(/REHEARSAL_BUILD_TIMEOUT:-(\d+)/.exec(read('deploy/backup/rehearse-local.sh'))?.[1]);
+  if (!(build > 0)) throw new Error('rehearse-local.sh no longer defaults its build timeout: point this case at what it became');
+  for (const file of WORKFLOWS) {
+    const job = parse(file).jobs['backup-restore'];
+    if (!job) continue;
+    const jobCap = cap(job['timeout-minutes'], `${file} backup-restore`);
+    const uncapped = job.steps.filter((step) => typeof step['timeout-minutes'] !== 'number').map((step) => step.name ?? step.uses ?? 'a step');
+    if (uncapped.length) problems.push(`${file}: backup-restore has steps with no cap of their own: ${uncapped.join(', ')}`);
+    const steps = job.steps.reduce((total, step) => total + (typeof step['timeout-minutes'] === 'number' ? step['timeout-minutes'] * 60 : 0), 0);
+    if (jobCap <= steps) problems.push(`${file}: the backup-restore job ${jobCap}s does not clear the sum of its step caps ${steps}s`);
+    const rehearsal = stepCap(job, /rehearse-local\.sh/, `${file} backup-restore`);
+    if (rehearsal <= 2 * build) problems.push(`${file}: the rehearsal step ${rehearsal}s does not clear its own image build 2 x ${build}s`);
   }
   return problems;
 };
@@ -167,6 +198,10 @@ describe('the CI caps are a chain, and none of them is the thing that fires (#68
   it('orders the platform chain: the images’ worst case fits inside every image-building job', () => {
     expect(imageProblems()).toEqual([]);
   });
+
+  it('orders the drill: every step capped, the job above their sum, the step above the build it starts with', () => {
+    expect(drillProblems()).toEqual([]);
+  });
 });
 
 describe('the chain bites (#689)', () => {
@@ -181,10 +216,12 @@ describe('the chain bites (#689)', () => {
     expect(chainProblems(budgets, globalTimeout(), step, 30 * 60)).toEqual([`the e2e job 1800s does not clear its suite step ${step}s`]);
   });
 
-  it('reports the 20 minutes the build job carried, against the images’ 3150s', () => {
+  it('reports the 20 minutes the build job carried, against the images’ 3150s plus its own steps', () => {
+    const build = parse('.github/workflows/ci.yml').jobs.build;
     const worst = imagesWorstCase();
-    expect(worst + IMAGE_BUILD_RESERVE_SECONDS > 20 * 60).toBe(true);
-    expect(worst + IMAGE_BUILD_RESERVE_SECONDS <= cap(parse('.github/workflows/ci.yml').jobs.build['timeout-minutes'], 'build')).toBe(true);
+    const other = otherStepCaps(build, /docker\/build-push-action/);
+    expect(worst + other > 20 * 60).toBe(true);
+    expect(worst + other <= cap(build['timeout-minutes'], 'build')).toBe(true);
   });
 
   it('reports a phase added without moving the timeout, which is the change this case exists to catch', () => {

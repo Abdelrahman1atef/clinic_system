@@ -90,6 +90,17 @@ on_exit() {
   [ -n "${BUILD_LOG:-}" ] && rm -f "$BUILD_LOG"
   cleanup
 }
+# #689: a job cap that fires reports `cancelled` and loses the stage name the EXIT trap would have printed. The runner sends
+# SIGTERM before it kills a step, so the same sentence is printed on the way out of a cap kill - the shape e2e/phases.ts uses
+# (`installPhaseSignalHandlers`) for the same reason, and the step cap in both workflows is what keeps the job cap from being
+# the thing that fires.
+on_signal() {
+  printf '\n[%s] KILLED in stage: %s (signal %s)\n' "$(date +%H:%M:%S)" "$CURRENT_STEP" "$1"
+  exit 143
+}
+trap 'on_signal TERM' TERM
+trap 'on_signal INT' INT
+
 step "0. clear anything left by an earlier run"
 remove_all
 trap on_exit EXIT

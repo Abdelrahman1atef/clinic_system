@@ -220,7 +220,7 @@ jobs:
     runs-on: ubuntu-latest
     # #689: three images at their worst case - api and backup 2 stages x 2 attempts x 315s, web 1 x 2 x 315s = 3150s - plus the
     # node build steps and the Trivy scan, so this cap never fires before an install's own guard has failed in the image.
-    timeout-minutes: 65
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -230,12 +230,18 @@ jobs:
           cache-dependency-path: |
             server/package-lock.json
             package-lock.json
+      # #689: every step in this job carries its own cap, so the job cap is the sum of what it contains rather than a number
+      # with an invisible margin in it.
       - run: npm ci
         working-directory: server
+        timeout-minutes: 5
       - run: npm run build
         working-directory: server
+        timeout-minutes: 5
       - run: npm ci
+        timeout-minutes: 5
       - run: npm run build:check -w client
+        timeout-minutes: 5
       # #672: the install's two attempts, exercised before three images build with them. A rule nothing exercises is a rule
       # nobody has seen work, and this one decides whether a stalled registry costs an evening; the whole file takes a second.
       - name: The image-install retry rule (#672)
@@ -292,14 +298,20 @@ jobs:
   backup-restore:
     if: github.ref == 'refs/heads/master' || github.event_name == 'schedule' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # #689: above the sum of this job's step caps (2 + 55), so the job cap never fires before a step names itself.
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        timeout-minutes: 2
       # #341: the retry rule is a shell function with four outcomes, and a rule nothing exercises is a rule nobody has
       # seen work. This takes a second, before the twenty-minute rehearsal it protects.
       - name: The image-build retry rule (#341)
+        timeout-minutes: 2
         run: sh deploy/backup/tests/build-retry.test.sh
+      # #689: the drill's own cap, under the job's. A stage that stalls is already named by the script's EXIT trap and by its
+      # TERM handler; this makes the step the thing that fails, with its logs, rather than the job being reported `cancelled`.
       - name: Backup → restore rehearsal
+        timeout-minutes: 55
         run: bash deploy/backup/rehearse-local.sh
 
   # 026 (US6, R21, FR-029, T065): publishes the images every other job just proved, tagged by commit sha — the
@@ -321,16 +333,19 @@ jobs:
     # 044 (audit REL-01): every other job, the backup drill included — no image is published that was not proven.
     needs: [server-test, migrations, build, e2e, backup-restore]
     runs-on: ubuntu-latest
-    # #689: the three images at their worst case (3150s) plus checkout, buildx, login and the tags - above the guard, so a slow
-    # publish finishes and a stalled one fails inside the image with the guard's own words.
-    timeout-minutes: 60
+    # #689: the three images at their worst case (3150s) plus the capped setup steps (checkout, buildx, login, the two tag
+    # steps) - above the guard, so a slow publish finishes and a stalled one fails inside the image with the guard's own words.
+    timeout-minutes: 65
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        timeout-minutes: 2
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        timeout-minutes: 2
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        timeout-minutes: 2
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -338,6 +353,7 @@ jobs:
       # 029 (FR-003, R2): both images carry the 12-character source revision as APP_VERSION (`version` on every log line).
       - name: Release version
         id: version
+        timeout-minutes: 2
         run: echo "app_version=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
       # #73: an OCI repository name must be lowercase, and this account's login is not (`Abdelrahman1atef`), so every
       # `ghcr.io/${{ github.repository_owner }}/...` tag was rejected with "repository name must be lowercase" before
@@ -345,6 +361,7 @@ jobs:
       # `lower()`, so the owner is lowercased once, here, and the three tags read it back.
       - name: Registry owner, lowercased
         id: owner
+        timeout-minutes: 2
         run: echo "name=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:

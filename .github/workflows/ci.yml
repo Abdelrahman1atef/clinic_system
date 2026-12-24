@@ -816,7 +816,7 @@ jobs:
     runs-on: ubuntu-latest
     # #689: three images at their worst case - api and backup 2 stages x 2 attempts x 315s, web 1 x 2 x 315s = 3150s - plus the
     # node build steps and the Trivy scan, so this cap never fires before an install's own guard has failed in the image.
-    timeout-minutes: 65
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -826,12 +826,18 @@ jobs:
           cache-dependency-path: |
             server/package-lock.json
             package-lock.json
+      # #689: every step in this job carries its own cap, so the job cap is the sum of what it contains rather than a number
+      # with an invisible margin in it.
       - run: npm ci
         working-directory: server
+        timeout-minutes: 5
       - run: npm run build
         working-directory: server
+        timeout-minutes: 5
       - run: npm ci
+        timeout-minutes: 5
       - run: npm run build:check -w client
+        timeout-minutes: 5
       # #672: the install's two attempts, exercised before three images build with them. A rule nothing exercises is a rule
       # nobody has seen work, and this one decides whether a stalled registry costs an evening; the whole file takes a second.
       - name: The image-install retry rule (#672)
