@@ -106,6 +106,19 @@ describe('the publish sweep', () => {
     expect(out).toContain('dddddddd');
   });
 
+  it.each([
+    // A squash merge names its issue as well as its pull request, and the pull request is the last one.
+    ['code, squash merged', 'feat(catalog): the allergy list is seeded (#534) (#574)', ['server/src/x.ts', 'docs/operations/x.md'], '#574, code'],
+    ['documentation, merge commit', 'Merge pull request #489 from someone/docs-register', ['docs/operations/x.md', 'NOTES-x.md'], '#489, documentation only'],
+    ['a push with no pull request', 'fix: straight to master', ['deploy/backup/backup.sh'], 'no pull request named, code'],
+  ])('says which pull request a superseded commit was, and whether it held code: %s', (_name, subject, files, said) => {
+    const older = { ...cancelled(27, 'e'), subject, files };
+    const newer = commit({ sha: 'd'.repeat(40), subject: 'fix(server): the one after it (#600)' });
+    const { status, out } = sweep({ commits: [newer, older] });
+    expect(status).toBe(0);
+    expect(out).toContain(`superseded: eeeeeeee (${said}) run 27 was cancelled, and dddddddd (#600, code) has a newer run`);
+  });
+
   it('fails a cancelled run that nothing newer superseded, however many older commits are fine', () => {
     const { status, out } = sweep({ commits: [cancelled(21, 'e'), commit({ sha: 'd'.repeat(40) })] });
     expect(status).toBe(1);

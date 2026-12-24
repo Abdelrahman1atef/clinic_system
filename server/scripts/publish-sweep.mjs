@@ -14,20 +14,26 @@
  *   3. A commit whose run was cancelled, when a newer commit in the window has a push run (#559). The newest master push
  *      cancels the one before it, so this is what merging twice in an afternoon looks like, and nothing deploys the older
  *      tree. The newer commit has to have a run: a documentation-only push starts none, so it cancelled nothing, and its
- *      tree is the same code still without images. The newest commit that ran is therefore never exempt by this rule.
+ *      tree is the same code still without images.
+ *      This is wider than "superseded" - any cancelled run with a newer one after it is exempt, whatever cancelled it - and
+ *      that is not a hole: `newerRun` is looked for only among the commits newer than the one being decided, so the newest
+ *      commit that ran has none and can never be exempt. What the sweep protects is that the deployable tip has its images.
  *
  * What is never exempt: a commit that changed a file the filter does not ignore, published nothing, and was not cancelled
  * by a newer run. A run that concluded `success` or `failure` without its images fails however many commits follow it.
- * What rule 3 cannot tell apart is `f5a260dd` - every job green and `publish` alone cancelled at 10:50:14Z by the shared
- * group #86 removed - from a superseded run: both are `cancelled`. With a newer run after it, it is reported and not failed.
+ *
+ * What rule 3 trades away: a genuine publish-cancellation defect on a commit that is not the tip now prints a notice instead
+ * of failing. `f5a260dd` is that case - every job green and `publish` alone cancelled at 10:50:14Z by the shared group #86
+ * removed. So the notice names the sha, its pull request and whether it held code: "cancelled" and "never had a result" look
+ * the same in a list, and on 2026-12-24 that hid `8962a64a`, a code merge whose run was cancelled to free the queue.
  *
  * Two modes:
  *   --collect            ask git, gh and the registry for the window and decide it (what the workflow runs)
  *   --decide <file>      decide a window described by a JSON file (what the tests drive; no network, no docker)
  *
- * The window JSON is `{ now, stuckHours, patterns, knownMissing, commits: [{ sha, files, run, imageExists }] }`, newest
- * commit first, where `run` is `{ id, status, conclusion, startedAt }` or null. Every decision is printed; the process exits 1 when any
- * commit fails.
+ * The window JSON is `{ now, stuckHours, patterns, knownMissing, commits: [{ sha, subject, files, run, imageExists }] }`,
+ * newest commit first, where `run` is `{ id, status, conclusion, startedAt }` or null. Every decision is printed; the process
+ * exits 1 when any commit fails.
  */
 import { execFileSync } from 'node:child_process';
 import fs, { readFileSync } from 'node:fs';
@@ -74,6 +80,14 @@ export function isIgnoredOnly(files, patterns) {
   return files.length > 0 && files.every((file) => matchesIgnore(file, patterns));
 }
 
+/** `57ab12cd (#574, code)`: enough to tell a merge nobody needs from one somebody is waiting for, without opening it. */
+export function describeCommit({ sha, subject = '', files = [] }) {
+  // A squash merge ends with its pull request, after any issue it names; a merge commit starts with it.
+  const pull = /^Merge pull request #(\d+)/.exec(subject)?.[1] ?? /\(#(\d+)\)$/.exec(subject)?.[1];
+  const documentation = files.length > 0 && files.every((file) => /^(docs|specs)\/|\.md$/.test(file));
+  return `${sha.slice(0, 8)} (${pull ? `#${pull}` : 'no pull request named'}, ${documentation ? 'documentation only' : 'code'})`;
+}
+
 /**
  * The decision for one commit: `{ action, reason }` with action one of
  *   ok      - all three images are in the registry
@@ -116,7 +130,7 @@ export function decide(commit, options, newerRun = null) {
   }
 
   if (run.conclusion === 'cancelled' && newerRun) {
-    return { action: 'superseded', reason: `${short} run ${run.id} was cancelled, and ${newerRun.sha.slice(0, 8)} has a newer run` };
+    return { action: 'superseded', reason: `${describeCommit(commit)} run ${run.id} was cancelled, and ${describeCommit(newerRun)} has a newer run` };
   }
 
   return {
@@ -204,6 +218,7 @@ function collect(workflowPath, owner) {
     throw new Error(`expected ${WINDOW} first-parent commits on origin/master and listed ${shas.length}`);
   }
   const commits = shas.map((sha) => {
+    const subject = sh('git', ['log', '-1', '--format=%s', sha]);
     const files = sh('git', ['diff', '--name-only', `${sha}^`, sha]).split('\n').filter(Boolean);
     const runs = JSON.parse(
       sh('gh', ['api', `repos/${owner}/${repoName()}/actions/runs?head_sha=${sha}&per_page=20`]),
@@ -219,7 +234,7 @@ function collect(workflowPath, owner) {
         return false;
       }
     });
-    return { sha, files, run, imageExists };
+    return { sha, subject, files, run, imageExists };
   });
   return {
     now: new Date().toISOString(),
