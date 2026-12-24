@@ -1118,13 +1118,10 @@ jobs:
           }
           $link = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KelanCare\Reset the administrator password.lnk'
           if (-not (Test-Path -LiteralPath $link)) { throw ('the shortcut was not written: ' + $link) }
-          # The same wide reader as the step above: this is the shortcut that points into the Arabic folder, so the wrapper cannot read it back.
-          $linkTargetFile = Join-Path $env:TEMP 'kelancare-link-target.txt'
-          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\read-shortcut-target.ps1 -Path $link -OutFile $linkTargetFile
-          if ($LASTEXITCODE -ne 0) { throw ('the shortcut target could not be read: ' + $link) }
-          $linkTarget = [System.IO.File]::ReadAllText($linkTargetFile, [System.Text.Encoding]::UTF8).Trim()
-          $expected = Join-Path $bin 'reset-admin.cmd'
-          if ($linkTarget -ne $expected) { throw ('the shortcut opens ' + $linkTarget + ' instead of ' + $expected) }
+          # **What it opens is checked in the step below, after the checkout.** The reader for a wide target is a file in this repository, and this job
+          # installs from an artifact: at this point there is no `deploy\windows\setup\` on the machine, so a call to it here would fail on a missing file
+          # and report the shortcut as broken. A check that lives in the repository cannot be called from a job that has not got the repository - the
+          # check's own precondition, asserted where the check runs.
           # Run it. A wrong code has to get as far as the code check - which needs the node and the CLI this tool resolves from its own location.
           $password = Join-Path $env:TEMP 'kelancare-reset-test-password.txt'
           [System.IO.File]::WriteAllText($password, 'Not-The-Password-1', (New-Object System.Text.UTF8Encoding($false)))
@@ -1215,6 +1212,29 @@ jobs:
       # not exist on the machine until here. The checkout is AFTER the install on purpose: a job called "the setup, run on a machine that has nothing"
       # must have nothing on the machine when the setup runs, and a checkout afterwards does not change what the install saw.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # 079 (#531): the shortcut in the Start menu has to open the tool in the folder the clinic chose, and the reader that can see a wide target lives in
+      # this repository - so the assertion waits for the checkout rather than the checkout moving up to meet it. The checkout's late position is
+      # deliberate (see the note below): this job must have nothing on the machine when the setup runs.
+      - name: the shortcut opens the tool in the folder the clinic chose
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $reader = Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\setup\read-shortcut-target.ps1'
+          # The path, not the symptom: without this, a reader that is not in the tree reads as a shortcut that opens the wrong file.
+          if (-not (Test-Path -LiteralPath $reader)) { throw ('the shortcut reader is not in the tree: ' + $reader) }
+          $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
+          $expected = Join-Path $target 'Host\bin\reset-admin.cmd'
+          $link = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KelanCare\Reset the administrator password.lnk'
+          if (-not (Test-Path -LiteralPath $link)) { throw ('the shortcut was not written: ' + $link) }
+          # Read as a wide string, and the answer comes back in a file: `WScript.Shell`'s `TargetPath` goes through the process ANSI code page in both
+          # directions, and this runner is 1252 - it answered `?????` for a shortcut that was written correctly. A captured console would mangle the answer
+          # on the way back for the same reason, which is why the reader writes it out.
+          $linkTargetFile = Join-Path $env:TEMP 'kelancare-link-target.txt'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $reader -Path $link -OutFile $linkTargetFile
+          if ($LASTEXITCODE -ne 0) { throw ('the shortcut target could not be read: ' + $link) }
+          $linkTarget = [System.IO.File]::ReadAllText($linkTargetFile, [System.Text.Encoding]::UTF8).Trim()
+          if ($linkTarget -ne $expected) { throw ('the shortcut opens ' + $linkTarget + ' instead of ' + $expected) }
+          Write-Host ('the shortcut opens ' + $expected + ' in the chosen folder')
       - name: the clinic answers on the chosen installation
         shell: pwsh
         run: |
