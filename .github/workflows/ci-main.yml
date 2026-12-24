@@ -218,7 +218,9 @@ jobs:
   build:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # #689: three images at their worst case - api and backup 2 stages x 2 attempts x 315s, web 1 x 2 x 315s = 3150s - plus the
+    # node build steps and the Trivy scan, so this cap never fires before an install's own guard has failed in the image.
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -319,7 +321,9 @@ jobs:
     # 044 (audit REL-01): every other job, the backup drill included — no image is published that was not proven.
     needs: [server-test, migrations, build, e2e, backup-restore]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # #689: the three images at their worst case (3150s) plus checkout, buildx, login and the tags - above the guard, so a slow
+    # publish finishes and a stalled one fails inside the image with the guard's own words.
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
@@ -454,7 +458,8 @@ jobs:
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    # #689: above the sum of this job's step caps (10 + 15 + 70), so the job cap never fires before a step names itself.
+    timeout-minutes: 105
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -468,13 +473,14 @@ jobs:
       - run: npx playwright install --with-deps chromium
         timeout-minutes: 15
         working-directory: e2e
-      # A step timeout of 33, with the job's remaining minute or two as margin. The effective ceiling does move, by about a
-      # minute: setup before this step takes roughly that long on the observed runs, so the step used to be able to run to
-      # ~34 minutes before the job budget killed it and now stops at 33. Nothing is near it - the maximum observed is 14:31 -
-      # and what this buys is the diagnosis. On 2026-12-16 the job was killed at its budget, which GitHub reports as
-      # `cancelled`; killed at its own timeout the step is named, keeps its logs, and the log-dump step below runs.
+      # #689: the caps are a chain, and no cap may be the thing that fires. Inside: the phase budgets (3060s, the real bound on a
+      # stuck run) sit under `globalTimeout` (65 min, which also leaves the specs room and writes the report). Outside: this step
+      # (70) sits above `globalTimeout`, and the job (105) above the sum of this job's step caps - 10 + 15 + 70 - so a
+      # slow-but-legitimate run finishes and a stuck one dies at its phase, by name. What the caps buy is the diagnosis: on
+      # 2026-12-16 the job was killed at its budget, which GitHub reports as `cancelled`; killed at its own timeout the step is
+      # named, keeps its logs, and the log-dump step below runs.
       - run: npx playwright test
-        timeout-minutes: 33
+        timeout-minutes: 70
         working-directory: e2e
       # #19: the API runs in a container, so its own record of a failure - the request, the error class, the stack - dies
       # with the runner and a red run came back as "500" with nothing to read. The job log is where a person looks first,
