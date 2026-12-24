@@ -41,7 +41,7 @@ export const update = (id: string, data: Prisma.ServiceUncheckedUpdateInput) => 
 
 /** Service names and Arabic labels of every branch row, whatever its status. */
 export const findSeedCandidatesOfBranch = (branch_id: string) =>
-  prisma.service.findMany({ where: { branch_id }, select: { id: true, name: true, name_ar: true, code: true, category_id: true } });
+  prisma.service.findMany({ where: { branch_id }, select: { id: true, name: true, name_ar: true, code: true, category_id: true, description: true } });
 
 /** Fill a missing seeded Arabic label without replacing a clinic's own label. */
 export const fillMissingArabicName = (id: string, branch_id: string, name_ar: string) =>
@@ -113,3 +113,7 @@ export const copyPriceList = (from_branch_id: string, to_branch_id: string, orga
 /** The oldest other branch of the organisation that has a price list — where a new branch's copy comes from. */
 export const findPriceListSource = (organization_id: string, excludeBranchId: string, tx: Prisma.TransactionClient) =>
   tx.branch.findFirst({ where: { organization_id, id: { not: excludeBranchId }, services: { some: {} } }, orderBy: { created_at: 'asc' }, select: { id: true } });
+
+/** 527: releases the connection pool. The client belongs to this layer, so releasing it does too - the one-shot seeding
+ * command (`cli/seed-services.ts`) has no business importing it just to end the process. */
+export const disconnect = (): Promise<void> => prisma.$disconnect();

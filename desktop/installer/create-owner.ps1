@@ -19,6 +19,11 @@
     1  `bootstrap.js` refused, and its own line says why (a weak password is the usual reason)
     3  the files or the runtime this needs are not there
 
+  #527: the same command seeds the branch's price list, and a seeding failure does not fail the install - the clinic and its Owner exist either way.
+  On exit 0 this script therefore leaves one more line, about the price list, in `%TEMP%\kelancare-price-list.txt`, in UTF-16LE for the installer to read,
+  and appends it to its own result file. The installer puts it in `kelancare-setup-result.txt`. A silent install (`/S`) is the case this exists for: it
+  shows nobody a console, and an empty price list found weeks later by a receptionist is exactly what this line is meant to prevent.
+
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File create-owner.ps1 `
     -ValuesFile "$env:TEMP\kelancare-clinic.txt" -PasswordFile "$env:TEMP\kelancare-owner-password.txt" `
@@ -60,6 +65,43 @@ function Get-JsonString([string]$Value) {
 function Write-Result([string]$Line) {
   try { [System.IO.File]::WriteAllText($ResultFile, $Line + "`r`n", (New-Object System.Text.UTF8Encoding($false))) } catch { }
   Write-Host $Line
+}
+
+function Add-Result([string]$Line) {
+  try { [System.IO.File]::AppendAllText($ResultFile, $Line + "`r`n", (New-Object System.Text.UTF8Encoding($false))) } catch { }
+  Write-Host $Line
+}
+
+# #527: the price list is seeded by the same command that creates the clinic, and it deliberately does not fail the install when it cannot be - so a
+# seeding failure leaves a clinic that works with an empty price list, and the setup says it succeeded. The line below is the only thing that can
+# carry that fact out of this script on the path where everything else worked. It goes into a file of its own rather than the result file, because the
+# installer appends the result file's story itself and a second writer to one file is how a line gets lost; the installer reads this file and puts the
+# line in `kelancare-setup-result.txt`, which is the file a clinic sends us under `/S`, where nobody ever sees a console.
+$PriceListFile = Join-Path $env:TEMP 'kelancare-price-list.txt'
+try { Remove-Item -LiteralPath $PriceListFile -Force -ErrorAction SilentlyContinue } catch { }
+
+function Set-PriceListLine([string]$Line) {
+  # UTF-16LE without a byte order mark, which is what the installer reads with `FileReadUTF16LE`; an ANSI read would turn an Arabic word in a message
+  # into mojibake in exactly the file somebody has to read.
+  try { [System.IO.File]::WriteAllText($PriceListFile, $Line, (New-Object System.Text.UnicodeEncoding($false, $false))) } catch { }
+}
+
+# #527: the one line about the price list that this run has to say, or an empty string when there is nothing to say. It is a function so the same
+# sentence is written to the result file and to the file the installer reads, instead of two spellings that drift.
+function Get-PriceListLine($Report, [string]$PriceListError) {
+  if ($PriceListError -ne '') {
+    return 'the price list was not seeded (' + $PriceListError + '): run seed-services.js on this installation to fill it'
+  }
+  $added = -1
+  $present = -1
+  if ($Report -ne $null -and $Report.PSObject.Properties['servicesAdded']) { $added = [int]$Report.servicesAdded }
+  if ($Report -ne $null -and $Report.PSObject.Properties['servicesPresent']) { $present = [int]$Report.servicesPresent }
+  # A CLI that says nothing about the price list says nothing: this line is news or it is absent, never a guess about an older report.
+  if ($added -eq -1 -and $present -eq -1) { return '' }
+  if ($added -eq 0 -and $present -eq 0) {
+    return 'the price list was not seeded and nothing was already there: run seed-services.js on this installation to check it'
+  }
+  return 'the price list: ' + $added + ' services seeded, ' + $present + ' already present'
 }
 
 if ($WorkDir -eq '') { $WorkDir = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $BootstrapScript)) }
@@ -160,6 +202,15 @@ try {
 
 if ($code -eq 0 -and $report -ne $null -and $report.ok -eq $true) {
   Write-Result ('the clinic ' + $orgName + ' was created, and its Owner signs in as ' + $ownerEmail)
+  # #527: what the same command did about the price list. A warning, never a reason to report the install as failed: the clinic exists and its Owner
+  # can sign in, and the fix is one command.
+  $priceListError = ''
+  if ($report.PSObject.Properties['servicesError'] -and $report.servicesError) { $priceListError = [string]$report.servicesError }
+  $priceListLine = Get-PriceListLine $report $priceListError
+  if ($priceListLine -ne '') {
+    Set-PriceListLine $priceListLine
+    Add-Result $priceListLine
+  }
   exit 0
 }
 if ($code -eq 2 -and $report -ne $null -and $report.alreadyExists -eq $true) {

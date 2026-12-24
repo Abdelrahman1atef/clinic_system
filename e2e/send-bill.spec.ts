@@ -5,7 +5,7 @@
 // collector for the Owner and only the state for the doctor; a service added after the issue goes on a supplementary draft
 // (*Added cash bill*), and closing the visit makes no further draft.
 //
-// Runs after the critical path (its Doctor Dana Khan, the *Dental Cleaning* service at 150, the finished billing set-up) and after
+// Runs after the critical path (its Doctor Dana Khan, the seeded *Dental cleaning (scaling)* service, the finished billing set-up) and after
 // reception.spec.ts (which leaves the new-consultation fee at 100 — this journey sets it back to 0 first so a walk-in goes straight
 // to the waiting room and the visit invoice holds only the services).
 import { test, expect, closeDialog } from './helpers/fixtures';
@@ -16,7 +16,9 @@ import type { Locator, Page } from '@playwright/test';
 
 const DOCTOR = 'Dana Khan';
 const doctor = { email: 'doctor@e2e.clinic.test', password: 'Doctor-E2e-1Aa!' };
-const SERVICE = 'Dental Cleaning';
+/** The service this journey bills: the row `bootstrap` seeds (`DEFAULT_SERVICES[1]`, service.seed.ts) - the same one
+ * critical-path.spec.ts bills. It is not created here: a new installation arrives with its price list. */
+const SERVICE = 'Dental cleaning (scaling)';
 
 // A new clinic requires a diagnosis on every service (organizations.services_need_diagnosis, default true - encounter.service
 // `procedure_diagnosis_required`). This journey adds services without one, so the setting is off for its run and put back after.
@@ -53,7 +55,7 @@ async function openServices(page: Page, encounterId: string) {
   await expect(page.locator('#step-procedures')).toHaveAttribute('data-panel-open', 'true');
 }
 
-/** The service's row(s) in the procedures table - the consultation row is not a *Dental Cleaning* row. */
+/** The service's row(s) in the procedures table - the consultation row is not a *Dental cleaning (scaling)* row. */
 const collectedRows = (page: Page) => page.locator('#step-procedures tbody tr').filter({ hasText: SERVICE });
 
 /** Procedures -> Add procedure -> the service -> Save (no tooth, no diagnosis: the setting is switched off for this run above). */
@@ -70,12 +72,14 @@ async function addService(page: Page) {
   // that drove it is gone with its last caller; chooseDoctor reads its provider select directly.
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox', { name: 'Service' }).fill(SERVICE);
-  await dialog.getByRole('option', { name: new RegExp(SERVICE) }).click();
+  // The service name is a plain string, not a pattern: it carries parentheses, and `new RegExp(SERVICE)` read them as a
+  // group, which matched nothing. A string name is a case-insensitive substring match, which is what the combobox shows.
+  await dialog.getByRole('option', { name: SERVICE }).click();
   await page.locator('button[type="submit"][form="procedure-form"]').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
-/** One *Collected by* cell per service row (the consultation row, if any, is not a *Dental Cleaning* row). */
+/** One *Collected by* cell per service row (the consultation row, if any, is not a *Dental cleaning (scaling)* row). */
 const collectedCells = (page: Page) =>
   collectedRows(page).locator('[data-testid="collected-by"]');
 
@@ -92,7 +96,7 @@ async function sendAndWait(page: Page, encounterId: string, button: Locator) {
 test('the doctor hands the bill to the desk: send, add, send again, issue, collect, supplementary bill', async ({ page, bootstrapInfo }) => {
   test.setTimeout(480_000);
   // A retry runs this journey against the database the failed attempt left (e2e/README.md). This spec adds a service, so a
-  // retry of a later step would inherit two `Dental Cleaning` rows and every count below would be a statement about what
+  // retry of a later step would inherit two service rows and every count below would be a statement about what
   // the page happened to hold rather than about what this attempt did. Each attempt therefore gets its own patient by name
   // and phone, as reception.spec.ts:47-52, critical-path.spec.ts:59-64 and prescriptions-speed already do - then each count
   // is absolute and true, and the ask-before-writing guard in `addService` stops depending on the caller's position in a

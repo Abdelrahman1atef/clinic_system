@@ -7,6 +7,9 @@ import { startAudit, waitForAudit } from '../setup/audit';
 import request from 'supertest';
 import app from '../../src/app';
 import { runBootstrap, runSetPassword, setPasswordTarget, countOwners, hasOwnerFlag, reportFilePath, BootstrapAlreadyExists, assertStrongOwnerPassword, parseArgs, readArgsFile, describeArgs, utf8Hex, BootstrapRefusal, type BootstrapArgs } from '../../src/cli/bootstrap';
+import { seedBranchServicesReport } from '../../src/modules/service/service.service';
+import { DEFAULT_SERVICES } from '../../src/modules/service/service.seed';
+import { DENTAL_CATALOGUE } from '../../src/modules/service/dental-catalogue.seed';
 
 const ARGS: BootstrapArgs = {
   orgName: 'Bootstrap Test Clinic',
@@ -42,6 +45,35 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
     const stored = await prisma.user.findUniqueOrThrow({ where: { id: result.owner.id } });
     const matches = await bcrypt.compare('Tr0ub4dor-Strong!', stored.password_hash);
     expect(matches).toBe(true);
+  });
+
+  // Owner report 2026-12-23 (#527): every Windows installation creates its clinic through this command, and it created the
+  // organisation and the branch and left the price list empty - the console's provisioning seeded it and this path did not,
+  // so a clinic installed from the installer had no services at all. The price list is part of what "the clinic exists"
+  // means, so it is asserted here rather than assumed from the console's test.
+  it('seeds the branch price list with the catalogue (#527)', async () => {
+    const result = await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
+
+    const services = await prisma.service.findMany({ where: { branch_id: result.branch.id } });
+    expect(services.length).toBeGreaterThan(100);
+    // Every row this run created, and the catalogue entries that landed on one of the 23 defaults instead of a new row.
+    expect(result.services.added).toBe(services.length);
+    expect(result.services.present).toBeGreaterThan(0);
+    expect(result.services.renamed).toEqual([]);
+
+    const denture = services.find((row) => row.code === 'DENT-37');
+    expect(denture).toMatchObject({ name: 'Complete Acrylic Denture', status: 'active' });
+    expect(Number(denture?.default_price)).toBe(1445);
+    // The 23 defaults are seeded too, with their placeholder prices.
+    expect(Number(services.find((row) => row.name === 'Consultation')?.default_price)).toBe(100);
+    expect(await prisma.serviceCategory.count({ where: { organization_id: result.organization.id } })).toBe(15);
+
+    // A second run adds nothing: a repair or a reinstall must not duplicate the price list.
+    const second = await seedBranchServicesReport(result.branch.id, result.organization.id);
+    expect(second.added).toBe(0);
+    expect(second.present).toBe(DEFAULT_SERVICES.length + DENTAL_CATALOGUE.length);
+    expect(second.renamed).toEqual([]);
+    expect(await prisma.service.count({ where: { branch_id: result.branch.id } })).toBe(services.length);
   });
 
   // 079 (#153): the setup asks the CLI three questions, and every one of them is read here in the spelling the setup uses. The report flag is the one

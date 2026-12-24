@@ -551,6 +551,20 @@ Function CreateOwnerStep
   ${If} $0 == 0
     DetailPrint "The clinic was created. Its Owner signs in as $ClinicOwnerEmail."
     !insertmacro AppendResultLine "clinic: created for $ClinicOwnerEmail"
+    ; #527: the price list is seeded by the same step, and a seeding failure deliberately does not fail the install - so this is the one path where
+    ; the clinic exists and something still went wrong. `create-owner.ps1` leaves the one line in a file of its own because under `/S` nobody sees a
+    ; console, and `$7` (its whole output) is the wrong thing to copy here: it also carries the configuration diagnostics.
+    StrCpy $8 ""
+    ${If} ${FileExists} "$TEMP\kelancare-price-list.txt"
+      FileOpen $9 "$TEMP\kelancare-price-list.txt" r
+      FileReadUTF16LE $9 $8
+      FileClose $9
+      Delete "$TEMP\kelancare-price-list.txt"
+    ${EndIf}
+    ${If} $8 != ""
+      DetailPrint "$8"
+      !insertmacro AppendResultLine "$8"
+    ${EndIf}
     Call WriteOwnerMarker
     Call WriteRecoveryCode
   ${ElseIf} $0 == 2

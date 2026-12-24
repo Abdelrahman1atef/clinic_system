@@ -45,6 +45,15 @@ jobs:
             package-lock.json
             desktop/package-lock.json
 
+      # #527: the price list a new clinic gets is seeded by `bootstrap.js`, and a seeding failure deliberately does not fail the install - so the only
+      # place it can be seen is the line `create-owner.ps1` leaves for the setup's result file. A fix with no case is a fix that comes back, so the
+      # shipped script is driven against a stub runtime here, before the expensive steps.
+      - name: the price list a seeding failure leaves behind
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop\installer\test-create-owner.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-create-owner.ps1 failed at its case above' }
+
       # The archive the installation unpacks, pinned to a version rather than `latest`, the same file the other two Windows lanes use.
       - name: the PostgreSQL binaries
         shell: pwsh

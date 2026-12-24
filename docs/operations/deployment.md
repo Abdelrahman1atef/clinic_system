@@ -224,8 +224,33 @@ docker compose -f compose.yaml --env-file .env exec \
 
 `bootstrap` refuses a weak or well-known password, a password containing the e-mail's own name, a missing
 required argument, and running it a second time for an organisation that already has an active Owner. A
-successful run prints `bootstrap complete: org=… branch=… owner=…` and writes an audit entry (*bootstrap*). Sign
-in as that Owner at `https://<SITE_ADDRESS>/` and continue with `docs/operations/first-day-setup.md`.
+successful run prints `bootstrap complete: org=… branch=… owner=… services=… added, … already present` and writes an audit
+entry (*bootstrap*). The branch's price list is seeded in the same run: the 23 default services, and for a dental clinic
+the bilingual catalogue (98 entries, 15 categories) with its SAR references as editable defaults. Sign in as that Owner at
+`https://<SITE_ADDRESS>/` and continue with `docs/operations/first-day-setup.md`.
+
+### Filling a price list on an installation that already exists
+
+A clinic installed before the price list was seeded has an empty one, and nothing in the app fills it (issue #527). Run the
+same insert-only seeder once, as the installation's own user:
+
+```sh
+docker compose -f compose.yaml --env-file .env exec api node dist/cli/seed-services.js
+```
+
+On a native Windows installation:
+
+```powershell
+& "C:\Program Files\Kelancare\Host\node\node.exe" --env-file=C:\ProgramData\Kelancare\Configuration\.env `
+  "C:\Program Files\Kelancare\Host\app\dist\cli\seed-services.js"
+```
+
+`--org-id` or `--org-name` limits it to one clinic, `--branch-id` to one branch. It adds only what is missing, so a second
+run adds nothing, and it never changes a price, a status, or a name the clinic set. It prints what it added and what was
+already there, which is how an operator tells "nothing was added because nothing was missing" from "nothing was added
+because the command found nothing". An entry the clinic renamed is kept as it is and reported under the name it was found
+by; the 85 entries carrying a source code (DENT-…) are recognised by that code, while the 13 without one are recognised by
+name only, so a renamed one of those is added again under the catalogue's name.
 
 ## 7b. The operator console (feature 027)
 
