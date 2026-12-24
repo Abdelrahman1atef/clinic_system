@@ -72,7 +72,11 @@ export const ensureOperator = (): void => {
   writeOperator({ created: true });
 };
 
-/** A code from a 30 s step this operator has not used yet (the console refuses a replayed code). */
+/**
+ * A code from a 30 s step this operator has not used yet (the console refuses a replayed code). Nothing in the console's own flow uses one since #694 -
+ * the password alone signs in and the step-up asks for the password - but the endpoints, the enrolment and the replay rules are kept, so this stays with
+ * them for the reversal that would turn the flow back on.
+ */
 export async function operatorCode(page: Page, secret: string): Promise<string> {
   const step = () => Math.floor(Date.now() / 30_000);
   if (readOperator().lastStep === step()) await page.waitForTimeout(30_000 - (Date.now() % 30_000) + 500);
@@ -80,34 +84,24 @@ export async function operatorCode(page: Page, secret: string): Promise<string> 
   return totpCode(secret);
 }
 
-/** Signs the operator in to the console — the first time it sets up the authenticator and keeps its secret. */
-export async function consoleSignIn(page: Page): Promise<string> {
+/**
+ * Signs the operator in to the console. #694: the password alone completes it - the second step, the authenticator set-up and the codes that went with it
+ * are gone on every profile, so there is nothing to fill after Continue and no secret to keep.
+ */
+export async function consoleSignIn(page: Page): Promise<void> {
   ensureOperator();
   await page.goto(`${CONSOLE_URL}/sign-in`);
   await page.locator('input[name="email"]').fill(OPERATOR.email);
   await page.locator('input[name="password"]').fill(OPERATOR.password);
   await page.getByRole('button', { name: 'Continue' }).click();
-  const shown = page.locator('span[dir="ltr"].font-data').first();
-  await expect(page.locator('input[name="code"]')).toBeVisible();
-  let secret = readOperator().secret;
-  if (!secret || (await shown.isVisible())) {
-    secret = (await shown.innerText()).trim();
-    writeOperator({ secret });
-    await page.locator('input[name="code"]').fill(await operatorCode(page, secret));
-    await page.getByRole('button', { name: 'Confirm and continue' }).click();
-    await page.getByLabel('I saved these codes').check();
-    await page.getByRole('button', { name: /continue/i }).click();
-  } else {
-    await page.locator('input[name="code"]').fill(await operatorCode(page, secret));
-    await page.keyboard.press('Enter');
-  }
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
-  return secret;
 }
 
-/** A code for a step-up asked over a form: the next fresh step. */
-export async function stepUpCode(page: Page): Promise<string> {
-  const secret = readOperator().secret;
-  if (!secret) throw new Error('the operator has not set up the authenticator yet');
-  return operatorCode(page, secret);
+/**
+ * The credential a step-up asks for. #694: it is the password, re-entered - not a code - and the gate is unchanged, so a sensitive action still asks for
+ * something the operator knows and the session alone is not enough.
+ */
+export const stepUpPassword = (): string => {
+  ensureOperator();
+  return OPERATOR.password;
 }

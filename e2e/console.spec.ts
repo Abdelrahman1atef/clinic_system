@@ -3,7 +3,7 @@
 // refused save, then reactivate. Needs the e2e stack (docker compose, see global-setup.ts); not run by unit-test jobs.
 import { expect, test } from '@playwright/test';
 import { signIn } from './helpers/sign-in';
-import { CONSOLE_URL, consoleSignIn, stepUpCode } from './helpers/console';
+import { CONSOLE_URL, consoleSignIn, stepUpPassword } from './helpers/console';
 
 const SLUG = 'e2e-second-clinic';
 const OWNER_EMAIL = 'owner@e2e-second.test';
@@ -12,9 +12,15 @@ const consolePath = (path: string) => `${CONSOLE_URL}${path}`;
 
 // 044: the operator is shared with support-session.spec.ts and made once per stack (helpers/console.ts).
 test.describe.serial('operator console', () => {
-  test('first sign-in sets up the authenticator and lands on the overview', async ({ page }) => {
+  /**
+   * #694 inverted: this case proved that a first sign-in set up an authenticator before it reached the overview. The second factor is gone on every
+   * profile, so what it proves now is the shipped behaviour - the password alone lands on the overview, and nothing asks for a code on the way.
+   */
+  test('signing in with the password alone lands on the overview, with no code asked for', async ({ page }) => {
     test.setTimeout(120_000);
     await consoleSignIn(page);
+    await expect(page.locator('input[name="code"]')).toHaveCount(0);
+    await expect(page.getByLabel(/Authenticator code/)).toHaveCount(0);
   });
 
   test('creates a clinic, suspends it, and the clinic app turns read-only; reactivating restores it', async ({ page, browser }) => {
@@ -27,9 +33,9 @@ test.describe.serial('operator console', () => {
     await page.getByLabel(/Last name/).fill('Owner');
     await page.getByLabel(/^E-mail/).fill(OWNER_EMAIL);
     await page.getByRole('button', { name: 'Create clinic' }).click();
-    // A fresh authenticator code is asked for over the form (step-up).
-    await page.locator('input[name="code"]').fill(await stepUpCode(page));
-    await page.keyboard.press('Enter');
+    // The step-up over the form asks for the password again (#694), not a code.
+    await page.getByRole('dialog').locator('input[name="password"]').fill(stepUpPassword());
+    await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
     await expect(page.getByRole('heading', { name: 'E2E Second Clinic' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Suspend' }).click();
