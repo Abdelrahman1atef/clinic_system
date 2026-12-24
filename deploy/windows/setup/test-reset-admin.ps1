@@ -192,6 +192,61 @@ Write-Host $refusedSaid
 $env:STUB_REFUSE = '0'
 Check 'a CLI that refuses leaves no code file and a non-zero exit' (($refusedCode -eq 1) -and (-not (Test-Path -LiteralPath $refusedFile))) ('exit ' + $refusedCode)
 
+# #611: the reset tool's own refusals, from the installed shape. `reset-admin.ps1` works out which clinic it belongs to from where it sits, so a copy of it
+# goes into `<root>\Host\bin` under a folder a clinic might choose, with the runner's node and a stand-in command where the real ones go. What is told apart
+# is the exit code a person acts on: 1 is "that code is wrong", 3 is "there is no clinic here". A tool that looked in some other folder answers 3 to a
+# mistyped code, and names a path the clinic does not have.
+#
+# The stand-in refuses with 1 only when the code it was handed is the wrong one, and answers 7 otherwise, so a 1 also says that what was typed reached it.
+# Every path is passed or derived from the copy: a machine that has a real clinic on it is not read and not written.
+$chosenRoot = Join-Path $work 'Chosen Folder\KelanCare'
+$emptyRoot = Join-Path $work 'Empty Folder\KelanCare'
+foreach ($folder in @('Host\bin', 'Host\node', 'Host\app\dist\recovery')) { $null = New-Item -ItemType Directory -Path (Join-Path $chosenRoot $folder) -Force }
+$null = New-Item -ItemType Directory -Path (Join-Path $emptyRoot 'Host\bin') -Force
+foreach ($root in @($chosenRoot, $emptyRoot)) {
+  foreach ($file in @('reset-admin.ps1', 'recovery-code-acl.ps1')) { Copy-Item -LiteralPath (Join-Path $setup $file) -Destination (Join-Path $root 'Host\bin') }
+}
+Copy-Item -LiteralPath $node -Destination (Join-Path $chosenRoot 'Host\node\node.exe')
+$chosenCli = Join-Path $chosenRoot 'Host\app\dist\recovery\reset-admin-cli.js'
+@'
+const fs = require('fs');
+const typed = fs.readFileSync(process.argv[process.argv.indexOf('--code-value-file') + 1], 'utf8');
+if (typed === 'WRNG-WRNG-WRNG') { process.stderr.write('the recovery code is not the one this installation holds\n'); process.exit(1); }
+process.exit(7);
+'@ | Set-Content -LiteralPath $chosenCli -Encoding ASCII
+$resetCodeFile = Join-Path $work 'reset\recovery-code.txt'
+$resetPassword = Join-Path $work 'reset\password.txt'
+$null = New-Item -ItemType Directory -Path (Split-Path -Parent $resetCodeFile) -Force
+Set-Content -LiteralPath $resetCodeFile -Value '{"owner_email":"owner@elnasr.clinic"}' -Encoding ASCII
+Set-Content -LiteralPath $resetPassword -Value 'a password the stand-in never reads' -Encoding ASCII
+
+function Invoke-InstalledReset {
+  param([string]$Root)
+  # Relaxed for this function only, for the reason the first child above is: stderr from a native command stops Windows PowerShell 5.1 under `Stop`.
+  $ErrorActionPreference = 'Continue'
+  $tool = Join-Path $Root 'Host\bin\reset-admin.ps1'
+  $global:LASTEXITCODE = $null
+  $said = (& powershell -NoProfile -ExecutionPolicy Bypass -File $tool -Code 'WRNG-WRNG-WRNG' -CodeFile $resetCodeFile -PasswordFile $resetPassword -EnvFile (Join-Path $work 'none.env') 2>&1 | Out-String -Width 4096)
+  $code = $LASTEXITCODE
+  Write-Host $said
+  return [pscustomobject]@{ Code = $code; Said = $said }
+}
+
+$wrongCode = Invoke-InstalledReset -Root $chosenRoot
+Check 'the installed tool refuses a wrong code with exit 1' ($wrongCode.Code -eq 1) ('exit ' + $wrongCode.Code)
+Check 'and passes on the sentence that says the code was wrong' ($wrongCode.Said.Contains('is not the one this installation holds')) $wrongCode.Said
+
+# The folders are matched by the part this file chose: a runner's temporary folder can be spelled `RUNNER~1` on one side and in full on the other.
+$noClinic = Invoke-InstalledReset -Root $emptyRoot
+Check 'a tool with no clinic around it exits 3, not 1' ($noClinic.Code -eq 3) ('exit ' + $noClinic.Code)
+Check 'and names the folder it looked in, which is its own' ($noClinic.Said.Contains('Empty Folder\KelanCare\Host\node\node.exe')) $noClinic.Said
+
+# The first folder again with its command taken away: the same tool and the same typed code, so the only thing that can move the answer from 1 to 3 is that.
+Remove-Item -LiteralPath $chosenCli -Force
+$noCommand = Invoke-InstalledReset -Root $chosenRoot
+Check 'a clinic whose reset command is missing exits 3, not 1' ($noCommand.Code -eq 3) ('exit ' + $noCommand.Code)
+Check 'and names the command it could not find' ($noCommand.Said.Contains('Chosen Folder\KelanCare\Host\app\dist\recovery\reset-admin-cli.js')) $noCommand.Said
+
 # The shortcut: the bit is in the file, and the reader can see it missing.
 $link = Join-Path $work 'KelanCare\Reset the administrator password.lnk'
 $target = Join-Path $setup 'reset-admin.cmd'
