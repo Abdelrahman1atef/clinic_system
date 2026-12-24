@@ -1,0 +1,84 @@
+# 024 T042/T043, 079 (#618): the segmentation performance suite, measured on a schedule and on demand.
+#
+# It exists because the suite had never run anywhere. It is gated on `PERF=1`, no workflow set that variable, and its own header
+# said its timings went to a file that has never existed in this repository. A suite that never runs is not a suite, and a
+# threshold nobody measures is a claim rather than a number.
+#
+# It RECORDS and does not gate. These are wall-clock thresholds (a 2 s preview at 20 000 patients, a 10 s export) asserted on a
+# shared runner, so a miss is a fact about the runner as much as about the code: the run uploads `perf-segmentation.json` with
+# the four timings and the machine they were measured on, and a threshold that decides a release is measured on a named machine
+# under the plan's OD-40 method. Nothing here is required for a merge, and no pull request waits on it.
+name: segmentation perf (measured, not gated)
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Mondays, 04:17 UTC. Weekly: the suite seeds 20 000 patients and runs alone, so it is not a per-commit job.
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-segmentation
+  cancel-in-progress: false
+
+jobs:
+  segmentation-perf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      # The same images and the same port as the matrix: tests/setup/env.ts asserts loopback, port 5434 and a
+      # clinic_078_accounting_<name>_test database before it migrates or truncates anything.
+      postgres:
+        image: mirror.gcr.io/library/postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: clinic_ci_owner_password
+        ports: ['5434:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: mirror.gcr.io/library/redis:7-alpine@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f
+        ports: ['6381:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5434/clinic_078_accounting_perf_test?schema=public
+      TEST_DB_ROLE_PASSWORD: clinic_ci_role_password
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6381
+      REDIS_DB: 0
+      # The suite seeds 20 000 patients in one worker.
+      NODE_OPTIONS: --max-old-space-size=4096
+      # Pinned, not inherited: a suite must not decide its own outcome by reading the host zone.
+      TZ: UTC
+      PERF: '1'
+      PERF_RECORD_PATH: perf-segmentation.json
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      # `--runInBand`: the suite must run alone, and the global setup migrates the database and empties it first.
+      - name: segmentation at 20 000 patients
+        run: npx jest tests/segmentation/performance.test.ts --runInBand --forceExit --testTimeout=900000
+        working-directory: server
+      # Uploaded whether the thresholds held or not: a miss is the measurement too, and it is the case the record is most needed for.
+      - name: upload the record
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: perf-segmentation-${{ github.run_id }}
+          path: server/perf-segmentation.json
+          if-no-files-found: warn
