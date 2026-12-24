@@ -4566,9 +4566,10 @@
         ],
         "x-required-permissions": [
           {
-            "mode": "all",
+            "mode": "any",
             "permissions": [
-              "accounting:read"
+              "accounting:read",
+              "inventory:read"
             ]
           }
         ],
@@ -4630,9 +4631,10 @@
         ],
         "x-required-permissions": [
           {
-            "mode": "all",
+            "mode": "any",
             "permissions": [
-              "accounting:read"
+              "accounting:read",
+              "inventory:read"
             ]
           }
         ],
@@ -4792,9 +4794,10 @@
         ],
         "x-required-permissions": [
           {
-            "mode": "all",
+            "mode": "any",
             "permissions": [
-              "accounting:read"
+              "accounting:read",
+              "inventory:read"
             ]
           }
         ],
@@ -5021,9 +5024,10 @@
         ],
         "x-required-permissions": [
           {
-            "mode": "all",
+            "mode": "any",
             "permissions": [
-              "accounting:read"
+              "accounting:read",
+              "procurement:read"
             ]
           }
         ],
@@ -5305,9 +5309,10 @@
         ],
         "x-required-permissions": [
           {
-            "mode": "all",
+            "mode": "any",
             "permissions": [
-              "accounting:read"
+              "accounting:read",
+              "procurement:read"
             ]
           }
         ],
