@@ -126,7 +126,14 @@ export const prepareImage = async (buffer: Buffer): Promise<{ buffer: Buffer; ex
   // The longest edge is the bound, and `fit: 'inside'` scales the other one with it, so a portrait and a landscape photo
   // come out at the same bound rather than the same width.
   const encode = async (edge: number) => {
-    const resized = sharp(buffer).resize({ width: edge, height: edge, fit: 'inside', withoutEnlargement: true });
+    // The camera's EXIF orientation is applied to the pixels before anything measures them. A phone held upright writes
+    // its picture sideways and records the turn in the tag; a re-encode drops the tag, so a photograph that is only
+    // turned by EXIF comes back lying on its side (#518: 4000x3000 at Orientation=6 stored as 1600x1200 instead of
+    // 1200x1600). Turning the pixels first makes the stored file upright on its own, which is also why the tag is no
+    // longer needed - and the edge bound is the same either way, because a turn only swaps the two dimensions.
+    const resized = sharp(buffer)
+      .autoOrient()
+      .resize({ width: edge, height: edge, fit: 'inside', withoutEnlargement: true });
     try {
       return await (keepPng ? resized.png() : resized.jpeg({ quality: IMAGE_JPEG_QUALITY })).toBuffer();
     } catch {
