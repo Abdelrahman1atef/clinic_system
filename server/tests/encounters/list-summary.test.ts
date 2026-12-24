@@ -63,7 +63,6 @@ describe('the visit list: no raw notes, and a short summary beside each visit (v
     visitC = await visit('ENC-LS-C', doctor1.userId, { status: 'completed', clinical_notes: null, examination_notes: 'Exam only.' });
     visitD = await visit('ENC-LS-D', doctor1.userId, { status: 'completed' });
   });
-  afterAll(disconnectDb);
 
   describe('without the flag', () => {
     it.each([['the owner'], ['an admin'], ['the visit\'s doctor'], ['another doctor'], ['an assistant']])('%s gets rows with neither notes field and no summary', async (who) => {
@@ -179,3 +178,6 @@ describe('excerptOf', () => {
     expect(excerptOf('x'.repeat(SUMMARY_EXCERPT_LENGTH), null)).toBe('x'.repeat(SUMMARY_EXCERPT_LENGTH));
   });
 });
+
+// Last, and outside every block: they share one client (#620).
+afterAll(disconnectDb);

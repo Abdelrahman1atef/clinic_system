@@ -21,7 +21,6 @@ describe('verify-restore (R20, FR-027)', () => {
     goodManifest = { tables: await tableRowCounts(), migrations: await appliedMigrationNames() };
   });
 
-  afterAll(disconnectDb);
 
   it('passes when every table count and migration matches the manifest, and storage has every file', async () => {
     const result = await verifyRestore(goodManifest);
@@ -145,3 +144,6 @@ describe('loadManifest', () => {
     fs.unlinkSync(file);
   });
 });
+
+// Last, and outside every block: they share one client (#620).
+afterAll(disconnectDb);

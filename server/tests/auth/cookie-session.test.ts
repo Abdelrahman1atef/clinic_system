@@ -15,7 +15,6 @@ describe('cookie session (R1, D2)', () => {
     await resetDb();
     ctx = await seedOrgBranchAdmin();
   });
-  afterAll(disconnectDb);
 
   it('sets clinic_rt as HttpOnly; SameSite=Strict; scoped to /api/v1/auth; with Max-Age', async () => {
     const res = await login();
@@ -112,3 +111,6 @@ describe('cookie helpers with a target (027)', () => {
     expect(res.headers[0]).toContain('Max-Age=0');
   });
 });
+
+// Last, and outside every block: they share one client (#620).
+afterAll(disconnectDb);

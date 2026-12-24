@@ -28,7 +28,6 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
     await resetDb();
     await startAudit();
   });
-  afterAll(disconnectDb);
 
   it('creates the organisation, branch, provisioning and the first Owner', async () => {
     const result = await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
@@ -344,3 +343,6 @@ describe('bootstrap reads its arguments from a file, for the names a command lin
     expect(readArgsFile(undefined)).toEqual({});
   });
 });
+
+// Last, and outside every block: they share one client (#620).
+afterAll(disconnectDb);
