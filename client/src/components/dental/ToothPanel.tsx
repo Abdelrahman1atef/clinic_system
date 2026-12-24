@@ -8,7 +8,7 @@ import { TEETH, toothLabel, type LabelMode } from './teeth';
 import { conditionText, orthoTexts, workLabel } from './chartText';
 import { MISSING_DETAILS, ORTHO_APPLIANCES, ORTHO_DRIFTS, ORTHO_VERTICALS } from './rules';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { namePair, personNames } from '../../utils/names';
+import { joinName, namePair, personNames } from '../../utils/names';
 import {
   Alert, Badge, Button, Checkbox, DetailCard, Popover, SegmentedControl, Select, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow,
   useToast,
@@ -400,7 +400,7 @@ export function ToothPanel({ tooth, encounterId, labelMode = 'universal', canWri
                       )}
                     </TableCell>
                     <TableCell>{dateFmt(c.diagnosed_at)}</TableCell>
-                    <TableCell>{c.recorder ? personNames(c.recorder, i18n.language).primary : '—'}</TableCell>
+                    <TableCell>{(c.recorder && personNames(c.recorder, i18n.language).primary) || '—'}</TableCell>
                     <TableCell>{c.encounter ? t('dental.tooth_panel.encounter', { number: c.encounter.encounter_number }) : '—'}</TableCell>
                     {(canWrite || onTreat) && (
                       <TableCell align="end">
@@ -493,7 +493,7 @@ export function ToothPanel({ tooth, encounterId, labelMode = 'universal', canWri
                     </TableCell>
                     <TableCell><Badge variant={procedureBadgeVariant(p.procedure.status)}>{t(`encounter.procedure.status_${p.procedure.status}`)}</Badge></TableCell>
                     <TableCell>{p.procedure.encounter?.encounter_number ?? '—'}</TableCell>
-                    <TableCell>{p.procedure.provider ? `${p.procedure.provider.first_name} ${p.procedure.provider.last_name}` : '—'}</TableCell>
+                    <TableCell>{(p.procedure.provider && joinName([p.procedure.provider.first_name, p.procedure.provider.last_name])) || '—'}</TableCell>
                     <TableCell>{p.surfaces.join(', ') || '—'}</TableCell>
                     {/* 021 US6 (FR-038): the listed material by name; free text recorded before 021 (or for `other`) as recorded. */}
                     <TableCell data-testid={`procedure-material-${p.id}`}>

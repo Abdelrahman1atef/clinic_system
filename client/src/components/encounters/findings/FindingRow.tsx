@@ -46,6 +46,7 @@ export function FindingRow({
   finding, number, editable, saving, canAddToChart, addingToChart, addedToChart, onRole, onCertainty, onPickTeeth, onAddToChart, onEdit, onRemove, onPrescribe,
 }: FindingRowProps) {
   const { t, i18n } = useTranslation();
+  const recorder = finding.recorder ? personNames(finding.recorder, i18n.language).primary : '';
   const [labelMode] = useToothLabelMode();
   const { main, other } = namesOf(finding, i18n.language);
   const isDiagnosis = finding.kind === 'diagnosis';
@@ -84,12 +85,12 @@ export function FindingRow({
         )}
       </div>
 
-      {(other || finding.recorder) && (
+      {(other || recorder) && (
         <div className="flex flex-wrap items-baseline gap-x-ds-3 gap-y-ds-1">
           {other && <span className="break-words text-sm text-text-secondary" dir="auto">{other}</span>}
-          {finding.recorder && (
+          {recorder && (
             <span className="break-words text-xs text-text-secondary" data-testid="finding-recorder">
-              {t('encounter.findings.recorded_by', { name: personNames(finding.recorder, i18n.language).primary })}
+              {t('encounter.findings.recorded_by', { name: recorder })}
             </span>
           )}
         </div>

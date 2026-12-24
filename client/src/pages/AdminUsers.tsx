@@ -14,6 +14,7 @@ import * as usersApi from '../api/users';
 import * as rolesApi from '../api/roles';
 import { isApiError } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
+import { joinName } from '../utils/names';
 import { notifySetupChanged } from '../components/setup/setupSignal';
 import {
   Alert,
@@ -40,7 +41,8 @@ import {
 const emptyForm = { first_name: '', last_name: '', email: '', password: '', is_provider: false, employee_number: '', default_room_id: '' };
 const COLUMNS = 6;
 
-const fullName = (u: usersApi.User) => `${u.first_name} ${u.last_name}`;
+/** #451: a person nobody named is called by their e-mail, here and in the name of every action on their row. */
+const fullName = (u: usersApi.User) => joinName([u.first_name, u.last_name]) || u.email;
 
 // Audit 2026-10-19 (A1-1): these refusals already have the shell's own toast (EntitlementRefusal) — never a second one.
 const SHELL_REFUSALS = ['plan_limit_reached', 'module_not_entitled', 'feature_not_entitled'];
@@ -306,9 +308,9 @@ export default function AdminUsers() {
                 <TableRow openOnClick key={u.id}>
                   <TableCell>
                     <div className="flex min-w-0 items-center gap-ds-2">
-                      <ImageAvatar size="sm" name={`${u.first_name} ${u.last_name}`} src={u.avatar_url} />
+                      <ImageAvatar size="sm" name={fullName(u)} src={u.avatar_url} />
                       <div className="min-w-0">
-                        <div className="truncate text-md font-medium text-text">{`${u.first_name} ${u.last_name}`}</div>
+                        <div className="truncate text-md font-medium text-text">{fullName(u)}</div>
                         <div className="truncate text-[12px] text-text-secondary">
                           {[u.is_provider ? t('common.provider') : t('common.staff'), u.employee_number].filter(Boolean).join(' · ')}
                         </div>
@@ -346,28 +348,28 @@ export default function AdminUsers() {
                             size="sm"
                             isLoading={resendingFor === u.id}
                             onClick={() => void handleResendInvitation(u)}
-                            aria-label={`${t('users.invite_again')}: ${u.first_name} ${u.last_name}`}
+                            aria-label={`${t('users.invite_again')}: ${fullName(u)}`}
                           >
                             <Send className="h-4 w-4" aria-hidden="true" />
                             {t('users.invite_again')}
                           </Button>
                         )}
-                        <Button data-row-details variant="ghost" size="sm" onClick={() => setDetailsFor(u)} aria-label={`${t('users.edit_details')}: ${u.first_name} ${u.last_name}`}>
+                        <Button data-row-details variant="ghost" size="sm" onClick={() => setDetailsFor(u)} aria-label={`${t('users.edit_details')}: ${fullName(u)}`}>
                           <IdCard className="h-4 w-4" aria-hidden="true" />
                           {t('users.edit_details')}
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => openEditRoles(u)} aria-label={`${t('users.edit_roles')}: ${u.first_name} ${u.last_name}`}>
+                        <Button variant="ghost" size="sm" onClick={() => openEditRoles(u)} aria-label={`${t('users.edit_roles')}: ${fullName(u)}`}>
                           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                           {t('users.edit_roles')}
                         </Button>
                         {u.mfa_enrolled_at && u.id !== user?.id && !ownerLocked(u) && (
-                          <Button variant="ghost" size="sm" onClick={() => setResetFactorFor(u)} aria-label={`${t('mfa.reset_factor')}: ${u.first_name} ${u.last_name}`}>
+                          <Button variant="ghost" size="sm" onClick={() => setResetFactorFor(u)} aria-label={`${t('mfa.reset_factor')}: ${fullName(u)}`}>
                             <ShieldOff className="h-4 w-4" aria-hidden="true" />
                             {t('mfa.reset_factor')}
                           </Button>
                         )}
                         {u.is_provider && (
-                          <Button variant="ghost" size="sm" onClick={() => setScheduleFor(u)} aria-label={`${t('schedule.edit')}: ${u.first_name} ${u.last_name}`}>
+                          <Button variant="ghost" size="sm" onClick={() => setScheduleFor(u)} aria-label={`${t('schedule.edit')}: ${fullName(u)}`}>
                             <CalendarClock className="h-4 w-4" aria-hidden="true" />
                             {t('schedule.edit')}
                           </Button>
@@ -460,7 +462,7 @@ export default function AdminUsers() {
       <Modal
         open={editing !== null}
         onClose={() => setEditing(null)}
-        title={t('users.edit_roles_title', { name: editing ? `${editing.first_name} ${editing.last_name}` : '' })}
+        title={t('users.edit_roles_title', { name: editing ? fullName(editing) : '' })}
         footer={
           <>
             <Button variant="secondary" onClick={() => setEditing(null)}>
@@ -531,7 +533,7 @@ export default function AdminUsers() {
         }
       >
         <p className="text-md text-text-secondary">
-          {t('mfa.reset_confirm', { name: resetFactorFor ? `${resetFactorFor.first_name} ${resetFactorFor.last_name}` : '' })}
+          {t('mfa.reset_confirm', { name: resetFactorFor ? fullName(resetFactorFor) : '' })}
         </p>
       </Modal>
 

@@ -10,7 +10,7 @@ import SignInEmailForm from '../components/auth/SignInEmailForm';
 import { ImageAvatar } from '../components/ImageAvatar';
 import { SecondName } from '../components/SecondName';
 import { IMAGE_TYPES, checkPhotoFile } from '../components/photo';
-import { clinicName, personNames } from '../utils/names';
+import { clinicName, personLabel, personNames } from '../utils/names';
 import { DocumentAssets } from '../components/visit-documents/DocumentAssets';
 
 /**
@@ -47,7 +47,7 @@ export default function MyProfileDialog({ open, onClose }: { open: boolean; onCl
 
   // Smoke walk 1: the reader's language first (the Arabic name in Arabic), the other one under it.
   const names = personNames(user, i18n.language);
-  const fullName = names.primary;
+  const fullName = personLabel(user, i18n.language);
   const role = roleLabel || (user.is_provider ? t('common.provider') : t('common.staff'));
 
   return (
@@ -58,7 +58,7 @@ export default function MyProfileDialog({ open, onClose }: { open: boolean; onCl
         </Alert>
       )}
       <div className="flex items-center gap-ds-4">
-        <ImageAvatar size="lg" name={fullName || user.email} src={user.avatar_url} />
+        <ImageAvatar size="lg" name={fullName} src={user.avatar_url} />
         <div className="min-w-0">
           <p className="truncate text-lg font-semibold text-text">{fullName}</p>
           <SecondName names={names} className="truncate" />

@@ -79,7 +79,7 @@ function PickerForBranch() {
       {candidates.length > 0 && <ul className="flex flex-col gap-ds-2">
         {candidates.map((visit) => <li key={visit.encounter_id}>
           <Button variant="secondary" disabled={loading} onClick={() => void choose(visit.encounter_id)}>
-            <bdi>{visit.encounter_number}</bdi> <bdi>{personNames(visit.provider, i18n.language).primary}</bdi>
+            <bdi>{visit.encounter_number}</bdi> <bdi>{personNames(visit.provider, i18n.language).primary || '—'}</bdi>
           </Button>
         </li>)}
       </ul>}

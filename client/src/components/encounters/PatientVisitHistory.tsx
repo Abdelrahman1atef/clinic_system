@@ -175,7 +175,7 @@ export function PatientVisitHistory({ patientId, currentId, active = false, live
                       <Link data-row-details to={`/encounters/${item.id}`} className="font-semibold text-primary hover:underline">{dateFmt(item.encounter_date)}</Link>
                       {item.id === currentId && <Badge variant="info" className="ms-ds-1">{t('encounter.history.this_visit')}</Badge>}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{personNames(item.provider, i18n.language).primary}</TableCell>
+                    <TableCell className="whitespace-nowrap">{personNames(item.provider, i18n.language).primary || '—'}</TableCell>
                     <TableCell>{file ? t(`coverage.file_type.${file.file_type}`) : coverage?.length === 0 ? t('coverage.file_type.cash') : '—'}</TableCell>
                     <TableCell><span dir="auto">{item.chief_complaint?.trim() || t('encounter.history.no_complaint')}</span></TableCell>
                     <TableCell><span dir="auto">{summary?.diagnoses.join(t('encounter.history.list_separator')) || '—'}</span></TableCell>

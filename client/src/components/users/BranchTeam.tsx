@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as usersApi from '../../api/users';
 import { roleDisplayName, usePermissions } from '../../hooks/usePermissions';
-import { personNames } from '../../utils/names';
+import { personLabel } from '../../utils/names';
 import { Alert, Badge, Button, Card, Select, Skeleton } from '../ui';
 import { UserDetailsDialog } from './UserDetailsDialog';
 
@@ -32,7 +32,7 @@ export function BranchTeam({ branchId, branchName }: { branchId: string; branchN
   const roster = members?.filter(assigned);
   const available = members?.filter((member) => !assigned(member)) ?? [];
   const selected = available.find((member) => member.id === candidate);
-  const name = (member: usersApi.User) => personNames(member, i18n.language).primary;
+  const name = (member: usersApi.User) => personLabel(member, i18n.language);
 
   return (
     <div id="team">
