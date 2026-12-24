@@ -205,9 +205,15 @@ function sh(command, args) {
  * The API answers `actions/runs?head_sha=` with every workflow's runs for that commit, and a commit that is pushed twice - a rebase, a re-push after a fix -
  * has more than one. Taking the first `push` run therefore picked whichever workflow GitHub listed first: on `3b9ca8fc` the API returns `WP-01 runner parse`
  * before `CI main`, so a missing image was blamed on the wrong run and a commit could be skipped as "still running" while an unrelated workflow was mid-run.
+ *
+ * A push run that was cancelled is not the end of it when the workflow was dispatched on master for the same commit: `publish` runs there too, so that run is
+ * judged instead, and it has to conclude and carry the images like any other. A dispatch from another branch publishes nothing and is not looked at.
  */
 function selectRun(runs, workflow) {
-  return runs.find((run) => run.event === 'push' && run.path === workflow) ?? null;
+  const own = runs.filter((run) => run.path === workflow);
+  const push = own.find((run) => run.event === 'push') ?? null;
+  if (push?.conclusion !== 'cancelled') return push;
+  return own.find((run) => run.event === 'workflow_dispatch' && run.head_branch === 'master' && run.conclusion !== 'cancelled') ?? push;
 }
 
 function collect(workflowPath, owner) {
