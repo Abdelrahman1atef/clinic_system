@@ -57,6 +57,25 @@ export const login = async (req: Request, res: Response) => {
   return successResponse(res, stripRefreshToken(result), 'messages.login_success');
 };
 
+/**
+ * #702: the Google step of the sign-in. The browser sends the Firebase ID token it was handed after signing in with Google; the token is
+ * the credential, and the answer is the same one the password step gives — a second step, a hand-over, the chooser, or the session.
+ */
+export const google = async (req: Request, res: Response) => {
+  const { id_token, remember_me } = req.body as { id_token: string; remember_me?: boolean };
+  const result = await authService.loginWithGoogle(id_token, {
+    ...sessionContext(req),
+    ip_address: clientIp(req),
+    origin: requestOrigin(req),
+    remembered: remember_me === true,
+  });
+  if (authService.isChallenge(result)) return successResponse(res, result, 'messages.factor_required');
+  if (isHandoff(result)) return successResponse(res, result, 'messages.handoff_required');
+  if (authService.isChoice(result)) return successResponse(res, result, 'messages.choose_clinic');
+  setSession(res, result);
+  return successResponse(res, stripRefreshToken(result), 'messages.login_success');
+};
+
 /** The end of a sign-in step that may also answer a challenge or a hand-over (035: choose, switch). */
 const sendSignIn = (res: Response, result: Awaited<ReturnType<typeof authService.chooseMembership>>) => {
   if (authService.isChallenge(result)) return successResponse(res, result, 'messages.factor_required');
@@ -159,8 +178,15 @@ export const logout = async (req: Request, res: Response) => {
  */
 export const installationFacts = (
   profile: DeploymentProfile,
-  caps: Pick<DeploymentCapabilities, 'trial' | 'publicSite'>,
-): { profile: DeploymentProfile; trial: boolean; signup: boolean } => ({ profile, trial: caps.trial, signup: caps.publicSite });
+  caps: Pick<DeploymentCapabilities, 'trial' | 'publicSite' | 'googleSignIn'>,
+): { profile: DeploymentProfile; trial: boolean; signup: boolean; google_sign_in: boolean } => ({
+  profile,
+  trial: caps.trial,
+  signup: caps.publicSite,
+  // #702: the screen offers *sign in with Google* only where the server can verify the token it would receive, so the answer is the
+  // capability's — not the client's guess from its own build-time config, which a deployment could have filled and the server not.
+  google_sign_in: caps.googleSignIn,
+});
 
 export const installation = async (_req: Request, res: Response) =>
   successResponse(res, installationFacts(env.DEPLOYMENT_PROFILE, capabilities));

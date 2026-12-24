@@ -9,8 +9,8 @@ import type { OutboundTarget } from './log/outbound';
  *
  * 1. **Each outbound target gets one decision per profile.** `local` keeps the capability through a local substitute,
  *    `none` turns the provider off so the feature fails visibly, `excluded` means the installation does not have that
- *    capability at all. The nine targets are the members of `OutboundTarget`, and the record is keyed by that type, so a
- *    tenth target is a compile error here rather than a silent gap.
+ *    capability at all. The ten targets are the members of `OutboundTarget`, and the record is keyed by that type, so an
+ *    eleventh target is a compile error here rather than a silent gap.
  * 2. **Each route that only exists for a hosted installation is refused by capability**, not by a comment. The refusal
  *    names the profile and the reason, because a bare 404 sends a clinic looking for a bug.
  */
@@ -18,7 +18,7 @@ import type { OutboundTarget } from './log/outbound';
 /** What a local profile does with one outbound target. */
 export type TargetDecision = 'local' | 'none' | 'excluded';
 
-/** The nine targets, in the order the matrix lists them (`availability-matrix.md` §4.4). */
+/** The ten targets, in the order the matrix lists them (`availability-matrix.md` §4.4). */
 export const OUTBOUND_TARGETS: readonly OutboundTarget[] = [
   's3',
   'smtp',
@@ -29,6 +29,7 @@ export const OUTBOUND_TARGETS: readonly OutboundTarget[] = [
   'payment_gateway',
   'einvoicing',
   'error_tracking',
+  'google_identity',
 ];
 
 /**
@@ -61,6 +62,11 @@ export const LOCAL_OUTBOUND: Record<OutboundTarget, { decision: TargetDecision; 
     why: 'the reporting scheduler does run locally (`einvoice:tick` every five minutes, clinic-einvoice.queue.ts:8-12) and sends through gatewayFor() (clinic-einvoice.onboarding.ts:38), which returns the sandbox gateway for a sandbox environment (shared/einvoicing/sandbox.ts:142); that gateway makes no network call, so nothing reaches ZATCA, and only the production gateway under `shared/einvoicing/` calls out (lines 53-54 of it)',
   },
   error_tracking: { decision: 'none', setting: 'ERROR_TRACKING_DSN unset', why: 'nothing leaves the installation, which is the point of the profile' },
+  google_identity: {
+    decision: 'excluded',
+    setting: 'FIREBASE_PROJECT_ID unset',
+    why: 'Google sign-in is a hosted capability (`capabilitiesOf`: hosted and configured); a local installation has no Firebase project, and its sign-in route answers errors.google_sign_in_unavailable before any certificate is fetched, so nothing reaches Google from a disconnected machine',
+  },
 };
 
 /** The capabilities a route can depend on. `heartbeat` is configuration, not a route, so it is not here. */

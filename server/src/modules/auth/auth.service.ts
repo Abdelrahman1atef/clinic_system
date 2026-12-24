@@ -23,6 +23,7 @@ import * as mfaService from '../mfa/mfa.service';
 import { logEvent } from '../../shared/log/events';
 import { consumeHandoff, handoffFor, isForeignHost, peekHandoff, type Handoff } from './auth.handoff';
 import { CHOICE_TTL_SECONDS, consumeChoice, issueChoice } from './auth.choose';
+import { verifyIdToken } from './auth.firebase';
 import * as identityService from '../identity/identity.service';
 import { resolveHost } from '../../shared/tenant-hosts';
 import { memberBranchList } from '../branch/branch.service';
@@ -337,6 +338,53 @@ export const provePassword = async (identity: identityService.IdentityRecord | n
 export const loginUser = async (email: string, password: string, ctx: SessionContext) => {
   const identity = await provePassword(await identityService.findByEmail(email), password, ctx, email);
   if (identity.must_change_password) return passwordChangeFor(identity, ctx);
+  return openForIdentity(identity, ctx);
+};
+
+/**
+ * #702: the Google step — a Firebase ID token instead of a password, through Firebase Auth on the hosted clinic sign-in path.
+ *
+ * What the token proves is that the person controls a Google account whose address Google verified, and nothing more. That address is the
+ * only thing used to find the account: `identities` is keyed by e-mail (§6 rule 28), so the account found is the very same one the password
+ * opens — its memberships, its chooser when the person is in several clinics, its second factor when it has one, its hand-over when the
+ * address in use belongs to another clinic. Nothing on the account changes and nothing is created: an address with no identity is refused
+ * exactly as an unknown address is at the password step, so nobody can make themselves a clinic account by signing in with Google, and a
+ * person who already has an account never gets a second identity from this route. Their password and any enrolled factor stay exactly as
+ * they are — this is an additional way into one account, not a second account and not a replacement.
+ *
+ * The capability is checked first and answered plainly: with no Firebase project configured — or on a local installation, which has no
+ * Google sign-in at all — this throws `errors.google_sign_in_unavailable` and the password sign-in is untouched. `able` and `projectId`
+ * are parameters so a case can exercise the path without a Firebase project and without the environment.
+ */
+export const loginWithGoogle = async (
+  idToken: string,
+  ctx: SessionContext,
+  able: DeploymentCapabilities = capabilitiesOf(env),
+  projectId: string | undefined = env.FIREBASE_PROJECT_ID
+) => {
+  if (!able.googleSignIn || !projectId) throw new AppError(503, 'errors.google_sign_in_unavailable', { code: 'google_sign_in_unavailable' });
+
+  // The address's sign-in bucket, taken exactly as a password attempt takes it: a token that is not Firebase's is a failed attempt here, and a
+  // token that is gives the slot back.
+  await takeAddressSlot(ctx);
+  let claimed: { uid: string; email: string };
+  try {
+    claimed = await verifyIdToken(idToken, projectId);
+  } catch (err) {
+    const unverified = err instanceof AppError && err.messageKey === 'errors.google_email_unverified';
+    logEvent('auth.login.failed', { realm: 'clinic', reason: unverified ? 'google_email_unverified' : 'google_token_invalid', ip: ctx.ip_address ?? null });
+    throw err instanceof AppError ? err : new AppError(401, 'errors.google_token_invalid', { code: 'google_token_invalid' });
+  }
+
+  // Matched by the verified address, never by the Firebase uid: the uid belongs to this Firebase project, the account belongs to the clinic.
+  const identity = await identityService.findByEmail(claimed.email);
+  if (!identity || identity.status !== 'active') {
+    logEvent('auth.login.failed', { realm: 'clinic', reason: 'google_unknown_account', ip: ctx.ip_address ?? null });
+    throw new AppError(401, 'errors.invalid_credentials');
+  }
+  await releaseAddressSlot(ctx);
+
+  logEvent('auth.login.succeeded', { realm: 'clinic', method: 'google' });
   return openForIdentity(identity, ctx);
 };
 

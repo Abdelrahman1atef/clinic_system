@@ -2,7 +2,18 @@ import { logEvent } from './events';
 import { errorFields } from './error-fields';
 
 /** 029 (R12, FR-010): the outside services a call may target — never a URL, a recipient or a file key. */
-export type OutboundTarget = 'whatsapp' | 'meta_graph' | 'sms_gateway' | 'smtp' | 's3' | 'error_tracking' | 'payment_gateway' | 'einvoicing' | 'dns';
+export type OutboundTarget =
+  | 'whatsapp'
+  | 'meta_graph'
+  | 'sms_gateway'
+  | 'smtp'
+  | 's3'
+  | 'error_tracking'
+  | 'payment_gateway'
+  | 'einvoicing'
+  | 'dns'
+  /** #702: Google's published signing certificates, read when a Firebase ID token is verified. */
+  | 'google_identity';
 
 interface TimedCallOptions {
   /** Storage reads are frequent and uninteresting at the pilot's volume — logged at `debug` on success. */

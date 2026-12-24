@@ -12,8 +12,8 @@ import { errorResponse } from '../../src/utils/response';
  */
 
 describe('every outbound target has a decision for a local installation', () => {
-  it('covers the nine targets the matrix lists, with no extra and none missing', () => {
-    expect(OUTBOUND_TARGETS).toHaveLength(9);
+  it('covers the ten targets the matrix lists, with no extra and none missing', () => {
+    expect(OUTBOUND_TARGETS).toHaveLength(10);
     expect([...OUTBOUND_TARGETS].sort()).toEqual(Object.keys(LOCAL_OUTBOUND).sort());
   });
 
@@ -34,6 +34,8 @@ describe('every outbound target has a decision for a local installation', () => 
     for (const target of ['smtp', 'sms_gateway', 'whatsapp', 'payment_gateway', 'error_tracking'] as const) {
       expect(LOCAL_OUTBOUND[target].decision).toBe('none');
     }
+    // #702: Google sign-in is a hosted capability, so a local installation does not have the call at all.
+    expect(LOCAL_OUTBOUND.google_identity.decision).toBe('excluded');
     for (const target of ['meta_graph', 'dns', 'einvoicing'] as const) {
       expect(LOCAL_OUTBOUND[target].decision).toBe('excluded');
     }

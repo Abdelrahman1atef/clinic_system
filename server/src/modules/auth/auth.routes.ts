@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import crypto from 'crypto';
-import { login, refresh, logout, forgotPassword, resetPassword, changePassword, tenantStatus, installation, redeemHandoff, peekHandoff, choose, memberships, switchClinic } from './auth.controller';
-import { validateLogin, validateRefresh, validateLogout, validateForgotPassword, validateResetPassword, validateChangePassword, validateHandoff, validateChoose, validateSwitch } from './auth.validator';
+import { login, google, refresh, logout, forgotPassword, resetPassword, changePassword, tenantStatus, installation, redeemHandoff, peekHandoff, choose, memberships, switchClinic } from './auth.controller';
+import { validateLogin, validateGoogle, validateRefresh, validateLogout, validateForgotPassword, validateResetPassword, validateChangePassword, validateHandoff, validateChoose, validateSwitch } from './auth.validator';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requireJsonBody, requireOwnOrigin, requireSameSiteRequest } from '../../middleware/security.middleware';
@@ -42,6 +42,10 @@ const supportExchangeLimit = rateLimit({ bucket: 'support-exchange', limit: 10, 
 // Public by nature, like the sign-in itself: no session, no cookie, and nothing about any clinic.
 router.get('/installation', installation);
 router.post('/login', requireJsonBody, signinLimit, validateLogin, validateRequest, login);
+// #702: Google sign-in through Firebase Auth. The Firebase ID token is the credential — verified server-side against Google's published
+// certificates — and the answer is one of the shapes a password sign-in already answers (a second step, a hand-over, the chooser, the
+// session). Public by nature like the password sign-in, JSON only, and on the same sign-in bucket: an unverified token is a failed attempt.
+router.post('/google', requireJsonBody, signinLimit, validateGoogle, validateRequest, google);
 router.post('/refresh', requireOwnOrigin, refreshLimit, validateRefresh, validateRequest, refresh);
 router.post('/logout', requireOwnOrigin, validateLogout, validateRequest, logout);
 router.post('/forgot-password', forgotIpLimit, forgotEmailLimit, validateForgotPassword, validateRequest, forgotPassword);

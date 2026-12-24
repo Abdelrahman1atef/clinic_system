@@ -10,6 +10,23 @@ export const validateLogin = [
   optionalBoolean('remember_me'),
 ];
 
+/**
+ * #702: the Google step — a Firebase ID token, which is a JWT. Only the shape is checked here (a string, not empty, not absurdly long); the
+ * signature and the claims are the verifier's job (`auth.firebase.ts`), and a token that fails them answers 401 rather than 400.
+ */
+export const validateGoogle = [
+  body('id_token')
+    .isString()
+    .withMessage(msg('validation.required', 'id_token'))
+    .bail()
+    .notEmpty()
+    .withMessage(msg('validation.required', 'id_token'))
+    .isLength({ max: 4096 })
+    .withMessage(msg('validation.invalid_value', 'id_token')),
+  // The same *keep me signed in* preference the password step takes: the session it opens lives under the same limits.
+  optionalBoolean('remember_me'),
+];
+
 /** 026 (R1): the refresh token travels only in the `clinic_rt` cookie — no body to validate. */
 export const validateRefresh = [];
 
