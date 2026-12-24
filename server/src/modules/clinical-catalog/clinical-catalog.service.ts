@@ -293,6 +293,13 @@ export const keepContentUpdate = async (seed_key: string, organization_id: strin
   return { seed_key, id: row.id, kept: true };
 };
 
+/**
+ * 038 (§27.1 DM3): a specialty module's own entries, seeded the same way as the shared pack - inserted when the clinic
+ * lacks them, corrected when it never touched them, left alone when it did. `derm.seed.ts` is the caller.
+ */
+export const seedEntries = (organization_id: string, entries: readonly SeedEntry[]): Promise<number> =>
+  runAsOrganization(organization_id, () => seedEntriesIn(organization_id, entries));
+
 const seedOrganizationIn = (organization_id: string): Promise<number> => seedEntriesIn(organization_id, CLINICAL_CATALOG_SEED);
 
 /** 028: seeds one organisation's catalogue as that organisation (row-level security). */
