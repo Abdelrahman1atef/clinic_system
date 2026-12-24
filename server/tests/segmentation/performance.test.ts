@@ -216,12 +216,16 @@ maybe('segmentation at 20 000 patients (SC-001, SC-005)', () => {
     const record = {
       ran_at: new Date().toISOString(),
       machine: {
+        // The variables GitHub actually sets. `RUNNER_NAME` is a per-run container id (`fv-az1234-567`) and `hostname` has the same
+        // per-run problem, so neither identifies the machine - they identify the run. What makes two runs comparable is the CPU, the
+        // memory and the OS, and those are the three that are always filled.
+        os: process.env.RUNNER_OS ?? `${os.platform()} ${os.release()}`,
+        arch: process.env.RUNNER_ARCH ?? os.arch(),
+        runner_name: process.env.RUNNER_NAME ?? null,
         hostname: os.hostname(),
-        platform: `${os.platform()} ${os.release()}`,
         cpu_model: cpus[0]?.model ?? null,
         cpu_count: cpus.length,
         total_memory_gb: Math.round(os.totalmem() / 1024 ** 3),
-        runner_label: process.env.RUNNER_LABEL ?? null,
       },
       patients: PATIENTS,
       limits_ms: { preview: PREVIEW_LIMIT_MS, export: EXPORT_LIMIT_MS },

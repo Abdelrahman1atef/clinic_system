@@ -81,4 +81,7 @@ jobs:
         with:
           name: perf-segmentation-${{ github.run_id }}
           path: server/perf-segmentation.json
-          if-no-files-found: warn
+          # `error`, not `warn`: the artifact IS the deliverable here. A green run that wrote no record is a recording workflow
+          # that recorded nothing, which is the failure this workflow exists to remove. The repository already draws the line this
+          # way where the artifact is the point (ci.yml's release artifacts, windows-installer.yml).
+          if-no-files-found: error
