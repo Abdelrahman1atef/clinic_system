@@ -35,8 +35,10 @@ if ($null -eq ('System.Security.Cryptography.Pkcs.SignedCms' -as [type])) {
   throw 'this machine cannot load System.Security.Cryptography.Pkcs.SignedCms, so no signature can be made or checked'
 }
 . (Join-Path $PSScriptRoot 'installed-version.ps1')
+. (Join-Path $PSScriptRoot 'gate-room.ps1')
 
 $script:failures = 0
+$script:lastRoom = $null
 function Say([string]$text) { Write-Host $text }
 function Pass([string]$text) { Write-Host ('  PASS  ' + $text) }
 function Fail([string]$text) { Write-Host ('  FAIL  ' + $text); $script:failures = $script:failures + 1 }
@@ -244,11 +246,14 @@ function Invoke-Gate([string]$PackageDir, [int64]$FreeBytes = -1) {
   # 079: what this proof actually hands the gate, printed before the gate runs. A11 and A10 both supply a room figure and both came back "0 GB free", so the
   # figure was not arriving - and a row that reports the symptom without the argument cannot tell a product fault from a harness one.
   Say ('        gate: FreeBytes=' + [string]$FreeBytes + ' arguments=' + (($arguments | ForEach-Object { [string]$_ }) -join ' '))
+  $roomFile = Join-Path $env:TEMP 'kelancare-gate-room.txt'
+  # A line left by an earlier run would be read as this one's.
+  if (Test-Path -LiteralPath $roomFile) { Remove-Item -LiteralPath $roomFile -Force }
   $output = & powershell @arguments 2>&1
   $code = $LASTEXITCODE
   # The gate's own view of the room, from the file it writes rather than its stdout: its stdout is one line by contract. `supplied=` is what arrived at
   # the gate, so a figure lost in the process hop reads as `supplied=-1` here instead of as a mystery on the next run.
-  $roomFile = Join-Path $env:TEMP 'kelancare-gate-room.txt'
+  $script:lastRoom = Read-GateRoom $roomFile
   if (Test-Path -LiteralPath $roomFile) {
     Say ('        gate room: ' + (Get-Content -LiteralPath $roomFile -Raw).Trim())
     Remove-Item -LiteralPath $roomFile -Force -ErrorAction SilentlyContinue
@@ -310,21 +315,23 @@ try {
   # 079: a synthetic room figure, like A10's - the acceptance row must not depend on the runner's disk. A full runner would refuse the one row that has
   # to be accepted, for a reason that has nothing to do with the product, and it did exactly that.
   Check 'A11 accepted' $accepted 0 'ACCEPTED  kelancare 0.2.0 can be applied to this installation' 53687091200
+  $suppliedFault = Get-SuppliedRoomFault -Supplied 53687091200 -Room $script:lastRoom
+  if ($suppliedFault -ne '') { Fail ('A11 the room it was given: ' + $suppliedFault) }
 
   # A11b: the measurement itself. A11 supplies synthetic room so the acceptance row is deterministic on any runner, which leaves `Get-Volume`, the
   # `DriveInfo` fallback and the "cannot say" refusal with no row that runs them - and that is the code this change fixes. So this row asks the gate to
-  # measure for real and accepts either an acceptance or a genuine not-enough-room refusal; what it will not accept is "this machine cannot say how much
-  # room it has", which is what an unreadable volume used to become when it was read as 0 GB.
+  # measure for real and accepts either an acceptance or a genuine not-enough-room refusal. It reads the figure and not only the sentence (#436): the
+  # defect measured 0 bytes, "0 GB free" read as a genuine refusal, and this row passed on the bug it exists for. `test-gate-room.ps1` puts that defect
+  # back and requires the same verdict to refuse it.
   $measured = Invoke-Gate $accepted -1
   $measuredLines = @($measured.text -split "`n" | Where-Object { $_.Trim() -ne '' })
   $measuredFirst = '(no line)'
   if ($measuredLines.Count -gt 0) { $measuredFirst = $measuredLines[0] }
-  $measuredOk = (($measured.code -eq 0) -or ($measured.code -eq 3 -and $measured.text -match 'GB free, and the update needs 6 GB'))
-  $measuredNotBlind = (-not ($measured.text -match 'cannot say how much room'))
-  if ($measuredOk -and $measuredNotBlind) {
+  $measuredFault = Get-MeasuredRoomFault -Code $measured.code -Text $measured.text -Room $script:lastRoom -DataRoot $DataRoot
+  if ($measuredFault -eq '') {
     Pass ('A11b the measurement runs: exit ' + $measured.code + '  ' + $measuredFirst)
   } else {
-    Fail ('A11b the measurement: expected ACCEPTED or a real room refusal, got exit ' + $measured.code + ': ' + $measured.text)
+    Fail ('A11b the measurement: ' + $measuredFault + '; exit ' + $measured.code + ': ' + $measured.text)
   }
 
   $noManifestSignature = New-Package -Name 'A0' -NoManifestSignature

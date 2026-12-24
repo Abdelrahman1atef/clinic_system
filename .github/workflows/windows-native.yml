@@ -120,6 +120,16 @@ jobs:
           $ErrorActionPreference = 'Stop'
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\test-env-merge.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-env-merge.ps1 failed at its case above' }
+      # #436: the update proof's row for the room the gate measured. It passed on the defect it exists for, and the proof itself needs a real
+      # installation, so its verdict is driven here: against the gate as it ships, then against a copy with that defect put back.
+      - name: the update proof's room row can go red
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\test-gate-room.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-gate-room.ps1 failed at its case above' }
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\test-gate-room.ps1 -ProveItBites
+          if ($LASTEXITCODE -ne 0) { throw 'test-gate-room.ps1 does not bite: the old defect passes the row' }
 
       - name: the native stack
         shell: powershell
