@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import { REGISTERED_QUEUES } from '../../src/shared/queue';
+import { REGISTERED_QUEUES, queueName } from '../../src/shared/queue';
+import { installationId } from '../../src/config/env';
 import { RESPONSIBILITIES, RESPONSIBILITY_TABLE } from '../../src/shared/job-ownership';
 
 /**
@@ -38,6 +39,20 @@ describe('scheduler inventory (079 T121)', () => {
     expect(RESPONSIBILITY_TABLE.find((row) => row.responsibility === 'subscription-billing')?.local).toBe('None');
   });
 
+  it('suffixes every queue with the installation id, and the suffix is not read from the environment', () => {
+    // The property, first: the suffix IS the installation id, not merely "something that is not the bare base". `base-NODE_ENV`
+    // satisfies "is not the base" and "starts with base-", so neither of those would fail on the regression §4.1 named.
+    for (const base of REGISTERED_QUEUES) expect(queueName(base)).toBe(`${base}-${installationId}`);
+
+    // The regression itself, asserted where it can be asserted in every environment. `not.toBe(base-NODE_ENV)` cannot be the
+    // check: under test `installationId` IS the environment name by design (`queue-connection.ts`: the environment name for a
+    // hosted or test run, the installation's own id for a local one), so in this suite the two are equal and that assertion
+    // would fail on correct code. What makes the boundary hold is that the module never reads NODE_ENV at all, so that is what
+    // is checked - and it fails the moment someone reintroduces the old shape.
+    const connection = fs.readFileSync(path.resolve(__dirname, '../../src/shared/queue-connection.ts'), 'utf8');
+    expect(connection).not.toMatch(/NODE_ENV/);
+  });
+
   it('has a scheduler for every responsibility: each queue is created through the registry, never by a literal name', () => {
     const srcDir = path.resolve(__dirname, '../../src');
     const files = (dir: string): string[] =>
@@ -50,5 +65,15 @@ describe('scheduler inventory (079 T121)', () => {
       .filter((file) => /queueName\(\s*[^')\s]/.test(fs.readFileSync(file, 'utf8')))
       .map((file) => path.relative(srcDir, file));
     expect(dynamic.sort()).toEqual(['cli/queue-namespace-drain.ts', 'shared/queue.ts']);
+
+    // The other way out, which the scan above cannot see: a string literal handed straight to a factory that adds no suffix.
+    // `createQueue('audit')` creates a queue called `audit` on every installation, and it is invisible to this scan AND to
+    // `queue-registry.test.ts` (which only reads `queueName('...')`). No such call exists today; this is the case that keeps
+    // it that way.
+    const literalFactories = files(srcDir).flatMap((file) => {
+      const text = fs.readFileSync(file, 'utf8');
+      return [...text.matchAll(/\b(createQueue|createWorker|bullQueue|bullWorker)\s*(?:<[^>]*>)?\(\s*['"`]/g)].map((m) => `${path.relative(srcDir, file)}: ${m[1]}`);
+    });
+    expect({ literalFactories }).toEqual({ literalFactories: [] });
   });
 });

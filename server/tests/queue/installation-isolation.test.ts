@@ -1,4 +1,5 @@
-import { createQueue, createWorker, queueName, REGISTERED_QUEUES } from '../../src/shared/queue';
+import { installationId } from '../../src/config/env';
+import { createQueue, createWorker, queueName } from '../../src/shared/queue';
 import { bullQueue } from '../../src/shared/queue.bullmq';
 
 /**
@@ -8,26 +9,30 @@ import { bullQueue } from '../../src/shared/queue.bullmq';
  * install and a hosted tenant both running `NODE_ENV=production` produced the same queue names, and one installation's worker
  * could take the other installation's job. T016-02 replaced the environment suffix with the installation's own id.
  *
- * This proves the boundary the way an operator would see it rather than by reading the name:
+ * **Both handles are built from the name the product uses.** A module writes `export const AUDIT_QUEUE = queueName('audit')` and
+ * passes that constant to `createQueue`/`createWorker`, which add no suffix of their own (`queue.ts:21-25`). A test that hands the
+ * bare base to those factories listens on `audit`, a name no installation ever creates, and would prove something about a queue
+ * that does not exist in production.
  *
- *  - a worker built through the application's own factory (`createWorker`) processes a job enqueued on its own installation's
- *    queue, so the positive case is not assumed;
- *  - a job enqueued on ANOTHER installation's queue is still sitting there afterwards - the worker never touched it - which is
- *    the negative case that the old naming could not have passed.
+ * The second installation is a literal name of the shape another installation has - `audit-<its own id>` - rather than this
+ * installation's name plus a suffix. A worker never consumes a differently named queue whatever the naming scheme is; that part
+ * is BullMQ's, so it is not what this case is for. What this case is for is that the two names are the ones the product builds.
  *
- * The other installation is a raw `bullQueue` under its own name, because two installations are two processes with two ids and
- * one process cannot hold two; the boundary being tested is the name, and this constructs the second name exactly as the other
- * process would.
+ * The suffix itself is asserted in `scheduler-inventory.test.ts`, which runs without a server: `queueName(base)` must equal
+ * `base-<installationId>` and must not equal `base-<NODE_ENV>`. That is the assertion that fails the moment the suffix stops
+ * being the installation, and it is deliberately in the suite that can run anywhere.
  *
- * Gated on the queue driver: a run with `QUEUE_DRIVER=postgres` (the clinic profile's queue) has no Redis and this suite is
- * skipped rather than failed, which is what the profile means.
+ * Gated on the queue driver, not on the environment: the clinic profile runs `QUEUE_DRIVER=postgres`, which has no Redis, and
+ * that is the only reason this suite does not run. Everywhere else it runs, so a missing Redis is a failure rather than a skip.
  */
-const hasRedis = process.env.QUEUE_DRIVER !== 'postgres' && Boolean(process.env.REDIS_HOST);
-const suite = hasRedis ? describe : describe.skip;
+const suite = process.env.QUEUE_DRIVER === 'postgres' ? describe.skip : describe;
 
 interface Probe {
   id: string;
 }
+
+/** Another installation's audit queue: the same base, that installation's own id. */
+const OTHER_INSTALLATION_QUEUE = 'audit-7f3d9c1e-4a2b-4c5d-8e6f-9a0b1c2d3e4f';
 
 const waitFor = async (predicate: () => Promise<boolean> | boolean, timeoutMs = 10_000): Promise<boolean> => {
   const started = Date.now();
@@ -39,21 +44,13 @@ const waitFor = async (predicate: () => Promise<boolean> | boolean, timeoutMs = 
 };
 
 suite('queue isolation between two installations on one Redis (079 T121)', () => {
-  it('gives every registered queue a name that carries the installation, so two installations never share one', () => {
-    // The name is the boundary. If it stopped carrying the installation id, the rest of this file would pass on an empty
-    // Redis and prove nothing, so the shape is asserted directly.
-    for (const base of REGISTERED_QUEUES) {
-      expect(queueName(base)).not.toBe(base);
-      expect(queueName(base).startsWith(`${base}-`)).toBe(true);
-    }
-  });
-
   it('processes its own installation’s job and never the other installation’s', async () => {
-    const mine = createQueue<Probe>('audit');
-    const otherName = `${queueName('audit')}-other-installation`;
-    const other = bullQueue<Probe>(otherName);
+    // The name the product uses, built the way a module builds it.
+    const AUDIT_QUEUE = queueName('audit');
+    const mine = createQueue<Probe>(AUDIT_QUEUE);
+    const other = bullQueue<Probe>(OTHER_INSTALLATION_QUEUE);
     const processed: string[] = [];
-    const worker = createWorker<Probe>('audit', async (job) => {
+    const worker = createWorker<Probe>(AUDIT_QUEUE, async (job) => {
       processed.push(job.data.id);
       return undefined;
     });
@@ -65,7 +62,7 @@ suite('queue isolation between two installations on one Redis (079 T121)', () =>
       const tookMine = await waitFor(() => processed.includes('mine'));
       expect({ tookMine, processed }).toEqual({ tookMine: true, processed: ['mine'] });
 
-      // The other installation's job is untouched: still in its queue, never in this worker's hands.
+      // The other installation's job is untouched: still in its own queue, never in this worker's hands.
       expect(processed).not.toContain('theirs');
       const otherCounts = await other.getJobCounts('waiting', 'delayed', 'active');
       expect(otherCounts.waiting + otherCounts.delayed + (otherCounts.active ?? 0)).toBeGreaterThanOrEqual(1);
@@ -75,4 +72,13 @@ suite('queue isolation between two installations on one Redis (079 T121)', () =>
       await other.close();
     }
   }, 30_000);
+
+  it('builds this installation’s name from the installation, which is what makes the case above a boundary', () => {
+    // Kept here as well as in the inventory suite so the behavioural case cannot be read without it: if this fails, the case
+    // above is comparing two arbitrary names and proves nothing.
+    // Not `not.toBe(base-NODE_ENV)`: under test the installation id IS the environment name by design, so that assertion would
+    // fail on correct code. The inventory suite checks the source instead - `queue-connection.ts` never reads NODE_ENV - which
+    // is the form of this that holds everywhere.
+    expect(queueName('audit')).toBe(`audit-${installationId}`);
+  });
 });
