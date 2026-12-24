@@ -1981,6 +1981,10 @@ model Service {
   line_kind        LineKind                @default(procedure)
   vat_exempt       Boolean                 @default(false)
   dental_kind      DentalProcedureKind?
+  /// Owner decision 2026-12-24 (the dental catalogue's overlaps): services that are one clinical choice per visit share a
+  /// group here - the two sedation levels carry `sedation` - and a visit's bill takes one service from each group. NULL is
+  /// no rule. The group is data, so a clinic that bills two of them together changes the service, not the code.
+  exclusive_group  String?                 @db.VarChar(30)
   created_at       DateTime                @default(now())
   updated_at       DateTime                @default(now()) @updatedAt
 

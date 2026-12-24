@@ -18,6 +18,11 @@ export interface DentalCatalogueSeed {
   aliases?: readonly string[];
   review?: { en: string; ar: string };
   duration?: number;
+  /**
+   * Owner decision 2026-12-24: services that are one clinical choice per visit share a group, and a visit's bill takes one
+   * of them (the two sedation levels carry `sedation`). Copied onto the service row, so the clinic changes it there.
+   */
+  exclusive_group?: string;
 }
 
 export const DENTAL_CATEGORIES: readonly DentalCategorySeed[] = [
@@ -40,12 +45,13 @@ export const DENTAL_CATEGORIES: readonly DentalCategorySeed[] = [
 
 const coded = (
   code: string, name: string, name_ar: string, category: string,
-  price: DentalCatalogueSeed['price'], options: Pick<DentalCatalogueSeed, 'aliases' | 'review' | 'duration'> = {},
+  price: DentalCatalogueSeed['price'], options: Pick<DentalCatalogueSeed, 'aliases' | 'review' | 'duration' | 'exclusive_group'> = {},
 ): DentalCatalogueSeed => ({ code, name, name_ar, category, price, ...options });
 const uncoded = (
   name: string, name_ar: string, category: string,
   review?: DentalCatalogueSeed['review'],
-): DentalCatalogueSeed => ({ code: null, name, name_ar, category, price: null, ...(review ? { review } : {}) });
+  options: Pick<DentalCatalogueSeed, 'exclusive_group'> = {},
+): DentalCatalogueSeed => ({ code: null, name, name_ar, category, price: null, ...(review ? { review } : {}), ...options });
 
 export const DENTAL_CATALOGUE: readonly DentalCatalogueSeed[] = [
   // 1. Diagnostic
@@ -111,11 +117,20 @@ export const DENTAL_CATALOGUE: readonly DentalCatalogueSeed[] = [
   uncoded('Radiation Stent', 'دعامة العلاج الإشعاعي', 'Maxillofacial Prosthetics'),
 
   // 8. Implant Services
-  coded('DENT-43', 'Implant Crown', 'تاج على الزرعة', 'Implant Services', { min: 1500, max: 2167 }),
-  coded('DENT-45', 'Implant Placement — Fixture Only', 'زراعة سن — الغرسة فقط', 'Implant Services', { min: 2100, max: 4000 }, { aliases: ['Dental implant'] }),
-  coded('DENT-46', 'Implant and Crown Package', 'باقة زراعة وتاج', 'Implant Services', { min: 1996, max: 9800 }, {
-    review: { en: 'Review package contents before activation; avoid billing it together with its implant or crown components.', ar: 'تُراجع مكونات الباقة قبل تفعيلها لتجنب احتسابها مع مكونات الزراعة أو التاج بصورة مزدوجة.' },
+  coded('DENT-43', 'Implant Crown', 'تاج على الزرعة', 'Implant Services', { min: 1500, max: 2167 }, {
+    review: {
+      en: 'Owner decision 2026-12-24: the implant and crown package (DENT-46) is the billable item and covers this crown, so this line is not billed beside it. Activate it only if this clinic prices the crown apart from the implant.',
+      ar: 'قرار المالك 2026-12-24: باقة الزراعة والتاج (DENT-46) هي البند المحتسب وتشمل هذا التاج، فلا يُحتسب هذا السطر معها. يُفعَّل فقط إذا كانت العيادة تسعّر التاج منفصلًا عن الزرعة.',
+    },
   }),
+  coded('DENT-45', 'Implant Placement — Fixture Only', 'زراعة سن — الغرسة فقط', 'Implant Services', { min: 2100, max: 4000 }, {
+    aliases: ['Dental implant'],
+    review: {
+      en: 'Owner decision 2026-12-24: the implant and crown package (DENT-46) is the billable item and covers the fixture, so this line is not billed beside it. Activate it only if this clinic prices the fixture apart from the crown.',
+      ar: 'قرار المالك 2026-12-24: باقة الزراعة والتاج (DENT-46) هي البند المحتسب وتشمل الغرسة، فلا يُحتسب هذا السطر معها. يُفعَّل فقط إذا كانت العيادة تسعّر الغرسة منفصلة عن التاج.',
+    },
+  }),
+  coded('DENT-46', 'Implant and Crown Package', 'باقة زراعة وتاج', 'Implant Services', { min: 1996, max: 9800 }),
   coded('DENT-47', 'Sinus Lift', 'رفع الجيب الفكي', 'Implant Services', { min: 3300, max: 7500 }),
   coded('DENT-48', 'Implant Exposure', 'كشف الزرعة', 'Implant Services', { min: 500, max: 1000 }),
   coded('DENT-49', 'Implant Removal', 'إزالة الزرعة', 'Implant Services', { min: 800, max: 1500 }),
@@ -125,8 +140,14 @@ export const DENTAL_CATALOGUE: readonly DentalCatalogueSeed[] = [
   // 9. Fixed Prosthodontics
   coded('DENT-42', 'Dental Bridge — per Unit', 'جسر أسنان — لكل وحدة', 'Fixed Prosthodontics', { min: 550, max: 1000 }, { aliases: ['Bridge unit'] }),
   coded('DENT-44', 'Implant-supported Bridge', 'جسر مدعوم بالزرعات', 'Fixed Prosthodontics', { min: 2000, max: 4000 }),
-  uncoded('Bridge Retainer', 'دعامة جسر', 'Fixed Prosthodontics', { en: 'Review whether this is included in the per-unit bridge service before activation.', ar: 'تُراجع علاقتها بخدمة الجسر لكل وحدة قبل تفعيلها.' }),
-  uncoded('Pontic', 'سن تعويضي ضمن الجسر', 'Fixed Prosthodontics', { en: 'Review whether this is included in the per-unit bridge service before activation.', ar: 'تُراجع علاقته بخدمة الجسر لكل وحدة قبل تفعيله.' }),
+  uncoded('Bridge Retainer', 'دعامة جسر', 'Fixed Prosthodontics', {
+    en: 'Owner decision 2026-12-24: the per-unit bridge price (DENT-42) covers the retainer, so this line is not billed beside it. Kept as a reference entry; activate it only if this clinic prices retainers apart from the per-unit bridge.',
+    ar: 'قرار المالك 2026-12-24: سعر الجسر لكل وحدة (DENT-42) يشمل الدعامة، فلا يُحتسب هذا السطر معه. يبقى مرجعًا، ويُفعَّل فقط إذا كانت العيادة تسعّر الدعامة منفصلة عن سعر الوحدة.',
+  }),
+  uncoded('Pontic', 'سن تعويضي ضمن الجسر', 'Fixed Prosthodontics', {
+    en: 'Owner decision 2026-12-24: the per-unit bridge price (DENT-42) covers the pontic, so this line is not billed beside it. Kept as a reference entry; activate it only if this clinic prices pontics apart from the per-unit bridge.',
+    ar: 'قرار المالك 2026-12-24: سعر الجسر لكل وحدة (DENT-42) يشمل السن التعويضي، فلا يُحتسب هذا السطر معه. يبقى مرجعًا، ويُفعَّل فقط إذا كانت العيادة تسعّر السن التعويضي منفصلًا عن سعر الوحدة.',
+  }),
 
   // 10. Oral & Maxillofacial Surgery
   coded('DENT-51', 'Simple Extraction', 'خلع بسيط', 'Oral & Maxillofacial Surgery', { min: 200, max: 400 }, { aliases: ['Tooth extraction (simple)'] }),
@@ -149,15 +170,23 @@ export const DENTAL_CATALOGUE: readonly DentalCatalogueSeed[] = [
   // 12. Adjunctive General Services
   coded('DENT-70', 'Local Anesthesia', 'تخدير موضعي', 'Adjunctive General Services', { min: 50, max: 150 }),
   coded('DENT-71', 'Nitrous Oxide Sedation', 'تهدئة بأكسيد النيتروز', 'Adjunctive General Services', { min: 250, unit: 'hour' }, { duration: 60 }),
-  coded('DENT-72', 'IV Sedation', 'تهدئة وريدية', 'Adjunctive General Services', { min: 800, unit: 'hour' }, { duration: 60 }),
-  coded('DENT-73', 'General Anesthesia', 'تخدير عام', 'Adjunctive General Services', { min: 2000, max: 5000 }),
+  coded('DENT-72', 'IV Sedation', 'تهدئة وريدية', 'Adjunctive General Services', { min: 800, unit: 'hour' }, { duration: 60, exclusive_group: 'sedation' }),
+  coded('DENT-73', 'General Anesthesia', 'تخدير عام', 'Adjunctive General Services', { min: 2000, max: 5000 }, {
+    review: {
+      en: 'Owner decision 2026-12-24: treatment under general anesthesia (DENT-69) is the package that covers the anesthesia, so this line is not billed for the same episode.',
+      ar: 'قرار المالك 2026-12-24: علاج الأسنان تحت التخدير العام (DENT-69) هو الباقة التي تشمل التخدير، فلا يُحتسب هذا السطر عن الجلسة نفسها.',
+    },
+  }),
   coded('DENT-81', 'Tooth Sensitivity Treatment', 'علاج حساسية الأسنان', 'Adjunctive General Services', { min: 200, max: 500 }),
   coded('DENT-82', 'Dental Trauma Management', 'تدبير إصابات الأسنان الرضّية', 'Adjunctive General Services', { min: 500, max: 2000 }),
   coded('DENT-83', 'Abscess Drainage', 'تصريف خراج', 'Adjunctive General Services', { min: 300, max: 800 }),
   coded('DENT-84', 'Oral Cancer Screening', 'فحص سرطان الفم', 'Adjunctive General Services', { min: 100, max: 300 }),
   coded('DENT-85', 'Halitosis Treatment', 'علاج رائحة الفم الكريهة', 'Adjunctive General Services', { min: 200, max: 500 }),
-  uncoded('Moderate Sedation', 'تهدئة متوسطة', 'Adjunctive General Services', { en: 'Specify the sedation method and level before setting a price or activating this item.', ar: 'يُحدد نوع التهدئة ومستواها قبل تسعير هذه الخدمة أو تفعيلها.' }),
-  uncoded('Emergency Pain Relief', 'تخفيف الألم الطارئ', 'Adjunctive General Services', { en: 'Review what is included in the emergency visit before activating this item.', ar: 'تُراجع علاقتها برسوم الزيارة الطارئة قبل تفعيلها.' }),
+  uncoded('Moderate Sedation', 'تهدئة متوسطة', 'Adjunctive General Services', undefined, { exclusive_group: 'sedation' }),
+  uncoded('Emergency Pain Relief', 'تخفيف الألم الطارئ', 'Adjunctive General Services', {
+    en: 'Owner decision 2026-12-24: the emergency visit fee (DENT-3) covers pain relief at that visit, so this line is not billed beside it. Kept as a reference entry; activate it only if this clinic charges pain relief apart from the visit.',
+    ar: 'قرار المالك 2026-12-24: رسم الزيارة الطارئة (DENT-3) يشمل تخفيف الألم في الزيارة نفسها، فلا يُحتسب هذا السطر معه. يبقى مرجعًا، ويُفعَّل فقط إذا كانت العيادة تحتسب تخفيف الألم منفصلًا عن الزيارة.',
+  }),
 
   // 13. Sleep-related breathing disorders
   coded('DENT-79', 'Oral Appliance for Sleep Apnea', 'جهاز فموي لانقطاع النفس النومي', 'Sleep-Related Breathing Disorders', { min: 1500, max: 3500 }),
@@ -168,12 +197,13 @@ export const DENTAL_CATALOGUE: readonly DentalCatalogueSeed[] = [
   coded('DENT-65', 'Pediatric Filling', 'حشوة أسنان للأطفال', 'Pediatric Dentistry', { min: 200, max: 400 }),
   coded('DENT-66', 'Pulpectomy — Primary Tooth', 'استئصال لب سن لبني وعلاج قنواته', 'Pediatric Dentistry', { min: 400, max: 700 }),
   coded('DENT-67', 'Pediatric Crown — Material Unspecified', 'تاج أسنان للأطفال — المادة غير محددة', 'Pediatric Dentistry', { min: 260, max: 500 }, {
-    review: { en: 'Confirm its material and distinguish it from the stainless steel crown before activation.', ar: 'تُحدد مادته ويُميّز عن التاج الفولاذي قبل تفعيله.' },
+    review: {
+      en: "Owner decision 2026-12-24: the stainless steel crown for a primary tooth (DENT-21) is the billable pediatric crown. This line's material is unspecified and its price is the same, so it stays as a reference entry.",
+      ar: 'قرار المالك 2026-12-24: التاج الفولاذي للسن اللبني (DENT-21) هو تاج الأطفال المحتسب. مادة هذا السطر غير محددة وسعره مطابق، فيبقى مرجعًا فقط.',
+    },
   }),
   coded('DENT-68', 'Primary Tooth Extraction', 'خلع سن لبني', 'Pediatric Dentistry', { min: 100, max: 250 }),
-  coded('DENT-69', 'Dental Treatment under General Anesthesia', 'علاج الأسنان تحت التخدير العام للأطفال أو ذوي الاحتياجات الخاصة', 'Pediatric Dentistry', { min: 5000, max: 15000, above: true }, {
-    review: { en: 'Confirm whether the package includes anesthesia and do not bill it with general anesthesia unless the scope is explicit.', ar: 'تُحدد مكونات الباقة وما إذا كانت تشمل التخدير، ولا تُجمع مع خدمة التخدير العام دون توضيح النطاق.' },
-  }),
+  coded('DENT-69', 'Dental Treatment under General Anesthesia', 'علاج الأسنان تحت التخدير العام للأطفال أو ذوي الاحتياجات الخاصة', 'Pediatric Dentistry', { min: 5000, max: 15000, above: true }),
 
   // 15. Cosmetic Dentistry
   coded('DENT-74', 'Laser Teeth Whitening', 'تبييض الأسنان بالليزر', 'Cosmetic Dentistry', { min: 396, max: 750 }),

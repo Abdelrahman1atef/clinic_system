@@ -1390,6 +1390,8 @@
     "manual_credit_not_found": "Manual credit request not found",
     "invoice_not_found": "Invoice not found",
     "invoice_not_draft": "Only a draft invoice can be changed",
+    "service_inactive": "This service is not active. Choose an active service, or reactivate it in Services.",
+    "service_exclusive": "{{name}} is already on this visit's bill; only one service from this group can be billed per visit.",
     "invoice_cancelled": "This invoice is cancelled",
     "invoice_has_payments": "An invoice with payments cannot be cancelled; refund the payments first",
     "payment_exceeds_balance": "The payment is more than the patient balance",

@@ -93,11 +93,13 @@ describe('<AdminServices>', () => {
     await userEvent.selectOptions(within(dialog).getByLabelText('Category'), 'c1');
     await userEvent.clear(within(dialog).getByLabelText(/^Price/));
     await userEvent.type(within(dialog).getByLabelText(/^Price/), '200');
+    // Owner decision 2026-12-24: the exclusive group is set on the service here, and the invoice guard reads it there.
+    await userEvent.type(within(dialog).getByLabelText(/^Exclusive group/), 'sedation');
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'VAT-exempt' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() =>
       expect(servicesApi.create).toHaveBeenCalledWith(
-        expect.objectContaining({ code: 'SCL-1', name: 'Scaling', name_ar: 'تنظيف', category_id: 'c1', default_price: '200', vat_exempt: true, line_kind: 'procedure' })
+        expect.objectContaining({ code: 'SCL-1', name: 'Scaling', name_ar: 'تنظيف', category_id: 'c1', default_price: '200', vat_exempt: true, line_kind: 'procedure', exclusive_group: 'sedation' })
       )
     );
     expect(await screen.findByText('Service saved')).toBeInTheDocument();

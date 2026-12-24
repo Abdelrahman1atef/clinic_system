@@ -8,6 +8,7 @@ export const DENTAL_KINDS = Object.values($Enums.DentalProcedureKind) as readonl
 /** What a create or an edit may set; nothing else reaches the repository. */
 export const SERVICE_FIELDS = [
   'code', 'name', 'name_ar', 'description', 'specialty', 'duration', 'default_price', 'status', 'line_kind', 'vat_exempt', 'category_id', 'dental_kind',
+  'exclusive_group',
 ] as const;
 
 export const SERVICE_INCLUDE = { category: { select: { id: true, name: true, name_ar: true } } } as const;

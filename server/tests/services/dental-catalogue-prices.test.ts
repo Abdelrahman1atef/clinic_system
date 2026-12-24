@@ -78,3 +78,63 @@ describe('dental catalogue: prepared EGP starting prices', () => {
     }
   });
 });
+
+/**
+ * Owner decision 2026-12-24 (the six overlaps the catalogue flags): of each pair exactly one entry is the one that bills -
+ * both, for the two sedation levels, which stay billable because the level is a clinical choice and are held apart by their
+ * exclusive group. The seed carries the decision as the `review` note the seeder reads: an entry that has one is created
+ * inactive, an entry without one bills. These cases hold the pairs, so a later edit cannot put both halves back on a bill.
+ */
+describe('dental catalogue: one billable entry per flagged overlap', () => {
+  const byCode = (code: string) => {
+    const found = DENTAL_CATALOGUE.find((row) => row.code === code);
+    if (!found) throw new Error(`the catalogue has no entry ${code}`);
+    return found;
+  };
+  const byName = (name: string) => {
+    const found = DENTAL_CATALOGUE.find((row) => row.name === name);
+    if (!found) throw new Error(`the catalogue has no entry named ${name}`);
+    return found;
+  };
+
+  it('keeps the stainless steel crown for a primary tooth and retires the unspecified pediatric crown', () => {
+    expect(byCode('DENT-21').review).toBeUndefined();
+    expect(byCode('DENT-67').review).toBeDefined();
+  });
+
+  it('keeps the per-unit bridge and holds the retainer and the pontic as reference entries', () => {
+    expect(byCode('DENT-42').review).toBeUndefined();
+    expect(byName('Bridge Retainer').review).toBeDefined();
+    expect(byName('Pontic').review).toBeDefined();
+  });
+
+  it('keeps the emergency visit and retires the separate pain relief line', () => {
+    expect(byCode('DENT-3').review).toBeUndefined();
+    expect(byName('Emergency Pain Relief').review).toBeDefined();
+  });
+
+  it('keeps treatment under general anesthesia as the package and retires the anesthesia line on its own', () => {
+    expect(byCode('DENT-69').review).toBeUndefined();
+    expect(byCode('DENT-73').review).toBeDefined();
+  });
+
+  it('bills both sedation levels, in one exclusive group so a visit takes one of them', () => {
+    expect(byCode('DENT-72').review).toBeUndefined();
+    expect(byCode('DENT-72').exclusive_group).toBe('sedation');
+    expect(byName('Moderate Sedation').review).toBeUndefined();
+    expect(byName('Moderate Sedation').exclusive_group).toBe('sedation');
+  });
+
+  it('keeps the implant and crown package and holds the fixture and the implant crown as reference entries', () => {
+    expect(byCode('DENT-46').review).toBeUndefined();
+    expect(byCode('DENT-45').review).toBeDefined();
+    expect(byCode('DENT-43').review).toBeDefined();
+  });
+
+  it('leaves every other entry alone: the retired entries are the six, and only the sedation pair carries a group', () => {
+    expect(DENTAL_CATALOGUE.filter((row) => row.review).map((row) => row.code ?? row.name).sort())
+      .toEqual(['Bridge Retainer', 'DENT-43', 'DENT-45', 'DENT-67', 'DENT-73', 'Emergency Pain Relief', 'Pontic']);
+    expect(DENTAL_CATALOGUE.filter((row) => row.exclusive_group).map((row) => row.code ?? row.name).sort())
+      .toEqual(['DENT-72', 'Moderate Sedation']);
+  });
+});
