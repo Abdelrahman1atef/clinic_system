@@ -53,7 +53,11 @@ FAILED=0
 # fails the stage it is in and the log says which one. The limits are per kind of call, not one number: a control-plane
 # call is seconds of work, an image build a minute or two, and a container running a real backup or restore minutes.
 DOCKER_TIMEOUT="${REHEARSAL_DOCKER_TIMEOUT:-120}"
-BUILD_TIMEOUT="${REHEARSAL_BUILD_TIMEOUT:-900}"
+# #672: the backup image installs in both of its stages, and each install is now two attempts of 300s plus the 15s grace, so
+# this build can legitimately spend 1260s inside the guard before it fails. 900 was the single-attempt worst case (two stages,
+# one 300s wall each); at 900 the bound cuts the build mid-second-install, and the retry below then reads the guard's own
+# sentence and spends attempts three and four of one stall. 1500 covers 1260 plus the compile and the export.
+BUILD_TIMEOUT="${REHEARSAL_BUILD_TIMEOUT:-1500}"
 RUN_TIMEOUT="${REHEARSAL_RUN_TIMEOUT:-900}"
 CURRENT_STEP="startup (before the first stage)"
 step() { CURRENT_STEP="$*"; printf '\n[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
