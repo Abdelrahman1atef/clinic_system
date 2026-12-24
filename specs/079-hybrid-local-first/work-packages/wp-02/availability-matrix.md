@@ -148,31 +148,31 @@ This is what T017 and T019 are sized against, and it is nine targets rather than
 
 The one case §32 does not have is a **disconnected boot**: start the installation with no route off the host, complete a clinical day, and show every cell that claims Commit actually commits. OPS-01 is a matrix walk and can carry it, but if it cannot, T125 proposes the case rather than stretching OPS-01.
 
-## 6. Decisions this matrix hands to the owner
+## 6. Decisions this matrix handed to the owner - answered 2026-12-24
 
-Recommendations below are mine and are marked as recommendations. None of them is applied.
+**All four are decided.** The owner settled them on 2026-12-24 and, in the same message, delegated the remaining judgement to the plan lane: *"و باقى الاسأله شوف احسن حل منطقى و يسهل الاستخدام على اى حد ... و خد انت القرار"* - pick the most logical answer, the one that is easiest for anyone to use, and take the decision. He added the rule that governs every screen built from here: *"متكونش الدنيا معقده"* - it must not be complicated. **A screen that needs explaining is a defect, not taste.**
+
+What follows is the answer, not a recommendation. Where an answer matches what this section recommended before this date, the reasoning is kept.
 
 ### OD-32 - permanent isolation and regulated availability
 
-Four questions, and what I would recommend for each:
+1. **Which offers may be sold for a disconnected installation?** Only capability the installation can already run with no phone-home, listed explicitly on the offer, with the features it cannot have named before purchase rather than discovered afterwards (§6.3).
+2. **How long may a disconnected installation operate?** **Clinical operation never expires.** A last-trusted-rights horizon applies to *commercial* change only - a new module, a new seat, a new subscription - never to the clinical record, so a clinic that cannot reach us never loses access to its own patients' records. The horizon length for commercial change is the plan lane's to set, and it is not a clinical limit.
+3. **Clock exceptions.** Detect a clock that moves backwards and record it; never refuse a clinical write because the clock is uncertain; mark commercial and e-invoice evidence as clock-uncertain and require an audited correction before it is exchanged.
+4. **The exchange procedure.** A signed, dated, replay-protected file carried by the clinic (USB or any file transfer the clinic already uses), imported manually with an audit record, one direction at a time, and never an automatic background exchange.
 
-1. **Which offers may be sold for a disconnected installation?** Recommend: only capability the installation can already run with no phone-home, listed explicitly on the offer, with the features it cannot have named before purchase rather than discovered afterwards (§6.3: "disclose unavailable features before purchase").
-2. **How long may a disconnected installation operate?** Recommend: clinical operation never expires. A last-trusted-rights horizon applies to *commercial* change only (new modules, new seats, new subscriptions), not to the clinical record, so a clinic that cannot reach us never loses access to its own patients' records. The horizon length is yours to set.
-3. **Clock exceptions.** Recommend: detect a clock that moves backwards and record it; never refuse a clinical write because the clock is uncertain; mark commercial and e-invoice evidence as clock-uncertain and require an audited correction before it is exchanged.
-4. **The exchange procedure.** Recommend: a signed, dated, replay-protected file carried by the clinic (USB or any file transfer the clinic already uses), imported manually with an audit record, one direction at a time, and never an automatic background exchange.
+**And the question §9.3.1 raised beside it: a local installation has no e-invoicing (ZATCA).** It needs the internet and a connection, and something that does not work must not be sold as if it does. The capability stays `einvoicing: false` on a local profile, and the offer names it as unavailable before purchase.
 
 ### OD-41 - draft recovery and concurrent care
 
-Three questions, and what I would recommend for each:
-
-1. **Draft confidentiality.** Recommend: clinical drafts stay in protected session memory by default and never in browser storage, telemetry or logs, which is what §6.4 already requires. No exception for convenience.
-2. **Retention.** Recommend: no persistent draft recovery in the first local release. The draft is cleared on logout, expiry or context change, and the user is warned before loss. Persistent recovery would need approved encrypted, scoped, expiring storage with purge tests, and that is a separate decision with its own evidence.
-3. **Clinical conflict between two clinicians.** Recommend: the expected-revision check decides; the second writer is refused with an explicit conflict, a reload, and a reviewed reapplication. No silent overwrite and no automatic clinical merge, which §6.4 also requires.
+1. **Draft confidentiality.** Clinical drafts stay in protected session memory and never in browser storage, telemetry or logs, which is what §6.4 already requires. No exception for convenience.
+2. **Retention.** No persistent draft recovery in the first local release. The draft is cleared on logout, expiry or context change, and the user is warned before loss. Persistent recovery would need approved encrypted, scoped, expiring storage with purge tests, and that is a separate decision with its own evidence.
+3. **Clinical conflict between two clinicians.** The expected-revision check decides; the second writer is refused with an explicit conflict, a reload, and a reviewed reapplication. No silent overwrite and no automatic clinical merge, which §6.4 also requires.
 
 ## 7. What this file does not do
 
 - It does not change any code, deployment setting or the register.
-- It does not decide OD-32 or OD-41, and it does not fix an offline interval, a retention period or a conflict rule.
+- It does not change code by itself. OD-32 and OD-41 were decided on 2026-12-24 (§6); what this file still cannot do is evidence them, because every cell stays Proposed until the walk in §5 runs for a recorded SHA.
 - It does not promote any conditional requirement. FR-077 to FR-083 keep governance links only.
 - It does not claim any cell is verified. Every cell is a specification until the evidence named in §5 exists for a recorded SHA.
 

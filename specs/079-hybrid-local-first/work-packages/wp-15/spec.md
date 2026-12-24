@@ -2,7 +2,7 @@
 
 Draft downstream specification, 2026-12-22. Written against master `d6a2d109`. The [frozen master](../../master-plan-r3.md) §§13, 14, 26, 28, 29, 32, 39 and 40, the [central register](../../progress-register.md) and the [package prompt](../../agent-prompts/WP-15-inventory-entitlement-and-cutover.md) govern this package. This file is the §39 template filled for WP-15. Nothing here authorizes a source change.
 
-**Status: Proposed.** Specification only.
+**Status: Proposed.** Specification only. **OD-20 and OD-21, which this package was waiting on, were answered by the owner on 2026-12-24**: stock posts into the clinic's one book and never into a second ledger, and an existing clinic arrives at cutover through one reconciled opening per branch rather than a replay of every historical movement. §5's contract and T122's opening builder are those answers, not proposals.
 
 **Written order, as the coordinating side recorded it:** T098 the entitlement split, then T122 the legacy stock migration and accounting cutover, then T099 the item catalog. T099 is WP-16's task and appears here only as the consumer that makes the order visible; nothing in this package implements it.
 
