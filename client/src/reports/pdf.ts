@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { pdf, type DocumentProps } from '@react-pdf/renderer';
 import { resetReportFonts } from './fonts';
 import { clearLayout, measuredLayout, setFootGap, setMeasuring } from './paperFit';
+import { loadReportFonts } from './textWidth';
 import { PRINT } from './printStandard';
 import { FOOTER_ROOM } from './footerRoom';
 
@@ -26,6 +27,9 @@ let tail: Promise<unknown> = Promise.resolve();
 const build = async (doc: ReactElement<DocumentProps>): Promise<Blob> => {
   clearLayout();
   resetReportFonts();
+  // #650: the faces are parsed before the document is laid out, so a report that measures a text while it builds (the ticket's rows) reads the metrics
+  // the layout is about to use. react-pdf loads them a moment later anyway, on the first text it lays out: this only moves that load in front of the build.
+  await loadReportFonts();
   setMeasuring(true);
   const measured = await pdf(doc).toBlob();
   setMeasuring(false);
@@ -36,6 +40,7 @@ const build = async (doc: ReactElement<DocumentProps>): Promise<Blob> => {
   if (gap <= 0) return measured;
   setFootGap(gap);
   resetReportFonts();
+  await loadReportFonts();
   try {
     const closed = await pdf(doc).toBlob();
     const after = measuredLayout();

@@ -1,12 +1,18 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
-vi.mock('@react-pdf/renderer', () => {
+// #650: the report's own components are replaced by their props, but the font store stays the real one - a row is decided by the width its texts measure
+// in the font that prints them, so the test needs the faces the ticket prints in (registered below from the kit's own files).
+vi.mock('@react-pdf/renderer', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
   const passthrough = (name: string) => {
     const Component = (props: Record<string, unknown>) => props;
     Component.displayName = name;
     return Component;
   };
   return {
+    ...actual,
     Document: passthrough('Document'),
     Page: passthrough('Page'),
     View: passthrough('View'),
@@ -15,13 +21,19 @@ vi.mock('@react-pdf/renderer', () => {
     Svg: passthrough('Svg'),
     Path: passthrough('Path'),
     StyleSheet: { create: (sheet: Record<string, unknown>) => sheet },
-    Font: { register: vi.fn(), registerHyphenationCallback: vi.fn() },
   };
 });
 
+import { Font } from '@react-pdf/renderer';
 import { TICKET_WIDTH, TicketReport, VisitTicketReport, isStacked, ticketBlocks, ticketHeight } from '../../reports/TicketReport';
+import { FONT_FAMILY } from '../../reports/fonts';
+import { loadReportFonts } from '../../reports/textWidth';
 import type { PaymentTicket } from '../../api/payments';
 import { switchLanguage, t } from '../setup';
+
+/** A face as the app serves it, from the kit's own file (the source of `client/public/fonts/cairo/`): a data URL the font store parses without a fetch. */
+const face = (file: string): string =>
+  `data:font/ttf;base64,${readFileSync(path.resolve(process.cwd(), '../packages/ui/fonts/cairo', file)).toString('base64')}`;
 
 const TITLE = 'Payment receipt · إيصال دفع';
 const REFUND_TITLE = 'Refund receipt · إيصال استرداد';
@@ -88,11 +100,20 @@ const docOf = (ticket: PaymentTicket, over: { rtl?: boolean; language?: string; 
 
 /** v1.63.12 (MVP §12 rule 46): the 80 mm collection ticket. */
 describe('TicketReport', () => {
+  beforeAll(async () => {
+    // the ticket measures its rows with the fonts it prints them in: the two weights it prints (the text and the bold figures)
+    Font.clear();
+    Font.register({ family: FONT_FAMILY, fonts: [{ src: face('Cairo-Regular.ttf'), fontWeight: 400 }, { src: face('Cairo-Bold.ttf'), fontWeight: 700 }] });
+    await loadReportFonts();
+  });
   beforeEach(async () => {
     await switchLanguage('en');
   });
   afterEach(async () => {
     await switchLanguage('en');
+  });
+  afterAll(() => {
+    Font.clear();
   });
 
   // v1.73.3: the visit ticket of one arrival - no invoice, no payment, no QR: the file number, the queue number and what is owed.
@@ -203,6 +224,32 @@ describe('TicketReport', () => {
     expect(isStacked({ label: 'Doctor', value: 'Khaled Harbi' })).toBe(false);
     // a stacked row is taller than a one-line row in the height estimate
     expect(ticketHeight(long, { language: 'en', t })).toBeGreaterThan(ticketHeight(full({ breakdown: { ...long.breakdown, file_discount: { pct: '5.00', company: null } } }), { language: 'en', t }));
+  });
+
+  // #650: the row is decided by the width its two texts measure, not by counting characters. An insurer line of a real clinic - the label plus its amount -
+  // fits the row in both languages (149.61 pt of 202.77 pt in English, 182.74 pt in Arabic) and used to break at 40 and 50 characters.
+  it('a long insurer name keeps its amount on the row, in English and in Arabic', async () => {
+    const withInsurer = (name: string, name_ar: string): PaymentTicket =>
+      full({
+        breakdown: {
+          total: '786.60', discount: null, file_discount: null, patient_share: '300.00',
+          insurer: { amount: '486.60', copay_pct: '20.00', company: { name, name_ar } },
+        },
+      });
+    const ticket = withInsurer('Misr Insurance', 'شركة مصر للتأمين التكافلي');
+
+    const en = ticketBlocks(ticket, { language: 'en', t }).flatMap((b) => b.lines).find((l) => l.label.includes('Misr Insurance'));
+    expect(en).toEqual({ label: 'Insurer share - Misr Insurance', value: expect.stringContaining('486.60') });
+    expect(isStacked(en!)).toBe(false);
+
+    await switchLanguage('ar');
+    const ar = ticketBlocks(ticket, { language: 'ar', t }).flatMap((b) => b.lines).find((l) => l.label.includes('مصر للتأمين'));
+    expect(ar?.label).toBe('حصة التأمين - شركة مصر للتأمين التكافلي');
+    expect(ar?.value).toContain('٤٨٦٫٦٠');
+    expect(isStacked(ar!)).toBe(false);
+
+    // the row is one line tall in the estimate too: as tall as the same ticket with the short insurer name the old fixture used
+    expect(ticketHeight(ticket, { language: 'en', t })).toBe(ticketHeight(withInsurer('Gulf Care', 'الخليج للرعاية'), { language: 'en', t }));
   });
 
   it('a refund is titled Refund receipt, still not a tax invoice, and shows the amount as money returned', () => {
