@@ -271,6 +271,30 @@ if (Test-Path -LiteralPath $arabicLink) { $arabicFlags = [System.BitConverter]::
 Check 'a shortcut to a folder this code page cannot carry is written and asks Windows for administrator rights' (($arabicCode -eq 0) -and (($arabicFlags -band 0x2000) -ne 0)) ('exit ' + $arabicCode + ' flags 0x' + $arabicFlags.ToString('X'))
 Check 'and the script says which writer made it' ($arabicSaid -match 'the shortcut was written by (WScript\.Shell|IShellLinkW)') 'new-elevated-shortcut.ps1 route line'
 
+# **And the shortcut opens the file it was given**, read by a reader that does not go through the code page: `WScript.Shell` cannot read a wide target back
+# on this machine either - it answers `?` - which is what made the installer's own check go red after the shortcut had been written correctly. The answer
+# travels in a file for the same reason the values do.
+$readTargetFile = Join-Path $work 'arabic-link-target.txt'
+$previousPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try { $readSaid = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setup 'read-shortcut-target.ps1') -Path $arabicLink -OutFile $readTargetFile 2>&1 | Out-String) }
+finally { $ErrorActionPreference = $previousPreference }
+$readCode = $LASTEXITCODE
+Write-Host $readSaid
+$readTarget = ''
+if (Test-Path -LiteralPath $readTargetFile) { $readTarget = [System.IO.File]::ReadAllText($readTargetFile, [System.Text.Encoding]::UTF8).Trim() }
+Check 'the shortcut opens the file it was given, read without the code page' (($readCode -eq 0) -and ($readTarget -eq $arabicTarget)) ('exit ' + $readCode + ' read ' + $readTarget)
+$otherTargetFile = Join-Path $work 'plain-link-target.txt'
+$previousPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try { $otherSaid = (& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setup 'read-shortcut-target.ps1') -Path $link -OutFile $otherTargetFile 2>&1 | Out-String) }
+finally { $ErrorActionPreference = $previousPreference }
+$otherCode = $LASTEXITCODE
+$otherTarget = ''
+if (Test-Path -LiteralPath $otherTargetFile) { $otherTarget = [System.IO.File]::ReadAllText($otherTargetFile, [System.Text.Encoding]::UTF8).Trim() }
+# The negative that keeps the reader honest: it is not returning the value it was handed, it is reading two different files and giving each its own target.
+Check 'the same reader gives a second shortcut its own target, so it is reading rather than repeating' (($otherCode -eq 0) -and ($otherTarget -eq $target) -and ($otherTarget -ne $readTarget)) ('exit ' + $otherCode + ' read ' + $otherTarget)
+
 # The source-level half, so the second route cannot go missing without a case going red, and the negative that keeps the first honest: an install that
 # cannot make the shortcut must carry both refusals, not only an exit code.
 $shortcutScript = Get-Content -LiteralPath (Join-Path $setup 'new-elevated-shortcut.ps1') -Raw

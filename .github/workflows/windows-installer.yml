@@ -833,8 +833,14 @@ jobs:
           if (Test-Path -LiteralPath $payload) { throw ('the payload is still there, so this case cannot tell whether the tool came from the installation or was only ever sitting in the payload: ' + $payload) }
           $link = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KelanCare\Reset the administrator password.lnk'
           if (-not (Test-Path -LiteralPath $link)) { throw ('the Start-menu shortcut the setup promises was not written: ' + $link) }
-          $shell = New-Object -ComObject WScript.Shell
-          $target = $shell.CreateShortCut($link).TargetPath
+          # **Read as a wide string.** `WScript.Shell`'s `TargetPath` goes through the process ANSI code page in both directions: on this runner - 1252,
+          # `en-US` - it answered a shortcut to an Arabic folder with `?????`, which is why this check went red after the shortcut itself was written
+          # correctly. `read-shortcut-target.ps1` reads it through `IShellLinkW::GetPath`, and hands the answer back in a file because the console this
+          # step captures would mangle it on the way.
+          $linkTargetFile = Join-Path $env:TEMP 'kelancare-link-target.txt'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\read-shortcut-target.ps1 -Path $link -OutFile $linkTargetFile
+          if ($LASTEXITCODE -ne 0) { throw ('the shortcut target could not be read: ' + $link) }
+          $target = [System.IO.File]::ReadAllText($linkTargetFile, [System.Text.Encoding]::UTF8).Trim()
           $expected = Join-Path $bin 'reset-admin.cmd'
           if ($target -ne $expected) { throw ('the shortcut opens ' + $target + ' instead of ' + $expected) }
           $flags = [System.BitConverter]::ToUInt32([System.IO.File]::ReadAllBytes($link), 0x14)
@@ -1112,8 +1118,11 @@ jobs:
           }
           $link = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\KelanCare\Reset the administrator password.lnk'
           if (-not (Test-Path -LiteralPath $link)) { throw ('the shortcut was not written: ' + $link) }
-          $shell = New-Object -ComObject WScript.Shell
-          $linkTarget = $shell.CreateShortCut($link).TargetPath
+          # The same wide reader as the step above: this is the shortcut that points into the Arabic folder, so the wrapper cannot read it back.
+          $linkTargetFile = Join-Path $env:TEMP 'kelancare-link-target.txt'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\read-shortcut-target.ps1 -Path $link -OutFile $linkTargetFile
+          if ($LASTEXITCODE -ne 0) { throw ('the shortcut target could not be read: ' + $link) }
+          $linkTarget = [System.IO.File]::ReadAllText($linkTargetFile, [System.Text.Encoding]::UTF8).Trim()
           $expected = Join-Path $bin 'reset-admin.cmd'
           if ($linkTarget -ne $expected) { throw ('the shortcut opens ' + $linkTarget + ' instead of ' + $expected) }
           # Run it. A wrong code has to get as far as the code check - which needs the node and the CLI this tool resolves from its own location.
