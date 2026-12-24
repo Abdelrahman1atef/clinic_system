@@ -4,11 +4,13 @@ import { Alert, Button, Card, Input, PageHeader, Select, Skeleton } from '../ui'
 import * as accounting from '../../api/accounting';
 import * as plansApi from '../../api/treatment-plans';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useConfirm } from '../../hooks/useConfirm';
 import { useAuth } from '../../context/AuthContext';
 
 export default function AccountingAllocations() {
   const { t } = useTranslation();
   const { can } = usePermissions();
+  const { confirm, confirmDialog } = useConfirm();
   const { user } = useAuth();
   const [plans, setPlans] = useState<plansApi.PlanSummary[]>([]);
   const [selected, setSelected] = useState('');
@@ -57,7 +59,7 @@ export default function AccountingAllocations() {
   }
 
   async function approve(id: string) {
-    if (!window.confirm(t('accounting.allocations.confirm_approve'))) return;
+    if (!(await confirm(t('accounting.allocations.confirm_approve')))) return;
     setSaving(true); setError(''); setNotice('');
     try { await accounting.approvePlanAllocation(id); setNotice(t('accounting.allocation_approved')); await reload(); }
     catch (e) { setError(e instanceof Error ? e.message : t('accounting.allocations.save_error')); }
@@ -66,6 +68,7 @@ export default function AccountingAllocations() {
 
   return <div className="space-y-4">
     <PageHeader title={t('accounting.allocations.title')} />
+    {confirmDialog}
     {error && <Alert variant="error">{error}</Alert>}{notice && <Alert variant="success">{notice}</Alert>}
     {can('accounting', 'prepare') && <Card className="space-y-3 p-4">
       <h2 className="font-semibold">{t('accounting.allocations.prepare')}</h2>

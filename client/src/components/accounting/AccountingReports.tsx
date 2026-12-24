@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Card, Input, PageHeader, Select, Skeleton, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from '../ui';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useConfirm } from '../../hooks/useConfirm';
 import { saveBlob } from '../../utils/download';
 import * as accounting from '../../api/accounting';
 
@@ -11,6 +12,7 @@ const monthEnd = (month: string) => { const [year, number] = month.split('-').ma
 
 export default function AccountingReports() {
   const { t } = useTranslation(); const { can } = usePermissions();
+  const { confirm, confirmDialog } = useConfirm();
   const [month, setMonth] = useState(currentMonth()); const [from, setFrom] = useState(currentMonth()); const [through, setThrough] = useState(monthEnd(currentMonth()));
   const [kind, setKind] = useState<accounting.AccountingStatementKind>('trial_balance');
   const [checklist, setChecklist] = useState<accounting.PeriodChecklist | null>(null); const [report, setReport] = useState<accounting.AccountingStatement | null>(null);
@@ -25,14 +27,14 @@ export default function AccountingReports() {
   useEffect(() => { void reload(); }, [reload]);
 
   async function closePeriod() {
-    if (!checklist?.ready || !window.confirm(t('accounting.reports_workspace.confirm_close'))) return;
+    if (!checklist?.ready || !(await confirm(t('accounting.reports_workspace.confirm_close')))) return;
     setWorking(true); setError('');
     try { await accounting.closeAccountingPeriod(month); await reload(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : t('accounting.reports_workspace.action_error')); }
     finally { setWorking(false); }
   }
   async function reopenPeriod() {
-    if (!reason.trim() || !window.confirm(t('accounting.reports_workspace.confirm_reopen'))) return;
+    if (!reason.trim() || !(await confirm(t('accounting.reports_workspace.confirm_reopen')))) return;
     setWorking(true); setError('');
     try { await accounting.reopenAccountingPeriod(month, reason); setReason(''); await reload(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : t('accounting.reports_workspace.action_error')); }
@@ -47,6 +49,7 @@ export default function AccountingReports() {
 
   return <div className="space-y-4">
     <PageHeader title={t('accounting.reports_workspace.title')} />
+    {confirmDialog}
     {error && <Alert variant="error">{error}</Alert>}
     <Card className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
       <Input name="accounting_month" type="month" label={t('accounting.reports_workspace.month')} value={month.slice(0,7)} onChange={(event) => {

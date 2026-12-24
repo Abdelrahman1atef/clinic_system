@@ -4,10 +4,12 @@ import { Alert, Button, Card, Input, Select, Table, TableBody, TableCell, TableH
 import * as accounting from '../../api/accounting';
 import type { Branch } from '../../api/branches';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useConfirm } from '../../hooks/useConfirm';
 
 const emptyCsv = 'date,amount,transaction_id,reference\n';
 export default function AccountingReconciliation({ accounts, branches }: { accounts: accounting.AccountingChartAccount[]; branches: Branch[] }) {
   const { t } = useTranslation(); const { can } = usePermissions();
+  const { confirm, confirmDialog } = useConfirm();
   const [statements, setStatements] = useState<accounting.BankStatement[]>([]);
   const [statementId, setStatementId] = useState(''); const [lines, setLines] = useState<accounting.BankStatementLine[]>([]);
   const [selectedLine, setSelectedLine] = useState(''); const [candidates, setCandidates] = useState<accounting.BankMatchCandidate[]>([]);
@@ -30,7 +32,7 @@ export default function AccountingReconciliation({ accounts, branches }: { accou
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } finally { setBusy(false); }
   };
   const createFeeEntry = async (event: FormEvent) => { event.preventDefault(); const line = lines.find((row) => row.id === selectedLine); const feeAccount = accounts.find((row) => row.source_mapping === 'processing_fee_expense');
-    if (!line || !feeAccount || !feeBranch || !feeAmount || !window.confirm(t('accounting.reconciliation.confirm_fee'))) return;
+    if (!line || !feeAccount || !feeBranch || !feeAmount || !(await confirm(t('accounting.reconciliation.confirm_fee')))) return;
     if (BigInt(feeAmount) > BigInt(line.amount_minor.replace('-', ''))) { setError(t('accounting.reconciliation.fee_exceeds_line')); return; }
     setBusy(true); setError(''); try { await accounting.prepareProcessorFee({ branch_id: feeBranch, effective_day: line.transaction_day.slice(0, 10),
       processor_account_id: line.account_id, fee_account_id: feeAccount.id, amount_minor: feeAmount,
@@ -38,11 +40,12 @@ export default function AccountingReconciliation({ accounts, branches }: { accou
       setManualEntries(await accounting.listManualAccountingEntries()); setNotice(t('accounting.reconciliation.fee_prepared')); setFeeAmount('');
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } finally { setBusy(false); }
   };
-  const approveFeeEntry = async (id: string) => { if (!window.confirm(t('accounting.reconciliation.confirm_approval'))) return; setBusy(true); setError(''); try {
+  const approveFeeEntry = async (id: string) => { if (!(await confirm(t('accounting.reconciliation.confirm_approval')))) return; setBusy(true); setError(''); try {
     await accounting.approveManualAccountingEntry(id); setManualEntries(await accounting.listManualAccountingEntries()); setNotice(t('accounting.reconciliation.fee_approved'));
   } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } finally { setBusy(false); } };
   return <Card className="space-y-4 p-4" aria-labelledby="accounting-reconciliation-title">
     <h2 id="accounting-reconciliation-title" className="font-semibold">{t('accounting.reconciliation.title')}</h2>
+    {confirmDialog}
     {error && <Alert variant="error">{error}</Alert>}{notice && <Alert variant="success">{notice}</Alert>}
     {can('accounting', 'prepare') && <form className="grid gap-3 md:grid-cols-2" onSubmit={(event) => void importStatement(event)}>
       <Select name="reconciliation_account" label={t('accounting.reconciliation.account')} value={accountId} onChange={(event) => setAccountId(event.target.value)} required

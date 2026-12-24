@@ -3,6 +3,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as accounting from '../../api/accounting';
 import AccountingCostAllocations from '../../components/accounting/AccountingCostAllocations';
+import { answerConfirm } from '../confirm';
 import { renderPage } from '../render';
 import { adminUser } from '../mocks/api';
 import { switchLanguage } from '../setup';
@@ -40,7 +41,6 @@ describe('<AccountingCostAllocations>', () => {
     await switchLanguage('en');
     vi.mocked(accounting.getCostAllocations).mockResolvedValueOnce([allocation()]).mockResolvedValueOnce([allocation({ status: 'approved' })]);
     vi.mocked(accounting.approveCostAllocation).mockResolvedValue(allocation({ status: 'approved' }));
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup();
     // An approver: the accounting grants are Owner-only, so the button only exists for a user who holds the pair.
     renderPage(<AccountingCostAllocations />, { user: { ...adminUser, permissions: [...adminUser.permissions, 'accounting:read', 'accounting:approve'] } });
@@ -51,6 +51,7 @@ describe('<AccountingCostAllocations>', () => {
     expect(screen.getByText(/Nasr City/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Approve' }));
+    await answerConfirm(user, 'Approve this allocation? It releases the split into the cost-allocation and profitability reports, and the month can then be closed. It does not post anything to the accounts.');
 
     await waitFor(() => expect(accounting.approveCostAllocation).toHaveBeenCalledWith('ca1'));
     expect(await screen.findByText(/Nothing is waiting for approval/i)).toBeInTheDocument();

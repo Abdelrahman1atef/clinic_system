@@ -7,6 +7,7 @@ import * as accounting from '../../api/accounting';
 import * as invoicesApi from '../../api/invoices';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useConfirm } from '../../hooks/useConfirm';
 import * as insurerPayments from '../../api/insurer-payments';
 import { useCurrency } from '../../hooks/useCurrency';
 import { fromMinor, toMinor } from '../../utils/currencyUnits';
@@ -20,6 +21,7 @@ const invoiceHasEpisode = async (invoice: invoicesApi.Invoice) => {
 export default function AccountingPayerReview() {
   const { t } = useTranslation();
   const { can } = usePermissions();
+  const { confirm, confirmDialog } = useConfirm();
   const canRequestFinancialDecision = can('invoices', 'update') && can('care_episodes', 'financial_request');
   const { digits, step: moneyStep } = useCurrency();
   const [searchParams] = useSearchParams();
@@ -58,7 +60,7 @@ export default function AccountingPayerReview() {
   async function resolve(item: accounting.InsurerAdjudication) {
     const outcome = decision[item.id] ?? 'appeal_upheld';
     if (!amount[item.id] || !reason[item.id]?.trim() || !reference[item.id]?.trim()) return;
-    if (!window.confirm(t('accounting.payer_review.confirm_resolution'))) return;
+    if (!(await confirm(t('accounting.payer_review.confirm_resolution')))) return;
     setSaving(true); setError(''); setNotice('');
     try {
       const input = { resolves_adjudication_id: item.id, decision: outcome, amount: amount[item.id], payer_reason: reason[item.id],
@@ -78,7 +80,7 @@ export default function AccountingPayerReview() {
 
   async function submitDecision() {
     if (!selectedInvoice || !newAmount || !newReason.trim() || !newEvidence.trim()) return;
-    if (!window.confirm(t('accounting.payer_review.confirm_denial'))) return;
+    if (!(await confirm(t('accounting.payer_review.confirm_denial')))) return;
     setSaving(true); setError(''); setNotice('');
     try {
       const input = { decision: newDecision, amount: newAmount, payer_reason: newReason.trim(),
@@ -98,6 +100,7 @@ export default function AccountingPayerReview() {
   const pending = items.filter((item) => item.decision === 'await_appeal');
   return <div className="space-y-4">
     <PageHeader title={t('accounting.payer_review.title')} />
+    {confirmDialog}
     {error && <Alert variant="error">{error}</Alert>}{notice && <Alert variant="success">{notice}</Alert>}
     {selectedInvoiceId && <Card className="space-y-3 p-4">
       <h2 className="font-semibold">{t('accounting.payer_review.new_decision')}</h2>

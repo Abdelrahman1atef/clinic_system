@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import * as accounting from '../../api/accounting';
 import AccountingReports from '../../components/accounting/AccountingReports';
 import { adminUser } from '../mocks/api';
+import { answerConfirm } from '../confirm';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 
@@ -20,10 +21,11 @@ const report = { kind: 'trial_balance' as const, from: null, through: '2026-01-3
 function setup() { vi.mocked(accounting.getPeriodChecklist).mockResolvedValue(checklist); vi.mocked(accounting.getFinancialStatement).mockResolvedValue(report); }
 
 it('shows the trial balance and period checklist and publishes only a ready month', async () => {
-  setup(); await switchLanguage('en'); vi.spyOn(window, 'confirm').mockReturnValue(true); const actor = userEvent.setup(); renderPage(<AccountingReports />, { user });
+  setup(); await switchLanguage('en'); const actor = userEvent.setup(); renderPage(<AccountingReports />, { user });
   expect(await screen.findByRole('heading', { name: 'Financial reports and period close' })).toBeInTheDocument();
   expect((await screen.findAllByText('1000')).length).toBeGreaterThan(0);
   await actor.click(screen.getByRole('button', { name: 'Publish month' }));
+  await answerConfirm(actor, 'Publish this accounting month? The report version will be preserved.');
   expect(accounting.closeAccountingPeriod).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-01$/));
 });
 
