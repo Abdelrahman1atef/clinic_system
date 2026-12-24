@@ -130,7 +130,13 @@ jobs:
         if: always()
         with:
           name: exports-pages
-          path: e2e/exports/report
+          # `report` is Playwright's HTML report; `__snapshots__` is the approved page-1 images themselves, and on a dispatch run
+          # with `--update-snapshots` those are the regenerated PNGs. Both are here because a regenerated image buried inside a
+          # report bundle is not an image a person can look at and commit - which is the one thing this workflow exists to make
+          # possible. `snapshotPathTemplate` puts them at `{testDir}/__snapshots__/{arg}{ext}` (exports.config.ts:17).
+          path: |
+            e2e/exports/report
+            e2e/exports/__snapshots__
           retention-days: 7
 
       # The machine-readable results stay a failure artifact: on a green run the summary step above has already read them, and
