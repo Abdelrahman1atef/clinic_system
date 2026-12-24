@@ -8,6 +8,7 @@ import type { SystemRoleSlug } from '../../src/config/permissions';
 import { storage, documentKey } from '../../src/shared/storage';
 import { nowInZone, parseDate } from '../../src/shared/time';
 import { giveDermatology, PNG } from '../derm/fixtures';
+import { bust } from '../../src/modules/entitlement/entitlement.service';
 
 /**
  * SC-001 / SC-004: every system role is driven against every guarded route and must match the
@@ -828,6 +829,13 @@ describe('spec §20 permission matrix', () => {
     // 038 — the clinic holds Dermatology (the module gate would otherwise refuse every write); one lesion with an awaiting
     // biopsy and a photo consent for the probes.
     await giveDermatology(ctx.organizationId);
+    // #628 - the clinic holds Accounting too. Without the entitlement the gate drops `accounting:*` before the route sees it and
+    // answers 403 `module_not_entitled`, which the matrix cannot tell apart from a missing permission: the two POST rows added
+    // for the accountant's ruling were the first accounting routes in this file, so the gap surfaced there. The write still
+    // cannot succeed - `activeBook()` answers 409 on a clinic with no activated book - and 409 is what "allowed" means here.
+    await prisma.tenantFeatureOverride.create({ data: { organization_id: ctx.organizationId, key: 'core.accounting', enabled: true,
+      reason: 'The RBAC matrix probes the accounting read and write routes', ends_at: new Date(Date.now() + 86_400_000), set_by: ctx.userId } });
+    await bust(ctx.organizationId);
     ctx.lesionId = (
       await prisma.dermLesion.create({
         data: { organization_id: ctx.organizationId, patient_id: patient.id, number: 1, body_site: 'trunk', view: 'back', pos_x: 0.5, pos_y: 0.5, lesion_type: 'naevus', created_by: ctx.userId },
