@@ -42,6 +42,11 @@ describe('scheduler inventory (079 T121)', () => {
   it('suffixes every queue with the installation id, and the suffix is not read from the environment', () => {
     // The property, first: the suffix IS the installation id, not merely "something that is not the bare base". `base-NODE_ENV`
     // satisfies "is not the base" and "starts with base-", so neither of those would fail on the regression §4.1 named.
+    //
+    // Read the two assertions together, because only one of them bites on the regression. This `toBe` pins the SHAPE: it can only
+    // tell the two shapes apart where `INSTALLATION_ID` is set, because everywhere else - test, dev, hosted - `installationId`
+    // resolves to the environment name and the correct and reverted code produce the same string. The source scan below is what
+    // fails on the regression in every environment. Do not weaken the scan believing this line covers it.
     for (const base of REGISTERED_QUEUES) expect(queueName(base)).toBe(`${base}-${installationId}`);
 
     // The regression itself, asserted where it can be asserted in every environment. `not.toBe(base-NODE_ENV)` cannot be the
@@ -72,7 +77,10 @@ describe('scheduler inventory (079 T121)', () => {
     // it that way.
     const literalFactories = files(srcDir).flatMap((file) => {
       const text = fs.readFileSync(file, 'utf8');
-      return [...text.matchAll(/\b(createQueue|createWorker|bullQueue|bullWorker)\s*(?:<[^>]*>)?\(\s*['"`]/g)].map((m) => `${path.relative(srcDir, file)}: ${m[1]}`);
+      // The generic parameter is part of the idiom: nine of the twelve modules write `createQueue<Record<string, unknown>>(...)`,
+      // so the pattern has to span a NESTED generic. `[^>]*` stops at the first `>`, which matches a simple type and misses exactly
+      // the form a future author would copy. `[^()\n]*` inside the brackets spans nesting without crossing the call's own paren.
+      return [...text.matchAll(/\b(createQueue|createWorker|bullQueue|bullWorker)\s*(?:<[^()\n]*>)?\s*\(\s*['"`]/g)].map((m) => `${path.relative(srcDir, file)}: ${m[1]}`);
     });
     expect({ literalFactories }).toEqual({ literalFactories: [] });
   });

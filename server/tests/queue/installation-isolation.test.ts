@@ -19,8 +19,9 @@ import { bullQueue } from '../../src/shared/queue.bullmq';
  * is BullMQ's, so it is not what this case is for. What this case is for is that the two names are the ones the product builds.
  *
  * The suffix itself is asserted in `scheduler-inventory.test.ts`, which runs without a server: `queueName(base)` must equal
- * `base-<installationId>` and must not equal `base-<NODE_ENV>`. That is the assertion that fails the moment the suffix stops
- * being the installation, and it is deliberately in the suite that can run anywhere.
+ * `base-<installationId>`, and that file also asserts the source of the name never mentions `NODE_ENV`. The second half is the
+ * one that bites on the regression, because `installationId` resolves to the environment name wherever `INSTALLATION_ID` is
+ * unset - test, dev and hosted - so the shape alone cannot tell the two implementations apart there.
  *
  * Gated on the queue driver, not on the environment: the clinic profile runs `QUEUE_DRIVER=postgres`, which has no Redis, and
  * that is the only reason this suite does not run. Everywhere else it runs, so a missing Redis is a failure rather than a skip.
