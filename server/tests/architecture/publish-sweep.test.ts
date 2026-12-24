@@ -219,6 +219,26 @@ describe('the publish sweep', () => {
     expect(chosen.out).toBe('none');
   });
 
+  // 2026-12-24, `8059b10b`: its push run was cancelled by hand and the workflow dispatched again on the same commit. `publish` runs on a dispatch from master,
+  // so that run is the one that carries the images.
+  const ciMain = '.github/workflows/ci-main.yml';
+  const cancelledPush = { id: 222, event: 'push', path: ciMain, status: 'completed', conclusion: 'cancelled', head_branch: 'master' };
+  const dispatched = { id: 444, event: 'workflow_dispatch', path: ciMain, status: 'queued', conclusion: null, head_branch: 'master' };
+
+  it('judges a commit by the run dispatched on master when its push run was cancelled', () => {
+    expect(selectRuns([dispatched, cancelledPush]).out).toBe('444');
+  });
+
+  it.each([
+    ['the push run was not cancelled', [dispatched, { ...cancelledPush, conclusion: 'failure' }]],
+    ['the push run has not finished', [dispatched, { ...cancelledPush, status: 'in_progress', conclusion: null }]],
+    ['the dispatch was from another branch, which publishes nothing', [{ ...dispatched, head_branch: 'ci/some-branch' }, cancelledPush]],
+    ['the dispatched run was cancelled too', [{ ...dispatched, status: 'completed', conclusion: 'cancelled' }, cancelledPush]],
+    ['the dispatch was of another workflow', [{ ...dispatched, path: '.github/workflows/ci.yml' }, cancelledPush]],
+  ])('keeps the push run when %s', (_why, runs) => {
+    expect(selectRuns(runs).out).toBe('222');
+  });
+
   it('reads a non-empty paths-ignore list from the real workflow it will run against', () => {
     const text = fs.readFileSync(path.join(root, '.github/workflows/ci-main.yml'), 'utf8');
     const push = text.slice(text.indexOf('\n  push:'));
