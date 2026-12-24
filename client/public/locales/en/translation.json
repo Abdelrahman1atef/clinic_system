@@ -656,7 +656,7 @@
       "day": "Day shown",
       "previous_day": "Previous day",
       "next_day": "Next day",
-      "other_day": "Showing {{date}} — open or close its visits and look up patient files here. Check-in, payments and new visits are done on today's list.",
+      "other_day": "Showing {{date}} — open the visit of a patient who arrived and whose visit was never opened that day, close a visit that is still open, and look up patient files here. Check-in, payments and new visits are done on today's list.",
       "walk_in": "Walk-in"
     },
     "glance": {
