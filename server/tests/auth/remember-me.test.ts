@@ -111,7 +111,9 @@ describe('remember me', () => {
     const challenged = await signIn({ remember_me: true });
     expect(challenged.status).toBe(200);
     expect(challenged.body.data.challenge).toBeUndefined();
-    const token = await issueChallenge('clinic', { user_id: ctx.userId, organization_id: ctx.organizationId, purpose: 'code' });
+    // `remembered` travels in the challenge, not in the cookie the second step is asked from: a challenge minted without it is the ordinary session,
+    // which is exactly what the assertion at the end of this case is about.
+    const token = await issueChallenge('clinic', { user_id: ctx.userId, organization_id: ctx.organizationId, purpose: 'code', remembered: true });
 
     const wrong = await request(app).post('/api/v1/auth/factor/verify').send({ challenge_token: token, code: '000000' });
     expect(wrong.status).toBe(401);

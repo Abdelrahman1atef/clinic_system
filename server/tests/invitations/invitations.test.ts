@@ -143,7 +143,8 @@ describe('staff invitations', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.challenge).toBeUndefined();
     expect(res.body.data.challenge_token).toBeUndefined();
-    expect(typeof res.body.data.access_token).toBe('string');
+    // The clinic realm's session carries `token` (the platform realm's carries `access_token`); the point is that a session came back at all.
+    expect(typeof res.body.data.token).toBe('string');
 
     // The same flow with the capability a reversal restores: the invitation ends in a set-up challenge, and no session.
     await invite({ email: 'admin3@clinic.test', role_ids: [ctx.roles.admin] });
@@ -152,7 +153,7 @@ describe('staff invitations', () => {
       token3, PASSWORD, { ip_address: '127.0.0.1', user_agent: 'jest' }, { ip_address: '127.0.0.1', user_agent: 'jest' }, { ...capabilitiesOf(env), mfa: true }
     );
     expect(challenged).toMatchObject({ challenge: 'factor_setup', challenge_token: expect.any(String) });
-    expect(challenged).not.toHaveProperty('access_token');
+    expect(challenged).not.toHaveProperty('token');
   });
 
   it('is for Users Write holders only', async () => {

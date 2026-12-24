@@ -1,46 +1,29 @@
-// 044 (MVP v1.42 §6 rules 22 and 28–33; audit 2026-10-25 TST-01): a person's account against the real built images —
-// the Owner's second factor (a wrong code refused, a recovery code accepted once) and one person in two clinics
-// choosing one at sign-in and switching to the other from the user menu. Runs after the platform specs: the second
-// clinic is the one the console spec creates.
+// 044 (MVP v1.42 §6 rules 22 and 28–33; audit 2026-10-25 TST-01): a person's account against the real built images — the Owner signing in with a
+// password and no second step (#694), and one person in two clinics choosing one at sign-in and switching to the other from the user menu. Runs after
+// the platform specs: the second clinic is the one the console spec creates.
 import { test, expect } from './helpers/fixtures';
-import { factorOf, signOut } from './helpers/sign-in';
+import { signOut } from './helpers/sign-in';
 import { psql } from './helpers/cli';
 
 const RECEPTIONIST = { email: 'reception@e2e.clinic.test', password: 'Frontdesk-E2e-1Aa!' };
 const SECOND_CLINIC = { slug: 'e2e-second-clinic', name: 'E2E Second Clinic' };
 
 test.describe.serial('accounts', () => {
-  test('the second factor: a wrong code is refused, a recovery code works once', async ({ page, bootstrapInfo }) => {
-    const factor = factorOf(bootstrapInfo.ownerEmail);
-    expect(factor?.recovery.length).toBeGreaterThan(0);
-    const recovery = factor!.recovery[0];
-    const toCodeStep = async () => {
-      await page.goto('/login');
-      await page.locator('input[name="email"]').fill(bootstrapInfo.ownerEmail);
-      await page.locator('input[name="password"]').fill(bootstrapInfo.ownerPassword);
-      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-      await expect(page.getByLabel('Authenticator code')).toBeVisible();
-    };
-
-    await toCodeStep();
-    await page.getByLabel('Authenticator code').fill('000000');
-    await page.getByRole('button', { name: 'Verify and sign in' }).click();
-    await expect(page.locator('[role="alert"], [aria-invalid="true"]').first()).toBeVisible();
-    await expect(page).toHaveURL(/\/login/);
-
-    await page.getByRole('button', { name: 'Use a recovery code' }).click();
-    await page.getByLabel('Recovery code').fill(recovery);
-    await page.getByRole('button', { name: 'Verify and sign in' }).click();
+  /**
+   * #694 inverted: this case used to type a wrong code, then a recovery code, and prove that each recovery code works once. The owner removed the second
+   * factor from every profile, so there is no code step to reach and nothing to type into it. What the case proves now is the shipped behaviour - the
+   * password opens the session and no code is asked for - and the endpoint's own refusal and one-use rules stay covered by
+   * `server/tests/auth/remember-me.test.ts`, which mints a challenge directly.
+   */
+  test('the second factor is gone: the password alone signs the Owner in, and no code is asked for', async ({ page, bootstrapInfo }) => {
+    await page.goto('/login');
+    await page.locator('input[name="email"]').fill(bootstrapInfo.ownerEmail);
+    await page.locator('input[name="password"]').fill(bootstrapInfo.ownerPassword);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+    await expect(page.getByLabel('Authenticator code')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Verify and sign in' })).toHaveCount(0);
     await signOut(page);
-
-    // Each recovery code works once.
-    await toCodeStep();
-    await page.getByRole('button', { name: 'Use a recovery code' }).click();
-    await page.getByLabel('Recovery code').fill(recovery);
-    await page.getByRole('button', { name: 'Verify and sign in' }).click();
-    await expect(page.locator('[role="alert"], [aria-invalid="true"]').first()).toBeVisible();
-    await expect(page).toHaveURL(/\/login/);
   });
 
   test('one person in two clinics chooses one at sign-in and switches to the other', async ({ page, bootstrapInfo }) => {
