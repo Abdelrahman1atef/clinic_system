@@ -267,6 +267,7 @@ describe('step-up', () => {
   it('replaces the recovery-code set: the old codes are gone from the stored row', async () => {
     const admin = await createAdmin();
     const session = await platformSignIn(app, admin);
+    await stepUp(app, session);
     const before = await prisma.platformAdmin.findUniqueOrThrow({ where: { id: admin.id } });
     const res = await request(app).post(`${PLATFORM_API}/auth/recovery-codes`).set(platformBearer(session.token));
     expect(res.status).toBe(200);

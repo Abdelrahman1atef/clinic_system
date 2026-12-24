@@ -190,6 +190,13 @@ export const login = async (email: string, password: string, ctx: PlatformContex
     // An administrator left `pending_factor` by the old flow has nothing left to set up. Clearing the status here rather than only at creation keeps
     // the state from outliving the step: every guarded route reads `status === 'active'`, so the alternative is a session that signs in and is refused.
     const signedIn = admin.status === 'pending_factor' ? await adminRepository.update(admin.id, { status: 'active' }) : admin;
+    // The counter is cleared where the challenge flow cleared it - after the last step of a successful sign-in. `checkPassword` only gives its own
+    // reservation back, so without this a person who mistyped four times and then signed in carried those four failures into their next session, and the
+    // fifth wrong attempt locked an account whose owner had already proved the password.
+    await repo.clearFailures(admin.id);
+    // And the other thing the second step used to do: `verifyFactor` records the sign-in on the account. Without it an operator's last sign-in would stop
+    // moving on the console's own list, which is the record an owner reads when someone asks who has been in.
+    await adminRepository.touchLogin(admin.id);
     return startSession(signedIn, ctx);
   }
 
@@ -442,6 +449,9 @@ export const acceptInvite = async (token: string, password: string, ctx: Platfor
   // and in `active`, which is what every guarded route reads.
   if (!SECOND_FACTOR) {
     const activated = await adminRepository.update(admin.id, { password_hash: await bcrypt.hash(password, 12), status: 'active' });
+    // The invitation ends in a session the way a sign-in does, so it clears the counter and records the sign-in for the same reasons.
+    await repo.clearFailures(admin.id);
+    await adminRepository.touchLogin(admin.id);
     return startSession(activated, ctx);
   }
   await adminRepository.update(admin.id, { password_hash: await bcrypt.hash(password, 12), status: 'pending_factor' });
