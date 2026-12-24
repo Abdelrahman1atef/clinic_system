@@ -83,3 +83,6 @@ jobs:
           subst Z: /d
           if ($failed.Count -gt 0) { throw ($failed -join '; ') }
           Write-Host 'backup-target-check: all four arrangements answered as they should'
+          # The step's own verdict, not the last command's (#610): the runner closes this step with `exit $LASTEXITCODE`, which here is whatever `subst /d`
+          # answered. A failed arrangement has already thrown above.
+          exit 0
