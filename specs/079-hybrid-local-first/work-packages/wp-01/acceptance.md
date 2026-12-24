@@ -1,5 +1,7 @@
 # WP-01 acceptance
 
+**Acceptance is the owner's, and he closed it on 2026-12-24.** He reported the point closed on his own Windows 11 PC and his Windows 10 VM ("احنا قفلنا النقطة دى من جهازى و VM"). The evidence for POC-001 to POC-024 is therefore his own run, held by him, and this lane does not schedule a machine run to reproduce it. The tables below stay as the definition of what those runs had to show.
+
 Each automated scenario starts with its own synthetic fixture or a freshly reconstructed prerequisite sequence. Use a unique run namespace and stable operation IDs within retries. Check exact persisted outcomes. Preserve failed observations. Evidence includes the listed assertion and redacted artifact for every child contributing to a shared case.
 
 | Case | Scenario | Automated action and failure check | Evidence |
