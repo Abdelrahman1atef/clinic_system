@@ -7,7 +7,7 @@
 //
 // Creates a second organisation (the Owner's own clinic stays untouched). Runs last: the `signup` project of playwright.config.ts.
 import { test, expect } from './helpers/fixtures';
-import { freshCode, signIn, signOut } from './helpers/sign-in';
+import { signIn, signOut } from './helpers/sign-in';
 import { psql } from './helpers/cli';
 import { serverT, t } from './helpers/i18n';
 import { baseUrl, siteUrl } from './env';
@@ -42,17 +42,10 @@ async function mailTo(request: APIRequestContext, address: string): Promise<{ su
   return { subject: String((message as { Subject?: string }).Subject ?? ''), text: String((message as { Text?: string }).Text ?? '') };
 }
 
-/** The second factor every new Owner sets up before the session opens — the same steps as the sign-in helper's set-up branch. */
-async function setUpSecondFactor(page: Page, email: string) {
-  await page.waitForURL(/\/factor-setup/);
-  const secret = (await page.locator('span[dir="ltr"]').first().innerText()).trim();
-  await page.locator('input[name="code"]').fill(await freshCode(page, email, secret));
-  await page.getByRole('button', { name: t('en', 'mfa.confirm') }).click();
-  const codes = page.getByRole('list', { name: t('en', 'mfa.recovery_title') }).getByRole('listitem');
-  await expect(codes.first()).toBeVisible();
-  await page.getByLabel(t('en', 'mfa.recovery_saved')).check();
-  await page.getByRole('button', { name: t('en', 'mfa.continue') }).click();
-}
+/**
+ * #694: a verified sign-up ends signed in, with no set-up screen to walk through - the second factor is gone on every profile. What this used to do
+ * (read the secret, enter a code, save the recovery codes) has no page to do it on.
+ */
 
 test('self-service sign-up: public site, form, e-mailed link, trial clinic, set-up checklist, isolated from the first clinic', async ({ page, browser, bootstrapInfo }) => {
   test.setTimeout(480_000);
@@ -114,10 +107,11 @@ test('self-service sign-up: public site, form, e-mailed link, trial clinic, set-
     expect(psql(`select count(*) from users where email = '${owner.email}'`).trim()).toBe('0');
   });
 
-  await test.step('open the link: the trial clinic is created and the new Owner sets the second factor up', async () => {
+  await test.step('open the link: the trial clinic is created and the new Owner is signed in', async () => {
     await page.goto(verifyPath);
-    await setUpSecondFactor(page, owner.email);
+    // #694: no set-up screen and no code - the verified link opens the session.
     await page.waitForURL(/\/dashboard/);
+    await expect(page.getByLabel('Authenticator code')).toHaveCount(0);
     expect(psql(`select o.status from organizations o join users u on u.organization_id = o.id where u.email = '${owner.email}'`).trim()).toBe('trialing');
     expect(psql(`select o.name from organizations o join users u on u.organization_id = o.id where u.email = '${owner.email}'`).trim()).toBe(clinicName);
     // The pending row is gone once the link is used.
