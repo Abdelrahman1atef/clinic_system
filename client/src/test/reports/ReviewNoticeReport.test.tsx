@@ -22,7 +22,7 @@ vi.mock('@react-pdf/renderer', () => {
 import i18n from '../../i18n';
 import { ReviewNoticeReport } from '../../reports/ReviewNoticeReport';
 import type { ReviewNotice } from '../../api/visit-documents';
-import { collect, printed, reviewNotice } from './visitDocumentFixtures';
+import { collect, innermostHolding, printed, reviewNotice, textMargins } from './visitDocumentFixtures';
 
 const render = (notice: ReviewNotice, language = 'en') =>
   ReviewNoticeReport({ notice, logo: null, tEn: i18n.getFixedT('en'), tAr: i18n.getFixedT('ar'), language });
@@ -55,10 +55,16 @@ describe('ReviewNoticeReport', () => {
     expect(body).not.toContain('Reason / سبب المراجعة');
   });
 
-  it('prints the rendered wording as an Arabic block and an English block', () => {
+  it('prints the rendered wording as one note in both languages - English first, its Arabic directly under it', () => {
     const body = printed(render(reviewNotice()));
     expect(body).toContain('Please return for a review on 19 November 2026.');
     expect(body).toContain('يرجى مراجعة العيادة');
+    expect(body.indexOf('Please return for a review on 19 November 2026.')).toBeLessThan(body.indexOf('يرجى مراجعة العيادة'));
+    const note = innermostHolding(render(reviewNotice()), 'View', ['Please return for a review on 19 November 2026.', 'يرجى مراجعة العيادة']);
+    expect(note).not.toBeNull();
+    const margins = textMargins(note!);
+    expect(margins[0].marginBottom).toBe(0); // the English, so the Arabic starts on the very next line
+    expect(margins[1].marginBottom).toBeGreaterThan(0);
   });
 
   it('has no number, no signature or stamp box, no mark, no QR and no code', () => {

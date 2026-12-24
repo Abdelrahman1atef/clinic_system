@@ -3,7 +3,7 @@ import { Image, Path, Svg, View, StyleSheet } from '@react-pdf/renderer';
 import { Text } from './RtlText';
 import type { Letterhead, Prescription } from '../api/prescriptions';
 import { amount, directionsOf, doseParts, drugLine } from '../components/prescriptions/labels';
-import { ReportDocument, ReportSection, styles } from './ReportDocument';
+import { ReportDocument, ReportSection, blockIsWide, styles } from './ReportDocument';
 import type { ReportLine } from './builders';
 import { renderPdfBlob } from './pdf';
 import { qrPathOf, type QrPath } from './qr';
@@ -127,6 +127,16 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
     );
   };
   const lastItem = rx.items[rx.items.length - 1];
+  // the prescriber block's shape is decided once for the document, from the longer of the two languages' values, so an Arabic
+  // prescription and an English one print the same block (the English name and specialty are 31 characters, the Arabic 24)
+  const prescriberRows = (arabicName: boolean): ReportLine[] =>
+    prescriber
+      ? [
+          { label: both('prescriptions.report.prescriber_name'), value: [arabicName && prescriber.name_ar ? prescriber.name_ar : prescriber.name, prescriber.specialty].filter(Boolean).join(' · ') },
+          { label: both('prescriptions.report.license'), value: prescriber.license_number },
+        ]
+      : [];
+  const prescriberWide = blockIsWide(prescriberRows(true)) || blockIsWide(prescriberRows(false));
 
   return (
     <ReportDocument
@@ -191,15 +201,7 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
           </View>
         )}
         {prescriber && (
-          <ReportSection
-            title={both('prescriptions.report.prescriber')}
-            rtl={rtl}
-            compact={a5}
-            lines={[
-              { label: both('prescriptions.report.prescriber_name'), value: [name(prescriber.name, prescriber.name_ar), prescriber.specialty].filter(Boolean).join(' · ') },
-              { label: both('prescriptions.report.license'), value: prescriber.license_number },
-            ]}
-          />
+          <ReportSection title={both('prescriptions.report.prescriber')} rtl={rtl} compact={a5} wide={prescriberWide} lines={prescriberRows(rtl)} />
         )}
         {/* the signature and stamp boxes and the QR share one row: the common one-medicine prescription fits one A5 page */}
         <View style={[rtl ? local.boxesRtl : local.boxes, ...(a5 ? [local.boxesCompact] : [])]}>
