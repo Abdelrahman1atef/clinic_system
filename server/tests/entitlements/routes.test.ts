@@ -157,6 +157,40 @@ describe('entitlements on the routes (P33)', () => {
     });
   });
 
+  /**
+   * 079 (WP-15 T098-03): the stock and supplier routes accept either pair - accounting's, or the capability's own - so a clinic that bought inventory
+   * and not bookkeeping works its own screen (#624). What had no proof is the other half of that boundary: with the capability withheld, the clinic
+   * keeps reading its stock and its suppliers and every write answers 403 `module_not_entitled`. `entitled` in `permission.service.ts` is what does
+   * it - it strips every non-read pair of a withheld record module - and these are the pairs it has to strip for these two capabilities.
+   */
+  describe('a withheld inventory or procurement capability', () => {
+    afterEach(async () => {
+      await turnOn(a.organizationId, 'core.inventory');
+      await turnOn(a.organizationId, 'core.procurement');
+    });
+
+    it('keeps the stock reads and refuses the stock writes', async () => {
+      await turnOff(a.organizationId, 'core.inventory');
+      expect((await as(tokenA).get('/accounting/stock-balances')).status).not.toBe(403);
+      expect((await as(tokenA).get('/accounting/stock-items')).status).not.toBe(403);
+      const write = await as(tokenA).post('/accounting/stock-items', { sku: 'SKU-1', name: 'Gloves' });
+      expect(write.status).toBe(403);
+      expect(JSON.stringify(write.body)).toMatch(/switched off for your clinic/i);
+      expect((await as(tokenA).post('/accounting/stock-movements', { item_id: UUID, kind: 'receipt', quantity_milli: 1000 })).status).toBe(403);
+      // The other clinic still writes its own stock.
+      expect((await as(tokenB).post('/accounting/stock-items', { sku: 'SKU-2', name: 'Masks' })).status).not.toBe(403);
+    });
+
+    it('keeps the supplier reads and refuses the supplier write', async () => {
+      await turnOff(a.organizationId, 'core.procurement');
+      expect((await as(tokenA).get('/accounting/suppliers')).status).not.toBe(403);
+      const write = await as(tokenA).post('/accounting/suppliers', { name: 'Supplier' });
+      expect(write.status).toBe(403);
+      expect(JSON.stringify(write.body)).toMatch(/switched off for your clinic/i);
+      expect((await as(tokenB).post('/accounting/suppliers', { name: 'Other supplier' })).status).not.toBe(403);
+    });
+  });
+
   // #115: when the plan is missing the module *and* the clinic lacks the specialty, the plan is the blocker - a clinic sent to ask for
   // a specialty it would still be refused for has been misdirected again. Built here because no seeded plan can be both-missing: 038
   // gives derm.chart to every plan, so the module is taken out of the clinic's plan for the length of this case.
