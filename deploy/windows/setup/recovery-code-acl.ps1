@@ -43,10 +43,13 @@ function Set-RecoveryCodeAclToAdministrators {
   # around the call. `2>&1` on a native command under `$ErrorActionPreference = 'Stop'` turns icacls's own stderr into a terminating error in Windows
   # PowerShell 5.1, so the failure arrived as an exception rather than as a code this could report.
   $arguments = @($Path, '/inheritance:r', '/grant:r', ($admins + ':(F)'), '/grant', ($system + ':(F)'))
+  # Cleared first and read after the `finally`: a command that never started leaves the last one's 0 behind, and that must not read as restricted (#606).
+  $global:LASTEXITCODE = $null
   $previous = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
-  try { $output = & icacls.exe @arguments 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE }
+  try { $output = & icacls.exe @arguments 2>&1 | ForEach-Object { "$_" } }
   finally { $ErrorActionPreference = $previous }
+  $code = $LASTEXITCODE
   if ($code -ne 0) {
     return [pscustomobject]@{ Ok = $false; Found = @(); Bad = @('icacls exited ' + $code + ': ' + ($output -join ' ')) }
   }

@@ -18,7 +18,8 @@
   The rest is about the writers rather than the sets: the recovery installer and native-stack must reach the definition instead of composing one, and
   `-ServicesOnly` must be the repair path that applies it without re-running an installation.
 
-  Needs no Windows: the sets are strings, and the scripts are read as text. Exits 0 when every case holds, 1 otherwise.
+  The sets are strings and the scripts are read as text, so most of this needs no Windows. The cases for a grant that never ran (#606) do: they run the
+  shipped functions in Windows PowerShell against a temporary directory. No administrator is needed. Exits 0 when every case holds, 1 otherwise.
 #>
 param(
   [string]$RepoRoot = ''
@@ -238,6 +239,82 @@ Say 'the repair grants the account the backup runs the engine it runs it with'
 Check 'the repair adds read and run on the engine directory' ($shared -match "icacls\.exe \`$engineDir '/grant'") 'the account the backup runs as cannot execute psql, so no backup is taken'
 Check 'adds it rather than replacing the set on Host' (-not ($shared -match "icacls\.exe \`$engineDir '/grant:r'")) 'Host carries the database account''s rights on the engine, and a rewrite would take them away'
 Check 'and says so in the account it reports' ($shared -match "read and run for the account the backup runs as") 'the repair log does not say what it granted'
+
+Say 'a grant whose command never started is not reported as written'
+# #606. The four calls to `icacls` relax the error preference, so a command that cannot start does not stop the script by itself: the exit code is all that
+# stands between that and "granted". Whatever ran before may have left a 0 in `$LASTEXITCODE`, and an earlier call in the same function may have left one
+# in `$code`. So each site is driven with a 0 already in place and an `icacls.exe` that cannot be found.
+#
+# **In a process of its own, with no `catch` above the call.** A `catch` anywhere up the stack turns the missing command into an exception and hides the
+# defect: written that way, these cases passed on the code they exist to fail. The command is taken away rather than faked - `PATH` is emptied, so
+# `& icacls.exe` raises the real CommandNotFoundException - and a stand-in answers only the calls that come before it.
+$aclWork = Join-Path ([System.IO.Path]::GetTempPath()) ('kelancare-acl-code-' + [Guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path (Join-Path $aclWork 'Host'), (Join-Path $aclWork 'plain'), (Join-Path $aclWork 'extra') -Force
+$aclChild = Join-Path $aclWork 'child.ps1'
+@'
+param([string]$RepoRoot, [string]$Work, [string]$Case)
+. (Join-Path $RepoRoot 'deploy\windows\native\instance-acl.ps1')
+. (Join-Path $RepoRoot 'deploy\windows\setup\recovery-code-acl.ps1')
+$ErrorActionPreference = 'Continue'
+$plain = Join-Path $Work 'plain'
+$extra = Join-Path $Work 'extra'
+# Answers one call with the code it is given, then is gone.
+function Set-StandIn {
+  param([int]$Code)
+  $global:standInCode = $Code
+  Set-Item -Path 'function:global:icacls.exe' -Value { & $env:ComSpec /c ('exit ' + $global:standInCode); Write-Host 'ANSWERED'; Remove-Item -Path 'function:icacls.exe' }
+}
+& $env:ComSpec /c 'exit 0'
+$env:PATH = ''
+switch ($Case) {
+  'written'       { Set-StandIn 0; $said = Set-InstanceDirectoryAcl -Path $plain -Directory 'Uploads' }
+  'refused'       { Set-StandIn 5; $said = Set-InstanceDirectoryAcl -Path $plain -Directory 'Uploads' }
+  'removal'       { $said = Set-InstanceDirectoryAcl -Path $extra -Directory 'Uploads' }
+  'set'           { Set-StandIn 0; $said = Set-InstanceDirectoryAcl -Path $extra -Directory 'Uploads' }
+  'recovery-code' { $said = (Set-RecoveryCodeAclToAdministrators -Path (Join-Path $Work 'recovery-code.txt')) | ForEach-Object { 'ok=' + $_.Ok + ' ' + ($_.Bad -join ' ') } }
+  'engine'        {
+    # The repair's own loop over the accounts, with the two functions above it stood in for: no service on this machine is read or changed.
+    function Get-RegisteredServiceSid { param([string]$Name) return ('*S-1-5-80-' + $Name) }
+    function Set-InstanceDirectoryAcl { return 'stood in for' }
+    Set-StandIn 0
+    $null = Repair-ServicePermissions -DataRoot $Work -RecoveryServiceNames @('1', '2')
+    $said = 'both engine grants'
+  }
+}
+Write-Host ('REPORTED ' + ($said -join ' | '))
+'@ | Set-Content -LiteralPath $aclChild -Encoding ASCII
+
+function Get-AclAnswer {
+  param([string]$Case)
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { $said = (& powershell -NoProfile -ExecutionPolicy Bypass -File $aclChild -RepoRoot $RepoRoot -Work $aclWork -Case $Case 2>&1 | Out-String) }
+  finally { $ErrorActionPreference = $previous }
+  $reported = [regex]::Match($said, '(?m)^REPORTED (.*?)\r?$')
+  return [pscustomobject]@{ Answered = [regex]::Matches($said, '(?m)^ANSWERED').Count; Reported = $reported.Success; Value = $reported.Groups[1].Value; Said = $said.Trim() }
+}
+try {
+  Set-Content -LiteralPath (Join-Path $aclWork 'recovery-code.txt') -Value 'x' -Encoding ASCII
+  # An explicit entry outside the set, which is what makes `/remove:g` run at all.
+  $null = & icacls.exe (Join-Path $aclWork 'extra') '/grant' '*S-1-5-32-545:(R)'
+  Check 'the directory for the removal cases carries an entry to remove' ($LASTEXITCODE -eq 0) ('icacls exited ' + $LASTEXITCODE)
+
+  # The two controls: the harness can see a grant reported, and one refused. Without them every refusal below could be the harness failing to run.
+  $answer = Get-AclAnswer 'written'
+  Check 'control: a grant that was written is reported' ($answer.Answered -eq 1 -and $answer.Reported -and $answer.Value -match 'S-1-5-32-544') $answer.Said
+  $answer = Get-AclAnswer 'refused'
+  Check 'control: a grant icacls refused is not' ($answer.Answered -eq 1 -and -not $answer.Reported) $answer.Said
+
+  $answer = Get-AclAnswer 'recovery-code'
+  Check 'the recovery code is not called restricted' ($answer.Reported -and $answer.Value -match '^ok=False icacls exited') $answer.Said
+  $answer = Get-AclAnswer 'removal'
+  Check 'a removal that never ran is refused' (-not $answer.Reported -and $answer.Said -match '/remove:g failed') $answer.Said
+  $answer = Get-AclAnswer 'set'
+  Check 'a set that never ran is refused, after a removal that did' ($answer.Answered -eq 1 -and -not $answer.Reported -and $answer.Said -match 'icacls .* failed') ('it reported: ' + $answer.Value)
+  $answer = Get-AclAnswer 'engine'
+  Check 'the second engine grant is refused when only the first one ran' ($answer.Answered -eq 1 -and -not $answer.Reported -and $answer.Said -match 'S-1-5-80-2 failed') ('it reported: ' + $answer.Value)
+}
+finally { Remove-Item -LiteralPath $aclWork -Recurse -Force -ErrorAction SilentlyContinue }
 
 if ($script:failures -gt 0) {
   Say ''
