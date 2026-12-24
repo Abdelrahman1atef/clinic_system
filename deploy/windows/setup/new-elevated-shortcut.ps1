@@ -65,10 +65,46 @@ $codes = ''
 foreach ($ch in $Target.ToCharArray()) { $codes += ([int][char]$ch).ToString('X4') + ' ' }
 Write-Host ('target: ' + $Target)
 Write-Host ('target length: ' + $Target.Length + '; code points: ' + $codes)
+# **The code page, because the COM property set is the suspect and this is the measurement that confirms or kills it.** `WshShortcut`'s properties are
+# marshalled through the process code page, and a machine whose system locale is not the one the folder is named in may not be able to represent the
+# characters at all. The target's code points above say the value arrived intact; this says whether the object it is handed to can hold it.
+$ansiCodePage = ''
+try { $ansiCodePage = [string][System.Text.Encoding]::Default.CodePage } catch { $ansiCodePage = 'unreadable: ' + $_.Exception.Message }
+$systemLocale = ''
+try { $systemLocale = [System.Globalization.CultureInfo]::InstalledUICulture.Name } catch { $systemLocale = 'unreadable: ' + $_.Exception.Message }
+Write-Host ('ANSI code page: ' + $ansiCodePage + '; system locale: ' + $systemLocale)
 
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortCut($Path)
-$shortcut.TargetPath = $Target
+
+# **The target, with a fallback rather than a single attempt.** On a machine whose system locale is not the folder's language, `TargetPath` answers
+# `E_INVALIDARG` for a value that is provably correct - 60 characters, `D:\` at the front, real Arabic, no byte order mark - because the property is
+# marshalled through the process code page. That is a hypothesis about WSH, not a measurement; the code page line above and the branch reported below are
+# what turn it into one. The 8.3 short path is ASCII by definition, so it sidesteps the marshalling: the shortcut then works and its properties box shows
+# `D:\PROGRA~1\...` instead of the folder's name, which is a trade worth taking over no shortcut at all.
+$targetWritten = ''
+$targetRefusal = ''
+try { $shortcut.TargetPath = $Target; $targetWritten = $Target }
+catch {
+  $targetRefusal = $_.Exception.Message
+  Write-Host ('the full target was refused: ' + $targetRefusal + ' - trying its 8.3 short path')
+  $shortPath = ''
+  try {
+    $fso = New-Object -ComObject Scripting.FileSystemObject
+    $shortPath = [string]$fso.GetFile($Target).ShortPath
+  } catch { Write-Host ('the short path could not be read either: ' + $_.Exception.Message) }
+  if ($shortPath -ne '' -and $shortPath -ne $Target) {
+    Write-Host ('short path: ' + $shortPath)
+    try { $shortcut.TargetPath = $shortPath; $targetWritten = $shortPath; Write-Host 'the shortcut is pointed at the short path' }
+    catch { Write-Host ('the short path was refused too: ' + $_.Exception.Message) }
+  }
+}
+if ($targetWritten -eq '') {
+  # **Not a silent failure and not a dead install.** The tool is in `Host\bin` and runs by hand, so the clinic is not locked out; the installer turns this
+  # exit code into a result-file line carrying this text and a modal that names the tool. Silence is the only answer that is not allowed here.
+  Write-Host ('the shortcut was not written: WScript.Shell refused both the target and its short path. Target refused with: ' + $targetRefusal)
+  exit 1
+}
 if ($Arguments -ne '') { $shortcut.Arguments = $Arguments }
 if ($WorkingDirectory -ne '') { $shortcut.WorkingDirectory = $WorkingDirectory }
 $shortcut.Description = $Description
@@ -94,10 +130,10 @@ if (($writtenFlags -band $RunAsUser) -eq 0) {
 
 # The target too: a shortcut that runs something other than the reset tool is elevated and useless.
 $check = $shell.CreateShortCut($Path)
-if ($check.TargetPath -ne $Target) {
-  Write-Host ('the shortcut runs ' + $check.TargetPath + ' instead of ' + $Target)
+if ($check.TargetPath -ne $targetWritten) {
+  Write-Host ('the shortcut runs ' + $check.TargetPath + ' instead of ' + $targetWritten)
   exit 1
 }
 
-Write-Host ('the shortcut is elevated and runs ' + $Target + ' (LinkFlags 0x' + $writtenFlags.ToString('X') + ')')
+Write-Host ('the shortcut is elevated and runs ' + $targetWritten + ' (LinkFlags 0x' + $writtenFlags.ToString('X') + ')')
 exit 0

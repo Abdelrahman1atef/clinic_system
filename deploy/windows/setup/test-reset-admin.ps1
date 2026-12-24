@@ -241,6 +241,16 @@ Check 'the shortcut the installer writes points at the installed copy, not at th
 Check 'and the shortcut is made from that file, not from a path on a command line' ($nsh.Contains('new-elevated-shortcut.ps1" -ValuesFile')) 'installer.nsh shortcut call'
 Check 'the file the shortcut is made from is deleted afterwards' ($nsh.Contains('Delete "$TEMP\kelancare-shortcut.txt"')) 'installer.nsh shortcut values file'
 
+# The target, when the machine's own locale cannot hold it. A 60-character target with correct code points and no byte order mark was refused by
+# `WScript.Shell.TargetPath` on a machine whose system locale is not the folder's language, so the script carries a second route: the 8.3 short path, which
+# is ASCII by definition. The Arabic run is the only thing that can exercise that branch end to end; this is the source-level half, so the route cannot go
+# missing without a case going red - and the second line is the negative that keeps the first honest: an install that cannot make the shortcut must carry
+# the exception text, not only an exit code.
+$shortcutScript = Get-Content -LiteralPath (Join-Path $setup 'new-elevated-shortcut.ps1') -Raw
+Check 'the shortcut script falls back to the 8.3 short path when the full target is refused' ($shortcutScript.Contains('.ShortPath') -and $shortcutScript.Contains('TargetPath = $shortPath')) 'new-elevated-shortcut.ps1 fallback'
+Check 'and a shortcut it cannot make is reported with the exception text' ($shortcutScript.Contains('Target refused with: ')) 'new-elevated-shortcut.ps1 refusal'
+Check 'and that check can say no: a sentence it does not carry is not found' (-not $shortcutScript.Contains('Target refused without: ')) 'new-elevated-shortcut.ps1 refusal'
+
 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 if ($script:failures -gt 0) { Write-Host ($script:failures.ToString() + ' case(s) failed'); exit 1 }
 Write-Host 'every case holds'
