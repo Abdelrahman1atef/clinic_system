@@ -850,6 +850,39 @@ test('every psql call in the Windows lane puts its flags before the connection s
   assert.ok(calls >= 1, `no psql invocation was found in ${files.join(', ')}`);
 });
 
+test('a check that reads through the application role reads only what that role can see', () => {
+  // #437: `DATABASE_URL` is `clinic_app`, and row-level security shows that role no clinic's row until the API says which clinic is asking. `psql` through
+  // it therefore answers a question about a clinic with nothing at all and exit 0, which reads as an empty value: three runs of the installer lane
+  // reported a clinic name that had been lost when the read could not see the row. Such a check goes through `DATABASE_BYPASS_URL`.
+  //
+  // What is looked at: a script, or one step of a workflow, that names `DATABASE_URL` as a setting and runs psql. Every table it selects from has to be on
+  // the list below, which holds the ones that belong to no clinic, or PostgreSQL's own catalogue. A table with a clinic's rows does not go on it.
+  const NO_CLINICS_ROWS = new Set(['_prisma_migrations', 'pg_catalog']);
+  const repo = path.join(root, '..');
+  const scripts = (folder) =>
+    fs.readdirSync(path.join(repo, folder), { recursive: true }).filter((name) => /\.(ps1|sh|ya?ml)$/.test(name)).map((name) => path.join(folder, name));
+  const read = [];
+  const blind = [];
+  for (const file of ['.github/workflows', 'deploy', 'desktop/installer'].flatMap(scripts)) {
+    const code = fs.readFileSync(path.join(repo, file), 'utf8').split(/\r?\n/).filter((line) => !/^\s*#/.test(line)).join('\n');
+    for (const part of /\.ya?ml$/.test(file) ? code.split(/^ {6}- /m) : [code]) {
+      if (!/psql/i.test(part) || !/['"]DATABASE_URL['"]|\$\{?(env:)?DATABASE_URL\b/.test(part)) continue;
+      for (const [, table] of part.matchAll(/\bselect\b[^'"]*?\bfrom\s+(\w+)/gi)) {
+        const found = `${file.replaceAll('\\', '/')}: ${table}`;
+        read.push(found);
+        if (!NO_CLINICS_ROWS.has(table)) blind.push(found);
+      }
+    }
+  }
+  assert.deepEqual(blind, [], 'read a clinic\'s rows through DATABASE_BYPASS_URL: through DATABASE_URL the answer is empty, and psql exits 0');
+  // And the scan found the ones there are, so a renamed variable or a moved script does not turn it into a check of nothing.
+  assert.deepEqual([...new Set(read)].sort(), [
+    'deploy/backup/restore.sh: pg_catalog',
+    'deploy/windows/update/prove-update-gate.ps1: _prisma_migrations',
+    'deploy/windows/update/verify-update.ps1: _prisma_migrations',
+  ]);
+});
+
 test('a managed install hands the clinic over in a file beside the setup, and the setup reads it as UTF-16', () => {
   // 079: on the silent path the Arabic name arrived at the installer as nothing at all - `ReadEnvStr` handed back 0 characters for
   // `KELANCARE_CLINIC_NAME_AR` while the four ASCII answers came through whole - so a clinic installed by a managed rollout was created without an
