@@ -122,13 +122,16 @@ test('the installer installs the clinic itself, from the payload it carries, and
   // It runs before the certificate step, because the certificate is the gateway's and the gateway is installed by this.
   assert.ok(nsh.indexOf('install-host.ps1') < nsh.indexOf('resources\\trust-root.ps1"'), 'the host installs before the certificate is trusted');
   // What a person reads: the stage, then the step it stopped at, then the log to send. Silent installs (the CI lane) must not block on a box.
-  assert.match(nsh, /The setup stopped at step \$0 of 9/);
+  // The sentences are in `setup-messages.nsh` (#595), so each is read there, and the box that says it is read here, in the branch it belongs to.
+  const messages = fs.readFileSync(path.join(root, 'installer/setup-messages.nsh'), 'utf8');
+  assert.match(messages, /LangString MsgStoppedAtStep \$\{LANG_ENGLISH\} "[^"]*The setup stopped at step \$0 of 9/);
+  assert.match(nsh, /which is the step of nine it stopped at\.(?:(?!\$\{EndIf)[\s\S])*MessageBox MB_ICONSTOP\|MB_OK "\$\(MsgStoppedAtStep\)"/);
   assert.match(nsh, /\$TEMP/);
   assert.match(nsh, /\$\{IfNot\} \$\{Silent\}/);
   // Three answers, not one: 1-9 are the steps, 10 is the payload failing its own pre-flight check (a file missing from inside the setup, which is a
   // fault in the download), and a non-numeric `error` is `nsExec` failing to start PowerShell - which must not be read out as "step error of 9".
-  assert.match(nsh, /\$0 == 10/);
-  assert.match(nsh, /fault in the file you downloaded/);
+  assert.match(messages, /LangString MsgPayloadDamaged \$\{LANG_ENGLISH\} "[^"]*fault in the file you downloaded/);
+  assert.match(nsh, /\$0 == 10(?:(?!\$\{Else)[\s\S])*"\$\(MsgPayloadDamaged\)"/);
   assert.match(nsh, /\$0 == "error"/);
   assert.match(nsh, /could not be started at all/);
   // And the payload is removed once the clinic is installed, on the strength of the host's own exit code (`$1`, kept because the certificate step
@@ -285,7 +288,7 @@ test('the wizard checks the rules it states, in one place, and the lane runs the
   assert.match(page, /Function ClinicPageLeave[\s\S]*?Call ValidateClinicAnswers[\s\S]*?\$\{If\} \$ClinicError != ""[\s\S]*?MessageBox MB_ICONEXCLAMATION\|MB_OK "\$ClinicError"[\s\S]*?Abort[\s\S]*?\$\{EndIf\}/);
   // No plugin: the compiler that builds this is NSIS 3.0.4.1 (electron-builder's), and its StrFunc has no `${Using:}` form - which is how the first
   // version of this page compiled locally and failed the build. The compile job is the real check; this one keeps the dependency from creeping back.
-  for (const file of ['installer/clinic-page.nsh', 'installer/installer.nsh']) {
+  for (const file of ['installer/clinic-page.nsh', 'installer/installer.nsh', 'installer/setup-messages.nsh']) {
     // The prose may name the plugin to explain why it is not used; the code may not use it. Comments are `;` lines, as they are everywhere in NSIS.
     const code = fs
       .readFileSync(path.join(root, file), 'utf8')
@@ -1008,8 +1011,8 @@ test('the setup offers English and Arabic before it starts, and says every word 
   assert.equal(pkg.build.nsis.displayLanguageSelector, true, 'the language dialog is shown before the first page');
 
   // A `LangString` declared for English and not for Arabic draws Arabic readers the English words, which is the half-translated setup this change
-  // exists to avoid. Read from the two page files, where every word this setup says is declared.
-  for (const file of ['installer/clinic-page.nsh', 'installer/installer.nsh']) {
+  // exists to avoid. Read from the three files where every word this setup says is declared.
+  for (const file of ['installer/clinic-page.nsh', 'installer/installer.nsh', 'installer/setup-messages.nsh']) {
     const text = fs.readFileSync(path.join(root, file), 'utf8');
     const declared = new Map();
     for (const [, name, lang] of text.matchAll(/LangString\s+(\S+)\s+\$\{LANG_(ENGLISH|ARABIC)\}/g)) {
