@@ -44,3 +44,12 @@ test('the sentences are declared after the languages are loaded (#595)', () => {
   assert.match(header, /^\s*!insertmacro SetupMessageStrings$/m);
   assert.match(installer, /^!include "\$\{__FILEDIR__\}\\setup-messages\.nsh"$/m);
 });
+
+test('a box that sends the person to a file names the one that holds the reason (#684)', () => {
+  // `kelancare-setup.log` is the transcript of `install-host.ps1` and of nothing else. What every later step said is in `kelancare-setup-result.txt`.
+  const sends = [...strings].filter(([, { ENGLISH }]) => /kelancare-setup[\w-]*\.(log|txt)/.test(ENGLISH));
+  assert.ok(sends.length >= 7, `the scan found ${sends.length} messages that name a file`);
+  for (const [name, { ENGLISH, ARABIC }] of sends) {
+    for (const text of [ENGLISH, ARABIC]) assert.ok(text.includes('kelancare-setup-result.txt'), `${name} names only the log: ${text}`);
+  }
+});
