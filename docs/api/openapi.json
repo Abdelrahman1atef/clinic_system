@@ -59946,6 +59946,9 @@
                   "duration": {
                     "type": "integer"
                   },
+                  "exclusive_group": {
+                    "type": "string"
+                  },
                   "line_kind": {
                     "type": "string"
                   },
@@ -60256,6 +60259,9 @@
                   },
                   "duration": {
                     "type": "integer"
+                  },
+                  "exclusive_group": {
+                    "type": "string"
                   },
                   "line_kind": {
                     "type": "string"
