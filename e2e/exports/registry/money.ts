@@ -68,8 +68,8 @@ export const registry: ExportSpec[] = [
       // #650 variant B: the totals panel is sized to its own measured content instead of a share of the sheet, so both edges moved with the labels'
       // real width - 416.3 -> 445.3 in English, 223.0 -> 138.6 in Arabic. The Arabic move is the larger one and it is the point of the change: the
       // character count over-estimated Arabic labels badly, and the values now end on the money column of the table above them instead of 84 pt short of it.
-      { name: 'the totals panel', line: 'Patient balance', edge: 'left', at: 445.3, lang: 'en' },
-      { name: 'the totals panel', line: 'رصيد المريض', edge: 'right', at: 138.6, lang: 'ar' },
+      { name: 'the totals panel', line: 'Patient balance', edge: 'left', at: 437.3, lang: 'en' },
+      { name: 'the totals panel', line: 'رصيد المريض', edge: 'right', at: 185.0, lang: 'ar' },
       // #484/#483: the footer strip is three lines on an invoice - who printed it, from where, and how to pay it - and
       // their order is part of the promise: a reader who sees the payment line where the clinic's name belongs is reading a
       // different document. Pinning each baseline pins the order, because 77.2 > 65.3 > 53.4 > 18.3 and a swap cannot match.

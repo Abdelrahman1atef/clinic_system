@@ -156,8 +156,8 @@ const totalsPanel = (labelled: ReportLine[]): { label: number; value: number } =
   const measured = (text: string, weight: number, fallback: number): number => textWidth(text, PRINT.type.body, weight) ?? text.length * fallback;
   // The measured advance is the glyphs' own width; the drawn run carries the engine's own tracking on top of it, a few per cent wider at this size, so the
   // column takes that margin before the gap. Without it the longest label wraps, which is the one thing this column exists to prevent.
-  const DRAWN = 1.06;
-  const label = Math.max(...labelled.map((line) => measured(line.label, 400, LABEL_CHAR) * DRAWN), 1) + PRINT.space.xs;
+  const DRAWN = 1.12;
+  const label = Math.max(...labelled.map((line) => measured(line.label, 400, LABEL_CHAR) * DRAWN), 1) + PRINT.space.xs + 2;
   const value = Math.max(...labelled.map((line, i) => measured(line.value, i === labelled.length - 1 ? 700 : 400, VALUE_CHAR) * DRAWN), 1) + 2;
   return { label: Math.round(Math.min(210, Math.max(48, label))), value: Math.round(Math.min(160, Math.max(40, value))) };
 };
@@ -392,8 +392,7 @@ export const ReportSection = ({ title, lines, rtl, compact = false, variant = 's
           {heading}
           {labelled.map((line, i) => (
             <View key={i} style={[rtl ? styles.lineReverse : styles.line, ...(i === labelled.length - 1 ? [styles.totalRule] : [])]}>
-              {/* the label column is the measured longest label and each label hugs the value beside it: aligned to the value's side of its column */}
-              <Text style={[styles.label, { width: panel.label, flexShrink: 0, textAlign: rtl ? ('left' as const) : ('right' as const) }, rtl ? styles.gapRtl : styles.gapLtr]}>{line.label}</Text>
+              <Text style={[styles.label, { width: panel.label, flexShrink: 0 }, rtl ? styles.gapRtl : styles.gapLtr]}>{line.label}</Text>
               <Text style={[...valueStyles(line.value, rtl), { width: panel.value }, ...(i === labelled.length - 1 ? [styles.total] : [])]}>{line.value}</Text>
             </View>
           ))}
