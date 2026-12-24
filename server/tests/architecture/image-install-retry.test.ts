@@ -34,6 +34,7 @@ const RETRY_SCRIPT = 'scripts/npm-ci-retry.sh';
 /** The api image's build context is `server/`, so it carries a copy of the script; a case below keeps the two identical. */
 const API_COPY = 'server/scripts/npm-ci-retry.sh';
 const SHELL_TEST = 'scripts/tests/npm-ci-retry.test.sh';
+/** The numbers the change was argued with. The arithmetic below does not trust them: it reads the script (see DEFAULTS). */
 const ATTEMPT_SECONDS = 300;
 const KILL_GRACE_SECONDS = 15;
 
@@ -116,22 +117,47 @@ const buildPhaseBudgetSeconds = (text = read('e2e/phases.ts')): number => {
 };
 
 /**
- * An image's worst case: each install can spend two attempts of 300s plus the kill grace, and an image's installs run one
+ * An image's worst case: each install can spend two attempts of the wall plus the kill grace, and an image's installs run one
  * after another inside the same phase. The reserve is the compile and the export that share the phase's budget.
  */
 const RESERVE_SECONDS = 120;
-const unfitImages = (installs: Install[], budget: number): string[] => {
+
+/** The wall the script actually applies, read out of the script rather than restated here: a changed default has to move every
+ *  outer bound this file checks, or the next person to raise the inner budget ships a stall with a green suite. */
+const scriptDefaults = (text: string): { attemptSeconds: number; killGraceSeconds: number } => {
+  const attempt = /NPM_CI_ATTEMPT_SECONDS:-(\d+)/.exec(text);
+  const grace = /NPM_CI_KILL_GRACE_SECONDS:-(\d+)/.exec(text);
+  if (!attempt || !grace) throw new Error('npm-ci-retry.sh no longer defaults its two bounds: point this case at what it became');
+  return { attemptSeconds: Number(attempt[1]), killGraceSeconds: Number(grace[1]) };
+};
+
+const script = read(RETRY_SCRIPT);
+const DEFAULTS = scriptDefaults(script);
+
+const unfitImages = (
+  installs: Install[],
+  budget: number,
+  { attemptSeconds, killGraceSeconds }: { attemptSeconds: number; killGraceSeconds: number } = DEFAULTS,
+): string[] => {
   const perImage = new Map<string, number>();
   for (const install of installs) {
     const attempts = 2;
-    perImage.set(install.file, (perImage.get(install.file) ?? 0) + attempts * (ATTEMPT_SECONDS + KILL_GRACE_SECONDS));
+    perImage.set(install.file, (perImage.get(install.file) ?? 0) + attempts * (attemptSeconds + killGraceSeconds));
   }
   return [...perImage]
     .filter(([, total]) => total > budget - RESERVE_SECONDS)
     .map(([file, total]) => `${path.relative(repoRoot, file)}: ${total}s of install does not fit ${budget}s - ${RESERVE_SECONDS}s`);
 };
 
-const script = read(RETRY_SCRIPT);
+/** The rehearsal's own bound on one build attempt of the backup image (`deploy/backup/rehearse-local.sh`). */
+const rehearsalBuildTimeoutSeconds = (text = read('deploy/backup/rehearse-local.sh')): number => {
+  const found = /REHEARSAL_BUILD_TIMEOUT:-(\d+)/.exec(text);
+  if (!found) throw new Error('rehearse-local.sh no longer names a default build timeout: point this case at what it became');
+  return Number(found[1]);
+};
+
+const backupImageInstalls = (): Install[] =>
+  allInstalls().filter((install) => install.file === path.join(repoRoot, 'deploy/backup/Dockerfile'));
 
 describe('every image install is bounded twice (#672)', () => {
   it('finds every install in every image', () => {
@@ -194,9 +220,19 @@ describe('every image install is bounded twice (#672)', () => {
     expect(script.indexOf('attempt 1 of 2, retrying once')).toBeLessThan(script.indexOf('attempt 2 "$@"'));
   });
 
-  it('leaves one image’s worst case inside the e2e build phase', () => {
-    const budget = buildPhaseBudgetSeconds();
-    expect(unfitImages(allInstalls(), budget)).toEqual([]);
+  it('keeps every outer bound above the worst case of the image it wraps', () => {
+    // Two callers bound a build of one of these images from outside, and both had to move with the install's own bound:
+    //   - the e2e build phase wraps `docker compose build api web` (the api image installs in two stages: 1260s at worst);
+    //   - the backup rehearsal wraps `docker build` of the backup image (two stages: 1260s at worst).
+    // The CI job caps (the `build` job's 20 minutes, `publish`'s 30) are the same class and are #689: they are a CI-budget
+    // decision, and this file would fail the moment they are fixed to the wrong side.
+    expect(unfitImages(allInstalls(), buildPhaseBudgetSeconds())).toEqual([]);
+    expect(backupImageInstalls()).toHaveLength(2);
+    expect(unfitImages(backupImageInstalls(), rehearsalBuildTimeoutSeconds())).toEqual([]);
+  });
+
+  it('reads the wall out of the script, so a changed default moves the bounds that contain it', () => {
+    expect(DEFAULTS).toEqual({ attemptSeconds: ATTEMPT_SECONDS, killGraceSeconds: KILL_GRACE_SECONDS });
   });
 
   it('runs the rule rather than only reading it', () => {
@@ -238,6 +274,18 @@ describe('the install guard bites (#672)', () => {
     expect(unfitImages(allInstalls(), buildPhaseBudgetSeconds())).toEqual([]);
     // 900 was the single-attempt budget; two attempts per install do not fit it, which is why the budget moved with the bound.
     expect(unfitImages(allInstalls(), 900)).not.toEqual([]);
+  });
+
+  it('reports the rehearsal’s old 900, and every outer bound at once when the inner budget doubles', () => {
+    // The bound the reviewer found still at 900 while the backup image's worst case had gone to 1260: at 900 the build is cut
+    // mid-second-install, and the rehearsal's own retry then reads the guard's sentence and spends attempts three and four.
+    expect(unfitImages(backupImageInstalls(), 900)).not.toEqual([]);
+    expect(unfitImages(backupImageInstalls(), rehearsalBuildTimeoutSeconds())).toEqual([]);
+
+    // One number changed in the script - the wall doubled - and both outer bounds stop containing the image, by name.
+    const doubled = { attemptSeconds: DEFAULTS.attemptSeconds * 2, killGraceSeconds: DEFAULTS.killGraceSeconds };
+    expect(unfitImages(backupImageInstalls(), rehearsalBuildTimeoutSeconds(), doubled)).not.toEqual([]);
+    expect(unfitImages(allInstalls(), buildPhaseBudgetSeconds(), doubled)).not.toEqual([]);
   });
 
   it('reports an image that sets the script’s budget, and one that drops the fetch flags', () => {
