@@ -236,6 +236,21 @@ describe('<AlertsBell> — notifications (023 US7)', () => {
     expect(billing).toHaveBeenCalledTimes(1);
   });
 
+  it('refreshes the board for a silent arrival, and plays no chime for it', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const activity = vi.fn();
+    window.addEventListener(VISIT_ACTIVITY_EVENT, activity, { once: true });
+    renderBell();
+    await screen.findByRole('button', { name: 'Alerts: 5' });
+    // #537: a visit opened at the desk does not chime. It still has to refresh the board, or the reception waits for the poll.
+    const silent = note({ id: 'visit-opened', title: 'Visit opened', audible: false });
+    vi.mocked(notificationsApi.list).mockResolvedValue(pageOf([silent, ...NOTES], 5));
+    await act(async () => { vi.advanceTimersByTime(ACTIVITY_POLL_MS); });
+    expect(activity).toHaveBeenCalledTimes(1);
+    expect(playChime).not.toHaveBeenCalled();
+  });
+
   it('renders in Arabic: the headings, the unread count in its plural form, mark all', async () => {
     vi.mocked(notificationsApi.list).mockResolvedValue(pageOf([note({ title: 'موعد جديد', body: 'حجزت رنا موعداً لسارة علي معك' }), note({ id: 'n2', title: 'رسالة لم تُرسل', body: 'تعذر إرسال رسالتك' }), NOTES[3]]));
     await switchLanguage('ar');
