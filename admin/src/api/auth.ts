@@ -35,7 +35,15 @@ const open = (session: SessionResult): SessionResult => {
   return session;
 };
 
-export const login = async (email: string, password: string): Promise<Challenge> => (await api.post<Challenge>('/auth/login', { email, password })).data;
+/**
+ * #694: with no second step the server answers the session itself instead of a challenge. Both shapes are handled here rather than at the call sites, so
+ * a reversal is the server's constant and nothing else - the challenge branch is unchanged.
+ */
+export type LoginResult = Challenge | SessionResult;
+
+export const isSession = (result: LoginResult): result is SessionResult => 'access_token' in result;
+
+export const login = async (email: string, password: string): Promise<LoginResult> => (await api.post<LoginResult>('/auth/login', { email, password })).data;
 
 export const factorSetup = async (challenge_token: string): Promise<{ otpauth_uri: string; secret: string }> =>
   (await api.post<{ otpauth_uri: string; secret: string }>('/auth/factor/setup', { challenge_token })).data;
@@ -46,8 +54,8 @@ export const factorConfirm = async (challenge_token: string, code: string): Prom
 export const factorVerify = async (challenge_token: string, input: { code?: string; recovery_code?: string }): Promise<SessionResult> =>
   open((await api.post<SessionResult>('/auth/factor/verify', { challenge_token, ...input })).data);
 
-export const acceptInvite = async (token: string, password: string): Promise<Challenge> =>
-  (await api.post<Challenge>('/auth/accept-invite', { token, password })).data;
+export const acceptInvite = async (token: string, password: string): Promise<LoginResult> =>
+  (await api.post<LoginResult>('/auth/accept-invite', { token, password })).data;
 
 /** 030: the administrator's own console theme. */
 export const setTheme = async (theme: ThemeChoice): Promise<{ theme: ThemeChoice }> => (await api.put<{ theme: ThemeChoice }>('/auth/me/theme', { theme })).data;
@@ -74,7 +82,8 @@ export const logout = async (): Promise<void> => {
   }
 };
 
-export const stepUp = async (code: string): Promise<{ valid_until: string }> => (await api.post<{ valid_until: string }>('/auth/step-up', { code })).data;
+/** #694: with the second factor gone the window is opened by the password, re-entered - not by a code. */
+export const stepUp = async (password: string): Promise<{ valid_until: string }> => (await api.post<{ valid_until: string }>('/auth/step-up', { password })).data;
 
 export const changePassword = async (current_password: string, new_password: string): Promise<void> => {
   await api.post('/auth/change-password', { current_password, new_password });

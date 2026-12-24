@@ -123,6 +123,7 @@ describe('platform permission matrix', () => {
     const owner = sessions.platform_owner;
     const res = await request(app).post(`${PLATFORM_API}/admins`).set(platformBearer((await platformSignIn(app, owner.admin)).token)).send({});
     expect(res.status).toBe(403);
-    expect(res.body.message).toMatch(/code/i);
+    // #694: the gate stays and asks for the password instead of a code; the machine-readable code on the error is what the console keys on.
+    expect(res.body.error.code).toBe('step_up_required');
   });
 });

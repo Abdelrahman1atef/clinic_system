@@ -55,7 +55,7 @@ describe('listing', () => {
 });
 
 describe('invite → accept → set up the authenticator', () => {
-  it('walks the state machine invited → pending_factor → active', async () => {
+  it('walks the state machine invited → active (#694: no factor step between them)', async () => {
     const invited = await as().post('/admins', { name: 'New Support', email: 'New.Support@platform.test', role: 'platform_support' });
     expect(invited.status).toBe(201);
     expect(invited.body.data).toMatchObject({ role: 'platform_support', status: 'invited', email: 'new.support@platform.test' });
@@ -68,21 +68,21 @@ describe('invite → accept → set up the authenticator', () => {
     const token = inviteToken();
     const accepted = await request(app).post(`${PLATFORM_API}/auth/accept-invite`).send({ token, password: 'Fresh-Operator9' });
     expect(accepted.status).toBe(200);
-    expect(accepted.body.data.challenge).toBe('factor_setup');
-    expect((await prisma.platformAdmin.findFirstOrThrow({ where: { email: 'new.support@platform.test' } })).status).toBe('pending_factor');
+    // #694: the password the invitee chose is the whole credential. The invitation ends signed in and `active`, with no set-up step to land on - a
+    // `pending_factor` row would be a state nothing could clear, since every guarded route reads `active`.
+    expect(typeof accepted.body.data.access_token).toBe('string');
+    expect(accepted.body.data.challenge).toBeUndefined();
+    expect(accepted.body.data.challenge_token).toBeUndefined();
+    expect((await prisma.platformAdmin.findFirstOrThrow({ where: { email: 'new.support@platform.test' } })).status).toBe('active');
 
     // The invitation is single use.
     expect((await request(app).post(`${PLATFORM_API}/auth/accept-invite`).send({ token, password: 'Fresh-Operator9' })).status).toBe(401);
 
-    // A pending administrator can only call the factor set-up routes.
-    const challenge = accepted.body.data.challenge_token as string;
-    const setup = await request(app).post(`${PLATFORM_API}/auth/factor/setup`).send({ challenge_token: challenge });
-    const confirm = await request(app)
-      .post(`${PLATFORM_API}/auth/factor/confirm`)
-      .send({ challenge_token: challenge, code: totp.codeAt(setup.body.data.secret, totp.stepOf(Date.now())) });
-    expect(confirm.status).toBe(200);
-    expect((await prisma.platformAdmin.findFirstOrThrow({ where: { email: 'new.support@platform.test' } })).status).toBe('active');
-    expect((await request(app).get(`${PLATFORM_API}/admins`).set(platformBearer(confirm.body.data.access_token))).status).toBe(403);
+    // Signed in, and a support role still cannot read the administrator list.
+    expect((await request(app).get(`${PLATFORM_API}/admins`).set(platformBearer(accepted.body.data.access_token))).status).toBe(403);
+    // #694: the invitation ends in a session the way a sign-in does, so it records the sign-in too - the console's list is where an owner reads who has
+    // been in.
+    expect((await prisma.platformAdmin.findFirstOrThrow({ where: { email: 'new.support@platform.test' } })).last_login_at).not.toBeNull();
   });
 
   it('refuses a duplicate e-mail (any case), a bad role and a weak invited password', async () => {
@@ -123,16 +123,18 @@ describe('role and status changes', () => {
     expect((await prisma.platformAdmin.findUniqueOrThrow({ where: { id: target.id } })).role).toBe('platform_finance');
   });
 
-  it('deactivates, ends sessions, and reactivates into the authenticator set-up', async () => {
+  it('deactivates, ends sessions, and reactivates straight to active (#694)', async () => {
     const target = await createAdmin({ role: 'platform_support' });
     const targetSession = await platformSignIn(app, target);
     expect((await as().patch(`/admins/${target.id}`, { status: 'deactivated' })).body.data.status).toBe('deactivated');
     expect((await as(targetSession).get('/auth/me')).status).toBe(401);
     expect((await request(app).post(`${PLATFORM_API}/auth/login`).send({ email: target.email, password: PLATFORM_PASSWORD })).status).toBe(401);
 
-    expect((await as().patch(`/admins/${target.id}`, { status: 'active' })).body.data.status).toBe('pending_factor');
+    // #694: there is no authenticator set-up to reactivate into; the account comes back usable, and the password signs it in.
+    expect((await as().patch(`/admins/${target.id}`, { status: 'active' })).body.data.status).toBe('active');
     const login = await request(app).post(`${PLATFORM_API}/auth/login`).send({ email: target.email, password: PLATFORM_PASSWORD });
-    expect(login.body.data.challenge).toBe('factor_setup');
+    expect(login.status).toBe(200);
+    expect(typeof login.body.data.access_token).toBe('string');
   });
 
   it('protects the last active owner from demotion and deactivation', async () => {
@@ -154,20 +156,23 @@ describe('role and status changes', () => {
 });
 
 describe('authenticator reset', () => {
-  it('lets another owner reset it: pending_factor, no secret, sessions ended, e-mail sent', async () => {
+  it('lets another owner reset it: the factor is cleared, sessions end and the password signs in (#694)', async () => {
     const target = await createAdmin({ role: 'platform_support' });
     const targetSession = await platformSignIn(app, target);
     outbox.length = 0;
     const res = await as().post(`/admins/${target.id}/reset-factor`);
     expect(res.status).toBe(200);
-    expect(res.body.data.status).toBe('pending_factor');
+    // #694: the status stays `active` - there is no set-up to send the account back to. What the reset still does, and what the owner relied on when
+    // a device was lost, is clear the stored factor and end every session.
+    expect(res.body.data.status).toBe('active');
     const stored = await prisma.platformAdmin.findUniqueOrThrow({ where: { id: target.id } });
     expect(stored.totp_secret).toBeNull();
     expect(stored.recovery_codes).toEqual([]);
     expect((await as(targetSession).get('/auth/me')).status).toBe(401);
     expect(outbox.some((m) => m.to === target.email)).toBe(true);
     const login = await request(app).post(`${PLATFORM_API}/auth/login`).send({ email: target.email, password: PLATFORM_PASSWORD });
-    expect(login.body.data.challenge).toBe('factor_setup');
+    expect(login.status).toBe(200);
+    expect(typeof login.body.data.access_token).toBe('string');
   });
 
   it('refuses to reset one\'s own authenticator', async () => {

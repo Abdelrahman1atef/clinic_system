@@ -306,7 +306,7 @@
     "organization_cancelled": "This clinic account has been cancelled.",
     "platform_unauthorized": "Sign in to the operator console to continue.",
     "platform_forbidden": "Your role does not allow this action.",
-    "step_up_required": "Enter a fresh authenticator code to continue.",
+    "step_up_required": "Enter your password again to continue.",
     "code_invalid": "The code is not valid.",
     "code_already_used": "This code was already used. Wait for the next one.",
     "platform_session_idle": "Your session expired after inactivity. Sign in again.",

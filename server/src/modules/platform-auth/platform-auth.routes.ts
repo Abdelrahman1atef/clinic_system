@@ -49,7 +49,9 @@ router.post('/passkey/options', signInOrSession, validatePasskeyOptions, validat
 router.post('/passkey/verify', signInOrSession, validatePasskeyVerify, validateRequest, controller.passkeyVerify);
 
 // Signed-in routes of one's own account (every role).
-router.post('/step-up', authenticatePlatform, validateStepUp, validateRequest, controller.stepUp);
+// #694: step-up is now a password prompt, so it carries the sign-in limiter - the same per-address budget as the login it re-enters, failing closed
+// when the store is down. A password prompt that can be guessed faster than the login form would be a gate in name only.
+router.post('/step-up', signinLimit, authenticatePlatform, validateStepUp, validateRequest, controller.stepUp);
 router.get('/me', authenticatePlatform, controller.me);
 router.put('/me/theme', authenticatePlatform, validateTheme, validateRequest, controller.setTheme);
 router.post('/change-password', authenticatePlatform, requireStepUp, validatePlatformChangePassword, validateRequest, controller.changePassword);

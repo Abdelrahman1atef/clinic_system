@@ -78,12 +78,20 @@ describe('what an entry holds', () => {
     expect(JSON.stringify(entry)).not.toContain(PLATFORM_PASSWORD);
   });
 
-  it('records a successful sign-in under the administrator and the sign-in method', async () => {
+  /**
+   * #694 inverted: this read the `auth.factor_verify` entry, which is what a code sign-in wrote. There is no code sign-in now, so the entry a successful
+   * sign-in writes is the login itself: under the administrator, with the role and the target, and the attempted e-mail the route recorded. The method
+   * (`password`) travels on the log event rather than this row, so it is not asserted here.
+   */
+  it('records a successful sign-in under the administrator', async () => {
     const admin = await createAdmin();
     await platformSignIn(app, admin);
     await settle();
-    const verify = (await rows({ action: 'auth.factor_verify' }))[0];
-    expect(verify).toMatchObject({ platform_admin_id: admin.id, role: 'platform_owner', outcome: 'success', target_id: admin.id, changes: { method: 'code' } });
+    const login = (await rows({ action: 'auth.login' }))[0];
+    expect(login).toMatchObject({
+      platform_admin_id: admin.id, role: 'platform_owner', outcome: 'success', target_id: admin.id, changes: { email: admin.email },
+    });
+    expect(JSON.stringify(login)).not.toContain(PLATFORM_PASSWORD);
   });
 
   it('keeps only the allow-listed fields of a request body, with the target', async () => {

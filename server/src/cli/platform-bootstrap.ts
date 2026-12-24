@@ -9,7 +9,7 @@
  * The password comes from `PLATFORM_OWNER_PASSWORD_FILE` (a file path — never argv, never shell history) or, when that
  * is not set and the process is interactive, a hidden TTY prompt. Refuses: a password on the command line, a password
  * failing rule 7 / well known / containing the e-mail's name, and a second run when any platform owner already exists.
- * The account starts `pending_factor`: the first sign-in sets the authenticator up. Writes a platform audit entry
+ * The account starts `active` and signs in with the password it was given (#694 removed the second step). Writes a platform audit entry
  * (`auth.bootstrap`) naming the operating-system user and host.
  */
 import fs from 'fs';
@@ -22,6 +22,7 @@ import redis from '../config/redis';
 import { isWeakPassword } from '../shared/weak-passwords';
 import { isQuickLoginEnabled } from '../modules/dev/dev.constants';
 import * as adminRepository from '../modules/platform-admin/platform-admin.repository';
+import { SECOND_FACTOR } from '../modules/platform-auth/platform-auth.constants';
 import * as platformAuditService from '../modules/platform-audit/platform-audit.service';
 
 const HASH_ROUNDS = 12;
@@ -62,8 +63,9 @@ export const runPlatformBootstrap = async (args: PlatformBootstrapArgs, password
     email: args.email.trim().toLowerCase(),
     password_hash: await bcrypt.hash(password, HASH_ROUNDS),
     role: 'platform_owner',
-    // Development with DEV_QUICK_LOGIN: `active` at once, so the console's Dev sign-in button finds the owner.
-    status: options.devActive ? 'active' : 'pending_factor',
+    // Development with DEV_QUICK_LOGIN: `active` at once, so the console's Dev sign-in button finds the owner. #694: with no second step every owner
+    // is active at once - a `pending_factor` row would be a state nothing can clear, and every guarded route reads `active`.
+    status: options.devActive || !SECOND_FACTOR ? 'active' : 'pending_factor',
   });
   await platformAuditService.record({
     platform_admin_id: admin.id,

@@ -5,7 +5,7 @@
  *   --email <email>   required: the administrator whose authenticator is cleared
  *
  * Requires shell access to the deployment (the same trust as the bootstrap command). The account goes back to
- * `pending_factor`; every session ends; the next sign-in (password) sets a new authenticator up. Writes a platform
+ * `active`; every session ends (#694: with no second step the sign-out is the whole recovery). Writes a platform
  * audit entry (`auth.factor_reset_cli`) naming the operating-system user and host.
  */
 import os from 'os';
@@ -14,6 +14,7 @@ import redis from '../config/redis';
 import * as adminRepository from '../modules/platform-admin/platform-admin.repository';
 import * as platformAuditService from '../modules/platform-audit/platform-audit.service';
 import * as platformAuthService from '../modules/platform-auth/platform-auth.service';
+import { SECOND_FACTOR } from '../modules/platform-auth/platform-auth.constants';
 
 export class PlatformResetRefusal extends Error {}
 
@@ -22,7 +23,9 @@ export const runPlatformResetFactor = async (email: string) => {
   const admin = await adminRepository.findByEmail(email);
   if (!admin) throw new PlatformResetRefusal(`no platform administrator "${email}"`);
   if (admin.status === 'deactivated') throw new PlatformResetRefusal('the administrator is deactivated — reactivate them from the console first');
-  const updated = await adminRepository.resetFactor(admin.id, 'pending_factor');
+  // #694: with no second step there is no factor to clear and no set-up to send the administrator back to. The command keeps its other half, which is
+  // the part that was doing the recovering anyway: every session ends, so a lost device stops being a way in.
+  const updated = await adminRepository.resetFactor(admin.id, SECOND_FACTOR ? 'pending_factor' : 'active');
   await platformAuthService.revokeAllSessions(admin.id);
   await platformAuditService.record({
     platform_admin_id: null,

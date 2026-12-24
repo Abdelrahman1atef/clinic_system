@@ -3,7 +3,7 @@
 // Needs the e2e stack (docker compose, see global-setup.ts); not run by unit-test jobs.
 import { test, expect } from './helpers/fixtures';
 import { signIn } from './helpers/sign-in';
-import { CONSOLE_URL, consoleSignIn, stepUpCode } from './helpers/console';
+import { CONSOLE_URL, consoleSignIn, stepUpPassword } from './helpers/console';
 
 test('a read-only support session shows the banner, refuses a save, and the Owner ends it', async ({ page, browser, bootstrapInfo }) => {
   test.setTimeout(240_000);
@@ -19,8 +19,9 @@ test('a read-only support session shows the banner, refuses a save, and the Owne
   await page.getByLabel('Ticket reference').fill('E2E-1');
   await page.getByLabel(/Reason/).fill('Checking the e2e support flow');
   await page.getByRole('dialog').getByRole('button', { name: 'Start session' }).click();
-  await page.locator('input[name="code"]').fill(await stepUpCode(page)); // step-up
-  await page.keyboard.press('Enter');
+  // #694: the step-up asks for the password again, not a code.
+  await page.getByRole('dialog').locator('input[name="password"]').fill(stepUpPassword());
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click();
   await expect(page.getByText('The session started.')).toBeVisible();
 
   // Open it: a new tab in the clinic app, with the banner.

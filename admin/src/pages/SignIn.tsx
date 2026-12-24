@@ -68,6 +68,11 @@ export default function SignIn() {
     setLoading(true);
     try {
       const result = await authApi.login(email, password);
+      // #694: the password alone signs in - the server answers with the session, and there is no step to go to.
+      if (authApi.isSession(result)) {
+        finish(result);
+        return;
+      }
       if (result.challenge === 'factor_setup') navigate('/factor-setup', { state: { challenge_token: result.challenge_token }, replace: true });
       else {
         setChallenge(result.challenge_token);

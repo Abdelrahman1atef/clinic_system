@@ -45233,12 +45233,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "code": {
-                    "type": "string"
-                  }
+                  "password": {}
                 },
                 "required": [
-                  "code"
+                  "password"
                 ]
               }
             }

@@ -3,10 +3,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Input } from '@clinic/ui';
 import * as authApi from '../api/auth';
+import { applySession } from '../api/client';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import AuthLayout from '../layout/AuthLayout';
 
-/** The invitation link: choose a password, then continue to the authenticator set-up. */
+/** The invitation link: choose a password. #694: that is the whole sign-in now, so the link ends inside the console. */
 export default function AcceptInvite() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -29,6 +30,12 @@ export default function AcceptInvite() {
     setLoading(true);
     try {
       const result = await authApi.acceptInvite(token, password);
+      // #694: the chosen password is the whole credential now; the invitation ends signed in, not at an authenticator set-up.
+      if (authApi.isSession(result)) {
+        applySession(result.access_token, result.expires_in);
+        navigate('/', { replace: true });
+        return;
+      }
       navigate('/factor-setup', { state: { challenge_token: result.challenge_token }, replace: true });
     } catch (err) {
       setFromError(err);

@@ -30,7 +30,15 @@ export const login = async (req: Request, res: Response) => {
   const { email, password } = req.body as { email: string; password: string };
   // The attempted e-mail is recorded (an unknown one has no administrator to name); never the password.
   setAuditContext(res, { changes: { email: String(email).trim().toLowerCase().slice(0, 255) } });
-  return successResponse(res, await service.login(email, password, context(req)), 'messages.platform_challenge');
+  const result = await service.login(email, password, context(req));
+  // #694: with no second step the password sign-in answers with the session itself - the same body and the same cookie the second step used to
+  // produce - so a console that reverses the decision gets the challenge branch back unchanged.
+  if ('refreshToken' in result) {
+    auditAdmin(res, result.admin);
+    setSessionCookie(res, result.refreshToken, cookieTarget);
+    return successResponse(res, withoutRefreshToken(result), 'messages.login_success');
+  }
+  return successResponse(res, result, 'messages.platform_challenge');
 };
 
 export const factorSetup = async (req: Request, res: Response) =>
@@ -76,7 +84,8 @@ export const logout = async (req: Request, res: Response) => {
 
 export const stepUp = async (req: Request, res: Response) => {
   const admin = currentAdmin(req);
-  return successResponse(res, await service.stepUp(admin.id, admin.sid, String(req.body.code)));
+  // #694: the credential is the password, re-entered. The code field comes back with the flag.
+  return successResponse(res, await service.stepUp(admin.id, admin.sid, { code: req.body?.code, password: req.body?.password }));
 };
 
 export const me = async (req: Request, res: Response) => successResponse(res, await service.me(currentAdmin(req).id));
@@ -96,7 +105,13 @@ export const recoveryCodes = async (req: Request, res: Response) =>
 
 export const acceptInvite = async (req: Request, res: Response) => {
   const { token, password } = req.body as { token: string; password: string };
-  return successResponse(res, await service.acceptInvite(token, password), 'messages.platform_challenge');
+  const result = await service.acceptInvite(token, password, context(req));
+  if ('refreshToken' in result) {
+    auditAdmin(res, result.admin);
+    setSessionCookie(res, result.refreshToken, cookieTarget);
+    return successResponse(res, withoutRefreshToken(result), 'messages.login_success');
+  }
+  return successResponse(res, result, 'messages.platform_challenge');
 };
 
 // ---- 028 US10: passkeys --------------------------------------------------------------------------------------------------
