@@ -2095,6 +2095,9 @@
   },
   "modules": {
     "core": {
+      "accounting": {
+        "name": "المحاسبة"
+      },
       "patients": {
         "name": "المرضى"
       },
@@ -2116,11 +2119,20 @@
       "documents": {
         "name": "المستندات"
       },
+      "equipment": {
+        "name": "المعدات"
+      },
+      "inventory": {
+        "name": "المخزون"
+      },
       "plans": {
         "name": "الخطط العلاجية"
       },
       "prescriptions": {
         "name": "الوصفات الطبية"
+      },
+      "procurement": {
+        "name": "المشتريات"
       },
       "billing": {
         "name": "الفوترة والمدفوعات",
@@ -2165,6 +2177,9 @@
       }
     },
     "org": {
+      "custom_domains": {
+        "name": "النطاقات الخاصة"
+      },
       "multibranch": {
         "name": "تعدد الفروع"
       }
