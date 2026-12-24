@@ -60,6 +60,8 @@ const lockPaymentEpisode = async (tx: invoiceRepo.Tx, invoiceId: string, actor: 
  */
 
 export type Actor = invoiceService.Actor;
+/** What the caller's Invoices Read grants: `all`, `summary` (a doctor's, which shows no payment rows) or nothing at all. */
+export type InvoiceRead = 'all' | 'summary' | 'none';
 export type RequestMeta = invoiceService.RequestMeta;
 
 const moneyOf = (d: { toString(): string }) => money(d.toString());
@@ -573,13 +575,19 @@ export const refundPayment = async (paymentId: string, input: RefundInput, actor
  * in a branch the reader does not work in is not theirs to read (`403`, `billing.payment_branch_forbidden`). The `404` this route used
  * to answer for a payment on the reader's own screen was the defect: it said the payment was missing when it was merely elsewhere.
  */
-export const paymentTicket = async (id: string, actor: Actor) => {
+export const paymentTicket = async (id: string, actor: Actor, invoiceRead: InvoiceRead) => {
+  // The boundary recorded on #446 (an agent-recorded note of the owner's answer, not his own words): the ticket follows the invoice
+  // rather than the collector, and a non-reader stays refused. Nothing widens here - this restores the refusals that note lists. A
+  // summary reader (a doctor) is shown no payment rows at all, so the ticket is not theirs either; a caller with no Invoices Read
+  // gets the answer a payment outside this organisation gets, because the ticket is not a way into an invoice.
+  if (invoiceRead !== 'all') throw notFound('billing.payment_not_found');
   const row = await repo.findForTicket(id, actor.organization_id);
   if (!row) throw notFound('billing.payment_not_found');
   if (!worksIn(row.invoice.branch_id)) throw forbidden('billing.payment_branch_forbidden');
   const documents = await runDocumentsOf(actor.organization_id, row.invoice.id);
   const document = documents.find((d) => d.kind === 'invoice' && d.buyer_kind === 'patient') ?? null;
   // The ticket shows what the invoice's own print shows: `payment.ticket.ts` draws the Phase 1 QR only when the invoice carries its
-  // seller row, the same `einvoice_seller && einvoice_qr` rule `invoice.service` uses to build `phase1` for the PDF.
+  // seller row, the same `einvoice_seller && einvoice_qr` rule `invoice.service` uses to build `phase1` for the PDF. The QR question
+  // is left exactly as it was here: #446 records field visibility as undecided between the two owners, so this change does not settle it.
   return buildTicket(row, { documentQr: document ? { qr: document.qr, test: document.test } : null });
 };

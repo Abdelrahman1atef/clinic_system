@@ -4,6 +4,7 @@ import * as paymentService from './payment.service';
 import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
+import * as permissionService from '../permission/permission.service';
 import { clientIp, userAgent } from '../../shared/request-meta';
 import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 import * as refundApproval from './payment.refund-approval';
@@ -86,5 +87,12 @@ export const withdrawRefundRequest = async (req: Request, res: Response) =>
  * payments stay whole". So `scopeOf` is not consulted here, and the branch is checked in `paymentTicket`.
  */
 /** `GET /payments/:id/ticket` - v1.63.12, MVP §12 rule 46 (Payments Read, and a full invoice read). */
+/** #446: the ticket is a document of the invoice, so the caller's Invoices Read decides it - the same grants the invoice routes resolve. */
+const invoiceReadOf = async (req: Request): Promise<paymentService.InvoiceRead> => {
+  const grants = (await permissionService.effectivePermissions(currentUser(req).id)) ?? [];
+  const scope = permissionService.permissionScopes(grants)['invoices:read'];
+  return scope === 'all' || scope === 'summary' ? scope : 'none';
+};
+
 export const getTicket = async (req: Request, res: Response) =>
-  successResponse(res, await paymentService.paymentTicket(req.params.id as string, actorOf(req)));
+  successResponse(res, await paymentService.paymentTicket(req.params.id as string, actorOf(req), await invoiceReadOf(req)));

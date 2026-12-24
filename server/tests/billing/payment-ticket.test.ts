@@ -2,7 +2,7 @@ import request from 'supertest';
 import { Prisma } from '@prisma/client';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { bearer } from '../setup/auth';
+import { bearer, loginAs } from '../setup/auth';
 import { msg } from '../setup/i18n';
 import { seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 
@@ -156,6 +156,32 @@ describe('billing: the collection ticket of a payment (§12 rule 46)', () => {
     // with the seller row the invoice's own print draws it, and so does the ticket
     await prisma.invoice.update({ where: { id: invoiceId }, data: { einvoice_seller: { name: 'Clinic', vat_number: '300000000000003' } } });
     expect((await ticket(ctx.receptionist.token, first.id)).body.data.qr).toEqual({ text: 'QRTEXT-PHASE1', test: false });
+  });
+
+  // The boundary recorded on #446 (an agent-recorded note of the owner's answer): a non-reader stays refused. A doctor's Invoices Read
+  // is `summary`, which shows no payment rows at all, so the ticket is not theirs - even when the invoice is attributed to them.
+  it('a summary invoice reader is refused', async () => {
+    // The invoice is the fixture doctor's own (the visit was started by them, so the attribution is already recorded and the trigger
+    // that keeps it immutable refuses any rewrite), and they still do not get the ticket: a summary read shows no payment rows.
+    expect((await ticket(ctx.doctor.token, first.id)).status).toBe(404);
+  });
+
+  // The other half of the same boundary: no Invoices Read at all. Payments Read alone is not a way into an invoice's data, so the
+  // refusal is the one a payment outside this organisation gets.
+  it('a reader who cannot read the invoice at all is refused - the ticket is not a way into an invoice', async () => {
+    const role = await prisma.role.create({ data: { organization_id: ctx.organizationId, name: 'Till only', slug: 'till-only' } });
+    const read = await prisma.permission.findUniqueOrThrow({ where: { resource_action: { resource: 'payments', action: 'read' } } });
+    await prisma.rolePermission.create({ data: { role_id: role.id, permission_id: read.id, scope: 'all' } });
+    const bcrypt = await import('bcryptjs');
+    const { ADMIN_PASSWORD } = await import('../setup/auth');
+    await prisma.user.create({
+      data: {
+        organization_id: ctx.organizationId, branch_id: ctx.branchId, email: 'till-only@test.clinic', password_hash: await bcrypt.hash(ADMIN_PASSWORD, 4),
+        first_name: 'Till', last_name: 'Only', user_roles: { create: [{ role_id: role.id }] },
+      },
+    });
+    const till = await loginAs(app, 'till-only@test.clinic');
+    expect((await ticket(till, first.id)).status).toBe(404);
   });
 
   it('a payment in another organization is refused', async () => {
