@@ -7,7 +7,7 @@ import { SERVICE_FIELDS } from './service.constants';
 import { runAsOrganization } from '../../shared/request-context';
 import { amount } from '../../shared/currency-context';
 import * as serviceCategoryService from '../service-category/service-category.service';
-import { DENTAL_CATALOGUE, DENTAL_CATEGORIES, dentalDefaultPrice, dentalReferencePrice } from './dental-catalogue.seed';
+import { DENTAL_CATALOGUE, DENTAL_CATEGORIES, dentalDefaultPrice, dentalPreparedPrice, dentalReferencePrice } from './dental-catalogue.seed';
 
 export interface Actor {
   branch_id: string;
@@ -133,6 +133,10 @@ const seedBranchServicesIn = async (
   const categoryIds = await serviceCategoryService.seedDentalCategories(organization_id, DENTAL_CATEGORIES);
   const currency = await repo.findOrganizationCurrency(organization_id);
   const useSarReferencePrices = currency?.toUpperCase() === 'SAR';
+  // Owner instruction 2026-12-24: the catalogue ships prepared Egyptian starting prices, to be reviewed and adjusted by
+  // the clinic rather than filled in by hand before the price list is usable. A clinic billing in EGP gets those; a
+  // clinic in any other currency still gets its own prices to set, because a prepared EGP number is not a price there.
+  const usePreparedEgpPrices = currency?.toUpperCase() === 'EGP';
   const usedCodes = await repo.findCodesOfOrganization(organization_id);
   existing = await repo.findSeedCandidatesOfBranch(branch_id);
   const claimed = new Set<string>();
@@ -143,12 +147,17 @@ const seedBranchServicesIn = async (
     const categoryId = categoryIds.get(seed.category.toLowerCase());
     if (!categoryId) throw new AppError(500, 'service.category_not_found');
     const referenceRange = dentalReferencePrice(seed.price);
-    const referenceTextEn = referenceRange
-      ? `Approximate source reference: ${referenceRange}. ${useSarReferencePrices ? 'Editable default uses the range midpoint.' : 'Set the local price before activation.'}`
-      : 'No source price was supplied. Set a clinic price before activation.';
-    const referenceTextAr = referenceRange
-      ? `السعر التقريبي في المصدر: ${referenceRange}. ${useSarReferencePrices ? 'السعر الافتراضي القابل للتعديل هو منتصف النطاق.' : 'يُحدد السعر المحلي قبل التفعيل.'}`
-      : 'لم يرد سعر في المصدر. يُحدد سعر العيادة قبل التفعيل.';
+    const preparedPrice = usePreparedEgpPrices ? dentalPreparedPrice(seed) : null;
+    const referenceTextEn = preparedPrice !== null
+      ? `Prepared starting price: ${preparedPrice} EGP. A starting price prepared for review, not approved pricing - adjust it before it is quoted.${referenceRange ? ` Source reference: ${referenceRange}.` : ''}`
+      : referenceRange
+        ? `Approximate source reference: ${referenceRange}. ${useSarReferencePrices ? 'Editable default uses the range midpoint.' : 'Set the local price before activation.'}`
+        : 'No source price was supplied. Set a clinic price before activation.';
+    const referenceTextAr = preparedPrice !== null
+      ? `سعر بداية مُجهَّز: ${preparedPrice} جنيهًا مصريًا. سعر بداية أُعد للمراجعة وليس تسعيرًا معتمدًا - يُعدَّل قبل الاستشهاد به للمريض.${referenceRange ? ` السعر التقريبي في المصدر: ${referenceRange}.` : ''}`
+      : referenceRange
+        ? `السعر التقريبي في المصدر: ${referenceRange}. ${useSarReferencePrices ? 'السعر الافتراضي القابل للتعديل هو منتصف النطاق.' : 'يُحدد السعر المحلي قبل التفعيل.'}`
+        : 'لم يرد سعر في المصدر. يُحدد سعر العيادة قبل التفعيل.';
     const sourceNameNote = `Source catalogue name: ${seed.name} / ${seed.name_ar}. ${seed.code ? `Source code: ${seed.code}. ` : ''}${referenceTextEn}\nاسم الخدمة في القائمة: ${seed.name} / ${seed.name_ar}. ${seed.code ? `كود المصدر: ${seed.code}. ` : ''}${referenceTextAr}`;
 
     if (row) {
@@ -167,8 +176,14 @@ const seedBranchServicesIn = async (
       ? `${seed.review.en}\n${seed.review.ar}\n${referenceTextEn}\n${referenceTextAr}`
       : `${referenceTextEn}\n${referenceTextAr}`;
     const code = seed.code && !usedCodes.has(seed.code) ? seed.code : null;
-    const default_price = useSarReferencePrices ? dentalDefaultPrice(seed) : 0;
-    const status = useSarReferencePrices && seed.price && !seed.review ? 'active' : 'inactive';
+    const default_price = useSarReferencePrices
+      ? dentalDefaultPrice(seed)
+      : preparedPrice !== null
+        ? preparedPrice
+        : 0;
+    // An entry whose own scope is unresolved stays inactive whatever its price: a prepared number does not answer the
+    // question its `review` note asks, and a service nobody can bill correctly is worse than one that is not listed.
+    const status = ((useSarReferencePrices && seed.price) || preparedPrice !== null) && !seed.review ? 'active' : 'inactive';
     await repo.createMany([{
       branch_id,
       organization_id,

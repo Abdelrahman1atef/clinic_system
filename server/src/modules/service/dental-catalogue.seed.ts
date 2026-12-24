@@ -196,3 +196,142 @@ export const dentalReferencePrice = (price: DentalCatalogueSeed['price']): strin
   if (price.max === undefined) return `SAR ${amount(price.min)}`;
   return `SAR ${amount(price.min)}–${amount(price.max)}${price.above ? '+' : ''}`;
 };
+
+/**
+ * Prepared starting prices in Egyptian pounds (EGP), one for every catalogue entry above, for a clinic that bills in EGP.
+ *
+ * Owner instruction 2026-12-24: «جهزها وخلاص تبقا تتعدل بعدين» - prepare them, they can be adjusted later. So these are
+ * starting prices, not approved pricing: the clinic reviews this list and edits any line it disagrees with, and none of
+ * it is a quote to a patient until the clinic says so. One number per line, keyed by the entry's English name: correct a
+ * price by editing that number and nothing else.
+ *
+ * Where the numbers come from, 2026-12-24. The anchors are the midpoints of the Mansoura market ranges imdent publishes
+ * for Delta clinics (`imdent.com/clinics/mantsr-gswd554w`, "الأسعار المعتادة في المنطقة"): examination 200-320,
+ * pediatric dentistry 400-650, extraction/surgery 480-780, periodontics 720-1200, cosmetic filling 640-1000,
+ * endodontics 1600-2600, veneers 3600-5800, orthodontics 14000-23000, implants 16000-26000, zirconia crown 4000-6500,
+ * whitening 3200-5200. Services those ranges do not name are set from the published Cairo price list at
+ * `capitaldental.clinic/faq` (crown 8000, filling from 2000, root canal from 3500, simple extraction from 1500, surgical
+ * 5000, deep cleaning from 2500, denture from 15000, abutment from 4000, children's filling 1500, children's root canal
+ * 2000, children's crown 2000, fluoride 1000, full-arch implant from 250000) brought down to Delta levels by the ratio
+ * the anchored pairs show - roughly 0.4 to 0.65 of the Cairo figure.
+ *
+ * Unit: one service unit, whichever the entry's own name states - one tooth, one quadrant, one arch, one case, one hour.
+ * Currency: EGP, and this table is in no other currency.
+ */
+export const EGP_STARTING_PRICES: Readonly<Record<string, number>> = {
+  'Initial / Periodic Examination': 260,
+  'Specialist Consultation': 350,
+  'Emergency Visit': 400,
+  'Periapical Radiograph': 100,
+  'Panoramic Radiograph': 350,
+  'CBCT Scan': 1200,
+  'Bitewing Radiograph': 120,
+  'Pulp Vitality Test': 100,
+  'Comprehensive Oral Evaluation': 300,
+  'Simple Prophylaxis / Scaling': 850,
+  'Topical Fluoride Application': 500,
+  'Pit and Fissure Sealant': 400,
+  'Space Maintainer': 900,
+  'Child Prophylaxis': 450,
+  'Composite Filling — Anterior': 820,
+  'Composite Filling — Posterior': 950,
+  'Amalgam Filling': 550,
+  'Build-up with Composite': 1000,
+  'Inlay': 2500,
+  'Onlay': 2800,
+  'Porcelain Crown': 4500,
+  'Zirconia Crown': 5250,
+  'Veneer — per Tooth': 4700,
+  'Post and Core': 1000,
+  'Metal Crown': 2000,
+  'Direct / Indirect Pulp Cap': 700,
+  'Pulpotomy': 900,
+  'Root Canal Therapy — Anterior / Premolar': 1800,
+  'Root Canal Therapy — Molar': 2600,
+  'Endodontic Retreatment': 3200,
+  'Apicoectomy': 3000,
+  'Scaling and Root Planing — per Quadrant': 1100,
+  'Periodontal Maintenance': 800,
+  'Gingival Flap Surgery': 3500,
+  'Bone Graft': 3500,
+  'Soft Tissue / Gum Graft': 4500,
+  'Crown Lengthening': 3000,
+  'Laser Gum Reshaping': 5000,
+  'Complete Acrylic Denture': 7500,
+  'Partial Denture': 5000,
+  'Overdenture — Two Implants': 30000,
+  'Denture Repair': 700,
+  'Denture Reline': 900,
+  'Immediate Denture': 8000,
+  'Facial Prosthesis': 15000,
+  'Nasal Prosthesis': 12000,
+  'Ocular Prosthesis': 12000,
+  'Radiation Stent': 5000,
+  'Implant Crown': 5250,
+  'Implant Placement — Fixture Only': 21000,
+  'Implant and Crown Package': 26000,
+  'Sinus Lift': 12000,
+  'Implant Exposure': 2000,
+  'Implant Removal': 3000,
+  'Peri-implantitis Debridement': 2000,
+  'Implant Maintenance': 1000,
+  'Dental Bridge — per Unit': 5250,
+  'Implant-supported Bridge': 12000,
+  'Bridge Retainer': 5250,
+  'Pontic': 4500,
+  'Simple Extraction': 630,
+  'Surgical Extraction / Wisdom Tooth Removal': 2500,
+  'Cyst Excision': 4000,
+  'Biopsy': 2000,
+  'Orthognathic Surgery': 120000,
+  'Jaw Fracture Treatment': 40000,
+  'TMJ Disorder Management': 2000,
+  'Fixed Metal Braces — Full Case': 18000,
+  'Ceramic Braces': 22000,
+  'Clear Aligner Therapy': 35000,
+  'Lingual Braces': 40000,
+  'Removable Orthodontic Appliance': 4000,
+  'Orthodontic Retainer': 1500,
+  'Pediatric Orthodontics — Phase I': 12000,
+  'Local Anesthesia': 150,
+  'Nitrous Oxide Sedation': 800,
+  'IV Sedation': 2500,
+  'General Anesthesia': 5000,
+  'Tooth Sensitivity Treatment': 600,
+  'Dental Trauma Management': 1500,
+  'Abscess Drainage': 700,
+  'Oral Cancer Screening': 400,
+  'Halitosis Treatment': 500,
+  'Moderate Sedation': 1500,
+  'Emergency Pain Relief': 400,
+  'Oral Appliance for Sleep Apnea': 4000,
+  'Snoring Prevention Device': 3000,
+  'Stainless Steel Crown — Primary Tooth': 2000,
+  'Pediatric Filling': 550,
+  'Pulpectomy — Primary Tooth': 1200,
+  'Pediatric Crown — Material Unspecified': 2000,
+  'Primary Tooth Extraction': 400,
+  'Dental Treatment under General Anesthesia': 8000,
+  'Laser Teeth Whitening': 4200,
+  'Home Whitening with Custom Trays': 2500,
+  'Hollywood Smile — Eight Teeth': 32000,
+  'Anterior Composite Bonding — per Tooth': 900,
+  'Resin Infiltration — Icon': 1200,
+};
+
+/** The prepared EGP starting price of one catalogue entry. A missing price is the blank this table exists to remove, so it throws. */
+export const dentalPreparedPrice = (entry: DentalCatalogueSeed): number => {
+  const prepared = EGP_STARTING_PRICES[entry.name];
+  if (prepared === undefined) throw new Error(`no prepared EGP price for the catalogue entry "${entry.name}"`);
+  return prepared;
+};
+
+/** The entries the table is missing, so a call site can refuse to seed half a price list. Empty is the only good answer. */
+export const catalogueEntriesWithoutPreparedPrice = (): string[] =>
+  DENTAL_CATALOGUE.filter((entry) => EGP_STARTING_PRICES[entry.name] === undefined).map((entry) => entry.name);
+
+/** Keys in the table that no longer name a catalogue entry - a renamed entry leaves its old price behind otherwise. */
+export const preparedPricesWithoutCatalogueEntry = (): string[] => {
+  const names = new Set(DENTAL_CATALOGUE.map((entry) => entry.name));
+  return Object.keys(EGP_STARTING_PRICES).filter((name) => !names.has(name));
+};
