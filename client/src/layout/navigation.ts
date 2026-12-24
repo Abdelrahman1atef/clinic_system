@@ -66,6 +66,9 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/billing/accounting/payers', labelKey: 'accounting.payer_review.title', icon: FileText, permissions: ['invoices:read'], tier: 'occasional' },
       { to: '/billing/accounting/payroll', labelKey: 'accounting.payroll.title', icon: Wallet, permissions: ['accounting_payroll:read'], tier: 'occasional' },
       { to: '/billing/accounting/operations', labelKey: 'accounting.operations.title', icon: Layers, permissions: ['accounting:read'], tier: 'occasional' },
+      // Owner ruling of 2026-12-23: the accountant reads inventory and purchasing - either capability's read opens it, and
+      // the page itself has no write on it.
+      { to: '/billing/accounting/inventory', labelKey: 'accounting.inventory.title', icon: Layers, permissions: ['inventory:read', 'procurement:read'], tier: 'occasional' },
       { to: '/billing/accounting/reports', labelKey: 'accounting.reports_workspace.title', icon: ChartColumn, permissions: ['accounting:read'], tier: 'occasional' },
       // 079 (#136): the queue the monthly close counts - it had an API and no screen, so the count could not be cleared in the app.
       { to: '/billing/accounting/cost-allocations', labelKey: 'accounting.cost_allocations.title', icon: Scale, permissions: ['accounting:read'], tier: 'occasional' },

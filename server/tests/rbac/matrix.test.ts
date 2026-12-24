@@ -8,6 +8,7 @@ import type { SystemRoleSlug } from '../../src/config/permissions';
 import { storage, documentKey } from '../../src/shared/storage';
 import { nowInZone, parseDate } from '../../src/shared/time';
 import { giveDermatology, PNG } from '../derm/fixtures';
+import { bust } from '../../src/modules/entitlement/entitlement.service';
 
 /**
  * SC-001 / SC-004: every system role is driven against every guarded route and must match the
@@ -86,6 +87,17 @@ const readsPracticeReports = (slug: SystemRoleSlug) => ['owner', 'admin', 'docto
 const readsOutstandingReport = (slug: SystemRoleSlug) => ['owner', 'admin', 'accountant'].includes(slug);
 
 const ROUTES: GuardedRoute[] = [
+  // Owner ruling of 2026-12-23: the accountant reads inventory and purchasing. These five read routes take either the accounting
+  // book's grant or the capability's own pair; every write below still asks for `accounting:prepare`, which the accountant does not hold.
+  { method: 'get', path: () => '/api/v1/accounting/stock-items', permission: ['accounting:read', 'inventory:read'], any: true },
+  { method: 'get', path: () => '/api/v1/accounting/stock-balances', permission: ['accounting:read', 'inventory:read'], any: true },
+  { method: 'get', path: () => '/api/v1/accounting/stock-movements', permission: ['accounting:read', 'inventory:read'], any: true },
+  { method: 'get', path: () => '/api/v1/accounting/suppliers', permission: ['accounting:read', 'procurement:read'], any: true },
+  { method: 'get', path: () => '/api/v1/accounting/supplier-bills', permission: ['accounting:read', 'procurement:read'], any: true },
+  { method: 'post', path: () => '/api/v1/accounting/stock-items', permission: 'accounting:prepare',
+    body: () => ({ sku: `SKU-${Math.random().toString(36).slice(2, 8)}`, name: 'probe item', unit: 'box' }) },
+  { method: 'post', path: () => '/api/v1/accounting/suppliers', permission: 'accounting:prepare',
+    body: () => ({ code: `SUP-${Math.random().toString(36).slice(2, 8)}`, name: 'probe supplier' }) },
   { method: 'get', path: () => '/api/v1/staff-chat/settings', permission: 'staff_chat:manage' },
   { method: 'put', path: () => '/api/v1/staff-chat/settings', permission: 'staff_chat:manage', body: () => ({ enabled: false }) },
   { method: 'put', path: (c) => `/api/v1/staff-chat/members/${c.userId}`, permission: 'staff_chat:manage', body: () => ({ enabled: false }) },
@@ -817,6 +829,13 @@ describe('spec §20 permission matrix', () => {
     // 038 — the clinic holds Dermatology (the module gate would otherwise refuse every write); one lesion with an awaiting
     // biopsy and a photo consent for the probes.
     await giveDermatology(ctx.organizationId);
+    // #628 - the clinic holds Accounting too. Without the entitlement the gate drops `accounting:*` before the route sees it and
+    // answers 403 `module_not_entitled`, which the matrix cannot tell apart from a missing permission: the two POST rows added
+    // for the accountant's ruling were the first accounting routes in this file, so the gap surfaced there. The write still
+    // cannot succeed - `activeBook()` answers 409 on a clinic with no activated book - and 409 is what "allowed" means here.
+    await prisma.tenantFeatureOverride.create({ data: { organization_id: ctx.organizationId, key: 'core.accounting', enabled: true,
+      reason: 'The RBAC matrix probes the accounting read and write routes', ends_at: new Date(Date.now() + 86_400_000), set_by: ctx.userId } });
+    await bust(ctx.organizationId);
     ctx.lesionId = (
       await prisma.dermLesion.create({
         data: { organization_id: ctx.organizationId, patient_id: patient.id, number: 1, body_site: 'trunk', view: 'back', pos_x: 0.5, pos_y: 0.5, lesion_type: 'naevus', created_by: ctx.userId },
@@ -1049,11 +1068,15 @@ describe('spec §20 permission matrix', () => {
         : route.body
           ? await req.send(route.body(ctx))
           : await req;
+      // #628: a refusal has to say which refusal it was. `module_not_entitled` means the plan dropped the pair before the
+      // route ran; a plain `errors.forbidden` means the guard refused. Without the body the log only shows the status.
+      const seen = `${route.method.toUpperCase()} ${route.path(ctx)} as ${slug} -> ${res.status}${
+        res.status >= 400 ? ` ${JSON.stringify(res.body)}` : ''}`;
       if (allowed) {
-        expect(res.status).not.toBe(403);
+        if (res.status === 403) throw new Error(`role should be allowed, got 403: ${seen}`);
         expect(res.status).toBeLessThan(500);
       } else {
-        expect(res.status).toBe(403);
+        if (res.status !== 403) throw new Error(`role should be refused, got: ${seen}`);
         expect(res.body.status).toBe('error');
       }
     });

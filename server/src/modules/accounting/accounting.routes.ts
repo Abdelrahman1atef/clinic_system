@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.middleware';
-import { requirePermission, requireRoles } from '../../middleware/role.middleware';
+import { requireAnyPermission, requirePermission, requireRoles } from '../../middleware/role.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
 import { activateOpening, approvePlanAllocation, createBookSetup, getBookSetup, listAccountingAccounts, listAccountingEvents, listPlanAllocations, preparePlanAllocation, previewBankStatementCsv, retryAccountingEvent, updateBookReminders } from './accounting.controller';
 import { validateAccountingEventId, validateAccountingEventStatus, validateBankCsvPreview, validateBankStatementImport, validateBankStatementId, validateBankStatementMatch, validateBookReminders, validateBookSetup, validateOpening, validatePlanAllocation, validatePlanAllocationId } from './accounting.validator';
@@ -50,15 +50,18 @@ router.get('/allocations', requirePermission('accounting', 'read'), listPlanAllo
 router.post('/events/:id/retry', requirePermission('accounting', 'reconcile'), validateAccountingEventId, validateRequestWith(422), retryAccountingEvent);
 router.post('/treatment-plans/:planId/allocations', requirePermission('accounting', 'prepare'), validatePlanAllocation, validateRequestWith(422), preparePlanAllocation);
 router.post('/allocations/:allocationId/approve', requirePermission('accounting', 'approve'), validatePlanAllocationId, validateRequestWith(422), approvePlanAllocation);
-router.get('/suppliers', requirePermission('accounting', 'read'), listAccountingSuppliers);
+// Owner ruling of 2026-12-23: the Accountant reads stock and purchasing without the accounting book's own grants. These five
+// read routes accept the capability pair or `accounting:read`; every write below still asks for `accounting:prepare` (or
+// `disburse` / `approve`), which the Accountant does not hold - so the read widens and nothing else does.
+router.get('/suppliers', requireAnyPermission(['accounting', 'read'], ['procurement', 'read']), listAccountingSuppliers);
 router.post('/suppliers', requirePermission('accounting', 'prepare'), validateSupplier, validateRequestWith(422), createAccountingSupplier);
-router.get('/stock-balances', requirePermission('accounting', 'read'), listAccountingStockBalances);
-router.get('/stock-items', requirePermission('accounting', 'read'), listAccountingStockItems);
-router.get('/stock-movements', requirePermission('accounting', 'read'), validateStockMovementQuery, validateRequestWith(422), listAccountingStockMovements);
+router.get('/stock-balances', requireAnyPermission(['accounting', 'read'], ['inventory', 'read']), listAccountingStockBalances);
+router.get('/stock-items', requireAnyPermission(['accounting', 'read'], ['inventory', 'read']), listAccountingStockItems);
+router.get('/stock-movements', requireAnyPermission(['accounting', 'read'], ['inventory', 'read']), validateStockMovementQuery, validateRequestWith(422), listAccountingStockMovements);
 router.post('/stock-items', requirePermission('accounting', 'prepare'), validateStockItem, validateRequestWith(422), createAccountingStockItem);
 router.post('/receipts', requirePermission('accounting', 'prepare'), validateStockReceipt, validateRequestWith(422), receiveAccountingStock);
 router.post('/stock-movements', requirePermission('accounting', 'prepare'), validateStockMovement, validateRequestWith(422), createAccountingStockMovement);
-router.get('/supplier-bills', requirePermission('accounting', 'read'), listAccountingSupplierBills);
+router.get('/supplier-bills', requireAnyPermission(['accounting', 'read'], ['procurement', 'read']), listAccountingSupplierBills);
 router.post('/supplier-bills', requirePermission('accounting', 'prepare'), validateSupplierBill, validateRequestWith(422), createAccountingSupplierBill);
 router.post('/supplier-bills/:billId/payments', requirePermission('accounting', 'disburse'), validateSupplierPayment, validateRequestWith(422), payAccountingSupplierBill);
 router.get('/cost-schedules', requirePermission('accounting', 'read'), listAccountingCostSchedules);

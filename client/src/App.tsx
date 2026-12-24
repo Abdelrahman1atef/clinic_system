@@ -77,6 +77,7 @@ const AccountingAdvances = lazy(() => import('./components/accounting/Accounting
 const AccountingPayerReview = lazy(() => import('./components/accounting/AccountingPayerReview'));
 const AccountingPayroll = lazy(() => import('./components/accounting/AccountingPayroll'));
 const AccountingOperations = lazy(() => import('./components/accounting/AccountingOperations'));
+const InventoryPurchasing = lazy(() => import('./components/accounting/InventoryPurchasing'));
 const AccountingReports = lazy(() => import('./components/accounting/AccountingReports'));
 const AccountingCostAllocations = lazy(() => import('./components/accounting/AccountingCostAllocations'));
 // v1.63.13 (MVP §12 rule 47): the cash counts and their review (Cash Counts Read).
@@ -246,6 +247,7 @@ export function AppRoutes() {
         <Route path="billing/accounting/payers" element={<RequirePermission permission="invoices:read"><LazyPage><AccountingPayerReview /></LazyPage></RequirePermission>} />
         <Route path="billing/accounting/payroll" element={<RequirePermission permission="accounting_payroll:read"><LazyPage><AccountingPayroll /></LazyPage></RequirePermission>} />
         <Route path="billing/accounting/operations" element={<RequirePermission permission="accounting:read"><LazyPage><AccountingOperations /></LazyPage></RequirePermission>} />
+        <Route path="billing/accounting/inventory" element={<RequirePermission permission={['inventory:read', 'procurement:read']}><LazyPage><InventoryPurchasing /></LazyPage></RequirePermission>} />
         <Route path="billing/accounting/reports" element={<RequirePermission permission="accounting:read"><LazyPage><AccountingReports /></LazyPage></RequirePermission>} />
         <Route path="billing/accounting/cost-allocations" element={<RequirePermission permission="accounting:read"><LazyPage><AccountingCostAllocations /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices/:id" element={<RequirePermission permission="invoices:read"><LazyPage><Invoice /></LazyPage></RequirePermission>} />
