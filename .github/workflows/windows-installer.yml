@@ -1133,6 +1133,11 @@ jobs:
           if ($code -ne 1) { throw ('a wrong recovery code answered ' + $code + ' instead of 1: ' + $said) }
           if ($said -notmatch 'not the recovery code for this installation') { throw ('the refusal did not name the code as the reason: ' + $said) }
           Write-Host 'the reset tool runs from the chosen folder, and refuses a wrong code there'
+          # **The step ends on its own verdict, not on the last thing it ran.** The runner's wrapper closes a step with `exit $LASTEXITCODE`, so the 1 that
+          # the tool returned on purpose - the case this step asserts - becomes the step's failure the moment the script ends. Every assertion above had
+          # passed and the step still went red. `windows-recovery.yml` already ends its deliberate-negative case with `exit 0` for the same reason; this is
+          # that idiom, here.
+          exit 0
 
       # 079 (#434): the setup now records the clinic it was given, and this is the only place that can prove it on a real install. The unit case drives
       # the script; this reads the record the setup actually left on the machine, after an install that created a clinic from the environment values
