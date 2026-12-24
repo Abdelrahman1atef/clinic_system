@@ -65,8 +65,12 @@ export const registry: ExportSpec[] = [
     // `margins` check already proves, and repeating it here would say nothing new. The footer strip is the line a reader
     // uses to know the page is complete, so its baseline is pinned too.
     blocks: [
-      { name: 'the totals panel', line: 'Patient balance', edge: 'left', at: 416.3, lang: 'en' },
-      { name: 'the totals panel', line: 'رصيد المريض', edge: 'right', at: 223.0, lang: 'ar' },
+      // #650 variant B: the totals panel is sized to its own measured content instead of a share of the sheet, so both edges moved with the labels'
+      // real width - 416.3 -> 437.3 in English, 223.0 -> 185.0 in Arabic. The Arabic move is the larger one, 38 pt against 21, and it is the point
+      // of the change: the character count over-estimated Arabic labels badly, and the values now end on the money column of the table above them
+      // rather than where that estimate put them.
+      { name: 'the totals panel', line: 'Patient balance', edge: 'left', at: 437.3, lang: 'en' },
+      { name: 'the totals panel', line: 'رصيد المريض', edge: 'right', at: 185.0, lang: 'ar' },
       // #484/#483: the footer strip is three lines on an invoice - who printed it, from where, and how to pay it - and
       // their order is part of the promise: a reader who sees the payment line where the clinic's name belongs is reading a
       // different document. Pinning each baseline pins the order, because 77.2 > 65.3 > 53.4 > 18.3 and a swap cannot match.

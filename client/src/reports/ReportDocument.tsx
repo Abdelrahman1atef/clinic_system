@@ -4,6 +4,7 @@ import { registerReportFonts, FONT_FAMILY } from './fonts';
 import { PageFooter, FOOTER_ROOM } from './PageFooter';
 import { getPrintContext } from './printContext';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
+import { textWidth } from './textWidth';
 import { PRINT } from './printStandard';
 import { footGap, isMeasuring, noteLayout } from './paperFit';
 import { WATERMARK_BOX, WATERMARK_OPACITY } from './watermark';
@@ -93,8 +94,10 @@ export const styles = StyleSheet.create({
   anchorLine: { fontSize: PRINT.type.small, lineHeight: PRINT.leading.small, color: '#555555' },
   /** A foot line that is not prose - the clinic's phone: digits grouped by spaces, laid out left to right so the groups keep their order on an Arabic page. */
   anchorLineLtr: { direction: 'ltr' as const },
-  // a totals block closes the figures of a document: one rule above it, the last row in bold
-  totalsBlock: { borderTopWidth: 0.75, borderTopColor: '#888888', paddingTop: PRINT.space.xs, marginTop: PRINT.space.xs },
+  // A totals block closes the figures of a document: no rules between its rows, one rule above the final total, and that row in bold (#650).
+  // The block itself carries no rule - a rule at its top would be a second one, and it drew the eye to the first row rather than to the total.
+  totalsBlock: { paddingTop: PRINT.space.xs, marginTop: PRINT.space.xs },
+  totalRule: { borderTopWidth: 0.75, borderTopColor: '#888888', paddingTop: PRINT.space.xs },
   // 053 (MVP v1.51 §28 RX15): an A5 page has narrower margins; a cancelled document is reprinted under a large mark.
   // 062 (tranche 4, the A5 prescription): the tighter print of an A5 page - a one-medicine prescription with its prescriber, boxes and QR is meant to fit one page
   headerA5: { marginBottom: PRINT.space.lg, borderBottomWidth: 0.5, borderBottomColor: '#bbbbbb', paddingBottom: PRINT.space.sm },
@@ -146,6 +149,28 @@ const WIDE_LABEL = 18;
  */
 export const blockIsWide = (lines: ReportLine[]): boolean =>
   lines.some((line) => line.label !== '' && (line.value.length > WIDE_VALUE || line.label.length > WIDE_LABEL));
+
+/**
+ * #650 (variant B): the width of a totals block's two columns, measured with the font that prints them rather than counted in characters.
+ *
+ * The label column is the width of the longest label plus one small gap, so the value sits directly beside its label instead of at a fixed share of the
+ * sheet: a character count over- and under-shoots by language (Arabic's glyphs are narrower than Latin's at the same count), and a share wide enough
+ * for a long Arabic label put the number half a page away from it. The value column is the width of the longest value at the weight it prints in - the
+ * final total is bold - so the column is as wide as the figures that fill it, and its end is the block's end, which is the reading margin the table
+ * above ends on: the amounts stay on the money column rather than drifting toward the middle.
+ *
+ * `textWidth` returns null while the face is not loaded (jsdom, a unit test): the character estimate is then the fallback, so a test that never renders
+ * a real font still lays a plausible block out.
+ */
+const totalsPanel = (labelled: ReportLine[]): { label: number; value: number } => {
+  const measured = (text: string, weight: number, fallback: number): number => textWidth(text, PRINT.type.body, weight) ?? text.length * fallback;
+  // The measured advance is the glyphs' own width; the drawn run carries the engine's own tracking on top of it, a few per cent wider at this size, so the
+  // column takes that margin before the gap. Without it the longest label wraps, which is the one thing this column exists to prevent.
+  const DRAWN = 1.12;
+  const label = Math.max(...labelled.map((line) => measured(line.label, 400, LABEL_CHAR) * DRAWN), 1) + PRINT.space.xs + 2;
+  const value = Math.max(...labelled.map((line, i) => measured(line.value, i === labelled.length - 1 ? 700 : 400, VALUE_CHAR) * DRAWN), 1) + 2;
+  return { label: Math.round(Math.min(210, Math.max(48, label))), value: Math.round(Math.min(160, Math.max(40, value))) };
+};
 
 /** A value with no Arabic letter (a date, an amount, a code) keeps its own left-to-right order inside a right-to-left block. */
 const ARABIC = /[؀-ۿ]/;
@@ -379,12 +404,7 @@ export const ReportSection = ({ title, lines, rtl, compact = false, variant = 's
    * width of the two. A fixed share of the page put a long Arabic label in a sliver and wrapped it; a share wide enough for that label put the label and its
    * number half a sheet apart. The panel is anchored to the end margin in both languages, so the two documents draw the same panel, mirrored.
    */
-  const panel = totals
-    ? {
-        label: Math.round(Math.min(210, Math.max(64, Math.max(...labelled.map((line) => line.label.length), 1) * LABEL_CHAR + PRINT.space.md * 2))),
-        value: Math.round(Math.min(160, Math.max(56, Math.max(...labelled.map((line) => line.value.length), 1) * VALUE_CHAR))),
-      }
-    : null;
+  const panel = totals ? totalsPanel(labelled) : null;
   return (
     <View style={compact ? styles.sectionA5 : styles.section}>
       {!totals && heading}
@@ -393,8 +413,8 @@ export const ReportSection = ({ title, lines, rtl, compact = false, variant = 's
         <View style={[styles.totalsBlock, anchor, { width: panel.label + panel.value }]}>
           {heading}
           {labelled.map((line, i) => (
-            <View key={i} style={rtl ? styles.lineReverse : styles.line}>
-              <Text style={[styles.label, { width: panel.label }, rtl ? styles.gapRtl : styles.gapLtr]}>{line.label}</Text>
+            <View key={i} style={[rtl ? styles.lineReverse : styles.line, ...(i === labelled.length - 1 ? [styles.totalRule] : [])]}>
+              <Text style={[styles.label, { width: panel.label, flexShrink: 0 }, rtl ? styles.gapRtl : styles.gapLtr]}>{line.label}</Text>
               <Text style={[...valueStyles(line.value, rtl), { width: panel.value }, ...(i === labelled.length - 1 ? [styles.total] : [])]}>{line.value}</Text>
             </View>
           ))}

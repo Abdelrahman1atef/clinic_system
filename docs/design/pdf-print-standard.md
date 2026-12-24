@@ -154,6 +154,20 @@ own change after the rollout, not a part of it: 32 % is what the documents use u
 * In Arabic the column order is reversed (the first column is on the right); the header row is reversed once, never twice.
 * 8 columns or more print at 8 pt. Cell padding is 2 pt horizontally, 1 pt vertically.
 
+### The totals block
+
+A totals block is the label-and-value panel that closes a document's figures. It is sized to its own content, not to a share
+of the sheet: the label column is the measured width of the longest label plus one small gap, so each value sits directly
+beside its label, and the value column is the measured width of the longest value at the weight it prints in. Both are
+measured with the font that prints them (`textWidth`), not counted in characters - a count is a different width in Arabic
+and in English for the same number of glyphs, and a share wide enough for a long Arabic label puts the number half a page
+away from it.
+
+The block carries **no rule between its rows**, and **one rule above the final total**, which is the only row in bold. A
+rule at the top of the block instead draws the eye to the first row rather than to the total. The value column ends on the
+block's reading margin, which is the margin the table above ends on, so the amounts stay on the money column instead of
+drifting toward the middle of the sheet.
+
 ### The foot of the last page
 
 Every document ends with an **anchor block**, pinned to the foot of its last page:
