@@ -49,8 +49,13 @@ Var ClinicHost
 ; expanded into the install section.
 Var OldFolderTry
 ; #674: which of the reset tool's three files did not arrive, and the sentence the recovery-code box ends with, both set by WriteResetTool.
+; Inside `BUILD_UNINSTALLER` they would be declared and never used - every reference is in the setup's own steps - and electron-builder compiles with
+; `-WX`, so the uninstaller's pass failed on `warning 6001: Variable "ResetToolMissing" not referenced or never set`. A declaration belongs in the pass
+; that uses it.
+!ifndef BUILD_UNINSTALLER
 Var ResetToolMissing
 Var ResetToolNote
+!endif
 ; 1 once the uninstall has opened its own result file, so a macro shared with the setup knows whether `$9` is a handle it may seek.
 Var UninstallResultOpen
 !macro ResolveClinicPaths

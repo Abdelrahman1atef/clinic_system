@@ -61,6 +61,18 @@ describe('the setup states the reset tool is there only after checking it (#674)
     expect(incompleteBranch).toContain('$ResetToolMissing');
   });
 
+  it('declares its variables only in the pass that uses them', () => {
+    // electron-builder compiles with `-WX`, and a variable declared for the setup but unreferenced in the uninstaller's pass is `warning 6001` and a
+    // failed build - which is how the first version of this fix arrived. Both declarations live inside `!ifndef BUILD_UNINSTALLER`.
+    for (const name of ['ResetToolMissing', 'ResetToolNote']) {
+      const declaration = installer.indexOf(`Var ${name}`);
+      expect(declaration).toBeGreaterThan(-1);
+      const guard = installer.lastIndexOf('!ifndef BUILD_UNINSTALLER', declaration);
+      expect(guard).toBeGreaterThan(-1);
+      expect(installer.indexOf('!endif', guard)).toBeGreaterThan(declaration);
+    }
+  });
+
   it('says it in both languages', () => {
     expect(messages).toMatch(/LangString MsgResetToolMissing \$\{LANG_ENGLISH\} "[^"]*\$ResetToolMissing/);
     expect(messages).toMatch(/LangString MsgResetToolMissing \$\{LANG_ARABIC\} "[^"]*\$ResetToolMissing/);
