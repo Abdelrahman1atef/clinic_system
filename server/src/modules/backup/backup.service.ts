@@ -1,5 +1,6 @@
 // T071-02 (079 WP-05): the clinic's view of its own backups. Three facts, and each one is a question a clinic owner actually asks:
 // when did a backup last succeed, how long ago was that, and if the last attempt failed, why.
+import * as local from './local-recovery';
 import * as repository from './backup.repository';
 
 /**
@@ -49,6 +50,24 @@ const secondsBetween = (from: Date, to: Date) => Math.max(0, Math.round((to.getT
  * success older than the stale window is `late`, a recent success is `ok`. A success followed by a later failure is still `failing` even though
  * there is a good backup on disk, because the clinic's next backup is the one that will not exist.
  */
+/**
+ * T092: the run rows, plus what the local recovery service published about itself.
+ *
+ * The two are separate on purpose and neither is derived from the other. The rows are written by the backup itself and need the database; the service's
+ * document is written by the service and needs only a disk. A screen shows both and surfaces a disagreement rather than reconciling it - and when there is
+ * no local service (a hosted installation), `local.state` says so instead of leaving an empty card that reads like a clinic with no backups.
+ */
+export const statusWithLocalService = async (now = new Date()): Promise<BackupStatus & { local: local.LocalServiceView }> => ({
+  ...(await status(now)),
+  local: local.readLocalService(),
+});
+
+/** Ask the recovery service to move the destination. It validates the path and it is the only writer of the settings document. */
+export const changeDestination = (target: string, requestedBy: string | null): { request_id: string } => local.requestDestination(target, requestedBy);
+
+/** Ask the recovery service for a backup now. */
+export const runNow = (requestedBy: string | null): { request_id: string } => local.requestBackupNow(requestedBy);
+
 export const status = async (now = new Date()): Promise<BackupStatus> => {
   const [success, failure, runs] = await Promise.all([repository.latest('success'), repository.latest('failed'), repository.count()]);
   const successView = success

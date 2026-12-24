@@ -7539,7 +7539,43 @@
     "backup_rpo_within": "A restore right now would lose up to {{age}}. That is within the one-hour target.",
     "backup_rpo_over": "A restore right now would lose up to {{age}}. That is past the one-hour target.",
     "backup_rpo_skew": "The last backup is dated in the future, so how old it is cannot be trusted. Check the clock on the machine that runs the backups.",
-    "backup_rpo_none": "No backup has succeeded yet, so there is nothing to measure."
+    "backup_rpo_none": "No backup has succeeded yet, so there is nothing to measure.",
+    "backup_service": {
+      "not_installed_title": "Backup service is not installed on this device.",
+      "not_installed_body": "Backups are made by a service that has to be installed on this machine, and it is not installed. Nothing is being backed up until it is.",
+      "not_started": "The backup service is installed on this machine and has not published anything yet. Nothing is being backed up until it runs.",
+      "unreadable": "The backup service's status could not be read just now. That says nothing about the backups themselves: it is not a failure and it is not a success.",
+      "destination": "Backup destination",
+      "destination_none": "No destination is set.",
+      "coverage": "What the last good backup covers",
+      "coverage_line": "{{scope}}, on {{target}}.",
+      "uncovered_destination": "Nothing has been backed up to {{target}} yet. The first backup there will be a full one.",
+      "coverage_none": "No successful backup is recorded yet, so nothing is covered.",
+      "pending": "Waiting on the backup service",
+      "pending_count": "{{count}} request(s) not answered yet.",
+      "last_request": "Last request",
+      "request_state": {
+        "requested": "asked for, not applied yet",
+        "applied": "applied",
+        "refused": "refused"
+      },
+      "refusal": {
+        "target-missing": "the folder is not there",
+        "target-same-device": "that is the disk the clinic's data is on",
+        "target-not-absolute": "that is not a full path",
+        "target-unusable": "that folder cannot be used",
+        "not-run": "no backup ran for it"
+      },
+      "change_label": "Change the destination",
+      "change": "Change",
+      "run_now": "Back up now",
+      "requested": "The request is recorded. The backup service carries it out between runs, and this page shows what it did.",
+      "scope": {
+        "database_only": "the database only",
+        "database_and_documents": "the database and the documents",
+        "unknown": "an unrecorded scope"
+      }
+    }
   },
   "tenant_host": {
     "unknown_title": "Address not in use",

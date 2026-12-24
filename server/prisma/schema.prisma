@@ -5733,6 +5733,12 @@ model BackupRun {
   documents       Int      @default(0)
   dump_bytes      BigInt?
   manifest_digest String?  @db.VarChar(128)
+  /// T092: the identity of the run that wrote this row, minted by the recovery service and carried into the manifest. It is what makes a disagreement
+  /// between the row, the state and the artifact detectable rather than reconcilable. Null on rows written before it existed.
+  attempt_id      String?  @db.VarChar(64)
+  /// T092: what the run covered - `database_only`, `database_and_documents`, or `unknown`. Never inferred from `documents`: a clinic with no uploads and
+  /// a backup that excluded them both count zero, and only one of them is coverage.
+  scope           String   @default("unknown") @db.VarChar(32)
 
   @@index([finished_at(sort: Desc)])
   @@index([outcome, finished_at(sort: Desc)])

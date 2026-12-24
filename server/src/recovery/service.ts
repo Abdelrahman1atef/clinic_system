@@ -16,19 +16,26 @@
  *     process if even that does not return.
  */
 
+import crypto from 'crypto';
 import fs from 'fs';
+import path from 'path';
 
 import { buildChildEnv, type RecoveryConfig } from './config';
 import { spawnChild, type SpawnFn } from './exec';
 import { writeHeartbeat as writeHeartbeatFile } from './heartbeat';
 import { absentKeyCheck, runKeyCheck } from './key-check';
 import { runRehearsal, rehearsalDue } from './rehearsal';
+import { answerBackupNow, applyDestinationRequest } from './apply';
+import { claimedDir, claimRequest, countExpired, ensureRequestDirs, expireUnclaimed, latestResult, listPending, retireClaimed, writeResult, type PendingRequest } from './requests';
 import { runBackup } from './run';
-import { dailyAt, isDue, nextDue } from './schedule';
+import { resolveSettings, settingsPath } from './settings';
+import { buildProductStatus, productStatusDirectory, productStatusPath, writeProductStatus } from './statusfile';
+import { HOURLY_INTERVAL_MINUTES, dailyAt, isDue, nextDue } from './schedule';
 import {
   emptyState,
   mergeState,
   readState,
+  verdictOf,
   writeState as writeStateFile,
   type Attempt,
   type AttemptOutcome,
@@ -76,11 +83,21 @@ export interface RecoveryService {
   current: () => RecoveryState;
   /** Terminates the run in progress, if there is one. The run records itself as `stopped-by-service`. */
   stop: () => void;
+  /**
+   * Replace the configuration in force, and record where the destination came from. Called between runs, never during one: the loop resolves the
+   * settings document at the top of an iteration and hands the result here, so a change made while a backup is going waits for it to finish.
+   */
+  reconfigure: (next: RecoveryConfig, applied: RecoveryState['settings']) => void;
+  /** Record what the product has asked for and not yet had answered, so a queue that is not moving is visible in `status`. */
+  noteRequests: (summary: RecoveryState['requests']) => void;
 }
 
 export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
   const spawn = deps.spawn ?? spawnChild;
-  let state: RecoveryState = deps.readState(deps.config.statePath).state ?? emptyState();
+  // The configuration in force. It is replaced between runs when the settings document changes, and never during one: a run that started against one
+  // destination finishes against it, and the artifact records the destination it was written to.
+  let config = deps.config;
+  let state: RecoveryState = deps.readState(config.statePath).state ?? emptyState();
   let busy = false;
   // The child that is running, if one is. Held so a service stop can end it rather than leaving it to be orphaned by WinSW's own kill.
   let running: { kill: () => void } | null = null;
@@ -105,12 +122,12 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
   };
 
   const persist = (): void => {
-    deps.writeState(deps.config.statePath, state);
+    deps.writeState(config.statePath, state);
   };
 
   const tick = async (options: { daily?: boolean } = {}): Promise<TickResult> => {
     const now = deps.now();
-    if (!deps.config.targetWindowsPath) {
+    if (!config.targetWindowsPath) {
       // A demo installation makes no backups. Running the shell anyway would fail at its first required variable and page somebody about an
       // installation that was never meant to have a backup. The slot still moves on: a tick that did nothing must not leave the schedule pointing at
       // the past, or the loop asks again immediately and spins at full speed on a machine with nothing to do.
@@ -134,25 +151,30 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
     try {
       state.last_tick_at = now.toISOString();
       const daily = options.daily ?? false;
-      deps.log('backup_started', { daily, target: deps.config.targetWindowsPath });
+      // Minted here, before anything runs: the identity exists even when the run is killed before the shell can write its row, so the record of an
+      // attempt is never anonymous.
+      const attemptId = crypto.randomUUID();
+      deps.log('backup_started', { daily, target: config.targetWindowsPath, attempt_id: attemptId });
 
       const attempt = await runBackup(
         {
-          bash: deps.config.bashExe,
-          script: deps.config.backupScript,
+          bash: config.bashExe,
+          script: config.backupScript,
           args: daily ? ['--daily'] : [],
-          env: buildChildEnv(deps.config, process.env),
-          timeoutMs: deps.config.backupTimeoutMs,
+          env: buildChildEnv(config, process.env),
+          timeoutMs: config.backupTimeoutMs,
           now: deps.now,
           startedAt: now,
           daily,
+          attemptId,
+          target: config.targetWindowsPath,
         },
         spawnHeld,
       );
 
       // #351: fold in what the file holds now before recording this run's outcome, so a `once` run's increment is not written back over by this process's
       // older copy - two failures in a row must read as two, or `blocked` never arrives on a machine whose disk has gone.
-      state = mergeState(state, deps.readState(deps.config.statePath).state);
+      state = mergeState(state, deps.readState(config.statePath).state);
       state.last_attempt = attempt;
       if (attempt.outcome === 'success') {
         state.last_success = attempt;
@@ -165,12 +187,14 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
         state.last_failure = attempt;
         state.consecutive_failures += 1;
       }
-      state.target = { path: deps.config.targetWindowsPath, present: deps.fileExists(deps.config.targetWindowsPath), checked_at: deps.now().toISOString() };
+      state.target = { path: config.targetWindowsPath, present: deps.fileExists(config.targetWindowsPath), checked_at: deps.now().toISOString() };
       // The heartbeat goes out before the key check and the rehearsal: those can take minutes, and the backup's own outcome is the fact the clinic
       // reads first. An interrupted run writes nothing: there is no outcome to report, and a `failed` heartbeat for an orderly stop is a false alarm.
-      if (attempt.outcome !== 'stopped-by-service') deps.writeHeartbeat(deps.config.heartbeatPath, state);
+      if (attempt.outcome !== 'stopped-by-service') deps.writeHeartbeat(config.heartbeatPath, state);
       deps.log(RUN_EVENT[attempt.outcome], {
         outcome: attempt.outcome,
+        attempt_id: attempt.attempt_id,
+        scope: attempt.scope,
         reason: attempt.reason,
         detail: attempt.detail,
         documents: attempt.documents,
@@ -184,7 +208,7 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
       }
 
       state.key_check = await checkKey();
-      if (daily && rehearsalDue(state, deps.now(), deps.config.rehearsalEveryDays)) {
+      if (daily && rehearsalDue(state, deps.now(), config.rehearsalEveryDays)) {
         state.rehearsal = await rehearse();
       }
 
@@ -197,8 +221,8 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
   };
 
   const checkKey = async () => {
-    const key = deps.config.keyFile;
-    const target = deps.config.targetBashPath;
+    const key = config.keyFile;
+    const target = config.targetBashPath;
     if (!key || !target || !deps.fileExists(key)) {
       const record = absentKeyCheck(deps.now(), key, state.key_check);
       deps.log('key_check', { outcome: record.outcome, reason: record.reason });
@@ -206,12 +230,12 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
     }
     const record = await runKeyCheck(
       {
-        bash: deps.config.bashExe,
-        script: deps.config.checkKeyScript,
+        bash: config.bashExe,
+        script: config.checkKeyScript,
         keyPath: key,
         target,
-        env: buildChildEnv(deps.config, process.env),
-        timeoutMs: deps.config.keyCheckTimeoutMs,
+        env: buildChildEnv(config, process.env),
+        timeoutMs: config.keyCheckTimeoutMs,
         now: deps.now,
         previous: state.key_check,
       },
@@ -222,7 +246,7 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
   };
 
   const rehearse = async () => {
-    const key = deps.config.keyFile;
+    const key = config.keyFile;
     if (!key || !deps.fileExists(key)) {
       // The rehearsal needs the private key, and the key is not on this machine by design. Recorded as skipped with its reason, so the answer is
       // "not run since <date>, because the key was not in the machine" rather than an implied success.
@@ -238,17 +262,31 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
       deps.log('rehearsal_skipped', { reason: 'key-absent' });
       return record;
     }
-    const record = await runRehearsal({ config: deps.config, env: buildChildEnv(deps.config, process.env), spawn: spawnHeld, now: deps.now, log: deps.log });
+    const record = await runRehearsal({ config, env: buildChildEnv(config, process.env), spawn: spawnHeld, now: deps.now, log: deps.log });
     deps.log('rehearsal', { outcome: record.outcome, reason: record.reason });
     return record;
   };
 
-  return { tick, current: () => state, stop };
+  const reconfigure = (next: RecoveryConfig, applied: RecoveryState['settings']): void => {
+    config = next;
+    state.settings = applied;
+  };
+
+  const noteRequests = (summary: RecoveryState['requests']): void => {
+    state.requests = summary;
+  };
+
+  return { tick, current: () => state, stop, reconfigure, noteRequests };
 };
 
 export interface LoopDeps extends ServiceDeps {
   sleep: (ms: number) => Promise<void>;
   isStopping: () => boolean;
+  /**
+   * The account this process is running as, read from its own identity. Optional so a test does not have to shell out, and best effort in production:
+   * a null account is a missing fact, not a failure.
+   */
+  readAccount?: () => Promise<string | null> | string | null;
   /** Called once the service exists, so a signal handler can terminate the run in progress instead of waiting for WinSW's timeout. */
   register?: (service: RecoveryService) => void;
 }
@@ -256,40 +294,157 @@ export interface LoopDeps extends ServiceDeps {
 /** The wait between checks: a minute, so a stop is answered inside a minute, and so a clock that jumped is noticed within one. */
 export const LOOP_POLL_MS = 60 * 1000;
 
+/**
+ * Claim every unclaimed request, oldest first. The rename inside `claimRequest` is the claim, so a second consumer cannot run the same request; what
+ * comes back is what this process owns and must answer.
+ */
+const claimPending = (deps: LoopDeps, now: Date): PendingRequest[] => {
+  const recoveryDir = deps.config.recoveryDir;
+  expireUnclaimed(recoveryDir, now);
+  const claimed: PendingRequest[] = [];
+  for (const pending of listPending(recoveryDir)) {
+    const request = claimRequest(recoveryDir, pending);
+    if (request) claimed.push({ file: path.join(claimedDir(recoveryDir), path.basename(pending.file)), request });
+  }
+  return claimed;
+};
+
 export const runServiceLoop = async (deps: LoopDeps): Promise<void> => {
   const service = createRecoveryService(deps);
   if (deps.register) deps.register(service);
+  const settingsFile = settingsPath(deps.config.recoveryDir);
+  ensureRequestDirs(deps.config.recoveryDir);
+  const spawn = deps.spawn ?? spawnChild;
+
+  // Resolved before the first tick, so a machine that has never had a settings document gets one seeded from `.env` and the state records where the
+  // destination came from rather than leaving it to be inferred from a log line.
+  let resolved = resolveSettings({ config: deps.config, settingsFile, now: deps.now() });
+  service.reconfigure(resolved.config, resolved.applied);
+
+  // Asked once, of the process itself. The service definition's account is a statement of intent; this is the fact the proof compares against.
+  const account = deps.readAccount ? await deps.readAccount() : null;
+
   const initial = service.current();
   if (initial.service_started_at === null) {
     initial.service_started_at = deps.now().toISOString();
     initial.installation_id = deps.config.installationId;
-    deps.writeState(deps.config.statePath, initial);
   }
-  deps.log('service_started', { installation: deps.config.installationId, target: deps.config.targetWindowsPath });
+  initial.service_account = account;
+  deps.writeState(deps.config.statePath, initial);
+
+  /**
+   * Publish what the product reads, after every attempt, every answered request and every settings change. One file, one shape, written atomically: the
+   * API is granted read on this and nothing else in the recovery directory.
+   */
+  const publishStatus = (): void => {
+    fs.mkdirSync(productStatusDirectory(deps.config.recoveryDir), { recursive: true });
+    const current = service.current();
+    const verdict = verdictOf({
+      state: current,
+      readable: true,
+      missing: false,
+      now: deps.now(),
+      intervalMinutes: HOURLY_INTERVAL_MINUTES,
+      targetConfigured: resolved.config.targetWindowsPath !== null,
+    });
+    writeProductStatus(
+      productStatusPath(deps.config.recoveryDir),
+      buildProductStatus({ state: current, verdict: verdict.verdict, reasons: verdict.reasons, account, now: deps.now() }),
+    );
+  };
+  publishStatus();
+  deps.log('service_started', {
+    installation: deps.config.installationId,
+    target: resolved.config.targetWindowsPath,
+    settings_source: resolved.applied.source,
+    settings_error: resolved.applied.error,
+  });
 
   while (!deps.isStopping()) {
-    const state = service.current();
-    let due = true;
-    try {
-      due = isDue(state.schedule.next_due_at, deps.now());
-    } catch (error) {
-      // A slot that cannot be read is a reason to run now and write a good one, not a reason to stop backing up.
-      deps.log('schedule_unreadable', { slot: state.schedule.next_due_at, error: (error as Error).message });
-      due = true;
+    const now = deps.now();
+    // A snapshot, not the live object: `reconfigure` and `noteRequests` mutate the state in place, so a reference would make every comparison below
+    // compare a value with itself and the state file would only ever be written by a run.
+    const live = service.current();
+    const before = { settings: JSON.stringify(live.settings), requests: JSON.stringify(live.requests), nextDueAt: live.schedule.next_due_at };
+
+    // 1. The settings document, re-resolved at the top of the iteration and never during a run: a run that started against one destination finishes
+    //    against it, and the artifact records the destination it was written to.
+    resolved = resolveSettings({ config: resolved.config, settingsFile, now });
+    service.reconfigure(resolved.config, resolved.applied);
+
+    // 2. Requests. A destination change is decided and written here; a backup is answered after the run it asks for, so its reply can name the run.
+    const claimed = claimPending(deps, now);
+    const backups: PendingRequest[] = [];
+    for (const entry of claimed) {
+      if (entry.request.operation === 'set_destination') {
+        const applied = await applyDestinationRequest({ config: resolved.config, settingsFile, spawn, now: deps.now, log: deps.log }, entry.request);
+        if (applied.settings) {
+          resolved = {
+            config: applied.config,
+            applied: { path: applied.settings.target, source: 'config.json', updated_at: applied.settings.updated_at, error: null },
+            settings: applied.settings,
+          };
+          service.reconfigure(resolved.config, resolved.applied);
+        }
+        writeResult(deps.config.recoveryDir, applied.result);
+        retireClaimed(deps.config.recoveryDir, entry.request.request_id);
+        continue;
+      }
+      backups.push(entry);
+    }
+
+    // 3. Due: the schedule, or a request that asked for a backup now. A request is honoured between runs like everything else, and if a run is already
+    //    going the tick reports `overlap` and the request is answered with that rather than left unanswered.
+    let due = backups.length > 0;
+    if (!due) {
+      try {
+        due = isDue(before.nextDueAt, now);
+      } catch (error) {
+        // A slot that cannot be read is a reason to run now and write a good one, not a reason to stop backing up.
+        deps.log('schedule_unreadable', { slot: before.nextDueAt, error: (error as Error).message });
+        due = true;
+      }
     }
 
     if (due) {
-      const daily = dailyAt(state.schedule.next_due_at, deps.now());
+      const daily = dailyAt(before.nextDueAt, now);
       try {
-        await service.tick({ daily });
+        const outcome = await service.tick({ daily });
+        for (const entry of backups) {
+          const attempt = outcome.attempt ?? null;
+          writeResult(deps.config.recoveryDir, answerBackupNow(entry.request, attempt, deps.now(), resolved.config.targetWindowsPath));
+          retireClaimed(deps.config.recoveryDir, entry.request.request_id);
+        }
       } catch (error) {
-        // A tick that threw still has to leave the loop alive: the next hour must be attempted even if this one could not be.
+        // A tick that threw still has to leave the loop alive: the next hour must be attempted even if this one could not be. The requests it was
+        // going to answer are answered with the failure, because a request that vanishes is worse than one that says it did not run.
         deps.log('tick_threw', { error: (error as Error).message });
+        const state = service.current();
         state.schedule.next_due_at = nextDue(deps.now()).due.toISOString();
+        for (const entry of backups) {
+          writeResult(deps.config.recoveryDir, answerBackupNow(entry.request, null, deps.now(), resolved.config.targetWindowsPath));
+          retireClaimed(deps.config.recoveryDir, entry.request.request_id);
+        }
         deps.writeState(deps.config.statePath, state);
       }
-      continue;
     }
+
+    // 4. What the product has asked for and not yet had answered, kept where `status` can read it. Written only when it changed: this loop runs every
+    //    minute and a state file rewritten every minute is a file that hides the moments it did not change.
+    const last = latestResult(deps.config.recoveryDir);
+    const summary = {
+      pending: listPending(deps.config.recoveryDir).length,
+      expired: countExpired(deps.config.recoveryDir),
+      last: last ? { request_id: last.request_id, operation: last.operation, state: last.state, reason: last.reason, decided_at: last.decided_at } : null,
+    };
+    const state = service.current();
+    const changed =
+      JSON.stringify(state.settings) !== before.settings || JSON.stringify(summary) !== before.requests || claimed.length > 0;
+    service.noteRequests(summary);
+    if (changed) deps.writeState(deps.config.statePath, state);
+    if (changed || due) publishStatus();
+
+    if (due) continue;
 
     const untilDue = state.schedule.next_due_at ? new Date(state.schedule.next_due_at).getTime() - deps.now().getTime() : 0;
     await deps.sleep(Math.max(1000, Math.min(LOOP_POLL_MS, untilDue)));

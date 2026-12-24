@@ -199,7 +199,7 @@ describe('one tick', () => {
   it('adds this run\'s failure to the one already on the file, not to the copy it started with (#351)', async () => {
     const failed = { code: 1, timedOut: false, stdout: '', stderr: '{"event":"backup_failed","ts":"20261219T170000Z","reason":"backup-target"}\n' };
     const h = harness({ backup: () => failed });
-    const earlier = { started_at: '2026-12-19T16:59:00.000Z', finished_at: '2026-12-19T16:59:05.000Z', outcome: 'failed' as const, reason: 'backup-target', detail: null, documents: 0, exit_code: 1, daily: false, duration_seconds: 5 };
+    const earlier = { attempt_id: 'attempt-earlier', scope: 'database_and_documents' as const, target: 'D:/clinic-backup', started_at: '2026-12-19T16:59:00.000Z', finished_at: '2026-12-19T16:59:05.000Z', outcome: 'failed' as const, reason: 'backup-target', detail: null, documents: 0, exit_code: 1, daily: false, duration_seconds: 5 };
     // A `once` run, between this service's start and this tick: one failure on the file.
     h.writeBehind({ ...emptyState(), consecutive_failures: 1, last_attempt: earlier, last_failure: earlier });
 
@@ -253,6 +253,9 @@ describe('a service stop while a run is going', () => {
     let heartbeats = 0;
     const state = emptyState();
     state.last_success = {
+      attempt_id: 'attempt-previous',
+      scope: 'database_and_documents',
+      target: 'D:/clinic-backup',
       started_at: '2026-12-19T16:00:00.000Z',
       finished_at: '2026-12-19T16:04:00.000Z',
       outcome: 'success',

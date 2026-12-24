@@ -17,6 +17,9 @@ import { backupFreshness, setBackupFreshnessCacheMs } from '../../src/shared/bac
 const NOW = new Date('2026-12-19T17:05:00Z');
 
 const attempt = (over: Partial<Attempt> = {}): Attempt => ({
+  attempt_id: 'attempt-1',
+  scope: 'database_and_documents',
+  target: 'D:/clinic-backup',
   started_at: '2026-12-19T17:00:00.000Z',
   finished_at: '2026-12-19T17:04:00.000Z',
   outcome: 'success',
@@ -199,6 +202,9 @@ describe('the heartbeat the service writes for /health/ready', () => {
 // #351: two writers, one state file. These are the rules the fold follows, on their own.
 describe('folding another writer\'s state in (#351)', () => {
   const attempt = (at: string, outcome: 'failed' | 'success' = 'failed') => ({
+    attempt_id: `attempt-${at}`,
+    scope: 'database_and_documents' as const,
+    target: 'D:/clinic-backup',
     started_at: at, finished_at: at, outcome, reason: 'backup-target', detail: null, documents: 0, exit_code: 1, daily: false, duration_seconds: 1,
   });
 

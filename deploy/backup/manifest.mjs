@@ -96,6 +96,10 @@ const main = async () => {
       // only place that can say whether the id on the machine matches the one the queued work in the dump was written under.
       installation_id: env.INSTALLATION_ID || env.NODE_ENV || null,
     },
+    // T092: which run produced this archive, and what it covers. Written by the run itself from the scope it decided before this file was built, so the
+    // manifest cannot disagree with the row and the service state about coverage. An archive whose scope nobody recorded says `unknown`.
+    attempt_id: env.RECOVERY_ATTEMPT_ID || null,
+    scope: env.RECOVERY_SCOPE === 'database_only' || env.RECOVERY_SCOPE === 'database_and_documents' ? env.RECOVERY_SCOPE : 'unknown',
     // `database` is where the database half lives, and it is also spread at the top level. That is deliberate: the
     // program that reads a manifest is `verify-restore`, it ships inside the backup image, and an image older than the
     // archive it restores must still accept it. One object is spread twice, so the two views cannot disagree - and
@@ -128,6 +132,8 @@ const main = async () => {
     migrations: (database.migrations ?? []).length,
     documents: files.length,
     document_bytes: totalBytes,
+    scope: manifest.scope,
+    attempt_id: manifest.attempt_id,
     documents_error: documentsError,
   };
   console.log(JSON.stringify(summary));

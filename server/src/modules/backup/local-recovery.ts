@@ -1,0 +1,100 @@
+/**
+ * What the product knows about the local backup service, and how it asks it for something.
+ *
+ * The API never runs a backup, never writes a settings file and never touches `.env`. It reads one published status document and it creates request files
+ * in a directory it may only create files in. Everything else is the service's, which is the boundary the two sides agreed.
+ *
+ * The four states below are the whole reason this file exists. "There is no local backup service", "there is one and it has not published anything yet",
+ * "there is one and its status cannot be read", and "here is the status" are four different sentences on a screen, and three of them are routinely
+ * collapsed into an empty card that reads like a clinic with no backups.
+ */
+
+import fs from 'fs';
+
+import { newRequestId, publishRequestFile, REQUEST_VERSION, RequestQueueFullError, type RecoveryRequest } from '../../recovery/requests';
+import { readProductStatus, type ProductStatus } from '../../recovery/statusfile';
+
+export type LocalServiceState = 'ok' | 'not-installed' | 'not-started' | 'unreadable';
+
+export interface LocalServiceView {
+  state: LocalServiceState;
+  /** True when this installation is meant to have a local service at all: both paths are configured. */
+  configured: boolean;
+  /** True when the installer recorded that it registered the service. Only the installer can tell this apart from "never installed". */
+  installed: boolean;
+  status: ProductStatus | null;
+  /** Why the status could not be read. Never rendered as a failure of the backups: a permission problem proves nothing about them. */
+  error: string | null;
+}
+
+const env = (key: string): string | null => {
+  const value = (process.env[key] ?? '').trim();
+  return value === '' ? null : value;
+};
+
+export const statusFile = (): string | null => env('BACKUP_STATUS_FILE');
+export const requestsDirectory = (): string | null => env('RECOVERY_REQUESTS_DIR');
+export const installedMarker = (): string | null => env('RECOVERY_INSTALLED_FILE');
+
+/**
+ * The install marker, written by the installer when it registers the service. Without it a missing status file means "there is no local backup service on
+ * this machine"; with it, the same missing file means "installed, and it has not published anything yet".
+ */
+export const serviceInstalled = (): boolean => {
+  const marker = installedMarker();
+  if (!marker) return false;
+  try {
+    return fs.existsSync(marker);
+  } catch {
+    return false;
+  }
+};
+
+export const readLocalService = (): LocalServiceView => {
+  const file = statusFile();
+  const configured = file !== null && requestsDirectory() !== null;
+  const installed = serviceInstalled();
+  if (!configured || !installed) {
+    return { state: 'not-installed', configured, installed, status: null, error: null };
+  }
+  const read = readProductStatus(file as string);
+  if (read.missing) return { state: 'not-started', configured: true, installed, status: null, error: null };
+  if (!read.readable || !read.status) return { state: 'unreadable', configured: true, installed, status: null, error: read.error };
+  return { state: 'ok', configured: true, installed, status: read.status, error: null };
+};
+
+export class LocalServiceUnavailableError extends Error {
+  constructor(reason: string) {
+    super(reason);
+    this.name = 'LocalServiceUnavailableError';
+  }
+}
+
+const publish = (operation: 'set_destination' | 'backup_now', value: string | null, requestedBy: string | null): { request_id: string } => {
+  const directory = requestsDirectory();
+  if (!directory || !serviceInstalled()) throw new LocalServiceUnavailableError('this installation has no local backup service, so there is nothing to ask');
+  const request: RecoveryRequest = {
+    version: REQUEST_VERSION,
+    request_id: newRequestId(),
+    operation,
+    value,
+    requested_at: new Date().toISOString(),
+    requested_by: requestedBy,
+  };
+  try {
+    publishRequestFile(directory, request);
+  } catch (error) {
+    if (error instanceof RequestQueueFullError) throw new LocalServiceUnavailableError('the backup service has not answered recent requests yet; try again once it has');
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') throw new LocalServiceUnavailableError('the backup service is not running: it creates the request queue when it starts');
+    if (code === 'EACCES' || code === 'EPERM') throw new LocalServiceUnavailableError('the backup service queue is not writable by this application; the installation permissions need to be repaired');
+    throw error;
+  }
+  return { request_id: request.request_id };
+};
+
+/** Ask the service to move the backup destination. The service decides: it validates the path and it is the only writer of the settings document. */
+export const requestDestination = (target: string, requestedBy: string | null): { request_id: string } => publish('set_destination', target, requestedBy);
+
+/** Ask the service for a backup now. It runs it between runs, never during one, and answers with the run it produced. */
+export const requestBackupNow = (requestedBy: string | null): { request_id: string } => publish('backup_now', null, requestedBy);

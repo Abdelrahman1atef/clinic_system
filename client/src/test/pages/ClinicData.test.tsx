@@ -17,7 +17,7 @@ vi.mock('../../api/lifecycle', async (importOriginal) => {
 });
 vi.mock('../../utils/navigateExternal', () => ({ navigateExternal: vi.fn() }));
 // T071-02: the backup card is its own request, so it is its own mock.
-vi.mock('../../api/backups', () => ({ getStatus: vi.fn() }));
+vi.mock('../../api/backups', () => ({ getStatus: vi.fn(), changeDestination: vi.fn(), runNow: vi.fn() }));
 // T038-02: the custody record is its own request too.
 vi.mock('../../api/backup-key', () => ({ getCustody: vi.fn() }));
 
@@ -390,5 +390,79 @@ describe('<ClinicData>', () => {
     expect(await screen.findByText(/dated in the future, so how old it is cannot be trusted/)).toBeInTheDocument();
     // And the age line does not contradict it by printing a clamped "1 minute ago" above.
     expect(screen.queryByText(/minutes ago/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * T092: the local service's four states. "No service", "installed and silent" and "cannot be read" are different sentences, and only the last one is
+   * about the backups - a permission problem must never render as "your backups are failing".
+   */
+  describe('the local backup service', () => {
+    const serviceStatus = (over: Partial<backupApi.ServiceStatus> = {}): backupApi.ServiceStatus => ({
+      written_at: '2026-10-20T08:05:00.000Z',
+      verdict: 'ok',
+      reasons: ['the newest backup is 5 minutes old'],
+      service: { started_at: '2026-10-20T07:00:00.000Z', last_tick_at: '2026-10-20T08:00:00.000Z', account: 'nt service\\clinic-recovery' },
+      settings: { path: 'D:/clinic-backup', source: 'config.json', updated_at: '2026-10-20T07:00:00.000Z', error: null },
+      last_attempt: null,
+      last_success: {
+        attempt_id: 'a-1', scope: 'database_and_documents', target: 'D:/clinic-backup', started_at: '2026-10-20T08:00:00.000Z',
+        finished_at: '2026-10-20T08:00:30.000Z', outcome: 'success', reason: null, detail: null, documents: 4, duration_seconds: 30,
+      },
+      last_failure: null,
+      next_due_at: '2026-10-20T09:00:00.000Z',
+      requests: { pending: 0, expired: 0, last: null },
+      ...over,
+    });
+
+    const withLocal = (local: backupApi.LocalServiceView) => {
+      vi.mocked(backupApi.getStatus).mockResolvedValue({
+        health: 'ok',
+        last_success: { finished_at: '2026-10-20T08:00:00.000Z', age_seconds: 300, target_kind: 'local' },
+        last_failure: null,
+        runs_recorded: 4,
+        expected_interval_hours: 1,
+        stale_after_hours: 2,
+        rpo_seconds: 300,
+        rpo_target_seconds: 3600,
+        rpo_within_target: true,
+        clock_skew: false,
+        local,
+      });
+    };
+
+    it('says the service is not installed, and does not claim anything about the backups', async () => {
+      withLocal({ state: 'not-installed', configured: false, installed: false, status: null, error: null });
+      render();
+      expect(await screen.findByText(/Backup service is not installed on this device/)).toBeInTheDocument();
+    });
+
+    it('says the status could not be read, which is neither a failure nor a success', async () => {
+      withLocal({ state: 'unreadable', configured: true, installed: true, status: null, error: 'EACCES' });
+      render();
+      expect(await screen.findByText(/could not be read just now/)).toBeInTheDocument();
+    });
+
+    it('does not call a new destination covered until a backup has been written to it', async () => {
+      withLocal({
+        state: 'ok',
+        configured: true,
+        installed: true,
+        error: null,
+        status: serviceStatus({ settings: { path: 'E:/new-disk', source: 'config.json', updated_at: '2026-10-20T08:04:00.000Z', error: null } }),
+      });
+      render();
+      // The last success is on the old disk: the destination in force has no backup yet, and the card says so rather than showing a green line.
+      expect(await screen.findByText(/Nothing has been backed up to E:\/new-disk yet/)).toBeInTheDocument();
+      expect(screen.getByText('E:/new-disk')).toBeInTheDocument();
+    });
+
+    it('asks the service for a backup and reports that the request was recorded, not that one ran', async () => {
+      withLocal({ state: 'ok', configured: true, installed: true, error: null, status: serviceStatus() });
+      vi.mocked(backupApi.runNow).mockResolvedValue({ request_id: 'r-1', state: 'requested' });
+      render();
+      await userEvent.click(await screen.findByRole('button', { name: 'Back up now' }));
+      await waitFor(() => expect(backupApi.runNow).toHaveBeenCalled());
+      expect(await screen.findByText(/The request is recorded/)).toBeInTheDocument();
+    });
   });
 });

@@ -28,6 +28,8 @@ import { absentKeyCheck, runKeyCheck } from '../recovery/key-check';
 import { createLogger } from '../recovery/log';
 import { runRehearsal } from '../recovery/rehearsal';
 import { createRecoveryService, defaultFileExists, runServiceLoop } from '../recovery/service';
+import { readProcessAccount } from '../recovery/identity';
+import { resolveSettings, settingsPath } from '../recovery/settings';
 import { buildStatus, exitCodeFor, formatStatus } from '../recovery/status';
 import { emptyState, readState, writeState, type RecoveryState } from '../recovery/state';
 import { writeHeartbeat } from '../recovery/heartbeat';
@@ -109,7 +111,13 @@ const loadState = (config: RecoveryConfig): RecoveryState => readState(config.st
 
 const main = async (): Promise<number> => {
   const options = parseArgs(process.argv.slice(2));
-  const config = loadConfig(options);
+  const baseConfig = loadConfig(options);
+  // The destination comes from the settings document once it exists, and from `.env` only to seed it. Resolved here as well as in the loop, so every
+  // command - `once`, `status`, `check-key`, `rehearse` - acts on the same destination the service would, rather than on the value in `.env` that the
+  // document has since replaced.
+  const settingsFile = settingsPath(baseConfig.recoveryDir);
+  const resolved = resolveSettings({ config: baseConfig, settingsFile, now: new Date() });
+  const config = resolved.config;
   const log = createLogger(config.logPath);
 
   if (options.command === 'run') {
@@ -132,6 +140,8 @@ const main = async (): Promise<number> => {
       now: () => new Date(),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       isStopping: () => stopping.value,
+      // Recorded in the state and the status file, so a proof can compare the account the process runs as with the one the service definition named.
+      readAccount: () => readProcessAccount(spawnChild),
       register: (service) => {
         running = service;
       },
@@ -145,7 +155,7 @@ const main = async (): Promise<number> => {
   }
 
   if (options.command === 'status') {
-    const report = buildStatus({ config, now: new Date(), read: readState(config.statePath), fileExists: defaultFileExists });
+    const report = buildStatus({ config, now: new Date(), read: readState(config.statePath), fileExists: defaultFileExists, settingsFile });
     process.stdout.write(`${options.json ? JSON.stringify(report, null, 2) : formatStatus(report)}\n`);
     return exitCodeFor(report);
   }

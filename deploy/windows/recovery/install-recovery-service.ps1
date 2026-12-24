@@ -51,6 +51,9 @@ param(
   [string]$TargetDir = '',
   [int]$RehearsalDays = 30,
   [string[]]$RecoveryAccounts = @('NT SERVICE\clinic-recovery'),
+  # T092: the accounts that run the API and the worker. They read the one document the service publishes and they create request files in the queue - and
+  # nothing else under Recovery. Passed in because this script cannot discover them, and defaulted to the virtual accounts native-stack.ps1 registers.
+  [string[]]$ApiAccounts = @('NT SERVICE\clinic-api', 'NT SERVICE\clinic-worker'),
   [int]$StartTimeoutSeconds = 60,
   [switch]$NoStart
 )
@@ -199,6 +202,11 @@ Say ('                  data    ' + $DataRoot)
 Say ('                  bundle  ' + $BundleRoot)
 
 $recoveryDir = Join-Path $DataRoot 'Recovery'
+# T092: the two directories the product is allowed to touch, kept apart from the service's own so the grant can be a directory grant rather than a file
+# grant that has to be re-applied every time the service writes. `published` holds what the screen reads; `requests` is the queue the product posts to.
+$publishedDir = Join-Path $recoveryDir 'published'
+$requestsDir = Join-Path $recoveryDir 'requests'
+$installedMarker = Join-Path $recoveryDir 'installed.json'
 $backupsDir = Join-Path $DataRoot 'Backups'
 $logsDir = Join-Path $DataRoot 'Logs'
 $configurationDir = Join-Path $DataRoot 'Configuration'
@@ -212,7 +220,7 @@ if ($nodeExe -ne $null) { $nodeExePath = $nodeExe.Source } else { $nodeExePath =
 
 # 1 - the tree
 Head 1 'the recovery tree'
-foreach ($dir in @($recoveryDir, $backupsDir, $logsDir)) {
+foreach ($dir in @($recoveryDir, $backupsDir, $logsDir, $publishedDir, $requestsDir)) {
   if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
 }
 Say ('    ' + $recoveryDir + '  (the service writes: state, rehearsals, the heartbeat)')
@@ -233,6 +241,11 @@ try {
   }
   if ($TargetDir -ne '') { Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_DIR' -Value $TargetDir }
   if ($KeyFile -ne '') { Set-DotEnvValue -Path $envFile -Key 'RECOVERY_KEY_FILE' -Value $KeyFile }
+  # T092: the three paths the API needs. They are written here because this is the script that creates the directories, and the API reads its settings from
+  # the same `.env` this script is already correcting.
+  Set-DotEnvValue -Path $envFile -Key 'BACKUP_STATUS_FILE' -Value (Join-Path $publishedDir 'status.json')
+  Set-DotEnvValue -Path $envFile -Key 'RECOVERY_REQUESTS_DIR' -Value $requestsDir
+  Set-DotEnvValue -Path $envFile -Key 'RECOVERY_INSTALLED_FILE' -Value $installedMarker
   if ((Get-DotEnvValue -Path $envFile -Key 'RECOVERY_REHEARSAL_DAYS') -eq '') {
     Set-DotEnvValue -Path $envFile -Key 'RECOVERY_REHEARSAL_DAYS' -Value "$RehearsalDays"
   }
@@ -361,6 +374,19 @@ $readOnly = @()
 if (Test-Path -LiteralPath $configurationDir) { $readOnly += 'Configuration' }
 if (Test-Path -LiteralPath $uploadsDir) { $readOnly += 'Uploads' }
 Say ('    read only, for the account that runs the service: ' + ($readOnly -join ', '))
+Say ('    ' + $publishedDir + ': read for ' + ($ApiAccounts -join ', ') + ' - the status document, and nothing else under Recovery')
+Say ('    ' + $requestsDir + ': write for ' + ($ApiAccounts -join ', ') + ' - the request queue, which holds requests and nothing else')
+
+# T092: the marker the API reads to tell "there is no backup service on this machine" from "there is one and it has not published anything yet". Written
+# here, by the only thing that knows the service was registered, and written before the start so a service that never comes up is still "installed".
+try {
+  $marker = @{ version = 1; installed_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); service = 'clinic-recovery'; account = $account } | ConvertTo-Json -Compress
+  [System.IO.File]::WriteAllText($installedMarker, $marker, (New-Object System.Text.UTF8Encoding($false)))
+  Say ('    ' + $installedMarker + '  (the product reads this to know the service exists)')
+}
+catch {
+  Fail 4 'the install marker to be written' ($_.Exception.Message) 'Without it the screen says there is no backup service on a machine that has one.'
+}
 
 # 5 - the start
 Head 5 'the start'

@@ -11,9 +11,13 @@ export interface BackupRunRow {
   detail: string | null;
   target_kind: string;
   documents: number;
+  /** The run's identity, written by the service and carried into the manifest; null on rows written before it existed. */
+  attempt_id: string | null;
+  /** What the run covered: `database_only`, `database_and_documents`, or `unknown`. Never derived from `documents`. */
+  scope: string;
 }
 
-const COLUMNS = `"started_at", "finished_at", "outcome", "reason", "detail", "target_kind", "documents"`;
+const COLUMNS = `"started_at", "finished_at", "outcome", "reason", "detail", "target_kind", "documents", "attempt_id", "scope"`;
 
 /** The newest run of one outcome, or null when no run of that outcome was ever recorded. */
 export const latest = async (outcome: 'success' | 'failed'): Promise<BackupRunRow | null> => {

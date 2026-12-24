@@ -32,6 +32,9 @@ const config = (over: Record<string, string> = {}): RecoveryConfig =>
   });
 
 const attempt = (over: Partial<Attempt> = {}): Attempt => ({
+  attempt_id: 'attempt-1',
+  scope: 'database_and_documents',
+  target: 'D:/clinic-backup',
   started_at: '2026-12-19T17:00:00.000Z',
   finished_at: '2026-12-19T17:04:00.000Z',
   outcome: 'success',
@@ -51,6 +54,7 @@ const report = (state: RecoveryState | null, options: { now?: string; targetPres
     // A state that is not there is `missing`; one that is there and unreadable is not. The two are different answers and the test says which it means.
     read: { state, readable: options.readable ?? state !== null, missing: options.readable === false ? false : state === null, error: state === null ? 'missing' : null },
     fileExists: () => options.targetPresent ?? true,
+    settingsFile: path.join(DATA, 'Recovery', 'config.json'),
   });
 
 describe('the answer an operator gets', () => {
@@ -134,6 +138,7 @@ describe('the answer an operator gets', () => {
       now: new Date('2026-12-19T17:10:00Z'),
       read: { state: emptyState(), readable: true, missing: false, error: null },
       fileExists: () => false,
+      settingsFile: path.join(DATA, 'Recovery', 'config.json'),
     });
     expect(status.verdict).toBe('not-configured');
     expect(status.exit_code).toBe(1);

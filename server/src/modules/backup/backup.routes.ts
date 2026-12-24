@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import * as controller from './backup.controller';
-import { validateStatus } from './backup.validator';
+import { validateDestination, validateRun, validateStatus } from './backup.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requireRoles } from '../../middleware/role.middleware';
 
@@ -14,5 +14,9 @@ import { requireRoles } from '../../middleware/role.middleware';
  */
 const router = Router({ caseSensitive: true });
 router.get('/status', authenticate, requireRoles(['owner', 'admin']), ...validateStatus, controller.status);
+// T092: the two things the product may ask the recovery service for. Both are requests: the service decides, applies and records, and neither route
+// writes a file the service owns.
+router.put('/destination', authenticate, requireRoles(['owner', 'admin']), ...validateDestination, controller.destination);
+router.post('/run', authenticate, requireRoles(['owner', 'admin']), ...validateRun, controller.runNow);
 
 export default router;

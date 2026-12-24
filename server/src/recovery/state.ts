@@ -28,7 +28,25 @@ export const STALL_GRACE_MINUTES = 10;
 
 export type AttemptOutcome = 'success' | 'failed' | 'timed-out' | 'stopped-by-service';
 
+/**
+ * What a run covered. Written at backup time by whoever made the backup, never derived later from a count: a clinic with no documents and a backup that
+ * excluded them both produce zero documents, and one is coverage while the other is a gap. `unknown` is a real answer and is never promoted to a wider
+ * scope - not to documents, not to a default.
+ */
+export type AttemptScope = 'database_only' | 'database_and_documents' | 'unknown';
+
 export interface Attempt {
+  /**
+   * The identity of this run, minted before the run starts and carried into the `backup_runs` row and the manifest. It is what makes a disagreement
+   * between the records detectable instead of reconcilable, and it is deliberately not the id of any request that may have asked for the run.
+   */
+  attempt_id: string;
+  scope: AttemptScope;
+  /**
+   * The destination this run wrote to, recorded with the run rather than read from the settings afterwards. After a destination change the setting says
+   * where the next backup goes, and this says where this one went - two different facts that a screen must not merge.
+   */
+  target: string | null;
   started_at: string;
   finished_at: string;
   outcome: AttemptOutcome;
@@ -70,6 +88,8 @@ export interface RecoveryState {
   service_started_at: string | null;
   /** The last scheduled tick that ran, whatever it did. Its age is how a dead service is detected. */
   last_tick_at: string | null;
+  /** The account the service process is actually running as, read from its own identity at startup. Null when it could not be read. */
+  service_account: string | null;
   last_attempt: Attempt | null;
   last_success: Attempt | null;
   last_failure: Attempt | null;
@@ -79,6 +99,24 @@ export interface RecoveryState {
   schedule: { next_due_at: string | null };
   target: { path: string | null; present: boolean | null; checked_at: string | null };
   last_skip: { at: string; kind: 'backup' | 'rehearsal'; reason: string } | null;
+  /** The destination in force, and which document it came from. A status answer names its source rather than implying one. */
+  settings: AppliedSettings;
+  /** What the product has asked for and not yet had answered, so a queue that is not moving is visible. */
+  requests: RequestSummary;
+}
+
+export interface AppliedSettings {
+  path: string | null;
+  source: 'config.json' | 'env' | 'none';
+  updated_at: string | null;
+  /** Set when the settings document exists but could not be read: the destination is then not configured, and this says why. */
+  error: string | null;
+}
+
+export interface RequestSummary {
+  pending: number;
+  expired: number;
+  last: { request_id: string; operation: string; state: string; reason: string | null; decided_at: string } | null;
 }
 
 export const emptyState = (): RecoveryState => ({
@@ -86,6 +124,7 @@ export const emptyState = (): RecoveryState => ({
   installation_id: null,
   service_started_at: null,
   last_tick_at: null,
+  service_account: null,
   last_attempt: null,
   last_success: null,
   last_failure: null,
@@ -95,7 +134,24 @@ export const emptyState = (): RecoveryState => ({
   schedule: { next_due_at: null },
   target: { path: null, present: null, checked_at: null },
   last_skip: null,
+  settings: { path: null, source: 'none', updated_at: null, error: null },
+  requests: { pending: 0, expired: 0, last: null },
 });
+
+/**
+ * An attempt written by a service that did not record an identity or a scope still has to read as an attempt. The identity becomes empty and the scope
+ * `unknown`, which is the honest answer for a run whose coverage nobody recorded. Neither is invented from the documents count: zero documents is a
+ * clinic with no documents as easily as it is a backup that left them out.
+ */
+const normalizeAttempt = (attempt: Attempt | null | undefined): Attempt | null => {
+  if (!attempt) return null;
+  return {
+    ...attempt,
+    attempt_id: typeof attempt.attempt_id === 'string' ? attempt.attempt_id : '',
+    scope: attempt.scope === 'database_only' || attempt.scope === 'database_and_documents' ? attempt.scope : 'unknown',
+    target: typeof attempt.target === 'string' ? attempt.target : null,
+  };
+};
 
 /**
  * #351: two writers, one state file. The service holds the state it read when it started, and `clinic-recovery once` is a second process reading and
@@ -145,7 +201,22 @@ export const readState = (file: string): StateRead => {
       return { state: null, readable: false, missing: false, error: `${file} is not a version ${STATE_VERSION} state document` };
     }
     // Absent sections are filled rather than trusted: a state written by an older service must not read as a state with no schedule.
-    return { state: { ...emptyState(), ...parsed, schedule: { ...emptyState().schedule, ...parsed.schedule }, target: { ...emptyState().target, ...parsed.target } }, readable: true, missing: false, error: null };
+    return {
+      state: {
+        ...emptyState(),
+        ...parsed,
+        schedule: { ...emptyState().schedule, ...parsed.schedule },
+        target: { ...emptyState().target, ...parsed.target },
+        settings: { ...emptyState().settings, ...parsed.settings },
+        requests: { ...emptyState().requests, ...parsed.requests },
+        last_attempt: normalizeAttempt(parsed.last_attempt),
+        last_success: normalizeAttempt(parsed.last_success),
+        last_failure: normalizeAttempt(parsed.last_failure),
+      },
+      readable: true,
+      missing: false,
+      error: null,
+    };
   } catch (error) {
     return { state: null, readable: false, missing: false, error: `${file} could not be parsed: ${(error as Error).message}` };
   }

@@ -11,7 +11,9 @@
  */
 
 import type { RecoveryConfig } from './config';
+import { countExpired, latestResult, listPending } from './requests';
 import { HOURLY_INTERVAL_MINUTES } from './schedule';
+import { readSettings, type RecoverySettings } from './settings';
 import { verdictOf, type Rehearsal, type RecoveryState, type StateRead, type Verdict } from './state';
 
 export interface StatusInput {
@@ -19,6 +21,9 @@ export interface StatusInput {
   now: Date;
   read: StateRead;
   fileExists: (file: string) => boolean;
+  /** The settings document, read live rather than from the state: a status answer from a machine whose service is stopped still has to say where the
+   *  next backup would go, and the state's copy of it would be as old as the service. */
+  settingsFile: string;
 }
 
 /**
@@ -48,6 +53,13 @@ export interface StatusReport {
   heartbeat_path: string;
   next_due_at: string | null;
   interval_minutes: number;
+  /**
+   * The destination in force and where it came from. `source` names the document rather than implying one, and `error` is set when the document exists
+   * but could not be read - in which case the destination is not configured, and saying so is the answer.
+   */
+  settings: { file: string; target: string | null; source: 'config.json' | 'env' | 'none'; updated_at: string | null; updated_by: string | null; error: string | null };
+  /** What the product has asked for and not yet had answered. A queue that is not moving is visible here rather than inferred from a blank screen. */
+  requests: { directory: string; pending: number; expired: number; last: { request_id: string; operation: string; state: string; reason: string | null; decided_at: string } | null };
 }
 
 const ageSeconds = (from: string | null, now: Date): number | null => {
@@ -71,6 +83,9 @@ export const buildStatus = (input: StatusInput): StatusReport => {
 
   const lastFailure = state?.last_failure ?? null;
   const key = state?.key_check ?? null;
+  const settingsRead = readSettings(input.settingsFile);
+  const settings: RecoverySettings | null = settingsRead.settings;
+  const lastRequest = latestResult(input.config.recoveryDir);
 
   const report: StatusReport = {
     verdict: verdict.verdict,
@@ -101,6 +116,23 @@ export const buildStatus = (input: StatusInput): StatusReport => {
     heartbeat_path: input.config.heartbeatPath,
     next_due_at: state?.schedule.next_due_at ?? null,
     interval_minutes: HOURLY_INTERVAL_MINUTES,
+    settings: {
+      file: input.settingsFile,
+      target: settings ? settings.target : null,
+      // A document that exists and cannot be read is `none`, not `env`: falling back would be the second destination this document exists to prevent.
+      source: settings ? 'config.json' : 'none',
+      updated_at: settings?.updated_at ?? null,
+      updated_by: settings?.updated_by ?? null,
+      error: settingsRead.missing ? null : settingsRead.error,
+    },
+    requests: {
+      directory: input.config.recoveryDir,
+      pending: listPending(input.config.recoveryDir).length,
+      expired: countExpired(input.config.recoveryDir),
+      last: lastRequest
+        ? { request_id: lastRequest.request_id, operation: lastRequest.operation, state: lastRequest.state, reason: lastRequest.reason, decided_at: lastRequest.decided_at }
+        : null,
+    },
   };
   report.exit_code = exitCodeFor(report);
   return report;
@@ -135,8 +167,21 @@ export const formatStatus = (report: StatusReport): string => {
     lines.push(`  backup disk: ${report.target.path} (${report.target.present ? 'there' : 'not there'})`);
   }
 
+  // Where the destination came from, not only what it is: a value in force that nobody chose is the thing this document exists to make visible.
+  if (report.settings.error) {
+    lines.push(`  backup settings: ${report.settings.file} cannot be read (${report.settings.error}) — no destination is configured until it can be`);
+  } else if (report.settings.source === 'none') {
+    lines.push(`  backup settings: ${report.settings.file} does not exist yet — the service seeds it from the installation's .env on its first run`);
+  } else {
+    lines.push(`  backup settings: ${report.settings.file}, updated ${report.settings.updated_at ?? 'never'}${report.settings.updated_by ? ` by ${report.settings.updated_by}` : ''}`);
+  }
+
   if (state?.last_success) {
-    lines.push(`  newest good backup: ${state.last_success.finished_at}, ${minutes(report.last_success_age_seconds)} ago, ${state.last_success.documents} document(s)`);
+    // The scope is the run's own record of what it covered. It is never derived from the document count: zero documents is a clinic with none as easily
+    // as it is a backup that left them out.
+    lines.push(
+      `  newest good backup: ${state.last_success.finished_at}, ${minutes(report.last_success_age_seconds)} ago, ${state.last_success.documents} document(s), ${state.last_success.scope}${state.last_success.attempt_id ? ` (attempt ${state.last_success.attempt_id})` : ''}`,
+    );
   } else if (report.verdict !== 'not-configured') {
     lines.push('  newest good backup: none recorded on this machine');
   }
@@ -170,6 +215,12 @@ export const formatStatus = (report: StatusReport): string => {
     lines.push('  restore rehearsal: never run on this machine');
   }
 
+  if (report.requests.pending > 0 || report.requests.expired > 0 || report.requests.last) {
+    const last = report.requests.last;
+    lines.push(
+      `  requests: ${report.requests.pending} waiting${report.requests.expired > 0 ? `, ${report.requests.expired} expired` : ''}${last ? `; last ${last.operation} ${last.state} at ${last.decided_at}${last.reason ? ` (${last.reason})` : ''}` : ''}`,
+    );
+  }
   if (report.next_due_at) lines.push(`  next run: ${report.next_due_at}`);
   lines.push(`  heartbeat: ${report.heartbeat_path} (written by this service after every attempt, so its age is this service's age)`);
   return lines.join('\n');
