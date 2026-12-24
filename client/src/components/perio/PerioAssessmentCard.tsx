@@ -42,6 +42,8 @@ export function PerioAssessmentCard({ examId, patientId, onStabilityReport }: Pe
   const [assessment, setAssessment] = useState<PerioAssessment | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  /** #427: held from the first read to the write, so a second press cannot record the finding twice. */
+  const [adding, setAdding] = useState(false);
 
   // Risk-factor draft (edited, then saved explicitly so the suggestion recomputes once per change set).
   const [smoking, setSmoking] = useState<string | null>(null);
@@ -158,6 +160,15 @@ export function PerioAssessmentCard({ examId, patientId, onStabilityReport }: Pe
   const addToFindings = async () => {
     const code = findingCodeFor(assessment);
     if (!code) return;
+    setAdding(true);
+    try {
+      await recordFinding(code);
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const recordFinding = async (code: string) => {
     const { items } = await encountersApi.list({ patient_id: patientId, status: 'in_progress' });
     if (items.length === 0) {
       toast.show({ variant: 'error', message: t('perio.assessment.add_to_findings_none') });
@@ -331,7 +342,7 @@ export function PerioAssessmentCard({ examId, patientId, onStabilityReport }: Pe
         {assessment.status === 'confirmed' && assessment.confirmed_at && (
           <span className="text-xs text-text-tertiary">{t('perio.assessment.confirmed_on', { date: assessment.confirmed_at })}</span>
         )}
-        <Button type="button" variant="secondary" onClick={addToFindings} disabled={assessment.status !== 'confirmed' || !findingCodeFor(assessment)}>
+        <Button type="button" variant="secondary" onClick={addToFindings} disabled={adding || assessment.status !== 'confirmed' || !findingCodeFor(assessment)}>
           {t('perio.assessment.add_to_findings')}
         </Button>
         {onStabilityReport && (
@@ -351,7 +362,7 @@ export function PerioAssessmentCard({ examId, patientId, onStabilityReport }: Pe
             options={visitChoices.map((v) => ({ value: v.id, label: v.label }))}
             placeholder=""
           />
-          <Button type="button" size="sm" onClick={addToFindings} disabled={!visitChoice}>
+          <Button type="button" size="sm" onClick={addToFindings} disabled={adding || !visitChoice}>
             {t('perio.assessment.add_to_findings')}
           </Button>
         </div>

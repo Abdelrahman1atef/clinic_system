@@ -134,6 +134,54 @@ describe('<PerioAssessmentCard>', () => {
     expect(await screen.findByLabelText('Pick the visit to add this finding to')).toBeInTheDocument();
   });
 
+  // #427: the add reads the open visits and the catalogue before it writes, so there is time for a second press. Both presses used to write, and the
+  // visit held the same diagnosis twice.
+  describe('a second press while the add is in flight', () => {
+    const confirmed = () => assessment({ status: 'confirmed', diagnosis: 'periodontitis', stage: 'stage_2', extent: 'localized', grade: 'grade_b' });
+    /** Holds every catalogue search open until the test lets them answer. */
+    const heldSearch = () => {
+      const waiting: (() => void)[] = [];
+      vi.mocked(catalogApi.search).mockImplementation(() => new Promise((resolve) => { waiting.push(() => resolve([{ id: 'cat1', code: 'K05.312' } as never])); }));
+      return () => waiting.forEach((answer) => answer());
+    };
+
+    beforeEach(() => {
+      vi.mocked(perioApi.getAssessment).mockResolvedValue(confirmed());
+    });
+
+    it('records the finding once, and gives the button back', async () => {
+      vi.mocked(encountersApi.list).mockResolvedValue({ items: [{ id: 'enc1', encounter_number: 'ENC-1' }] } as never);
+      const answer = heldSearch();
+      render();
+      const button = await screen.findByRole('button', { name: 'Add to findings' });
+
+      await userEvent.dblClick(button);
+      await waitFor(() => expect(catalogApi.search).toHaveBeenCalled());
+      answer();
+
+      await screen.findAllByText("Added to the visit's findings.");
+      expect(encountersApi.addDiagnosis).toHaveBeenCalledTimes(1);
+      expect(button).toBeEnabled();
+    });
+
+    it('records it once from the visit picker too', async () => {
+      vi.mocked(encountersApi.list).mockResolvedValue({ items: [{ id: 'enc1', encounter_number: 'ENC-1' }, { id: 'enc2', encounter_number: 'ENC-2' }] } as never);
+      const answer = heldSearch();
+      render();
+      await userEvent.click(await screen.findByRole('button', { name: 'Add to findings' }));
+      await userEvent.selectOptions(await screen.findByLabelText('Pick the visit to add this finding to'), 'ENC-2');
+
+      const [, fromPicker] = screen.getAllByRole('button', { name: 'Add to findings' });
+      await userEvent.dblClick(fromPicker);
+      await waitFor(() => expect(catalogApi.search).toHaveBeenCalled());
+      answer();
+
+      await screen.findAllByText("Added to the visit's findings.");
+      expect(encountersApi.addDiagnosis).toHaveBeenCalledTimes(1);
+      expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('enc2', expect.anything());
+    });
+  });
+
   it('calls the stability-report hook when given one', async () => {
     const onStabilityReport = vi.fn();
     renderPage(<PerioAssessmentCard examId="exam1" patientId="p1" onStabilityReport={onStabilityReport} />);
