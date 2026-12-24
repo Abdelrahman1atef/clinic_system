@@ -61,6 +61,18 @@ describe('<PatientVisitHistory>', () => {
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
   });
 
+  // #451: the setup's Owner is a provider, and has no name when nobody typed one.
+  it('shows a dash for a provider with no name, and says when a visit was reopened rather than by nobody', async () => {
+    const nobody = { id: 'u9', first_name: '', last_name: '' };
+    vi.mocked(encountersApi.list).mockResolvedValue({
+      items: [visit('v1', { provider: nobody, reopened_at: '2026-10-02T09:00:00.000Z', reopened_by_user: nobody })], total: 1,
+    } as never);
+    renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />);
+    const edited = await screen.findByText('Edited after completion');
+    expect(within(edited.closest('tr')!).getAllByRole('cell').map((cell) => cell.textContent)[2]).toBe('—');
+    expect(edited).toHaveAttribute('title', expect.stringMatching(/^Reopened on /));
+  });
+
   it('shows the recommendation in an older visit row when the paginated list reports it', async () => {
     vi.mocked(encountersApi.list).mockResolvedValue({
       items: [visit('cur'), visit('old', { rest_available: true })], total: 2,

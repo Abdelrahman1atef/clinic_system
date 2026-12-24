@@ -43,6 +43,18 @@ describe('<ToothPanel> — planned work card', () => {
     expect(screen.queryByText('Planned work')).not.toBeInTheDocument();
   });
 
+  it('shows the dash for a recorder and a provider with no name, as it does for none (#451)', async () => {
+    const { conditionFor } = await import('./fixtures');
+    const nobody = { id: 'u9', first_name: '', last_name: '' };
+    vi.mocked(dentalApi.toothProcedures).mockResolvedValue([
+      { id: 't1', surfaces: ['M'], procedure: { id: 'pr1', name: 'Filling', status: 'completed', performed_at: '2026-10-01', provider: nobody, encounter: { id: 'e1', encounter_number: 'ENC-1' } } },
+    ] as never);
+    renderPanel(toothFor(14, { conditions: [conditionFor({ id: 'c1', recorder: nobody, encounter: { id: 'e1', encounter_number: 'ENC-1' } } as never)] }));
+    const blanks = (row: Element) => Array.from(row.querySelectorAll('td')).map((cell) => cell.textContent?.trim()).filter((text) => text === '');
+    expect(blanks((await screen.findByText('Filling')).closest('tr')!)).toEqual([]);
+    expect(blanks(screen.getByText('Visit ENC-1').closest('tr')!)).toEqual([]);
+  });
+
   it('shows the server reason when a status change is refused (013 B010-4)', async () => {
     const { default: userEvent } = await import('@testing-library/user-event');
     const { makeApiError } = await import('../../mocks/api');

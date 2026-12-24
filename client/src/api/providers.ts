@@ -30,4 +30,4 @@ export const setSchedule = async (providerId: string, entries: Omit<ScheduleEntr
 
 /** Display name honouring the Arabic name when the UI runs in Arabic. */
 export const providerName = (p: { first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null }, lng: string) =>
-  lng === 'ar' && p.first_name_ar ? `${p.first_name_ar} ${p.last_name_ar ?? ''}`.trim() : `${p.first_name} ${p.last_name}`;
+  lng === 'ar' && p.first_name_ar ? `${p.first_name_ar} ${p.last_name_ar ?? ''}`.trim() : `${p.first_name} ${p.last_name}`.trim();

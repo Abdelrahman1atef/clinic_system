@@ -7,7 +7,7 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { Alert, Button, Checkbox, Input, Modal, Select, useToast } from '../ui';
 import { PhotoPicker } from '../PhotoPicker';
 import { useBranchRooms } from './useBranchRooms';
-import { personNames } from '../../utils/names';
+import { personLabel } from '../../utils/names';
 
 export interface UserDetailsDialogProps {
   /** The user whose details are edited; `null` = closed. */
@@ -79,7 +79,7 @@ export function UserDetailsDialog({ user, onClose, onSaved, suggestedBranchId }:
 
   if (!user) return null;
   // Smoke walk 1: the Arabic name in the Arabic interface (English without one).
-  const name = personNames(user, i18n.language).primary;
+  const name = personLabel(user, i18n.language);
   const branchName = (branch: branchesApi.Branch) => (i18n.language === 'ar' && branch.name_ar) || branch.name;
 
   const save = async (e: FormEvent) => {

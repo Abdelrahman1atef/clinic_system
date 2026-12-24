@@ -46,6 +46,15 @@ describe('prescribing from the visit', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
+  // #451: a recorder with no name is an object like any other, so the check has to be on the name.
+  it('says who recorded a finding, and nothing at all when that person has no name', () => {
+    const { unmount } = renderPage(row({ finding: finding({ recorder: { id: 'u1', first_name: 'Dina', last_name: 'Doctor' } }) }));
+    expect(screen.getByTestId('finding-recorder')).toHaveTextContent('Dina Doctor');
+    unmount();
+    renderPage(row({ finding: finding({ recorder: { id: 'u1', first_name: '', last_name: '' } }) }));
+    expect(screen.queryByTestId('finding-recorder')).not.toBeInTheDocument();
+  });
+
   it('has no Prescribe without the action (no grant, closed visit, other kinds)', () => {
     renderPage(row({ editable: true, finding: finding({ kind: 'symptom', type: null, certainty: null }) }));
     expect(screen.queryByRole('button', { name: 'Prescribe' })).not.toBeInTheDocument();

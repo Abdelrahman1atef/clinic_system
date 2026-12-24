@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { joinName } from '../../utils/names';
 import { useFormatTime } from '../../utils/time';
 import { Copy, Plus, X } from 'lucide-react';
 import * as providersApi from '../../api/providers';
@@ -9,7 +10,7 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { Alert, Button, Checkbox, Input, Modal, TimeField } from '../ui';
 
 export interface ProviderScheduleDialogProps {
-  provider: { id: string; first_name: string; last_name: string } | null;
+  provider: { id: string; email?: string; first_name: string; last_name: string } | null;
   onClose: () => void;
   onSaved?: () => void;
 }
@@ -100,7 +101,7 @@ export function ProviderScheduleDialog({ provider, onClose, onSaved }: ProviderS
     <Modal
       open
       onClose={onClose}
-      title={t('schedule.title', { name: `${provider.first_name} ${provider.last_name}` })}
+      title={t('schedule.title', { name: joinName([provider.first_name, provider.last_name]) || provider.email || '—' })}
       size="lg"
       footer={
         <>
