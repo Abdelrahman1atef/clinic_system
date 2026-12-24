@@ -1,5 +1,5 @@
 import { body, query } from 'express-validator';
-import { clinicMoney, enumIn, expectedUpdatedAt, msg, optionalBoolean, optionalString, pagination, reasonText, uuidBody, uuidParam } from '../../shared/validation';
+import { clinicMoney, enumIn, expectedUpdatedAt, msg, optionalBoolean, optionalReasonText, optionalString, pagination, reasonText, uuidBody, uuidParam } from '../../shared/validation';
 import {
   CERTAINTIES, DIAGNOSIS_SEVERITIES, DIAGNOSIS_TYPES, ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_STATUSES, FINDING_KINDS, FINDING_LATERALITIES, MAX_FINDING_TEETH,
   PROCEDURE_STATUSES, PROCEDURE_EXECUTION_PROGRESS,
@@ -41,6 +41,9 @@ const followUpFields = [
 
 /** Audit T2-4 (D21): `POST /encounters/:id/reopen` names why - 3 to 300 characters. */
 export const validateReopen = [uuidParam('id'), reasonText('reason', 3, 300)];
+
+/** #538: the completion takes the reason for an empty close, the way the reopen takes the reason for a reopen (3-300, optional). */
+export const validateComplete = [uuidParam('id'), optionalReasonText('reason', 3, 300)];
 
 export const validateUpdateEncounter = [
   uuidParam('id'),

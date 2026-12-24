@@ -203,6 +203,8 @@ export interface TimelineItemData {
   ref?: { entity_type: string; id: string } | null;
   /** 046 (MVP v1.44 §9 rule 25): a completed visit reopened later — who and when. */
   edited?: { at: string; by: { id: string; name: string } | null; reason?: string | null } | null;
+  /** #538: a visit closed with nothing recorded — when, and why. */
+  closed_empty?: { at: string; reason: string } | null;
 }
 
 /** MVP v1.16 §7 rule 11 (021 research R5): cursor paging — `next_cursor` is null on the last page. */

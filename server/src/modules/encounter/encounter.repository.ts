@@ -36,6 +36,18 @@ export const LIST_INCLUDE = {
   reopened_by_user: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
 } as const;
 
+/**
+ * #538 (owner rule): a visit with no complaint, no note, no finding and no service is still closable - with a reason. These counts
+ * are what make it *not* empty: a prescription the doctor wrote (a clinical act; a cancelled one is not) and chart work recorded on
+ * the visit (a tooth condition, or a procedure that carries a tooth procedure). An attached document, an intake, a vitals reading,
+ * a plan session link or a booked follow-up are none of these: the desk can do them before anyone sees the patient.
+ */
+const DETAIL_COUNTS = {
+  prescriptions: { where: { status: { not: 'cancelled' as const } } },
+  tooth_conditions: true,
+  procedures: { where: { removed_at: null, tooth_procedure: { is: { deleted_at: null } } } },
+} as const;
+
 export const DETAIL_INCLUDE = {
   patient: { select: PATIENT_SUMMARY_SELECT },
   provider: { select: PROVIDER_SELECT },
@@ -53,6 +65,9 @@ export const DETAIL_INCLUDE = {
       additional_cost_request: { select: { id: true, status: true } },
     },
   },
+  // #538: the two signals that make a visit with no note, no finding and no service not empty. They ride on the detail read so the
+  // completion needs no second query per visit; `serializeDetail` keeps them out of the response, because the guard is the only reader.
+  _count: { select: DETAIL_COUNTS },
 } as const;
 
 // ---- 021 research R35 (MVP v1.16 §9 rule 23): the visits the visit-category rule reads -----------------------------

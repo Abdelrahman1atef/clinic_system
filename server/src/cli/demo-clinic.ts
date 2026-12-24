@@ -374,7 +374,7 @@ const runPatientStory = async (ctx: BuildCtx, index: number, patientId: string) 
     );
   }
 
-  await encounterService.completeEncounter(encounter.id, doctorActor, 'all');
+  await encounterService.completeEncounter(encounter.id, {}, doctorActor, 'all');
 
   let invoiceId: string | undefined;
   let paymentId: string | undefined;

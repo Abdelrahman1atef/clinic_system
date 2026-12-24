@@ -11,6 +11,7 @@ import { useFormatTime } from '../../../utils/time';
 import { Alert, Badge, Button, Chip, EmptyState, Skeleton, Timeline, TimelineItem, type TimelineMarker } from '../../ui';
 import { dateLocale } from '../../../utils/date';
 import { EditedMark } from '../../encounters/EditedMark';
+import { ClosedEmptyMark } from '../../encounters/ClosedEmptyMark';
 import { visitDocumentsApi } from '../../../api/visit-documents';
 import { VisitDocumentDialogs, type VisitDocumentTarget } from '../../visit-documents/VisitDocumentDialogs';
 
@@ -219,6 +220,7 @@ export function TimelineTab({ patientId, onOpenAppointment, onOpenDocument }: Ti
                   {item.description && <span>{item.description}</span>}
                   <Badge variant={badgeVariant(marker)}>{statusLabel(item)}</Badge>
                   <EditedMark at={item.edited?.at} by={item.edited?.by?.name ?? null} reason={item.edited?.reason} />
+                  <ClosedEmptyMark at={item.closed_empty?.at} reason={item.closed_empty?.reason} />
                   {open && (
                     <Button variant="ghost" size="sm" className="h-auto p-0 font-normal text-primary underline-offset-2 hover:underline" onClick={open}>
                       {t('hub.timeline.open')}
