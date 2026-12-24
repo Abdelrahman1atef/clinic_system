@@ -92,9 +92,8 @@ export const reachableCases: EnvCase[] = [
   { reason: 'DEV_QUICK_LOGIN_ANY_ADDRESS refused', env: withBase({ DEV_QUICK_LOGIN_ANY_ADDRESS: 'true' }) },
   { reason: 'DEV_TIME_TRAVEL refused', env: withBase({ DEV_TIME_TRAVEL: 'true' }) },
   { reason: 'NODE_ENV=development refused with APP_ENV not development', env: withBase({ NODE_ENV: 'development' }) },
-  // #360: the factor may be turned off only on the local profile (SESSION_STORE=postgres). Everywhere else a start-up that is told to run without it is refused,
-  // and the hosted environment here is the one that proves it.
-  { reason: 'MFA_ENFORCE_PRIVILEGED=false is refused unless this installation runs the local profile', env: withBase({ NODE_ENV: 'staging', MFA_ENFORCE_PRIVILEGED: 'false' }) },
+  // #694: the case that stood here - a hosted start-up refused for MFA_ENFORCE_PRIVILEGED=false - is gone with the second factor it guarded. It is not
+  // replaced: the flag is inert, and the baseline test asserts that such a start-up now runs.
   { reason: 'ALLOW_LOG_CHANNELS / ALLOW_LOCAL_ORIGINS refused with APP_ENV=production', env: withBase({ ALLOW_LOG_CHANNELS: 'true' }) },
   { reason: 'JWT_SECRET too short or a known example value', env: withBase({ JWT_SECRET: 'short' }) },
   { reason: 'COOKIE_SECURE must be true', env: withBase({ COOKIE_SECURE: 'false' }) },

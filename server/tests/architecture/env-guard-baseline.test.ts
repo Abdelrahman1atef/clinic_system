@@ -155,13 +155,14 @@ describe('the hosted guard baseline, measured from a real start-up', () => {
 
   it('records the site count and every class', () => {
     expect(fixture.refusals).toHaveLength(fixture.counts.refusal_sites);
-    expect(fixture.counts.refusal_sites).toBe(35);
+    // #694: 35 until the second factor went; the hosted refusal of MFA_ENFORCE_PRIVILEGED=false went with it, and the flag is inert.
+    expect(fixture.counts.refusal_sites).toBe(34);
     for (const name of ['reachable', 'unbootable-only', 'hand-built-only', 'never'] as const) {
       expect(fixture.counts[name]).toBe(ofClass(name).length);
     }
     expect(
       fixture.counts.reachable + fixture.counts['unbootable-only'] + fixture.counts['hand-built-only'] + fixture.counts.never,
-    ).toBe(35);
+    ).toBe(34);
   });
 });
 
@@ -210,9 +211,9 @@ describe('a local installation keeps the safety intent without the network', () 
   it('still refuses every developer switch', () => {
     expect(startUp({ ...LOCAL_ENV, DEV_QUICK_LOGIN: 'true' })).toMatch(/DEV_QUICK_LOGIN is refused/);
     expect(startUp({ ...LOCAL_ENV, DEV_TIME_TRAVEL: 'true' })).toMatch(/DEV_TIME_TRAVEL is refused/);
-    // #360: built from the hosted environment, not the local one. The local profile may now turn the factor off deliberately (SESSION_STORE=postgres), which is
-    // the whole point of the setting having a seam; the refusal that remains is the hosted one.
-    expect(startUp({ ...BASE_ENV, NODE_ENV: 'staging', MFA_ENFORCE_PRIVILEGED: 'false' })).toMatch(/MFA_ENFORCE_PRIVILEGED=false is refused/);
+    // #694 inverted: this asserted that a hosted start-up with MFA_ENFORCE_PRIVILEGED=false was refused. With no second factor there is nothing to refuse, and
+    // refusing would have stopped a hosted installation from starting over a setting that does nothing. It starts.
+    expect(startUp({ ...BASE_ENV, NODE_ENV: 'staging', MFA_ENFORCE_PRIVILEGED: 'false' })).toBeNull();
   });
 
   it('still refuses the shared refusals: secrets and cookies', () => {

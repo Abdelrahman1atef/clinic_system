@@ -3,9 +3,9 @@
   "measured_on": "fix/178-reachable-refusals on master 915dc13e, after #177 and #178",
   "note": "Every case is a complete environment passed to a fresh start of server/src/config/env.ts, so a refusal counts as reachable only when a real start-up produces it. The two hand-built-only entries need a plain object the parser cannot produce: optional() fills a loopback default, so the guard never sees an empty value and the origin check reports the default's shape instead.",
   "counts": {
-    "refusal_sites": 35,
-    "measured_firing": 35,
-    "reachable": 35,
+    "refusal_sites": 34,
+    "measured_firing": 34,
+    "reachable": 34,
     "unbootable-only": 0,
     "hand-built-only": 0,
     "never": 0
@@ -25,7 +25,7 @@
       "reason": "DEV_QUICK_LOGIN refused outside development",
       "class": "reachable",
       "measured": true,
-      "message": "DEV_QUICK_LOGIN is refused outside development (APP_ENV is not development) — it signs anyone in with one click"
+      "message": "DEV_QUICK_LOGIN is refused outside development (APP_ENV is not development) \u2014 it signs anyone in with one click"
     },
     {
       "settings": [
@@ -45,7 +45,7 @@
       "reason": "DEV_TIME_TRAVEL refused",
       "class": "reachable",
       "measured": true,
-      "message": "DEV_TIME_TRAVEL is refused outside development — it moves the clock"
+      "message": "DEV_TIME_TRAVEL is refused outside development \u2014 it moves the clock"
     },
     {
       "settings": [
@@ -55,18 +55,7 @@
       "reason": "NODE_ENV=development refused with APP_ENV not development",
       "class": "reachable",
       "measured": true,
-      "message": "NODE_ENV=development with APP_ENV=production is refused — stack traces would reach the browser; set NODE_ENV=production"
-    },
-    {
-      "settings": [
-        "NODE_ENV",
-        "MFA_ENFORCE_PRIVILEGED"
-      ],
-      "line": ":610",
-      "reason": "MFA_ENFORCE_PRIVILEGED=false is refused unless this installation runs the local profile",
-      "class": "reachable",
-      "measured": true,
-      "message": "MFA_ENFORCE_PRIVILEGED=false is refused unless this installation runs the local profile (SESSION_STORE=postgres) — Owners and Admins must use a second factor"
+      "message": "NODE_ENV=development with APP_ENV=production is refused \u2014 stack traces would reach the browser; set NODE_ENV=production"
     },
     {
       "settings": [
@@ -76,7 +65,7 @@
       "reason": "ALLOW_LOG_CHANNELS / ALLOW_LOCAL_ORIGINS refused with APP_ENV=production",
       "class": "reachable",
       "measured": true,
-      "message": "ALLOW_LOG_CHANNELS and ALLOW_LOCAL_ORIGINS are refused when APP_ENV=production — they are for the e2e / staging stack (APP_ENV=staging) only"
+      "message": "ALLOW_LOG_CHANNELS and ALLOW_LOCAL_ORIGINS are refused when APP_ENV=production \u2014 they are for the e2e / staging stack (APP_ENV=staging) only"
     },
     {
       "settings": [
@@ -86,7 +75,7 @@
       "reason": "JWT_SECRET too short or a known example value",
       "class": "reachable",
       "measured": true,
-      "message": "JWT_SECRET is too short or a known example value — set a strong, unique secret in production"
+      "message": "JWT_SECRET is too short or a known example value \u2014 set a strong, unique secret in production"
     },
     {
       "settings": [
@@ -117,7 +106,7 @@
       "reason": "CLIENT_URL must be https on a non-loopback, non-placeholder host",
       "class": "reachable",
       "measured": true,
-      "message": "CLIENT_URL must use https (got http) — set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)"
+      "message": "CLIENT_URL must use https (got http) \u2014 set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)"
     },
     {
       "settings": [
@@ -127,7 +116,7 @@
       "reason": "ADMIN_URL must be https on a non-loopback, non-placeholder host",
       "class": "reachable",
       "measured": true,
-      "message": "ADMIN_URL is a template placeholder (example) — set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)"
+      "message": "ADMIN_URL is a template placeholder (example) \u2014 set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)"
     },
     {
       "settings": [
@@ -137,7 +126,7 @@
       "reason": "ADMIN_URL must be a valid address",
       "class": "reachable",
       "measured": true,
-      "message": "ADMIN_URL is not a valid address — set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)"
+      "message": "ADMIN_URL is not a valid address \u2014 set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)"
     },
     {
       "settings": [
@@ -207,7 +196,7 @@
       "reason": "PUBLIC_CHALLENGE_SECRET required",
       "class": "reachable",
       "measured": true,
-      "message": "PUBLIC_CHALLENGE_SECRET is required in production (at least 32 characters) — it signs the public bot check"
+      "message": "PUBLIC_CHALLENGE_SECRET is required in production (at least 32 characters) \u2014 it signs the public bot check"
     },
     {
       "settings": [
@@ -217,7 +206,7 @@
       "reason": "EINVOICE_PROVIDER=sandbox refused without the pilot flag",
       "class": "reachable",
       "measured": true,
-      "message": "EINVOICE_PROVIDER=sandbox is refused in production — its documents are not tax invoices; onboard with ZATCA or set ALLOW_SANDBOX_EINVOICING=true for a pilot"
+      "message": "EINVOICE_PROVIDER=sandbox is refused in production \u2014 its documents are not tax invoices; onboard with ZATCA or set ALLOW_SANDBOX_EINVOICING=true for a pilot"
     },
     {
       "settings": [
@@ -227,7 +216,7 @@
       "reason": "PAYMENT_GATEWAY=sandbox refused without the pilot flag",
       "class": "reachable",
       "measured": true,
-      "message": "PAYMENT_GATEWAY=sandbox is refused in production — set the real gateway (decision D7) or ALLOW_SANDBOX_BILLING=true for a pilot"
+      "message": "PAYMENT_GATEWAY=sandbox is refused in production \u2014 set the real gateway (decision D7) or ALLOW_SANDBOX_BILLING=true for a pilot"
     },
     {
       "settings": [
@@ -239,7 +228,7 @@
       "reason": "PAYMENT_WEBHOOK_SECRET required when a gateway is configured",
       "class": "reachable",
       "measured": true,
-      "message": "PAYMENT_WEBHOOK_SECRET is required in production (at least 32 characters) — it checks gateway callbacks"
+      "message": "PAYMENT_WEBHOOK_SECRET is required in production (at least 32 characters) \u2014 it checks gateway callbacks"
     },
     {
       "settings": [
@@ -249,7 +238,7 @@
       "reason": "TLS_ASK_TOKEN required when EDGE_MODE=caddy",
       "class": "reachable",
       "measured": true,
-      "message": "TLS_ASK_TOKEN is required in production (at least 32 random characters) — Caddy sends it to /internal/tls-ask (EDGE_MODE=proxy and EDGE_MODE=local need none: neither ever asks for a certificate)"
+      "message": "TLS_ASK_TOKEN is required in production (at least 32 random characters) \u2014 Caddy sends it to /internal/tls-ask (EDGE_MODE=proxy and EDGE_MODE=local need none: neither ever asks for a certificate)"
     },
     {
       "settings": [
@@ -259,7 +248,7 @@
       "reason": "WHATSAPP_PROVIDER=log refused",
       "class": "reachable",
       "measured": true,
-      "message": "WHATSAPP_PROVIDER=log is refused in production — messages would show as sent and never leave; choose a real provider or none (ALLOW_LOG_CHANNELS=true only on the e2e / staging stack, never with APP_ENV=production)"
+      "message": "WHATSAPP_PROVIDER=log is refused in production \u2014 messages would show as sent and never leave; choose a real provider or none (ALLOW_LOG_CHANNELS=true only on the e2e / staging stack, never with APP_ENV=production)"
     },
     {
       "settings": [
@@ -269,7 +258,7 @@
       "reason": "SMS_PROVIDER=log refused",
       "class": "reachable",
       "measured": true,
-      "message": "SMS_PROVIDER=log is refused in production — messages would show as sent and never leave; choose a real provider or none (ALLOW_LOG_CHANNELS=true only on the e2e / staging stack, never with APP_ENV=production)"
+      "message": "SMS_PROVIDER=log is refused in production \u2014 messages would show as sent and never leave; choose a real provider or none (ALLOW_LOG_CHANNELS=true only on the e2e / staging stack, never with APP_ENV=production)"
     },
     {
       "settings": [
@@ -279,7 +268,7 @@
       "reason": "EMAIL_PROVIDER=log refused",
       "class": "reachable",
       "measured": true,
-      "message": "EMAIL_PROVIDER=log is refused in production — messages would show as sent and never leave; choose a real provider or none (ALLOW_LOG_CHANNELS=true only on the e2e / staging stack, never with APP_ENV=production)"
+      "message": "EMAIL_PROVIDER=log is refused in production \u2014 messages would show as sent and never leave; choose a real provider or none (ALLOW_LOG_CHANNELS=true only on the e2e / staging stack, never with APP_ENV=production)"
     },
     {
       "settings": [
@@ -290,7 +279,7 @@
       "reason": "SELLER_NAME must not be a placeholder",
       "class": "reachable",
       "measured": true,
-      "message": "SELLER_NAME is a placeholder in production — set the operator's real details (decision D12)"
+      "message": "SELLER_NAME is a placeholder in production \u2014 set the operator's real details (decision D12)"
     },
     {
       "settings": [
@@ -301,7 +290,7 @@
       "reason": "SELLER_NAME_AR must not be a placeholder",
       "class": "reachable",
       "measured": true,
-      "message": "SELLER_NAME_AR is a placeholder in production — set the operator's real details (decision D12)"
+      "message": "SELLER_NAME_AR is a placeholder in production \u2014 set the operator's real details (decision D12)"
     },
     {
       "settings": [
@@ -312,7 +301,7 @@
       "reason": "SELLER_VAT_NUMBER must not be a placeholder",
       "class": "reachable",
       "measured": true,
-      "message": "SELLER_VAT_NUMBER is a placeholder in production — set the operator's real details (decision D12)"
+      "message": "SELLER_VAT_NUMBER is a placeholder in production \u2014 set the operator's real details (decision D12)"
     },
     {
       "settings": [
@@ -323,7 +312,7 @@
       "reason": "SELLER_CR_NUMBER must not be a placeholder",
       "class": "reachable",
       "measured": true,
-      "message": "SELLER_CR_NUMBER is a placeholder in production — set the operator's real details (decision D12)"
+      "message": "SELLER_CR_NUMBER is a placeholder in production \u2014 set the operator's real details (decision D12)"
     },
     {
       "settings": [
@@ -334,7 +323,7 @@
       "reason": "SELLER_ADDRESS must not be a placeholder",
       "class": "reachable",
       "measured": true,
-      "message": "SELLER_ADDRESS is a placeholder in production — set the operator's real details (decision D12)"
+      "message": "SELLER_ADDRESS is a placeholder in production \u2014 set the operator's real details (decision D12)"
     },
     {
       "settings": [

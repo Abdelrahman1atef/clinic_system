@@ -90,8 +90,8 @@ owner require a second platform owner (dual control).
   query; audited `clinic_bypass` client allow-listed by an architecture test); `node dist/cli/rls-check.js` verifies (028).
 - Cookie-only refresh session (`HttpOnly`/`Secure`/`SameSite=Strict`, `/api/v1/auth`), access token in memory,
   rotation with reuse detection, origin + `X-Requested-With` check on refresh/logout (026).
-- Second factor (TOTP + recovery codes) for clinic Owners and Admins, enforced in production
-  (`MFA_ENFORCE_PRIVILEGED`) (028).
+- No second factor for clinic sign-in: the owner removed it on every profile (2026-12-24, #694). The TOTP and
+  recovery-code implementation is kept so a reversal is a capability flag, and the accepted risk is recorded in #695.
 - Operator realm: own secret/audience/cookie, mandatory TOTP, passkeys (optionally required), step-up for risky actions,
   allowed-address list (`PLATFORM_ALLOWED_IPS`, required in production) (027–028).
 - Support sessions read-only by default; full access only after the clinic Owner approves; banner; both audit logs (028).
