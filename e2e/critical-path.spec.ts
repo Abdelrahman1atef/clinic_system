@@ -10,6 +10,7 @@
 import { test, expect, closeDialog } from './helpers/fixtures';
 import { signIn, switchUser } from './helpers/sign-in';
 import { communicationTick } from './helpers/cli';
+import { openAdminList } from './helpers/admin-list';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -507,15 +508,7 @@ async function openPanel(page: import('@playwright/test').Page, encounterId: str
  * took for its own ("Dental cleaning (scaling)") and created nothing, and step 13 then looked for a name no option
  * held. The fixture now asserts the seeded row and its seeded price instead, which is the stronger claim anyway. */
 async function expectSeededService(page: import('@playwright/test').Page, opts: { name: string; price: string }) {
-  const listed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/services' && r.request().method() === 'GET');
-  await page.goto('/admin/services');
-  await listed;
-  // The response is not the render, and `count()` below does not auto-wait. The row that exists first is the skeleton:
-  // AdminServices renders a TableRow holding a Skeleton while `loading` (AdminServices.tsx:303-306), and `loading` starts
-  // true (:58) and clears only after both lists resolve (:74-85). So waiting for `table tbody tr` would resolve on that
-  // skeleton at the first paint and prove nothing - the row is there before any service is. Wait for the skeleton to
-  // leave, which is the commit that carries the rows this count is about.
-  await page.locator('table tbody tr .animate-pulse').first().waitFor({ state: 'detached', timeout: 15_000 });
+  await openAdminList(page, '/admin/services', '/api/v1/services');
   const row = page.getByRole('row').filter({ hasText: opts.name });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText(opts.price);
@@ -529,11 +522,7 @@ async function expectSeededService(page: import('@playwright/test').Page, opts: 
  * "Dental cleaning (scaling)" once swallowed this step's create.
  */
 async function createService(page: import('@playwright/test').Page, opts: { name: string; price: string }) {
-  const listed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/services' && r.request().method() === 'GET');
-  await page.goto('/admin/services');
-  await listed;
-  // Same skeleton gate as expectSeededService: `table tbody tr` exists at the first paint holding a Skeleton row.
-  await page.locator('table tbody tr .animate-pulse').first().waitFor({ state: 'detached', timeout: 15_000 });
+  await openAdminList(page, '/admin/services', '/api/v1/services');
   if ((await page.getByRole('row').filter({ hasText: opts.name }).count()) > 0) {
     await expect(page.getByText(opts.name).first()).toBeVisible();
     return;
@@ -552,13 +541,10 @@ async function createUser(
   page: import('@playwright/test').Page,
   opts: { firstName: string; lastName: string; email: string; password: string; role: string },
 ) {
-  await page.goto('/admin/users');
   // Ask before writing. A retry finds the user the failed attempt created; @@unique([organization_id, email]) would
   // refuse a second one, and the "is the email visible" assertion after it would pass on the first attempt's row — a
   // green that proves nothing and would hide a real 409.
-  // Same gate as the service list: AdminUsers renders a skeleton row while `loading` (AdminUsers.tsx:292-301, `loading`
-  // true at :57 and cleared at :109), so `table tbody tr` exists at the first paint and waiting for it would prove nothing.
-  await page.locator('table tbody tr .animate-pulse').first().waitFor({ state: 'detached', timeout: 15_000 });
+  await openAdminList(page, '/admin/users', '/api/v1/users');
   if ((await page.getByRole('row').filter({ hasText: opts.email }).count()) > 0) return;
   await page.getByRole('button', { name: 'Add User' }).click();
   await page.locator('input[name="first_name"]').fill(opts.firstName);
