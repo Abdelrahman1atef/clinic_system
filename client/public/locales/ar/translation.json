@@ -7274,6 +7274,15 @@
       "chart": {
         "name": "مخطط الجلدية"
       }
+    },
+    "core.inventory": {
+      "name": "المخزون"
+    },
+    "core.procurement": {
+      "name": "المشتريات"
+    },
+    "core.equipment": {
+      "name": "الأجهزة"
     }
   },
   "mfa": {

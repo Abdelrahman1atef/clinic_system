@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Card, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from '../ui';
 import * as accounting from '../../api/accounting';
+import { NotInPlanNotice } from '../plan/NotInPlanNotice';
 
 /**
  * Owner ruling of 2026-12-23: the accountant reads inventory and purchasing and changes neither. This page is the read: what is
@@ -48,6 +49,9 @@ export default function InventoryPurchasing() {
   return (
     <div className="space-y-4">
       <PageHeader title={t('accounting.inventory.title')} subtitle={t('accounting.inventory.description')} />
+      {/* 079 (WP-15 T098-03): an inventory capability the plan withholds keeps its records readable and turns every other action off. The API
+          refuses those writes on its own; this says why the page has none, and names the capability rather than "a module". */}
+      <NotInPlanNotice module="core.inventory" />
       {error ? <Alert variant="error">{error}</Alert> : null}
       {notice ? <Alert variant="warning">{notice}</Alert> : null}
       {loading ? <Skeleton /> : (

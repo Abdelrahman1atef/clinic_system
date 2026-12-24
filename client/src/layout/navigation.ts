@@ -180,7 +180,9 @@ export const OWNER_MARKER_PERMISSIONS = ['organization:write'];
 export const viewerTier = (canAny: (pairs: string[]) => boolean): ViewerTier =>
   canAny(OWNER_MARKER_PERMISSIONS) ? 'owner'
     : canAny(['encounters:read']) ? 'clinician'
-      : canAny(['invoices:read', 'payments:read', 'accounting:read']) ? 'money' : 'owner';
+      // 079 (WP-15 T098-03): a clinic that bought inventory or procurement without accounting works the money side of the app - its stock and its
+      // suppliers - so it is ranked with the money viewers rather than falling through to the owner order.
+      : canAny(['invoices:read', 'payments:read', 'accounting:read', 'inventory:read', 'procurement:read']) ? 'money' : 'owner';
 
 /**
  * The working day, ranked explicitly, per viewer. Written as numbers rather than inherited from the order the items happen to sit in,

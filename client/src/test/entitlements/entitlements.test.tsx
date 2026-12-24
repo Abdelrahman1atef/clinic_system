@@ -8,6 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { NotInPlanNotice } from '../../components/plan/NotInPlanNotice';
 import RequirePermission from '../../components/RequirePermission';
 import Sidebar from '../../layout/Sidebar';
+import { sidebarTiers, viewerTier } from '../../layout/navigation';
 import { PatientPerioSection } from '../../components/perio/PatientPerioSection';
 import * as perioApi from '../../api/perio';
 import { intakeApi } from '../../api/intake';
@@ -138,6 +139,51 @@ describe('the perio section of a clinic without the module', () => {
     await waitFor(() => expect(perioApi.list).toHaveBeenCalled());
     expect(screen.queryByText(/Included in a higher plan/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /New exam/ })).toBeInTheDocument();
+  });
+});
+
+/**
+ * 079 (WP-15 T098-03): a clinic that bought inventory or purchasing and not accounting. Two things have to hold - it reaches its own screen, and when
+ * the capability is withheld its records stay readable while everything else is off, with the capability named rather than "a module".
+ */
+describe('a clinic with inventory and no accounting', () => {
+  const stockOnly = () =>
+    withPlan(
+      { modules: ['core.patients', 'core.inventory', 'core.procurement'], read_only_modules: [] },
+      adminUser.permissions.filter((p) => !p.startsWith('accounting:') && !p.startsWith('invoices:') && !p.startsWith('payments:'))
+    );
+
+  it('gets the inventory entry and is ranked with the money viewers', () => {
+    const user = { ...stockOnly(), permissions: [...stockOnly().permissions, 'inventory:read', 'procurement:read'] };
+    const canAny = (pairs: string[]) => pairs.some((p) => user.permissions.includes(p));
+    // The entry is `occasional`: it sits below the sidebar's line until that control opens it, so what this proves is that the tiers carry it for this
+    // session - not that it is painted on first render.
+    const tiers = sidebarTiers(canAny);
+    expect(tiers.occasional.map((item) => item.to)).toContain('/billing/accounting/inventory');
+    expect(viewerTier(canAny)).toBe('money');
+    void user;
+  });
+
+  it('reaches the screen through its own guard', async () => {
+    const user = { ...stockOnly(), permissions: [...stockOnly().permissions, 'inventory:read'] };
+    renderPage(
+      <RequirePermission permission={['inventory:read', 'procurement:read']}>
+        <p>Inventory page</p>
+      </RequirePermission>,
+      { route: '/billing/accounting/inventory', path: '/billing/accounting/inventory', user }
+    );
+    expect(await screen.findByText('Inventory page')).toBeInTheDocument();
+  });
+
+  it('names the capability when the plan withholds it, and says the records stay readable', () => {
+    renderPage(<NotInPlanNotice module="core.inventory" />, { user: withPlan({ modules: ['core.patients'], read_only_modules: ['core.inventory'] }) });
+    expect(screen.getByText(/Included in a higher plan/)).toBeInTheDocument();
+    expect(screen.getByText(/Inventory is not part of your clinic plan/)).toBeInTheDocument();
+  });
+
+  it('says nothing when the clinic has the capability', () => {
+    renderPage(<NotInPlanNotice module="core.inventory" />, { user: withPlan({ modules: ['core.patients', 'core.inventory'], read_only_modules: [] }) });
+    expect(screen.queryByText(/Included in a higher plan/)).not.toBeInTheDocument();
   });
 });
 
