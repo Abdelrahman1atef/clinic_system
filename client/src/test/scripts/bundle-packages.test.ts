@@ -51,6 +51,42 @@ describe('collectBundlePackages', () => {
     ]);
   });
 
+  it('attributes a module inside a package\'s own private entry point to the package that owns it', () => {
+    // #563: write-excel-file 4.1.1 ships `browser/`, `node/`, `utility/` and `universal/`, each with a manifest that is
+    // `"private": true` and a name of `write-excel-file/browser`. The nearest manifest is one of those, so the walk used to
+    // report a package called `write-excel-file/browser@1.0.0` with no licence and fail the notices run over a package that
+    // has nothing wrong with it. The rule holds for any package that ships a private manifest, so the fixture carries two.
+    const { root, repoRoot } = repo({
+      'client/node_modules/write-excel-file/package.json': manifest('write-excel-file', '4.1.1'),
+      'client/node_modules/write-excel-file/LICENSE': MIT,
+      'client/node_modules/write-excel-file/browser/package.json': JSON.stringify(
+        { private: true, name: 'write-excel-file/browser', version: '1.0.0' },
+        null,
+        2,
+      ),
+      'client/node_modules/write-excel-file/node/package.json': JSON.stringify(
+        { private: true, name: 'write-excel-file/node', version: '1.0.0' },
+        null,
+        2,
+      ),
+      'client/node_modules/other-tool/package.json': manifest('other-tool', '2.0.0'),
+      'client/node_modules/other-tool/LICENSE': MIT,
+      'client/node_modules/other-tool/shim/package.json': JSON.stringify({ private: true, name: 'other-tool/shim', version: '0.0.0' }, null, 2),
+    });
+
+    const { packages } = collectBundlePackages(
+      [
+        join(root, 'node_modules/write-excel-file/browser/index.js'),
+        join(root, 'node_modules/write-excel-file/node/index.js'),
+        join(root, 'node_modules/other-tool/shim/index.js'),
+      ],
+      { root, repoRoot },
+    );
+
+    expect(packages.map((entry) => `${entry.name}@${entry.version}`)).toEqual(['other-tool@2.0.0', 'write-excel-file@4.1.1']);
+    expect(packages.map((entry) => entry.dir)).toEqual(['client/node_modules/other-tool', 'client/node_modules/write-excel-file']);
+  });
+
   it('lists a module outside node_modules as first-party rather than as a package', () => {
     const { root, repoRoot } = repo({
       'client/package.json': manifest('clinic-client', '1.0.0'),

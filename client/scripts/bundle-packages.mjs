@@ -48,13 +48,22 @@ export function collectBundlePackages(ids, { root, repoRoot = root }) {
     }
     return isAbsolute(path) ? path : resolve(root, path);
   };
-  /** The package a module belongs to: the nearest `package.json` above it. */
+  /**
+   * The package a module belongs to: the nearest `package.json` above it that is not `"private": true`.
+   *
+   * A published package can ship private entry points of its own - `write-excel-file` carries `browser/`, `node/`,
+   * `utility/` and `universal/`, each with a manifest that says `"private": true` and a name of
+   * `write-excel-file/browser`. Those are subdirectories of one package, not dependencies: npm never publishes them,
+   * they carry no licence of their own, and counting one attributes the owner's code to a package that does not exist
+   * and then fails the notices run over a package that has nothing wrong with it (#563). The nearest manifest that is
+   * not private is the package the code actually belongs to, and the walk skips any number of private ones on the way.
+   */
   const packageOf = (id) => {
     let dir = dirname(pathOf(id));
     for (;;) {
       if (existsSync(join(dir, 'package.json'))) {
         const manifest = manifestOf(dir);
-        if (manifest) return { dir, manifest };
+        if (manifest && manifest.private !== true) return { dir, manifest };
       }
       const parent = dirname(dir);
       if (parent === dir) return null;
