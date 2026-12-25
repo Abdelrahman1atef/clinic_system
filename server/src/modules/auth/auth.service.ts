@@ -21,7 +21,7 @@ import { appUrlFor } from '../../shared/app-url';
 import { CHALLENGE_TTL_SECONDS, deleteChallenge, findChallenge, issueChallenge, type ChallengePurpose } from '../../shared/challenge';
 import * as mfaService from '../mfa/mfa.service';
 import { logEvent } from '../../shared/log/events';
-import { consumeHandoff, handoffFor, isForeignHost, peekHandoff, type Handoff } from './auth.handoff';
+import { consumeHandoff, handoffFor, isForeignHost, isHandoff, peekHandoff, type Handoff } from './auth.handoff';
 import { CHOICE_TTL_SECONDS, consumeChoice, issueChoice } from './auth.choose';
 import * as identityService from '../identity/identity.service';
 import { resolveHost } from '../../shared/tenant-hosts';
