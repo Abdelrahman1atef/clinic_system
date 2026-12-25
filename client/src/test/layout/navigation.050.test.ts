@@ -1,10 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { sidebarTiers, viewerTier, visibleSections } from '../../layout/navigation';
+import { NAV_SECTIONS, sidebarTiers, viewerTier, visibleSections } from '../../layout/navigation';
 
 /**
  * 050 (MVP v1.48 §20, §12 rule 37; owner decisions 2026-10-28, D1/D4): the *Billing* section per system role. The Receptionist
  * sees two entries — *Invoices* and *My collections* — and never the doctors' income, the receivables, the payment list or the
  * cash summary; Owner, Admin and Accountant keep their five; a doctor keeps Invoices, Receivables and Provider income (their own).
+ *
+ * Owner request 2026-12-25: the one long billing column was cut into four sections — the desk's bills (`nav.billing`), the cash and
+ * the month-end money (`nav.cash`), the accounting book (`nav.accounting`) and inventory and purchasing (`nav.stock`). The
+ * destinations and the grants are exactly the ones above; only the section that carries a row changed, so the assertions below ask
+ * the money sections together for what a role reaches and each section for where it sits.
  */
 type Scope = 'all' | 'own' | 'summary' | 'financial';
 
@@ -15,16 +20,19 @@ const grantsOf = (scopes: Record<string, Scope>) => {
   return { canAny, canFullyAny };
 };
 
-const billingOf = (scopes: Record<string, Scope>): string[] => {
+/** The money sections, in the order the sidebar renders them: the desk's bills, the cash, the book, the stock. */
+const MONEY_SECTIONS = ['nav.billing', 'nav.cash', 'nav.accounting', 'nav.stock'] as const;
+
+/** One section's destinations for the grants, in the order the sidebar renders them. */
+const sectionOf = (scopes: Record<string, Scope>, labelKey: string): string[] => {
   const { canAny, canFullyAny } = grantsOf(scopes);
-  return visibleSections(canAny, canFullyAny).find((s) => s.labelKey === 'nav.billing')?.items.map((i) => i.to)
-    .filter((to) => !to.startsWith('/billing/accounting')) ?? [];
+  return visibleSections(canAny, canFullyAny).find((s) => s.labelKey === labelKey)?.items.map((i) => i.to) ?? [];
 };
-const accountingLinksOf = (scopes: Record<string, Scope>): string[] => {
-  const { canAny, canFullyAny } = grantsOf(scopes);
-  return visibleSections(canAny, canFullyAny).find((s) => s.labelKey === 'nav.billing')?.items
-    .map((item) => item.to).filter((to) => to.startsWith('/billing/accounting')) ?? [];
-};
+/** Every money destination a role reaches, whichever of the four sections carries it. */
+const moneyOf = (scopes: Record<string, Scope>): string[] => MONEY_SECTIONS.flatMap((labelKey) => sectionOf(scopes, labelKey));
+const billsOf = (scopes: Record<string, Scope>): string[] => sectionOf(scopes, 'nav.billing');
+const cashOf = (scopes: Record<string, Scope>): string[] => sectionOf(scopes, 'nav.cash');
+const accountingLinksOf = (scopes: Record<string, Scope>): string[] => moneyOf(scopes).filter((to) => to.startsWith('/billing/accounting'));
 
 // The §20 cells of the billing rows (config/permissions.ts) for each system role.
 const RECEPTIONIST: Record<string, Scope> = { 'invoices:read': 'all', 'invoices:create': 'all', 'payments:read': 'own', 'payments:create': 'all' };
@@ -36,28 +44,43 @@ const ADMIN: Record<string, Scope> = { ...ACCOUNTANT, 'services:write': 'all' };
 
 describe('navigation — 050 reception money', () => {
   it('the Receptionist: Invoices and My collections only', () => {
-    expect(billingOf(RECEPTIONIST)).toEqual(['/billing/invoices', '/billing/collections']);
+    expect(billsOf(RECEPTIONIST)).toEqual(['/billing/invoices', '/billing/collections']);
+    // The patient advances are hers to read (Payments Read (a)) and the insurer denial review rides on Invoices Read; the cash
+    // summary is not, because it asks for full scope.
+    expect(cashOf(RECEPTIONIST)).toEqual(['/billing/accounting/advances', '/billing/accounting/payers']);
+    expect(moneyOf(RECEPTIONIST)).not.toEqual(expect.arrayContaining(['/billing/payments', '/billing/cash-summary', '/billing/receivables']));
   });
 
-  it('the Accountant, the Admin and the Owner keep their five (no My collections — they open anyone\'s from the cash summary)', () => {
+  it('the Accountant and the Admin keep their money destinations, now carried by the bills and the cash sections (no My collections — they open anyone\'s from the cash summary)', () => {
     // v1.63.8 (§12 rule 44): + Return requests for whoever holds Invoices Update.
-    const five = ['/billing/invoices', '/billing/payments', '/billing/receivables', '/billing/cash-summary', '/billing/income', '/billing/returns'];
-    expect(billingOf(ACCOUNTANT)).toEqual(five);
-    expect(billingOf(ADMIN)).toEqual(five);
+    const bills = ['/billing/invoices', '/billing/payments', '/billing/returns'];
+    const cash = ['/billing/accounting/advances', '/billing/accounting/payers', '/billing/receivables', '/billing/cash-summary', '/billing/income'];
+    for (const role of [ACCOUNTANT, ADMIN]) {
+      expect(billsOf(role)).toEqual(bills);
+      expect(cashOf(role)).toEqual(cash);
+      expect(moneyOf(role)).not.toContain('/billing/collections');
+    }
   });
 
   it('a doctor: Invoices, Receivables and Provider income (their own)', () => {
-    expect(billingOf(DOCTOR)).toEqual(['/billing/invoices', '/billing/receivables', '/billing/income']);
+    expect(billsOf(DOCTOR)).toEqual(['/billing/invoices']);
+    expect(cashOf(DOCTOR)).toEqual(['/billing/accounting/payers', '/billing/receivables', '/billing/income']);
+    // The cash summary and the payments ask for full scope, which a doctor's own-records grants are not.
+    expect(moneyOf(DOCTOR)).not.toEqual(expect.arrayContaining(['/billing/payments', '/billing/cash-summary', '/billing/cash-counts']));
   });
 
   it('Invoices Read alone never shows an income view; Payments Read (a) never shows everyone\'s payments', () => {
-    expect(billingOf({ 'invoices:read': 'all' })).toEqual(['/billing/invoices']);
-    expect(billingOf({ 'payments:read': 'own' })).toEqual(['/billing/collections']);
+    // The insurer denial review is the one row Invoices Read opens beyond the invoice list (it is gated by that grant, not by Income Read).
+    expect(moneyOf({ 'invoices:read': 'all' })).toEqual(['/billing/invoices', '/billing/accounting/payers']);
+    expect(moneyOf({ 'invoices:read': 'all' })).not.toEqual(expect.arrayContaining(['/billing/receivables', '/billing/income', '/billing/cash-summary']));
+    expect(billsOf({ 'payments:read': 'own' })).toEqual(['/billing/collections']);
+    expect(moneyOf({ 'payments:read': 'own' })).not.toEqual(expect.arrayContaining(['/billing/payments', '/billing/cash-summary', '/billing/cash-counts']));
   });
 
-  it('the Assistant has no billing section at all', () => {
+  it('the Assistant has no money section at all', () => {
     const { canAny, canFullyAny } = grantsOf({ 'patients:read': 'all' });
-    expect(visibleSections(canAny, canFullyAny).some((s) => s.labelKey === 'nav.billing')).toBe(false);
+    const labels = visibleSections(canAny, canFullyAny).map((s) => s.labelKey);
+    for (const labelKey of MONEY_SECTIONS) expect(labels).not.toContain(labelKey);
   });
 
   it('puts every destination in exactly one tier, and orders the working day by the role the grants describe (#138)', () => {
@@ -120,5 +143,30 @@ describe('navigation — 050 reception money', () => {
     ]);
     expect(accountingLinksOf({ 'accounting:setup': 'all' })).toEqual(['/billing/accounting']);
     expect(accountingLinksOf({ 'accounting_payroll:read': 'financial' })).toEqual(['/billing/accounting/payroll']);
+  });
+
+  it('cuts the money into four named sections, inventory out of accounting, with nothing removed (owner request 2026-12-25)', () => {
+    // The seven sections, in the order the sidebar renders them.
+    expect(NAV_SECTIONS.map((section) => section.labelKey)).toEqual([
+      'nav.main', 'nav.billing', 'nav.cash', 'nav.accounting', 'nav.stock', 'nav.marketing', 'nav.administration',
+    ]);
+    // Inventory and purchasing stands alone, and the book no longer carries it.
+    expect(NAV_SECTIONS.find((s) => s.labelKey === 'nav.stock')?.items.map((item) => item.to)).toEqual(['/billing/accounting/inventory']);
+    expect(NAV_SECTIONS.find((s) => s.labelKey === 'nav.accounting')?.items.map((item) => item.to)).not.toContain('/billing/accounting/inventory');
+    // Every destination of the old one-column Billing section is still there, once, with its grants untouched.
+    const money = MONEY_SECTIONS.flatMap((labelKey) => NAV_SECTIONS.find((s) => s.labelKey === labelKey)?.items ?? []);
+    expect(money.map((item) => item.to).sort()).toEqual([
+      '/billing/accounting', '/billing/accounting/advances', '/billing/accounting/allocations', '/billing/accounting/cost-allocations',
+      '/billing/accounting/inventory', '/billing/accounting/operations', '/billing/accounting/payers', '/billing/accounting/payroll',
+      '/billing/accounting/reports', '/billing/accounting/review', '/billing/approvals', '/billing/cash-counts', '/billing/cash-summary',
+      '/billing/collections', '/billing/income', '/billing/invoices', '/billing/payments', '/billing/receivables', '/billing/returns',
+    ]);
+    expect(new Set(money.map((item) => item.to)).size).toBe(money.length);
+    expect(money.find((item) => item.to === '/billing/invoices')?.permissions).toEqual(['invoices:read']);
+    expect(money.find((item) => item.to === '/billing/accounting/inventory')?.permissions).toEqual(['inventory:read', 'procurement:read']);
+    // The other sections are untouched by the split.
+    expect(NAV_SECTIONS.find((s) => s.labelKey === 'nav.main')?.items.map((item) => item.to)).toContain('/reports');
+    expect(NAV_SECTIONS.find((s) => s.labelKey === 'nav.marketing')?.items.map((item) => item.to)).toEqual(['/marketing/segments', '/marketing/campaigns']);
+    expect(NAV_SECTIONS.find((s) => s.labelKey === 'nav.administration')?.items).toHaveLength(17);
   });
 });

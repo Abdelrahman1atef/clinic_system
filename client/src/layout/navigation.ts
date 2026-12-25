@@ -54,30 +54,34 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
-    // 022 (billing): the invoices, payments, receivables, cash summary and provider income items are added by their pages.
-    // 050 (MVP v1.48, owner decisions 2026-10-28): the Receptionist sees two — *Invoices* and *My collections*; Owner, Admin and
+    // 022 (billing): the bills and the money taken at the desk - what is issued, what is paid and what is handed over.
+    // 050 (MVP v1.48, owner decisions 2026-10-28): the Receptionist sees two - *Invoices* and *My collections*; Owner, Admin and
     // Accountant keep their five; a doctor keeps Invoices, Receivables and Provider income (their own).
+    // Owner request 2026-12-25: the one long billing column (19 rows, the accounting book included) is cut into four sections - the
+    // desk's bills here, the cash and the month-end money in `nav.cash`, the accounting book in `nav.accounting`, and inventory and
+    // purchasing in `nav.stock` of its own. Nothing is removed, no grant changes, and every row keeps its label, icon and flags.
     labelKey: 'nav.billing',
     items: [
-      { to: '/billing/accounting', labelKey: 'accounting.title', icon: BookMarked, permissions: ['accounting:setup'], tier: 'occasional' },
-      { to: '/billing/accounting/review', labelKey: 'accounting.events.title', icon: FileCheck2, permissions: ['accounting:read'], tier: 'occasional' },
-      { to: '/billing/accounting/allocations', labelKey: 'accounting.allocations.title', icon: Scale, permissions: ['accounting:read'], tier: 'occasional' },
-      { to: '/billing/accounting/advances', labelKey: 'accounting.advances.title', icon: Wallet, permissions: ['payments:read'] },
-      { to: '/billing/accounting/payers', labelKey: 'accounting.payer_review.title', icon: FileText, permissions: ['invoices:read'], tier: 'occasional' },
-      { to: '/billing/accounting/payroll', labelKey: 'accounting.payroll.title', icon: Wallet, permissions: ['accounting_payroll:read'], tier: 'occasional' },
-      { to: '/billing/accounting/operations', labelKey: 'accounting.operations.title', icon: Layers, permissions: ['accounting:read'], tier: 'occasional' },
-      // Owner ruling of 2026-12-23: the accountant reads inventory and purchasing - either capability's read opens it, and
-      // the page itself has no write on it.
-      { to: '/billing/accounting/inventory', labelKey: 'accounting.inventory.title', icon: Layers, permissions: ['inventory:read', 'procurement:read'], tier: 'occasional' },
-      { to: '/billing/accounting/reports', labelKey: 'accounting.reports_workspace.title', icon: ChartColumn, permissions: ['accounting:read'], tier: 'occasional' },
-      // 079 (#136): the queue the monthly close counts - it had an API and no screen, so the count could not be cleared in the app.
-      { to: '/billing/accounting/cost-allocations', labelKey: 'accounting.cost_allocations.title', icon: Scale, permissions: ['accounting:read'], tier: 'occasional' },
       // 022 US2: the invoice list — Invoices Read (a doctor sees their own visits' invoices).
       { to: '/billing/invoices', labelKey: 'nav.invoices', icon: Receipt, permissions: ['invoices:read'] },
       // 050 (§12 rule 37): what I recorded today and the hand-over slip — Payments Read below full scope (the Receptionist's (a)).
       { to: '/billing/collections', labelKey: 'nav.my_collections', icon: HandCoins, permissions: ['payments:read'], narrowScope: true },
       // 022 US3: the payments — Payments Read at full scope (Owner, Admin, Accountant; 050: not the Receptionist's (a)).
       { to: '/billing/payments', labelKey: 'nav.payments', icon: Banknote, permissions: ['payments:read'], fullScope: true },
+      // 058: the additional costs waiting for the financial approval - Additional Costs Approve (Owner, Accountant; Admin when granted).
+      { to: '/billing/approvals', labelKey: 'nav.pending_approvals', icon: ShieldCheck, permissions: ['additional_costs:approve'], tier: 'occasional' },
+      // v1.63.8 (§12 rule 44): the return requests waiting for a credit note - Invoices Update (Owner, Admin, Accountant).
+      { to: '/billing/returns', labelKey: 'nav.return_requests', icon: Undo2, permissions: ['invoices:update'], tier: 'occasional' },
+    ],
+  },
+  {
+    // Owner request 2026-12-25: the cash drawer and the money that settles over a month, out of the bills column. #138 already holds
+    // the month-end rows (receivables, the patient advances, provider income) below the line, so this is what is opened at the close
+    // rather than during the day - the two cash screens are the exception, and the tier order keeps them in the working day.
+    labelKey: 'nav.cash',
+    items: [
+      { to: '/billing/accounting/advances', labelKey: 'accounting.advances.title', icon: Wallet, permissions: ['payments:read'] },
+      { to: '/billing/accounting/payers', labelKey: 'accounting.payer_review.title', icon: FileText, permissions: ['invoices:read'], tier: 'occasional' },
       // 022 US8: what the insurance companies owe — 050: Income Read (never the Receptionist).
       { to: '/billing/receivables', labelKey: 'nav.receivables', icon: Landmark, permissions: ['income:read'] },
       // 022 US9: the day's cash — Payments Read at full scope (050).
@@ -86,10 +90,33 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/billing/cash-counts', labelKey: 'nav.cash_counts', icon: Scale, permissions: ['cash_counts:read'], fullScope: true },
       // 022 US10: provider income — 050: Income Read (a doctor reads their own, the accounts desk anyone's; never the Receptionist).
       { to: '/billing/income', labelKey: 'nav.provider_income', icon: Wallet, permissions: ['income:read'] },
-      // 058: the additional costs waiting for the financial approval - Additional Costs Approve (Owner, Accountant; Admin when granted).
-      { to: '/billing/approvals', labelKey: 'nav.pending_approvals', icon: ShieldCheck, permissions: ['additional_costs:approve'], tier: 'occasional' },
-      // v1.63.8 (§12 rule 44): the return requests waiting for a credit note - Invoices Update (Owner, Admin, Accountant).
-      { to: '/billing/returns', labelKey: 'nav.return_requests', icon: Undo2, permissions: ['invoices:update'], tier: 'occasional' },
+    ],
+  },
+  {
+    // Owner request 2026-12-25: the accounting book - the setup, the posting review, the allocations, the operations and the close -
+    // kept apart from the day's bills. Accounting Read is an Owner grant (config/permissions.ts), so the heading appears only for the
+    // viewer who can open something in it: an accountant reads inventory and the bills, and never this.
+    labelKey: 'nav.accounting',
+    items: [
+      { to: '/billing/accounting', labelKey: 'accounting.title', icon: BookMarked, permissions: ['accounting:setup'], tier: 'occasional' },
+      { to: '/billing/accounting/review', labelKey: 'accounting.events.title', icon: FileCheck2, permissions: ['accounting:read'], tier: 'occasional' },
+      { to: '/billing/accounting/allocations', labelKey: 'accounting.allocations.title', icon: Scale, permissions: ['accounting:read'], tier: 'occasional' },
+      { to: '/billing/accounting/payroll', labelKey: 'accounting.payroll.title', icon: Wallet, permissions: ['accounting_payroll:read'], tier: 'occasional' },
+      { to: '/billing/accounting/operations', labelKey: 'accounting.operations.title', icon: Layers, permissions: ['accounting:read'], tier: 'occasional' },
+      { to: '/billing/accounting/reports', labelKey: 'accounting.reports_workspace.title', icon: ChartColumn, permissions: ['accounting:read'], tier: 'occasional' },
+      // 079 (#136): the queue the monthly close counts - it had an API and no screen, so the count could not be cleared in the app.
+      { to: '/billing/accounting/cost-allocations', labelKey: 'accounting.cost_allocations.title', icon: Scale, permissions: ['accounting:read'], tier: 'occasional' },
+    ],
+  },
+  {
+    // Owner request 2026-12-25: inventory and purchasing out of accounting, in a section of its own, so the stock is not read as a
+    // bookkeeping screen and an owner looking for it knows where it lives. One row today - the page carries the on-hand stock, the
+    // movements, the suppliers and their bills; a second row (suppliers, purchase orders) joins it here without touching the book.
+    labelKey: 'nav.stock',
+    items: [
+      // Owner ruling of 2026-12-23: the accountant reads inventory and purchasing - either capability's read opens it, and
+      // the page itself has no write on it.
+      { to: '/billing/accounting/inventory', labelKey: 'accounting.inventory.title', icon: Layers, permissions: ['inventory:read', 'procurement:read'], tier: 'occasional' },
     ],
   },
   {
