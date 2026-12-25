@@ -377,6 +377,14 @@ afterAll(disconnectDb);
  * `assignInitial` the install path uses, so what a repaired clinic holds is what a correctly answered setup would have left it.
  */
 describe('bootstrap --set-specialty (079 recovery)', () => {
+  // Each case starts from an empty installation: the first two bootstrap a clinic themselves, and the third asserts the answer for an
+  // installation that holds none. Without this the file's earlier cases leave their clinic behind - the bootstrap suite's last case
+  // creates one, and the arguments-file block that follows it writes nothing - so every case here met "already has an active Owner".
+  beforeEach(async () => {
+    await resetDb();
+    await startAudit();
+  });
+
   const heldSlugs = async (organizationId: string) =>
     (
       await prisma.organizationSpecialty.findMany({
