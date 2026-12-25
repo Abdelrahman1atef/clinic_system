@@ -1094,7 +1094,13 @@ const exclusiveClash = (
 const exclusiveRefusal = (name: string) =>
   new AppError(409, 'billing.service_exclusive', [{ field: 'service_id', key: 'billing.service_exclusive' }], { name });
 
-/** The visit already bills another service of this group: refused inside the draft's own transaction. */
+/**
+ * The visit already bills another service of this group: refused inside the draft's own transaction. It holds under concurrency
+ * because of two things it does not do itself, and a change to either reopens #708: `invoices_encounter_draft_key` (a partial
+ * unique index on `invoices.encounter_id` where the status is draft) leaves a visit one draft, and `onDraft` holds that row with
+ * `FOR UPDATE` before this runs - so the two adds that can exist are two adds to one draft, and they queue on that row.
+ * `tests/billing/service-billable-guard.test.ts` fires them at each other and fails if either goes.
+ */
 const assertExclusiveGroupFree = async (
   tx: repo.Tx, invoice: { id: string; encounter_id: string | null }, service: LineService | undefined, excludeItemId?: string,
 ) => {

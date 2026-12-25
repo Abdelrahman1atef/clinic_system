@@ -5,7 +5,8 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
 import { startAudit } from '../setup/audit';
 import { msg, msgWith } from '../setup/i18n';
-import { seedCycleContext, type CycleContext } from '../cycle/fixtures';
+import { parseDate } from '../../src/shared/time';
+import { seedCycleContext, today, type CycleContext } from '../cycle/fixtures';
 
 /**
  * Owner decision 2026-12-24 (the dental catalogue's overlaps): a retired service is not billable. The price list keeps it out
@@ -110,4 +111,40 @@ describe('billing: a service that is not active cannot be billed', () => {
     expect(res.status).toBe(409);
     expect(res.body.message).toBe(msgWith('billing.service_exclusive', { name: 'IV sedation two' }));
   });
-});
+
+  /**
+   * #708: the guard has to hold when the two lines arrive at the same moment, not only in the common case. What the two writers
+   * can be is fixed by the schema: `invoices_encounter_draft_key` (partial unique index on `encounter_id` where the status is
+   * draft) allows one draft per visit, and only a draft takes a line, so the two concurrent adds are two adds to *one* draft.
+   * `onDraft` holds that row with `FOR UPDATE` before the group is read, so the second add waits, reads what the first
+   * committed, and is refused. Two live invoices of one visit cannot both be written - the second is either issued (refused by
+   * `onDraft` before the group is read) or does not exist (refused by the index).
+   */
+  it('holds when two adds of one group reach the same draft at the same moment: exactly one line survives', async () => {
+    const iv = await service('IV sedation race', { default_price: 2500, exclusive_group: 'sedation' });
+    const moderate = await service('Moderate sedation race', { default_price: 1500, exclusive_group: 'sedation' });
+
+    // One round would pass by luck on a machine that happened to serialise the two requests; five rounds do not.
+    for (let round = 1; round <= 5; round += 1) {
+      const patient = await newPatient();
+      const visit = await prisma.encounter.create({
+        data: {
+          branch_id: ctx.branchId, organization_id: ctx.organizationId, patient_id: patient.id, provider_id: ctx.doctor.id,
+          encounter_number: `ENC-RACE-${round}-${seq}`, encounter_date: parseDate(today()), created_by: ctx.userId,
+        },
+      });
+      const draft = await prisma.invoice.create({
+        data: { organization_id: ctx.organizationId, branch_id: ctx.branchId, patient_id: patient.id, encounter_id: visit.id, invoice_date: parseDate(today()), created_by: ctx.userId },
+      });
+
+      const [one, two] = await Promise.all([
+        post(ctx.receptionist.token, `invoices/${draft.id}/items`, { service_id: iv.id, quantity: 1 }),
+        post(ctx.receptionist.token, `invoices/${draft.id}/items`, { service_id: moderate.id, quantity: 1 }),
+      ]);
+
+      expect([one.status, two.status].sort()).toEqual([201, 409]);
+      const billed = await prisma.invoiceItem.count({ where: { invoice_id: draft.id, service_id: { in: [iv.id, moderate.id] } } });
+      expect(billed).toBe(1);
+    }
+  });
+})
