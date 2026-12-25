@@ -1075,3 +1075,18 @@ test('the setup offers English and Arabic before it starts, and says every word 
   assert.equal(/MUI_UNGETLANGUAGE/.test(nshCode), false, 'the uninstaller reads the answer rather than asking');
   assert.match(nsh, /!ifndef BUILD_UNINSTALLER\s*\n\s*!define MUI_LANGDLL_ALWAYSSHOW/);
 });
+
+
+test('the Windows window proof deliberately builds a shell fixture, not a host setup with an absent payload (#787)', () => {
+  const product = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const proof = fs.readFileSync(path.join(root, 'windows/window-proof.ps1'), 'utf8');
+  const builder = fs.readFileSync(path.join(root, 'windows/build-window-proof.mjs'), 'utf8');
+  const fixture = fs.readFileSync(path.join(root, 'windows/window-proof.nsh'), 'utf8');
+  assert.equal(product.build.nsis.include, 'installer/installer.nsh');
+  assert.match(proof, /windows\/build-window-proof\.mjs/);
+  assert.match(builder, /include: 'windows\/window-proof\.nsh'/);
+  assert.match(builder, /artifactName: 'KelanCare-Window-Proof\.exe'/);
+  assert.doesNotMatch(fixture, /install-host\.ps1|clinic-recovery/);
+  assert.match(fixture, /!macro customInstall[\s\S]*?trust-root\.ps1/);
+  assert.match(fixture, /!macro customUnInstall[\s\S]*?trust-root\.ps1" -Remove/);
+});
