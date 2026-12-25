@@ -35,6 +35,9 @@ export const KEEP = [
 
 /** Removed when a clinic is deleted (in `deletionOrder()`). */
 export const DELETE = [
+  'DepartmentMember', // 079 WP-12 T080-01: the joins leave before the department they point at (deletionOrder sorts children first)
+  'DepartmentService',
+  'Department',
   // 079 WP-18 T108/T109: purchasing documents leave with the clinic. They are not permanent records - the financial
   // consequence of a purchase lands in accounting's supplier bills, which are kept - so an order is deleted here
   // children-first with the request and quotes it came from.
@@ -106,6 +109,10 @@ export const DELETE = [
 
 /** Not in an export: operator-side records (§25 L1). */
 export const NOT_EXPORTED = [
+  // 079 WP-12 T080-01: a grouping of staff and services, not a record of care - nothing in it exists only here.
+  'Department',
+  'DepartmentMember',
+  'DepartmentService',
   'PlatformAuditLog', 'Lead', 'RevenueMovement', 'TenantLimitOverride', 'TenantFeatureOverride', 'TenantDeletion',
   'TenantExport', 'SavedPaymentMethod', 'TenantChannelSetting', 'AnnouncementDismissal', 'SubscriptionEvent',
   'LimitNoticeClaim', // #387: operational, like the overrides beside it - never in an export.
