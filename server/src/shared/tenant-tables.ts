@@ -96,7 +96,7 @@ export const DELETE = [
   // 079: responsibility and approval evidence follows the clinic lifecycle and is part of a patient's record export.
   'CareEpisode', 'CareEpisodeTransferOffer', 'CareEpisodeAssignmentHistory', 'CareFinancialRequest',
   // 079 WP-16 T099-01: the catalogue is the clinic's own data - its item names, SKUs and units go with it in an export and go when it is deleted.
-  'CatalogItem', 'CatalogCategory',
+  'CatalogItem', 'CatalogCategory', 'CatalogItemBarcode', // 079 WP-16 T099-02: barcodes go with the catalogue they describe.
 ] as const;
 
 /** Not in an export: operator-side records (§25 L1). */

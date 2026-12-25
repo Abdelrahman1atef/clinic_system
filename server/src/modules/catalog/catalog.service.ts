@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
-import { conflict } from '../../shared/errors';
+import { conflict, notFound } from '../../shared/errors';
 import { recordWithin } from '../audit/audit.service';
 import * as repository from './catalog.repository';
 
@@ -61,3 +61,36 @@ export async function createCatalogCategory(tx: Prisma.TransactionClient, input:
 }
 
 export const listCatalogCategories = (tx: Prisma.TransactionClient, organizationId: string) => repository.listCategories(tx, organizationId);
+
+/**
+ * 079 WP-16 T099-02 (G57, FR-059): the barcodes an item is scanned by.
+ *
+ * A barcode resolves to exactly one item in one clinic. Re-adding the same barcode to the same item is a no-op rather than a refusal - a scanner or an import
+ * retries, and the retry is the same fact said twice - while a barcode already on a different item is refused, because a scanner would otherwise pick
+ * whichever row it found first.
+ */
+export type BarcodeInput = { organizationId: string; catalogItemId: string; barcode: string; actorId?: string };
+
+export async function addBarcode(tx: Prisma.TransactionClient, input: BarcodeInput) {
+  if (!(await repository.findItemById(tx, input.organizationId, input.catalogItemId))) throw notFound('inventory_catalog.item_not_found');
+  const existing = await repository.findBarcode(tx, input.organizationId, input.barcode);
+  if (existing) {
+    if (existing.catalog_item_id === input.catalogItemId) return existing;
+    throw conflict('inventory_catalog.barcode_taken');
+  }
+  const row = await repository.insertBarcode(tx, { organization_id: input.organizationId, catalog_item_id: input.catalogItemId, barcode: input.barcode });
+  if (input.actorId) {
+    await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'create', entity_type: 'catalog_item_barcode',
+      entity_id: row.id, description: `add barcode ${row.barcode}`, changes: { barcode: { before: null, after: row.barcode } } });
+  }
+  return row;
+}
+
+export const listBarcodes = (tx: Prisma.TransactionClient, organizationId: string, catalogItemId: string) =>
+  repository.listBarcodesForItem(tx, organizationId, catalogItemId);
+
+/** The item a scanned barcode names, or null: the scanner path reads this, so it answers with the item and not with the barcode row. */
+export async function findItemByBarcode(tx: Prisma.TransactionClient, organizationId: string, barcode: string) {
+  const row = await repository.findBarcode(tx, organizationId, barcode);
+  return row ? repository.findItemById(tx, organizationId, row.catalog_item_id) : null;
+}

@@ -23,3 +23,19 @@ export const listCategories = (tx: Prisma.TransactionClient, organizationId: str
     orderBy: [{ sort_order: 'asc' }, { name: 'asc' }],
     take: 500,
   });
+
+export const findItemById = (tx: Prisma.TransactionClient, organizationId: string, id: string) =>
+  tx.catalogItem.findFirst({ where: { organization_id: organizationId, id }, select: { id: true, sku: true, name: true, name_ar: true, base_unit: true, active: true, category_id: true } });
+
+export const findBarcode = (tx: Prisma.TransactionClient, organizationId: string, barcode: string) =>
+  tx.catalogItemBarcode.findFirst({ where: { organization_id: organizationId, barcode }, select: { id: true, catalog_item_id: true, barcode: true } });
+
+export const insertBarcode = (tx: Prisma.TransactionClient, data: Prisma.CatalogItemBarcodeUncheckedCreateInput) => tx.catalogItemBarcode.create({ data });
+
+export const listBarcodesForItem = (tx: Prisma.TransactionClient, organizationId: string, catalogItemId: string) =>
+  tx.catalogItemBarcode.findMany({
+    where: { organization_id: organizationId, catalog_item_id: catalogItemId },
+    select: { id: true, barcode: true },
+    orderBy: { barcode: 'asc' },
+    take: 200,
+  });
