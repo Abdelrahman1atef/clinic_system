@@ -99,6 +99,7 @@ Var UninstallResultOpen
   !define MUI_LANGDLL_ALWAYSSHOW
 !endif
 !include "${__FILEDIR__}\clinic-page.nsh"
+!include "${__FILEDIR__}\backup-page.nsh"
 !include "${__FILEDIR__}\setup-messages.nsh"
 
 ; 079 (#592): the words, in both languages the setup offers, and the two hooks that make the choice travel.
@@ -110,6 +111,7 @@ Var UninstallResultOpen
   !ifndef BUILD_UNINSTALLER
     !insertmacro ClinicPageStrings
     !insertmacro SpecialtyPageStrings
+    !insertmacro BackupPageStrings
   !endif
   !insertmacro UninstallPageStrings
   !insertmacro SetupMessageStrings
@@ -296,10 +298,14 @@ FunctionEnd
   ; 079: the specialty on a page of its own. It comes second because the clinic page writes none of the values file - this page writes all six lines, the
   ; specialty being the last of them - and because a clinic that already has an Owner skips both.
   Page custom SpecialtyPageCreate SpecialtyPageLeave
-  ; Each page's header text is a function defined here, not in the page's own file: this macro is expanded after MUI2 has been included, and the page's
-  ; file is compiled before it.
+  ; 079 (#749): the backups, third. This page writes two files of its own and none of the clinic's values, so it can follow the specialty without
+  ; either page's writer depending on the other's order; the service that uses these answers is installed in the same run.
+  Page custom BackupPageCreate BackupPageLeave
+  ; Each page's header text is a function defined here, not in the page's own files: this macro is expanded after MUI2 has been included, and the page
+  ; files are compiled before it.
   !insertmacro ClinicHeaderFunction
   !insertmacro SpecialtyHeaderFunction
+  !insertmacro BackupHeaderFunction
 !macroend
 
 ; One handle, opened at the start of the install and closed at the end: the file is written in order and nothing re-opens it. Opening it again
@@ -799,7 +805,49 @@ FunctionEnd
   FileWriteByte $8 0xFE
   FileWriteUTF16LE $8 "$INSTDIR"
   FileClose $8
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}" -InstallRootFile "$TEMP\kelancare-install-root.txt"'
+  ; #749: the backup answers, and the two files they travel in. The page wrote them when it ran; a silent install takes the same three answers from
+  ; the environment, and the files are written here for both paths so the command below has one shape. Empty is a legitimate answer - the service is
+  ; installed and makes no backups until a destination and a key exist - and the result file says which it was.
+  ${If} $BackupTarget == ""
+    ReadEnvStr $BackupTarget "KELANCARE_BACKUP_TARGET"
+  ${EndIf}
+  ${If} $BackupKeyDir == ""
+    ReadEnvStr $BackupKeyDir "KELANCARE_BACKUP_KEY_DIR"
+  ${EndIf}
+  ${If} $BackupSameDevice != ${BST_CHECKED}
+    ReadEnvStr $0 "KELANCARE_BACKUP_SAME_DEVICE"
+    ${If} $0 == "1"
+      StrCpy $BackupSameDevice ${BST_CHECKED}
+    ${EndIf}
+  ${EndIf}
+  StrCpy $R6 ""
+  ${If} $BackupTarget != ""
+    Delete "$TEMP\kelancare-backup-target.txt"
+    FileOpen $8 "$TEMP\kelancare-backup-target.txt" w
+    FileWriteByte $8 0xFF
+    FileWriteByte $8 0xFE
+    FileWriteUTF16LE $8 "$BackupTarget"
+    FileClose $8
+    StrCpy $R6 "$R6 -BackupTargetFile $\"$TEMP\kelancare-backup-target.txt$\""
+    !insertmacro AppendResultLine "backups: destination $BackupTarget"
+  ${Else}
+    !insertmacro AppendResultLine "backups: no destination was given - the service is installed and makes no backups until one is set"
+  ${EndIf}
+  ${If} $BackupKeyDir != ""
+    Delete "$TEMP\kelancare-backup-key.txt"
+    FileOpen $8 "$TEMP\kelancare-backup-key.txt" w
+    FileWriteByte $8 0xFF
+    FileWriteByte $8 0xFE
+    FileWriteUTF16LE $8 "$BackupKeyDir"
+    FileClose $8
+    StrCpy $R6 "$R6 -BackupKeyDirFile $\"$TEMP\kelancare-backup-key.txt$\""
+    !insertmacro AppendResultLine "backups: key media $BackupKeyDir"
+  ${EndIf}
+  ${If} $BackupSameDevice == ${BST_CHECKED}
+    StrCpy $R6 "$R6 -BackupTargetSameDevice"
+    !insertmacro AppendResultLine "backups: the destination is on the clinic data's own disk, and that was accepted on the page"
+  ${EndIf}
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}" -InstallRootFile "$TEMP\kelancare-install-root.txt"$R6'
   Pop $0
   ; Kept, because the steps below pop into $0 again and the payload is removed on the strength of this answer.
   StrCpy $1 $0
