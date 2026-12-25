@@ -7597,6 +7597,56 @@
         "database_and_documents": "the database and the documents",
         "unknown": "an unrecorded scope"
       }
+    },
+    "restore": {
+      "title": "Restore from a backup",
+      "intro": "This replaces everything the clinic holds with the copy in the backup you choose. It runs on this machine and takes a few minutes; the clinic cannot be used while it finishes.",
+      "key_required": "A restore needs the offline key plugged into this machine. Without it the backups cannot be read, so nothing can be restored.",
+      "disk_cost": "Each restore keeps a full copy of the clinic's data on the disk, under a timestamped name, until an operator removes it. Nothing is deleted automatically.",
+      "not_installed_title": "Restore runs on the installed clinic machine.",
+      "not_installed_body": "The restore swaps the database the backup service owns on this machine, which only the installed version has. This installation is hosted, so restoring is an operator procedure and there is nothing to start here. Your backups are still being taken.",
+      "not_published": "The backup service has not published its list of backups yet. This card fills in on its own once it has.",
+      "unreadable": "The list of backups could not be read just now.",
+      "no_backups": "The backup service has published no backups it can restore from yet.",
+      "no_manifest": "no manifest, cannot be verified",
+      "choose": "Restore this backup",
+      "documents": "{{count}} document(s)",
+      "documents_kept": "{{count}} document(s) added since then are kept on the disk.",
+      "confirm_title": "Everything since {{when}} will be gone",
+      "confirm_body": "The clinic goes back to how it was at {{when}}. Everything recorded after that is lost, and everyone signs in again. The backup is restored and verified before anything is replaced; if it does not verify, nothing changes.",
+      "reason_label": "Why (optional, recorded)",
+      "phrase_label": "Type {{phrase}} to confirm",
+      "start": "Restore",
+      "cancel": "Cancel",
+      "requested": "The restore was requested. This page shows its progress; the clinic cannot be used until it finishes.",
+      "in_progress": "Restore in progress: {{phase}}.",
+      "record_line": "Backup taken {{when}}, by {{operator}}.",
+      "kept_as": "The previous data is kept as {{database}}.",
+      "phase": {
+        "staging": "restoring and verifying the backup",
+        "verified": "the backup verified, about to swap",
+        "swapping": "swapping the database",
+        "swapped": "the database is swapped, moving the documents",
+        "verifying": "checking the restored installation"
+      },
+      "outcome": {
+        "completed": "Restore completed.",
+        "rolled-back": "Restore failed and the clinic was put back as it was.",
+        "failed": "Restore did not complete."
+      },
+      "scope": {
+        "database_only": "database only",
+        "database_and_documents": "database and documents",
+        "unknown": "coverage not recorded"
+      },
+      "blocker": {
+        "key-absent": "The offline key is not plugged in. A restore cannot read the backups without it.",
+        "no-target": "This installation has no backup disk set.",
+        "no-owner-url": "The installation's database connection is missing from its configuration.",
+        "no-backups": "There are no backups on the disk to restore from.",
+        "no-verifiable-backup": "No backup on the disk has a manifest, so none of them can be verified before it replaces the clinic's data.",
+        "service-unavailable": "The backup service on this machine is not answering."
+      }
     }
   },
   "tenant_host": {

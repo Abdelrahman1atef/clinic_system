@@ -37,19 +37,31 @@ export const MAX_UNCLAIMED_REQUESTS = 32;
  */
 export const REQUEST_TTL_MS = 15 * 60 * 1000;
 
-export const OPERATIONS = ['set_destination', 'backup_now'] as const;
+export const OPERATIONS = ['set_destination', 'backup_now', 'restore'] as const;
 export type RequestOperation = (typeof OPERATIONS)[number];
 
 export interface RecoveryRequest {
   version: number;
   request_id: string;
   operation: RequestOperation;
-  /** The new destination for `set_destination`, and null for anything that takes no argument. */
+  /**
+   * The new destination for `set_destination`, the archive for `restore` (`hourly/<stamp>Z.dump.age`), and null for anything that takes no argument.
+   */
   value: string | null;
   requested_at: string;
   /** The operator who asked, as the product knows them. Recorded, never trusted as authority on its own. */
   requested_by: string | null;
+  /**
+   * T092 (#600): who to record as the operator of a restore, and why - the two strings `recovery-arm` and `recovery-activate` write into
+   * `installation_states`, and the ones the restore record keeps. Required for `restore` and absent for everything else; a restore that cannot say
+   * who made it is not a request this service will carry out.
+   */
+  operator?: string | null;
+  reason?: string | null;
 }
+
+/** The archive reference a restore may name: the two directories the backup writes, and a dump name - never a path. */
+export const RESTORE_ARTIFACT_PATTERN = /^(hourly|daily)\/\d{8}T\d{6}Z\.dump\.age$/;
 
 export type RequestState = 'applied' | 'refused';
 
@@ -105,6 +117,15 @@ export const parseRequest = (raw: unknown): { request: RecoveryRequest | null; e
   if (operation === 'backup_now' && value.value !== null && value.value !== undefined && value.value !== '') {
     return { request: null, error: 'unexpected-value' };
   }
+  if (operation === 'restore') {
+    if (typeof value.value !== 'string' || !RESTORE_ARTIFACT_PATTERN.test(value.value)) return { request: null, error: 'bad-artifact' };
+    const operator = typeof value.operator === 'string' ? value.operator.trim() : '';
+    const reason = typeof value.reason === 'string' ? value.reason.trim() : '';
+    // The two strings end up in `installation_states` and in the record a clinic keeps of what happened to its data; an empty one is a restore nobody
+    // can be asked about afterwards.
+    if (operator === '' || operator.length > 120) return { request: null, error: 'bad-operator' };
+    if (reason === '' || reason.length > 400) return { request: null, error: 'bad-reason' };
+  }
   return {
     request: {
       version: REQUEST_VERSION,
@@ -113,6 +134,8 @@ export const parseRequest = (raw: unknown): { request: RecoveryRequest | null; e
       value: typeof value.value === 'string' && value.value.trim() !== '' ? value.value.trim() : null,
       requested_at: value.requested_at,
       requested_by: typeof value.requested_by === 'string' && value.requested_by !== '' ? value.requested_by : null,
+      operator: typeof value.operator === 'string' && value.operator.trim() !== '' ? value.operator.trim() : null,
+      reason: typeof value.reason === 'string' && value.reason.trim() !== '' ? value.reason.trim() : null,
     },
     error: null,
   };

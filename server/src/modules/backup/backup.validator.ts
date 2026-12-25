@@ -1,5 +1,5 @@
 import type { RequestHandler } from 'express';
-import { requiredString } from '../../shared/validation';
+import { optionalString, requiredString } from '../../shared/validation';
 
 /**
  * T071-02 (079 WP-05): `GET /backups/status` takes no input - no path parameter, no query, no body - so there is nothing to validate. The file
@@ -14,6 +14,18 @@ export const validateStatus: RequestHandler[] = [];
  * answered in words the operator can act on.
  */
 export const validateDestination = [requiredString('target', 260)];
+
+/**
+ * T092: the artifact is one of the two directories the backup writes and a dump name. The shape is checked here so a path cannot reach the service; the
+ * service checks it again, because a request file is input too.
+ */
+export const validateRestorePreview = [requiredString('artifact', 80)];
+
+/**
+ * Starting a restore carries the artifact, the token the preview minted and the typed phrase. `reason` is optional: the service writes one that names the
+ * backup and its point in time when the person does not give their own.
+ */
+export const validateRestoreStart = [requiredString('artifact', 80), requiredString('token', 200), requiredString('phrase', 40), optionalString('reason', 400)];
 
 /** A request to run a backup carries nothing: the service decides what a run is. */
 export const validateRun: RequestHandler[] = [];

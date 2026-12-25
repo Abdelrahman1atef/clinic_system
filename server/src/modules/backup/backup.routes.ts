@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import * as controller from './backup.controller';
-import { validateDestination, validateRun, validateStatus } from './backup.validator';
+import { validateDestination, validateRestorePreview, validateRestoreStart, validateRun, validateStatus } from './backup.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requireRoles } from '../../middleware/role.middleware';
 
@@ -18,5 +18,11 @@ router.get('/status', authenticate, requireRoles(['owner', 'admin']), ...validat
 // writes a file the service owns.
 router.put('/destination', authenticate, requireRoles(['owner', 'admin']), ...validateDestination, controller.destination);
 router.post('/run', authenticate, requireRoles(['owner', 'admin']), ...validateRun, controller.runNow);
+
+// T092 (#600): the restore. Owner only, and not the `admin` allowance the two above carry: a destination can be changed back and a backup now costs
+// nothing, while this replaces the clinic's records with an older copy of them.
+router.get('/restore', authenticate, requireRoles(['owner']), controller.restoreOptions);
+router.post('/restore/preview', authenticate, requireRoles(['owner']), ...validateRestorePreview, controller.restorePreview);
+router.post('/restore', authenticate, requireRoles(['owner']), ...validateRestoreStart, controller.restoreStart);
 
 export default router;

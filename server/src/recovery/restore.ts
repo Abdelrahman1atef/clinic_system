@@ -1,0 +1,996 @@
+/**
+ * T092 (079 WP-05/WP-06, issue #600): the restore a person can start from the product.
+ *
+ * The shape is #600's, and the order is the whole argument:
+ *
+ *   1. nothing is replaced until the backup has been proved. The archive is restored into a scratch database on the same PostgreSQL and verified
+ *      against its own manifest by `restore.sh` - the same check the monthly rehearsal runs - while the clinic keeps working on the database it has;
+ *   2. the swap is short and journaled. The live database is renamed aside, the verified scratch database takes its name, the documents are moved into
+ *      place, and every one of those steps is written to a journal *before* it is attempted, so a process that dies between two of them can be
+ *      resolved by the next one instead of guessed at;
+ *   3. the previous database is kept, under a name that says what it is. It is the way back and the evidence that this was a restore rather than a
+ *      wipe - and a restore that fails after the swap is rolled back to it automatically, because "half-restored" is worse than "not restored";
+ *   4. the restored installation comes up armed as recovered (the session epoch moves, so every token minted before the restore is refused) and is
+ *      activated in the same operation, with the operator and the reason the person gave in the product. Activation is deliberate rather than absent:
+ *      on replacement hardware the read-only window is what stops two hosts taking writes, and on this machine there is no second host - the previous
+ *      database has been renamed aside and its connections closed - so leaving the clinic read-only would be a fence with nothing behind it.
+ *
+ * What this module deliberately does not do: it does not decide whether a restore may happen (the product asks with a person's name on it, and the
+ * service validates the archive, the key and the target), it does not run a backup (a restore holds the service for its whole duration and the loop
+ * skips the slot), and it never deletes the previous database or the documents it moved aside.
+ */
+
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+
+import { buildChildEnv, toBashPath, type RecoveryConfig } from './config';
+import type { SpawnFn } from './exec';
+import type { Logger } from './service';
+import type { AttemptScope } from './state';
+
+/** Where a restore has got to. `completed`, `rolled-back` and `failed` are the terminal ones; everything else is a step a crash can interrupt. */
+export const RESTORE_PHASES = ['staging', 'verified', 'swapping', 'swapped', 'verifying', 'completed', 'rolled-back', 'failed'] as const;
+export type RestorePhase = (typeof RESTORE_PHASES)[number];
+
+/**
+ * The steps, in the order they are attempted. The journal holds the ones that succeeded, which is what makes the state machine resolvable: a journal
+ * that says `live-renamed-aside` and nothing after it means the live name is free and the previous database is under its aside name.
+ */
+export const RESTORE_STEPS = [
+  'scratch-created',
+  'documents-staged',
+  'restored-and-verified',
+  'live-connections-closed',
+  'live-renamed-aside',
+  'scratch-renamed-into-place',
+  'live-accepts-connections',
+  'documents-swapped',
+  'verified',
+  'activated',
+  'rolled-back-documents',
+  'rolled-back-database',
+] as const;
+export type RestoreStepName = (typeof RESTORE_STEPS)[number];
+
+export interface RestoreStep {
+  name: RestoreStepName;
+  at: string;
+  detail: string | null;
+}
+
+export interface RestoreNames {
+  live_database: string;
+  aside_database: string;
+  scratch_database: string;
+  uploads_dir: string;
+  aside_uploads_dir: string;
+  staging_dir: string;
+}
+
+export interface RestoreRecord {
+  version: 1;
+  restore_id: string;
+  request_id: string;
+  artifact: string;
+  point_in_time: string;
+  operator: string;
+  reason: string;
+  requested_by: string | null;
+  started_at: string;
+  finished_at: string | null;
+  phase: RestorePhase;
+  outcome: 'completed' | 'rolled-back' | 'failed' | null;
+  /** A code, so a screen can group outcomes without parsing prose. */
+  reason_code: string | null;
+  detail: string | null;
+  /** What the operator does next. Every failure path carries one, in the same words a refusal does. */
+  next_step: string | null;
+  names: RestoreNames;
+  steps: RestoreStep[];
+  /** Documents that arrived after the backup, counted before the documents were moved aside. Null when it was not counted. */
+  documents_since_backup: number | null;
+  /** Whether the API answered its liveness route after the swap. Recorded, never a gate: a stopped API is not evidence about the data. */
+  api_ready: boolean | null;
+  /** What the disk had to hold, and what it had, measured before anything was written. Null when the restore never got that far. */
+  space: RestoreSpace | null;
+}
+
+/**
+ * The space a restore needs before it starts, and what was free when it looked.
+ *
+ * Two copies are made and neither is a rename: the database is restored into a second database on the same PostgreSQL, and the documents are decrypted
+ * into a staging directory before they replace the live one. Both land on the clinic's own disks, and a disk that fills halfway through is the case a
+ * journal cannot undo - there is nothing to rename back, only a half-written copy to remove. So the numbers are measured first and a restore that cannot
+ * fit is refused while the clinic is still whole.
+ *
+ * `free_bytes: null` is not a pass: it means this filesystem would not answer, and the record says so. The restore then proceeds and relies on the
+ * staging failure, which is safe - a failed copy leaves the live documents and database untouched - but it is not the same claim as a measured one.
+ */
+export interface RestoreSpace {
+  database_required_bytes: number | null;
+  database_free_bytes: number | null;
+  database_path: string | null;
+  documents_required_bytes: number | null;
+  documents_free_bytes: number | null;
+  documents_path: string | null;
+  sufficient: boolean | null;
+}
+
+/** The database is restored into a second copy that is usually larger than the live one (a backup carries rows since deleted), so the live size is scaled. */
+export const DATABASE_SPACE_FACTOR = 1.5;
+export const DATABASE_SPACE_MARGIN_BYTES = 256 * 1024 * 1024;
+export const DOCUMENTS_SPACE_MARGIN_BYTES = 64 * 1024 * 1024;
+
+export interface SqlResult {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+/** The owner connection for the statements that rename databases, and the application role for the check that reads the restored copy. */
+export type RestoreSql = (statement: string, role: 'owner' | 'app') => Promise<SqlResult>;
+
+export interface RestoreInput {
+  request_id: string;
+  /** `<kind>/<stamp>.dump.age`, as the product saw it in the published index. */
+  artifact: string;
+  operator: string;
+  reason: string;
+  requested_by: string | null;
+  point_in_time: string;
+}
+
+export interface RestoreDeps {
+  config: RecoveryConfig;
+  env: NodeJS.ProcessEnv;
+  spawn: SpawnFn;
+  sql: RestoreSql;
+  now: () => Date;
+  log: Logger;
+  /** Answers whether the API is serving. Best effort: `null` when it could not be asked. */
+  apiReady?: () => Promise<boolean | null>;
+  /** Free bytes on a volume. Overridable so the space refusal can be exercised without filling a disk. */
+  freeBytes?: (target: string) => number | null;
+  newId?: () => string;
+}
+
+/** A restore may name a file only in the two directories the backup writes, and only a dump. */
+export const ARTIFACT_PATTERN = /^(hourly|daily)\/\d{8}T\d{6}Z\.dump\.age$/;
+
+/** A database identifier this module is willing to put in a statement. The names are built here, so this is a check rather than a sanitiser. */
+export const IDENTIFIER_PATTERN = /^[a-z0-9_]{1,63}$/;
+
+const quoteIdent = (name: string): string => `"${name.replace(/"/g, '""')}"`;
+
+const stamp = (date: Date): string => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+
+/** `<20261223T100000Z>` out of `hourly/20261223T100000Z.dump.age`, or null when the name does not carry one. */
+export const pointInTimeOf = (artifact: string): Date | null => {
+  const match = /\/(\d{8}T\d{6})Z\.dump\.age$/.exec(artifact);
+  if (!match) return null;
+  const value = match[1];
+  return new Date(
+    Date.UTC(
+      Number(value.slice(0, 4)),
+      Number(value.slice(4, 6)) - 1,
+      Number(value.slice(6, 8)),
+      Number(value.slice(9, 11)),
+      Number(value.slice(11, 13)),
+      Number(value.slice(13, 15)),
+    ),
+  );
+};
+
+export const restoreDirectory = (config: RecoveryConfig): string => path.join(config.recoveryDir, 'restore');
+export const restoreJournalPath = (config: RecoveryConfig): string => path.join(restoreDirectory(config), 'journal.json');
+export const restoreRecordsDirectory = (config: RecoveryConfig): string => path.join(config.recoveryDir, 'restores');
+
+export const readJournal = (config: RecoveryConfig): { record: RestoreRecord | null; error: string | null } => {
+  const file = restoreJournalPath(config);
+  let raw: string;
+  try {
+    raw = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { record: null, error: null };
+    return { record: null, error: `the restore journal at ${file} could not be read: ${(error as Error).message}` };
+  }
+  try {
+    const parsed = JSON.parse(raw) as RestoreRecord;
+    if (!parsed || typeof parsed !== 'object' || parsed.version !== 1) return { record: null, error: `${file} is not a version 1 restore journal` };
+    return { record: parsed, error: null };
+  } catch (error) {
+    return { record: null, error: `${file} could not be parsed: ${(error as Error).message}` };
+  }
+};
+
+/** Temp-then-rename, like every other file the service writes: a machine that loses power comes back with the previous journal, not half of one. */
+export const writeJournal = (config: RecoveryConfig, record: RestoreRecord): void => {
+  const file = restoreJournalPath(config);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temporary = `${file}.tmp-${process.pid}`;
+  fs.writeFileSync(temporary, `${JSON.stringify(record, null, 2)}\n`, 'utf8');
+  fs.renameSync(temporary, file);
+};
+
+/** The journal becomes the record: the same document, filed under the restore's own id, and the journal is removed so the next restore starts clean. */
+export const archiveJournal = (config: RecoveryConfig, record: RestoreRecord): string => {
+  const directory = restoreRecordsDirectory(config);
+  fs.mkdirSync(directory, { recursive: true });
+  const file = path.join(directory, `${record.restore_id}.json`);
+  const temporary = `${file}.tmp-${process.pid}`;
+  fs.writeFileSync(temporary, `${JSON.stringify(record, null, 2)}\n`, 'utf8');
+  fs.renameSync(temporary, file);
+  try {
+    fs.rmSync(restoreJournalPath(config), { force: true });
+  } catch {
+    // The journal is already gone: the record is what a person reads, and a leftover journal would be resolved by `resolveInterrupted` as terminal.
+  }
+  return file;
+};
+
+/** The newest records, newest first, for the published index the product reads. A record that does not parse is skipped rather than shown wrong. */
+export const listRecords = (config: RecoveryConfig, limit = 10): RestoreRecord[] => {
+  const directory = restoreRecordsDirectory(config);
+  let names: string[];
+  try {
+    names = fs.readdirSync(directory).filter((name) => name.endsWith('.json'));
+  } catch {
+    return [];
+  }
+  const records: RestoreRecord[] = [];
+  for (const name of names) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8')) as RestoreRecord;
+      if (parsed && parsed.version === 1 && typeof parsed.restore_id === 'string') records.push(parsed);
+    } catch {
+      continue;
+    }
+  }
+  return records.sort((a, b) => b.started_at.localeCompare(a.started_at)).slice(0, limit);
+};
+
+const isTerminal = (phase: RestorePhase): boolean => phase === 'completed' || phase === 'rolled-back' || phase === 'failed';
+
+const has = (record: RestoreRecord, step: RestoreStepName): boolean => record.steps.some((entry) => entry.name === step);
+
+/**
+ * What the next process does with a journal it did not write.
+ *
+ * The rule is the archive's own state, not optimism: a verified scratch database that only needs renaming is rolled **forward**, because rolling
+ * forward cannot lose anything the clinic still has (the previous database is aside, untouched, until the last step) and rolling back a restore the
+ * person asked for would leave them with the data they were trying to replace. Anything short of a verified archive is rolled **back**, because a
+ * swap without a proved backup is exactly the half-restored clinic this whole design exists to prevent.
+ */
+export const resumePlan = (record: RestoreRecord): 'roll-forward' | 'roll-back' | 'clean-up' => {
+  if (isTerminal(record.phase)) return 'clean-up';
+  if (has(record, 'scratch-renamed-into-place')) return 'roll-forward';
+  if (has(record, 'restored-and-verified') && has(record, 'live-renamed-aside')) return 'roll-forward';
+  if (has(record, 'live-renamed-aside')) return 'roll-back';
+  return 'clean-up';
+};
+
+export interface RestoreNamesInput {
+  ownerUrl: string;
+  at: Date;
+}
+
+/**
+ * The names a restore works with. The aside name is the live name plus a stamp, truncated so the whole identifier stays inside PostgreSQL's 63-byte
+ * limit - a name that is silently shortened by the server is a name the rollback would not find.
+ */
+export const restoreNames = (input: RestoreNamesInput & { uploadsDir: string; stagingDir: string }): RestoreNames => {
+  const parsed = new URL(input.ownerUrl);
+  const live = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
+  if (!IDENTIFIER_PATTERN.test(live)) throw new Error(`the live database name "${live}" is not a plain identifier, so a restore will not touch it`);
+  const at = stamp(input.at).toLowerCase();
+  const suffix = `__pre_restore_${at}`;
+  const aside = `${live.slice(0, 63 - suffix.length)}${suffix}`;
+  const scratch = `clinic_restore_${at}`;
+  if (!IDENTIFIER_PATTERN.test(aside) || !IDENTIFIER_PATTERN.test(scratch)) throw new Error('the restore database names could not be built as plain identifiers');
+  return {
+    live_database: live,
+    aside_database: aside,
+    scratch_database: scratch,
+    uploads_dir: input.uploadsDir,
+    aside_uploads_dir: `${input.uploadsDir}.pre-restore-${at}`,
+    staging_dir: input.stagingDir,
+  };
+};
+
+const lastLine = (text: string): string | null => {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  return lines.length === 0 ? null : lines[lines.length - 1];
+};
+
+/** The archive's own name, and the manifest beside it: `restore.sh` refuses without one, and a restore that cannot verify proves nothing. */
+export const archiveFiles = (targetWindowsPath: string, artifact: string): { dump: string; manifest: string } => {
+  const dump = path.join(targetWindowsPath, ...artifact.split('/'));
+  return { dump, manifest: dump.replace(/\.dump\.age$/, '.manifest.json.age') };
+};
+
+const directoryBytes = (directory: string): number => {
+  let total = 0;
+  const visit = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) visit(full);
+      else if (entry.isFile()) {
+        try {
+          total += fs.statSync(full).size;
+        } catch {
+          // A file that vanished between the listing and the stat is not one this restore has to make room for.
+        }
+      }
+    }
+  };
+  try {
+    visit(directory);
+  } catch {
+    return 0;
+  }
+  return total;
+};
+
+/** Free bytes on the volume holding `target`, or null when this filesystem will not say. */
+export const freeBytes = (target: string): number | null => {
+  try {
+    const stats = fs.statfsSync(target);
+    return Number(stats.bsize) * Number(stats.bavail);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Ask the disk before asking the person to wait. The database half is measured through PostgreSQL's own size for the live database and its own data
+ * directory, because that is the volume the second copy lands on - not the volume this process happens to be running from.
+ */
+export const checkSpace = async (deps: RestoreDeps, files: { dump: string; manifest: string }, names: RestoreNames): Promise<{ ok: true; space: RestoreSpace } | { ok: false; space: RestoreSpace; reason: string; detail: string; nextStep: string }> => {
+  const size = await deps.sql('SELECT pg_database_size(current_database())', 'owner');
+  const liveBytes = size.code === 0 ? Number((lastLine(size.stdout) ?? '').trim()) : NaN;
+  const dataDir = await deps.sql("SELECT current_setting('data_directory')", 'owner');
+  const dataPath = dataDir.code === 0 ? (lastLine(dataDir.stdout) ?? '').trim() : '';
+
+  const free = deps.freeBytes ?? freeBytes;
+  const documentsRequired = directoryBytes(path.join(deps.config.targetWindowsPath ?? '', 'files')) + DOCUMENTS_SPACE_MARGIN_BYTES;
+  const space: RestoreSpace = {
+    database_required_bytes: Number.isFinite(liveBytes) ? Math.ceil(liveBytes * DATABASE_SPACE_FACTOR) + DATABASE_SPACE_MARGIN_BYTES : null,
+    database_free_bytes: dataPath === '' ? null : free(dataPath),
+    database_path: dataPath === '' ? null : dataPath,
+    documents_required_bytes: documentsRequired,
+    documents_free_bytes: free(deps.config.recoveryDir),
+    documents_path: deps.config.recoveryDir,
+    sufficient: null,
+  };
+
+  const databaseShort = space.database_required_bytes !== null && space.database_free_bytes !== null && space.database_free_bytes < space.database_required_bytes;
+  const documentsShort = space.documents_free_bytes !== null && space.documents_free_bytes < documentsRequired;
+  if (space.database_required_bytes !== null && space.database_free_bytes !== null && space.documents_free_bytes !== null) space.sufficient = !databaseShort && !documentsShort;
+
+  if (databaseShort) {
+    return {
+      ok: false,
+      space,
+      reason: 'insufficient-space',
+      detail: `PostgreSQL's data directory (${space.database_path}) has ${Math.round((space.database_free_bytes ?? 0) / 1024 / 1024)} MB free and the restored copy needs about ${Math.round((space.database_required_bytes ?? 0) / 1024 / 1024)} MB`,
+      nextStep: 'Free space on the disk PostgreSQL keeps its data on, then start the restore again. Nothing has been changed.',
+    };
+  }
+  if (documentsShort) {
+    return {
+      ok: false,
+      space,
+      reason: 'insufficient-space',
+      detail: `the clinic's data disk (${space.documents_path}) has ${Math.round((space.documents_free_bytes ?? 0) / 1024 / 1024)} MB free and the documents need about ${Math.round(documentsRequired / 1024 / 1024)} MB to be staged`,
+      nextStep: 'Free space on the disk that holds the clinic\'s data, then start the restore again. Nothing has been changed.',
+    };
+  }
+  return { ok: true, space };
+};
+
+export const preflight = (deps: RestoreDeps, artifact: string): { ok: true; names: RestoreNames; files: { dump: string; manifest: string } } | { ok: false; reason: string; detail: string; nextStep: string } => {
+  if (!ARTIFACT_PATTERN.test(artifact)) {
+    return { ok: false, reason: 'artifact-invalid', detail: `"${artifact}" is not a backup this installation can restore`, nextStep: 'Choose one of the backups the product lists, and start again.' };
+  }
+  const target = deps.config.targetWindowsPath;
+  if (!target) return { ok: false, reason: 'no-target', detail: 'this installation has no backup disk', nextStep: 'Set the backup destination on the Clinic data page first.' };
+  const files = archiveFiles(target, artifact);
+  if (!fs.existsSync(files.dump)) return { ok: false, reason: 'backup-missing', detail: `${files.dump} is not there`, nextStep: 'Attach the backup disk, or choose a backup that is on it.' };
+  if (!fs.existsSync(files.manifest)) {
+    return { ok: false, reason: 'manifest-missing', detail: `${files.manifest} is not beside the backup, so it cannot be verified`, nextStep: 'Choose another backup; this one cannot be proved before it replaces anything.' };
+  }
+  if (!deps.config.keyFile || !fs.existsSync(deps.config.keyFile)) {
+    return { ok: false, reason: 'key-absent', detail: 'the private key that opens the backups is not in this machine', nextStep: 'Plug in the key media, then start the restore again.' };
+  }
+  const owner = (deps.config.env.DATABASE_MIGRATION_URL ?? '').trim();
+  if (owner === '') return { ok: false, reason: 'no-owner-url', detail: 'the installation has no owner connection string', nextStep: 'Repair the installation: DATABASE_MIGRATION_URL is missing from Configuration\\.env.' };
+  const at = deps.now();
+  let names: RestoreNames;
+  try {
+    names = restoreNames({
+      ownerUrl: owner,
+      at,
+      uploadsDir: deps.config.uploadsDir,
+      stagingDir: path.join(restoreDirectory(deps.config), `${stamp(at).toLowerCase()}-documents`),
+    });
+  } catch (error) {
+    return { ok: false, reason: 'names', detail: (error as Error).message, nextStep: 'This installation cannot be restored in place; use the documented recovery procedure instead.' };
+  }
+  return { ok: true, names, files };
+};
+
+/** Documents in the live uploads directory that are newer than the backup: what the person is about to lose from the file store, counted rather than guessed. */
+export const countDocumentsSince = (uploadsDir: string, since: Date): number | null => {
+  let total = 0;
+  const visit = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) visit(full);
+      else if (entry.isFile()) {
+        try {
+          if (fs.statSync(full).mtimeMs > since.getTime()) total += 1;
+        } catch {
+          // A file that vanished between the listing and the stat is not one we can count.
+        }
+      }
+    }
+  };
+  try {
+    if (!fs.existsSync(uploadsDir)) return 0;
+    visit(uploadsDir);
+    return total;
+  } catch {
+    return null;
+  }
+};
+
+interface RunState {
+  record: RestoreRecord;
+}
+
+const step = (deps: RestoreDeps, state: RunState, name: RestoreStepName, detail: string | null = null): void => {
+  state.record.steps.push({ name, at: deps.now().toISOString(), detail });
+  writeJournal(deps.config, state.record);
+  deps.log('restore_step', { restore_id: state.record.restore_id, step: name, detail });
+};
+
+const finish = (deps: RestoreDeps, state: RunState, phase: RestorePhase, outcome: RestoreRecord['outcome'], fields: { reason_code?: string | null; detail?: string | null; next_step?: string | null }): RestoreRecord => {
+  state.record.phase = phase;
+  state.record.outcome = outcome;
+  state.record.finished_at = deps.now().toISOString();
+  state.record.reason_code = fields.reason_code ?? null;
+  state.record.detail = fields.detail ?? null;
+  state.record.next_step = fields.next_step ?? null;
+  writeJournal(deps.config, state.record);
+  deps.log('restore_finished', { restore_id: state.record.restore_id, phase, outcome, reason: state.record.reason_code });
+  return state.record;
+};
+
+/** One child, with its deadline. The restore's own bound, because a restore of a dump cannot legitimately take longer than producing it. */
+const run = async (deps: RestoreDeps, input: { file: string; args: string[]; timeoutMs: number; env?: NodeJS.ProcessEnv }) =>
+  deps.spawn({ file: input.file, args: input.args, env: input.env ?? buildChildEnv(deps.config, deps.env), timeoutMs: input.timeoutMs });
+
+const dropScratch = async (deps: RestoreDeps, names: RestoreNames): Promise<void> => {
+  // FORCE, because a crashed earlier attempt may have left a session on it: a scratch database nobody can drop is a disk filling up quietly.
+  await deps.sql(`DROP DATABASE IF EXISTS ${quoteIdent(names.scratch_database)} WITH (FORCE)`, 'owner');
+};
+
+/** The long part: a scratch database, the documents, and `restore.sh` - which verifies the result and arms it recovered before it returns. */
+const stage = async (deps: RestoreDeps, state: RunState, files: { dump: string; manifest: string }): Promise<{ ok: true } | { ok: false; reason: string; detail: string; nextStep: string }> => {
+  const { names } = state.record;
+  try {
+    await dropScratch(deps, names);
+  } catch (error) {
+    return { ok: false, reason: 'scratch-cleanup', detail: (error as Error).message, nextStep: 'Check that PostgreSQL is running, then start the restore again.' };
+  }
+  const create = await deps.sql(`CREATE DATABASE ${quoteIdent(names.scratch_database)}`, 'owner');
+  if (create.code !== 0) {
+    return { ok: false, reason: 'scratch-database', detail: lastLine(create.stderr) ?? lastLine(create.stdout) ?? `psql exited ${create.code}`, nextStep: 'The backup was not touched. Check that PostgreSQL is running and has free disk space, then start the restore again.' };
+  }
+  step(deps, state, 'scratch-created', names.scratch_database);
+  state.record.phase = 'staging';
+  writeJournal(deps.config, state.record);
+
+  fs.mkdirSync(names.staging_dir, { recursive: true });
+  const target = deps.config.targetWindowsPath as string;
+  const key = deps.config.keyFile as string;
+  const documents = await run(deps, {
+    file: deps.config.bashExe,
+    args: [deps.config.restoreDocumentsScript, `${toBashPath(target)}/files/`, toBashPath(key), toBashPath(names.staging_dir)],
+    timeoutMs: deps.config.restoreTimeoutMs,
+  });
+  if (documents.code !== 0) {
+    return { ok: false, reason: 'documents', detail: lastLine(documents.stderr) ?? lastLine(documents.stdout) ?? `restore-documents.sh exited ${documents.code}`, nextStep: 'The clinic was not changed. Check the key media is the one these backups were made with, then start again.' };
+  }
+  step(deps, state, 'documents-staged', names.staging_dir);
+
+  const owner = (deps.config.env.DATABASE_MIGRATION_URL ?? '').trim();
+  const scratchUrl = withDatabase(owner, names.scratch_database);
+  const restore = await run(deps, {
+    file: deps.config.bashExe,
+    args: [
+      deps.config.restoreScript,
+      toBashPath(files.dump),
+      '--key',
+      toBashPath(key),
+      '--target',
+      scratchUrl,
+      '--operator',
+      state.record.operator,
+      '--reason',
+      state.record.reason,
+      '--files',
+      toBashPath(names.staging_dir),
+    ],
+    timeoutMs: deps.config.restoreTimeoutMs,
+    env: {
+      ...buildChildEnv(deps.config, deps.env),
+      DB_APP_PASSWORD: deps.config.env.DB_APP_PASSWORD ?? '',
+      DB_BYPASS_PASSWORD: deps.config.env.DB_BYPASS_PASSWORD ?? '',
+      DB_STORE_PASSWORD: deps.config.env.DB_STORE_PASSWORD ?? '',
+      APP_DIR: deps.config.appDir,
+    },
+  });
+  if (restore.timedOut) {
+    return { ok: false, reason: 'timeout', detail: `the restore outlived ${Math.round(deps.config.restoreTimeoutMs / 60000)} minutes`, nextStep: 'The clinic was not changed. Check the machine is not overloaded and that the disk has room, then start again.' };
+  }
+  if (restore.code !== 0) {
+    return {
+      ok: false,
+      reason: 'verify-restore',
+      detail: lastLine(restore.stderr) ?? lastLine(restore.stdout) ?? `restore.sh exited ${restore.code}`,
+      nextStep: 'This backup did not verify, so nothing was replaced. Try an older backup, and read Recovery\\Logs for the line that failed.',
+    };
+  }
+  step(deps, state, 'restored-and-verified', `${names.scratch_database} verified against the manifest`);
+  state.record.phase = 'verified';
+  writeJournal(deps.config, state.record);
+  return { ok: true };
+};
+
+/**
+ * The statements a restore runs, through `psql` with the connection string as the last argument.
+ *
+ * The owner connection is the one that can rename databases and end other sessions; the application role is the one that can only read, which is what
+ * makes the post-swap check evidence about the clinic's data rather than about the owner's. `psql` takes its options before the database name and a
+ * build whose getopt does not permute - the Windows one - drops everything after it, which is why the URL is last and the flags are before it.
+ */
+export const restoreSql = (input: { config: RecoveryConfig; env: NodeJS.ProcessEnv; spawn: SpawnFn }): RestoreSql => async (statement, role) => {
+  const owner = (input.config.env.DATABASE_MIGRATION_URL ?? '').trim();
+  if (owner === '') return { code: null, stdout: '', stderr: 'DATABASE_MIGRATION_URL is missing from the installation\'s .env' };
+  let url: string;
+  if (role === 'owner') {
+    url = libpqUrl(owner);
+  } else {
+    const parsed = new URL(libpqUrl(owner));
+    parsed.username = 'clinic_app';
+    parsed.password = input.config.env.DB_APP_PASSWORD ?? '';
+    url = parsed.toString();
+  }
+  const result = await input.spawn({
+    file: path.join(input.config.pgBinDir, process.platform === 'win32' ? 'psql.exe' : 'psql'),
+    args: ['-X', '-q', '-w', '-v', 'ON_ERROR_STOP=1', '-c', statement, url],
+    env: buildChildEnv(input.config, input.env),
+    timeoutMs: 60_000,
+  });
+  return { code: result.code, stdout: result.stdout, stderr: result.stderr };
+};
+
+/** libpq refuses Prisma's query parameters; every URL in the installation's `.env` carries `?schema=public`. */
+export const libpqUrl = (url: string): string => {
+  const parsed = new URL(url);
+  for (const key of ['schema', 'connection_limit', 'pool_timeout', 'pgbouncer', 'statement_cache_size', 'socket_timeout']) parsed.searchParams.delete(key);
+  return parsed.toString();
+};
+
+/** The target URL with another database name, keeping the role and the parameters libpq accepts. */
+export const withDatabase = (url: string, database: string): string => {
+  const parsed = new URL(libpqUrl(url));
+  parsed.pathname = `/${database}`;
+  return parsed.toString();
+};
+
+/** The swap. Each statement is journaled after it succeeds, so the journal always says which of them have happened. */
+const swapDatabase = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true } | { ok: false; reason: string; detail: string; nextStep: string }> => {
+  const { names } = state.record;
+  state.record.phase = 'swapping';
+  writeJournal(deps.config, state.record);
+
+  const deny = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS false`, 'owner');
+  if (deny.code !== 0) {
+    return { ok: false, reason: 'freeze', detail: lastLine(deny.stderr) ?? `psql exited ${deny.code}`, nextStep: 'The clinic was not changed. Check the owner connection in Configuration\\.env, then start again.' };
+  }
+  // The connections that were open are what would keep the rename from happening; terminating them is the write freeze made real.
+  const killed = await deps.sql(
+    `SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = ${literal(names.live_database)} AND pid <> pg_backend_pid()`,
+    'owner',
+  );
+  if (killed.code !== 0) {
+    await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+    return { ok: false, reason: 'connections', detail: lastLine(killed.stderr) ?? `psql exited ${killed.code}`, nextStep: 'The clinic was not changed. Check the owner connection can end other sessions, then start again.' };
+  }
+  step(deps, state, 'live-connections-closed', (lastLine(killed.stdout) ?? '0') + ' connection(s) closed');
+
+  const aside = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} RENAME TO ${quoteIdent(names.aside_database)}`, 'owner');
+  if (aside.code !== 0) {
+    await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+    return { ok: false, reason: 'rename-aside', detail: lastLine(aside.stderr) ?? `psql exited ${aside.code}`, nextStep: 'The clinic was not changed. Something reconnected during the swap; start the restore again.' };
+  }
+  step(deps, state, 'live-renamed-aside', names.aside_database);
+
+  const into = await deps.sql(`ALTER DATABASE ${quoteIdent(names.scratch_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'owner');
+  if (into.code !== 0) {
+    return { ok: false, reason: 'rename-into-place', detail: lastLine(into.stderr) ?? `psql exited ${into.code}`, nextStep: 'The previous database is in place under its timestamped name and the restore can be started again.' };
+  }
+  step(deps, state, 'scratch-renamed-into-place', names.live_database);
+
+  const allow = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+  if (allow.code !== 0) {
+    return { ok: false, reason: 'unfreeze', detail: lastLine(allow.stderr) ?? `psql exited ${allow.code}`, nextStep: 'The restored database is in place but not accepting connections; start the restore again so the swap is completed.' };
+  }
+  step(deps, state, 'live-accepts-connections', null);
+  state.record.phase = 'swapped';
+  writeJournal(deps.config, state.record);
+  return { ok: true };
+};
+
+/**
+ * The remaining half of the swap, for a journal that died between the two renames: the verified scratch database takes the live name, and the live
+ * name accepts connections again. Idempotent, because a resume may run it after a crash at either statement.
+ */
+const completeSwap = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true } | { ok: false; reason: string; detail: string; nextStep: string }> => {
+  const { names } = state.record;
+  if (!has(state.record, 'scratch-renamed-into-place')) {
+    const into = await deps.sql(`ALTER DATABASE ${quoteIdent(names.scratch_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'owner');
+    if (into.code !== 0) {
+      return { ok: false, reason: 'rename-into-place', detail: lastLine(into.stderr) ?? `psql exited ${into.code}`, nextStep: 'The previous database is in place under its timestamped name and the restore can be started again.' };
+    }
+    step(deps, state, 'scratch-renamed-into-place', names.live_database);
+  }
+  if (!has(state.record, 'live-accepts-connections')) {
+    const allow = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+    if (allow.code !== 0) {
+      return { ok: false, reason: 'unfreeze', detail: lastLine(allow.stderr) ?? `psql exited ${allow.code}`, nextStep: 'The restored database is in place but not accepting connections; start the restore again so the swap is completed.' };
+    }
+    step(deps, state, 'live-accepts-connections', null);
+  }
+  state.record.phase = 'swapped';
+  writeJournal(deps.config, state.record);
+  return { ok: true };
+};
+
+const literal = (value: string): string => `'${value.replace(/'/g, "''")}'`;
+
+/** Move the documents: the live directory aside, the staged one into its place. Two renames, because a copy is not a swap. */
+const swapDocuments = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true } | { ok: false; reason: string; detail: string; nextStep: string }> => {
+  const { names } = state.record;
+  const move = (from: string, to: string): string | null => {
+    try {
+      fs.renameSync(from, to);
+      return null;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT' && !fs.existsSync(from)) return null;
+      return (error as Error).message;
+    }
+  };
+  const asideError = move(names.uploads_dir, names.aside_uploads_dir);
+  if (asideError) {
+    return { ok: false, reason: 'documents-aside', detail: asideError, nextStep: 'The database is restored and the documents were left as they were. Close any open file and start the restore again.' };
+  }
+  const intoError = move(names.staging_dir, names.uploads_dir);
+  if (intoError) {
+    // Put the clinic's own documents back before reporting: a clinic with no documents directory is worse than a failed restore.
+    move(names.aside_uploads_dir, names.uploads_dir);
+    return { ok: false, reason: 'documents-into-place', detail: intoError, nextStep: 'The clinic’s own documents were put back. Check nothing is holding the Uploads folder open, then start again.' };
+  }
+  step(deps, state, 'documents-swapped', names.aside_uploads_dir);
+  return { ok: true };
+};
+
+/**
+ * After the swap: the clinic's data answering as the application role, and the armed row that proves this database is the one that was restored rather
+ * than one that happened to keep the name. The API's own answer is recorded beside it and is not a gate.
+ */
+const verify = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true } | { ok: false; reason: string; detail: string; nextStep: string }> => {
+  state.record.phase = 'verifying';
+  writeJournal(deps.config, state.record);
+  const armed = await deps.sql('SELECT "mode" FROM "installation_states" LIMIT 1', 'app');
+  if (armed.code !== 0) {
+    return { ok: false, reason: 'app-role', detail: lastLine(armed.stderr) ?? `psql exited ${armed.code}`, nextStep: 'The restored database does not answer as the application role, so it is being put back.' };
+  }
+  const mode = (lastLine(armed.stdout) ?? '').trim();
+  if (mode !== 'recovered') {
+    return { ok: false, reason: 'not-armed', detail: `the restored database reports installation mode "${mode || 'nothing'}"`, nextStep: 'The restored copy is not fenced as recovered, so it is being put back.' };
+  }
+  if (deps.apiReady) state.record.api_ready = await deps.apiReady();
+  step(deps, state, 'verified', `installation mode ${mode}${state.record.api_ready === null ? '' : `, api ready ${state.record.api_ready}`}`);
+  return { ok: true };
+};
+
+/** Activate the restored installation with the person's own name and reason: the fence was for a second host, and this machine has none. */
+const activate = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true } | { ok: false; reason: string; detail: string; nextStep: string }> => {
+  const owner = (deps.config.env.DATABASE_MIGRATION_URL ?? '').trim();
+  const result = await run(deps, {
+    file: deps.config.nodeExe,
+    args: [path.join(deps.config.appDir, 'dist', 'cli', 'recovery-activate.js'), '--operator', state.record.operator, '--reason', state.record.reason],
+    timeoutMs: deps.config.keyCheckTimeoutMs,
+    env: { ...buildChildEnv(deps.config, deps.env), DATABASE_URL: owner },
+  });
+  if (result.code !== 0) {
+    return { ok: false, reason: 'activation', detail: lastLine(result.stderr) ?? lastLine(result.stdout) ?? `recovery-activate exited ${result.code}`, nextStep: 'The restored data is in place and read-only. Run clinic-recovery activate on the machine, or start the restore again.' };
+  }
+  step(deps, state, 'activated', null);
+  return { ok: true };
+};
+
+/** Put back what the swap moved. Reversed, step by step, so a rollback that is itself interrupted is resumable. */
+const rollback = async (deps: RestoreDeps, state: RunState): Promise<void> => {
+  const { names } = state.record;
+  const move = (from: string, to: string): void => {
+    try {
+      if (fs.existsSync(from) && !fs.existsSync(to)) fs.renameSync(from, to);
+    } catch (error) {
+      deps.log('restore_rollback_move_failed', { from, to, error: (error as Error).message });
+    }
+  };
+  if (has(state.record, 'documents-swapped')) {
+    move(names.uploads_dir, `${names.uploads_dir}.failed-restore-${stamp(deps.now()).toLowerCase()}`);
+    move(names.aside_uploads_dir, names.uploads_dir);
+    step(deps, state, 'rolled-back-documents', null);
+  }
+  if (has(state.record, 'scratch-renamed-into-place')) {
+    const failed = `${names.live_database}__failed_restore_${stamp(deps.now()).toLowerCase()}`.slice(0, 63);
+    await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} RENAME TO ${quoteIdent(failed)}`, 'owner');
+    await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'owner');
+    await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+    step(deps, state, 'rolled-back-database', `the restore's copy is kept as ${failed}`);
+  } else if (has(state.record, 'live-renamed-aside')) {
+    await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'owner');
+    await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+    step(deps, state, 'rolled-back-database', names.live_database);
+  } else {
+    // Nothing was renamed: the scratch database and the staging directory are all there is to remove.
+    await dropScratch(deps, names).catch(() => undefined);
+    fs.rmSync(names.staging_dir, { recursive: true, force: true });
+  }
+};
+
+const cleanupAfterSuccess = (deps: RestoreDeps, state: RunState): void => {
+  // The staged documents were moved into place; the directory itself may still exist, empty.
+  try {
+    fs.rmSync(state.record.names.staging_dir, { recursive: true, force: true });
+  } catch {
+    // Nothing to remove, or a file is still open: not a reason to fail a completed restore.
+  }
+  deps.log('restore_completed', { restore_id: state.record.restore_id, aside_database: state.record.names.aside_database });
+};
+
+export interface RestoreOutcome {
+  record: RestoreRecord;
+  recordPath: string;
+}
+
+/**
+ * Run one restore, start to finish, and file its record.
+ *
+ * The order is the guarantee: everything that can fail cheaply happens before anything is replaced, and every step after that is one the journal can
+ * undo. A failure before the first rename leaves the clinic exactly as it was; a failure after it is rolled back and says so in the record.
+ */
+export const runRestore = async (deps: RestoreDeps, input: RestoreInput): Promise<RestoreOutcome> => {
+  const startedAt = deps.now();
+  const pointInTime = pointInTimeOf(input.artifact) ?? new Date(input.point_in_time);
+  const state: RunState = {
+    record: {
+      version: 1,
+      restore_id: (deps.newId ?? (() => crypto.randomUUID()))(),
+      request_id: input.request_id,
+      artifact: input.artifact,
+      point_in_time: pointInTime.toISOString(),
+      operator: input.operator,
+      reason: input.reason,
+      requested_by: input.requested_by,
+      started_at: startedAt.toISOString(),
+      finished_at: null,
+      phase: 'staging',
+      outcome: null,
+      reason_code: null,
+      detail: null,
+      next_step: null,
+      names: { live_database: '', aside_database: '', scratch_database: '', uploads_dir: '', aside_uploads_dir: '', staging_dir: '' },
+      steps: [],
+      documents_since_backup: null,
+      api_ready: null,
+      space: null,
+    },
+  };
+
+  const ready = preflight(deps, input.artifact);
+  if (!ready.ok) {
+    // The journal is written even for a refusal: a restore that never started is still something the clinic may need to explain.
+    state.record.names = {
+      live_database: '', aside_database: '', scratch_database: '',
+      uploads_dir: deps.config.uploadsDir, aside_uploads_dir: '', staging_dir: '',
+    };
+    const record = finish(deps, state, 'failed', 'failed', { reason_code: ready.reason, detail: ready.detail, next_step: ready.nextStep });
+    return { record, recordPath: archiveJournal(deps.config, record) };
+  }
+  state.record.names = ready.names;
+
+  // The disk is asked before the person is asked to wait: a copy that cannot fit is refused here, while the clinic is still whole.
+  const room = await checkSpace(deps, ready.files, ready.names);
+  state.record.space = room.space;
+  if (!room.ok) {
+    writeJournal(deps.config, state.record);
+    const record = finish(deps, state, 'failed', 'failed', { reason_code: room.reason, detail: room.detail, next_step: room.nextStep });
+    return { record, recordPath: archiveJournal(deps.config, record) };
+  }
+
+  const staged = await stage(deps, state, ready.files);
+  if (!staged.ok) {
+    await rollback(deps, state);
+    const record = finish(deps, state, 'failed', 'failed', { reason_code: staged.reason, detail: staged.detail, next_step: staged.nextStep });
+    return { record, recordPath: archiveJournal(deps.config, record) };
+  }
+
+  // Counted before the documents move: after the swap the live directory is the backup's, and the answer would be zero.
+  state.record.documents_since_backup = countDocumentsSince(ready.names.uploads_dir, pointInTime);
+  writeJournal(deps.config, state.record);
+
+  const swapped = await swapDatabase(deps, state);
+  if (!swapped.ok) {
+    await rollback(deps, state);
+    const record = finish(deps, state, 'failed', 'failed', { reason_code: swapped.reason, detail: swapped.detail, next_step: swapped.nextStep });
+    return { record, recordPath: archiveJournal(deps.config, record) };
+  }
+
+  const documents = await swapDocuments(deps, state);
+  if (!documents.ok) {
+    await rollback(deps, state);
+    const record = finish(deps, state, 'failed', 'failed', { reason_code: documents.reason, detail: documents.detail, next_step: documents.nextStep });
+    return { record, recordPath: archiveJournal(deps.config, record) };
+  }
+
+  const verified = await verify(deps, state);
+  if (!verified.ok) {
+    await rollback(deps, state);
+    const record = finish(deps, state, 'rolled-back', 'rolled-back', { reason_code: verified.reason, detail: verified.detail, next_step: verified.nextStep });
+    return { record, recordPath: archiveJournal(deps.config, record) };
+  }
+
+  const activated = await activate(deps, state);
+  if (!activated.ok) {
+    // The data is restored and verified; only the activation failed. Rolling back would throw away a good restore, so the record says what is left to do.
+    const record = finish(deps, state, 'failed', 'failed', { reason_code: activated.reason, detail: activated.detail, next_step: activated.nextStep });
+    return { record, recordPath: archiveJournal(deps.config, record) };
+  }
+
+  cleanupAfterSuccess(deps, state);
+  const record = finish(deps, state, 'completed', 'completed', {});
+  return { record, recordPath: archiveJournal(deps.config, record) };
+};
+
+/**
+ * Resolve a journal a previous process left behind. Called before the service does anything else, because a machine that died mid-swap has a live
+ * database name that is either free or holding the restored copy, and only the journal says which.
+ */
+export const resolveInterrupted = async (deps: RestoreDeps): Promise<RestoreOutcome | null> => {
+  const { record, error } = readJournal(deps.config);
+  if (error) {
+    deps.log('restore_journal_unreadable', { error });
+    return null;
+  }
+  if (!record) return null;
+  const plan = resumePlan(record);
+  const state: RunState = { record };
+  deps.log('restore_resumed', { restore_id: record.restore_id, phase: record.phase, plan });
+
+  if (plan === 'clean-up') {
+    if (!isTerminal(record.phase)) {
+      // Nothing destructive happened, so there is nothing to undo: remove the scratch and staging and record it as failed at the step it reached.
+      await dropScratch(deps, record.names).catch(() => undefined);
+      fs.rmSync(record.names.staging_dir, { recursive: true, force: true });
+      const finished = finish(deps, state, 'failed', 'failed', {
+        reason_code: 'interrupted',
+        detail: 'the service stopped before anything was replaced',
+        next_step: 'The clinic is unchanged. Start the restore again when the machine is ready.',
+      });
+      return { record: finished, recordPath: archiveJournal(deps.config, finished) };
+    }
+    return { record, recordPath: archiveJournal(deps.config, record) };
+  }
+
+  if (plan === 'roll-back') {
+    await rollback(deps, state);
+    const finished = finish(deps, state, 'rolled-back', 'rolled-back', {
+      reason_code: 'interrupted',
+      detail: 'the service stopped during the swap and the previous database was put back',
+      next_step: 'The clinic is on the data it had before the restore. Start it again when the machine is ready.',
+    });
+    return { record: finished, recordPath: archiveJournal(deps.config, finished) };
+  }
+
+  // Roll forward: the archive is verified and only renames remain, so the restore is completed rather than abandoned.
+  const completed = await completeSwap(deps, state);
+  if (!completed.ok) {
+    await rollback(deps, state);
+    const finished = finish(deps, state, 'rolled-back', 'rolled-back', { reason_code: completed.reason, detail: completed.detail, next_step: completed.nextStep });
+    return { record: finished, recordPath: archiveJournal(deps.config, finished) };
+  }
+  const documents = has(record, 'documents-swapped') ? ({ ok: true } as const) : await swapDocuments(deps, state);
+  if (!documents.ok) {
+    await rollback(deps, state);
+    const finished = finish(deps, state, 'rolled-back', 'rolled-back', { reason_code: documents.reason, detail: documents.detail, next_step: documents.nextStep });
+    return { record: finished, recordPath: archiveJournal(deps.config, finished) };
+  }
+  const verified = await verify(deps, state);
+  if (!verified.ok) {
+    await rollback(deps, state);
+    const finished = finish(deps, state, 'rolled-back', 'rolled-back', { reason_code: verified.reason, detail: verified.detail, next_step: verified.nextStep });
+    return { record: finished, recordPath: archiveJournal(deps.config, finished) };
+  }
+  const activated = await activate(deps, state);
+  if (!activated.ok) {
+    const finished = finish(deps, state, 'failed', 'failed', { reason_code: activated.reason, detail: activated.detail, next_step: activated.nextStep });
+    return { record: finished, recordPath: archiveJournal(deps.config, finished) };
+  }
+  cleanupAfterSuccess(deps, state);
+  const finished = finish(deps, state, 'completed', 'completed', {});
+  return { record: finished, recordPath: archiveJournal(deps.config, finished) };
+};
+
+/** The published view of the last restore, for the product's status document. */
+export interface RestoreView {
+  restore_id: string;
+  artifact: string;
+  point_in_time: string;
+  operator: string;
+  reason: string;
+  started_at: string;
+  finished_at: string | null;
+  phase: RestorePhase;
+  outcome: RestoreRecord['outcome'];
+  reason_code: string | null;
+  detail: string | null;
+  next_step: string | null;
+  aside_database: string;
+  aside_uploads_dir: string;
+  documents_since_backup: number | null;
+  api_ready: boolean | null;
+  space: RestoreSpace | null;
+  in_progress: boolean;
+}
+
+export const viewOf = (record: RestoreRecord): RestoreView => ({
+  restore_id: record.restore_id,
+  artifact: record.artifact,
+  point_in_time: record.point_in_time,
+  operator: record.operator,
+  reason: record.reason,
+  started_at: record.started_at,
+  finished_at: record.finished_at,
+  phase: record.phase,
+  outcome: record.outcome,
+  reason_code: record.reason_code,
+  detail: record.detail,
+  next_step: record.next_step,
+  aside_database: record.names.aside_database,
+  aside_uploads_dir: record.names.aside_uploads_dir,
+  documents_since_backup: record.documents_since_backup,
+  api_ready: record.api_ready,
+  space: record.space,
+  in_progress: !isTerminal(record.phase),
+});
+
+/** Whether a restore is in flight, so a backup run can stand aside for it rather than dump a database that is being swapped. */
+export const restoreInProgress = (config: RecoveryConfig): boolean => {
+  const { record } = readJournal(config);
+  return record !== null && !isTerminal(record.phase);
+};
+
+/** The scope a record's artifact covered, when the sidecar beside it says: used by the published index, never guessed. */
+export const scopeOfIndex = (value: unknown): AttemptScope => (value === 'database_only' || value === 'database_and_documents' ? value : 'unknown');

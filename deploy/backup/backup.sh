@@ -434,13 +434,19 @@ grep -qE '^[0-9]+; [0-9]+ [0-9]+ SCHEMA - pgboss ' "$WORK/dump.list" || fail "qu
 # on the clinic's own machine, where there is no `/manifest.mjs` and `/` is not the image's root, so the path is named rather than assumed - the same
 # way `TARGET_GUARD` above is. The default is the image's, so the container and the rehearsal run exactly what they ran before.
 MANIFEST_JS="${MANIFEST_JS:-/manifest.mjs}"
-GIT_SHA="${GIT_SHA:-}" APP_VERSION="${APP_VERSION:-}" node "$MANIFEST_JS" "$WORK/db-manifest.json" "$LOCAL_UPLOAD_DIR" "$WORK/manifest.json" || fail "manifest-extended"
+# T092 (#600): the summary `manifest.mjs` prints is kept as a sidecar beside the archive - the attempt id, the scope and the counts, and nothing that
+# needs the key. The product shows a person what a backup covered before they trade their clinic for it, and the manifest itself is encrypted to the
+# offline key, so without this the screen could only say "unknown" until the key was in the machine. It carries no patient data: a count, a byte total
+# and a version. A sidecar that cannot be written never fails a backup that worked - the artifact is still restorable, it just cannot describe itself.
+MANIFEST_SUMMARY="$(GIT_SHA="${GIT_SHA:-}" APP_VERSION="${APP_VERSION:-}" node "$MANIFEST_JS" "$WORK/db-manifest.json" "$LOCAL_UPLOAD_DIR" "$WORK/manifest.json")" || fail "manifest-extended"
+printf '%s\n' "$MANIFEST_SUMMARY" > "$WORK/index.json"
 
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/backup.dump.age" "$WORK/backup.dump" || fail "encrypt-dump"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/manifest.json.age" "$WORK/manifest.json" || fail "encrypt-manifest"
 
 rclone copyto "$WORK/backup.dump.age" "$BACKUP_REMOTE/hourly/$TS.dump.age" || fail "upload-dump-hourly"
 rclone copyto "$WORK/manifest.json.age" "$BACKUP_REMOTE/hourly/$TS.manifest.json.age" || fail "upload-manifest-hourly"
+rclone copyto "$WORK/index.json" "$BACKUP_REMOTE/hourly/$TS.index.json" || echo "{\"event\":\"backup_index_warning\",\"ts\":\"$TS\",\"target\":\"hourly\"}" >&2
 
 # T071-02: retention now follows the write it is about — this run's own hourly copy, made above — instead of the last upload of the run. It
 # used to sit at the end of the script, behind the documents mirror and the daily copy, so a full target or one unencryptable document stopped
@@ -457,6 +463,7 @@ TODAY="$(date -u +%Y%m%d)"
 if [ "$DAILY" = "true" ] || ! rclone lsf "$BACKUP_REMOTE/daily/" 2>/dev/null | grep -q "^$TODAY"; then
   rclone copyto "$WORK/backup.dump.age" "$BACKUP_REMOTE/daily/$TS.dump.age" || fail "upload-dump-daily"
   rclone copyto "$WORK/manifest.json.age" "$BACKUP_REMOTE/daily/$TS.manifest.json.age" || fail "upload-manifest-daily"
+  rclone copyto "$WORK/index.json" "$BACKUP_REMOTE/daily/$TS.index.json" || echo "{\"event\":\"backup_index_warning\",\"ts\":\"$TS\",\"target\":\"daily\"}" >&2
 fi
 
 # FR-025 + T071-01: documents on local disk are mirrored too (copy only — the source stays, nothing here deletes a local file), and every

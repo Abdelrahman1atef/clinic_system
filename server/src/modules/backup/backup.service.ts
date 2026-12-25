@@ -1,7 +1,9 @@
 // T071-02 (079 WP-05): the clinic's view of its own backups. Three facts, and each one is a question a clinic owner actually asks:
 // when did a backup last succeed, how long ago was that, and if the last attempt failed, why.
+import { badRequest, conflict } from '../../shared/errors';
 import * as local from './local-recovery';
 import * as repository from './backup.repository';
+import { confirmedPointInTime, consumeConfirmation, mintConfirmation, type RestoreConfirmation } from './restore-confirmation';
 
 /**
  * How often a backup is expected: `deploy/backup/backup.sh` runs hourly and keeps 48 hours of hourly copies, so a day-old success is already
@@ -67,6 +69,103 @@ export const changeDestination = (target: string, requestedBy: string | null): {
 
 /** Ask the recovery service for a backup now. */
 export const runNow = (requestedBy: string | null): { request_id: string } => local.requestBackupNow(requestedBy);
+
+/**
+ * T092 (#600): what a restore may be started from, and what would stop one.
+ *
+ * The list is the service's, not this module's: the API never reads the backup disk, never opens a manifest and never sees the key. What it adds is the
+ * one fact only it can compute - how old each backup is, which is what "everything since then is lost" means in hours.
+ */
+export interface RestoreCandidate {
+  artifact: string;
+  kind: 'hourly' | 'daily';
+  taken_at: string;
+  age_seconds: number;
+  scope: string;
+  documents: number | null;
+  bytes: number;
+  manifest: boolean;
+}
+
+export interface RestoreCandidates {
+  service: local.PublishedBackups['state'];
+  error: string | null;
+  target: string | null;
+  truncated: boolean;
+  /** Empty when a restore could start now; otherwise the codes the screen turns into sentences before offering the button. */
+  blockers: string[];
+  backups: RestoreCandidate[];
+}
+
+export const restoreCandidates = (now = new Date()): RestoreCandidates => {
+  const published = local.readPublishedBackups();
+  const index = published.index;
+  return {
+    service: published.state,
+    error: published.error,
+    target: index?.target ?? null,
+    truncated: index?.truncated ?? false,
+    blockers: index ? index.restore.blockers : ['service-unavailable'],
+    backups: (index?.artifacts ?? []).map((artifact) => ({
+      artifact: artifact.artifact,
+      kind: artifact.kind,
+      taken_at: artifact.taken_at,
+      age_seconds: Math.max(0, Math.round((now.getTime() - new Date(artifact.taken_at).getTime()) / 1000)),
+      scope: artifact.scope,
+      documents: artifact.documents,
+      bytes: artifact.bytes,
+      manifest: artifact.manifest,
+    })),
+  };
+};
+
+export interface RestorePreview {
+  backup: RestoreCandidate;
+  blockers: string[];
+  /** The phrase the person must type, and the token that binds this preview to the request that follows it. */
+  confirmation: RestoreConfirmation;
+}
+
+/**
+ * The facts in front of the person, and the token that proves they were seen. A backup that is not in the published list cannot be previewed, so the
+ * screen cannot be talked into naming a file that the service would then have to refuse.
+ */
+export const previewRestore = (input: { artifact: string; user_id: string; organization_id: string; now?: Date }): RestorePreview => {
+  const now = input.now ?? new Date();
+  const candidates = restoreCandidates(now);
+  const backup = candidates.backups.find((entry) => entry.artifact === input.artifact);
+  if (!backup) throw badRequest('errors.restore_backup_unknown', { code: 'restore_backup_unknown' });
+  if (candidates.blockers.length > 0) throw conflict('errors.restore_unavailable');
+  return {
+    backup,
+    blockers: candidates.blockers,
+    confirmation: mintConfirmation({ user_id: input.user_id, organization_id: input.organization_id, artifact: backup.artifact, point_in_time: backup.taken_at, now }),
+  };
+};
+
+/**
+ * Start it. The confirmation is consumed before the request is published, so a token that is replayed, expired, minted for another backup or typed
+ * wrongly publishes nothing - and a request that is published carries the operator and the reason the service writes into `installation_states`.
+ */
+export const startRestore = (input: { artifact: string; token: string; phrase: string; operator: string; reason: string; user_id: string; organization_id: string; now?: Date }): { request_id: string } => {
+  const now = input.now ?? new Date();
+  const verdict = consumeConfirmation({
+    token: input.token,
+    phrase: input.phrase,
+    user_id: input.user_id,
+    organization_id: input.organization_id,
+    artifact: input.artifact,
+    now,
+  });
+  if (!verdict.ok) throw badRequest('errors.restore_confirmation_invalid', { code: verdict.reason });
+  const pointInTime = confirmedPointInTime(input.token);
+  return local.requestRestore({
+    artifact: input.artifact,
+    operator: input.operator,
+    reason: input.reason.trim() === '' ? `restore from ${input.artifact}${pointInTime ? ` taken ${pointInTime}` : ''}, requested in the product` : input.reason.trim(),
+    requestedBy: input.user_id,
+  });
+};
 
 export const status = async (now = new Date()): Promise<BackupStatus> => {
   const [success, failure, runs] = await Promise.all([repository.latest('success'), repository.latest('failed'), repository.count()]);

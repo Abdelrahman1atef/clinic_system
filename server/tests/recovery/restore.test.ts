@@ -1,0 +1,450 @@
+/**
+ * T092 (#600): the restore's own state machine, without a database, a Windows machine or a backup disk.
+ *
+ * What is asserted here is the part that decides whether a clinic keeps its records: that nothing is replaced before the archive has been restored
+ * and verified, that the journal says which renames have happened before each one is attempted, that a failure after the swap puts the previous
+ * database back, and that a journal left by a process that died is resolved by the next one rather than guessed at.
+ *
+ * `psql` and the shell are faked - `restore.sh` and `restore-documents.sh` have their own tests, and the real thing needs a live PostgreSQL and a
+ * Windows installation, which is exactly what this file cannot provide.
+ */
+
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+import { resolveConfig, type RecoveryConfig } from '../../src/recovery/config';
+import type { ChildResult, SpawnInput } from '../../src/recovery/exec';
+import {
+  ARTIFACT_PATTERN,
+  countDocumentsSince,
+  listRecords,
+  pointInTimeOf,
+  preflight,
+  readJournal,
+  resolveInterrupted,
+  restoreInProgress,
+  restoreJournalPath,
+  resumePlan,
+  runRestore,
+  viewOf,
+  withDatabase,
+  writeJournal,
+  type RestoreDeps,
+  type RestoreRecord,
+  type SqlResult,
+} from '../../src/recovery/restore';
+
+const ARTIFACT = 'hourly/20261223T100000Z.dump.age';
+const OWNER_URL = 'postgresql://postgres:secret@127.0.0.1:5432/clinic_system?schema=public';
+
+let root = '';
+let target = '';
+let dataRoot = '';
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'recovery-restore-'));
+  target = path.join(root, 'clinic-backup');
+  dataRoot = path.join(root, 'data');
+  fs.mkdirSync(path.join(target, 'hourly'), { recursive: true });
+  fs.mkdirSync(path.join(target, 'files'), { recursive: true });
+  fs.mkdirSync(dataRoot, { recursive: true });
+  fs.writeFileSync(path.join(target, ARTIFACT), 'ciphertext');
+  fs.writeFileSync(path.join(target, 'hourly/20261223T100000Z.manifest.json.age'), 'manifest');
+  fs.writeFileSync(path.join(root, 'clinic-age.key'), 'key');
+});
+
+afterEach(() => {
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+const config = (over: Record<string, string> = {}): RecoveryConfig =>
+  resolveConfig({
+    env: {
+      DATABASE_MIGRATION_URL: OWNER_URL,
+      DATABASE_URL: 'postgresql://clinic_app:a@127.0.0.1:5432/clinic_system',
+      DB_APP_PASSWORD: 'a',
+      DB_BYPASS_PASSWORD: 'b',
+      DB_STORE_PASSWORD: 'c',
+      BACKUP_TARGET_DIR: target,
+      BACKUP_AGE_RECIPIENT: 'age1example',
+      STORAGE_DRIVER: 'local',
+      RECOVERY_KEY_FILE: path.join(root, 'clinic-age.key'),
+      ...over,
+    },
+    bundleRoot: path.join(root, 'bundle'),
+    installRoot: path.join(root, 'install'),
+    dataRoot,
+    bashExe: 'bash',
+    nodeExe: 'node',
+    pgBinDir: path.join(root, 'pg'),
+    hostBinDir: path.join(root, 'bin'),
+  });
+
+interface Harness {
+  deps: RestoreDeps;
+  sql: Array<{ statement: string; role: 'owner' | 'app'; journalAtCall: RestoreRecord | null }>;
+  children: SpawnInput[];
+  journalDuring: (step: string) => RestoreRecord | null;
+}
+
+const sqlAnswer = (statement: string, override?: (statement: string) => SqlResult | undefined): SqlResult => {
+  const forced = override ? override(statement) : undefined;
+  if (forced) return forced;
+  if (/FROM "installation_states"/.test(statement)) return { code: 0, stdout: 'recovered\n', stderr: '' };
+  if (/pg_terminate_backend/.test(statement)) return { code: 0, stdout: '2\n', stderr: '' };
+  return { code: 0, stdout: '', stderr: '' };
+};
+
+const harness = (options: {
+  over?: Record<string, string>;
+  sql?: (statement: string) => SqlResult | undefined;
+  child?: (input: SpawnInput) => ChildResult | undefined;
+  apiReady?: boolean | null;
+  freeBytes?: (target: string) => number | null;
+} = {}): Harness => {
+  const conf = config(options.over ?? {});
+  const sql: Harness['sql'] = [];
+  const children: SpawnInput[] = [];
+  const deps: RestoreDeps = {
+    config: conf,
+    env: {},
+    spawn: async (input) => {
+      children.push(input);
+      const forced = options.child ? options.child(input) : undefined;
+      return forced ?? { code: 0, timedOut: false, stdout: 'restore: done in 3s\n', stderr: '' };
+    },
+    sql: async (statement, role) => {
+      sql.push({ statement, role, journalAtCall: readJournal(conf).record });
+      return sqlAnswer(statement, options.sql);
+    },
+    now: () => new Date('2026-12-25T21:00:00Z'),
+    log: () => undefined,
+    apiReady: async () => (options.apiReady === undefined ? true : options.apiReady),
+    freeBytes: options.freeBytes,
+    newId: () => 'restore-0001',
+  };
+  return {
+    deps,
+    sql,
+    children,
+    journalDuring: (step) => sql.find((entry) => entry.statement.includes(step))?.journalAtCall ?? null,
+  };
+};
+
+const input = { request_id: 'req-1', artifact: ARTIFACT, operator: 'Dr. Sami', reason: 'the database would not start', requested_by: 'user-1', point_in_time: '2026-12-23T10:00:00Z' };
+
+describe('the archive a restore may name', () => {
+  it('accepts the two directories the backup writes and a dump name, and nothing else', () => {
+    expect(ARTIFACT_PATTERN.test('hourly/20261223T100000Z.dump.age')).toBe(true);
+    expect(ARTIFACT_PATTERN.test('daily/20261223T100000Z.dump.age')).toBe(true);
+    for (const bad of ['hourly/../../etc/passwd', 'hourly/20261223T100000Z.manifest.json.age', '20261223T100000Z.dump.age', 'hourly/20261223.dump.age']) {
+      expect(ARTIFACT_PATTERN.test(bad)).toBe(false);
+    }
+  });
+
+  it('reads the point in time out of the archive name, in UTC', () => {
+    expect(pointInTimeOf(ARTIFACT)?.toISOString()).toBe('2026-12-23T10:00:00.000Z');
+    expect(pointInTimeOf('hourly/nonsense.dump.age')).toBeNull();
+  });
+});
+
+describe('a restore that works', () => {
+  it('verifies the archive before it renames anything, and leaves the previous database aside', async () => {
+    fs.mkdirSync(path.join(dataRoot, 'Uploads'), { recursive: true });
+    fs.writeFileSync(path.join(dataRoot, 'Uploads', 'after-the-backup.pdf'), 'patient data');
+    const run = harness();
+    const { record, recordPath } = await runRestore(run.deps, input);
+
+    expect(record.phase).toBe('completed');
+    expect(record.outcome).toBe('completed');
+    expect(fs.existsSync(recordPath)).toBe(true);
+    // The journal is the record now; the working copy is gone, so the next restore starts from nothing.
+    expect(fs.existsSync(restoreJournalPath(run.deps.config))).toBe(false);
+
+    const statements = run.sql.map((entry) => entry.statement);
+    const create = statements.findIndex((s) => /^CREATE DATABASE "clinic_restore_/.test(s));
+    const renameAside = statements.findIndex((s) => /RENAME TO "clinic_system__pre_restore_/.test(s));
+    expect(create).toBeGreaterThanOrEqual(0);
+    // The rename of the live database comes after the archive was restored and verified, which is the whole order of the design.
+    expect(record.steps.map((s) => s.name).indexOf('restored-and-verified')).toBeLessThan(record.steps.map((s) => s.name).indexOf('live-renamed-aside'));
+    expect(renameAside).toBeGreaterThan(statements.findIndex((s) => /ALLOW_CONNECTIONS false/.test(s)));
+    // The restored copy takes the live name, and connections are allowed again on it.
+    expect(statements).toContain('ALTER DATABASE "clinic_restore_20261225t210000z" RENAME TO "clinic_system"');
+    // Connections are allowed again on the live name, and only after the restored copy took it.
+    expect(statements.indexOf('ALTER DATABASE "clinic_system" WITH ALLOW_CONNECTIONS true')).toBeGreaterThan(
+      statements.indexOf('ALTER DATABASE "clinic_restore_20261225t210000z" RENAME TO "clinic_system"'),
+    );
+
+    // The clinic's own documents are moved aside, not deleted, and the staged ones take their place.
+    expect(record.names.aside_uploads_dir).toMatch(/Uploads\.pre-restore-20261225t210000z$/);
+    expect(fs.existsSync(record.names.uploads_dir)).toBe(true);
+    expect(fs.existsSync(record.names.aside_uploads_dir)).toBe(true);
+  });
+
+  it('records who asked, from which backup, and what it covered', async () => {
+    const run = harness();
+    const { record } = await runRestore(run.deps, input);
+    expect(record.operator).toBe('Dr. Sami');
+    expect(record.requested_by).toBe('user-1');
+    expect(record.artifact).toBe(ARTIFACT);
+    expect(record.point_in_time).toBe('2026-12-23T10:00:00.000Z');
+    expect(record.reason).toBe('the database would not start');
+    const view = viewOf(record);
+    expect(view.in_progress).toBe(false);
+    expect(view.aside_database).toMatch(/^clinic_system__pre_restore_/);
+    // Filed under its own id, which is what a screen and a support call both name.
+    expect(listRecords(run.deps.config)).toHaveLength(1);
+    expect(listRecords(run.deps.config)[0].restore_id).toBe('restore-0001');
+  });
+
+  it('writes the journal before each rename, so a crash between two of them is resolvable', async () => {
+    const run = harness();
+    await runRestore(run.deps, input);
+    const beforeAside = run.sql.find((entry) => /RENAME TO "clinic_system__pre_restore_/.test(entry.statement));
+    expect(beforeAside?.journalAtCall?.phase).toBe('swapping');
+    expect(beforeAside?.journalAtCall?.steps.map((s) => s.name)).toContain('live-connections-closed');
+    const beforeIntoPlace = run.sql.find((entry) => /RENAME TO "clinic_system"/.test(entry.statement));
+    expect(beforeIntoPlace?.journalAtCall?.steps.map((s) => s.name)).toContain('live-renamed-aside');
+  });
+
+  it('counts the documents that arrived after the backup, before they are moved aside', async () => {
+    const uploads = path.join(dataRoot, 'Uploads');
+    fs.mkdirSync(path.join(uploads, '2026'), { recursive: true });
+    fs.writeFileSync(path.join(uploads, '2026', 'old.pdf'), 'old');
+    fs.writeFileSync(path.join(uploads, '2026', 'new.pdf'), 'new');
+    const long_ago = new Date('2026-12-23T10:00:00Z');
+    fs.utimesSync(path.join(uploads, '2026', 'old.pdf'), long_ago, long_ago);
+    fs.utimesSync(path.join(uploads, '2026', 'new.pdf'), new Date('2026-12-25T10:00:00Z'), new Date('2026-12-25T10:00:00Z'));
+
+    expect(countDocumentsSince(uploads, long_ago)).toBe(1);
+    const run = harness();
+    const { record } = await runRestore(run.deps, input);
+    expect(record.documents_since_backup).toBe(1);
+  });
+});
+
+describe('a restore that must not touch the clinic', () => {
+  it('refuses without the key media, and creates nothing', async () => {
+    const run = harness({ over: { RECOVERY_KEY_FILE: path.join(root, 'not-plugged-in.key') } });
+    const { record } = await runRestore(run.deps, input);
+    expect(record.phase).toBe('failed');
+    expect(record.reason_code).toBe('key-absent');
+    expect(record.next_step).toContain('key media');
+    expect(run.sql).toHaveLength(0);
+    expect(run.children).toHaveLength(0);
+  });
+
+  it('refuses an archive that is not on the disk', async () => {
+    const run = harness();
+    const { record } = await runRestore(run.deps, { ...input, artifact: 'hourly/20261224T100000Z.dump.age' });
+    expect(record.reason_code).toBe('backup-missing');
+    expect(run.sql).toHaveLength(0);
+  });
+
+  it('refuses a backup with no manifest, because it cannot be proved', async () => {
+    fs.rmSync(path.join(target, 'hourly/20261223T100000Z.manifest.json.age'));
+    const run = harness();
+    const { record } = await runRestore(run.deps, input);
+    expect(record.reason_code).toBe('manifest-missing');
+    expect(run.sql).toHaveLength(0);
+  });
+
+  it('refuses before starting when PostgreSQL has no room for the second copy', async () => {
+    const run = harness({
+      sql: (statement) => {
+        if (/pg_database_size/.test(statement)) return { code: 0, stdout: '10737418240\n', stderr: '' }; // 10 GB live
+        if (/data_directory/.test(statement)) return { code: 0, stdout: '/pgdata\n', stderr: '' };
+        return undefined;
+      },
+      freeBytes: (target) => (target === '/pgdata' ? 1024 * 1024 * 1024 : 100 * 1024 * 1024 * 1024),
+    });
+    const { record } = await runRestore(run.deps, input);
+    expect(record.phase).toBe('failed');
+    expect(record.reason_code).toBe('insufficient-space');
+    expect(record.next_step).toContain('Nothing has been changed');
+    expect(record.space?.database_free_bytes).toBe(1024 * 1024 * 1024);
+    // Refused before the scratch database exists, so no copy was ever written.
+    expect(run.sql.some((entry) => /^CREATE DATABASE/.test(entry.statement))).toBe(false);
+    expect(run.children).toHaveLength(0);
+  });
+
+  it('refuses before starting when the data disk has no room for the staged documents', async () => {
+    fs.writeFileSync(path.join(target, 'files', 'big.bin'), Buffer.alloc(2 * 1024 * 1024));
+    const run = harness({
+      sql: (statement) => {
+        if (/pg_database_size/.test(statement)) return { code: 0, stdout: '1048576\n', stderr: '' };
+        if (/data_directory/.test(statement)) return { code: 0, stdout: '/pgdata\n', stderr: '' };
+        return undefined;
+      },
+      freeBytes: (path) => (path === '/pgdata' ? 100 * 1024 * 1024 * 1024 : 1024 * 1024),
+    });
+    const { record } = await runRestore(run.deps, input);
+    expect(record.reason_code).toBe('insufficient-space');
+    expect(record.detail).toContain('documents need about');
+    expect(run.sql.some((entry) => /^CREATE DATABASE/.test(entry.statement))).toBe(false);
+  });
+
+  it('records that the disk would not answer, and still refuses to claim it checked', async () => {
+    const run = harness({
+      sql: (statement) => {
+        if (/pg_database_size/.test(statement)) return { code: 0, stdout: '1048576\n', stderr: '' };
+        if (/data_directory/.test(statement)) return { code: 0, stdout: '/pgdata\n', stderr: '' };
+        return undefined;
+      },
+      freeBytes: () => null,
+    });
+    const { record } = await runRestore(run.deps, input);
+    expect(record.phase).toBe('completed');
+    expect(record.space?.sufficient).toBeNull();
+    expect(record.space?.database_free_bytes).toBeNull();
+  });
+
+  it('changes nothing when the archive fails to verify', async () => {
+    const run = harness({
+      child: (child) => (child.args[0]?.endsWith('restore.sh') ? { code: 1, timedOut: false, stdout: '', stderr: 'restore: verify-restore failed\n' } : undefined),
+    });
+    const { record } = await runRestore(run.deps, input);
+    expect(record.phase).toBe('failed');
+    expect(record.reason_code).toBe('verify-restore');
+    expect(record.detail).toContain('verify-restore failed');
+    // The scratch database is dropped, and no rename of the live database was ever attempted.
+    expect(run.sql.some((entry) => /DROP DATABASE IF EXISTS/.test(entry.statement))).toBe(true);
+    expect(run.sql.some((entry) => /RENAME TO/.test(entry.statement))).toBe(false);
+    expect(fs.existsSync(path.join(dataRoot, 'Uploads'))).toBe(false);
+  });
+
+  it('puts the previous database back when the swap fails half way', async () => {
+    const run = harness({
+      sql: (statement) => (/RENAME TO "clinic_system__pre_restore_/.test(statement) ? { code: 1, stdout: '', stderr: 'ERROR: database is being accessed by other users\n' } : undefined),
+    });
+    const { record } = await runRestore(run.deps, input);
+    expect(record.phase).toBe('failed');
+    expect(record.reason_code).toBe('rename-aside');
+    // The freeze is lifted, so the clinic's own database is writable again, and nothing was renamed.
+    const statements = run.sql.map((entry) => entry.statement);
+    // The freeze is lifted again after the rename that failed, so the clinic's own database is writable and was never renamed.
+    expect(statements.indexOf('ALTER DATABASE "clinic_system" WITH ALLOW_CONNECTIONS true')).toBeGreaterThan(
+      statements.indexOf('ALTER DATABASE "clinic_system" WITH ALLOW_CONNECTIONS false'),
+    );
+    expect(statements.some((s) => /RENAME TO "clinic_system"/.test(s))).toBe(false);
+  });
+
+  it('rolls back when the restored copy does not answer as the application role', async () => {
+    const run = harness({ sql: (statement) => (/FROM "installation_states"/.test(statement) ? { code: 1, stdout: '', stderr: 'FATAL: password authentication failed\n' } : undefined) });
+    const { record } = await runRestore(run.deps, input);
+    expect(record.phase).toBe('rolled-back');
+    expect(record.outcome).toBe('rolled-back');
+    expect(record.reason_code).toBe('app-role');
+    // The restore's copy is kept as evidence, and the previous database takes the live name back.
+    const statements = run.sql.map((entry) => entry.statement);
+    expect(statements.some((s) => /RENAME TO "clinic_system__failed_restore_/.test(s))).toBe(true);
+    expect(statements.some((s) => /RENAME TO "clinic_system"/.test(s))).toBe(true);
+    expect(fs.existsSync(record.names.aside_uploads_dir)).toBe(false);
+  });
+
+  it('does not roll back a restore whose data is verified but whose activation failed', async () => {
+    const run = harness({
+      child: (child) => (child.args[0]?.endsWith('recovery-activate.js') ? { code: 1, timedOut: false, stdout: '', stderr: 'recovery-activate: this installation is not in recovery mode\n' } : undefined),
+    });
+    const { record } = await runRestore(run.deps, input);
+    expect(record.phase).toBe('failed');
+    expect(record.reason_code).toBe('activation');
+    // Verified data is not thrown away for a step that can be run again: the record names what is left to do.
+    expect(record.next_step).toContain('read-only');
+    expect(run.sql.some((entry) => /RENAME TO "clinic_system__failed_restore_/.test(entry.statement))).toBe(false);
+  });
+});
+
+describe('a journal left by a process that died', () => {
+  const recordAt = (steps: RestoreRecord['steps'], phase: RestoreRecord['phase']): RestoreRecord => ({
+    version: 1,
+    restore_id: 'restore-dead',
+    request_id: 'req-dead',
+    artifact: ARTIFACT,
+    point_in_time: '2026-12-23T10:00:00.000Z',
+    operator: 'Dr. Sami',
+    reason: 'restore',
+    requested_by: null,
+    started_at: '2026-12-25T20:00:00.000Z',
+    finished_at: null,
+    phase,
+    outcome: null,
+    reason_code: null,
+    detail: null,
+    next_step: null,
+    names: {
+      live_database: 'clinic_system',
+      aside_database: 'clinic_system__pre_restore_20261225t200000z',
+      scratch_database: 'clinic_restore_20261225t200000z',
+      uploads_dir: path.join(dataRoot, 'Uploads'),
+      aside_uploads_dir: `${path.join(dataRoot, 'Uploads')}.pre-restore-20261225t200000z`,
+      staging_dir: path.join(dataRoot, 'Recovery', 'restore', '20261225t200000z-documents'),
+    },
+    steps,
+    documents_since_backup: null,
+    api_ready: null,
+    space: null,
+  });
+  const at = (name: RestoreRecord['steps'][number]['name']): RestoreRecord['steps'][number] => ({ name, at: '2026-12-25T20:00:01.000Z', detail: null });
+
+  it('plans to roll back when the swap started before the archive was verified', () => {
+    expect(resumePlan(recordAt([at('scratch-created'), at('live-connections-closed'), at('live-renamed-aside')], 'swapping'))).toBe('roll-back');
+  });
+
+  it('plans to roll forward when the archive was verified and only renames remain', () => {
+    expect(resumePlan(recordAt([at('restored-and-verified'), at('live-renamed-aside')], 'swapping'))).toBe('roll-forward');
+    expect(resumePlan(recordAt([at('restored-and-verified'), at('live-renamed-aside'), at('scratch-renamed-into-place')], 'swapped'))).toBe('roll-forward');
+  });
+
+  it('plans to clean up when nothing was replaced', () => {
+    expect(resumePlan(recordAt([at('scratch-created')], 'staging'))).toBe('clean-up');
+    expect(resumePlan(recordAt([at('activated')], 'completed'))).toBe('clean-up');
+  });
+
+  it('completes a restore that died between the two renames', async () => {
+    const run = harness();
+    fs.mkdirSync(path.join(dataRoot, 'Recovery', 'restore'), { recursive: true });
+    fs.mkdirSync(path.join(dataRoot, 'Uploads'), { recursive: true });
+    fs.mkdirSync(path.join(dataRoot, 'Recovery', 'restore', '20261225t200000z-documents'), { recursive: true });
+    writeJournal(run.deps.config, recordAt([at('restored-and-verified'), at('live-connections-closed'), at('live-renamed-aside')], 'swapping'));
+
+    expect(restoreInProgress(run.deps.config)).toBe(true);
+    const outcome = await resolveInterrupted(run.deps);
+    expect(outcome?.record.phase).toBe('completed');
+    const statements = run.sql.map((entry) => entry.statement);
+    // The live name is free after the crash, so the verified copy takes it - the person's restore is finished rather than abandoned.
+    expect(statements.some((s) => /RENAME TO "clinic_system"/.test(s))).toBe(true);
+    expect(restoreInProgress(run.deps.config)).toBe(false);
+  });
+
+  it('puts the previous database back when the crash left no verified copy', async () => {
+    const run = harness();
+    fs.mkdirSync(path.join(dataRoot, 'Recovery', 'restore'), { recursive: true });
+    fs.mkdirSync(path.join(dataRoot, 'Uploads'), { recursive: true });
+    writeJournal(run.deps.config, recordAt([at('scratch-created'), at('live-renamed-aside')], 'swapping'));
+
+    const outcome = await resolveInterrupted(run.deps);
+    expect(outcome?.record.phase).toBe('rolled-back');
+    expect(outcome?.record.reason_code).toBe('interrupted');
+    const statements = run.sql.map((entry) => entry.statement);
+    expect(statements.some((s) => s.includes('RENAME TO "clinic_system"'))).toBe(true);
+    expect(restoreInProgress(run.deps.config)).toBe(false);
+  });
+});
+
+describe('the pieces a restore is built from', () => {
+  it('keeps the owner URL parameters libpq accepts, and only the database changes', () => {
+    const url = withDatabase(OWNER_URL, 'clinic_restore_x');
+    expect(url).not.toContain('schema=');
+    expect(url).toContain('/clinic_restore_x');
+    expect(url).toContain('postgres:secret@');
+  });
+
+  it('refuses to build names for a database that is not a plain identifier', () => {
+    const run = harness({ over: { DATABASE_MIGRATION_URL: 'postgresql://postgres:secret@127.0.0.1:5432/clinic-system' } });
+    const verdict = preflight(run.deps, ARTIFACT);
+    expect(verdict.ok).toBe(false);
+    if (!verdict.ok) expect(verdict.reason).toBe('names');
+  });
+});

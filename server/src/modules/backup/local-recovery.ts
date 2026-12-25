@@ -10,7 +10,9 @@
  */
 
 import fs from 'fs';
+import path from 'path';
 
+import { backupIndexPath, readBackupIndex, type BackupIndex } from '../../recovery/backup-index';
 import { newRequestId, publishRequestFile, REQUEST_VERSION, RequestQueueFullError, type RecoveryRequest } from '../../recovery/requests';
 import { readProductStatus, type ProductStatus } from '../../recovery/statusfile';
 
@@ -70,7 +72,33 @@ export class LocalServiceUnavailableError extends Error {
   }
 }
 
-const publish = (operation: 'set_destination' | 'backup_now', value: string | null, requestedBy: string | null): { request_id: string } => {
+/**
+ * T092 (#600): the backups the service published, so the product can offer a restore without reading the backup disk itself and without the key. Three
+ * answers, kept apart the way the status document's are: the service is not installed, it has not published an index yet, or here it is.
+ */
+export interface PublishedBackups {
+  state: 'ok' | 'not-installed' | 'not-published' | 'unreadable';
+  index: BackupIndex | null;
+  error: string | null;
+}
+
+export const readPublishedBackups = (): PublishedBackups => {
+  const directory = requestsDirectory();
+  if (!directory || !serviceInstalled()) return { state: 'not-installed', index: null, error: null };
+  // The index sits beside the status document, in the one directory the API is granted read on.
+  const file = backupIndexPath(path.dirname(path.dirname(directory)));
+  const read = readBackupIndex(file);
+  if (read.missing) return { state: 'not-published', index: null, error: null };
+  if (!read.readable || !read.index) return { state: 'unreadable', index: null, error: read.error };
+  return { state: 'ok', index: read.index, error: null };
+};
+
+const publish = (
+  operation: 'set_destination' | 'backup_now' | 'restore',
+  value: string | null,
+  requestedBy: string | null,
+  extra: { operator?: string; reason?: string } = {},
+): { request_id: string } => {
   const directory = requestsDirectory();
   if (!directory || !serviceInstalled()) throw new LocalServiceUnavailableError('this installation has no local backup service, so there is nothing to ask');
   const request: RecoveryRequest = {
@@ -80,6 +108,8 @@ const publish = (operation: 'set_destination' | 'backup_now', value: string | nu
     value,
     requested_at: new Date().toISOString(),
     requested_by: requestedBy,
+    ...(extra.operator !== undefined ? { operator: extra.operator } : {}),
+    ...(extra.reason !== undefined ? { reason: extra.reason } : {}),
   };
   try {
     publishRequestFile(directory, request);
@@ -98,3 +128,10 @@ export const requestDestination = (target: string, requestedBy: string | null): 
 
 /** Ask the service for a backup now. It runs it between runs, never during one, and answers with the run it produced. */
 export const requestBackupNow = (requestedBy: string | null): { request_id: string } => publish('backup_now', null, requestedBy);
+
+/**
+ * Ask the service to restore an installation from one of its own backups. The service does the work and records it; this only publishes the request,
+ * with the operator and the reason that go into `installation_states` and into the restore's own record.
+ */
+export const requestRestore = (input: { artifact: string; operator: string; reason: string; requestedBy: string | null }): { request_id: string } =>
+  publish('restore', input.artifact, input.requestedBy, { operator: input.operator, reason: input.reason });

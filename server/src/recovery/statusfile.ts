@@ -17,6 +17,7 @@
 import fs from 'fs';
 import path from 'path';
 
+import type { RestoreView } from './restore';
 import type { AppliedSettings, Attempt, KeyCheck, Rehearsal, RecoveryState, Verdict } from './state';
 
 export const PRODUCT_STATUS_VERSION = 1;
@@ -53,6 +54,11 @@ export interface ProductStatus {
   rehearsal: Rehearsal | null;
   next_due_at: string | null;
   requests: RecoveryState['requests'];
+  /**
+   * T092 (#600): the restore in flight, or the last one this installation ran - with who asked, from which backup, what phase it reached, and what is
+   * left to do when it did not complete. Null on an installation that has never restored.
+   */
+  restore: RestoreView | null;
 }
 
 export interface ProductStatusRead {
@@ -71,6 +77,7 @@ export const buildProductStatus = (input: {
   reasons: string[];
   account: string | null;
   now: Date;
+  restore: RestoreView | null;
 }): ProductStatus => ({
   version: PRODUCT_STATUS_VERSION,
   written_at: input.now.toISOString(),
@@ -91,6 +98,7 @@ export const buildProductStatus = (input: {
   rehearsal: input.state.rehearsal,
   next_due_at: input.state.schedule.next_due_at,
   requests: input.state.requests,
+  restore: input.restore,
 });
 
 /** Temp-then-rename, like every other file the service publishes: a reader sees the previous document or this one, never half of one. */

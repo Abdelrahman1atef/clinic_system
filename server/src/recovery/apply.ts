@@ -173,6 +173,26 @@ export const applyDestinationRequest = async (
   };
 };
 
+/**
+ * T092: the answer to a `restore`. It names the record the restore wrote rather than the request, because the record is what a clinic keeps: the
+ * request id is a correlation, the restore id is the thing that happened to their data.
+ */
+export const answerRestore = (
+  request: RecoveryRequest,
+  outcome: { restore_id: string; phase: string; outcome: string | null; reason_code: string | null; detail: string | null; next_step: string | null } | null,
+  now: Date,
+  target: string | null,
+): RequestResult =>
+  result(request, {
+    state: outcome && outcome.outcome !== 'failed' ? 'applied' : 'refused',
+    reason: outcome ? outcome.reason_code : 'not-run',
+    detail: outcome ? `restore ${outcome.restore_id} finished ${outcome.phase}${outcome.detail ? `: ${outcome.detail}` : ''}` : 'the service did not run this restore: it was already running one, or it was stopping',
+    next_step: outcome ? outcome.next_step : 'Ask for the restore again once the service is idle.',
+    decided_at: now.toISOString(),
+    attempt_id: null,
+    target,
+  });
+
 /** The answer to a `backup_now`: which run it produced, and what that run did. The run's own outcome is in status; this says which run it was. */
 export const answerBackupNow = (
   request: RecoveryRequest,
