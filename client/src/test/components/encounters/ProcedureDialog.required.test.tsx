@@ -3,7 +3,6 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ProcedureDialog from '../../../components/encounters/ProcedureDialog';
 import * as encountersApi from '../../../api/encounters';
-import * as dentalApi from '../../../api/dental';
 import * as servicesApi from '../../../api/services';
 import * as providersApi from '../../../api/providers';
 import * as treatmentPlansApi from '../../../api/treatment-plans';

@@ -762,28 +762,27 @@ export function ProcedureDialog({
               </Button>
             </div>
             <p className="mt-ds-1 text-sm text-text-secondary">{t('dental.kind.covered_hint')}</p>
-{coveredRefusals.length > 0 ? (
-              <ul className="mt-ds-1 space-y-ds-1 text-sm text-danger" data-testid="covered-teeth-refusals">
-                {coveredRefusals.map((refusal, index) => (
-                  <li key={`${refusal.tooth_number ?? 'tooth'}-${index}`}>
-                    {refusal.tooth_number != null ? `${labelOf(refusal.tooth_number)}: ` : ''}
-                    {refusal.message}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              /* The refusal belongs to this field even when its key names no control: the teeth the kind cannot cover, and the implant a span needs. */
-              (form.fieldErrors['dental.covered_teeth'] ||
-                form.fieldErrors['dental.covered_teeth_invalid'] ||
-                form.fieldErrors['dental.span_needs_implant']) && (
-                <p role="alert" className="mt-ds-1 text-sm font-medium text-danger">
-                  {form.fieldErrors['dental.covered_teeth'] ||
-                    form.fieldErrors['dental.covered_teeth_invalid'] ||
-                    form.fieldErrors['dental.span_needs_implant']}
-                </p>
-              )
-            )}
-            )}
+            {coveredRefusals.length > 0 ? (
+                          <ul className="mt-ds-1 space-y-ds-1 text-sm text-danger" data-testid="covered-teeth-refusals">
+                            {coveredRefusals.map((refusal, index) => (
+                              <li key={`${refusal.tooth_number ?? 'tooth'}-${index}`}>
+                                {refusal.tooth_number != null ? `${labelOf(refusal.tooth_number)}: ` : ''}
+                                {refusal.message}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          /* The refusal belongs to this field even when its key names no control: the teeth the kind cannot cover, and the implant a span needs. */
+                          (form.fieldErrors['dental.covered_teeth'] ||
+                            form.fieldErrors['dental.covered_teeth_invalid'] ||
+                            form.fieldErrors['dental.span_needs_implant']) && (
+                            <p role="alert" className="mt-ds-1 text-sm font-medium text-danger">
+                              {form.fieldErrors['dental.covered_teeth'] ||
+                                form.fieldErrors['dental.covered_teeth_invalid'] ||
+                                form.fieldErrors['dental.span_needs_implant']}
+                            </p>
+                          )
+                        )}
           </div>
         )}
         {draft.tooth_number !== '' && (
