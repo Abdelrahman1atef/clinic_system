@@ -103,12 +103,23 @@ describe('the hosted build with a client (#754)', () => {
     expect((target.searchParams.get('state') ?? '').length).toBeGreaterThan(20);
   });
 
+  it('answers a cancelled sign-in with the bare code too', async () => {
+    const { calls, fetchImpl } = neverCalled();
+    const hosted = mounted({ caps: { googleSignIn: true }, settings: SETTINGS, fetchImpl });
+    const response = await request(hosted).get('/api/v1/auth/google/callback?error=access_denied&state=whatever');
+    expect(response.status).toBe(302);
+    expect(response.headers.location).toContain('?google_error=google_sign_in_failed');
+    expect(calls).toEqual([]);
+  });
+
   it('refuses a callback whose state it never issued, without exchanging anything', async () => {
     const { calls, fetchImpl } = neverCalled();
     const hosted = mounted({ caps: { googleSignIn: true }, settings: SETTINGS, fetchImpl });
     const response = await request(hosted).get('/api/v1/auth/google/callback?code=abc&state=never-issued');
     expect(response.status).toBe(302);
-    expect(response.headers.location).toContain('google_error=errors.google_sign_in_expired');
+    // The exact address the controller builds: the bare code, which the sign-in screen namespaces itself.
+    expect(response.headers.location).toContain('?google_error=google_sign_in_expired');
+    expect(response.headers.location).not.toContain('google_error=errors.');
     expect(calls).toEqual([]);
   });
 });

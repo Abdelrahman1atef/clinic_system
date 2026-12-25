@@ -19,6 +19,9 @@ import * as google from './google-signin.service';
  * and fail at Google. `googleRefusalFor` decides that in one place, and the handlers are built by a factory so a test can hand in
  * the local profile's capabilities and prove the refusal on the route itself.
  */
+/** A message key without its `errors.` namespace: what the sign-in screen's address carries. */
+export const codeOf = (messageKey: string): string => messageKey.replace(/^errors\./, '');
+
 const STATE_NAMESPACE = 'clinic-google';
 /** The person has ten minutes between leaving for Google and coming back; the state is spent the moment it is used. */
 const STATE_TTL_SECONDS = 10 * 60;
@@ -71,7 +74,13 @@ export const makeGoogleSignInHandlers = (
     return true;
   };
 
-  /** Back to the sign-in screen with the answer as a code the screen translates - a redirect flow has no JSON body to read. */
+  /**
+   * Back to the sign-in screen with the answer as a code the screen translates - a redirect flow has no JSON body to read.
+   *
+   * **The URL carries the bare code** (`google_sign_in_expired`), not the catalogue's full key: the address is the interface between
+   * this server and the app, and a screen should not have to know whether a key is namespaced. `codeOf` is the one place that decides
+   * it, so the two sides cannot end up prefixing the same message twice.
+   */
   const backToSignIn = (res: Response, query: string): void => {
     const base = env.CLIENT_URL.replace(/\/+$/, '');
     res.redirect(302, `${base}/login?${query}`);
@@ -89,13 +98,13 @@ export const makeGoogleSignInHandlers = (
   const callback = async (req: Request, res: Response): Promise<void> => {
     if (refused(res) || !settings) return;
     // Google reports a refusal (the person pressed Cancel) on the same address; it is not an error of ours.
-    if (typeof req.query.error === 'string') return backToSignIn(res, 'google_error=errors.google_sign_in_failed');
+    if (typeof req.query.error === 'string') return backToSignIn(res, 'google_error=google_sign_in_failed');
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     const state = typeof req.query.state === 'string' ? req.query.state : '';
     const held = state ? await consumeChallenge<{ verifier: string; remembered?: boolean }>(STATE_NAMESPACE, state) : null;
     // A missing state is a replayed, expired or forged callback: refused before anything is sent to Google.
-    if (!held) return backToSignIn(res, 'google_error=errors.google_sign_in_expired');
-    if (!code) return backToSignIn(res, 'google_error=errors.google_sign_in_failed');
+    if (!held) return backToSignIn(res, 'google_error=google_sign_in_expired');
+    if (!code) return backToSignIn(res, 'google_error=google_sign_in_failed');
     try {
       const accessToken = await google.exchangeCode(settings, { code, verifier: held.verifier }, fetchImpl);
       const profile = await google.readProfile(accessToken, fetchImpl);
@@ -106,13 +115,13 @@ export const makeGoogleSignInHandlers = (
       );
       // A second step or a clinic chooser has no screen in a redirect flow; the password route has both.
       if ('challenge' in result || authService.isChoice(result) || isHandoff(result)) {
-        return backToSignIn(res, 'google_error=errors.google_sign_in_choose_clinic');
+        return backToSignIn(res, 'google_error=google_sign_in_choose_clinic');
       }
       setSessionCookie(res, result.refreshToken, { maxAgeSeconds: cookieLifetimeOf(result) });
       return backToSignIn(res, 'google=signed_in');
     } catch (err) {
       const key = isAppError(err) ? err.messageKey : 'errors.google_sign_in_failed';
-      return backToSignIn(res, `google_error=${encodeURIComponent(key)}`);
+      return backToSignIn(res, `google_error=${encodeURIComponent(codeOf(key))}`);
     }
   };
 
