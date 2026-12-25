@@ -153,7 +153,7 @@ describe('the stock cutover mapping (T122-01)', () => {
       select: { source_kind: true, identity_key: true, source_ref: true, target_ref: true },
       orderBy: { identity_key: 'asc' },
     });
-    expect(mapped.map((row) => row.identity_key)).toEqual(['balance:GLOVE-M@MAIN', 'item:GLOVE-M', 'layer:R-1/1@MAIN']);
+    expect(mapped.map((row) => row.identity_key)).toEqual(['balance:GLOVE-M@MAIN', 'item:GLOVE-M', 'layer:R-1/1@MAIN', 'movement:movement-1']);
     expect(mapped.every((row) => row.source_ref === row.target_ref)).toBe(true);
   });
 
