@@ -859,7 +859,7 @@ const redoDraft = async (enc: repo.BillingEncounter, draft: { id: string; branch
     await repo.lockEncounterStatus(tx, enc.id);
     const locked = await repo.lock(tx, draft.id, actor.organization_id);
     const none: repo.VisitInvoice[] = [];
-    if (!locked || locked.status !== 'draft') return { cancelled: false, live: false, fields: fieldsOf(enc), checkIn: null, others: none };
+    if (!locked || locked.status !== 'draft') return { skipped: false, cancelled: false, live: false, fields: fieldsOf(enc), checkIn: null, others: none };
     await repo.lockPatientBilling(tx, enc.patient_id);
     const items = await repo.findItems(tx, draft.id);
     const built = await encounterLines(enc, settings, draft.id, tx);
@@ -871,13 +871,16 @@ const redoDraft = async (enc: repo.BillingEncounter, draft: { id: string; branch
     // #722: a re-completion whose procedures now bill two services of one group keeps the draft it has rather than rebuilding it
     // into both - *Complete visit* is never refused for a billing rule. The refresh the desk asks for is where the refusal lands.
     const clash = await visitGroupClash(tx, { id: draft.id, encounter_id: enc.id }, built.lines, actor.organization_id, items.filter(isVisitOwnLine).map((i) => i.id));
-    if (clash) return { cancelled: false, live: true, fields, checkIn: built.checkIn, others };
+    if (clash) return { skipped: true, cancelled: false, live: true, fields, checkIn: built.checkIn, others };
     if (!hasInvoiceLines(built) && items.every(isVisitOwnLine)) {
       await repo.updateInvoice(tx, draft.id, { status: 'cancelled', cancelled_at: new Date(), cancelled_by: actor.id, cancellation_reason: NOTHING_TO_BILL_REASON });
-      return { cancelled: true, live: false, fields, checkIn: built.checkIn, others };
+      return { skipped: false, cancelled: true, live: false, fields, checkIn: built.checkIn, others };
     }
-    return { cancelled: false, live: true, fields, checkIn: built.checkIn, others };
+    return { skipped: false, cancelled: false, live: true, fields, checkIn: built.checkIn, others };
   });
+  // #722: the draft was kept because rebuilding it would bill two services of one group. It is answered with as it stands, and the
+  // refresh is not run: the refusal belongs to the refresh the desk asks for, not to the completion.
+  if (outcome.skipped) return completionOf(outcome.fields, draft);
   if (outcome.cancelled) {
     void recordInvoice(
       'update',

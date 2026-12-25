@@ -22,6 +22,7 @@ describe('billing: the visit draft takes one service of an exclusive group', () 
   let seq = 0;
 
   const post = (token: string, url: string, body: Record<string, unknown> = {}) => request(app).post(`/api/v1/${url}`).set(bearer(token)).send(body);
+  const put = (token: string, url: string, body: Record<string, unknown> = {}) => request(app).put(`/api/v1/${url}`).set(bearer(token)).send(body);
 
   const service = (name: string, data: Partial<Prisma.ServiceUncheckedCreateInput> = {}) => prisma.service.create({
     data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name, duration: 30, default_price: 100, ...data },
@@ -181,4 +182,30 @@ describe('billing: the visit draft takes one service of an exclusive group', () 
     expect(invoiced.status).toBe(201);
     expect(await sedationLines(invoiced.body.data.id)).toEqual(['IV sedation item', 'Moderate sedation item']);
   });
-});
+
+  /**
+   * The re-completion branch (#722 review): the draft exists, the record then gains the second half of the group, and the visit is
+   * completed again. The draft is kept rather than rebuilt into both — and the completion is a success, so it answers with the
+   * draft's fields. Before the fix the branch returned the success shape, redoDraft went on to refresh, the refresh refused, and
+   * the hook wrapper swallowed the throw: the visit completed with no `invoice_id` and no `billing_state`, and an error line was
+   * written for a scenario the design calls legitimate.
+   */
+  it('keeps the draft and still answers with its fields when a re-completion would bill both halves', async () => {
+    const filling = await service('Filling');
+    const v = await visit({ procedures: [{ service_id: iv.id }, { service_id: filling.id }] });
+    const invoiceId = v.done?.body.data.invoice_id as string;
+    expect(invoiceId).toEqual(expect.any(String));
+    expect(await sedationLines(invoiceId)).toEqual(['IV sedation', 'Filling']);
+
+    // The record changes into the group: the filling becomes the other sedation.
+    expect((await post(ctx.doctor.token, `encounters/${v.id}/reopen`, { reason: 'The filling was done under sedation' })).status).toBe(200);
+    expect((await put(ctx.doctor.token, `procedures/${v.procedureIds[1]}`, { service_id: moderate.id })).status).toBe(200);
+
+    const completed = await post(ctx.doctor.token, `encounters/${v.id}/complete`);
+    expect(completed.status).toBe(200);
+    expect(completed.body.data.invoice_id).toBe(invoiceId);
+    expect(completed.body.data.billing_state).toMatchObject({ state: 'invoiced', invoice_id: invoiceId });
+    // The draft stands as it was: the refusal belongs to the refresh the desk asks for, not to the completion.
+    expect(await sedationLines(invoiceId)).toEqual(['IV sedation', 'Filling']);
+  });
+ });
