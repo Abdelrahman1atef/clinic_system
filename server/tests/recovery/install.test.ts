@@ -105,6 +105,16 @@ describe('the recovery scripts a clinic runs', () => {
     );
   });
 
+  it('stage the supervisor before unregistering an existing service, because an upgrade has already moved the old one', () => {
+    // An upgrade keeps this registration on purpose and electron-builder's own uninstaller then moves the installation's files out of $INSTDIR, so the
+    // executable used to unregister has to be the copy staged a moment earlier - the order `native-stack.ps1` already uses for the two Node services.
+    // Running the old one first is what answered "not recognized as the name of a cmdlet" under an Arabic installation folder.
+    const stagedAt = code(install).indexOf('Copy-Item -LiteralPath $WinSwPath -Destination $serviceExe');
+    const unregisterAt = code(install).indexOf("Invoke-Native -Exe $serviceExe -ArgList @('uninstall')");
+    expect(stagedAt).toBeGreaterThan(-1);
+    expect(unregisterAt).toBeGreaterThan(stagedAt);
+  });
+
   it('install WinSW as one copy named after the service, with a bounded restart policy', () => {
     expect(code(install)).toContain('Copy-Item -LiteralPath $WinSwPath -Destination $serviceExe');
     expect(install).toContain('<id>clinic-recovery</id>');
