@@ -28,6 +28,9 @@ const seedClinic = async (email: string) => {
       first_name: 'Owner', last_name: 'User', user_roles: { create: [{ role_id: roles.owner }] },
     },
   });
+  // A new clinic arrives holding a primary specialty from the setup path; these cases start from a set they name themselves,
+  // so what they assert is about the branch and not about what the seed happened to give the clinic.
+  await prisma.organizationSpecialty.deleteMany({ where: { organization_id: organization.id } });
   return { organizationId: organization.id, branchId: branch.id };
 };
 
@@ -35,8 +38,10 @@ const seedClinic = async (email: string) => {
 const specialty = async (slug: string, name: string) =>
   prisma.specialty.upsert({ where: { slug }, create: { slug, name, name_ar: name, status: 'available' }, update: {} });
 
-const assignToClinic = (organizationId: string, specialtyId: string, isPrimary = false) =>
-  prisma.organizationSpecialty.create({ data: { organization_id: organizationId, specialty_id: specialtyId, is_primary: isPrimary } });
+/** The clinic's assignment of a registry specialty. `is_primary` is left false: the partial unique index allows one primary
+ * per organisation and these cases do not care which one it is. */
+const assignToClinic = (organizationId: string, specialtyId: string) =>
+  prisma.organizationSpecialty.create({ data: { organization_id: organizationId, specialty_id: specialtyId, is_primary: false } });
 
 const asClinic = <T,>(organizationId: string, work: () => Promise<T>) => runAsOrganization(organizationId, work);
 
@@ -56,7 +61,7 @@ describe('a branch carries a subset of the clinic\'s specialties (T079-01)', () 
     // The service refuses it in a sentence the caller can act on.
     await expect(
       asClinic(org.organizationId, () => setBranchAssignments(org.organizationId, org.branchId, [held.id, foreign.id], actor, meta))
-    ).rejects.toMatchObject({ statusCode: 422, code: 'errors.branch_specialty_not_assigned' });
+    ).rejects.toMatchObject({ status: 422, messageKey: 'errors.branch_specialty_not_assigned' });
 
     // And the key refuses it when the service is bypassed entirely - the check is the readable refusal, not the guarantee.
     await expect(
@@ -71,7 +76,7 @@ describe('a branch carries a subset of the clinic\'s specialties (T079-01)', () 
     const org = await seedClinic('spec-inherit@test.clinic');
     const dental = await specialty('inherit-dental', 'Dentistry');
     const derm = await specialty('inherit-derm', 'Dermatology');
-    await assignToClinic(org.organizationId, dental.id, true);
+    await assignToClinic(org.organizationId, dental.id);
     await assignToClinic(org.organizationId, derm.id);
 
     const inherited = await asClinic(org.organizationId, () => branchAssignments(org.organizationId, org.branchId));
@@ -92,7 +97,7 @@ describe('a branch carries a subset of the clinic\'s specialties (T079-01)', () 
     const org = await seedClinic('spec-cascade@test.clinic');
     const dental = await specialty('cascade-dental', 'Dentistry');
     const derm = await specialty('cascade-derm', 'Dermatology');
-    await assignToClinic(org.organizationId, dental.id, true);
+    await assignToClinic(org.organizationId, dental.id);
     await assignToClinic(org.organizationId, derm.id);
     await asClinic(org.organizationId, () => setBranchAssignments(org.organizationId, org.branchId, [dental.id], actor, meta));
 
@@ -109,7 +114,7 @@ describe('a branch carries a subset of the clinic\'s specialties (T079-01)', () 
     const org = await seedClinic('spec-services@test.clinic');
     const dental = await specialty('services-dental', 'Dentistry');
     const derm = await specialty('services-derm', 'Dermatology');
-    await assignToClinic(org.organizationId, dental.id, true);
+    await assignToClinic(org.organizationId, dental.id);
     await assignToClinic(org.organizationId, derm.id);
     await prisma.service.createMany({ data: [
       { organization_id: org.organizationId, branch_id: org.branchId, name: 'Filling', duration: 45, default_price: 400, specialty: 'services-dental' },
@@ -131,7 +136,7 @@ describe('a branch carries a subset of the clinic\'s specialties (T079-01)', () 
   it('answers through the route, and refuses a foreign branch as not found', async () => {
     const org = await seedClinic('spec-route@test.clinic');
     const dental = await specialty('route-dental', 'Dentistry');
-    await assignToClinic(org.organizationId, dental.id, true);
+    await assignToClinic(org.organizationId, dental.id);
 
     const token = await loginAs(app, 'spec-route@test.clinic');
     const read = await request(app).get(`/api/v1/branches/${org.branchId}/specialties`).set(bearer(token));
