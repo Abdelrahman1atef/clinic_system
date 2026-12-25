@@ -1,0 +1,47 @@
+import { generateKeyPairSync } from 'crypto';
+import { writeFileSync } from 'fs';
+import * as identity from '../../shared/installation-identity/installation-identity.repository';
+import { ALGORITHM, generateIdentifier, mintRefusal, refusalMessage, type InstallationIdentity } from '../../shared/installation-identity/installation-identity.rules';
+
+/**
+ * T031-02 (079 WP-04, G12): minting the installation's identity, once.
+ *
+ * The key pair is generated on the host and the private half is written to a file the operator names; only the public half reaches the
+ * database. That asymmetry is the whole point: a dump restored on another machine carries the identity and cannot prove itself, because the
+ * key did not travel with it (spec §3.1, §5).
+ */
+export interface MintResult {
+  identity: InstallationIdentity;
+  keyFile: string;
+}
+
+export class InstallationIdentityExists extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InstallationIdentityExists';
+  }
+}
+
+/**
+ * Generates the pair, writes the private key, then writes the row - in that order, so a failed insert leaves a key file the next attempt
+ * refuses rather than an identity whose key nobody holds. The refusal names which half exists, because the two mean different things: a row
+ * without a key is a restore that lost its key, and a key without a row is a database that was replaced.
+ */
+export const mint = async (input: { keyFile: string; mintedBy: string | null }): Promise<MintResult> => {
+  const existing = { identity: await identity.exists(), keyFile: identity.keyFileExists(input.keyFile) };
+  const refusal = mintRefusal(existing);
+  if (refusal) throw new InstallationIdentityExists(refusalMessage(refusal));
+
+  const { privateKey, publicKey } = generateKeyPairSync(ALGORITHM);
+  const privatePem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const publicPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  writeFileSync(input.keyFile, privatePem, { mode: 0o600 });
+
+  const identifier = generateIdentifier();
+  await identity.write({ identifier, publicKey: publicPem, mintedBy: input.mintedBy });
+  const written = await identity.read();
+  if (!written) throw new Error('the identity row was written and could not be read back');
+  return { identity: written, keyFile: input.keyFile };
+};
+
+export const current = (): Promise<InstallationIdentity | null> => identity.read();

@@ -4893,6 +4893,20 @@ model InstallationState {
   @@map("installation_states")
 }
 
+/// T031-02 (079 WP-04, G12): the installation's identity - one row, minted once, and the public half of the key it proves itself with.
+/// No organisation column and no RLS policy, like `installation_states`: an installation exists before any clinic does. The private half is a
+/// file on the host and never a column here, so a dump restored elsewhere carries the identity and cannot prove itself.
+model InstallationIdentity {
+  id         String   @id @default("installation") @db.VarChar(20)
+  identifier String   @unique @db.VarChar(64)
+  public_key String   @db.Text
+  algorithm  String   @default("ed25519") @db.VarChar(20)
+  minted_at  DateTime @default(now())
+  minted_by  String?  @db.VarChar(120)
+
+  @@map("installation_identities")
+}
+
 model PlatformSetting {
   key        String   @id @db.VarChar(60)
   value      Json
