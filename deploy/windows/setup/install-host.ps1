@@ -272,7 +272,24 @@ if (-not $NoBackupService) {
     Say ('    ' + $tree.What + ' -> ' + $tree.To)
   }
 
-  if ($backupKeyValue -ne '') {
+  # An upgrade keeps the key it already has. `create-backup-key.ps1` refuses to replace one - it is the only copy that opens the clinic's existing
+  # backups - so running it again on every setup would fail an upgrade that had nothing wrong with it. The recipient in `.env` and the key file it
+  # names are the two facts that mean "this installation already has its key".
+  $existingRecipient = ''
+  $existingKeyFile = ''
+  $envPath = Join-Path (Join-Path $DataRoot 'Configuration') '.env'
+  if (Test-Path -LiteralPath $envPath) {
+    foreach ($line in [System.IO.File]::ReadAllLines($envPath)) {
+      if ($line -match '^BACKUP_AGE_RECIPIENT=(.*)$') { $existingRecipient = $Matches[1].Trim() }
+      if ($line -match '^RECOVERY_KEY_FILE=(.*)$') { $existingKeyFile = $Matches[1].Trim() }
+    }
+  }
+  $keyAlreadyInstalled = ($existingRecipient -like 'age1*') -and ($existingKeyFile -ne '') -and (Test-Path -LiteralPath $existingKeyFile)
+  if ($keyAlreadyInstalled) {
+    Say ('  this installation already has its key: ' + $existingKeyFile + ' (recipient ' + $existingRecipient + ')')
+    Say '  nothing was generated, and the key on the media was not touched'
+  }
+  elseif ($backupKeyValue -ne '') {
     Say '  the clinic''s key media: ' + $backupKeyValue
     $keyArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PayloadRoot 'deploy\windows\setup\create-backup-key.ps1'),
       '-KeyDir', $backupKeyValue, '-InstallRoot', $InstallRoot, '-DataRoot', $DataRoot, '-TargetDir', $backupTargetValue)
@@ -304,7 +321,7 @@ if (-not $NoBackupService) {
   foreach ($line in $recovery) { Say ('    ' + $line) }
   if ($recoveryCode -ne 0) {
     Say ''
-    Say ('FAILED at the backup service (' + $recoveryCode + '): it is the fourth service of the installation and it is not running.')
+    Say ('FAILED at the backup service (' + $recoveryCode + '): clinic-recovery is the service that runs the backups, and it is not running.')
     Say ('  setup log: ' + $setupLog)
     Stop-SetupLog
     exit 11

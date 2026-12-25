@@ -121,11 +121,84 @@ Function BrowseBackupKey
   ${EndIf}
 FunctionEnd
 
+Var BackupEnvValue
+Var BackupEnvHandle
+
+; The value of one key in the installation's `.env`, so an upgrade shows the clinic the destination it already has instead of replacing it with the
+; default. `$0` is the key on entry and `$BackupEnvValue` holds the value on exit; a first install has no file yet, which is an empty answer and not
+; an error.
+Function ReadBackupEnvValue
+  StrCpy $BackupEnvValue ""
+  ${IfNot} ${FileExists} "${CLINIC_ENV}"
+    Return
+  ${EndIf}
+  ClearErrors
+  FileOpen $BackupEnvHandle "${CLINIC_ENV}" r
+  ${If} $BackupEnvHandle == ""
+    Return
+  ${EndIf}
+  StrLen $3 $0
+  ${Do}
+    ClearErrors
+    FileRead $BackupEnvHandle $1
+    ${If} ${Errors}
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $2 $1 $3
+    ${If} $2 == $0
+      StrCpy $2 $1 "" $3
+      StrCpy $4 $2 1 0
+      ${If} $4 == "="
+        StrCpy $2 $2 "" 1
+      ${EndIf}
+      ; The line's terminator, and nothing else: a value with a `\r` on the end is not the path the clinic chose.
+      ${Do}
+        StrCpy $4 $2 2 -2
+        ${If} $4 == "$\r$\n"
+          StrCpy $2 $2 -2
+        ${Else}
+          StrCpy $4 $2 1 -1
+          ${If} $4 == "$\r"
+          ${OrIf} $4 == "$\n"
+            StrCpy $2 $2 -1
+          ${Else}
+            ${ExitDo}
+          ${EndIf}
+        ${EndIf}
+      ${Loop}
+      StrCpy $BackupEnvValue $2
+      ${ExitDo}
+    ${EndIf}
+  ${Loop}
+  FileClose $BackupEnvHandle
+FunctionEnd
+
 Function BackupPageCreate
-  ; The default the product ships with: a folder on this machine, which is what a clinic with one disk has. It is a prefill and not a decision - the
-  ; box below it has to be ticked for that folder to be accepted, and a clinic with a stick or a second disk replaces it.
+  ; An installation that already has a destination keeps it: this page is shown on an upgrade too, and a default written over the folder a clinic has
+  ; been backing up to for a year is the worst thing this page could do. A first install gets the default the product ships with - a folder on this
+  ; machine, which is what a clinic with one disk has - and it is a prefill and not a decision: the box below has to be ticked for that folder to be
+  ; accepted.
   ${If} $BackupTarget == ""
-    StrCpy $BackupTarget "C:\ProgramData\Kelancare\Backups"
+    StrCpy $0 "BACKUP_TARGET_DIR"
+    Call ReadBackupEnvValue
+    ${If} $BackupEnvValue != ""
+      StrCpy $BackupTarget $BackupEnvValue
+      StrCpy $0 "BACKUP_TARGET_SAME_DEVICE"
+      Call ReadBackupEnvValue
+      ${If} $BackupEnvValue == "1"
+        StrCpy $BackupSameDevice ${BST_CHECKED}
+      ${EndIf}
+    ${Else}
+      StrCpy $BackupTarget "C:\ProgramData\Kelancare\Backups"
+    ${EndIf}
+  ${EndIf}
+  ; And the key media the installation already names, as the folder the key file is in.
+  ${If} $BackupKeyDir == ""
+    StrCpy $0 "RECOVERY_KEY_FILE"
+    Call ReadBackupEnvValue
+    ${If} $BackupEnvValue != ""
+      ${GetParent} "$BackupEnvValue" $BackupKeyDir
+    ${EndIf}
   ${EndIf}
   Call BackupPageHeader
   nsDialogs::Create 1018
