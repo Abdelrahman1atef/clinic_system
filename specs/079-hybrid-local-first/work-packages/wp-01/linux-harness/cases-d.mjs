@@ -22,7 +22,7 @@ const signature = (tooth) =>
     conditions: (tooth?.conditions ?? []).map((c) => [c.condition ?? c.type ?? null, c.severity ?? null, c.surfaces ?? null]),
   });
 
-export default async function run() {
+async function runCase() {
   const owner = (await signIn('owner')).token;
   const second = await signIn('doctor2');
   const patientId = requireFixture('patient-id.txt', 'POC-004 creates the patient');
@@ -72,4 +72,11 @@ export default async function run() {
       second_client: 'doctor2',
     },
   });
+}
+
+// The driver iterates what a module returns, one result per case. This module holds one case, so it returns it in a
+// list like the modules that hold several - returning the bare result made the driver report the module as a non-case
+// error ("(intermediate value) is not iterable") and lose the case's own result with it.
+export default async function run() {
+  return [await runCase()];
 }
