@@ -313,6 +313,14 @@ export const branchAssignments = async (organizationId: string, branchId: string
 };
 
 /**
+ * The slugs a branch offers, for another module that has to answer "is this offered here?" - the service list does, once per
+ * request. It is a public function on the owning module rather than a reach into the repository: the query stays where the
+ * specialty owns it, and the caller cannot build its own version of the rule.
+ */
+export const offeredSlugs = async (organizationId: string, branchId: string): Promise<Set<string>> =>
+  (await repo.offeredSpecialtySlugs(organizationId, branchId)).slugs;
+
+/**
  * Sets the branch's set. The subset is refused here in a sentence a caller can read, and again by the composite foreign key
  * if this check were ever bypassed - the service check is the readable refusal, the key is the guarantee.
  *

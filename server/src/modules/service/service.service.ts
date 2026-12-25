@@ -7,7 +7,7 @@ import { SERVICE_FIELDS } from './service.constants';
 import { runAsOrganization } from '../../shared/request-context';
 import { amount } from '../../shared/currency-context';
 import * as serviceCategoryService from '../service-category/service-category.service';
-import * as specialtyRepo from '../specialty/specialty.repository';
+import * as specialtyService from '../specialty/specialty.service';
 import { DENTAL_CATALOGUE, DENTAL_CATEGORIES, dentalDefaultPrice, dentalPreparedPrice, dentalReferencePrice } from './dental-catalogue.seed';
 
 export interface Actor {
@@ -42,7 +42,7 @@ export const listServices = async (q: { status?: 'active' | 'inactive'; include_
     repo.findCodedNamesOfOrganization(actor.organization_id),
     // 079 WP-12 T079-01: what this branch offers. A service naming a specialty the branch does not offer stays in the list -
     // its price and its history stay readable - and says so, which is the difference between filtering and hiding.
-    specialtyRepo.offeredSpecialtySlugs(actor.organization_id, actor.branch_id),
+    specialtyService.offeredSlugs(actor.organization_id, actor.branch_id),
   ]);
   const codeByName = new Map<string, string>();
   for (const service of codedServices) {
@@ -52,7 +52,7 @@ export const listServices = async (q: { status?: 'active' | 'inactive'; include_
   const needle = normalizedServiceName(q.q ?? '');
   const listed = items.map((service) => {
     const catalogue_code = service.code ?? codeByName.get(normalizedServiceName(service.name)) ?? null;
-    const isOffered = service.specialty === null || offered.slugs.has(service.specialty);
+    const isOffered = service.specialty === null || offered.has(service.specialty);
     return { ...present(service), catalogue_code, offered: isOffered };
   });
   const filtered = needle
