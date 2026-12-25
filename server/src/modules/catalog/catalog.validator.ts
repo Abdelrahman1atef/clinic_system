@@ -1,4 +1,5 @@
-import { body, matchedData, type Request } from 'express-validator';
+import type { Request } from 'express';
+import { body, matchedData } from 'express-validator';
 import { msg } from '../../shared/validation';
 
 const invalid = (field: string) => msg('validation.invalid_value', field);
