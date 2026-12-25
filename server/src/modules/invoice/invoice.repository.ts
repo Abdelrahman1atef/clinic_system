@@ -592,7 +592,7 @@ export const findPlannedChains = async (planned_ids: string[], tx?: Tx): Promise
 /** Active price-list services of the organisation (manual lines may take their defaults from one). */
 /** 061: the same read inside the caller's transaction (issue and refresh hold the invoice lock). */
 export const findServicesTx = (tx: Tx, ids: string[], organization_id: string) =>
-  tx.service.findMany({ where: { id: { in: ids }, organization_id }, select: { id: true, vat_exempt: true } });
+  tx.service.findMany({ where: { id: { in: ids }, organization_id }, select: { id: true, name: true, vat_exempt: true, exclusive_group: true } });
 
 export const findServices = (ids: string[], organization_id: string) =>
   prisma.service.findMany({
@@ -609,7 +609,8 @@ export const findExclusiveGroupLines = (tx: Tx, invoice: { id: string; encounter
     where: {
       service: { is: { exclusive_group: { not: null } } },
       OR: [
-        { invoice_id: invoice.id },
+        // #722: a draft that does not exist yet (the visit's own, built before its row is written) asks only about the visit's other invoices.
+        ...(invoice.id ? [{ invoice_id: invoice.id }] : []),
         ...(invoice.encounter_id
           ? [{ invoice: { is: { encounter_id: invoice.encounter_id, status: { not: InvoiceStatus.cancelled } } } }]
           : []),
