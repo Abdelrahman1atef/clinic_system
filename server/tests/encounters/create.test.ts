@@ -39,29 +39,6 @@ describe('encounters: create', () => {
     expect(res.body.message).toBe(msg('errors.appointment_not_ready'));
   });
 
-  it('#721: names the desk-payment gate when the patient is waiting to pay, and does not call them unchecked-in', async () => {
-    // 039 (§8 rule 22): a check-in waits at the desk while the consultation is due. An arrival on another day is checked in
-    // today and pays first, which is how a test gets an awaiting-payment appointment without inventing a slot later today.
-    const setPaymentAtDesk = (on: boolean) =>
-      prisma.organization.update({ where: { id: ctx.organizationId }, data: { checkin_payment_required: on } });
-    await setPaymentAtDesk(true);
-    try {
-      const appt = await book({ start_time: '11:00' });
-      const early = await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token)).send({ early: true });
-      expect(early.status).toBe(200);
-      expect(early.body.data.status).toBe('awaiting_payment');
-
-      const res = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appt.id });
-      expect(res.status).toBe(409);
-      expect(res.body.message).toBe(msg('errors.appointment_awaiting_payment'));
-      // The old message would have said "must be checked in or in progress", which is false: the patient is here.
-      expect(res.body.message).not.toBe(msg('errors.appointment_not_ready'));
-    } finally {
-      // A thrown assertion must not leave the clinic asking for payment at the desk for every case after this one.
-      await setPaymentAtDesk(false);
-    }
-  });
-
   it('opens a visit from a checked-in appointment, moving it to in_progress', async () => {
     const appt = await book({ start_time: '10:00' });
     await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });

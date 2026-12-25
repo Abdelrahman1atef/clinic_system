@@ -52,6 +52,12 @@ powershell -ExecutionPolicy Bypass -File deploy\windows\install-clinic.ps1 -Clin
 powershell -ExecutionPolicy Bypass -File deploy\windows\install-clinic.ps1 -CheckOnly # change nothing, report what is there
 ```
 
+`-CheckOnly` changes nothing on the machine. **It writes one file - its own log** - and that log is what you send back when something looks wrong.
+
+**Every run builds.** The script runs `deploy/local/start.sh`, and **it rebuilds the images from that checkout** every time, which is what makes running it again the update rather than a no-op. A build with nothing changed is a cache hit, so the cost of that is the check, not the rebuild.
+
+**Stopping is not destructive.** `deploy\windows\start-clinic.ps1 stop` runs compose `stop`: it stops the containers and keeps them, with the database and the documents in their volumes. It never runs `down`; `down` removes the containers and keeps them only as long as nothing prunes them, so the installer does not use it.
+
 **What this path needs, and why it is not the product path:** Windows 10 build 19044 or newer, or Windows 11, 64-bit; virtualization enabled in the firmware; **WSL2** (`wsl --install` in an Administrator PowerShell, then a restart); **Docker Desktop** with the WSL2 backend; **Git for Windows**; 12 GB free on the system drive (6 GB floor) and 8 GB of memory; ports 80 and 443 free. It asks for Administrator once and does ten steps: machine checks, Docker, the hosts line `127.0.0.1 clinic.local` (read back, not just written), the installation's secrets in `deploy\.env`, the stack up with migrations applied, the certificate trusted, HTTPS answering `/health/ready` without `-k`, the four questions, a start-up task at sign-in, and an installation record in `%ProgramData%\ClinicInstaller\installation-record.md`.
 
 Two properties of this path matter when using it:
@@ -67,7 +73,7 @@ The clinic's names never travel on a command line on this path either: they are 
 |---|---|---|
 | Who it is for | a clinic | us, developing and rehearsing |
 | Needs | an administrator, Windows 10/11 x64 | WSL2, Docker Desktop, Git, 12 GB, a restart |
-| Runs | `install-host.ps1` → `native-stack.ps1`, nine steps | `deploy/local/start.sh`, the compose stack |
+| Runs | `install-host.ps1`, then `native-stack.ps1`, nine steps | `deploy/local/start.sh`, the compose stack |
 | Services | `kelancare-postgres`, `clinic-api`, `clinic-worker`, `clinic-gateway` | Docker containers |
 | Data | `C:\ProgramData\Kelancare` | Docker volumes |
 | Artifact | `kelancare-setup` from the **Windows installer** workflow | none; it is a script in the repository |
