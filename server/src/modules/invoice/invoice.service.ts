@@ -1096,9 +1096,20 @@ const lineFromInput = async (input: ItemInput, organization_id: string, base?: r
 
 /**
  * Owner decision 2026-12-24 (the dental catalogue's overlaps): two services of one exclusive group are one clinical choice -
- * the two sedation levels are the case it was written for - so a visit's bill takes one service from each group. The group
+ * the two sedation levels are the case it was written for - so a bill takes one service from each group. The group
  * lives on the service (`services.exclusive_group`), not as a list of codes here, so a clinic that bills two of them together
  * changes the service rather than the code.
+ *
+ * #734 (owner decision 2026-12-25): the rule was written for a visit's bill and the plan's invoice asked no group at all, so a
+ * plan that planned both sedations billed both while adding either of them to that same draft by hand was refused. The owner
+ * decided the bill is the same document whichever door the line came through, so the rule is read on every invoice a line can
+ * arrive on: a manual draft (`addItem`, `updateItem`, `createManual`), a visit's own draft (#722, `visitGroupClash`) and a
+ * plan's invoice (#734, `planGroupClash`).
+ *
+ * It is enforced here, at billing, and deliberately not on the plan item: a plan is a clinical document the doctor writes, the
+ * two alternatives are what the chair decides between, and refusing the second item would block treatment planning at the point
+ * of care. Billing is also the only place the refusal reaches the person who has to act on it. Do not move this guard back to
+ * the plan-item write. Each invoice is its own bill, so a plan may bill one half on one invoice and the other on a later one.
  */
 const exclusiveClash = (
   group: string | null | undefined,
@@ -1134,6 +1145,44 @@ const assertOnePerExclusiveGroup = (resolved: { line: NewLine; service?: LineSer
     seen.set(service.exclusive_group, service.name);
   }
 };
+
+/** The two plan items of one exclusive group that a plan's invoice would bill, in the order the plan records them. */
+interface PlanGroupClash {
+  group: string;
+  first: string;
+  second: string;
+}
+
+/**
+ * #734: the same rule over the lines a plan's invoice is about to carry. `invoiceForPlan` builds them from the plan's planned
+ * procedures and asked no group, so a plan whose two items named IV Sedation and Moderate Sedation billed both. Read over the
+ * lines this invoice would carry only: a plan's phases are billed by separate invoices, each its own bill, so a phase that
+ * bills one half is not refused for what another phase bills. `services` is the list the lines were priced from, so the group
+ * is read from the same row the line took its kind and VAT flag from. Names the plan item (what the invoice line would say),
+ * because that is the row the desk can change or cancel.
+ */
+const planGroupClash = (lines: NewLine[], services: LineService[]): PlanGroupClash | null => {
+  const byId = new Map(services.map((s) => [s.id, s]));
+  const seen = new Map<string, string>();
+  for (const line of lines) {
+    const service = line.service_id ? byId.get(line.service_id) : undefined;
+    const group = service?.exclusive_group;
+    if (!group) continue;
+    const name = line.description || service?.name || '';
+    const first = seen.get(group);
+    if (first) return { group, first, second: name };
+    seen.set(group, name);
+  }
+  return null;
+};
+
+/**
+ * #734: the refusal names the group, both items, and the way out. The way out is the one the code makes honest: the plan is
+ * untouched, so the desk either bills the item the visit actually used (`scope: items`) or changes the plan, and creates the
+ * invoice again. Nothing is written by the refused request.
+ */
+const planGroupRefusal = (clash: PlanGroupClash) =>
+  new AppError(409, 'billing.service_exclusive_plan', [{ field: 'planned_procedure_ids', key: 'billing.service_exclusive_plan' }], { ...clash });
 
 /** The two services of one exclusive group that a visit's draft would bill, in the order the visit recorded them. */
 interface VisitGroupClash {
@@ -2550,6 +2599,9 @@ export const invoiceForPlan = async (planId: string, input: PlanInvoiceInput, ac
       });
     }
     if (lines.length === 0) throw conflict('invoice.nothing_to_invoice');
+    // #734: the plan's own lines are held to the exclusive-group rule the manual add on this draft already asks.
+    const clash = planGroupClash(lines, services);
+    if (clash) throw planGroupRefusal(clash);
     return lines;
   };
 
