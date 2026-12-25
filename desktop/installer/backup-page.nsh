@@ -8,10 +8,12 @@
 ;
 ;   1. the destination is a folder. `C:\ProgramData\Kelancare\Backups` is the default, because most clinics here have one machine and one disk and a
 ;      clinic with no destination has no backups at all;
-;   2. a destination on the clinic data's own disk is allowed only with the box ticked. The sentence says what such a copy survives - a deletion, a
+;   2. a destination on the clinic data's own disk is allowed only with the box ticked, and "the clinic data's disk" is read from the data root
+;      rather than assumed to be C:. The sentence says what such a copy survives - a deletion, a
 ;      bad migration, a corrupted database - and what it does not: the disk failing. The tick is recorded (`BACKUP_TARGET_SAME_DEVICE=1`) and it is
 ;      what `deploy/backup/target-guard.sh` reads; without it the guard refuses that destination, which is the guard's whole purpose;
-;   3. the key media is not on the clinic's own disk. The private key is the only thing that opens the backups, and a key kept beside the database it
+;   3. the key media is not on the clinic's own disk and not a network share. The private key is the only thing that opens the backups, and a key kept
+;      beside the database it
 ;      opens is lost on the one day it is needed (`docs/operations/local-backup-keys.md`). The page refuses it rather than warning about it.
 ;
 ; Silent installs never see a page. They take the same three answers from the environment - `KELANCARE_BACKUP_TARGET`, `KELANCARE_BACKUP_KEY_DIR` and
@@ -21,6 +23,11 @@
 !include "nsDialogs.nsh"
 !include "WinMessages.nsh"
 !include "LogicLib.nsh"
+
+; The clinic's data, which is what a destination "on the same disk" means. It is the folder `${CLINIC_ENV}` lives in; its drive is read at
+; runtime rather than assumed to be C:, because a machine whose data root is elsewhere would otherwise get a same-disk destination accepted
+; without the tick - and then every hourly run would exit 3 while the screen said backups were configured.
+!define BACKUP_DATA_ROOT "C:\ProgramData\Kelancare"
 
 !ifndef BUILD_UNINSTALLER
 
@@ -62,6 +69,8 @@ Var BackupErrorField
   LangString BackupErrSameDevice ${LANG_ARABIC} "مجلد النسخ على القرص نفسه الذي عليه بيانات العيادة.$\r$\n$\r$\nإن كان هذا ما تريده، فعلّم المربع الذي يوضّح ما تحميك منه هذه النسخة وما لا تحميك منه. وإن كان لديك قرص USB أو قرص آخر، فاختر مجلدًا عليه."
   LangString BackupErrKeyOnSystem ${LANG_ENGLISH} "The key folder is on the clinic's own disk.$\r$\n$\r$\nThe key that opens the backups must not be lost with the machine it protects. Plug the clinic's USB stick in and choose a folder on it."
   LangString BackupErrKeyOnSystem ${LANG_ARABIC} "مجلد المفتاح على قرص العيادة نفسه.$\r$\n$\r$\nالمفتاح الذي يفتح النسخ يجب ألا يضيع مع الجهاز الذي يحميه. وصّل ذاكرة USB الخاصة بالعيادة واختر مجلدًا عليها."
+  LangString BackupErrKeyNetwork ${LANG_ENGLISH} "The key folder is a network share.$\r$\n$\r$\nThe key that opens the backups has to travel with a person, not stay reachable from the machine it protects. Plug the clinic's USB stick in and choose a folder on it."
+  LangString BackupErrKeyNetwork ${LANG_ARABIC} "مجلد المفتاح على مشاركة شبكة.$\r$\n$\r$\nالمفتاح الذي يفتح النسخ يجب أن ينتقل مع شخص، لا أن يبقى متاحًا من الجهاز الذي يحميه. وصّل ذاكرة USB الخاصة بالعيادة واختر مجلدًا عليها."
 !macroend
 
 !macro BackupHeaderFunction
@@ -70,18 +79,25 @@ Var BackupErrorField
   FunctionEnd
 !macroend
 
-; The drive letter of a path, upper case, or an empty string when there is none: `D:\clinic-backup` -> `D`, `\\server\share` -> empty (a network
-; path is somewhere else by definition and is never the clinic's own disk). The classic NSIS function shape: `Exch $0` takes the pushed argument,
-; and the second `Exch $0` leaves the result where the caller pops it.
+; The drive letter of a path, upper case; `UNC` for `\\server\share`; and an empty string when the path is neither. A network path is an
+; absolute path - `backup.sh` writes to it through rclone and `config.ts` hands it to the shell as it is - so it is a destination a clinic may
+; legitimately choose. It is simply never the clinic's own disk, and it is never the right place for the private key.
+;
+; The classic NSIS function shape: `Exch $0` takes the pushed argument, and the second `Exch $0` leaves the result where the caller pops it.
 Function GetPathDrive
   Exch $0
   StrCpy $1 ""
   StrLen $2 $0
   ${If} $2 >= 2
-    StrCpy $1 $0 1 0
-    StrCpy $3 $0 1 1
-    ${If} $3 != ":"
-      StrCpy $1 ""
+    StrCpy $3 $0 2 0
+    ${If} $3 == "\\"
+      StrCpy $1 "UNC"
+    ${Else}
+      StrCpy $1 $0 1 0
+      StrCpy $3 $0 1 1
+      ${If} $3 != ":"
+        StrCpy $1 ""
+      ${EndIf}
     ${EndIf}
   ${EndIf}
   ${If} $1 == "c"
@@ -260,7 +276,7 @@ Function BackupPageLeave
     StrCpy $BackupError "$(BackupErrOneOnly)"
   ${EndIf}
 
-  ; A full path: a drive letter and a colon. A relative path has no working directory the service could mean.
+  ; A full path: a drive letter and a colon, or a network share. A relative path has no working directory the service could mean.
   ${If} $BackupError == ""
   ${AndIf} $BackupTarget != ""
     Push $BackupTarget
@@ -269,9 +285,13 @@ Function BackupPageLeave
     ${If} $0 == ""
       StrCpy $BackupErrorField "the backup folder"
       StrCpy $BackupError "$(BackupErrTarget)"
-    ${Else}
-      ; The clinic's data is always on the system drive (`C:\ProgramData\Kelancare`), so the system drive is the disk a copy here does not survive.
-      ${If} $0 == "C"
+    ${ElseIf} $0 != "UNC"
+      ; The disk the clinic's data is on, read from the data root rather than assumed to be C:. A machine whose data root is elsewhere would otherwise
+      ; have a same-disk destination accepted here and refused by the guard on every run - a failure that looks configured.
+      Push "${BACKUP_DATA_ROOT}"
+      Call GetPathDrive
+      Pop $1
+      ${If} $0 == $1
       ${AndIf} $BackupSameDevice != ${BST_CHECKED}
         StrCpy $BackupErrorField "the backup folder"
         StrCpy $BackupError "$(BackupErrSameDevice)"
@@ -288,9 +308,19 @@ Function BackupPageLeave
     ${If} $0 == ""
       StrCpy $BackupErrorField "the key folder"
       StrCpy $BackupError "$(BackupErrTarget)"
-    ${ElseIf} $0 == "C"
+    ${ElseIf} $0 == "UNC"
+      ; A share this machine can reach is a key this machine can read, and the point of the media is that it leaves the building with the person who
+      ; holds it.
       StrCpy $BackupErrorField "the key folder"
-      StrCpy $BackupError "$(BackupErrKeyOnSystem)"
+      StrCpy $BackupError "$(BackupErrKeyNetwork)"
+    ${Else}
+      Push "${BACKUP_DATA_ROOT}"
+      Call GetPathDrive
+      Pop $1
+      ${If} $0 == $1
+        StrCpy $BackupErrorField "the key folder"
+        StrCpy $BackupError "$(BackupErrKeyOnSystem)"
+      ${EndIf}
     ${EndIf}
   ${EndIf}
 

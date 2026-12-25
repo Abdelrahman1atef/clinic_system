@@ -284,10 +284,18 @@ if (-not $NoBackupService) {
       if ($line -match '^RECOVERY_KEY_FILE=(.*)$') { $existingKeyFile = $Matches[1].Trim() }
     }
   }
-  $keyAlreadyInstalled = ($existingRecipient -like 'age1*') -and ($existingKeyFile -ne '') -and (Test-Path -LiteralPath $existingKeyFile)
+  # The two facts recorded in `.env`, and nothing about whether the media answers right now: a clinic that boots without its USB stick plugged in must
+  # still be able to upgrade, and it simply cannot make a backup until the stick is back. Testing the file instead failed the upgrade at exit 12, and the
+  # page's both-or-neither rule leaves no way to work around it.
+  $keyAlreadyInstalled = ($existingRecipient -like 'age1*') -and ($existingKeyFile -ne '')
   if ($keyAlreadyInstalled) {
     Say ('  this installation already has its key: ' + $existingKeyFile + ' (recipient ' + $existingRecipient + ')')
-    Say '  nothing was generated, and the key on the media was not touched'
+    if (Test-Path -LiteralPath $existingKeyFile) {
+      Say '  the media is in the machine; nothing was generated and the key was not touched'
+    }
+    else {
+      Say '  the media is not in the machine right now: the key is kept where the installation recorded it, and no backup can be encrypted until it is back'
+    }
   }
   elseif ($backupKeyValue -ne '') {
     Say '  the clinic''s key media: ' + $backupKeyValue

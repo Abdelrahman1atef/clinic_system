@@ -128,6 +128,11 @@ if ($KeyDir.Trim() -eq '') { Fail 1 'a folder on the clinic''s key media' 'empty
 if (-not (Test-Path -LiteralPath $KeyDir -PathType Container)) {
   Fail 1 'the key folder to exist' ($KeyDir + ' is not a folder') 'Plug the media in first: this step writes the private key to it, and a folder it has to invent is a folder on whichever disk answered.'
 }
+# A UNC path is a share this machine can reach, which is a key this machine can read: the media is meant to leave the building with the person who
+# holds it. Refused here as well as on the setup's page, because a silent install can pass any path.
+if ($KeyDir.StartsWith('\\')) {
+  Fail 1 'a key folder on removable media, not a network share' ($KeyDir + ' is a UNC path') 'Plug the clinic''s USB stick in and give this step a folder on it: a key on a share the machine can reach is a key the machine can read.'
+}
 if (Test-Under -Path $KeyDir -Parent $DataRoot) {
   Fail 1 'a key folder outside the clinic''s data' ($KeyDir + ' is inside ' + $DataRoot) 'The key that opens the backups must not live beside the database it opens. Choose the removable media.'
 }

@@ -188,19 +188,28 @@ jobs:
         run: |
           set -euo pipefail
           installer=installer/installer.nsh
-          clinic=$(grep -n 'Page custom ClinicPageCreate ClinicPageLeave' "$installer" | cut -d: -f1)
-          specialty=$(grep -n 'Page custom SpecialtyPageCreate SpecialtyPageLeave' "$installer" | cut -d: -f1)
-          backup=$(grep -n 'Page custom BackupPageCreate BackupPageLeave' "$installer" | cut -d: -f1)
+          # The body of `customPageAfterChangeDir`, which is where a page is actually asked for. A `Page custom` line anywhere else - or inside a macro
+          # nothing expands - compiles, installs, and asks nothing, so the check reads the block rather than the file.
+          awk '/^!macro customPageAfterChangeDir/{f=1} f{print} f&&/^!macroend/{exit}' "$installer" > page-block.txt
+          if ! grep -q 'Page custom ClinicPageCreate' page-block.txt; then
+            echo "customPageAfterChangeDir asks no clinic page - or the macro is not there at all:" >&2
+            cat page-block.txt >&2
+            exit 1
+          fi
+          clinic=$(grep -n 'Page custom ClinicPageCreate ClinicPageLeave' page-block.txt | cut -d: -f1)
+          specialty=$(grep -n 'Page custom SpecialtyPageCreate SpecialtyPageLeave' page-block.txt | cut -d: -f1)
+          backup=$(grep -n 'Page custom BackupPageCreate BackupPageLeave' page-block.txt | cut -d: -f1)
           for pair in "clinic:$clinic" "specialty:$specialty" "backup:$backup"; do
             name=${pair%%:*}
             line=${pair#*:}
             if [ -z "$line" ]; then
-              echo "the setup does not register its $name page: a page that is written and never inserted asks nothing" >&2
+              echo "the setup does not ask for its $name page: a page that is written and never inserted asks nothing" >&2
+              cat page-block.txt >&2
               exit 1
             fi
           done
           if ! [ "$clinic" -lt "$specialty" ] || ! [ "$specialty" -lt "$backup" ]; then
-            echo "the pages are registered out of order: clinic $clinic, specialty $specialty, backup $backup" >&2
+            echo "the pages are asked for out of order: clinic $clinic, specialty $specialty, backup $backup" >&2
             echo "the clinic page writes the values file, the specialty page writes its last line, and the backup page writes two files of its own" >&2
             exit 1
           fi
@@ -208,11 +217,12 @@ jobs:
             fn=${entry%%:*}
             file=${entry#*:}
             if ! grep -q "^Function $fn\$" "$file"; then
-              echo "the $fn page is registered and its function is not defined in $file" >&2
+              echo "the $fn page is asked for and its function is not defined in $file" >&2
               exit 1
             fi
           done
-          echo "pages: clinic $clinic, specialty $specialty, backup $backup - each registered and defined"
+          echo "pages asked for in order: clinic $clinic, specialty $specialty, backup $backup - each defined in its own file"
+          rm -f page-block.txt
 
       # #393: `installer.nsh` refuses to compile without the define, so a setup that asks no folder cannot be built. A guard nobody has watched fire is
       # a guard that may not work: this compiles the same harness without the define and requires the failure, and requires the failure to be this one
