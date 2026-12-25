@@ -776,7 +776,13 @@
     "return_requested": "تم طلب الاسترجاع",
     "return_approved": "تمت الموافقة على الاسترجاع - صدر الإشعار الدائن",
     "return_declined": "تم رفض الاسترجاع",
-    "return_withdrawn": "تم سحب طلب الاسترجاع"
+    "return_withdrawn": "تم سحب طلب الاسترجاع",
+    "procurement_request_saved": "تم حفظ الطلب",
+    "procurement_quote_saved": "تم حفظ عرض السعر",
+    "procurement_order_approved": "تم اعتماد الأمر",
+    "procurement_order_committed": "تم إرسال الأمر إلى المورد",
+    "procurement_order_revision_saved": "تم حفظ النسخة",
+    "credit_requested": "تم طلب إشعار دائن"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",

@@ -108,3 +108,29 @@ describe('every error code the server throws has a message in both catalogues', 
     });
   }
 });
+
+/**
+ * The same defect on the success side, which this test did not look at: a handler that answers `successResponse(res, data,
+ * 'messages.x')` with no `messages.x` in the catalogue shows the clerk a generic sentence after a save that actually worked.
+ * The key is the third argument, so it is read as a `messages.*` literal rather than by position, and every one of them must
+ * exist in both catalogues. The floor keeps a regex that has stopped matching from passing quietly.
+ */
+const SUCCESS_KEY = /'(messages\.[a-z0-9_]+)'/g;
+const successKeys = new Set<string>();
+for (const file of sourceFiles) {
+  for (const match of fs.readFileSync(file, 'utf8').matchAll(SUCCESS_KEY)) successKeys.add(match[1]);
+}
+
+describe('every success message the server returns has a message in both catalogues', () => {
+  it('reads a believable number of success keys', () => {
+    expect(successKeys.size).toBeGreaterThan(50);
+  });
+
+  for (const language of ['en', 'ar']) {
+    it(`${language}: no success key is missing its message`, () => {
+      const catalogue = readCatalogue(language);
+      const missing = [...successKeys].filter((key) => !hasMessage(catalogue, key)).sort();
+      expect(missing).toEqual([]);
+    });
+  }
+});

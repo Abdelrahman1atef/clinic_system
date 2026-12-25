@@ -776,7 +776,13 @@
     "return_requested": "Return requested",
     "return_approved": "Return approved - the credit note was issued",
     "return_declined": "Return declined",
-    "return_withdrawn": "Return withdrawn"
+    "return_withdrawn": "Return withdrawn",
+    "procurement_request_saved": "Request saved",
+    "procurement_quote_saved": "Quote saved",
+    "procurement_order_approved": "Order approved",
+    "procurement_order_committed": "Order sent to the supplier",
+    "procurement_order_revision_saved": "Revision saved",
+    "credit_requested": "Credit note requested"
   },
   "validation": {
     "required": "{{field}} is required",
