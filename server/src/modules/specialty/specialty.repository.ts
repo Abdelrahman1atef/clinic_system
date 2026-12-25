@@ -62,11 +62,26 @@ export const organizationSpecialties = (organization_id: string) =>
     select: { is_primary: true, specialty: { select: { id: true, slug: true, name: true, name_ar: true, status: true } } },
   });
 
-/** Replaces the organisation's set in one transaction (the partial unique index allows one primary at a time). */
+/**
+ * Replaces the organisation's set in one transaction (the partial unique index allows one primary at a time).
+ *
+ * 079 WP-12 T079-01: only the rows that leave are deleted. A delete-all would cascade every branch's own set away through
+ * `branch_specialties.assignment_fkey` and silently widen every branch back to the organisation's set - the opposite of
+ * what the caller asked for.
+ */
 export const replaceOrganizationSpecialties = (organization_id: string, items: { specialty_id: string; is_primary: boolean }[]) =>
   prisma.$transaction(async (tx) => {
-    await tx.organizationSpecialty.deleteMany({ where: { organization_id } });
-    await tx.organizationSpecialty.createMany({ data: items.map((i) => ({ organization_id, specialty_id: i.specialty_id, is_primary: i.is_primary })) });
+    const keep = items.map((i) => i.specialty_id);
+    await tx.organizationSpecialty.deleteMany({ where: { organization_id, ...(keep.length > 0 ? { specialty_id: { notIn: keep } } : {}) } });
+    // The partial unique index allows one primary at a time, so every flag is cleared before any is set.
+    await tx.organizationSpecialty.updateMany({ where: { organization_id }, data: { is_primary: false } });
+    for (const item of items) {
+      await tx.organizationSpecialty.upsert({
+        where: { organization_id_specialty_id: { organization_id, specialty_id: item.specialty_id } },
+        create: { organization_id, specialty_id: item.specialty_id, is_primary: item.is_primary },
+        update: { is_primary: item.is_primary },
+      });
+    }
   });
 
 export const findBySlug = (slug: string) => prisma.specialty.findUnique({ where: { slug }, select: { id: true, coverage: true } });
@@ -83,3 +98,43 @@ export const findRegionBySlug = (slug: string) => prisma.bodyRegion.findUnique({
 
 export const recordSeededStatus = (specialty_id: string, to_status: SpecialtyStatus) =>
   prisma.specialtyStatusChange.create({ data: { specialty_id, from_status: null, to_status, note: 'Seeded starter registry', platform_admin_id: null } });
+
+// ---- 079 WP-12 T079-01: a branch's own subset of the organisation's specialties ------------------------------------------
+
+/**
+ * The branch's own rows. Read through `assignment` because that composite relation is the one carrying the specialty: the
+ * foreign key to `organization_specialties(organization_id, specialty_id)` is what makes the subset true in the database,
+ * and the specialty is reached through it rather than through a second relation on the same columns.
+ */
+export const branchSpecialties = (branch_id: string) =>
+  db.branchSpecialty.findMany({
+    where: { branch_id },
+    orderBy: { created_at: 'asc' },
+    select: { specialty_id: true, assignment: { select: { specialty: { select: { id: true, slug: true, name: true, name_ar: true } } } } },
+  });
+
+export const branchExists = async (branch_id: string, organization_id: string): Promise<boolean> =>
+  (await db.branch.count({ where: { id: branch_id, organization_id } })) > 0;
+
+export const organizationSpecialtyIds = async (organization_id: string): Promise<string[]> =>
+  (await db.organizationSpecialty.findMany({ where: { organization_id }, select: { specialty_id: true } })).map((row) => row.specialty_id);
+
+/** Replaces the branch's set in one transaction. An empty list clears it, which is "inherit", not "offer nothing". */
+export const replaceBranchSpecialties = (organization_id: string, branch_id: string, specialty_ids: string[]) =>
+  db.$transaction(async (tx) => {
+    await tx.branchSpecialty.deleteMany({ where: { branch_id } });
+    if (specialty_ids.length > 0) {
+      await tx.branchSpecialty.createMany({ data: specialty_ids.map((specialty_id) => ({ organization_id, branch_id, specialty_id })) });
+    }
+  });
+
+/**
+ * The specialty slugs a branch offers: its own set, or the organisation's when it has none (absent means inherit). The
+ * organisation's set is read only in the inheriting case, so a branch that has its own set costs one query.
+ */
+export const offeredSpecialtySlugs = async (organization_id: string, branch_id: string): Promise<{ inherited: boolean; slugs: Set<string> }> => {
+  const own = await branchSpecialties(branch_id);
+  if (own.length > 0) return { inherited: false, slugs: new Set(own.map((row) => row.assignment.specialty.slug)) };
+  const organisation = await db.organizationSpecialty.findMany({ where: { organization_id }, select: { specialty: { select: { slug: true } } } });
+  return { inherited: true, slugs: new Set(organisation.map((row) => row.specialty.slug)) };
+};

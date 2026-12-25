@@ -212,6 +212,7 @@
   "PUT /api/v1/appointments/:appointmentId/intake": "recorded by the intake service (`visit_intake`, per field)",
   "PUT /api/v1/backups/destination": "publishes a request to the local recovery service, which records the destination and who asked for it in its own settings document (`updated_by`, `updated_at`); the destination belongs to the installation, not a tenant",
   "PUT /api/v1/billing-settings": "recorded by the billing-settings service as `billing_settings`",
+  "PUT /api/v1/branches/:branchId/specialties": "recorded by the specialty service as `branch_specialty` - it knows the before and after sets, which a branch snapshot would not",
   "PUT /api/v1/communication-settings": "recorded by the communication service as `communication_settings`",
   "PUT /api/v1/einvoicing/emergency": "recorded by the clinic-einvoice service as `einvoice` (self-audited; never a key, secret or OTP)",
   "PUT /api/v1/einvoicing/settings": "recorded by the clinic-einvoice service as `einvoice` (self-audited; never a key, secret or OTP)",

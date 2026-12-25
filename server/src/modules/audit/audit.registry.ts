@@ -40,7 +40,9 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'care-episodes', entityType: 'care_episode', model: 'careEpisode', sensitiveRead: false },
   { route: 'organizations', entityType: 'organization', model: 'organization', sensitiveRead: false },
   // 044 (§8 rule 26): hall-screen links are recorded by their service — the key must never reach the log.
-  { route: 'branches', entityType: 'branch', model: 'branch', sensitiveRead: false, selfAudited: ['displays'] },
+  // 079 WP-12 T079-01: the branch's specialty set is recorded by the specialty service as `branch_specialty` - it knows the
+  // before and after sets, which the middleware's branch snapshot would not.
+  { route: 'branches', entityType: 'branch', model: 'branch', sensitiveRead: false, selfAudited: ['displays', 'specialties'] },
   // 079 WP-12 T080-01: a department is its own record, so the middleware snapshots it for update and delete. Its member and
   // service joins are recorded by the department service, which knows the before and after of the join.
   { route: 'departments', entityType: 'department', model: 'department', sensitiveRead: false, selfAudited: ['members', 'services'] },
@@ -248,6 +250,8 @@ export const ENTITY_TYPES = [
   ...new Set([
     ...AUDITED_RESOURCES.map((r) => r.entityType),
     'tooth_procedure', 'visit_intake', 'patient_coverage', 'finding_suggestion_dismissal', 'report_event', 'clinical_import', 'cohort', 'billing_settings',
+    // 079 WP-12 T079-01: a branch's specialty set - recorded by the specialty service, so it is not a route in AUDITED_RESOURCES.
+    'branch_specialty',
     // 044 (MVP v1.42 §8 rule 26): hall-screen links.
     'waiting_display',
     // v1.63.14 (MVP §29 VD7): the wording templates of the visit documents (edited and confirmed by their service).

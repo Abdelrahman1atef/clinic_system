@@ -7,6 +7,7 @@ import { SERVICE_FIELDS } from './service.constants';
 import { runAsOrganization } from '../../shared/request-context';
 import { amount } from '../../shared/currency-context';
 import * as serviceCategoryService from '../service-category/service-category.service';
+import * as specialtyService from '../specialty/specialty.service';
 import { DENTAL_CATALOGUE, DENTAL_CATEGORIES, dentalDefaultPrice, dentalPreparedPrice, dentalReferencePrice } from './dental-catalogue.seed';
 
 export interface Actor {
@@ -36,9 +37,12 @@ export const present = (s: ServiceRow) => ({
 });
 
 export const listServices = async (q: { status?: 'active' | 'inactive'; include_inactive?: boolean; category_id?: string; q?: string }, actor: Actor) => {
-  const [items, codedServices] = await Promise.all([
+  const [items, codedServices, offered] = await Promise.all([
     repo.findMany({ branch_id: actor.branch_id, status: q.status, include_inactive: q.include_inactive === true, category_id: q.category_id }),
     repo.findCodedNamesOfOrganization(actor.organization_id),
+    // 079 WP-12 T079-01: what this branch offers. A service naming a specialty the branch does not offer stays in the list -
+    // its price and its history stay readable - and says so, which is the difference between filtering and hiding.
+    specialtyService.offeredSlugs(actor.organization_id, actor.branch_id),
   ]);
   const codeByName = new Map<string, string>();
   for (const service of codedServices) {
@@ -48,7 +52,8 @@ export const listServices = async (q: { status?: 'active' | 'inactive'; include_
   const needle = normalizedServiceName(q.q ?? '');
   const listed = items.map((service) => {
     const catalogue_code = service.code ?? codeByName.get(normalizedServiceName(service.name)) ?? null;
-    return { ...present(service), catalogue_code };
+    const isOffered = service.specialty === null || offered.has(service.specialty);
+    return { ...present(service), catalogue_code, offered: isOffered };
   });
   const filtered = needle
     ? listed.filter((service) => [service.name, service.name_ar, service.code, service.catalogue_code]

@@ -38,6 +38,7 @@ export const DELETE = [
   'DepartmentMember', // 079 WP-12 T080-01: the joins leave before the department they point at (deletionOrder sorts children first)
   'DepartmentService',
   'Department',
+  'BranchSpecialty', // 079 WP-12 T079-01: a branch's own specialty subset leaves with the clinic
   // 079 WP-18 T108/T109: purchasing documents leave with the clinic. They are not permanent records - the financial
   // consequence of a purchase lands in accounting's supplier bills, which are kept - so an order is deleted here
   // children-first with the request and quotes it came from.
@@ -113,6 +114,7 @@ export const NOT_EXPORTED = [
   'Department',
   'DepartmentMember',
   'DepartmentService',
+  'BranchSpecialty', // 079 WP-12 T079-01: derived from the clinic's own specialties, which the export already carries
   'PlatformAuditLog', 'Lead', 'RevenueMovement', 'TenantLimitOverride', 'TenantFeatureOverride', 'TenantDeletion',
   'TenantExport', 'SavedPaymentMethod', 'TenantChannelSetting', 'AnnouncementDismissal', 'SubscriptionEvent',
   'LimitNoticeClaim', // #387: operational, like the overrides beside it - never in an export.
