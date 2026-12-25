@@ -37,6 +37,11 @@ on:
       - 'docs/user-stories-and-workflows.md'
   # Without a dispatch trigger a branch pushed before its pull request exists would get no CI by any route.
   workflow_dispatch:
+  # 2026-12-25: the POC suite runs nightly on master. Nothing but a manual dispatch could start it before, so a break in
+  # the Linux half sat unnoticed - it was red for two days and was found only because a reviewer read the skip as a
+  # pass (#705). Every other job in this workflow already excludes `schedule`, so a scheduled run is `poc-linux` alone.
+  schedule:
+    - cron: '41 3 * * *'
 
 # 2026-12-16: this workflow runs on the pull request only, so one group keyed on the ref is enough - a new push to a
 # branch or to a pull request cancels the run it supersedes, and there is no master run here to protect (that is
@@ -627,8 +632,12 @@ jobs:
   # in front of every pull request would block work for a reason nobody could read. Once a dispatched run has uploaded
   # its evidence, change the `if:` to `github.event_name != 'schedule'` and decide from that evidence whether a partial
   # case should fail the job.
+  #
+  # 2026-12-25: it now also runs on the nightly `schedule` above, on master - a dispatch nobody triggers is a job nobody
+  # reads, and a nightly run surfaces a break within a day instead of whenever someone remembers to press the button.
+  # The job is still red on POC-002 for its own reason, which is tracked on #705 and is not what this trigger changes.
   poc-linux:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     services:
