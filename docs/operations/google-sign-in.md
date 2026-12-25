@@ -39,10 +39,16 @@ values he copies to us; we do not need his password at any point.
 3. **Create the client** (APIs & Services → Credentials → Create credentials → OAuth client ID):
    - Application type: **Web application**.
    - Name: `KelanCare web`.
-   - **Authorized redirect URI** — exactly one line, with no trailing slash:
-     `https://<the API's public address>/api/v1/auth/google/callback`
-     (today the API is the Render service; the address is the one in `render.yaml` / the Render dashboard, not the Vercel address).
-   - Authorized JavaScript origins: the clinic app's address, e.g. `https://kelancare-clinic.vercel.app`.
+   - **Authorized redirect URI** — exactly one line, with no trailing slash, and it must be on the **clinic app's own public
+     address**, not on the API service's:
+     `https://<the clinic app's public address>/api/v1/auth/google/callback`
+     Why the app's address and not the API's: the sign-in cookie is host-only and `SameSite=Strict`, and the app calls `/api/*` on
+     its own origin, which Vercel rewrites to the API (`client/vercel.json`). A callback answered on the API's own host would set
+     the cookie for a host the app never talks to, and the person would land back on the sign-in screen already "signed in".
+     Read the address from Vercel: the project whose Root Directory is `client` → **Domains** → the production domain. The same
+     string is `CLIENT_URL` on the API service in Render (`render.yaml` leaves it `sync: false`, so it is typed into the
+     dashboard, not committed), and the two must be identical.
+   - Authorized JavaScript origins: that same app address, with no path.
 4. **Copy the Client ID** (ends in `.apps.googleusercontent.com`).
 5. **Copy the Client secret** (shown once; it can be reset later if lost).
 6. **Decide who may sign in.** Leave the app in *Testing* while he tries it with his own address, then **Publish** it when the
@@ -56,9 +62,10 @@ On the hosted API's environment (Render → the API service → Environment):
 ```
 GOOGLE_CLIENT_ID=<client id>
 GOOGLE_CLIENT_SECRET=<client secret>
-GOOGLE_REDIRECT_URI=https://<the API's public address>/api/v1/auth/google/callback
+GOOGLE_REDIRECT_URI=https://<the clinic app's public address>/api/v1/auth/google/callback
 ```
 
-The three must match what step 3 registered, character for character — a mismatch is refused by Google with `redirect_uri_mismatch`
+`GOOGLE_REDIRECT_URI` is the same string as step 3, on the clinic app's address. The three must match what step 3 registered,
+character for character — a mismatch is refused by Google with `redirect_uri_mismatch`
 before it ever reaches us. The desktop installer never sets them, and setting them on a local install changes nothing: the profile
 refuses the routes regardless.
