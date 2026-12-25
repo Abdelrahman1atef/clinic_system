@@ -689,6 +689,9 @@ model Organization {
   care_episode_assignment_history CareEpisodeAssignmentHistory[]
   care_financial_requests         CareFinancialRequest[]
 
+  departments                  Department[]
+  department_members           DepartmentMember[]
+  department_services          DepartmentService[]
   @@index([status])
   @@index([plan_id])
   @@map("organizations")
@@ -1625,6 +1628,7 @@ model Branch {
   patient_imports              PatientImport[]
   care_episodes                CareEpisode[]
 
+  departments                  Department[]
   @@unique([organization_id, id], map: "branches_tenant_id_key")
   @@unique([organization_id, code])
   @@map("branches")
@@ -1834,6 +1838,7 @@ model User {
   care_financial_requests_target_authorized    CareFinancialRequest[]         @relation("CareFinancialRequestTargetAuthorizer")
   invoices_financial_attributed                Invoice[]                      @relation("InvoiceFinancialProvider")
 
+  department_memberships       DepartmentMember[]
   @@unique([organization_id, email])
   @@unique([organization_id, identity_id])
   @@map("users")
@@ -2008,6 +2013,7 @@ model Service {
   procedures         Procedure[]
   planned_procedures PlannedProcedure[]
 
+  department_links             DepartmentService[]
   @@map("services")
 }
 
@@ -5017,6 +5023,71 @@ model OrganizationSpecialty {
 
   @@unique([organization_id, specialty_id])
   @@map("organization_specialties")
+}
+
+/// 079 WP-12 T080-01 (G44, FR-040): a department groups staff, services and cost allocation inside one branch.
+///
+/// It carries no clinical relation: whether a department may own a chart, a room or a schedule is open in `spec.md` §9
+/// and is not decided by this model. Accounting's `department` dimension stays free-form until its own child points it
+/// here, so nothing that exists today gains a department predicate.
+model Department {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  branch_id       String   @db.Uuid
+  name            String   @db.VarChar(120)
+  name_ar         String?  @db.VarChar(120)
+  status          DepartmentStatus @default(active)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @default(now()) @updatedAt
+
+  organization Organization       @relation(fields: [organization_id], references: [id])
+  branch       Branch             @relation(fields: [branch_id], references: [id], onDelete: Cascade)
+  members      DepartmentMember[]
+  services     DepartmentService[]
+
+  @@unique([branch_id, name])
+  @@index([organization_id, branch_id])
+  @@map("departments")
+}
+
+/// 079 WP-12 T080-01: a person in a department. No `branch_id` here on purpose - the branch is the department's, and a
+/// copy would drift from it. The service refuses a membership unless the person works in that branch.
+model DepartmentMember {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  department_id   String   @db.Uuid
+  user_id         String   @db.Uuid
+  created_at      DateTime @default(now())
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  department   Department   @relation(fields: [department_id], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([department_id, user_id])
+  @@map("department_members")
+}
+
+/// 079 WP-12 T080-01: a service a department offers. `Service` is branch-scoped, so the service must belong to the
+/// department's own branch - refused on write, not assumed.
+model DepartmentService {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  department_id   String   @db.Uuid
+  service_id      String   @db.Uuid
+  created_at      DateTime @default(now())
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  department   Department   @relation(fields: [department_id], references: [id], onDelete: Cascade)
+  service      Service      @relation(fields: [service_id], references: [id], onDelete: Cascade)
+
+  @@unique([department_id, service_id])
+  @@map("department_services")
+}
+
+/// 079 WP-12 T080-01: the status a department may hold.
+enum DepartmentStatus {
+  active
+  inactive
 }
 
 /// Global (organization_id is the conversion link, not a tenancy key). Partial indexes on email_normalized, phone_e164
