@@ -96,6 +96,11 @@ header @themeInit Cache-Control "no-cache"
 # revalidating its two to four font files with a 304 (the PDF engine re-reads them for each document). Clinic app hosts only (this snippet).
 @cairoFonts path /fonts/cairo/*
 header @cairoFonts Cache-Control "public, max-age=604800"
+# 756: index.html names every chunk by hash, and it is the only file that does. Served with no directive it was cached, so a clinic that
+# updated kept running the previous client: the document in the browser named the old hashes, and the shell has no reload. Everything the
+# document is made of - and nothing already immutable or revalidated above - is never stored.
+@document not path /assets/* /fonts/* /theme-init.js /api/* /health /health/*
+header @document Cache-Control "no-store"
 
 # /api/* and /health* -> the API container (the hosting monitor polls GET /health/ready through the public
 # address, same as any other API call). Active health checks use the LIVENESS endpoint GET /health (finish plan D1, audit

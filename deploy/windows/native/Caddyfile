@@ -52,6 +52,11 @@ https://{$CLINIC_HOST} {
 	header @themeInit Cache-Control "no-cache"
 	@cairoFonts path /fonts/cairo/*
 	header @cairoFonts Cache-Control "public, max-age=604800"
+	# 756: index.html names every chunk by hash, and it is the only file that does. Served with no directive it was cached, so a clinic that
+	# updated kept running the previous client: the document in the browser named the old hashes, and the shell has no reload. Everything the
+	# document is made of - and nothing already immutable or revalidated above - is never stored.
+	@document not path /assets/* /fonts/* /theme-init.js /api/* /health /health/*
+	header @document Cache-Control "no-store"
 
 	# The API, on the loopback address the service binds. `TRUST_PROXY=1` in the installation's .env counts exactly this hop, so the API reads the
 	# clinic's own address from X-Forwarded-For rather than the gateway's.
