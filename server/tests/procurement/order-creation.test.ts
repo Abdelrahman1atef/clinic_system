@@ -33,11 +33,16 @@ const seedClinic = async (email: string): Promise<SeededContext> => {
 const inOrg = <T,>(organizationId: string, work: (tx: Parameters<Parameters<typeof withRequestOrganization>[1]>[0]) => Promise<T>) =>
   runAsOrganization(organizationId, () => withRequestOrganization(organizationId, work));
 
-const seedSupplier = async (org: SeededContext) =>
-  inOrg(org.organizationId, (tx) => createSupplier(tx, { organizationId: org.organizationId, actorId: org.userId, code: 'SUP-1', name: 'Cairo Medical Supply' }));
+/**
+ * A supplier, whose code is a parameter: the unique key is (organization_id, book_id, code), and a test that seeds two requests in
+ * one clinic seeds two suppliers in the same book, so a fixed code fails the unique constraint inside createSupplier before the
+ * refusal under test is ever reached.
+ */
+const seedSupplier = async (org: SeededContext, code = 'SUP-1') =>
+  inOrg(org.organizationId, (tx) => createSupplier(tx, { organizationId: org.organizationId, actorId: org.userId, code, name: `Cairo Medical Supply ${code}` }));
 
-const seedSubmittedRequestWithQuote = async (org: SeededContext, unitPrice = 1200n) => {
-  const supplier = await seedSupplier(org);
+const seedSubmittedRequestWithQuote = async (org: SeededContext, unitPrice = 1200n, supplierCode = 'SUP-1') => {
+  const supplier = await seedSupplier(org, supplierCode);
   const request = await inOrg(org.organizationId, () => procurement.create(
     { currency: 'EGP', lines: [{ description: 'Nitrile gloves', quantity_milli: 5000n, unit: 'box' }] },
     org.organizationId,
@@ -84,8 +89,19 @@ describe('awarding a quote (T109)', () => {
     expect(awarded.status).toBe('converted');
     expect(awarded.awarded_quote_id).toBe(quote.id);
 
-    const entries = await prisma.auditLog.findMany({ where: { organization_id: org.organizationId, entity_type: { in: ['procurement_order', 'procurement_request'] } } });
-    expect(entries.map((entry) => `${entry.entity_type}:${entry.action}`).sort()).toEqual(['procurement_order:create', 'procurement_request:update']);
+    // Scoped to the two rows this award wrote - the order and the request - so the seed's own request creation and submit are not
+    // swept in. Still an exact list: the award wrote one order entry and one request entry, and nothing else about them.
+    const entries = await prisma.auditLog.findMany({
+      where: {
+        organization_id: org.organizationId,
+        OR: [
+          { entity_type: 'procurement_order', entity_id: order.id },
+          { entity_type: 'procurement_request', entity_id: request.id, action: 'update' },
+        ],
+      },
+    });
+    expect(entries.map((entry) => `${entry.entity_type}:${entry.action}:${entry.entity_id}`).sort())
+      .toEqual([`procurement_order:create:${order.id}`, `procurement_request:update:${request.id}`].sort());
   });
 
   it('refuses a second award with request_already_converted, and writes no second order', async () => {
@@ -101,7 +117,7 @@ describe('awarding a quote (T109)', () => {
   it("refuses a quote that belongs to another request with quote_other_request", async () => {
     const org = await seedClinic('award-other-quote@test.clinic');
     const first = await seedSubmittedRequestWithQuote(org);
-    const second = await seedSubmittedRequestWithQuote(org);
+    const second = await seedSubmittedRequestWithQuote(org, 1200n, 'SUP-2');
 
     await expect(inOrg(org.organizationId, () => procurement.createOrder(first.request.id, { quote_id: second.quote.id }, org.organizationId, org.userId)))
       .rejects.toMatchObject({ messageKey: 'procurement.quote_other_request', status: 422 });
