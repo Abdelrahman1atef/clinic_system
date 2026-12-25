@@ -6,6 +6,7 @@ import { runSpecialtySeeders } from '../../shared/specialty-seeders';
 import * as entitlementService from '../entitlement/entitlement.service';
 import { ASSIGNABLE_STATUSES, COVERAGE_KEYS, MODULE_BACKED_STATUSES } from './specialty.constants';
 import * as repo from './specialty.repository';
+import * as auditService from '../audit/audit.service';
 
 /**
  * 028 US11 (MVP v1.23 §26 G1–G4, G7, FR-045–FR-050): the operator's registry of body regions and specialties, a status
@@ -282,4 +283,73 @@ export const isDental = async (specialtyId: string): Promise<boolean> => {
     current = current.parent_id ? byId.get(current.parent_id) : undefined;
   }
   return false;
+};
+
+// ---- 079 WP-12 T079-01: a branch's own subset ---------------------------------------------------------------------------
+
+/** What the audit entry needs from the request - the same shape the other services take. */
+export interface RequestMeta { ip_address: string | null; user_agent: string | null }
+
+const BRANCH_SPECIALTY_ENTITY = 'branch_specialty';
+
+const specialtyView = (s: { id: string; slug: string; name: string; name_ar: string }) =>
+  ({ id: s.id, slug: s.slug, name: s.name, name_ar: s.name_ar });
+
+/**
+ * What a branch offers, and why. `inherited` is the whole rule in one flag: a branch with no rows of its own offers the
+ * organisation's set, so a clinic that never touches this feature reads exactly what it read before it existed.
+ */
+export const branchAssignments = async (organizationId: string, branchId: string) => {
+  if (!(await repo.branchExists(branchId, organizationId))) throw notFound('errors.branch_not_found');
+  const [own, organisation] = await Promise.all([repo.branchSpecialties(branchId), repo.mine(organizationId)]);
+  const inherited = own.length === 0;
+  const offered = inherited ? organisation.map((row) => row.specialty) : own.map((row) => row.assignment.specialty);
+  return {
+    branch_id: branchId,
+    inherited,
+    offered: offered.map(specialtyView),
+    organisation: organisation.map((row) => ({ ...specialtyView(row.specialty), is_primary: row.is_primary })),
+  };
+};
+
+/**
+ * Sets the branch's set. The subset is refused here in a sentence a caller can read, and again by the composite foreign key
+ * if this check were ever bypassed - the service check is the readable refusal, the key is the guarantee.
+ *
+ * An empty list clears the branch's rows, which puts it back to inheriting the organisation's set; there is no "offer
+ * nothing" state, because a branch that offered nothing would be a branch nobody could use.
+ */
+export const setBranchAssignments = async (
+  organizationId: string,
+  branchId: string,
+  specialtyIds: string[],
+  actor: { id: string; organization_id: string },
+  meta: RequestMeta
+) => {
+  if (!(await repo.branchExists(branchId, organizationId))) throw notFound('errors.branch_not_found');
+  const wanted = [...new Set(specialtyIds)];
+  const held = new Set(await repo.organizationSpecialtyIds(organizationId));
+  const notHeld = wanted.filter((id) => !held.has(id));
+  if (notHeld.length > 0) {
+    throw new AppError(422, 'errors.branch_specialty_not_assigned', [{ field: 'specialty_ids', key: 'errors.branch_specialty_not_assigned' }]);
+  }
+  const before = (await repo.branchSpecialties(branchId)).map((row) => row.assignment.specialty.slug).sort();
+  await repo.replaceBranchSpecialties(organizationId, branchId, wanted);
+  const after = await branchAssignments(organizationId, branchId);
+  await auditService.record({
+    organization_id: organizationId,
+    branch_id: branchId,
+    user_id: actor.id,
+    action: 'update',
+    entity_type: BRANCH_SPECIALTY_ENTITY,
+    entity_id: branchId,
+    description: auditService.describe('update', BRANCH_SPECIALTY_ENTITY, branchId),
+    changes: {
+      specialties: { before: before.join(','), after: after.offered.map((s) => s.slug).sort().join(',') },
+      inherited: { before: before.length === 0, after: after.inherited },
+    },
+    ip_address: meta.ip_address,
+    user_agent: meta.user_agent,
+  });
+  return after;
 };

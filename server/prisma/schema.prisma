@@ -1627,6 +1627,7 @@ model Branch {
   messages                     Message[]
   patient_imports              PatientImport[]
   care_episodes                CareEpisode[]
+  branch_specialties           BranchSpecialty[]
 
   departments                  Department[]
   @@unique([organization_id, id], map: "branches_tenant_id_key")
@@ -5021,6 +5022,9 @@ model OrganizationSpecialty {
   organization Organization @relation(fields: [organization_id], references: [id])
   specialty    Specialty    @relation(fields: [specialty_id], references: [id])
 
+  /// 079 WP-12 T079-01: the branches that carry this assignment - the relation the branch's own set hangs from.
+  branch_assignments BranchSpecialty[]
+
   @@unique([organization_id, specialty_id])
   @@map("organization_specialties")
 }
@@ -5088,6 +5092,30 @@ model DepartmentService {
 enum DepartmentStatus {
   active
   inactive
+}
+
+/// 079 WP-12 T079-01 (G43, FR-039): a branch's own subset of the organisation's specialties.
+///
+/// No row for a branch means the branch offers the organisation's set - absent means inherit, which is what makes this
+/// table optional and the migration safe with no backfill. The subset is not a service convention: the composite foreign
+/// key to `organization_specialties(organization_id, specialty_id)` refuses a pair the organisation does not hold, and
+/// its cascade is what removes a branch's row when the specialty leaves the organisation.
+///
+/// A service or an encounter that names a specialty stays readable when the branch does not offer it; this table filters
+/// what is offered, never what is recorded.
+model BranchSpecialty {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  branch_id       String   @db.Uuid
+  specialty_id    String   @db.Uuid
+  created_at      DateTime @default(now())
+
+  branch     Branch               @relation(fields: [branch_id], references: [id], onDelete: Cascade)
+  assignment OrganizationSpecialty @relation(fields: [organization_id, specialty_id], references: [organization_id, specialty_id], onDelete: Cascade)
+
+  @@unique([branch_id, specialty_id])
+  @@index([organization_id, branch_id])
+  @@map("branch_specialties")
 }
 
 /// Global (organization_id is the conversion link, not a tenancy key). Partial indexes on email_normalized, phone_e164

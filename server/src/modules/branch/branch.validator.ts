@@ -1,4 +1,4 @@
-import { body } from 'express-validator';
+import { body, param } from 'express-validator';
 import {
   enumIn, msg, optionalBoolean, optionalEmail, optionalPhone, optionalString, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
@@ -43,4 +43,22 @@ export const validateUpdateBranch = [
   enumIn('status', BRANCH_STATUSES),
   // 041 (MVP v1.40 §8 rule 26): table | sound | display.
   enumIn('call_mode', CALL_MODES),
+];
+
+/**
+ * 079 WP-12 T079-01: a branch's specialty set. `specialty_ids` is the whole set (an empty array clears it, which means the
+ * branch inherits the clinic's), so there is no patch shape here - a partial list would be a second way to say the same
+ * thing and the two would drift.
+ */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const validateBranchSpecialtyQuery = [param('branchId').isUUID().withMessage(msg('validation.invalid_uuid', 'branchId'))];
+
+export const validateSetBranchSpecialties = [
+  param('branchId').isUUID().withMessage(msg('validation.invalid_uuid', 'branchId')),
+  body('specialty_ids')
+    .isArray({ max: 50 })
+    .withMessage(msg('validation.invalid_value', 'specialty_ids'))
+    .custom((ids: unknown[]) => ids.every((id) => typeof id === 'string' && UUID.test(id)))
+    .withMessage(msg('validation.invalid_uuid', 'specialty_ids')),
 ];
