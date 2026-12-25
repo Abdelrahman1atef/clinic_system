@@ -771,7 +771,8 @@ FunctionEnd
       !insertmacro AppendResultLine "${SERVICE}: stop check exited $0 - $2"
     !endif
     ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "${SERVICE} could not be confirmed stopped. No service was deregistered and no program files were removed by this step. Check the service and try again."
+      StrCpy $R8 "${SERVICE}"
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgServiceStopFailed)"
     ${EndIf}
     SetErrorLevel 2
     Quit
