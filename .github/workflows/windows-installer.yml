@@ -1467,7 +1467,11 @@ jobs:
           if ($count -eq 0) { throw "the clinic's database directory is empty" }
 
       - name: require the fresh chosen-folder encrypted dump proof
-        if: always() && steps.fresh_chosen_folder_backup.outcome == 'failure'
+        # `!= 'success'`, not `== 'failure'`: a probe step that was skipped or cancelled is not a proof either, and `== 'failure'` let the job finish
+        # green when the proof had not run at all. The probe itself is `continue-on-error`, so its own conclusion cannot be the verdict - this step is.
+        if: always() && steps.fresh_chosen_folder_backup.outcome != 'success'
+        env:
+          FRESH_PROOF_OUTCOME: ${{ steps.fresh_chosen_folder_backup.outcome }}
         shell: pwsh
-        run: throw 'the fresh chosen-folder setup did not prove an encrypted backup on the chosen drive; see the fresh backup proof above'
+        run: throw ('the fresh chosen-folder setup did not prove an encrypted backup on the chosen drive (outcome: ' + $env:FRESH_PROOF_OUTCOME + '); see the fresh backup proof above')
 
