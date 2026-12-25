@@ -1,8 +1,9 @@
 -- 079 WP-18 T108/T109: purchasing requests, quotes and versioned orders, in WP-local tables.
 --
--- Nothing here adds a column to the item. `catalog_item_id` is a plain uuid without a foreign key yet: the constraint is a
--- composite on (organization_id, catalog_item_id) -> catalog_items(organization_id, id), and it goes on in the rebase that
--- brings in that table (WP-16 T099-01, merged as #730). Until then a purchasing line can name an item it cannot yet resolve.
+-- Nothing here adds a column to the item. `catalog_item_id` names a row in the item register (WP-16 T099-01, merged as
+-- #730) through a composite foreign key on (organization_id, catalog_item_id) -> catalog_items(organization_id, id). It is
+-- nullable, so a purchasing line may describe something the clinic has never catalogued; when it does name an item, the
+-- database now refuses a reference that does not exist.
 --
 -- `supplier_ref` is NOT organisation-scoped: `book_id` is mandatory and the composite foreign key below points at
 -- accounting_suppliers(organization_id, book_id, id). Every document keeps a supplier_name snapshot as well, so a document
@@ -40,7 +41,9 @@ CREATE TABLE "procurement_request_lines" (
   CONSTRAINT "procurement_request_lines_organization_id_id_key" UNIQUE ("organization_id", "id"),
   CONSTRAINT "procurement_request_lines_request_line_key" UNIQUE ("organization_id", "request_id", "line_number"),
   CONSTRAINT "procurement_request_lines_organization_id_request_id_fkey" FOREIGN KEY ("organization_id", "request_id")
-    REFERENCES "procurement_requests"("organization_id", "id") ON DELETE RESTRICT
+    REFERENCES "procurement_requests"("organization_id", "id") ON DELETE RESTRICT,
+  CONSTRAINT "procurement_request_lines_organization_id_catalog_item_id_fkey" FOREIGN KEY ("organization_id", "catalog_item_id")
+    REFERENCES "catalog_items"("organization_id", "id") ON DELETE RESTRICT
 );
 
 CREATE TABLE "procurement_quotes" (
@@ -144,7 +147,9 @@ CREATE TABLE "procurement_order_revision_lines" (
   CONSTRAINT "procurement_order_revision_lines_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "procurement_order_rev_lines_rev_line_key" UNIQUE ("organization_id", "revision_id", "line_number"),
   CONSTRAINT "procurement_order_rev_lines_org_revision_fkey" FOREIGN KEY ("organization_id", "revision_id")
-    REFERENCES "procurement_order_revisions"("organization_id", "id") ON DELETE RESTRICT
+    REFERENCES "procurement_order_revisions"("organization_id", "id") ON DELETE RESTRICT,
+  CONSTRAINT "procurement_order_rev_lines_organization_id_catalog_item_id_fkey" FOREIGN KEY ("organization_id", "catalog_item_id")
+    REFERENCES "catalog_items"("organization_id", "id") ON DELETE RESTRICT
 );
 
 CREATE TABLE "procurement_order_approvals" (
