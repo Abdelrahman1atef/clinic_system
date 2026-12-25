@@ -269,7 +269,7 @@ export const spanFailures = (kind: string, covered: readonly ToothState[]): Rule
 
 /** The covered teeth a span refusal is about: those the kind cannot be recorded on as they are now. */
 export const refusedCoveredTeeth = (kind: string, covered: readonly number[], states: readonly ToothState[]): number[] =>
-  covered.filter((number, index) => !kindAllowedInSpan(kind, states[index] ?? { status: 'present' }));
+  covered.filter((_number, index) => !kindAllowedInSpan(kind, states[index] ?? { status: 'present' }));
 
 /** `covered_teeth`: required for the spanning kinds (≥ 1 tooth, one arch, including the procedure's tooth), refused for others. */
 export const coveredTeethValid = (kind: string, covered: readonly number[], toothNumber: number): boolean => {
