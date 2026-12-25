@@ -109,6 +109,26 @@ describe('access transitions against real rows (T098-04)', () => {
     expect(await prisma.organizationAccessSwitch.count({ where: { organization_id: org.organizationId, idempotency_key: 'key-replay' } })).toBe(1);
   });
 
+  it('applies one of two concurrent switches and refuses the other as stale', async () => {
+    await setBits(org.organizationId, org.userId, { inventory: true, accounting: false });
+    const revision = await withOrg(org.organizationId, (tx) => accessRevision(tx, org.organizationId));
+    const attempt = (key: string) =>
+      withOrg(org.organizationId, (tx) =>
+        applySwitch(tx, { organizationId: org.organizationId, actorId: org.userId, to: '00', expectedRevision: revision, idempotencyKey: key })
+      );
+    // Two real transactions on two connections, not two awaited calls in a row: the advisory lock keyed on the clinic is what serialises them, and
+    // the second must then read a revision it did not expect rather than applying a second switch from the same state.
+    const results = await Promise.allSettled([attempt('key-race-a'), attempt('key-race-b')]);
+    const applied = results.filter((r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof applySwitch>>> => r.status === 'fulfilled');
+    const refused = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+    expect(applied).toHaveLength(1);
+    expect(refused).toHaveLength(1);
+    const reason = refused[0].reason as { message?: string };
+    expect(String(reason?.message ?? refused[0].reason)).toContain('transition_stale');
+    const rows = await prisma.organizationAccessSwitch.findMany({ where: { organization_id: org.organizationId, revision: revision + 1 } });
+    expect(rows).toHaveLength(1);
+  });
+
   it('refuses a key reused for a different direction', async () => {
     await setBits(org.organizationId, org.userId, { inventory: false, accounting: false });
     const revision = await withOrg(org.organizationId, (tx) => accessRevision(tx, org.organizationId));

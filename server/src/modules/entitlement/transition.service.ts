@@ -110,7 +110,10 @@ const writeBits = async (tx: Prisma.TransactionClient, input: SwitchInput, to: A
  * revision check, the preview against real rows, the before/after comparison, and the record of what was applied.
  */
 export const applySwitch = async (tx: Prisma.TransactionClient, input: SwitchInput): Promise<SwitchResult> => {
-  await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78201, hashtext(${`${input.organizationId}:access-switch:${input.idempotencyKey}`}))) SELECT true AS locked FROM held`;
+  // Keyed on the ORGANISATION, not on the request. Two switches for one clinic are one invariant - the access revision - and a lock per
+  // idempotency key lets them run at the same time: both read the same revision, both pass the guard, and the history ends up claiming two
+  // switches applied from one state. Keying on the clinic makes the second wait here and then fail the revision check, which is the answer.
+  await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78201, hashtext(${input.organizationId}))) SELECT true AS locked FROM held`;
 
   // The retry is decided BEFORE the current state is read, and that order is the whole point: a switch that succeeded has already moved the clinic, so
   // asking `directionOf(current, to)` on the retry would find no direction at all and answer a replay with "that transition does not exist". The shard
@@ -140,13 +143,15 @@ export const applySwitch = async (tx: Prisma.TransactionClient, input: SwitchInp
     if (retry.kind === 'conflict') throw conflict('errors.idempotency_conflict');
   }
 
-  const from = await currentState(input.organizationId);
-  const direction = directionOf(from, input.to);
-  if (!direction) throw conflict('errors.transition_not_available');
-
+  // Before the direction is derived: a caller whose screen is out of date is answered "stale", not "that transition does not exist" - the second
+  // of two concurrent switches is exactly that caller, and telling it the transition is impossible would be a false answer about its own request.
   const current = await repository.readRevision(tx, input.organizationId);
   const revisionCheck = revisionGuard(current, input.expectedRevision);
   if (!revisionCheck.ok) throw conflict('errors.transition_stale');
+
+  const from = await currentState(input.organizationId);
+  const direction = directionOf(from, input.to);
+  if (!direction) throw conflict('errors.transition_not_available');
 
   const results = await repository.answerChecks(tx, input.organizationId, direction.checks, {
     actorId: input.actorId,
