@@ -1003,6 +1003,9 @@ FunctionEnd
   ${AndIf} ${FileExists} "${FOLDER}\${UNINSTALLER}"
     DetailPrint "Removing the folder the earlier name used: ${FOLDER}"
     !insertmacro NoteOldFolder "old folder: removing - ${FOLDER}"
+    ; #749: the backup service too. Its executable is `Host\bin\clinic-recovery.exe`, and a service still running out of a folder being removed
+    ; leaves that folder behind - which is exactly what the uninstall lane caught after the service was added to the installation.
+    !insertmacro StopClinicService "clinic-recovery" "the backups"
     !insertmacro StopClinicService "clinic-gateway" "the gateway"
     !insertmacro StopClinicService "clinic-worker" "the background work"
     !insertmacro StopClinicService "clinic-api" "the clinic's API"
@@ -1212,10 +1215,11 @@ FunctionEnd
     StrCpy $ClinicPlainUninstall ""
   ${EndIf}
 
-  ; 1. The five services, stopped either way: a service whose file is about to change must not be running.
-  ;    In this order: the gateway talks to the API, the API and the worker talk to the database, so the gateway goes first and the database last.
+  ; 1. Every service, stopped either way: a service whose file is about to change must not be running.
+  ;    In this order: the backup service first, so it does not start a run while the rest is being taken down; then the gateway, which talks to the API;
+  ;    then the API and the worker, which talk to the database; and the database last.
   DetailPrint "Stopping the clinic's services before anything is removed..."
-  !insertmacro StopClinicService "clinic-recovery" "the backup and recovery work"
+  !insertmacro StopClinicService "clinic-recovery" "the backups"
   !insertmacro StopClinicService "clinic-gateway" "the gateway"
   !insertmacro StopClinicService "clinic-worker" "the background work"
   !insertmacro StopClinicService "clinic-api" "the clinic's API"
@@ -1231,7 +1235,7 @@ FunctionEnd
     FileWrite $9 "services: stopped, registrations kept - an upgrade replaces them$\r$\n"
     FileSeek $9 0 END
   ${Else}
-    !insertmacro RemoveClinicService "clinic-recovery" "the backup and recovery work"
+    !insertmacro RemoveClinicService "clinic-recovery" "the backups"
     !insertmacro RemoveClinicService "clinic-gateway" "the gateway"
     !insertmacro RemoveClinicService "clinic-worker" "the background work"
     !insertmacro RemoveClinicService "clinic-api" "the clinic's API"
