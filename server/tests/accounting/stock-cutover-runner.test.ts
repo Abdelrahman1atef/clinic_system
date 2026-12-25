@@ -10,6 +10,8 @@ import { openLocalBook } from '../../src/modules/accounting/local-book.service';
 import { prepareBookSetup } from '../../src/modules/accounting/book-setup.service';
 import { STARTER_CHART } from '../../src/modules/accounting/starter-chart';
 import { requireStockCutover, runStockCutover } from '../../src/modules/accounting/stock-cutover-runner.service';
+import { comparisonOf, parseArgs, runCutoverForOrganization } from '../../src/cli/cutover-run';
+import { prepareCutoverFixture } from '../../src/cli/cutover-drill-fixture';
 
 /**
  * 079 WP-15 T122-04 (G70 FR-061, INV-09, INV-12): the cutover runner - once per organisation, resuming without duplicating, refusing rather than
@@ -209,6 +211,68 @@ describe('the cutover runner (T122-04)', () => {
     expect(completed.comparison?.beforeTotalMinor).toBe('10000');
     expect(completed.comparison?.afterTotalMinor).toBe('10000');
     expect(await journalCount(org, bookId)).toBe(1);
+  });
+
+  it('runs through the CLI the drill drives, and reports the numbers without the row ids a restore re-creates', async () => {
+    const org = await seedClinic('runner-cli@test.clinic');
+    const bookId = await seedBook(org);
+    await map(org.organizationId, org.userId);
+
+    const run = await runCutoverForOrganization({ organizationId: org.organizationId, actorId: org.userId, map: false, mapOnly: false, instant: new Date('2026-01-05T00:00:00.000Z') });
+    expect(run).not.toBeNull();
+    expect(run!.status).toBe('completed');
+    expect(await journalCount(org, bookId)).toBe(1);
+    // The drill compares the run before the restore with the run after it, so what it compares must survive a restore: values and branch ids, never the
+    // journal or execution ids, which a restore re-creates.
+    const view = comparisonOf(run!);
+    expect(view).toEqual({
+      branches: [{ branchId: org.branchId, beforeValueMinor: '10000', afterValueMinor: '10000', agree: true }],
+      beforeTotalMinor: '10000',
+      afterTotalMinor: '10000',
+      agree: true,
+    });
+    // And the CLI is argument parsing around that call: a missing flag is a usage error, not a cutover.
+    expect(() => parseArgs(['--organization', org.organizationId])).toThrow(/usage/);
+    expect(parseArgs(['--organization', org.organizationId, '--actor', org.userId, '--map']).map).toBe(true);
+    // `--map-only` takes the evidence and stops: the drill takes its recovery point between the two.
+    expect(parseArgs(['--organization', org.organizationId, '--actor', org.userId, '--map-only'])).toMatchObject({ map: true, mapOnly: true });
+  });
+
+  it('cuts a clinic over end to end from the drill fixture, through the CLI, with no book of its own to start from', async () => {
+    // The drill's own path: an organisation with nothing but a branch, seeded by the fixture through the real services, then cut over by the CLI. This is
+    // the whole chain the rehearsal stage runs, minus docker.
+    const org = await seedClinic('runner-drill@test.clinic');
+    const fixture = await prepareCutoverFixture({ organizationId: org.organizationId, actorId: org.userId, items: 3 });
+    expect(fixture.items).toBe(3);
+    // The fixture leaves the book un-activated and with a chart: activating is the cutover's job, not the fixture's.
+    const book = await prisma.accountingBook.findUnique({ where: { organization_id: org.organizationId }, select: { id: true, activated_at: true } });
+    expect(book?.activated_at).toBeNull();
+
+    const run = await runCutoverForOrganization({ organizationId: org.organizationId, actorId: org.userId, map: true, mapOnly: false, fingerprint: 'a'.repeat(64), instant: new Date('2026-01-05T00:00:00.000Z') });
+    expect(run?.status).toBe('completed');
+    expect(run?.comparison?.afterTotalMinor).toBe('30000');
+    expect(run?.carried).toEqual([fixture.branchId]);
+    expect(await prisma.accountingJournal.count({ where: { organization_id: org.organizationId, book_id: fixture.bookId } })).toBe(1);
+  });
+
+  it('reports the same comparison for the same book and a different one for a different book, so the drill can fail', async () => {
+    // The drill compares the run before a restore with the run after it as JSON, and passes only when the two are equal. A comparison that came back equal
+    // whatever it was given would make that verdict decorative, so here is the same comparison over two books that differ by one item's stock.
+    const seedRun = async (email: string, items: number) => {
+      const org = await seedClinic(email);
+      const fixture = await prepareCutoverFixture({ organizationId: org.organizationId, actorId: org.userId, items });
+      const run = await runCutoverForOrganization({ organizationId: org.organizationId, actorId: org.userId, map: true, mapOnly: false, fingerprint: 'a'.repeat(64), instant: new Date('2026-01-05T00:00:00.000Z') });
+      return JSON.stringify(comparisonOf(run!));
+    };
+    const small = await seedRun('runner-drill-small@test.clinic', 2);
+    const same = await seedRun('runner-drill-same@test.clinic', 2);
+    const larger = await seedRun('runner-drill-larger@test.clinic', 3);
+
+    // Two clinics with the same book compare equal - the branch ids differ, so the comparison is equal only in the numbers it is meant to compare.
+    const withoutBranch = (json: string) => JSON.stringify(JSON.parse(json), (key, value) => (key === 'branchId' ? undefined : value));
+    expect(withoutBranch(same)).toBe(withoutBranch(small));
+    // And one item's difference shows: the totals move, so the drill's equality check reports a difference.
+    expect(withoutBranch(larger)).not.toBe(withoutBranch(small));
   });
 
   it('holds the organisation while it runs, so two callers cannot cut over the same book at once', async () => {
