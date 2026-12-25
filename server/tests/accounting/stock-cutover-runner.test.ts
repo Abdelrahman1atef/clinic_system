@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { TEST_DATABASE_URL } from '../setup/env';
 import { provisionRoles, ADMIN_PASSWORD, type SeededContext } from '../setup/auth';
@@ -156,7 +156,7 @@ describe('the cutover runner (T122-04)', () => {
     // The interruption this models: the posting and the steps were written, and the process stopped before the run recorded that it had finished.
     await prisma.accountingStockCutoverExecution.update({
       where: { organization_id: org.organizationId },
-      data: { status: 'running', finished_at: null, comparison: null },
+      data: { status: 'running', finished_at: null, comparison: Prisma.DbNull },
     });
 
     const resumed = await run(org);
