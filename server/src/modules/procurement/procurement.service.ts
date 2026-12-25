@@ -231,8 +231,9 @@ export const startRevision = async (
     })));
     await repo.setOrderState(tx, order_id, organization_id, { ...next });
     await recordWithin(tx, {
-      organization_id, user_id: actor_id, action: 'create', entity_type: 'procurement_order_revision', entity_id: order_id,
-      description: `write revision ${next.current_revision_no} of purchase order`,
+      // The entry names the revision it created, not the order: an auditor following a revision finds that row itself.
+      organization_id, user_id: actor_id, action: 'create', entity_type: 'procurement_order_revision', entity_id: revision.id,
+      description: `write revision ${next.current_revision_no} of purchase order ${order_id}`,
       changes: {
         current_revision_no: { before: order.current_revision_no, after: next.current_revision_no },
         approved_revision_no: { before: order.approved_revision_no ?? null, after: null },
