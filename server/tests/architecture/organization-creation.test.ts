@@ -79,7 +79,8 @@ describe('every organisation is created with a currency and a country (#250)', (
     // 131 -> 132: #446's ticket case adds `tests/billing/payment-ticket.test.ts`, the only way to ask whether a payment in another
     // organisation is refused.
     // 132 -> 133: 079 WP-15 T098-04 adds `tests/entitlements/transition-switch.test.ts`, which creates the clinic its access switches are applied to.
-    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(133);
+    // 133 -> 134: 079 WP-15 T098-05 adds `tests/entitlements/access-boundary.test.ts`, which creates two clinics to prove the boundary between them.
+    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(134);
     expect(sources.filter((source) => /createOrganization\(\{/.test(source)).length).toBe(11);
   });
 
