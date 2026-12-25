@@ -14,12 +14,18 @@ import { installationFacts } from '../../src/modules/auth/auth.controller';
 describe('what the sign-in screen is told about this installation', () => {
   it('a hosted installation has a trial and a self-service sign-up', () => {
     const caps = capabilitiesOf({ DEPLOYMENT_PROFILE: 'hosted', LOCAL_CONSOLE_ENABLED: false });
-    expect(installationFacts('hosted', caps)).toEqual({ profile: 'hosted', trial: true, signup: true });
+    // #754: `google_sign_in` is false here because the test environment has no OAuth client; the button is offered only when the
+    // profile has the capability *and* a client is configured.
+    expect(installationFacts('hosted', caps)).toEqual({ profile: 'hosted', trial: true, signup: true, google_sign_in: false });
+    expect(installationFacts('hosted', caps, true)).toEqual({ profile: 'hosted', trial: true, signup: true, google_sign_in: true });
   });
 
   it("a clinic's own machine has neither", () => {
     const caps = capabilitiesOf({ DEPLOYMENT_PROFILE: 'local', LOCAL_CONSOLE_ENABLED: false });
-    expect(installationFacts('local', caps)).toEqual({ profile: 'local', trial: false, signup: false });
+    // #754: and never with Google, whatever the client says - a clinic's machine has to open with no internet, so its route
+    // refuses Google and its screen must not offer it either.
+    expect(installationFacts('local', caps)).toEqual({ profile: 'local', trial: false, signup: false, google_sign_in: false });
+    expect(installationFacts('local', caps, true)).toEqual({ profile: 'local', trial: false, signup: false, google_sign_in: false });
   });
 
   it('is mounted where the screen asks for it, without a session', () => {
