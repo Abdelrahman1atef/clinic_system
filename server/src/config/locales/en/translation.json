@@ -1,5 +1,4 @@
 {
-  "catalog": {},
   "accounting": {
     "account_not_found": "The account you picked is not in this clinic's book.",
     "accrual_accounts_invalid": "The accrual accounts you picked are not valid for this entry.",

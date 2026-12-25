@@ -56,6 +56,18 @@ describe('server locale parity (en ⇄ ar)', () => {
     expect(enCatalogue.families.get('notification.failed_summary.body')).toEqual(new Set(['one', 'other']));
   });
 
+  // A namespace left empty is invisible to every check above: flattening it yields no keys, so parity, blanks and references all pass over it. It is still a
+  // dead key a later reader has to check, so it is named here rather than tolerated - #730 left one behind by moving a key out of it.
+  it('has no empty namespace in either catalogue', () => {
+    const empty = (catalogue: Record<string, unknown>, prefix = ''): string[] =>
+      Object.entries(catalogue).flatMap(([k, v]) =>
+        v && typeof v === 'object'
+          ? (Object.keys(v as Record<string, unknown>).length === 0 ? [`${prefix}${k}`] : empty(v as Record<string, unknown>, `${prefix}${k}.`))
+          : []
+      );
+    expect([...empty(en), ...empty(ar)]).toEqual([]);
+  });
+
   it('has no empty translations, at any depth', () => {
     const blank = (catalogue: unknown) => (k: string) => {
       const value = valueAt(catalogue, k);
