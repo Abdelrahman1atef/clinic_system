@@ -82,7 +82,8 @@ describe('every organisation is created with a currency and a country (#250)', (
     // 133 -> 134: 079 WP-15 T098-05 adds `tests/entitlements/access-boundary.test.ts`, which creates two clinics to prove the boundary between them.
     // 134 -> 135: 079 WP-15 T122-01 adds `tests/accounting/stock-cutover-mapping.test.ts`, which creates the clinic whose book it maps.
     // 135 -> 136: 079 WP-15 T122-02 adds `tests/accounting/stock-cutover-opening.test.ts`, which creates the clinic whose opening it builds.
-    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(136);
+    // 136 -> 137: 079 WP-15 T122-03 adds `tests/accounting/stock-closed-period.test.ts`, which creates the clinics whose closed periods it reconciles.
+    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(137);
     expect(sources.filter((source) => /createOrganization\(\{/.test(source)).length).toBe(11);
   });
 
