@@ -80,6 +80,9 @@ describe('audit registry — every entity type the code writes is filterable', (
     for (const file of sourceFiles(path.resolve(__dirname, '../../src'))) {
       for (const match of fs.readFileSync(file, 'utf8').matchAll(/entity_type:\s*'([a-z_]+)'/g)) written.add(match[1]);
     }
+    // The scan has to have read something: an empty walk, a moved directory or a broken pattern would otherwise pass silently, and
+    // this case would report a clean registry without having looked at it.
+    expect(written.size).toBeGreaterThan(50);
     const missing = [...written].filter((type) => !ENTITY_TYPES.includes(type)).sort();
     expect({ missing }).toEqual({ missing: [] });
   });
