@@ -189,6 +189,11 @@ Function ReadBackupEnvValue
   FileClose $BackupEnvHandle
 FunctionEnd
 
+Function BackupTargetChanged
+  Pop $0
+  ${NSD_Uncheck} $BackupSameDeviceCheck
+FunctionEnd
+
 Function BackupPageCreate
   ; An installation that already has a destination keeps it: this page is shown on an upgrade too, and a default written over the folder a clinic has
   ; been backing up to for a year is the worst thing this page could do. A first install gets the default the product ships with - a folder on this
@@ -199,11 +204,8 @@ Function BackupPageCreate
     Call ReadBackupEnvValue
     ${If} $BackupEnvValue != ""
       StrCpy $BackupTarget $BackupEnvValue
-      StrCpy $0 "BACKUP_TARGET_SAME_DEVICE"
-      Call ReadBackupEnvValue
-      ${If} $BackupEnvValue == "1"
-        StrCpy $BackupSameDevice ${BST_CHECKED}
-      ${EndIf}
+      ; Never load the old tick into a field that can be edited for a different directory.
+      StrCpy $BackupSameDevice ${BST_UNCHECKED}
     ${Else}
       StrCpy $BackupTarget "C:\ProgramData\Kelancare\Backups"
     ${EndIf}
@@ -243,6 +245,8 @@ Function BackupPageCreate
     ${NSD_Check} $BackupSameDeviceCheck
   ${EndIf}
 
+  ${NSD_OnChange} $BackupTargetField BackupTargetChanged
+
   ${NSD_CreateLabel} 0 78u 40% 12u "$(BackupKeyLabel)"
   Pop $0
   ${NSD_CreateText} 42% 76u 42% 13u "$BackupKeyDir"
@@ -263,6 +267,17 @@ Function BackupPageLeave
   ${NSD_GetState} $BackupSameDeviceCheck $BackupSameDevice
   StrCpy $BackupError ""
   StrCpy $BackupErrorField ""
+
+  ; A prefill from the original installer is not a new decision. Clinic Data may have applied a newer target in Recovery\config.json.
+  StrCpy $0 "BACKUP_TARGET_DIR"
+  Call ReadBackupEnvValue
+  ${If} $BackupEnvValue != ""
+  ${AndIf} $BackupTarget == $BackupEnvValue
+    StrCpy $BackupTarget ""
+    StrCpy $BackupKeyDir ""
+    StrCpy $BackupSameDevice ${BST_UNCHECKED}
+    Return
+  ${EndIf}
 
   ; A destination and a key, or neither. One without the other is the state this page exists to prevent: a screen that shows a destination and a
   ; service that cannot encrypt to it.

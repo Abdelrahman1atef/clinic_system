@@ -18,7 +18,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import { toBashPath, type RecoveryConfig } from './config';
+import { hasSameDeviceConsent, toBashPath, type RecoveryConfig } from './config';
 
 export const SETTINGS_VERSION = 1;
 
@@ -127,11 +127,6 @@ export const seedSettings = (file: string, envTarget: string | null, now: Date, 
   return settings;
 };
 
-/**
- * The installer's acknowledgement, as the `.env` carries it: `BACKUP_TARGET_SAME_DEVICE=1` is the only value that means yes, and anything else -
- * absent, empty, `0` - is no. A value that had to be guessed would be a warning about a copy nobody described.
- */
-export const envAcknowledgedSameDevice = (config: RecoveryConfig): boolean => (config.env.BACKUP_TARGET_SAME_DEVICE ?? '').trim() === '1';
 
 export interface ResolvedSettings {
   /** The configuration the service should run with, with the destination from the document. */
@@ -157,7 +152,7 @@ export const resolveSettings = (input: { config: RecoveryConfig; settingsFile: s
     const envTarget = input.config.targetWindowsPath;
     // The installer's own answer travels with the value it applies to: a destination on the data's disk is only ever there because somebody ticked
     // the acknowledgement, and the seed is the one moment `.env` decides anything.
-    const seeded = seedSettings(input.settingsFile, envTarget, input.now, envAcknowledgedSameDevice(input.config));
+    const seeded = seedSettings(input.settingsFile, envTarget, input.now, hasSameDeviceConsent(input.config, envTarget));
     return {
       config: withTarget(input.config, seeded.target),
       applied: { path: seeded.target, source: 'config.json', updated_at: seeded.updated_at, error: null, same_device: seeded.same_device },
@@ -178,7 +173,7 @@ export const resolveSettings = (input: { config: RecoveryConfig; settingsFile: s
       source: 'config.json',
       updated_at: read.settings.updated_at,
       error: null,
-      same_device: read.settings.same_device,
+      same_device: read.settings.same_device && hasSameDeviceConsent(input.config, read.settings.target),
     },
     settings: read.settings,
   };

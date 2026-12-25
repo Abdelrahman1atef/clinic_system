@@ -1,5 +1,10 @@
 # Restoring a clinic's backup on the same Windows machine
 
+> **Do not use this runbook on real clinic data yet.** It has not been proved by following it on an installed Windows
+> system. The sequence below is a draft. In particular, do not point the clinic at a restored database or overwrite
+> live documents using these instructions. Walk the procedure against a disposable copy before any real cutover.
+> The fixes and the required Windows walkthrough are tracked in [issue #772](https://github.com/Abdelrahman1atef/clinic_system/issues/772).
+
 This is the procedure for an installation made by `KelanCare-Setup-0.1.0.exe` - the native stack under
 `C:\Program Files\KelanCare` and its data under `C:\ProgramData\Kelancare` - when the clinic still has the machine and
 needs its data back: a wrong deletion, a bad migration, a database that will not start. The replacement-hardware
@@ -17,6 +22,12 @@ and the two places a walk would most likely correct them are named at the end.
 Normal backups use the configured public recipient and keep running with the private-key media unplugged. Restore
 and rehearsal need the private key on that media.
 
+Network (UNC) backup destinations have not been tested end to end. Opening a share as the installer or an
+administrator does not prove it will work. The Windows account the recovery service actually runs as (normally
+`NT SERVICE\clinic-recovery`, which uses the computer identity on the network) must be able to read and write to the
+share, with access at both the share and file-system level. Use a local or external drive unless those permissions
+are in place and Back up now has produced an encrypted dump on the share.
+
 | | Where it is |
 |---|---|
 | the clinic's `age` private key | the key media, not this machine (`RECOVERY_KEY_FILE` in `Configuration\.env` names the file it expects) |
@@ -29,7 +40,7 @@ The shell every command below runs in is the installation's own portable Git, be
 scripts and the machine has no Git of its own:
 
 ```
-C:\Program Files\Kelanare\Host\git\usr\bin\bash.exe
+C:\Program Files\KelanCare\Host\git\usr\bin\bash.exe
 ```
 
 (The path is `Host\git\usr\bin\bash.exe` under the folder the clinic chose. It is spelled out as

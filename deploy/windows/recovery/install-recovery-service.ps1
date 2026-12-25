@@ -261,6 +261,15 @@ Say ('    ' + $recoveryDir + '  (the service writes: state, rehearsals, the hear
 Say ('    ' + $backupsDir + '  (the service writes: the encrypted backups)')
 Say ('    ' + $logsDir + '  (the service appends its log)')
 
+# An in-place repair or payload upgrade can call this directly, without the NSIS stop gate.
+$existing = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
+if ($null -ne $existing) {
+  Say '    clinic-recovery already exists: stopping it before replacing its executable or registration'
+  $stop = Invoke-Native -Exe 'sc.exe' -ArgList @('stop', 'clinic-recovery') -Quiet
+  try { $existing.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
+  catch { Fail 3 'clinic-recovery to stop before replacing its files' ($stop.Output + '; ' + $_.Exception.Message) 'Check the service and retry the setup.' }
+}
+
 # 2 - the settings the service needs in the .env the API also reads
 Head 2 'the installation settings'
 if (-not (Test-Path -LiteralPath $envFile)) {
@@ -273,11 +282,32 @@ try {
   if ((Get-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE') -ne $heartbeat) {
     Set-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE' -Value $heartbeat
   }
-  if ($TargetDir -ne '') { Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_DIR' -Value $TargetDir }
-  # Written only when the setup says the operator ticked the page, and cleared when it does not: an installation whose destination moved to a second
-  # disk must not keep an acknowledgement that would let a same-disk target through later.
-  if ($TargetSameDevice) { Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_SAME_DEVICE' -Value '1' }
-  else { Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_SAME_DEVICE' -Value '' }
+  # A silent upgrade with no destination answer is not permission to change a destination or revoke its existing consent.
+  if ($TargetDir -ne '') {
+    Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_DIR' -Value $TargetDir
+    Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_SAME_DEVICE' -Value $(if ($TargetSameDevice) { '1' } else { '' })
+    Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_SAME_DEVICE_PATH' -Value $(if ($TargetSameDevice) { $TargetDir } else { '' })
+    # A newly chosen target must replace the active settings document, not just its first-run seed in .env.
+    # No selection reaches this block on an unchanged upgrade. Replace atomically so the service sees one entire decision.
+    $settingsFile = Join-Path $recoveryDir 'config.json'
+    $temporary = "$settingsFile.setup-$PID.tmp"
+    $newSettings = @{
+      version = 1
+      target = $TargetDir
+      seeded_from = 'BACKUP_TARGET_DIR'
+      updated_at = [DateTime]::UtcNow.ToString('o')
+      updated_by = $null
+      same_device = [bool]$TargetSameDevice
+    } | ConvertTo-Json -Compress
+    try {
+      [IO.File]::WriteAllText($temporary, $newSettings, (New-Object System.Text.UTF8Encoding($false)))
+      if ([IO.File]::Exists($settingsFile)) { [IO.File]::Replace($temporary, $settingsFile, [NullString]::Value) }
+      else { [IO.File]::Move($temporary, $settingsFile) }
+    }
+    finally {
+      if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
+    }
+  }
   if ($KeyFile -ne '') { Set-DotEnvValue -Path $envFile -Key 'RECOVERY_KEY_FILE' -Value $KeyFile }
   # T092: the three paths the API needs. They are written here because this is the script that creates the directories, and the API reads its settings from
   # the same `.env` this script is already correcting.
@@ -315,13 +345,7 @@ if ($nodeExePath -eq '') {
 if ($bashExePath -eq '') {
   Fail 3 'bash.exe, the shell the backup scripts run in' ('not found: -BashExe is "' + $BashExe + '", ' + (Join-Path $InstallRoot 'Host\git\usr\bin\bash.exe') + ' is not there, and the PATH has none') 'The installer carries a portable Git and puts it at Host\git; a by-hand run needs Git for Windows.'
 }
-# An in-place repair or payload upgrade can call this directly, without the NSIS stop gate.
-$existing = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
 if ($null -ne $existing) {
-  Say '    clinic-recovery already exists: stopping it before replacing its executable or registration'
-  $stop = Invoke-Native -Exe 'sc.exe' -ArgList @('stop', 'clinic-recovery') -Quiet
-  try { $existing.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
-  catch { Fail 3 'clinic-recovery to stop before replacing its files' ($stop.Output + '; ' + $_.Exception.Message) 'Check the service and retry the setup.' }
   $uninstall = Invoke-Native -Exe $serviceExe -ArgList @('uninstall') -Quiet
   if ($uninstall.Code -ne 0) { Fail 3 'the old clinic-recovery registration to be removed' $uninstall.Output 'Check the service and retry the setup.' }
 }

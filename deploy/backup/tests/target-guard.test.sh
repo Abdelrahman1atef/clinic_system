@@ -6,7 +6,7 @@
 #   - a target on the data's own device is refused (exit 3) on an installation that has not recorded an acknowledgement - the detached-disk
 #     false success this script was written for;
 #   - the same target is accepted (exit 0) with `backup_target_same_device_accepted` on stderr when the installation recorded
-#     `BACKUP_TARGET_SAME_DEVICE=1`, which only the Windows setup's destination page writes, and only after the operator ticked what it says.
+#     `BACKUP_TARGET_SAME_DEVICE=1` with `BACKUP_TARGET_SAME_DEVICE_PATH` matching the exact destination it approved.
 #
 # A target that is not there is still exit 2 with or without the acknowledgement: a missing folder is not a choice.
 set -eu
@@ -59,11 +59,17 @@ check "same device, no acknowledgement is refused" 3 '"event":"backup_target_sam
 check "same device, key absent is refused" 3 '"event":"backup_target_same_device"' -u BACKUP_TARGET_SAME_DEVICE
 
 # 3. The installer's recorded choice, and the event that names it rather than passing silently.
-check "same device, acknowledged is accepted" 0 '"event":"backup_target_same_device_accepted"' BACKUP_TARGET_SAME_DEVICE=1
+A="$TARGET"
+check "legacy flag without a bound path is refused" 3 '"event":"backup_target_same_device"' -u BACKUP_TARGET_SAME_DEVICE_PATH BACKUP_TARGET_SAME_DEVICE=1
+check "same device, A acknowledged is accepted" 0 '"event":"backup_target_same_device_accepted"' BACKUP_TARGET_SAME_DEVICE=1 BACKUP_TARGET_SAME_DEVICE_PATH="$A"
+TARGET="$ROOT/backup-b"
+mkdir -p "$TARGET"
+check "same device, consent for A does not authorise B" 3 '"event":"backup_target_same_device"' BACKUP_TARGET_SAME_DEVICE=1 BACKUP_TARGET_SAME_DEVICE_PATH="$A"
+check "same device, fresh consent for B permits B" 0 '"event":"backup_target_same_device_accepted"' BACKUP_TARGET_SAME_DEVICE=1 BACKUP_TARGET_SAME_DEVICE_PATH="$TARGET"
 
-# 4. A folder that is not there is still refused with the acknowledgement in place: the acknowledgement is about the disk, not about the path.
+# 4. A folder that is not there is still refused with the acknowledgement in place: even the approved path must exist.
 TARGET="$ROOT/missing"
-check "missing target is refused even when acknowledged" 2 '"event":"backup_target_missing"' BACKUP_TARGET_SAME_DEVICE=1
+check "missing target is refused even when acknowledged" 2 '"event":"backup_target_missing"' BACKUP_TARGET_SAME_DEVICE=1 BACKUP_TARGET_SAME_DEVICE_PATH="$TARGET"
 TARGET="$ROOT/backup"
 
 # 5. And a target on another device is accepted with no event at all. Skipped rather than faked where the machine has one device: a pass invented

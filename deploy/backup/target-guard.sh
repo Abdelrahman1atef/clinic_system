@@ -12,7 +12,7 @@
 #
 # Exit codes, and the reason each one exists:
 #   0  the target is usable, or it is an rclone remote (a remote is somewhere else by definition, and has no local device to compare), or it is
-#      the same device on an installation that recorded BACKUP_TARGET_SAME_DEVICE=1 at setup (named in its own event, never silently)
+#      the same device on an installation that recorded BACKUP_TARGET_SAME_DEVICE=1 for this exact path at setup (named in its own event, never silently)
 #   2  the target directory does not exist - a detached disk leaves an empty mount point or nothing at all, and either way there is no copy
 #   3  the target is on the data's device - the case this script was written for
 #
@@ -49,14 +49,14 @@ TARGET_DEV="$(stat -c %d "$TARGET")"
 DATA_DEV="$(stat -c %d "$DATA")"
 if [ "$TARGET_DEV" = "$DATA_DEV" ]; then
   # 079 (the installer's destination page, #749): an installation whose operator chose a folder on the clinic data's own disk, and ticked the box
-  # that says what such a copy does and does not survive, records it as BACKUP_TARGET_SAME_DEVICE=1 in its `.env`. That destination is accepted
+  # that says what such a copy does and does not survive, records both the tick and this exact path. That destination is accepted
   # here and named in an event of its own.
   #
   # The failure this guard exists for is a backup that LOOKS configured and silently lands on the disk it is meant to survive - a detached disk
   # whose mount point still exists, a fallback nobody chose. This is neither: it is the destination the setup wrote, chosen by the person who read
   # the sentence, and the screen shows the same sentence beside the last successful backup. Nothing else is relaxed - a target that is not there is
   # still exit 2, and a same-device target on an installation that did not record the acknowledgement is still exit 3.
-  if [ "${BACKUP_TARGET_SAME_DEVICE:-0}" = "1" ]; then
+  if [ "${BACKUP_TARGET_SAME_DEVICE:-0}" = "1" ] && [ "${BACKUP_TARGET_SAME_DEVICE_PATH:-}" = "$TARGET" ]; then
     echo "{\"event\":\"backup_target_same_device_accepted\",\"target\":\"$TARGET\",\"data\":\"$DATA\",\"device\":\"$TARGET_DEV\",\"reason\":\"the target is on the same device as the clinic's data, and this installation recorded at setup that its operator accepted a copy that survives a mistake and not the disk failing\"}" >&2
     exit 0
   fi

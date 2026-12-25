@@ -134,7 +134,7 @@ describe('seeding, and the precedence that follows it', () => {
     // #749: the setup writes `BACKUP_TARGET_SAME_DEVICE=1` only after its operator ticked the sentence about what such a copy survives. The seed is
     // the one moment `.env` decides anything, so it is the only place this can be read from.
     const acknowledged = resolveSettings({
-      config: config({ BACKUP_TARGET_DIR: 'C:/ProgramData/Kelancare/Backups', BACKUP_TARGET_SAME_DEVICE: '1' }),
+      config: config({ BACKUP_TARGET_DIR: 'C:/ProgramData/Kelancare/Backups', BACKUP_TARGET_SAME_DEVICE: '1', BACKUP_TARGET_SAME_DEVICE_PATH: 'C:/ProgramData/Kelancare/Backups' }),
       settingsFile: file(),
       now: new Date('2026-12-23T10:00:00Z'),
     });

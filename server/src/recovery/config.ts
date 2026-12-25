@@ -188,6 +188,11 @@ export const resolveConfig = (input: ResolveInput): RecoveryConfig => {
   };
 };
 
+export const hasSameDeviceConsent = (config: RecoveryConfig, target = config.targetWindowsPath): boolean => {
+  const approved = config.env.BACKUP_TARGET_SAME_DEVICE_PATH?.trim();
+  return target !== null && target === approved && config.env.BACKUP_TARGET_SAME_DEVICE?.trim() === '1';
+};
+
 /**
  * The environment one child gets: the installation's `.env`, with the values that were facts about a container replaced by facts about this machine.
  *
@@ -199,9 +204,12 @@ export const buildChildEnv = (config: RecoveryConfig, base: NodeJS.ProcessEnv): 
   for (const [key, value] of Object.entries(base)) if (typeof value === 'string') env[key] = value;
   Object.assign(env, config.env);
 
+  const sameDeviceConsent = hasSameDeviceConsent(config);
   const derived: Record<string, string> = {
     // `/backups` is the bind mount inside compose. On this machine the target is the disk itself.
     BACKUP_REMOTE: config.targetBashPath ?? '',
+    BACKUP_TARGET_SAME_DEVICE: sameDeviceConsent ? '1' : '0',
+    BACKUP_TARGET_SAME_DEVICE_PATH: sameDeviceConsent ? (config.targetBashPath ?? '') : '',
     // `backup.sh` reads its documents from the API's mount by default; natively the uploads directory is a real one.
     CLINIC_UPLOAD_DIR: toBashPath(config.uploadsDir),
     // `node /manifest.mjs` and `sh /target-guard.sh` are paths inside the backup image.

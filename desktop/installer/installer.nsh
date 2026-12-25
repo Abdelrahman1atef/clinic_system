@@ -821,13 +821,17 @@ FunctionEnd
   ; #749: the backup answers, and the two files they travel in. The page wrote them when it ran; a silent install takes the same three answers from
   ; the environment, and the files are written here for both paths so the command below has one shape. Empty is a legitimate answer - the service is
   ; installed and makes no backups until a destination and a key exist - and the result file says which it was.
-  ${If} $BackupTarget == ""
+  ${If} ${Silent}
+  ${AndIf} $BackupTarget == ""
     ReadEnvStr $BackupTarget "KELANCARE_BACKUP_TARGET"
   ${EndIf}
-  ${If} $BackupKeyDir == ""
+  ${If} ${Silent}
+  ${AndIf} $BackupKeyDir == ""
     ReadEnvStr $BackupKeyDir "KELANCARE_BACKUP_KEY_DIR"
   ${EndIf}
-  ${If} $BackupSameDevice != ${BST_CHECKED}
+  ${If} ${Silent}
+  ${AndIf} $BackupTarget != ""
+  ${AndIf} $BackupSameDevice != ${BST_CHECKED}
     ReadEnvStr $0 "KELANCARE_BACKUP_SAME_DEVICE"
     ${If} $0 == "1"
       StrCpy $BackupSameDevice ${BST_CHECKED}
@@ -844,7 +848,7 @@ FunctionEnd
     StrCpy $BackupArguments "$BackupArguments -BackupTargetFile $\"$TEMP\kelancare-backup-target.txt$\""
     !insertmacro AppendResultLine "backups: destination $BackupTarget"
   ${Else}
-    !insertmacro AppendResultLine "backups: no destination was given - the service is installed and makes no backups until one is set"
+    !insertmacro AppendResultLine "backups: no new destination was given - existing settings are kept"
   ${EndIf}
   ${If} $BackupKeyDir != ""
     Delete "$TEMP\kelancare-backup-key.txt"

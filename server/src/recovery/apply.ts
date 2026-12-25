@@ -93,7 +93,10 @@ export const guardDestination = async (deps: ApplyDeps, target: string): Promise
   const result = await deps.spawn({
     file: deps.config.bashExe,
     args: [deps.config.targetGuardScript, targetBash, dataBash],
-    env: buildChildEnv(deps.config, process.env),
+    // A destination change from the app never carries the current folder's setup acknowledgement to the new folder.
+    env: target === deps.config.targetWindowsPath
+      ? buildChildEnv(deps.config, process.env)
+      : { ...buildChildEnv(deps.config, process.env), BACKUP_TARGET_SAME_DEVICE: '0', BACKUP_TARGET_SAME_DEVICE_PATH: '' },
     timeoutMs: deps.config.keyCheckTimeoutMs,
   });
 

@@ -40,13 +40,13 @@ const config = (): RecoveryConfig =>
     hostBinDir: path.join(root, 'bin'),
   });
 
-const deps = (answer: ChildResult, over: Partial<RecoveryConfig> = {}): ApplyDeps & { calls: Array<{ file: string; args: string[] }> } => {
-  const calls: Array<{ file: string; args: string[] }> = [];
+const deps = (answer: ChildResult, over: Partial<RecoveryConfig> = {}): ApplyDeps & { calls: Array<{ file: string; args: string[]; env: Record<string, string | undefined> | undefined }> } => {
+  const calls: Array<{ file: string; args: string[]; env: Record<string, string | undefined> | undefined }> = [];
   return {
     config: { ...config(), ...over },
     settingsFile: settingsPath(path.join(dataRoot, 'Recovery')),
     spawn: async (input) => {
-      calls.push({ file: input.file, args: input.args });
+      calls.push({ file: input.file, args: input.args, env: input.env });
       return answer;
     },
     now: () => new Date('2026-12-23T10:00:00Z'),
@@ -111,6 +111,17 @@ describe('the acknowledged same-disk destination', () => {
     stderr:
       '{"event":"backup_target_same_device_accepted","target":"/c/programdata/kelancare/backups","data":"/c/programdata/kelancare/uploads","device":"1","reason":"the target is on the same device as the clinic\'s data, and this installation recorded at setup that its operator accepted a copy that survives a mistake and not the disk failing"}\n',
   };
+
+  it('does not send A\'s consent to the guard when the operator proposes B', async () => {
+    const target = 'D:/clinic-backup';
+    const harness = deps(accepted, {
+      env: { ...config().env, BACKUP_TARGET_SAME_DEVICE: '1', BACKUP_TARGET_SAME_DEVICE_PATH: target },
+    });
+    await guardDestination(harness, target);
+    await guardDestination(harness, 'D:/different-folder');
+    expect(harness.calls[0].env).toMatchObject({ BACKUP_TARGET_SAME_DEVICE: '1', BACKUP_TARGET_SAME_DEVICE_PATH: '/d/clinic-backup' });
+    expect(harness.calls[1].env).toMatchObject({ BACKUP_TARGET_SAME_DEVICE: '0', BACKUP_TARGET_SAME_DEVICE_PATH: '' });
+  });
 
   it('is accepted, and the verdict says why rather than calling it a second disk', async () => {
     const harness = deps(accepted);
