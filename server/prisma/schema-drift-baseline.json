@@ -38,8 +38,8 @@
   "generatedWith": "prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma, run against PostgreSQL 19 locally and postgres:15-alpine in CI; the disagreement is naming and index shape, which neither server version changes",
   "classes": {
     "added_foreign_key": {
-      "count": 59,
-      "sha256": "9c19284fe7eb58e9666ad7e36d913296caeaf16e2dc9965f83d80a94c1730b6c",
+      "count": 73,
+      "sha256": "6083f82ea76ab8216af06241a00248fc4dd9f23972c94b519dfadccf7ce031a5",
       "tables": [
         "accounting_asset_schedule_lines",
         "accounting_contract_schedule_lines",
@@ -63,6 +63,14 @@
         "einvoice_documents",
         "einvoice_units",
         "microbiology_samples",
+        "procurement_order_approvals",
+        "procurement_order_revision_lines",
+        "procurement_order_revisions",
+        "procurement_orders",
+        "procurement_quote_lines",
+        "procurement_quotes",
+        "procurement_request_lines",
+        "procurement_requests",
         "provider_document_assets",
         "treatment_plan_allocation_lines",
         "treatment_plan_allocations"
@@ -76,8 +84,8 @@
       ]
     },
     "removed_foreign_key": {
-      "count": 94,
-      "sha256": "a2cab77904410fecfd12d35f67a0a450a12d52b77ee27b102da4db691ab32aa0",
+      "count": 108,
+      "sha256": "16372a7138d3fa5e2bd82a9b06074c90d4b41cc1912cca7798b3182b972952ac",
       "tables": [
         "accounting_asset_schedule_lines",
         "accounting_compensation_versions",
@@ -108,6 +116,14 @@
         "einvoice_documents",
         "einvoice_units",
         "microbiology_samples",
+        "procurement_order_approvals",
+        "procurement_order_revision_lines",
+        "procurement_order_revisions",
+        "procurement_orders",
+        "procurement_quote_lines",
+        "procurement_quotes",
+        "procurement_request_lines",
+        "procurement_requests",
         "provider_document_assets",
         "treatment_plan_allocation_lines",
         "treatment_plan_allocations"

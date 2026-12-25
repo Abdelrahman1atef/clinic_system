@@ -622,20 +622,6 @@ jobs:
       # a known, stable disagreement. This step runs the same diff and holds it to prisma/schema-drift-baseline.json:
       # it fails if the drift grows, if a line the baseline accounts for disappears, or if a class of drift appears
       # that the baseline has never seen. Read that file's _readme before changing it.
-      # TEMPORARY (079 WP-18 T108/T109): prints the drift baseline this branch produces, so it can be committed beside the
-      # migration that adds the seven procurement tables. Remove this step and the one below once the artifact has been
-      # downloaded and server/prisma/schema-drift-baseline.json is committed. It is here because no other box has a shadow
-      # database to regenerate against.
-      - name: TEMPORARY - print the schema drift baseline
-        working-directory: server
-        run: node scripts/check-schema-drift.mjs --print | tee schema-drift-baseline.candidate.json
-      - name: TEMPORARY - keep the printed baseline
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: schema-drift-baseline
-          path: server/schema-drift-baseline.candidate.json
-          if-no-files-found: ignore
       - run: node scripts/check-schema-drift.mjs
         working-directory: server
       # Every foreign key must point at columns the database made unique; prisma validate proves the Prisma side of that
