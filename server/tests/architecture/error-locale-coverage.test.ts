@@ -37,6 +37,11 @@ const FAMILIES: { name: string; pattern: RegExp }[] = [
   // The key is the second argument here; its own alternative, or it would read the field name.
   { name: 'fieldError(field, key)', pattern: /\bfieldError\s*\(\s*'[^']*'\s*,\s*'([^']+)'/g },
   { name: 'new AppError(status, key)', pattern: /new AppError\(\s*\d+\s*,\s*'([^']+)'/g },
+  // The one family that bypasses all of the above: a controller answering `errorResponse(res, status, 'key')` itself. Fifteen
+  // codes were reachable only this way and one of them - errors.backup_service_unavailable, from backup.controller.ts - had no
+  // message in either catalogue, so a clinic whose backup service was down read a generic sentence. It is read here so the next
+  // one cannot ship the same way.
+  { name: 'errorResponse(res, status, key)', pattern: /errorResponse\(\s*res\s*,\s*\d+\s*,\s*'([^']+)'/g },
 ];
 
 /**
