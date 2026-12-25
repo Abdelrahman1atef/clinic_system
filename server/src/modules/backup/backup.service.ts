@@ -149,6 +149,9 @@ export const previewRestore = (input: { artifact: string; user_id: string; organ
  */
 export const startRestore = (input: { artifact: string; token: string; phrase: string; operator: string; reason: string; user_id: string; organization_id: string; now?: Date }): { request_id: string } => {
   const now = input.now ?? new Date();
+  // Read before the token is spent: consuming removes it, so reading the point in time afterwards would always be null and the reason the service
+  // writes for a person who gave none would lose the sentence that says which backup's moment they restored.
+  const pointInTime = confirmedPointInTime(input.token);
   const verdict = consumeConfirmation({
     token: input.token,
     phrase: input.phrase,
@@ -158,7 +161,6 @@ export const startRestore = (input: { artifact: string; token: string; phrase: s
     now,
   });
   if (!verdict.ok) throw badRequest('errors.restore_confirmation_invalid', { code: verdict.reason });
-  const pointInTime = confirmedPointInTime(input.token);
   return local.requestRestore({
     artifact: input.artifact,
     operator: input.operator,
