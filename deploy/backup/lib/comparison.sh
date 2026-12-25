@@ -2,8 +2,9 @@
 # 079 WP-15 T122-05: the two readings the drill's verdict rests on - the comparison a cutover run reports, and whether that comparison says anything at all.
 #
 # Two empty results are equal, so without the shape check a restore that produced nothing would pass the row the drill exists to fail. Both live here rather
-# than inside rehearse-local.sh so they can be exercised without a cluster: deploy/backup/tests/comparison-shape.test.sh drives them through four inputs, one
-# good and three bad, and fails on every bad one. A check that is only ever seen passing is not a check.
+# than inside rehearse-local.sh so they can be exercised without a cluster: deploy/backup/tests/comparison-shape.test.sh carries one row per clause of the
+# shape check - a good comparison, then one input per clause that must fail for that clause and no other - plus the reason the check exists and three
+# inputs for comparison_of. A check that is only ever seen passing is not a check.
 comparison_of() { # stdin = the CLI's JSON; echoes the comparison object, or empty when the run did not complete
   sed -n '/^{/,$p' | tr -d '\n' | sed 's/^[^{]*//' | \
     node -e 'let raw=""; process.stdin.on("data", (c) => raw += c).on("end", () => {
