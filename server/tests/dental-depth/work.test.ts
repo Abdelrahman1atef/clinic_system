@@ -35,7 +35,9 @@ describe('dental depth: restorations, prosthetics and endodontics', () => {
     prisma.toothRecord.updateMany({ where: { dental_chart_id: chartId, tooth_number: { in: numbers } }, data: { status } });
   const putTooth = async (n: number, body: Record<string, unknown>) => request(app).put(`/api/v1/teeth/${(await record(n)).id}`).set(bearer(token)).send(body);
   const procedureCount = () => prisma.procedure.count({ where: { encounter_id: encounterId } });
-  const refusal = (key: string, field: string) => ({ field, message: msg(key) });
+  // A rule refusal from a procedure write names the tooth it is about - the tooth the work sits on, or for a span the covered
+  // tooth that refuses it. The two refusals about the covered set itself name none: no one tooth is at fault.
+  const refusal = (key: string, field: string, tooth?: number) => ({ field, message: msg(key), ...(tooth === undefined ? {} : { tooth_number: tooth }) });
 
   beforeAll(async () => {
     await resetDb();
@@ -67,7 +69,7 @@ describe('dental depth: restorations, prosthetics and endodontics', () => {
     expect(res.status).toBe(422);
     const allowed = { allowed: 'amalgam, composite, glass_ionomer, temporary' };
     expect(res.body.message).toBe(msgWith('dental.material_not_allowed', allowed));
-    expect(res.body.error).toEqual([{ field: 'dental.material_code', message: msgWith('dental.material_not_allowed', allowed) }]);
+    expect(res.body.error).toEqual([{ field: 'dental.material_code', message: msgWith('dental.material_not_allowed', allowed), tooth_number: 14 }]);
 
     expect((await addProcedure({ tooth_number: 14, dental: { kind: 'root_canal', material_code: 'composite' } })).status).toBe(422);
     expect((await addProcedure({ tooth_number: 14, dental: { kind: 'veneer', material_code: 'metal_ceramic' } })).status).toBe(422);
@@ -97,7 +99,7 @@ describe('dental depth: restorations, prosthetics and endodontics', () => {
 
     const crown = await addProcedure({ tooth_number: 19, dental: { kind: 'crown', parapulpal_pin: true } });
     expect(crown.status).toBe(422);
-    expect(crown.body.error).toEqual([refusal('dental.parapulpal_pin_not_allowed', 'dental.parapulpal_pin')]);
+    expect(crown.body.error).toEqual([refusal('dental.parapulpal_pin_not_allowed', 'dental.parapulpal_pin', 19)]);
     expect((await addProcedure({ tooth_number: 19, dental: { kind: 'filling', parapulpal_pin: 'yes' } })).status).toBe(400);
   });
 
@@ -137,20 +139,20 @@ describe('dental depth: restorations, prosthetics and endodontics', () => {
 
   it('applies table A.3: implants, missing teeth and retained roots take only their kinds (FR-039)', async () => {
     await setStatus([30], 'implant');
-    const kindRefusal = refusal('dental.kind_not_allowed_on_state', 'dental.kind');
-    expect((await addProcedure({ tooth_number: 30, dental: { kind: 'veneer' } })).body.error).toEqual([kindRefusal]);
+    const kindRefusal = (tooth: number) => refusal('dental.kind_not_allowed_on_state', 'dental.kind', tooth);
+    expect((await addProcedure({ tooth_number: 30, dental: { kind: 'veneer' } })).body.error).toEqual([kindRefusal(30)]);
     expect((await addProcedure({ tooth_number: 30, dental: { kind: 'healing_abutment' } })).status).toBe(201);
     expect((await addProcedure({ tooth_number: 30, dental: { kind: 'crown', material_code: 'metal_ceramic' } })).status).toBe(201);
 
     // Implant-only kinds are refused on a natural tooth; a crown is refused on a gap, a pontic accepted.
-    expect((await addProcedure({ tooth_number: 29, dental: { kind: 'locator_attachment' } })).body.error).toEqual([kindRefusal]);
+    expect((await addProcedure({ tooth_number: 29, dental: { kind: 'locator_attachment' } })).body.error).toEqual([kindRefusal(29)]);
     await setStatus([31], 'missing');
-    expect((await addProcedure({ tooth_number: 31, dental: { kind: 'crown' } })).body.error).toEqual([kindRefusal]);
+    expect((await addProcedure({ tooth_number: 31, dental: { kind: 'crown' } })).body.error).toEqual([kindRefusal(31)]);
     expect((await addProcedure({ tooth_number: 31, dental: { kind: 'bridge_pontic', material_code: 'zirconia' } })).status).toBe(201);
 
     // A retained root: extraction or post and core only.
     await request(app).post(`/api/v1/teeth/${(await record(28)).id}/conditions`).set(bearer(token)).send({ condition: 'retained_root', severity: 'moderate' });
-    expect((await addProcedure({ tooth_number: 28, tooth_surface: ['O'], dental: { kind: 'filling' } })).body.error).toEqual([kindRefusal]);
+    expect((await addProcedure({ tooth_number: 28, tooth_surface: ['O'], dental: { kind: 'filling' } })).body.error).toEqual([kindRefusal(28)]);
     expect((await addProcedure({ tooth_number: 28, dental: { kind: 'post_core', material_code: 'fibre' } })).status).toBe(201);
   });
 
@@ -168,7 +170,8 @@ describe('dental depth: restorations, prosthetics and endodontics', () => {
 
     const bar = await addProcedure({ tooth_number: 18, dental: { kind: 'bar_attachment', covered_teeth: [18, 23, 24] } });
     expect(bar.status).toBe(422);
-    expect(bar.body.error).toEqual([refusal('dental.kind_not_allowed_on_state', 'dental.covered_teeth')]);
+    // 23 is the covered tooth that refuses the bar (18 and 24 are the implants).
+    expect(bar.body.error).toEqual([refusal('dental.kind_not_allowed_on_state', 'dental.covered_teeth', 23)]);
     expect((await addProcedure({ tooth_number: 24, dental: { kind: 'bar_attachment', covered_teeth: [17, 18, 24] } })).status).toBe(201);
   });
 

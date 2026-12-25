@@ -104,7 +104,8 @@ describe('dental depth: condition detail', () => {
 
     const flags = await add(19, { condition: 'fracture', secondary: true, under_crown: true });
     expect(flags.status).toBe(422);
-    expect(flags.body.message).toBe(msg('errors.validation_error'));
+    // The envelope names the first reason; both travel in `error` (the generic key told a reader nothing).
+    expect(flags.body.message).toBe(msg('dental.caries_detail_only'));
     expect(flags.body.error).toEqual([refusal('dental.caries_detail_only', 'secondary'), refusal('dental.caries_detail_only', 'under_crown')]);
 
     // The false defaults are no detail at all.

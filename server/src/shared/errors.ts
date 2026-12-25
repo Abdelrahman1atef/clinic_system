@@ -31,6 +31,8 @@ export interface FieldFailure {
   field: string;
   key: string;
   params?: Record<string, string | number>;
+  /** The chart tooth the refusal is about, when it names one (`dental.*` rule refusals) — the client labels it. */
+  tooth_number?: number;
 }
 
 export const validationError = (fields: FieldFailure[]) => new AppError(400, 'errors.validation_error', fields);

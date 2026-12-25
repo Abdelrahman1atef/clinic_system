@@ -38,6 +38,7 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
       const fields = err.details.map((d) => ({
         field: d.field,
         message: t ? t(d.key, { field: t(`fields.${d.field}`, { defaultValue: d.field }), ...(d.params ?? {}), defaultValue: d.key }) : d.key,
+        ...(d.tooth_number === undefined ? {} : { tooth_number: d.tooth_number }),
       }));
       return errorResponse(res, err.status, err.messageKey, fields, err.params);
     }
