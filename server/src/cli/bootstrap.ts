@@ -17,6 +17,8 @@
  *   --owner-first-name <name>    optional (empty when nobody types one: a name is the person's, not a stand-in)
  *   --owner-last-name <name>     optional (as above)
  *   --set-password <email>       instead of creating: set this clinic Owner's password again, from this machine (079, #153)
+ *   --set-specialty <slug>       instead of creating: set this clinic's specialty again, from this machine (079 recovery) — the
+ *                                repair for the one answer the setup takes and the app cannot change afterwards
  *   --owner-is-provider          optional flag: the Owner also treats patients (049, MVP v1.47 §5 SR8 — created with
  *                                *Is provider*, so a solo doctor-owner books and starts visits without visiting *Users*)
  *
@@ -256,6 +258,21 @@ export const setPasswordTarget = (argv: string[]): string | null => {
   // person believing they asked for something.
   const rest = argv.filter((arg) => arg !== '--set-password' && arg !== value);
   if (rest.length > 0) throw new BootstrapRefusal('--set-password takes one thing, the Owner\'s e-mail, and it was also given ' + rest.join(' '));
+  return value;
+};
+
+/**
+ * 079 (specialty at setup, recovery): `--set-specialty <slug>`, or null when the flag is not there. Read from the same argv as the rest, and one value
+ * only, for the reason `--set-password` reads one: `--set-specialty x --org-name y` used to accept the first and ignore the second, and a flag that is
+ * ignored is a person believing they asked for something.
+ */
+export const setSpecialtyTarget = (argv: string[]): string | null => {
+  const at = argv.indexOf('--set-specialty');
+  if (at === -1) return null;
+  const value = argv[at + 1];
+  if (value === undefined || value.startsWith('--')) throw new BootstrapRefusal('--set-specialty needs the registry slug of a specialty after it');
+  const rest = argv.filter((arg) => arg !== '--set-specialty' && arg !== value);
+  if (rest.length > 0) throw new BootstrapRefusal('--set-specialty takes one thing, the specialty\'s slug, and it was also given ' + rest.join(' '));
   return value;
 };
 
@@ -516,6 +533,50 @@ export const runSetPassword = async (email: string, password: string) => {
   return { email: normalized };
 };
 
+/**
+ * 079 (specialty at setup): the repair for the one answer the setup takes and the product cannot change.
+ *
+ * The specialty is asked once, at install, because the modules a clinic runs follow it and no screen changes it afterwards. When that single answer
+ * is wrong - a dermatology clinic installed as a dental one - this is the way back: the same command, run again on the machine by someone who is
+ * already an administrator on it, writing the specialty the setup would have written. It writes through `assignInitial`, the writer
+ * `createOrganization` uses at install, so a clinic repaired here holds exactly what a correctly answered setup would have left, and the product
+ * gains no second way to write it. `organization.type` is left as the install set it: it decides the default specialty at creation and nothing
+ * afterwards, while the modules follow the specialty itself.
+ *
+ * Refuses: an empty slug; a slug this build's registry does not hold; an installation that holds no clinic.
+ */
+export const runSetSpecialty = async (slug: string) => {
+  const normalized = slug.trim().toLowerCase();
+  if (normalized === '') throw new BootstrapRefusal('--set-specialty needs the registry slug of a specialty, for example ' + DEFAULT_SPECIALTY);
+  const specialty = await specialtyService.bySlug(normalized);
+  if (!specialty) {
+    throw new BootstrapRefusal(
+      `--set-specialty "${normalized}" is not a specialty this build knows: pass the slug the registry holds (for example ${DEFAULT_SPECIALTY})`,
+    );
+  }
+  // Single-tenant: the one clinic this installation holds, read the way the bootstrap reads it - through the audited bypass client, because this
+  // runs before any organisation is known.
+  const organization = await withBypass('bootstrap', (client) => client.organization.findFirst({ orderBy: { created_at: 'asc' } }));
+  if (!organization) throw new BootstrapRefusal('this installation holds no clinic to set a specialty on - run the setup first');
+  await runAsOrganization(organization.id, async () => {
+    await specialtyService.assignInitial(organization.id, [{ specialty_id: specialty.id, is_primary: true }]);
+    // The same record a password reset leaves: who did it is nobody the product knows, and what changed is a clinic's whole set of modules.
+    await auditService.record({
+      organization_id: organization.id,
+      branch_id: null,
+      user_id: null,
+      system_actor: true,
+      action: 'update',
+      entity_type: 'organization',
+      entity_id: organization.id,
+      description: 'specialty set (offline, from this machine)',
+      changes: null,
+    });
+  });
+  // The slug the registry matched, which is the one normalized here: `bySlug` selects the id and the module coverage, not the slug back.
+  return { organization: organization.name, specialty: normalized };
+};
+
 const main = async () => {
   const argv = process.argv.slice(2);
   const reportFile = reportFilePath(argv);
@@ -541,6 +602,15 @@ const main = async () => {
       const password = await resolvePassword();
       const changed = await runSetPassword(setFor, password);
       console.log(`password set: ${changed.email}`);
+      return;
+    }
+    // 079 (recovery): `--set-specialty <slug>` is the third thing this one command does, and like `--set-password` it is not a bootstrap: there is
+    // no clinic to create and no `--org-name` to require, and the machine whose clinic exists with the wrong specialty is exactly the machine that
+    // needs it.
+    const setSpecialty = setSpecialtyTarget(argv);
+    if (setSpecialty !== null) {
+      const changed = await runSetSpecialty(setSpecialty);
+      console.log(`specialty set: ${changed.specialty} for ${changed.organization}`);
       return;
     }
     const args = parseArgs(argv, readArgsFile(process.env.BOOTSTRAP_ARGS_FILE));
