@@ -35,7 +35,12 @@ export interface ServiceStatus {
   verdict: 'ok' | 'late' | 'failing' | 'blocked' | 'stalled' | 'never-run' | 'unreadable' | 'not-configured';
   reasons: string[];
   service: { started_at: string | null; last_tick_at: string | null; account: string | null };
-  settings: { path: string | null; source: 'config.json' | 'env' | 'none'; updated_at: string | null; error: string | null };
+  /**
+   * #749: `same_device` is the setup's own answer - the destination is on the clinic data's disk and its operator accepted what such a copy survives.
+   * The server publishes it (`ProductStatus.settings`), and the card says the same sentence beside the destination. Optional, because a status document
+   * written before the field existed is still a status this screen has to render.
+   */
+  settings: { path: string | null; source: 'config.json' | 'env' | 'none'; updated_at: string | null; error: string | null; same_device?: boolean };
   last_attempt: ServiceAttempt | null;
   last_success: ServiceAttempt | null;
   last_failure: ServiceAttempt | null;
