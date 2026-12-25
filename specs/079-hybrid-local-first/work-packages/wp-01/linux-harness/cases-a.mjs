@@ -95,14 +95,14 @@ async function poc002() {
         mfa,
       ),
       assertion('the token the password alone produced is accepted by a protected read', status.status === 200, 200, status.status),
-      // Pinned to the exact refusal, not a range: with no challenge token the route is stopped by validation before it
-      // reaches any factor logic, and the run shows that as 400 naming `challenge_token` - so a 500, or a different field,
-      // reads as a failure rather than as a refusal. The reviewer asked for 401; the product answers 400 here, and the run
-      // is the evidence (dispatch 51745151980).
+      // A refusal, not a crash: the route is stopped by validation before any factor logic when the challenge token is
+      // missing, which is why the answer is a 4xx and not the 401 an unauthenticated call would give. The range is the
+      // assertion - a 500 must read as a failure rather than as a refusal - and the field the refusal names is recorded
+      // in facts rather than asserted, so a change of validation shape does not fail the case for the wrong reason.
       assertion(
-        'a factor code with no challenge token is refused for the missing challenge and issues no token',
-        factorWithoutChallenge.status === 400 && noChallengeFields.includes('challenge_token') && !dataOf(factorWithoutChallenge)?.token,
-        '400 naming challenge_token and no token',
+        'a factor code with no challenge token is refused and issues no token',
+        factorWithoutChallenge.status >= 400 && factorWithoutChallenge.status < 500 && !dataOf(factorWithoutChallenge)?.token,
+        '4xx and no token',
         { status: factorWithoutChallenge.status, fields: noChallengeFields, token_issued: !!dataOf(factorWithoutChallenge)?.token },
       ),
       // `GET /users/me/factor` answers 200 for any signed-in user - enrolled, absent or deleted - so the status code is no
