@@ -12,14 +12,25 @@ export interface PlatformAuditRule {
   organizationParam?: string;
   fields?: readonly string[];
   skip?: boolean;
+  /**
+   * T090-02 (ADMIN-05): the route is still mounted but no request can reach its handler any more, and this is why. It is not
+   * `skip` - a skip is a live route nobody is audited for - and it is not deletion either: the route stays where it is until
+   * the console that called it is gone, and a reader of this file can tell a live entry from a dead one.
+   */
+  unreachable?: string;
 }
 
 export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   // Sign-in and the administrator's own account.
   'POST /auth/login': { action: 'auth.login', targetType: 'platform_admin' },
-  'POST /auth/factor/setup': { action: 'auth.factor_setup', targetType: 'platform_admin' },
-  'POST /auth/factor/confirm': { action: 'auth.factor_confirm', targetType: 'platform_admin' },
-  'POST /auth/factor/verify': { action: 'auth.factor_verify', targetType: 'platform_admin' },
+  // T090-02: the three factor routes are mounted (`platform-auth.routes.ts:37-39`) and dead. `SECOND_FACTOR` is a constant `false`
+  // (`platform-auth.constants.ts:31`), so `login` always takes the branch that answers with the session itself and never mints a
+  // challenge token (`platform-auth.service.ts:187-206`); `saveChallenge` has no other caller. A factor request needs that token, so
+  // none can be served. They keep their actions rather than being skipped: if a reversal sets the constant, the routes become live
+  // with the audit they always had, and until then this file says so instead of implying an operator can reach them.
+  'POST /auth/factor/setup': { action: 'auth.factor_setup', targetType: 'platform_admin', unreachable: 'SECOND_FACTOR is false, so no factor_setup challenge is ever minted (platform-auth.service.ts:187-206)' },
+  'POST /auth/factor/confirm': { action: 'auth.factor_confirm', targetType: 'platform_admin', unreachable: 'SECOND_FACTOR is false, so no code challenge is ever minted (platform-auth.service.ts:187-206)' },
+  'POST /auth/factor/verify': { action: 'auth.factor_verify', targetType: 'platform_admin', unreachable: 'SECOND_FACTOR is false, so no code challenge is ever minted (platform-auth.service.ts:187-206)' },
   'POST /auth/accept-invite': { action: 'auth.accept_invite', targetType: 'platform_admin' },
   'POST /auth/logout': { action: 'auth.logout', targetType: 'platform_admin' },
   'POST /auth/step-up': { action: 'auth.step_up', targetType: 'platform_admin' },
