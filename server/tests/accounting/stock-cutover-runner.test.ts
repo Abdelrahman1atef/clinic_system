@@ -11,6 +11,7 @@ import { prepareBookSetup } from '../../src/modules/accounting/book-setup.servic
 import { STARTER_CHART } from '../../src/modules/accounting/starter-chart';
 import { requireStockCutover, runStockCutover } from '../../src/modules/accounting/stock-cutover-runner.service';
 import { comparisonOf, parseArgs, runCutoverForOrganization } from '../../src/cli/cutover-run';
+import { prepareCutoverFixture } from '../../src/cli/cutover-drill-fixture';
 
 /**
  * 079 WP-15 T122-04 (G70 FR-061, INV-09, INV-12): the cutover runner - once per organisation, resuming without duplicating, refusing rather than
@@ -232,6 +233,43 @@ describe('the cutover runner (T122-04)', () => {
     // And the CLI is argument parsing around that call: a missing flag is a usage error, not a cutover.
     expect(() => parseArgs(['--organization', org.organizationId])).toThrow(/usage/);
     expect(parseArgs(['--organization', org.organizationId, '--actor', org.userId, '--map']).map).toBe(true);
+  });
+
+  it('cuts a clinic over end to end from the drill fixture, through the CLI, with no book of its own to start from', async () => {
+    // The drill's own path: an organisation with nothing but a branch, seeded by the fixture through the real services, then cut over by the CLI. This is
+    // the whole chain the rehearsal stage runs, minus docker.
+    const org = await seedClinic('runner-drill@test.clinic');
+    const fixture = await prepareCutoverFixture({ organizationId: org.organizationId, actorId: org.userId, items: 3 });
+    expect(fixture.items).toBe(3);
+    // The fixture leaves the book un-activated and with a chart: activating is the cutover's job, not the fixture's.
+    const book = await prisma.accountingBook.findUnique({ where: { organization_id: org.organizationId }, select: { id: true, activated_at: true } });
+    expect(book?.activated_at).toBeNull();
+
+    const run = await runCutoverForOrganization({ organizationId: org.organizationId, actorId: org.userId, map: true, fingerprint: 'a'.repeat(64), instant: new Date('2026-01-05T00:00:00.000Z') });
+    expect(run.status).toBe('completed');
+    expect(run.comparison?.afterTotalMinor).toBe('30000');
+    expect(run.carried).toEqual([fixture.branchId]);
+    expect(await prisma.accountingJournal.count({ where: { organization_id: org.organizationId, book_id: fixture.bookId } })).toBe(1);
+  });
+
+  it('reports the same comparison for the same book and a different one for a different book, so the drill can fail', async () => {
+    // The drill compares the run before a restore with the run after it as JSON, and passes only when the two are equal. A comparison that came back equal
+    // whatever it was given would make that verdict decorative, so here is the same comparison over two books that differ by one item's stock.
+    const seedRun = async (email: string, items: number) => {
+      const org = await seedClinic(email);
+      const fixture = await prepareCutoverFixture({ organizationId: org.organizationId, actorId: org.userId, items });
+      const run = await runCutoverForOrganization({ organizationId: org.organizationId, actorId: org.userId, map: true, fingerprint: 'a'.repeat(64), instant: new Date('2026-01-05T00:00:00.000Z') });
+      return JSON.stringify(comparisonOf(run));
+    };
+    const small = await seedRun('runner-drill-small@test.clinic', 2);
+    const same = await seedRun('runner-drill-same@test.clinic', 2);
+    const larger = await seedRun('runner-drill-larger@test.clinic', 3);
+
+    // Two clinics with the same book compare equal - the branch ids differ, so the comparison is equal only in the numbers it is meant to compare.
+    const withoutBranch = (json: string) => JSON.stringify(JSON.parse(json), (key, value) => (key === 'branchId' ? undefined : value));
+    expect(withoutBranch(same)).toBe(withoutBranch(small));
+    // And one item's difference shows: the totals move, so the drill's equality check reports a difference.
+    expect(withoutBranch(larger)).not.toBe(withoutBranch(small));
   });
 
   it('holds the organisation while it runs, so two callers cannot cut over the same book at once', async () => {

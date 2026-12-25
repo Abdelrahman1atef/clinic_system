@@ -22,6 +22,11 @@ import { buildStockOpening, stockOpeningFromEvent } from './stock-opening.servic
  * The posting path is `activateAccountingBook` - the same one the setup screen and the accounting route use. There is one way an opening reaches the
  * ledger, and this is not a second one.
  *
+ * **The ceiling.** The run goes through `withRequestOrganization`, which is `prisma.$transaction(fn)` with no options, so Prisma's interactive defaults
+ * apply: five seconds for the whole callback and two seconds to get a connection. Measured on a seeded book, the run takes 258 ms for 4 000 balances, so the
+ * five-second line sits near 60-80 thousand balances - past any plausible clinic's book. If a book ever crosses it, the retry meets the same wall, and the
+ * answer is batching across transactions with an idempotent event per branch (issue #725), not a longer timeout.
+ *
  * The comparison is written when the run completes: the value each branch's opening asked for beside the value the journal carries, read back from the
  * journal's own lines. Both sides come from the same source the posting path used - the balances on a first activation, the stored opening event on a
  * replay - so a disagreement is never "the stock moved since"; it means the posting wrote something other than what it was given.

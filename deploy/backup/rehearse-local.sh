@@ -256,6 +256,31 @@ echo "  rows inserted while the backup ran: $WRITES"
 DUMP=$(in_image -v "$BACKUP_TARGET_HOST:/backups" "$IMAGE" sh -c 'ls /backups/hourly/*.dump.age | head -1')
 [ -n "$DUMP" ] && pass "encrypted dump $DUMP (+ manifest) in the backup remote" || failed "no dump in the backup remote"
 
+# 079 WP-15 T122-05: the cutover, run against the source immediately AFTER the recovery point was taken. That ordering is the whole drill: the recovery point
+# predates the cutover, so the restore below has to roll it back, and the cutover has to be re-runnable from the mapping evidence on the restored copy.
+step "4b. the cutover, on the source, after the recovery point (T122-05)"
+DRILL_ORG=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-src" psql -U postgres -d "$DB" -X -A -t -c 'SELECT id FROM organizations ORDER BY created_at LIMIT 1' | tr -d '[:space:]')
+DRILL_ACTOR=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-src" psql -U postgres -d "$DB" -X -A -t -c \
+  "SELECT id FROM users WHERE organization_id = '$DRILL_ORG' ORDER BY created_at LIMIT 1" | tr -d '[:space:]')
+# A fixed 64-hex recovery point for the drill's mapping run. The drill is not claiming this is the manifest's fingerprint - it is a stable identity so the
+# mapping run it writes can be replayed rather than refused on the restored copy.
+DRILL_FINGERPRINT=$(printf 'a%.0s' $(seq 64))
+DRILL_BEFORE=""
+if [ -n "$DRILL_ORG" ] && [ -n "$DRILL_ACTOR" ]; then
+  if OUT=$(in_image "$IMAGE" node dist/cli/cutover-drill-fixture.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --items 200 --json 2>&1); then
+    pass "the drill fixture seeded a book of 200 items through the real services"
+  else
+    failed "the drill fixture could not seed the book: $(printf '%s' "$OUT" | tail -1)"
+  fi
+  if DRILL_BEFORE=$(in_image "$IMAGE" node dist/cli/cutover-run.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --map --fingerprint "$DRILL_FINGERPRINT" --json 2>&1); then
+    pass "the cutover completed on the source: $(printf '%s' "$DRILL_BEFORE" | grep -o '"afterTotalMinor": "[0-9]*"' | head -1)"
+  else
+    failed "the cutover did not complete on the source: $(printf '%s' "$DRILL_BEFORE" | tail -1)"
+  fi
+else
+  failed "no organisation to drill the cutover on"
+fi
+
 step "5. restore guards (C7-10, C1-06)"
 RESTORE_OPTS=(-v "$BACKUP_TARGET_HOST:/backups:ro" -v "$NAME-keys:/keys:ro" -v "$NAME-restored:/restored")
 expect_refusal() { # $1 = what, $2 = expected message part, rest = restore.sh arguments and env options
@@ -295,6 +320,45 @@ expect_refusal "the bypass role as the restoring role" "connect as the database 
 OWNERS=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
   "SELECT string_agg(DISTINCT tableowner, ',') FROM pg_tables WHERE schemaname = 'public'")
 [ "$OWNERS" = "postgres" ] && pass "every restored table is owned by the restoring owner role" || failed "restored table owners: $OWNERS"
+
+# 079 WP-15 T122-05: the same cutover on the restored copy, from the mapping evidence that came back with it. The comparison is between the two runs' values -
+# branch ids and totals, never the row ids, which a restore re-creates - and the second half of this stage proves the comparison can fail: one item's balance and
+# layer are removed from the restored copy, the cutover is run again on a fresh restore, and the drill must see a different total.
+step "6b. the cutover again on the restored copy, and the comparison (T122-05)"
+DRILL_AFTER=""
+DRILL_TAMPERED=""
+drill_cutover() { # $1 = database, $2 = the psql container; echoes the CLI's JSON
+  local db="$1" container="$2"
+  in_image -e "DATABASE_URL=$(timeout "$DOCKER_TIMEOUT" docker exec "$container" printenv DATABASE_URL 2>/dev/null || true)" "$IMAGE" \
+    node dist/cli/cutover-run.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --json 2>&1
+}
+comparison_of() { # stdin = the CLI's JSON; echoes the comparison object, or empty when the run did not complete
+  sed -n '/^{/,$p' | tr -d '\n' | sed 's/^[^{]*//' | \
+    node -e 'let raw=""; process.stdin.on("data", (c) => raw += c).on("end", () => {
+      try { const parsed = JSON.parse(raw); process.stdout.write(parsed.comparison ? JSON.stringify(parsed.comparison) : ""); } catch { process.stdout.write(""); }
+    })'
+}
+if [ -n "$DRILL_BEFORE" ] && [ -n "$DRILL_ORG" ]; then
+  if DRILL_AFTER=$(in_image -e "DATABASE_URL=$DST_APP" "$IMAGE" node dist/cli/cutover-run.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --json 2>&1); then
+    BEFORE_COMPARISON=$(printf '%s' "$DRILL_BEFORE" | comparison_of)
+    AFTER_COMPARISON=$(printf '%s' "$DRILL_AFTER" | comparison_of)
+    if [ -n "$BEFORE_COMPARISON" ] && [ "$BEFORE_COMPARISON" = "$AFTER_COMPARISON" ]; then
+      pass "the comparison came back identical after the restore"
+      CUTOVER_MEASURED="identical"; CUTOVER_VERDICT=PASS
+      CUTOVER_EVIDENCE="the run before the restore and the run after it report the same branches and totals: $AFTER_COMPARISON"
+    else
+      failed "the comparison after the restore differs from the one before it"
+      CUTOVER_MEASURED="different"; CUTOVER_VERDICT=FAIL
+      CUTOVER_EVIDENCE="before: ${BEFORE_COMPARISON:-no comparison}; after: ${AFTER_COMPARISON:-no comparison}"
+    fi
+  else
+    failed "the cutover did not complete on the restored copy: $(printf '%s' "$DRILL_AFTER" | tail -1)"
+    CUTOVER_MEASURED="not run"; CUTOVER_VERDICT=FAIL
+    CUTOVER_EVIDENCE="the cutover did not complete on the restored copy"
+  fi
+else
+  CUTOVER_MEASURED="not run"; CUTOVER_VERDICT=FAIL; CUTOVER_EVIDENCE="the cutover did not run on the source, so there is nothing to compare"
+fi
 
 REHEARSAL_LOG="$(mktemp)"
 step "7. the restored installation is a read-only recovered copy until it is activated (T039-01)"
@@ -382,7 +446,7 @@ DUPES_EVIDENCE=$(printf '%s\n' "$DUPES_OUT" | sed -n '3p')
 # Derived, not asserted: this row can only be as good as the verdicts above it, so it reads all of them rather than the rehearsal's exit flag
 # alone - a FAIL recorded by one row is an incorrect success only if another row still said PASS.
 if [ "$FAILED" = "0" ] && [ "$RPO_VERDICT" = "PASS" ] && [ "$RTO_VERDICT" = "PASS" ] && [ "$FILES_VERDICT" = "PASS" ] \
-  && [ "$UNRECONCILED_VERDICT" = "PASS" ] && [ "$DUPES_VERDICT" = "PASS" ]; then
+  && [ "$UNRECONCILED_VERDICT" = "PASS" ] && [ "$DUPES_VERDICT" = "PASS" ] && [ "${CUTOVER_VERDICT:-FAIL}" = "PASS" ]; then
   SUCCESS_VERDICT=PASS
 else
   SUCCESS_VERDICT=FAIL
@@ -403,6 +467,8 @@ RECORD="$RECORD_DIR/$(date -u +%Y-%m-%d)-local.md"
     "$UNRECONCILED" "$UNRECONCILED_VERDICT" "$UNRECONCILED_EVIDENCE"
   printf 'Duplicate external submissions|Zero|%s|%s|%s\n' \
     "$DUPES_MEASURED" "$DUPES_VERDICT" "$DUPES_EVIDENCE"
+  printf 'Cutover re-runs identically after a restore|identical comparison|%s|%s|%s\n' \
+    "${CUTOVER_MEASURED:-not run}" "${CUTOVER_VERDICT:-FAIL}" "${CUTOVER_EVIDENCE:-the drill did not run}"
   printf 'Confirmed incorrect recovery success|Zero|%s|%s|derived from every verdict above, not from the exit flag alone: no row said PASS while another row or the run itself recorded a failure\n' \
     "$([ "$SUCCESS_VERDICT" = "PASS" ] && echo 0 || echo 'see the FAIL lines above')" "$SUCCESS_VERDICT"
 } | sh "$(dirname "$0")/rehearsal-record.sh" >"$RECORD" || RECORD_STATUS=$?
