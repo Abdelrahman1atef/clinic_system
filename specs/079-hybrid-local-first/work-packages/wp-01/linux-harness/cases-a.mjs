@@ -63,6 +63,7 @@ async function poc002() {
   // one that used to open a session cannot mint a token without the challenge nothing hands out any more.
   const factorWithoutChallenge = await call('POST', '/api/v1/auth/factor/verify', { body: { code: '000000' } });
   const storedFactor = token ? await call('GET', '/api/v1/users/me/factor', { token }) : { status: null, json: null };
+  const storedFactorBody = dataOf(storedFactor) ?? null;
   const session = await signIn('owner', { force: true });
   const status = await call('GET', '/api/v1/auth/status', { token: session.token });
   return caseResult({
@@ -94,17 +95,23 @@ async function poc002() {
       assertion('the token the password alone produced is accepted by a protected read', status.status === 200, 200, status.status),
       assertion(
         'a factor code with no challenge token issues no token',
-        factorWithoutChallenge.status >= 400 && !dataOf(factorWithoutChallenge)?.token,
-        '4xx and no token',
+        factorWithoutChallenge.status === 401 && !dataOf(factorWithoutChallenge)?.token,
+        '401 and no token',
         { status: factorWithoutChallenge.status, token_issued: !!dataOf(factorWithoutChallenge)?.token },
       ),
-      assertion('the stored factor is untouched: its route still answers', storedFactor.status === 200, 200, storedFactor.status),
+      // `GET /users/me/factor` answers 200 for any signed-in user - enrolled, absent or deleted - so the status code is no
+      // assertion about a factor at all: the body is. Nothing is enrolled on this seed and no profile asks for a factor
+      // (#694), so `enrolled` and `required` are false and a factor that does not exist has no recovery codes. Each field
+      // can only hold that one value here, which is why they are asserted by value instead of being left in facts.
+      assertion('no factor is enrolled for the owner', storedFactorBody?.enrolled === false, false, storedFactorBody?.enrolled ?? null),
+      assertion('no profile asks the owner for a factor', storedFactorBody?.required === false, false, storedFactorBody?.required ?? null),
+      assertion('a factor that is not enrolled has no recovery codes', storedFactorBody?.recovery_codes_left === 0, 0, storedFactorBody?.recovery_codes_left ?? null),
     ],
     facts: {
       owner_email: ACCOUNTS.owner,
       challenge,
       capabilities_mfa: mfa,
-      stored_factor: dataOf(storedFactor) ?? null,
+      stored_factor: storedFactorBody,
       wrong_password: { status: badPassword.status, error: errorOf(badPassword) },
       factor_code_without_challenge: { status: factorWithoutChallenge.status, error: errorOf(factorWithoutChallenge) },
       sign_in_steps: session.steps,

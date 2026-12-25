@@ -68,8 +68,13 @@ function Invoke-Wp01Case {
         (New-Assertion 'the payload says the second factor is off for this installation' ($mfa -eq $false) $false $mfa),
         (New-Assertion 'the refresh cookie is httpOnly' ($null -ne $refresh -and $refresh.HttpOnly -eq $true) 'clinic_rt httpOnly' ($cookieFacts | ConvertTo-Json -Compress)),
         (New-Assertion 'a second sign-in asks for no challenge and gets a session' ($secondLogin.Status -eq 200 -and $null -eq $secondChallenge -and $null -ne $secondToken) '200, no challenge, a token' ('status=' + $secondLogin.Status + ' challenge=' + ($null -ne $secondChallenge) + ' token=' + ($null -ne $secondToken))),
-        (New-Assertion 'a factor code with no challenge token issues no token' ($noChallenge.Status -ge 400 -and $null -eq (ConvertFrom-ApiBody $noChallenge).token) '4xx and no token' ('status=' + $noChallenge.Status + ' token=' + ($null -ne (ConvertFrom-ApiBody $noChallenge).token))),
-        (New-Assertion 'the stored factor is untouched: its route still answers' ($factor.Status -eq 200) 200 $factor.Status)
+        (New-Assertion 'a factor code with no challenge token issues no token' ($noChallenge.Status -eq 401 -and $null -eq (ConvertFrom-ApiBody $noChallenge).token) '401 and no token' ('status=' + $noChallenge.Status + ' token=' + ($null -ne (ConvertFrom-ApiBody $noChallenge).token))),
+        # GET /users/me/factor answers 200 for any signed-in user - enrolled, absent or deleted - so the status code is no
+        # assertion about a factor at all: the body is. Nothing is enrolled on this seed and no profile asks for a factor
+        # (#694), so enrolled and required are both false and a factor that does not exist has no recovery codes.
+        (New-Assertion 'no factor is enrolled for the owner' ($factorBody.data.enrolled -eq $false) $false $factorBody.data.enrolled),
+        (New-Assertion 'no profile asks the owner for a factor' ($factorBody.data.required -eq $false) $false $factorBody.data.required),
+        (New-Assertion 'a factor that is not enrolled has no recovery codes' ($factorBody.data.recovery_codes_left -eq 0) 0 $factorBody.data.recovery_codes_left)
     )
     return New-CaseResult -Id 'POC-002' -Status 'pass' -Assertions $assertions -Facts @{ cookies = $cookieFacts; capabilities_mfa = $mfa; stored_factor = $factorBody }
 }
