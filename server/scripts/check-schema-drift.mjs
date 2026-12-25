@@ -15,6 +15,10 @@
  * The hash is what makes renames inside a class fail: a count alone would let one renamed index in and
  * one renamed index out without a peep.
  *
+ * The other half of the same question is scripts/check-foreign-keys.mjs: this one compares the schema with the migrations,
+ * that one proves every foreign key the migrations create points at a column set they also made unique. Both are needed and
+ * neither needs a database except this one, which needs a shadow database for `prisma migrate diff`.
+ *
  * Usage:
  *   node scripts/check-schema-drift.mjs                 # check, exit 1 on drift beyond the baseline
  *   node scripts/check-schema-drift.mjs --print         # print the baseline this tree produces

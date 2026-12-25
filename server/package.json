@@ -19,6 +19,7 @@
     "db:snapshot:export": "tsx src/cli/db-snapshot.ts export",
     "db:snapshot:import": "tsx src/cli/db-snapshot.ts import",
     "prisma:generate": "prisma generate",
+    "check:foreign-keys": "node scripts/check-foreign-keys.mjs",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:baseline": "prisma migrate resolve --applied 0_init",
