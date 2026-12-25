@@ -45,6 +45,8 @@ SRC_STORE="postgresql://app_session_store:$STORE_PW@$NAME-src:5432/$DB?schema=pu
 # needs the queue's connection - and the queue refuses to start without it rather than falling back to the bypass role.
 SRC_QUEUE="postgresql://app_queue:$QUEUE_PW@$NAME-src:5432/$DB?schema=public"
 DST_OWNER="postgresql://postgres:$PG_PW@$NAME-dst:5432/$TARGET_DB?schema=public"
+# The restored installation's application role, which the restore re-creates: the drill runs the cutover on the recovered copy as the clinic would.
+DST_APP="postgresql://clinic_app:$APP_PW@$NAME-dst:5432/$TARGET_DB?schema=public"
 DST_BYPASS="postgresql://clinic_bypass:$BYPASS_PW@$NAME-dst:5432/$TARGET_DB?schema=public"
 
 FAILED=0
@@ -267,15 +269,15 @@ DRILL_ACTOR=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-src" psql -U postgres
 DRILL_FINGERPRINT=$(printf 'a%.0s' $(seq 64))
 DRILL_BEFORE=""
 if [ -n "$DRILL_ORG" ] && [ -n "$DRILL_ACTOR" ]; then
-  if OUT=$(in_image "$IMAGE" node dist/cli/cutover-drill-fixture.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --items 200 --json 2>&1); then
+  if OUT=$(in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/cutover-drill-fixture.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --items 200 --json 2>&1); then
     pass "the drill fixture seeded a book of 200 items through the real services"
   else
-    failed "the drill fixture could not seed the book: $(printf '%s' "$OUT" | tail -1)"
+    failed "the drill fixture could not seed the book: $(printf '%s' "$OUT" | grep -v '^$' | tail -4 | tr '\n' ' ')"
   fi
-  if DRILL_BEFORE=$(in_image "$IMAGE" node dist/cli/cutover-run.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --map --fingerprint "$DRILL_FINGERPRINT" --json 2>&1); then
+  if DRILL_BEFORE=$(in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/cutover-run.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --map --fingerprint "$DRILL_FINGERPRINT" --json 2>&1); then
     pass "the cutover completed on the source: $(printf '%s' "$DRILL_BEFORE" | grep -o '"afterTotalMinor": "[0-9]*"' | head -1)"
   else
-    failed "the cutover did not complete on the source: $(printf '%s' "$DRILL_BEFORE" | tail -1)"
+    failed "the cutover did not complete on the source: $(printf '%s' "$DRILL_BEFORE" | grep -v '^$' | tail -4 | tr '\n' ' ')"
   fi
 else
   failed "no organisation to drill the cutover on"
@@ -374,7 +376,7 @@ if [ -n "$DRILL_BEFORE" ] && [ -n "$DRILL_ORG" ]; then
       CUTOVER_EVIDENCE="before: ${BEFORE_COMPARISON:-no comparison}; after: ${AFTER_COMPARISON:-no comparison}"
     fi
   else
-    failed "the cutover did not complete on the restored copy: $(printf '%s' "$DRILL_AFTER" | tail -1)"
+    failed "the cutover did not complete on the restored copy: $(printf '%s' "$DRILL_AFTER" | grep -v '^$' | tail -4 | tr '\n' ' ')"
     CUTOVER_MEASURED="not run"; CUTOVER_VERDICT=FAIL
     CUTOVER_EVIDENCE="the cutover did not complete on the restored copy"
   fi
