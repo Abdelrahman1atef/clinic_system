@@ -338,11 +338,33 @@ comparison_of() { # stdin = the CLI's JSON; echoes the comparison object, or emp
       try { const parsed = JSON.parse(raw); process.stdout.write(parsed.comparison ? JSON.stringify(parsed.comparison) : ""); } catch { process.stdout.write(""); }
     })'
 }
+# Two empty results are equal, and a restore that produced nothing would pass the row this drill exists to fail. So the shape is checked before the two are
+# compared: at least one branch, the numbers present, and a total that is not zero.
+comparison_shaped() { # $1 = the comparison JSON; true when it says something
+  printf '%s' "$1" | node -e 'let raw=""; process.stdin.on("data", (c) => raw += c).on("end", () => {
+    try {
+      const parsed = JSON.parse(raw);
+      const ok = Array.isArray(parsed.branches) && parsed.branches.length > 0
+        && parsed.branches.every((branch) => typeof branch.branchId === "string" && typeof branch.beforeValueMinor === "string"
+          && typeof branch.afterValueMinor === "string" && typeof branch.agree === "boolean")
+        && typeof parsed.beforeTotalMinor === "string" && typeof parsed.afterTotalMinor === "string"
+        && Number(parsed.afterTotalMinor) > 0;
+      process.exit(ok ? 0 : 1);
+    } catch { process.exit(1); }
+  })'
+}
+# No tamper step here on purpose: re-running a completed cutover to show a different number would mean clearing the execution, its steps, the opening event,
+# the journals and the periods first, and a drill that mutates seven tables to make a point is a liability. The discrimination is proven in the runner suite
+# instead ("reports the same comparison for the same book and a different one for a different book"), where it runs on every push.
 if [ -n "$DRILL_BEFORE" ] && [ -n "$DRILL_ORG" ]; then
   if DRILL_AFTER=$(in_image -e "DATABASE_URL=$DST_APP" "$IMAGE" node dist/cli/cutover-run.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --json 2>&1); then
     BEFORE_COMPARISON=$(printf '%s' "$DRILL_BEFORE" | comparison_of)
     AFTER_COMPARISON=$(printf '%s' "$DRILL_AFTER" | comparison_of)
-    if [ -n "$BEFORE_COMPARISON" ] && [ "$BEFORE_COMPARISON" = "$AFTER_COMPARISON" ]; then
+    if ! comparison_shaped "$BEFORE_COMPARISON" || ! comparison_shaped "$AFTER_COMPARISON"; then
+      failed "a comparison is empty or not shaped as expected, so comparing the two would pass on nothing"
+      CUTOVER_MEASURED="empty"; CUTOVER_VERDICT=FAIL
+      CUTOVER_EVIDENCE="before: ${BEFORE_COMPARISON:-none}; after: ${AFTER_COMPARISON:-none} - a comparison with no branches or a zero total proves nothing"
+    elif [ "$BEFORE_COMPARISON" = "$AFTER_COMPARISON" ]; then
       pass "the comparison came back identical after the restore"
       CUTOVER_MEASURED="identical"; CUTOVER_VERDICT=PASS
       CUTOVER_EVIDENCE="the run before the restore and the run after it report the same branches and totals: $AFTER_COMPARISON"
