@@ -113,21 +113,22 @@ $result = Invoke-KeyStep @('-KeyDir', $keyDir, '-DataRoot', $installation.DataRo
 if ($result.Code -ne 1 -or $result.Output -notmatch 'inside') { Case-Failed 'a key folder inside the data root is refused' ('exit ' + $result.Code + ': ' + $result.Output) }
 else { Case-Ok 'a key folder inside the data root is refused' ('exit 1') }
 
-# 3 - the tool is missing
-$cases = $cases + 1
-$installation = New-Installation 'no-tool'
-$missingMedia = Join-Path $root 'media-1'
-New-Item -ItemType Directory -Path $missingMedia -Force | Out-Null
-$result = Invoke-KeyStep @('-KeyDir', $missingMedia, '-DataRoot', $installation.DataRoot, '-EnvFile', $installation.EnvFile, '-AgeKeygen', (Join-Path $root 'nope\age-keygen.exe'))
-if ($result.Code -ne 2) { Case-Failed 'a missing age-keygen is named' ('exit ' + $result.Code + ': ' + $result.Output) }
-else { Case-Ok 'a missing age-keygen is named' ('exit 2') }
-
 if (-not $otherVolumeExists) {
   Write-Host ('skip  the key media cases: this machine has no volume other than the system drive at ' + $OtherVolume)
 }
 else {
   $media = Join-Path $OtherVolume ('kelancare-key-media-' + (Get-Date -Format 'HHmmss'))
   New-Item -ItemType Directory -Path $media -Force | Out-Null
+
+  # 3 - the tool is missing. On the key media, because the folder checks run before the tool check: a folder on the system drive is refused at step
+  # 1 whatever else is wrong with the run, which is the order the script is meant to have.
+  $cases = $cases + 1
+  $installation = New-Installation 'no-tool'
+  $missingMedia = Join-Path $media 'media-1'
+  New-Item -ItemType Directory -Path $missingMedia -Force | Out-Null
+  $result = Invoke-KeyStep @('-KeyDir', $missingMedia, '-DataRoot', $installation.DataRoot, '-EnvFile', $installation.EnvFile, '-AgeKeygen', (Join-Path $root 'nope\age-keygen.exe'))
+  if ($result.Code -ne 2) { Case-Failed 'a missing age-keygen is named' ('exit ' + $result.Code + ': ' + $result.Output) }
+  else { Case-Ok 'a missing age-keygen is named' ('exit 2') }
 
   # 4 - an existing key is not replaced
   $cases = $cases + 1
