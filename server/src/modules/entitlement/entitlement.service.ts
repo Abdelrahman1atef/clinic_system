@@ -2,7 +2,7 @@ import redis from '../../config/redis';
 import { logger } from '../../config/logger';
 import { cacheConfigured, cacheKey } from '../../shared/cache';
 import { env, type DeploymentProfile } from '../../config/env';
-import { FEATURE_KEYS, MODULE_KEYS, MODULES, SUB_FEATURES } from '../../config/modules';
+import { FEATURE_KEYS, MODULES, SUB_FEATURES } from '../../config/modules';
 import * as entitlementRepository from './entitlement.repository';
 
 /** Why a key is (not) entitled — what the console's *Features* tab shows as source chips. */
@@ -31,21 +31,34 @@ const TTL_SECONDS = 60;
 const keyOf = (organizationId: string) => cacheKey(organizationId, 'entitlements');
 
 /**
- * 079 WP-02 (#552): a local installation has no plan, so it has nothing to withhold.
+ * 079 WP-02 (#552): a local installation has no plan, so the plan withholds nothing.
  *
  * The plan exists because a platform administrator sells modules per clinic. A local installation has no platform administrator - the console prefix is
- * refused for it - and no plan record, so every module this build can run is included, and the screen that tells an owner to "ask the owner about the plan"
- * must be unreachable there.
+ * refused for it - and no plan record, so nothing the plan would sell is missing. The specialty is the one input that still applies: it is not a purchase,
+ * it is what kind of clinic this is, and the modules a clinic runs follow it (079, specialty at setup). So a dentistry clinic on its own machine runs the
+ * dental chart and not the skin record, exactly as a hosted one holding dentistry does.
  *
- * `sources` is empty on purpose rather than filled with plausible values: nothing was consulted, and a source chip claiming `plan: true` would be a lie a
- * reader could not tell from a hosted clinic that really bought the module. The console that renders those chips is not served on this profile anyway.
+ * A clinic that recorded no specialty keeps every module. That is the safety net for an installation that somehow finished setup without the answer - it
+ * must not lose a chart it is already using - and the setup always writes one, so it is never the normal answer.
+ *
+ * `sources` is empty on purpose rather than filled with plausible values: no plan, override or flag was consulted, and a source chip claiming `plan: true`
+ * would be a lie a reader could not tell from a hosted clinic that really bought the module. The console that renders those chips is not served here anyway.
  */
-export const localEntitlements = (): Entitlements => ({
-  modules: [...MODULE_KEYS],
-  readOnlyModules: [],
-  features: [...FEATURE_KEYS],
-  sources: {},
-});
+export const localEntitlements = (specialties: readonly { slug: string; module_keys: string[] }[] = []): Entitlements => {
+  const held = new Set(specialties.map((s) => s.slug));
+  const heldKeys = new Set(specialties.flatMap((s) => s.module_keys));
+  const runs = (m: (typeof MODULES)[number]) =>
+    specialties.length === 0 || m.specialty === 'core' || held.has(m.specialty) || heldKeys.has(m.key);
+  const entitled = MODULES.filter(runs);
+  const entitledKeys = new Set(entitled.map((m) => m.key));
+  return {
+    modules: entitled.map((m) => m.key),
+    // A record module the clinic does not run: its existing records stay readable, and every other action is refused (P33).
+    readOnlyModules: MODULES.filter((m) => m.kind === 'records' && !entitledKeys.has(m.key)).map((m) => m.key),
+    features: [...entitled.map((m) => m.key), ...SUB_FEATURES.filter((key) => entitledKeys.has(key.slice(0, key.lastIndexOf('.'))))],
+    sources: {},
+  };
+};
 
 /** Pure resolution of MVP §25 P32 — exported for the table test. */
 export const compute = (
@@ -53,8 +66,9 @@ export const compute = (
   now: Date,
   profile: DeploymentProfile = 'hosted'
 ): Entitlements => {
-  // #552: on a local installation the inputs are not consulted at all. The default keeps every existing caller and table case on the hosted path.
-  if (profile === 'local') return localEntitlements();
+  // #552: on a local installation only the specialty is consulted - no plan, override or flag is. The default keeps every existing caller and table case on
+  // the hosted path.
+  if (profile === 'local') return localEntitlements(inputs.specialties);
   const plan = new Set(inputs.planKeys);
   const overrides = new Map(inputs.overrides.filter((o) => o.ends_at > now).map((o) => [o.key, o]));
   const specialtySlugs = new Set(inputs.specialties.map((s) => s.slug));
@@ -149,9 +163,10 @@ export const resolve = async (
   organizationId: string,
   profile: DeploymentProfile = env.DEPLOYMENT_PROFILE
 ): Promise<Entitlements> => {
-  // #552: a local installation skips the stamp, the cache and the inputs. There is no plan to read, so there is nothing to keep fresh - and this is the
-  // path `requirePermission` takes on every request, so the bypass also takes a stamp query and a Redis probe off it.
-  if (profile === 'local') return localEntitlements();
+  // #552: a local installation skips the stamp, the cache and the plan/override/flag inputs. There is no plan to read, so there is nothing to keep fresh -
+  // and this is the path `requirePermission` takes on every request, so the bypass also takes a stamp query and a Redis probe off it. The specialty is one
+  // query, uncached, because it decides the answer rather than going stale behind it.
+  if (profile === 'local') return localEntitlements(await entitlementRepository.findSpecialties(organizationId));
   const key = keyOf(organizationId);
   let version = '0';
   // The stamp is what makes the cache follow a change the API never heard about. The version stamp only moves when this

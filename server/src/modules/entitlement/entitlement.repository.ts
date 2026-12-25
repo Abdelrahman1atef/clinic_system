@@ -1,6 +1,15 @@
 // 028: cross-organisation by design — plan, override, specialty and flag rows of one organisation (no patient data).
 import prisma from '../../config/db-bypass';
 
+/** The specialties a clinic holds — the one input the local profile reads (there is no plan there). */
+export const findSpecialties = async (organization_id: string): Promise<{ slug: string; module_keys: string[] }[]> =>
+  (
+    await prisma.organizationSpecialty.findMany({
+      where: { organization_id },
+      select: { specialty: { select: { slug: true, module_keys: true } } },
+    })
+  ).map((row) => row.specialty);
+
 export const findInputs = async (organization_id: string, now: Date) => {
   const [organization, overrides, specialties, flags] = await Promise.all([
     prisma.organization.findUnique({ where: { id: organization_id }, select: { plan: { select: { module_keys: true } } } }),
