@@ -228,6 +228,7 @@
     "type_diagnosis_only": "Primary/secondary applies to diagnoses only",
     "procedure_not_found": "Procedure not found",
     "appointment_not_ready": "The appointment must be checked in or in progress to start a visit",
+    "appointment_awaiting_payment": "The patient is waiting at the desk to pay. Let them in without payment with a reason (3 to 300 characters), or take the payment, and then start the visit.",
     "appointment_patient_mismatch": "The patient does not match the appointment",
     "encounter_exists": "An active encounter already exists for this appointment",
     "encounter_not_editable": "Only an in-progress encounter can be edited",

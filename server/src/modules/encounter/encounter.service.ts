@@ -293,6 +293,12 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
     // 047 (MVP v1.45 §6 rule 35): a visit starts only from an appointment of the member's branches.
     if (!worksIn(appointment.branch_id)) throw notFound('errors.appointment_not_found');
     if (!OPENABLE_APPOINTMENT_STATUSES.includes(appointment.status as (typeof OPENABLE_APPOINTMENT_STATUSES)[number])) {
+      // 039 (MVP v1.35 §8 rule 22; #721): an appointment waiting at the desk for payment is *not* "not checked in" - the
+      // patient is here and has arrived. Saying so sent a reader looking for a check-in that had already happened, so the
+      // refusal names the two ways forward instead: `POST /appointments/:id/admit-unpaid` with a required reason of 3-300
+      // characters, or taking the payment, which admits the patient by itself (admitAfterPayment). Every other status keeps
+      // the original message, because for those it is true.
+      if (appointment.status === 'awaiting_payment') throw conflict('errors.appointment_awaiting_payment');
       throw conflict('errors.appointment_not_ready');
     }
     if (bodyPatientId && bodyPatientId !== appointment.patient_id) throw badRequest('errors.appointment_patient_mismatch');
