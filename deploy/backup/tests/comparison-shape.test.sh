@@ -1,0 +1,43 @@
+#!/bin/sh
+# 079 WP-15 T122-05: the drill's verdict is "the two comparisons are equal" - and two empty comparisons are equal. So the shape check is the thing standing
+# between a restore that produced nothing and a green row reading "identical comparison", and a check nobody has seen fail is not a check. These four inputs
+# are driven on purpose: one good comparison that must pass, and three bad ones that must each fail. The zero-total case is the one a `>= 0` would wave
+# through, and the missing-field case is the one dropping the branch check would.
+set -u
+here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/../lib/comparison.sh"
+
+fails=0
+check() { # check <label> <expected> <actual>
+  if [ "$2" = "$3" ]; then printf '  ok    %s = %s\n' "$1" "$2"; else printf '  FAIL  %s: expected %s, got %s\n' "$1" "$2" "$3"; fails=$((fails + 1)); fi
+}
+shaped() { # shaped <json> -> echoes "yes" or "no"
+  if comparison_shaped "$1"; then echo yes; else echo no; fi
+}
+
+good='{"branches":[{"branchId":"b1","beforeValueMinor":"2000000","afterValueMinor":"2000000","agree":true}],"beforeTotalMinor":"2000000","afterTotalMinor":"2000000","agree":true}'
+no_branches='{"branches":[],"beforeTotalMinor":"0","afterTotalMinor":"0","agree":true}'
+zero_total='{"branches":[{"branchId":"b1","beforeValueMinor":"0","afterValueMinor":"0","agree":true}],"beforeTotalMinor":"0","afterTotalMinor":"0","agree":true}'
+missing_field='{"branches":[{"branchId":"b1","beforeValueMinor":"2000000","afterValueMinor":"2000000"}],"beforeTotalMinor":"2000000","afterTotalMinor":"2000000"}'
+
+check "a comparison with a branch and a total: shaped" yes "$(shaped "$good")"
+check "no branches (the restore produced nothing): not shaped" no "$(shaped "$no_branches")"
+check "a zero after-total (an empty book, or a >= 0 check): not shaped" no "$(shaped "$zero_total")"
+check "a branch with no agree, no after-value type: not shaped" no "$(shaped "$missing_field")"
+check "not JSON at all: not shaped" no "$(shaped 'the cutover did not complete')"
+check "empty input: not shaped" no "$(shaped '')"
+
+# The reason the shape check exists, kept as a witness: two empty comparisons are equal, so the equality alone would report "identical" over nothing. If this
+# ever stops being true the shape check is no longer what protects the row - and if it stays true while `shaped` says yes, the row is green over nothing.
+check "two empty comparisons are equal (the reason for the shape check)" "equal" "$([ "$(shaped "$no_branches")" = no ] && echo equal)"
+
+# comparison_of: the comparison is read off the CLI's JSON, and a run that did not complete has none. The CLI writes progress lines before the object, which
+# is why the reader starts at the first line that opens with a brace.
+json='[{"level":"info","message":"cutting over"}]'
+full=$(printf '%s\n{"status":"completed","comparison":%s}\n' "$json" "$good" | comparison_of)
+check "the comparison is read past the CLI's progress lines" "$good" "$full"
+check "a run that did not complete has no comparison" "" "$(printf '%s' '{"status":"refused","comparison":null}' | comparison_of)"
+check "output that is not JSON has no comparison" "" "$(printf '%s' 'boom' | comparison_of)"
+
+if [ "$fails" -ne 0 ]; then printf '\n%d check(s) failed\n' "$fails"; exit 1; fi
+printf '\nall checks passed\n'

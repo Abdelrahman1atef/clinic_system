@@ -139,6 +139,15 @@ run_script() {
 # #341: one automatic retry, and only when the bounded install inside the Dockerfile reports that the registry stalled.
 # deploy/backup/lib/build-retry.sh holds the rule and the reason; this file only reports what it decided.
 . "$(dirname "$0")/lib/build-retry.sh"
+# 079 WP-15 T122-05: the drill's verdict is read off two JSON readings, and they live in a lib so tests/comparison-shape.test.sh can fail them on purpose.
+. "$(dirname "$0")/lib/comparison.sh"
+# The row this drill's ordering is built on: the cutover writes one accounting_stock_cutover_executions row per clinic. A dump taken AFTER the cutover would
+# carry that row into the restored copy, where the second cutover would find a completed run and answer with its stored comparison - equal by construction,
+# shaped, and the row still reading "identical comparison" over a restore that proved nothing. So the ordering is asserted, not just described.
+drill_execution_rows() { # $1 = the psql container, $2 = the database; echoes how many cutover executions the drill's clinic has
+  timeout "$DOCKER_TIMEOUT" docker exec "$1" psql -U postgres -d "$2" -X -A -t -c \
+    "SELECT count(*) FROM accounting_stock_cutover_executions WHERE organization_id = '$DRILL_ORG'" 2>/dev/null | tr -d '[:space:]'
+}
 BUILD_LOG="$(mktemp)"
 
 step "1. build the backup image (BKP-01)"
@@ -295,6 +304,12 @@ DRILL_BEFORE=""
 if [ -n "$DRILL_ORG" ] && [ -n "$DRILL_ACTOR" ]; then
   if DRILL_BEFORE=$(in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/cutover-run.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --json 2>&1); then
     pass "the cutover completed on the source: $(printf '%s' "$DRILL_BEFORE" | grep -o '"afterTotalMinor": "[0-9]*"' | head -1)"
+    SOURCE_ROWS=$(drill_execution_rows "$NAME-src" "$DB")
+    if [ "$SOURCE_ROWS" = "1" ]; then
+      pass "the source holds exactly one cutover execution after 4b"
+    else
+      failed "the source holds '${SOURCE_ROWS:-nothing}' cutover execution row(s) after 4b, not 1 - the cutover either did not write or wrote more than once"
+    fi
   else
     failed "the cutover did not complete on the source: $(printf '%s' "$DRILL_BEFORE" | grep -v '^$' | tail -4 | tr '\n' ' ')"
   fi
@@ -353,31 +368,18 @@ drill_cutover() { # $1 = database, $2 = the psql container; echoes the CLI's JSO
   in_image -e "DATABASE_URL=$(timeout "$DOCKER_TIMEOUT" docker exec "$container" printenv DATABASE_URL 2>/dev/null || true)" "$IMAGE" \
     node dist/cli/cutover-run.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --json 2>&1
 }
-comparison_of() { # stdin = the CLI's JSON; echoes the comparison object, or empty when the run did not complete
-  sed -n '/^{/,$p' | tr -d '\n' | sed 's/^[^{]*//' | \
-    node -e 'let raw=""; process.stdin.on("data", (c) => raw += c).on("end", () => {
-      try { const parsed = JSON.parse(raw); process.stdout.write(parsed.comparison ? JSON.stringify(parsed.comparison) : ""); } catch { process.stdout.write(""); }
-    })'
-}
-# Two empty results are equal, and a restore that produced nothing would pass the row this drill exists to fail. So the shape is checked before the two are
-# compared: at least one branch, the numbers present, and a total that is not zero.
-comparison_shaped() { # $1 = the comparison JSON; true when it says something
-  printf '%s' "$1" | node -e 'let raw=""; process.stdin.on("data", (c) => raw += c).on("end", () => {
-    try {
-      const parsed = JSON.parse(raw);
-      const ok = Array.isArray(parsed.branches) && parsed.branches.length > 0
-        && parsed.branches.every((branch) => typeof branch.branchId === "string" && typeof branch.beforeValueMinor === "string"
-          && typeof branch.afterValueMinor === "string" && typeof branch.agree === "boolean")
-        && typeof parsed.beforeTotalMinor === "string" && typeof parsed.afterTotalMinor === "string"
-        && Number(parsed.afterTotalMinor) > 0;
-      process.exit(ok ? 0 : 1);
-    } catch { process.exit(1); }
-  })'
-}
 # No tamper step here on purpose: re-running a completed cutover to show a different number would mean clearing the execution, its steps, the opening event,
 # the journals and the periods first, and a drill that mutates seven tables to make a point is a liability. The discrimination is proven in the runner suite
 # instead ("reports the same comparison for the same book and a different one for a different book"), where it runs on every push.
 if [ -n "$DRILL_BEFORE" ] && [ -n "$DRILL_ORG" ]; then
+  # The ordering, asserted before the second cutover: the recovery point must predate the cutover, so the restored copy must not already hold the execution
+  # row. If this is ever 1, the dump was taken after 4b and the comparison below would be the stored one compared with itself - green, and meaningless.
+  DST_ROWS=$(drill_execution_rows "$NAME-dst" "$TARGET_DB")
+  if [ "$DST_ROWS" = "0" ]; then
+    pass "the restored copy holds no cutover execution before 6b: the recovery point predates the cutover"
+  else
+    failed "the restored copy already holds '${DST_ROWS:-unknown}' cutover execution row(s) before 6b - the recovery point was taken after the cutover, so the comparison below would compare the run with itself"
+  fi
   if DRILL_AFTER=$(in_image -e "DATABASE_URL=$DST_APP" "$IMAGE" node dist/cli/cutover-run.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --json 2>&1); then
     BEFORE_COMPARISON=$(printf '%s' "$DRILL_BEFORE" | comparison_of)
     AFTER_COMPARISON=$(printf '%s' "$DRILL_AFTER" | comparison_of)
