@@ -89,19 +89,24 @@ describe('awarding a quote (T109)', () => {
     expect(awarded.status).toBe('converted');
     expect(awarded.awarded_quote_id).toBe(quote.id);
 
-    // Scoped to the two rows this award wrote - the order and the request - so the seed's own request creation and submit are not
-    // swept in. Still an exact list: the award wrote one order entry and one request entry, and nothing else about them.
-    const entries = await prisma.auditLog.findMany({
-      where: {
-        organization_id: org.organizationId,
-        OR: [
-          { entity_type: 'procurement_order', entity_id: order.id },
-          { entity_type: 'procurement_request', entity_id: request.id, action: 'update' },
-        ],
-      },
+    // The audit rows distinguish the events on the same entity by what they recorded, not by which row came first: the submit
+    // wrote status draft->submitted, the award wrote submitted->converted and the quote it awarded. So the assertion names both
+    // rows by their transition - the same request id, two different events - and stays exact rather than a count or a "contains".
+    const requestEntries = await prisma.auditLog.findMany({
+      where: { organization_id: org.organizationId, entity_type: 'procurement_request', entity_id: request.id },
+      orderBy: { created_at: 'asc' },
     });
-    expect(entries.map((entry) => `${entry.entity_type}:${entry.action}:${entry.entity_id}`).sort())
-      .toEqual([`procurement_order:create:${order.id}`, `procurement_request:update:${request.id}`].sort());
+    const transitions = requestEntries.map((entry) => {
+      const changes = entry.changes as { status?: { before?: string; after?: string }; awarded_quote_id?: { after?: string } };
+      return `${entry.action}:${changes.status?.before}->${changes.status?.after}${changes.awarded_quote_id ? `:${changes.awarded_quote_id.after}` : ''}`;
+    });
+    expect(transitions).toEqual(['update:draft->submitted', `update:submitted->converted:${quote.id}`]);
+
+    // And the order's own row is exactly one, with the revision it created.
+    const orderEntries = await prisma.auditLog.findMany({ where: { organization_id: org.organizationId, entity_type: 'procurement_order', entity_id: order.id } });
+    expect(orderEntries).toHaveLength(1);
+    expect(orderEntries[0].action).toBe('create');
+    expect((orderEntries[0].changes as { revision_no?: { after?: number } }).revision_no?.after).toBe(1);
   });
 
   it('refuses a second award with request_already_converted, and writes no second order', async () => {
