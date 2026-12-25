@@ -65,6 +65,11 @@ export const useFieldErrors = (): FieldErrorsState => {
     [t]
   );
 
+  /**
+   * A corrected field drops its message — every message, not only the first. The envelope keeps one entry per refusal, so a list left
+   * holding the old entries leaves sentences on screen after the person has fixed what they complained about, which tells them their
+   * correction did not work.
+   */
   const clearField = useCallback((name: string) => {
     setFieldErrors((prev) => {
       if (!(name in prev)) return prev;
@@ -72,6 +77,7 @@ export const useFieldErrors = (): FieldErrorsState => {
       delete next[name];
       return next;
     });
+    setFieldErrorList((prev) => (prev.some((entry) => entry.field === name) ? prev.filter((entry) => entry.field !== name) : prev));
   }, []);
 
   const reset = useCallback(() => {
@@ -87,6 +93,8 @@ export const useFieldErrors = (): FieldErrorsState => {
    */
   const showFieldErrors = useCallback((errors: Record<string, string>) => {
     setFieldErrors(errors);
+    // The list is the server's; a refusal the form makes itself replaces it rather than standing beside it.
+    setFieldErrorList([]);
     setBanner(null);
     if (Object.keys(errors).length > 0) setFocusToken((n) => n + 1);
   }, []);
