@@ -111,7 +111,9 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     // other. That wait is the lesser cost: a group per run queued six runs for six merges, and cancelling the running one on
     // every merge leaves master with no verdict while merges arrive faster than a run finishes. Which runs share the group is
     // the next case.
-    expect(workflow.concurrency).toEqual({ group: 'ci-${{ github.ref }}', 'cancel-in-progress': true });
+    // 2026-12-25 (#717): the event name joined the key, so the nightly `schedule` on master does not share a slot with a
+    // manual dispatch on master. The case below works that out run by run; this one keeps the cancel semantics pinned.
+    expect(workflow.concurrency).toEqual({ group: 'ci-${{ github.event_name }}-${{ github.ref }}', 'cancel-in-progress': true });
     expect(mainWorkflow.concurrency?.['cancel-in-progress']).toBe(false);
     // #86: the shared `publish-${{ github.ref }}` group held one running and one *pending* job, and a third publish
     // cancelled the pending one - so the middle of three merges published nothing. A group per run leaves no pending slot.
@@ -140,6 +142,33 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
       run('pull_request', 'refs/pull/8/merge', '7'),
     ];
     expect(new Set(groups).size).toBe(groups.length);
+  });
+
+  it('gives the nightly schedule a group of its own on master, and still lets a pull request replace its predecessor (2026-12-25)', () => {
+    // #717: `poc-linux` runs on a nightly `schedule` as well as on a manual dispatch, and both of those are a run on
+    // `refs/heads/master`. Under one `ci-${{ github.ref }}` group with `cancel-in-progress`, a dispatch on master and the
+    // nightly would have shared a slot and cancelled each other - the nightly lost whenever someone dispatched, and a
+    // dispatch lost to the nightly - which is the blindness the nightly was added to remove, moved into the group key.
+    // `ci-main.yml` answers the same collision by putting the event in the key, and this is that shape. `push` is absent
+    // from this workflow's triggers, so no master push is in the comparison: a master push could never have cancelled
+    // this run, and the case would be asserting a collision that does not exist.
+    const groupOf = (run: Record<string, string>) =>
+      (workflow.concurrency?.group ?? '').replace(/\$\{\{\s*([\w.]+)\s*\}\}/g, (_match, name: string) => {
+        if (!(name in run)) throw new Error(`the group reads ${name}, which this case does not know how to fill in`);
+        return run[name];
+      });
+    const run = (event: string, ref: string) => groupOf({ 'github.event_name': event, 'github.ref': ref });
+    const master = 'refs/heads/master';
+
+    // The property the change exists for: the two master runs of this workflow are separate groups.
+    expect(run('schedule', master)).not.toBe(run('workflow_dispatch', master));
+    // And the nightly is one group, so last night's run is not a reason to drop tonight's.
+    expect(run('schedule', master)).toBe(run('schedule', master));
+    // A pull request is untouched in behaviour: same PR, same group, so a new push still replaces the run it supersedes,
+    // and two pull requests never share one.
+    expect(run('pull_request', 'refs/pull/7/merge')).toBe(run('pull_request', 'refs/pull/7/merge'));
+    expect(run('pull_request', 'refs/pull/7/merge')).not.toBe(run('pull_request', 'refs/pull/8/merge'));
+    expect(run('pull_request', 'refs/pull/7/merge')).not.toBe(run('schedule', master));
   });
 
   it('every network-fetching step in the e2e job has its own timeout, inside the job budget', () => {

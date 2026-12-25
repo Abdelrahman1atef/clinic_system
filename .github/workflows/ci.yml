@@ -43,11 +43,18 @@ on:
   schedule:
     - cron: '41 3 * * *'
 
-# 2026-12-16: this workflow runs on the pull request only, so one group keyed on the ref is enough - a new push to a
-# branch or to a pull request cancels the run it supersedes, and there is no master run here to protect (that is
-# `ci-main.yml`, where every run is its own group).
+# 2026-12-16: this workflow ran on the pull request, and one group keyed on the ref was enough for it - a new push to a
+# branch or to a pull request cancels the run it supersedes. Master runs are `ci-main.yml`'s, and every one of those is
+# its own group.
+# 2026-12-25 (#717): this workflow has a master run of its own now - the nightly `schedule` for `poc-linux` - and the key
+# changed with it. `github.ref` is `refs/heads/master` for both that run and a manual dispatch on master, so one group
+# with `cancel-in-progress` would have the two cancel each other: the nightly lost to a dispatch, a dispatch lost to the
+# nightly. That is the same collision `ci-main.yml` answers by putting the event in its key. `push` is not one of this
+# workflow's triggers, so no master push ever joined this group and none can cancel the nightly. A pull request's group
+# string changes with this and its behaviour does not: `event_name` is constant for a given ref, so a new push still
+# cancels the run it supersedes.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 # 044 (audit 2026-10-25 REL-01 / SEC-10): the token is read-only unless a job asks for more (only `publish` writes
@@ -628,14 +635,13 @@ jobs:
   # compared case by case. The other ten are not ported to Linux yet; POC-017's firewall, resolver, telemetry and NTP
   # families and POC-024's physical-x64 baseline never run here at all.
   #
-  # This job is switched on by hand and is not a gate. No dispatched run has produced evidence yet, and an unproven job
-  # in front of every pull request would block work for a reason nobody could read. Once a dispatched run has uploaded
-  # its evidence, change the `if:` to `github.event_name != 'schedule'` and decide from that evidence whether a partial
-  # case should fail the job.
+  # This job is switched on by hand and is not a gate. An unproven job in front of every pull request would block work
+  # for a reason nobody could read, and no dispatched run had uploaded evidence when this was written.
   #
-  # 2026-12-25: it now also runs on the nightly `schedule` above, on master - a dispatch nobody triggers is a job nobody
-  # reads, and a nightly run surfaces a break within a day instead of whenever someone remembers to press the button.
-  # The job is still red on POC-002 for its own reason, which is tracked on #705 and is not what this trigger changes.
+  # 2026-12-25 (#717): those dispatched runs have uploaded it since, and the job now also runs on the nightly `schedule`
+  # above, on master - a dispatch nobody triggers is a job nobody reads, and a nightly run surfaces a break within a day
+  # instead of whenever someone remembers to press the button. It stays out of the pull request's way: the case statuses
+  # step is where it stops today, which is POC-002 and is tracked on #705, not something this trigger changes.
   poc-linux:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
