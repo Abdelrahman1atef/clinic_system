@@ -2,11 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ProcedureDialog from '../../../components/encounters/ProcedureDialog';
+import * as dentalApi from '../../../api/dental';
 import * as encountersApi from '../../../api/encounters';
 import * as servicesApi from '../../../api/services';
 import * as providersApi from '../../../api/providers';
 import * as treatmentPlansApi from '../../../api/treatment-plans';
 import { renderPage } from '../../render';
+import { adultTeeth } from '../dental/fixtures';
 import { adminUser } from '../../mocks/api';
 
 vi.mock('../../../api/dental');
@@ -31,6 +33,9 @@ beforeEach(() => {
   vi.mocked(providersApi.list).mockReset().mockResolvedValue([] as never);
   vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 } as never);
   vi.mocked(encountersApi.addProcedure).mockReset();
+  // The chart's teeth drive the kinds and surfaces offered, so the dialog asks for them as soon as a tooth is typed.
+  vi.mocked(dentalApi.getChart).mockReset().mockResolvedValue({ id: 'chart1', patient_id: 'p1', chart_type: 'adult', notes: null, last_updated_at: '', created_at: '' });
+  vi.mocked(dentalApi.listTeeth).mockReset().mockResolvedValue(adultTeeth({ 14: { status: 'present' }, 15: { status: 'present' } }));
 });
 
 /**
@@ -56,5 +61,28 @@ describe('procedure dialog — the field says what is wrong', () => {
     await u.type(screen.getByLabelText(/^Name/), 'Filling');
     expect(screen.queryByText('Name is required.')).not.toBeInTheDocument();
     expect(screen.getByText('Unit price is required.')).toBeInTheDocument();
+  });
+
+  /**
+   * #751 review: the tooth refusal was cleared only by the next Save, so the message sat under a field the person had already corrected.
+   * Correcting the tooth clears it there and then - the same shape as the name case above.
+   */
+  it('drops the tooth refusal as soon as the tooth is corrected, without saving again', async () => {
+    const u = userEvent.setup();
+    renderPage(<ProcedureDialog open encounterId="e1" patientId="p1" procedure={null} onClose={() => {}} onSaved={() => {}} />, { user });
+
+    await u.type(await screen.findByLabelText(/^Name/), 'Filling');
+    await u.type(screen.getByLabelText(/^Unit price/), '100');
+    const teeth = screen.getByLabelText(/^Tooth numbers/);
+    await u.type(teeth, '99');
+    await u.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    // 99 is not a tooth in the chart's notation: the refusal is under the tooth field, and nothing was sent.
+    expect(await screen.findByText(/Not a tooth in/)).toBeInTheDocument();
+    expect(encountersApi.addProcedure).not.toHaveBeenCalled();
+
+    await u.clear(teeth);
+    await u.type(teeth, '14');
+    expect(screen.queryByText(/Not a tooth in/)).not.toBeInTheDocument();
   });
 });

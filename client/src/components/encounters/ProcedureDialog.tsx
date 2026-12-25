@@ -355,6 +355,9 @@ export function ProcedureDialog({
   // Surfaces belong to a tooth: keep only those that exist on the new tooth (the API refuses others).
   const changeTooth = (value: string) => {
     const next = Number(value);
+    // The refusal was about the tooth that was typed; the tooth has just changed, so its message goes with it - waiting for the next
+    // Save tells the person their correction did not work.
+    form.clearField('tooth_number');
     setDraft((d) => {
       const allowed = value !== '' && isValidToothNumber(next) ? new Set<string>(surfacesFor(next)) : new Set<string>();
       return { ...d, tooth_number: value, tooth_surface: d.tooth_surface.filter((s) => allowed.has(s)) };
@@ -363,6 +366,7 @@ export function ProcedureDialog({
 
   /** Owner 2026-10-23: the first tooth drives the form (surfaces, kinds, conditions); the rest are saved alongside. */
   const changeTeeth = (list: number[]) => {
+    form.clearField('tooth_number');
     changeTooth(list.length > 0 ? String(list[0]) : '');
     setDraft((d) => ({ ...d, more_teeth: list.slice(1) }));
   };
@@ -598,7 +602,7 @@ export function ProcedureDialog({
             label={t('encounter.procedure.from_plan')}
             value={plannedProcedureId}
             error={form.fieldErrors.planned_procedure_id}
-            onChange={(e) => pickPlannedItem(e.target.value)}
+            onChange={(e) => { pickPlannedItem(e.target.value); form.clearField('planned_procedure_id'); }}
             options={plannedItemOptions}
           />
         )}
@@ -678,9 +682,9 @@ export function ProcedureDialog({
               error={form.fieldErrors.quantity}
             />
           ) : (
-            <Input type="number" name="quantity" dir="ltr" min={1} label={t('encounter.procedure.quantity')} value={draft.quantity} error={form.fieldErrors.quantity} onChange={(e) => setDraft({ ...draft, quantity: Number(e.target.value) || 1 })} />
+            <Input type="number" name="quantity" dir="ltr" min={1} label={t('encounter.procedure.quantity')} value={draft.quantity} error={form.fieldErrors.quantity} onChange={(e) => { setDraft({ ...draft, quantity: Number(e.target.value) || 1 }); form.clearField('quantity'); }} />
           )}
-          <Input type="number" name="discount" dir="ltr" min={0} step={units.step} label={t('encounter.procedure.discount')} value={draft.discount} error={form.fieldErrors.discount} onChange={(e) => setDraft({ ...draft, discount: e.target.value })} />
+          <Input type="number" name="discount" dir="ltr" min={0} step={units.step} label={t('encounter.procedure.discount')} value={draft.discount} error={form.fieldErrors.discount} onChange={(e) => { setDraft({ ...draft, discount: e.target.value }); form.clearField('discount'); }} />
         </div>
         <p className="m-0 border-t border-border pt-ds-3 text-end text-md font-semibold text-text" data-testid="procedure-total">
           {t('encounter.procedure.total')}: <span dir="ltr">{several ? t('encounter.procedure.total_teeth', { total: grandTotal, count: chosenTeeth.length, each: total }) : total}</span>
@@ -719,7 +723,7 @@ export function ProcedureDialog({
             <SurfacePicker
               toothNumber={toothNumber}
               value={draft.tooth_surface}
-              onChange={(tooth_surface) => setDraft((d) => ({ ...d, tooth_surface }))}
+              onChange={(tooth_surface) => { setDraft((d) => ({ ...d, tooth_surface })); form.clearField('tooth_surface'); }}
               conditions={several ? undefined : selectedTooth?.conditions}
               label={t('encounter.procedure.tooth_surface')}
               error={form.fieldErrors.tooth_surface}
@@ -734,7 +738,7 @@ export function ProcedureDialog({
               label={t('dental.procedure_fields.kind')}
               value={draft.kind}
               error={form.fieldErrors['dental.kind']}
-              onChange={(e) => setDraft((d) => withKind(d, e.target.value as dentalApi.DentalProcedureKind))}
+              onChange={(e) => { setDraft((d) => withKind(d, e.target.value as dentalApi.DentalProcedureKind)); form.clearField('dental.kind'); }}
               options={kindOptions.map((kind) => ({ value: kind, label: t(`dental.procedure_kind.${kind}`) }))}
             />
             {(draft.kind === 'extraction' || draft.kind === 'implant') && (
@@ -794,7 +798,7 @@ export function ProcedureDialog({
                 label={t('dental.procedure_fields.material')}
                 value={draft.material_code}
                 error={form.fieldErrors['dental.material_code']}
-                onChange={(e) => setDraft({ ...draft, material_code: e.target.value as DentalMaterial | '' })}
+                onChange={(e) => { setDraft({ ...draft, material_code: e.target.value as DentalMaterial | '' }); form.clearField('dental.material_code'); }}
                 options={[{ value: '', label: t('dental.material.none') }, ...materials.map((m) => ({ value: m, label: t(`dental.material.${m}`) }))]}
               />
             )}
@@ -813,7 +817,7 @@ export function ProcedureDialog({
                   name="parapulpal_pin"
                   label={t('dental.kind.parapulpal_pin')}
                   checked={draft.parapulpal_pin}
-                  onChange={(e) => setDraft({ ...draft, parapulpal_pin: e.target.checked })}
+                  onChange={(e) => { setDraft({ ...draft, parapulpal_pin: e.target.checked }); form.clearField('dental.parapulpal_pin'); }}
                 />
                 {form.fieldErrors['dental.parapulpal_pin'] && <p className="mt-ds-1 text-sm text-danger">{form.fieldErrors['dental.parapulpal_pin']}</p>}
               </div>
