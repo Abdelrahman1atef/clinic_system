@@ -1,6 +1,8 @@
 # WP-12 | Data model proposals
 
-Four additive tables in two migrations - `BranchSpecialty` for T079, then `Department`, `DepartmentMember` and `DepartmentService` for T080. All four are new rows with no change to an existing column, all are optional by the "absent means inherit" rule, and none is implemented. Written against `dab5d17`.
+Four additive tables in two migrations - `BranchSpecialty` for T079, then `Department`, `DepartmentMember` and `DepartmentService` for T080. None changes an existing column and none is implemented. Written against `dab5d17`.
+
+**"Optional" means two different things here, and only one of them is inheritance.** `BranchSpecialty` is optional by **absence meaning inherit**: a branch with no rows offers the organisation's set, so the rule that makes it safe is the same rule that makes it work. The three department tables are optional by **emptiness meaning no grouping**: an organisation with no departments behaves exactly as it does today because no existing query gains a department predicate, and there is nothing to inherit. Saying "absent means inherit" about a department would be false - a department is not inherited from anywhere.
 
 ## 1. Branch specialty assignment (T079, G43, FR-039)
 
