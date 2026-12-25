@@ -156,6 +156,17 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
       expect((await request(app).post('/api/v1/auth/login').send({ email: ARGS.ownerEmail, password: 'Tr0ub4dor-Strong!' })).status).toBe(401);
     });
 
+    it('records the reset in the audit trail, as the machine that did it', async () => {
+      await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
+      await runSetPassword(ARGS.ownerEmail, 'Recovered-Pass123');
+      // Nothing watched this row until `--set-specialty` needed the same shape: `audit_logs_actor_check` allowed a system actor only for
+      // `accounting_journal`, so this entry was refused by the database and the reset happened with no record of it. The row names no person
+      // because there is none - an offline reset is the machine's act, and a made-up user id would be a false name in the trail.
+      const audited = await waitForAudit({ entity_type: 'user', description: 'owner password reset (offline, from this machine)' });
+      expect(audited.system_actor).toBe(true);
+      expect(audited.user_id).toBeNull();
+    });
+
     it('ends the sessions the old password opened', async () => {
       await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
       const before = await request(app).post('/api/v1/auth/login').send({ email: ARGS.ownerEmail, password: 'Tr0ub4dor-Strong!' });
