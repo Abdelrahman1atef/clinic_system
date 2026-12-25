@@ -24,6 +24,7 @@ import {
   readJournal,
   resolveInterrupted,
   restoreInProgress,
+  restoreSql,
   restoreJournalPath,
   resumePlan,
   runRestore,
@@ -458,6 +459,31 @@ describe('a journal left by a process that died', () => {
 });
 
 describe('the pieces a restore is built from', () => {
+  /**
+   * The statements answer in a value, and the resume paths decide with it: a mode, a size, whether a database exists. psql prints a table - a header, the
+   * value and a "(1 row)" footer - unless it is asked for rows only, and every read here takes the last line of stdout. Without `-t` the post-swap check
+   * would read the restored database's mode as "not recovered" and roll a good restore back; without `-A` a single value would carry its column padding.
+   */
+  it('asks psql for rows only and unaligned, because its answers are read', async () => {
+    const calls: SpawnInput[] = [];
+    const sql = restoreSql({
+      config: config(),
+      env: {},
+      spawn: async (input) => {
+        calls.push(input);
+        return { code: 0, timedOut: false, stdout: 'recovered\n', stderr: '' };
+      },
+    });
+    const answer = await sql('SELECT "mode" FROM "installation_states" LIMIT 1', 'app');
+    expect(answer.stdout.trim()).toBe('recovered');
+    const args = calls[0].args;
+    expect(args).toContain('-t');
+    expect(args).toContain('-A');
+    // The connection string stays last: a psql whose getopt does not permute drops everything after the database name.
+    expect(args[args.length - 1]).toMatch(/^postgresql:\/\//);
+    expect(args.indexOf('-c')).toBeLessThan(args.length - 1);
+  });
+
   it('keeps the owner URL parameters libpq accepts, and only the database changes', () => {
     const url = withDatabase(OWNER_URL, 'clinic_restore_x');
     expect(url).not.toContain('schema=');

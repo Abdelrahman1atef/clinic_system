@@ -589,7 +589,10 @@ export const restoreSql = (input: { config: RecoveryConfig; env: NodeJS.ProcessE
   }
   const result = await input.spawn({
     file: path.join(input.config.pgBinDir, process.platform === 'win32' ? 'psql.exe' : 'psql'),
-    args: ['-X', '-q', '-w', '-v', 'ON_ERROR_STOP=1', '-c', statement, url],
+    // `-A -t`, because the answers are read: every SELECT here takes the last line of stdout, and without them psql prints a table whose last line
+    // is "(1 row)" - which is how the post-swap check would have read a restored database's mode as "not recovered" and rolled every good restore
+    // back, and how the space check would have measured nothing. `deploy/backup/*.sh` reads its values the same way, for the same reason.
+    args: ['-X', '-q', '-A', '-t', '-w', '-v', 'ON_ERROR_STOP=1', '-c', statement, url],
     env: buildChildEnv(input.config, input.env),
     timeoutMs: 60_000,
   });
