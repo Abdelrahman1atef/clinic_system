@@ -92,6 +92,8 @@
     "period_not_open": "The disbursement date is in a closed accounting period. Reopen the period before releasing cash.",
     "mapping_run_exists": "This book's stock has already been mapped against a different recovery point. Finish or discard that mapping before taking a new one.",
     "cutover_opening_blocked": "The opening cannot be posted because the mapped stock does not reconcile. Each blocker names the item and the branch it came from.",
+    "cutover_refused": "The cutover did not run: the mapped stock and the book's opening do not state the same position. Each blocker names what refused it.",
+    "cutover_unbalanced": "The cutover posted an opening that does not match the stock it was given. Nothing was kept: the run rolled back and the branches that disagree are named.",
     "cutover_opening_operational": "This clinic has no active book, so there is nothing to post: the opening is operational and states the stock only."
   },
   "patients": {
