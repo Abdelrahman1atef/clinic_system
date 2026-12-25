@@ -1351,7 +1351,7 @@ jobs:
             if ($LASTEXITCODE -eq 0 -or $refusal -notmatch 'key file not found') { throw ('restore did not refuse the missing private key: ' + $refusal) }
             $node = Join-Path $install 'Host\node\node.exe'
             $cli = Join-Path $bundle 'dist\cli\clinic-recovery.js'
-            $refusal = & $node $cli rehearse --bundle-root $bundle --env-file $config 2>&1 | Out-String
+            $refusal = & $node $cli rehearse --bundle-root $bundle --install-root $install --data-root $data --env-file $config 2>&1 | Out-String
             if ($LASTEXITCODE -eq 0 -or $refusal -notmatch 'the key media is not in the machine') { throw ('rehearsal did not refuse the missing private key: ' + $refusal) }
             Write-Host 'Restore and rehearsal both refused the missing key; normal backups did not.'
           } finally {

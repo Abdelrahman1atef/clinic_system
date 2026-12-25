@@ -194,6 +194,20 @@ export const hasSameDeviceConsent = (config: RecoveryConfig, target = config.tar
 };
 
 /**
+ * The backup tools this installation must have, by the directory the installer put them in - and the ones that are not there.
+ *
+ * The directory used to be a guess: `C:\Program Files\Kelancare`, whatever the clinic chose. On an installation anywhere else that is a directory that
+ * does not exist, and the shell that runs `backup.sh` got a PATH with no `age.exe` and no `rclone.exe` on it - so the first backup spent two minutes
+ * of `pg_dump` and then failed with `age: command not found`, which names neither the tool's directory nor the setting that was wrong. The roots come
+ * from the installer now, and this is what says they arrived: the service refuses to start rather than starting, looking healthy and failing at the
+ * first backup.
+ */
+export const BACKUP_TOOLS = ['age.exe', 'rclone.exe'];
+
+export const missingBackupTools = (config: RecoveryConfig): string[] =>
+  BACKUP_TOOLS.map((name) => path.join(config.hostBinDir, name)).filter((file) => !fs.existsSync(file));
+
+/**
  * The environment one child gets: the installation's `.env`, with the values that were facts about a container replaced by facts about this machine.
  *
  * The PATH comes first so the scripts call the binaries that shipped with the installation rather than whatever a machine's PATH happens to hold -

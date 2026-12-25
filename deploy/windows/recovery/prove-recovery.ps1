@@ -179,7 +179,10 @@ function Set-DotEnvValue {
 # there is no array position left for a flag to occupy.
 function Invoke-Recovery {
   param([string]$Command, [string[]]$ArgList = @())
-  return Invoke-Native -Exe 'node.exe' -ArgList (@($cli, $Command, '--bundle-root', $BundleRoot) + $ArgList)
+  # The roots travel with every call. Without them the CLI defaults the installation to `C:\Program Files\Kelancare`, which on an installation
+  # anywhere else is a directory that does not exist: the shell then runs with no `age.exe` and no `rclone.exe` on its PATH, and the first backup
+  # fails inside `backup.sh` after `pg_dump` has already run. That is what the runner caught on the chosen non-system folder.
+  return Invoke-Native -Exe 'node.exe' -ArgList (@($cli, $Command, '--bundle-root', $BundleRoot, '--install-root', $InstallRoot, '--data-root', $DataRoot) + $ArgList)
 }
 
 # The status, parsed, or a failure that names the step. Every assertion about the verdict reads `Json`, so a status that prints something other than JSON

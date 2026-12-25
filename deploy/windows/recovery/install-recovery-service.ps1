@@ -362,7 +362,7 @@ $xml = @"
   <name>KelanCare recovery</name>
   <description>Hourly encrypted backups, the key check and the restore rehearsal for this installation.</description>
   <executable>$nodeExePath</executable>
-  <arguments>"$cli" run --bundle-root "$BundleRoot"</arguments>
+  <arguments>"$cli" run --bundle-root "$BundleRoot" --install-root "$InstallRoot" --data-root "$DataRoot"</arguments>
   <workingdirectory>$BundleRoot</workingdirectory>
   <serviceaccount>
     <username>$account</username>
@@ -387,6 +387,7 @@ Say ('    ' + $serviceXml)
 Say ('    node.exe   ' + $nodeExePath)
 Say ('    bash.exe   ' + $bashExePath + '  (RECOVERY_BASH, which is where the service looks for its shell)')
 Say ('    the CLI    ' + $cli)
+Say ('    the roots  ' + $InstallRoot + '  |  ' + $DataRoot + '  (passed to the CLI: the backup tools it runs are in Host\bin under the installation it was given, not under a guessed Program Files)')
 Say ('    account    ' + $account)
 Say '    restarts   10s, then 30s, then stop and stay stopped (the failure is then visible as a stopped service, not as a quiet loop)'
 

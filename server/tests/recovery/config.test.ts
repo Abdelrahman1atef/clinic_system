@@ -7,9 +7,11 @@
  * opinions about what `D:/clinic-backup` means.
  */
 
+import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
-import { buildChildEnv, parseEnvFile, resolveConfig, toBashPath } from '../../src/recovery/config';
+import { buildChildEnv, missingBackupTools, parseEnvFile, resolveConfig, toBashPath } from '../../src/recovery/config';
 
 const BUNDLE = path.join('C:\\Program Files\\Kelancare', 'Versions', '1.0.0');
 const DATA = 'C:\\ProgramData\\Kelancare';
@@ -172,6 +174,23 @@ describe('the environment the shell is given', () => {
     // `node /manifest.mjs` is a path inside the backup image; natively it is the file that shipped beside the scripts.
     expect(env.MANIFEST_JS).toBe(path.join(BUNDLE, 'deploy', 'backup', 'manifest.mjs'));
     expect(env.APP_DIR).toBe(path.join(BUNDLE, 'server'));
+  });
+
+  it('names the backup tools that are not where the installation keeps them, so the service refuses to start', () => {
+    // The chosen non-system folder failed its first backup with `age: command not found` inside backup.sh, because the CLI had been told where the
+    // bundle is and not where the installation is: it defaulted to `C:\Program Files\Kelancare` and handed the shell a PATH with neither tool on it.
+    // This is the question that turns that into a refusal at startup - a file under the directory the installer named, not a lookup on a PATH.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'recovery-tools-'));
+    try {
+      const config = { ...resolve(), hostBinDir: dir };
+      expect(missingBackupTools(config)).toEqual([path.join(dir, 'age.exe'), path.join(dir, 'rclone.exe')]);
+      fs.writeFileSync(path.join(dir, 'age.exe'), '');
+      expect(missingBackupTools(config)).toEqual([path.join(dir, 'rclone.exe')]);
+      fs.writeFileSync(path.join(dir, 'rclone.exe'), '');
+      expect(missingBackupTools(config)).toEqual([]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('puts the binaries the scripts call in front of the PATH, and keeps the one it inherited', () => {
