@@ -51,10 +51,6 @@ const local = StyleSheet.create({
   itemHeadRtl: { flexDirection: 'row-reverse' as const, columnGap: 4 },
   dose: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, columnGap: 4 },
   doseRtl: { flexDirection: 'row-reverse' as const, flexWrap: 'wrap' as const, columnGap: 4 },
-  metadata: { flexDirection: 'row' as const, columnGap: 10 },
-  metadataRtl: { flexDirection: 'row-reverse' as const, columnGap: 10 },
-  metadataColumn: { flex: 1 },
-  branchValue: { maxWidth: '76%' },
 });
 
 /** Whole years (and months under two years) from the months the server copied at issue. */
@@ -151,21 +147,22 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, logoOpa
       compactLineSpacing={a5}
       latinDigits
     >
-      <View style={a5 ? (rtl ? local.metadataRtl : local.metadata) : undefined}>
-        <View style={a5 ? local.metadataColumn : undefined}>
-          <ReportSection title={both('prescriptions.report.details')} rtl={rtl} lines={details} compact={a5} />
-        </View>
-        {patientLines.length > 0 && (
-          <View style={a5 ? local.metadataColumn : undefined}>
-            <ReportSection title={both('prescriptions.report.patient')} rtl={rtl} lines={patientLines} compact={a5} />
-          </View>
-        )}
-      </View>
-      {a5 && branchLine && (
-        <View style={[rtl ? styles.lineReverse : styles.line, styles.lineA5]}>
-          <Text style={styles.label}>{branchLine.label}</Text>
-          <Text style={[styles.value, local.branchValue]}>{branchLine.value}</Text>
-        </View>
+      {/*
+        A5: the details and the patient are one bounded block at the reading start, one row per line, each label with its value
+        beside it. Two half-width columns put the branch's address across the whole sheet and its value at the far page edge -
+        the defect the standard's block rule exists to prevent - and a separate full-width branch row did the same. A4 keeps
+        its own arrangement: there is room for it there, and the standard's batch D changes the A5 page only.
+      */}
+      {a5 ? (
+        <>
+          <ReportSection title={both('prescriptions.report.details')} rtl={rtl} compact wide lines={branchLine ? [...details, branchLine] : details} />
+          {patientLines.length > 0 && <ReportSection title={both('prescriptions.report.patient')} rtl={rtl} compact wide lines={patientLines} />}
+        </>
+      ) : (
+        <>
+          <ReportSection title={both('prescriptions.report.details')} rtl={rtl} lines={details} />
+          {patientLines.length > 0 && <ReportSection title={both('prescriptions.report.patient')} rtl={rtl} lines={patientLines} />}
+        </>
       )}
       {insuranceLines.length > 0 && <ReportSection title={both('prescriptions.report.insurance')} rtl={rtl} lines={insuranceLines} compact={a5} />}
       {(!a5 || rx.diagnoses.length > 0) && (
