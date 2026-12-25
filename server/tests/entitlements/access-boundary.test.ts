@@ -92,20 +92,18 @@ describe('the access boundary between two clinics (T098-05)', () => {
   it('counts a switch against the clinic that made it and against no other', async () => {
     await putInState(a.organizationId, a.userId, '10');
     await putInState(b.organizationId, b.userId, '10');
-    const beforeA = await as(tokenA).get('/revision');
-    const beforeB = await as(tokenB).get('/revision');
-    expect(beforeA.body.data.revision).toBe(0);
-    expect(beforeB.body.data.revision).toBe(0);
+    const beforeA = (await as(tokenA).get('/revision')).body.data.revision as number;
+    const beforeB = (await as(tokenB).get('/revision')).body.data.revision as number;
 
-    const applied = await as(tokenA).post('/transitions', { to: '00', expectedRevision: 0 }, 'boundary-key-a');
+    const applied = await as(tokenA).post('/transitions', { to: '00', expectedRevision: beforeA }, 'boundary-key-a');
     expect(applied.status).toBe(200);
     expect(applied.body.data.directionId).toBe(4);
 
     const afterA = await as(tokenA).get('/revision');
     const afterB = await as(tokenB).get('/revision');
-    expect(afterA.body.data.revision).toBe(1);
-    // The other clinic did not move: its revision is still zero and its state is still the one it was put in.
-    expect(afterB.body.data.revision).toBe(0);
+    expect(afterA.body.data.revision).toBe(beforeA + 1);
+    // The other clinic did not move: its revision is unchanged and its state is still the one it was put in.
+    expect(afterB.body.data.revision).toBe(beforeB);
     const previewB = await as(tokenB).get('/preview?to=00');
     expect(previewB.body.data.direction.from).toBe('10');
   });
@@ -113,21 +111,24 @@ describe('the access boundary between two clinics (T098-05)', () => {
   it('leaves clinic A where it was when clinic B switches', async () => {
     await putInState(a.organizationId, a.userId, '10');
     await putInState(b.organizationId, b.userId, '10');
-    const applied = await as(tokenB).post('/transitions', { to: '00', expectedRevision: 0 }, 'boundary-key-b');
+    const revisionBeforeA = (await as(tokenA).get('/revision')).body.data.revision as number;
+    const revisionBeforeB = (await as(tokenB).get('/revision')).body.data.revision as number;
+    const applied = await as(tokenB).post('/transitions', { to: '00', expectedRevision: revisionBeforeB }, 'boundary-key-b');
     expect(applied.status).toBe(200);
 
     const previewA = await as(tokenA).get('/preview?to=00');
     expect(previewA.body.data.direction.from).toBe('10');
-    expect((await as(tokenA).get('/revision')).body.data.revision).toBe(0);
+    expect((await as(tokenA).get('/revision')).body.data.revision).toBe(revisionBeforeA);
   });
 
   it('refuses a second person in the clinic who is not the owner', async () => {
     await putInState(a.organizationId, a.userId, '10');
+    const revisionBefore = (await as(tokenA).get('/revision')).body.data.revision as number;
     expect((await as(staffToken).get('/revision')).status).toBe(403);
     expect((await as(staffToken).get('/preview?to=00')).status).toBe(403);
-    expect((await as(staffToken).post('/transitions', { to: '00', expectedRevision: 0 }, 'boundary-key-staff')).status).toBe(403);
+    expect((await as(staffToken).post('/transitions', { to: '00', expectedRevision: revisionBefore }, 'boundary-key-staff')).status).toBe(403);
     // And nothing was applied by the refused attempt.
-    expect((await as(tokenA).get('/revision')).body.data.revision).toBe(0);
+    expect((await as(tokenA).get('/revision')).body.data.revision).toBe(revisionBefore);
   });
 
   it('refuses an unauthenticated caller on every route', async () => {
