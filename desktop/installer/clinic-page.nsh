@@ -56,6 +56,7 @@ Var ClinicPageDialog
 Var ClinicNameEnField
 Var ClinicNameArField
 Var ClinicCountryField
+Var ClinicSpecialtyField
 Var ClinicOwnerEmailField
 Var ClinicOwnerNameField
 Var ClinicPasswordField
@@ -64,6 +65,7 @@ Var ClinicShowPassword
 Var ClinicNameEn
 Var ClinicNameAr
 Var ClinicCountry
+Var ClinicSpecialty
 Var ClinicOwnerEmail
 Var ClinicOwnerName
 Var ClinicPassword
@@ -217,6 +219,10 @@ FunctionEnd
   LangString ClinicNameArLabel ${LANG_ARABIC} "اسم العيادة (بالعربية)"
   LangString ClinicCountryLabel ${LANG_ENGLISH} "Country"
   LangString ClinicCountryLabel ${LANG_ARABIC} "البلد"
+  ; 079 (specialty at setup): what kind of clinic this is. It is not decoration - the modules a clinic runs follow it, so a dental clinic never sees the
+  ; skin record and a dermatology clinic never sees the dental chart - and it is asked once, here, because the app cannot change it afterwards.
+  LangString ClinicSpecialtyLabel ${LANG_ENGLISH} "Specialty"
+  LangString ClinicSpecialtyLabel ${LANG_ARABIC} "التخصص"
   LangString ClinicEmailLabel ${LANG_ENGLISH} "Owner's e-mail"
   LangString ClinicEmailLabel ${LANG_ARABIC} "البريد الإلكتروني للمالك"
   LangString ClinicOwnerNameLabel ${LANG_ENGLISH} "Your name (optional)"
@@ -296,9 +302,11 @@ Function ClinicPageCreate
   ${NSD_CreateText} 42% 40u 58% 13u "$ClinicNameAr"
   Pop $ClinicNameArField
 
-  ${NSD_CreateLabel} 0 54u 40% 12u "$(ClinicCountryLabel)"
+  ; 079: the country and the specialty share one row. The page has no height left - the password hint is the last control and ends at 138 of the 140
+  ; dialog units - so a seventh row would push it off the page rather than make room.
+  ${NSD_CreateLabel} 0 54u 20% 12u "$(ClinicCountryLabel)"
   Pop $0
-  ${NSD_CreateDropList} 42% 52u 58% 60u ""
+  ${NSD_CreateDropList} 22% 52u 26% 60u ""
   Pop $ClinicCountryField
   ${NSD_CB_AddString} $ClinicCountryField "Egypt"
   ${NSD_CB_AddString} $ClinicCountryField "Saudi Arabia"
@@ -327,6 +335,20 @@ Function ClinicPageCreate
     ${NSD_CB_SelectString} $ClinicCountryField "Jordan"
   ${Else}
     ${NSD_CB_SelectString} $ClinicCountryField "Egypt"
+  ${EndIf}
+
+  ; 079: the two specialties this build ships. The box has no empty state - one of them is always selected - because a clinic with no specialty would
+  ; run every module, which is the state this page exists to end.
+  ${NSD_CreateLabel} 50% 54u 18% 12u "$(ClinicSpecialtyLabel)"
+  Pop $0
+  ${NSD_CreateDropList} 70% 52u 30% 60u ""
+  Pop $ClinicSpecialtyField
+  ${NSD_CB_AddString} $ClinicSpecialtyField "Dentistry"
+  ${NSD_CB_AddString} $ClinicSpecialtyField "Dermatology"
+  ${If} $ClinicSpecialty == "dermatology"
+    ${NSD_CB_SelectString} $ClinicSpecialtyField "Dermatology"
+  ${Else}
+    ${NSD_CB_SelectString} $ClinicSpecialtyField "Dentistry"
   ${EndIf}
 
   ${NSD_CreateLabel} 0 66u 40% 12u "$(ClinicEmailLabel)"
@@ -391,6 +413,13 @@ Function ClinicPageLeave
   ${NSD_GetText} $ClinicPasswordField $ClinicPassword
   ${NSD_GetText} $ClinicPasswordAgainField $ClinicPasswordAgain
   ${NSD_GetText} $ClinicCountryField $ClinicCountry
+  ; 079: the specialty's slug, not the name on the list - `bootstrap --specialty` takes the registry's slug.
+  ${NSD_GetText} $ClinicSpecialtyField $ClinicSpecialty
+  ${If} $ClinicSpecialty == "Dermatology"
+    StrCpy $ClinicSpecialty "dermatology"
+  ${Else}
+    StrCpy $ClinicSpecialty "dentistry"
+  ${EndIf}
   ; The list is in the order above; the code is what the clinic is created with.
   ${If} $ClinicCountry == "Saudi Arabia"
     StrCpy $ClinicCountry "SA"
@@ -420,8 +449,9 @@ Function ClinicPageLeave
 
   ; The values, in a file, for `create-owner.ps1`: a command line crosses the console's code page on its way to the process that writes the clinic's
   ; name, and one mis-decoded byte is a clinic whose Arabic name is unreadable. This installer writes UTF-16, and the script converts it to the UTF-8
-  ; the CLI reads. Five lines, one per value, in this order: the script reads them by position. The fifth (the Owner's name) may be empty - the script
-  ; leaves it out of what it hands the CLI rather than passing a blank name, and the interface greets a person who has none.
+  ; the CLI reads. Six lines, one per value, in this order: the script reads them by position. The fifth (the Owner's name) may be empty - the script
+  ; leaves it out of what it hands the CLI rather than passing a blank name, and the interface greets a person who has none. The sixth is the specialty's
+  ; slug (079); a script older than this line ignores it and the CLI falls back to dentistry, which is what every install was before.
   StrCpy $ClinicValuesFile "$TEMP\kelancare-clinic.txt"
   StrCpy $ClinicPasswordFile "$TEMP\kelancare-owner-password.txt"
   Delete "$ClinicValuesFile"
@@ -437,6 +467,7 @@ Function ClinicPageLeave
   FileWriteUTF16LE $0 "$ClinicCountry$\r$\n"
   FileWriteUTF16LE $0 "$ClinicOwnerEmail$\r$\n"
   FileWriteUTF16LE $0 "$ClinicOwnerName$\r$\n"
+  FileWriteUTF16LE $0 "$ClinicSpecialty$\r$\n"
   FileClose $0
   FileOpen $0 "$ClinicPasswordFile" w
   FileWriteByte $0 0xFF

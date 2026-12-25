@@ -757,7 +757,9 @@ test('the clinic values reach the database as UTF-16 with a byte order mark, not
   // it names, and every one of them must appear in a `FileWriteUTF16LE`. The first version of this case named `$0` in its refusal, so a writer that
   // moved to `$1` - or a new field added with another handle - would have written the code page again and the case would still have passed. That is
   // the defect shape this file exists to catch, so the case reads the instruction, not the string.
-  const CLINIC_VALUES = ['ClinicNameEn', 'ClinicNameAr', 'ClinicCountry', 'ClinicOwnerEmail', 'ClinicPassword'];
+  // 079: every clinic-supplied value, the Owner's name and the specialty included - a field added without a UTF-16 writer is the same defect as a name
+  // written through the code page, and this list is where that gets caught.
+  const CLINIC_VALUES = ['ClinicNameEn', 'ClinicNameAr', 'ClinicCountry', 'ClinicSpecialty', 'ClinicOwnerEmail', 'ClinicOwnerName', 'ClinicPassword'];
   const mentions = (line, value) => new RegExp(`\\$${value}(?![A-Za-z0-9_])`).test(line);
   for (const file of ['installer/clinic-page.nsh', 'installer/installer.nsh']) {
     const lines = fs
