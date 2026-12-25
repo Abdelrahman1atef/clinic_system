@@ -117,8 +117,8 @@ partial and none failed, 1 a case failed. The driver stops at the first failure.
    aborts, exit 134, at 2 GB), so the API runs with `TS_NODE_TRANSPILE_ONLY=true`. Every result here is a source-entry-point
    result and says nothing about the compiled artefact. The Windows run builds.
 2. **The demo clinic is the fixture, not a synthetic owner.** The Windows runner creates its own owner (`owner@proof.local`)
-   and its own stack. Here the staff are the demo clinic's, seeded by `src/cli/demo-clinic.ts`, and the owner's second
-   factor is enrolled by the harness on first sign-in.
+   and its own stack. Here the staff are the demo clinic's, seeded by `src/cli/demo-clinic.ts`, and since #694 they sign in with
+   the password alone - the second factor is off on every profile, so nothing is enrolled.
 3. **No worker, no web.** Only the API is started. POC-001 and POC-014 are partial for that reason.
 4. **The restart is a command, not a compose action.** POC-014 needs the job to say how to stop and start the API.
 

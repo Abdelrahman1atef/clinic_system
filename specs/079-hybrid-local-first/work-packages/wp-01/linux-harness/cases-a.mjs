@@ -1,5 +1,5 @@
 /**
- * POC-001 to POC-004: the stack answers, the owner gets in with a second factor, two staff sessions stay independent,
+ * POC-001 to POC-004: the stack answers, the owner gets in with the password alone, two staff sessions stay independent,
  * and a patient can be registered and found again.
  *
  * These four run first because they leave the fixtures the rest of the run uses: the owner's token and the patient id.
@@ -54,47 +54,58 @@ async function poc002() {
     body: { email: ACCOUNTS.owner, password: 'wrong-password-000' },
   });
   const login = await call('POST', '/api/v1/auth/login', { body: { email: ACCOUNTS.owner, password: DEMO_PASSWORD } });
-  const challenge = dataOf(login)?.challenge ?? null;
-  const challengeToken = dataOf(login)?.challenge_token ?? null;
-  const badCode = await call('POST', '/api/v1/auth/factor/verify', {
-    body: { challenge_token: challengeToken, code: '000000' },
-  });
+  const payload = dataOf(login) ?? {};
+  const token = payload.token ?? null;
+  const challenge = payload.challenge ?? null;
+  const mfa = payload.user?.capabilities?.mfa ?? null;
+  // The factor's routes are still mounted (#694 deleted nothing, so the reversal is one line): what has to hold now is that the
+  // one that used to open a session cannot mint a token without the challenge nothing hands out any more.
+  const factorWithoutChallenge = await call('POST', '/api/v1/auth/factor/verify', { body: { code: '000000' } });
+  const storedFactor = token ? await call('GET', '/api/v1/users/me/factor', { token }) : { status: null, json: null };
   const session = await signIn('owner', { force: true });
   const status = await call('GET', '/api/v1/auth/status', { token: session.token });
   return caseResult({
     id: 'POC-002',
     status: 'pass',
     note:
-      'On a database where the owner has not enrolled yet, the first sign-in is an enrolment (challenge "factor_setup") ' +
-      'rather than a code challenge; the assertions hold either way - a password alone issues no token.',
+      'What this case used to prove: that a password alone issues no token and asks for an authenticator step. The second factor ' +
+      'is off on every profile by the owner\'s decision of 24 December (#694, console half #702), so it asserts what replaced ' +
+      'that: the password alone opens the session, the payload says no factor is asked for, and the factor routes that remain ' +
+      'cannot issue a token on their own. The second factor was also doing two jobs its name did not mention - clearing the ' +
+      'failure counter and moving last_login_at - and neither is driven here, because locking the demo owner would lock the rest ' +
+      'of the run out; they are asserted in the unit cases instead (auth/attempt-burst, platform-auth).',
     assertions: [
       assertion('a wrong password answers 401', badPassword.status === 401, 401, badPassword.status),
       assertion('a wrong password issues no token', !dataOf(badPassword)?.token, false, !!dataOf(badPassword)?.token),
       assertion(
-        'the right password answers 200 and issues no token',
-        login.status === 200 && !dataOf(login)?.token,
-        '200 and no token',
-        { status: login.status, token_issued: !!dataOf(login)?.token },
+        'the right password answers 200 and issues a token',
+        login.status === 200 && !!token,
+        '200 and a token',
+        { status: login.status, token_issued: !!token },
       ),
+      assertion('the right password asks for no authenticator step', challenge === null, null, challenge),
       assertion(
-        'the right password asks for an authenticator step',
-        challenge === 'code' || challenge === 'factor_setup',
-        'code',
-        challenge,
+        'the payload says the second factor is off for this installation',
+        mfa === false,
+        false,
+        mfa,
       ),
+      assertion('the token the password alone produced is accepted by a protected read', status.status === 200, 200, status.status),
       assertion(
-        'a wrong authenticator code issues no token',
-        badCode.status >= 400 && !dataOf(badCode)?.token,
+        'a factor code with no challenge token issues no token',
+        factorWithoutChallenge.status >= 400 && !dataOf(factorWithoutChallenge)?.token,
         '4xx and no token',
-        { status: badCode.status, token_issued: !!dataOf(badCode)?.token },
+        { status: factorWithoutChallenge.status, token_issued: !!dataOf(factorWithoutChallenge)?.token },
       ),
-      assertion('the right code issues a token a protected read accepts', status.status === 200, 200, status.status),
+      assertion('the stored factor is untouched: its route still answers', storedFactor.status === 200, 200, storedFactor.status),
     ],
     facts: {
       owner_email: ACCOUNTS.owner,
       challenge,
+      capabilities_mfa: mfa,
+      stored_factor: dataOf(storedFactor) ?? null,
       wrong_password: { status: badPassword.status, error: errorOf(badPassword) },
-      wrong_code: { status: badCode.status, error: errorOf(badCode) },
+      factor_code_without_challenge: { status: factorWithoutChallenge.status, error: errorOf(factorWithoutChallenge) },
       sign_in_steps: session.steps,
       session_after: { status: status.status, user: dataOf(status)?.user?.email ?? null },
     },
