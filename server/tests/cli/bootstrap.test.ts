@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { startAudit, waitForAudit } from '../setup/audit';
-import { closeAudit } from '../../src/modules/audit/audit.queue';
+import { auditQueue, closeAudit } from '../../src/modules/audit/audit.queue';
 import request from 'supertest';
 import app from '../../src/app';
 import { runBootstrap, runSetPassword, runSetSpecialty, setSpecialtyTarget, setPasswordTarget, countOwners, hasOwnerFlag, reportFilePath, BootstrapAlreadyExists, assertStrongOwnerPassword, parseArgs, readArgsFile, describeArgs, utf8Hex, BootstrapRefusal, type BootstrapArgs } from '../../src/cli/bootstrap';
@@ -419,8 +419,17 @@ describe('bootstrap --set-specialty (079 recovery)', () => {
     const rows = await prisma.organizationSpecialty.findMany({ where: { organization_id: created.organization.id } });
     expect(rows).toHaveLength(1);
     expect(rows[0].is_primary).toBe(true);
-    // The audit row names the clinic, not the person: this runs as nobody the product knows.
-    const audited = await waitForAudit({ organization_id: created.organization.id, entity_type: 'organization' });
+    // The audit row names the clinic, not the person: this runs as nobody the product knows. It is written by the queue's worker, so the assertion
+    // waits for it - and when it does not arrive, the queue's own counts say which of the two things went wrong: jobs waiting or active mean the
+    // entry was enqueued and not delivered, a failed job means the write itself was refused, and a queue at zero means `record` never enqueued on
+    // this path at all. `drainAudit()` is not the instrument here: it deletes waiting jobs (`queue.bullmq.ts` `drain: handle().drain(true)`), which
+    // is what `resetDb` uses it for.
+    const audited = await waitForAudit({ organization_id: created.organization.id, entity_type: 'organization' }).catch(
+      async (err: Error) => {
+        const counts = await auditQueue().getJobCounts('waiting', 'active', 'delayed', 'failed');
+        throw new Error(`${err.message} Queue: ${JSON.stringify(counts)} (all zeros = nothing was enqueued).`);
+      },
+    );
     expect(audited.description).toContain('specialty set');
   });
 
