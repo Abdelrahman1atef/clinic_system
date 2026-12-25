@@ -3,50 +3,66 @@ import prisma from '../../config/db';
 
 /**
  * 079 WP-18 T108/T109: the purchasing tables. Organisation-scoped throughout, so another clinic's id reads as a 404 rather
- * than as a row. The domain rules live in procurement.domain.ts; this file only reads and writes.
+ * than as a row.
+ *
+ * Every write takes a transaction client. A purchase request is a header and its lines, a quote is a header and its lines, and
+ * a revision moves the order's pointer - each of those has to land whole or not at all, so the caller opens the transaction
+ * (`withRequestOrganization`) and hands it in here. Reads take the same parameter and are called with `prisma`.
  */
+export type Db = Prisma.TransactionClient;
+
 const REQUEST_SELECT = {
   id: true, organization_id: true, reference: true, status: true, currency: true, needed_by: true, note: true,
   requested_by: true, submitted_at: true, awarded_quote_id: true, created_at: true, updated_at: true,
 } as const;
 
-export const listRequests = (organization_id: string, status?: string) =>
-  prisma.procurementRequest.findMany({
+export const listRequests = (db: Db, organization_id: string, status?: string) =>
+  db.procurementRequest.findMany({
     where: { organization_id, ...(status ? { status } : {}) },
     select: REQUEST_SELECT,
     orderBy: { created_at: 'desc' },
     take: 200,
   });
 
-export const findRequest = (id: string, organization_id: string) =>
-  prisma.procurementRequest.findFirst({
+export const findRequest = (db: Db, id: string, organization_id: string) =>
+  db.procurementRequest.findFirst({
     where: { id, organization_id },
-    select: { ...REQUEST_SELECT, lines: { orderBy: { line_number: 'asc' } }, quotes: { orderBy: { received_on: 'asc' } } },
+    select: {
+      ...REQUEST_SELECT,
+      lines: { orderBy: { line_number: 'asc' }, select: { id: true, line_number: true, catalog_item_id: true, description: true, quantity_milli: true, unit: true } },
+      quotes: {
+        orderBy: { received_on: 'asc' },
+        select: {
+          id: true, supplier_ref: true, supplier_name: true, currency: true, freight_minor: true, discount_minor: true,
+          lines: { select: { request_line_id: true, quantity_milli: true, unit_price_minor: true } },
+        },
+      },
+    },
   });
 
-export const createRequest = (data: Prisma.ProcurementRequestUncheckedCreateInput) =>
-  prisma.procurementRequest.create({ data, select: REQUEST_SELECT });
+export const createRequest = (db: Db, data: Prisma.ProcurementRequestUncheckedCreateInput) =>
+  db.procurementRequest.create({ data, select: REQUEST_SELECT });
 
-export const updateRequest = (id: string, organization_id: string, data: Prisma.ProcurementRequestUncheckedUpdateInput) =>
-  prisma.procurementRequest.updateMany({ where: { id, organization_id }, data });
+export const updateRequest = (db: Db, id: string, organization_id: string, data: Prisma.ProcurementRequestUncheckedUpdateInput) =>
+  db.procurementRequest.updateMany({ where: { id, organization_id }, data });
 
-export const createRequestLines = (data: Prisma.ProcurementRequestLineCreateManyInput[]) =>
-  prisma.procurementRequestLine.createMany({ data });
+export const createRequestLines = (db: Db, data: Prisma.ProcurementRequestLineCreateManyInput[]) =>
+  db.procurementRequestLine.createMany({ data });
 
-export const createQuote = (data: Prisma.ProcurementQuoteUncheckedCreateInput) =>
-  prisma.procurementQuote.create({ data, select: { id: true, currency: true, supplier_ref: true, supplier_name: true } });
+export const createQuote = (db: Db, data: Prisma.ProcurementQuoteUncheckedCreateInput) =>
+  db.procurementQuote.create({ data, select: { id: true, currency: true, supplier_ref: true, supplier_name: true, request_id: true } });
 
-export const createQuoteLines = (data: Prisma.ProcurementQuoteLineCreateManyInput[]) =>
-  prisma.procurementQuoteLine.createMany({ data });
+export const createQuoteLines = (db: Db, data: Prisma.ProcurementQuoteLineCreateManyInput[]) =>
+  db.procurementQuoteLine.createMany({ data });
 
-export const findQuote = (id: string, organization_id: string) =>
-  prisma.procurementQuote.findFirst({
+export const findQuote = (db: Db, id: string, organization_id: string) =>
+  db.procurementQuote.findFirst({
     where: { id, organization_id },
     select: { id: true, request_id: true, currency: true, freight_minor: true, discount_minor: true, lines: true },
   });
 
-export const findOrder = (id: string, organization_id: string) =>
-  prisma.procurementOrder.findFirst({
+export const findOrder = (db: Db, id: string, organization_id: string) =>
+  db.procurementOrder.findFirst({
     where: { id, organization_id },
     select: {
       id: true, organization_id: true, status: true, currency: true, current_revision_no: true, approved_revision_no: true,
@@ -56,19 +72,27 @@ export const findOrder = (id: string, organization_id: string) =>
     },
   });
 
-export const createOrder = (data: Prisma.ProcurementOrderUncheckedCreateInput) =>
-  prisma.procurementOrder.create({ data, select: { id: true, status: true, current_revision_no: true } });
+/** Locks the order row for the rest of the transaction, so two approvals or a commit and an edit cannot interleave. */
+export const lockOrder = (db: Db, id: string, organization_id: string) =>
+  db.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "procurement_orders"
+    WHERE "id" = ${id}::uuid AND "organization_id" = ${organization_id}::uuid
+    FOR UPDATE`;
 
-export const createRevision = (data: Prisma.ProcurementOrderRevisionUncheckedCreateInput) =>
-  prisma.procurementOrderRevision.create({ data, select: { id: true, revision_no: true } });
+export const createOrder = (db: Db, data: Prisma.ProcurementOrderUncheckedCreateInput) =>
+  db.procurementOrder.create({ data, select: { id: true, status: true, current_revision_no: true } });
 
-export const createRevisionLines = (data: Prisma.ProcurementOrderRevisionLineCreateManyInput[]) =>
-  prisma.procurementOrderRevisionLine.createMany({ data });
+export const createRevision = (db: Db, data: Prisma.ProcurementOrderRevisionUncheckedCreateInput) =>
+  db.procurementOrderRevision.create({ data, select: { id: true, revision_no: true } });
 
-export const recordApproval = (data: Prisma.ProcurementOrderApprovalUncheckedCreateInput) =>
-  prisma.procurementOrderApproval.create({ data, select: { id: true, revision_no: true, decision: true } });
+export const createRevisionLines = (db: Db, data: Prisma.ProcurementOrderRevisionLineCreateManyInput[]) =>
+  db.procurementOrderRevisionLine.createMany({ data });
 
-export const setOrderState = (id: string, organization_id: string, data: Prisma.ProcurementOrderUncheckedUpdateInput) =>
-  prisma.procurementOrder.updateMany({ where: { id, organization_id }, data });
+export const recordApproval = (db: Db, data: Prisma.ProcurementOrderApprovalUncheckedCreateInput) =>
+  db.procurementOrderApproval.create({ data, select: { id: true, revision_no: true, decision: true } });
 
-export const countRequests = (organization_id: string) => prisma.procurementRequest.count({ where: { organization_id } });
+export const setOrderState = (db: Db, id: string, organization_id: string, data: Prisma.ProcurementOrderUncheckedUpdateInput) =>
+  db.procurementOrder.updateMany({ where: { id, organization_id }, data });
+
+/** The default client, for the read paths that do not open a transaction. */
+export const db = prisma;

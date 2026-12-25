@@ -17,7 +17,7 @@ export const createRequest = async (req: Request, res: Response) =>
   createdResponse(res, await procurementService.create(req.body, orgOf(req), actorOf(req)), 'messages.procurement_request_saved');
 
 export const submitRequest = async (req: Request, res: Response) =>
-  successResponse(res, await procurementService.submit(req.params.id as string, orgOf(req)), 'messages.procurement_request_saved');
+  successResponse(res, await procurementService.submit(req.params.id as string, orgOf(req), actorOf(req)), 'messages.procurement_request_saved');
 
 export const recordQuote = async (req: Request, res: Response) =>
   createdResponse(res, await procurementService.recordQuote(req.params.id as string, req.body, orgOf(req), actorOf(req)), 'messages.procurement_quote_saved');
@@ -29,7 +29,7 @@ export const approveRevision = async (req: Request, res: Response) =>
   successResponse(res, await procurementService.approveRevision(req.params.id as string, req.body, orgOf(req), actorOf(req)), 'messages.procurement_order_approved');
 
 export const commitOrder = async (req: Request, res: Response) =>
-  successResponse(res, await procurementService.commit(req.params.id as string, orgOf(req)), 'messages.procurement_order_committed');
+  successResponse(res, await procurementService.commit(req.params.id as string, orgOf(req), actorOf(req)), 'messages.procurement_order_committed');
 
 export const startRevision = async (req: Request, res: Response) =>
   createdResponse(res, await procurementService.startRevision(req.params.id as string, req.body, orgOf(req), actorOf(req)), 'messages.procurement_order_revision_saved');
