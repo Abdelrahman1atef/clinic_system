@@ -438,6 +438,9 @@ jobs:
 
       - name: run the setup, the way a person does
         shell: pwsh
+        env:
+          KELANCARE_BACKUP_TARGET: D:\clinic-backup
+          KELANCARE_BACKUP_KEY_DIR: D:\clinic-key
         # A silent install skips the wizard page, so the clinic's answers are handed to it - the same six values the page collects, and the same code
         # path creates the clinic. The password is one the product accepts: 8+, upper, lower, a digit, and not a well-known one.
         #
@@ -450,6 +453,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
           if ($setup -eq $null) { throw 'the artifact holds no .exe' }
+          foreach ($folder in @($env:KELANCARE_BACKUP_TARGET, $env:KELANCARE_BACKUP_KEY_DIR)) { New-Item -ItemType Directory -Force -Path $folder | Out-Null }
           Write-Host ('running ' + $setup.FullName + ' (' + [math]::Round($setup.Length / 1MB) + ' MB)')
           # The two answer files were written by the step before the first run: the same two files this one reads, because a setup that stopped on a locked
           # folder is still a setup that read its answers.

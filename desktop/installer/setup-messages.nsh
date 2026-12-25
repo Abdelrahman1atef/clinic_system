@@ -66,6 +66,9 @@
   LangString MsgOldCopyUninstall ${LANG_ENGLISH} "KelanCare could not remove the older copy of the program from this computer: Windows would not delete a file in $R8, which almost always means something from that copy was still running.$\r$\n$\r$\nNothing else was changed, and the clinic's data is untouched.$\r$\n$\r$\nRestart the computer, then run this uninstall again."
   LangString MsgOldCopyUninstall ${LANG_ARABIC} "تعذّر على KelanCare إزالة النسخة الأقدم من البرنامج من هذا الجهاز: لم يسمح Windows بحذف ملف في $R8، ومعنى ذلك في الغالب أن جزءًا من تلك النسخة ما زال يعمل.$\r$\n$\r$\nلم يتغيّر أي شيء آخر، وبيانات العيادة لم تُمس.$\r$\n$\r$\nأعد تشغيل الكمبيوتر، ثم شغّل أداة الإزالة هذه مرة أخرى."
 
+  LangString MsgBackupTargetRequired ${LANG_ENGLISH} "A backup folder is required. Run setup again and choose a backup folder. If you install silently, give setup the backup folder path."
+  LangString MsgBackupTargetRequired ${LANG_ARABIC} "مجلد النسخ الاحتياطي مطلوب. شغّل التثبيت مرة أخرى واختر مجلدًا للنسخ الاحتياطي. إذا كنت تثبّت بصمت، فمرّر مسار مجلد النسخ الاحتياطي إلى برنامج التثبيت."
+
   LangString MsgServiceStopFailed ${LANG_ENGLISH} "Windows did not confirm that service $R8 stopped. KelanCare stopped this step before removing a service or program files. Check the service state in Windows Services, then try again."
   LangString MsgServiceStopFailed ${LANG_ARABIC} "لم يؤكد Windows توقف الخدمة $R8. أوقف KelanCare هذه الخطوة قبل إزالة أي خدمة أو ملفات للبرنامج. تحقّق من حالة الخدمة في نافذة خدمات Windows، ثم حاول مرة أخرى."
 

@@ -192,6 +192,45 @@ foreach ($module in @('Microsoft.PowerShell.Security', 'Microsoft.PowerShell.Uti
 }
 Say ('    modules loaded: Microsoft.PowerShell.Security, Utility, Management (PSModulePath ' + $env:PSModulePath + ')')
 
+$backupTargetValue = $BackupTarget
+if ($BackupTargetFile -ne '') {
+  if (-not (Test-Path -LiteralPath $BackupTargetFile)) { Say ('  the backup folder was not written: ' + $BackupTargetFile); Stop-SetupLog; exit 11 }
+  $read = Read-TextFile $BackupTargetFile
+  if ($null -eq $read) { Say ('  the file naming the backup folder could not be read: ' + $BackupTargetFile); Stop-SetupLog; exit 11 }
+  $backupTargetValue = $read.Trim()
+}
+$backupKeyValue = $BackupKeyDir
+if ($BackupKeyDirFile -ne '') {
+  if (-not (Test-Path -LiteralPath $BackupKeyDirFile)) { Say ('  the key folder was not written: ' + $BackupKeyDirFile); Stop-SetupLog; exit 11 }
+  $readKey = Read-TextFile $BackupKeyDirFile
+  if ($null -eq $readKey) { Say ('  the file naming the key folder could not be read: ' + $BackupKeyDirFile); Stop-SetupLog; exit 11 }
+  $backupKeyValue = $readKey.Trim()
+}
+
+if (-not $NoBackupService -and [string]::IsNullOrWhiteSpace($backupTargetValue)) {
+  # A later Clinic Data selection is authoritative. Only use the older .env on installations that have no settings document yet.
+  $activeTarget = ''
+  $settingsFile = Join-Path $DataRoot 'Recovery\config.json'
+  $envFile = Join-Path $DataRoot 'Configuration\.env'
+  if (Test-Path -LiteralPath $settingsFile -PathType Leaf) {
+    try {
+      $settings = [IO.File]::ReadAllText($settingsFile) | ConvertFrom-Json
+      if ($settings.version -eq 1 -and $settings.target -is [string]) { $activeTarget = $settings.target }
+    }
+    catch { Say ('  could not read the current backup settings: ' + $_.Exception.Message) }
+  }
+  elseif (Test-Path -LiteralPath $envFile -PathType Leaf) {
+    foreach ($line in [IO.File]::ReadAllLines($envFile)) {
+      if ($line -match '^BACKUP_TARGET_DIR=(.*)$') { $activeTarget = $Matches[1].Trim(); break }
+    }
+  }
+  if ([string]::IsNullOrWhiteSpace($activeTarget)) {
+    Say 'A backup destination is required before the clinic can be installed. Choose a backup folder or give its path to the silent setup.'
+    Stop-SetupLog
+    exit 13
+  }
+}
+
 $nativeStack = Join-Path $PayloadRoot 'deploy\windows\native\native-stack.ps1'
 $arguments = @(
   '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $nativeStack,
@@ -232,20 +271,6 @@ if ($code -ne 0) {
 #   - the bundle: `config.ts` resolves its scripts under `<bundleRoot>\deployackup` and its CLI under `<bundleRoot>\dist` once installed, so the
 #     `deployackup` scripts are copied beside the program in `Hostpp`;
 #   - the key: without an `age` recipient no backup can be encrypted, so the pair is generated onto the clinic's media when the setup was given one.
-$backupTargetValue = $BackupTarget
-if ($BackupTargetFile -ne '') {
-  if (-not (Test-Path -LiteralPath $BackupTargetFile)) { Say ('  the backup folder was not written: ' + $BackupTargetFile); Stop-SetupLog; exit 11 }
-  $read = Read-TextFile $BackupTargetFile
-  if ($null -eq $read) { Say ('  the file naming the backup folder could not be read: ' + $BackupTargetFile); Stop-SetupLog; exit 11 }
-  $backupTargetValue = $read.Trim()
-}
-$backupKeyValue = $BackupKeyDir
-if ($BackupKeyDirFile -ne '') {
-  if (-not (Test-Path -LiteralPath $BackupKeyDirFile)) { Say ('  the key folder was not written: ' + $BackupKeyDirFile); Stop-SetupLog; exit 11 }
-  $readKey = Read-TextFile $BackupKeyDirFile
-  if ($null -eq $readKey) { Say ('  the file naming the key folder could not be read: ' + $BackupKeyDirFile); Stop-SetupLog; exit 11 }
-  $backupKeyValue = $readKey.Trim()
-}
 
 if (-not $NoBackupService) {
   Say ''

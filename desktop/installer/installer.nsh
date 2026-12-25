@@ -891,6 +891,14 @@ FunctionEnd
     ${IfNot} ${Silent}
       MessageBox MB_ICONSTOP|MB_OK "$(MsgBackupKeyFailed)"
     ${EndIf}
+  ${ElseIf} $0 == 13
+    !insertmacro AppendResultLine "backup destination required: no new folder was supplied and no saved destination exists"
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgBackupTargetRequired)"
+    ${EndIf}
+    FileClose $6
+    SetErrorLevel 13
+    Quit
   ${ElseIf} $0 == "error"
     DetailPrint "The installation could not be started at all: nsExec could not run PowerShell."
     ${IfNot} ${Silent}

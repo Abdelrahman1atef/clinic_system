@@ -243,6 +243,20 @@ jobs:
       # The installation, from the payload alone: no checkout, no Node.js, no Git, no Docker. `install-host.ps1` is the file the installer runs, so
       # what is proved here is what a clinic's machine will do. The PATH is the one the step above emptied, passed again because each step starts
       # from the job's environment.
+      - name: a fresh install without a backup destination is refused before services are installed
+        shell: powershell
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $payload = 'D:\payload'
+          $output = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $payload 'install-host.ps1') -PayloadRoot $payload | Out-String
+          $code = $LASTEXITCODE
+          if ($code -ne 13 -or $output -notmatch 'A backup destination is required') { throw ('expected a missing-destination refusal, got exit ' + $code + ': ' + $output) }
+          if (Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue) { throw 'the recovery service was registered without a destination' }
+          if (Get-Service -Name 'kelancare-postgres' -ErrorAction SilentlyContinue) { throw 'the native stack ran before rejecting the missing destination' }
+          Write-Host 'setup refused the missing destination before installing services'
+          exit 0
+
       - name: the clinic, installed from the payload
         shell: powershell
         timeout-minutes: 45
