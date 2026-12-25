@@ -10,6 +10,7 @@ import { openLocalBook } from '../../src/modules/accounting/local-book.service';
 import { prepareBookSetup } from '../../src/modules/accounting/book-setup.service';
 import { STARTER_CHART } from '../../src/modules/accounting/starter-chart';
 import { requireStockCutover, runStockCutover } from '../../src/modules/accounting/stock-cutover-runner.service';
+import { comparisonOf, parseArgs, runCutoverForOrganization } from '../../src/cli/cutover-run';
 
 /**
  * 079 WP-15 T122-04 (G70 FR-061, INV-09, INV-12): the cutover runner - once per organisation, resuming without duplicating, refusing rather than
@@ -209,6 +210,28 @@ describe('the cutover runner (T122-04)', () => {
     expect(completed.comparison?.beforeTotalMinor).toBe('10000');
     expect(completed.comparison?.afterTotalMinor).toBe('10000');
     expect(await journalCount(org, bookId)).toBe(1);
+  });
+
+  it('runs through the CLI the drill drives, and reports the numbers without the row ids a restore re-creates', async () => {
+    const org = await seedClinic('runner-cli@test.clinic');
+    const bookId = await seedBook(org);
+    await map(org.organizationId, org.userId);
+
+    const run = await runCutoverForOrganization({ organizationId: org.organizationId, actorId: org.userId, map: false, instant: new Date('2026-01-05T00:00:00.000Z') });
+    expect(run.status).toBe('completed');
+    expect(await journalCount(org, bookId)).toBe(1);
+    // The drill compares the run before the restore with the run after it, so what it compares must survive a restore: values and branch ids, never the
+    // journal or execution ids, which a restore re-creates.
+    const view = comparisonOf(run);
+    expect(view).toEqual({
+      branches: [{ branchId: org.branchId, beforeValueMinor: '10000', afterValueMinor: '10000', agree: true }],
+      beforeTotalMinor: '10000',
+      afterTotalMinor: '10000',
+      agree: true,
+    });
+    // And the CLI is argument parsing around that call: a missing flag is a usage error, not a cutover.
+    expect(() => parseArgs(['--organization', org.organizationId])).toThrow(/usage/);
+    expect(parseArgs(['--organization', org.organizationId, '--actor', org.userId, '--map']).map).toBe(true);
   });
 
   it('holds the organisation while it runs, so two callers cannot cut over the same book at once', async () => {

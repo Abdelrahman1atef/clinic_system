@@ -35,6 +35,7 @@ const PRISMA_ALLOWED = [
   /^cli\/(db-roles|rls-check|identity-check)\.ts$/, // 035 (R8): identity-check reads counts the same way; 028 (R1): creates the application roles through the owner connection (its own PrismaClient) — a standalone CLI entry point
   /^cli\/bootstrap\.ts$/, // 026 (R10): standalone CLI entry point — $disconnect() on exit, same as server.ts
   /^cli\/verify-restore\.ts$/, // 026 (R20): the restore-drill CLI reads table counts and storage keys through config/db.ts's repository-free helpers
+  /^cli\/cutover-run\.ts$/, // 079 (T122-05): standalone CLI entry point - the cutover runner's only caller in the tree, argument parsing and an exit code around one service call
   /^cli\/(backfill-invoice-attribution|invoice-attribution-check|backfill-care-episodes|care-episode-backfill-check)\.ts$/, // 079: operator-invoked, resumable data backfill and read-only parity verifier, not request-path business logic
   /^cli\/db-snapshot\.ts$/, // 068 (MVP v1.67 P58): standalone owner-only dev database copy, no application client or services
   /^cli\/demo-clinic\.ts$/, // 026 (R30): standalone CLI entry point — builds through the real services, but `--reset`'s cross-module cascade
