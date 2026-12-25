@@ -270,8 +270,8 @@ FunctionEnd
   LangString SpecialtyTitle ${LANG_ARABIC} "نوع العيادة"
   LangString SpecialtySubtitle ${LANG_ENGLISH} "The work this clinic does."
   LangString SpecialtySubtitle ${LANG_ARABIC} "العمل الذي تقوم به هذه العيادة."
-  LangString SpecialtyIntro ${LANG_ENGLISH} "This decides which parts of the program the clinic gets. A dental clinic has the dental chart and the periodontal exam, and no skin record; a dermatology clinic has the skin record, and no dental chart. Choose the one this clinic works in.$$\r$\n$$\r$\nIt is asked once, here. The program has no screen that changes it afterwards - a clinic that needs another one contacts support rather than reinstalling."
-  LangString SpecialtyIntro ${LANG_ARABIC} "هذا يحدد أجزاء البرنامج التي تحصل عليها العيادة. عيادة الأسنان لها مخطط الأسنان وفحص اللثة ولا سجل جلدي لها، وعيادة الأمراض الجلدية لها السجل الجلدي ولا مخطط أسنان لها. اختر ما تعمل به هذه العيادة.$$\r$\n$$\r$\nيُسأل هذا مرة واحدة هنا. ولا توجد في البرنامج شاشة تغيّره بعد ذلك - فإن احتاجت العيادة تخصصًا آخر تواصلت مع الدعم بدلًا من إعادة التثبيت."
+  LangString SpecialtyIntro ${LANG_ENGLISH} "This decides which parts of the program the clinic gets. A dental clinic has the dental chart and the periodontal exam, and no skin record; a dermatology clinic has the skin record, and no dental chart. Choose the one this clinic works in.$\r$\n$\r$\nIt is asked once, here. The program has no screen that changes it afterwards - a clinic that needs another one contacts support rather than reinstalling."
+  LangString SpecialtyIntro ${LANG_ARABIC} "هذا يحدد أجزاء البرنامج التي تحصل عليها العيادة. عيادة الأسنان لها مخطط الأسنان وفحص اللثة ولا سجل جلدي لها، وعيادة الأمراض الجلدية لها السجل الجلدي ولا مخطط أسنان لها. اختر ما تعمل به هذه العيادة.$\r$\n$\r$\nيُسأل هذا مرة واحدة هنا. ولا توجد في البرنامج شاشة تغيّره بعد ذلك - فإن احتاجت العيادة تخصصًا آخر تواصلت مع الدعم بدلًا من إعادة التثبيت."
   LangString SpecialtyLabel ${LANG_ENGLISH} "Specialty"
   LangString SpecialtyLabel ${LANG_ARABIC} "التخصص"
 !macroend
