@@ -162,25 +162,61 @@ describe('billing: the visit draft takes one service of an exclusive group', () 
     expect(refused.body.message).toBe(msgWith('billing.service_exclusive_visit', { first: 'IV sedation', second: 'IV sedation' }));
   });
 
-  /**
-   * PINNING, NOT CORRECT (#734). A plan invoice is built from the plan's planned procedures and reads no group, so a plan whose
-   * two items name IV Sedation and Moderate Sedation bills both - while adding either of them to that same plan draft by hand is
-   * refused by `assertExclusiveGroupFree`. This case holds today's behaviour still so a change to it is a decision, not a drift;
-   * it does not say the behaviour is right. The owner decides the direction in #734.
-   */
-  it('pins, without endorsing, that a plan invoice bills both halves of one group (#734)', async () => {
+  /** A presented and accepted plan of a fresh patient, its items given as `{ service, name, price }`. */
+  const acceptedPlan = async (items: { service: { id: string }; name: string; price: number }[]) => {
     const patient = await newPatient();
-    const plan = await post(ctx.ownerToken, 'treatment-plans', { patient_id: patient.id, title: 'Two sedations planned' });
+    const plan = await post(ctx.ownerToken, 'treatment-plans', { patient_id: patient.id, title: 'Planned procedures' });
     expect(plan.status).toBe(201);
     const phase = await post(ctx.ownerToken, `treatment-plans/${plan.body.data.id}/phases`, { name: 'Phase 1' });
-    expect((await post(ctx.ownerToken, `treatment-phases/${phase.body.data.id}/procedures`, { service_id: iv.id, name: 'IV sedation item', estimated_price: 2500 })).status).toBe(201);
-    expect((await post(ctx.ownerToken, `treatment-phases/${phase.body.data.id}/procedures`, { service_id: moderate.id, name: 'Moderate sedation item', estimated_price: 1500 })).status).toBe(201);
+    const itemIds: string[] = [];
+    for (const item of items) {
+      const made = await post(ctx.ownerToken, `treatment-phases/${phase.body.data.id}/procedures`, { service_id: item.service.id, name: item.name, estimated_price: item.price });
+      expect(made.status).toBe(201);
+      itemIds.push(made.body.data.id as string);
+    }
     expect((await post(ctx.ownerToken, `treatment-plans/${plan.body.data.id}/present`)).status).toBe(200);
     expect((await post(ctx.ownerToken, `treatment-plans/${plan.body.data.id}/accept`, { acknowledgment_method: 'verbal' })).status).toBe(200);
+    return { planId: plan.body.data.id as string, phaseId: phase.body.data.id as string, itemIds };
+  };
 
-    const invoiced = await post(ctx.ownerToken, `treatment-plans/${plan.body.data.id}/invoices`, { scope: 'plan' });
+  /**
+   * #734, owner decision 2026-12-25. A plan invoice is built from the plan's planned procedures, and the rule the manual add on
+   * that same draft already asks holds there too: the bill is the same document whichever door the line came through. The
+   * refusal names the group and both items, and writes nothing. The plan keeps both items - it is a clinical document, the chair
+   * decides between the two sedations, and the owner put the rule at billing rather than at planning, so do not move it to the
+   * plan-item write - and the way out is to bill the item the visit used, or to change the plan.
+   */
+  it('refuses a plan invoice that would bill both halves of one group, naming the group and both items (#734)', async () => {
+    const { planId, phaseId, itemIds } = await acceptedPlan([
+      { service: iv, name: 'IV sedation item', price: 2500 },
+      { service: moderate, name: 'Moderate sedation item', price: 1500 },
+    ]);
+
+    const refused = await post(ctx.ownerToken, `treatment-plans/${planId}/invoices`, { scope: 'plan' });
+    expect(refused.status).toBe(409);
+    expect(refused.body.message).toBe(msgWith('billing.service_exclusive_plan', { group: 'sedation', first: 'IV sedation item', second: 'Moderate sedation item' }));
+    // Nothing was written, and the plan still carries both items: the refusal is on the bill, not on the clinical plan.
+    expect(await prisma.invoice.count({ where: { treatment_plan_id: planId } })).toBe(0);
+    expect(await prisma.plannedProcedure.count({ where: { treatment_phase_id: phaseId } })).toBe(2);
+
+    // The way out the message names: bill the one item the visit used.
+    const one = await post(ctx.ownerToken, `treatment-plans/${planId}/invoices`, { scope: 'items', planned_procedure_ids: [itemIds[0]] });
+    expect(one.status).toBe(201);
+    expect(await sedationLines(one.body.data.id)).toEqual(['IV sedation item']);
+  });
+
+  /** The legitimate shape: two plan items of different groups are two clinical choices and both are billed. */
+  it('bills two plan items from different exclusive groups on one plan invoice (#734)', async () => {
+    const whitening = await service('Whitening', { default_price: 900, exclusive_group: 'whitening' });
+    const { planId } = await acceptedPlan([
+      { service: iv, name: 'IV sedation item', price: 2500 },
+      { service: whitening, name: 'Whitening item', price: 900 },
+    ]);
+
+    const invoiced = await post(ctx.ownerToken, `treatment-plans/${planId}/invoices`, { scope: 'plan' });
     expect(invoiced.status).toBe(201);
-    expect(await sedationLines(invoiced.body.data.id)).toEqual(['IV sedation item', 'Moderate sedation item']);
+    // Two lines written in one transaction share a `created_at`; compare the set, not an order the tie does not fix.
+    expect((await sedationLines(invoiced.body.data.id)).sort()).toEqual(['IV sedation item', 'Whitening item']);
   });
 
   /**
