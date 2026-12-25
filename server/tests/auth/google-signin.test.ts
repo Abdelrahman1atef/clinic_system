@@ -43,7 +43,7 @@ const neverCalled = () => {
 
 describe('a local installation refuses Google sign-in on the route itself (#754)', () => {
   it('answers 404 errors.not_in_this_profile for both legs, whatever the settings say', async () => {
-    const local = mounted({ caps: { googleSignIn: false }, settings: SETTINGS });
+    const local = mounted({ caps: { googleSignIn: false }, settings: SETTINGS, profile: 'local' });
     for (const path of ['/api/v1/auth/google/start', '/api/v1/auth/google/callback?code=x&state=y']) {
       const response = await request(local).get(path);
       expect(response.status).toBe(404);
@@ -55,7 +55,7 @@ describe('a local installation refuses Google sign-in on the route itself (#754)
 
   it('refuses before anything is sent to Google, so a clinic with no internet never waits on one', async () => {
     const { calls, fetchImpl } = neverCalled();
-    const local = mounted({ caps: { googleSignIn: false }, settings: SETTINGS, fetchImpl });
+    const local = mounted({ caps: { googleSignIn: false }, settings: SETTINGS, fetchImpl, profile: 'local' });
     const response = await request(local).get('/api/v1/auth/google/callback?code=abc&state=abc');
     expect(response.status).toBe(404);
     expect(calls).toEqual([]);

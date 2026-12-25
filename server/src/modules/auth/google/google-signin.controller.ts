@@ -51,14 +51,21 @@ type DeploymentProfileLike = 'hosted' | 'local';
 export type GoogleSignInHandlers = { start: (req: Request, res: Response) => Promise<void>; callback: (req: Request, res: Response) => Promise<void> };
 
 export const makeGoogleSignInHandlers = (
-  options: { caps?: Pick<DeploymentCapabilities, 'googleSignIn'>; settings?: GoogleSignInSettings | null; fetchImpl?: google.Fetcher } = {},
+  options: {
+    caps?: Pick<DeploymentCapabilities, 'googleSignIn'>;
+    settings?: GoogleSignInSettings | null;
+    fetchImpl?: google.Fetcher;
+    /** The profile the refusal names. Passed in only by tests; the running app reads it from the environment. */
+    profile?: DeploymentProfileLike;
+  } = {},
 ): GoogleSignInHandlers => {
   const caps = options.caps ?? capabilities;
+  const profile = options.profile ?? env.DEPLOYMENT_PROFILE;
   const settings = options.settings === undefined ? googleSignInSettings : options.settings;
   const fetchImpl = options.fetchImpl ?? fetch;
 
   const refused = (res: Response): boolean => {
-    const refusal = googleRefusalFor(caps, settings);
+    const refusal = googleRefusalFor(caps, settings, profile);
     if (!refusal) return false;
     errorResponse(res, refusal.status, refusal.messageKey, refusal.details);
     return true;
