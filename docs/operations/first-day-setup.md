@@ -29,6 +29,19 @@ reverse. A record module the clinic does not hold keeps its existing records rea
 nothing recorded is lost. **No screen in the app changes it** — it is chosen once, at setup, and a clinic that needs
 another one is a platform decision rather than an in-app setting.
 
+When that one answer was wrong — a dermatology clinic installed as a dental one — the repair is the same command run
+again on the machine, by someone who is already an administrator on it:
+
+```
+docker compose exec app node dist/cli/bootstrap.js --set-specialty dermatology
+```
+
+It takes one thing, the registry's slug, and nothing else on the line: there is no clinic to create and no
+`--org-name` to pass. It writes the specialty through the same path the setup does, so the clinic ends up holding
+exactly what a correctly answered setup would have left it, and it records the change in the audit log as coming from
+the machine. The clinic's `type` stays as the install set it — it decides the default specialty at creation and nothing
+afterwards, while the modules follow the specialty itself. An unknown slug is refused with nothing written.
+
 ## 2. Branch, rooms and working hours
 
 Help topic: **Set up rooms and working hours**.

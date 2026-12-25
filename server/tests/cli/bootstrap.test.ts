@@ -4,9 +4,11 @@ import os from 'os';
 import path from 'path';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { startAudit, waitForAudit } from '../setup/audit';
+import { auditQueue, closeAudit } from '../../src/modules/audit/audit.queue';
 import request from 'supertest';
 import app from '../../src/app';
-import { runBootstrap, runSetPassword, setPasswordTarget, countOwners, hasOwnerFlag, reportFilePath, BootstrapAlreadyExists, assertStrongOwnerPassword, parseArgs, readArgsFile, describeArgs, utf8Hex, BootstrapRefusal, type BootstrapArgs } from '../../src/cli/bootstrap';
+import { runBootstrap, runSetPassword, runSetSpecialty, setSpecialtyTarget, setPasswordTarget, countOwners, hasOwnerFlag, reportFilePath, BootstrapAlreadyExists, assertStrongOwnerPassword, parseArgs, readArgsFile, describeArgs, utf8Hex, BootstrapRefusal, type BootstrapArgs } from '../../src/cli/bootstrap';
+import { seedRegistry } from '../../src/modules/specialty/specialty.seed';
 import { seedBranchServicesReport } from '../../src/modules/service/service.service';
 import { DEFAULT_SERVICES } from '../../src/modules/service/service.seed';
 import { DENTAL_CATALOGUE } from '../../src/modules/service/dental-catalogue.seed';
@@ -152,6 +154,17 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
 
       expect((await request(app).post('/api/v1/auth/login').send({ email: ARGS.ownerEmail, password: 'Recovered-Pass123' })).status).toBe(200);
       expect((await request(app).post('/api/v1/auth/login').send({ email: ARGS.ownerEmail, password: 'Tr0ub4dor-Strong!' })).status).toBe(401);
+    });
+
+    it('records the reset in the audit trail, as the machine that did it', async () => {
+      await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
+      await runSetPassword(ARGS.ownerEmail, 'Recovered-Pass123');
+      // Nothing watched this row until `--set-specialty` needed the same shape: `audit_logs_actor_check` allowed a system actor only for
+      // `accounting_journal`, so this entry was refused by the database and the reset happened with no record of it. The row names no person
+      // because there is none - an offline reset is the machine's act, and a made-up user id would be a false name in the trail.
+      const audited = await waitForAudit({ entity_type: 'user', description: 'owner password reset (offline, from this machine)' });
+      expect(audited.system_actor).toBe(true);
+      expect(audited.user_id).toBeNull();
     });
 
     it('ends the sessions the old password opened', async () => {
@@ -371,3 +384,77 @@ describe('bootstrap reads its arguments from a file, for the names a command lin
 
 // Last, and outside every block: they share one client (#620).
 afterAll(disconnectDb);
+
+/**
+ * 079 (specialty at setup, recovery): the repair for the one answer the setup takes and the product cannot change. It writes through the same
+ * `assignInitial` the install path uses, so what a repaired clinic holds is what a correctly answered setup would have left it.
+ */
+describe('bootstrap --set-specialty (079 recovery)', () => {
+  // Each case starts from an empty installation: the first two bootstrap a clinic themselves, and the third asserts the answer for an
+  // installation that holds none. Without this the file's earlier cases leave their clinic behind - the bootstrap suite's last case
+  // creates one, and the arguments-file block that follows it writes nothing - so every case here met "already has an active Owner".
+  //
+  // The reset also empties the tables the migration seeded and puts back only the Dentistry row the rest of the file needs, so a case
+  // that repairs a clinic to another specialty seeds the registry the way the migration does first - the same call the signup, registry
+  // and public suites make after a reset. It also lets the third case reach the "holds no clinic" refusal it asserts, since the slug is
+  // resolved before the clinic is read.
+  beforeEach(async () => {
+    // The queue's connections are opened before this reset, and `resetDb` empties the Redis database under them (`redis.flushdb()`), so the
+    // connections are closed first and started again after: a job queued after a flush has to be added to a queue somebody is listening on. This
+    // is the order the file's own beforeEach already uses - reset, then `startAudit()` - for a block that has to reset a second time.
+    await closeAudit();
+    await resetDb();
+    await seedRegistry();
+    await startAudit();
+  });
+
+  const heldSlugs = async (organizationId: string) =>
+    (
+      await prisma.organizationSpecialty.findMany({
+        where: { organization_id: organizationId },
+        include: { specialty: { select: { slug: true } } },
+        orderBy: { created_at: 'asc' },
+      })
+    ).map((row) => row.specialty.slug);
+
+  it('replaces the clinic\'s specialty with the one the setup would have written, and records that it happened', async () => {
+    const created = await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
+    expect(await heldSlugs(created.organization.id)).toEqual(['dentistry']);
+
+    const changed = await runSetSpecialty('dermatology');
+
+    expect(changed.specialty).toBe('dermatology');
+    expect(changed.organization).toBe(ARGS.orgName);
+    expect(await heldSlugs(created.organization.id)).toEqual(['dermatology']);
+    // The clinic keeps exactly one specialty, and it is the primary one: the install path writes the same single row.
+    const rows = await prisma.organizationSpecialty.findMany({ where: { organization_id: created.organization.id } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].is_primary).toBe(true);
+    // The audit row names the clinic, not the person: this runs as nobody the product knows. It is written by the queue's worker, so the assertion
+    // waits for it - and when it does not arrive, the queue's own counts say which of the two things went wrong: jobs waiting or active mean the
+    // entry was enqueued and not delivered, a failed job means the write itself was refused, and a queue at zero means `record` never enqueued on
+    // this path at all. `drainAudit()` is not the instrument here: it deletes waiting jobs (`queue.bullmq.ts` `drain: handle().drain(true)`), which
+    // is what `resetDb` uses it for.
+    const audited = await waitForAudit({ organization_id: created.organization.id, entity_type: 'organization' }).catch(
+      async (err: Error) => {
+        const counts = await auditQueue().getJobCounts('waiting', 'active', 'delayed', 'failed');
+        throw new Error(`${err.message} Queue: ${JSON.stringify(counts)} (all zeros = nothing was enqueued).`);
+      },
+    );
+    expect(audited.description).toContain('specialty set');
+  });
+
+  it('refuses a slug this build does not hold, and leaves the clinic as it was', async () => {
+    const created = await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
+    await expect(runSetSpecialty('astrology')).rejects.toThrow(/not a specialty this build knows/);
+    expect(await heldSlugs(created.organization.id)).toEqual(['dentistry']);
+  });
+
+  it('refuses on an installation that holds no clinic', async () => {
+    await expect(runSetSpecialty('dermatology')).rejects.toThrow(/holds no clinic/);
+  });
+
+  it('refuses an empty slug rather than resolving the default', async () => {
+    await expect(runSetSpecialty('   ')).rejects.toThrow(/needs the registry slug/);
+  });
+});
