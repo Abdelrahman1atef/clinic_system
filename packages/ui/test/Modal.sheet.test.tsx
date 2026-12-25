@@ -71,10 +71,11 @@ describe('<Modal variant="sheet">', () => {
     expect(screen.getByRole('button', { name: 'Next field' })).toHaveFocus();
   });
 
-  // 6ccd56d1 ("fix(ui): size dialogs to their content") replaced `inset-0 m-auto` around a fixed 80vh box with
-  // `mx-auto` + `top-1/2` + `-translate-y-1/2` around a content-sized box. The intent it was written for is unchanged and
-  // is what this case guards: the dialog is centred in both axes, and it does not stretch to the viewport. jsdom does no
-  // layout, so the classes are the only place those two properties exist; each assertion below names the one it stands for.
+  // 6ccd56d1 ("fix(ui): size dialogs to their content") sized the box to its content, and the centring that came with it moved the box with
+  // `-translate-y-1/2`. #762 (owner walk 2026-12-25) had to take that back: a transformed element is the containing block for `position: fixed`
+  // children, so the menus a dialog opens painted away from their buttons. The intent both changes served is unchanged and is what this case
+  // guards: the dialog is centred in both axes, and it does not stretch to the viewport. jsdom does no layout, so the classes are the only place
+  // those two properties exist; each assertion below names the one it stands for.
   it('keeps the default dialog centred in both axes and sized to its content', () => {
     render(
       <Modal open onClose={() => undefined} title="Plain">
@@ -83,11 +84,12 @@ describe('<Modal variant="sheet">', () => {
     );
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveAttribute('data-variant', 'dialog');
-    // Centred horizontally: auto margins on both sides, not pinned to an edge.
-    expect(dialog).toHaveClass('mx-auto');
-    // Centred vertically: the top edge sits at the middle and the box is pulled back by half its own height.
-    expect(dialog).toHaveClass('top-1/2');
-    expect(dialog).toHaveClass('-translate-y-1/2');
+    // Centred in both axes: pinned to all four edges with auto margins on every side, which centres a fixed box in both directions.
+    expect(dialog).toHaveClass('inset-0');
+    expect(dialog).toHaveClass('m-auto');
+    // And centred by its margins, never by a transform: a transformed dialog re-anchors every fixed menu it opens.
+    expect(dialog).not.toHaveClass('-translate-y-1/2');
+    expect(dialog).not.toHaveClass('top-1/2');
     // Content-sized, not viewport-sized: it grows with its content inside a cap, and it never fills the screen height.
     expect(dialog).toHaveClass('h-auto');
     expect(dialog).toHaveClass('max-h-[calc(100dvh-2rem)]');
