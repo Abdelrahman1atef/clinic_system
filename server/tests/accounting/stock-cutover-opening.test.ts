@@ -88,15 +88,13 @@ const map = (organizationId: string, actorId: string, fingerprint = 'a'.repeat(6
   inOrg(organizationId, (tx) => generateStockMapping(tx, { organizationId, actorId, manifestFingerprint: fingerprint }));
 
 describe('the cutover opening (T122-02)', () => {
-  let org: SeededContext;
-
-  beforeAll(async () => {
-    await resetDb();
-    org = await seedClinic('opening@test.clinic');
-  });
+  // One clinic per case, because a book is unique per organisation and the mapping run is unique per book: sharing one clinic across the cases made the
+  // second `accountingBook.create` fail on `Unique constraint failed on the fields: (organization_id)`, which is how this suite first failed in the shard.
+  beforeAll(resetDb);
   afterAll(disconnectDb);
 
   it('states an operational opening, and posts nothing, when the clinic has no active book', async () => {
+    const org = await seedClinic('opening-operational@test.clinic');
     const bookId = await makeBook(org, false);
     await seedStock(org, bookId, { sku: 'GLOVE-M', balanceValue: 10_000n, layerValue: 10_000n, receiptNumber: 'R-1' });
     await map(org.organizationId, org.userId);
@@ -112,6 +110,7 @@ describe('the cutover opening (T122-02)', () => {
   });
 
   it('states a financial opening when the book is active, and offers it for posting', async () => {
+    const org = await seedClinic('opening-financial@test.clinic');
     const bookId = await makeBook(org, true);
     await seedStock(org, bookId, { sku: 'GLOVE-L', balanceValue: 25_000n, layerValue: 25_000n, receiptNumber: 'R-2' });
     await map(org.organizationId, org.userId);
@@ -123,6 +122,7 @@ describe('the cutover opening (T122-02)', () => {
   });
 
   it('refuses to state an opening over a book that has no mapping run', async () => {
+    const org = await seedClinic('opening-unmapped@test.clinic');
     const bookId = await makeBook(org, false);
     await seedStock(org, bookId, { sku: 'MASK-1', balanceValue: 5_000n, layerValue: 5_000n, receiptNumber: 'R-3' });
 
@@ -132,6 +132,7 @@ describe('the cutover opening (T122-02)', () => {
   });
 
   it('names both numbers when a layer and its balance disagree, rather than choosing one', async () => {
+    const org = await seedClinic('opening-mismatch@test.clinic');
     const bookId = await makeBook(org, false);
     const itemId = await seedStock(org, bookId, { sku: 'BAND-1', balanceValue: 12_000n, layerValue: 9_000n, receiptNumber: 'R-4' });
     await map(org.organizationId, org.userId);
@@ -147,6 +148,7 @@ describe('the cutover opening (T122-02)', () => {
   });
 
   it('refuses to state an opening over a mapping run that refused rows', async () => {
+    const org = await seedClinic('opening-refused@test.clinic');
     const bookId = await makeBook(org, false);
     await seedStock(org, bookId, { sku: 'CAP-1', balanceValue: 4_000n, layerValue: 4_000n, receiptNumber: 'R-5' });
     // Two receipts under one number from two different suppliers: the identity cannot be stated, so the mapping refuses them and the run carries a refusal.
