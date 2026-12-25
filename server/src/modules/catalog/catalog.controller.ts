@@ -16,10 +16,10 @@ export async function list(req: AuthRequest, res: Response) {
 
 export async function create(req: AuthRequest, res: Response) {
   rejectSupport(req);
-  const { organization_id: organizationId } = currentUser(req);
+  const { id: actorId, organization_id: organizationId } = currentUser(req);
   const body = catalogItemBody(req);
   const row = await withRequestOrganization(organizationId, (tx) => createCatalogItem(tx, {
-    organizationId, sku: body.sku, name: body.name, nameAr: body.name_ar ?? null, baseUnit: body.base_unit, categoryId: body.category_id ?? null,
+    organizationId, actorId, sku: body.sku, name: body.name, nameAr: body.name_ar ?? null, baseUnit: body.base_unit, categoryId: body.category_id ?? null,
   }));
   return createdResponse(res, row);
 }
@@ -31,10 +31,10 @@ export async function listCategories(req: AuthRequest, res: Response) {
 
 export async function createCategory(req: AuthRequest, res: Response) {
   rejectSupport(req);
-  const { organization_id: organizationId } = currentUser(req);
+  const { id: actorId, organization_id: organizationId } = currentUser(req);
   const body = catalogCategoryBody(req);
   const row = await withRequestOrganization(organizationId, (tx) => createCatalogCategory(tx, {
-    organizationId, name: body.name, nameAr: body.name_ar, sortOrder: body.sort_order,
+    organizationId, actorId, name: body.name, nameAr: body.name_ar, sortOrder: body.sort_order,
   }));
   return createdResponse(res, row);
 }
