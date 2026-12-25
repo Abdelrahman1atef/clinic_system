@@ -105,14 +105,21 @@ describe('the recovery scripts a clinic runs', () => {
     );
   });
 
-  it('stage the supervisor before unregistering an existing service, because an upgrade has already moved the old one', () => {
-    // An upgrade keeps this registration on purpose and electron-builder's own uninstaller then moves the installation's files out of $INSTDIR, so the
-    // executable used to unregister has to be the copy staged a moment earlier - the order `native-stack.ps1` already uses for the two Node services.
-    // Running the old one first is what answered "not recognized as the name of a cmdlet" under an Arabic installation folder.
-    const stagedAt = code(install).indexOf('Copy-Item -LiteralPath $WinSwPath -Destination $serviceExe');
-    const unregisterAt = code(install).indexOf("Invoke-Native -Exe $serviceExe -ArgList @('uninstall')");
+  it('stage the supervisor and its definition before unregistering an existing service', () => {
+    // An upgrade keeps this registration on purpose and electron-builder's own uninstaller then moves the installation's files out of $INSTDIR, so both
+    // the executable and its `.xml` are gone by the time this step runs. Unregistering first failed twice for that reason: the missing executable was
+    // "not recognized as the name of a cmdlet", and a staged copy with no definition beside it made WinSW answer `Unable to locate
+    // clinic-recovery.[xml|yml] file within executable directory` - a WinSW executable cannot run any command without its definition, `uninstall`
+    // included. Copy, then definition, then unregister, then register: the order `native-stack.ps1` already uses for the two Node services.
+    const codeText = code(install);
+    const stagedAt = codeText.indexOf('Copy-Item -LiteralPath $WinSwPath -Destination $serviceExe');
+    const definedAt = codeText.indexOf('[System.IO.File]::WriteAllText($serviceXml');
+    const unregisterAt = codeText.indexOf("Invoke-Native -Exe $serviceExe -ArgList @('uninstall')");
+    const registerAt = codeText.indexOf("Invoke-Native -Exe $serviceExe -ArgList @('install')");
     expect(stagedAt).toBeGreaterThan(-1);
-    expect(unregisterAt).toBeGreaterThan(stagedAt);
+    expect(definedAt).toBeGreaterThan(stagedAt);
+    expect(unregisterAt).toBeGreaterThan(definedAt);
+    expect(registerAt).toBeGreaterThan(unregisterAt);
   });
 
   it('install WinSW as one copy named after the service, with a bounded restart policy', () => {

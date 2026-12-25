@@ -345,23 +345,18 @@ if ($nodeExePath -eq '') {
 if ($bashExePath -eq '') {
   Fail 3 'bash.exe, the shell the backup scripts run in' ('not found: -BashExe is "' + $BashExe + '", ' + (Join-Path $InstallRoot 'Host\git\usr\bin\bash.exe') + ' is not there, and the PATH has none') 'The installer carries a portable Git and puts it at Host\git; a by-hand run needs Git for Windows.'
 }
-# The new supervisor copy is staged first, and the old registration is removed with it. An upgrade keeps this registration on purpose (the clinic keeps
-# its service account and its settings) and then electron-builder's own uninstaller moves the installation's files out of $INSTDIR - so the executable
-# this script would otherwise run to unregister is gone by the time it gets here, and PowerShell answers "not recognized as the name of a cmdlet"
-# before any of the messages below can explain it. `native-stack.ps1` already stages WinSW under each service's name and unregisters with the staged
-# copy; this is that order, in the one script that was not following it.
+# The new supervisor copy and its definition are staged first, and the old registration is removed with them. An upgrade keeps this registration on
+# purpose (the clinic keeps its service account and its settings) and then electron-builder's own uninstaller moves the installation's files out of
+# $INSTDIR - so by the time this step runs, both `clinic-recovery.exe` and `clinic-recovery.xml` are gone. Unregistering first therefore failed twice
+# over: PowerShell answered "not recognized as the name of a cmdlet" for the missing executable, and once a copy was staged, WinSW itself answered
+# `Unable to locate clinic-recovery.[xml|yml] file within executable directory`, because a WinSW executable with no definition beside it cannot run
+# any command at all, `uninstall` included. `native-stack.ps1` already stages WinSW under each service's name, writes the definition, and only then
+# unregisters and re-registers; this is that order, in the one script that was not following it.
 try {
   Copy-Item -LiteralPath $WinSwPath -Destination $serviceExe -Force
 }
 catch {
   Fail 3 'WinSW to be copied to the service name' ($_.Exception.Message) 'The file may be running: stop the service before reinstalling it.'
-}
-if ($null -ne $existing) {
-  if (-not (Test-Path -LiteralPath $serviceExe)) {
-    Fail 3 'the supervisor to unregister the old service with' $serviceExe ('It was just copied from ' + $WinSwPath + '; its absence means the copy did not land.')
-  }
-  $uninstall = Invoke-Native -Exe $serviceExe -ArgList @('uninstall') -Quiet
-  if ($uninstall.Code -ne 0) { Fail 3 'the old clinic-recovery registration to be removed' $uninstall.Output 'Check the service and retry the setup.' }
 }
 $account = $RecoveryAccounts[0]
 $xml = @"
@@ -398,6 +393,18 @@ Say ('    the CLI    ' + $cli)
 Say ('    the roots  ' + $InstallRoot + '  |  ' + $DataRoot + '  (passed to the CLI: the backup tools it runs are in Host\bin under the installation it was given, not under a guessed Program Files)')
 Say ('    account    ' + $account)
 Say '    restarts   10s, then 30s, then stop and stay stopped (the failure is then visible as a stopped service, not as a quiet loop)'
+
+# The definition is on disk by now, so the staged supervisor can run `uninstall` against the old registration - and the new definition is what
+# `install` writes next, which is why it is written before the old registration goes rather than after it.
+if ($null -ne $existing) {
+  foreach ($needed in @($serviceExe, $serviceXml)) {
+    if (-not (Test-Path -LiteralPath $needed)) {
+      Fail 3 'the staged supervisor and its definition, to unregister the old service with' $needed ('Both were just written under ' + $InstallRoot + '\Host\bin; one being absent means the staging did not land.')
+    }
+  }
+  $uninstall = Invoke-Native -Exe $serviceExe -ArgList @('uninstall') -Quiet
+  if ($uninstall.Code -ne 0) { Fail 3 'the old clinic-recovery registration to be removed' $uninstall.Output 'Check the service and retry the setup.' }
+}
 
 $install = Invoke-Native -Exe $serviceExe -ArgList @('install')
 if ($install.Code -ne 0) {
