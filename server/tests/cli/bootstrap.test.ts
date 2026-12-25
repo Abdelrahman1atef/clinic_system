@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { startAudit, waitForAudit } from '../setup/audit';
+import { closeAudit } from '../../src/modules/audit/audit.queue';
 import request from 'supertest';
 import app from '../../src/app';
 import { runBootstrap, runSetPassword, runSetSpecialty, setSpecialtyTarget, setPasswordTarget, countOwners, hasOwnerFlag, reportFilePath, BootstrapAlreadyExists, assertStrongOwnerPassword, parseArgs, readArgsFile, describeArgs, utf8Hex, BootstrapRefusal, type BootstrapArgs } from '../../src/cli/bootstrap';
@@ -387,6 +388,10 @@ describe('bootstrap --set-specialty (079 recovery)', () => {
   // and public suites make after a reset. It also lets the third case reach the "holds no clinic" refusal it asserts, since the slug is
   // resolved before the clinic is read.
   beforeEach(async () => {
+    // The queue's connections are opened before this reset, and `resetDb` empties the Redis database under them (`redis.flushdb()`), so the
+    // connections are closed first and started again after: a job queued after a flush has to be added to a queue somebody is listening on. This
+    // is the order the file's own beforeEach already uses - reset, then `startAudit()` - for a block that has to reset a second time.
+    await closeAudit();
     await resetDb();
     await seedRegistry();
     await startAudit();
