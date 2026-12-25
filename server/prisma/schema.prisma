@@ -7535,7 +7535,9 @@ model AccountingStockCutoverStep {
   /// What this step carried - the opening line for one branch, named by the branch it belongs to.
   source_ref      String   @db.VarChar(120)
   done_at         DateTime @default(now()) @db.Timestamptz(6)
-  execution       AccountingStockCutoverExecution @relation(fields: [execution_id], references: [id], onDelete: Restrict)
+  /// A composite key, not a bare `execution_id`: the parent's organisation is part of the reference, so a step cannot point at another clinic's
+  /// execution, and the tenant guard that a single-column key would need (and that `rls-check` insists on) is not needed at all.
+  execution       AccountingStockCutoverExecution @relation(fields: [organization_id, execution_id], references: [organization_id, id], onDelete: Restrict)
 
   @@unique([execution_id, source_ref])
   @@map("accounting_stock_cutover_steps")

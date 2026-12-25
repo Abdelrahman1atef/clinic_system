@@ -39,7 +39,7 @@
   "classes": {
     "added_foreign_key": {
       "count": 59,
-      "sha256": "2d619382141d1770cb69cf60758f884e1052b016d8ece3e8144660db6363d0d7",
+      "sha256": "9c19284fe7eb58e9666ad7e36d913296caeaf16e2dc9965f83d80a94c1730b6c",
       "tables": [
         "accounting_asset_schedule_lines",
         "accounting_contract_schedule_lines",
@@ -77,7 +77,7 @@
     },
     "removed_foreign_key": {
       "count": 94,
-      "sha256": "bcf1b31f6d3717fc0a2d7d55c87d7914178b40ef8e4adff70bcc27438033335f",
+      "sha256": "a2cab77904410fecfd12d35f67a0a450a12d52b77ee27b102da4db691ab32aa0",
       "tables": [
         "accounting_asset_schedule_lines",
         "accounting_compensation_versions",

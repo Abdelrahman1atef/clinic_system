@@ -30,8 +30,10 @@ CREATE TABLE "accounting_stock_cutover_steps" (
   "done_at" timestamptz(6) NOT NULL DEFAULT now(),
   CONSTRAINT "accounting_stock_cutover_steps_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "accounting_stock_cutover_steps_execution_id_source_ref_key" UNIQUE ("execution_id", "source_ref"),
-  CONSTRAINT "accounting_stock_cutover_steps_execution_id_fkey" FOREIGN KEY ("execution_id")
-    REFERENCES "accounting_stock_cutover_executions"("id") ON DELETE RESTRICT
+  -- Composite, so the step carries its organisation into the reference: a step cannot point at another clinic's execution, and this key needs no
+  -- parent-tenant guard of its own (`rls-check` requires one for every single-column key between two clinic tables).
+  CONSTRAINT "accounting_stock_cutover_steps_execution_id_fkey" FOREIGN KEY ("organization_id", "execution_id")
+    REFERENCES "accounting_stock_cutover_executions"("organization_id", "id") ON DELETE RESTRICT
 );
 
 ALTER TABLE "accounting_stock_cutover_executions" ENABLE ROW LEVEL SECURITY;
