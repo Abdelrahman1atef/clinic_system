@@ -1094,6 +1094,7 @@ jobs:
           if ($process.ExitCode -ne 0) { throw ('the setup exited ' + $process.ExitCode) }
           if (-not (Test-Path -LiteralPath $target)) { throw ('nothing was installed into ' + $target) }
           Set-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Value $target
+          Set-Content -LiteralPath "$env:TEMP\kelancare-chosen-backup-folder.txt" -Value $env:KELANCARE_BACKUP_TARGET
 
       # 079 (#531): the reset tool has to work from the folder the clinic chose, and the shortcut has to follow it there. The tool derived the
       # installation from `C:\Program Files\KelanCare` in its first version, which is a path that does not exist on this machine - so the shortcut
@@ -1254,6 +1255,48 @@ jobs:
           & powershell -NoProfile -ExecutionPolicy Bypass -File $poll -Url 'https://clinic.local/health/ready' -TimeoutSeconds 180
           if ($LASTEXITCODE -ne 0) { throw 'the clinic did not answer 200 on its own address' }
 
+      - name: the fresh chosen-folder setup writes a real encrypted dump to the chosen drive
+        id: fresh_chosen_folder_backup
+        continue-on-error: true # Run the independent upgrade probe too; the final verdict still fails if this step failed.
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $data = Join-Path $env:ProgramData 'Kelancare'
+          $install = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
+          $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-backup-folder.txt" -Raw).Trim()
+          if ([IO.Path]::GetPathRoot($target) -ieq [IO.Path]::GetPathRoot($data)) { throw 'this case must use a backup folder on the non-system drive' }
+          $key = @(Get-Content -LiteralPath (Join-Path $data 'Configuration\.env') | Where-Object { $_ -like 'RECOVERY_KEY_FILE=*' })
+          if ($key.Count -ne 1) { throw 'the fresh setup did not record exactly one private-key path' }
+          $keyPath = $key[0].Substring('RECOVERY_KEY_FILE='.Length).Trim()
+          if (-not (Test-Path -LiteralPath $keyPath -PathType Leaf)) { throw 'the fresh backup proof must run with the test private key attached' }
+          $stateFile = Join-Path $data 'Recovery\state.json'
+          $deadline = [DateTime]::UtcNow.AddMinutes(8)
+          $attempt = $null
+          while ([DateTime]::UtcNow -lt $deadline) {
+            if (Test-Path -LiteralPath $stateFile) {
+              $attempt = (Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json).last_attempt
+              if ($null -ne $attempt) { break }
+            }
+            Start-Sleep -Seconds 3
+          }
+          if ($null -eq $attempt) { throw 'the fresh recovery service never recorded a backup attempt' }
+          if ($attempt.outcome -ne 'success') { throw ('fresh backup failed: ' + $attempt.reason + ' - ' + $attempt.detail) }
+          $dump = Get-ChildItem -LiteralPath (Join-Path $target 'hourly') -Filter '*.dump.age' -File -ErrorAction Stop |
+            Where-Object { $_.Length -gt 0 } | Select-Object -First 1
+          if ($null -eq $dump) { throw ('no encrypted dump appeared in the chosen folder: ' + $target) }
+          $plain = Join-Path $env:TEMP ('fresh-backup-proof-' + [guid]::NewGuid().ToString() + '.dump')
+          try {
+            $age = Join-Path $install 'Host\bin\age.exe'
+            & $age -d -i $keyPath -o $plain $dump.FullName
+            if ($LASTEXITCODE -ne 0) { throw 'the selected folder contains a file the matching test key cannot open' }
+            $pgRestore = Join-Path $data 'Host\pgsql\bin\pg_restore.exe'
+            & $pgRestore --list $plain | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'the decrypted file is not a PostgreSQL archive' }
+            Write-Host ('verified encrypted PostgreSQL dump at ' + $dump.FullName + ' (' + $dump.Length + ' bytes)')
+          } finally { Remove-Item -LiteralPath $plain -Force -ErrorAction SilentlyContinue }
+
       - name: setup keeps making encrypted backups with the private-key media unplugged
         id: offline_key_check
         shell: pwsh
@@ -1412,4 +1455,9 @@ jobs:
           $count = (Get-ChildItem -LiteralPath $database -Force | Measure-Object).Count
           Write-Host ("the clinic's data is still there: $count entries in $database")
           if ($count -eq 0) { throw "the clinic's database directory is empty" }
+
+      - name: require the fresh chosen-folder encrypted dump proof
+        if: always() && steps.fresh_chosen_folder_backup.outcome == 'failure'
+        shell: pwsh
+        run: throw 'the fresh chosen-folder setup did not prove an encrypted backup on the chosen drive; see the fresh backup proof above'
 
