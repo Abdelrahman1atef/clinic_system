@@ -167,7 +167,10 @@ async function poc004() {
   if (search.status >= 400) search = await call('GET', `/api/v1/patients/search?search=${encodeURIComponent(searchTerm)}`, { token: owner });
   if (search.status >= 400) search = await call('GET', `/api/v1/patients?search=${encodeURIComponent(searchTerm)}&take=10`, { token: owner });
   const matches = itemsOf(search).filter((p) => p.id === patientId);
-  const fileNumber = matches[0]?.file_number ?? null;
+  // The row's file number is `patient_number` - the column the search summary selects (patient.repository.ts). This case read
+  // `file_number`, which no endpoint has ever returned on this row: the dispatch of 25 December is what found it, because the
+  // case before it had been failing since the second factor went and the driver stops at the first failure.
+  const fileNumber = matches[0]?.patient_number ?? null;
   const reread = patientId ? await call('GET', `/api/v1/patients/${patientId}`, { token: owner }) : { status: 0 };
   saveArtifact('POC-004', 'patient-create.json', { create: create.json, search: search.json, reread: reread.json });
   if (patientId) writeFixture('patient-id.txt', patientId);
