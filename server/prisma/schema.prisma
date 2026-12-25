@@ -624,6 +624,7 @@ model Organization {
   catalog_categories          CatalogCategory[]
   catalog_items               CatalogItem[]
   catalog_item_barcodes       CatalogItemBarcode[]
+  catalog_item_units          CatalogItemUnit[]
   insurance_companies         InsuranceCompany[]
   /// Denormalised scopes of the per-organisation numbers (tenant_numbering migration; filled by the database).
   patients                    Patient[]
@@ -7586,6 +7587,7 @@ model CatalogItem {
   category        CatalogCategory?    @relation(fields: [organization_id, category_id], references: [organization_id, id], onDelete: Restrict)
   stock_items     AccountingStockItem[]
   barcodes        CatalogItemBarcode[]
+  units           CatalogItemUnit[]
 
   @@unique([organization_id, sku])
   @@unique([organization_id, id])
@@ -7607,4 +7609,26 @@ model CatalogItemBarcode {
   @@unique([organization_id, barcode])
   @@index([organization_id, catalog_item_id])
   @@map("catalog_item_barcodes")
+}
+
+/// 079 WP-16 T099-03 (G57 G71, FR-059, INV-10): a named unit the clinic buys or consumes an item in, tied to the item's base unit by an exact ratio - one
+/// of this unit is `numerator / denominator` of the base unit. Both sides are integers, so a conversion is integer arithmetic on thousandths and a quantity
+/// that would need rounding is refused rather than rounded. The base unit itself is not a row: it is the 1/1 anchor every row here is measured against.
+model CatalogItemUnit {
+  id              String      @id @default(uuid()) @db.Uuid
+  organization_id String      @db.Uuid
+  catalog_item_id String      @db.Uuid
+  name            String      @db.VarChar(32)
+  name_ar         String?     @db.VarChar(32)
+  is_purchase     Boolean     @default(false)
+  is_consumption  Boolean     @default(false)
+  numerator       BigInt
+  denominator     BigInt      @default(1)
+  created_at      DateTime    @default(now())
+  organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  item            CatalogItem @relation(fields: [organization_id, catalog_item_id], references: [organization_id, id], onDelete: Cascade)
+
+  @@unique([organization_id, catalog_item_id, name])
+  @@index([organization_id, catalog_item_id])
+  @@map("catalog_item_units")
 }

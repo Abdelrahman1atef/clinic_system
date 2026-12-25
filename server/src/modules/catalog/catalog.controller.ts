@@ -3,8 +3,8 @@ import { currentUser, type AuthRequest } from '../../middleware/auth.middleware'
 import { withRequestOrganization } from '../../config/db';
 import { createdResponse, successResponse } from '../../utils/response';
 import { forbidden, notFound } from '../../shared/errors';
-import { barcodeBody, barcodeQuery, catalogCategoryBody, catalogItemBody } from './catalog.validator';
-import { addBarcode, createCatalogCategory, createCatalogItem, findItemByBarcode, listBarcodes, listCatalogCategories, listCatalogItems } from './catalog.service';
+import { barcodeBody, barcodeQuery, catalogCategoryBody, catalogItemBody, convertQuery, unitBody } from './catalog.validator';
+import { addBarcode, addUnit, convertQuantity, createCatalogCategory, createCatalogItem, findItemByBarcode, listBarcodes, listCatalogCategories, listCatalogItems, listUnits } from './catalog.service';
 
 // A support session sees a clinic's screens but does not write its catalogue: the same rule the stock writes follow.
 const rejectSupport = (req: AuthRequest) => { if (req.supportSession) throw forbidden(); };
@@ -59,4 +59,31 @@ export async function lookupByBarcode(req: AuthRequest, res: Response) {
   const item = await withRequestOrganization(organizationId, (tx) => findItemByBarcode(tx, organizationId, code));
   if (!item) throw notFound('inventory_catalog.barcode_not_found');
   return successResponse(res, item);
+}
+
+export async function listItemUnits(req: AuthRequest, res: Response) {
+  const { organization_id: organizationId } = currentUser(req);
+  return successResponse(res, { units: await withRequestOrganization(organizationId, (tx) => listUnits(tx, organizationId, req.params.id as string)) });
+}
+
+export async function addItemUnit(req: AuthRequest, res: Response) {
+  rejectSupport(req);
+  const { id: actorId, organization_id: organizationId } = currentUser(req);
+  const body = unitBody(req);
+  const row = await withRequestOrganization(organizationId, (tx) => addUnit(tx, {
+    organizationId, catalogItemId: req.params.id as string, name: body.name, nameAr: body.name_ar ?? null,
+    isPurchase: body.is_purchase === true, isConsumption: body.is_consumption === true,
+    numerator: BigInt(body.numerator), denominator: BigInt(body.denominator ?? '1'), actorId,
+  }));
+  return createdResponse(res, row);
+}
+
+/** One quantity of the item in one unit, answered in another: exact, or a refusal that names the two units. */
+export async function convertUnits(req: AuthRequest, res: Response) {
+  const { organization_id: organizationId } = currentUser(req);
+  const query = convertQuery(req);
+  const result = await withRequestOrganization(organizationId, (tx) => convertQuantity(tx, {
+    organizationId, catalogItemId: query.item_id, from: query.from, to: query.to, quantityMilli: BigInt(query.quantity_milli),
+  }));
+  return successResponse(res, result);
 }

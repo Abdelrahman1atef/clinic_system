@@ -39,3 +39,23 @@ export const listBarcodesForItem = (tx: Prisma.TransactionClient, organizationId
     orderBy: { barcode: 'asc' },
     take: 200,
   });
+
+// 079 WP-16 T099-03: the units an item is bought and consumed in, with the integer ratio each one holds to the item's base unit.
+export const findUnitByName = (tx: Prisma.TransactionClient, organizationId: string, catalogItemId: string, name: string) =>
+  tx.catalogItemUnit.findFirst({ where: { organization_id: organizationId, catalog_item_id: catalogItemId, name }, select: { id: true } });
+
+export const insertUnit = (tx: Prisma.TransactionClient, data: Prisma.CatalogItemUnitUncheckedCreateInput) => tx.catalogItemUnit.create({ data });
+
+export const listUnitsForItem = (tx: Prisma.TransactionClient, organizationId: string, catalogItemId: string) =>
+  tx.catalogItemUnit.findMany({
+    where: { organization_id: organizationId, catalog_item_id: catalogItemId },
+    select: { id: true, name: true, name_ar: true, is_purchase: true, is_consumption: true, numerator: true, denominator: true },
+    orderBy: { name: 'asc' },
+    take: 200,
+  });
+
+export const findUnitForItem = (tx: Prisma.TransactionClient, organizationId: string, catalogItemId: string, name: string) =>
+  tx.catalogItemUnit.findFirst({
+    where: { organization_id: organizationId, catalog_item_id: catalogItemId, name },
+    select: { id: true, name: true, numerator: true, denominator: true },
+  });

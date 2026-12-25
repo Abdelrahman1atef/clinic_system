@@ -4,7 +4,7 @@ import { provisionRoles, ADMIN_PASSWORD, type SeededContext } from '../setup/aut
 import { withRequestOrganization } from '../../src/config/db';
 import { runAsOrganization } from '../../src/shared/request-context';
 import { createStockItem } from '../../src/modules/accounting/costs.service';
-import { addBarcode, createCatalogCategory, createCatalogItem, findItemByBarcode } from '../../src/modules/catalog/catalog.service';
+import { addBarcode, addUnit, convertQuantity, createCatalogCategory, createCatalogItem, findItemByBarcode, listUnits } from '../../src/modules/catalog/catalog.service';
 
 /**
  * 079 WP-16 T099-01 (G57 FR-058): the universal item identity.
@@ -132,5 +132,77 @@ describe('the barcodes an item is scanned by (T099-02)', () => {
     const secondSees = await inOrg(second.organizationId, (tx) => tx.catalogItemBarcode.findMany({ select: { catalog_item_id: true } }));
     expect(firstSees).toEqual([{ catalog_item_id: firstItem.id }]);
     expect(secondSees).toEqual([{ catalog_item_id: secondItem.id }]);
+  });
+});
+
+describe('the units an item is bought and consumed in (T099-03)', () => {
+  it('converts a purchase unit into the base unit exactly, and refuses the quantity that would need a fraction of a thousandth', async () => {
+    const org = await seedClinic('unit-convert@test.clinic');
+    const item = await inOrg(org.organizationId, (tx) => createCatalogItem(tx, { organizationId: org.organizationId, sku: 'UN-1', name: 'Paracetamol', baseUnit: 'tablet' }));
+    await inOrg(org.organizationId, (tx) => addUnit(tx, { organizationId: org.organizationId, catalogItemId: item.id, name: 'strip', isPurchase: true, isConsumption: true, numerator: 10n, denominator: 1n }));
+
+    const inTablets = await inOrg(org.organizationId, (tx) => convertQuantity(tx, { organizationId: org.organizationId, catalogItemId: item.id, from: 'strip', to: 'tablet', quantityMilli: 2000n }));
+    expect(inTablets).toEqual({ quantity_milli: '20000', unit: 'tablet' });
+    // The boundary on the other side of the same conversion: 1.000 tablets is 0.100 strips, and it is the smallest one that comes out whole.
+    const inStrips = await inOrg(org.organizationId, (tx) => convertQuantity(tx, { organizationId: org.organizationId, catalogItemId: item.id, from: 'tablet', to: 'strip', quantityMilli: 1000n }));
+    expect(inStrips).toEqual({ quantity_milli: '100', unit: 'strip' });
+
+    // 0.001 of a tablet is a tenth of a thousandth of a strip. Rounded, it would answer 0 and the count would drift; refused, it says so.
+    await expect(inOrg(org.organizationId, (tx) => convertQuantity(tx, { organizationId: org.organizationId, catalogItemId: item.id, from: 'tablet', to: 'strip', quantityMilli: 1n })))
+      .rejects.toMatchObject({ status: 422, messageKey: 'inventory_catalog.conversion_lossy' });
+  });
+
+  it('refuses a unit the item does not have, and a second unit named after the base', async () => {
+    const org = await seedClinic('unit-refuse@test.clinic');
+    const item = await inOrg(org.organizationId, (tx) => createCatalogItem(tx, { organizationId: org.organizationId, sku: 'UN-2', name: 'Gauze', baseUnit: 'roll' }));
+
+    await expect(inOrg(org.organizationId, (tx) => addUnit(tx, { organizationId: org.organizationId, catalogItemId: item.id, name: 'roll', isPurchase: true, isConsumption: false, numerator: 1n, denominator: 1n })))
+      .rejects.toMatchObject({ status: 409, messageKey: 'inventory_catalog.unit_is_base' });
+    await expect(inOrg(org.organizationId, (tx) => convertQuantity(tx, { organizationId: org.organizationId, catalogItemId: item.id, from: 'roll', to: 'box', quantityMilli: 1000n })))
+      .rejects.toMatchObject({ status: 404, messageKey: 'inventory_catalog.unit_not_found' });
+
+    await inOrg(org.organizationId, (tx) => addUnit(tx, { organizationId: org.organizationId, catalogItemId: item.id, name: 'box', isPurchase: true, isConsumption: false, numerator: 12n, denominator: 1n }));
+    await expect(inOrg(org.organizationId, (tx) => addUnit(tx, { organizationId: org.organizationId, catalogItemId: item.id, name: 'box', isPurchase: false, isConsumption: true, numerator: 24n, denominator: 1n })))
+      .rejects.toMatchObject({ status: 409, messageKey: 'inventory_catalog.unit_taken' });
+  });
+
+  it('refuses a ratio or a role the table cannot mean, at the database', async () => {
+    const org = await seedClinic('unit-check@test.clinic');
+    const item = await inOrg(org.organizationId, (tx) => createCatalogItem(tx, { organizationId: org.organizationId, sku: 'UN-3', name: 'Tape', baseUnit: 'roll' }));
+
+    // Neither bought nor consumed: a row nothing reads. Zero on either side of the ratio: a division the conversion would have to refuse later.
+    await expect(inOrg(org.organizationId, (tx) => tx.catalogItemUnit.create({ data: { organization_id: org.organizationId, catalog_item_id: item.id, name: 'orphan', numerator: 1n, denominator: 1n } })))
+      .rejects.toThrow(/catalog_item_units_role_check/);
+    await expect(inOrg(org.organizationId, (tx) => tx.catalogItemUnit.create({ data: { organization_id: org.organizationId, catalog_item_id: item.id, name: 'zero', is_purchase: true, numerator: 0n, denominator: 1n } })))
+      .rejects.toThrow(/catalog_item_units_numerator_check/);
+  });
+
+  it('keeps each clinic\'s units to itself, read with no organization_id predicate', async () => {
+    const first = await seedClinic('unit-first@test.clinic');
+    const second = await seedClinic('unit-second@test.clinic');
+    const firstItem = await inOrg(first.organizationId, (tx) => createCatalogItem(tx, { organizationId: first.organizationId, sku: 'SAME-U', name: 'Mask', baseUnit: 'piece' }));
+    const secondItem = await inOrg(second.organizationId, (tx) => createCatalogItem(tx, { organizationId: second.organizationId, sku: 'SAME-U', name: 'Mask', baseUnit: 'piece' }));
+    await inOrg(first.organizationId, (tx) => addUnit(tx, { organizationId: first.organizationId, catalogItemId: firstItem.id, name: 'box', isPurchase: true, isConsumption: true, numerator: 50n, denominator: 1n }));
+    await inOrg(second.organizationId, (tx) => addUnit(tx, { organizationId: second.organizationId, catalogItemId: secondItem.id, name: 'box', isPurchase: true, isConsumption: true, numerator: 100n, denominator: 1n }));
+
+    // No organization_id predicate: row-level security is the only thing narrowing these reads, so a missing policy fails here.
+    const firstSees = await inOrg(first.organizationId, (tx) => tx.catalogItemUnit.findMany({ select: { catalog_item_id: true, numerator: true } }));
+    const secondSees = await inOrg(second.organizationId, (tx) => tx.catalogItemUnit.findMany({ select: { catalog_item_id: true, numerator: true } }));
+    expect(firstSees).toEqual([{ catalog_item_id: firstItem.id, numerator: 50n }]);
+    expect(secondSees).toEqual([{ catalog_item_id: secondItem.id, numerator: 100n }]);
+
+    // And the other clinic's item is not there to convert against: the item itself is invisible, not merely its unit.
+    await expect(inOrg(second.organizationId, (tx) => convertQuantity(tx, { organizationId: second.organizationId, catalogItemId: firstItem.id, from: 'box', to: 'piece', quantityMilli: 1000n })))
+      .rejects.toMatchObject({ status: 404, messageKey: 'inventory_catalog.item_not_found' });
+  });
+
+  it('lists an item\'s units with the ratio written as a string, because a ratio is not a JSON number', async () => {
+    const org = await seedClinic('unit-list@test.clinic');
+    const item = await inOrg(org.organizationId, (tx) => createCatalogItem(tx, { organizationId: org.organizationId, sku: 'UN-4', name: 'Syrup', baseUnit: 'ml' }));
+    await inOrg(org.organizationId, (tx) => addUnit(tx, { organizationId: org.organizationId, catalogItemId: item.id, name: 'bottle', nameAr: 'زجاجة', isPurchase: true, isConsumption: false, numerator: 500n, denominator: 1n }));
+
+    const units = await inOrg(org.organizationId, (tx) => listUnits(tx, org.organizationId, item.id));
+    expect(units).toMatchObject([{ name: 'bottle', name_ar: 'زجاجة', is_purchase: true, is_consumption: false, numerator: '500', denominator: '1' }]);
+    expect(JSON.parse(JSON.stringify(units))[0].numerator).toBe('500');
   });
 });
