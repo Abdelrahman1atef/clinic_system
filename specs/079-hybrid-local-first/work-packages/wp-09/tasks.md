@@ -36,14 +36,15 @@ Children of T090 only. T032, T083-T085 and T091 belong to the same package and a
 - **Acceptance:** ADMIN-04 holds as a test whose name says what it proves
 - **Rollback:** additive
 
-## WP-09-T090-05 · Scope restrictions specified
+## WP-09-T090-05 · Per-administrator scoping decided out, and its future shape recorded
 
-- **Master task:** T090 · **Suite:** ADMIN-04 · **Evidence:** `EV-T090-05-SPEC`
-- **Lead:** specification · **Order:** 4 · **Depends on:** T090-01, the owner's decision on per-administrator vs per-role scope
-- **Work:** the shape of a scope (tenant ids or a country), where it is checked (the same place as `platformCan`), and the additive migration. Implementation is a separate authorization.
-- **Acceptance:** the decision is recorded and the specification matches it
+- **Master task:** T090 · **Suite:** ADMIN-04 · **Evidence:** `EV-T090-05-DECISION`
+- **Lead:** specification · **Order:** 4 · **Depends on:** T090-01
+- **Decision:** T090 adds no per-administrator scope. No traced requirement asks for one: FR-022 is platform authorization (the matrix), FR-051 audit, FR-052 exclusion, and FR-043/FR-044 are customer profiles and independent states. G53's two halves are covered by the matrix and by ADMIN-04's exclusion test.
+- **If a future requirement asks for it:** a nullable scope (tenant ids or a country) read in `requirePlatformPermission` beside `platformCan`, defaulting to no scope so every existing administrator keeps what they have. Additive, one column or one table, no change to the matrix.
+- **Acceptance:** the decision is in `spec.md` §3.3 and §6 with its reasoning, and no document in this package claims a scope exists
 - **Rollback:** not applicable
 
 ## Ordering, in one line
 
-`T090-01 → (T090-02 ∥ T090-04) → T090-03`, with T090-05 after T090-01 and the decision. Nothing here starts before T090-01 is reviewed.
+`T090-01 → (T090-02 ∥ T090-04) → T090-03`, with T090-05 a decision recorded beside T090-01. Nothing here starts before T090-01 is reviewed.
