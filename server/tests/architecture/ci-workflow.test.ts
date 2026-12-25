@@ -355,6 +355,12 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     const runs = guard.steps.map((step) => step.run ?? '').join('\n');
     expect(runs).toContain('gh run cancel');
     expect(runs).toContain('github.sha');
+    // 51847669994 on `3027402f`: the first run of this guard did everything right except the one call it exists for - the
+    // other seven jobs skipped, and the run concluded `failure` instead of `cancelled` because `gh run cancel <id>` with no
+    // repository answers `failed to determine base repo: failed to run git: fatal: not a git repository`. This job checks
+    // nothing out, so there is no working tree to read the repository from, and the call has to name it.
+    const cancel = runs.split('\n').find((line) => line.includes('gh run cancel')) ?? '';
+    expect(cancel).toContain('--repo');
   });
 
   it('publishes only after every other job passed — the backup drill included', () => {
