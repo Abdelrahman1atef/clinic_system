@@ -239,6 +239,26 @@ PATIENTS=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-src" psql -U postgres -d
 pass "source built ($PATIENTS patients)"
 if in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/rls-check.js >/dev/null; then pass "rls-check on the source as clinic_app"; else failed "rls-check on the source"; fi
 
+# 079 WP-15 T122-05: the clinic the drill cuts over, seeded BEFORE the recovery point so the restored copy has a book to cut over. It is seeded through the
+# real services - a chart from `prepareBookSetup` (not an activated book: activating is the cutover's job) and one `receiveStock` for every item, because a
+# layer's identity is immutable and its remaining quantity cannot exceed the original, so a hand-written fixture would be testing its own arithmetic against
+# the constraints.
+step "3b. the drill's clinic, before the recovery point (T122-05)"
+DRILL_ORG=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-src" psql -U postgres -d "$DB" -X -A -t -c 'SELECT id FROM organizations ORDER BY created_at LIMIT 1' | tr -d '[:space:]')
+DRILL_ACTOR=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-src" psql -U postgres -d "$DB" -X -A -t -c \
+  "SELECT id FROM users WHERE organization_id = '$DRILL_ORG' ORDER BY created_at LIMIT 1" | tr -d '[:space:]')
+# A fixed 64-hex recovery point for the drill's mapping run: a stable identity so the run it writes can be replayed on the restored copy rather than refused.
+DRILL_FINGERPRINT=$(printf 'a%.0s' $(seq 64))
+if [ -n "$DRILL_ORG" ] && [ -n "$DRILL_ACTOR" ]; then
+  if OUT=$(in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/cutover-drill-fixture.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --items 200 --json 2>&1); then
+    pass "the drill fixture seeded a book of 200 items through the real services"
+  else
+    failed "the drill fixture could not seed the book: $(printf '%s' "$OUT" | grep -v '^$' | tail -4 | tr '\n' ' ')"
+  fi
+else
+  failed "no organisation to seed for the drill"
+fi
+
 step "4. backup.sh while rows are written the whole time (BKP-04)"
 # A real model table (verify-restore compares the schema's models), written about 15 times a second.
 WRITE_SQL="INSERT INTO site_events (id, name, session_id, language, path, occurred_on) VALUES (gen_random_uuid(), 'rehearsal_write', 'rehearsal', 'en', '/', current_date)"
@@ -259,21 +279,11 @@ DUMP=$(in_image -v "$BACKUP_TARGET_HOST:/backups" "$IMAGE" sh -c 'ls /backups/ho
 [ -n "$DUMP" ] && pass "encrypted dump $DUMP (+ manifest) in the backup remote" || failed "no dump in the backup remote"
 
 # 079 WP-15 T122-05: the cutover, run against the source immediately AFTER the recovery point was taken. That ordering is the whole drill: the recovery point
-# predates the cutover, so the restore below has to roll it back, and the cutover has to be re-runnable from the mapping evidence on the restored copy.
+# predates the cutover, so the restore below has to roll it back, and the cutover has to be re-runnable from the mapping evidence on the restored copy. The
+# clinic it runs on was seeded in step 3b, before the backup, so the restored copy has a book to cut over at all.
 step "4b. the cutover, on the source, after the recovery point (T122-05)"
-DRILL_ORG=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-src" psql -U postgres -d "$DB" -X -A -t -c 'SELECT id FROM organizations ORDER BY created_at LIMIT 1' | tr -d '[:space:]')
-DRILL_ACTOR=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-src" psql -U postgres -d "$DB" -X -A -t -c \
-  "SELECT id FROM users WHERE organization_id = '$DRILL_ORG' ORDER BY created_at LIMIT 1" | tr -d '[:space:]')
-# A fixed 64-hex recovery point for the drill's mapping run. The drill is not claiming this is the manifest's fingerprint - it is a stable identity so the
-# mapping run it writes can be replayed rather than refused on the restored copy.
-DRILL_FINGERPRINT=$(printf 'a%.0s' $(seq 64))
 DRILL_BEFORE=""
 if [ -n "$DRILL_ORG" ] && [ -n "$DRILL_ACTOR" ]; then
-  if OUT=$(in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/cutover-drill-fixture.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --items 200 --json 2>&1); then
-    pass "the drill fixture seeded a book of 200 items through the real services"
-  else
-    failed "the drill fixture could not seed the book: $(printf '%s' "$OUT" | grep -v '^$' | tail -4 | tr '\n' ' ')"
-  fi
   if DRILL_BEFORE=$(in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/cutover-run.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --map --fingerprint "$DRILL_FINGERPRINT" --json 2>&1); then
     pass "the cutover completed on the source: $(printf '%s' "$DRILL_BEFORE" | grep -o '"afterTotalMinor": "[0-9]*"' | head -1)"
   else
