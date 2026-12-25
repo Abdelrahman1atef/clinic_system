@@ -431,6 +431,24 @@ describe('a journal left by a process that died', () => {
     expect(statements.some((s) => s.includes('RENAME TO "clinic_system"'))).toBe(true);
     expect(restoreInProgress(run.deps.config)).toBe(false);
   });
+
+  /**
+   * The freeze is the one destructive step the journal cannot see: `ALLOW_CONNECTIONS false` is the statement before the rename, and a process that
+   * died between them leaves the clinic's own database refusing connections while the journal shows no rename at all. The clean-up has to undo it,
+   * or the record says the clinic was left unchanged about a clinic that cannot connect.
+   */
+  it('unfreezes the clinic\'s own database when the process died between freezing it and the rename', async () => {
+    const run = harness();
+    fs.mkdirSync(path.join(dataRoot, 'Recovery', 'restore'), { recursive: true });
+    writeJournal(run.deps.config, recordAt([at('scratch-created'), at('live-connections-closed')], 'swapping'));
+
+    const outcome = await resolveInterrupted(run.deps);
+    expect(outcome?.record.phase).toBe('failed');
+    expect(outcome?.record.reason_code).toBe('interrupted');
+    const statements = run.sql.map((entry) => entry.statement);
+    expect(statements).toContain('ALTER DATABASE "clinic_system" WITH ALLOW_CONNECTIONS true');
+    expect(restoreInProgress(run.deps.config)).toBe(false);
+  });
 });
 
 describe('the pieces a restore is built from', () => {

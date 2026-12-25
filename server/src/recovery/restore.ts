@@ -894,6 +894,12 @@ export const resolveInterrupted = async (deps: RestoreDeps): Promise<RestoreOutc
       // Nothing destructive happened, so there is nothing to undo: remove the scratch and staging and record it as failed at the step it reached.
       await dropScratch(deps, record.names).catch(() => undefined);
       fs.rmSync(record.names.staging_dir, { recursive: true, force: true });
+      // A process that died between freezing the live database and renaming it leaves the clinic's own database refusing connections, and the journal
+      // cannot say which of those two statements ran. `ALLOW_CONNECTIONS true` on a database that was never frozen changes nothing, so it is always
+      // undone here: without it this branch would record "the clinic is unchanged" about a clinic that cannot connect.
+      if (record.names.live_database !== '') {
+        await deps.sql(`ALTER DATABASE ${quoteIdent(record.names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+      }
       const finished = finish(deps, state, 'failed', 'failed', {
         reason_code: 'interrupted',
         detail: 'the service stopped before anything was replaced',
