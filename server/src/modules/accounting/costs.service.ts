@@ -1,8 +1,9 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { conflict, notFound } from '../../shared/errors';
 import { recordWithin } from '../audit/audit.service';
 import { captureAccountingSource } from './accounting.service';
+import { createCatalogItem } from '../catalog/catalog.service';
 import { allocateLateVariance, issueFifo, issueMovingAverage } from './costing';
 
 type ReceiptLineInput = { item_id: string; quantity_milli: string; unit_cost_minor: string; lot_number?: string; expires_on?: string };
@@ -76,8 +77,11 @@ export async function listSuppliers(tx: Prisma.TransactionClient, organizationId
 
 export async function createStockItem(tx: Prisma.TransactionClient, input: { organizationId: string; actorId: string; sku: string; name: string; unit: string }) {
   const book = await stockBook(tx, input.organizationId);
+  // 079 WP-16 T099-01: the item is named in the clinic's catalogue first, and the book's item is an instance of it - same id, so the two cannot drift apart.
+  const id = randomUUID();
+  await createCatalogItem(tx, { organizationId: input.organizationId, sku: input.sku, name: input.name, baseUnit: input.unit }, id);
   const item = await tx.accountingStockItem.create({ data: {
-    organization_id: input.organizationId, book_id: book.id, sku: input.sku, name: input.name, unit: input.unit,
+    id, organization_id: input.organizationId, book_id: book.id, sku: input.sku, name: input.name, unit: input.unit, catalog_item_id: id,
   } });
   await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'create', entity_type: 'accounting_stock_item',
     entity_id: item.id, description: `create accounting stock item ${item.sku}`, changes: { sku: { before: null, after: item.sku } } });

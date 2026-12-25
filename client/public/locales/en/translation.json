@@ -8709,5 +8709,8 @@
     "download": "Download the notices file",
     "loading": "Reading the notices file...",
     "missing": "The notices file is not in this installation. Reinstall, or take THIRD_PARTY_NOTICES.txt from the setup."
+  },
+  "inventory_catalog": {
+    "sku_taken": "SKU already belongs to another item"
   }
 }

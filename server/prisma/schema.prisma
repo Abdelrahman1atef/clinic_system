@@ -621,6 +621,8 @@ model Organization {
   tenant_domains              TenantDomain[]
   sequence_counters           SequenceCounter[]
   clinical_catalog_items      ClinicalCatalogItem[]
+  catalog_categories          CatalogCategory[]
+  catalog_items               CatalogItem[]
   insurance_companies         InsuranceCompany[]
   /// Denormalised scopes of the per-organisation numbers (tenant_numbering migration; filled by the database).
   patients                    Patient[]
@@ -1028,6 +1030,10 @@ model AccountingStockItem {
   active          Boolean                      @default(true)
   created_at      DateTime                     @default(now())
   book            AccountingBook               @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  /// 079 WP-16 T099-01: the catalogue row this book item is an instance of. Nullable because a book item may predate the catalogue; every row the
+  /// migration backfills is linked, and a new one is linked as it is created.
+  catalog_item_id String?                      @db.Uuid
+  catalog_item    CatalogItem?                 @relation(fields: [organization_id, catalog_item_id], references: [organization_id, id], onDelete: Restrict)
   balances        AccountingStockBalance[]
   receipt_lines   AccountingStockReceiptLine[]
   stock_layers    AccountingStockLayer[]
@@ -7541,4 +7547,45 @@ model AccountingStockCutoverStep {
 
   @@unique([execution_id, source_ref])
   @@map("accounting_stock_cutover_steps")
+}
+
+/// 079 WP-16 T099-01: the universal item identity. A catalogue row belongs to the organisation, not to a book, so a clinic that bought inventory and not
+/// bookkeeping still has one, and the book's own item (`AccountingStockItem`) points at it rather than being the identity itself.
+model CatalogCategory {
+  id              String        @id @default(uuid()) @db.Uuid
+  organization_id String        @db.Uuid
+  name            String        @db.VarChar(120)
+  name_ar         String        @db.VarChar(120)
+  sort_order      Int           @default(0) @db.SmallInt
+  is_active       Boolean       @default(true)
+  created_at      DateTime      @default(now())
+  updated_at      DateTime      @updatedAt
+  organization    Organization  @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  items           CatalogItem[]
+
+  @@unique([organization_id, name])
+  @@unique([organization_id, id])
+  @@map("catalog_categories")
+}
+
+/// 079 WP-16 T099-01: one item identity across the catalogue. Bilingual names, the SKU a clinic types and the base unit it counts in; barcodes, purchase
+/// and consumption units and the exact conversions between them arrive in T099-02 and T099-03 and hang off this row.
+model CatalogItem {
+  id              String              @id @default(uuid()) @db.Uuid
+  organization_id String              @db.Uuid
+  category_id     String?             @db.Uuid
+  sku             String              @db.VarChar(100)
+  name            String              @db.VarChar(255)
+  name_ar         String?             @db.VarChar(255)
+  base_unit       String              @db.VarChar(32)
+  active          Boolean             @default(true)
+  created_at      DateTime            @default(now())
+  updated_at      DateTime            @updatedAt
+  organization    Organization        @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  category        CatalogCategory?    @relation(fields: [organization_id, category_id], references: [organization_id, id], onDelete: Restrict)
+  stock_items     AccountingStockItem[]
+
+  @@unique([organization_id, sku])
+  @@unique([organization_id, id])
+  @@map("catalog_items")
 }

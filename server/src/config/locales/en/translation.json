@@ -2298,5 +2298,8 @@
     "template_not_found": "Wording not found",
     "statement_slot_missing": "The medical report wording must keep the statement placeholder, where the doctor's text goes",
     "rest_unavailable": "The treating clinician must issue this recommendation, and both clinician and clinic licences must be recorded."
+  },
+  "inventory_catalog": {
+    "sku_taken": "SKU already belongs to another item"
   }
 }

@@ -79,6 +79,7 @@ import communicationSettingsRoutes from './modules/communication/communication.r
 import planUsageRoutes from './modules/plan-usage/plan-usage.routes';
 import { clinicSpecialtyRoutes } from './modules/specialty/specialty.routes';
 import { clinicAnnouncementRoutes } from './modules/announcement/announcement.routes';
+import clinicCatalogRoutes from './modules/catalog/catalog.routes';
 import backupRoutes from './modules/backup/backup.routes';
 import backupKeyRoutes from './modules/backup-key/backup-key.routes';
 import supportAccessRoutes from './modules/support-access/support-access.routes';
@@ -345,6 +346,8 @@ app.use('/api/v1/plan', planUsageRoutes);
 app.use('/api/v1/specialties', clinicSpecialtyRoutes);
 // 028 US14: dismissing an announcement (any signed-in user).
 app.use('/api/v1/announcements', clinicAnnouncementRoutes);
+// 079 WP-16 T099-01: the clinic's item catalogue (inventory or accounting grants).
+app.use('/api/v1/catalog', clinicCatalogRoutes);
 
 // T071-02 (079 WP-05): the clinic's view of its own backups (owners and admins).
 app.use('/api/v1/backups', backupRoutes);
