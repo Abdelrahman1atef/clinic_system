@@ -1,0 +1,49 @@
+# WP-09 | Local task register for T090
+
+Children of T090 only. T032, T083-T085 and T091 belong to the same package and are not specified here.
+
+## WP-09-T090-01 · Audit the platform permission and audit surfaces
+
+- **Master task:** T090 · **Suites:** ADMIN-04, ADMIN-05 · **Evidence:** `EV-T090-01-SPEC`
+- **Lead:** specification · **Order:** 1 · **Depends on:** T020 (code-complete; OPS-10 walk open, recorded as a blocker)
+- **Produces:** `spec.md`, `plan.md`, `tasks.md`, `acceptance.md`
+- **Acceptance:** every claim cites a path read at `dab5d17`; the second factor's removal and the passkey addition are read from the current source rather than from a matrix document; the inherited gap is labelled
+- **Rollback:** not applicable · **Status:** Specified
+
+## WP-09-T090-02 · The audit registry tells the truth about the second factor
+
+- **Master task:** T090 · **Suite:** ADMIN-05 · **Evidence:** `EV-T090-02-ADMIN-05`
+- **Lead:** platform audit · **Order:** 2 · **Depends on:** T090-01
+- **Affected paths:** `server/src/modules/platform-audit/platform-audit.registry.ts`
+- **Work:** the factor routes stay mounted (#694 deleted nothing) but no sign-in reaches them since #694 and #702. Either mark them unreachable in the registry with the reason, or remove them and say where the routes still are. Passkey entries get the same review: `passkey_add` keeps `name` and `PUT /settings` keeps `passkey_required`, and the task states whether that satisfies ADMIN-05.
+- **Tests:** the coverage test in T090-03 covers the shape; this task adds a case that every entry's `fields` allow-list is free of secret-bearing names
+- **Acceptance:** a reader of the registry can tell which entries are live
+- **Rollback:** revert the registry edit
+
+## WP-09-T090-03 · Every platform route has an audit action, and step-up is asserted
+
+- **Master task:** T090 · **Suite:** ADMIN-05 · **Evidence:** `EV-T090-03-ADMIN-05`
+- **Lead:** verification · **Order:** 3 · **Depends on:** T090-02
+- **Work:** a test that walks the platform router and asserts each route has a registry entry that is not `skip`, unless it is on a short justified list; a second that asserts the destructive, financial and identity-resetting routes carry `requireStepUp`; a third that a refused call (403) is recorded with its actor and action
+- **Acceptance:** adding a platform route without an audit action, or without a step-up where one is required, fails the suite
+- **Rollback:** the tests are additive
+
+## WP-09-T090-04 · Medical-data exclusion as a test
+
+- **Master task:** T090 · **Suite:** ADMIN-04 · **Evidence:** `EV-T090-04-ADMIN-04`
+- **Lead:** verification · **Order:** 2 (parallel with T090-02) · **Depends on:** T090-01
+- **Work:** read the platform router and assert no clinical resource is reachable: no chart, encounter, prescription, diagnosis, visit document or clinical note. Assert a floor of routes so a shrunken router cannot pass by being empty.
+- **Acceptance:** ADMIN-04 holds as a test whose name says what it proves
+- **Rollback:** additive
+
+## WP-09-T090-05 · Scope restrictions specified
+
+- **Master task:** T090 · **Suite:** ADMIN-04 · **Evidence:** `EV-T090-05-SPEC`
+- **Lead:** specification · **Order:** 4 · **Depends on:** T090-01, the owner's decision on per-administrator vs per-role scope
+- **Work:** the shape of a scope (tenant ids or a country), where it is checked (the same place as `platformCan`), and the additive migration. Implementation is a separate authorization.
+- **Acceptance:** the decision is recorded and the specification matches it
+- **Rollback:** not applicable
+
+## Ordering, in one line
+
+`T090-01 → (T090-02 ∥ T090-04) → T090-03`, with T090-05 after T090-01 and the decision. Nothing here starts before T090-01 is reviewed.
