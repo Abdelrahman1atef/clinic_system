@@ -30,13 +30,15 @@
     "How to change it: only in the same commit as the change that moved it, and say why in the commit message.",
     "`node scripts/check-schema-drift.mjs --print` prints what the current tree produces. If a class disappears",
     "because the underlying problem was fixed, delete its entry: the job fails until you do, on purpose, so this",
-    "file cannot rot into a lie."
+    "file cannot rot into a lie.",
+    "",
+    "079 WP-15 T122-01 adds `accounting_stock_cutover_mappings`, and one new foreign key on it raises `removed_foreign_key` 92 -> 93 and `added_foreign_key` 57 -> 58. It is the same cosmetic naming disagreement every other table already has: raw SQL names the key `..._fkey`, Prisma names it after its columns. Nothing else moved - the table's index names are spelled at the 63 characters Postgres keeps, so no `renamed_index` was added (#710)."
   ],
   "generatedWith": "prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma, run against PostgreSQL 19 locally and postgres:15-alpine in CI; the disagreement is naming and index shape, which neither server version changes",
   "classes": {
     "added_foreign_key": {
-      "count": 57,
-      "sha256": "916f9596e97089c7f9f94c32d67a75bcf7e04d4a99ff6eba08bbdf8a3967ef2f",
+      "count": 58,
+      "sha256": "d411ce1c3931dcb16fd5f0913d1f9c567dc259635e74793eee596ce3534d1a53",
       "tables": [
         "accounting_asset_schedule_lines",
         "accounting_contract_schedule_lines",
@@ -49,6 +51,7 @@
         "accounting_payroll_rows",
         "accounting_period_publications",
         "accounting_period_reopens",
+        "accounting_stock_cutover_mappings",
         "accounting_stock_layers",
         "accounting_stock_movement_lines",
         "accounting_stock_movements",
@@ -71,8 +74,8 @@
       ]
     },
     "removed_foreign_key": {
-      "count": 92,
-      "sha256": "d497175422d90b41730439742957a5f03655380c7dc2cfd929d9aa6f5f7bac55",
+      "count": 93,
+      "sha256": "58bb8ba0c75fbc8155bbe76439268c802655f9a01dfa6a473bede2158a65abe4",
       "tables": [
         "accounting_asset_schedule_lines",
         "accounting_compensation_versions",
@@ -87,6 +90,7 @@
         "accounting_payroll_rows",
         "accounting_period_publications",
         "accounting_period_reopens",
+        "accounting_stock_cutover_mappings",
         "accounting_stock_layers",
         "accounting_stock_movement_lines",
         "accounting_stock_movements",
