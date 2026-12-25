@@ -226,11 +226,14 @@ describe('billing: payment before the waiting room (§8 rule 22, §12 rule 33)',
   });
 
   describe('while at the desk', () => {
-    it('no visit can start: only checked-in and in-progress appointments open one', async () => {
+    it('no visit can start, and the refusal names the desk rather than claiming the patient never checked in', async () => {
       const apt = await atTheDesk();
       const res = await post(ctx.doctor.token, 'encounters', { appointment_id: apt.id, chief_complaint: 'Pain' });
       expect(res.status).toBe(409);
-      expect(res.body.message).toBe(msg('errors.appointment_not_ready'));
+      // #721: this appointment IS checked in - it is waiting at the desk for payment - so "must be checked in or in progress"
+      // sent a reader looking for an arrival that had already happened. The refusal names the two ways forward instead.
+      expect(res.body.message).toBe(msg('errors.appointment_awaiting_payment'));
+      expect(res.body.message).not.toBe(msg('errors.appointment_not_ready'));
     });
 
     it('the patient may still leave: no-show and cancel are allowed', async () => {
