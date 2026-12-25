@@ -148,8 +148,9 @@ describe('the units an item is bought and consumed in (T099-03)', () => {
     expect(inStrips).toEqual({ quantity_milli: '100', unit: 'strip' });
 
     // 0.001 of a tablet is a tenth of a thousandth of a strip. Rounded, it would answer 0 and the count would drift; refused, it says so.
+    // The refusal carries the two units in `params`, so the sentence the person reads names them instead of saying "this unit".
     await expect(inOrg(org.organizationId, (tx) => convertQuantity(tx, { organizationId: org.organizationId, catalogItemId: item.id, from: 'tablet', to: 'strip', quantityMilli: 1n })))
-      .rejects.toMatchObject({ status: 422, messageKey: 'inventory_catalog.conversion_lossy' });
+      .rejects.toMatchObject({ status: 422, messageKey: 'inventory_catalog.conversion_lossy', params: { from: 'tablet', to: 'strip' } });
   });
 
   it('refuses a unit the item does not have, and a second unit named after the base', async () => {

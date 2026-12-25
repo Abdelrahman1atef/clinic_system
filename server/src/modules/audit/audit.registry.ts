@@ -276,5 +276,20 @@ export const ENTITY_TYPES = [
     'tenant_export', 'tenant_deletion', 'data_subject_request', 'organization_address', 'tenant_domain',
     // B4 (audit AUDT-01): a provider's weekly schedule (PUT /providers/:id/schedule) - recorded by the provider service.
     'provider_schedule',
+    // The accounting book and its parts, written by the accounting services and the payment, cash-count and insurer services rather
+    // than by the middleware. They were recorded but never named here, so the audit screen could neither offer nor filter them.
+    'accounting_report', 'accounting_source_event', 'accounting_stock_item', 'accounting_stock_movement', 'accounting_stock_receipt',
+    'accounting_supplier', 'accounting_supplier_bill', 'accounting_supplier_payment', 'treatment_plan_allocation',
+    'bank_statement', 'bank_statement_line', 'cash_custody_movement', 'insurer_adjudication',
+    'accounting_book', 'accounting_journal', 'accounting_manual_entry', 'accounting_period', 'accounting_payroll_batch',
+    'accounting_compensation_version', 'accounting_contract_schedule', 'accounting_fixed_asset', 'accounting_cost_allocation',
+    'patient_advance', 'patient_advance_application', 'patient_advance_refund', 'patient_advance_reversal',
+    // The audit log's own rows: a whole-clinic export, and the reads the patient service records.
+    'audit_log',
+    // 079 WP-16 (G57, FR-058, FR-059): the item catalogue - the item, its category, its barcodes and its units, all recorded by `catalog.service`.
+    'catalog_category', 'catalog_item', 'catalog_item_barcode', 'catalog_item_unit',
+    // Written by their own services: the commercial access transition, the dental chart's tooth readings, a returned procedure and the
+    // treatment-plan allocation the accounting controller records.
+    'organization_access', 'perio_tooth_reading', 'procedure_return_request',
   ]),
 ];
