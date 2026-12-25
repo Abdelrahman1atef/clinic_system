@@ -360,7 +360,9 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     // repository answers `failed to determine base repo: failed to run git: fatal: not a git repository`. This job checks
     // nothing out, so there is no working tree to read the repository from, and the call has to name it.
     const cancel = runs.split('\n').find((line) => line.includes('gh run cancel')) ?? '';
-    expect(cancel).toContain('--repo');
+    // The value, not just the flag: `--repo` pointing at another repository would pass a check that only asked for the
+    // flag, and a cancel aimed somewhere else is the same failure with a worse disguise.
+    expect(cancel).toContain('--repo "${{ github.repository }}"');
   });
 
   it('publishes only after every other job passed — the backup drill included', () => {
