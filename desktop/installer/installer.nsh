@@ -105,6 +105,7 @@ Var UninstallResultOpen
 !macro customHeader
   !ifndef BUILD_UNINSTALLER
     !insertmacro ClinicPageStrings
+    !insertmacro SpecialtyPageStrings
   !endif
   !insertmacro UninstallPageStrings
   !insertmacro SetupMessageStrings
@@ -238,14 +239,19 @@ FunctionEnd
   ${EndIf}
 !macroend
 
-; The wizard's one page. Silent installs skip it, and `CreateOwnerStep` then takes the same five values from the environment.
+; The wizard's two pages: the clinic's details, then its specialty (079). Silent installs skip both, and `CreateOwnerStep` then takes the same values from
+; the environment.
 !macro customPageAfterChangeDir
   ; The directory page runs before this page, so `ClinicPageCreate` reads `$INSTDIR` there - in a function, because a macro at the top of this one is expanded
   ; at script scope and NSIS refuses `StrCpy` there ("not valid outside Section or Function").
   Page custom ClinicPageCreate ClinicPageLeave
-  ; The page's header text is a function defined here, not in the page's own file: this macro is expanded after MUI2 has been included, and the page's
+  ; 079: the specialty on a page of its own. It comes second because the clinic page writes none of the values file - this page writes all six lines, the
+  ; specialty being the last of them - and because a clinic that already has an Owner skips both.
+  Page custom SpecialtyPageCreate SpecialtyPageLeave
+  ; Each page's header text is a function defined here, not in the page's own file: this macro is expanded after MUI2 has been included, and the page's
   ; file is compiled before it.
   !insertmacro ClinicHeaderFunction
+  !insertmacro SpecialtyHeaderFunction
 !macroend
 
 ; One handle, opened at the start of the install and closed at the end: the file is written in order and nothing re-opens it. Opening it again

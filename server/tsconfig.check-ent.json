@@ -1,4 +1,0 @@
-{
-  "extends": "./tsconfig.test.json",
-  "include": ["src/**/*", "tests/entitlements/stamp.test.ts", "tests/entitlements/local-profile.test.ts", "tests/entitlements/resolve.test.ts"]
-}

@@ -53,6 +53,9 @@
 
 ; The page's own variables.
 Var ClinicPageDialog
+Var SpecialtyPageDialog
+; 079: the clinic page answers this when it shows, and the specialty page is asked only then - a clinic that already has an Owner is asked nothing.
+Var ClinicHasOwner
 Var ClinicNameEnField
 Var ClinicNameArField
 Var ClinicCountryField
@@ -219,10 +222,6 @@ FunctionEnd
   LangString ClinicNameArLabel ${LANG_ARABIC} "اسم العيادة (بالعربية)"
   LangString ClinicCountryLabel ${LANG_ENGLISH} "Country"
   LangString ClinicCountryLabel ${LANG_ARABIC} "البلد"
-  ; 079 (specialty at setup): what kind of clinic this is. It is not decoration - the modules a clinic runs follow it, so a dental clinic never sees the
-  ; skin record and a dermatology clinic never sees the dental chart - and it is asked once, here, because the app cannot change it afterwards.
-  LangString ClinicSpecialtyLabel ${LANG_ENGLISH} "Specialty"
-  LangString ClinicSpecialtyLabel ${LANG_ARABIC} "التخصص"
   LangString ClinicEmailLabel ${LANG_ENGLISH} "Owner's e-mail"
   LangString ClinicEmailLabel ${LANG_ARABIC} "البريد الإلكتروني للمالك"
   LangString ClinicOwnerNameLabel ${LANG_ENGLISH} "Your name (optional)"
@@ -258,6 +257,31 @@ FunctionEnd
   LangString ClinicErrNoDigit ${LANG_ARABIC} "كلمة المرور لا تحتوي على رقم.$\r$\n$\r$\nتحتاج 8 أحرف على الأقل، بحرف كبير وحرف صغير ورقم - مثل Clinic2026."
 !macroend
 
+; 079 (specialty at setup): the second question, on a page of its own.
+;
+; It is not on the clinic page because that page is full. The intro takes two lines and the fields run to 138 of the 140 dialog units the page has, and
+; the only way to fit a fifth control in was to take the width from the country's list - the one field on the page a person reads most carefully. A page
+; of its own costs one click, keeps every row at the width it was designed at, and the answer is worth a click: it decides which modules the clinic runs.
+;
+; The two entries in the list are not translated, for the reason the country list is not: the page reads the selected name back to decide the slug it
+; writes, so translating the name would mean translating the value it carries.
+!macro SpecialtyPageStrings
+  LangString SpecialtyTitle ${LANG_ENGLISH} "What kind of clinic"
+  LangString SpecialtyTitle ${LANG_ARABIC} "نوع العيادة"
+  LangString SpecialtySubtitle ${LANG_ENGLISH} "The work this clinic does."
+  LangString SpecialtySubtitle ${LANG_ARABIC} "العمل الذي تقوم به هذه العيادة."
+  LangString SpecialtyIntro ${LANG_ENGLISH} "This decides which parts of the program the clinic gets. A dental clinic has the dental chart and the periodontal exam, and no skin record; a dermatology clinic has the skin record, and no dental chart. Choose the one this clinic works in.$$\r$\n$$\r$\nIt is asked once, here. The program has no screen that changes it afterwards - a clinic that needs another one contacts support rather than reinstalling."
+  LangString SpecialtyIntro ${LANG_ARABIC} "هذا يحدد أجزاء البرنامج التي تحصل عليها العيادة. عيادة الأسنان لها مخطط الأسنان وفحص اللثة ولا سجل جلدي لها، وعيادة الأمراض الجلدية لها السجل الجلدي ولا مخطط أسنان لها. اختر ما تعمل به هذه العيادة.$$\r$\n$$\r$\nيُسأل هذا مرة واحدة هنا. ولا توجد في البرنامج شاشة تغيّره بعد ذلك - فإن احتاجت العيادة تخصصًا آخر تواصلت مع الدعم بدلًا من إعادة التثبيت."
+  LangString SpecialtyLabel ${LANG_ENGLISH} "Specialty"
+  LangString SpecialtyLabel ${LANG_ARABIC} "التخصص"
+!macroend
+
+!macro SpecialtyHeaderFunction
+  Function SpecialtyPageHeader
+    !insertmacro MUI_HEADER_TEXT "$(SpecialtyTitle)" "$(SpecialtySubtitle)"
+  FunctionEnd
+!macroend
+
 !macro ClinicHeaderFunction
   Function ClinicPageHeader
     !insertmacro MUI_HEADER_TEXT "$(ClinicTitle)" "$(ClinicSubtitle)"
@@ -277,6 +301,7 @@ Function ClinicPageCreate
   ${If} $2 == 0
     Abort
   ${EndIf}
+  StrCpy $ClinicHasOwner "1"
   Call ClinicPageHeader
   nsDialogs::Create 1018
   Pop $ClinicPageDialog
@@ -302,11 +327,9 @@ Function ClinicPageCreate
   ${NSD_CreateText} 42% 40u 58% 13u "$ClinicNameAr"
   Pop $ClinicNameArField
 
-  ; 079: the country and the specialty share one row. The page has no height left - the password hint is the last control and ends at 138 of the 140
-  ; dialog units - so a seventh row would push it off the page rather than make room.
-  ${NSD_CreateLabel} 0 54u 20% 12u "$(ClinicCountryLabel)"
+  ${NSD_CreateLabel} 0 54u 40% 12u "$(ClinicCountryLabel)"
   Pop $0
-  ${NSD_CreateDropList} 22% 52u 26% 60u ""
+  ${NSD_CreateDropList} 42% 52u 58% 60u ""
   Pop $ClinicCountryField
   ${NSD_CB_AddString} $ClinicCountryField "Egypt"
   ${NSD_CB_AddString} $ClinicCountryField "Saudi Arabia"
@@ -335,20 +358,6 @@ Function ClinicPageCreate
     ${NSD_CB_SelectString} $ClinicCountryField "Jordan"
   ${Else}
     ${NSD_CB_SelectString} $ClinicCountryField "Egypt"
-  ${EndIf}
-
-  ; 079: the two specialties this build ships. The box has no empty state - one of them is always selected - because a clinic with no specialty would
-  ; run every module, which is the state this page exists to end.
-  ${NSD_CreateLabel} 50% 54u 18% 12u "$(ClinicSpecialtyLabel)"
-  Pop $0
-  ${NSD_CreateDropList} 70% 52u 30% 60u ""
-  Pop $ClinicSpecialtyField
-  ${NSD_CB_AddString} $ClinicSpecialtyField "Dentistry"
-  ${NSD_CB_AddString} $ClinicSpecialtyField "Dermatology"
-  ${If} $ClinicSpecialty == "dermatology"
-    ${NSD_CB_SelectString} $ClinicSpecialtyField "Dermatology"
-  ${Else}
-    ${NSD_CB_SelectString} $ClinicSpecialtyField "Dentistry"
   ${EndIf}
 
   ${NSD_CreateLabel} 0 66u 40% 12u "$(ClinicEmailLabel)"
@@ -413,13 +422,6 @@ Function ClinicPageLeave
   ${NSD_GetText} $ClinicPasswordField $ClinicPassword
   ${NSD_GetText} $ClinicPasswordAgainField $ClinicPasswordAgain
   ${NSD_GetText} $ClinicCountryField $ClinicCountry
-  ; 079: the specialty's slug, not the name on the list - `bootstrap --specialty` takes the registry's slug.
-  ${NSD_GetText} $ClinicSpecialtyField $ClinicSpecialty
-  ${If} $ClinicSpecialty == "Dermatology"
-    StrCpy $ClinicSpecialty "dermatology"
-  ${Else}
-    StrCpy $ClinicSpecialty "dentistry"
-  ${EndIf}
   ; The list is in the order above; the code is what the clinic is created with.
   ${If} $ClinicCountry == "Saudi Arabia"
     StrCpy $ClinicCountry "SA"
@@ -447,6 +449,61 @@ Function ClinicPageLeave
     Abort
   ${EndIf}
 
+FunctionEnd
+
+
+/**
+ * 079 (specialty at setup): the clinic's specialty, on a page of its own, and the values file that carries it.
+ *
+ * The file is written here rather than on the clinic page because this is the page that answers the last of its six lines: the clinic page has
+ * already handed its five to the variables, and one writer that writes the whole file once is what keeps a second writer - and its second byte order
+ * mark - from being needed at all.
+ */
+Function SpecialtyPageCreate
+  ; The same guard as the clinic page: a clinic that already has an Owner is asked nothing, and this page must not appear on its own after that page
+  ; was skipped.
+  ${If} $ClinicHasOwner != "1"
+    Abort
+  ${EndIf}
+  Call SpecialtyPageHeader
+  nsDialogs::Create 1018
+  Pop $SpecialtyPageDialog
+  ${If} $SpecialtyPageDialog == error
+    Abort
+  ${EndIf}
+  ; #592: drawn from the right in Arabic, like the page before it, and set before the first control exists.
+  ${If} $LANGUAGE == ${LANG_ARABIC}
+    nsDialogs::SetRTL 1
+  ${EndIf}
+
+  ${NSD_CreateLabel} 0 0 100% 30u "$(SpecialtyIntro)"
+  Pop $0
+
+  ${NSD_CreateLabel} 0 36u 40% 12u "$(SpecialtyLabel)"
+  Pop $0
+  ${NSD_CreateDropList} 42% 34u 58% 60u ""
+  Pop $ClinicSpecialtyField
+  ${NSD_CB_AddString} $ClinicSpecialtyField "Dentistry"
+  ${NSD_CB_AddString} $ClinicSpecialtyField "Dermatology"
+  ; The box has no empty state - one of the two is always selected - because a clinic with no specialty would run every module, which is the state this
+  ; question exists to end.
+  ${If} $ClinicSpecialty == "dermatology"
+    ${NSD_CB_SelectString} $ClinicSpecialtyField "Dermatology"
+  ${Else}
+    ${NSD_CB_SelectString} $ClinicSpecialtyField "Dentistry"
+  ${EndIf}
+
+  nsDialogs::Show
+FunctionEnd
+
+Function SpecialtyPageLeave
+  ; The slug, not the name on the list: `bootstrap --specialty` takes the registry's slug.
+  ${NSD_GetText} $ClinicSpecialtyField $ClinicSpecialty
+  ${If} $ClinicSpecialty == "Dermatology"
+    StrCpy $ClinicSpecialty "dermatology"
+  ${Else}
+    StrCpy $ClinicSpecialty "dentistry"
+  ${EndIf}
   ; The values, in a file, for `create-owner.ps1`: a command line crosses the console's code page on its way to the process that writes the clinic's
   ; name, and one mis-decoded byte is a clinic whose Arabic name is unreadable. This installer writes UTF-16, and the script converts it to the UTF-8
   ; the CLI reads. Six lines, one per value, in this order: the script reads them by position. The fifth (the Owner's name) may be empty - the script
