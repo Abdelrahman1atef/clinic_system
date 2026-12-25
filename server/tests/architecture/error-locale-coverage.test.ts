@@ -123,7 +123,10 @@ for (const file of sourceFiles) {
 
 describe('every success message the server returns has a message in both catalogues', () => {
   it('reads a believable number of success keys', () => {
-    expect(successKeys.size).toBeGreaterThan(50);
+    // 250 is an erosion guard, not a dead-regex alarm: the tree carries 267 keys today, so a regex that stopped matching fails
+    // here, and so does a regression that removed a whole module's worth of success messages while leaving the scan looking
+    // healthy. A handful of legitimate removals stays under it. Raise it with the tree, and say what it was measured against.
+    expect(successKeys.size).toBeGreaterThan(250);
   });
 
   for (const language of ['en', 'ar']) {
