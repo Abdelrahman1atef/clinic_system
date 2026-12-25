@@ -21,6 +21,14 @@ country**: those are set once by `bootstrap` (`--org-name-ar`, `--timezone`, `--
 `Asia/Riyadh`) and drive every date and time in the application, so check them with the engineer before the first
 patient. The **currency** is chosen under **Administration → Billing settings** (§5), not here.
 
+**Specialty.** The setup asks what kind of clinic this is — *Dentistry* or *Dermatology* — and passes it as
+`bootstrap --specialty <slug>` (a silent install passes `KELANCARE_CLINIC_SPECIALTY`; with neither, the clinic is a
+dental clinic, as every install was before the question existed). It is not a label: the modules the clinic runs follow
+it, so a dental clinic has the dental chart and the periodontal exam and no skin record, and a dermatology clinic the
+reverse. A record module the clinic does not hold keeps its existing records readable and refuses every other action, so
+nothing recorded is lost. **No screen in the app changes it** — it is chosen once, at setup, and a clinic that needs
+another one is a platform decision rather than an in-app setting.
+
 ## 2. Branch, rooms and working hours
 
 Help topic: **Set up rooms and working hours**.
