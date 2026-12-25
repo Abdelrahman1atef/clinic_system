@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import * as controller from './catalog.controller';
-import { validateAddBarcode, validateCreateCatalogCategory, validateCreateCatalogItem, validateLookupBarcode } from './catalog.validator';
+import { validateAddBarcode, validateAddUnit, validateConvertUnit, validateCreateCatalogCategory, validateCreateCatalogItem, validateLookupBarcode } from './catalog.validator';
 import { validateRequestWith } from '../../middleware/validate.middleware';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requireAnyPermission } from '../../middleware/role.middleware';
@@ -24,5 +24,9 @@ router.get('/items/:id/barcodes', read, controller.listItemBarcodes);
 router.post('/items/:id/barcodes', write, validateAddBarcode, invalid, controller.addItemBarcode);
 // SEC-06: the scanned code rides in the query, not the path - the access log masks only the query (see tests/architecture/token-routes.test.ts).
 router.get('/barcodes', read, validateLookupBarcode, invalid, controller.lookupByBarcode);
+// 079 WP-16 T099-03: the units an item is bought and consumed in, and the conversion between two of them.
+router.get('/items/:id/units', read, controller.listItemUnits);
+router.post('/items/:id/units', write, validateAddUnit, invalid, controller.addItemUnit);
+router.get('/units/convert', read, validateConvertUnit, invalid, controller.convertUnits);
 
 export default router;

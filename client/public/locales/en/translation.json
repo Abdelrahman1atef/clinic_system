@@ -8714,6 +8714,11 @@
     "sku_taken": "SKU already belongs to another item",
     "item_not_found": "Item not found",
     "barcode_taken": "Barcode already belongs to another item",
-    "barcode_not_found": "No item has that barcode"
+    "barcode_not_found": "No item has that barcode",
+    "unit_is_base": "The base unit is the item's own unit - add the unit the item is bought in, not a second name for the base",
+    "unit_taken": "This unit name already exists on the item",
+    "unit_not_found": "The item has no such unit",
+    "unit_ratio_invalid": "A unit's ratio must be two positive whole numbers",
+    "conversion_lossy": "That quantity does not convert exactly into this unit"
   }
 }
