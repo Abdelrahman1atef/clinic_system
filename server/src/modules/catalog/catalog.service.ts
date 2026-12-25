@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict, notFound } from '../../shared/errors';
-import { BASE_RATIO, convertMilli, isValidRatio } from '../../shared/unit-conversion';
+import { BASE_RATIO, convertMilli, isValidRatio, normalizeUnitName } from '../../shared/unit-conversion';
 import { recordWithin } from '../audit/audit.service';
 import * as repository from './catalog.repository';
 
@@ -36,7 +36,7 @@ export async function createCatalogItem(tx: Prisma.TransactionClient, input: Cat
     sku: input.sku,
     name: input.name,
     name_ar: input.nameAr ?? null,
-    base_unit: input.baseUnit,
+    base_unit: normalizeUnitName(input.baseUnit),
   });
   if (input.actorId) {
     await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'create', entity_type: 'catalog_item',
@@ -112,8 +112,9 @@ export type UnitInput = {
   catalogItemId: string;
   name: string;
   nameAr?: string | null;
-  isPurchase: boolean;
-  isConsumption: boolean;
+  /** Either role may be left out: the validator asks for at least one, and the table refuses a row with neither. */
+  isPurchase?: boolean;
+  isConsumption?: boolean;
   numerator: bigint;
   denominator: bigint;
   actorId?: string;
@@ -125,16 +126,17 @@ const presentUnit = <T extends { numerator: bigint; denominator: bigint }>(row: 
 export async function addUnit(tx: Prisma.TransactionClient, input: UnitInput) {
   const item = await repository.findItemById(tx, input.organizationId, input.catalogItemId);
   if (!item) throw notFound('inventory_catalog.item_not_found');
-  if (input.name === item.base_unit) throw conflict('inventory_catalog.unit_is_base');
+  const name = normalizeUnitName(input.name);
+  if (name === item.base_unit) throw conflict('inventory_catalog.unit_is_base');
   if (!isValidRatio({ numerator: input.numerator, denominator: input.denominator })) throw badRequest('inventory_catalog.unit_ratio_invalid');
-  if (await repository.findUnitByName(tx, input.organizationId, input.catalogItemId, input.name)) throw conflict('inventory_catalog.unit_taken');
+  if (await repository.findUnitByName(tx, input.organizationId, input.catalogItemId, name)) throw conflict('inventory_catalog.unit_taken');
   const row = await repository.insertUnit(tx, {
     organization_id: input.organizationId,
     catalog_item_id: input.catalogItemId,
-    name: input.name,
+    name,
     name_ar: input.nameAr ?? null,
-    is_purchase: input.isPurchase,
-    is_consumption: input.isConsumption,
+    is_purchase: input.isPurchase === true,
+    is_consumption: input.isConsumption === true,
     numerator: input.numerator,
     denominator: input.denominator,
   });
@@ -153,8 +155,8 @@ export async function listUnits(tx: Prisma.TransactionClient, organizationId: st
 
 /** The ratio a unit name means for one item: the base unit is 1/1, anything else is the row the clinic added, and an unknown name is a refusal. */
 const ratioOf = async (tx: Prisma.TransactionClient, organizationId: string, catalogItemId: string, baseUnit: string, name: string) => {
-  if (name === baseUnit) return BASE_RATIO;
-  const row = await repository.findUnitForItem(tx, organizationId, catalogItemId, name);
+  if (normalizeUnitName(name) === baseUnit) return BASE_RATIO;
+  const row = await repository.findUnitForItem(tx, organizationId, catalogItemId, normalizeUnitName(name));
   if (!row) throw notFound('inventory_catalog.unit_not_found');
   return { numerator: row.numerator, denominator: row.denominator };
 };
@@ -169,5 +171,5 @@ export async function convertQuantity(tx: Prisma.TransactionClient, input: Conve
   const to = await ratioOf(tx, input.organizationId, input.catalogItemId, item.base_unit, input.to);
   const converted = convertMilli(input.quantityMilli, from, to);
   if (converted === null) throw new AppError(422, 'inventory_catalog.conversion_lossy', undefined, { from: input.from, to: input.to });
-  return { quantity_milli: converted.toString(), unit: input.to };
+  return { quantity_milli: converted.toString(), unit: normalizeUnitName(input.to) };
 }

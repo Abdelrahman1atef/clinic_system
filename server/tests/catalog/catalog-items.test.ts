@@ -207,3 +207,43 @@ describe('the units an item is bought and consumed in (T099-03)', () => {
     expect(JSON.parse(JSON.stringify(units))[0].numerator).toBe('500');
   });
 });
+
+describe('a unit name is a key, stored in one form (T099-03a)', () => {
+  it('stores a mixed-case base unit and unit name trimmed and lower-cased, and converts between them', async () => {
+    const org = await seedClinic('norm-store@test.clinic');
+    const item = await inOrg(org.organizationId, (tx) => createCatalogItem(tx, { organizationId: org.organizationId, sku: 'NM-1', name: 'Gauze', baseUnit: '  Tablet ' }));
+    expect(item.base_unit).toBe('tablet');
+
+    const unit = await inOrg(org.organizationId, (tx) => addUnit(tx, { organizationId: org.organizationId, catalogItemId: item.id, name: 'STRIP', nameAr: 'شريط', isPurchase: true, numerator: 10n, denominator: 1n }));
+    expect(unit.name).toBe('strip');
+    // The label beside the key keeps the clinic's own words.
+    expect(unit.name_ar).toBe('شريط');
+
+    // A scan that names the unit the way a person typed it still resolves: the fold happens once, at the boundary.
+    const converted = await inOrg(org.organizationId, (tx) => convertQuantity(tx, { organizationId: org.organizationId, catalogItemId: item.id, from: 'Strip', to: 'TABLET', quantityMilli: 2000n }));
+    // The answer names the unit in its stored form, so two callers asking with different spellings get the same record back.
+    expect(converted).toEqual({ quantity_milli: '20000', unit: 'tablet' });
+  });
+
+  it('refuses a second unit whose name differs only in case, and a unit that is the base spelled differently', async () => {
+    const org = await seedClinic('norm-refuse@test.clinic');
+    const item = await inOrg(org.organizationId, (tx) => createCatalogItem(tx, { organizationId: org.organizationId, sku: 'NM-2', name: 'Tape', baseUnit: 'roll' }));
+    await inOrg(org.organizationId, (tx) => addUnit(tx, { organizationId: org.organizationId, catalogItemId: item.id, name: 'Box', isPurchase: true, numerator: 12n, denominator: 1n }));
+
+    await expect(inOrg(org.organizationId, (tx) => addUnit(tx, { organizationId: org.organizationId, catalogItemId: item.id, name: 'box', isPurchase: false, isConsumption: true, numerator: 24n, denominator: 1n })))
+      .rejects.toMatchObject({ status: 409, messageKey: 'inventory_catalog.unit_taken' });
+    await expect(inOrg(org.organizationId, (tx) => addUnit(tx, { organizationId: org.organizationId, catalogItemId: item.id, name: 'Roll', isPurchase: true, numerator: 1n, denominator: 1n })))
+      .rejects.toMatchObject({ status: 409, messageKey: 'inventory_catalog.unit_is_base' });
+    expect(await prisma.catalogItemUnit.count({ where: { organization_id: org.organizationId } })).toBe(1);
+  });
+
+  it('refuses a mixed-case write that never passes through the service, at the database', async () => {
+    const org = await seedClinic('norm-check@test.clinic');
+    const item = await inOrg(org.organizationId, (tx) => createCatalogItem(tx, { organizationId: org.organizationId, sku: 'NM-3', name: 'Syrup', baseUnit: 'ml' }));
+
+    await expect(inOrg(org.organizationId, (tx) => tx.catalogItemUnit.create({ data: { organization_id: org.organizationId, catalog_item_id: item.id, name: 'Bottle', is_purchase: true, numerator: 500n, denominator: 1n } })))
+      .rejects.toThrow(/catalog_item_units_name_normalised_check/);
+    await expect(inOrg(org.organizationId, (tx) => tx.catalogItem.update({ where: { id: item.id }, data: { base_unit: ' ML ' } })))
+      .rejects.toThrow(/catalog_items_base_unit_normalised_check/);
+  });
+});
