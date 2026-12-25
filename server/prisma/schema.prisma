@@ -7498,3 +7498,47 @@ model AccountingStockCutoverMapping {
   @@index([organization_id, book_id, run_id, source_kind])
   @@map("accounting_stock_cutover_mappings")
 }
+
+/// 079 WP-15 T122-04: one cutover execution per organisation. The runner's own record - what it was gated on, what refused it, what it posted and the
+/// comparison it wrote - so a second call resumes the run instead of repeating it. `status` is running, completed or refused; a refused run is evidence of
+/// a cutover that did not happen, and a later attempt may move it back to running once the blockers are gone.
+model AccountingStockCutoverExecution {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @unique @db.Uuid
+  book_id         String   @db.Uuid
+  /// The T122-01 mapping run the cutover was gated on: the evidence it started from. Null only on a refusal for a book that has no run at all, which is
+  /// a row this table has to be able to hold - it is the most common way a cutover is refused.
+  mapping_run_id  String?  @db.Uuid
+  /// The instant the cutover was asked for, recorded so a second call for a different one is not mistaken for the same run.
+  instant         DateTime @db.Timestamptz(6)
+  status          String   @db.VarChar(16)
+  attempts        Int      @default(0)
+  /// The T122-02 blockers that refused it, as they were reported.
+  blockers        Json?
+  /// The before/after comparison written when it completed.
+  comparison      Json?
+  started_by      String   @db.Uuid
+  started_at      DateTime @default(now()) @db.Timestamptz(6)
+  finished_at     DateTime? @db.Timestamptz(6)
+  steps           AccountingStockCutoverStep[]
+
+  @@unique([organization_id, id])
+  @@map("accounting_stock_cutover_executions")
+}
+
+/// One branch the cutover carried, recorded as it is done: the source ids a resume skips rather than repeats.
+model AccountingStockCutoverStep {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  execution_id    String   @db.Uuid
+  branch_id       String   @db.Uuid
+  /// What this step carried - the opening line for one branch, named by the branch it belongs to.
+  source_ref      String   @db.VarChar(120)
+  done_at         DateTime @default(now()) @db.Timestamptz(6)
+  /// A composite key, not a bare `execution_id`: the parent's organisation is part of the reference, so a step cannot point at another clinic's
+  /// execution, and the tenant guard that a single-column key would need (and that `rls-check` insists on) is not needed at all.
+  execution       AccountingStockCutoverExecution @relation(fields: [organization_id, execution_id], references: [organization_id, id], onDelete: Restrict)
+
+  @@unique([execution_id, source_ref])
+  @@map("accounting_stock_cutover_steps")
+}

@@ -32,13 +32,14 @@
     "because the underlying problem was fixed, delete its entry: the job fails until you do, on purpose, so this",
     "file cannot rot into a lie.",
     "",
-    "079 WP-15 T122-01 adds `accounting_stock_cutover_mappings`, and one new foreign key on it raises `removed_foreign_key` 92 -> 93 and `added_foreign_key` 57 -> 58. It is the same cosmetic naming disagreement every other table already has: raw SQL names the key `..._fkey`, Prisma names it after its columns. Nothing else moved - the table's index names are spelled at the 63 characters Postgres keeps, so no `renamed_index` was added (#710)."
+    "079 WP-15 T122-01 adds `accounting_stock_cutover_mappings`, and one new foreign key on it raises `removed_foreign_key` 92 -> 93 and `added_foreign_key` 57 -> 58. It is the same cosmetic naming disagreement every other table already has: raw SQL names the key `..._fkey`, Prisma names it after its columns. Nothing else moved - the table's index names are spelled at the 63 characters Postgres keeps, so no `renamed_index` was added (#710).",
+    "079 WP-15 T122-04 adds `accounting_stock_cutover_steps`, whose one foreign key to `accounting_stock_cutover_executions` moves `added_foreign_key` 58 -> 59 and `removed_foreign_key` 93 -> 94, the same pair the T122-01 mapping table moved in #715."
   ],
   "generatedWith": "prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma, run against PostgreSQL 19 locally and postgres:15-alpine in CI; the disagreement is naming and index shape, which neither server version changes",
   "classes": {
     "added_foreign_key": {
-      "count": 58,
-      "sha256": "d411ce1c3931dcb16fd5f0913d1f9c567dc259635e74793eee596ce3534d1a53",
+      "count": 59,
+      "sha256": "9c19284fe7eb58e9666ad7e36d913296caeaf16e2dc9965f83d80a94c1730b6c",
       "tables": [
         "accounting_asset_schedule_lines",
         "accounting_contract_schedule_lines",
@@ -52,6 +53,7 @@
         "accounting_period_publications",
         "accounting_period_reopens",
         "accounting_stock_cutover_mappings",
+        "accounting_stock_cutover_steps",
         "accounting_stock_layers",
         "accounting_stock_movement_lines",
         "accounting_stock_movements",
@@ -74,8 +76,8 @@
       ]
     },
     "removed_foreign_key": {
-      "count": 93,
-      "sha256": "58bb8ba0c75fbc8155bbe76439268c802655f9a01dfa6a473bede2158a65abe4",
+      "count": 94,
+      "sha256": "a2cab77904410fecfd12d35f67a0a450a12d52b77ee27b102da4db691ab32aa0",
       "tables": [
         "accounting_asset_schedule_lines",
         "accounting_compensation_versions",
@@ -91,6 +93,7 @@
         "accounting_period_publications",
         "accounting_period_reopens",
         "accounting_stock_cutover_mappings",
+        "accounting_stock_cutover_steps",
         "accounting_stock_layers",
         "accounting_stock_movement_lines",
         "accounting_stock_movements",
