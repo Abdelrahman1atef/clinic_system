@@ -360,7 +360,7 @@ const passwordChangeFor = async (identity: identityService.IdentityRecord, ctx: 
  * 035 (§6 rule 29, research R5): after the password, the membership that opens — the only one, the clinic of the address
  * in use, the only openable one, the last used — or the chooser.
  */
-const openForIdentity = async (identity: identityService.IdentityRecord, ctx: SessionContext) => {
+const openForIdentity = async (identity: identityService.IdentityRecord, ctx: SessionContext, method: SignInMethod = 'password') => {
   const memberships = await identityService.membershipsOf(identity.id);
   if (memberships.length === 0) throw new AppError(401, 'errors.invalid_credentials');
   const host = await resolveHost(ctx.origin);
@@ -373,7 +373,33 @@ const openForIdentity = async (identity: identityService.IdentityRecord, ctx: Se
   }
   const user = await authRepository.findUserById(pick.userId);
   if (!user) throw new AppError(401, 'errors.invalid_credentials');
-  return signIn(user, ctx);
+  return signIn(user, ctx, method);
+};
+
+/** Which door the session came through, as the log and the audit entry name it. */
+type SignInMethod = 'password' | 'code' | 'recovery_code' | 'google';
+
+/**
+ * #754: Google sign-in - the identity Google vouched for, matched to an existing membership by its e-mail address.
+ *
+ * Nothing is created here, on purpose. An address no clinic holds is refused, so a Google account cannot open a clinic, cannot
+ * create one, and cannot tell which clinics exist (an unknown address and an inactive account answer the same). It is a second
+ * door to the same session the password opens - `openForIdentity` is the one that picks the membership - and the password route
+ * is untouched.
+ */
+export const signInWithGoogle = async (email: string, ctx: SessionContext, meta: ResetMeta) => {
+  const identity = await identityService.findByEmail(email);
+  if (!identity || identity.status !== 'active') {
+    logEvent('auth.login.failed', { realm: 'clinic', reason: 'unknown_account', ip: ctx.ip_address ?? null });
+    throw new AppError(401, 'errors.google_account_unknown');
+  }
+  const result = await openForIdentity(identity, ctx, 'google');
+  // A second step or a chooser has no screen in a redirect flow; the caller answers with the password route instead.
+  if (!('challenge' in result) && !isChoice(result) && !isHandoff(result)) {
+    const user = await authRepository.findUserById(result.user.id);
+    if (user) await loginAudit(user, meta, 'with Google');
+  }
+  return result;
 };
 
 /** `POST /auth/choose` (§6 rule 29): the chooser's token and a membership it offered → the ordinary sign-in of that membership. */
@@ -433,18 +459,18 @@ export const switchMembership = async (
  * up), answers with a challenge. The lock-out counters stay as they are until the second step succeeds, so a known
  * password does not reset the guess limit for the code.
  */
-export const signIn = async (user: SessionUser, ctx: SessionContext): Promise<Awaited<ReturnType<typeof completeLogin>> | FactorChallenge | Handoff> => {
+export const signIn = async (user: SessionUser, ctx: SessionContext, method: SignInMethod = 'password'): Promise<Awaited<ReturnType<typeof completeLogin>> | FactorChallenge | Handoff> => {
   await assertCanSignIn(user);
   const challenge = await runAsOrganization(user.organization_id, () => mfaService.challengeKind(user.id));
   if (challenge) return issueFactorChallenge(user, challenge, ctx);
-  return completeOrHandOver(user, ctx, 'password');
+  return completeOrHandOver(user, ctx, method);
 };
 
 /**
  * 034 (§6 rule 27, research R8): the end of a complete sign-in — the session, or, on another clinic's address, a
  * hand-over to the user's own (no session, no cookie on the wrong host).
  */
-const completeOrHandOver = async (user: SessionUser, ctx: SessionContext, method: 'password' | 'code' | 'recovery_code'): Promise<Awaited<ReturnType<typeof completeLogin>> | Handoff> => {
+const completeOrHandOver = async (user: SessionUser, ctx: SessionContext, method: SignInMethod): Promise<Awaited<ReturnType<typeof completeLogin>> | Handoff> => {
   await assertCanSignIn(user);
   const handoff = await handoffFor(user, ctx.origin);
   if (handoff) {
@@ -504,7 +530,7 @@ const assertCanSignIn = async (user: SessionUser): Promise<void> => {
 };
 
 /** The session itself — no second step (the development-only quick login and the end of a completed challenge). */
-export const completeLogin = async (user: SessionUser, ctx: SessionContext, method: 'password' | 'code' | 'recovery_code' | 'quick_dev' | 'handoff' = 'password') => {
+export const completeLogin = async (user: SessionUser, ctx: SessionContext, method: SignInMethod | 'quick_dev' | 'handoff' = 'password') => {
   await assertCanSignIn(user);
 
   // 035: the lock-out and the last sign-in are the person's; the membership keeps its own `last_login_at` too.

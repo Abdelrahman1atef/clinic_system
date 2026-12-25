@@ -219,6 +219,15 @@ export const env = {
   DEV_QUICK_LOGIN: flag('DEV_QUICK_LOGIN', false),
   /** Owner request 2026-11-24 (hosted dev stage on Render): quick sign-in from any address, not only this machine. Development only. */
   DEV_QUICK_LOGIN_ANY_ADDRESS: flag('DEV_QUICK_LOGIN_ANY_ADDRESS', false),
+  /**
+   * #754 (owner's decision of 2026-12-25: Google sign-in on the hosted web build only): the OAuth client. All three or nothing - an
+   * installation given half a client signs nobody in with Google and keeps its password form. `GOOGLE_REDIRECT_URI` is the exact
+   * address registered on the client and is **required rather than derived from the request**, because a Host header is whatever the
+   * caller sends. The desktop/local profile never reads any of them: `capabilities.googleSignIn` is false there.
+   */
+  GOOGLE_CLIENT_ID: optional('GOOGLE_CLIENT_ID', ''),
+  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET || '',
+  GOOGLE_REDIRECT_URI: optional('GOOGLE_REDIRECT_URI', ''),
   /** Feature 055, development only: a header control that moves the API clock (modules/dev). Needs NODE_ENV=development too. */
   DEV_TIME_TRAVEL: flag('DEV_TIME_TRAVEL', false),
   /** 023 (App. B): WhatsApp Business Cloud API — `meta` needs the token, phone number id, app secret and verify token. */
@@ -465,6 +474,12 @@ export type DeploymentCapabilities = {
   console: boolean;
   /** Signup, leads and the public bot check exist to acquire customers. */
   publicSite: boolean;
+  /**
+   * #754: an extra sign-in method that hands the person to Google. **Hosted only, and never the only door**: the desktop/local
+   * installation has to open with no internet, so this capability is false there and `modules/auth/google` refuses its own routes.
+   * It says the profile *may* offer Google; the OAuth client still has to be configured before anything is shown or reachable.
+   */
+  googleSignIn: boolean;
   /** ZATCA is an internet submission, and this build's only provider value is `sandbox`. */
   einvoicing: boolean;
   /** Where the backup's dead-man switch lives: an external monitor, or a file on the clinic's own disk. */
@@ -506,6 +521,8 @@ export const capabilitiesOf = (vars: Pick<typeof env, 'DEPLOYMENT_PROFILE' | 'LO
   return {
     console: !local || vars.LOCAL_CONSOLE_ENABLED,
     publicSite: !local,
+    // #754: Google sign-in needs the internet by definition, so a disconnected installation does not have it - whatever its settings say.
+    googleSignIn: !local,
     einvoicing: !local,
     heartbeat: local ? 'file' : 'external',
     trial: !local,

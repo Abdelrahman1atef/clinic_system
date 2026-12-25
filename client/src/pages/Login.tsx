@@ -33,6 +33,8 @@ export default function Login() {
   const navigate = useNavigate();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const notice = state?.notice;
+  // #754: a Google sign-in comes back through the address bar (a redirect has no JSON body to read), so its refusal arrives here.
+  const googleError = new URLSearchParams(location.search).get('google_error');
   // 028 (MVP v1.23 §6 rule 22): after a correct password (or a password reset) the second step — a code or a recovery code.
   const [challenge, setChallenge] = useState<FactorChallenge | null>(() => (state?.challenge?.challenge === 'code' ? state.challenge : null));
   const [code, setCode] = useState('');
@@ -261,6 +263,11 @@ export default function Login() {
             {banner}
           </Alert>
         )}
+        {googleError && !banner && (
+          <Alert variant="error" className="text-center">
+            {t(`errors.${googleError}`)}
+          </Alert>
+        )}
 
         <Input
           type="email"
@@ -299,6 +306,17 @@ export default function Login() {
           {loading ? t('login.signing_in') : t('login.sign_in')}
         </Button>
       </form>
+
+      {/* #754: the extra method, offered only where the installation says it has it - the hosted web build with a client configured.
+          A clinic's own machine answers false, and its Google routes refuse as well, so the two can never disagree. */}
+      {installation?.google_sign_in && (
+        <div className="space-y-ds-4">
+          <p className="text-center text-sm text-text-secondary">{t('login.or')}</p>
+          <Button type="button" variant="ghost" className="w-full" onClick={() => window.location.assign(authApi.googleStartUrl(remember))}>
+            {t('login.continue_with_google')}
+          </Button>
+        </div>
+      )}
     </AuthLayout>
   );
 }

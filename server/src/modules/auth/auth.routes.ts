@@ -11,6 +11,7 @@ import { env } from '../../config/env';
 import { requireAllowedAddress } from '../../middleware/allowed-address.middleware';
 import * as supportSession from '../support-session/support-session.controller';
 import { validateExchange } from '../support-session/support-session.validator';
+import { googleSignInHandlers } from './google/google-signin.controller';
 
 const router = Router({ caseSensitive: true });
 
@@ -27,6 +28,9 @@ const forgotEmailLimit = rateLimit({
 });
 const resetLimit = rateLimit({ bucket: 'reset', limit: env.RATE_LIMIT_RESET, windowSeconds: 60 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
 const refreshLimit = rateLimit({ bucket: 'refresh', limit: env.RATE_LIMIT_REFRESH, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
+
+/** #754: the two Google legs - 20 per address per 15 minutes, failing closed like the other credential buckets. */
+const googleSignInLimit = rateLimit({ bucket: 'google-signin', limit: 20, windowSeconds: 15 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
 
 /** 034: hand-over redemptions — 20 per address per 15 minutes. */
 const handoffLimit = rateLimit({ bucket: 'handoff', limit: 20, windowSeconds: 15 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
@@ -56,6 +60,10 @@ router.post('/change-password', authenticate, validateChangePassword, validateRe
 // guard + X-Requested-With); counted against its own `handoff` bucket (C2-16: not the sign-in bucket).
 router.post('/handoff/peek', handoffLimit, requireSameSiteRequest, validateHandoff, validateRequest, peekHandoff);
 router.post('/handoff/redeem', handoffLimit, requireSameSiteRequest, validateHandoff, validateRequest, redeemHandoff);
+// #754: Google sign-in - an extra method on the hosted web build only. Both handlers refuse themselves: 404
+// `errors.not_in_this_profile` on a local installation, 503 when no OAuth client is configured, before anything is sent to Google.
+router.get('/google/start', googleSignInLimit, googleSignInHandlers.start);
+router.get('/google/callback', googleSignInLimit, googleSignInHandlers.callback);
 // 035 (§6 rules 29–30): the chooser's token is the credential (single use, 5 minutes, bound to the person) — JSON only,
 // same-site, under the sign-in bucket; switching and the list of clinics need the signed-in membership.
 router.post('/choose', requireJsonBody, requireSameSiteRequest, signinLimit, validateChoose, validateRequest, choose);

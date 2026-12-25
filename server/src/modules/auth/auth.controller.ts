@@ -8,6 +8,7 @@ import { isAppError } from '../../shared/errors';
 import * as auditService from '../audit/audit.service';
 import { isHandoff } from './auth.handoff';
 import { capabilities, env, type DeploymentCapabilities, type DeploymentProfile } from '../../config/env';
+import { googleSignInOffered } from './google/google-signin.config';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -160,10 +161,17 @@ export const logout = async (req: Request, res: Response) => {
 export const installationFacts = (
   profile: DeploymentProfile,
   caps: Pick<DeploymentCapabilities, 'trial' | 'publicSite'>,
-): { profile: DeploymentProfile; trial: boolean; signup: boolean } => ({ profile, trial: caps.trial, signup: caps.publicSite });
+  googleSignIn: boolean = googleSignInOffered(),
+): { profile: DeploymentProfile; trial: boolean; signup: boolean; google_sign_in: boolean } => ({
+  profile,
+  trial: caps.trial,
+  signup: caps.publicSite,
+  // #754: the sign-in screen offers *Continue with Google* only where this is true - the profile has the capability and a client is set.
+  google_sign_in: googleSignIn,
+});
 
 export const installation = async (_req: Request, res: Response) =>
-  successResponse(res, installationFacts(env.DEPLOYMENT_PROFILE, capabilities));
+  successResponse(res, installationFacts(env.DEPLOYMENT_PROFILE, capabilities, googleSignInOffered(capabilities)));
 
 export const tenantStatus = async (req: Request, res: Response) => successResponse(res, await authService.tenantStatusFor(currentUser(req), (req as Request & { language?: string }).language?.toLowerCase().startsWith('ar') ? 'ar' : 'en'));
 
