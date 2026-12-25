@@ -22,6 +22,9 @@ export const submitRequest = async (req: Request, res: Response) =>
 export const recordQuote = async (req: Request, res: Response) =>
   createdResponse(res, await procurementService.recordQuote(req.params.id as string, req.body, orgOf(req), actorOf(req)), 'messages.procurement_quote_saved');
 
+export const createOrder = async (req: Request, res: Response) =>
+  createdResponse(res, await procurementService.createOrder(req.params.id as string, req.body, orgOf(req), actorOf(req)), 'messages.procurement_order_created');
+
 export const compareQuotes = async (req: Request, res: Response) =>
   successResponse(res, await procurementService.compare(req.params.id as string, orgOf(req)));
 

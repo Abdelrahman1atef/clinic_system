@@ -33,8 +33,9 @@ export const findRequest = (db: Db, id: string, organization_id: string) =>
       quotes: {
         orderBy: { received_on: 'asc' },
         select: {
-          id: true, supplier_ref: true, supplier_name: true, currency: true, freight_minor: true, discount_minor: true,
-          lines: { select: { request_line_id: true, quantity_milli: true, unit_price_minor: true } },
+          id: true, book_id: true, supplier_ref: true, supplier_name: true, currency: true,
+          freight_minor: true, discount_minor: true, status: true,
+          lines: { select: { request_line_id: true, quantity_milli: true, unit: true, unit_price_minor: true } },
         },
       },
     },
@@ -71,6 +72,13 @@ export const findOrder = (db: Db, id: string, organization_id: string) =>
       approvals: { orderBy: { decided_at: 'desc' }, take: 1, select: { revision_id: true, revision_no: true, decision: true } },
     },
   });
+
+/** The same lock on the request, so two awards of the same request cannot both write an order. */
+export const lockRequest = (db: Db, id: string, organization_id: string) =>
+  db.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "procurement_requests"
+    WHERE "id" = ${id}::uuid AND "organization_id" = ${organization_id}::uuid
+    FOR UPDATE`;
 
 /** Locks the order row for the rest of the transaction, so two approvals or a commit and an edit cannot interleave. */
 export const lockOrder = (db: Db, id: string, organization_id: string) =>

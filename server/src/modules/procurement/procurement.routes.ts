@@ -3,10 +3,10 @@ import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
 import {
-  approveRevision, commitOrder, compareQuotes, createRequest, getRequest, listRequests, recordQuote, startRevision, submitRequest,
+  approveRevision, commitOrder, compareQuotes, createOrder, createRequest, getRequest, listRequests, recordQuote, startRevision, submitRequest,
 } from './procurement.controller';
 import {
-  validateApproveRevision, validateCompare, validateCreateRequest, validateListRequests, validateOrderId, validateRecordQuote,
+  validateApproveRevision, validateCompare, validateCreateOrder, validateCreateRequest, validateListRequests, validateOrderId, validateRecordQuote,
   validateRequestId, validateStartRevision,
 } from './procurement.validator';
 
@@ -28,6 +28,9 @@ router.post('/requests', requirePermission('procurement', 'prepare'), validateCr
 router.get('/requests/:id', requirePermission('procurement', 'read'), validateRequestId, validate422, getRequest);
 router.post('/requests/:id/submit', requirePermission('procurement', 'prepare'), validateRequestId, validate422, submitRequest);
 router.post('/requests/:id/quotes', requirePermission('procurement', 'prepare'), validateRecordQuote, validate422, recordQuote);
+// Awarding a quote and creating the order is one step: the request is locked, the order and revision 1 are written, and the
+// request records which quote it was awarded - all in one transaction, so a second call is refused rather than duplicated.
+router.post('/requests/:id/order', requirePermission('procurement', 'prepare'), validateCreateOrder, validate422, createOrder);
 router.get('/requests/:id/quotes/comparison', requirePermission('procurement', 'read'), validateCompare, validate422, compareQuotes);
 
 router.post('/orders/:id/revisions', requirePermission('procurement', 'prepare'), validateStartRevision, validate422, startRevision);

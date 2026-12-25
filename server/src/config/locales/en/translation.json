@@ -783,7 +783,8 @@
     "procurement_order_approved": "Order approved",
     "procurement_order_committed": "Order sent to the supplier",
     "procurement_order_revision_saved": "Revision saved",
-    "credit_requested": "Credit note requested"
+    "credit_requested": "Credit note requested",
+    "procurement_order_created": "Order created"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -2337,8 +2338,12 @@
     "quantity_positive": "Enter a quantity greater than zero.",
     "quote_currency_mismatch": "This quote is in a different currency from the request. Record it in the request's currency, or start a new request.",
     "quote_line_other_request": "One of the quoted lines belongs to a different purchase request. Quote only this request's lines.",
+    "quote_other_request": "That quote belongs to a different purchase request. Choose a quote from this request.",
+    "request_already_converted": "This request has already been turned into an order. Open that order instead of awarding again.",
     "request_cancelled": "This request was cancelled, so it cannot take a quote. Start a new request if you still need the items.",
+    "request_has_no_quotes": "This request has no quotes yet. Record a supplier's quote before choosing one.",
     "request_needs_lines": "A purchase request needs at least one item line before it can be saved.",
+    "request_not_awardable": "Only a request that has been sent can be turned into an order. Send this one first.",
     "request_not_draft": "Only a draft request can be sent. This one has already been sent or closed.",
     "request_not_found": "This purchase request no longer exists. Refresh the list and open it again.",
     "revision_already_decided": "This revision has already been approved or rejected. Open the order to see the decision.",

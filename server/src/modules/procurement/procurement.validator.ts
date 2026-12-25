@@ -73,6 +73,12 @@ export const validateRecordQuote = [
   unitField('lines.*.unit'),
 ];
 
+export const validateCreateOrder = [
+  uuidParam('id'),
+  body('quote_id').isUUID().withMessage(msg('validation.invalid_value', 'quote_id')),
+  optionalString('note', 500),
+];
+
 export const validateOrderId = [uuidParam('id')];
 
 export const validateApproveRevision = [

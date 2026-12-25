@@ -168,6 +168,91 @@ export const recordQuote = async (
     };
   });
 
+/**
+ * Turn a request and one of its quotes into a purchase order: the order, its first revision, the award on the request and the
+ * audit entries all land in one transaction, or none of them do. This is the step that makes the package usable - without it
+ * nothing in the system could produce an order id for approve, commit or startRevision to act on.
+ *
+ * Refusals, each named:
+ * - a request that was never sent is `procurement.request_not_awardable` (409);
+ * - a cancelled request is `procurement.request_cancelled` (409), the same key the quote path uses;
+ * - a request that already carries an order is `procurement.request_already_converted` (409), so awarding twice returns that
+ *   key and never a second order - the request row is locked first, so two racing awards resolve the same way;
+ * - a request with no quotes at all is `procurement.request_has_no_quotes` (422);
+ * - a quote id that belongs to another request is `procurement.quote_other_request` (422).
+ */
+export const createOrder = async (
+  request_id: string,
+  input: { quote_id: string; note?: string | null },
+  organization_id: string,
+  actor_id: string,
+) =>
+  withRequestOrganization(organization_id, async (tx) => {
+    await repo.lockRequest(tx, request_id, organization_id);
+    const request = await requireRequest(tx, request_id, organization_id);
+    if (request.status === 'cancelled') {
+      throw new AppError(409, 'procurement.request_cancelled', [{ field: 'request_id', key: 'procurement.request_cancelled' }]);
+    }
+    if (request.awarded_quote_id || request.status === 'awarded' || request.status === 'converted') {
+      throw new AppError(409, 'procurement.request_already_converted', [{ field: 'request_id', key: 'procurement.request_already_converted' }]);
+    }
+    if (request.status !== 'submitted' && request.status !== 'quoting') {
+      throw new AppError(409, 'procurement.request_not_awardable', [{ field: 'status', key: 'procurement.request_not_awardable' }]);
+    }
+    const quotes = request.quotes ?? [];
+    if (!quotes.length) {
+      throw new AppError(422, 'procurement.request_has_no_quotes', [{ field: 'quote_id', key: 'procurement.request_has_no_quotes' }]);
+    }
+    const quote = quotes.find((row) => row.id === input.quote_id);
+    if (!quote) {
+      throw new AppError(422, 'procurement.quote_other_request', [{ field: 'quote_id', key: 'procurement.quote_other_request' }]);
+    }
+
+    const totals = quoteTotals({
+      lines: quote.lines.map((line) => ({ quantity_milli: BigInt(line.quantity_milli), unit_price_minor: BigInt(line.unit_price_minor) })),
+      freight_minor: BigInt(quote.freight_minor), discount_minor: BigInt(quote.discount_minor),
+    });
+    const requestLines = new Map((request.lines ?? []).map((line) => [line.id, line]));
+
+    const order = await repo.createOrder(tx, {
+      organization_id, request_id, book_id: quote.book_id, supplier_ref: quote.supplier_ref,
+      supplier_name: quote.supplier_name, currency: quote.currency, status: 'draft',
+      current_revision_no: 1, approved_revision_no: null, created_by: actor_id,
+    });
+    const revision = await repo.createRevision(tx, {
+      organization_id, order_id: order.id, revision_no: 1, currency: quote.currency,
+      subtotal_minor: totals.subtotal_minor, freight_minor: BigInt(quote.freight_minor),
+      discount_minor: BigInt(quote.discount_minor), total_minor: totals.total_minor,
+      change_note: input.note ?? null, created_by: actor_id,
+    });
+    // Each line keeps the unit the supplier quoted in - already canonical - and takes its description and item from the request
+    // line it answers, so the order reads as what was asked for, at the price that was offered.
+    await repo.createRevisionLines(tx, quote.lines.map((line, index) => {
+      const requestLine = requestLines.get(line.request_line_id);
+      const quantity = BigInt(line.quantity_milli);
+      const price = BigInt(line.unit_price_minor);
+      return {
+        organization_id, revision_id: revision.id, line_number: index + 1,
+        catalog_item_id: requestLine ? requestLine.catalog_item_id : null,
+        description: requestLine ? requestLine.description : `Line ${index + 1}`,
+        quantity_milli: quantity, unit: line.unit, unit_price_minor: price,
+        line_total_minor: lineTotalMinor({ quantity_milli: quantity, unit_price_minor: price }),
+      };
+    }));
+    await repo.updateRequest(tx, request_id, organization_id, { status: 'converted', awarded_quote_id: quote.id });
+    await recordWithin(tx, {
+      organization_id, user_id: actor_id, action: 'create', entity_type: 'procurement_order', entity_id: order.id,
+      description: `create purchase order from quote on ${request.reference} for ${quote.supplier_name}`,
+      changes: { total_minor: { before: null, after: totals.total_minor.toString() }, revision_no: { before: null, after: 1 } },
+    });
+    await recordWithin(tx, {
+      organization_id, user_id: actor_id, action: 'update', entity_type: 'procurement_request', entity_id: request_id,
+      description: `award quote ${quote.id} on ${request.reference}`,
+      changes: { status: { before: request.status, after: 'converted' }, awarded_quote_id: { before: null, after: quote.id } },
+    });
+    return { ...order, revision_no: 1, total_minor: totals.total_minor.toString(), awarded_quote_id: quote.id };
+  });
+
 /** Cheapest landed total first. A mixed-currency comparison is refused by rankQuotes rather than converted. */
 export const compare = async (request_id: string, organization_id: string) => {
   const request = await requireRequest(repo.db, request_id, organization_id);
