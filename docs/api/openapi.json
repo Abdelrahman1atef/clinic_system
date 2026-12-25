@@ -16371,10 +16371,10 @@
         }
       }
     },
-    "/api/v1/catalog/barcodes/{code}": {
+    "/api/v1/catalog/barcodes": {
       "get": {
-        "operationId": "get_api_v1_catalog_barcodes_by_code",
-        "summary": "GET /api/v1/catalog/barcodes/:code",
+        "operationId": "get_api_v1_catalog_barcodes",
+        "summary": "GET /api/v1/catalog/barcodes",
         "tags": [
           "catalog"
         ],
@@ -16395,7 +16395,7 @@
         "parameters": [
           {
             "name": "code",
-            "in": "path",
+            "in": "query",
             "required": true,
             "schema": {
               "type": "string"
@@ -16403,6 +16403,16 @@
           }
         ],
         "responses": {
+          "400": {
+            "description": "A field failed validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "401": {
             "description": "No valid session",
             "content": {
@@ -16415,16 +16425,6 @@
           },
           "403": {
             "description": "The session lacks a required permission",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The record does not exist (or belongs to another clinic)",
             "content": {
               "application/json": {
                 "schema": {

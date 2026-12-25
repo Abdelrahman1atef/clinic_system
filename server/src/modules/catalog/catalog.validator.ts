@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import { body, matchedData } from 'express-validator';
+import { body, matchedData, query } from 'express-validator';
 import { msg, uuidParam } from '../../shared/validation';
 
 const invalid = (field: string) => msg('validation.invalid_value', field);
@@ -27,4 +27,11 @@ export const catalogCategoryBody = (req: Request) =>
 
 export const validateAddBarcode = [uuidParam('id'), text('barcode', 64)];
 
+/** The scan: the code is in the query string, not the path (SEC-06 - the access log masks only the query). */
+export const validateLookupBarcode = [
+  query('code').isString().withMessage(invalid('code')).bail().trim().isLength({ min: 1, max: 64 }).withMessage(invalid('code')),
+];
+
 export const barcodeBody = (req: Request) => matchedData<{ barcode: string }>(req, { locations: ['body'] });
+
+export const barcodeQuery = (req: Request) => matchedData<{ code: string }>(req, { locations: ['query'] });

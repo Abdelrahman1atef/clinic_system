@@ -3,7 +3,7 @@ import { currentUser, type AuthRequest } from '../../middleware/auth.middleware'
 import { withRequestOrganization } from '../../config/db';
 import { createdResponse, successResponse } from '../../utils/response';
 import { forbidden, notFound } from '../../shared/errors';
-import { barcodeBody, catalogCategoryBody, catalogItemBody } from './catalog.validator';
+import { barcodeBody, barcodeQuery, catalogCategoryBody, catalogItemBody } from './catalog.validator';
 import { addBarcode, createCatalogCategory, createCatalogItem, findItemByBarcode, listBarcodes, listCatalogCategories, listCatalogItems } from './catalog.service';
 
 // A support session sees a clinic's screens but does not write its catalogue: the same rule the stock writes follow.
@@ -55,7 +55,8 @@ export async function listItemBarcodes(req: AuthRequest, res: Response) {
 /** The scanner path: a barcode in, the item out. A code this clinic does not have is a 404 with its own key, not an empty body. */
 export async function lookupByBarcode(req: AuthRequest, res: Response) {
   const { organization_id: organizationId } = currentUser(req);
-  const item = await withRequestOrganization(organizationId, (tx) => findItemByBarcode(tx, organizationId, String(req.params.code)));
+  const { code } = barcodeQuery(req);
+  const item = await withRequestOrganization(organizationId, (tx) => findItemByBarcode(tx, organizationId, code));
   if (!item) throw notFound('inventory_catalog.barcode_not_found');
   return successResponse(res, item);
 }
