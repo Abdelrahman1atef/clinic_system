@@ -42,7 +42,11 @@ const refuseFreeTextLogo = (body: Record<string, unknown>) => {
  */
 export type CreateOrganizationInput = { name: string; currency: string; country: string } & Partial<
   Omit<Prisma.OrganizationCreateInput, 'name' | 'currency' | 'country'>
->;
+> & {
+  /** 079 (specialty at setup): the specialties the setup chose - written once, right after the clinic row. Absent means
+   * the default the type names (dentistry for a dental clinic, nothing for any other). */
+  specialties?: specialtyService.AssignmentInput[];
+};
 
 export const createOrganization = async (body: CreateOrganizationInput) => {
   refuseFreeTextLogo(body);
@@ -58,7 +62,7 @@ export const createOrganization = async (body: CreateOrganizationInput) => {
     const organization = await organizationRepository.create({ free_follow_ups: NEW_CLINIC_FREE_FOLLOW_UPS, services_need_diagnosis: NEW_CLINIC_SERVICES_NEED_DIAGNOSIS, ...data, id });
     // 045 (§12 rule 36): the seeding below and the first requests use the new clinic's currency digits.
     await currencyChanged(organization.id, organization.currency);
-    await specialtyService.assignInitial(organization.id, await specialtyService.resolveInitial(organization.type));
+    await specialtyService.assignInitial(organization.id, await specialtyService.resolveInitial(organization.type, body.specialties));
     await permissionService.provisionDefaultRoles(organization.id);
     await clinicalCatalogService.seedOrganization(organization.id);
     await communicationService.seedOrganization(organization.id);

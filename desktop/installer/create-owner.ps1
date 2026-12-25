@@ -124,6 +124,10 @@ if ($lines.Length -gt 3) { $ownerEmail = $lines[3].Trim() }
 # one, so the clinic's Owner is created without a name and the app greets them without one until they set it under *Users*.
 $ownerName = ''
 if ($lines.Length -gt 4) { $ownerName = $lines[4].Trim() }
+# 079 (specialty at setup): the sixth line is the specialty's slug. A values file written by a setup older than this line has five, and a clinic with no
+# specialty recorded would run every module - so an absent or empty one is the default this product has always had, never an empty argument.
+$specialty = 'dentistry'
+if ($lines.Length -gt 5 -and $lines[5].Trim() -ne '') { $specialty = $lines[5].Trim() }
 $password = (Read-TextFile $PasswordFile).TrimEnd("`r", "`n")
 
 if ($orgName -eq '' -or $ownerEmail -eq '' -or $password -eq '') {
@@ -134,6 +138,7 @@ if ($orgName -eq '' -or $ownerEmail -eq '' -or $password -eq '') {
 $json = '{"orgName":' + (Get-JsonString $orgName) +
         ',"orgNameAr":' + (Get-JsonString $orgNameAr) +
         ',"country":' + (Get-JsonString $country) +
+        ',"specialty":' + (Get-JsonString $specialty) +
         ',"branchName":"Main"' +
         ',"ownerEmail":' + (Get-JsonString $ownerEmail) +
         ',"ownerIsProvider":true' +

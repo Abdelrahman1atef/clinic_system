@@ -2,6 +2,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import * as entitlementService from '../../src/modules/entitlement/entitlement.service';
 import * as entitlementRepository from '../../src/modules/entitlement/entitlement.repository';
 import { seedOrgBranchAdmin, SeededContext } from '../setup/auth';
+import { MODULES } from '../../src/config/modules';
 
 /**
  * 028: a plan written behind the API's back - SQL, a support script, a migration - must not be read stale. The cache is
@@ -110,13 +111,17 @@ describe('a local installation resolves without reading a plan (079 #552)', () =
     await entitlementService.bust(ctx2.organizationId);
   });
 
-  it('entitles every module and reads neither the inputs nor the stamp', async () => {
+  it('withholds only what its specialty does not name, and reads neither the inputs nor the stamp', async () => {
     const inputsSpy = jest.spyOn(entitlementRepository, 'findInputs');
     const stampSpy = jest.spyOn(entitlementRepository, 'findStamp');
     try {
       const e = await entitlementService.resolve(ctx2.organizationId, 'local');
+      // The plan above sells one module; a local installation does not read it, so nothing it would sell is withheld.
       expect(e.modules).toContain('core.accounting');
-      expect(e.readOnlyModules).toEqual([]);
+      // Read-only is exactly the record modules the clinic's specialty does not name - the seeded clinic holds dentistry.
+      const notNamed = MODULES.filter((m) => m.kind === 'records' && !e.modules.includes(m.key)).map((m) => m.key);
+      expect(e.readOnlyModules).toEqual(notNamed);
+      expect(notNamed).toEqual(['derm.chart']);
       expect(inputsSpy).not.toHaveBeenCalled();
       expect(stampSpy).not.toHaveBeenCalled();
     } finally {

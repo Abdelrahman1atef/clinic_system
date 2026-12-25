@@ -9,6 +9,7 @@ import { runBootstrap, type BootstrapArgs } from '../../src/cli/bootstrap';
  */
 const ARGS: BootstrapArgs = {
   orgName: 'Bootstrap Book Clinic',
+  specialty: 'dentistry',
   country: 'EG',
   timezone: 'Africa/Cairo',
   currency: 'EGP',

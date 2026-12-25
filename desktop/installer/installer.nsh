@@ -105,6 +105,7 @@ Var UninstallResultOpen
 !macro customHeader
   !ifndef BUILD_UNINSTALLER
     !insertmacro ClinicPageStrings
+    !insertmacro SpecialtyPageStrings
   !endif
   !insertmacro UninstallPageStrings
   !insertmacro SetupMessageStrings
@@ -165,6 +166,8 @@ Function ValidateAnswersFromEnvironment
   ReadEnvStr $ClinicNameEn "KELANCARE_CLINIC_NAME"
   ReadEnvStr $ClinicNameAr "KELANCARE_CLINIC_NAME_AR"
   ReadEnvStr $ClinicCountry "KELANCARE_CLINIC_COUNTRY"
+  ; 079: the specialty's slug. Unset is not a refusal - a silent install that names none gets dentistry, which is what every install was before this line.
+  ReadEnvStr $ClinicSpecialty "KELANCARE_CLINIC_SPECIALTY"
   ReadEnvStr $ClinicOwnerEmail "KELANCARE_OWNER_EMAIL"
   ReadEnvStr $ClinicOwnerName "KELANCARE_OWNER_NAME"
   ReadEnvStr $ClinicPassword "KELANCARE_OWNER_PASSWORD"
@@ -236,14 +239,19 @@ FunctionEnd
   ${EndIf}
 !macroend
 
-; The wizard's one page. Silent installs skip it, and `CreateOwnerStep` then takes the same five values from the environment.
+; The wizard's two pages: the clinic's details, then its specialty (079). Silent installs skip both, and `CreateOwnerStep` then takes the same values from
+; the environment.
 !macro customPageAfterChangeDir
   ; The directory page runs before this page, so `ClinicPageCreate` reads `$INSTDIR` there - in a function, because a macro at the top of this one is expanded
   ; at script scope and NSIS refuses `StrCpy` there ("not valid outside Section or Function").
   Page custom ClinicPageCreate ClinicPageLeave
-  ; The page's header text is a function defined here, not in the page's own file: this macro is expanded after MUI2 has been included, and the page's
+  ; 079: the specialty on a page of its own. It comes second because the clinic page writes none of the values file - this page writes all six lines, the
+  ; specialty being the last of them - and because a clinic that already has an Owner skips both.
+  Page custom SpecialtyPageCreate SpecialtyPageLeave
+  ; Each page's header text is a function defined here, not in the page's own file: this macro is expanded after MUI2 has been included, and the page's
   ; file is compiled before it.
   !insertmacro ClinicHeaderFunction
+  !insertmacro SpecialtyHeaderFunction
 !macroend
 
 ; One handle, opened at the start of the install and closed at the end: the file is written in order and nothing re-opens it. Opening it again
@@ -305,6 +313,11 @@ Function WriteClinicValues
   ${If} $ClinicCountry == ""
     StrCpy $ClinicCountry "EG"
   ${EndIf}
+  ; 079: the sixth line, the specialty's slug. A silent install that names none writes the default, so the file always carries one - an install that
+  ; recorded no specialty would run every module, which is the state this asks the question to end.
+  ${If} $ClinicSpecialty == ""
+    StrCpy $ClinicSpecialty "dentistry"
+  ${EndIf}
   Delete "$ClinicValuesFile"
   Delete "$ClinicPasswordFile"
   ; UTF-16 with a byte order mark, for the reason `clinic-page.nsh` records at its own writer: `FileWrite` converts to the system code page and a name
@@ -317,6 +330,7 @@ Function WriteClinicValues
   FileWriteUTF16LE $0 "$ClinicCountry$\r$\n"
   FileWriteUTF16LE $0 "$ClinicOwnerEmail$\r$\n"
   FileWriteUTF16LE $0 "$ClinicOwnerName$\r$\n"
+  FileWriteUTF16LE $0 "$ClinicSpecialty$\r$\n"
   FileClose $0
   FileOpen $0 "$ClinicPasswordFile" w
   FileWriteByte $0 0xFF
@@ -474,6 +488,7 @@ Function ReadClinicValues
     StrCpy $ClinicCountry ""
     StrCpy $ClinicOwnerEmail ""
     StrCpy $ClinicOwnerName ""
+    StrCpy $ClinicSpecialty ""
     StrCpy $ClinicPassword ""
     !insertmacro AppendResultLine "clinic: not created - $ClinicValuesFile is beside the setup and $ClinicPasswordFile is not"
     Return
@@ -505,6 +520,8 @@ Function ReadClinicValues
   FileReadUTF16LE $0 $ClinicCountry
   FileReadUTF16LE $0 $ClinicOwnerEmail
   FileReadUTF16LE $0 $ClinicOwnerName
+  ; 079: the sixth line, a values file written by this build. A file from an older setup ends here, and the CLI's own default (dentistry) is what it gets.
+  FileReadUTF16LE $0 $ClinicSpecialty
   FileClose $0
   FileOpen $0 "$ClinicPasswordFile" r
   FileReadUTF16LE $0 $ClinicPassword
@@ -518,9 +535,13 @@ Function ReadClinicValues
   !insertmacro TrimTrailingNewline $ClinicCountry
   !insertmacro TrimTrailingNewline $ClinicOwnerEmail
   !insertmacro TrimTrailingNewline $ClinicOwnerName
+  !insertmacro TrimTrailingNewline $ClinicSpecialty
   !insertmacro TrimTrailingNewline $ClinicPassword
   ${If} $ClinicCountry == ""
     StrCpy $ClinicCountry "EG"
+  ${EndIf}
+  ${If} $ClinicSpecialty == ""
+    StrCpy $ClinicSpecialty "dentistry"
   ${EndIf}
 FunctionEnd
 
@@ -557,6 +578,7 @@ Function CreateOwnerStep
       ReadEnvStr $ClinicNameEn "KELANCARE_CLINIC_NAME"
       ReadEnvStr $ClinicNameAr "KELANCARE_CLINIC_NAME_AR"
       ReadEnvStr $ClinicCountry "KELANCARE_CLINIC_COUNTRY"
+      ReadEnvStr $ClinicSpecialty "KELANCARE_CLINIC_SPECIALTY"
       ReadEnvStr $ClinicOwnerEmail "KELANCARE_OWNER_EMAIL"
       ReadEnvStr $ClinicOwnerName "KELANCARE_OWNER_NAME"
       ReadEnvStr $ClinicPassword "KELANCARE_OWNER_PASSWORD"
