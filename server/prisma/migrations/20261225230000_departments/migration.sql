@@ -18,7 +18,7 @@ CREATE TABLE "departments" (
   "name_ar" varchar(120),
   "status" "DepartmentStatus" NOT NULL DEFAULT 'active',
   "created_at" timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updated_at" timestamp(3) NOT NULL,
+  "updated_at" timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "departments_pkey" PRIMARY KEY ("id")
 );
 
