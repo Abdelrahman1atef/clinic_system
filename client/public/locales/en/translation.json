@@ -3623,6 +3623,7 @@
     "shortcut": "Press / or Ctrl+K to search"
   },
   "catalog": {
+    "sku_taken": "SKU already belongs to another item",
     "title": "Clinical catalogue",
     "add": "Add entry",
     "edit": "Edit entry",
