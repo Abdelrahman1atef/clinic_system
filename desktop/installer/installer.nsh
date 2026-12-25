@@ -751,20 +751,30 @@ FunctionEnd
 
 !endif
 
-; One of the four services this installation created, stopped before the files it runs from are removed.
-;
-; Stopping and deregistering are two macros because they are two different decisions (#416): a service whose files are about to change must not be
-; running, but a registration that the next step needs is not the uninstaller's to take away. `sc.exe stop` runs first because a service that is slow
-; to stop should be asked rather than killed mid-write.
+; Ask SCM to stop the service, then confirm it is stopped before the caller can remove or replace anything.
+; sc.exe returns before StopPending ends. WinSW can otherwise report success at deregistering a service it still sees running.
+; A missing service is fine (fresh install or an older version). A service we cannot verify is not safe to touch.
 !macro StopClinicService SERVICE LABEL
   DetailPrint "Stopping ${LABEL} (${SERVICE})..."
   nsExec::ExecToLog 'sc.exe stop "${SERVICE}"'
   Pop $0
-  ; The uninstall's result file, when this macro is expanded there. The setup calls this macro too - it stops the previous build's services before it removes
-  ; their folder - and in the setup `$9` is not open at all: seeking a handle that was never opened is a needless risk on a clinic's machine, and a handle
-  ; check costs one comparison.
+  nsExec::ExecToStack /TIMEOUT=90000 'powershell.exe -NoProfile -NonInteractive -Command "$$ErrorActionPreference = $\'Stop$\'; $$s = Get-Service | Where-Object ServiceName -eq $\'${SERVICE}$\'; if ($$null -eq $$s) { Write-Output $\'absent$\'; exit 0 }; try { $$s.WaitForStatus($\'Stopped$\', [TimeSpan]::FromSeconds(60)); Write-Output $\'Stopped$\'; exit 0 } catch { $$s.Refresh(); Write-Output ($\'last state: $\' + $$s.Status + $\'; $\' + $$_.Exception.Message); exit 1 }"'
+  Pop $0
+  Pop $2
+  DetailPrint "${SERVICE}: stop check exited $0 - $2"
   ${If} $UninstallResultOpen == "1"
+    FileWrite $9 "${SERVICE}: stop check exited $0 - $2$\r$\n"
     FileSeek $9 0 END
+  ${EndIf}
+  ${If} $0 != "0"
+    !ifmacrodef AppendResultLine
+      !insertmacro AppendResultLine "${SERVICE}: stop check exited $0 - $2"
+    !endif
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP|MB_OK "${SERVICE} could not be confirmed stopped. No service was deregistered and no program files were removed by this step. Check the service and try again."
+    ${EndIf}
+    SetErrorLevel 2
+    Quit
   ${EndIf}
 !macroend
 

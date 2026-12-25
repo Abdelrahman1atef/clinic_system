@@ -14,6 +14,9 @@ and the two places a walk would most likely correct them are named at the end.
 
 ## What a restore needs before it can start
 
+Normal backups use the configured public recipient and keep running with the private-key media unplugged. Restore
+and rehearsal need the private key on that media.
+
 | | Where it is |
 |---|---|
 | the clinic's `age` private key | the key media, not this machine (`RECOVERY_KEY_FILE` in `Configuration\.env` names the file it expects) |

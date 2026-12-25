@@ -315,6 +315,16 @@ if ($nodeExePath -eq '') {
 if ($bashExePath -eq '') {
   Fail 3 'bash.exe, the shell the backup scripts run in' ('not found: -BashExe is "' + $BashExe + '", ' + (Join-Path $InstallRoot 'Host\git\usr\bin\bash.exe') + ' is not there, and the PATH has none') 'The installer carries a portable Git and puts it at Host\git; a by-hand run needs Git for Windows.'
 }
+# An in-place repair or payload upgrade can call this directly, without the NSIS stop gate.
+$existing = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
+if ($null -ne $existing) {
+  Say '    clinic-recovery already exists: stopping it before replacing its executable or registration'
+  $stop = Invoke-Native -Exe 'sc.exe' -ArgList @('stop', 'clinic-recovery') -Quiet
+  try { $existing.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
+  catch { Fail 3 'clinic-recovery to stop before replacing its files' ($stop.Output + '; ' + $_.Exception.Message) 'Check the service and retry the setup.' }
+  $uninstall = Invoke-Native -Exe $serviceExe -ArgList @('uninstall') -Quiet
+  if ($uninstall.Code -ne 0) { Fail 3 'the old clinic-recovery registration to be removed' $uninstall.Output 'Check the service and retry the setup.' }
+}
 try {
   Copy-Item -LiteralPath $WinSwPath -Destination $serviceExe -Force
 }
@@ -356,15 +366,6 @@ Say ('    the CLI    ' + $cli)
 Say ('    account    ' + $account)
 Say '    restarts   10s, then 30s, then stop and stay stopped (the failure is then visible as a stopped service, not as a quiet loop)'
 
-$existing = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
-if ($existing -ne $null) {
-  Say '    clinic-recovery already exists: stopping it to update the definition'
-  $stop = Invoke-Native -Exe 'sc.exe' -ArgList @('stop', 'clinic-recovery') -Quiet
-  Start-Sleep -Seconds 2
-  $uninstall = Invoke-Native -Exe $serviceExe -ArgList @('uninstall') -Quiet
-  if ($uninstall.Code -ne 0) { Say ('    uninstall said: ' + $uninstall.Output) }
-  Start-Sleep -Seconds 2
-}
 $install = Invoke-Native -Exe $serviceExe -ArgList @('install')
 if ($install.Code -ne 0) {
   Fail 3 'the service to be installed' ('clinic-recovery.exe install exited ' + $install.Code) 'The message above is WinSW''s own. A service with this name that could not be removed, or a missing .NET Framework, are the two usual causes.'

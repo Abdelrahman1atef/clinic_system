@@ -1250,6 +1250,67 @@ jobs:
           & powershell -NoProfile -ExecutionPolicy Bypass -File $poll -Url 'https://clinic.local/health/ready' -TimeoutSeconds 180
           if ($LASTEXITCODE -ne 0) { throw 'the clinic did not answer 200 on its own address' }
 
+      - name: setup keeps making encrypted backups with the private-key media unplugged
+        shell: pwsh
+        timeout-minutes: 35
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $data = Join-Path $env:ProgramData 'Kelancare'
+          $config = Join-Path $data 'Configuration\.env'
+          function Read-Setting([string]$name) {
+            $line = @(Get-Content -LiteralPath $config | Where-Object { $_ -like "$name=*" })
+            if ($line.Count -ne 1) { throw "expected exactly one $name in the install configuration" }
+            return $line[0].Substring($name.Length + 1).Trim()
+          }
+          $recipient = Read-Setting 'BACKUP_AGE_RECIPIENT'
+          $key = Read-Setting 'RECOVERY_KEY_FILE'
+          $backupTarget = Read-Setting 'BACKUP_TARGET_DIR'
+          if ($recipient -notlike 'age1*' -or -not (Test-Path -LiteralPath $key -PathType Leaf)) { throw 'the first setup did not create a key on the test medium' }
+          $install = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
+          $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
+          $unplugged = $key + '.offline'
+          Move-Item -LiteralPath $key -Destination $unplugged
+          try {
+            $offlineSince = [DateTime]::UtcNow
+            $process = Start-Process -FilePath $setup.FullName -ArgumentList ('/S /D=' + $install) -PassThru
+            if (-not $process.WaitForExit(1200000)) { throw 'the in-place setup did not finish within 20 minutes' }
+            if ($process.ExitCode -ne 0) { throw ('the in-place setup with the key unplugged exited ' + $process.ExitCode) }
+            if ((Read-Setting 'BACKUP_AGE_RECIPIENT') -cne $recipient -or (Read-Setting 'RECOVERY_KEY_FILE') -ne $key -or (Test-Path -LiteralPath $key)) {
+              throw 'the in-place setup changed the encryption recipient or replaced the missing key'
+            }
+            (Get-Service -Name 'clinic-recovery').WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
+            $queue = Read-Setting 'RECOVERY_REQUESTS_DIR'
+            $id = [guid]::NewGuid().ToString()
+            $request = @{ version = 1; request_id = $id; operation = 'backup_now'; value = $null; requested_at = [DateTime]::UtcNow.ToString('o'); requested_by = 'windows-installer-ci' } | ConvertTo-Json -Compress
+            $tmp = Join-Path $queue "$id.tmp"
+            [IO.File]::WriteAllText($tmp, $request, [Text.UTF8Encoding]::new($false))
+            Move-Item -LiteralPath $tmp -Destination (Join-Path $queue "$id.json")
+            $result = Join-Path $queue "results\$id.json"
+            $deadline = [DateTime]::UtcNow.AddMinutes(8)
+            while (-not (Test-Path -LiteralPath $result) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Seconds 5 }
+            if (-not (Test-Path -LiteralPath $result)) { throw 'the running service did not answer Back up now with the key unplugged' }
+            $reply = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
+            if ($reply.state -ne 'applied' -or -not $reply.attempt_id -or $reply.target -ne $backupTarget) { throw ('the service did not make the requested backup: ' + ($reply | ConvertTo-Json -Compress)) }
+            $dump = Get-ChildItem -LiteralPath (Join-Path $backupTarget 'hourly'),(Join-Path $backupTarget 'daily') -Filter '*.dump.age' -File -ErrorAction SilentlyContinue |
+              Where-Object { $_.Length -gt 0 -and $_.LastWriteTimeUtc -ge $offlineSince } | Select-Object -First 1
+            if ($null -eq $dump) { throw 'no encrypted dump was written while the key was unplugged' }
+            Write-Host ('Back up now produced attempt ' + $reply.attempt_id + ' and an encrypted dump while the key was unplugged')
+            $bash = Join-Path $install 'Host\git\usr\bin\bash.exe'
+            $bundle = Join-Path $install 'Host\app'
+            $restore = (Join-Path $bundle 'deploy\backup\restore.sh').Replace('\', '/')
+            $refusal = & $bash $restore $dump.FullName.Replace('\', '/') --key $key.Replace('\', '/') --target 'postgresql://postgres@127.0.0.1:1/ci_never_used' --operator 'Installer CI' --reason 'missing key proof' 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0 -or $refusal -notmatch 'key file not found') { throw ('restore did not refuse the missing private key: ' + $refusal) }
+            $node = Join-Path $install 'Host\node\node.exe'
+            $cli = Join-Path $bundle 'dist\cli\clinic-recovery.js'
+            $refusal = & $node $cli rehearse --bundle-root $bundle --env-file $config 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0 -or $refusal -notmatch 'the key media is not in the machine') { throw ('rehearsal did not refuse the missing private key: ' + $refusal) }
+            Write-Host 'Restore and rehearsal both refused the missing key; normal backups did not.'
+          } finally {
+            if (-not (Test-Path -LiteralPath $key)) { Move-Item -LiteralPath $unplugged -Destination $key }
+          }
+          exit 0
+
       - name: uninstall, and nothing of it is left behind
         shell: pwsh
         run: |

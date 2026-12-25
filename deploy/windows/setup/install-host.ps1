@@ -288,7 +288,7 @@ if (-not $NoBackupService) {
     }
   }
   # The two facts recorded in `.env`, and nothing about whether the media answers right now: a clinic that boots without its USB stick plugged in must
-  # still be able to upgrade, and it simply cannot make a backup until the stick is back. Testing the file instead failed the upgrade at exit 12, and the
+  # still be able to upgrade and encrypt backups using the public recipient. Testing the private key file instead failed the upgrade at exit 12, and the
   # page's both-or-neither rule leaves no way to work around it.
   $keyAlreadyInstalled = ($existingRecipient -like 'age1*') -and ($existingKeyFile -ne '')
   if ($keyAlreadyInstalled) {
@@ -297,7 +297,7 @@ if (-not $NoBackupService) {
       Say '  the media is in the machine; nothing was generated and the key was not touched'
     }
     else {
-      Say '  the media is not in the machine right now: the key is kept where the installation recorded it, and no backup can be encrypted until it is back'
+      Say '  the key media is not in the machine. Backups still encrypt with the configured public recipient; restore and rehearsal need the private key on the media.'
     }
   }
   elseif ($backupKeyValue -ne '') {
