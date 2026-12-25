@@ -2,36 +2,36 @@ import type { Prisma } from '@prisma/client';
 import { conflict, notFound } from '../../shared/errors';
 import { activateAccountingBook } from './opening.service';
 import { buildCutoverOpening, type OpeningBlocker } from './stock-cutover-opening.service';
-import { buildStockOpening } from './stock-opening.service';
+import { buildStockOpening, stockOpeningFromEvent } from './stock-opening.service';
 
 /**
  * 079 WP-15 T122-04 (G70 FR-061, INV-09, INV-12): the cutover itself - the run that turns the evidence into the book's opening.
  *
- * T122-01 wrote what the book holds, T122-02 stated the opening that evidence asks for. This is the piece that acts on it, and the plan's three rules are
- * all about not doing half a thing:
+ * T122-01 wrote what the book holds, T122-02 stated the opening that evidence asks for. This is the piece that acts on it, and the plan's rules are all
+ * about not doing half a thing:
  *
  *  - **Once per organisation.** The execution row is unique on `organization_id`. A second call answers with the run that already happened, whatever
  *    instant it names: a cutover is a state the organisation is in, not a job anyone repeats.
  *  - **Refuses rather than half-applies.** The gate is `buildCutoverOpening`. Blockers mean nothing is posted and the refusal is recorded with them - the
  *    row is the evidence of a cutover that did not happen, and a later attempt may move it back to running once the blockers are gone.
- *  - **Resumes without duplicating.** Each branch the run carries is recorded as a step, and a later call skips the steps already there. What stops a
- *    repeat from posting twice is not the step record but the source event: `activateAccountingBook` captures one opening event per book and replays it,
- *    so a run interrupted after the posting and before its own bookkeeping finishes again rather than posting a second journal.
+ *  - **Nothing partial survives, so a retry is a first attempt.** The posting, the step record and the completion are written in the caller's one
+ *    transaction. A process that dies mid-run takes all of them with it, and the next call starts from the state it finds: a completed run, a recorded
+ *    refusal, or nothing. That is what makes the run resumable in the only sense this design can offer - there is no half-applied cutover to resume, and the
+ *    opening's own source event (`activateAccountingBook` captures one per book and replays it) is what makes a retry safe rather than a second journal.
  *
  * The posting path is `activateAccountingBook` - the same one the setup screen and the accounting route use. There is one way an opening reaches the
  * ledger, and this is not a second one.
  *
- * The comparison is the before and the after, written when the run completes: what the stock held per branch before the cutover, and what the journal
- * actually carries per branch afterwards. It is read back out of the journal rather than assumed from the lines that were handed to it, so a posting that
- * quietly wrote a different number is caught here - and the run refuses with the whole transaction rolled back, because an opening that disagrees with the
- * stock is exactly what this child exists to prevent.
+ * The comparison is written when the run completes: the value each branch's opening asked for beside the value the journal carries, read back from the
+ * journal's own lines. Both sides come from the same source the posting path used - the balances on a first activation, the stored opening event on a
+ * replay - so a disagreement is never "the stock moved since"; it means the posting wrote something other than what it was given.
  */
 
 export type CutoverStatus = 'running' | 'completed' | 'refused';
 
 export interface CutoverBranchComparison {
   branchId: string;
-  /** What the stock held in this branch before the cutover, from the balances the posting path reads. */
+  /** What the opening asked for in this branch, from the source the posting path read. */
   beforeValueMinor: string;
   /** What the opening's journal carries for this branch, read back from its lines. */
   afterValueMinor: string;
@@ -44,7 +44,7 @@ export interface CutoverComparison {
   afterTotalMinor: string;
   agree: boolean;
   journalId: string | null;
-  /** True when this call posted the opening, false when it found one already posted - a resumed run reports which it was. */
+  /** True when this call posted the opening, false when it found one already posted. */
   posted: boolean;
 }
 
@@ -55,16 +55,14 @@ export interface CutoverRun {
   attempts: number;
   blockers: OpeningBlocker[];
   comparison: CutoverComparison | null;
-  /** The branches this call carried. */
+  /** The branches this run recorded as carried. */
   carried: string[];
-  /** The branches an earlier call had already recorded, which this call skipped. */
-  resumed: string[];
 }
 
 export interface CutoverRunInput {
   organizationId: string;
   actorId: string;
-  /** The instant the cutover is asked for. Recorded with the first attempt; a resumed call keeps it. */
+  /** The instant the cutover is asked for. Recorded with the first attempt; a later call keeps it. */
   instant: Date;
 }
 
@@ -90,7 +88,7 @@ export const runStockCutover = async (tx: Prisma.TransactionClient, input: Cutov
 
   const book = await tx.accountingBook.findFirst({
     where: { organization_id: input.organizationId },
-    select: { id: true },
+    select: { id: true, activated_at: true },
   });
   if (!book) throw notFound('accounting.book_not_activated');
 
@@ -107,13 +105,16 @@ export const runStockCutover = async (tx: Prisma.TransactionClient, input: Cutov
       attempts: existing.attempts,
       blockers: [],
       comparison: existing.comparison as CutoverComparison | null,
-      carried: [],
-      resumed: await stepsOf(tx, existing.id),
+      carried: await stepsOf(tx, existing.id),
     };
   }
 
   const opening = await buildCutoverOpening(tx, { organizationId: input.organizationId, bookId: book.id });
-  const posting = await buildStockOpening(tx, { organizationId: input.organizationId, bookId: book.id });
+  // The same source the posting path is about to read: the balances on a first activation, the stored opening event on a replay. Reading the balances
+  // here on a replay would compare today's stock with an opening posted weeks ago and call the difference a fault.
+  const posting = book.activated_at
+    ? await stockOpeningFromEvent(tx, { organizationId: input.organizationId, bookId: book.id })
+    : await buildStockOpening(tx, { organizationId: input.organizationId, bookId: book.id });
 
   const blockers: OpeningBlocker[] = [...opening.blockers];
   const before = new Map<string, bigint>();
@@ -150,27 +151,8 @@ export const runStockCutover = async (tx: Prisma.TransactionClient, input: Cutov
     // Nothing was posted and nothing was recorded as carried: a refusal writes the refusal and stops.
     return {
       executionId: execution.id, status: 'refused', mappingRunId: opening.mappingRunId, attempts: execution.attempts,
-      blockers, comparison: null, carried: [], resumed: [],
+      blockers, comparison: null, carried: [],
     };
-  }
-
-  const already = new Set(await stepsOf(tx, execution.id));
-  const carried: string[] = [];
-  const resumed: string[] = [];
-  for (const branch of opening.branches) {
-    if (already.has(branch.branchId)) {
-      resumed.push(branch.branchId);
-      continue;
-    }
-    await tx.accountingStockCutoverStep.create({
-      data: {
-        organization_id: input.organizationId,
-        execution_id: execution.id,
-        branch_id: branch.branchId,
-        source_ref: stepRef(branch.branchId),
-      },
-    });
-    carried.push(branch.branchId);
   }
 
   const posted = await activateAccountingBook(tx, {
@@ -195,13 +177,12 @@ export const runStockCutover = async (tx: Prisma.TransactionClient, input: Cutov
     return { branchId, beforeValueMinor: beforeValue.toString(), afterValueMinor: afterValue.toString(), agree: beforeValue === afterValue };
   });
   const disagreeing = comparisons.filter((row) => !row.agree);
-  // An internal invariant, not a refusal: the posting path wrote something other than the stock it was handed, which means the code is wrong rather than the
-  // clinic doing something the product has to explain. No row reaches it today - both sides read the same balances through the same call - and it is kept
-  // because a posting that silently wrote a different number is the failure this child exists to prevent. A plain Error, not an `AppError`: a message key in
-  // the catalogues would be a sentence no user can ever be shown. The mutation that breaks the comparison fails the completed-run case, which is what makes
-  // this assertion load-bearing rather than decorative.
+  // An internal invariant rather than a refusal: the posting path wrote something other than the opening it was handed, which means the code is wrong and not
+  // that the clinic did something the product has to explain. A plain `Error`, not an `AppError` - a message key in the catalogues would be a sentence no user
+  // could ever be shown. Both sides read the same source, so no clinic state reaches this; breaking the posting path does (write one minor unit more in
+  // `stock-opening.service.ts`'s `linesFor` and every case in the suite fails here), which is what makes it an assertion rather than decoration.
   if (disagreeing.length > 0) {
-    throw new Error(`runStockCutover: the opening posted a different value than the stock it was given, for branch ${disagreeing[0].branchId}`);
+    throw new Error(`runStockCutover: the opening posted a different value than it was given, for branch ${disagreeing[0].branchId}`);
   }
 
   const comparison: CutoverComparison = {
@@ -213,6 +194,21 @@ export const runStockCutover = async (tx: Prisma.TransactionClient, input: Cutov
     posted: !posted.replayed,
   };
 
+  // Written after the posting, in the same transaction: this is the record of what the run carried, not a cursor a later call resumes from - a step written
+  // before its posting would be a branch reported as carried that never reached the ledger.
+  const carried: string[] = [];
+  for (const branch of opening.branches) {
+    await tx.accountingStockCutoverStep.create({
+      data: {
+        organization_id: input.organizationId,
+        execution_id: execution.id,
+        branch_id: branch.branchId,
+        source_ref: stepRef(branch.branchId),
+      },
+    });
+    carried.push(branch.branchId);
+  }
+
   await tx.accountingStockCutoverExecution.update({
     where: { organization_id: input.organizationId },
     data: { status: 'completed', finished_at: new Date(), comparison: comparison as unknown as Prisma.InputJsonValue },
@@ -220,7 +216,7 @@ export const runStockCutover = async (tx: Prisma.TransactionClient, input: Cutov
 
   return {
     executionId: execution.id, status: 'completed', mappingRunId: opening.mappingRunId, attempts: execution.attempts,
-    blockers: [], comparison, carried, resumed,
+    blockers: [], comparison, carried,
   };
 };
 

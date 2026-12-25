@@ -6,6 +6,7 @@ import { provisionRoles, ADMIN_PASSWORD, type SeededContext } from '../setup/aut
 import { withRequestOrganization } from '../../src/config/db';
 import { runAsOrganization } from '../../src/shared/request-context';
 import { generateStockMapping } from '../../src/modules/accounting/stock-cutover-mapping.service';
+import { openLocalBook } from '../../src/modules/accounting/local-book.service';
 import { prepareBookSetup } from '../../src/modules/accounting/book-setup.service';
 import { STARTER_CHART } from '../../src/modules/accounting/starter-chart';
 import { requireStockCutover, runStockCutover } from '../../src/modules/accounting/stock-cutover-runner.service';
@@ -100,7 +101,6 @@ describe('the cutover runner (T122-04)', () => {
     const first = await run(org);
     expect(first.status).toBe('completed');
     expect(first.carried).toEqual([org.branchId]);
-    expect(first.resumed).toEqual([]);
     expect(first.comparison?.agree).toBe(true);
     expect(first.comparison?.posted).toBe(true);
     expect(first.comparison?.beforeTotalMinor).toBe('10000');
@@ -110,8 +110,7 @@ describe('the cutover runner (T122-04)', () => {
     const second = await run(org);
     expect(second.status).toBe('completed');
     expect(second.executionId).toBe(first.executionId);
-    expect(second.carried).toEqual([]);
-    expect(second.resumed).toEqual([org.branchId]);
+    expect(second.carried).toEqual([org.branchId]);
     expect(second.comparison?.posted).toBe(true);
     // One run, one journal, one execution row: the second call read the run rather than repeating it.
     expect(await journalCount(org, bookId)).toBe(1);
@@ -146,28 +145,70 @@ describe('the cutover runner (T122-04)', () => {
     ).rejects.toMatchObject({ status: 409, messageKey: 'accounting.cutover_refused' });
   });
 
-  it('resumes an interrupted run from the steps it recorded, without posting a second opening', async () => {
-    const org = await seedClinic('runner-resume@test.clinic');
+  it('leaves nothing behind when the run dies, and the retry completes exactly once', async () => {
+    const org = await seedClinic('runner-atomic@test.clinic');
     const bookId = await seedBook(org);
     await map(org.organizationId, org.userId);
-    const first = await run(org);
-    expect(first.status).toBe('completed');
 
-    // The interruption this models: the posting and the steps were written, and the process stopped before the run recorded that it had finished.
-    await prisma.accountingStockCutoverExecution.update({
-      where: { organization_id: org.organizationId },
-      data: { status: 'running', finished_at: null, comparison: Prisma.DbNull },
+    // The posting, the steps and the completion are one transaction, so this is what a process death looks like from the database: all of it goes back.
+    await expect(inOrg(org.organizationId, async (tx) => {
+      await runStockCutover(tx, { organizationId: org.organizationId, actorId: org.userId, instant: new Date('2026-01-05T00:00:00.000Z') });
+      throw new Error('the process died after the posting');
+    })).rejects.toThrow('the process died after the posting');
+    expect(await prisma.accountingStockCutoverExecution.count({ where: { organization_id: org.organizationId } })).toBe(0);
+    expect(await prisma.accountingStockCutoverStep.count({ where: { organization_id: org.organizationId } })).toBe(0);
+    expect(await journalCount(org, bookId)).toBe(0);
+
+    // And the retry is a first attempt, not a second one: one journal, one execution.
+    const retried = await run(org);
+    expect(retried.status).toBe('completed');
+    expect(retried.attempts).toBe(1);
+    expect(await journalCount(org, bookId)).toBe(1);
+    expect(await prisma.accountingStockCutoverExecution.count({ where: { organization_id: org.organizationId } })).toBe(1);
+  });
+
+  it('completes for a book the setup screen activated before the clinic took more stock', async () => {
+    const org = await seedClinic('runner-activated@test.clinic');
+    const bookId = await seedBook(org);
+    await map(org.organizationId, org.userId);
+    // Activated the ordinary way, which posts the opening from the stock at that moment: 10 000.
+    await inOrg(org.organizationId, (tx) => openLocalBook(tx, { organizationId: org.organizationId, actorId: org.userId }));
+
+    // Then the clinic takes more stock, balance and layer together, so the opening still agrees and raises no blocker. The balances now say 15 000 and the
+    // posted opening says 10 000 - which is not a fault, and must not be treated as one: the comparison has to be against the source the posting path read.
+    // A second receipt, not an edit: a layer's identity is immutable (`Stock layer identity is immutable`), which is what a receipt is. Balance and layers move
+    // together to 15 000, so the opening still agrees and raises no blocker.
+    await prisma.accountingStockBalance.updateMany({ where: { organization_id: org.organizationId, book_id: bookId }, data: { quantity_milli: 1_500n, value_minor: 15_000n } });
+    const supplier = await prisma.accountingSupplier.findFirst({ where: { organization_id: org.organizationId, book_id: bookId }, select: { id: true } });
+    const item = await prisma.accountingStockItem.findFirst({ where: { organization_id: org.organizationId, book_id: bookId }, select: { id: true } });
+    const receipt = await prisma.accountingStockReceipt.create({
+      data: {
+        organization_id: org.organizationId, book_id: bookId, supplier_id: supplier!.id, branch_id: org.branchId, receipt_number: 'R-2',
+        received_on: new Date('2026-01-04T00:00:00.000Z'), actor_id: org.userId, idempotency_key: 'receipt-2', request_hash: 'y'.repeat(64),
+      },
+      select: { id: true },
+    });
+    const line = await prisma.accountingStockReceiptLine.create({
+      data: {
+        organization_id: org.organizationId, book_id: bookId, receipt_id: receipt.id, item_id: item!.id, line_number: 1,
+        quantity_milli: 500n, unit_cost_minor: 10_000n, value_minor: 5_000n,
+      },
+      select: { id: true },
+    });
+    await prisma.accountingStockLayer.create({
+      data: {
+        organization_id: org.organizationId, book_id: bookId, item_id: item!.id, branch_id: org.branchId, receipt_line_id: line.id,
+        received_on: new Date('2026-01-04T00:00:00.000Z'), original_quantity_milli: 500n, original_value_minor: 5_000n,
+        remaining_quantity_milli: 500n, remaining_value_minor: 5_000n,
+      },
     });
 
-    const resumed = await run(org);
-    expect(resumed.status).toBe('completed');
-    expect(resumed.executionId).toBe(first.executionId);
-    expect(resumed.carried).toEqual([]);
-    expect(resumed.resumed).toEqual([org.branchId]);
-    // The opening was not posted again: the source event is the guard, and the run reports that it found one rather than writing one.
+    const completed = await run(org);
+    expect(completed.status).toBe('completed');
+    expect(completed.comparison?.posted).toBe(false);
+    expect(completed.comparison?.beforeTotalMinor).toBe('10000');
+    expect(completed.comparison?.afterTotalMinor).toBe('10000');
     expect(await journalCount(org, bookId)).toBe(1);
-    expect(resumed.comparison?.posted).toBe(false);
-    expect(resumed.comparison?.journalId).toBe(first.comparison?.journalId);
   });
 
   it('holds the organisation while it runs, so two callers cannot cut over the same book at once', async () => {
