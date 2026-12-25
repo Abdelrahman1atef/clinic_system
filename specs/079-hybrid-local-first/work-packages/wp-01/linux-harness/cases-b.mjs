@@ -147,13 +147,12 @@ async function poc007(owner) {
   const patientId = requireFixture('patient-id.txt', 'POC-004 creates the patient');
   const appointmentId = requireFixture('checkin-appointment-id.txt', 'POC-006 checks the visit in');
   const assigned = readFixture('checkin-actor.txt');
-  const reception = (await signIn('reception')).token;
   const candidates = [...new Set([assigned, 'doctor2', 'doctor1', 'owner'].filter(Boolean))];
   const attempts = [];
   let encounterId = null;
   let createdBy = null;
   for (const actor of candidates) {
-    const token = actor === 'owner' ? owner : (await signIn(actor)).token;
+    const token = actor === 'owner' ? owner : (await signIn(actor, { force: true })).token;
     const attempt = await call('POST', '/api/v1/encounters', {
       token,
       body: { appointment_id: appointmentId, patient_id: patientId, chief_complaint: 'Synthetic proof complaint' },
@@ -165,9 +164,21 @@ async function poc007(owner) {
       break;
     }
   }
-  const clinicalWrite = encounterId
-    ? await call('PUT', `/api/v1/encounters/${encounterId}`, { token: reception, body: { clinical_notes: 'receptionist clinical write attempt' } })
-    : { status: 0 };
+  // POC-001 signs the receptionist out to prove that logout ends the session, and `signIn` caches its tokens, so the
+  // receptionist token this case would inherit verifies as a JWT while the session behind it is gone: the product answers
+  // 401 `session_idle`. That is the harness holding a dead token, not the product refusing a receptionist, so the case
+  // signs in fresh and, if the session is still gone, signs in once more and retries - a permission refusal answers 403
+  // either way, and the retry is recorded in facts.
+  const writeNotes = (token) =>
+    call('PUT', `/api/v1/encounters/${encounterId}`, { token, body: { clinical_notes: 'receptionist clinical write attempt' } });
+  let reception = encounterId ? (await signIn('reception', { force: true })).token : null;
+  let clinicalWrite = reception ? await writeNotes(reception) : { status: 0 };
+  let reSignedIn = false;
+  if (reception && clinicalWrite.status === 401 && errorOf(clinicalWrite)?.code === 'session_idle') {
+    reception = (await signIn('reception', { force: true })).token;
+    clinicalWrite = await writeNotes(reception);
+    reSignedIn = true;
+  }
   saveArtifact('POC-007', 'encounter-attempts.json', { attempts, clinicalWrite: clinicalWrite.json });
   if (encounterId) {
     writeFixture('encounter-id.txt', encounterId);
@@ -188,7 +199,7 @@ async function poc007(owner) {
       attempts,
       created_by: createdBy,
       encounter_id: encounterId,
-      clinical_write: { status: clinicalWrite.status, error: errorOf(clinicalWrite) },
+      clinical_write: { status: clinicalWrite.status, error: errorOf(clinicalWrite), re_signed_in_after_session_idle: reSignedIn },
     },
   });
 }
