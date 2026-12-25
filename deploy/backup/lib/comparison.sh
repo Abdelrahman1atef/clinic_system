@@ -17,7 +17,10 @@ comparison_shaped() { # $1 = the comparison JSON; true when it says something
   printf '%s' "$1" | node -e 'let raw=""; process.stdin.on("data", (c) => raw += c).on("end", () => {
     try {
       const parsed = JSON.parse(raw);
-      const ok = Array.isArray(parsed.branches) && parsed.branches.length > 0
+      // No Array.isArray here on purpose: a branches that is not an array has no `every`, so the catch below refuses it and no JSON input can tell whether
+      // the clause was there. tests/comparison-shape.test.sh pins the refusal with its "branches that is not an array" row; a clause nothing can reach is a
+      // clause nobody has seen work.
+      const ok = parsed.branches.length > 0
         && parsed.branches.every((branch) => typeof branch.branchId === "string" && typeof branch.beforeValueMinor === "string"
           && typeof branch.afterValueMinor === "string" && typeof branch.agree === "boolean")
         && typeof parsed.beforeTotalMinor === "string" && typeof parsed.afterTotalMinor === "string"
