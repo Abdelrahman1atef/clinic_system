@@ -102,6 +102,8 @@ const harness = (options: {
   child?: (input: SpawnInput) => ChildResult | undefined;
   apiReady?: boolean | null;
   freeBytes?: (target: string) => number | null;
+  /** The databases the fake server actually has, so a resume can be asked what is really there rather than what the journal last wrote. */
+  databases?: string[];
 } = {}): Harness => {
   const conf = config(options.over ?? {});
   const sql: Harness['sql'] = [];
@@ -116,7 +118,11 @@ const harness = (options: {
     },
     sql: async (statement, role) => {
       sql.push({ statement, role, journalAtCall: readJournal(conf).record });
-      return sqlAnswer(statement, options.sql);
+      const forced = options.sql ? options.sql(statement) : undefined;
+      if (forced) return forced;
+      const asked = /SELECT 1 FROM pg_database WHERE datname = '([^']+)'/.exec(statement);
+      if (asked) return { code: 0, stdout: (options.databases ?? []).includes(asked[1]) ? '1\n' : '', stderr: '' };
+      return sqlAnswer(statement);
     },
     now: () => new Date('2026-12-25T21:00:00Z'),
     log: () => undefined,
@@ -464,5 +470,117 @@ describe('the pieces a restore is built from', () => {
     const verdict = preflight(run.deps, ARTIFACT);
     expect(verdict.ok).toBe(false);
     if (!verdict.ok) expect(verdict.reason).toBe('names');
+  });
+});
+
+describe('a crash between a statement and the line that records it', () => {
+  const base = (steps: RestoreRecord['steps'], phase: RestoreRecord['phase'], over: Partial<RestoreRecord> = {}): RestoreRecord => ({
+    version: 1,
+    restore_id: 'restore-race',
+    request_id: 'req-race',
+    artifact: ARTIFACT,
+    point_in_time: '2026-12-23T10:00:00.000Z',
+    operator: 'Dr. Sami',
+    reason: 'restore',
+    requested_by: null,
+    started_at: '2026-12-25T20:00:00.000Z',
+    finished_at: null,
+    phase,
+    outcome: null,
+    reason_code: null,
+    detail: null,
+    next_step: null,
+    names: {
+      live_database: 'clinic_system',
+      aside_database: 'clinic_system__pre_restore_20261225t200000z',
+      scratch_database: 'clinic_restore_20261225t200000z',
+      uploads_dir: path.join(dataRoot, 'Uploads'),
+      aside_uploads_dir: `${path.join(dataRoot, 'Uploads')}.pre-restore-20261225t200000z`,
+      staging_dir: path.join(dataRoot, 'Recovery', 'restore', '20261225t200000z-documents'),
+    },
+    steps,
+    documents_since_backup: null,
+    api_ready: null,
+    space: null,
+    ...over,
+  });
+  const at = (name: RestoreRecord['steps'][number]['name']): RestoreRecord['steps'][number] => ({ name, at: '2026-12-25T20:00:01.000Z', detail: null });
+  const journal = (record: RestoreRecord): void => {
+    fs.mkdirSync(path.join(dataRoot, 'Recovery', 'restore'), { recursive: true });
+    fs.mkdirSync(path.join(dataRoot, 'Uploads'), { recursive: true });
+    writeJournal(config(), record);
+  };
+
+  it('puts the previous database back when the rename happened and the journal never heard of it', async () => {
+    // The rename of the live database aside succeeded and the process died before the journal line. Nothing in the journal says a rename happened,
+    // so the plan is clean-up - and clean-up must ask the server, which says the live name is empty and the aside name is taken.
+    const run = harness({ databases: ['clinic_system__pre_restore_20261225t200000z', 'clinic_restore_20261225t200000z'] });
+    journal(base([at('scratch-created'), at('documents-staged'), at('restored-and-verified'), at('live-connections-closed')], 'swapping'));
+
+    const outcome = await resolveInterrupted(run.deps);
+    expect(outcome?.record.phase).toBe('failed');
+    expect(outcome?.record.reason_code).toBe('interrupted-put-back');
+    const statements = run.sql.map((entry) => entry.statement);
+    expect(statements).toContain('ALTER DATABASE "clinic_system__pre_restore_20261225t200000z" RENAME TO "clinic_system"');
+    expect(statements[statements.length - 1]).toBe('ALTER DATABASE "clinic_system" WITH ALLOW_CONNECTIONS true');
+  });
+
+  it('says the clinic is NOT on its data when it cannot put the previous database back', async () => {
+    const run = harness({
+      databases: ['clinic_system__pre_restore_20261225t200000z'],
+      sql: (statement) => (/RENAME TO "clinic_system"/.test(statement) ? { code: 1, stdout: '', stderr: 'ERROR: permission denied to rename database\n' } : undefined),
+    });
+    journal(base([at('scratch-created'), at('live-connections-closed')], 'swapping'));
+
+    const outcome = await resolveInterrupted(run.deps);
+    expect(outcome?.record.reason_code).toBe('interrupted-incomplete');
+    expect(outcome?.record.next_step).toContain('clinic_system__pre_restore_20261225t200000z');
+  });
+
+  it('finishes the swap when the rename into place happened and the journal line did not', async () => {
+    // The scratch database was renamed to the live name and the process died before recording it. Renaming again fails - and the server says the live
+    // name holds the armed copy, so the step is done and the restore continues rather than being rolled back over a missed line.
+    const run = harness({
+      databases: ['clinic_system', 'clinic_system__pre_restore_20261225t200000z'],
+      sql: (statement) => (/RENAME TO "clinic_system"/.test(statement) ? { code: 1, stdout: '', stderr: 'ERROR: database "clinic_restore_20261225t200000z" does not exist\n' } : undefined),
+    });
+    journal(base([at('restored-and-verified'), at('live-connections-closed'), at('live-renamed-aside')], 'swapping'));
+
+    const outcome = await resolveInterrupted(run.deps);
+    expect(outcome?.record.phase).toBe('completed');
+    expect(outcome?.record.steps.map((entry) => entry.name)).toContain('scratch-renamed-into-place');
+  });
+
+  it('does not move a good restore aside when the documents were swapped without the journal line', async () => {
+    // Both renames ran, the journal line did not. Repeating the swap would move the restored documents into a failed-restore directory and put the
+    // clinic's old ones back over a good restore, so the state itself is the evidence that the step is done.
+    const run = harness({ databases: ['clinic_system', 'clinic_system__pre_restore_20261225t200000z'] });
+    journal(base([at('restored-and-verified'), at('live-renamed-aside'), at('scratch-renamed-into-place'), at('live-accepts-connections')], 'swapped'));
+    fs.mkdirSync(path.join(dataRoot, 'Uploads.pre-restore-20261225t200000z'), { recursive: true });
+    fs.writeFileSync(path.join(dataRoot, 'Uploads', 'restored.pdf'), 'restored');
+    fs.writeFileSync(path.join(dataRoot, 'Uploads.pre-restore-20261225t200000z', 'old.pdf'), 'old');
+
+    const outcome = await resolveInterrupted(run.deps);
+    expect(outcome?.record.phase).toBe('completed');
+    expect(outcome?.record.steps.map((entry) => entry.name)).toContain('documents-swapped');
+    expect(fs.existsSync(path.join(dataRoot, 'Uploads', 'restored.pdf'))).toBe(true);
+    expect(fs.existsSync(path.join(dataRoot, 'Uploads.pre-restore-20261225t200000z', 'old.pdf'))).toBe(true);
+  });
+
+  it('never reports rolled-back when the rollback itself failed', async () => {
+    const run = harness({
+      // `runRestore` stamps its names from the harness clock (21:00Z), so the aside name it will use is the 210000 one.
+      databases: ['clinic_system', 'clinic_system__pre_restore_20261225t210000z'],
+      sql: (statement) => {
+        if (/FROM "installation_states"/.test(statement)) return { code: 1, stdout: '', stderr: 'FATAL: password authentication failed\n' };
+        if (/RENAME TO "clinic_system"/.test(statement)) return { code: 1, stdout: '', stderr: 'ERROR: database "clinic_system" is being accessed by other users\n' };
+        return undefined;
+      },
+    });
+    const { record } = await runRestore(run.deps, input);
+    expect(record.outcome).toBe('failed');
+    expect(record.reason_code).toBe('rollback-incomplete');
+    expect(record.next_step).toContain('NOT on its own data');
+    expect(record.next_step).toContain(record.names.aside_database);
   });
 });

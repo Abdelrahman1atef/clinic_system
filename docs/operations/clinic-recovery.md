@@ -158,6 +158,8 @@ What it does, in order, and why that order:
 | The process dies before the swap | untouched. The next start of the service cleans up and records `interrupted`. |
 | The process dies during the swap | the next start finishes it: the archive was verified and only renames remained, so the restore is completed rather than abandoned. |
 | The process dies before the archive was verified, after a rename | the next start puts the previous database back and records `rolled-back`. |
+| The process dies between a statement and the line that records it | the next start asks the server what is actually there rather than trusting the journal: a rename that happened is kept and the restore is finished, one that left the live name empty is undone. |
+| The next start cannot put the previous database back | the record says `rollback-incomplete` and the clinic is told plainly that it is **not** on its own data, with the name the previous database is kept under. |
 | The restored copy does not answer as the application role | rolled back automatically: the restored copy is kept as `<database>__failed_restore_<stamp>`, the previous database takes the live name back, the documents are put back. |
 | The data verified but activation failed | no rollback - the record says the clinic is restored and read-only, and names `clinic-recovery activate` as the next step. |
 

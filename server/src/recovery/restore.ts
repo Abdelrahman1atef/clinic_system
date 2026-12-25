@@ -479,6 +479,22 @@ const dropScratch = async (deps: RestoreDeps, names: RestoreNames): Promise<void
   await deps.sql(`DROP DATABASE IF EXISTS ${quoteIdent(names.scratch_database)} WITH (FORCE)`, 'owner');
 };
 
+/**
+ * Does this database exist on the server? The journal says what was *attempted*; after a crash between a statement and the line that records it, only
+ * the server can say what happened. Every resume path asks this rather than trusting the last line it wrote.
+ */
+const databaseExists = async (deps: RestoreDeps, name: string): Promise<boolean> => {
+  if (name === '') return false;
+  const result = await deps.sql(`SELECT 1 FROM pg_database WHERE datname = ${literal(name)}`, 'owner');
+  return result.code === 0 && (lastLine(result.stdout) ?? '').trim() === '1';
+};
+
+/** Is the database under the live name the one that was restored? The armed row is the marker `restore.sh` wrote into that copy. */
+const liveIsRestoredCopy = async (deps: RestoreDeps): Promise<boolean> => {
+  const armed = await deps.sql('SELECT "mode" FROM "installation_states" LIMIT 1', 'app');
+  return armed.code === 0 && (lastLine(armed.stdout) ?? '').trim() === 'recovered';
+};
+
 /** The long part: a scratch database, the documents, and `restore.sh` - which verifies the result and arms it recovered before it returns. */
 const stage = async (deps: RestoreDeps, state: RunState, files: { dump: string; manifest: string }): Promise<{ ok: true } | { ok: false; reason: string; detail: string; nextStep: string }> => {
   const { names } = state.record;
@@ -647,7 +663,14 @@ const completeSwap = async (deps: RestoreDeps, state: RunState): Promise<{ ok: t
   if (!has(state.record, 'scratch-renamed-into-place')) {
     const into = await deps.sql(`ALTER DATABASE ${quoteIdent(names.scratch_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'owner');
     if (into.code !== 0) {
-      return { ok: false, reason: 'rename-into-place', detail: lastLine(into.stderr) ?? `psql exited ${into.code}`, nextStep: 'The previous database is in place under its timestamped name and the restore can be started again.' };
+      // The rename may have succeeded before the process died, leaving the journal one line behind reality. The server settles it: the live name
+      // exists, the scratch does not, and the database under the live name is the restored one. Anything else is a real failure.
+      const liveExists = await databaseExists(deps, names.live_database);
+      const scratchExists = await databaseExists(deps, names.scratch_database);
+      if (!(liveExists && !scratchExists && (await liveIsRestoredCopy(deps)))) {
+        return { ok: false, reason: 'rename-into-place', detail: lastLine(into.stderr) ?? `psql exited ${into.code}`, nextStep: 'The previous database is in place under its timestamped name and the restore can be started again.' };
+      }
+      deps.log('restore_rename_already_done', { live: names.live_database });
     }
     step(deps, state, 'scratch-renamed-into-place', names.live_database);
   }
@@ -678,6 +701,13 @@ const swapDocuments = async (deps: RestoreDeps, state: RunState): Promise<{ ok: 
       return (error as Error).message;
     }
   };
+  // The same boundary one level down: a crash between the second rename and the line that records it leaves the restored documents in place and the
+  // clinic's own ones aside. Both directories present, nothing left to stage - the swap happened, and repeating it would move the restored documents
+  // into a "failed restore" directory and put the old ones back over a good restore.
+  if (!fs.existsSync(names.staging_dir) && fs.existsSync(names.aside_uploads_dir) && fs.existsSync(names.uploads_dir)) {
+    step(deps, state, 'documents-swapped', names.aside_uploads_dir);
+    return { ok: true };
+  }
   const asideError = move(names.uploads_dir, names.aside_uploads_dir);
   if (asideError) {
     return { ok: false, reason: 'documents-aside', detail: asideError, nextStep: 'The database is restored and the documents were left as they were. Close any open file and start the restore again.' };
@@ -728,8 +758,13 @@ const activate = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true 
   return { ok: true };
 };
 
-/** Put back what the swap moved. Reversed, step by step, so a rollback that is itself interrupted is resumable. */
-const rollback = async (deps: RestoreDeps, state: RunState): Promise<void> => {
+/**
+ * Put back what the swap moved. Reversed, step by step, so a rollback that is itself interrupted is resumable.
+ *
+ * It answers whether the clinic is back. A rollback that fails and says nothing is worse than no rollback: the record would read `rolled-back` about an
+ * installation whose live name is empty, which is the one thing a person must never be told wrongly.
+ */
+const rollback = async (deps: RestoreDeps, state: RunState): Promise<{ ok: boolean; detail: string | null }> => {
   const { names } = state.record;
   const move = (from: string, to: string): void => {
     try {
@@ -743,21 +778,38 @@ const rollback = async (deps: RestoreDeps, state: RunState): Promise<void> => {
     move(names.aside_uploads_dir, names.uploads_dir);
     step(deps, state, 'rolled-back-documents', null);
   }
+  if (names.live_database === '') return { ok: true, detail: null };
+
   if (has(state.record, 'scratch-renamed-into-place')) {
     const failed = `${names.live_database}__failed_restore_${stamp(deps.now()).toLowerCase()}`.slice(0, 63);
-    await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} RENAME TO ${quoteIdent(failed)}`, 'owner');
-    await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'owner');
+    const away = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} RENAME TO ${quoteIdent(failed)}`, 'owner');
+    const back = away.code === 0 ? await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'owner') : away;
+    if (back.code !== 0) {
+      return { ok: false, detail: lastLine(back.stderr) ?? `psql exited ${back.code}` };
+    }
     await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
     step(deps, state, 'rolled-back-database', `the restore's copy is kept as ${failed}`);
-  } else if (has(state.record, 'live-renamed-aside')) {
-    await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'owner');
+    return { ok: true, detail: null };
+  }
+  if (has(state.record, 'live-renamed-aside')) {
+    const back = await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'owner');
+    if (back.code !== 0) {
+      // The rename may have happened without its journal line - the mirror image of the case `completeSwap` handles. If the live name is back and the
+      // aside name is gone, there is nothing to put back and the clinic is already on its own data.
+      const liveExists = await databaseExists(deps, names.live_database);
+      const asideExists = await databaseExists(deps, names.aside_database);
+      if (!(liveExists && !asideExists)) return { ok: false, detail: lastLine(back.stderr) ?? `psql exited ${back.code}` };
+    }
     await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
     step(deps, state, 'rolled-back-database', names.live_database);
-  } else {
-    // Nothing was renamed: the scratch database and the staging directory are all there is to remove.
-    await dropScratch(deps, names).catch(() => undefined);
-    fs.rmSync(names.staging_dir, { recursive: true, force: true });
+    return { ok: true, detail: null };
   }
+  // Nothing was renamed: the scratch database and the staging directory are all there is to remove.
+  await dropScratch(deps, names).catch(() => undefined);
+  fs.rmSync(names.staging_dir, { recursive: true, force: true });
+  // The freeze is a statement of its own, so it may have landed without the rename that was meant to follow it.
+  const unfrozen = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+  return unfrozen.code === 0 ? { ok: true, detail: null } : { ok: false, detail: lastLine(unfrozen.stderr) ?? `psql exited ${unfrozen.code}` };
 };
 
 const cleanupAfterSuccess = (deps: RestoreDeps, state: RunState): void => {
@@ -768,6 +820,24 @@ const cleanupAfterSuccess = (deps: RestoreDeps, state: RunState): void => {
     // Nothing to remove, or a file is still open: not a reason to fail a completed restore.
   }
   deps.log('restore_completed', { restore_id: state.record.restore_id, aside_database: state.record.names.aside_database });
+};
+
+/**
+ * A failure after the swap: put the clinic back, and say what happened when the putting back fails too. The one outcome this must never produce is
+ * `rolled-back` about an installation whose live name is empty.
+ */
+const failedAfter = async (deps: RestoreDeps, state: RunState, failure: { reason: string; detail: string; nextStep: string }, outcome: 'failed' | 'rolled-back' = 'failed'): Promise<RestoreOutcome> => {
+  const back = await rollback(deps, state);
+  if (!back.ok) {
+    const record = finish(deps, state, 'failed', 'failed', {
+      reason_code: 'rollback-incomplete',
+      detail: `${failure.detail} The automatic rollback failed too: ${back.detail ?? 'no reason given'}.`,
+      next_step: `The clinic is NOT on its own data. The previous database is kept as ${state.record.names.aside_database} and the previous documents as ${state.record.names.aside_uploads_dir}; put them back by hand using docs/operations/clinic-recovery.md.`,
+    });
+    return { record, recordPath: archiveJournal(deps.config, record) };
+  }
+  const record = finish(deps, state, outcome, outcome, { reason_code: failure.reason, detail: failure.detail, next_step: failure.nextStep });
+  return { record, recordPath: archiveJournal(deps.config, record) };
 };
 
 export interface RestoreOutcome {
@@ -831,36 +901,20 @@ export const runRestore = async (deps: RestoreDeps, input: RestoreInput): Promis
   }
 
   const staged = await stage(deps, state, ready.files);
-  if (!staged.ok) {
-    await rollback(deps, state);
-    const record = finish(deps, state, 'failed', 'failed', { reason_code: staged.reason, detail: staged.detail, next_step: staged.nextStep });
-    return { record, recordPath: archiveJournal(deps.config, record) };
-  }
+  if (!staged.ok) return failedAfter(deps, state, staged);
 
   // Counted before the documents move: after the swap the live directory is the backup's, and the answer would be zero.
   state.record.documents_since_backup = countDocumentsSince(ready.names.uploads_dir, pointInTime);
   writeJournal(deps.config, state.record);
 
   const swapped = await swapDatabase(deps, state);
-  if (!swapped.ok) {
-    await rollback(deps, state);
-    const record = finish(deps, state, 'failed', 'failed', { reason_code: swapped.reason, detail: swapped.detail, next_step: swapped.nextStep });
-    return { record, recordPath: archiveJournal(deps.config, record) };
-  }
+  if (!swapped.ok) return failedAfter(deps, state, swapped);
 
   const documents = await swapDocuments(deps, state);
-  if (!documents.ok) {
-    await rollback(deps, state);
-    const record = finish(deps, state, 'failed', 'failed', { reason_code: documents.reason, detail: documents.detail, next_step: documents.nextStep });
-    return { record, recordPath: archiveJournal(deps.config, record) };
-  }
+  if (!documents.ok) return failedAfter(deps, state, documents);
 
   const verified = await verify(deps, state);
-  if (!verified.ok) {
-    await rollback(deps, state);
-    const record = finish(deps, state, 'rolled-back', 'rolled-back', { reason_code: verified.reason, detail: verified.detail, next_step: verified.nextStep });
-    return { record, recordPath: archiveJournal(deps.config, record) };
-  }
+  if (!verified.ok) return failedAfter(deps, state, verified, 'rolled-back');
 
   const activated = await activate(deps, state);
   if (!activated.ok) {
@@ -891,18 +945,46 @@ export const resolveInterrupted = async (deps: RestoreDeps): Promise<RestoreOutc
 
   if (plan === 'clean-up') {
     if (!isTerminal(record.phase)) {
-      // Nothing destructive happened, so there is nothing to undo: remove the scratch and staging and record it as failed at the step it reached.
-      await dropScratch(deps, record.names).catch(() => undefined);
-      fs.rmSync(record.names.staging_dir, { recursive: true, force: true });
-      // A process that died between freezing the live database and renaming it leaves the clinic's own database refusing connections, and the journal
-      // cannot say which of those two statements ran. `ALLOW_CONNECTIONS true` on a database that was never frozen changes nothing, so it is always
-      // undone here: without it this branch would record "the clinic is unchanged" about a clinic that cannot connect.
-      if (record.names.live_database !== '') {
-        await deps.sql(`ALTER DATABASE ${quoteIdent(record.names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+      // Nothing in the journal says a rename happened - but the journal is the thing that lags, not the server. Two statements in the swap are not
+      // followed by a journal line atomically: the freeze, and the rename of the live database aside. So the server is asked what is actually there.
+      let putBack = false;
+      let liveExists = true;
+      let asideExists = false;
+      const names = record.names;
+      if (names.live_database !== '' && names.aside_database !== '') {
+        liveExists = await databaseExists(deps, names.live_database);
+        asideExists = await databaseExists(deps, names.aside_database);
+        if (!liveExists && asideExists) {
+          const back = await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'owner');
+          putBack = back.code === 0;
+          liveExists = putBack;
+          deps.log('restore_cleanup_put_back', { restore_id: record.restore_id, put_back: putBack, detail: putBack ? null : lastLine(back.stderr) });
+        }
+      }
+      // Remove what this restore made. The scratch is a staged copy and never the clinic's data; the staging directory is decrypted documents that
+      // were never put in place.
+      await dropScratch(deps, names).catch(() => undefined);
+      fs.rmSync(names.staging_dir, { recursive: true, force: true });
+      // A process that died between freezing the live database and renaming it leaves the clinic's own database refusing connections.
+      // `ALLOW_CONNECTIONS true` on a database that was never frozen changes nothing, so it is always undone here.
+      let unfrozen = true;
+      if (names.live_database !== '') {
+        const allow = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+        unfrozen = allow.code === 0;
+      }
+      // The clinic is only in trouble when its data is somewhere else: the previous database exists under its aside name and the live name does not.
+      if (!unfrozen || (asideExists && !liveExists)) {
+        // The clinic is not where this branch can leave it: its own database is under another name and this process could not put it back.
+        const failed = finish(deps, state, 'failed', 'failed', {
+          reason_code: 'interrupted-incomplete',
+          detail: `the service stopped during the swap and the previous database could not be put back automatically${putBack ? '' : ` (it is kept as ${names.aside_database})`}`,
+          next_step: `The clinic is NOT on its own data. Put it back by hand using docs/operations/clinic-recovery.md: rename ${names.aside_database} to ${names.live_database}.`,
+        });
+        return { record: failed, recordPath: archiveJournal(deps.config, failed) };
       }
       const finished = finish(deps, state, 'failed', 'failed', {
-        reason_code: 'interrupted',
-        detail: 'the service stopped before anything was replaced',
+        reason_code: putBack ? 'interrupted-put-back' : 'interrupted',
+        detail: putBack ? 'the service stopped during the rename; the previous database was put back' : 'the service stopped before anything was replaced',
         next_step: 'The clinic is unchanged. Start the restore again when the machine is ready.',
       });
       return { record: finished, recordPath: archiveJournal(deps.config, finished) };
@@ -911,7 +993,15 @@ export const resolveInterrupted = async (deps: RestoreDeps): Promise<RestoreOutc
   }
 
   if (plan === 'roll-back') {
-    await rollback(deps, state);
+    const back = await rollback(deps, state);
+    if (!back.ok) {
+      const failed = finish(deps, state, 'failed', 'failed', {
+        reason_code: 'rollback-incomplete',
+        detail: `the service stopped during the swap and the previous database could not be put back automatically: ${back.detail ?? 'no reason given'}`,
+        next_step: `The clinic is NOT on its own data. The previous database is kept as ${record.names.aside_database}; put it back by hand using docs/operations/clinic-recovery.md.`,
+      });
+      return { record: failed, recordPath: archiveJournal(deps.config, failed) };
+    }
     const finished = finish(deps, state, 'rolled-back', 'rolled-back', {
       reason_code: 'interrupted',
       detail: 'the service stopped during the swap and the previous database was put back',
@@ -922,23 +1012,11 @@ export const resolveInterrupted = async (deps: RestoreDeps): Promise<RestoreOutc
 
   // Roll forward: the archive is verified and only renames remain, so the restore is completed rather than abandoned.
   const completed = await completeSwap(deps, state);
-  if (!completed.ok) {
-    await rollback(deps, state);
-    const finished = finish(deps, state, 'rolled-back', 'rolled-back', { reason_code: completed.reason, detail: completed.detail, next_step: completed.nextStep });
-    return { record: finished, recordPath: archiveJournal(deps.config, finished) };
-  }
+  if (!completed.ok) return failedAfter(deps, state, completed, 'rolled-back');
   const documents = has(record, 'documents-swapped') ? ({ ok: true } as const) : await swapDocuments(deps, state);
-  if (!documents.ok) {
-    await rollback(deps, state);
-    const finished = finish(deps, state, 'rolled-back', 'rolled-back', { reason_code: documents.reason, detail: documents.detail, next_step: documents.nextStep });
-    return { record: finished, recordPath: archiveJournal(deps.config, finished) };
-  }
+  if (!documents.ok) return failedAfter(deps, state, documents, 'rolled-back');
   const verified = await verify(deps, state);
-  if (!verified.ok) {
-    await rollback(deps, state);
-    const finished = finish(deps, state, 'rolled-back', 'rolled-back', { reason_code: verified.reason, detail: verified.detail, next_step: verified.nextStep });
-    return { record: finished, recordPath: archiveJournal(deps.config, finished) };
-  }
+  if (!verified.ok) return failedAfter(deps, state, verified, 'rolled-back');
   const activated = await activate(deps, state);
   if (!activated.ok) {
     const finished = finish(deps, state, 'failed', 'failed', { reason_code: activated.reason, detail: activated.detail, next_step: activated.nextStep });
