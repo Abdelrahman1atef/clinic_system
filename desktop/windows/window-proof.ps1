@@ -459,8 +459,9 @@ try {
     Run 'npm' @('run', 'address') 'compile the fixture address and trust script'
     Run 'node' @('windows/build-window-proof.mjs') 'electron-builder window fixture'
   } finally { Pop-Location }
-  $installer = Get-ChildItem -LiteralPath (Join-Path $desktop 'dist') -Filter 'KelanCare-Window-Proof.exe' | Select-Object -First 1
-  if (-not $installer) { Fail 3 'the NSIS installer' 'dist holds no KelanCare-Window-Proof.exe' }
+  # The fixture's own output directory: it does not package into `dist`, which belongs to the product build (see windows/build-window-proof.mjs).
+  $installer = Get-ChildItem -LiteralPath (Join-Path $desktop 'dist-window-proof') -Filter 'KelanCare-Window-Proof.exe' | Select-Object -First 1
+  if (-not $installer) { Fail 3 'the NSIS installer' 'dist-window-proof holds no KelanCare-Window-Proof.exe' }
   Say "  $($installer.Name)"
 
   # 4. Before the install: the same build, unpacked, has to say `untrusted` - the store holds no root for the clinic yet - and show the

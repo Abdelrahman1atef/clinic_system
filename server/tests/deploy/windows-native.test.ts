@@ -659,20 +659,29 @@ describe('the Windows job that runs it', () => {
     expect(step).toContain('if: failure()');
   });
 
-  it('keeps the installer it built, where a person can download it', () => {
+  it('keeps what it built, where a person can download it', () => {
     // WP-06 #153: the job built `desktop/dist/KelanCare-Setup-0.1.0.exe` and the runner threw it away - `/actions/runs/<id>/artifacts` was empty
-    // and `/releases` was empty, so "try it on a Windows machine" had nothing to try. This case is what stops it going quietly back to that: an
-    // upload step, pinned by SHA like every other action in this tree, naming the file `window-proof.ps1` builds - and after the step that
-    // builds it, because the path exists only once `npm run dist` has run.
+    // and `/releases` was empty, so "try it on a Windows machine" had nothing to try.
+    //
+    // #787 then split the two jobs: this one installs the native stack and opens the shell-only window-proof fixture, and it builds the fixture, not
+    // the clinic's installer - `windows-installer.yml` builds the real setup. The #153 guarantee is kept on both halves rather than dropped from the
+    // one that changed: a lane that builds something a person is meant to download uploads it, pinned by SHA like every other action in this tree,
+    // after the step that builds it.
     // Anchored on the `- name:` lines and not on the phrases: the comments above each step name the step, so a substring search finds the
     // comment first and a check built on it passes while the step it meant sits anywhere. That is exactly what this case did before review - it
     // accepted the upload moved immediately above the proof step's own name line, because the proof step's *comment* still came first.
     const stepAt = (name: string): number => at(workflow, '- name: ' + name);
-    const upload = workflow.slice(stepAt('the installer this run built'));
-    expect(upload).toMatch(/uses: actions\/upload-artifact@[0-9a-f]{40}/);
-    expect(upload).toContain('path: desktop/dist/KelanCare-Setup-*.exe');
-    expect(upload).toMatch(/retention-days: \d+/);
-    expect(stepAt('the desktop shell, installed and opened')).toBeLessThan(stepAt('the installer this run built'));
+    const fixture = workflow.slice(stepAt('the desktop window proof fixture'));
+    expect(fixture).toMatch(/uses: actions\/upload-artifact@[0-9a-f]{40}/);
+    expect(fixture).toContain('path: desktop/dist-window-proof/KelanCare-Window-Proof.exe');
+    expect(fixture).toMatch(/retention-days: \d+/);
+    expect(stepAt('the desktop shell, installed and opened')).toBeLessThan(stepAt('the desktop window proof fixture'));
+
+    const setupWorkflow = fs.readFileSync(path.join(ROOT, '.github/workflows/windows-installer.yml'), 'utf8');
+    expect(setupWorkflow).toMatch(/uses: actions\/upload-artifact@[0-9a-f]{40} # v4\s+with:\s+name: kelancare-setup/);
+    expect(setupWorkflow).toContain('path: desktop/dist/*.exe');
+    // A lane whose whole point is a downloadable installer fails rather than warns when there is nothing to upload.
+    expect(setupWorkflow).toContain('if-no-files-found: error');
   });
 
   it('would cover a connection string added to the example without an edit to the script', () => {
