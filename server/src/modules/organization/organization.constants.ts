@@ -38,8 +38,11 @@ export const PRESCRIPTION_PAPER_SIZES = Object.values($Enums.PrescriptionPaperSi
  * so a caller that forgets the currency or the country gets a refusal from the database instead of a row carrying a market nobody chose. The country is deliberately
  * not updatable: it decides the VAT defaults and the currency, both written at setup, and a PATCH that moved it would rewrite the tax rules under invoices that were
  * already issued.
+ *
+ * 079 (specialty at setup): `type` is here for the same reason - it is chosen once, at setup, and it is what the clinic's default specialty follows. It stays out of
+ * the updatable list: a clinic that could move its own type could grant itself modules nobody sold it.
  */
-export const ORGANIZATION_CREATE_FIELDS = [...ORGANIZATION_UPDATABLE_FIELDS, 'country'] as const;
+export const ORGANIZATION_CREATE_FIELDS = [...ORGANIZATION_UPDATABLE_FIELDS, 'country', 'type'] as const;
 
 /**
  * Owner decision 2026-12-22: the days of the week as `getUTCDay` numbers - 0 Sunday … 6 Saturday. The clinic's week (the

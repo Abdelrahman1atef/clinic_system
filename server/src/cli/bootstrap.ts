@@ -10,6 +10,9 @@
  *   --timezone <IANA tz>         optional, default: the country's
  *   --currency <ISO-4217>        optional, default: the country's - never a market nobody chose (#250)
  *   --branch-name <name>         optional, default "Main"
+ *   --specialty <slug>           optional, default "dentistry": the specialty the setup chose, and with it the clinic's
+ *                                type (a dental clinic for dentistry, a clinic otherwise). The modules a clinic runs follow
+ *                                this, so the setup always passes one - a silent install gets the default, never nothing.
  *   --owner-email <email>        required
  *   --owner-first-name <name>    optional (empty when nobody types one: a name is the person's, not a stand-in)
  *   --owner-last-name <name>     optional (as above)
@@ -38,6 +41,7 @@ import { isWeakPassword } from '../shared/weak-passwords';
 import * as organizationService from '../modules/organization/organization.service';
 import * as branchService from '../modules/branch/branch.service';
 import * as serviceService from '../modules/service/service.service';
+import * as specialtyService from '../modules/specialty/specialty.service';
 import type { BranchServiceSeedSummary } from '../modules/service/service.service';
 import * as userRepository from '../modules/user/user.repository';
 import * as roleRepository from '../modules/role/role.repository';
@@ -62,9 +66,14 @@ import { OPERATING_COUNTRY_CODES, operatingCountry } from '../shared/operating-c
 const HASH_ROUNDS = 10;
 const PASSWORD_MIN_LENGTH = 8;
 
+/** 079 (specialty at setup): the product's own default, so an install that answers nothing is still a complete clinic. */
+export const DEFAULT_SPECIALTY = 'dentistry';
+
 export interface BootstrapArgs {
   orgName: string;
   orgNameAr?: string;
+  /** 079: the specialty the setup chose (`--specialty`), always set - `DEFAULT_SPECIALTY` when nobody chose. */
+  specialty: string;
   country: string;
   timezone: string;
   currency: string;
@@ -140,17 +149,34 @@ export const runBootstrap = async (
     }
   }
 
-  // organizationService.createOrganization also provisions the six system roles, the clinical catalogue and the
-  // default message templates/automations (spec §6 rule 1; the same steps provisionAllOrganizations runs at boot).
-  const organization =
-    existing ??
-    (await organizationService.createOrganization({
+  // The row this run found, or the clinic it created (the same row `serialize`d, plus `logo_url`): the rest of the command
+  // works under its id, and the report it writes prints its name - so the type keeps the whole row, not just the id.
+  let organization:
+    | NonNullable<typeof existing>
+    | Awaited<ReturnType<typeof organizationService.createOrganization>>
+    | null = existing;
+  if (!organization) {
+    // 079 (specialty at setup): resolved before the clinic row, so an unknown slug is refused with nothing written.
+    const specialty = await specialtyService.bySlug(args.specialty);
+    if (!specialty) {
+      throw new BootstrapRefusal(
+        `--specialty "${args.specialty}" is not a specialty this build knows: pass the slug the registry holds (for example ${DEFAULT_SPECIALTY})`,
+      );
+    }
+    // organizationService.createOrganization also provisions the six system roles, the clinical catalogue and the
+    // default message templates/automations (spec §6 rule 1; the same steps provisionAllOrganizations runs at boot).
+    organization = await organizationService.createOrganization({
       name: args.orgName,
       name_ar: args.orgNameAr ?? null,
       timezone: args.timezone,
       currency: args.currency,
       country: args.country,
-    }));
+      // 079: the type follows the specialty the setup chose - a dental clinic holds dentistry and runs the dental chart; any
+      // other specialty is a general clinic, which keeps the specialty modules of what it actually holds.
+      type: args.specialty === DEFAULT_SPECIALTY ? 'dental_clinic' : 'clinic',
+      specialties: [{ specialty_id: specialty.id, is_primary: true }],
+    });
+  }
 
   // 028: from here on everything is that organisation's own data, written under its policies.
   return runAsOrganization(organization.id, async () => {
@@ -237,6 +263,7 @@ export const setPasswordTarget = (argv: string[]): string | null => {
 export interface BootstrapArgsFile {
   orgName?: string;
   orgNameAr?: string;
+  specialty?: string;
   country?: string;
   timezone?: string;
   currency?: string;
@@ -250,6 +277,7 @@ export interface BootstrapArgsFile {
 const ARGS_FILE_STRINGS = [
   'orgName',
   'orgNameAr',
+  'specialty',
   'country',
   'timezone',
   'currency',
@@ -318,9 +346,14 @@ export const parseArgs = (argv: string[], fromFile: BootstrapArgsFile = {}): Boo
   if (!countryDefaults) throw new BootstrapRefusal('--country ' + country + ' is not an operating country (one of ' + OPERATING_COUNTRY_CODES.join(', ') + ')');
   // An empty name is not a name: the file may carry `"orgNameAr": ""` for a clinic that has none, and that is the column's null.
   const orgNameAr = pick('org-name-ar', fromFile.orgNameAr) || undefined;
+  // 079 (specialty at setup): the installer asks what kind of clinic this is and passes the registry's slug. The default is
+  // the product's own (dentistry): a silent install must still write a specialty, because the modules a clinic runs follow
+  // it - an install that recorded none would show every module, which is the complaint this answers.
+  const specialty = (pick('specialty', fromFile.specialty) ?? DEFAULT_SPECIALTY).trim().toLowerCase();
   return {
     orgName,
     orgNameAr,
+    specialty,
     country,
     timezone: pick('timezone', fromFile.timezone) ?? countryDefaults.timezone,
     currency: (pick('currency', fromFile.currency) ?? countryDefaults.currency).toUpperCase(),
@@ -377,6 +410,7 @@ export const describeArgs = (args: BootstrapArgs): Record<string, unknown> => ({
   currency: args.currency,
   timezone: args.timezone,
   branchName: args.branchName,
+  specialty: args.specialty,
   ownerIsProvider: args.ownerIsProvider,
 });
 

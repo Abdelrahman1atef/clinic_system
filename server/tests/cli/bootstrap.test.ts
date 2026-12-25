@@ -13,6 +13,7 @@ import { DENTAL_CATALOGUE } from '../../src/modules/service/dental-catalogue.see
 
 const ARGS: BootstrapArgs = {
   orgName: 'Bootstrap Test Clinic',
+  specialty: 'dentistry',
   country: 'SA',
   timezone: 'Asia/Riyadh',
   currency: 'SAR',
@@ -44,6 +45,22 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
     const stored = await prisma.user.findUniqueOrThrow({ where: { id: result.owner.id } });
     const matches = await bcrypt.compare('Tr0ub4dor-Strong!', stored.password_hash);
     expect(matches).toBe(true);
+  });
+
+  // 079 (specialty at setup): the clinic's specialty is what decides which modules it runs, so the command the installer
+  // runs must write one - the default when nobody chose, the chosen one when somebody did, and nothing at all otherwise.
+  it('writes the specialty the setup chose, and the clinic type that follows it', async () => {
+    const dental = await runBootstrap(ARGS, 'Tr0ub4dor-Strong!');
+    const stored = await prisma.organization.findUniqueOrThrow({ where: { id: dental.organization.id } });
+    expect(stored.type).toBe('dental_clinic');
+    const held = await prisma.organizationSpecialty.findMany({ where: { organization_id: dental.organization.id }, include: { specialty: true } });
+    expect(held.map((row) => row.specialty.slug)).toEqual(['dentistry']);
+    expect(held[0].is_primary).toBe(true);
+  });
+
+  it('refuses a specialty this build does not know, before it writes anything', async () => {
+    await expect(runBootstrap({ ...ARGS, orgName: 'Nowhere Clinic', specialty: 'astrology' }, 'Tr0ub4dor-Strong!')).rejects.toThrow(BootstrapRefusal);
+    expect(await prisma.organization.count()).toBe(0);
   });
 
   // Owner report 2026-12-23 (#527): every Windows installation creates its clinic through this command, and it created the
@@ -219,6 +236,13 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
     expect(() => assertStrongOwnerPassword('Tr0ub4dor&3xyz', 'owner@bootstrap-test.clinic')).not.toThrow();
   });
 
+  it('takes the clinic specialty from the setup, dentistry unless it is given', () => {
+    const base = ['--org-name', 'X', '--owner-email', 'owner@x.test', '--country', 'EG'];
+    // A silent install still writes one: the modules a clinic runs follow the specialty, so "none" is never the answer.
+    expect(parseArgs(base).specialty).toBe('dentistry');
+    expect(parseArgs([...base, '--specialty', 'Dermatology']).specialty).toBe('dermatology');
+  });
+
   // 049 (MVP v1.47 §5 SR2, SR8): `--owner-is-provider` makes the Owner a provider; the clinic starts not set up for billing.
   it('reads --owner-is-provider (off unless given)', () => {
     const base = ['--org-name', 'X', '--owner-email', 'owner@x.test', '--country', 'EG'];
@@ -276,7 +300,7 @@ describe('bootstrap reads its arguments from a file, for the names a command lin
 
   it('reads every field, and keeps the Arabic name byte for byte', () => {
     const file = writeFile(
-      json({ orgName: 'Nour Clinic', orgNameAr: ARABIC, ownerEmail: 'Owner@Nour.Test', country: 'eg', branchName: 'Main', ownerIsProvider: true })
+      json({ orgName: 'Nour Clinic', orgNameAr: ARABIC, ownerEmail: 'Owner@Nour.Test', country: 'eg', branchName: 'Main', specialty: 'dermatology', ownerIsProvider: true })
     );
     const args = parseArgs([], readArgsFile(file));
     expect(args).toMatchObject({
@@ -286,6 +310,7 @@ describe('bootstrap reads its arguments from a file, for the names a command lin
       currency: 'EGP',
       timezone: 'Africa/Cairo',
       branchName: 'Main',
+      specialty: 'dermatology',
       ownerIsProvider: true,
     });
     expect(args.orgNameAr).toBe(ARABIC);

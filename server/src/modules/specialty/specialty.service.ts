@@ -207,6 +207,10 @@ export const resolveInitial = async (type: OrganizationType, chosen?: Assignment
   return dentistry ? [{ specialty_id: dentistry.id, is_primary: true }] : [];
 };
 
+/** The specialty the setup chose, by slug (`bootstrap`'s `--specialty`). An unknown slug answers null, so the caller
+ * refuses it before anything is written. */
+export const bySlug = async (slug: string) => repo.findBySlug(slug);
+
 /** Written once, right after the clinic row (the all-or-nothing purge removes it with the rest). */
 export const assignInitial = async (organizationId: string, items: AssignmentInput[]) => {
   if (items.length === 0) return;
