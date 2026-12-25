@@ -1255,6 +1255,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'the clinic did not answer 200 on its own address' }
 
       - name: setup keeps making encrypted backups with the private-key media unplugged
+        id: offline_key_check
         shell: pwsh
         timeout-minutes: 35
         run: |
@@ -1314,6 +1315,29 @@ jobs:
             if (-not (Test-Path -LiteralPath $key)) { Move-Item -LiteralPath $unplugged -Destination $key }
           }
           exit 0
+
+      - name: capture the second setup and recovery service diagnostics on failure
+        if: failure() && steps.offline_key_check.outcome == 'failure'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Get-CimInstance Win32_Service -Filter "Name='clinic-recovery'" |
+            Select-Object Name, State, Status, StartMode, StartName, PathName, ExitCode, ServiceSpecificExitCode, ProcessId | Format-List
+          foreach ($name in @('kelancare-setup-result.txt', 'kelancare-uninstall-result.txt', 'kelancare-setup.log')) {
+            $path = Join-Path $env:TEMP $name
+            if (-not (Test-Path -LiteralPath $path)) { Write-Host "No $name was written"; continue }
+            Write-Host ('=== ' + $name + ' last written UTC ' + (Get-Item -LiteralPath $path).LastWriteTimeUtc.ToString('o'))
+            Get-Content -LiteralPath $path | Select-String -Pattern '10/10|backups:|backup service:|backup key:|stop check exited|registrations kept|clinic-recovery|FAILED|install-host\.ps1 exit|key media is not|key was not touched' | Select-Object -Last 80
+          }
+          $logs = Join-Path $env:ProgramData 'Kelancare\Logs'
+          $files = @(Get-ChildItem -LiteralPath $logs -Filter 'clinic-recovery*.log' -File -ErrorAction SilentlyContinue)
+          if ($files.Count -eq 0) { Write-Host "No recovery service logs at $logs" }
+          foreach ($file in $files) {
+            Write-Host ('=== ' + $file.Name + ' last written UTC ' + $file.LastWriteTimeUtc.ToString('o'))
+            Get-Content -LiteralPath $file.FullName -Tail 65
+          }
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddMinutes(-30) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'clinic-recovery|KelanCare recovery' } | Select-Object -First 12 TimeCreated, Id, Message | Format-List
 
       - name: uninstall, and nothing of it is left behind
         shell: pwsh
