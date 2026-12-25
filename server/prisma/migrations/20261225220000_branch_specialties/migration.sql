@@ -23,7 +23,7 @@ CREATE INDEX "branch_specialties_organization_id_branch_id_idx" ON "branch_speci
 
 ALTER TABLE "branch_specialties" ADD CONSTRAINT "branch_specialties_branch_id_fkey"
   FOREIGN KEY ("branch_id") REFERENCES "branches"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "branch_specialties" ADD CONSTRAINT "branch_specialties_assignment_fkey"
+ALTER TABLE "branch_specialties" ADD CONSTRAINT "branch_specialties_organization_id_specialty_id_fkey"
   FOREIGN KEY ("organization_id", "specialty_id")
   REFERENCES "organization_specialties"("organization_id", "specialty_id") ON DELETE CASCADE ON UPDATE CASCADE;
 
