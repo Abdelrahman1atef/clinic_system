@@ -10542,71 +10542,6 @@
         }
       }
     },
-    "/api/v1/backups/run": {
-      "post": {
-        "operationId": "post_api_v1_backups_run",
-        "summary": "POST /api/v1/backups/run",
-        "tags": [
-          "backups"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "x-required-permissions": [
-          {
-            "mode": "roles",
-            "roles": [
-              "owner",
-              "admin"
-            ]
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "No valid session",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The session lacks a required permission",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limit reached",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "2XX": {
-            "description": "Success - the response envelope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/backups/restore": {
       "get": {
         "operationId": "get_api_v1_backups_restore",
@@ -10821,6 +10756,71 @@
               }
             }
           },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session lacks a required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backups/run": {
+      "post": {
+        "operationId": "post_api_v1_backups_run",
+        "summary": "POST /api/v1/backups/run",
+        "tags": [
+          "backups"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-permissions": [
+          {
+            "mode": "roles",
+            "roles": [
+              "owner",
+              "admin"
+            ]
+          }
+        ],
+        "responses": {
           "401": {
             "description": "No valid session",
             "content": {
