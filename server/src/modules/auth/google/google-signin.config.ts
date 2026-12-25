@@ -1,4 +1,4 @@
-import { capabilities, env, type DeploymentCapabilities } from '../../../config/env';
+import { env } from '../../../config/env';
 
 /**
  * #754: Google sign-in is an extra way to sign in **on the hosted web build only**, and it is off until an operator has created
@@ -25,12 +25,3 @@ export const googleSignInSettingsOf = (vars: GoogleEnv): GoogleSignInSettings | 
 
 /** What this installation was given. */
 export const googleSignInSettings: GoogleSignInSettings | null = googleSignInSettingsOf(env);
-
-/**
- * Whether the sign-in screen may offer the button: the profile has the capability **and** a client is configured. The screen
- * asks `GET /api/v1/auth/installation`, so a button is never shown for a route that would refuse it.
- */
-export const googleSignInOffered = (
-  caps: Pick<DeploymentCapabilities, 'googleSignIn'> = capabilities,
-  settings: GoogleSignInSettings | null = googleSignInSettings,
-): boolean => caps.googleSignIn && settings !== null;
