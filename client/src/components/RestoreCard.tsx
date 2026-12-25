@@ -37,6 +37,11 @@ export const RestoreCard = ({
 
   const when = (iso: string): string => new Date(iso).toLocaleString(dateLocale(i18n.language), { dateStyle: 'medium', timeStyle: 'short' });
 
+  // The phrase is checked here as well as on the server: the card knows the word it asked for, so a typo should not spend the confirmation - the
+  // server consumes the token on a refusal, and a person who mistyped would have to read the facts again. Same comparison as the server's, so the
+  // two cannot disagree about what was typed.
+  const phraseAccepted = preview !== null && phrase.trim().toUpperCase() === preview.confirmation.phrase.toUpperCase();
+
   const choose = async (artifact: string) => {
     setBusy(artifact);
     setMessage(null);
@@ -161,7 +166,7 @@ export const RestoreCard = ({
               value={phrase}
               onChange={(event) => setPhrase(event.target.value)}
             />
-            <Button variant="primary" disabled={busy !== null || phrase.trim() === ''} onClick={() => void start()}>
+            <Button variant="primary" disabled={busy !== null || !phraseAccepted} onClick={() => void start()}>
               {t('clinic_data.restore.start')}
             </Button>
             <Button variant="secondary" disabled={busy !== null} onClick={() => setPreview(null)}>
