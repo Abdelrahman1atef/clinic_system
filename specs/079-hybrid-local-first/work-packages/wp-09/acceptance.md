@@ -48,3 +48,4 @@ None for this task: it adds tests and a registry correction, and no route's beha
 |---|---|---|
 | OPS-10 hosted walk (T020) | The owner's hosted environment; it is a walk, not a test | The owner's run, `EV-T020-nn-OPS-10` |
 | Per-administrator scopes | Not required by any traced requirement, so not built in T090 (`spec.md` §3.3, §6) | A future requirement, which the recorded additive shape makes a column and a check rather than a redesign |
+| Per-administrator passkey enforcement | Not required by any traced requirement; `passkey_required` is one global setting and stays so (`spec.md` §3.4) | A future requirement, which the recorded override makes one column and one lookup |
