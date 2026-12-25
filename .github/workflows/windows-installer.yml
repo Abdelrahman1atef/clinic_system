@@ -1404,19 +1404,26 @@ jobs:
           $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
           $uninstaller = Join-Path $target 'Uninstall KelanCare.exe'
           if (-not (Test-Path -LiteralPath $uninstaller)) { throw ('there is no uninstaller at ' + $uninstaller) }
+          # The result file has to be this uninstall's, not the one the in-place setup left behind. An upgrade runs the previous version's uninstaller with
+          # `--updated`, and that uninstaller writes this same file with "registrations kept - an upgrade replaces them" - so a lane that only waited for
+          # the file to exist read the upgrade's record, called it finished, and asserted against services the real uninstall had not reached yet. It
+          # reported "kelancare-postgres is still installed" while `Un_A.exe` was still running and was killed with the job. Deleting it first, and
+          # requiring a write after this moment, is what makes the signal belong to this run.
+          $result = Join-Path $env:TEMP 'kelancare-uninstall-result.txt'
+          if (Test-Path -LiteralPath $result) { Remove-Item -LiteralPath $result -Force }
+          $startedAt = [DateTime]::UtcNow
           $process = Start-Process -FilePath $uninstaller -ArgumentList '/S' -PassThru
           if (-not $process.WaitForExit(1800000)) { throw 'the uninstall did not finish within 30 minutes' }
           Write-Host ('the uninstaller stub exited ' + $process.ExitCode)
           # The stub is not the uninstall: electron-builder's uninstaller unpacks `Un_A.exe` into the temporary folder and that one does the work, so the
           # stub exits before a single service is deregistered. The result file is written at the start of the real uninstall, so it is the signal that the
-          # work has begun - and then the services going is the signal that it has finished. Asserting straight after the stub is how this lane reported
-          # "kelancare-postgres is still installed" on an uninstall that had not started yet.
-          $result = Join-Path $env:TEMP 'kelancare-uninstall-result.txt'
+          # work has begun - and then the data line is the signal that it has finished.
+          $fresh = { (Test-Path -LiteralPath $result) -and ((Get-Item -LiteralPath $result).LastWriteTimeUtc -ge $startedAt) }
           for ($i = 0; $i -lt 120; $i++) {
-            if (Test-Path -LiteralPath $result) { break }
+            if (& $fresh) { break }
             Start-Sleep -Seconds 5
           }
-          if (-not (Test-Path -LiteralPath $result)) { throw 'the uninstall never started: no kelancare-uninstall-result.txt after ten minutes' }
+          if (-not (& $fresh)) { throw 'the uninstall never started: no kelancare-uninstall-result.txt written by this run after ten minutes' }
           # And the services going is not the end either: the folder, the hosts line, the certificate and the data choice all come after them. The last
           # thing the uninstaller writes is the data line, so that is what "finished" means here - and it is the only signal that cannot arrive early.
           for ($i = 0; $i -lt 120; $i++) {
@@ -1426,6 +1433,9 @@ jobs:
           }
           $said = Get-Content -LiteralPath $result -Raw -ErrorAction SilentlyContinue
           if (-not ($said -match '(?m)^data: ')) { throw 'the uninstall never reached its last step: the result file has no data line after ten minutes' }
+          # A plain uninstall is not an upgrade, and this run passed no `--updated`: if the record says the registrations were kept, the uninstaller read
+          # its own command line wrongly and the assertion below would be reporting the consequence rather than the cause.
+          if ($said -match 'registrations kept') { throw ('this uninstall took the upgrade branch, so nothing was deregistered: ' + $said) }
           Write-Host 'the uninstall has finished'
           # The uninstall's own account, which is what a person is asked for when they say it left something running.
           $result = Join-Path $env:TEMP 'kelancare-uninstall-result.txt'
