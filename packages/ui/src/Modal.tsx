@@ -133,11 +133,15 @@ export const Modal = ({
       // controlled select between the browser's `input` and `change` events, so the new option never reached its own handler.
       onChange={markEdited}
       onSubmit={markSaved}
+      // 079 (owner walk 2026-12-25): centred by `margin: auto` with `inset-0`, never by a transform. A transformed element is the containing
+      // block for `position: fixed`, and every menu a dialog opens is portaled INTO the dialog itself (`Popover.tsx:42,137`) carrying viewport
+      // coordinates - so the `-translate-y-1/2` centre displaced those panels by the dialog's own origin, away from the button they hang from and
+      // sometimes past the edge of the window: a button that does nothing. A modal dialog is centred by its own margins for free.
       className={cn(
         'fixed border-border bg-surface p-0 text-text open:flex open:flex-col',
         sheet
           ? cn('inset-y-0 m-0 h-full max-h-none w-full shadow-xl motion-safe:open:animate-[toast-in_0.22s_var(--ease-ds)]', sheetSides[side])
-          : 'inset-x-0 top-1/2 bottom-auto mx-auto my-0 w-[calc(100%-40px)] -translate-y-1/2 rounded-lg border shadow-lg motion-safe:open:animate-[toast-in_0.22s_var(--ease-ds)]',
+          : 'inset-0 m-auto w-[calc(100%-40px)] rounded-lg border shadow-lg motion-safe:open:animate-[toast-in_0.22s_var(--ease-ds)]',
         sizes[size],
         !sheet && 'h-auto max-h-[calc(100dvh-2rem)]',
         className
