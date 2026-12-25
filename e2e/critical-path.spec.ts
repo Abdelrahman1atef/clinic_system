@@ -427,6 +427,30 @@ const CLINIC_SERVICE = 'Night guard';
     await page.locator('input[name="amount"]').fill('50');
     await page.getByRole('button', { name: 'Save payment', exact: true }).click();
     await expect(page.getByTestId('payment-saved')).toBeVisible();
+
+    // 079 (owner walk 2026-12-25): "clicking either does nothing at all". The menus were opening - into the dialog, displaced by the dialog's own
+    // `-translate-y-1/2`, sometimes past the edge of the window. jsdom cannot see it (every rect is zero there), so this is asserted where it is
+    // real: the panel must be on the screen and beside the button it came from.
+    const receiptMenu = page.getByRole('button', { name: 'Receipt', exact: true });
+    await receiptMenu.click();
+    const panel = page.locator('[data-popover]');
+    await expect(panel).toBeVisible();
+    const box = await panel.boundingBox();
+    const anchor = await receiptMenu.boundingBox();
+    const viewport = page.viewportSize();
+    expect(box).not.toBeNull();
+    expect(anchor).not.toBeNull();
+    expect(viewport).not.toBeNull();
+    // On the screen, all of it.
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height);
+    // And beside the button, not a dialog's width away from it.
+    expect(Math.abs(box!.x - anchor!.x)).toBeLessThan(anchor!.width + 220);
+    expect(Math.abs(box!.y - anchor!.y)).toBeLessThan(anchor!.height + 220);
+    await page.keyboard.press('Escape');
+
     await closeDialog(page);
   });
 
