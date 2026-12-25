@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import * as lifecycleApi from '../api/lifecycle';
 import * as backupApi from '../api/backups';
 import { BackupServiceCard } from '../components/BackupServiceCard';
+import { RestoreCard } from '../components/RestoreCard';
 import * as custodyApi from '../api/backup-key';
 import { navigateExternal } from '../utils/navigateExternal';
 import { isApiError } from '../api/client';
@@ -71,6 +72,10 @@ export default function ClinicData() {
   // T038-02: custody of the key that opens those backups. Its own request for the same reason as the status: it must never hold up the page.
   const [custody, setCustody] = useState<custodyApi.CustodyView | null>(null);
   const [custodyError, setCustodyError] = useState(false);
+  // T092 (#600): the backups a restore may be started from. Its own request and its own deadline, like the status: a card about replacing the clinic's
+  // records must never be able to hold up the page it sits on.
+  const [restoreOptions, setRestoreOptions] = useState<backupApi.RestoreOptions | null>(null);
+  const [restoreError, setRestoreError] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -109,6 +114,23 @@ export default function ClinicData() {
       },
       () => {
         if (live) setBackupError(true);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [backupAttempt]);
+
+  useEffect(() => {
+    let live = true;
+    backupApi.getRestoreOptions().then(
+      (options) => {
+        if (!live) return;
+        setRestoreOptions(options);
+        setRestoreError(false);
+      },
+      () => {
+        if (live) setRestoreError(true);
       },
     );
     return () => {
@@ -293,6 +315,16 @@ export default function ClinicData() {
                     the page reads again on its own cadence rather than assuming the request was applied. */}
                 <BackupServiceCard local={backup.local ?? null} onRequested={() => setBackupAttempt((attempt) => attempt + 1)} />
               </>
+            )}
+          </Card>
+
+          <Card title={t('clinic_data.restore.title')}>
+            {restoreError ? (
+              <Alert variant="warning">{t('clinic_data.restore.unreadable')}</Alert>
+            ) : restoreOptions === null ? (
+              <Skeleton className="h-6 w-40" />
+            ) : (
+              <RestoreCard options={restoreOptions} view={backup?.restore ?? null} onChanged={() => setBackupAttempt((attempt) => attempt + 1)} />
             )}
           </Card>
 

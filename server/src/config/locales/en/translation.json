@@ -508,7 +508,10 @@
     "transition_stale": "Someone else changed this clinic's access after you opened this screen. Reload and try again.",
     "transition_refused": "The switch was refused because a required check did not pass. The preview names each one.",
     "transition_moved_stock": "The switch was refused because it would have changed stock or ledger records. A licence change never moves them.",
-    "backup_service_unavailable": "The backup service is not responding. Try again in a few minutes; if it keeps failing, contact support."
+    "backup_service_unavailable": "The backup service is not responding. Try again in a few minutes; if it keeps failing, contact support.",
+    "restore_backup_unknown": "That backup is not one this installation can restore. Reload the list and choose one from it.",
+    "restore_unavailable": "A restore cannot start on this machine right now. The reason is shown on the restore card.",
+    "restore_confirmation_invalid": "This confirmation is no longer valid. Look at the backup facts again and start the restore from there."
   },
   "messages": {
     "care_episode_taken_over": "Visit responsibility transferred successfully.",

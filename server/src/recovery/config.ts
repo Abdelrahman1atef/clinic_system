@@ -49,6 +49,11 @@ export interface RecoveryConfig {
   rehearsalEveryDays: number;
   backupTimeoutMs: number;
   rehearsalTimeoutMs: number;
+  /**
+   * T092: the restore's own bound. Longer than a backup's, because it restores into a second database and then verifies it, and because a restore is
+   * the operation a clinic waits on rather than one that must not outlive an hour's slot.
+   */
+  restoreTimeoutMs: number;
   keyCheckTimeoutMs: number;
   installationId: string | null;
   /** The `.env`, verbatim: what the shell inherits. */
@@ -159,6 +164,9 @@ export const resolveConfig = (input: ResolveInput): RecoveryConfig => {
     // Never longer than the backup's own bound: a restore of a dump cannot legitimately take longer than producing it, and the rehearsal is the step
     // the go-live checklist waits on - a four-hour deadline there is a checklist that hangs rather than a rehearsal that reports. It was four hours.
     rehearsalTimeoutMs: minutes(value('RECOVERY_REHEARSAL_TIMEOUT_MINUTES'), 'RECOVERY_REHEARSAL_TIMEOUT_MINUTES', 45),
+    // T092: a restore restores a second copy and verifies it, so it is bounded at twice the rehearsal's default. It is still bounded: a restore that
+    // never returns leaves a clinic unable to say whether it is running on its data or on a scratch copy.
+    restoreTimeoutMs: minutes(value('RECOVERY_RESTORE_TIMEOUT_MINUTES'), 'RECOVERY_RESTORE_TIMEOUT_MINUTES', 90),
     keyCheckTimeoutMs: minutes(value('RECOVERY_KEY_CHECK_TIMEOUT_MINUTES'), 'RECOVERY_KEY_CHECK_TIMEOUT_MINUTES', 5),
     installationId: value('INSTALLATION_ID') || null,
     env,

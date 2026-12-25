@@ -124,3 +124,59 @@ then it stops and stays stopped. A service that is stopped is a failure a person
 
 A restart of the service does not lose the state: it is written after every attempt, and the next tick reads it and continues from the slot that was
 missed.
+
+## Restoring the clinic from one of its own backups
+
+T092 (#600). The owner asked for a restore he can trust without someone standing over it, and it is on *Clinic data* beside the destination and the
+backup-now button. Owner only. It needs the key media in the machine: the backups are encrypted to the key that lives off the machine, so without it
+there is nothing to read and the screen says so before the button appears.
+
+What it does, in order, and why that order:
+
+1. **Nothing is replaced until the backup has been proved.** The archive is restored into a scratch database on this machine's own PostgreSQL and
+   verified against its manifest - the same work the monthly rehearsal does - while the clinic keeps working on the database it has. A backup that
+   does not verify changes nothing at all.
+2. **The disk is asked first.** A restore needs room for a second copy of the database (measured from PostgreSQL's own size for the live one, times
+   1.5, plus 256 MB) and for the documents to be staged (their size on the backup disk, plus 64 MB). Either shortfall is refused before anything is
+   written, with the volume and both numbers.
+3. **The swap is short and journaled.** Connections to the live database are closed, it is renamed `<database>__pre_restore_<stamp>`, the verified
+   copy takes its name, connections are allowed again, and the documents are moved the same way: `Uploads` becomes `Uploads.pre-restore-<stamp>` and
+   the restored documents take its place. Nothing is deleted.
+4. **The result is checked before it is called done.** The clinic's data must answer as the application role and `installation_states` must say
+   `recovered`, which is what proves the database now holding the live name is the one that was restored. The API's own answer is recorded beside it.
+5. **It is activated** with the operator's email and the reason they gave, so the clinic works again and every session minted before the restore is
+   refused.
+6. **It is recorded** in `Recovery\restores\<id>.json`: who asked, when, from which backup, the backup's point in time, how many documents had arrived
+   since then (kept, not deleted), and where the previous database and documents were left.
+
+### What happens when it goes wrong
+
+| What happened | What the clinic is left with |
+|---|---|
+| The backup does not verify | untouched. The scratch database is dropped and the record says `verify-restore`. |
+| The disk is too small | untouched, and it was refused before anything was written (`insufficient-space`). |
+| The process dies before the swap | untouched. The next start of the service cleans up and records `interrupted`. |
+| The process dies during the swap | the next start finishes it: the archive was verified and only renames remained, so the restore is completed rather than abandoned. |
+| The process dies before the archive was verified, after a rename | the next start puts the previous database back and records `rolled-back`. |
+| The process dies between a statement and the line that records it | the next start asks the server what is actually there rather than trusting the journal: a rename that happened is kept and the restore is finished, one that left the live name empty is undone. |
+| The next start cannot put the previous database back | the record says `rollback-incomplete` and the clinic is told plainly that it is **not** on its own data, with the name the previous database is kept under. |
+| The restored copy does not answer as the application role | rolled back automatically: the restored copy is kept as `<database>__failed_restore_<stamp>`, the previous database takes the live name back, the documents are put back. |
+| The data verified but activation failed | no rollback - the record says the clinic is restored and read-only, and names `clinic-recovery activate` as the next step. |
+
+### The copies it keeps
+
+Each restore leaves the previous database and the previous `Uploads` directory in place, under names that carry the timestamp. There is no automatic
+cleanup and there will not be one: a clinic deleting its own last good copy on a timer is not a feature. The disk cost is on the card. To remove them
+by hand, once the restored clinic has been used and trusted:
+
+```powershell
+# as the database owner, and only after the restore has been verified in use
+psql "$env:DATABASE_MIGRATION_URL" -c 'DROP DATABASE "clinic_system__pre_restore_20261225t210000z"'
+Remove-Item -Recurse "C:\ProgramData\Kelancare\Uploads.pre-restore-20261225t210000z"
+```
+
+### What it does not cover
+
+A **hosted** installation has no local recovery service - the backup there is a container driven by crontab, and the swap this depends on is the
+installed machine's. The card says exactly that instead of showing an empty list. On a hosted installation the documented procedure in
+[`recovery.md`](recovery.md) is still the path, with an operator present.

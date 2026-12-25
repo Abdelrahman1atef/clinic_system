@@ -65,6 +65,37 @@ export interface BackupStatus {
   clock_skew: boolean;
   /** T092: the local service's own answer, reported beside the run rows and never merged with them. */
   local?: LocalServiceView;
+  /** T092 (#600): the restore in flight, or the last one this installation ran - with who asked, from which backup, and what is left to do. */
+  restore?: RestoreView | null;
+}
+
+export interface RestoreView {
+  restore_id: string;
+  artifact: string;
+  point_in_time: string;
+  operator: string;
+  reason: string;
+  started_at: string;
+  finished_at: string | null;
+  phase: 'staging' | 'verified' | 'swapping' | 'swapped' | 'verifying' | 'completed' | 'rolled-back' | 'failed';
+  outcome: 'completed' | 'rolled-back' | 'failed' | null;
+  reason_code: string | null;
+  detail: string | null;
+  next_step: string | null;
+  aside_database: string;
+  aside_uploads_dir: string;
+  documents_since_backup: number | null;
+  api_ready: boolean | null;
+  space: {
+    database_required_bytes: number | null;
+    database_free_bytes: number | null;
+    database_path: string | null;
+    documents_required_bytes: number | null;
+    documents_free_bytes: number | null;
+    documents_path: string | null;
+    sufficient: boolean | null;
+  } | null;
+  in_progress: boolean;
 }
 
 /**
@@ -83,6 +114,54 @@ export const changeDestination = async (target: string): Promise<{ request_id: s
 
 export const runNow = async (): Promise<{ request_id: string; state: 'requested' }> =>
   (await api.post<{ request_id: string; state: 'requested' }>('/backups/run', {})).data;
+
+/**
+ * T092 (#600): the backups a restore may be started from. The server composes this from the backup service's published index; the screen never reads a
+ * disk, a manifest or a key.
+ */
+export interface RestoreCandidate {
+  artifact: string;
+  kind: 'hourly' | 'daily';
+  taken_at: string;
+  age_seconds: number;
+  scope: AttemptScope;
+  documents: number | null;
+  bytes: number;
+  manifest: boolean;
+}
+
+export interface RestoreOptions {
+  service: 'ok' | 'not-installed' | 'not-published' | 'unreadable';
+  error: string | null;
+  target: string | null;
+  truncated: boolean;
+  /** Empty when a restore could start now. */
+  blockers: string[];
+  backups: RestoreCandidate[];
+}
+
+/** The facts a person must have seen, and the token that proves it. */
+export interface RestorePreview {
+  backup: RestoreCandidate;
+  blockers: string[];
+  confirmation: { token: string; phrase: string; expires_at: string };
+}
+
+export const getRestoreOptions = async (): Promise<RestoreOptions> => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), STATUS_TIMEOUT_MS);
+  try {
+    return (await api.get<RestoreOptions>('/backups/restore', { signal: controller.signal })).data;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+export const previewRestore = async (artifact: string): Promise<RestorePreview> =>
+  (await api.post<RestorePreview>('/backups/restore/preview', { artifact })).data;
+
+export const startRestore = async (input: { artifact: string; token: string; phrase: string; reason: string }): Promise<{ request_id: string; state: 'requested' }> =>
+  (await api.post<{ request_id: string; state: 'requested' }>('/backups/restore', input)).data;
 
 export const getStatus = async (): Promise<BackupStatus> => {
   const controller = new AbortController();

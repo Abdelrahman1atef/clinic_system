@@ -25,7 +25,9 @@ import { spawnChild, type SpawnFn } from './exec';
 import { writeHeartbeat as writeHeartbeatFile } from './heartbeat';
 import { absentKeyCheck, runKeyCheck } from './key-check';
 import { runRehearsal, rehearsalDue } from './rehearsal';
-import { answerBackupNow, applyDestinationRequest } from './apply';
+import { answerBackupNow, answerRestore, applyDestinationRequest } from './apply';
+import { buildBackupIndex, backupIndexPath, writeBackupIndex } from './backup-index';
+import { listRecords, readJournal, resolveInterrupted, restoreInProgress, restoreSql, runRestore, viewOf, type RestoreDeps } from './restore';
 import { claimedDir, claimRequest, countExpired, ensureRequestDirs, expireUnclaimed, latestResult, listPending, retireClaimed, writeResult, type PendingRequest } from './requests';
 import { runBackup } from './run';
 import { resolveSettings, settingsPath } from './settings';
@@ -127,6 +129,15 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
 
   const tick = async (options: { daily?: boolean } = {}): Promise<TickResult> => {
     const now = deps.now();
+    if (restoreInProgress(config)) {
+      // A restore renames the database this dump would be taken from. Backing up across that boundary produces an archive of a database that no
+      // longer has that name, so the slot is skipped and the next one runs once the restore is finished.
+      state.last_skip = { at: now.toISOString(), kind: 'backup', reason: 'restore-in-progress' };
+      state.schedule.next_due_at = nextDue(now).due.toISOString();
+      persist();
+      deps.log('tick_skipped', { reason: 'restore-in-progress' });
+      return { ran: false, reason: 'overlap' };
+    }
     if (!config.targetWindowsPath) {
       // A demo installation makes no backups. Running the shell anyway would fail at its first required variable and page somebody about an
       // installation that was never meant to have a backup. The slot still moves on: a tick that did nothing must not leave the schedule pointing at
@@ -338,6 +349,17 @@ export const runServiceLoop = async (deps: LoopDeps): Promise<void> => {
    */
   const publishStatus = (): void => {
     fs.mkdirSync(productStatusDirectory(deps.config.recoveryDir), { recursive: true });
+    // T092: the backups a person may restore from, and what a restore would need before it could start. Published beside the status document and read
+    // by the product the same way: one directory, one grant, and no key needed to say what a backup covered.
+    const index = buildBackupIndex({
+      targetWindowsPath: resolved.config.targetWindowsPath,
+      keyFile: resolved.config.keyFile,
+      ownerUrl: (resolved.config.env.DATABASE_MIGRATION_URL ?? '').trim(),
+      now: deps.now(),
+    });
+    writeBackupIndex(backupIndexPath(deps.config.recoveryDir), index);
+    const journal = readJournal(deps.config).record;
+    const restoreView = journal ? viewOf(journal) : (listRecords(deps.config, 1)[0] ? viewOf(listRecords(deps.config, 1)[0]) : null);
     const current = service.current();
     const verdict = verdictOf({
       state: current,
@@ -349,9 +371,34 @@ export const runServiceLoop = async (deps: LoopDeps): Promise<void> => {
     });
     writeProductStatus(
       productStatusPath(deps.config.recoveryDir),
-      buildProductStatus({ state: current, verdict: verdict.verdict, reasons: verdict.reasons, account, now: deps.now() }),
+      buildProductStatus({ state: current, verdict: verdict.verdict, reasons: verdict.reasons, account, now: deps.now(), restore: restoreView }),
     );
   };
+  /** The statements and children a restore needs, built against the configuration in force when it starts. */
+  const restoreDeps = (configuration: RecoveryConfig): RestoreDeps => ({
+    config: configuration,
+    env: process.env,
+    spawn,
+    sql: restoreSql({ config: configuration, env: process.env, spawn }),
+    now: deps.now,
+    log: deps.log,
+    apiReady: async () => {
+      const port = (configuration.env.PORT ?? '5000').trim() || '5000';
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(5000) });
+        return response.ok;
+      } catch {
+        // A machine where the API is not answering is a fact to record, not a reason to fail a restore whose data already verified.
+        return null;
+      }
+    },
+  });
+
+  // A journal a previous process left behind is resolved before anything else: the live database name is either free or holding the restored copy, and
+  // only the journal says which. A restore that died mid-swap is finished or put back here, not left for a person to discover.
+  const resolvedRestore = await resolveInterrupted(restoreDeps(resolved.config));
+  if (resolvedRestore) deps.log('restore_resolved_on_start', { restore_id: resolvedRestore.record.restore_id, phase: resolvedRestore.record.phase });
+
   publishStatus();
   deps.log('service_started', {
     installation: deps.config.installationId,
@@ -375,7 +422,12 @@ export const runServiceLoop = async (deps: LoopDeps): Promise<void> => {
     // 2. Requests. A destination change is decided and written here; a backup is answered after the run it asks for, so its reply can name the run.
     const claimed = claimPending(deps, now);
     const backups: PendingRequest[] = [];
+    const restores: PendingRequest[] = [];
     for (const entry of claimed) {
+      if (entry.request.operation === 'restore') {
+        restores.push(entry);
+        continue;
+      }
       if (entry.request.operation === 'set_destination') {
         const applied = await applyDestinationRequest({ config: resolved.config, settingsFile, spawn, now: deps.now, log: deps.log }, entry.request);
         if (applied.settings) {
@@ -391,6 +443,31 @@ export const runServiceLoop = async (deps: LoopDeps): Promise<void> => {
         continue;
       }
       backups.push(entry);
+    }
+
+    // 2b. A restore holds the installation for its whole duration: it is run here, between runs, and the loop does nothing else until it is answered.
+    //     A second restore in the same queue is answered as not run rather than started on top of the first.
+    for (const [position, entry] of restores.entries()) {
+      let outcome: Awaited<ReturnType<typeof runRestore>>['record'] | null = null;
+      if (position === 0) {
+        const ran = await runRestore(restoreDeps(resolved.config), {
+          request_id: entry.request.request_id,
+          artifact: entry.request.value ?? '',
+          operator: entry.request.operator ?? entry.request.requested_by ?? 'unknown',
+          reason: entry.request.reason ?? 'restore requested in the product',
+          requested_by: entry.request.requested_by,
+          point_in_time: new Date().toISOString(),
+        });
+        outcome = ran.record;
+        deps.log('restore_request_answered', { request_id: entry.request.request_id, restore_id: ran.record.restore_id, phase: ran.record.phase });
+      }
+      writeResult(deps.config.recoveryDir, answerRestore(entry.request, outcome, deps.now(), resolved.config.targetWindowsPath));
+      retireClaimed(deps.config.recoveryDir, entry.request.request_id);
+    }
+    if (restores.length > 0) {
+      publishStatus();
+      // The restore took minutes and the schedule moved on while it ran: the next iteration asks whether a backup is due, with a fresh clock.
+      continue;
     }
 
     // 3. Due: the schedule, or a request that asked for a backup now. A request is honoured between runs like everything else, and if a run is already
@@ -439,7 +516,7 @@ export const runServiceLoop = async (deps: LoopDeps): Promise<void> => {
     };
     const state = service.current();
     const changed =
-      JSON.stringify(state.settings) !== before.settings || JSON.stringify(summary) !== before.requests || claimed.length > 0;
+      JSON.stringify(state.settings) !== before.settings || JSON.stringify(summary) !== before.requests || claimed.length > 0 || restores.length > 0;
     service.noteRequests(summary);
     if (changed) deps.writeState(deps.config.statePath, state);
     if (changed || due) publishStatus();
