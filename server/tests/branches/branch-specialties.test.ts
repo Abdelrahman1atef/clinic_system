@@ -45,7 +45,11 @@ const assignToClinic = (organizationId: string, specialtyId: string) =>
 
 const asClinic = <T,>(organizationId: string, work: () => Promise<T>) => runAsOrganization(organizationId, work);
 
-const actor = { id: '00000000-0000-4000-8000-000000000001' };
+/**
+ * The caller the service records. Built from the clinic under test rather than written once, so the actor's organisation
+ * and the organisation the rows belong to cannot drift apart.
+ */
+const actorFor = (organizationId: string) => ({ id: '00000000-0000-4000-8000-000000000001', organization_id: organizationId });
 const meta = { ip_address: null, user_agent: null };
 
 beforeAll(resetDb);
@@ -60,7 +64,7 @@ describe('a branch carries a subset of the clinic\'s specialties (T079-01)', () 
 
     // The service refuses it in a sentence the caller can act on.
     await expect(
-      asClinic(org.organizationId, () => setBranchAssignments(org.organizationId, org.branchId, [held.id, foreign.id], actor, meta))
+      asClinic(org.organizationId, () => setBranchAssignments(org.organizationId, org.branchId, [held.id, foreign.id], actorFor(org.organizationId), meta))
     ).rejects.toMatchObject({ status: 422, messageKey: 'errors.branch_specialty_not_assigned' });
 
     // And the key refuses it when the service is bypassed entirely - the check is the readable refusal, not the guarantee.
@@ -83,12 +87,12 @@ describe('a branch carries a subset of the clinic\'s specialties (T079-01)', () 
     expect(inherited.inherited).toBe(true);
     expect(inherited.offered.map((s) => s.slug).sort()).toEqual(['inherit-dental', 'inherit-derm']);
 
-    const own = await asClinic(org.organizationId, () => setBranchAssignments(org.organizationId, org.branchId, [dental.id], actor, meta));
+    const own = await asClinic(org.organizationId, () => setBranchAssignments(org.organizationId, org.branchId, [dental.id], actorFor(org.organizationId), meta));
     expect(own.inherited).toBe(false);
     expect(own.offered.map((s) => s.slug)).toEqual(['inherit-dental']);
 
     // Clearing it is how a branch goes back to inheriting; there is no "offer nothing" state.
-    const cleared = await asClinic(org.organizationId, () => setBranchAssignments(org.organizationId, org.branchId, [], actor, meta));
+    const cleared = await asClinic(org.organizationId, () => setBranchAssignments(org.organizationId, org.branchId, [], actorFor(org.organizationId), meta));
     expect(cleared.inherited).toBe(true);
     expect(cleared.offered.map((s) => s.slug).sort()).toEqual(['inherit-dental', 'inherit-derm']);
   });
@@ -99,7 +103,7 @@ describe('a branch carries a subset of the clinic\'s specialties (T079-01)', () 
     const derm = await specialty('cascade-derm', 'Dermatology');
     await assignToClinic(org.organizationId, dental.id);
     await assignToClinic(org.organizationId, derm.id);
-    await asClinic(org.organizationId, () => setBranchAssignments(org.organizationId, org.branchId, [dental.id], actor, meta));
+    await asClinic(org.organizationId, () => setBranchAssignments(org.organizationId, org.branchId, [dental.id], actorFor(org.organizationId), meta));
 
     // The clinic drops dentistry: the branch's row goes with it, in the deleting statement's own transaction.
     await prisma.organizationSpecialty.delete({ where: { organization_id_specialty_id: { organization_id: org.organizationId, specialty_id: dental.id } } });
@@ -121,7 +125,7 @@ describe('a branch carries a subset of the clinic\'s specialties (T079-01)', () 
       { organization_id: org.organizationId, branch_id: org.branchId, name: 'Skin check', duration: 20, default_price: 250, specialty: 'services-derm' },
       { organization_id: org.organizationId, branch_id: org.branchId, name: 'Consultation', duration: 15, default_price: 100 },
     ] });
-    await asClinic(org.organizationId, () => setBranchAssignments(org.organizationId, org.branchId, [dental.id], actor, meta));
+    await asClinic(org.organizationId, () => setBranchAssignments(org.organizationId, org.branchId, [dental.id], actorFor(org.organizationId), meta));
 
     const listed = await asClinic(org.organizationId, () => listServices({}, { branch_id: org.branchId, organization_id: org.organizationId }));
     const byName = new Map(listed.items.map((item) => [item.name, item]));
