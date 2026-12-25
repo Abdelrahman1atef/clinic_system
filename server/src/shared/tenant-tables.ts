@@ -20,6 +20,7 @@ export const KEEP = [
   'Lead', // operator-side (§26), organisation link only
   'OrganizationStatusChange',
   'OrganizationPlanChange',
+  'OrganizationAccessSwitch', // 079 T098-04: the record of what a clinic was entitled to and when it changed - kept with the plan changes beside it
   'TenantUsageDaily',
   'Subscription',
   'SubscriptionEvent',
