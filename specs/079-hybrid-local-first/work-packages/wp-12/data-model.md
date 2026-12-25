@@ -1,6 +1,6 @@
 # WP-12 | Data model proposals
 
-Two additive tables. Both are new rows with no change to an existing column, both are optional by the "absent means inherit" rule, and neither is implemented. Written against `dab5d17`.
+Four additive tables in two migrations - `BranchSpecialty` for T079, then `Department`, `DepartmentMember` and `DepartmentService` for T080. All four are new rows with no change to an existing column, all are optional by the "absent means inherit" rule, and none is implemented. Written against `dab5d17`.
 
 ## 1. Branch specialty assignment (T079, G43, FR-039)
 
@@ -24,7 +24,7 @@ model BranchSpecialty {
 
 Rules, each of which is a test in `acceptance.md`:
 
-1. **Subset.** A row is accepted only if `(organization_id, specialty_id)` exists in `OrganizationSpecialty`. Enforced in the service, in the same transaction as the read, and by a composite foreign key in the migration if Prisma's schema allows it (fall back to the service check plus a test).
+1. **Subset.** A row is accepted only if `(organization_id, specialty_id)` exists in `OrganizationSpecialty`. Enforced by a composite foreign key: `OrganizationSpecialty` already carries `@@unique([organization_id, specialty_id])` (`schema.prisma`), which is exactly the key a composite relation references, so the migration states it as `@@unique`-backed relations rather than as a service-only check. The service check stays as a readable refusal, not as the guarantee.
 2. **Absent means inherit.** `count(BranchSpecialty where branch_id) = 0` → the branch offers the organisation's set. This is what makes the table optional and the migration safe with no backfill.
 3. **Removal cascades down.** Removing a specialty from the organisation removes its branch rows in the same transaction; a branch that loses its last row falls back to inheriting.
 4. **History is never hidden.** A service, catalogue item or encounter that names a specialty stays readable when the branch no longer assigns it; reads return the row and the branch assignment is a filter on *what is offered*, not on what is *recorded*.
@@ -74,7 +74,7 @@ model DepartmentService {
 Rules:
 
 1. **A department belongs to one branch** and never spans branches. Enforced by the column, not by a check.
-2. **A person may be in several departments in one branch**; the join table carries no "primary".
+2. **A person may be in several departments in one branch**, and the join carries no "primary". The "in one branch" part is enforced on write, not by a column: `DepartmentMember` has no `branch_id`, so the service refuses a membership unless `(user_id, department.branch_id)` is in the member's worked set - their `UserBranch` rows plus their default `User.branch_id` - and `acceptance.md` §2 asserts the refusal. A denormalised `branch_id` on the join was rejected: it duplicates a fact that `UserBranch` already owns and would drift from it.
 3. **Optional in the strict sense.** An organisation with no departments behaves exactly as today: no existing query gains a department predicate, and every list that does not name one returns what it returned before.
 4. **Accounting points at it, once it exists.** `dimension_id` for the `department` dimension becomes a foreign key in a later change (T080's own child), not in the same migration; until then it stays free-form and nothing validates it.
 5. **No clinical semantics.** Whether a department may own a chart, a room or a schedule is open (§9 of the spec) and is not decided by this model.
@@ -82,5 +82,5 @@ Rules:
 ## 3. What this data model does not touch
 
 - No column on `Organization`, `Branch`, `User`, `Specialty` or `OrganizationSpecialty` changes type or nullability.
-- No row is backfilled. Both tables are empty for every existing organisation after migration.
-- No RLS policy is loosened: both tables carry `organization_id` like every tenant table, and the existing tenant-scope tests (`server/tests/architecture/tenant-tables.test.ts`, `tenant-scope.test.ts`) are the pattern the new tables must satisfy.
+- No row is backfilled. All four tables are empty for every existing organisation after migration.
+- No RLS policy is loosened: all four tables carry `organization_id` like every tenant table, and the existing tenant-scope tests (`server/tests/architecture/tenant-tables.test.ts`, `tenant-scope.test.ts`) are the pattern the new tables must satisfy.

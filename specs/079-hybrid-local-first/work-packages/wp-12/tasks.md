@@ -32,7 +32,7 @@ Children of T077–T080. Each has one accountable lead, its own order, tests and
 - **Parallel with:** WP-12-T078-01
 - **Affected paths:** `server/src/modules/user/`, `server/src/modules/branch/branch.service.ts` (`allowedBranchIds`, `listBranches`), `server/src/modules/auth/auth.service.ts` (`switchMembership`)
 - **Work:** state and enforce the rule that a member has one default branch and any number of worked branches (`UserBranch`), that a list or board follows the worked set rather than the default, and that a membership switch changes the organisation context of every subsequent read
-- **Tests:** extend `server/tests/branches/provider-branch.test.ts` and `access.test.ts`; add the cross-organisation denial case beside `server/tests/branches/single-tenant.test.ts`
+- **Tests:** extend `server/tests/branches/provider-branch.test.ts` and `access.test.ts`, and write the cross-organisation denial case as new coverage: `server/tests/branches/` holds no isolation test today, and `server/tests/config/single-tenant.test.ts` is deployment configuration rather than branch isolation
 - **Acceptance:** a person working in two branches sees both in a branch-scoped list and neither after a switch to another organisation; no response in either context carries the other's rows
 - **Rollback:** the rules are assertions over existing behaviour; a failure is a defect report, not a feature to revert
 
@@ -66,7 +66,7 @@ Children of T077–T080. Each has one accountable lead, its own order, tests and
 - **Work:** the three tables and their CRUD, branch-scoped; no clinical relation; accounting's `department` dimension left free-form until its own child joins it
 - **Tests:** an organisation with no departments returns exactly what it returns today (regression, not a new case); a department cannot span branches; a person may hold two in one branch
 - **Acceptance:** SCALE-02's department half; existing department-free behaviour unchanged
-- **Rollback:** drop the three tables
+- **Rollback:** drop the three tables this task adds (`Department`, `DepartmentMember`, `DepartmentService`; the fourth table in the package, `BranchSpecialty`, belongs to T079)
 
 ## Ordering and parallelism, in one line
 

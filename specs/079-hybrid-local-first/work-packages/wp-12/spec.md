@@ -44,7 +44,7 @@ Verified in this repository at `dab5d17` by reading the source, not assumed. Eac
 | Starter configuration is created in one transaction: organisation, specialties, default roles, clinical catalogue, communication seed, text suggestions, channel settings, first branch, branch services, held specialties, owner | `server/src/modules/platform-tenant/platform-tenant.service.ts:421-517` (`provisionTenant`) |
 | Sign-up provisions exactly that, with one `MAIN` branch and one primary specialty | `server/src/modules/signup/signup.service.ts:148-176` |
 | Onboarding is a checklist with required items that block named actions | `server/src/modules/onboarding/onboarding.service.ts:85-98` (`provider`, `consultation_fees`, `billing`, `hours`, `branch_providers` are required and block booking, visits or invoicing) |
-| Tenant isolation is enforced per organisation, including for branches of another organisation | `branch.service.ts` (`getBranch`: "a branch of another organisation looks like a 404"), `runAsOrganization` at `platform-tenant.service.ts:460`, `server/tests/branches/single-tenant.test.ts`, `server/tests/branches/provider-branch.test.ts` |
+| Tenant isolation is enforced per organisation, including for branches of another organisation | `branch.service.ts` (`getBranch`: "a branch of another organisation looks like a 404"), `runAsOrganization` at `platform-tenant.service.ts:460`; branch tests at `server/tests/branches/access.test.ts` and `provider-branch.test.ts` |
 | The multibranch entitlement already has a test | `server/tests/entitlements/multibranch.test.ts` |
 
 **What is missing, confirmed by reading:**
@@ -55,6 +55,7 @@ Verified in this repository at `dab5d17` by reading the source, not assumed. Eac
 | G44 / FR-040 | **No department exists.** There is no `model Department`. Accounting carries a *dimension* called `department` (`server/src/modules/accounting/cost-allocations.service.ts:7,22`, `financial-reports.service.ts:232`) with a free `dimension_id` and nothing to point it at. |
 | G41 / FR-037 | **No growth rehearsal exists.** Nothing in the repository takes a single-branch organisation through a second branch and asserts that its records, prices and reports survive. `multibranch.test.ts` covers the entitlement gate, not the growth. |
 | FR-037 (branch time) | **A branch has no timezone.** `model Branch` has none; the organisation's is used everywhere (`nowInZone(branch.organization.timezone)`, e.g. `server/src/modules/appointment/appointment.today.ts:159`). A second branch in another timezone inherits the first one's day boundary. Recorded as an open item (§9), not a defect: no requirement asks for per-branch time yet. |
+| G42 / FR-038 (SCALE-03) | **No branch-isolation test exists.** `server/tests/branches/` holds only `access.test.ts` and `provider-branch.test.ts`; the `single-tenant.test.ts` in the repository is `server/tests/config/single-tenant.test.ts`, which is deployment configuration, not branch isolation. SCALE-03's P0 invariant therefore has no existing coverage to stand on, and T078-02 writes it rather than extending it. |
 | FR-084 | **Onboarding knows nothing about a second branch.** The checklist is organisation-wide (`onboarding.service.ts:85-98`), so a clinic that opens branch two is offered no starter path and no eligibility check for it. |
 
 ## 3. Required changes
@@ -136,7 +137,7 @@ Every one of these is automated. OD-40 approves the §32 method only, no browser
 
 ## 7. Rollout and rollback
 
-- **Additive migrations only.** Both new tables are new rows with no change to an existing column; a rollback is a dropped table and the product behaves as it does today. The "absent means inherit" rule is what makes that true, and it is the reason the change is safe to land behind no flag.
+- **Additive migrations only.** Four new tables in two migrations - one for T079 (`BranchSpecialty`), three for T080 (`Department`, `DepartmentMember`, `DepartmentService`) - with no change to an existing column; a rollback is a dropped table and the product behaves as it does today. The "absent means inherit" rule is what makes that true, and it is the reason the change is safe to land behind no flag.
 - **No backfill.** No existing organisation gets branch specialties or departments written for it; the inherited path is the default.
 - **Rollback of a growth step** is a product action, not a migration: deactivating a branch is already supported and reversible; nothing in this package makes deletion easier.
 

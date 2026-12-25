@@ -43,8 +43,8 @@ T078-01 and T078-02 run in parallel: one touches `server/src/modules/branch/` an
 
 ## 4. Migration and data
 
-- Two additive migrations, no backfill, no column change (`data-model.md` §3).
-- Both tables carry `organization_id` and must satisfy the existing tenant-table checks (`server/tests/architecture/tenant-tables.test.ts`, `tenant-scope.test.ts`).
+- Two additive migrations adding four tables (`BranchSpecialty`; then `Department`, `DepartmentMember`, `DepartmentService`), no backfill, no column change (`data-model.md` §3).
+- All four tables carry `organization_id` and must satisfy the existing tenant-table checks (`server/tests/architecture/tenant-tables.test.ts`, `tenant-scope.test.ts`).
 - Rollback: drop the new tables. The product then behaves exactly as it does today, because "absent means inherit" is the default for both.
 
 ## 5. Risks

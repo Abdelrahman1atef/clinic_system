@@ -61,8 +61,7 @@ Companion to [`spec.md`](spec.md) and [`tasks.md`](tasks.md). Everything here is
 | Area | Existing test that must stay green |
 |---|---|
 | Multibranch entitlement | `server/tests/entitlements/multibranch.test.ts` |
-| Branch access and provider scoping | `server/tests/branches/access.test.ts`, `provider-branch.test.ts` |
-| Single-tenant isolation | `server/tests/branches/single-tenant.test.ts` |
+| Branch access and provider scoping | `server/tests/branches/access.test.ts`, `provider-branch.test.ts` - and note there is **no** branch-isolation test today: `server/tests/config/single-tenant.test.ts` is deployment configuration, so SCALE-03's cross-organisation cases are new coverage, not an extension |
 | Tenant tables and scope | `server/tests/architecture/tenant-tables.test.ts`, `tenant-scope.test.ts` |
 | Entitlement boundary and resolution | `server/tests/entitlements/access-boundary.test.ts`, `resolve.test.ts` |
 | Permissions and auth matrices | `server/tests/rbac/matrix.test.ts`, `server/tests/platform/matrix.test.ts`, `server/tests/architecture/auth-matrix.test.ts` |
