@@ -7455,3 +7455,46 @@ model OrganizationAccessSwitch {
   @@index([organization_id, revision])
   @@map("organization_access_switches")
 }
+
+/// 079 WP-15 T122-01: one mapping run over a book's existing stock. The run is the evidence written BEFORE the cutover: it records what the book held
+/// when the mapping was taken, so a later comparison has something to be compared against and a resumed run knows which evidence it continues from.
+model AccountingStockCutoverRun {
+  id                   String   @id @default(uuid()) @db.Uuid
+  organization_id      String   @db.Uuid
+  book_id              String   @db.Uuid
+  /// The backup manifest fingerprint the run was taken against (WP-05 T036-01), so the evidence names the recovery point it belongs to.
+  manifest_fingerprint String   @db.VarChar(64)
+  generated_by         String   @db.Uuid
+  generated_at         DateTime @default(now()) @db.Timestamptz(6)
+  /// Row counts per source kind, as counted in the same transaction that wrote the mappings.
+  counts               Json
+  refused_count        Int
+  mappings             AccountingStockCutoverMapping[]
+
+  @@unique([organization_id, book_id, id])
+  @@index([organization_id, book_id, generated_at])
+  @@map("accounting_stock_cutover_runs")
+}
+
+/// 079 WP-15 T122-01: one existing stock row, mapped by identity. A row that cannot be identified is kept here with its reason and no target - the
+/// refusal list is a query over this table, not a second place that could disagree with it.
+model AccountingStockCutoverMapping {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  book_id         String   @db.Uuid
+  run_id          String   @db.Uuid
+  /// items, balances, receipts, layers, movements.
+  source_kind     String   @db.VarChar(16)
+  /// The row's identity inside its kind: a row id for items, receipts and layers; `itemId:branchId` for a balance; the movement's own key for a movement.
+  source_ref      String   @db.VarChar(120)
+  /// The business identity the row maps by - an item's SKU, a receipt's number, a balance's item-and-branch - or empty when it has none.
+  identity_key    String   @db.VarChar(200)
+  /// The row this one maps to, in the same shape as `source_ref`, or null when the row could not be mapped.
+  target_ref      String?  @db.VarChar(120)
+  refusal_reason  String?  @db.VarChar(80)
+  run             AccountingStockCutoverRun @relation(fields: [organization_id, book_id, run_id], references: [organization_id, book_id, id], onDelete: Restrict)
+
+  @@unique([organization_id, book_id, run_id, source_kind, source_ref])
+  @@index([organization_id, book_id, run_id, source_kind])
+  @@map("accounting_stock_cutover_mappings")
+}
