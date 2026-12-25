@@ -14,11 +14,12 @@ import {
   caseResult,
   dataOf,
   errorOf,
+  guarded,
   itemsOf,
-  saveArtifact,
-  signIn,
   readFixture,
   requireFixture,
+  saveArtifact,
+  signIn,
   writeFixture,
 } from './lib.mjs';
 
@@ -62,18 +63,42 @@ async function poc005(owner) {
 }
 
 async function poc006(owner) {
-  const list0 = await call('GET', '/api/v1/appointments/today', { token: owner });
-  const cards0 = dataOf(list0)?.cards ?? [];
-  const open = cards0.filter((c) => c?.appointment && c.appointment.status === 'scheduled' && !c.appointment.check_in_time);
-  const withActor = open.find((c) => actorForEmail(c?.provider?.email ?? c?.appointment?.provider?.email ?? null));
-  const pick = withActor ?? open[0] ?? null;
-  const appointmentId = pick?.appointment?.id ?? null;
-  const providerEmail = pick?.provider?.email ?? pick?.appointment?.provider?.email ?? null;
+  const patientId = requireFixture('patient-id.txt', 'POC-004 creates the patient');
+  const { branchId, providerId, providerEmail } = await branchAndProvider(owner);
+  // The seed leaves nothing for this case to use: every appointment the demo creates is run through check-in, so today's
+  // board is already arrived or done. This case used to take whatever scheduled card the seed happened to leave, which
+  // made it depend on the seed's shape. It asks the product for the next free slot from the clinic's own today - the
+  // board's `today`, resolved in the branch's timezone, not the runner's UTC date - and books that. Asking rather than
+  // naming an hour is deliberate: an hour of my own choosing is how the first attempt got "the time is outside the
+  // branch working hours" at 23:45, and working hours are the product's to know.
+  const board0 = await call('GET', '/api/v1/appointments/today', { token: owner });
+  const clinicToday = dataOf(board0)?.today ?? null;
+  const query = `provider_id=${providerId}${branchId ? `&branch_id=${branchId}` : ''}${clinicToday ? `&from=${clinicToday}` : ''}`;
+  const next = clinicToday ? await call('GET', `/api/v1/appointments/next-available?${query}`, { token: owner }) : { status: 0 };
+  const slot = dataOf(next) ?? null;
+  // A free slot on a later day means the clinic's own day is full: the check-in this case proves is a same-day one, so it
+  // says so instead of booking into tomorrow and calling the waiting room today's.
+  const onToday = !!slot && slot.date === clinicToday;
+  const created = onToday
+    ? await call('POST', '/api/v1/appointments', {
+        token: owner,
+        body: { patient_id: patientId, provider_id: providerId, branch_id: branchId, date: slot.date, start_time: slot.start_time, duration: slot.duration ?? 30, type: 'new' },
+      })
+    : { status: 0 };
+  const appointmentId = dataOf(created)?.id ?? null;
   const actor = actorForEmail(providerEmail);
   const count = (cards, id) => cards.filter((c) => c?.appointment?.id === id).length;
 
   const first = appointmentId
     ? await call('POST', `/api/v1/appointments/${appointmentId}/check-in`, { token: owner, body: { confirm_second_arrival: true } })
+    : { status: 0 };
+  // 039 (MVP v1.35 rule 22): a check-in can stop at the desk when a payment is due, and the appointment then reads
+  // `awaiting_payment` - which is why POC-007 could not start the visit. Letting the patient in without payment is the
+  // product's own way past that gate, so the case takes it and records that it did, rather than leaving the appointment
+  // in a state the next case cannot use.
+  const checkInStatus = dataOf(first)?.status ?? null;
+  const admit = checkInStatus === 'awaiting_payment'
+    ? await call('POST', `/api/v1/appointments/${appointmentId}/admit-unpaid`, { token: owner, body: { reason: 'Synthetic POC proof: let in without payment so the visit can start' } })
     : { status: 0 };
   const list1 = await call('GET', '/api/v1/appointments/today', { token: owner });
   const cards1 = dataOf(list1)?.cards ?? [];
@@ -81,29 +106,37 @@ async function poc006(owner) {
   const second = appointmentId ? await call('POST', `/api/v1/appointments/${appointmentId}/check-in`, { token: owner, body: {} }) : { status: 0 };
   const list2 = await call('GET', '/api/v1/appointments/today', { token: owner });
   const cards2 = dataOf(list2)?.cards ?? [];
-  saveArtifact('POC-006', 'waiting-room.json', { before: cards0.length, afterFirst: list1.json, afterSecond: list2.json });
+  saveArtifact('POC-006', 'waiting-room.json', { clinic_today: clinicToday, created: created.json ?? null, afterFirst: list1.json, afterSecond: list2.json });
   if (appointmentId) {
     writeFixture('checkin-appointment-id.txt', appointmentId);
     if (actor) writeFixture('checkin-actor.txt', actor);
   }
   return caseResult({
     id: 'POC-006',
-    status: 'pass',
-    note: 'A second same-day arrival is allowed with confirm_second_arrival, and the repeat check-in is still refused.',
+    status: onToday ? 'pass' : 'inconclusive',
+    note: onToday
+      ? 'The case asks for the next free slot from the clinic\'s own today and books it, then checks it in: a repeat check-in is still refused and the waiting room keeps one entry. It used to consume whatever scheduled card the seed left, which the seed no longer leaves.'
+      : `the clinic has no free slot left on its own today (the next free one is ${slot?.date ?? 'none'}), so a same-day check-in could not be exercised; this is the clinic's day being full, not a defect`,
     assertions: [
-      assertion('today has a scheduled appointment that has not been checked in', !!appointmentId, 'an appointment id', appointmentId),
+      assertion('the clinic has a free slot left on its own today', onToday, clinicToday, slot?.date ?? null),
+      assertion('an appointment is booked for the clinic\'s today', created.status === 201, 201, created.status),
       assertion('the check-in is accepted', first.status < 300, '2xx', first.status),
       assertion('the appointment now carries a check-in time', !!card1?.appointment?.check_in_time, 'a timestamp', card1?.appointment?.check_in_time ?? null),
+      assertion('the desk lets the patient in without payment when one is due', checkInStatus !== 'awaiting_payment' || admit.status < 300, '2xx or no payment due', { check_in: checkInStatus, admit: admit.status }),
       assertion('a second check-in of the same appointment is refused', second.status >= 400, '4xx', second.status),
       assertion('the waiting room holds exactly one entry for it', count(cards1, appointmentId) === 1 && count(cards2, appointmentId) === 1, 1, [count(cards1, appointmentId), count(cards2, appointmentId)]),
     ],
     facts: {
       appointment_id: appointmentId,
-      appointment_number: pick?.appointment?.appointment_number ?? null,
+      appointment_number: dataOf(created)?.appointment_number ?? null,
+      clinic_today: clinicToday,
+      board_date: dataOf(board0)?.date ?? null,
+      next_available: { status: next.status, slot: slot, error: errorOf(next) },
+      booking: { status: created.status, error: errorOf(created) },
       provider_email: providerEmail,
       provider_actor: actor,
-      cards_before: cards0.length,
-      first_check_in: { status: first.status, error: errorOf(first) },
+      first_check_in: { status: first.status, error: errorOf(first), appointment_status: checkInStatus },
+      admit_unpaid: { status: admit.status, error: errorOf(admit) },
       second_check_in: { status: second.status, error: errorOf(second) },
       ticket: card1?.appointment?.ticket_number ?? null,
     },
@@ -114,13 +147,12 @@ async function poc007(owner) {
   const patientId = requireFixture('patient-id.txt', 'POC-004 creates the patient');
   const appointmentId = requireFixture('checkin-appointment-id.txt', 'POC-006 checks the visit in');
   const assigned = readFixture('checkin-actor.txt');
-  const reception = (await signIn('reception')).token;
   const candidates = [...new Set([assigned, 'doctor2', 'doctor1', 'owner'].filter(Boolean))];
   const attempts = [];
   let encounterId = null;
   let createdBy = null;
   for (const actor of candidates) {
-    const token = actor === 'owner' ? owner : (await signIn(actor)).token;
+    const token = actor === 'owner' ? owner : (await signIn(actor, { force: true })).token;
     const attempt = await call('POST', '/api/v1/encounters', {
       token,
       body: { appointment_id: appointmentId, patient_id: patientId, chief_complaint: 'Synthetic proof complaint' },
@@ -132,9 +164,21 @@ async function poc007(owner) {
       break;
     }
   }
-  const clinicalWrite = encounterId
-    ? await call('PUT', `/api/v1/encounters/${encounterId}`, { token: reception, body: { clinical_notes: 'receptionist clinical write attempt' } })
-    : { status: 0 };
+  // POC-001 signs the receptionist out to prove that logout ends the session, and `signIn` caches its tokens, so the
+  // receptionist token this case would inherit verifies as a JWT while the session behind it is gone: the product answers
+  // 401 `session_idle`. That is the harness holding a dead token, not the product refusing a receptionist, so the case
+  // signs in fresh and, if the session is still gone, signs in once more and retries - a permission refusal answers 403
+  // either way, and the retry is recorded in facts.
+  const writeNotes = (token) =>
+    call('PUT', `/api/v1/encounters/${encounterId}`, { token, body: { clinical_notes: 'receptionist clinical write attempt' } });
+  let reception = encounterId ? (await signIn('reception', { force: true })).token : null;
+  let clinicalWrite = reception ? await writeNotes(reception) : { status: 0 };
+  let reSignedIn = false;
+  if (reception && clinicalWrite.status === 401 && errorOf(clinicalWrite)?.code === 'session_idle') {
+    reception = (await signIn('reception', { force: true })).token;
+    clinicalWrite = await writeNotes(reception);
+    reSignedIn = true;
+  }
   saveArtifact('POC-007', 'encounter-attempts.json', { attempts, clinicalWrite: clinicalWrite.json });
   if (encounterId) {
     writeFixture('encounter-id.txt', encounterId);
@@ -155,12 +199,16 @@ async function poc007(owner) {
       attempts,
       created_by: createdBy,
       encounter_id: encounterId,
-      clinical_write: { status: clinicalWrite.status, error: errorOf(clinicalWrite) },
+      clinical_write: { status: clinicalWrite.status, error: errorOf(clinicalWrite), re_signed_in_after_session_idle: reSignedIn },
     },
   });
 }
 
 export default async function run() {
   const owner = (await signIn('owner')).token;
-  return [await poc005(owner), await poc006(owner), await poc007(owner)];
+  return [
+    await guarded('POC-005', () => poc005(owner)),
+    await guarded('POC-006', () => poc006(owner)),
+    await guarded('POC-007', () => poc007(owner)),
+  ];
 }

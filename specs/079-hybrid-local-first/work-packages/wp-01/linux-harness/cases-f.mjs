@@ -16,7 +16,7 @@ import {
   signIn,
 } from './lib.mjs';
 
-export default async function run() {
+async function runCase() {
   const owner = (await signIn('owner')).token;
   const branches = await call('GET', '/api/v1/branches', { token: owner });
   const branchId = itemsOf(branches)[0]?.id ?? null;
@@ -93,4 +93,11 @@ export default async function run() {
       final_phone: finalPhone,
     },
   });
+}
+
+// The driver iterates what a module returns, one result per case. This module holds one case, so it returns it in a
+// list like the modules that hold several - returning the bare result made the driver report the module as a non-case
+// error ("(intermediate value) is not iterable") and lose the case's own result with it.
+export default async function run() {
+  return [await runCase()];
 }

@@ -1,5 +1,5 @@
 /**
- * POC-001 to POC-004: the stack answers, the owner gets in with a second factor, two staff sessions stay independent,
+ * POC-001 to POC-004: the stack answers, the owner gets in with the password alone, two staff sessions stay independent,
  * and a patient can be registered and found again.
  *
  * These four run first because they leave the fixtures the rest of the run uses: the owner's token and the patient id.
@@ -13,6 +13,7 @@ import {
   caseResult,
   dataOf,
   errorOf,
+  guarded,
   itemsOf,
   part,
   saveArtifact,
@@ -54,47 +55,71 @@ async function poc002() {
     body: { email: ACCOUNTS.owner, password: 'wrong-password-000' },
   });
   const login = await call('POST', '/api/v1/auth/login', { body: { email: ACCOUNTS.owner, password: DEMO_PASSWORD } });
-  const challenge = dataOf(login)?.challenge ?? null;
-  const challengeToken = dataOf(login)?.challenge_token ?? null;
-  const badCode = await call('POST', '/api/v1/auth/factor/verify', {
-    body: { challenge_token: challengeToken, code: '000000' },
-  });
+  const payload = dataOf(login) ?? {};
+  const token = payload.token ?? null;
+  const challenge = payload.challenge ?? null;
+  const mfa = payload.user?.capabilities?.mfa ?? null;
+  // The factor's routes are still mounted (#694 deleted nothing, so the reversal is one line): what has to hold now is that the
+  // one that used to open a session cannot mint a token without the challenge nothing hands out any more.
+  const factorWithoutChallenge = await call('POST', '/api/v1/auth/factor/verify', { body: { code: '000000' } });
+  const storedFactor = token ? await call('GET', '/api/v1/users/me/factor', { token }) : { status: null, json: null };
+  const storedFactorBody = dataOf(storedFactor) ?? null;
+  const noChallengeError = errorOf(factorWithoutChallenge);
+  const noChallengeFields = Array.isArray(noChallengeError) ? noChallengeError.map((e) => e?.field ?? null) : [];
   const session = await signIn('owner', { force: true });
   const status = await call('GET', '/api/v1/auth/status', { token: session.token });
   return caseResult({
     id: 'POC-002',
     status: 'pass',
     note:
-      'On a database where the owner has not enrolled yet, the first sign-in is an enrolment (challenge "factor_setup") ' +
-      'rather than a code challenge; the assertions hold either way - a password alone issues no token.',
+      'What this case used to prove: that a password alone issues no token and asks for an authenticator step. The second factor ' +
+      'is off on every profile by the owner\'s decision of 24 December (#694, console half #702), so it asserts what replaced ' +
+      'that: the password alone opens the session, the payload says no factor is asked for, and the factor routes that remain ' +
+      'cannot issue a token on their own. The second factor was also doing two jobs its name did not mention - clearing the ' +
+      'failure counter and moving last_login_at - and neither is driven here, because locking the demo owner would lock the rest ' +
+      'of the run out; they are asserted in the unit cases instead (auth/attempt-burst, platform-auth).',
     assertions: [
       assertion('a wrong password answers 401', badPassword.status === 401, 401, badPassword.status),
       assertion('a wrong password issues no token', !dataOf(badPassword)?.token, false, !!dataOf(badPassword)?.token),
       assertion(
-        'the right password answers 200 and issues no token',
-        login.status === 200 && !dataOf(login)?.token,
-        '200 and no token',
-        { status: login.status, token_issued: !!dataOf(login)?.token },
+        'the right password answers 200 and issues a token',
+        login.status === 200 && !!token,
+        '200 and a token',
+        { status: login.status, token_issued: !!token },
       ),
+      assertion('the right password asks for no authenticator step', challenge === null, null, challenge),
       assertion(
-        'the right password asks for an authenticator step',
-        challenge === 'code' || challenge === 'factor_setup',
-        'code',
-        challenge,
+        'the payload says the second factor is off for this installation',
+        mfa === false,
+        false,
+        mfa,
       ),
+      assertion('the token the password alone produced is accepted by a protected read', status.status === 200, 200, status.status),
+      // A refusal, not a crash: the route is stopped by validation before any factor logic when the challenge token is
+      // missing, which is why the answer is a 4xx and not the 401 an unauthenticated call would give. The range is the
+      // assertion - a 500 must read as a failure rather than as a refusal - and the field the refusal names is recorded
+      // in facts rather than asserted, so a change of validation shape does not fail the case for the wrong reason.
       assertion(
-        'a wrong authenticator code issues no token',
-        badCode.status >= 400 && !dataOf(badCode)?.token,
+        'a factor code with no challenge token is refused and issues no token',
+        factorWithoutChallenge.status >= 400 && factorWithoutChallenge.status < 500 && !dataOf(factorWithoutChallenge)?.token,
         '4xx and no token',
-        { status: badCode.status, token_issued: !!dataOf(badCode)?.token },
+        { status: factorWithoutChallenge.status, fields: noChallengeFields, token_issued: !!dataOf(factorWithoutChallenge)?.token },
       ),
-      assertion('the right code issues a token a protected read accepts', status.status === 200, 200, status.status),
+      // `GET /users/me/factor` answers 200 for any signed-in user - enrolled, absent or deleted - so the status code is no
+      // assertion about a factor at all: the body is. Nothing is enrolled on this seed and no profile asks for a factor
+      // (#694), so `enrolled` and `required` are false and a factor that does not exist has no recovery codes. Each field
+      // can only hold that one value here, which is why they are asserted by value instead of being left in facts.
+      assertion('no factor is enrolled for the owner', storedFactorBody?.enrolled === false, false, storedFactorBody?.enrolled ?? null),
+      assertion('no profile asks the owner for a factor', storedFactorBody?.required === false, false, storedFactorBody?.required ?? null),
+      assertion('a factor that is not enrolled has no recovery codes', storedFactorBody?.recovery_codes_left === 0, 0, storedFactorBody?.recovery_codes_left ?? null),
     ],
     facts: {
       owner_email: ACCOUNTS.owner,
       challenge,
+      capabilities_mfa: mfa,
+      stored_factor: storedFactorBody,
       wrong_password: { status: badPassword.status, error: errorOf(badPassword) },
-      wrong_code: { status: badCode.status, error: errorOf(badCode) },
+      factor_code_without_challenge: { status: factorWithoutChallenge.status, error: errorOf(factorWithoutChallenge) },
       sign_in_steps: session.steps,
       session_after: { status: status.status, user: dataOf(status)?.user?.email ?? null },
     },
@@ -156,7 +181,10 @@ async function poc004() {
   if (search.status >= 400) search = await call('GET', `/api/v1/patients/search?search=${encodeURIComponent(searchTerm)}`, { token: owner });
   if (search.status >= 400) search = await call('GET', `/api/v1/patients?search=${encodeURIComponent(searchTerm)}&take=10`, { token: owner });
   const matches = itemsOf(search).filter((p) => p.id === patientId);
-  const fileNumber = matches[0]?.file_number ?? null;
+  // The row's file number is `patient_number` - the column the search summary selects (patient.repository.ts). This case read
+  // `file_number`, which no endpoint has ever returned on this row: the dispatch of 25 December is what found it, because the
+  // case before it had been failing since the second factor went and the driver stops at the first failure.
+  const fileNumber = matches[0]?.patient_number ?? null;
   const reread = patientId ? await call('GET', `/api/v1/patients/${patientId}`, { token: owner }) : { status: 0 };
   saveArtifact('POC-004', 'patient-create.json', { create: create.json, search: search.json, reread: reread.json });
   if (patientId) writeFixture('patient-id.txt', patientId);
@@ -181,5 +209,10 @@ async function poc004() {
 }
 
 export default async function run() {
-  return [await poc001(), await poc002(), await poc003(), await poc004()];
+  return [
+    await guarded('POC-001', poc001),
+    await guarded('POC-002', poc002),
+    await guarded('POC-003', poc003),
+    await guarded('POC-004', poc004),
+  ];
 }

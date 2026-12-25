@@ -204,6 +204,11 @@ async function main() {
     );
   }
 
+  // A failed case is recorded and the run carries on: it ran and it asserted, so everything behind it still has
+  // something to say. Only an inconclusive case stops the run - it could not exercise its own thing, and the cases after
+  // it lean on the fixtures it would have written (the patient, the appointment, the encounter). Stopping at the first
+  // failure is what turned one wrong status code into a run that reported nothing about the ten cases behind it.
+  const stopsTheRun = (written) => written.status === 'inconclusive';
   let stopped = null;
   for (const [module, label] of ORDER) {
     if (stopped) break;
@@ -211,7 +216,7 @@ async function main() {
     const run = (await import(module)).default;
     for (const result of await run()) {
       const written = record(result);
-      if (written.status === 'fail' || written.status === 'inconclusive') {
+      if (stopsTheRun(written)) {
         stopped = written;
         break;
       }
@@ -222,7 +227,7 @@ async function main() {
     console.log('-- POC-014');
     const audit = (await import('./audit.mjs')).default;
     const written = record(await audit({ restart: restartApi }));
-    if (written.status === 'fail' || written.status === 'inconclusive') stopped = written;
+    if (stopsTheRun(written)) stopped = written;
   }
 
   if (!stopped) {
@@ -230,7 +235,7 @@ async function main() {
     const last = (await import('./cases-f.mjs')).default;
     for (const result of await last()) {
       const written = record(result);
-      if (written.status === 'fail' || written.status === 'inconclusive') {
+      if (stopsTheRun(written)) {
         stopped = written;
         break;
       }

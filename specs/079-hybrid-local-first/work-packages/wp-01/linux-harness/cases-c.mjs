@@ -12,11 +12,12 @@ import {
   caseResult,
   dataOf,
   errorOf,
+  guarded,
   itemsOf,
+  readFixture,
+  requireFixture,
   saveArtifact,
   signIn,
-  requireFixture,
-  readFixture,
   writeFixture,
 } from './lib.mjs';
 
@@ -116,5 +117,5 @@ async function poc011(owner) {
 
 export default async function run() {
   const owner = (await signIn('owner')).token;
-  return [await poc010(owner), await poc011(owner)];
+  return [await guarded('POC-010', () => poc010(owner)), await guarded('POC-011', () => poc011(owner))];
 }

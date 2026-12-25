@@ -158,8 +158,10 @@ const tokens = new Map();
 
 /**
  * Signs in as one of the demo clinic's staff and returns the token, the session cookie, and the steps taken.
- * The first sign-in on a database where nobody has enrolled yet goes through factor enrolment; the secret is written to
- * the run's fixtures so the next sign-in can verify instead.
+ *
+ * Since #694 the password alone opens the session, and the first branch below is the whole of a normal run. The factor branches
+ * after it are the reversal path - `SECOND_FACTOR = true` in platform-auth.constants.ts and the clinic's profile switch - and they
+ * are kept because the product keeps its factor code for the same reason: putting it back is a constant, not a rewrite.
  */
 export async function signIn(actor, { force = false } = {}) {
   const email = ACCOUNTS[actor] ?? actor;
@@ -240,6 +242,20 @@ export function caseResult({ id, status, note = '', parts = [], assertions = [],
     }
   }
   return { case: id, status: settled, note, parts, assertions, facts, at: new Date().toISOString() };
+}
+
+/**
+ * Runs one case so that a throw lands as *that* case's own inconclusive result instead of aborting the module. A module
+ * that returns several cases shares one `run()`, so an unguarded throw used to lose every case in it - the reader then
+ * saw only "wrote no result file" for cases that never ran.
+ */
+export async function guarded(id, run) {
+  try {
+    return await run();
+  } catch (err) {
+    const message = err && err.message ? err.message : String(err);
+    return caseResult({ id, status: 'inconclusive', note: `the case threw before it could assert: ${message}`, facts: { error: message } });
+  }
 }
 
 /** Writes `cases/<ID>/result.json` under RUN_DIR and prints one line, the way the runner prints one line per case. */

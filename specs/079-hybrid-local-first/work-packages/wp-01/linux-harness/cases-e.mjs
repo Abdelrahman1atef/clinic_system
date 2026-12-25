@@ -17,7 +17,7 @@ import {
   readFixture,
 } from './lib.mjs';
 
-export default async function run() {
+async function runCase() {
   const owner = (await signIn('owner')).token;
   const encounterId = requireFixture('encounter-id.txt', 'POC-007 creates the encounter');
   const actor = readFixture('encounter-actor.txt') ?? 'doctor2';
@@ -73,4 +73,11 @@ export default async function run() {
       encounter_state: state,
     },
   });
+}
+
+// The driver iterates what a module returns, one result per case. This module holds one case, so it returns it in a
+// list like the modules that hold several - returning the bare result made the driver report the module as a non-case
+// error ("(intermediate value) is not iterable") and lose the case's own result with it.
+export default async function run() {
+  return [await runCase()];
 }
