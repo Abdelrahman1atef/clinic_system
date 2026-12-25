@@ -15,6 +15,8 @@ import {
 import { useCurrency } from '../hooks/useCurrency';
 
 type Tab = 'services' | 'categories';
+/** #709: which rows the list shows — everything, the ones an upgrade retired, or the ones an exclusive group governs. */
+type Scope = 'all' | 'retired' | 'exclusive';
 const LINE_KINDS: servicesApi.ServiceLineKind[] = ['procedure', 'medication', 'other'];
 
 interface ServiceForm {
@@ -62,6 +64,10 @@ export default function AdminServices() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  // #709: an installation that upgrades keeps its own rows, and the catalogue work made some of them unbillable without saying so
+  // anywhere. The list is already here (every row is loaded, inactive ones included), so the answer to "which of my services did
+  // this change" is a filter on this screen, not a new one.
+  const [scope, setScope] = useState<Scope>('all');
   const [editing, setEditing] = useState<servicesApi.Service | 'new' | null>(null);
   const [form, setForm] = useState<ServiceForm>({ ...emptyService, default_price: units.zero });
   const [editingCategory, setEditingCategory] = useState<servicesApi.ServiceCategory | 'new' | null>(null);
@@ -115,14 +121,22 @@ export default function AdminServices() {
 
   const nameOf = (x: { name: string; name_ar?: string | null }) => (ar && x.name_ar ? x.name_ar : x.name);
 
+  /** #709: what an upgrade left unbillable, counted from the list the screen already holds. */
+  const retired = useMemo(() => services.filter((s) => s.status === 'inactive'), [services]);
+  const exclusiveGroups = useMemo(
+    () => [...new Set(services.map((s) => s.exclusive_group).filter((g): g is string => !!g))].sort(),
+    [services]
+  );
+
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return services.filter(
       (s) =>
         (!categoryFilter || s.category_id === categoryFilter) &&
+        (scope === 'all' || (scope === 'retired' ? s.status === 'inactive' : !!s.exclusive_group)) &&
         (!needle || [s.name, s.name_ar, s.code, s.catalogue_code].some((v) => (v ?? '').toLowerCase().includes(needle)))
     );
-  }, [services, query, categoryFilter]);
+  }, [services, query, categoryFilter, scope]);
 
   const openNew = () => {
     reset();
@@ -254,6 +268,17 @@ export default function AdminServices() {
             onChange={(e) => setCategoryFilter(e.target.value)}
             options={[{ value: '', label: t('services.all_categories') }, ...categories.map((c) => ({ value: c.id, label: nameOf(c) }))]}
           /></div>}
+          {tab === 'services' && <div className="min-w-[170px]"><Select
+            name="services-scope-filter"
+            aria-label={t('services.scope')}
+            value={scope}
+            onChange={(e) => setScope(e.target.value as Scope)}
+            options={[
+              { value: 'all', label: t('services.scope_all', { count: services.length }) },
+              { value: 'retired', label: t('services.scope_retired', { count: retired.length }) },
+              { value: 'exclusive', label: t('services.scope_exclusive', { count: exclusiveGroups.length }) },
+            ]}
+          /></div>}
           {canWrite && (tab === 'services' ? (
             <Button onClick={openNew}>
               <Plus className="h-4 w-4" aria-hidden="true" />
@@ -273,6 +298,16 @@ export default function AdminServices() {
       {tab === 'services' ? (
         <>
           <Alert variant="info" className="mb-ds-4">{t('services.hint')}</Alert>
+          {!loading && retired.length > 0 && (
+            <Alert variant="warning" className="mb-ds-4">
+              {t('services.retired_notice', { count: retired.length })}
+            </Alert>
+          )}
+          {!loading && exclusiveGroups.length > 0 && (
+            <Alert variant="info" className="mb-ds-4">
+              {t('services.exclusive_notice', { count: exclusiveGroups.length, groups: exclusiveGroups.join(', ') })}
+            </Alert>
+          )}
           {canWrite && !loading && services.length === 0 && otherBranches.length > 0 && (
             <Alert variant="warning" className="mb-ds-4">
               <p className="mb-ds-2">{t('services.copy_empty')}</p>
@@ -301,6 +336,7 @@ export default function AdminServices() {
                   <TableHeaderCell>{t('services.duration')}</TableHeaderCell>
                   <TableHeaderCell>{t('services.kind')}</TableHeaderCell>
                   <TableHeaderCell>{t('services.vat_exempt')}</TableHeaderCell>
+                  <TableHeaderCell>{t('services.exclusive_group_column')}</TableHeaderCell>
                   <TableHeaderCell>{t('common.status')}</TableHeaderCell>
                   {canWrite && <TableHeaderCell>{t('common.actions')}</TableHeaderCell>}
                 </TableRow>
@@ -308,10 +344,10 @@ export default function AdminServices() {
               <TableBody>
                 {loading && services.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={canWrite ? 9 : 8}><Skeleton /></TableCell>
+                    <TableCell colSpan={canWrite ? 10 : 9}><Skeleton /></TableCell>
                   </TableRow>
                 ) : visible.length === 0 ? (
-                  <TableEmpty message={t('services.empty')} colSpan={canWrite ? 9 : 8} icon={<Inbox />} />
+                  <TableEmpty message={t('services.empty')} colSpan={canWrite ? 10 : 9} icon={<Inbox />} />
                 ) : (
                   visible.map((s) => (
                     <TableRow openOnClick key={s.id}>
@@ -325,6 +361,7 @@ export default function AdminServices() {
                       <TableCell>{s.duration}</TableCell>
                       <TableCell>{t(`invoice.line_kind.${s.line_kind ?? 'procedure'}`)}</TableCell>
                       <TableCell>{s.vat_exempt ? <Badge variant="info">{t('services.exempt_yes')}</Badge> : '—'}</TableCell>
+                      <TableCell>{s.exclusive_group ? <Badge variant="neutral">{s.exclusive_group}</Badge> : '—'}</TableCell>
                       <TableCell>
                         <span className="inline-flex flex-wrap items-center gap-ds-3">
                           {canWrite && (

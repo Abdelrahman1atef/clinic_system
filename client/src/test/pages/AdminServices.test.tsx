@@ -186,4 +186,30 @@ describe('<AdminServices>', () => {
     expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
-});
+
+  /** #709: an upgraded installation keeps its own rows, so the owner needs to see which services this change made unbillable. */
+  it('names the retired services and what retirement means, shows the exclusive group, and filters to each (#709)', async () => {
+    const sedation = service({ id: 's3', name: 'IV sedation', name_ar: null, code: null, default_price: '2500.00', exclusive_group: 'sedation', category_id: null, category: null, dental_kind: null });
+    const moderate = service({ id: 's4', name: 'Moderate sedation', name_ar: null, code: null, default_price: '1500.00', exclusive_group: 'sedation', category_id: null, category: null, dental_kind: null });
+    vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [crown, retired, sedation, moderate] });
+    renderAdmin();
+    expect(await screen.findByText('Zirconia crown')).toBeInTheDocument();
+
+    expect(screen.getByText(/Retired services: 1\./)).toBeInTheDocument();
+    expect(screen.getByText(/the server refuses them/)).toBeInTheDocument();
+    expect(screen.getByText(/Exclusive groups: 1 \(sedation\)/)).toBeInTheDocument();
+
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(within(rows[2]).getByText('sedation')).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Show' }), 'retired');
+    expect(screen.getByText('Old filling')).toBeInTheDocument();
+    expect(screen.queryByText('Zirconia crown')).toBeNull();
+    expect(screen.queryByText('IV sedation')).toBeNull();
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Show' }), 'exclusive');
+    expect(screen.getByText('IV sedation')).toBeInTheDocument();
+    expect(screen.getByText('Moderate sedation')).toBeInTheDocument();
+    expect(screen.queryByText('Old filling')).toBeNull();
+  });
+})
