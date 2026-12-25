@@ -92,6 +92,8 @@
   "POST /api/v1/data-requests/:id/extend": "recorded by the data-request service as `data_subject_request`",
   "POST /api/v1/dental-charts/:id/conditions/bulk": "recorded by the dental service, one `tooth_condition` entry (`bulk:`)",
   "POST /api/v1/dental-charts/:id/teeth/status/bulk": "recorded by the dental service, one `tooth_record` entry (`bulk:`)",
+  "POST /api/v1/departments/:id/members": "recorded by the department service as `department` - it knows the before and after of the join",
+  "POST /api/v1/departments/:id/services": "recorded by the department service as `department` - it knows the before and after of the join",
   "POST /api/v1/derm-lesions/:id/observations": "recorded by the dermatology service as `derm_lesion_observation`",
   "POST /api/v1/derm-lesions/:id/photos": "recorded by the dermatology service as `derm_lesion_photo` (and the document upload)",
   "POST /api/v1/domains": "recorded by the tenant-domain service as `tenant_domain`",
