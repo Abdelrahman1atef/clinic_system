@@ -11,11 +11,26 @@ import * as limitService from '../limit/limit.service';
 import { BRANCH_CREATE_FIELDS, BRANCH_UPDATABLE_FIELDS } from './branch.constants';
 import { copyPriceListToNewBranch } from '../service/service.service';
 
-/** 028 (`org.multibranch`): without the module an organisation keeps one active branch. */
+/**
+ * 028 (`org.multibranch`), 079 WP-12 T078-01: the reason a clinic may not open another active branch, or null when it may.
+ *
+ * One function behind both answers, so the refusal a write throws and the eligibility the branch screen reads before it offers the
+ * form can never disagree: the first branch is always allowed, and after it the module decides, naming plan, specialty or a switch
+ * (#115) rather than always the plan.
+ */
+export const secondBranchWithheldReason = async (organization_id: string): Promise<entitlementService.WithheldReason | null> => {
+  if ((await branchRepository.countActive(organization_id)) < 1) return null;
+  return entitlementService.withheldReason(organization_id, 'org.multibranch');
+};
+
+/** What the branch screen asks before it shows the form: can this clinic open another branch, and if not, why not. */
+export const branchCreationEligibility = async (organization_id: string) => {
+  const reason = await secondBranchWithheldReason(organization_id);
+  return { can_create: reason === null, reason };
+};
+
 const assertSecondBranchAllowed = async (organization_id: string) => {
-  if ((await branchRepository.countActive(organization_id)) < 1) return;
-  // #115: the refusal names the condition that is missing (plan, specialty, or a switch) rather than always the plan.
-  const reason = await entitlementService.withheldReason(organization_id, 'org.multibranch');
+  const reason = await secondBranchWithheldReason(organization_id);
   if (reason) throw new AppError(403, WITHHELD_MESSAGES[reason].message, { code: 'module_not_entitled', cause: reason });
 };
 

@@ -13,6 +13,10 @@ export const getBranches = async (req: Request, res: Response) => {
   return successResponse(res, branches);
 };
 
+/** 079 WP-12 T078-01: what the branch screen asks before it offers the form - can this clinic grow, and if not, why. */
+export const getBranchEligibility = async (req: Request, res: Response) =>
+  successResponse(res, await branchService.branchCreationEligibility(currentUser(req).organization_id));
+
 export const getBranch = async (req: Request, res: Response) => {
   const branch = await branchService.getBranch(req.params.id as string, currentUser(req).organization_id);
   return successResponse(res, branch);
