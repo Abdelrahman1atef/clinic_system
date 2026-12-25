@@ -37,6 +37,11 @@ const FAMILIES: { name: string; pattern: RegExp }[] = [
   // The key is the second argument here; its own alternative, or it would read the field name.
   { name: 'fieldError(field, key)', pattern: /\bfieldError\s*\(\s*'[^']*'\s*,\s*'([^']+)'/g },
   { name: 'new AppError(status, key)', pattern: /new AppError\(\s*\d+\s*,\s*'([^']+)'/g },
+  // The one family that bypasses all of the above: a controller answering `errorResponse(res, status, 'key')` itself. Fifteen
+  // codes were reachable only this way and one of them - errors.backup_service_unavailable, from backup.controller.ts - had no
+  // message in either catalogue, so a clinic whose backup service was down read a generic sentence. It is read here so the next
+  // one cannot ship the same way.
+  { name: 'errorResponse(res, status, key)', pattern: /errorResponse\(\s*res\s*,\s*\d+\s*,\s*'([^']+)'/g },
 ];
 
 /**
@@ -104,6 +109,35 @@ describe('every error code the server throws has a message in both catalogues', 
     it(`${language}: no thrown code is missing its message`, () => {
       const catalogue = readCatalogue(language);
       const missing = [...codes].filter((code) => !INTERNAL_ONLY.includes(code) && !hasMessage(catalogue, code)).sort();
+      expect(missing).toEqual([]);
+    });
+  }
+});
+
+/**
+ * The same defect on the success side, which this test did not look at: a handler that answers `successResponse(res, data,
+ * 'messages.x')` with no `messages.x` in the catalogue shows the clerk a generic sentence after a save that actually worked.
+ * The key is the third argument, so it is read as a `messages.*` literal rather than by position, and every one of them must
+ * exist in both catalogues. The floor keeps a regex that has stopped matching from passing quietly.
+ */
+const SUCCESS_KEY = /'(messages\.[a-z0-9_]+)'/g;
+const successKeys = new Set<string>();
+for (const file of sourceFiles) {
+  for (const match of fs.readFileSync(file, 'utf8').matchAll(SUCCESS_KEY)) successKeys.add(match[1]);
+}
+
+describe('every success message the server returns has a message in both catalogues', () => {
+  it('reads a believable number of success keys', () => {
+    // 250 is an erosion guard, not a dead-regex alarm: the tree carries 267 keys today, so a regex that stopped matching fails
+    // here, and so does a regression that removed a whole module's worth of success messages while leaving the scan looking
+    // healthy. A handful of legitimate removals stays under it. Raise it with the tree, and say what it was measured against.
+    expect(successKeys.size).toBeGreaterThan(250);
+  });
+
+  for (const language of ['en', 'ar']) {
+    it(`${language}: no success key is missing its message`, () => {
+      const catalogue = readCatalogue(language);
+      const missing = [...successKeys].filter((key) => !hasMessage(catalogue, key)).sort();
       expect(missing).toEqual([]);
     });
   }

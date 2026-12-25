@@ -101,6 +101,8 @@ import tenantDomainRoutes from './modules/tenant-domain/tenant-domain.routes';
 import internalRouter from './internal.router';
 import clientErrorRoutes from './modules/client-error/client-error.routes';
 import patientImportRoutes from './modules/patient-import/patient-import.routes';
+// 079 WP-18 T108/T109: purchasing - requests, quotes, versioned orders, and the approval that commits one.
+import procurementRoutes from './modules/procurement/procurement.routes';
 import { mountDevClockRoutes, mountDevRoutes } from './modules/dev/dev.routes';
 import platformRouter from './platform.router';
 import publicRouter from './public.router';
@@ -383,6 +385,8 @@ app.use('/api/v1/client-errors', clientErrorRoutes);
 // 026 US5 (D21, FR-043): the patient-import module — Patients Import (Owner, Admin). Every write records its own
 // audit entries (apply's per-patient creates, undo's deletes); `patient-imports` is not in the audit registry.
 app.use('/api/v1/patient-imports', patientImportRoutes);
+// 079 WP-18 T108/T109: purchasing. The router guards every route with procurement:read or procurement:prepare.
+app.use('/api/v1/procurement', procurementRoutes);
 
 // Development only: one-click sign-in (/api/v1/dev/quick-login). Mounted solely when DEV_QUICK_LOGIN=true AND
 // NODE_ENV is explicitly 'development' — never under test or production (modules/dev/dev.constants.ts).

@@ -1016,6 +1016,9 @@ model AccountingSupplier {
   book            AccountingBook           @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
   receipts        AccountingStockReceipt[]
   bills           AccountingSupplierBill[]
+  // 079 WP-18: the purchasing documents that name this supplier. Prisma requires both sides of a relation; this adds no column.
+  procurement_quotes ProcurementQuote[]
+  procurement_orders ProcurementOrder[]
 
   @@unique([organization_id, book_id, id])
   @@unique([organization_id, book_id, code])
@@ -7588,6 +7591,9 @@ model CatalogItem {
   stock_items     AccountingStockItem[]
   barcodes        CatalogItemBarcode[]
   units           CatalogItemUnit[]
+  /// 079 WP-18: the purchasing lines that name this item (T108/T109).
+  procurement_request_lines        ProcurementRequestLine[]
+  procurement_order_revision_lines ProcurementOrderRevisionLine[]
 
   @@unique([organization_id, sku])
   @@unique([organization_id, id])
@@ -7631,4 +7637,207 @@ model CatalogItemUnit {
   @@unique([organization_id, catalog_item_id, name])
   @@index([organization_id, catalog_item_id])
   @@map("catalog_item_units")
+}
+
+// ---------------------------------------------------------------------------
+// 079 WP-18 T108/T109: purchasing requests, quotes and versioned orders.
+//
+// WP-local by request of the item-register owner: nothing here adds a field to
+// the item. `catalog_item_id` points at the item register (WP-16 T099-01, merged
+// as #730) through a composite foreign key on (organization_id, catalog_item_id)
+// against catalog_items(organization_id, id), because the register is
+// organisation-scoped and keyed on that pair. It stays nullable: a purchasing
+// line may describe something the clinic has never catalogued, and a row that
+// names no item is a free-text line rather than a broken reference.
+//
+// Supplier identity is settled and the code enforces it: AccountingSupplier is the single financial identity, WP-18 owns
+// terms, lead times, contacts and quote records in its own tables, and no column was added to accounting_suppliers. The
+// reference is book-scoped, not organisation-scoped: `book_id` is mandatory here and the composite foreign key points at
+// accounting_suppliers(organization_id, book_id, id), because that is how every receipt and bill names a supplier. An
+// unactivated book is enough - `stockBook` (costs.service.ts:38) creates one on the first stock write, and creating a
+// supplier goes through it - so a clinic that has never done bookkeeping can still buy.
+//
+// Money is integer minor units and quantity is milli-units, matching the stock
+// tables in the accounting module (money-digits), so a purchasing total can be
+// compared with a receipt without a float ever appearing in between.
+// ---------------------------------------------------------------------------
+
+model ProcurementRequest {
+  id              String                    @id @default(uuid()) @db.Uuid
+  organization_id String                    @db.Uuid
+  reference       String                    @db.VarChar(40)
+  status          String                    @db.VarChar(24)
+  currency        String                    @db.VarChar(3)
+  needed_by       DateTime?                 @db.Date
+  note            String?                   @db.VarChar(500)
+  requested_by    String                    @db.Uuid
+  submitted_at    DateTime?
+  awarded_quote_id String?                  @db.Uuid
+  created_at      DateTime                  @default(now())
+  updated_at      DateTime                  @updatedAt
+  lines           ProcurementRequestLine[]
+  quotes          ProcurementQuote[]
+  orders          ProcurementOrder[]
+  awarded_quote   ProcurementQuote?          @relation("ProcurementRequestAward", fields: [organization_id, awarded_quote_id], references: [organization_id, id], onDelete: Restrict)
+
+  @@unique([organization_id, id])
+  @@unique([organization_id, reference])
+  @@index([organization_id, status, created_at])
+  @@map("procurement_requests")
+}
+
+model ProcurementRequestLine {
+  id              String                  @id @default(uuid()) @db.Uuid
+  organization_id String                  @db.Uuid
+  request_id      String                  @db.Uuid
+  line_number     Int
+  /// Nullable: a line may describe something the clinic has never catalogued.
+  catalog_item_id String?                 @db.Uuid
+  description     String                  @db.VarChar(300)
+  quantity_milli  BigInt
+  unit            String                  @db.VarChar(24)
+  note            String?                 @db.VarChar(300)
+  request         ProcurementRequest      @relation(fields: [organization_id, request_id], references: [organization_id, id], onDelete: Restrict)
+  /// The item this line names, when it names one. Composite because the register is keyed on (organization_id, id).
+  catalog_item    CatalogItem?            @relation(fields: [organization_id, catalog_item_id], references: [organization_id, id], onDelete: Restrict)
+  quote_lines     ProcurementQuoteLine[]
+
+  /// The pair the quote line's foreign key points at; without it prisma validate fails with P1012.
+  @@unique([organization_id, id])
+  @@unique([organization_id, request_id, line_number], map: "procurement_request_lines_request_line_key")
+  @@map("procurement_request_lines")
+}
+
+model ProcurementQuote {
+  id              String                    @id @default(uuid()) @db.Uuid
+  organization_id String                    @db.Uuid
+  request_id      String                    @db.Uuid
+  /// The book the supplier resolves inside. An unactivated book is supported, but the reference is book-scoped because
+  /// AccountingSupplier is keyed (organization_id, book_id, id) and every bill and receipt names it through the book.
+  book_id         String                    @db.Uuid
+  supplier_ref    String                    @db.Uuid
+  supplier_name   String                    @db.VarChar(200)
+  currency        String                    @db.VarChar(3)
+  valid_until     DateTime?                 @db.Date
+  freight_minor   BigInt                    @default(0)
+  discount_minor  BigInt                    @default(0)
+  status          String                    @db.VarChar(24)
+  received_on     DateTime                  @db.Date
+  note            String?                   @db.VarChar(500)
+  created_by      String                    @db.Uuid
+  created_at      DateTime                  @default(now())
+  request         ProcurementRequest        @relation(fields: [organization_id, request_id], references: [organization_id, id], onDelete: Restrict)
+  supplier        AccountingSupplier        @relation(fields: [organization_id, book_id, supplier_ref], references: [organization_id, book_id, id], onDelete: Restrict)
+  lines           ProcurementQuoteLine[]
+  awarded_by      ProcurementRequest[]       @relation("ProcurementRequestAward")
+
+  @@unique([organization_id, id])
+  @@index([organization_id, request_id])
+  @@map("procurement_quotes")
+}
+
+model ProcurementQuoteLine {
+  id               String                  @id @default(uuid()) @db.Uuid
+  organization_id  String                  @db.Uuid
+  quote_id         String                  @db.Uuid
+  request_line_id  String                  @db.Uuid
+  quantity_milli   BigInt
+  /// The unit the supplier quoted in - NOT NULL, because a quote that does not say what unit it quotes is how 500 g becomes
+  /// 500 kg. The service copies the request line's unit when the caller leaves it out and reports which lines it assumed.
+  /// Nothing converts it here: catalog_item_units on the item register is the only conversion, and it lands separately.
+  unit             String                  @db.VarChar(24)
+  unit_price_minor BigInt
+  lead_time_days   Int?
+  note             String?                 @db.VarChar(300)
+  quote            ProcurementQuote        @relation(fields: [organization_id, quote_id], references: [organization_id, id], onDelete: Restrict)
+  request_line     ProcurementRequestLine  @relation(fields: [organization_id, request_line_id], references: [organization_id, id], onDelete: Restrict)
+
+  @@unique([organization_id, quote_id, request_line_id], map: "procurement_quote_lines_quote_line_key")
+  @@map("procurement_quote_lines")
+}
+
+model ProcurementOrder {
+  id                  String                     @id @default(uuid()) @db.Uuid
+  organization_id     String                     @db.Uuid
+  request_id          String?                    @db.Uuid
+  book_id             String                     @db.Uuid
+  supplier_ref        String                     @db.Uuid
+  supplier_name       String                     @db.VarChar(200)
+  currency            String                     @db.VarChar(3)
+  status              String                     @db.VarChar(24)
+  current_revision_no Int
+  /// The revision the approver actually approved. A commit is refused unless it equals current_revision_no.
+  approved_revision_no Int?
+  committed_at        DateTime?
+  created_by          String                     @db.Uuid
+  created_at          DateTime                   @default(now())
+  updated_at          DateTime                   @updatedAt
+  request             ProcurementRequest?        @relation(fields: [organization_id, request_id], references: [organization_id, id], onDelete: Restrict)
+  supplier            AccountingSupplier         @relation(fields: [organization_id, book_id, supplier_ref], references: [organization_id, book_id, id], onDelete: Restrict)
+  revisions           ProcurementOrderRevision[]
+  approvals           ProcurementOrderApproval[]
+
+  @@unique([organization_id, id])
+  @@index([organization_id, status, created_at])
+  @@map("procurement_orders")
+}
+
+model ProcurementOrderRevision {
+  id              String                        @id @default(uuid()) @db.Uuid
+  organization_id String                        @db.Uuid
+  order_id        String                        @db.Uuid
+  revision_no     Int
+  currency        String                        @db.VarChar(3)
+  subtotal_minor  BigInt
+  freight_minor   BigInt                        @default(0)
+  discount_minor  BigInt                        @default(0)
+  total_minor     BigInt
+  change_note     String?                       @db.VarChar(500)
+  created_by      String                        @db.Uuid
+  created_at      DateTime                      @default(now())
+  order           ProcurementOrder              @relation(fields: [organization_id, order_id], references: [organization_id, id], onDelete: Restrict)
+  lines           ProcurementOrderRevisionLine[]
+  approvals       ProcurementOrderApproval[]
+
+  /// The pair the revision line's and the approval's foreign keys point at; without it prisma validate fails with P1012.
+  @@unique([organization_id, id])
+  @@unique([organization_id, order_id, revision_no], map: "procurement_order_revisions_order_revision_key")
+  @@map("procurement_order_revisions")
+}
+
+model ProcurementOrderRevisionLine {
+  id               String                   @id @default(uuid()) @db.Uuid
+  organization_id  String                   @db.Uuid
+  revision_id      String                   @db.Uuid
+  line_number      Int
+  catalog_item_id  String?                  @db.Uuid
+  description      String                   @db.VarChar(300)
+  quantity_milli   BigInt
+  unit             String                   @db.VarChar(24)
+  unit_price_minor BigInt
+  line_total_minor BigInt
+  revision         ProcurementOrderRevision @relation(fields: [organization_id, revision_id], references: [organization_id, id], onDelete: Restrict, map: "procurement_order_rev_lines_org_revision_fkey")
+  /// The item this revision line names, when it names one; nullable for the same reason as the request line.
+  catalog_item      CatalogItem?             @relation(fields: [organization_id, catalog_item_id], references: [organization_id, id], onDelete: Restrict)
+
+  @@unique([organization_id, revision_id, line_number], map: "procurement_order_rev_lines_rev_line_key")
+  @@map("procurement_order_revision_lines")
+}
+
+model ProcurementOrderApproval {
+  id              String                   @id @default(uuid()) @db.Uuid
+  organization_id String                   @db.Uuid
+  order_id        String                   @db.Uuid
+  revision_id     String                   @db.Uuid
+  revision_no     Int
+  decision        String                   @db.VarChar(16)
+  decided_by      String                   @db.Uuid
+  decided_at      DateTime                 @default(now())
+  note            String?                  @db.VarChar(500)
+  order           ProcurementOrder         @relation(fields: [organization_id, order_id], references: [organization_id, id], onDelete: Restrict)
+  revision        ProcurementOrderRevision @relation(fields: [organization_id, revision_id], references: [organization_id, id], onDelete: Restrict)
+
+  /// One decision per revision: a second approver cannot quietly overwrite the first.
+  @@unique([organization_id, order_id, revision_id], map: "procurement_order_approvals_revision_key")
+  @@map("procurement_order_approvals")
 }

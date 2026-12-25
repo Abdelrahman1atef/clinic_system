@@ -624,6 +624,10 @@ jobs:
       # that the baseline has never seen. Read that file's _readme before changing it.
       - run: node scripts/check-schema-drift.mjs
         working-directory: server
+      # Every foreign key must point at columns the database made unique; prisma validate proves the Prisma side of that
+      # and says nothing about the raw SQL, where a bad pair is refused only at migrate deploy.
+      - run: node scripts/check-foreign-keys.mjs
+        working-directory: server
       - run: node scripts/check-migration-safety.mjs
         working-directory: server
       - run: node scripts/check-migration-safety.mjs --all

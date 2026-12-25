@@ -35,6 +35,11 @@ export const KEEP = [
 
 /** Removed when a clinic is deleted (in `deletionOrder()`). */
 export const DELETE = [
+  // 079 WP-18 T108/T109: purchasing documents leave with the clinic. They are not permanent records - the financial
+  // consequence of a purchase lands in accounting's supplier bills, which are kept - so an order is deleted here
+  // children-first with the request and quotes it came from.
+  'ProcurementOrderApproval', 'ProcurementOrderRevisionLine', 'ProcurementOrderRevision', 'ProcurementOrder',
+  'ProcurementQuoteLine', 'ProcurementQuote', 'ProcurementRequestLine', 'ProcurementRequest',
   'Role', 'RolePermission', 'UserRole', 'Room', 'WorkingHours', 'Holiday', 'Service', 'Patient', 'Appointment',
   'ProviderSchedule', 'WaitlistEntry', 'Encounter', 'Diagnosis', 'ClinicalCatalogItem', 'Procedure', 'SequenceCounter',
   'DentalChart', 'ToothRecord', 'ToothCondition', 'ToothProcedure', 'TreatmentPlan', 'TreatmentPhase', 'PlannedProcedure',

@@ -502,7 +502,8 @@
     "transition_not_available": "This clinic cannot move to that access state from where it is now.",
     "transition_stale": "Someone else changed this clinic's access after you opened this screen. Reload and try again.",
     "transition_refused": "The switch was refused because a required check did not pass. The preview names each one.",
-    "transition_moved_stock": "The switch was refused because it would have changed stock or ledger records. A licence change never moves them."
+    "transition_moved_stock": "The switch was refused because it would have changed stock or ledger records. A licence change never moves them.",
+    "backup_service_unavailable": "The backup service is not responding. Try again in a few minutes; if it keeps failing, contact support."
   },
   "messages": {
     "care_episode_taken_over": "Visit responsibility transferred successfully.",
@@ -776,7 +777,14 @@
     "return_requested": "Return requested",
     "return_approved": "Return approved - the credit note was issued",
     "return_declined": "Return declined",
-    "return_withdrawn": "Return withdrawn"
+    "return_withdrawn": "Return withdrawn",
+    "procurement_request_saved": "Request saved",
+    "procurement_quote_saved": "Quote saved",
+    "procurement_order_approved": "Order approved",
+    "procurement_order_committed": "Order sent to the supplier",
+    "procurement_order_revision_saved": "Revision saved",
+    "credit_requested": "Credit note requested",
+    "procurement_order_created": "Order created"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -2316,5 +2324,31 @@
     "unit_not_found": "The item has no such unit",
     "unit_ratio_invalid": "A unit's ratio must be two positive whole numbers",
     "conversion_lossy": "That quantity does not convert exactly from {{from}} to {{to}}"
+  },
+  "procurement": {
+    "amount_too_large": "This amount is too large to record. Check the quantity and the price.",
+    "discount_not_negative": "A discount cannot be negative.",
+    "freight_not_negative": "Freight cannot be negative. Leave it empty when there is none.",
+    "order_already_committed": "This order has already been sent to the supplier. Write a new revision instead of changing the committed one.",
+    "order_cancelled": "This order was cancelled. It cannot be approved, changed or sent.",
+    "order_not_approved": "This order has not been approved yet. Get it approved before committing it to the supplier.",
+    "order_not_found": "This purchase order no longer exists. Refresh the list and open it again.",
+    "order_revision_not_approved": "This order was changed after it was approved. Approve the current revision before committing it.",
+    "price_not_negative": "A price cannot be negative.",
+    "quantity_positive": "Enter a quantity greater than zero.",
+    "quote_currency_mismatch": "This quote is in a different currency from the request. Record it in the request's currency, or start a new request.",
+    "quote_line_other_request": "One of the quoted lines belongs to a different purchase request. Quote only this request's lines.",
+    "quote_other_request": "That quote belongs to a different purchase request. Choose a quote from this request.",
+    "request_already_converted": "This request has already been turned into an order. Open that order instead of awarding again.",
+    "request_cancelled": "This request was cancelled, so it cannot take a quote. Start a new request if you still need the items.",
+    "request_has_no_quotes": "This request has no quotes yet. Record a supplier's quote before choosing one.",
+    "request_needs_lines": "A purchase request needs at least one item line before it can be saved.",
+    "request_not_awardable": "Only a request that has been sent can be turned into an order. Send this one first.",
+    "request_not_draft": "Only a draft request can be sent. This one has already been sent or closed.",
+    "request_not_found": "This purchase request no longer exists. Refresh the list and open it again.",
+    "revision_already_decided": "This revision has already been approved or rejected. Open the order to see the decision.",
+    "revision_not_found": "That revision of the purchase order is not here any more. Open the order again to see its current revision.",
+    "revision_superseded": "A newer revision of this order exists. Open the order and decide on its current revision.",
+    "total_not_negative": "The discount is larger than the order's value, so the total would be below zero. Reduce the discount."
   }
 }

@@ -268,6 +268,11 @@ export const ENTITY_TYPES = [
     // approve, decline, end, and — with the operator in `impersonator_id` — every request made inside it) and
     // `announcement_dismissal` (POST /announcements/:id/dismiss). Second-factor events are `update`s of the `user`.
     'support_access', 'support_session', 'announcement_dismissal',
+    // 079 WP-18 T108/T109: purchasing, recorded by `procurement.service.ts` inside each write's transaction - the request,
+    // its quote, the order and the revision a decision is bound to. The routes are in unresolved-routes.json for the same
+    // reason: there is no AUDITED_RESOURCES entry, because the middleware records a row after the fact while the service
+    // records it as part of the write.
+    'procurement_request', 'procurement_quote', 'procurement_order', 'procurement_order_revision',
     // 032 (MVP v1.27 §25 part 3): recorded by the subscription service — `subscription` (checkout, change, cancel,
     // resume, card) and `platform_invoice` (the Owner's download of a tax invoice is not recorded; issues and payments are).
     'subscription', 'platform_invoice',
