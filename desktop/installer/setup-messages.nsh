@@ -4,6 +4,11 @@
 ;
 ; A value inside a sentence is a variable, read when the box is shown: `$R0` the recovery code, `$0` the step that stopped, `$R8` the old copy's folder.
 !macro SetupMessageStrings
+  ; #741: the first thing the setup says when Windows did not give it an administrator's token. It names the exact action, because "run as administrator"
+  ; is a thing to do to a file, not a setting, and a person who has just double-clicked the setup needs to be told which click to use instead.
+  LangString MsgNeedAdministrator ${LANG_ENGLISH} "KelanCare is not installed yet, and it cannot be installed from this window: the setup installs Windows services and writes to C:\Program Files and C:\ProgramData, which only an administrator can do.$\r$\n$\r$\nClose this setup, then run it as administrator: right-click the setup file you downloaded and choose Run as administrator."
+  LangString MsgNeedAdministrator ${LANG_ARABIC} "لم يُثبَّت KelanCare بعد، ولا يمكن تثبيته من هذه النافذة: التثبيت ينشئ خدمات Windows ويكتب في C:\Program Files وC:\ProgramData، ولا يفعل ذلك إلا مسؤول الجهاز.$\r$\n$\r$\nأغلق هذا التثبيت، ثم شغّله كمسؤول: انقر بزر الفأرة الأيمن على ملف التثبيت الذي نزّلته واختر «تشغيل كمسؤول»."
+
   LangString MsgRecoveryCode ${LANG_ENGLISH} "Write this down - it is how this clinic's administrator password is reset if it is ever lost.$\r$\n$\r$\n$R0$\r$\n$\r$\nIt is also in C:\ProgramData\Kelancare\Configuration\recovery-code.txt, which only administrators can read. If the code and that file are both lost, the way back in is a restore from backup.$\r$\n$\r$\n$ResetToolNote"
   LangString MsgRecoveryCode ${LANG_ARABIC} "اكتب هذا الرمز واحتفظ به. ستحتاجه لإعادة تعيين كلمة مرور مدير العيادة إن فُقدت.$\r$\n$\r$\n$R0$\r$\n$\r$\nالرمز محفوظ أيضًا في C:\ProgramData\Kelancare\Configuration\recovery-code.txt، ولا يقرأ هذا الملف إلا مسؤولو الجهاز. إن فُقد الرمز والملف معًا فالطريق الوحيد للعودة هو الاستعادة من نسخة احتياطية.$\r$\n$\r$\n$ResetToolNote"
 

@@ -55,6 +55,8 @@ Var OldFolderTry
 !ifndef BUILD_UNINSTALLER
 Var ResetToolMissing
 Var ResetToolNote
+; #741: 1 once `RequireSetupElevation` has read the token. Declared in the pass that uses it, for the reason above.
+Var IsSetupElevated
 !endif
 ; 1 once the uninstall has opened its own result file, so a macro shared with the setup knows whether `$9` is a handle it may seek.
 Var UninstallResultOpen
@@ -161,6 +163,47 @@ Var UninstallResultOpen
 ; these functions are never called - which is `warning 6010`, and that compile treats a warning as an error.
 !ifndef BUILD_UNINSTALLER
 
+; #741: the setup installs services, writes under `Program Files` and `ProgramData` and edits the machine's hosts file, so it can only run in a process
+; whose token is elevated. `nsis.perMachine` makes electron-builder compile `RequestExecutionLevel admin`, and Windows asks for it before `.onInit` runs -
+; this is the second line of that defence, for the setup whose manifest did not survive (a repackaged file, a policy that strips it, a wrapper that
+; re-launches it): the person is told in their own language, in the first second, instead of reading a log to learn that step 1 of 9 stopped.
+;
+; `TokenElevation` and not `UserInfo::GetAccountType`: that plugin answers whether the *account* is an administrator, and an administrator's filtered
+; token carries the group deny-only - which is exactly the case this has to catch. Nothing here touches the machine.
+Function RequireSetupElevation
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  StrCpy $IsSetupElevated "0"
+  System::Call 'kernel32::GetCurrentProcess() p .r0'
+  System::Call 'kernel32::OpenProcessToken(p r0, i 0x0008, *p .r1) i .r2'
+  ${If} $2 != 0
+    ; TokenElevation (20) is a DWORD, and it is nonzero when the token is elevated.
+    System::Call 'advapi32::GetTokenInformation(p r1, i 20, *i .r3, i 4, *i .r4) i .r5'
+    ${If} $5 != 0
+      StrCpy $IsSetupElevated "$3"
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r1)'
+  ${EndIf}
+  ${If} $IsSetupElevated == "0"
+    ; A silent install has nobody to read a box, and a box in a script waits forever for a click: there the exit code is the whole answer.
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgNeedAdministrator)"
+    ${EndIf}
+    SetErrorLevel 5
+    Quit
+  ${EndIf}
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
 Function ValidateAnswersFromEnvironment
   ReadEnvStr $ClinicNameEn "KELANCARE_CLINIC_NAME"
   ReadEnvStr $ClinicNameAr "KELANCARE_CLINIC_NAME_AR"
@@ -234,6 +277,9 @@ FunctionEnd
     ${EndIf}
     Quit
   ${EndIf}
+  ; #741: before the pages, before any file, before any registry key of this installation is written - and after the two lines above, because a message
+  ; about administrator rights is worth nothing in a language the person did not choose, and `/VALIDATEANSWERS` writes one file in $TEMP and leaves.
+  Call RequireSetupElevation
 !macroend
 
 ; The wizard's one page. Silent installs skip it, and `CreateOwnerStep` then takes the same five values from the environment.

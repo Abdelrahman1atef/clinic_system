@@ -112,6 +112,31 @@ function Assert-ServiceLogonAccount {
 }
 
 <#
+  The rights a `principal:rights` entry asks for, as the bits an ACE carries: `F` full, `M` modify, `RX` read and run, `R` read, `W` write. `RX` is
+  matched before `R`, and the two guards around each letter keep `R` from matching inside `RX`.
+#>
+function Get-RightsMask {
+  param([string]$Rights)
+  $bits = @{ 'F' = 0x1F01FF; 'M' = 0x1301BF; 'RX' = 0x1200A9; 'R' = 0x120089; 'W' = 0x120116 }
+  $mask = 0
+  foreach ($letter in @('RX', 'F', 'M', 'W', 'R')) {
+    if ($Rights -match ('(?<![A-Z])' + $letter + '(?![A-Z])')) { $mask = $mask -bor $bits[$letter] }
+  }
+  return $mask
+}
+
+<#
+  The SID a principal in a set stands for, or empty when this machine cannot resolve it. A set entry is either `*S-1-5-...` or an account name, and an
+  ACL hands back SecurityIdentifiers, so the comparison has to be made on one of the two forms.
+#>
+function Get-PrincipalSid {
+  param([string]$Principal)
+  if ($Principal.StartsWith('*')) { return $Principal.Substring(1).ToUpperInvariant() }
+  try { return ((New-Object System.Security.Principal.NTAccount($Principal)).Translate([System.Security.Principal.SecurityIdentifier])).Value.ToUpperInvariant() }
+  catch { return '' }
+}
+
+<#
   The complete set for one shared directory, as `principal:rights` strings for `icacls`. `-Directory` is the name the directory has in the layout, not
   its path, because the set is about the role the directory plays.
 
@@ -132,6 +157,13 @@ function Get-InstanceAclGrants {
     [string[]]$GatewayAccounts = @(),
     [string]$InstallerAccount = ''
   )
+  # An empty account is not a principal. It would make the entry `:(OI)(CI)M`, which is a grant with nothing to grant - the same malformed command as a
+  # `/remove:g` with no principal after it, and the same meaningless "Successfully processed 0 files" back. `$env:USERNAME` is empty often enough in the
+  # environment an installer's `nsExec` hands to PowerShell that this is not hypothetical (#741).
+  $ApiAccounts = @($ApiAccounts | Where-Object { $_ -ne '' })
+  $RecoveryAccounts = @($RecoveryAccounts | Where-Object { $_ -ne '' })
+  $GatewayAccounts = @($GatewayAccounts | Where-Object { $_ -ne '' })
+
   # A file has nothing to inherit into, so the inheritance flags are the directory's shape and not the file's: `(OI)(CI)` on `.env` is a set of
   # instructions about children it will never have, and `icacls` records it as if it meant something.
   $inheritance = ':(OI)(CI)'
@@ -164,7 +196,105 @@ function Get-InstanceAclGrants {
       foreach ($account in $RecoveryAccounts) { $grants += ($account + ':R') }
     }
   }
-  return $grants
+  # One entry per principal (#741). A caller can name the same account twice - on a machine where the services are not registered yet, the account
+  # running the install is also the API account - and the set then asked for two explicit entries on the same directory for the same person, one
+  # `FullControl` and one `Read`. The strongest of the two is the one kept, because that is what the pair adds up to.
+  $byPrincipal = @{}
+  $order = @()
+  foreach ($entry in $grants) {
+    $principal = $entry.Substring(0, $entry.LastIndexOf(':'))
+    $rights = $entry.Substring($entry.LastIndexOf(':') + 1)
+    $key = Get-PrincipalSid $principal
+    if ($key -eq '') { $key = $principal.ToUpperInvariant() }
+    $mask = Get-RightsMask $rights
+    if (-not $byPrincipal.ContainsKey($key)) {
+      $byPrincipal[$key] = @{ Entry = $entry; Mask = $mask }
+      $order += $key
+      continue
+    }
+    if ($mask -gt $byPrincipal[$key].Mask) { $byPrincipal[$key] = @{ Entry = $entry; Mask = $mask } }
+  }
+  $collapsed = @()
+  foreach ($key in $order) { $collapsed += $byPrincipal[$key].Entry }
+  return $collapsed
+}
+
+<#
+  What the ACL actually says, read back rather than inferred from an exit code (#741). `icacls` answers "Successfully processed 0 files; Failed
+  processing 0 files" for a command that had nothing to act on and exits non-zero for it, so its exit code cannot tell "the set was written" from "the
+  command did nothing". This asks the directory itself: the inheritance is gone, every principal in the set holds the rights the set asked for, and with
+  `-Only` nobody outside the set holds anything. The message names the path and the principal, so the step that catches it reports the cause instead of a
+  guess at one.
+#>
+function Assert-AclGrants {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)][string[]]$Grant,
+    [switch]$Only,
+    [switch]$RequireProtected,
+    [string]$Because = ''
+  )
+  if (-not (Test-Path -LiteralPath $Path)) { throw ('there is no ' + $Path + ' to read the permissions back from') }
+  $acl = Get-Acl -LiteralPath $Path
+  if ($RequireProtected -and -not $acl.AreAccessRulesProtected) { throw ('the permissions on ' + $Path + ' still inherit from the folder above, so the set written there is not the set in force') }
+  $aces = @()
+  foreach ($rule in $acl.Access) {
+    if ($rule.AccessControlType -ne 'Allow') { continue }
+    $sid = ''
+    try { $sid = ($rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier])).Value.ToUpperInvariant() } catch { $sid = '' }
+    $aces += [pscustomobject]@{ Sid = $sid; Name = ([string]$rule.IdentityReference.Value).ToUpperInvariant(); Mask = [int]$rule.FileSystemRights }
+  }
+  $namedSids = @{}
+  $namedNames = @{}
+  foreach ($entry in $Grant) {
+    $principal = $entry.Substring(0, $entry.LastIndexOf(':'))
+    $rights = $entry.Substring($entry.LastIndexOf(':') + 1)
+    $sid = Get-PrincipalSid $principal
+    if ($sid -ne '') { $namedSids[$sid] = $true }
+    $namedNames[$principal.ToUpperInvariant()] = $true
+    $want = Get-RightsMask $rights
+    $have = 0
+    foreach ($ace in $aces) {
+      # By SID, and by the name the ACE carries: an account name in a set resolves through the same lookup `icacls` used, but a machine can answer
+      # the two differently, and a check that fails over that would fail an install for nothing.
+      if ($sid -ne '' -and $ace.Sid -eq $sid) { $have = $have -bor $ace.Mask }
+      elseif ($ace.Name -eq $principal.ToUpperInvariant()) { $have = $have -bor $ace.Mask }
+    }
+    if (($have -band $want) -ne $want) {
+      throw ('the permissions on ' + $Path + ' do not give ' + $principal + ' ' + $rights + ' after they were written: it holds 0x' + $have.ToString('X') + ', which does not contain 0x' + $want.ToString('X'))
+    }
+  }
+  if ($Only) {
+    foreach ($ace in $aces) {
+      if ($namedSids.ContainsKey($ace.Sid) -or $namedNames.ContainsKey($ace.Name)) { continue }
+      throw ('the permissions on ' + $Path + ' still give ' + $ace.Name + ' access, and the set does not name it' + $Because)
+    }
+  }
+}
+
+<#
+  The principals the removal asked for, read back: none of them may still hold an entry. A removal that never ran and one that changed nothing look the same
+  from the outside, and `icacls` exits non-zero for both, so the directory is the only witness (#741).
+#>
+function Assert-AclAbsent {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)][string[]]$Principals,
+    [string]$Because = ''
+  )
+  if ($Principals.Count -eq 0) { return }
+  $acl = Get-Acl -LiteralPath $Path
+  foreach ($rule in $acl.Access) {
+    if ($rule.IsInherited) { continue }
+    $sid = ''
+    try { $sid = ('*' + ($rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier])).Value).ToUpperInvariant() } catch { $sid = '' }
+    if ($sid -eq '') { continue }
+    foreach ($principal in $Principals) {
+      if ($sid -eq $principal.ToUpperInvariant()) {
+        throw ('the permissions on ' + $Path + ' still give ' + $rule.IdentityReference.Value + ' access, and the set does not name it' + $Because)
+      }
+    }
+  }
 }
 
 <#
@@ -172,7 +302,7 @@ function Get-InstanceAclGrants {
   an ACE that was granted explicitly, and `/grant:r` replaces only the entries for the principals it names. So "inheritance removed, then the set" left
   an explicit grant for anybody who was not in the set, and said it had not. On the machines this has run on that was harmless because every ACE the
   old scripts wrote is in the new set - and a machine upgraded from a layout that granted somebody else would have kept that grant, quietly, in a
-  directory holding patient data. The explicit entries that are not in the set are removed first, by SID.
+  directory holding patient data. The entries that are not in the set - explicit and inherited alike - are removed first, by SID.
 #>
 function Set-InstanceDirectoryAcl {
   param(
@@ -216,18 +346,33 @@ function Set-InstanceDirectoryAcl {
     if ($keep -contains $asName.ToLowerInvariant()) { continue }
     if ($asSid -ne '') { $remove += $asSid }
   }
-  if ($remove.Count -gt 0) {
-    $removeArgs = @($Path, '/remove:g') + @($remove | Select-Object -Unique)
-    # Cleared before the call and read after the `finally`, here and at the other two calls in this file (#606). Either half alone reports a grant that was
-    # not written: a command that never started leaves the last command's 0 in `$LASTEXITCODE`, and reading inside the `try` leaves the last call's in `$code`.
-    $global:LASTEXITCODE = $null
-    $previous = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    try { $output = & icacls.exe @removeArgs 2>&1 | ForEach-Object { "$_" } }
-    finally { $ErrorActionPreference = $previous }
-    $code = $LASTEXITCODE
-    if ($code -ne 0) { throw ('icacls ' + $Path + ' /remove:g failed: ' + ($output -join "`n")) }
+  # The entries that are not in the set, taken off with the ACL itself rather than with `icacls` (#741). An orphaned service SID - the account of a
+  # service that has been uninstalled - is one `icacls /remove:g` will not resolve, so it answers "Successfully processed 0 files; Failed processing 0
+  # files" and changes nothing: that is how a machine which reinstalled its services kept two `S-1-5-80-...` grants on `Uploads` through every run.
+  # `Get-Acl` and `Set-Acl` take a rule off by SID without resolving it, and the read-back below is what decides whether it worked.
+  #
+  # An inherited entry is taken off here too, and it is not a detail of the fixture: `Uploads` inherits from `ProgramData` the moment step 1 creates it, and
+  # a directory this function has finished with holds no grant it did not write. `/inheritance:r` below removes inherited entries, but it does nothing to
+  # an ACL that is already protected, so an entry inherited before that protection was set would otherwise stay for the life of the installation.
+  $remove = @($remove | Where-Object { $_ -ne '' } | Select-Object -Unique)
+  $acl = Get-Acl -LiteralPath $Path
+  $changed = $false
+  if (@($acl.Access | Where-Object { $_.IsInherited }).Count -gt 0) {
+    $acl.SetAccessRuleProtection($true, $false)
+    $changed = $true
   }
+  foreach ($rule in @($acl.Access)) {
+    if ($rule.IsInherited) { continue }
+    if ($rule.AccessControlType -eq 'Deny') { continue }
+    $sid = ''
+    try { $sid = '*' + $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $sid = '' }
+    if ($sid -eq '') { continue }
+    if ($remove -notcontains $sid) { continue }
+    $acl.RemoveAccessRule($rule) | Out-Null
+    $changed = $true
+  }
+  if ($changed) { Set-Acl -LiteralPath $Path -AclObject $acl }
+  if ($remove.Count -gt 0) { Assert-AclAbsent -Path $Path -Principals $remove }
 
   $icaclsArgs = @($Path, '/inheritance:r')
   $first = $true
@@ -244,6 +389,9 @@ function Set-InstanceDirectoryAcl {
   finally { $ErrorActionPreference = $previous }
   $code = $LASTEXITCODE
   if ($code -ne 0) { throw ('icacls ' + $Path + ' failed: ' + ($output -join "`n")) }
+  # And then the directory itself is asked, because the exit code above cannot tell a set that was written from a command that did nothing (#741). This is
+  # the check the step reports: it names the path and the principal, so the box says what happened rather than what usually happens.
+  Assert-AclGrants -Path $Path -Grant $grant -Only -RequireProtected
   return $grant
 }
 

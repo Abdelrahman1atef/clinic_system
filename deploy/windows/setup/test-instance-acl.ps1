@@ -143,7 +143,7 @@ Say 'a set is complete, which takes removing what is not in it'
 # somebody else. "And nobody else" is the property this function exists for, and it is a second command.
 # The invocation, not the word: the comment above the function names `/remove:g` too, and a case that a comment satisfies is the defect it was written
 # against. This is the command line the removal is built from.
-Check 'an explicit grant for a principal outside the set is removed' ($sharedText -match "\`$removeArgs = @\(\`$Path, '/remove:g'\)") 'the set is applied on top of whatever was granted explicitly before it'
+Check 'an explicit grant for a principal outside the set is removed' ($sharedText -match '\$acl\.RemoveAccessRule\(\$rule\)') 'the set is applied on top of whatever was granted explicitly before it, and not with icacls - it will not resolve an account that no longer exists'
 Check 'and a deny is left alone' ($sharedText -match "AccessControlType -eq 'Deny'") "removing a deny widens access, which is not this function's decision to make"
 
 Say 'the writers reach the definition instead of composing one'
@@ -267,10 +267,30 @@ function Set-StandIn {
 & $env:ComSpec /c 'exit 0'
 $env:PATH = ''
 switch ($Case) {
-  'written'       { Set-StandIn 0; $said = Set-InstanceDirectoryAcl -Path $plain -Directory 'Uploads' }
+  # A real `icacls` on a directory the test user owns: the set is written, read back, and reported. The control for every refusal below.
+  # The control grants to the account running it, which is the one principal the set can be asked about on any machine: the set keeps it, so a grant
+  # that was written comes back with that account in it. An outsider could not serve here - the removal is designed to strip it, so the control and the
+  # outsider case would be asserting opposite things about the same principal.
+  'written'       { $env:PATH = (Join-Path $env:SystemRoot 'system32'); $said = Set-InstanceDirectoryAcl -Path $plain -Directory 'Uploads' -InstallerAccount $env:USERNAME }
+  # #741: an `icacls` that exits 0 and writes nothing at all. The exit code says the set was written; the directory says it was not, and the directory is
+  # the one that is asked now. Run before 'written' because it must see a directory no set has been written on yet.
+  'silent'        { Set-StandIn 0; $said = Set-InstanceDirectoryAcl -Path $plain -Directory 'Uploads' }
   'refused'       { Set-StandIn 5; $said = Set-InstanceDirectoryAcl -Path $plain -Directory 'Uploads' }
   'removal'       { $said = Set-InstanceDirectoryAcl -Path $extra -Directory 'Uploads' }
-  'set'           { Set-StandIn 0; $said = Set-InstanceDirectoryAcl -Path $extra -Directory 'Uploads' }
+  'set'           { Set-StandIn 0; $said = Set-InstanceDirectoryAcl -Path (Join-Path $Work 'set') -Directory 'Uploads' }
+  # #741: the state every machine that reinstalled its services is in - an explicit grant for an `S-1-5-80-*` account that no longer exists. `icacls`
+  # will not resolve it and answers "Successfully processed 0 files", so the removal has to be the ACL's own. The SID is the same literal the parent
+  # asserts against.
+  'orphan'        {
+    $env:PATH = (Join-Path $env:SystemRoot 'system32')
+    $dir = Join-Path $Work 'orphan'
+    $null = New-Item -ItemType Directory -Path $dir -Force
+    $orphanSid = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-80-1234567890-2345678901-3456789012-4567890123-567890123')
+    $acl = Get-Acl -LiteralPath $dir
+    $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($orphanSid, 'Modify', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    Set-Acl -LiteralPath $dir -AclObject $acl
+    $said = Set-InstanceDirectoryAcl -Path $dir -Directory 'Uploads'
+  }
   'recovery-code' { $said = (Set-RecoveryCodeAclToAdministrators -Path (Join-Path $Work 'recovery-code.txt')) | ForEach-Object { 'ok=' + $_.Ok + ' ' + ($_.Bad -join ' ') } }
   'engine'        {
     # The repair's own loop over the accounts, with the two functions above it stood in for: no service on this machine is read or changed.
@@ -296,21 +316,29 @@ function Get-AclAnswer {
 try {
   Set-Content -LiteralPath (Join-Path $aclWork 'recovery-code.txt') -Value 'x' -Encoding ASCII
   # An explicit entry outside the set, which is what makes `/remove:g` run at all.
+  $null = New-Item -ItemType Directory -Path (Join-Path $aclWork 'set') -Force
   $null = & icacls.exe (Join-Path $aclWork 'extra') '/grant' '*S-1-5-32-545:(R)'
+  $null = & icacls.exe (Join-Path $aclWork 'set') '/grant' '*S-1-5-32-545:(R)'
   Check 'the directory for the removal cases carries an entry to remove' ($LASTEXITCODE -eq 0) ('icacls exited ' + $LASTEXITCODE)
 
   # The two controls: the harness can see a grant reported, and one refused. Without them every refusal below could be the harness failing to run.
+  $answer = Get-AclAnswer 'silent'
+  Check 'control: a grant that exited 0 without being written is not reported as written' (-not $answer.Reported -and $answer.Said -match 'still inherit|do not give') $answer.Said
   $answer = Get-AclAnswer 'written'
-  Check 'control: a grant that was written is reported' ($answer.Answered -eq 1 -and $answer.Reported -and $answer.Value -match 'S-1-5-32-544') $answer.Said
+  Check 'control: a grant that was written is reported, with the account it was written for' ($answer.Reported -and $answer.Value -match [regex]::Escape($env:USERNAME)) $answer.Said
   $answer = Get-AclAnswer 'refused'
   Check 'control: a grant icacls refused is not' ($answer.Answered -eq 1 -and -not $answer.Reported) $answer.Said
 
   $answer = Get-AclAnswer 'recovery-code'
   Check 'the recovery code is not called restricted' ($answer.Reported -and $answer.Value -match '^ok=False icacls exited') $answer.Said
   $answer = Get-AclAnswer 'removal'
-  Check 'a removal that never ran is refused' (-not $answer.Reported -and $answer.Said -match '/remove:g failed') $answer.Said
+  Check 'the removal takes an explicit grant off without icacls, and a grant that never ran is still refused' (-not $answer.Reported -and $answer.Said -match 'icacls .* failed') $answer.Said
   $answer = Get-AclAnswer 'set'
-  Check 'a set that never ran is refused, after a removal that did' ($answer.Answered -eq 1 -and -not $answer.Reported -and $answer.Said -match 'icacls .* failed') ('it reported: ' + $answer.Value)
+  Check 'a grant that exits 0 without being written is refused' ($answer.Answered -eq 1 -and -not $answer.Reported -and $answer.Said -match 'do not give') ('it reported: ' + $answer.Value)
+  $orphanSid = 'S-1-5-80-1234567890-2345678901-3456789012-4567890123-567890123'
+  $answer = Get-AclAnswer 'orphan'
+  $orphanLeft = @((Get-Acl -LiteralPath (Join-Path $aclWork 'orphan')).Access | Where-Object { $_.IdentityReference.Value -eq $orphanSid })
+  Check 'an orphaned service SID is taken off, and the directory read back' ($answer.Reported -and $orphanLeft.Count -eq 0) ($answer.Said + ' | still on the directory: ' + $orphanLeft.Count)
   $answer = Get-AclAnswer 'engine'
   Check 'the second engine grant is refused when only the first one ran' ($answer.Answered -eq 1 -and -not $answer.Reported -and $answer.Said -match 'S-1-5-80-2 failed') ('it reported: ' + $answer.Value)
 }

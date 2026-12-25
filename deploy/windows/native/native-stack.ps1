@@ -220,6 +220,10 @@ function Invoke-Native {
 # `principal:rights` pairs, where rights are F (full), M (modify) or R (read). Not `$args`: that is PowerShell's own automatic variable.
 function Set-DirectoryAcl {
   param([string]$Path, [string[]]$Grant)
+  # A set with no principal in it is not a set. `icacls` would be handed `/grant` with nothing after it, process no file and exit non-zero - the same
+  # malformed command as a `/remove:g` with no principal, and the same "Successfully processed 0 files" back (#741).
+  $Grant = @($Grant | Where-Object { $_ -ne '' -and -not $_.StartsWith(':') })
+  if ($Grant.Count -eq 0) { throw ('no principal was named for ' + $Path + ', so there is no set to write') }
   $icaclsArgs = @($Path, '/inheritance:r')
   $first = $true
   foreach ($entry in $Grant) {
@@ -229,6 +233,8 @@ function Set-DirectoryAcl {
   }
   $result = Invoke-Native -Exe 'icacls.exe' -ArgList $icaclsArgs -Quiet
   if ($result.Code -ne 0) { throw ('icacls ' + $Path + ' failed: ' + $result.Output) }
+  # Read back rather than assumed: the exit code says a command ran, and this says the directory holds the set that was asked for (#741).
+  Assert-AclGrants -Path $Path -Grant $Grant -RequireProtected
 }
 
 # The Secrets directory's one ACL, written in one place because it has two callers: the API and the worker are granted read before they start
@@ -280,10 +286,14 @@ function Get-RunningAccount {
 function Add-DirectoryGrant {
   param([string]$Path, [string[]]$Grant)
   if (-not (Test-Path -LiteralPath $Path)) { return }
+  $Grant = @($Grant | Where-Object { $_ -ne '' -and -not $_.StartsWith(':') })
+  if ($Grant.Count -eq 0) { return }
   $icaclsArgs = @($Path, '/grant')
   foreach ($entry in $Grant) { $icaclsArgs += $entry }
   $result = Invoke-Native -Exe 'icacls.exe' -ArgList $icaclsArgs -Quiet
   if ($result.Code -ne 0) { throw ('icacls ' + $Path + ' failed: ' + $result.Output) }
+  # Added, so what is asserted is that the entries arrived - not that the directory holds only them.
+  Assert-AclGrants -Path $Path -Grant $Grant
 }
 
 # What the ACL actually says, read back rather than assumed: the inheritance is gone, and nobody who was not named can read it.
@@ -498,7 +508,7 @@ if ($ServicesOnly) {
     $repaired = Repair-ServicePermissions -DataRoot $DataRoot -InstallerAccount $env:USERNAME -RequireApi -Say { param($text) Say $text }
   }
   catch {
-    Fail 8 'the shared directories to be given their permissions' ($_.Exception.Message) 'icacls needs to run as an administrator to change these. If it says it cannot map an account, the service is not registered and step 8 installs it.'
+    Fail 8 'the shared directories to be given their permissions' ($_.Exception.Message) 'The permissions are read back after they are written, so the line above names the principal that did not match. "Access is denied" is the elevation; "No mapping between account names and security IDs" is a service whose account is not registered yet, and step 8 installs it.'
   }
   Say ''
   Say ('repaired: ' + $DataRoot + '\{Uploads,Uploads\images,Logs,Configuration} for ' + (@($repaired.ApiAccounts) -join ', '))
@@ -507,6 +517,10 @@ if ($ServicesOnly) {
 }
 
 # 1 - the tree, and who may write each part of it
+#
+# What a failed run of this step leaves behind, and why running it again is clean (#741): the tree, created and never deleted; the permissions on the
+# directories it reached, each written as a whole set and read back; and nothing else - no cluster, no service, no file inside the tree. Every write here
+# replaces a set that is complete on its own, so a second run writes the same sets over the first run's and fails only if the same thing is still wrong.
 Head 1 'the installation tree'
 foreach ($dir in @($hostDir, (Join-Path $DataRoot 'Host'), $databaseDir, $uploadsDir, $configurationDir, $secretsDir, $logsDir, $recoveryDir, $backupsDir)) {
   if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
@@ -517,6 +531,10 @@ try {
   # nothing to the person installing. That is how this step's first real run failed one step later - `initdb: error: could not create directory
   # "C:/ProgramData/Kelancare": File exists`, on a directory that was there all along and that the running user could not read.
   $installerAccount = $env:USERNAME
+  # Never an empty name: a grant built from one is `:(OI)(CI)F`, a set entry with no principal, which `icacls` cannot write and which this step would
+  # then report as the directory not having been given its permissions (#741). Windows itself knows the name of the account running this.
+  if ($installerAccount -eq '') { $installerAccount = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name }
+  if ($installerAccount -eq '') { throw 'the account running this script has no name to grant anything to: USERNAME is empty and Windows did not answer with one' }
   # The root: administrators, the system and the installer, inheriting down. A service that can write Secrets can rewrite its own keys.
   Set-DirectoryAcl -Path $DataRoot -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
   # The database: the account the PostgreSQL service runs as, and nobody who does not need it. Written as a variable rather than an `if` inside
@@ -561,7 +579,7 @@ try {
   Set-DirectoryAcl -Path $secretsDir -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
 }
 catch {
-  Fail 1 'the data directory to be given its permissions' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
+  Fail 1 'the data directory to be given its permissions' ($_.Exception.Message) 'The permissions are read back after they are written, so the line above names the path and the principal that did not match. "Access is denied" from icacls means this PowerShell holds no administrator token; "there is no" means the tree was not created. Running the setup again repeats this step and changes nothing else.'
 }
 Say ('    ' + $InstallRoot + '\Host')
 Say ('    ' + $DataRoot + '\{Database,Uploads,Configuration,Secrets,Logs,Recovery,Backups}')
@@ -917,7 +935,7 @@ try {
   Assert-AclClosed -Path $envFile -Step 3 -Description 'the .env'
 }
 catch {
-  Fail 3 'the .env to be readable only by the accounts that need it' ($_.Exception.Message) 'icacls needs to run as an administrator to change a file permission.'
+  Fail 3 'the .env to be readable only by the accounts that need it' ($_.Exception.Message) 'The entries are read back after they are written, so the line above names the principal that did not match. "Access is denied" from icacls means this PowerShell holds no administrator token.'
 }
 $envAcl = (Get-Acl -LiteralPath $envFile).Access | ForEach-Object { $_.IdentityReference.Value }
 Say ('    .env permissions: ' + ($envAcl -join ', '))
@@ -1213,7 +1231,7 @@ try {
   Add-DirectoryGrant -Path $runtimeDir -Grant $programRead
 }
 catch {
-  Fail 8 'the services to be given the access they need' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
+  Fail 8 'the services to be given the access they need' ($_.Exception.Message) 'The permissions are read back after they are written, so the line above names the principal that did not match. "Access is denied" from icacls means this PowerShell holds no administrator token.'
 }
 $serviceNames = @($services | ForEach-Object { 'NT SERVICE\' + $_.Name })
 Say ('    Uploads, Logs: ' + ($serviceNames -join ', '))
