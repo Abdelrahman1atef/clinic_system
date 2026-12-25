@@ -2,7 +2,7 @@
 
 Catalog, warehouses and lot management: T099, T100, T101, T102, T103 and T137. One accountable lead per child, assigned before Ready.
 
-This file is the child breakdown only. The master plan already says what the package is and why - §27 for the gaps, §28 for the tasks and their direct prerequisites, §26 for the checks - so nothing here restates it or decides it again. Estimates are engineering days and are not assigned yet; they are set with the lead, before the child goes Ready.
+This file is the child breakdown only. The master plan already says what the package is and why - §26 for the gaps, §28 for the tasks and their direct prerequisites, §32 for the acceptance suites - so nothing here restates it or decides it again. Estimates are engineering days and are not assigned yet; they are set with the lead, before the child goes Ready.
 
 T099 comes first and is the only child in this package whose prerequisite is already met: T122 landed on master as `8c0ac0a79`. Everything after it is chained, and the chain is the master's.
 
@@ -25,7 +25,7 @@ T099 comes first and is the only child in this package whose prerequisite is alr
 
 | Child | Parent | Needs | Outcome | Gap to requirements | Checks | Required artifact |
 |---|---|---|---|---|---|---|
-| WP-16-T101-01 | T101 | T100 | A receipt, movement or issue names the location it touched, and the branch balance follows from the locations | G58 FR-061 | INV-01, INV-05 | Allocation writes on the existing stock paths, with the branch balance derived rather than entered twice |
+| WP-16-T101-01 | T101 | T100 | A receipt, movement or issue names the location it touched, and the location detail reconciles to the branch balance that stays authoritative | G58 FR-061 | INV-01, INV-05 | Allocation writes on the existing stock paths; the branch balance remains the stock quantity and the valuation (master §14.2) and the location rows carry the detail beneath it |
 | WP-16-T101-02 | T101 | T101-01 | A drift between locations and the branch balance is detected and reported, not silently corrected | G58 FR-061 | INV-01 | The reconciliation report and its refusal: a difference is a blocker with the rows named, not an adjusting entry |
 
 ## T102 — implement receiving inspection and quarantine
@@ -46,7 +46,7 @@ T099 comes first and is the only child in this package whose prerequisite is alr
 
 | Child | Parent | Needs | Outcome | Gap to requirements | Checks | Required artifact |
 |---|---|---|---|---|---|---|
-| WP-16-T137-01 | T137 | T103 | A recall can trace a lot through transferred, held and consumed quantities, and the drill reconciles them | G59 FR-062/FR-063/FR-064 | INV-11 | The recall drill: a lot traced across locations, holds and consumption, the reconciliation of the three totals, and the storage-excursion case with its alerts and access record |
+| WP-16-T137-01 | T137 | T103 | A recall can trace a lot through transferred, held and consumed quantities to its final disposition, and each of master §14.7's four cases is shown | G59 FR-062/FR-063/FR-064/FR-096 | INV-11 | The recall drill over §14.7's four cases: a split lot, a storage excursion, an already consumed lot, and an attempted cross-tenant lookup - each with the quantities it reconciles, the alerts it raises and the access record it leaves |
 
 **Order.** T099-01 first, because every later child names an item through it. T099-02 and T099-03 follow it and do not touch each other. T100-01 opens the location work and T100-02 closes it; T101 follows T100, since an allocation needs somewhere to allocate to. T102 and T103 are sequential by the master's prerequisites: inspection before eligibility. T137 closes the package.
 

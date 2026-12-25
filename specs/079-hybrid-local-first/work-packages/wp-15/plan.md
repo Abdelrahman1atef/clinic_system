@@ -20,7 +20,7 @@ Order, dependencies, cutover design, risk and rollback for T098 then T122. Estim
 | Feature 078 accounting (openings, periods, stock ledger) | The cutover reconciles into these; it does not replace them | Implemented and tested |
 | Entitlement resolution (`config/modules.ts`, `entitlement.service.ts`) | The boundary is expressed as modules and permission resources | Implemented; inventory keys do not exist yet |
 | WP-22 migration rehearsal | The cutover procedure is rehearsed there before any clinic runs it | Deferred with the rest of 079 |
-| Owner accounting approval | The financial treatment of historical stock at full-accounting activation is explicitly left to accounting review and owner approval (master §13.2) | Open decision |
+| Owner accounting approval | The financial treatment of historical stock at full-accounting activation is explicitly left to accounting review and owner approval (master §13.2) | **Answered 2026-12-24** (OD-20, OD-21): one book and one set of numbers, and one reconciled opening per branch at cutover rather than a replay of every movement |
 
 ## 3. Cutover design (T122)
 
