@@ -1,5 +1,4 @@
-// `Prisma` is a value here as well as a type: `Prisma.DbNull` is what a nullable json column is cleared with.
-import { Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { conflict, notFound } from '../../shared/errors';
 import { activateAccountingBook } from './opening.service';
 import { buildCutoverOpening, type OpeningBlocker } from './stock-cutover-opening.service';
@@ -129,7 +128,7 @@ export const runStockCutover = async (tx: Prisma.TransactionClient, input: Cutov
       data: {
         attempts: { increment: 1 },
         status: blockers.length > 0 ? 'refused' : 'running',
-        blockers: blockers.length > 0 ? (blockers as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+        blockers: blockers as unknown as Prisma.InputJsonValue,
       },
       select: { id: true, attempts: true },
     })
@@ -141,7 +140,7 @@ export const runStockCutover = async (tx: Prisma.TransactionClient, input: Cutov
         instant: input.instant,
         status: blockers.length > 0 ? 'refused' : 'running',
         attempts: 1,
-        blockers: blockers.length > 0 ? (blockers as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+        blockers: blockers as unknown as Prisma.InputJsonValue,
         started_by: input.actorId,
       },
       select: { id: true, attempts: true },
