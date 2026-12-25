@@ -252,6 +252,9 @@ jobs:
           # 079 (#749): the two answers the setup's backup page collects, given here the way the page gives them - a destination and the clinic's key
           # media, both on D: because a copy on the clinic data's own disk is the case the guard allows only with an acknowledgement, and this lane is
           # proving the ordinary one. The service is installed by the same step that installs the clinic, and the assertion below asks it for a backup.
+          # Both folders exist before the install, the way they do on a clinic's machine: the setup's page browses for folders that are there, and the
+          # key step refuses to invent one - a folder it creates is a folder on whichever disk answered.
+          foreach ($dir in @('D:\clinic-key', 'D:\clinic-backup')) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
           powershell -NoProfile -ExecutionPolicy Bypass -File D:\payload\install-host.ps1 -PayloadRoot D:\payload -BackupTarget D:\clinic-backup -BackupKeyDir D:\clinic-key
 
       # 079 (the upload blocker of 2026-12-23): every service, as the account it is actually running as, creates a directory under `Uploads` and under
