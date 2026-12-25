@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isApiError } from '../api/client';
+import { isApiError, type FieldErrorEntry } from '../api/client';
 
 export interface FieldErrorsState {
   /** Message per field name, from the server's validation envelope. */
   fieldErrors: Record<string, string>;
+  /** Every entry of that envelope, in the server's order — a field may carry more than one refusal. */
+  fieldErrorList: FieldErrorEntry[];
   /** Summary banner text (server message or a generic fallback). */
   banner: string | null;
   setFromError: (err: unknown) => void;
@@ -36,6 +38,7 @@ export const focusFirstInvalid = () => {
 export const useFieldErrors = (): FieldErrorsState => {
   const { t } = useTranslation();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [fieldErrorList, setFieldErrorList] = useState<FieldErrorEntry[]>([]);
   const [banner, setBanner] = useState<string | null>(null);
   // Bumped whenever a response brings field errors, so the effect below runs after they are on screen.
   const [focusToken, setFocusToken] = useState(0);
@@ -48,10 +51,12 @@ export const useFieldErrors = (): FieldErrorsState => {
     (err: unknown) => {
       if (isApiError(err)) {
         setFieldErrors(err.fieldErrors);
+        setFieldErrorList(err.fieldErrorList);
         setBanner(err.message || t('errors.unexpected'));
         if (Object.keys(err.fieldErrors).length > 0) setFocusToken((n) => n + 1);
       } else {
         setFieldErrors({});
+        setFieldErrorList([]);
         setBanner(t('errors.unexpected'));
       }
     },
@@ -69,8 +74,9 @@ export const useFieldErrors = (): FieldErrorsState => {
 
   const reset = useCallback(() => {
     setFieldErrors({});
+    setFieldErrorList([]);
     setBanner(null);
   }, []);
 
-  return { fieldErrors, banner, setFromError, clearField, reset };
+  return { fieldErrors, fieldErrorList, banner, setFromError, clearField, reset };
 };

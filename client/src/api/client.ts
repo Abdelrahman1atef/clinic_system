@@ -23,6 +23,8 @@ declare module 'axios' {
 export class ApiError extends Error {
   readonly status: number;
   readonly fieldErrors: Record<string, string>;
+  /** Every entry the server sent, in its order: one field can carry several refusals (a span refused for two reasons). */
+  readonly fieldErrorList: FieldErrorEntry[];
   readonly details?: unknown;
   /** 026 (R13, FR-018): the same id the server logged and showed in `X-Request-Id` — shown on unexpected errors. */
   readonly reference?: string;
@@ -35,12 +37,14 @@ export class ApiError extends Error {
     fieldErrors: Record<string, string> = {},
     details?: unknown,
     reference?: string,
-    retryAfterSeconds?: number
+    retryAfterSeconds?: number,
+    fieldErrorList: FieldErrorEntry[] = []
   ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.fieldErrorList = fieldErrorList;
     this.details = details;
     this.reference = reference;
     this.retryAfterSeconds = retryAfterSeconds;
@@ -57,13 +61,21 @@ interface ErrorEnvelope {
   reference?: string;
 }
 
-interface FieldErrorEntry {
+export interface FieldErrorEntry {
   field: string;
   message: string;
+  /** The chart tooth the refusal is about, when the server names one (`dental.*` rule refusals). */
+  tooth_number?: number;
 }
 
 const isEnvelope = (data: unknown): data is { status: string; data?: unknown } =>
   !!data && typeof data === 'object' && 'status' in (data as Record<string, unknown>);
+
+/** The same envelope, kept whole: `toFieldErrors` collapses a field to its first message, which hides a second refusal. */
+const toFieldErrorList = (error: unknown): FieldErrorEntry[] =>
+  Array.isArray(error)
+    ? (error as FieldErrorEntry[]).filter((entry) => !!entry && typeof entry.field === 'string' && typeof entry.message === 'string')
+    : [];
 
 const toFieldErrors = (error: unknown): Record<string, string> => {
   if (!Array.isArray(error)) return {};
@@ -601,7 +613,7 @@ api.interceptors.response.use(
       if (status === 409 && detailsRecord?.code === 'setup_required') {
         window.dispatchEvent(new CustomEvent(SETUP_REQUIRED_EVENT, { detail: { message, ...detailsRecord } }));
       }
-      return Promise.reject(new ApiError(status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterSeconds));
+      return Promise.reject(new ApiError(status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterSeconds, toFieldErrorList(body?.error)));
     }
     return Promise.reject(new ApiError(0, i18n.t('errors.network')));
   },
@@ -632,7 +644,7 @@ const rejectAsApiError = (error: AxiosError<ErrorEnvelope>) => {
   const details = body?.error !== undefined && !Array.isArray(body.error) ? body.error : undefined;
   const retryAfterHeader = error.response.headers?.['retry-after'];
   const message = status >= 500 ? unexpectedErrorMessage(body?.reference) : body?.message || i18n.t('errors.unexpected');
-  return Promise.reject(new ApiError(status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterHeader ? Number(retryAfterHeader) : undefined));
+  return Promise.reject(new ApiError(status, message, toFieldErrors(body?.error), details, body?.reference, retryAfterHeader ? Number(retryAfterHeader) : undefined, toFieldErrorList(body?.error)));
 };
 
 publicApi.interceptors.request.use(withLanguage);

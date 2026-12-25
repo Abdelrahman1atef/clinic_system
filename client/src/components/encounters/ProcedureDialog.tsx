@@ -336,6 +336,9 @@ export function ProcedureDialog({
   const multiTooth = !procedure && !spanning;
   const coveredTeeth = spanning && validTooth ? normaliseCoveredTeeth([toothNumber, ...draft.covered_teeth]) : [];
   const labelOf = (n: number) => (TEETH.get(n) ? toothLabel(TEETH.get(n)!, labelMode) : String(n));
+  // A span refusal can carry several reasons at once (a covered tooth that refuses the kind, a bar with no implant under
+  // it); the server sends them all, each with its tooth, so every one is shown instead of the first alone.
+  const coveredRefusals = form.fieldErrorList.filter((entry) => entry.field === 'dental.covered_teeth');
 
   /** The picked covered teeth; when they leave out the procedure's tooth, the procedure moves to the lowest of them. */
   const pickCovered = (picked: number[]) => {
@@ -745,7 +748,18 @@ export function ProcedureDialog({
               </Button>
             </div>
             <p className="mt-ds-1 text-sm text-text-secondary">{t('dental.kind.covered_hint')}</p>
-            {form.fieldErrors['dental.covered_teeth'] && <p className="mt-ds-1 text-sm text-danger">{form.fieldErrors['dental.covered_teeth']}</p>}
+            {coveredRefusals.length > 0 ? (
+              <ul className="mt-ds-1 space-y-ds-1 text-sm text-danger" data-testid="covered-teeth-refusals">
+                {coveredRefusals.map((refusal, index) => (
+                  <li key={`${refusal.tooth_number ?? 'tooth'}-${index}`}>
+                    {refusal.tooth_number != null ? `${labelOf(refusal.tooth_number)}: ` : ''}
+                    {refusal.message}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              form.fieldErrors['dental.covered_teeth'] && <p className="mt-ds-1 text-sm text-danger">{form.fieldErrors['dental.covered_teeth']}</p>
+            )}
           </div>
         )}
         {draft.tooth_number !== '' && (

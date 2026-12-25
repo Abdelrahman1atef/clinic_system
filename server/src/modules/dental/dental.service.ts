@@ -1,7 +1,7 @@
 import { AppError, badRequest, conflict, notFound, validationError } from '../../shared/errors';
 import { DECIDUOUS_TEETH, PERMANENT_TEETH, TEETH, dedupeSurfaces, surfacesFor } from '../../shared/teeth';
 import {
-  conditionFailures, conditionWarnings, normaliseCoveredTeeth, normaliseSurfaceDetails, pruneSurfaceDetails, rowToothOf, toothFailures, toothWarnings,
+  conditionFailures, conditionWarnings, normaliseCoveredTeeth, normaliseSurfaceDetails, pruneSurfaceDetails, refusedCoveredTeeth, rowToothOf, toothFailures, toothWarnings,
   workFailures, workWarnings, type ConditionDetailInput, type RuleFailure, type SurfaceDetails, type ToothState,
 } from '../../shared/dental-rules';
 import {
@@ -334,10 +334,30 @@ export const updateToothStatus = async (id: string, body: Record<string, unknown
 
 // ---- 021 condition detail (MVP v1.16 §10 rules 14, 16, 19) ------------------------------------------------------
 
-/** The chart's rule refusals answer 422, field by field; one failure lends the envelope its own message (and values). */
+/** The chart's rule refusals answer 422, field by field. The envelope names the first reason - never the bare
+ * `errors.validation_error`, which told a reader nothing - and `error` carries every refusal, each with its own key and
+ * the tooth it applies to, so a form can show all of them under one field instead of the first alone. */
 function refusal(failures: RuleFailure[]) {
-  return failures.length === 1 ? new AppError(422, failures[0].key, failures, failures[0].params) : new AppError(422, 'errors.validation_error', failures);
+  return new AppError(422, failures[0].key, failures, failures[0].params);
 }
+
+/** Each refusal names its tooth: the covered tooth that refuses the kind; otherwise the tooth the procedure is on. */
+const withTooth = (
+  failures: RuleFailure[],
+  tooth_number: number,
+  kind: string,
+  covered: readonly number[],
+  coveredStates: readonly ToothState[],
+): RuleFailure[] => {
+  const offenders = refusedCoveredTeeth(kind, covered, coveredStates);
+  return failures.map((failure) => ({
+    ...failure,
+    tooth_number:
+      failure.field === 'dental.covered_teeth' && failure.key === 'dental.kind_not_allowed_on_state' && offenders.length > 0
+        ? offenders[0]
+        : tooth_number,
+  }));
+};
 
 const uniqueFailures = (failures: RuleFailure[]) => [...new Map(failures.map((f) => [`${f.field}|${f.key}`, f])).values()];
 
@@ -648,10 +668,11 @@ const checkWork = async (ctx: BeforeProcedureSaveContext): Promise<string[]> => 
     !live || live.kind !== kind || live.tooth_record_id !== recordOf(rowNumber)?.id || live.covered_teeth.join(',') !== covered.join(',');
   if (!landed && !dental) return [];
 
-  const failures = workFailures(input, stateOf(tooth_number), covered.map(stateOf));
+  const coveredStates = covered.map(stateOf);
+  const failures = workFailures(input, stateOf(tooth_number), coveredStates);
   const stateRefusals = new Set(['dental.kind_not_allowed_on_state', 'dental.span_needs_implant']);
   const refused = landed ? failures : failures.filter((f) => !stateRefusals.has(f.key));
-  if (refused.length > 0) throw refusal(refused);
+  if (refused.length > 0) throw refusal(withTooth(refused, tooth_number, kind, covered, coveredStates));
   return landed ? workWarnings(kind, stateOf(tooth_number), covered.map((n) => stateOf(n).status)) : [];
 };
 
