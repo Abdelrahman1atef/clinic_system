@@ -5,6 +5,7 @@ import { Route } from 'react-router-dom';
 import AddPatient from '../../pages/AddPatient';
 import * as patientsApi from '../../api/patients';
 import * as consentApi from '../../api/consent';
+import { fillRequiredPatientFields } from '../patients/required-fields';
 import { renderPage } from '../render';
 import { makeApiError } from '../mocks/api';
 
@@ -39,6 +40,7 @@ describe('<AddPatient> — keeps the typed values through offline/restarting/rat
     await userEvent.type(screen.getByLabelText(/First Name/), 'Sara');
     await userEvent.type(screen.getByLabelText(/Last Name/), 'Ali');
     await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000001');
+    fillRequiredPatientFields();
     await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
 
     expect(await screen.findByText(error.message)).toBeInTheDocument();
@@ -63,9 +65,11 @@ describe('<AddPatient> — keeps the typed values through offline/restarting/rat
     await userEvent.type(screen.getByLabelText(/First Name/), 'Sara');
     await userEvent.type(screen.getByLabelText(/Last Name/), 'Ali');
     await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000001');
+    fillRequiredPatientFields();
     await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
     await screen.findByText('The service is temporarily unavailable — please try again shortly.');
 
+    fillRequiredPatientFields();
     await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
     expect(await screen.findByText('profile page')).toBeInTheDocument();
     await waitFor(() => expect(patientsApi.create).toHaveBeenCalledTimes(2));

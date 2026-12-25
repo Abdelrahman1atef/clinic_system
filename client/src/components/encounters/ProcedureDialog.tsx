@@ -5,7 +5,7 @@ import * as servicesApi from '../../api/services';
 import * as dentalApi from '../../api/dental';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as costsApi from '../../api/additional-costs';
-import { ApiError, isApiError } from '../../api/client';
+import { isApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
@@ -345,12 +345,19 @@ export function ProcedureDialog({
     const list = normaliseCoveredTeeth(picked);
     if (list.length > 0 && validTooth && !list.includes(toothNumber)) changeTooth(String(list[0]));
     setDraft((d) => ({ ...d, covered_teeth: list }));
+    // The refusal was about the teeth that were covered; they have just changed, so its message goes with them.
+    form.clearField('dental.covered_teeth');
+    form.clearField('dental.covered_teeth_invalid');
+    form.clearField('dental.span_needs_implant');
     setPicking(false);
   };
 
   // Surfaces belong to a tooth: keep only those that exist on the new tooth (the API refuses others).
   const changeTooth = (value: string) => {
     const next = Number(value);
+    // The refusal was about the tooth that was typed; the tooth has just changed, so its message goes with it - waiting for the next
+    // Save tells the person their correction did not work.
+    form.clearField('tooth_number');
     setDraft((d) => {
       const allowed = value !== '' && isValidToothNumber(next) ? new Set<string>(surfacesFor(next)) : new Set<string>();
       return { ...d, tooth_number: value, tooth_surface: d.tooth_surface.filter((s) => allowed.has(s)) };
@@ -359,6 +366,7 @@ export function ProcedureDialog({
 
   /** Owner 2026-10-23: the first tooth drives the form (surfaces, kinds, conditions); the rest are saved alongside. */
   const changeTeeth = (list: number[]) => {
+    form.clearField('tooth_number');
     changeTooth(list.length > 0 ? String(list[0]) : '');
     setDraft((d) => ({ ...d, more_teeth: list.slice(1) }));
   };
@@ -370,14 +378,20 @@ export function ProcedureDialog({
 
   const save = async (again: boolean) => {
     form.reset();
+    // What the dialog can refuse itself is said under the field that caused it, named as the label on screen names it — never in the banner.
+    const missing: Record<string, string> = {};
     if (toothInvalid) {
-      form.setFromError(new ApiError(400, t('errors.validation_failed'), { tooth_number: t('dental.tooth_input.invalid', { notation: t(`dental.label_mode.${labelMode}`) }) }));
-      return;
+      missing.tooth_number = t('dental.tooth_input.invalid', { notation: t(`dental.label_mode.${labelMode}`) });
     }
+    if (!draft.name.trim()) missing.name = t('common.field_required', { field: t('encounter.procedure.name') });
+    if (draft.unit_price.trim() === '') missing.unit_price = t('common.field_required', { field: t('encounter.procedure.unit_price') });
     // 051 (§9 rule 26): with the clinic's setting on, a new service (or one that had a link) needs its diagnosis — said here,
     // before any request (the API refuses it too).
     if (diagnosisRequired && !diagnosisId && (!procedure || !!procedure.diagnosis_id)) {
-      form.setFromError(new ApiError(400, t('errors.validation_failed'), { diagnosis_id: t('encounter.procedure.diagnosis_required') }));
+      missing.diagnosis_id = t('encounter.procedure.diagnosis_required');
+    }
+    if (Object.keys(missing).length > 0) {
+      form.showFieldErrors(missing);
       return;
     }
     setSaving(true);
@@ -516,7 +530,8 @@ export function ProcedureDialog({
         picking ? undefined : (
           <div className="w-full min-w-0 space-y-ds-2">
             {unconfirmed && <Alert variant="warning">{t('encounter.procedure.unconfirmed')}</Alert>}
-            {form.banner && <Alert variant="error">{form.banner}</Alert>}
+            {/* A summary only when there is no field saying it better: the server's own sentence is kept, the generic one is not. */}
+            {form.banner && Object.keys(form.fieldErrors).length === 0 && <Alert variant="error">{form.banner}</Alert>}
             <div className="flex flex-wrap justify-end gap-ds-2">
               {savedWithWarnings ? (
                 <>
@@ -587,7 +602,7 @@ export function ProcedureDialog({
             label={t('encounter.procedure.from_plan')}
             value={plannedProcedureId}
             error={form.fieldErrors.planned_procedure_id}
-            onChange={(e) => pickPlannedItem(e.target.value)}
+            onChange={(e) => { pickPlannedItem(e.target.value); form.clearField('planned_procedure_id'); }}
             options={plannedItemOptions}
           />
         )}
@@ -654,9 +669,9 @@ export function ProcedureDialog({
         />
         <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="sm:col-span-2 lg:col-span-3">
-            <Input name="name" required label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+            <Input name="name" required label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => { setDraft({ ...draft, name: e.target.value }); form.clearField('name'); }} />
           </div>
-          <Input type="number" name="unit_price" required dir="ltr" min={0} step={units.step} label={t('encounter.procedure.unit_price')} value={draft.unit_price} error={form.fieldErrors.unit_price} onChange={(e) => setDraft({ ...draft, unit_price: e.target.value })} />
+          <Input type="number" name="unit_price" required dir="ltr" min={0} step={units.step} label={t('encounter.procedure.unit_price')} value={draft.unit_price} error={form.fieldErrors.unit_price} onChange={(e) => { setDraft({ ...draft, unit_price: e.target.value }); form.clearField('unit_price'); }} />
           {quantityPerTooth ? (
             <Input
               name="quantity"
@@ -667,9 +682,9 @@ export function ProcedureDialog({
               error={form.fieldErrors.quantity}
             />
           ) : (
-            <Input type="number" name="quantity" dir="ltr" min={1} label={t('encounter.procedure.quantity')} value={draft.quantity} error={form.fieldErrors.quantity} onChange={(e) => setDraft({ ...draft, quantity: Number(e.target.value) || 1 })} />
+            <Input type="number" name="quantity" dir="ltr" min={1} label={t('encounter.procedure.quantity')} value={draft.quantity} error={form.fieldErrors.quantity} onChange={(e) => { setDraft({ ...draft, quantity: Number(e.target.value) || 1 }); form.clearField('quantity'); }} />
           )}
-          <Input type="number" name="discount" dir="ltr" min={0} step={units.step} label={t('encounter.procedure.discount')} value={draft.discount} error={form.fieldErrors.discount} onChange={(e) => setDraft({ ...draft, discount: e.target.value })} />
+          <Input type="number" name="discount" dir="ltr" min={0} step={units.step} label={t('encounter.procedure.discount')} value={draft.discount} error={form.fieldErrors.discount} onChange={(e) => { setDraft({ ...draft, discount: e.target.value }); form.clearField('discount'); }} />
         </div>
         <p className="m-0 border-t border-border pt-ds-3 text-end text-md font-semibold text-text" data-testid="procedure-total">
           {t('encounter.procedure.total')}: <span dir="ltr">{several ? t('encounter.procedure.total_teeth', { total: grandTotal, count: chosenTeeth.length, each: total }) : total}</span>
@@ -708,7 +723,7 @@ export function ProcedureDialog({
             <SurfacePicker
               toothNumber={toothNumber}
               value={draft.tooth_surface}
-              onChange={(tooth_surface) => setDraft((d) => ({ ...d, tooth_surface }))}
+              onChange={(tooth_surface) => { setDraft((d) => ({ ...d, tooth_surface })); form.clearField('tooth_surface'); }}
               conditions={several ? undefined : selectedTooth?.conditions}
               label={t('encounter.procedure.tooth_surface')}
               error={form.fieldErrors.tooth_surface}
@@ -723,7 +738,7 @@ export function ProcedureDialog({
               label={t('dental.procedure_fields.kind')}
               value={draft.kind}
               error={form.fieldErrors['dental.kind']}
-              onChange={(e) => setDraft((d) => withKind(d, e.target.value as dentalApi.DentalProcedureKind))}
+              onChange={(e) => { setDraft((d) => withKind(d, e.target.value as dentalApi.DentalProcedureKind)); form.clearField('dental.kind'); }}
               options={kindOptions.map((kind) => ({ value: kind, label: t(`dental.procedure_kind.${kind}`) }))}
             />
             {(draft.kind === 'extraction' || draft.kind === 'implant') && (
@@ -736,7 +751,10 @@ export function ProcedureDialog({
         {/* 021 US6: a denture or bar records every tooth it covers, chosen on the chart. */}
         {validTooth && spanning && (
           <div data-testid="covered-teeth">
-            <p className="mb-ds-1 text-sm font-medium text-text">{t('dental.kind.covered_teeth')}</p>
+            <p className="mb-ds-1 text-sm font-medium text-text">
+              {t('dental.kind.covered_teeth')}
+              <span className="text-danger ms-1" aria-hidden="true">*</span>
+            </p>
             <div className="flex flex-wrap items-center gap-ds-2">
               {coveredTeeth.map((n) => (
                 <Badge key={n} variant="info">
@@ -749,17 +767,26 @@ export function ProcedureDialog({
             </div>
             <p className="mt-ds-1 text-sm text-text-secondary">{t('dental.kind.covered_hint')}</p>
             {coveredRefusals.length > 0 ? (
-              <ul className="mt-ds-1 space-y-ds-1 text-sm text-danger" data-testid="covered-teeth-refusals">
-                {coveredRefusals.map((refusal, index) => (
-                  <li key={`${refusal.tooth_number ?? 'tooth'}-${index}`}>
-                    {refusal.tooth_number != null ? `${labelOf(refusal.tooth_number)}: ` : ''}
-                    {refusal.message}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              form.fieldErrors['dental.covered_teeth'] && <p className="mt-ds-1 text-sm text-danger">{form.fieldErrors['dental.covered_teeth']}</p>
-            )}
+                          <ul className="mt-ds-1 space-y-ds-1 text-sm text-danger" data-testid="covered-teeth-refusals">
+                            {coveredRefusals.map((refusal, index) => (
+                              <li key={`${refusal.tooth_number ?? 'tooth'}-${index}`}>
+                                {refusal.tooth_number != null ? `${labelOf(refusal.tooth_number)}: ` : ''}
+                                {refusal.message}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          /* The refusal belongs to this field even when its key names no control: the teeth the kind cannot cover, and the implant a span needs. */
+                          (form.fieldErrors['dental.covered_teeth'] ||
+                            form.fieldErrors['dental.covered_teeth_invalid'] ||
+                            form.fieldErrors['dental.span_needs_implant']) && (
+                            <p role="alert" className="mt-ds-1 text-sm font-medium text-danger">
+                              {form.fieldErrors['dental.covered_teeth'] ||
+                                form.fieldErrors['dental.covered_teeth_invalid'] ||
+                                form.fieldErrors['dental.span_needs_implant']}
+                            </p>
+                          )
+                        )}
           </div>
         )}
         {draft.tooth_number !== '' && (
@@ -771,7 +798,7 @@ export function ProcedureDialog({
                 label={t('dental.procedure_fields.material')}
                 value={draft.material_code}
                 error={form.fieldErrors['dental.material_code']}
-                onChange={(e) => setDraft({ ...draft, material_code: e.target.value as DentalMaterial | '' })}
+                onChange={(e) => { setDraft({ ...draft, material_code: e.target.value as DentalMaterial | '' }); form.clearField('dental.material_code'); }}
                 options={[{ value: '', label: t('dental.material.none') }, ...materials.map((m) => ({ value: m, label: t(`dental.material.${m}`) }))]}
               />
             )}
@@ -790,7 +817,7 @@ export function ProcedureDialog({
                   name="parapulpal_pin"
                   label={t('dental.kind.parapulpal_pin')}
                   checked={draft.parapulpal_pin}
-                  onChange={(e) => setDraft({ ...draft, parapulpal_pin: e.target.checked })}
+                  onChange={(e) => { setDraft({ ...draft, parapulpal_pin: e.target.checked }); form.clearField('dental.parapulpal_pin'); }}
                 />
                 {form.fieldErrors['dental.parapulpal_pin'] && <p className="mt-ds-1 text-sm text-danger">{form.fieldErrors['dental.parapulpal_pin']}</p>}
               </div>

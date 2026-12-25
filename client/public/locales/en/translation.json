@@ -538,6 +538,8 @@
     "is_provider_label": "Is Provider (Doctor/Nurse)",
     "password": "Password",
     "required_field": "Please fill out this field.",
+    "field_required": "{{field}} is required.",
+    "field_choice_required": "Choose {{field}}.",
     "refresh_page": "Refresh Page",
     "yes": "Yes",
     "no": "No",

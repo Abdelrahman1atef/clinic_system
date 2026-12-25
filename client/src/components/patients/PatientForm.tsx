@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { localToday } from '../../utils/date';
 import { Alert, Button, Checkbox, ChipListInput, Input, SegmentedControl, Select, Textarea } from '../ui';
@@ -60,7 +59,7 @@ export default function PatientForm({
   // #534: the allergies come from the clinical catalogue alone - one list, the one the *الحساسية* tab shows and a clinic can curate
   const allergyOptions = usePatientCatalogOptions('allergy');
   const chronicOptions = usePatientCatalogOptions('chronic_condition', CHRONIC_OPTIONS);
-  const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
+  const { fieldErrors, banner, setFromError, clearField, reset, showFieldErrors } = useFieldErrors();
   const [values, setValues] = useState<PatientFormValues>(initialValues);
   // 'primary', or the label of the secondary action that runs.
   const [loading, setLoading] = useState<string | null>(null);
@@ -91,9 +90,18 @@ export default function PatientForm({
 
   const run = async (which: string, submit: (values: PatientFormValues, extras: PatientFormExtras) => Promise<void>) => {
     reset();
-    // 048 (MVP v1.46 §7 `date_of_birth` row): a typed date after today is refused on the field before anything is sent.
-    if (isAfterToday(values.date_of_birth)) {
-      setFromError(new ApiError(400, t('errors.validation_failed'), { date_of_birth: t('add_patient.dob_future') }));
+    // What the form can refuse itself is said on the field that caused it, named as the label on screen names it — never in the banner.
+    const missing: Record<string, string> = {};
+    if (!values.first_name.trim()) missing.first_name = t('common.field_required', { field: t('add_patient.first_name') });
+    if (!values.last_name.trim()) missing.last_name = t('common.field_required', { field: t('add_patient.last_name') });
+    if (!values.phone.trim()) missing.phone = t('common.field_required', { field: t('add_patient.phone') });
+    // 048 (MVP v1.46 §7 `date_of_birth` row): required to register, and a typed date after today is refused — both on the field, before anything is sent.
+    if (requireDob && !values.date_of_birth) missing.date_of_birth = t('common.field_required', { field: t('add_patient.dob') });
+    else if (isAfterToday(values.date_of_birth)) missing.date_of_birth = t('add_patient.dob_future');
+    // 026 (D21, FR-048a): a choice, so it is asked for as one.
+    if (requireGender && !values.gender) missing.gender = t('common.field_choice_required', { field: t('add_patient.gender') });
+    if (Object.keys(missing).length > 0) {
+      showFieldErrors(missing);
       return;
     }
     setLoading(which);
@@ -113,7 +121,8 @@ export default function PatientForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-ds-6" noValidate>
-      {banner && <Alert variant="error">{banner}</Alert>}
+      {/* A summary only when there is no field saying it better: the server's own sentence is kept, the generic one is not. */}
+      {banner && Object.keys(fieldErrors).length === 0 && <Alert variant="error">{banner}</Alert>}
       {notice}
 
       <div className="grid grid-cols-1 gap-ds-5 md:grid-cols-3">

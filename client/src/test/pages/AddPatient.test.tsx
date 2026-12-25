@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, useLocation } from 'react-router-dom';
 import AddPatient from '../../pages/AddPatient';
 import * as patientsApi from '../../api/patients';
 import * as consentApi from '../../api/consent';
+import { fillRequiredPatientFields } from '../patients/required-fields';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser, makeApiError } from '../mocks/api';
@@ -25,16 +26,23 @@ describe('<AddPatient>', () => {
     vi.mocked(patientsApi.duplicates).mockResolvedValue([]);
   });
 
-  it('shows each field error under its control plus a summary banner (Q3)', async () => {
+  it('shows each field error under its control, and no summary over fields that already say it (Q3)', async () => {
     vi.mocked(patientsApi.create).mockRejectedValue(
       makeApiError(400, 'Validation failed', { phone: 'Phone is required', first_name: 'First name is required' })
     );
     renderPage(<AddPatient />, { route: '/patients/new', path: '/patients/new' });
+    // The registration has to reach the server for its envelope to be mapped: the fields the client refuses itself are filled first.
+    await userEvent.type(screen.getByLabelText(/First Name/), 'Sara');
+    await userEvent.type(screen.getByLabelText(/Last Name/), 'Ali');
+    await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000001');
+    fillRequiredPatientFields();
     await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
 
     const alerts = await screen.findAllByRole('alert');
     const texts = alerts.map((a) => a.textContent);
-    expect(texts).toEqual(expect.arrayContaining(['Validation failed', 'Phone is required', 'First name is required']));
+    expect(texts).toEqual(expect.arrayContaining(['Phone is required', 'First name is required']));
+    // The server's generic sentence is not repeated over fields that name themselves.
+    expect(texts).not.toContain('Validation failed');
     // The last-name control has no error
     expect(screen.getByLabelText(/Last Name/)).not.toHaveAttribute('aria-invalid');
     expect(screen.getByLabelText(/^Phone/)).toHaveAttribute('aria-invalid', 'true');
@@ -43,6 +51,11 @@ describe('<AddPatient>', () => {
   it('clears a field error once the user edits that field', async () => {
     vi.mocked(patientsApi.create).mockRejectedValue(makeApiError(400, 'Validation failed', { phone: 'Phone is required' }));
     renderPage(<AddPatient />, { route: '/patients/new', path: '/patients/new' });
+    // Everything the client checks itself is filled, so the refusal that comes back is the server's, on the phone.
+    await userEvent.type(screen.getByLabelText(/First Name/), 'Sara');
+    await userEvent.type(screen.getByLabelText(/Last Name/), 'Ali');
+    await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000001');
+    fillRequiredPatientFields();
     await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
     expect(await screen.findByText('Phone is required')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000000');
@@ -60,6 +73,8 @@ describe('<AddPatient>', () => {
     await userEvent.type(screen.getByLabelText(/Last Name/), 'Ali');
     await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000001');
     await userEvent.click(screen.getByRole('radio', { name: 'Female' }));
+    // A registration also needs a date of birth before it leaves the form (the gender is the one picked above).
+    fillRequiredPatientFields('1990-05-01', 'Female');
     await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
     await waitFor(() => expect(patientsApi.create).toHaveBeenCalledWith(expect.objectContaining({ gender: 'female', branch_id: 'br1' })));
     expect(await screen.findByText('profile page')).toBeInTheDocument();
@@ -88,12 +103,13 @@ describe('<AddPatient>', () => {
     expect(screen.getByTestId('duplicate-warning')).toHaveAttribute('aria-live', 'polite');
     expect(screen.getByText(/P-00002/)).toBeInTheDocument();
 
+    fillRequiredPatientFields();
     await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
     await waitFor(() => expect(patientsApi.create).toHaveBeenCalled());
     expect(await screen.findByText('profile page')).toBeInTheDocument();
   });
 
-  it('does not preselect a gender and omits it when left blank (013 B001-2)', async () => {
+  it('does not preselect a gender, and asks for one instead of sending a blank (013 B001-2)', async () => {
     vi.mocked(patientsApi.create).mockResolvedValue({ id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', phone: '+966500000001', status: 'active' });
     renderPage(<AddPatient />, { route: '/patients/new', path: '/patients/new', extraRoutes: <Route path="/patients/:id" element={<p>profile page</p>} /> });
     const gender = screen.getByRole('radiogroup', { name: 'Gender' });
@@ -101,9 +117,12 @@ describe('<AddPatient>', () => {
     await userEvent.type(screen.getByLabelText(/First Name/), 'Sara');
     await userEvent.type(screen.getByLabelText(/Last Name/), 'Ali');
     await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000001');
+    fireEvent.change(screen.getByLabelText(/Date of Birth/), { target: { value: '1990-05-01' } });
     await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
-    await waitFor(() => expect(patientsApi.create).toHaveBeenCalled());
-    expect(vi.mocked(patientsApi.create).mock.calls[0][0].gender).toBeUndefined();
+    // `validateCreatePatient` requires a gender (patient.validator.ts:93), so nothing is sent and the field says so. The old assertion here -
+    // that a blank gender reached the server - only held because the API was mocked.
+    expect(await screen.findByText('Choose Gender.')).toBeInTheDocument();
+    expect(patientsApi.create).not.toHaveBeenCalled();
   });
 
   it('marks an inactive duplicate with its status (013 B008-3)', async () => {
@@ -129,6 +148,7 @@ describe('<AddPatient>', () => {
     await userEvent.type(screen.getByLabelText(/First Name/), 'Nour');
     await userEvent.type(screen.getByLabelText(/Last Name/), 'Walk');
     await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000009');
+    fillRequiredPatientFields();
     await userEvent.click(screen.getByRole('button', { name: 'Register and book' }));
     expect(await screen.findByText('booking for P-00009')).toBeInTheDocument();
     expect(patientsApi.create).toHaveBeenCalledTimes(1);
@@ -172,6 +192,8 @@ describe('<AddPatient>', () => {
       await userEvent.type(screen.getByLabelText(/First Name/), 'Sara');
       await userEvent.type(screen.getByLabelText(/Last Name/), 'Ali');
       await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000001');
+      // The two fields a registration has always been refused without (patient.validator.ts `validateCreatePatient`).
+      fillRequiredPatientFields();
     };
 
     beforeEach(async () => {

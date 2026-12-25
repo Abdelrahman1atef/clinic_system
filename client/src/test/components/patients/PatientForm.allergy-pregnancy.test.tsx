@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import AddPatient from '../../../pages/AddPatient';
@@ -46,6 +46,8 @@ describe('patient form — allergy status and pregnancy (053 phase 1b)', () => {
     await user.type(screen.getByLabelText(/^First Name/), 'Sara');
     await user.type(screen.getByLabelText(/^Last Name/), 'Ali');
     await user.type(screen.getByLabelText(/^Phone/), '+966500000001');
+    // A registration now needs the date of birth before it leaves the form; the gender is chosen below, where this test watches it.
+    fireEvent.change(screen.getByLabelText(/Date of Birth/), { target: { value: '1990-05-01' } });
     await user.click(screen.getByRole('checkbox', { name: /No known allergies/ }));
     // The flag is offered for a female patient only.
     expect(screen.queryByTestId('pregnancy-fields')).not.toBeInTheDocument();
@@ -76,6 +78,9 @@ describe('patient form — allergy status and pregnancy (053 phase 1b)', () => {
     await user.type(screen.getByLabelText(/^First Name/), 'Sara');
     await user.type(screen.getByLabelText(/^Last Name/), 'Ali');
     await user.type(screen.getByLabelText(/^Phone/), '+966500000001');
+    // A registration now needs the two fields the server has always required before it leaves the form.
+    fireEvent.change(screen.getByLabelText(/Date of Birth/), { target: { value: '1990-05-01' } });
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Gender' })).getByRole('radio', { name: 'Female' }));
     await user.type(screen.getByLabelText(/^Allergies/), 'clinic');
     await user.click(await screen.findByText('Clinic, allergen / مسبب حساسية'));
     await user.click(screen.getByRole('button', { name: 'Register Patient' }));

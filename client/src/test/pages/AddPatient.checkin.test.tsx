@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Route, useLocation } from 'react-router-dom';
 import AddPatient from '../../pages/AddPatient';
 import * as patientsApi from '../../api/patients';
+import { fillRequiredPatientFields } from '../patients/required-fields';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser } from '../mocks/api';
@@ -34,6 +35,8 @@ describe('<AddPatient> — 037 Register and check in', () => {
     await user.type(screen.getByLabelText(/First Name/), 'Sara');
     await user.type(screen.getByLabelText(/Last Name/), 'Ali');
     await user.type(screen.getByLabelText(/^Phone/), '+966500000001');
+    // A registration needs a date of birth and a gender (patient.validator.ts validateCreatePatient) before it leaves the form.
+    fillRequiredPatientFields();
     await user.click(screen.getByRole('button', { name: 'Register and check in' }));
     await waitFor(() => expect(patientsApi.create).toHaveBeenCalled());
     expect(await screen.findByText('at /patients/p1?walk_in=1')).toBeInTheDocument();
