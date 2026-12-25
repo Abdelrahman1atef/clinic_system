@@ -112,8 +112,9 @@ export type UnitInput = {
   catalogItemId: string;
   name: string;
   nameAr?: string | null;
-  isPurchase: boolean;
-  isConsumption: boolean;
+  /** Either role may be left out: the validator asks for at least one, and the table refuses a row with neither. */
+  isPurchase?: boolean;
+  isConsumption?: boolean;
   numerator: bigint;
   denominator: bigint;
   actorId?: string;
@@ -134,8 +135,8 @@ export async function addUnit(tx: Prisma.TransactionClient, input: UnitInput) {
     catalog_item_id: input.catalogItemId,
     name,
     name_ar: input.nameAr ?? null,
-    is_purchase: input.isPurchase,
-    is_consumption: input.isConsumption,
+    is_purchase: input.isPurchase === true,
+    is_consumption: input.isConsumption === true,
     numerator: input.numerator,
     denominator: input.denominator,
   });
