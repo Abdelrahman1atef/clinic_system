@@ -33,3 +33,7 @@ CREATE POLICY tenant_isolation ON "branch_specialties" FOR ALL
   USING (organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)
   WITH CHECK (organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid);
 CREATE POLICY rls_bypass ON "branch_specialties" AS PERMISSIVE FOR ALL TO clinic_rls_bypass USING (true) WITH CHECK (true);
+
+-- The branch reference is a single-column foreign key between two tenant tables, so it needs its parent-tenant guard like
+-- every other one: the helper adds the trigger for this key and checks the rows already present.
+SELECT public.ensure_parent_tenant_guards();
