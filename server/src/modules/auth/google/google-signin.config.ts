@@ -9,7 +9,11 @@ import { env } from '../../../config/env';
 export type GoogleSignInSettings = {
   clientId: string;
   clientSecret: string;
-  /** The exact address registered on the OAuth client: `<api>/api/v1/auth/google/callback`. Never derived from the request. */
+  /**
+   * The exact address registered on the OAuth client: `<the clinic app's public origin>/api/v1/auth/google/callback` - on the app's
+   * address, never the API's, because the session cookie is host-only and the app reaches `/api` through its own origin. Never derived
+   * from the request (a Host header is whatever the caller sends). The reasoning lives in one place: docs/operations/google-sign-in.md.
+   */
   redirectUri: string;
 };
 
