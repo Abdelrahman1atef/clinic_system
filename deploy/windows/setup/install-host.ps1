@@ -352,8 +352,15 @@ if (-not $NoBackupService) {
     '-BashExe', (Join-Path $gitTarget 'usr\bin\bash.exe'))
   if ($backupTargetValue -ne '') { $recoveryArguments += @('-TargetDir', $backupTargetValue) }
   if ($BackupTargetSameDevice) { $recoveryArguments += @('-TargetSameDevice') }
-  $recovery = & powershell @recoveryArguments 2>&1 | ForEach-Object { "$_" }
-  $recoveryCode = $LASTEXITCODE
+  # Windows PowerShell treats native stderr as an error record. With Stop it can end this pipeline before the transcript
+  # prints the child's output and before the wrapper reports the service-step exit. Capture both streams before checking the code.
+  $previousErrorAction = $ErrorActionPreference
+  try {
+    $ErrorActionPreference = 'Continue'
+    $recovery = & powershell @recoveryArguments 2>&1 | ForEach-Object { "$_" }
+    $recoveryCode = $LASTEXITCODE
+  }
+  finally { $ErrorActionPreference = $previousErrorAction }
   foreach ($line in $recovery) { Say ('    ' + $line) }
   if ($recoveryCode -ne 0) {
     Say ''

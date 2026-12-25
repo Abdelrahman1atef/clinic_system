@@ -1329,6 +1329,21 @@ jobs:
             Write-Host ('=== ' + $name + ' last written UTC ' + (Get-Item -LiteralPath $path).LastWriteTimeUtc.ToString('o'))
             Get-Content -LiteralPath $path | Select-String -Pattern '10/10|backups:|backup service:|backup key:|stop check exited|registrations kept|clinic-recovery|FAILED|install-host\.ps1 exit|key media is not|key was not touched' | Select-Object -Last 80
           }
+          $recoveryInstallLogs = @(Get-ChildItem -LiteralPath $env:TEMP -Filter 'install-recovery-*.log' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 2)
+          if ($recoveryInstallLogs.Count -eq 0) { Write-Host 'No recovery installer log was written' }
+          foreach ($file in $recoveryInstallLogs) {
+            Write-Host ('=== ' + $file.Name + ' last written UTC ' + $file.LastWriteTimeUtc.ToString('o'))
+            Get-Content -LiteralPath $file.FullName -Tail 80
+          }
+          $setupLog = Join-Path $env:TEMP 'kelancare-setup.log'
+          if (Test-Path -LiteralPath $setupLog) {
+            Write-Host '=== second setup output from the recovery bootstrap onward'
+            $inRecovery = $false
+            foreach ($line in (Get-Content -LiteralPath $setupLog)) {
+              if ($line -match '^10/10 ') { $inRecovery = $true }
+              if ($inRecovery) { Write-Host $line }
+            }
+          }
           $logs = Join-Path $env:ProgramData 'Kelancare\Logs'
           $files = @(Get-ChildItem -LiteralPath $logs -Filter 'clinic-recovery*.log' -File -ErrorAction SilentlyContinue)
           if ($files.Count -eq 0) { Write-Host "No recovery service logs at $logs" }
