@@ -4,7 +4,7 @@ import { provisionRoles, ADMIN_PASSWORD, type SeededContext } from '../setup/aut
 import { withRequestOrganization } from '../../src/config/db';
 import { runAsOrganization } from '../../src/shared/request-context';
 import { createStockItem } from '../../src/modules/accounting/costs.service';
-import { createCatalogCategory, createCatalogItem, listCatalogItems } from '../../src/modules/catalog/catalog.service';
+import { createCatalogCategory, createCatalogItem } from '../../src/modules/catalog/catalog.service';
 
 /**
  * 079 WP-16 T099-01 (G57 FR-058): the universal item identity.
@@ -49,7 +49,7 @@ describe('the catalogue (T099-01)', () => {
     await inOrg(org.organizationId, (tx) => createStockItem(tx, item(org, 'SKU-2')));
 
     await expect(inOrg(org.organizationId, (tx) => createStockItem(tx, item(org, 'SKU-2'))))
-      .rejects.toMatchObject({ status: 409, messageKey: 'catalog.sku_taken' });
+      .rejects.toMatchObject({ status: 409, messageKey: 'inventory_catalog.sku_taken' });
     expect(await prisma.catalogItem.count({ where: { organization_id: org.organizationId, sku: 'SKU-2' } })).toBe(1);
   });
 
@@ -60,9 +60,11 @@ describe('the catalogue (T099-01)', () => {
     const secondItem = await inOrg(second.organizationId, (tx) => createStockItem(tx, item(second, 'GLOVE-M')));
     expect(firstItem.id).not.toBe(secondItem.id);
 
-    // Read through each clinic's own tenant connection: the isolation is the database's, not a filter the test added.
-    const firstSees = await inOrg(first.organizationId, (tx) => listCatalogItems(tx, first.organizationId));
-    const secondSees = await inOrg(second.organizationId, (tx) => listCatalogItems(tx, second.organizationId));
+    // Read through each clinic's own tenant connection with NO organization_id predicate: the only thing that can narrow these reads is row-level security, so
+    // deleting the policies from the migration fails here. `listCatalogItems` filters on organization_id, and a filter would make this pass whatever the
+    // database did.
+    const firstSees = await inOrg(first.organizationId, (tx) => tx.catalogItem.findMany({ select: { id: true }, orderBy: { id: 'asc' } }));
+    const secondSees = await inOrg(second.organizationId, (tx) => tx.catalogItem.findMany({ select: { id: true }, orderBy: { id: 'asc' } }));
     expect(firstSees.map((row) => row.id)).toEqual([firstItem.id]);
     expect(secondSees.map((row) => row.id)).toEqual([secondItem.id]);
   });

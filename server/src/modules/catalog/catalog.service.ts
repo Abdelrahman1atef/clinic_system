@@ -27,7 +27,7 @@ export type CatalogCategoryInput = { organizationId: string; name: string; nameA
 /** The catalogue row for an item. An id is passed when the caller already has the book item's id and wants the two to agree. */
 export async function createCatalogItem(tx: Prisma.TransactionClient, input: CatalogItemInput, id: string = randomUUID()) {
   // A SKU identifies one item in one clinic's catalogue; a second row with the same one is a mistake, not a variant.
-  if (await repository.findItemBySku(tx, input.organizationId, input.sku)) throw conflict('catalog.sku_taken');
+  if (await repository.findItemBySku(tx, input.organizationId, input.sku)) throw conflict('inventory_catalog.sku_taken');
   const row = await repository.insertItem(tx, {
     id,
     organization_id: input.organizationId,
