@@ -122,7 +122,11 @@ jobs:
           fi
           echo "current=false" >> "$GITHUB_OUTPUT"
           echo "::notice::${{ github.ref_name }} has moved to $tip, so ${{ github.sha }} was replaced. Nothing else starts, and the newer run carries the verdict."
-          gh run cancel "${{ github.run_id }}"
+          # `--repo` is not decoration: this job checks nothing out, so `gh` has no working tree to read the repository
+          # from and answers `failed to determine base repo: failed to run git: fatal: not a git repository` - which is
+          # exactly what happened on the first run of this guard (51847669994 on 3027402f): the other seven jobs skipped
+          # as designed, the cancel never happened, and the run concluded `failure` instead of `cancelled`.
+          gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}"
 
   server-test:
     needs: [tip_guard]
