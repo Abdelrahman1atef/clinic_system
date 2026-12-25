@@ -896,9 +896,6 @@ FunctionEnd
     ${IfNot} ${Silent}
       MessageBox MB_ICONSTOP|MB_OK "$(MsgBackupTargetRequired)"
     ${EndIf}
-    FileClose $6
-    SetErrorLevel 13
-    Quit
   ${ElseIf} $0 == "error"
     DetailPrint "The installation could not be started at all: nsExec could not run PowerShell."
     ${IfNot} ${Silent}
@@ -909,6 +906,19 @@ FunctionEnd
     ${IfNot} ${Silent}
       MessageBox MB_ICONSTOP|MB_OK "$(MsgStoppedAtStep)"
     ${EndIf}
+  ${EndIf}
+
+  ; The builder can otherwise leave the outer setup with exit 0 even after this stage failed.
+  ; Keep the real child status and stop before the rest of the install can replace it.
+  ${If} $1 != 0
+    !insertmacro AppendResultLine "install-host.ps1 exit: $1"
+    FileClose $6
+    ${If} $1 == "error"
+      SetErrorLevel 1
+    ${Else}
+      SetErrorLevel $1
+    ${EndIf}
+    Quit
   ${EndIf}
 
   ; Only when the clinic came up: `bootstrap.js` needs the API that step 1 started.

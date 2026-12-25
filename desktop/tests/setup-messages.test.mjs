@@ -54,3 +54,15 @@ test('a box that sends the person to a file names the one that holds the reason 
     for (const text of [ENGLISH, ARABIC]) assert.ok(text.includes('kelancare-setup-result.txt'), `${name} names only the log: ${text}`);
   }
 });
+
+
+test('the installer stops and returns the native setup failure instead of reporting success (#749)', () => {
+  const body = installer.slice(installer.indexOf('!macro customInstall'), installer.indexOf('!macroend', installer.indexOf('!macro customInstall')));
+  const call = body.indexOf('\\payload\\install-host.ps1');
+  const remember = body.indexOf('StrCpy $1 $0', call);
+  const exit = body.indexOf('SetErrorLevel $1', remember);
+  const quit = body.indexOf('Quit', exit);
+  const owner = body.indexOf('Call CreateOwnerStep', quit);
+  assert.ok(call >= 0 && call < remember && remember < exit && exit < quit && quit < owner);
+  assert.match(body.slice(remember, quit), /\$\{If\} \$1 != 0[\s\S]*SetErrorLevel \$1/);
+});
