@@ -3,7 +3,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { provisionRoles, ADMIN_PASSWORD, type SeededContext } from '../setup/auth';
 import { withRequestOrganization } from '../../src/config/db';
 import { runAsOrganization } from '../../src/shared/request-context';
-import { generateStockMapping } from '../../src/modules/accounting/stock-cutover-mapping.service';
+import { generateStockMapping, type MappingRunResult } from '../../src/modules/accounting/stock-cutover-mapping.service';
 
 /**
  * 079 WP-15 T122-01 (G70 FR-061, INV-09): the mapping table over the stock a book already holds, written as evidence before the cutover.
@@ -32,6 +32,8 @@ const FINGERPRINT = 'a'.repeat(64);
 describe('the stock cutover mapping (T122-01)', () => {
   let org: SeededContext;
   let bookId: string;
+  let supplierId: string;
+  let firstRun: MappingRunResult;
 
   beforeAll(async () => {
     await resetDb();
@@ -45,7 +47,8 @@ describe('the stock cutover mapping (T122-01)', () => {
     });
     bookId = book.id;
 
-    // Two items: one with a SKU, one without - the second is a row whose identity cannot be stated.
+    // One item, with a SKU. An item without one cannot exist (`accounting_stock_items_sku_check`), which is why the service has no branch for it and why
+    // the constraint is pinned below instead of a case being written for a row the database will not hold.
     const goodItem = await prisma.accountingStockItem.create({
       data: { organization_id: org.organizationId, book_id: bookId, sku: 'GLOVE-M', name: 'Gloves M', unit: 'box' }, select: { id: true },
     });
@@ -60,6 +63,7 @@ describe('the stock cutover mapping (T122-01)', () => {
     const otherSupplier = await prisma.accountingSupplier.create({
       data: { organization_id: org.organizationId, book_id: bookId, code: 'SUP-2', name: 'Supplier Two' }, select: { id: true },
     });
+    supplierId = supplier.id;
     // Two receipts under one number from two different suppliers - which is what a real book can hold, because the unique key is per supplier. Neither
     // can claim the identity on its own, so both are refused rather than one being chosen.
     const receipt = await prisma.accountingStockReceipt.create({
@@ -89,8 +93,8 @@ describe('the stock cutover mapping (T122-01)', () => {
         remaining_quantity_milli: 5_000n, remaining_value_minor: 10_000n,
       },
     });
-    // A movement's idempotency key is unique per book, so two movements cannot share one; a blank key is possible exactly once, and that is the row
-    // whose identity cannot be stated.
+    // A movement's idempotency key is unique per book, so two movements cannot share one - which is why the service has no duplicate branch. A blank key is
+    // possible exactly once, and that is the row whose identity cannot be stated.
     for (const [key, day] of [['movement-1', '2026-01-04'], ['', '2026-01-05']] as const) {
       await prisma.accountingStockMovement.create({
         data: {
@@ -103,11 +107,19 @@ describe('the stock cutover mapping (T122-01)', () => {
   afterAll(disconnectDb);
 
   it('maps every row it can identify and counts all five kinds', async () => {
-    const result = await inOrg(org.organizationId, (tx) =>
+    firstRun = await inOrg(org.organizationId, (tx) =>
       generateStockMapping(tx, { organizationId: org.organizationId, actorId: org.userId, manifestFingerprint: FINGERPRINT })
     );
-    expect(result.counts).toEqual({ items: 1, balances: 1, receipts: 2, layers: 1, movements: 2 });
-    expect(result.manifestFingerprint).toBe(FINGERPRINT);
+    expect(firstRun.counts).toEqual({ items: 1, balances: 1, receipts: 2, layers: 1, movements: 2 });
+    expect(firstRun.manifestFingerprint).toBe(FINGERPRINT);
+    // The refusals a caller is handed, in the order the run planned them and with the sentence that says why. A run that reported the reasons without them
+    // would leave the clinic to work out which receipt number collided.
+    expect(firstRun.refused.map((row) => `${row.kind}:${row.reason}:${row.detail}`)).toEqual([
+      'receipts:duplicate_identity:more than one receipt carries the number R-1',
+      'receipts:duplicate_identity:more than one receipt carries the number R-1',
+      'movements:missing_identity:the movement carries no idempotency key',
+    ]);
+    expect(firstRun.refusedCount).toBe(firstRun.refused.length);
   });
 
   it('refuses each row whose identity cannot be stated, with the reason it cannot', async () => {
@@ -133,6 +145,16 @@ describe('the stock cutover mapping (T122-01)', () => {
     await expect(
       prisma.accountingStockItem.create({
         data: { organization_id: org.organizationId, book_id: bookId, sku: '   ', name: 'Unnamed item', unit: 'unit' },
+      })
+    ).rejects.toThrow();
+    // And a receipt number can be used once per supplier, so the same number twice for one supplier is refused - the cross-supplier pair seeded above is
+    // therefore the only duplicate a real book can hold, which is what makes the service's duplicate branch reachable.
+    await expect(
+      prisma.accountingStockReceipt.create({
+        data: {
+          organization_id: org.organizationId, book_id: bookId, supplier_id: supplierId, branch_id: org.branchId, receipt_number: 'R-1',
+          received_on: new Date('2026-01-07T00:00:00.000Z'), actor_id: org.userId, idempotency_key: 'receipt-3', request_hash: 'v'.repeat(64),
+        },
       })
     ).rejects.toThrow();
     // And a blank movement key can exist once, which is why that one branch is real.
@@ -164,6 +186,17 @@ describe('the stock cutover mapping (T122-01)', () => {
     );
     expect(again.runId).toBe(first!.id);
     expect(await prisma.accountingStockCutoverRun.count({ where: { organization_id: org.organizationId, book_id: bookId } })).toBe(1);
+    // The replay answers with the run it wrote, not a second reading of it: same counts, same refusals, same sentences, same order. Comparing only the id and
+    // the run count is what let an empty detail and a different order through before.
+    expect(again.counts).toEqual(firstRun.counts);
+    expect(again.refusedCount).toBe(firstRun.refusedCount);
+    expect(again.refused).toEqual(firstRun.refused);
+    // And the sentences themselves, literally: comparing the replay to the first call alone would pass if both answered with nothing.
+    expect(again.refused.map((row) => row.detail)).toEqual([
+      'more than one receipt carries the number R-1',
+      'more than one receipt carries the number R-1',
+      'the movement carries no idempotency key',
+    ]);
   });
 
   it('refuses a second mapping against a different recovery point', async () => {

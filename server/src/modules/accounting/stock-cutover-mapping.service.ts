@@ -48,10 +48,33 @@ interface PlannedRow {
   identity: string;
   target: string | null;
   reason?: RefusalReason;
-  detail?: string;
 }
 
 const plan = (row: PlannedRow): PlannedRow => row;
+
+/**
+ * A refusal's detail, rendered from the row that was written rather than stored beside it.
+ *
+ * A replay reads the same table the first call wrote, so the two can only agree if there is one renderer. A stored copy would be a second answer that drifts
+ * from the row it describes, and an empty one is what a replay reported before this. Everything the sentence needs is already in the identity the row carries.
+ */
+const refusalDetail = (kind: MappingKind, reason: RefusalReason, identity: string): string => {
+  switch (`${kind}:${reason}`) {
+    case 'balances:missing_reference':
+      return 'the item or the branch it is held in cannot be named';
+    case 'receipts:duplicate_identity':
+      return `more than one receipt carries the number ${identity.slice('receipt:'.length)}`;
+    case 'layers:missing_reference':
+      return 'the receipt line or the branch cannot be named';
+    case 'movements:missing_identity':
+      return 'the movement carries no idempotency key';
+    default: {
+      // Type-level only, not a guard over rows: a kind or reason added without a sentence here stops the build rather than reaching a caller.
+      const unhandled: never = `${kind}:${reason}` as never;
+      return unhandled;
+    }
+  }
+};
 
 export const generateStockMapping = async (tx: Prisma.TransactionClient, input: MappingRunInput): Promise<MappingRunResult> => {
   const book = await tx.accountingBook.findFirst({ where: { organization_id: input.organizationId }, select: { id: true } });
@@ -124,7 +147,7 @@ export const generateStockMapping = async (tx: Prisma.TransactionClient, input: 
     const code = balance.branch?.code ?? '';
     const identity = `balance:${sku}@${code}`;
     if (isBlank(sku) || isBlank(code)) {
-      rows.push(plan({ kind: 'balances', sourceId: `${balance.item_id}:${balance.branch_id}`, identity, target: null, reason: 'missing_reference', detail: 'the item or the branch it is held in cannot be named' }));
+      rows.push(plan({ kind: 'balances', sourceId: `${balance.item_id}:${balance.branch_id}`, identity, target: null, reason: 'missing_reference' }));
     } else {
       rows.push(plan({ kind: 'balances', sourceId: `${balance.item_id}:${balance.branch_id}`, identity, target: `${balance.item_id}:${balance.branch_id}` }));
     }
@@ -140,7 +163,7 @@ export const generateStockMapping = async (tx: Prisma.TransactionClient, input: 
     const number = receipt.receipt_number?.trim() ?? '';
     // A blank number cannot exist either (`accounting_stock_receipts_receipt_number_check`); the duplicate case is the one a real book can hold.
     if ((receiptNumberCounts.get(number) ?? 0) > 1) {
-      rows.push(plan({ kind: 'receipts', sourceId: receipt.id, identity: `receipt:${number}`, target: null, reason: 'duplicate_identity', detail: `more than one receipt carries the number ${number}` }));
+      rows.push(plan({ kind: 'receipts', sourceId: receipt.id, identity: `receipt:${number}`, target: null, reason: 'duplicate_identity' }));
     } else {
       rows.push(plan({ kind: 'receipts', sourceId: receipt.id, identity: `receipt:${number}`, target: receipt.id }));
     }
@@ -152,24 +175,19 @@ export const generateStockMapping = async (tx: Prisma.TransactionClient, input: 
     const line = layer.receipt_line?.line_number;
     const code = layer.branch?.code?.trim() ?? '';
     if (isBlank(number) || line === undefined || line === null || isBlank(code)) {
-      rows.push(plan({ kind: 'layers', sourceId: layer.id, identity: '', target: null, reason: 'missing_reference', detail: 'the receipt line or the branch cannot be named' }));
+      rows.push(plan({ kind: 'layers', sourceId: layer.id, identity: '', target: null, reason: 'missing_reference' }));
     } else {
       rows.push(plan({ kind: 'layers', sourceId: layer.id, identity: `layer:${number}/${line}@${code}`, target: layer.id }));
     }
   }
 
-  // A movement maps by the idempotency key it was written under, which is the identity the stock ledger itself uses for it.
-  const movementKeyCounts = new Map<string, number>();
-  for (const movement of movements) {
-    const key = movement.idempotency_key?.trim() ?? '';
-    if (!isBlank(key)) movementKeyCounts.set(key, (movementKeyCounts.get(key) ?? 0) + 1);
-  }
+  // A movement maps by the idempotency key it was written under, which is the identity the stock ledger itself uses for it. There is no duplicate case:
+  // `accounting_stock_movements` is unique on (organization_id, book_id, idempotency_key) and this reads one book, so two movements in scope cannot share a
+  // key. The blank key is the one refusal a real book can hold, and the suite pins both constraints rather than leaving a branch no row can reach.
   for (const movement of movements) {
     const key = movement.idempotency_key?.trim() ?? '';
     if (isBlank(key)) {
-      rows.push(plan({ kind: 'movements', sourceId: movement.id, identity: '', target: null, reason: 'missing_identity', detail: 'the movement carries no idempotency key' }));
-    } else if ((movementKeyCounts.get(key) ?? 0) > 1) {
-      rows.push(plan({ kind: 'movements', sourceId: movement.id, identity: `movement:${key}`, target: null, reason: 'duplicate_identity', detail: `more than one movement carries the key ${key}` }));
+      rows.push(plan({ kind: 'movements', sourceId: movement.id, identity: '', target: null, reason: 'missing_identity' }));
     } else {
       rows.push(plan({ kind: 'movements', sourceId: movement.id, identity: `movement:${key}`, target: movement.id }));
     }
@@ -213,22 +231,33 @@ export const generateStockMapping = async (tx: Prisma.TransactionClient, input: 
     manifestFingerprint: input.manifestFingerprint,
     counts,
     refusedCount: refusedRows.length,
-    refused: refusedRows.map((row) => ({ kind: row.kind, sourceId: row.sourceId, identity: row.identity, reason: row.reason as RefusalReason, detail: row.detail ?? '' })),
+    // Read back rather than mapped from the rows above, so a fresh run and a replay of it answer from the same place - the table - and cannot disagree.
+    refused: await refusalsOf(tx, input.organizationId, book.id, run.id),
   };
 };
 
+/**
+ * The refusals the run wrote, in the order the run planned them: by kind in `MAPPING_KINDS` order, then by identity, then by the row itself.
+ *
+ * The order is decided here rather than by the database. A replay has to report the same list the run reported, and the two duplicate receipts share an
+ * identity, so the row id is the tiebreak that keeps their order stable rather than whichever order the planner returned.
+ */
 const refusalsOf = async (tx: Prisma.TransactionClient, organizationId: string, bookId: string, runId: string): Promise<MappingRefusal[]> => {
   const rows = await tx.accountingStockCutoverMapping.findMany({
     where: { organization_id: organizationId, book_id: bookId, run_id: runId, refusal_reason: { not: null } },
     select: { source_kind: true, source_ref: true, identity_key: true, refusal_reason: true },
-    orderBy: [{ source_kind: 'asc' }, { identity_key: 'asc' }],
   });
-  return rows.map((row) => ({
-    kind: row.source_kind as MappingKind,
-    sourceId: row.source_ref,
-    identity: row.identity_key,
-    reason: row.refusal_reason as RefusalReason,
-    detail: '',
-  }));
+  const kindOrder = (kind: string) => MAPPING_KINDS.indexOf(kind as MappingKind);
+  return rows
+    .sort((left, right) => kindOrder(left.source_kind) - kindOrder(right.source_kind)
+      || left.identity_key.localeCompare(right.identity_key)
+      || left.source_ref.localeCompare(right.source_ref))
+    .map((row) => ({
+      kind: row.source_kind as MappingKind,
+      sourceId: row.source_ref,
+      identity: row.identity_key,
+      reason: row.refusal_reason as RefusalReason,
+      detail: refusalDetail(row.source_kind as MappingKind, row.refusal_reason as RefusalReason, row.identity_key),
+    }));
 };
 
