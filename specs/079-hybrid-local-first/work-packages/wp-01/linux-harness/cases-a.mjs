@@ -13,6 +13,7 @@ import {
   caseResult,
   dataOf,
   errorOf,
+  guarded,
   itemsOf,
   part,
   saveArtifact,
@@ -195,5 +196,10 @@ async function poc004() {
 }
 
 export default async function run() {
-  return [await poc001(), await poc002(), await poc003(), await poc004()];
+  return [
+    await guarded('POC-001', poc001),
+    await guarded('POC-002', poc002),
+    await guarded('POC-003', poc003),
+    await guarded('POC-004', poc004),
+  ];
 }

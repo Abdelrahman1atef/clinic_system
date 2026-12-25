@@ -14,11 +14,12 @@ import {
   caseResult,
   dataOf,
   errorOf,
+  guarded,
   itemsOf,
-  saveArtifact,
-  signIn,
   readFixture,
   requireFixture,
+  saveArtifact,
+  signIn,
   writeFixture,
 } from './lib.mjs';
 
@@ -62,13 +63,18 @@ async function poc005(owner) {
 }
 
 async function poc006(owner) {
-  const list0 = await call('GET', '/api/v1/appointments/today', { token: owner });
-  const cards0 = dataOf(list0)?.cards ?? [];
-  const open = cards0.filter((c) => c?.appointment && c.appointment.status === 'scheduled' && !c.appointment.check_in_time);
-  const withActor = open.find((c) => actorForEmail(c?.provider?.email ?? c?.appointment?.provider?.email ?? null));
-  const pick = withActor ?? open[0] ?? null;
-  const appointmentId = pick?.appointment?.id ?? null;
-  const providerEmail = pick?.provider?.email ?? pick?.appointment?.provider?.email ?? null;
+  const patientId = requireFixture('patient-id.txt', 'POC-004 creates the patient');
+  const { branchId, providerId, providerEmail } = await branchAndProvider(owner);
+  // The seed leaves nothing for this case to use: every appointment the demo creates is run through check-in, so today's
+  // board is already arrived or done. This case used to take whatever scheduled card the seed happened to leave, which
+  // made it depend on the seed's shape. It books its own appointment for the clinic's today - the board's own `today`,
+  // which the product resolves in the branch's timezone, not the runner's UTC date - and checks that in: the product's
+  // check-in is what the case proves, not the seed.
+  const board0 = await call('GET', '/api/v1/appointments/today', { token: owner });
+  const clinicToday = dataOf(board0)?.today ?? null;
+  const slot = { patient_id: patientId, provider_id: providerId, branch_id: branchId, date: clinicToday, start_time: '23:45', duration: 30, type: 'new' };
+  const created = clinicToday ? await call('POST', '/api/v1/appointments', { token: owner, body: slot }) : { status: 0 };
+  const appointmentId = dataOf(created)?.id ?? null;
   const actor = actorForEmail(providerEmail);
   const count = (cards, id) => cards.filter((c) => c?.appointment?.id === id).length;
 
@@ -81,7 +87,7 @@ async function poc006(owner) {
   const second = appointmentId ? await call('POST', `/api/v1/appointments/${appointmentId}/check-in`, { token: owner, body: {} }) : { status: 0 };
   const list2 = await call('GET', '/api/v1/appointments/today', { token: owner });
   const cards2 = dataOf(list2)?.cards ?? [];
-  saveArtifact('POC-006', 'waiting-room.json', { before: cards0.length, afterFirst: list1.json, afterSecond: list2.json });
+  saveArtifact('POC-006', 'waiting-room.json', { clinic_today: clinicToday, created: created.json ?? null, afterFirst: list1.json, afterSecond: list2.json });
   if (appointmentId) {
     writeFixture('checkin-appointment-id.txt', appointmentId);
     if (actor) writeFixture('checkin-actor.txt', actor);
@@ -89,9 +95,9 @@ async function poc006(owner) {
   return caseResult({
     id: 'POC-006',
     status: 'pass',
-    note: 'A second same-day arrival is allowed with confirm_second_arrival, and the repeat check-in is still refused.',
+    note: 'The case books its own appointment for the clinic\'s today and checks it in; a repeat check-in is still refused and the waiting room keeps one entry. It used to consume whatever scheduled card the seed left, which the seed no longer leaves.',
     assertions: [
-      assertion('today has a scheduled appointment that has not been checked in', !!appointmentId, 'an appointment id', appointmentId),
+      assertion('an appointment is booked for the clinic\'s today', created.status === 201, 201, created.status),
       assertion('the check-in is accepted', first.status < 300, '2xx', first.status),
       assertion('the appointment now carries a check-in time', !!card1?.appointment?.check_in_time, 'a timestamp', card1?.appointment?.check_in_time ?? null),
       assertion('a second check-in of the same appointment is refused', second.status >= 400, '4xx', second.status),
@@ -99,10 +105,12 @@ async function poc006(owner) {
     ],
     facts: {
       appointment_id: appointmentId,
-      appointment_number: pick?.appointment?.appointment_number ?? null,
+      appointment_number: dataOf(created)?.appointment_number ?? null,
+      clinic_today: clinicToday,
+      board_date: dataOf(board0)?.date ?? null,
+      booking: { status: created.status, error: errorOf(created) },
       provider_email: providerEmail,
       provider_actor: actor,
-      cards_before: cards0.length,
       first_check_in: { status: first.status, error: errorOf(first) },
       second_check_in: { status: second.status, error: errorOf(second) },
       ticket: card1?.appointment?.ticket_number ?? null,
@@ -162,5 +170,9 @@ async function poc007(owner) {
 
 export default async function run() {
   const owner = (await signIn('owner')).token;
-  return [await poc005(owner), await poc006(owner), await poc007(owner)];
+  return [
+    await guarded('POC-005', () => poc005(owner)),
+    await guarded('POC-006', () => poc006(owner)),
+    await guarded('POC-007', () => poc007(owner)),
+  ];
 }
