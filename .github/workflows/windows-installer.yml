@@ -1473,5 +1473,6 @@ jobs:
         env:
           FRESH_PROOF_OUTCOME: ${{ steps.fresh_chosen_folder_backup.outcome }}
         shell: pwsh
-        run: throw ('the fresh chosen-folder setup did not prove an encrypted backup on the chosen drive (outcome: ' + $env:FRESH_PROOF_OUTCOME + '); see the fresh backup proof above')
+        run: |
+          throw ('the fresh chosen-folder setup did not prove an encrypted backup on the chosen drive (outcome: ' + $env:FRESH_PROOF_OUTCOME + '); see the fresh backup proof above')
 
