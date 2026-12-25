@@ -196,10 +196,13 @@ export const runStockCutover = async (tx: Prisma.TransactionClient, input: Cutov
     return { branchId, beforeValueMinor: beforeValue.toString(), afterValueMinor: afterValue.toString(), agree: beforeValue === afterValue };
   });
   const disagreeing = comparisons.filter((row) => !row.agree);
+  // An internal invariant, not a refusal: the posting path wrote something other than the stock it was handed, which means the code is wrong rather than the
+  // clinic doing something the product has to explain. No row reaches it today - both sides read the same balances through the same call - and it is kept
+  // because a posting that silently wrote a different number is the failure this child exists to prevent. A plain Error, not an `AppError`: a message key in
+  // the catalogues would be a sentence no user can ever be shown. The mutation that breaks the comparison fails the completed-run case, which is what makes
+  // this assertion load-bearing rather than decorative.
   if (disagreeing.length > 0) {
-    // The posting wrote something other than the stock it was given. Nothing is kept: the transaction goes back with the refusal, and the branches are
-    // named so whoever reads it knows which ones disagreed.
-    throw conflict('accounting.cutover_unbalanced');
+    throw new Error(`runStockCutover: the opening posted a different value than the stock it was given, for branch ${disagreeing[0].branchId}`);
   }
 
   const comparison: CutoverComparison = {
