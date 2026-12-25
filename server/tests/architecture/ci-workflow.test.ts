@@ -74,6 +74,10 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
       // publish that has not finished from one that never happened; without it every merge younger than its own run reads
       // as a dropped publish.
       else if (name === 'publish-sweep') expect(job.permissions).toEqual({ contents: 'read', packages: 'read', actions: 'read' });
+      // #761: `tip_guard` cancels its own run when the head it started for has already been replaced, so a superseded master
+      // run stops in about thirty seconds instead of holding the suite's 35 to 57 minutes. Cancelling a run is an `actions`
+      // write and nothing else is: it reads contents like every other job and writes no packages.
+      else if (name === 'tip_guard') expect(job.permissions).toEqual({ contents: 'read', actions: 'write' });
       else expect(job.permissions).toBeUndefined();
     }
   });
@@ -331,6 +335,26 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     expect([...reads]).toEqual(expect.arrayContaining(['docs/operations/logging.md']));
     const ignored = [...reads].filter((file) => patterns.some((pattern) => matches(pattern, file)));
     expect(ignored).toEqual([]);
+  });
+
+  it('starts a master push with the tip guard, so a replaced head costs half a minute instead of the suite (#761)', () => {
+    // #761: while a 35-to-57-minute suite holds the shared group, the merge that replaced it waits in the pending slot and
+    // the merge after that cancels that pending run with jobs 0 (51833054096 on `2acd5a53f`, 51840129813 on `73764ee73`).
+    // The guard is what turns that hour of runner time into half a minute: every job that can run on a push waits behind it.
+    const guard = mainWorkflow.jobs.tip_guard;
+    expect(guard).toBeTruthy();
+    const gated = Object.entries(mainWorkflow.jobs)
+      // `publish-sweep` runs on the nightly schedule and a dispatch only, so no push can ever replace its head.
+      .filter(([name]) => name !== 'tip_guard' && name !== 'publish-sweep')
+      .map(([name, job]) => ({ name, needs: Array.isArray(job.needs) ? job.needs : [job.needs] }));
+    expect(gated.length).toBeGreaterThan(3);
+    for (const job of gated) expect({ name: job.name, waits: job.needs.includes('tip_guard') }).toEqual({ name: job.name, waits: true });
+
+    // And a replaced head ends as `cancelled`, never as `success`: green is a verdict the head did not earn, and the sweep in
+    // this same file reads a concluded-green run without its images as a missing publish.
+    const runs = guard.steps.map((step) => step.run ?? '').join('\n');
+    expect(runs).toContain('gh run cancel');
+    expect(runs).toContain('github.sha');
   });
 
   it('publishes only after every other job passed — the backup drill included', () => {

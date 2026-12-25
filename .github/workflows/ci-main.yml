@@ -42,7 +42,8 @@ on:
   # query naming a table that does not exist is invisible to every unit test - `SELECT ... FROM "Message"` merged and was
   # found after the merge, by a master run, with the image and the rehearsal already red. On a pull request that touches
   # `deploy/backup/**` it now runs before the merge. Every other job here is skipped for that event, so the cost is one
-  # job on the pull requests that can break it.
+  # job on the pull requests that can break it, plus the five-second `tip_guard` in front of it (which stands down for
+  # every event that is not a push).
   pull_request:
     paths:
       - 'deploy/backup/**'
@@ -57,6 +58,10 @@ on:
 # pushes up to 2026-12-24, replayed at 60 minutes a run: 40 verdicts, against 109 this way).
 # What it costs: the tip can wait for one run before it starts (45 minutes on 2026-12-15). What it gives up: a commit replaced
 # while it waited has no green run of its own and no images. The sweep below calls that `superseded`.
+# What it no longer gives up is the hour of runner time: a run that starts for a head already replaced stops at `tip_guard`
+# in about thirty seconds and cancels itself, so the waiting slot frees at once for the newest push. The replaced commit
+# still has no verdict of its own and no images, and the sweep still calls it `superseded` - only the cost of finding that
+# out changed.
 #
 # Both halves of the name are needed, because a group is shared by every run that names it. Without `github.ref` a pull
 # request with a migration, or a dispatch from any branch, takes master's place in the queue; without `github.event_name` a
@@ -71,8 +76,57 @@ permissions:
 
 jobs:
 
+  # #761: a master run whose head has already been replaced cannot earn a verdict, and today it costs the suite's 35 to 57
+  # minutes to say so. While it holds the shared group, the merge that replaced it waits in the pending slot, and the merge
+  # after that cancels that pending run with jobs 0 - 51833054096 on `2acd5a53f` and 51840129813 on `73764ee73`, both on
+  # 2026-12-25. So the first thing a master push does is ask whether it is still the tip of its branch. If it is not, it
+  # cancels itself and nothing else starts: a superseded run costs about thirty seconds instead of an hour, the pending slot
+  # frees at once for the newest push, and no two suites overlap - the cost a group per run would pay and this does not.
+  #
+  # It ends as `cancelled`, never as `success`. A green run that ran nothing is a verdict the head did not earn (#761), and
+  # the sweep in this same file reads a concluded-green run without its images as a missing publish. `cancelled` with a newer
+  # run after it is the state that sweep already calls `superseded`. Cancelling a run is an `actions` write, and this is the
+  # only job in this file that holds one.
+  #
+  # The guard stands down rather than decide a master run when the API cannot be read: the run then continues, which is what
+  # every run did before this existed.
+  tip_guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      current: ${{ steps.check.outputs.current }}
+    steps:
+      - id: check
+        name: is this still the tip of the branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "push" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::${GITHUB_EVENT_NAME} is not a push, so there is no tip to have been replaced: this run continues."
+            exit 0
+          fi
+          tip=$(gh api "repos/${{ github.repository }}/git/ref/heads/${{ github.ref_name }}" --jq .object.sha) || {
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::could not read the tip of ${{ github.ref_name }}, so the guard stands down and this run continues."
+            exit 0
+          }
+          if [ "$tip" = "${{ github.sha }}" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::${{ github.ref_name }} is still at ${{ github.sha }}: this run is the tip's."
+            exit 0
+          fi
+          echo "current=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::${{ github.ref_name }} has moved to $tip, so ${{ github.sha }} was replaced. Nothing else starts, and the newer run carries the verdict."
+          gh run cancel "${{ github.run_id }}"
+
   server-test:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: [tip_guard]
+    if: needs.tip_guard.outputs.current == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     # One entry, not a matrix: the value exists only to keep the environment below identical to the pull request's.
@@ -165,7 +219,8 @@ jobs:
   # left behind by any of them).
 
   migrations:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: [tip_guard]
+    if: needs.tip_guard.outputs.current == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -220,7 +275,8 @@ jobs:
   # images (no push — `publish` below pushes on master once every other job is green).
 
   build:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: [tip_guard]
+    if: needs.tip_guard.outputs.current == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     # #689: three images at their worst case - api and backup 2 stages x 2 attempts x 315s, web 1 x 2 x 315s = 3150s - plus
     # the caps of every other step in the job (2580s: four node steps at 5, the scan at 10, checkout/setup/buildx/retry at 2,
@@ -307,7 +363,8 @@ jobs:
   # time on this job if the quick build already broke), not a cache.
 
   backup-restore:
-    if: github.ref == 'refs/heads/master' || github.event_name == 'schedule' || github.event_name == 'pull_request'
+    needs: [tip_guard]
+    if: needs.tip_guard.outputs.current == 'true' && (github.ref == 'refs/heads/master' || github.event_name == 'schedule' || github.event_name == 'pull_request')
     runs-on: ubuntu-latest
     # #689: above the sum of this job's step caps (2 + 55), so the job cap never fires before a step names itself.
     timeout-minutes: 65
@@ -335,7 +392,7 @@ jobs:
   # only images `deploy/scripts/deploy.sh`/`rollback.sh` ever point at.
 
   publish:
-    if: github.ref == 'refs/heads/master'
+    if: needs.tip_guard.outputs.current == 'true' && (github.ref == 'refs/heads/master')
     # D2 (audit C7-29) asked that a newer push to master not cancel the run publishing the previous one's images. The first
     # answer to that - one shared group with `cancel-in-progress: false` - did not hold: GitHub keeps one *running* job and
     # one *pending* job per group, and `cancel-in-progress: false` protects only the running one. When a third publish
@@ -348,7 +405,7 @@ jobs:
       group: publish-${{ github.run_id }}
       cancel-in-progress: false
     # 044 (audit REL-01): every other job, the backup drill included — no image is published that was not proven.
-    needs: [server-test, migrations, build, e2e, backup-restore]
+    needs: [tip_guard, server-test, migrations, build, e2e, backup-restore]
     runs-on: ubuntu-latest
     # #689: the three images at their worst case (3150s) plus the caps of its other steps (900s: five setup steps at 2, the
     # tag check at 5) - above the guard, so a slow publish finishes and a stalled one fails inside the image with its own words.
@@ -490,8 +547,8 @@ jobs:
         run: node server/scripts/publish-sweep.mjs
 
   e2e:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    needs: build
+    if: needs.tip_guard.outputs.current == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [tip_guard, build]
     runs-on: ubuntu-latest
     # #689: above the sum of this job's step caps (10 + 15 + 70), so the job cap never fires before a step names itself.
     timeout-minutes: 105
