@@ -39,6 +39,8 @@ export interface RuleFailure {
   field: string;
   key: string;
   params?: Record<string, string | number>;
+  /** The tooth the refusal is about: the covered tooth that refuses the kind, else the procedure's tooth. */
+  tooth_number?: number;
 }
 
 const has = (list: readonly (string | number)[], value: unknown): boolean => (typeof value === 'string' || typeof value === 'number') && list.includes(value);
@@ -264,6 +266,10 @@ export const spanFailures = (kind: string, covered: readonly ToothState[]): Rule
   if (has(IMPLANT_RETAINED_KINDS, kind) && !covered.some((tooth) => tooth.status === 'implant')) failures.push({ field: 'dental.covered_teeth', key: 'dental.span_needs_implant' });
   return failures;
 };
+
+/** The covered teeth a span refusal is about: those the kind cannot be recorded on as they are now. */
+export const refusedCoveredTeeth = (kind: string, covered: readonly number[], states: readonly ToothState[]): number[] =>
+  covered.filter((number, index) => !kindAllowedInSpan(kind, states[index] ?? { status: 'present' }));
 
 /** `covered_teeth`: required for the spanning kinds (≥ 1 tooth, one arch, including the procedure's tooth), refused for others. */
 export const coveredTeethValid = (kind: string, covered: readonly number[], toothNumber: number): boolean => {
