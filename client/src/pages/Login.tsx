@@ -34,7 +34,10 @@ export default function Login() {
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const notice = state?.notice;
   // #754: a Google sign-in comes back through the address bar (a redirect has no JSON body to read), so its refusal arrives here.
-  const googleError = new URLSearchParams(location.search).get('google_error');
+  const googleErrorCode = new URLSearchParams(location.search).get('google_error');
+  // The API answers with the catalogue's own key (`errors.google_sign_in_expired`), so accept it with or without the prefix rather
+  // than translate `errors.errors.google_sign_in_expired` and show the person a raw key.
+  const googleError = googleErrorCode ? (googleErrorCode.startsWith('errors.') ? googleErrorCode : `errors.${googleErrorCode}`) : null;
   // 028 (MVP v1.23 §6 rule 22): after a correct password (or a password reset) the second step — a code or a recovery code.
   const [challenge, setChallenge] = useState<FactorChallenge | null>(() => (state?.challenge?.challenge === 'code' ? state.challenge : null));
   const [code, setCode] = useState('');
@@ -265,7 +268,7 @@ export default function Login() {
         )}
         {googleError && !banner && (
           <Alert variant="error" className="text-center">
-            {t(`errors.${googleError}`)}
+            {t(googleError)}
           </Alert>
         )}
 
