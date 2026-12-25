@@ -69,6 +69,10 @@ export const BackupServiceCard = ({ local, onRequested }: { local: backupApi.Loc
 
   const status = local.status;
   const inForce = status.settings.path;
+  // #749: the setup's own answer, carried out through the status document. A destination on the clinic data's own disk is allowed there only after
+  // the operator read what it survives; the screen says the same sentence here, beside the destination and the last successful backup, rather than
+  // leaving a clinic to believe it is protected against the disk failing.
+  const sameDevice = status.settings.same_device === true;
   const lastSuccess = status.last_success;
   // The last success's own record, never the setting: after a change those are two different facts and only one of them is coverage.
   const covered = lastSuccess && inForce !== null && lastSuccess.target === inForce;
@@ -80,6 +84,9 @@ export const BackupServiceCard = ({ local, onRequested }: { local: backupApi.Loc
         <div>
           <dt className="text-text-secondary">{t('clinic_data.backup_service.destination')}</dt>
           <dd dir="ltr">{inForce ?? t('clinic_data.backup_service.destination_none')}</dd>
+          {sameDevice && inForce && (
+            <dd className="text-text-secondary">{t('clinic_data.backup_service.same_device')}</dd>
+          )}
         </div>
         <div>
           <dt className="text-text-secondary">{t('clinic_data.backup_service.coverage')}</dt>

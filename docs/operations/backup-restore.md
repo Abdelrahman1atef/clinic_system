@@ -260,6 +260,14 @@ failing step. It touches no development or production database and removes every
 it). `REHEARSAL_BACKUP_SH=<file>` / `REHEARSAL_RESTORE_SH=<file>` run an older script to see it fail. It proves the
 mechanism, not the real remote, the key holder or production timings — that is the drill below.
 
+## On a Windows installation
+
+The native installation under `C:\Program Files\KelanCare` runs the same `deploy/backup/*.sh` through the portable Git it
+carries, with the service scheduling them instead of crond. The same-machine procedure - stop the writers, prove the
+key, restore into an empty database, point the installation at it, activate it - is written out step by step, with the
+installation's own paths and its read-only-until-activation rule, in
+[windows-restore-same-machine.md](windows-restore-same-machine.md).
+
 ## Drill K1 — before go-live and every quarter
 
 Decision D10 requires one restore drill before go-live and every quarter after. Do it on a **separate VM with no
