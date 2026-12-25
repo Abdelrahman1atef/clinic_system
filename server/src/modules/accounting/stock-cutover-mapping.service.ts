@@ -111,13 +111,11 @@ export const generateStockMapping = async (tx: Prisma.TransactionClient, input: 
 
   const rows: PlannedRow[] = [];
 
-  // Items map by their SKU - the identity a clinic's own catalogue already uses, and unique inside a book.
+  // Items map by their SKU - the identity a clinic's own catalogue already uses, and unique inside a book. There is no missing-identity case here: the
+  // database refuses a blank SKU (`accounting_stock_items_sku_check`), so a branch for it would be a guard no row can reach. The suite pins the constraint
+  // instead, which is what keeps this simplification true.
   for (const item of items) {
-    rows.push(
-      isBlank(item.sku)
-        ? plan({ kind: 'items', sourceId: item.id, identity: '', target: null, reason: 'missing_identity', detail: 'the item has no SKU' })
-        : plan({ kind: 'items', sourceId: item.id, identity: `item:${item.sku}`, target: item.id })
-    );
+    rows.push(plan({ kind: 'items', sourceId: item.id, identity: `item:${item.sku}`, target: item.id }));
   }
 
   // A balance maps by the item and the branch it is held in - the pair that makes it a balance rather than a total.
@@ -140,9 +138,8 @@ export const generateStockMapping = async (tx: Prisma.TransactionClient, input: 
   }
   for (const receipt of receipts) {
     const number = receipt.receipt_number?.trim() ?? '';
-    if (isBlank(number)) {
-      rows.push(plan({ kind: 'receipts', sourceId: receipt.id, identity: '', target: null, reason: 'missing_identity', detail: 'the receipt has no number' }));
-    } else if ((receiptNumberCounts.get(number) ?? 0) > 1) {
+    // A blank number cannot exist either (`accounting_stock_receipts_receipt_number_check`); the duplicate case is the one a real book can hold.
+    if ((receiptNumberCounts.get(number) ?? 0) > 1) {
       rows.push(plan({ kind: 'receipts', sourceId: receipt.id, identity: `receipt:${number}`, target: null, reason: 'duplicate_identity', detail: `more than one receipt carries the number ${number}` }));
     } else {
       rows.push(plan({ kind: 'receipts', sourceId: receipt.id, identity: `receipt:${number}`, target: receipt.id }));

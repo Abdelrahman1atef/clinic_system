@@ -49,9 +49,6 @@ describe('the stock cutover mapping (T122-01)', () => {
     const goodItem = await prisma.accountingStockItem.create({
       data: { organization_id: org.organizationId, book_id: bookId, sku: 'GLOVE-M', name: 'Gloves M', unit: 'box' }, select: { id: true },
     });
-    const blankItem = await prisma.accountingStockItem.create({
-      data: { organization_id: org.organizationId, book_id: bookId, sku: '', name: 'Unnamed item', unit: 'unit' }, select: { id: true },
-    });
 
     await prisma.accountingStockBalance.create({
       data: { organization_id: org.organizationId, book_id: bookId, item_id: goodItem.id, branch_id: org.branchId, quantity_milli: 5_000n, value_minor: 10_000n },
@@ -97,7 +94,6 @@ describe('the stock cutover mapping (T122-01)', () => {
         },
       });
     }
-    void blankItem;
   });
   afterAll(disconnectDb);
 
@@ -105,7 +101,7 @@ describe('the stock cutover mapping (T122-01)', () => {
     const result = await inOrg(org.organizationId, (tx) =>
       generateStockMapping(tx, { organizationId: org.organizationId, actorId: org.userId, manifestFingerprint: FINGERPRINT })
     );
-    expect(result.counts).toEqual({ items: 2, balances: 1, receipts: 2, layers: 1, movements: 2 });
+    expect(result.counts).toEqual({ items: 1, balances: 1, receipts: 2, layers: 1, movements: 2 });
     expect(result.manifestFingerprint).toBe(FINGERPRINT);
   });
 
@@ -118,12 +114,21 @@ describe('the stock cutover mapping (T122-01)', () => {
       orderBy: { source_kind: 'asc' },
     });
     expect(refusals.map((row) => `${row.source_kind}:${row.refusal_reason}`).sort()).toEqual([
-      'items:missing_identity',
       'movements:duplicate_identity',
       'receipts:duplicate_identity',
     ]);
     // A refusal carries no target: the refusal list is the evidence, not a second place beside it.
     expect(refusals.every((row) => row.target_ref === null)).toBe(true);
+  });
+
+  it('cannot be handed an item with no SKU, because the database refuses one', async () => {
+    // The service maps an item by its SKU and has no branch for a blank one. That is only safe while this holds; a guard no row can reach is a defect,
+    // so the constraint is pinned here rather than a dead branch being kept in the service.
+    await expect(
+      prisma.accountingStockItem.create({
+        data: { organization_id: org.organizationId, book_id: bookId, sku: '   ', name: 'Unnamed item', unit: 'unit' },
+      })
+    ).rejects.toThrow();
   });
 
   it('maps the rows it can identify to themselves, by identity', async () => {
