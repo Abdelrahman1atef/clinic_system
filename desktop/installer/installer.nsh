@@ -55,6 +55,10 @@ Var OldFolderTry
 !ifndef BUILD_UNINSTALLER
 Var ResetToolMissing
 Var ResetToolNote
+; #741: 1 once `RequireSetupElevation` has read the token. Declared in the pass that uses it, for the reason above.
+Var IsSetupElevated
+; #741 review: 1 when the recovery code reached the clipboard, which decides which of the two boxes is shown.
+Var IsCodeOnClipboard
 !endif
 ; 1 once the uninstall has opened its own result file, so a macro shared with the setup knows whether `$9` is a handle it may seek.
 Var UninstallResultOpen
@@ -141,8 +145,8 @@ Var UninstallResultOpen
   LangString UnDataWrongWord ${LANG_ENGLISH} "To delete the clinic's data, type DELETE in the box - the whole word, in capitals.$\r$\n$\r$\nIf you would rather keep it, untick the box: the data stays on this computer and installing again finds it."
   LangString UnDataWrongWord ${LANG_ARABIC} "لحذف بيانات العيادة اكتب DELETE في المربع - الكلمة كاملة وبحروف كبيرة.$\r$\n$\r$\nوإن كنت تفضّل الإبقاء عليها فأزل العلامة من المربع: تبقى البيانات على هذا الجهاز ويجدها التثبيت التالي."
 
-  LangString UnDataConfirm ${LANG_ENGLISH} "Delete the clinic's data?$\r$\n$\r$\nThis deletes the patients, the visits, the invoices and the documents that were uploaded, and the clinic's own settings and secrets with them. There is no copy of them anywhere else, and this cannot be undone."
-  LangString UnDataConfirm ${LANG_ARABIC} "حذف بيانات العيادة؟$\r$\n$\r$\nهذا يحذف المرضى والزيارات والفواتير والمستندات التي رُفعت، ومعها إعدادات العيادة وأسرارها. لا توجد نسخة منها في أي مكان آخر، ولا يمكن التراجع عن ذلك."
+  LangString UnDataConfirm ${LANG_ENGLISH} "Delete everything this installation put on this machine?$\r$\n$\r$\nThe clinic goes: its patients, visits, invoices and the documents that were uploaded, and the database they are in. Its backups go - every copy under C:\ProgramData\Kelancare, including the recovery keys that would let a backup be read. Its licence state and its signing secrets go with them. The program, its services, its certificate, its hosts entry and the shell's own profile go too.$\r$\n$\r$\nThere is no copy of any of this anywhere else on this machine, and it cannot be undone. A backup you keep on an external disk or on another machine is not touched by this.$\r$\n$\r$\nType DELETE in the box to confirm."
+  LangString UnDataConfirm ${LANG_ARABIC} "حذف كل ما وضعه هذا التثبيت على هذا الجهاز؟$\r$\n$\r$\nتُحذف العيادة: المرضى والزيارات والفواتير والمستندات التي رُفعت، وقاعدة البيانات التي تحفظها. وتُحذف نسخها الاحتياطية - كل نسخة تحت C:\ProgramData\Kelancare، ومعها مفاتيح الاسترداد التي بها تُقرأ النسخة. ويُحذف معها سجل الترخيص وأسرار التوقيع. ويُحذف البرنامج وخدماته وشهادته وسطر الاسم في ملف hosts وملف تعريف الواجهة أيضًا.$\r$\n$\r$\nلا توجد نسخة من أي من ذلك في مكان آخر على هذا الجهاز، ولا يمكن التراجع. أما النسخة الاحتياطية التي تحفظها على قرص خارجي أو على جهاز آخر فلا يمسّها هذا.$\r$\n$\r$\nاكتب DELETE في المربع للتأكيد."
 !macroend
 
 ; #592: the uninstaller runs in the language the setup was answered in. A plain registry read rather than `MUI_UNGETLANGUAGE`: that macro shows the
@@ -161,6 +165,47 @@ Var UninstallResultOpen
 ; Everything from here to the install macro belongs to the pass that installs: electron-builder compiles this script twice, and in the uninstaller's pass
 ; these functions are never called - which is `warning 6010`, and that compile treats a warning as an error.
 !ifndef BUILD_UNINSTALLER
+
+; #741: the setup installs services, writes under `Program Files` and `ProgramData` and edits the machine's hosts file, so it can only run in a process
+; whose token is elevated. `nsis.perMachine` makes electron-builder compile `RequestExecutionLevel admin`, and Windows asks for it before `.onInit` runs -
+; this is the second line of that defence, for the setup whose manifest did not survive (a repackaged file, a policy that strips it, a wrapper that
+; re-launches it): the person is told in their own language, in the first second, instead of reading a log to learn that step 1 of 9 stopped.
+;
+; `TokenElevation` and not `UserInfo::GetAccountType`: that plugin answers whether the *account* is an administrator, and an administrator's filtered
+; token carries the group deny-only - which is exactly the case this has to catch. Nothing here touches the machine.
+Function RequireSetupElevation
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  StrCpy $IsSetupElevated "0"
+  System::Call 'kernel32::GetCurrentProcess() p .r0'
+  System::Call 'kernel32::OpenProcessToken(p r0, i 0x0008, *p .r1) i .r2'
+  ${If} $2 != 0
+    ; TokenElevation (20) is a DWORD, and it is nonzero when the token is elevated.
+    System::Call 'advapi32::GetTokenInformation(p r1, i 20, *i .r3, i 4, *i .r4) i .r5'
+    ${If} $5 != 0
+      StrCpy $IsSetupElevated "$3"
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r1)'
+  ${EndIf}
+  ${If} $IsSetupElevated == "0"
+    ; A silent install has nobody to read a box, and a box in a script waits forever for a click: there the exit code is the whole answer.
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgNeedAdministrator)"
+    ${EndIf}
+    SetErrorLevel 5
+    Quit
+  ${EndIf}
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
 
 Function ValidateAnswersFromEnvironment
   ReadEnvStr $ClinicNameEn "KELANCARE_CLINIC_NAME"
@@ -237,6 +282,9 @@ FunctionEnd
     ${EndIf}
     Quit
   ${EndIf}
+  ; #741: before the pages, before any file, before any registry key of this installation is written - and after the two lines above, because a message
+  ; about administrator rights is worth nothing in a language the person did not choose, and `/VALIDATEANSWERS` writes one file in $TEMP and leaves.
+  Call RequireSetupElevation
 !macroend
 
 ; The wizard's two pages: the clinic's details, then its specialty (079). Silent installs skip both, and `CreateOwnerStep` then takes the same values from
@@ -384,12 +432,24 @@ Function WriteRecoveryCode
     Delete "$TEMP\kelancare-recovery-code.txt"
     ; The line ending the step wrote, not part of the code.
     StrCpy $R0 $R0 -2
+    ; A twelve-character code read off a box in the middle of an installation is a transcription error waiting to happen, so it goes on the clipboard -
+    ; and whether that worked decides which of the two sentences is shown, because a box that says "it is on the clipboard" has to be telling the truth.
+    StrCpy $IsCodeOnClipboard "0"
+    nsExec::ExecToStack 'cmd /c echo $R0| clip'
+    Pop $R1
+    ${If} $R1 == 0
+      StrCpy $IsCodeOnClipboard "1"
+    ${EndIf}
     !insertmacro AppendResultLine "recovery code: $R0"
     !insertmacro AppendResultLine "recovery code file: C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only)"
     !insertmacro AppendResultLine "recovery: write the code down - if the code and that file are both lost, the way back in is a restore from backup"
-    DetailPrint "The recovery code is $R0, in C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only)."
+    DetailPrint "The recovery code is $R0, in C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only). Clipboard: $IsCodeOnClipboard"
     ${IfNot} ${Silent}
-      MessageBox MB_ICONINFORMATION|MB_OK "$(MsgRecoveryCode)"
+      ${If} $IsCodeOnClipboard == "1"
+        MessageBox MB_ICONINFORMATION|MB_OK "$(MsgRecoveryCode)"
+      ${Else}
+        MessageBox MB_ICONINFORMATION|MB_OK "$(MsgRecoveryCodeNoClipboard)"
+      ${EndIf}
     ${EndIf}
   ${Else}
     !insertmacro AppendResultLine "recovery code: NOT written - create-recovery-code.ps1 exited $0"
@@ -445,7 +505,7 @@ Function WriteResetTool
     ${EndIf}
     Return
   ${EndIf}
-  StrCpy $ResetToolNote "This setup puts the tool in $ClinicHost\bin."
+  StrCpy $ResetToolNote "This setup puts the reset tool in $ClinicHost\bin: run reset-admin.cmd there, and Windows asks for administrator rights when it does."
   !insertmacro AppendResultLine "reset tool: $ClinicHost\bin\reset-admin.cmd, beside the rule that restricts the code file"
 
   ; **Both paths go in a file, not on the command line.** The installation folder can be Arabic - this product has installed into
@@ -963,6 +1023,9 @@ FunctionEnd
 ; both passes compile with `-WX`, so the setup would not build at all.
 ; #153/#356: whether this uninstaller was run by the installer replacing an older version (`--updated`), which is not an uninstall.
 Var ClinicUpgrade
+; 1 only on a plain uninstall, set in `customUnInstall` and nowhere else. The destructive steps added for #741 read this and not `$ClinicUpgrade`, so
+; a copy of one of them that lands in a pass which never sets it deletes nothing rather than everything.
+Var ClinicPlainUninstall
 ; "" = keep the clinic's data (the default), "delete" = the person asked for it on the uninstall page, and typed the word.
 Var ClinicDataChoice
 Var DataPageDialog
@@ -1080,9 +1143,17 @@ FunctionEnd
     IntOp $R6 $R6 + 1
   ${Loop}
 
-  ; 1. The four services, stopped either way: a service whose file is about to change must not be running.
+  ; The answer the removal steps read: a plain uninstall, and only a plain uninstall. Set here, once, immediately after the `--updated` scan above.
+  ${If} $ClinicUpgrade != "1"
+    StrCpy $ClinicPlainUninstall "1"
+  ${Else}
+    StrCpy $ClinicPlainUninstall ""
+  ${EndIf}
+
+  ; 1. The five services, stopped either way: a service whose file is about to change must not be running.
   ;    In this order: the gateway talks to the API, the API and the worker talk to the database, so the gateway goes first and the database last.
   DetailPrint "Stopping the clinic's services before anything is removed..."
+  !insertmacro StopClinicService "clinic-recovery" "the backup and recovery work"
   !insertmacro StopClinicService "clinic-gateway" "the gateway"
   !insertmacro StopClinicService "clinic-worker" "the background work"
   !insertmacro StopClinicService "clinic-api" "the clinic's API"
@@ -1098,6 +1169,7 @@ FunctionEnd
     FileWrite $9 "services: stopped, registrations kept - an upgrade replaces them$\r$\n"
     FileSeek $9 0 END
   ${Else}
+    !insertmacro RemoveClinicService "clinic-recovery" "the backup and recovery work"
     !insertmacro RemoveClinicService "clinic-gateway" "the gateway"
     !insertmacro RemoveClinicService "clinic-worker" "the background work"
     !insertmacro RemoveClinicService "clinic-api" "the clinic's API"
@@ -1164,6 +1236,51 @@ FunctionEnd
   ; clinic's data survived, and `bootstrap.js` answers "already exists" if it did.
   Delete "${OWNER_MARKER}"
 
+
+  ; 5b. Everything else this product puts on a machine, none of which the setup's own folder or the data folder contains (#741 review, the owner's decision:
+  ;     an uninstall removes the app and not only the clinic). Each one is removed here rather than in the data block above, because it is the product's
+  ;     rather than the clinic's: the shell's profile in the uninstalling user's roaming folder, the installer's own language key, and the record the older
+  ;     Docker installation wrote. None of them is touched during an upgrade.
+  ${If} $ClinicPlainUninstall == "1"
+    ; The shell's profile is per user and per machine installation: the person running this uninstall is one of them, and the others are every profile on
+    ; the disk. Both, because "remove everything the app put on this machine" is not true of one of them.
+    DetailPrint "Removing the shell's profile..."
+    RMDir /r "$APPDATA\clinic-desktop"
+    FileWrite $9 "shell profile: removed $APPDATA\clinic-desktop$\r$\n"
+    FileSeek $9 0 END
+    FindFirst $R5 $R6 "C:\Users\*.*"
+    ${Do}
+      ${If} $R6 == ""
+        ${ExitDo}
+      ${EndIf}
+      ${If} $R6 != "."
+      ${AndIf} $R6 != ".."
+        RMDir /r "C:\Users\$R6\AppData\Roaming\clinic-desktop"
+      ${EndIf}
+      FindNext $R5 $R6
+    ${Loop}
+    FindClose $R5
+
+    ; The scheduled task the older Docker path registered, and only if it is there: `schtasks` answers non-zero for a task that does not exist, which is
+    ; the answer this wants. The native installation registers no task of its own.
+    nsExec::ExecToStack 'schtasks /query /tn "Clinic System - start"'
+    Pop $0
+    ${If} $0 == 0
+      DetailPrint "Removing the scheduled task the older installation registered..."
+      nsExec::ExecToStack 'schtasks /delete /tn "Clinic System - start" /f'
+      Pop $0
+      FileWrite $9 "scheduled task Clinic System - start: delete exited $0$\r$\n"
+      FileSeek $9 0 END
+    ${EndIf}
+    RMDir /r "C:\ProgramData\ClinicInstaller"
+
+    ; `HKLM\Software\KelanCare` holds the language the setup was answered in, and nothing else. An empty key left behind is a key the next install reads
+    ; a stale answer out of.
+    DeleteRegKey HKLM "Software\KelanCare"
+    FileWrite $9 "registry: removed HKLM\Software\KelanCare$\r$\n"
+    FileSeek $9 0 END
+  ${EndIf}
+
   ; 6. The clinic's data. **Kept unless the person ticked the box and typed the word on the page** - and then all of it goes: the database, the uploads, the
   ;    configuration and the secrets. Leaving a clinic's signing secrets on a machine it is being given away with is worse than making it set up again.
   ${If} $ClinicUpgrade == "1"
@@ -1182,5 +1299,44 @@ FunctionEnd
   ${EndIf}
 
   ;    A silent uninstall never sees the page, so `$ClinicDataChoice` stays empty and the clinic keeps its data - which is what a person who scripted the
-  ;    uninstall would have to have asked for on purpose, and cannot have.  FileClose $9
+  ;    uninstall would have to have asked for on purpose, and cannot have.
+
+  ; 7. What is still there. Every path below was asked for above, and every one of them can fail quietly: a file a process still holds, a key this account
+  ;    cannot write. The list is written to the result file and shown once, so a half-removed installation is visible now rather than found by the next
+  ;    person to install on this machine. A silent uninstall gets the file alone, which is what it is for.
+  StrCpy $R2 ""
+  !insertmacro CheckRemoved "$ClinicRoot" "the program"
+  !insertmacro CheckRemoved "$APPDATA\clinic-desktop" "the shell's profile"
+  !insertmacro CheckRemoved "C:\ProgramData\ClinicInstaller" "the older Docker installation's record"
+  ${If} $ClinicDataChoice == "delete"
+    !insertmacro CheckRemoved "C:\ProgramData\Kelancare" "the clinic's data"
+  ${EndIf}
+  ${If} $ClinicPlainUninstall == "1"
+    EnumRegKey $R3 HKLM "Software\KelanCare" 0
+    ${If} $R3 != ""
+      StrCpy $R2 "$R2the installer's registry key: HKLM\Software\KelanCare$\r$\n"
+    ${EndIf}
+  ${EndIf}
+  ${If} $R2 != ""
+    FileWrite $9 "still on the machine after the uninstall:$\r$\n"
+    FileWrite $9 "$R2"
+    FileSeek $9 0 END
+    ${IfNot} ${Silent}
+      StrCpy $R4 $R2 900
+      MessageBox MB_ICONEXCLAMATION|MB_OK "$(MsgUninstallLeftBehind)"
+    ${EndIf}
+  ${Else}
+    FileWrite $9 "nothing this uninstall was asked to remove is still on the machine$\r$\n"
+    FileSeek $9 0 END
+  ${EndIf}
+
+  FileClose $9
+  StrCpy $UninstallResultOpen 0
+!macroend
+
+; One path this uninstall was asked to take away, and whether it went. `$R2` collects the ones that did not, with what each one is.
+!macro CheckRemoved PATH WHAT
+  ${If} ${FileExists} "${PATH}"
+    StrCpy $R2 "$R2${WHAT}: ${PATH}$\r$\n"
+  ${EndIf}
 !macroend
