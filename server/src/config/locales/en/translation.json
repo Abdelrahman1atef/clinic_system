@@ -2301,6 +2301,9 @@
     "rest_unavailable": "The treating clinician must issue this recommendation, and both clinician and clinic licences must be recorded."
   },
   "inventory_catalog": {
-    "sku_taken": "SKU already belongs to another item"
+    "sku_taken": "SKU already belongs to another item",
+    "item_not_found": "Item not found",
+    "barcode_taken": "Barcode already belongs to another item",
+    "barcode_not_found": "No item has that barcode"
   }
 }

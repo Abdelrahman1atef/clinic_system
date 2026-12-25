@@ -77,6 +77,7 @@
   "POST /api/v1/cash-disbursements/:id/approve": "Recorded by the cash disbursement service in the approval transaction.",
   "POST /api/v1/catalog/categories": "self-audited by catalog.service (recordWithin, entity_type catalog_category)",
   "POST /api/v1/catalog/items": "self-audited by catalog.service (recordWithin, entity_type catalog_item)",
+  "POST /api/v1/catalog/items/:id/barcodes": "self-audited by catalog.service (recordWithin, entity_type catalog_item_barcode)",
   "POST /api/v1/client-errors": "a browser crash report - written to the log, never to a record",
   "POST /api/v1/clinical-catalog/content-updates/:seed_key/apply": "recorded by the module's controller against the row the seed key names - the middleware audits by a UUID `:id`",
   "POST /api/v1/clinical-catalog/content-updates/:seed_key/keep": "recorded by the module's controller against the row the seed key names - the middleware audits by a UUID `:id`",

@@ -2,9 +2,9 @@ import type { Response } from 'express';
 import { currentUser, type AuthRequest } from '../../middleware/auth.middleware';
 import { withRequestOrganization } from '../../config/db';
 import { createdResponse, successResponse } from '../../utils/response';
-import { forbidden } from '../../shared/errors';
-import { catalogCategoryBody, catalogItemBody } from './catalog.validator';
-import { createCatalogCategory, createCatalogItem, listCatalogCategories, listCatalogItems } from './catalog.service';
+import { forbidden, notFound } from '../../shared/errors';
+import { barcodeBody, barcodeQuery, catalogCategoryBody, catalogItemBody } from './catalog.validator';
+import { addBarcode, createCatalogCategory, createCatalogItem, findItemByBarcode, listBarcodes, listCatalogCategories, listCatalogItems } from './catalog.service';
 
 // A support session sees a clinic's screens but does not write its catalogue: the same rule the stock writes follow.
 const rejectSupport = (req: AuthRequest) => { if (req.supportSession) throw forbidden(); };
@@ -37,4 +37,26 @@ export async function createCategory(req: AuthRequest, res: Response) {
     organizationId, actorId, name: body.name, nameAr: body.name_ar, sortOrder: body.sort_order,
   }));
   return createdResponse(res, row);
+}
+
+export async function addItemBarcode(req: AuthRequest, res: Response) {
+  rejectSupport(req);
+  const { id: actorId, organization_id: organizationId } = currentUser(req);
+  const { barcode } = barcodeBody(req);
+  const row = await withRequestOrganization(organizationId, (tx) => addBarcode(tx, { organizationId, catalogItemId: req.params.id as string, barcode, actorId }));
+  return createdResponse(res, row);
+}
+
+export async function listItemBarcodes(req: AuthRequest, res: Response) {
+  const { organization_id: organizationId } = currentUser(req);
+  return successResponse(res, { barcodes: await withRequestOrganization(organizationId, (tx) => listBarcodes(tx, organizationId, req.params.id as string)) });
+}
+
+/** The scanner path: a barcode in, the item out. A code this clinic does not have is a 404 with its own key, not an empty body. */
+export async function lookupByBarcode(req: AuthRequest, res: Response) {
+  const { organization_id: organizationId } = currentUser(req);
+  const { code } = barcodeQuery(req);
+  const item = await withRequestOrganization(organizationId, (tx) => findItemByBarcode(tx, organizationId, code));
+  if (!item) throw notFound('inventory_catalog.barcode_not_found');
+  return successResponse(res, item);
 }

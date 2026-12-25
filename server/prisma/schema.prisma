@@ -623,6 +623,7 @@ model Organization {
   clinical_catalog_items      ClinicalCatalogItem[]
   catalog_categories          CatalogCategory[]
   catalog_items               CatalogItem[]
+  catalog_item_barcodes       CatalogItemBarcode[]
   insurance_companies         InsuranceCompany[]
   /// Denormalised scopes of the per-organisation numbers (tenant_numbering migration; filled by the database).
   patients                    Patient[]
@@ -7584,8 +7585,26 @@ model CatalogItem {
   organization    Organization        @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   category        CatalogCategory?    @relation(fields: [organization_id, category_id], references: [organization_id, id], onDelete: Restrict)
   stock_items     AccountingStockItem[]
+  barcodes        CatalogItemBarcode[]
 
   @@unique([organization_id, sku])
   @@unique([organization_id, id])
   @@map("catalog_items")
+}
+
+/// 079 WP-16 T099-02 (G57, FR-059): the barcodes an item can be scanned by. A barcode identifies one item in one clinic - a second item claiming the same
+/// one is a mistake a scanner would resolve silently to the wrong product - so it is unique per organisation, and the item it belongs to is reached through
+/// `(organization_id, catalog_item_id)` so a row cannot point at another clinic's item.
+model CatalogItemBarcode {
+  id              String      @id @default(uuid()) @db.Uuid
+  organization_id String      @db.Uuid
+  catalog_item_id String      @db.Uuid
+  barcode         String      @db.VarChar(64)
+  created_at      DateTime    @default(now())
+  organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  item            CatalogItem @relation(fields: [organization_id, catalog_item_id], references: [organization_id, id], onDelete: Cascade)
+
+  @@unique([organization_id, barcode])
+  @@index([organization_id, catalog_item_id])
+  @@map("catalog_item_barcodes")
 }

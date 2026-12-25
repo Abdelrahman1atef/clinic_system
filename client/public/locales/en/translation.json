@@ -8711,6 +8711,9 @@
     "missing": "The notices file is not in this installation. Reinstall, or take THIRD_PARTY_NOTICES.txt from the setup."
   },
   "inventory_catalog": {
-    "sku_taken": "SKU already belongs to another item"
+    "sku_taken": "SKU already belongs to another item",
+    "item_not_found": "Item not found",
+    "barcode_taken": "Barcode already belongs to another item",
+    "barcode_not_found": "No item has that barcode"
   }
 }

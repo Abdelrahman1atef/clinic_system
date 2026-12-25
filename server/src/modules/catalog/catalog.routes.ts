@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import * as controller from './catalog.controller';
-import { validateCreateCatalogCategory, validateCreateCatalogItem } from './catalog.validator';
+import { validateAddBarcode, validateCreateCatalogCategory, validateCreateCatalogItem, validateLookupBarcode } from './catalog.validator';
 import { validateRequestWith } from '../../middleware/validate.middleware';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requireAnyPermission } from '../../middleware/role.middleware';
@@ -19,5 +19,10 @@ router.get('/items', read, controller.list);
 router.post('/items', write, validateCreateCatalogItem, invalid, controller.create);
 router.get('/categories', read, controller.listCategories);
 router.post('/categories', write, validateCreateCatalogCategory, invalid, controller.createCategory);
+// 079 WP-16 T099-02: the barcodes an item is scanned by, and the scan that resolves one back to its item.
+router.get('/items/:id/barcodes', read, controller.listItemBarcodes);
+router.post('/items/:id/barcodes', write, validateAddBarcode, invalid, controller.addItemBarcode);
+// SEC-06: the scanned code rides in the query, not the path - the access log masks only the query (see tests/architecture/token-routes.test.ts).
+router.get('/barcodes', read, validateLookupBarcode, invalid, controller.lookupByBarcode);
 
 export default router;

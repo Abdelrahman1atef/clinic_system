@@ -4,7 +4,7 @@ import { provisionRoles, ADMIN_PASSWORD, type SeededContext } from '../setup/aut
 import { withRequestOrganization } from '../../src/config/db';
 import { runAsOrganization } from '../../src/shared/request-context';
 import { createStockItem } from '../../src/modules/accounting/costs.service';
-import { createCatalogCategory, createCatalogItem } from '../../src/modules/catalog/catalog.service';
+import { addBarcode, createCatalogCategory, createCatalogItem, findItemByBarcode } from '../../src/modules/catalog/catalog.service';
 
 /**
  * 079 WP-16 T099-01 (G57 FR-058): the universal item identity.
@@ -78,5 +78,59 @@ describe('the catalogue (T099-01)', () => {
     });
     expect(category).toMatchObject({ name: 'Consumables', name_ar: 'مستهلكات', sort_order: 2 });
     expect(created).toMatchObject({ category_id: category.id, name_ar: 'شاش' });
+  });
+});
+
+describe('the barcodes an item is scanned by (T099-02)', () => {
+  it('adds a barcode to an item, and the scan resolves back to that item', async () => {
+    const org = await seedClinic('barcode-add@test.clinic');
+    const item = await inOrg(org.organizationId, (tx) => createCatalogItem(tx, { organizationId: org.organizationId, sku: 'BC-1', name: 'Gauze', baseUnit: 'roll' }));
+    const barcode = await inOrg(org.organizationId, (tx) => addBarcode(tx, { organizationId: org.organizationId, catalogItemId: item.id, barcode: '6281000123456' }));
+
+    expect(barcode).toMatchObject({ catalog_item_id: item.id, barcode: '6281000123456' });
+    const scanned = await inOrg(org.organizationId, (tx) => findItemByBarcode(tx, org.organizationId, '6281000123456'));
+    expect(scanned).toMatchObject({ id: item.id, sku: 'BC-1' });
+  });
+
+  it('treats a repeated add of the same barcode on the same item as the same fact, not a second row', async () => {
+    const org = await seedClinic('barcode-repeat@test.clinic');
+    const item = await inOrg(org.organizationId, (tx) => createCatalogItem(tx, { organizationId: org.organizationId, sku: 'BC-2', name: 'Tape', baseUnit: 'roll' }));
+    const first = await inOrg(org.organizationId, (tx) => addBarcode(tx, { organizationId: org.organizationId, catalogItemId: item.id, barcode: '111' }));
+    const again = await inOrg(org.organizationId, (tx) => addBarcode(tx, { organizationId: org.organizationId, catalogItemId: item.id, barcode: '111' }));
+
+    expect(again.id).toBe(first.id);
+    expect(await prisma.catalogItemBarcode.count({ where: { organization_id: org.organizationId, barcode: '111' } })).toBe(1);
+  });
+
+  it('refuses a barcode another item already has, by its message key', async () => {
+    const org = await seedClinic('barcode-clash@test.clinic');
+    const first = await inOrg(org.organizationId, (tx) => createCatalogItem(tx, { organizationId: org.organizationId, sku: 'BC-3', name: 'Swab', baseUnit: 'box' }));
+    const second = await inOrg(org.organizationId, (tx) => createCatalogItem(tx, { organizationId: org.organizationId, sku: 'BC-4', name: 'Glove', baseUnit: 'box' }));
+    await inOrg(org.organizationId, (tx) => addBarcode(tx, { organizationId: org.organizationId, catalogItemId: first.id, barcode: '222' }));
+
+    await expect(inOrg(org.organizationId, (tx) => addBarcode(tx, { organizationId: org.organizationId, catalogItemId: second.id, barcode: '222' })))
+      .rejects.toMatchObject({ status: 409, messageKey: 'inventory_catalog.barcode_taken' });
+    expect(await prisma.catalogItemBarcode.count({ where: { organization_id: org.organizationId, barcode: '222' } })).toBe(1);
+  });
+
+  it('refuses a barcode on an item the clinic does not have', async () => {
+    const org = await seedClinic('barcode-missing@test.clinic');
+    await expect(inOrg(org.organizationId, (tx) => addBarcode(tx, { organizationId: org.organizationId, catalogItemId: '00000000-0000-4000-8000-000000000000', barcode: '333' })))
+      .rejects.toMatchObject({ status: 404, messageKey: 'inventory_catalog.item_not_found' });
+  });
+
+  it('lets two clinics hold the same barcode, and neither scan sees the other', async () => {
+    const first = await seedClinic('barcode-first@test.clinic');
+    const second = await seedClinic('barcode-second@test.clinic');
+    const firstItem = await inOrg(first.organizationId, (tx) => createCatalogItem(tx, { organizationId: first.organizationId, sku: 'SAME-1', name: 'Mask', baseUnit: 'box' }));
+    const secondItem = await inOrg(second.organizationId, (tx) => createCatalogItem(tx, { organizationId: second.organizationId, sku: 'SAME-1', name: 'Mask', baseUnit: 'box' }));
+    await inOrg(first.organizationId, (tx) => addBarcode(tx, { organizationId: first.organizationId, catalogItemId: firstItem.id, barcode: '999' }));
+    await inOrg(second.organizationId, (tx) => addBarcode(tx, { organizationId: second.organizationId, catalogItemId: secondItem.id, barcode: '999' }));
+
+    // No organization_id predicate: row-level security is the only thing narrowing this read, so a missing policy fails here.
+    const firstSees = await inOrg(first.organizationId, (tx) => tx.catalogItemBarcode.findMany({ select: { catalog_item_id: true } }));
+    const secondSees = await inOrg(second.organizationId, (tx) => tx.catalogItemBarcode.findMany({ select: { catalog_item_id: true } }));
+    expect(firstSees).toEqual([{ catalog_item_id: firstItem.id }]);
+    expect(secondSees).toEqual([{ catalog_item_id: secondItem.id }]);
   });
 });

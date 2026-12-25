@@ -45,10 +45,12 @@ describe('no credential in a URL path (SEC-06)', () => {
     expect({ gone }).toEqual({ gone: [] });
   });
 
-  it('the invitation lookup and the export download take their token in the query', () => {
+  it('the invitation lookup, the export download and the barcode scan take their token in the query', () => {
     expect(paths.some((p) => p.endsWith('/invitations'))).toBe(true);
     expect(paths).toContain('/api/v1/tenant-exports/download');
+    expect(paths).toContain('/api/v1/catalog/barcodes');
     expect(paths.filter((p) => /\/invitations\/:token$/.test(p))).toEqual([]);
     expect(paths).not.toContain('/api/v1/tenant-exports/download/:token');
+    expect(paths).not.toContain('/api/v1/catalog/barcodes/:code');
   });
 });
