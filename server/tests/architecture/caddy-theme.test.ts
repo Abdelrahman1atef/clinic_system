@@ -84,3 +84,35 @@ describe('font delivery (062)', () => {
     expect(blocks[0]).toMatch(/header @themeInit Cache-Control "no-cache"/);
   });
 });
+
+/**
+ * 756: an installed clinic kept running the previous client after an update. index.html is the only file that names the hashed chunks,
+ * and it was served with no cache directive at all, so the browser kept the old document - and the old hashes with it - while every
+ * chunk it named was immutable. The document is now never stored; the hashed assets keep their year.
+ */
+describe('document delivery (756)', () => {
+  const nativeCaddyfile = fs.readFileSync(path.join(deployDir, 'windows/native/Caddyfile'), 'utf8');
+  const matcher = /@document not path \/assets\/\* \/fonts\/\* \/theme-init\.js \/api\/\* \/health \/health\/\*/;
+
+  it.each([
+    ['deploy/Caddyfile', caddyfile],
+    ['deploy/windows/native/Caddyfile', nativeCaddyfile],
+  ])('%s serves the document with Cache-Control: no-store', (_name, text) => {
+    expect(text).toMatch(matcher);
+    expect(text).toMatch(/header @document Cache-Control "no-store"/);
+  });
+
+  it('does not turn the hashed assets into no-store - they are still immutable', () => {
+    for (const text of [caddyfile, nativeCaddyfile]) {
+      expect(text).toMatch(/header @assets Cache-Control "public, max-age=31536000, immutable"/);
+      expect(text).not.toMatch(/@assets[^\n]*no-store/);
+      expect(text).not.toMatch(/header @document[^\n]*immutable/);
+    }
+  });
+
+  it('leaves the pre-paint script and the Cairo fonts on their own rules', () => {
+    const blocks = sites(caddyfile);
+    expect(blocks[0]).toMatch(/header @themeInit Cache-Control "no-cache"/);
+    expect(blocks[0]).toMatch(/header @cairoFonts Cache-Control "public, max-age=604800"/);
+  });
+});
