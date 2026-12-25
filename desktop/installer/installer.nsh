@@ -59,6 +59,9 @@ Var ResetToolNote
 Var IsSetupElevated
 ; #741 review: 1 when the recovery code reached the clipboard, which decides which of the two boxes is shown.
 Var IsCodeOnClipboard
+; #749: the arguments the backup answers add to the install-host call. A variable of its own rather than a scratch register: `$R6` is the
+; specialty's in `customInit`, and a value that outlives the function that set it is the kind of defect this file has been bitten by before.
+Var BackupArguments
 !endif
 ; 1 once the uninstall has opened its own result file, so a macro shared with the setup knows whether `$9` is a handle it may seek.
 Var UninstallResultOpen
@@ -820,7 +823,7 @@ FunctionEnd
       StrCpy $BackupSameDevice ${BST_CHECKED}
     ${EndIf}
   ${EndIf}
-  StrCpy $R6 ""
+  StrCpy $BackupArguments ""
   ${If} $BackupTarget != ""
     Delete "$TEMP\kelancare-backup-target.txt"
     FileOpen $8 "$TEMP\kelancare-backup-target.txt" w
@@ -828,7 +831,7 @@ FunctionEnd
     FileWriteByte $8 0xFE
     FileWriteUTF16LE $8 "$BackupTarget"
     FileClose $8
-    StrCpy $R6 "$R6 -BackupTargetFile $\"$TEMP\kelancare-backup-target.txt$\""
+    StrCpy $BackupArguments "$BackupArguments -BackupTargetFile $\"$TEMP\kelancare-backup-target.txt$\""
     !insertmacro AppendResultLine "backups: destination $BackupTarget"
   ${Else}
     !insertmacro AppendResultLine "backups: no destination was given - the service is installed and makes no backups until one is set"
@@ -840,14 +843,14 @@ FunctionEnd
     FileWriteByte $8 0xFE
     FileWriteUTF16LE $8 "$BackupKeyDir"
     FileClose $8
-    StrCpy $R6 "$R6 -BackupKeyDirFile $\"$TEMP\kelancare-backup-key.txt$\""
+    StrCpy $BackupArguments "$BackupArguments -BackupKeyDirFile $\"$TEMP\kelancare-backup-key.txt$\""
     !insertmacro AppendResultLine "backups: key media $BackupKeyDir"
   ${EndIf}
   ${If} $BackupSameDevice == ${BST_CHECKED}
-    StrCpy $R6 "$R6 -BackupTargetSameDevice"
+    StrCpy $BackupArguments "$BackupArguments -BackupTargetSameDevice"
     !insertmacro AppendResultLine "backups: the destination is on the clinic data's own disk, and that was accepted on the page"
   ${EndIf}
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}" -InstallRootFile "$TEMP\kelancare-install-root.txt"$R6'
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}" -InstallRootFile "$TEMP\kelancare-install-root.txt"$BackupArguments'
   Pop $0
   ; Kept, because the steps below pop into $0 again and the payload is removed on the strength of this answer.
   StrCpy $1 $0

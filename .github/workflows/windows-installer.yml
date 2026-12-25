@@ -180,6 +180,40 @@ jobs:
           NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DVERSION=0.0.0 -DallowToChangeInstallationDirectory -DBUILD_UNINSTALLER installer/harness.nsi
           rm -f installer/compile-check.exe installer/compile-check-uninstaller.exe
 
+      # #749: every page the setup asks for is registered, in the order it is meant to run, and each page's own function exists in the file it comes
+      # from. Two branches each added a page to this installer, and a merge that keeps one and drops the other compiles, installs and silently asks
+      # nothing - which is the failure this step exists for. It reads the same files the compiler just read.
+      - name: every page the setup asks is registered, in order
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          installer=installer/installer.nsh
+          clinic=$(grep -n 'Page custom ClinicPageCreate ClinicPageLeave' "$installer" | cut -d: -f1)
+          specialty=$(grep -n 'Page custom SpecialtyPageCreate SpecialtyPageLeave' "$installer" | cut -d: -f1)
+          backup=$(grep -n 'Page custom BackupPageCreate BackupPageLeave' "$installer" | cut -d: -f1)
+          for pair in "clinic:$clinic" "specialty:$specialty" "backup:$backup"; do
+            name=${pair%%:*}
+            line=${pair#*:}
+            if [ -z "$line" ]; then
+              echo "the setup does not register its $name page: a page that is written and never inserted asks nothing" >&2
+              exit 1
+            fi
+          done
+          if ! [ "$clinic" -lt "$specialty" ] || ! [ "$specialty" -lt "$backup" ]; then
+            echo "the pages are registered out of order: clinic $clinic, specialty $specialty, backup $backup" >&2
+            echo "the clinic page writes the values file, the specialty page writes its last line, and the backup page writes two files of its own" >&2
+            exit 1
+          fi
+          for entry in "ClinicPageCreate:installer/clinic-page.nsh" "SpecialtyPageCreate:installer/clinic-page.nsh" "BackupPageCreate:installer/backup-page.nsh"; do
+            fn=${entry%%:*}
+            file=${entry#*:}
+            if ! grep -q "^Function $fn\$" "$file"; then
+              echo "the $fn page is registered and its function is not defined in $file" >&2
+              exit 1
+            fi
+          done
+          echo "pages: clinic $clinic, specialty $specialty, backup $backup - each registered and defined"
+
       # #393: `installer.nsh` refuses to compile without the define, so a setup that asks no folder cannot be built. A guard nobody has watched fire is
       # a guard that may not work: this compiles the same harness without the define and requires the failure, and requires the failure to be this one
       # rather than any other.
@@ -921,12 +955,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'the clinic did not answer 200 on its own address' }
           $app = Invoke-WebRequest -Uri 'https://clinic.local/' -UseBasicParsing -TimeoutSec 60
           if ($app.StatusCode -ne 200) { throw 'the app was not served' }
-          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway', 'clinic-recovery')) {
             $service = Get-Service -Name $name -ErrorAction SilentlyContinue
             if ($null -eq $service) { throw ($name + ' is not installed') }
             Write-Host ($name + ': ' + $service.Status)
             if ($service.Status -ne 'Running') { throw ($name + ' is ' + $service.Status) }
           }
+          # #749: the setup installed the backup service and recorded the destination it was given. The service's first slot runs immediately, so the
+          # proof that it is really backing up is in the setup lane (`the backup service makes a backup`); here the assertion is that this setup - the
+          # product one, from the .exe - configured it rather than leaving a service with no destination.
+          $marker = 'C:\ProgramData\Kelancare\Recovery\installed.json'
+          if (-not (Test-Path -LiteralPath $marker)) { throw ('the setup did not install the backup service: ' + $marker + ' is not there') }
+          $envLines = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\Configuration\.env'
+          $targetLine = @($envLines | Where-Object { $_ -like 'BACKUP_TARGET_DIR=*' })
+          if ($targetLine.Count -eq 0) { throw 'the installation .env has no BACKUP_TARGET_DIR' }
+          Write-Host $targetLine[0]
+          if ($targetLine[0] -notlike '*clinic-backup*') { throw ('the destination the setup recorded is not the one it was given: ' + $targetLine[0]) }
+          $recipientLine = @($envLines | Where-Object { $_ -like 'BACKUP_AGE_RECIPIENT=age1*' })
+          if ($recipientLine.Count -eq 0) { throw 'the setup installed the service with no age recipient, so nothing could be encrypted' }
           $record = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json' -Raw | ConvertFrom-Json
           Write-Host ('trusted root: ' + $record.thumbprint + ' for ' + $record.address)
           if ($record.address -ne 'https://clinic.local') { throw ('the trust record names ' + $record.address) }
@@ -1008,8 +1054,13 @@ jobs:
           KELANCARE_CLINIC_COUNTRY: EG
           KELANCARE_OWNER_EMAIL: owner@elnasr.clinic
           KELANCARE_OWNER_PASSWORD: Nasr-Clinic-2026
+          # #749: the two answers the backup page collects, given the way a silent install gives them. The folders exist first, as they do on a
+          # clinic's machine: the page browses for folders that are there, and the key step refuses to invent one.
+          KELANCARE_BACKUP_TARGET: D:\clinic-backup
+          KELANCARE_BACKUP_KEY_DIR: D:\clinic-key
         run: |
           $ErrorActionPreference = 'Stop'
+          foreach ($dir in @('D:\clinic-backup', 'D:\clinic-key')) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
           $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
           if ($setup -eq $null) { throw 'the artifact holds no .exe' }
           Unblock-File -LiteralPath $setup.FullName
@@ -1128,7 +1179,7 @@ jobs:
           Write-Host ('the database engine is at ' + $engine)
           if (Test-Path -LiteralPath (Join-Path $target 'Host\pgsql')) { throw ('the database engine was also installed into ' + $target + ', where it cannot run') }
           $expected = Join-Path $target 'Host'
-          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway', 'clinic-recovery')) {
             $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $name + "'")
             if ($null -eq $service) { throw ($name + ' is not installed') }
             Write-Host ($name + ': ' + $service.State + ' from ' + $service.PathName)
@@ -1222,7 +1273,7 @@ jobs:
           # The uninstall's own account, which is what a person is asked for when they say it left something running.
           $result = Join-Path $env:TEMP 'kelancare-uninstall-result.txt'
           if (Test-Path -LiteralPath $result) { Write-Host '=== kelancare-uninstall-result.txt'; Get-Content -LiteralPath $result } else { Write-Host 'no kelancare-uninstall-result.txt was written' }
-          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway', 'clinic-recovery')) {
             $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $name + "'")
             if ($null -ne $service) { throw ($name + ' is still installed after the uninstall') }
           }
