@@ -1400,6 +1400,7 @@
     "invoice_not_draft": "Only a draft invoice can be changed",
     "service_inactive": "This service is not active. Choose an active service, or reactivate it in Services.",
     "service_exclusive": "{{name}} is already on this visit's bill; only one service from this group can be billed per visit.",
+    "service_exclusive_visit": "This visit's procedures bill {{first}} and {{second}}. Only one service from this group can be billed per visit. Reopen the visit and remove or change one of the procedures, then complete it and create the invoice again. Reopening needs the visit's doctor, an owner or an admin.",
     "invoice_cancelled": "This invoice is cancelled",
     "invoice_has_payments": "An invoice with payments cannot be cancelled; refund the payments first",
     "payment_exceeds_balance": "The payment is more than the patient balance",

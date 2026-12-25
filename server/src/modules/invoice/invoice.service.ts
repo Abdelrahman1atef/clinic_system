@@ -447,6 +447,9 @@ const createForEncounter = async (
       await repo.lockPatientBilling(tx, enc.patient_id);
       const built = await encounterLines(enc, settings, undefined, tx);
       if (onlyBillable && !hasInvoiceLines(built)) return null;
+      // #722: the visit's own lines are held to the exclusive-group rule the manual paths already ask.
+      const clash = await visitGroupClash(tx, { id: '', encounter_id: enc.id }, built.lines, actor.organization_id);
+      if (clash) throw visitGroupRefusal(clash);
       return { invoice: await writeDraft(tx, base, snapshot, built.lines), supplementary: built.supplementary };
     });
     if (!made) return null;
@@ -823,8 +826,12 @@ const draftOrReason = async (enc: repo.BillingEncounter, actor: Actor): Promise<
       if (appeared.length > 0) return { appeared, invoice: null, fields: fieldsOf(enc), checkIn: null };
       const built = await encounterLines(enc, settings, undefined, tx);
       const fields = await applyReason(tx, enc, targetReason(enc, built), actor);
+      // #722: a visit whose procedures bill two services of one group gets no draft here - *Complete visit* is never refused for a
+      // billing rule. The visit stays *Not invoiced*, and the refusal is given when the desk asks for the invoice.
+      const clash = await visitGroupClash(tx, { id: '', encounter_id: enc.id }, built.lines, actor.organization_id);
+      if (clash) logger.info('billing: automatic draft skipped, two procedures of one exclusive group', { encounter_id: enc.id, ...clash });
       // R1-R2 (owner decision 2026-10-08): nothing to bill → no draft (no empty invoice waits to be issued or cancelled).
-      const invoice = hasInvoiceLines(built) ? await writeDraft(tx, base, snapshot, built.lines) : null;
+      const invoice = !clash && hasInvoiceLines(built) ? await writeDraft(tx, base, snapshot, built.lines) : null;
       const none: repo.VisitInvoice[] = [];
       return { appeared: none, invoice, fields, checkIn: built.checkIn };
     });
@@ -861,6 +868,10 @@ const redoDraft = async (enc: repo.BillingEncounter, draft: { id: string; branch
     const others = (await repo.findVisitInvoices(enc.id, tx)).filter((i) => i.id !== draft.id);
     const ownBuilt = others.length > 0 ? await encounterLines(enc, settings, [draft.id, ...others.map((i) => i.id)], tx) : built;
     const fields = await applyReason(tx, enc, targetReason(enc, ownBuilt), actor);
+    // #722: a re-completion whose procedures now bill two services of one group keeps the draft it has rather than rebuilding it
+    // into both - *Complete visit* is never refused for a billing rule. The refresh the desk asks for is where the refusal lands.
+    const clash = await visitGroupClash(tx, { id: draft.id, encounter_id: enc.id }, built.lines, actor.organization_id, items.filter(isVisitOwnLine).map((i) => i.id));
+    if (clash) return { cancelled: false, live: true, fields, checkIn: built.checkIn, others };
     if (!hasInvoiceLines(built) && items.every(isVisitOwnLine)) {
       await repo.updateInvoice(tx, draft.id, { status: 'cancelled', cancelled_at: new Date(), cancelled_by: actor.id, cancellation_reason: NOTHING_TO_BILL_REASON });
       return { cancelled: true, live: false, fields, checkIn: built.checkIn, others };
@@ -910,7 +921,8 @@ const supplementOnCompletion = async (enc: repo.BillingEncounter, invoices: repo
       const fields = await applyReason(tx, enc, targetReason(enc, await encounterLines(enc, settings, invoices.map((i) => i.id), tx)), actor);
       if (!snapshot) return { invoice: null, fields };
       const built = await encounterLines(enc, settings, undefined, tx);
-      return { invoice: hasInvoiceLines(built) ? await writeDraft(tx, base, snapshot, built.lines) : null, fields };
+      const clash = await visitGroupClash(tx, { id: '', encounter_id: enc.id }, built.lines, actor.organization_id);
+      return { invoice: !clash && hasInvoiceLines(built) ? await writeDraft(tx, base, snapshot, built.lines) : null, fields };
     });
     if (outcome.invoice) await recordCreate(outcome.invoice, actor, NO_META, { supplementary: { before: null, after: true } });
     return completionOf(outcome.fields, outcome.invoice ?? shownInvoice(invoices));
@@ -1119,6 +1131,53 @@ const assertOnePerExclusiveGroup = (resolved: { line: NewLine; service?: LineSer
     seen.set(service.exclusive_group, service.name);
   }
 };
+
+/** The two services of one exclusive group that a visit's draft would bill, in the order the visit recorded them. */
+interface VisitGroupClash {
+  first: string;
+  second: string;
+}
+
+/**
+ * #722: the visit's own draft is built from its completed procedures (`encounterLines`) and asked no group, so a completed visit
+ * whose two procedures named IV Sedation and Moderate Sedation billed both — at the completion's draft, at
+ * `POST /encounters/:id/invoice` and at a refresh. This is the same rule `assertExclusiveGroupFree` applies to a manual line,
+ * read over the lines the visit itself puts on its invoice: they must not hold two services of one group between them, and none
+ * of them may join a line the draft keeps or the visit's other live invoices already carry. `exceptItemIds` are the visit's own
+ * lines a rebuild replaces (they are about to go, so they do not count). Runs inside the caller's transaction, after
+ * `repo.lockPatientBilling`.
+ */
+const visitGroupClash = async (
+  tx: repo.Tx, invoice: { id: string; encounter_id: string | null }, lines: NewLine[], organization_id: string, exceptItemIds: string[] = [],
+): Promise<VisitGroupClash | null> => {
+  const ids = [...new Set(lines.map((l) => l.service_id).filter((id): id is string => !!id))];
+  if (ids.length === 0) return null;
+  const services = new Map((await repo.findServicesTx(tx, ids, organization_id)).map((s) => [s.id, s]));
+  const named = (serviceId: string | null, fallback: string) => (serviceId ? services.get(serviceId)?.name ?? fallback : fallback);
+  const seen = new Map<string, string>();
+  for (const line of lines) {
+    const group = line.service_id ? services.get(line.service_id)?.exclusive_group : null;
+    if (!group) continue;
+    const first = seen.get(group);
+    if (first) return { first, second: named(line.service_id, line.description) };
+    seen.set(group, named(line.service_id, line.description));
+  }
+  const existing = (await repo.findExclusiveGroupLines(tx, invoice)).filter((line) => !exceptItemIds.includes(line.id));
+  for (const [group, name] of seen) {
+    const clash = existing.find((line) => line.service?.exclusive_group === group);
+    if (clash) return { first: clash.service?.name ?? name, second: name };
+  }
+  return null;
+};
+
+/**
+ * #722: the refusal names both services and the way out of it. The way out is the only one the code makes honest — the draft's
+ * lines are the visit's procedures, so the record has to change: reopen the visit, remove or change one procedure, complete it
+ * again. A completed visit's procedures are `assertEditable`-locked, and reopening needs `encounters:update` (the visit's doctor,
+ * an owner or an admin), which is why the message says who rather than leaving the desk stuck.
+ */
+const visitGroupRefusal = (clash: VisitGroupClash) =>
+  new AppError(409, 'billing.service_exclusive_visit', [{ field: 'procedures', key: 'billing.service_exclusive_visit' }], { ...clash });
 
 /** `POST /invoices`: a manual draft for a patient, priced on today's coverage. The audit middleware records the create. */
 export const createManual = async (body: { patient_id: string; items?: ItemInput[]; notes?: string | null }, actor: Actor) => {
@@ -1723,6 +1782,9 @@ export const refreshInvoice = async (id: string, actor: Actor, meta: RequestMeta
       // Under the patient's billing lock, as a new draft is: what counts as billed cannot change before the lines are written.
       await repo.lockPatientBilling(tx, current.patient_id);
       const { lines } = await encounterLines(enc, settings, id, tx);
+      // #722: the rebuilt lines are held to the group rule - against each other, and against the hand-added lines a refresh keeps.
+      const clash = await visitGroupClash(tx, { id, encounter_id: current.encounter_id }, lines, actor.organization_id, items.filter(isVisitOwnLine).map((i) => i.id));
+      if (clash) throw visitGroupRefusal(clash);
       await replaceVisitLines(tx, id, items, lines, snapshot);
     }
     // 061: every draft kind — a manual, plan or check-in draft as well — takes its service lines' tax flag from the service again.
