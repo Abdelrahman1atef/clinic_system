@@ -92,6 +92,14 @@ async function poc006(owner) {
   const first = appointmentId
     ? await call('POST', `/api/v1/appointments/${appointmentId}/check-in`, { token: owner, body: { confirm_second_arrival: true } })
     : { status: 0 };
+  // 039 (MVP v1.35 rule 22): a check-in can stop at the desk when a payment is due, and the appointment then reads
+  // `awaiting_payment` - which is why POC-007 could not start the visit. Letting the patient in without payment is the
+  // product's own way past that gate, so the case takes it and records that it did, rather than leaving the appointment
+  // in a state the next case cannot use.
+  const checkInStatus = dataOf(first)?.status ?? null;
+  const admit = checkInStatus === 'awaiting_payment'
+    ? await call('POST', `/api/v1/appointments/${appointmentId}/admit-unpaid`, { token: owner, body: { reason: 'Synthetic POC proof: let in without payment so the visit can start' } })
+    : { status: 0 };
   const list1 = await call('GET', '/api/v1/appointments/today', { token: owner });
   const cards1 = dataOf(list1)?.cards ?? [];
   const card1 = cards1.find((c) => c?.appointment?.id === appointmentId);
@@ -114,6 +122,7 @@ async function poc006(owner) {
       assertion('an appointment is booked for the clinic\'s today', created.status === 201, 201, created.status),
       assertion('the check-in is accepted', first.status < 300, '2xx', first.status),
       assertion('the appointment now carries a check-in time', !!card1?.appointment?.check_in_time, 'a timestamp', card1?.appointment?.check_in_time ?? null),
+      assertion('the desk lets the patient in without payment when one is due', checkInStatus !== 'awaiting_payment' || admit.status < 300, '2xx or no payment due', { check_in: checkInStatus, admit: admit.status }),
       assertion('a second check-in of the same appointment is refused', second.status >= 400, '4xx', second.status),
       assertion('the waiting room holds exactly one entry for it', count(cards1, appointmentId) === 1 && count(cards2, appointmentId) === 1, 1, [count(cards1, appointmentId), count(cards2, appointmentId)]),
     ],
@@ -126,7 +135,8 @@ async function poc006(owner) {
       booking: { status: created.status, error: errorOf(created) },
       provider_email: providerEmail,
       provider_actor: actor,
-      first_check_in: { status: first.status, error: errorOf(first) },
+      first_check_in: { status: first.status, error: errorOf(first), appointment_status: checkInStatus },
+      admit_unpaid: { status: admit.status, error: errorOf(admit) },
       second_check_in: { status: second.status, error: errorOf(second) },
       ticket: card1?.appointment?.ticket_number ?? null,
     },
