@@ -7,6 +7,7 @@ import { startAudit, waitForAudit } from '../setup/audit';
 import request from 'supertest';
 import app from '../../src/app';
 import { runBootstrap, runSetPassword, runSetSpecialty, setSpecialtyTarget, setPasswordTarget, countOwners, hasOwnerFlag, reportFilePath, BootstrapAlreadyExists, assertStrongOwnerPassword, parseArgs, readArgsFile, describeArgs, utf8Hex, BootstrapRefusal, type BootstrapArgs } from '../../src/cli/bootstrap';
+import { seedRegistry } from '../../src/modules/specialty/specialty.seed';
 import { seedBranchServicesReport } from '../../src/modules/service/service.service';
 import { DEFAULT_SERVICES } from '../../src/modules/service/service.seed';
 import { DENTAL_CATALOGUE } from '../../src/modules/service/dental-catalogue.seed';
@@ -380,8 +381,14 @@ describe('bootstrap --set-specialty (079 recovery)', () => {
   // Each case starts from an empty installation: the first two bootstrap a clinic themselves, and the third asserts the answer for an
   // installation that holds none. Without this the file's earlier cases leave their clinic behind - the bootstrap suite's last case
   // creates one, and the arguments-file block that follows it writes nothing - so every case here met "already has an active Owner".
+  //
+  // The reset also empties the tables the migration seeded and puts back only the Dentistry row the rest of the file needs, so a case
+  // that repairs a clinic to another specialty seeds the registry the way the migration does first - the same call the signup, registry
+  // and public suites make after a reset. It also lets the third case reach the "holds no clinic" refusal it asserts, since the slug is
+  // resolved before the clinic is read.
   beforeEach(async () => {
     await resetDb();
+    await seedRegistry();
     await startAudit();
   });
 
