@@ -341,7 +341,12 @@ function refusal(failures: RuleFailure[]) {
   return new AppError(422, failures[0].key, failures, failures[0].params);
 }
 
-/** Each refusal names its tooth: the covered tooth that refuses the kind; otherwise the tooth the procedure is on. */
+/** The two refusals that are about the covered set itself rather than one tooth: the set a span was given, and the implant
+ *  it has none of. Naming a tooth for either would name one the rule does not object to. */
+const SPAN_SET_KEYS = new Set(['dental.covered_teeth_invalid', 'dental.span_needs_implant']);
+
+/** Each refusal names the tooth it is about - the tooth the work sits on, or the covered tooth that refuses the kind - so a
+ *  reader is told which tooth, not only that something is wrong. */
 const withTooth = (
   failures: RuleFailure[],
   tooth_number: number,
@@ -350,13 +355,11 @@ const withTooth = (
   coveredStates: readonly ToothState[],
 ): RuleFailure[] => {
   const offenders = refusedCoveredTeeth(kind, covered, coveredStates);
-  return failures.map((failure) => ({
-    ...failure,
-    tooth_number:
-      failure.field === 'dental.covered_teeth' && failure.key === 'dental.kind_not_allowed_on_state' && offenders.length > 0
-        ? offenders[0]
-        : tooth_number,
-  }));
+  return failures.map((failure) => {
+    if (failure.field === 'dental.covered_teeth' && SPAN_SET_KEYS.has(failure.key)) return failure;
+    if (failure.field === 'dental.covered_teeth') return { ...failure, tooth_number: offenders[0] ?? tooth_number };
+    return { ...failure, tooth_number };
+  });
 };
 
 const uniqueFailures = (failures: RuleFailure[]) => [...new Map(failures.map((f) => [`${f.field}|${f.key}`, f])).values()];

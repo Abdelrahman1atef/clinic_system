@@ -47,9 +47,10 @@ describe('dental: span refusals', () => {
     expect(res.body.message).not.toBe(msg('errors.validation_error'));
     expect(res.body.message).toBe(msg('dental.kind_not_allowed_on_state'));
     // Both reasons, in the rule's order, each naming the tooth it is about.
+    // The state refusal names the covered tooth that refuses it; the missing implant is about the span, so it names none.
     expect(res.body.error).toEqual([
       { field: 'dental.covered_teeth', message: msg('dental.kind_not_allowed_on_state'), tooth_number: 14 },
-      { field: 'dental.covered_teeth', message: msg('dental.span_needs_implant'), tooth_number: 14 },
+      { field: 'dental.covered_teeth', message: msg('dental.span_needs_implant') },
     ]);
   });
 });
