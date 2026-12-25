@@ -81,6 +81,8 @@ export const DELETE = [
   'TreatmentPlanAllocation', 'TreatmentPlanAllocationLine', 'InsurerAdjudication',
   'AccountingBook', 'AccountingAccount', 'AccountingPeriod', 'AccountingSourceEvent', 'AccountingJournal', 'AccountingJournalLine',
   'AccountingSupplier', 'AccountingStockItem', 'AccountingStockBalance', 'AccountingStockLayer', 'AccountingStockReceipt', 'AccountingStockReceiptLine',
+  // 079 WP-15 T122-01: the cutover evidence describes this clinic's own stock, so it goes with the stock when the clinic is deleted.
+  'AccountingStockCutoverRun', 'AccountingStockCutoverMapping',
   'AccountingStockMovement', 'AccountingStockMovementLine',
   'AccountingSupplierBill', 'AccountingSupplierBillLine', 'AccountingSupplierPayment',
   'AccountingContractSchedule', 'AccountingContractScheduleLine', 'AccountingFixedAsset', 'AccountingAssetScheduleLine',

@@ -1,9 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderPage } from '../render';
 import { adminUser } from '../mocks/api';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { NotInPlanNotice } from '../../components/plan/NotInPlanNotice';
+import InventoryPurchasing from '../../components/accounting/InventoryPurchasing';
+import * as accounting from '../../api/accounting';
+
+vi.mock('../../api/accounting');
 
 /**
  * 079 WP-15 T098-05 (G56 FR-057, constitution 1.4.0): the clinic app reads each of the four effective-access states the way spec §3 describes them.
@@ -59,4 +63,18 @@ describe('the clinic app reads the four access states (T098-05)', () => {
       expect(screen.queryByText(/Included in a higher plan/)).not.toBeInTheDocument();
     });
   }
+});
+
+describe('the inventory page keeps a clinic its records when the capability is withheld (#714)', () => {
+  it('shows the on-hand records with the notice above them, rather than in place of them', async () => {
+    // The notice alone was proven in isolation on #713; this proves where it sits. A change wrapping the tables in `!isReadOnly(...)` would hide a
+    // clinic's own stock behind a licence state, and every other case in this file would still pass.
+    vi.mocked(accounting.listAccountingStockBalances).mockResolvedValue([]);
+    vi.mocked(accounting.listAccountingStockMovements).mockResolvedValue([]);
+    vi.mocked(accounting.listAccountingSuppliers).mockResolvedValue([]);
+    vi.mocked(accounting.listAccountingSupplierBills).mockResolvedValue([]);
+    renderPage(<InventoryPurchasing />, { user: sessionIn('00') });
+    expect(await screen.findByText('On hand')).toBeInTheDocument();
+    expect(screen.getByText(/Included in a higher plan/)).toBeInTheDocument();
+  });
 });

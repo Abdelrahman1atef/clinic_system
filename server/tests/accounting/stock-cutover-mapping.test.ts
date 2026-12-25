@@ -1,0 +1,157 @@
+import bcrypt from 'bcryptjs';
+import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { provisionRoles, ADMIN_PASSWORD, type SeededContext } from '../setup/auth';
+import { withRequestOrganization } from '../../src/config/db';
+import { runAsOrganization } from '../../src/shared/request-context';
+import { generateStockMapping } from '../../src/modules/accounting/stock-cutover-mapping.service';
+
+/**
+ * 079 WP-15 T122-01 (G70 FR-061, INV-09): the mapping table over the stock a book already holds, written as evidence before the cutover.
+ *
+ * What is proven: every row of the five kinds is identified and mapped, each refusal reason is reached by a row that deserves it, and the evidence
+ * behaves like evidence - the same recovery point replays the run it wrote, and a different one is refused rather than producing a second answer.
+ */
+const seedClinic = async (email: string): Promise<SeededContext> => {
+  const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: `Mapping ${email}`, email, phone: '+966500000004' } });
+  const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main', code: 'MAIN', is_main: true } });
+  const roles = await provisionRoles(organization.id);
+  const user = await prisma.user.create({
+    data: {
+      organization_id: organization.id, branch_id: branch.id, email, password_hash: await bcrypt.hash(ADMIN_PASSWORD, 4),
+      first_name: 'Owner', last_name: 'User', user_roles: { create: [{ role_id: roles.owner }] },
+    },
+  });
+  return { organizationId: organization.id, branchId: branch.id, roleId: roles.owner, userId: user.id, roles };
+};
+
+const inOrg = <T,>(organizationId: string, work: (tx: Parameters<Parameters<typeof withRequestOrganization>[1]>[0]) => Promise<T>) =>
+  runAsOrganization(organizationId, () => withRequestOrganization(organizationId, work));
+
+const FINGERPRINT = 'a'.repeat(64);
+
+describe('the stock cutover mapping (T122-01)', () => {
+  let org: SeededContext;
+  let bookId: string;
+
+  beforeAll(async () => {
+    await resetDb();
+    org = await seedClinic('mapping@test.clinic');
+    const book = await prisma.accountingBook.create({
+      data: {
+        organization_id: org.organizationId, currency: 'SAR', minor_digits: 2, timezone: 'Asia/Riyadh', fiscal_start_month: 1,
+        cutover_day: new Date('2026-01-01T00:00:00.000Z'), stock_method: 'moving_average',
+      },
+      select: { id: true },
+    });
+    bookId = book.id;
+
+    // Two items: one with a SKU, one without - the second is a row whose identity cannot be stated.
+    const goodItem = await prisma.accountingStockItem.create({
+      data: { organization_id: org.organizationId, book_id: bookId, sku: 'GLOVE-M', name: 'Gloves M', unit: 'box' }, select: { id: true },
+    });
+    const blankItem = await prisma.accountingStockItem.create({
+      data: { organization_id: org.organizationId, book_id: bookId, sku: '', name: 'Unnamed item', unit: 'unit' }, select: { id: true },
+    });
+
+    await prisma.accountingStockBalance.create({
+      data: { organization_id: org.organizationId, book_id: bookId, item_id: goodItem.id, branch_id: org.branchId, quantity_milli: 5_000n, value_minor: 10_000n },
+    });
+
+    const supplier = await prisma.accountingSupplier.create({
+      data: { organization_id: org.organizationId, book_id: bookId, code: 'SUP-1', name: 'Supplier One' }, select: { id: true },
+    });
+    // Two receipts under one number: neither can claim the identity, so both are refused rather than one being chosen.
+    const receipt = await prisma.accountingStockReceipt.create({
+      data: {
+        organization_id: org.organizationId, book_id: bookId, supplier_id: supplier.id, branch_id: org.branchId, receipt_number: 'R-1',
+        received_on: new Date('2026-01-02T00:00:00.000Z'), actor_id: org.userId, idempotency_key: 'receipt-1', request_hash: 'x'.repeat(64),
+      },
+      select: { id: true },
+    });
+    await prisma.accountingStockReceipt.create({
+      data: {
+        organization_id: org.organizationId, book_id: bookId, supplier_id: supplier.id, branch_id: org.branchId, receipt_number: 'R-1',
+        received_on: new Date('2026-01-03T00:00:00.000Z'), actor_id: org.userId, idempotency_key: 'receipt-2', request_hash: 'y'.repeat(64),
+      },
+    });
+    const line = await prisma.accountingStockReceiptLine.create({
+      data: {
+        organization_id: org.organizationId, book_id: bookId, receipt_id: receipt.id, item_id: goodItem.id, line_number: 1,
+        quantity_milli: 5_000n, unit_cost_minor: 2_000n, value_minor: 10_000n,
+      },
+      select: { id: true },
+    });
+    await prisma.accountingStockLayer.create({
+      data: {
+        organization_id: org.organizationId, book_id: bookId, item_id: goodItem.id, branch_id: org.branchId, receipt_line_id: line.id,
+        received_on: new Date('2026-01-02T00:00:00.000Z'), original_quantity_milli: 5_000n, original_value_minor: 10_000n,
+        remaining_quantity_milli: 5_000n, remaining_value_minor: 10_000n,
+      },
+    });
+    // Two movements under one idempotency key, for the same reason as the receipts.
+    for (const [key, day] of [['movement-1', '2026-01-04'], ['movement-1', '2026-01-05']] as const) {
+      await prisma.accountingStockMovement.create({
+        data: {
+          organization_id: org.organizationId, book_id: bookId, branch_id: org.branchId, movement_kind: 'consumption', reason: 'used in a visit',
+          effective_day: new Date(`${day}T00:00:00.000Z`), actor_id: org.userId, idempotency_key: key, request_hash: 'z'.repeat(64),
+        },
+      });
+    }
+    void blankItem;
+  });
+  afterAll(disconnectDb);
+
+  it('maps every row it can identify and counts all five kinds', async () => {
+    const result = await inOrg(org.organizationId, (tx) =>
+      generateStockMapping(tx, { organizationId: org.organizationId, actorId: org.userId, manifestFingerprint: FINGERPRINT })
+    );
+    expect(result.counts).toEqual({ items: 2, balances: 1, receipts: 2, layers: 1, movements: 2 });
+    expect(result.manifestFingerprint).toBe(FINGERPRINT);
+  });
+
+  it('refuses each row whose identity cannot be stated, with the reason it cannot', async () => {
+    const run = await prisma.accountingStockCutoverRun.findFirst({ where: { organization_id: org.organizationId, book_id: bookId } });
+    expect(run).not.toBeNull();
+    const refusals = await prisma.accountingStockCutoverMapping.findMany({
+      where: { organization_id: org.organizationId, book_id: bookId, run_id: run!.id, refusal_reason: { not: null } },
+      select: { source_kind: true, refusal_reason: true, target_ref: true },
+      orderBy: { source_kind: 'asc' },
+    });
+    expect(refusals.map((row) => `${row.source_kind}:${row.refusal_reason}`).sort()).toEqual([
+      'items:missing_identity',
+      'movements:duplicate_identity',
+      'receipts:duplicate_identity',
+    ]);
+    // A refusal carries no target: the refusal list is the evidence, not a second place beside it.
+    expect(refusals.every((row) => row.target_ref === null)).toBe(true);
+  });
+
+  it('maps the rows it can identify to themselves, by identity', async () => {
+    const run = await prisma.accountingStockCutoverRun.findFirst({ where: { organization_id: org.organizationId, book_id: bookId } });
+    const mapped = await prisma.accountingStockCutoverMapping.findMany({
+      where: { organization_id: org.organizationId, book_id: bookId, run_id: run!.id, refusal_reason: null },
+      select: { source_kind: true, identity_key: true, source_ref: true, target_ref: true },
+      orderBy: { identity_key: 'asc' },
+    });
+    expect(mapped.map((row) => row.identity_key)).toEqual(['balance:GLOVE-M@MAIN', 'item:GLOVE-M', 'layer:R-1/1@MAIN']);
+    expect(mapped.every((row) => row.source_ref === row.target_ref)).toBe(true);
+  });
+
+  it('replays the run it wrote when the recovery point is the same', async () => {
+    const first = await prisma.accountingStockCutoverRun.findFirst({ where: { organization_id: org.organizationId, book_id: bookId }, select: { id: true } });
+    const again = await inOrg(org.organizationId, (tx) =>
+      generateStockMapping(tx, { organizationId: org.organizationId, actorId: org.userId, manifestFingerprint: FINGERPRINT })
+    );
+    expect(again.runId).toBe(first!.id);
+    expect(await prisma.accountingStockCutoverRun.count({ where: { organization_id: org.organizationId, book_id: bookId } })).toBe(1);
+  });
+
+  it('refuses a second mapping against a different recovery point', async () => {
+    await expect(
+      inOrg(org.organizationId, (tx) =>
+        generateStockMapping(tx, { organizationId: org.organizationId, actorId: org.userId, manifestFingerprint: 'b'.repeat(64) })
+      )
+    ).rejects.toThrow();
+    expect(await prisma.accountingStockCutoverRun.count({ where: { organization_id: org.organizationId, book_id: bookId } })).toBe(1);
+  });
+});

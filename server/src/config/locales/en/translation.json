@@ -89,7 +89,8 @@
     "cash_disbursement_account_invalid": "Choose an expense or supplier/payroll payable account.",
     "cash_disbursement_not_found": "Cash disbursement not found.",
     "cash_disbursement_not_approved": "Cash disbursement approval is missing.",
-    "period_not_open": "The disbursement date is in a closed accounting period. Reopen the period before releasing cash."
+    "period_not_open": "The disbursement date is in a closed accounting period. Reopen the period before releasing cash.",
+    "mapping_run_exists": "This book's stock has already been mapped against a different recovery point. Finish or discard that mapping before taking a new one."
   },
   "patients": {
     "not_found": "The patient does not exist."
