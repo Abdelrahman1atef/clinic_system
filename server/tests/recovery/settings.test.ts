@@ -51,7 +51,14 @@ describe('the document', () => {
   });
 
   it('round-trips through a temporary file, so a reader never sees half a document', () => {
-    const settings = { version: 1 as const, target: 'D:/clinic-backup', seeded_from: 'request' as const, updated_at: '2026-12-23T10:00:00.000Z', updated_by: 'Dr. Sami' };
+    const settings = {
+      version: 1 as const,
+      target: 'D:/clinic-backup',
+      seeded_from: 'request' as const,
+      updated_at: '2026-12-23T10:00:00.000Z',
+      updated_by: 'Dr. Sami',
+      same_device: false,
+    };
     writeSettings(file(), settings);
     expect(readSettings(file()).settings).toEqual(settings);
     // No temporary file left behind: the rename is what publishes it.
@@ -92,11 +99,18 @@ describe('seeding, and the precedence that follows it', () => {
   });
 
   it('uses the document once it exists, whatever .env says', () => {
-    writeSettings(file(), { version: 1, target: 'E:/other-disk', seeded_from: 'request', updated_at: '2026-12-23T10:00:00.000Z', updated_by: 'Dr. Sami' });
+    writeSettings(file(), {
+      version: 1,
+      target: 'E:/other-disk',
+      seeded_from: 'request',
+      updated_at: '2026-12-23T10:00:00.000Z',
+      updated_by: 'Dr. Sami',
+      same_device: false,
+    });
     const resolved = resolveSettings({ config: config({ BACKUP_TARGET_DIR: 'D:/clinic-backup' }), settingsFile: file(), now: new Date('2026-12-23T11:00:00Z') });
     expect(resolved.config.targetWindowsPath).toBe('E:/other-disk');
     expect(resolved.config.targetBashPath).toBe('/e/other-disk');
-    expect(resolved.applied).toEqual({ path: 'E:/other-disk', source: 'config.json', updated_at: '2026-12-23T10:00:00.000Z', error: null });
+    expect(resolved.applied).toEqual({ path: 'E:/other-disk', source: 'config.json', updated_at: '2026-12-23T10:00:00.000Z', error: null, same_device: false });
   });
 
   it('reports not configured, rather than falling back to .env, when the document cannot be read', () => {
@@ -114,6 +128,38 @@ describe('seeding, and the precedence that follows it', () => {
     const second = resolveSettings({ config: config({ BACKUP_TARGET_DIR: 'D:/second' }), settingsFile: file(), now: new Date('2026-12-23T11:00:00Z') });
     expect(first.config.targetWindowsPath).toBe('D:/first');
     expect(second.config.targetWindowsPath).toBe('D:/first');
+  });
+
+  it('carries the installer\'s acknowledgement of a copy on the data\'s own disk, and only for the value it was given with', () => {
+    // #749: the setup writes `BACKUP_TARGET_SAME_DEVICE=1` only after its operator ticked the sentence about what such a copy survives. The seed is
+    // the one moment `.env` decides anything, so it is the only place this can be read from.
+    const acknowledged = resolveSettings({
+      config: config({ BACKUP_TARGET_DIR: 'C:/ProgramData/Kelancare/Backups', BACKUP_TARGET_SAME_DEVICE: '1' }),
+      settingsFile: file(),
+      now: new Date('2026-12-23T10:00:00Z'),
+    });
+    expect(acknowledged.applied.same_device).toBe(true);
+    expect(acknowledged.settings?.same_device).toBe(true);
+  });
+
+  it('reads any other value of the acknowledgement as no, including absent and 0', () => {
+    for (const value of [undefined, '', '0', 'yes', 'true']) {
+      fs.rmSync(path.dirname(file()), { recursive: true, force: true });
+      const resolved = resolveSettings({
+        config: config({ BACKUP_TARGET_DIR: 'C:/ProgramData/Kelancare/Backups', ...(value === undefined ? {} : { BACKUP_TARGET_SAME_DEVICE: value }) }),
+        settingsFile: file(),
+        now: new Date('2026-12-23T10:00:00Z'),
+      });
+      expect(resolved.applied.same_device).toBe(false);
+    }
+  });
+
+  it('reads a document written before the field existed as not acknowledged, rather than inventing a warning', () => {
+    fs.mkdirSync(path.dirname(file()), { recursive: true });
+    fs.writeFileSync(file(), JSON.stringify({ version: 1, target: 'E:/other-disk', seeded_from: 'request', updated_at: '2026-12-23T10:00:00.000Z', updated_by: null }));
+    const resolved = resolveSettings({ config: config(), settingsFile: file(), now: new Date('2026-12-23T11:00:00Z') });
+    expect(resolved.config.targetWindowsPath).toBe('E:/other-disk');
+    expect(resolved.applied.same_device).toBe(false);
   });
 
   it('seeds a demo installation with no destination, which is a state and not an error', () => {

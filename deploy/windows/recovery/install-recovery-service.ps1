@@ -47,8 +47,19 @@ param(
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
   [string]$BundleRoot = '',
   [string]$WinSwPath = '',
+  # 079 (#749): the runtime and the shell the service runs with, named by the caller rather than found. On a clinic's machine neither is on the PATH:
+  # the installation keeps Node in `Host\node` and the portable Git in `Host\git`, and both were deleted with the payload before this was fixed. A
+  # `Get-Command node.exe` here is the reason a service could be installed by hand in CI and never on a clinic's machine.
+  [string]$NodeExe = '',
+  [string]$BashExe = '',
+  # The compiled CLI, which lives at `server\dist\cli\clinic-recovery.js` in a checkout and at `dist\cli\clinic-recovery.js` in an installation
+  # (`Host\app`). Empty means: whichever of those two is on the disk.
+  [string]$CliPath = '',
   [string]$KeyFile = '',
   [string]$TargetDir = '',
+  # 079 (#749): the setup's own answer to the page that says what a copy on the clinic data's own disk survives. Recorded here rather than in the
+  # setup, because this is the script that already owns every key the service reads from `.env`.
+  [switch]$TargetSameDevice,
   [int]$RehearsalDays = 30,
   [string[]]$RecoveryAccounts = @('NT SERVICE\clinic-recovery'),
   # T092: the accounts that run the API and the worker. They read the one document the service publishes and they create request files in the queue - and
@@ -212,11 +223,34 @@ $logsDir = Join-Path $DataRoot 'Logs'
 $configurationDir = Join-Path $DataRoot 'Configuration'
 $uploadsDir = Join-Path $DataRoot 'Uploads'
 $envFile = Join-Path $configurationDir '.env'
-$cli = Join-Path $BundleRoot 'server\dist\cli\clinic-recovery.js'
+# The two layouts this runs in, decided by what is on the disk: a checkout (`server\dist`) and an installation (`dist` at the bundle root, which is
+# `Host\app`). Neither is guessed from the other.
+$checkoutCli = Join-Path $BundleRoot 'server\dist\cli\clinic-recovery.js'
+$installedCli = Join-Path $BundleRoot 'dist\cli\clinic-recovery.js'
+if ($CliPath -ne '') { $cli = $CliPath }
+elseif (Test-Path -LiteralPath $installedCli) { $cli = $installedCli }
+else { $cli = $checkoutCli }
 $serviceExe = Join-Path $InstallRoot 'Host\bin\clinic-recovery.exe'
 $serviceXml = Join-Path $InstallRoot 'Host\bin\clinic-recovery.xml'
-$nodeExe = (Get-Command node.exe -ErrorAction SilentlyContinue)
-if ($nodeExe -ne $null) { $nodeExePath = $nodeExe.Source } else { $nodeExePath = '' }
+# The runtime, in the same order of preference: the one the caller named, the one the installation carries, and only then the PATH.
+$nodeExePath = ''
+foreach ($candidate in @($NodeExe, (Join-Path $InstallRoot 'Host\node\node.exe'))) {
+  if ($candidate -ne '' -and (Test-Path -LiteralPath $candidate)) { $nodeExePath = $candidate; break }
+}
+if ($nodeExePath -eq '') {
+  $found = Get-Command node.exe -ErrorAction SilentlyContinue
+  if ($found -ne $null) { $nodeExePath = $found.Source }
+}
+# The shell. `RECOVERY_BASH` is written into the service definition below, because it is the service's own environment: `clinic-recovery` looks for a
+# Git Bash in `C:\Program Files\Git` and on the PATH, and an installation keeps its copy at `Host\git` where neither search goes.
+$bashExePath = ''
+foreach ($candidate in @($BashExe, (Join-Path $InstallRoot 'Host\git\usr\bin\bash.exe'), (Join-Path $InstallRoot 'Host\git\bin\bash.exe'))) {
+  if ($candidate -ne '' -and (Test-Path -LiteralPath $candidate)) { $bashExePath = $candidate; break }
+}
+if ($bashExePath -eq '') {
+  $foundBash = Get-Command bash.exe -ErrorAction SilentlyContinue
+  if ($foundBash -ne $null) { $bashExePath = $foundBash.Source }
+}
 
 # 1 - the tree
 Head 1 'the recovery tree'
@@ -240,6 +274,10 @@ try {
     Set-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE' -Value $heartbeat
   }
   if ($TargetDir -ne '') { Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_DIR' -Value $TargetDir }
+  # Written only when the setup says the operator ticked the page, and cleared when it does not: an installation whose destination moved to a second
+  # disk must not keep an acknowledgement that would let a same-disk target through later.
+  if ($TargetSameDevice) { Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_SAME_DEVICE' -Value '1' }
+  else { Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_SAME_DEVICE' -Value '' }
   if ($KeyFile -ne '') { Set-DotEnvValue -Path $envFile -Key 'RECOVERY_KEY_FILE' -Value $KeyFile }
   # T092: the three paths the API needs. They are written here because this is the script that creates the directories, and the API reads its settings from
   # the same `.env` this script is already correcting.
@@ -272,7 +310,10 @@ if (-not (Test-Path -LiteralPath $WinSwPath)) {
   Fail 3 'WinSW in Host\bin' $WinSwPath 'The installer puts WinSW.exe there (deploy\windows\native\native-stack.ps1, the Host\bin step). It is a template: WinSW wants one copy named after each service.'
 }
 if ($nodeExePath -eq '') {
-  Fail 3 'node.exe on the PATH' 'not found' 'The installer installs Node.js; the service runs the CLI with it.'
+  Fail 3 'node.exe, the runtime the service runs' ('not found: -NodeExe is "' + $NodeExe + '", ' + (Join-Path $InstallRoot 'Host\node\node.exe') + ' is not there, and the PATH has none') 'The installer carries the runtime and passes -NodeExe; a by-hand run needs Node.js on the PATH.'
+}
+if ($bashExePath -eq '') {
+  Fail 3 'bash.exe, the shell the backup scripts run in' ('not found: -BashExe is "' + $BashExe + '", ' + (Join-Path $InstallRoot 'Host\git\usr\bin\bash.exe') + ' is not there, and the PATH has none') 'The installer carries a portable Git and puts it at Host\git; a by-hand run needs Git for Windows.'
 }
 try {
   Copy-Item -LiteralPath $WinSwPath -Destination $serviceExe -Force
@@ -293,6 +334,7 @@ $xml = @"
     <username>$account</username>
     <allowservicelogon>true</allowservicelogon>
   </serviceaccount>
+  <env name="RECOVERY_BASH" value="$bashExePath" />
   <logpath>$logsDir</logpath>
   <log mode="roll-by-size">
     <sizeThreshold>5120</sizeThreshold>
@@ -309,6 +351,8 @@ $xml = @"
 [System.IO.File]::WriteAllText($serviceXml, $xml, (New-Object System.Text.UTF8Encoding($false)))
 Say ('    ' + $serviceXml)
 Say ('    node.exe   ' + $nodeExePath)
+Say ('    bash.exe   ' + $bashExePath + '  (RECOVERY_BASH, which is where the service looks for its shell)')
+Say ('    the CLI    ' + $cli)
 Say ('    account    ' + $account)
 Say '    restarts   10s, then 30s, then stop and stay stopped (the failure is then visible as a stopped service, not as a quiet loop)'
 

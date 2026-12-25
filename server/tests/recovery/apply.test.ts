@@ -103,6 +103,38 @@ describe('the guard', () => {
   });
 });
 
+describe('the acknowledged same-disk destination', () => {
+  const accepted: ChildResult = {
+    code: 0,
+    timedOut: false,
+    stdout: 'target-guard: /c/programdata/kelancare/backups on device 1, data (/c/programdata/kelancare/uploads) on 1\n',
+    stderr:
+      '{"event":"backup_target_same_device_accepted","target":"/c/programdata/kelancare/backups","data":"/c/programdata/kelancare/uploads","device":"1","reason":"the target is on the same device as the clinic\'s data, and this installation recorded at setup that its operator accepted a copy that survives a mistake and not the disk failing"}\n',
+  };
+
+  it('is accepted, and the verdict says why rather than calling it a second disk', async () => {
+    const harness = deps(accepted);
+    const verdict = await guardDestination(harness, 'C:/ProgramData/Kelancare/Backups');
+    expect(verdict.ok).toBe(true);
+    expect(verdict.sameDevice).toBe(true);
+    expect(verdict.detail).toContain('same disk');
+  });
+
+  it('records the acknowledgement on the document, so the screen can say what such a copy survives', async () => {
+    const harness = deps(accepted);
+    const applied = await applyDestinationRequest(harness, request('C:/ProgramData/Kelancare/Backups'));
+    expect(applied.result.state).toBe('applied');
+    expect(readSettings(harness.settingsFile).settings?.same_device).toBe(true);
+  });
+
+  it('is a second disk when the guard says nothing about a device, and the warning is not carried over', async () => {
+    const harness = deps(ok);
+    const applied = await applyDestinationRequest(harness, request('E:/clinic-backup'));
+    expect(applied.result.state).toBe('applied');
+    expect(readSettings(harness.settingsFile).settings?.same_device).toBe(false);
+  });
+});
+
 describe('applying a destination', () => {
   it('writes the document only after the guard accepts it, and records who asked', async () => {
     const harness = deps(ok);

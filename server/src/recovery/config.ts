@@ -12,6 +12,7 @@
  *     `rclone`, and `D:/clinic-backup` is a path neither of them understands the way the operator meant it.
  */
 
+import fs from 'fs';
 import path from 'path';
 
 export interface RecoveryConfig {
@@ -120,6 +121,20 @@ const positiveInteger = (value: string | undefined, name: string, fallback: numb
  */
 const minutes = (value: string | undefined, name: string, fallbackMinutes: number): number => positiveInteger(value, name, fallbackMinutes) * 60 * 1000;
 
+/**
+ * Where `dist/cli/*.js` lives, which `restore.sh` runs (`db-roles`, `rls-check`, `verify-restore`).
+ *
+ * A checkout keeps it in `server/`. An installation keeps the program in `Host\app` and the `deploy/` scripts beside it (`Host\app\deploy`), so
+ * `<bundleRoot>\server` does not exist there and a restore would look for its own tools in a directory the installer never made. Which layout this
+ * is, is decided by what is on the disk rather than by a second argument the service could be started with and get wrong: a checkout always wins,
+ * because `server/dist` is there.
+ */
+export const resolveAppDir = (bundleRoot: string): string => {
+  if (fs.existsSync(path.join(bundleRoot, 'server', 'dist'))) return path.join(bundleRoot, 'server');
+  if (fs.existsSync(path.join(bundleRoot, 'dist'))) return bundleRoot;
+  return path.join(bundleRoot, 'server');
+};
+
 export const resolveConfig = (input: ResolveInput): RecoveryConfig => {
   const env = input.env;
   const value = (key: string): string => (env[key] ?? '').trim();
@@ -150,7 +165,7 @@ export const resolveConfig = (input: ResolveInput): RecoveryConfig => {
     rehearsalRecordScript: path.join(input.bundleRoot, 'deploy', 'backup', 'rehearsal-record.sh'),
     targetGuardScript: path.join(input.bundleRoot, 'deploy', 'backup', 'target-guard.sh'),
     manifestJs: path.join(input.bundleRoot, 'deploy', 'backup', 'manifest.mjs'),
-    appDir: path.join(input.bundleRoot, 'server'),
+    appDir: resolveAppDir(input.bundleRoot),
     bashExe: input.bashExe,
     nodeExe: input.nodeExe,
     pgBinDir: input.pgBinDir,

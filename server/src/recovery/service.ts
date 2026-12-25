@@ -433,7 +433,13 @@ export const runServiceLoop = async (deps: LoopDeps): Promise<void> => {
         if (applied.settings) {
           resolved = {
             config: applied.config,
-            applied: { path: applied.settings.target, source: 'config.json', updated_at: applied.settings.updated_at, error: null },
+            applied: {
+              path: applied.settings.target,
+              source: 'config.json',
+              updated_at: applied.settings.updated_at,
+              error: null,
+              same_device: applied.settings.same_device,
+            },
             settings: applied.settings,
           };
           service.reconfigure(resolved.config, resolved.applied);

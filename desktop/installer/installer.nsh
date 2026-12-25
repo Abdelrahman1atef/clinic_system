@@ -811,6 +811,20 @@ FunctionEnd
     ${IfNot} ${Silent}
       MessageBox MB_ICONSTOP|MB_OK "$(MsgPayloadDamaged)"
     ${EndIf}
+  ${ElseIf} $0 == 11
+    ; #749: the clinic is up and its backup service is not. Its own sentence, because "step 11 of nine" would be nonsense and "the clinic did not
+    ; start" would be false.
+    DetailPrint "The backup service did not install: install-host.ps1 exited 11."
+    !insertmacro AppendResultLine "backup service: not installed - install-host.ps1 exited 11"
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgBackupServiceFailed)"
+    ${EndIf}
+  ${ElseIf} $0 == 12
+    DetailPrint "The clinic's backup key could not be created: install-host.ps1 exited 12."
+    !insertmacro AppendResultLine "backup key: not created - install-host.ps1 exited 12"
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgBackupKeyFailed)"
+    ${EndIf}
   ${ElseIf} $0 == "error"
     DetailPrint "The installation could not be started at all: nsExec could not run PowerShell."
     ${IfNot} ${Silent}

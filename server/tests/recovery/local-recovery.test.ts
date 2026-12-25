@@ -52,7 +52,7 @@ const publishStatus = (over: Record<string, unknown> = {}) =>
       service: { started_at: '2026-12-23T09:00:00.000Z', last_tick_at: '2026-12-23T10:00:00.000Z', account: 'nt service\\clinic-recovery' },
       verdict: 'ok',
       reasons: ['the newest backup is 12 minutes old'],
-      settings: { path: 'D:/clinic-backup', source: 'config.json', updated_at: '2026-12-23T09:00:00.000Z', error: null },
+      settings: { path: 'D:/clinic-backup', source: 'config.json', updated_at: '2026-12-23T09:00:00.000Z', error: null, same_device: false },
       last_attempt: null,
       last_success: { attempt_id: 'a-1', scope: 'database_and_documents', target: 'D:/clinic-backup', documents: 3 },
       last_failure: null,
