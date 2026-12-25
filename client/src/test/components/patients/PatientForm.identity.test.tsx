@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import AddPatient from '../../../pages/AddPatient';
@@ -43,6 +43,9 @@ describe('patient form — identity as on the documents', () => {
     await user.type(screen.getByLabelText(/^First Name/), 'Sara');
     await user.type(screen.getByLabelText(/^Last Name/), 'Ali');
     await user.type(screen.getByLabelText(/^Phone/), '+966500000001');
+    // A registration now needs the two fields the server has always required before it leaves the form.
+    fireEvent.change(screen.getByLabelText(/Date of Birth/), { target: { value: '1990-05-01' } });
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Gender' })).getByRole('radio', { name: 'Female' }));
     await user.type(screen.getByLabelText('First name (Arabic)'), 'سارة');
     await user.type(screen.getByLabelText('Last name (Arabic)'), 'علي');
     await user.type(screen.getByLabelText('ID number'), '2100000001');

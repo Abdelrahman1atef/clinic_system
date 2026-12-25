@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import AddPatient from '../../../pages/AddPatient';
@@ -48,6 +48,9 @@ describe('patient form — nationality and photo', () => {
     await userEvent.type(screen.getByLabelText(/First Name/), 'Sara');
     await userEvent.type(screen.getByLabelText(/Last Name/), 'Ali');
     await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000001');
+    // A registration now needs the two fields the server has always required before it leaves the form.
+    fireEvent.change(screen.getByLabelText(/Date of Birth/), { target: { value: '1990-05-01' } });
+    await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Gender' })).getByRole('radio', { name: 'Female' }));
     await chooseCountry('jord', 'Jordan');
     expect(screen.getByRole('button', { name: 'Remove Jordan' })).toBeInTheDocument();
 
@@ -68,6 +71,9 @@ describe('patient form — nationality and photo', () => {
     await userEvent.type(screen.getByLabelText(/First Name/), 'Sara');
     await userEvent.type(screen.getByLabelText(/Last Name/), 'Ali');
     await userEvent.type(screen.getByLabelText(/^Phone/), '+966500000001');
+    // A registration now needs the two fields the server has always required before it leaves the form.
+    fireEvent.change(screen.getByLabelText(/Date of Birth/), { target: { value: '1990-05-01' } });
+    await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Gender' })).getByRole('radio', { name: 'Female' }));
     pickPhoto(png());
     await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
     expect(await screen.findByText(/The patient was saved, but the photo was not: The image must be a JPEG or PNG file/)).toBeInTheDocument();

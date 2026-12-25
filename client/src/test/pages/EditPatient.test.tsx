@@ -69,12 +69,18 @@ describe('<EditPatient> (013 B008-2)', () => {
   });
 
   it('shows a server field error under its control and stays on the form', async () => {
-    vi.mocked(patientsApi.update).mockRejectedValue(makeApiError(400, 'Validation failed', { first_name: 'First name is required' }));
+    // The refusal is the server's, so the field it names is one the client lets through: an empty first name is now refused on the field
+    // before anything is sent, and a malformed phone number is not.
+    vi.mocked(patientsApi.update).mockRejectedValue(makeApiError(400, 'Validation failed', { phone: 'Enter a valid phone number' }));
     renderEdit();
-    await userEvent.clear(await screen.findByLabelText(/First Name/));
+    const phone = await screen.findByLabelText(/^Phone/);
+    await userEvent.clear(phone);
+    await userEvent.type(phone, '123');
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByText('First name is required')).toBeInTheDocument();
-    expect(screen.getByLabelText(/First Name/)).toHaveAttribute('aria-invalid', 'true');
+    expect(await screen.findByText('Enter a valid phone number')).toBeInTheDocument();
+    // The request really went out: the message can only come from the server's envelope, applied to the field it named.
+    expect(patientsApi.update).toHaveBeenCalledTimes(1);
+    expect(phone).toHaveAttribute('aria-invalid', 'true');
     expect(screen.queryByText('profile page')).toBeNull();
   });
 

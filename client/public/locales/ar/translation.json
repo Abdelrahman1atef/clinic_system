@@ -538,6 +538,8 @@
     "is_provider_label": "هل هو مقدم خدمة (طبيب/ممرض)؟",
     "password": "كلمة المرور",
     "required_field": "يرجى ملء هذا الحقل.",
+    "field_required": "{{field}} مطلوب.",
+    "field_choice_required": "اختر {{field}}.",
     "refresh_page": "تحديث الصفحة",
     "yes": "نعم",
     "no": "لا",

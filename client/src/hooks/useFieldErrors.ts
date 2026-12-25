@@ -10,6 +10,8 @@ export interface FieldErrorsState {
   /** Summary banner text (server message or a generic fallback). */
   banner: string | null;
   setFromError: (err: unknown) => void;
+  /** Field messages the form can state itself, before any request: no banner, and focus moves to the first field. */
+  showFieldErrors: (errors: Record<string, string>) => void;
   clearField: (name: string) => void;
   reset: () => void;
 }
@@ -78,5 +80,16 @@ export const useFieldErrors = (): FieldErrorsState => {
     setBanner(null);
   }, []);
 
-  return { fieldErrors, fieldErrorList, banner, setFromError, clearField, reset };
+  /**
+   * A refusal the form makes itself, before it sends anything. The messages are the caller's — each one names its own field — so no
+   * summary is shown: a banner repeating "check the form" over a form that already says what is wrong is the sentence this exists to
+   * remove. Focus moves to the first field, as it does for the server's own refusal.
+   */
+  const showFieldErrors = useCallback((errors: Record<string, string>) => {
+    setFieldErrors(errors);
+    setBanner(null);
+    if (Object.keys(errors).length > 0) setFocusToken((n) => n + 1);
+  }, []);
+
+  return { fieldErrors, fieldErrorList, banner, setFromError, clearField, reset, showFieldErrors };
 };
