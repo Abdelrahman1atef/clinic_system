@@ -8,6 +8,7 @@ import { isAppError } from '../../shared/errors';
 import * as auditService from '../audit/audit.service';
 import { isHandoff } from './auth.handoff';
 import { capabilities, env, type DeploymentCapabilities, type DeploymentProfile } from '../../config/env';
+import { googleSignInSettings } from './google/google-signin.config';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -159,8 +160,20 @@ export const logout = async (req: Request, res: Response) => {
  */
 export const installationFacts = (
   profile: DeploymentProfile,
-  caps: Pick<DeploymentCapabilities, 'trial' | 'publicSite'>,
-): { profile: DeploymentProfile; trial: boolean; signup: boolean } => ({ profile, trial: caps.trial, signup: caps.publicSite });
+  caps: Pick<DeploymentCapabilities, 'trial' | 'publicSite' | 'googleSignIn'>,
+  googleClientConfigured: boolean = googleSignInSettings !== null,
+): { profile: DeploymentProfile; trial: boolean; signup: boolean; google_sign_in: boolean } => ({
+  profile,
+  trial: caps.trial,
+  signup: caps.publicSite,
+  /**
+   * #754: the sign-in screen offers *Continue with Google* only where this is true - the profile has the capability **and** a client
+   * is configured. The capability is checked here rather than at the call site, so a local installation cannot be told it has Google
+   * even if someone sets the client's three values on it: its routes refuse Google, and a button that leads to a refusal is worse
+   * than no button.
+   */
+  google_sign_in: caps.googleSignIn && googleClientConfigured,
+});
 
 export const installation = async (_req: Request, res: Response) =>
   successResponse(res, installationFacts(env.DEPLOYMENT_PROFILE, capabilities));

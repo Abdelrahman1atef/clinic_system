@@ -1,4 +1,4 @@
-import api, { applySession, clearSession, enterSupportMode, withLock } from './client';
+import api, { API_BASE_URL, applySession, clearSession, enterSupportMode, withLock } from './client';
 import type { FactorChallenge } from './mfa';
 
 /** 027 (MVP v1.22 §25 P11): an organisation's lifecycle status and the banner it earns for a user. */
@@ -282,8 +282,19 @@ export interface InstallationFacts {
   profile: 'hosted' | 'local';
   trial: boolean;
   signup: boolean;
+  /**
+   * #754: this installation may sign people in with Google - the hosted web build with an OAuth client configured. Absent or false
+   * means the button is not offered, which is the same answer a clinic's own machine gives: its routes refuse Google there.
+   */
+  google_sign_in?: boolean;
 }
 
 export const installation = async (): Promise<InstallationFacts> => (await api.get<InstallationFacts>('/auth/installation')).data;
+
+/**
+ * #754: where *Continue with Google* goes. A full page navigation, not a request: the API answers with a redirect to Google and,
+ * on the way back, sets the ordinary session cookie. `remember` carries the *keep me signed in* box into that session.
+ */
+export const googleStartUrl = (remember: boolean): string => `${API_BASE_URL}/auth/google/start${remember ? '?remember=1' : ''}`;
 
 export const tenantStatus = async (): Promise<TenantStatusResult> => (await api.get<TenantStatusResult>('/auth/status')).data;

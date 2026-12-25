@@ -68,6 +68,8 @@ describe('the deployment profile derives its capabilities in one place', () => {
       console: true,
       publicSite: true,
       einvoicing: true,
+      // #754: Google sign-in is a hosted-web capability - the profile may offer it, and the OAuth client still has to be configured.
+      googleSignIn: true,
       heartbeat: 'external',
       trial: true,
       // #130: a hosted deployment is a platform holding many clinics; only a clinic's own machine is single-tenant.
@@ -82,6 +84,8 @@ describe('the deployment profile derives its capabilities in one place', () => {
       console: false,
       publicSite: false,
       einvoicing: false,
+      // #754: and no Google. A clinic's own machine has to open with no internet, so its Google routes refuse and its screen does not offer them.
+      googleSignIn: false,
       heartbeat: 'file',
       // 079 (#358): and no trial. A machine the clinic bought has no subscription behind it and no way to buy from it, so a
       // banner counting down the days is an advertisement for something this installation cannot do.
@@ -99,6 +103,8 @@ describe('the deployment profile derives its capabilities in one place', () => {
       console: true,
       publicSite: false,
       einvoicing: false,
+      // #754: the console forced on changes nothing about Google, which still needs the internet.
+      googleSignIn: false,
       heartbeat: 'file',
       trial: false,
       // #130: the console is a page on that machine, not a second clinic behind it.

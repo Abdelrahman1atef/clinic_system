@@ -41,6 +41,8 @@ describe('the hosted profile is unchanged (079 T020-01, OPS-10)', () => {
       console: true,
       publicSite: true,
       einvoicing: true,
+      // #754: the capability exists on this profile (the OAuth client is what turns the button on), and it is false on a local one.
+      googleSignIn: true,
       heartbeat: 'external',
       trial: true,
       singleTenant: false,

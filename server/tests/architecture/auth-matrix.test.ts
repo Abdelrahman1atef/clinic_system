@@ -49,6 +49,10 @@ const PUBLIC: Route[] = [
   { method: 'get', path: '/internal/tls-ask' },
   // 035 (§6 rule 29): the clinic chooser's single-use token is its own credential (issued after a proven password).
   { method: 'post', path: '/api/v1/auth/choose' },
+  // #754: Google sign-in on the hosted web build only - the single-use `state` and its PKCE verifier are the credentials, and both
+  // handlers refuse themselves on a local installation (404) and when no OAuth client is configured (503).
+  { method: 'get', path: '/api/v1/auth/google/start' },
+  { method: 'get', path: '/api/v1/auth/google/callback' },
 ];
 
 /** Routes promised by contracts/endpoints.md — the walk must find every one of them. */

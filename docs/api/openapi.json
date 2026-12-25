@@ -9672,6 +9672,70 @@
         }
       }
     },
+    "/api/v1/auth/google/callback": {
+      "get": {
+        "operationId": "get_api_v1_auth_google_callback",
+        "summary": "GET /api/v1/auth/google/callback",
+        "tags": [
+          "auth"
+        ],
+        "security": [],
+        "responses": {
+          "429": {
+            "description": "Rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/google/start": {
+      "get": {
+        "operationId": "get_api_v1_auth_google_start",
+        "summary": "GET /api/v1/auth/google/start",
+        "tags": [
+          "auth"
+        ],
+        "security": [],
+        "responses": {
+          "429": {
+            "description": "Rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/handoff/peek": {
       "post": {
         "operationId": "post_api_v1_auth_handoff_peek",
