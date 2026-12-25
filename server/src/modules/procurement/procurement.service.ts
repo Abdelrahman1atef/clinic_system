@@ -32,6 +32,15 @@ export type RequestLineInput = {
   note?: string | null;
 };
 
+/**
+ * How a unit is stored, on every line table: trimmed, lowercased, and nothing else - no plural folding, no kg/kgs
+ * aliasing, no touching inner spaces, because the vocabulary belongs to catalog_item_units on the item register (WP-16
+ * #748). Lowercasing is what makes 'Box' and 'box' the same unit at the moment a supplier's quote is checked against the
+ * unit we asked for, which is the check the shared conversion will perform. Request, revision and quote lines all go
+ * through here, so the three cannot drift apart again.
+ */
+const normaliseUnit = (unit: string) => unit.trim().toLowerCase();
+
 /** One name for the request's human-readable number; the shared counter, not a count of rows. */
 const REQUEST_SEQUENCE = 'procurement_request';
 
@@ -69,7 +78,7 @@ export const create = async (
     await repo.createRequestLines(tx, input.lines.map((line, index) => ({
       organization_id, request_id: request.id, line_number: index + 1,
       catalog_item_id: line.catalog_item_id ?? null, description: line.description,
-      quantity_milli: line.quantity_milli, unit: line.unit, note: line.note ?? null,
+      quantity_milli: line.quantity_milli, unit: normaliseUnit(line.unit), note: line.note ?? null,
     })));
     await recordWithin(tx, {
       organization_id, user_id: actor_id, action: 'create', entity_type: 'procurement_request', entity_id: request.id,
@@ -104,7 +113,7 @@ export const recordQuote = async (
   input: {
     book_id: string; supplier_ref: string; supplier_name: string; currency: string; valid_until?: Date | null;
     freight_minor: bigint; discount_minor: bigint; received_on: Date; note?: string | null;
-    lines: { request_line_id: string; quantity_milli: bigint; unit_price_minor: bigint; lead_time_days?: number | null; note?: string | null }[];
+    lines: { request_line_id: string; quantity_milli: bigint; unit_price_minor: bigint; unit?: string | null; lead_time_days?: number | null; note?: string | null }[];
   },
   organization_id: string,
   actor_id: string,
@@ -117,11 +126,24 @@ export const recordQuote = async (
     if (request.currency !== input.currency) {
       throw new AppError(422, 'procurement.quote_currency_mismatch', [{ field: 'currency', key: 'procurement.quote_currency_mismatch' }]);
     }
-    const ownLines = new Set((request.lines ?? []).map((line) => line.id));
+    const ownLines = new Map((request.lines ?? []).map((line) => [line.id, line]));
     const foreign = input.lines.find((line) => !ownLines.has(line.request_line_id));
     if (foreign) {
       throw new AppError(422, 'procurement.quote_line_other_request', [{ field: 'lines', key: 'procurement.quote_line_other_request' }]);
     }
+    // A quote must say what unit it quotes. When the caller leaves it out, the line takes the unit of the request line it
+    // answers - never a default - and the response names every line that was assumed, so nobody discovers later that their
+    // 500 g was filed as 500 kg. Nothing is converted here: the entered pair is recorded, and the shared conversion on the
+    // item register is the only thing that may ever translate it.
+    // Units are stored lowercase on both paths - the caller's and the copied one - so a copied 'Box' and a typed 'box' land
+    // as one string, and a row written before this rule cannot sit beside one written after it. Only the case and the ends
+    // are touched: the vocabulary belongs to catalog_item_units, not to us.
+    const quoted = input.lines.map((line) => {
+      const requestLine = ownLines.get(line.request_line_id);
+      const given = line.unit && line.unit.trim() ? normaliseUnit(line.unit) : null;
+      const copied = requestLine && requestLine.unit ? normaliseUnit(requestLine.unit) : '';
+      return { ...line, unit: given ?? copied, unit_assumed: given === null };
+    });
     const totals = quoteTotals({ lines: input.lines, freight_minor: input.freight_minor, discount_minor: input.discount_minor });
     const quote = await repo.createQuote(tx, {
       organization_id, request_id, book_id: input.book_id, supplier_ref: input.supplier_ref,
@@ -129,9 +151,9 @@ export const recordQuote = async (
       freight_minor: input.freight_minor, discount_minor: input.discount_minor, status: 'received',
       received_on: input.received_on, note: input.note ?? null, created_by: actor_id,
     });
-    await repo.createQuoteLines(tx, input.lines.map((line) => ({
+    await repo.createQuoteLines(tx, quoted.map((line) => ({
       organization_id, quote_id: quote.id, request_line_id: line.request_line_id,
-      quantity_milli: line.quantity_milli, unit_price_minor: line.unit_price_minor,
+      quantity_milli: line.quantity_milli, unit: line.unit, unit_price_minor: line.unit_price_minor,
       lead_time_days: line.lead_time_days ?? null, note: line.note ?? null,
     })));
     await recordWithin(tx, {
@@ -139,7 +161,11 @@ export const recordQuote = async (
       description: `record quote from ${input.supplier_name} on ${request.reference}`,
       changes: { total_minor: { before: null, after: totals.total_minor.toString() }, lines: { before: null, after: input.lines.length } },
     });
-    return quote;
+    return {
+      ...quote,
+      lines: quoted.map((line) => ({ request_line_id: line.request_line_id, unit: line.unit, unit_assumed: line.unit_assumed })),
+      unit_assumed_lines: quoted.filter((line) => line.unit_assumed).length,
+    };
   });
 
 /** Cheapest landed total first. A mixed-currency comparison is refused by rankQuotes rather than converted. */
@@ -227,7 +253,7 @@ export const startRevision = async (
     await repo.createRevisionLines(tx, input.lines.map((line, index) => ({
       organization_id, revision_id: revision.id, line_number: index + 1,
       catalog_item_id: line.catalog_item_id ?? null, description: line.description, quantity_milli: line.quantity_milli,
-      unit: line.unit, unit_price_minor: line.unit_price_minor, line_total_minor: lineTotalMinor(line),
+      unit: normaliseUnit(line.unit), unit_price_minor: line.unit_price_minor, line_total_minor: lineTotalMinor(line),
     })));
     await repo.setOrderState(tx, order_id, organization_id, { ...next });
     await recordWithin(tx, {

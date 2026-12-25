@@ -7742,6 +7742,10 @@ model ProcurementQuoteLine {
   quote_id         String                  @db.Uuid
   request_line_id  String                  @db.Uuid
   quantity_milli   BigInt
+  /// The unit the supplier quoted in - NOT NULL, because a quote that does not say what unit it quotes is how 500 g becomes
+  /// 500 kg. The service copies the request line's unit when the caller leaves it out and reports which lines it assumed.
+  /// Nothing converts it here: catalog_item_units on the item register is the only conversion, and it lands separately.
+  unit             String                  @db.VarChar(24)
   unit_price_minor BigInt
   lead_time_days   Int?
   note             String?                 @db.VarChar(300)
