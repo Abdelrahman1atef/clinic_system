@@ -64,6 +64,8 @@ async function poc002() {
   const factorWithoutChallenge = await call('POST', '/api/v1/auth/factor/verify', { body: { code: '000000' } });
   const storedFactor = token ? await call('GET', '/api/v1/users/me/factor', { token }) : { status: null, json: null };
   const storedFactorBody = dataOf(storedFactor) ?? null;
+  const noChallengeError = errorOf(factorWithoutChallenge);
+  const noChallengeFields = Array.isArray(noChallengeError) ? noChallengeError.map((e) => e?.field ?? null) : [];
   const session = await signIn('owner', { force: true });
   const status = await call('GET', '/api/v1/auth/status', { token: session.token });
   return caseResult({
@@ -93,11 +95,15 @@ async function poc002() {
         mfa,
       ),
       assertion('the token the password alone produced is accepted by a protected read', status.status === 200, 200, status.status),
+      // Pinned to the exact refusal, not a range: with no challenge token the route is stopped by validation before it
+      // reaches any factor logic, and the run shows that as 400 naming `challenge_token` - so a 500, or a different field,
+      // reads as a failure rather than as a refusal. The reviewer asked for 401; the product answers 400 here, and the run
+      // is the evidence (dispatch 51745151980).
       assertion(
-        'a factor code with no challenge token issues no token',
-        factorWithoutChallenge.status === 401 && !dataOf(factorWithoutChallenge)?.token,
-        '401 and no token',
-        { status: factorWithoutChallenge.status, token_issued: !!dataOf(factorWithoutChallenge)?.token },
+        'a factor code with no challenge token is refused for the missing challenge and issues no token',
+        factorWithoutChallenge.status === 400 && noChallengeFields.includes('challenge_token') && !dataOf(factorWithoutChallenge)?.token,
+        '400 naming challenge_token and no token',
+        { status: factorWithoutChallenge.status, fields: noChallengeFields, token_issued: !!dataOf(factorWithoutChallenge)?.token },
       ),
       // `GET /users/me/factor` answers 200 for any signed-in user - enrolled, absent or deleted - so the status code is no
       // assertion about a factor at all: the body is. Nothing is enrolled on this seed and no profile asks for a factor
