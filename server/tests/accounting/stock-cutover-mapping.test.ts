@@ -57,7 +57,11 @@ describe('the stock cutover mapping (T122-01)', () => {
     const supplier = await prisma.accountingSupplier.create({
       data: { organization_id: org.organizationId, book_id: bookId, code: 'SUP-1', name: 'Supplier One' }, select: { id: true },
     });
-    // Two receipts under one number: neither can claim the identity, so both are refused rather than one being chosen.
+    const otherSupplier = await prisma.accountingSupplier.create({
+      data: { organization_id: org.organizationId, book_id: bookId, code: 'SUP-2', name: 'Supplier Two' }, select: { id: true },
+    });
+    // Two receipts under one number from two different suppliers - which is what a real book can hold, because the unique key is per supplier. Neither
+    // can claim the identity on its own, so both are refused rather than one being chosen.
     const receipt = await prisma.accountingStockReceipt.create({
       data: {
         organization_id: org.organizationId, book_id: bookId, supplier_id: supplier.id, branch_id: org.branchId, receipt_number: 'R-1',
@@ -67,7 +71,7 @@ describe('the stock cutover mapping (T122-01)', () => {
     });
     await prisma.accountingStockReceipt.create({
       data: {
-        organization_id: org.organizationId, book_id: bookId, supplier_id: supplier.id, branch_id: org.branchId, receipt_number: 'R-1',
+        organization_id: org.organizationId, book_id: bookId, supplier_id: otherSupplier.id, branch_id: org.branchId, receipt_number: 'R-1',
         received_on: new Date('2026-01-03T00:00:00.000Z'), actor_id: org.userId, idempotency_key: 'receipt-2', request_hash: 'y'.repeat(64),
       },
     });
@@ -85,8 +89,9 @@ describe('the stock cutover mapping (T122-01)', () => {
         remaining_quantity_milli: 5_000n, remaining_value_minor: 10_000n,
       },
     });
-    // Two movements under one idempotency key, for the same reason as the receipts.
-    for (const [key, day] of [['movement-1', '2026-01-04'], ['movement-1', '2026-01-05']] as const) {
+    // A movement's idempotency key is unique per book, so two movements cannot share one; a blank key is possible exactly once, and that is the row
+    // whose identity cannot be stated.
+    for (const [key, day] of [['movement-1', '2026-01-04'], ['', '2026-01-05']] as const) {
       await prisma.accountingStockMovement.create({
         data: {
           organization_id: org.organizationId, book_id: bookId, branch_id: org.branchId, movement_kind: 'consumption', reason: 'used in a visit',
@@ -114,19 +119,29 @@ describe('the stock cutover mapping (T122-01)', () => {
       orderBy: { source_kind: 'asc' },
     });
     expect(refusals.map((row) => `${row.source_kind}:${row.refusal_reason}`).sort()).toEqual([
-      'movements:duplicate_identity',
+      'movements:missing_identity',
+      'receipts:duplicate_identity',
       'receipts:duplicate_identity',
     ]);
     // A refusal carries no target: the refusal list is the evidence, not a second place beside it.
     expect(refusals.every((row) => row.target_ref === null)).toBe(true);
   });
 
-  it('cannot be handed an item with no SKU, because the database refuses one', async () => {
-    // The service maps an item by its SKU and has no branch for a blank one. That is only safe while this holds; a guard no row can reach is a defect,
-    // so the constraint is pinned here rather than a dead branch being kept in the service.
+  it('cannot be handed an item with no SKU, a receipt number twice for one supplier, or a key twice, because the database refuses all three', async () => {
+    // The service maps an item by its SKU and has no branch for a blank one. That is only safe while this holds; a guard no row can reach is a defect, so
+    // the constraints are pinned here rather than dead branches being kept in the service.
     await expect(
       prisma.accountingStockItem.create({
         data: { organization_id: org.organizationId, book_id: bookId, sku: '   ', name: 'Unnamed item', unit: 'unit' },
+      })
+    ).rejects.toThrow();
+    // And a blank movement key can exist once, which is why that one branch is real.
+    await expect(
+      prisma.accountingStockMovement.create({
+        data: {
+          organization_id: org.organizationId, book_id: bookId, branch_id: org.branchId, movement_kind: 'consumption', reason: 'second blank key',
+          effective_day: new Date('2026-01-06T00:00:00.000Z'), actor_id: org.userId, idempotency_key: '', request_hash: 'w'.repeat(64),
+        },
       })
     ).rejects.toThrow();
   });
