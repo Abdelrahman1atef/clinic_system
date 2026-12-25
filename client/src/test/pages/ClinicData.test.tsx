@@ -17,7 +17,8 @@ vi.mock('../../api/lifecycle', async (importOriginal) => {
 });
 vi.mock('../../utils/navigateExternal', () => ({ navigateExternal: vi.fn() }));
 // T071-02: the backup card is its own request, so it is its own mock.
-vi.mock('../../api/backups', () => ({ getStatus: vi.fn(), changeDestination: vi.fn(), runNow: vi.fn() }));
+// T092 (#600): the restore card is a third request on this page - its options, the preview, and the request itself.
+vi.mock('../../api/backups', () => ({ getStatus: vi.fn(), changeDestination: vi.fn(), runNow: vi.fn(), getRestoreOptions: vi.fn(), previewRestore: vi.fn(), startRestore: vi.fn() }));
 // T038-02: the custody record is its own request too.
 vi.mock('../../api/backup-key', () => ({ getCustody: vi.fn() }));
 
@@ -35,6 +36,10 @@ describe('<ClinicData>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     for (const fn of Object.values(lifecycleApi)) if (vi.isMockFunction(fn)) fn.mockReset();
+    for (const fn of Object.values(backupApi)) if (vi.isMockFunction(fn)) fn.mockReset();
+    // The restore card reads its options on mount; a service with no backups and no blocker is the quiet state, and it keeps every case here
+    // about the export list and the deletion card rather than about the restore.
+    vi.mocked(backupApi.getRestoreOptions).mockResolvedValue({ service: 'ok', error: null, target: 'D:\\clinic-backup', truncated: false, blockers: [], backups: [] });
     vi.mocked(lifecycleApi.listExports).mockResolvedValue([row()]);
     vi.mocked(lifecycleApi.getDeletion).mockResolvedValue({ deletion: null, slug: 'smile', export_downloaded: false });
     vi.mocked(navigationApi.navigateExternal).mockReset();

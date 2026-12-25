@@ -210,7 +210,6 @@
   "POST /api/v1/webhooks/whatsapp/:endpointToken": "a signed provider delivery report - the `messages` row is its trail (not audited by design, spec 13 rule 22)",
   "PUT /api/v1/accounting/book/reminders": "Recorded by the accounting book setup service when reminder preferences change.",
   "PUT /api/v1/appointments/:appointmentId/intake": "recorded by the intake service (`visit_intake`, per field)",
-  "GET /api/v1/backups/restore": "reads the backup index the local recovery service publishes; no clinic row is written",
   "POST /api/v1/backups/restore/preview": "computes the facts of one backup from the published index and mints a single-use confirmation in memory; nothing is written anywhere",
   "POST /api/v1/backups/restore": "publishes a restore request to the local recovery service, which performs the restore and records who asked, when and from which backup in its own journal - a row written by this route before the swap would land in the database that becomes the aside copy, and one written after it is refused by the recovered installation's write freeze",
   "PUT /api/v1/backups/destination": "publishes a request to the local recovery service, which records the destination and who asked for it in its own settings document (`updated_by`, `updated_at`); the destination belongs to the installation, not a tenant",
