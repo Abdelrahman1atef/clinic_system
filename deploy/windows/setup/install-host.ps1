@@ -38,6 +38,9 @@ param(
   # clinic's own Arabic name already travels in a file for exactly this reason (`create-owner.ps1`); the installation folder travels the same way now, and a
   # file is read with the encoding it was written with rather than the one the console happens to be in.
   [string]$InstallRootFile = '',
+  # The clinic's data root. The setup's backup page compares a destination against this folder's disk, and it reads the same fact from `CLINIC_ENV` in
+  # `desktop/installer/installer.nsh` - `<this>\Configuration\.env`. If this default ever moves, that define moves with it, or the page accepts a
+  # destination the service then refuses on every run.
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
   # 079 (#749): the two answers the setup's backup page collects, and the two files it writes them into. A path can carry Arabic, so the files are the
   # product path (UTF-16, read by Read-TextFile below, exactly like the install folder); the plain parameters are for a run by hand and for CI.

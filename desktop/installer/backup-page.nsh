@@ -24,10 +24,10 @@
 !include "WinMessages.nsh"
 !include "LogicLib.nsh"
 
-; The clinic's data, which is what a destination "on the same disk" means. It is the folder `${CLINIC_ENV}` lives in; its drive is read at
-; runtime rather than assumed to be C:, because a machine whose data root is elsewhere would otherwise get a same-disk destination accepted
-; without the tick - and then every hourly run would exit 3 while the screen said backups were configured.
-!define BACKUP_DATA_ROOT "C:\ProgramData\Kelancare"
+; "The clinic data's own disk" is the drive of the data root, and the data root is not written here a second time: `${CLINIC_ENV}` is
+; `<data root>\Configuration\.env` (`installer.nsh`), so the folder two levels up is the one this page compares against. A copy of the path in this
+; file would be a second place to change, and the day one of them moved, the page and the service would disagree silently - which is the class of
+; failure this whole change is about. `install-host.ps1`'s `-DataRoot` default is the other half of that fact, and it says so at its own definition.
 
 !ifndef BUILD_UNINSTALLER
 
@@ -286,9 +286,11 @@ Function BackupPageLeave
       StrCpy $BackupErrorField "the backup folder"
       StrCpy $BackupError "$(BackupErrTarget)"
     ${ElseIf} $0 != "UNC"
-      ; The disk the clinic's data is on, read from the data root rather than assumed to be C:. A machine whose data root is elsewhere would otherwise
-      ; have a same-disk destination accepted here and refused by the guard on every run - a failure that looks configured.
-      Push "${BACKUP_DATA_ROOT}"
+      ; The disk the clinic's data is on, from `${CLINIC_ENV}` rather than assumed to be C:. A machine whose data root is elsewhere would otherwise have
+      ; a same-disk destination accepted here and refused by the guard on every run - a failure that looks configured.
+      ${GetParent} "${CLINIC_ENV}" $2
+      ${GetParent} "$2" $3
+      Push "$3"
       Call GetPathDrive
       Pop $1
       ${If} $0 == $1
@@ -314,7 +316,9 @@ Function BackupPageLeave
       StrCpy $BackupErrorField "the key folder"
       StrCpy $BackupError "$(BackupErrKeyNetwork)"
     ${Else}
-      Push "${BACKUP_DATA_ROOT}"
+      ${GetParent} "${CLINIC_ENV}" $2
+      ${GetParent} "$2" $3
+      Push "$3"
       Call GetPathDrive
       Pop $1
       ${If} $0 == $1
