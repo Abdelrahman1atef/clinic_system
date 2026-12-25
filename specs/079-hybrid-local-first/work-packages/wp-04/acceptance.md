@@ -1,0 +1,50 @@
+# WP-04 | Acceptance and release gates for T031
+
+Companion to [`spec.md`](spec.md) and [`tasks.md`](tasks.md). Everything here is automated except where it says otherwise, and nothing here authorizes a proof run, a deployment or a measurement.
+
+## 1. OPS-05, the installation half · a clean install has an identity, and keeps it
+
+**Setup.** A supported edition, a clean machine, the installer as shipped.
+
+**Assertions.**
+
+1. The install mints exactly one installation identity: one row, one key file, one identifier recorded in the backup manifest.
+2. Running the mint again refuses and leaves the existing identity untouched - the identifier, the public key and the key file are byte-identical afterwards.
+3. The private key is absent from the database and from a dump taken after the install, checked by searching the dump for the key's material rather than by trusting the code path.
+4. A backup taken after the install, restored onto clean hardware, presents the restored identity: the identifier in the manifest is the identifier the application reports, and `InstallationState.mode` is `recovered` until activation.
+5. A restore that carries the dump but not the key file is an installation that cannot prove itself, and says so rather than failing silently: the registration and the offline check both refuse, and the refusal names the missing key.
+6. Two installations minted on two machines never share an identifier, checked over a batch of generated identities rather than by inspection.
+
+## 2. OPS-05, the registration half · the platform knows which installation hosts which clinic
+
+1. A registration records the installation, the clinic, the actor, the time and the proof's outcome, and the platform can list it.
+2. A second registration from the same identity updates the row: one row, not two.
+3. A registration whose proof does not verify is refused, and the refusal is audited with its actor and action.
+4. A registration naming an identifier already registered to another clinic is refused.
+5. The registration route takes the identifier in the body, never in the path (SEC-06), and its audit allow-list cannot carry the proof.
+
+## 3. G12, the identity half · recognition with the network down
+
+1. A statement signed by this installation's key verifies with no network reachable.
+2. The same statement does not verify against a second installation's key.
+3. The verification makes no outbound call, asserted by the module having no HTTP client in its import graph rather than by a comment.
+4. An entitlement signed for installation A and presented on installation B is refused by T033's verifier - **this case is written here and implemented with T033 (WP-08)**, because the entitlement does not exist yet; until then it is recorded as blocked rather than passing.
+
+## 4. Regression coverage this package must not break
+
+| Area | Existing test that must stay green |
+|---|---|
+| The installation id as a queue namespace (T016-02) | `server/tests/config/installation-id.test.ts`, `server/tests/queue/installation-isolation.test.ts`, `server/tests/cli/queue-namespace-drain.test.ts`, `server/tests/deploy/local-installation-id.test.ts` |
+| Recovery state and the restore path | `server/tests/cli/verify-restore.test.ts`, `server/tests/recovery/config.test.ts`, and the `server/tests/recovery/` cases |
+| Backup manifest | `server/tests/architecture/backup-manifest.test.ts` |
+| Tenant tables and RLS | `server/tests/architecture/tenant-tables.test.ts`, `tenant-scope.test.ts` |
+| Platform audit coverage | `server/tests/platform/audit-registry.test.ts` (T090-02) and `audit.test.ts` |
+| Organisation creation pin | `server/tests/architecture/organization-creation.test.ts` - a new suite that creates a clinic moves it |
+
+## 5. What is not measured here
+
+No performance budget is proposed for the mint or the registration: neither has a traced ceiling, and OD-40 approves the §32 method only. A run that measures them is a separate decision, and a missing measurement is named as missing rather than passing.
+
+## 6. What waits on the owner
+
+OD-42 (§spec 5) decides whether an installation authenticates to the platform at all. Under option 1, §2's registration still lands but nothing authenticates as the machine; under option 2 it lands with a credential; under option 3 - which OD-42 fences off - it does not land at all until that decision changes. §1, §3 and §4 are unaffected by the answer.
