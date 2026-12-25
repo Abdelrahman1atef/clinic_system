@@ -6207,7 +6207,14 @@
       "inactive": "Inactive"
     },
     "subtitle_one": "{{count}} service in the price list",
-    "subtitle_other": "{{count}} services in the price list"
+    "subtitle_other": "{{count}} services in the price list",
+    "scope": "Show",
+    "scope_all": "All services ({{count}})",
+    "scope_retired": "Retired ({{count}})",
+    "scope_exclusive": "In an exclusive group ({{count}})",
+    "exclusive_group_column": "Exclusive group",
+    "retired_notice": "Retired services: {{count}}. They cannot be added to a bill - the server refuses them and they are hidden from the invoice picker - and a line already on a draft keeps its price. Turn a switch back on to bill one again.",
+    "exclusive_notice": "Exclusive groups: {{count}} ({{groups}}). A visit bills one service from each group, so a second one from the same group is refused on the invoice."
   },
   "billingSettings": {
     "title": "Billing settings",
