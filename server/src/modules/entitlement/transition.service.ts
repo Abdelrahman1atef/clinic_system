@@ -112,19 +112,37 @@ const writeBits = async (tx: Prisma.TransactionClient, input: SwitchInput, to: A
 export const applySwitch = async (tx: Prisma.TransactionClient, input: SwitchInput): Promise<SwitchResult> => {
   await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78201, hashtext(${`${input.organizationId}:access-switch:${input.idempotencyKey}`}))) SELECT true AS locked FROM held`;
 
+  // The retry is decided BEFORE the current state is read, and that order is the whole point: a switch that succeeded has already moved the clinic, so
+  // asking `directionOf(current, to)` on the retry would find no direction at all and answer a replay with "that transition does not exist". The shard
+  // found exactly that on the first head that ran these cases. The direction a retry is asking for is the one its own recorded row started from.
+  const applied = await repository.findApplied(tx, input.organizationId, input.idempotencyKey);
+  if (applied) {
+    const prior: AppliedSwitch = {
+      key: applied.idempotency_key,
+      directionId: applied.direction_id,
+      revision: applied.revision,
+      appliedAt: applied.applied_at.toISOString(),
+    };
+    const requested = directionOf(applied.from_state as AccessState, input.to);
+    // -1 stands for "not one of the twelve": a key reused with a target the original switch could never have had is a conflict, not a replay.
+    const retry = retryGuard(input.idempotencyKey, requested?.id ?? -1, prior);
+    if (retry.kind === 'replay') {
+      return {
+        replayed: true,
+        directionId: applied.direction_id,
+        revision: applied.revision,
+        from: applied.from_state as AccessState,
+        to: applied.to_state as AccessState,
+        checks: [],
+        differences: [],
+      };
+    }
+    if (retry.kind === 'conflict') throw conflict('errors.idempotency_conflict');
+  }
+
   const from = await currentState(input.organizationId);
   const direction = directionOf(from, input.to);
   if (!direction) throw conflict('errors.transition_not_available');
-
-  const applied = await repository.findApplied(tx, input.organizationId, input.idempotencyKey);
-  const prior: AppliedSwitch | null = applied
-    ? { key: applied.idempotency_key, directionId: applied.direction_id, revision: applied.revision, appliedAt: applied.applied_at.toISOString() }
-    : null;
-  const retry = retryGuard(input.idempotencyKey, direction.id, prior);
-  if (retry.kind === 'replay') {
-    return { replayed: true, directionId: direction.id, revision: retry.applied.revision, from, to: input.to, checks: [], differences: [] };
-  }
-  if (retry.kind === 'conflict') throw conflict('errors.idempotency_conflict');
 
   const current = await repository.readRevision(tx, input.organizationId);
   const revisionCheck = revisionGuard(current, input.expectedRevision);
