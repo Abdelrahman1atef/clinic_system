@@ -89,18 +89,20 @@ describe('awarding a quote (T109)', () => {
     expect(awarded.status).toBe('converted');
     expect(awarded.awarded_quote_id).toBe(quote.id);
 
-    // The audit rows distinguish the events on the same entity by what they recorded, not by which row came first: the submit
-    // wrote status draft->submitted, the award wrote submitted->converted and the quote it awarded. So the assertion names both
-    // rows by their transition - the same request id, two different events - and stays exact rather than a count or a "contains".
+    // The whole lifecycle of this request is pinned here, not just the award: the create, the submit and the award are three rows
+    // on one entity, and what tells them apart is what each recorded - the create has no before-status, the submit moved
+    // draft->submitted, the award moved submitted->converted and named the quote it awarded. Filtering the query down to the two
+    // update rows would have hidden the create, so the assertion covers all three and stays an exact list.
     const requestEntries = await prisma.auditLog.findMany({
       where: { organization_id: org.organizationId, entity_type: 'procurement_request', entity_id: request.id },
       orderBy: { created_at: 'asc' },
     });
     const transitions = requestEntries.map((entry) => {
-      const changes = entry.changes as { status?: { before?: string; after?: string }; awarded_quote_id?: { after?: string } };
-      return `${entry.action}:${changes.status?.before}->${changes.status?.after}${changes.awarded_quote_id ? `:${changes.awarded_quote_id.after}` : ''}`;
+      const changes = entry.changes as { status?: { before?: string | null; after?: string }; awarded_quote_id?: { after?: string } };
+      const before = changes.status?.before ?? 'none';
+      return `${entry.action}:${before}->${changes.status?.after}${changes.awarded_quote_id ? `:${changes.awarded_quote_id.after}` : ''}`;
     });
-    expect(transitions).toEqual(['update:draft->submitted', `update:submitted->converted:${quote.id}`]);
+    expect(transitions).toEqual(['create:none->draft', 'update:draft->submitted', `update:submitted->converted:${quote.id}`]);
 
     // And the order's own row is exactly one, with the revision it created.
     const orderEntries = await prisma.auditLog.findMany({ where: { organization_id: org.organizationId, entity_type: 'procurement_order', entity_id: order.id } });
