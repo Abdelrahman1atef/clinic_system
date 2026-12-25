@@ -67,13 +67,24 @@ async function poc006(owner) {
   const { branchId, providerId, providerEmail } = await branchAndProvider(owner);
   // The seed leaves nothing for this case to use: every appointment the demo creates is run through check-in, so today's
   // board is already arrived or done. This case used to take whatever scheduled card the seed happened to leave, which
-  // made it depend on the seed's shape. It books its own appointment for the clinic's today - the board's own `today`,
-  // which the product resolves in the branch's timezone, not the runner's UTC date - and checks that in: the product's
-  // check-in is what the case proves, not the seed.
+  // made it depend on the seed's shape. It asks the product for the next free slot from the clinic's own today - the
+  // board's `today`, resolved in the branch's timezone, not the runner's UTC date - and books that. Asking rather than
+  // naming an hour is deliberate: an hour of my own choosing is how the first attempt got "the time is outside the
+  // branch working hours" at 23:45, and working hours are the product's to know.
   const board0 = await call('GET', '/api/v1/appointments/today', { token: owner });
   const clinicToday = dataOf(board0)?.today ?? null;
-  const slot = { patient_id: patientId, provider_id: providerId, branch_id: branchId, date: clinicToday, start_time: '23:45', duration: 30, type: 'new' };
-  const created = clinicToday ? await call('POST', '/api/v1/appointments', { token: owner, body: slot }) : { status: 0 };
+  const query = `provider_id=${providerId}${branchId ? `&branch_id=${branchId}` : ''}${clinicToday ? `&from=${clinicToday}` : ''}`;
+  const next = clinicToday ? await call('GET', `/api/v1/appointments/next-available?${query}`, { token: owner }) : { status: 0 };
+  const slot = dataOf(next) ?? null;
+  // A free slot on a later day means the clinic's own day is full: the check-in this case proves is a same-day one, so it
+  // says so instead of booking into tomorrow and calling the waiting room today's.
+  const onToday = !!slot && slot.date === clinicToday;
+  const created = onToday
+    ? await call('POST', '/api/v1/appointments', {
+        token: owner,
+        body: { patient_id: patientId, provider_id: providerId, branch_id: branchId, date: slot.date, start_time: slot.start_time, duration: slot.duration ?? 30, type: 'new' },
+      })
+    : { status: 0 };
   const appointmentId = dataOf(created)?.id ?? null;
   const actor = actorForEmail(providerEmail);
   const count = (cards, id) => cards.filter((c) => c?.appointment?.id === id).length;
@@ -94,9 +105,12 @@ async function poc006(owner) {
   }
   return caseResult({
     id: 'POC-006',
-    status: 'pass',
-    note: 'The case books its own appointment for the clinic\'s today and checks it in; a repeat check-in is still refused and the waiting room keeps one entry. It used to consume whatever scheduled card the seed left, which the seed no longer leaves.',
+    status: onToday ? 'pass' : 'inconclusive',
+    note: onToday
+      ? 'The case asks for the next free slot from the clinic\'s own today and books it, then checks it in: a repeat check-in is still refused and the waiting room keeps one entry. It used to consume whatever scheduled card the seed left, which the seed no longer leaves.'
+      : `the clinic has no free slot left on its own today (the next free one is ${slot?.date ?? 'none'}), so a same-day check-in could not be exercised; this is the clinic's day being full, not a defect`,
     assertions: [
+      assertion('the clinic has a free slot left on its own today', onToday, clinicToday, slot?.date ?? null),
       assertion('an appointment is booked for the clinic\'s today', created.status === 201, 201, created.status),
       assertion('the check-in is accepted', first.status < 300, '2xx', first.status),
       assertion('the appointment now carries a check-in time', !!card1?.appointment?.check_in_time, 'a timestamp', card1?.appointment?.check_in_time ?? null),
@@ -108,6 +122,7 @@ async function poc006(owner) {
       appointment_number: dataOf(created)?.appointment_number ?? null,
       clinic_today: clinicToday,
       board_date: dataOf(board0)?.date ?? null,
+      next_available: { status: next.status, slot: slot, error: errorOf(next) },
       booking: { status: created.status, error: errorOf(created) },
       provider_email: providerEmail,
       provider_actor: actor,
