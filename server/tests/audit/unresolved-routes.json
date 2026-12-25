@@ -1,5 +1,7 @@
 {
   "DELETE /api/v1/branches/:branchId/displays/:displayId": "recorded by the waiting-display service as `waiting_display`",
+  "DELETE /api/v1/departments/:id/members/:userId": "recorded by the department service as `department` - it knows the before and after of the join",
+  "DELETE /api/v1/departments/:id/services/:serviceId": "recorded by the department service as `department` - it knows the before and after of the join",
   "DELETE /api/v1/derm-lesions/:id/photos/:photoId": "recorded by the dermatology service as `derm_lesion_photo`",
   "DELETE /api/v1/domains/:id": "recorded by the tenant-domain service as `tenant_domain`",
   "DELETE /api/v1/perio-exams/:id/copy": "recorded by the perio service (`perio_copy_undo:`)",
@@ -90,6 +92,8 @@
   "POST /api/v1/data-requests/:id/extend": "recorded by the data-request service as `data_subject_request`",
   "POST /api/v1/dental-charts/:id/conditions/bulk": "recorded by the dental service, one `tooth_condition` entry (`bulk:`)",
   "POST /api/v1/dental-charts/:id/teeth/status/bulk": "recorded by the dental service, one `tooth_record` entry (`bulk:`)",
+  "POST /api/v1/departments/:id/members": "recorded by the department service as `department` - it knows the before and after of the join",
+  "POST /api/v1/departments/:id/services": "recorded by the department service as `department` - it knows the before and after of the join",
   "POST /api/v1/derm-lesions/:id/observations": "recorded by the dermatology service as `derm_lesion_observation`",
   "POST /api/v1/derm-lesions/:id/photos": "recorded by the dermatology service as `derm_lesion_photo` (and the document upload)",
   "POST /api/v1/domains": "recorded by the tenant-domain service as `tenant_domain`",
@@ -197,9 +201,9 @@
   "POST /api/v1/users/invitations": "recorded by the user service (`invite`)",
   "POST /api/v1/users/me/avatar": "the user's own photo - the audit diff of the user record is written by the user service",
   "POST /api/v1/users/me/factor/recovery-codes": "recorded by the mfa service as an update of the user",
-  "POST /api/v1/visit-document-templates/:kind/confirm": "recorded by the visit-document service as `visit_document_template` (v1.63.14, \u00a729 VD7)",
-  "POST /api/v1/visit-documents/:id/cancel": "recorded by the visit-document service as `visit_document` (v1.63.14, \u00a729 VD11)",
-  "POST /api/v1/visit-documents/:id/correct": "recorded by the visit-document service as `visit_document` (v1.63.14, \u00a729 VD11)",
+  "POST /api/v1/visit-document-templates/:kind/confirm": "recorded by the visit-document service as `visit_document_template` (v1.63.14, §29 VD7)",
+  "POST /api/v1/visit-documents/:id/cancel": "recorded by the visit-document service as `visit_document` (v1.63.14, §29 VD11)",
+  "POST /api/v1/visit-documents/:id/correct": "recorded by the visit-document service as `visit_document` (v1.63.14, §29 VD11)",
   "POST /api/v1/webhooks/payments/:provider": "a signed gateway callback - recorded in gateway_events and the subscription events, not as a user action",
   "POST /api/v1/webhooks/payments/sandbox/pay/:session": "the sandbox gateway's page - test only, recorded through the same gateway events",
   "POST /api/v1/webhooks/whatsapp": "a signed provider delivery report - the `messages` row is its trail (not audited by design, spec 13 rule 22)",
@@ -228,6 +232,6 @@
   "PUT /api/v1/support-access": "recorded by the support-access service as `support_access`",
   "PUT /api/v1/users/me/document-assets/:kind": "provider-assets service records issuer asset changes without image contents",
   "PUT /api/v1/users/me/sign-in-email": "recorded by the auth service in every clinic of the person (the old address is told)",
-  "PUT /api/v1/visit-document-templates/:kind": "recorded by the visit-document service as `visit_document_template` (v1.63.14, \u00a729 VD7)",
+  "PUT /api/v1/visit-document-templates/:kind": "recorded by the visit-document service as `visit_document_template` (v1.63.14, §29 VD7)",
   "PUT /api/v1/visit-document-templates/medical-rest-recommendation/selection": "visit-document service audits the selected template wording"
 }

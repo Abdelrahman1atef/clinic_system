@@ -88,7 +88,8 @@ describe('every organisation is created with a currency and a country (#250)', (
     // 139 -> 141: 079 WP-18 T108/T109 adds `tests/procurement/quote-units.test.ts` and `tests/procurement/order-creation.test.ts`, which
     // create the clinics whose purchase requests, quotes and orders they exercise. Two files, so the pinned count moves by two.
     // 141 -> 142: 079 WP-12 T078-01 adds `tests/branches/second-branch.test.ts`, which creates the clinics whose branches it grows.
-    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(142);
+    // 142 -> 143: 079 WP-12 T080-01 adds `tests/departments/departments.test.ts`, which creates the clinics whose departments it scopes.
+    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(143);
     expect(sources.filter((source) => /createOrganization\(\{/.test(source)).length).toBe(11);
   });
 

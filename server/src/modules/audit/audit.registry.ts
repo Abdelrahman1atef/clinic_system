@@ -14,7 +14,7 @@ export interface AuditedResource {
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
     | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment'
     | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent' | 'textSuggestion'
-    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet' | 'additionalCostRequest' | 'cashCount' | 'cashDisbursement' | 'visitDocument' | 'careEpisode' | 'careFinancialRequest';
+    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet' | 'additionalCostRequest' | 'cashCount' | 'cashDisbursement' | 'visitDocument' | 'careEpisode' | 'careFinancialRequest' | 'department';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -41,6 +41,9 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'organizations', entityType: 'organization', model: 'organization', sensitiveRead: false },
   // 044 (§8 rule 26): hall-screen links are recorded by their service — the key must never reach the log.
   { route: 'branches', entityType: 'branch', model: 'branch', sensitiveRead: false, selfAudited: ['displays'] },
+  // 079 WP-12 T080-01: a department is its own record, so the middleware snapshots it for update and delete. Its member and
+  // service joins are recorded by the department service, which knows the before and after of the join.
+  { route: 'departments', entityType: 'department', model: 'department', sensitiveRead: false, selfAudited: ['members', 'services'] },
   {
     route: 'users',
     entityType: 'user',
