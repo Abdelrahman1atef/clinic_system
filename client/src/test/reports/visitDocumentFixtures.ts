@@ -93,6 +93,16 @@ const flat = (node: Node): string => {
   if (node === null || node === undefined || typeof node === 'boolean') return '';
   if (typeof node === 'string' || typeof node === 'number') return String(node);
   if (Array.isArray(node)) return node.map(flat).join('');
+  // a Text nested in a Text is another run of the same label, not another label: a bilingual label drawn as one run per
+  // language ("No." and "الرقم") prints as one label, so its runs are joined and the label is not split. A run is either the
+  // mocked primitive (a `displayName`) or a wrapper component such as `ShapedText`, which is called the way the walk calls
+  // any component - a nested run never holds a page, an image or a view, so anything else still flattens to nothing.
+  const element = node as { type?: unknown; props?: Record<string, unknown>; children?: unknown };
+  // a mocked primitive is called with its props and returns them, so what comes back is a props object rather than an element
+  if (element.type === undefined && element.props === undefined && element.children !== undefined) return flat(element.children);
+  // a fragment is its children, nothing else
+  if (typeof element.type === 'symbol') return flat(element.props?.children);
+  if (typeof element.type === 'function') return flat((element.type as (p: Record<string, unknown>) => Node)(element.props ?? {}));
   return '';
 };
 
@@ -116,7 +126,11 @@ export const collect = (root: Node): Collected => {
       return;
     }
     const name = typeof type === 'function' ? (type as { displayName?: string }).displayName : String(type);
-    if (name === 'Text') out.texts.push(flat(props.children));
+    // one entry per label: its own runs are already inside `flat`, so walking them again would print the label twice
+    if (name === 'Text') {
+      out.texts.push(flat(props.children));
+      return;
+    }
     if (name === 'Image' && typeof props.src === 'string') out.images.push(props.src);
     if (name === 'Page' && typeof props.size === 'string') out.pageSizes.push(props.size);
     walk(props.children);
