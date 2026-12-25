@@ -218,12 +218,13 @@ describe('the cutover runner (T122-04)', () => {
     const bookId = await seedBook(org);
     await map(org.organizationId, org.userId);
 
-    const run = await runCutoverForOrganization({ organizationId: org.organizationId, actorId: org.userId, map: false, instant: new Date('2026-01-05T00:00:00.000Z') });
-    expect(run.status).toBe('completed');
+    const run = await runCutoverForOrganization({ organizationId: org.organizationId, actorId: org.userId, map: false, mapOnly: false, instant: new Date('2026-01-05T00:00:00.000Z') });
+    expect(run).not.toBeNull();
+    expect(run!.status).toBe('completed');
     expect(await journalCount(org, bookId)).toBe(1);
     // The drill compares the run before the restore with the run after it, so what it compares must survive a restore: values and branch ids, never the
     // journal or execution ids, which a restore re-creates.
-    const view = comparisonOf(run);
+    const view = comparisonOf(run!);
     expect(view).toEqual({
       branches: [{ branchId: org.branchId, beforeValueMinor: '10000', afterValueMinor: '10000', agree: true }],
       beforeTotalMinor: '10000',
@@ -233,6 +234,8 @@ describe('the cutover runner (T122-04)', () => {
     // And the CLI is argument parsing around that call: a missing flag is a usage error, not a cutover.
     expect(() => parseArgs(['--organization', org.organizationId])).toThrow(/usage/);
     expect(parseArgs(['--organization', org.organizationId, '--actor', org.userId, '--map']).map).toBe(true);
+    // `--map-only` takes the evidence and stops: the drill takes its recovery point between the two.
+    expect(parseArgs(['--organization', org.organizationId, '--actor', org.userId, '--map-only'])).toMatchObject({ map: true, mapOnly: true });
   });
 
   it('cuts a clinic over end to end from the drill fixture, through the CLI, with no book of its own to start from', async () => {
@@ -245,10 +248,10 @@ describe('the cutover runner (T122-04)', () => {
     const book = await prisma.accountingBook.findUnique({ where: { organization_id: org.organizationId }, select: { id: true, activated_at: true } });
     expect(book?.activated_at).toBeNull();
 
-    const run = await runCutoverForOrganization({ organizationId: org.organizationId, actorId: org.userId, map: true, fingerprint: 'a'.repeat(64), instant: new Date('2026-01-05T00:00:00.000Z') });
-    expect(run.status).toBe('completed');
-    expect(run.comparison?.afterTotalMinor).toBe('30000');
-    expect(run.carried).toEqual([fixture.branchId]);
+    const run = await runCutoverForOrganization({ organizationId: org.organizationId, actorId: org.userId, map: true, mapOnly: false, fingerprint: 'a'.repeat(64), instant: new Date('2026-01-05T00:00:00.000Z') });
+    expect(run?.status).toBe('completed');
+    expect(run?.comparison?.afterTotalMinor).toBe('30000');
+    expect(run?.carried).toEqual([fixture.branchId]);
     expect(await prisma.accountingJournal.count({ where: { organization_id: org.organizationId, book_id: fixture.bookId } })).toBe(1);
   });
 
@@ -258,8 +261,8 @@ describe('the cutover runner (T122-04)', () => {
     const seedRun = async (email: string, items: number) => {
       const org = await seedClinic(email);
       const fixture = await prepareCutoverFixture({ organizationId: org.organizationId, actorId: org.userId, items });
-      const run = await runCutoverForOrganization({ organizationId: org.organizationId, actorId: org.userId, map: true, fingerprint: 'a'.repeat(64), instant: new Date('2026-01-05T00:00:00.000Z') });
-      return JSON.stringify(comparisonOf(run));
+      const run = await runCutoverForOrganization({ organizationId: org.organizationId, actorId: org.userId, map: true, mapOnly: false, fingerprint: 'a'.repeat(64), instant: new Date('2026-01-05T00:00:00.000Z') });
+      return JSON.stringify(comparisonOf(run!));
     };
     const small = await seedRun('runner-drill-small@test.clinic', 2);
     const same = await seedRun('runner-drill-same@test.clinic', 2);

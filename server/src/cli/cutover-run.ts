@@ -4,7 +4,7 @@
  * It parses arguments, calls the service and sets the exit code - nothing else. Everything that decides anything lives in `runStockCutover`, so this file
  * cannot become a second path to the ledger: if it could do something the service cannot, the service would stop being the authority.
  *
- *   node dist/cli/cutover-run.js --organization <uuid> --actor <uuid> [--map --fingerprint <64 hex>] [--instant <iso>] [--json]
+ *   node dist/cli/cutover-run.js --organization <uuid> --actor <uuid> [--map|--map-only --fingerprint <64 hex>] [--instant <iso>] [--json]
  *
  * `--map` takes the T122-01 mapping run first, which is what a clinic that has never been mapped needs; the fingerprint is required with it because the
  * mapping is evidence taken against a recovery point, and evidence with no recovery point is not evidence.
@@ -25,13 +25,15 @@ export interface CutoverRunOptions {
   actorId: string;
   /** Take a mapping run before the cutover. */
   map: boolean;
+  /** Take the mapping run and stop: the evidence, without the cutover. The drill takes its recovery point between the two. */
+  mapOnly: boolean;
   /** The recovery point the mapping run is taken against. Required with `map`. */
   fingerprint?: string;
   /** The instant the cutover is asked for; defaults to now. */
   instant: Date;
 }
 
-export const runCutoverForOrganization = async (options: CutoverRunOptions): Promise<CutoverRun> =>
+export const runCutoverForOrganization = async (options: CutoverRunOptions): Promise<CutoverRun | null> =>
   runAsOrganization(options.organizationId, () =>
     withRequestOrganization(options.organizationId, async (tx) => {
       if (options.map) {
@@ -41,6 +43,11 @@ export const runCutoverForOrganization = async (options: CutoverRunOptions): Pro
           actorId: options.actorId,
           manifestFingerprint: options.fingerprint,
         });
+      }
+      if (options.mapOnly) {
+        // The mapping run and nothing else: the drill takes its recovery point after this, so the evidence it re-runs from on the restored copy is the
+        // evidence that was in the backup.
+        return null;
       }
       return runStockCutover(tx, { organizationId: options.organizationId, actorId: options.actorId, instant: options.instant });
     }));
@@ -58,7 +65,8 @@ export const parseArgs = (argv: readonly string[]): CutoverRunOptions => {
   const instant = value('--instant');
   const parsed = instant ? new Date(instant) : new Date();
   if (!Number.isFinite(parsed.getTime())) throw new Error(`--instant is not a date: ${instant}`);
-  return { organizationId, actorId, map: argv.includes('--map'), fingerprint: value('--fingerprint'), instant: parsed };
+  const mapOnly = argv.includes('--map-only');
+  return { organizationId, actorId, map: argv.includes('--map') || mapOnly, mapOnly, fingerprint: value('--fingerprint'), instant: parsed };
 };
 
 /** What the drill compares between the run before the restore and the run after it: the numbers, never the row ids, which a restore re-creates. */
@@ -82,6 +90,10 @@ const main = async (): Promise<number> => {
   const json = process.argv.includes('--json');
   try {
     const run = await runCutoverForOrganization(options);
+    if (run === null) {
+      console.log(json ? JSON.stringify({ mapping: 'taken' }) : 'mapping run taken; no cutover was asked for');
+      return 0;
+    }
     if (json) {
       console.log(JSON.stringify({ executionId: run.executionId, status: run.status, attempts: run.attempts, mappingRunId: run.mappingRunId,
         carried: run.carried, blockers: run.blockers, comparison: comparisonOf(run) }, null, 2));

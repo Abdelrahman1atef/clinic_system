@@ -252,6 +252,14 @@ DRILL_FINGERPRINT=$(printf 'a%.0s' $(seq 64))
 if [ -n "$DRILL_ORG" ] && [ -n "$DRILL_ACTOR" ]; then
   if OUT=$(in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/cutover-drill-fixture.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --items 200 --json 2>&1); then
     pass "the drill fixture seeded a book of 200 items through the real services"
+    # The mapping evidence is taken here, before the recovery point, so the restored copy has the table the cutover is re-run from. It is the evidence and
+    # nothing else: the cutover itself happens after the backup, in 4b.
+    if in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/cutover-run.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" \
+      --map-only --fingerprint "$DRILL_FINGERPRINT" --json >/dev/null 2>&1; then
+      pass "the mapping run is in the recovery point"
+    else
+      failed "the mapping run could not be taken before the backup"
+    fi
   else
     failed "the drill fixture could not seed the book: $(printf '%s' "$OUT" | grep -v '^$' | tail -4 | tr '\n' ' ')"
   fi
@@ -280,11 +288,12 @@ DUMP=$(in_image -v "$BACKUP_TARGET_HOST:/backups" "$IMAGE" sh -c 'ls /backups/ho
 
 # 079 WP-15 T122-05: the cutover, run against the source immediately AFTER the recovery point was taken. That ordering is the whole drill: the recovery point
 # predates the cutover, so the restore below has to roll it back, and the cutover has to be re-runnable from the mapping evidence on the restored copy. The
-# clinic it runs on was seeded in step 3b, before the backup, so the restored copy has a book to cut over at all.
+# clinic it runs on was seeded in step 3b, before the backup, so the restored copy has a book to cut over at all, and its mapping run was taken there too, so
+# the evidence is in the recovery point rather than lost with the cutover.
 step "4b. the cutover, on the source, after the recovery point (T122-05)"
 DRILL_BEFORE=""
 if [ -n "$DRILL_ORG" ] && [ -n "$DRILL_ACTOR" ]; then
-  if DRILL_BEFORE=$(in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/cutover-run.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --map --fingerprint "$DRILL_FINGERPRINT" --json 2>&1); then
+  if DRILL_BEFORE=$(in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/cutover-run.js --organization "$DRILL_ORG" --actor "$DRILL_ACTOR" --json 2>&1); then
     pass "the cutover completed on the source: $(printf '%s' "$DRILL_BEFORE" | grep -o '"afterTotalMinor": "[0-9]*"' | head -1)"
   else
     failed "the cutover did not complete on the source: $(printf '%s' "$DRILL_BEFORE" | grep -v '^$' | tail -4 | tr '\n' ' ')"
