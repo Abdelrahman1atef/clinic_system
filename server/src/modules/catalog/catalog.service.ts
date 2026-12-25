@@ -161,13 +161,13 @@ const ratioOf = async (tx: Prisma.TransactionClient, organizationId: string, cat
 
 export type ConversionInput = { organizationId: string; catalogItemId: string; from: string; to: string; quantityMilli: bigint };
 
-/** One quantity in one of the item's units, answered in another - exactly, or with the refusal that says it cannot be. */
+/** One quantity in one of the item's units, answered in another - exactly, or with the refusal that names the two units it cannot bridge. */
 export async function convertQuantity(tx: Prisma.TransactionClient, input: ConversionInput) {
   const item = await repository.findItemById(tx, input.organizationId, input.catalogItemId);
   if (!item) throw notFound('inventory_catalog.item_not_found');
   const from = await ratioOf(tx, input.organizationId, input.catalogItemId, item.base_unit, input.from);
   const to = await ratioOf(tx, input.organizationId, input.catalogItemId, item.base_unit, input.to);
   const converted = convertMilli(input.quantityMilli, from, to);
-  if (converted === null) throw new AppError(422, 'inventory_catalog.conversion_lossy', { from: input.from, to: input.to });
+  if (converted === null) throw new AppError(422, 'inventory_catalog.conversion_lossy', undefined, { from: input.from, to: input.to });
   return { quantity_milli: converted.toString(), unit: input.to };
 }

@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { ENTITY_TYPES, findResource } from '../../src/modules/audit/audit.registry';
 import { resolveRoute } from '../../src/modules/audit/audit.constants';
 
@@ -56,5 +58,32 @@ describe('audit registry — commerce and growth (028 T017a)', () => {
   it('lets the audit log filter by the new entity types, each once', () => {
     expect(ENTITY_TYPES).toEqual(expect.arrayContaining(['support_access', 'support_session', 'announcement_dismissal', 'user', 'subscription']));
     expect(new Set(ENTITY_TYPES).size).toBe(ENTITY_TYPES.length);
+  });
+});
+
+/**
+ * The audit screen offers exactly `ENTITY_TYPES` (`meta()` in `audit.service.ts`) and the filter validates against the same list
+ * (`audit.validator.ts`), so a type a service writes but the registry does not name is a row that exists in the log and cannot be
+ * found by the person looking for it. This case holds the two lists together by reading the code that writes them: `catalog_item_unit`
+ * and `catalog_item_barcode` reached master that way, and 25 other types had been missing for longer.
+ */
+describe('audit registry — every entity type the code writes is filterable', () => {
+  const sourceFiles = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) return sourceFiles(path);
+      return entry.name.endsWith('.ts') ? [path] : [];
+    });
+
+  it('names every literal entity_type a service records, and can fail when one is missing', () => {
+    const written = new Set<string>();
+    for (const file of sourceFiles(path.resolve(__dirname, '../../src'))) {
+      for (const match of fs.readFileSync(file, 'utf8').matchAll(/entity_type:\s*'([a-z_]+)'/g)) written.add(match[1]);
+    }
+    // The scan has to have read something: an empty walk, a moved directory or a broken pattern would otherwise pass silently, and
+    // this case would report a clean registry without having looked at it.
+    expect(written.size).toBeGreaterThan(50);
+    const missing = [...written].filter((type) => !ENTITY_TYPES.includes(type)).sort();
+    expect({ missing }).toEqual({ missing: [] });
   });
 });
