@@ -48,13 +48,13 @@ const makeBook = async (org: SeededContext, activated: boolean) =>
 const seedStock = async (
   org: SeededContext,
   bookId: string,
-  input: { sku: string; balanceValue: bigint; layerValue: bigint; receiptNumber: string }
+  input: { sku: string; balanceValue: bigint; layerValue: bigint; receiptNumber: string; balanceQuantityMilli?: bigint; layerQuantityMilli?: bigint }
 ) => {
   const item = await prisma.accountingStockItem.create({
     data: { organization_id: org.organizationId, book_id: bookId, sku: input.sku, name: input.sku, unit: 'box' }, select: { id: true },
   });
   await prisma.accountingStockBalance.create({
-    data: { organization_id: org.organizationId, book_id: bookId, item_id: item.id, branch_id: org.branchId, quantity_milli: 1_000n, value_minor: input.balanceValue },
+    data: { organization_id: org.organizationId, book_id: bookId, item_id: item.id, branch_id: org.branchId, quantity_milli: input.balanceQuantityMilli ?? 1_000n, value_minor: input.balanceValue },
   });
   const supplier = await prisma.accountingSupplier.create({
     data: { organization_id: org.organizationId, book_id: bookId, code: `SUP-${input.receiptNumber}`, name: `Supplier ${input.receiptNumber}` }, select: { id: true },
@@ -77,8 +77,8 @@ const seedStock = async (
   await prisma.accountingStockLayer.create({
     data: {
       organization_id: org.organizationId, book_id: bookId, item_id: item.id, branch_id: org.branchId, receipt_line_id: line.id,
-      received_on: new Date('2026-01-02T00:00:00.000Z'), original_quantity_milli: 1_000n, original_value_minor: input.layerValue,
-      remaining_quantity_milli: 1_000n, remaining_value_minor: input.layerValue,
+      received_on: new Date('2026-01-02T00:00:00.000Z'), original_quantity_milli: input.layerQuantityMilli ?? 1_000n,
+      original_value_minor: input.layerValue, remaining_quantity_milli: input.layerQuantityMilli ?? 1_000n, remaining_value_minor: input.layerValue,
     },
   });
   return item.id;
@@ -144,6 +144,28 @@ describe('the cutover opening (T122-02)', () => {
     expect(mismatch?.layersMinor).toBe('9000');
     expect(mismatch?.balancesMinor).toBe('12000');
     // The mismatched pair contributes nothing to the opening: a number chosen from two disagreeing records is a number nobody can defend.
+    expect(opening.totalMinor).toBe(0n);
+  });
+
+  it('names both numbers when a layer and its balance agree on value and disagree on quantity', async () => {
+    const org = await seedClinic('opening-quantity@test.clinic');
+    const bookId = await makeBook(org, false);
+    // 400 units left in the layer, 1 000 in the balance, both valued at 10 000 minor. The value agrees and the position does not - which is the case that
+    // passed before this check existed, because the opening read the value and left `quantity_milli` selected but unused.
+    const itemId = await seedStock(org, bookId, {
+      sku: 'QTY-1', balanceValue: 10_000n, layerValue: 10_000n, receiptNumber: 'R-6', balanceQuantityMilli: 1_000n, layerQuantityMilli: 400n,
+    });
+    await map(org.organizationId, org.userId);
+
+    const opening = await inOrg(org.organizationId, (tx) => buildCutoverOpening(tx, { organizationId: org.organizationId, bookId }));
+    const mismatch = opening.blockers.find((b) => b.reason === 'layer_balance_mismatch');
+    expect(mismatch).toBeDefined();
+    expect(mismatch?.itemId).toBe(itemId);
+    expect(mismatch?.layersQuantityMilli).toBe('400');
+    expect(mismatch?.balancesQuantityMilli).toBe('1000');
+    expect(mismatch?.layersMinor).toBe('10000');
+    expect(mismatch?.balancesMinor).toBe('10000');
+    // And the pair contributes nothing: an opening stated over 400 and 1 000 is a position nobody can defend.
     expect(opening.totalMinor).toBe(0n);
   });
 

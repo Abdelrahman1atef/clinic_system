@@ -28,6 +28,9 @@ export interface OpeningBlocker {
   /** The two numbers that disagree, in minor units, when the blocker is a mismatch. */
   layersMinor?: string;
   balancesMinor?: string;
+  /** And the same two in units: a layer and a balance can agree on value and disagree on quantity, so both halves of the position are named. */
+  layersQuantityMilli?: string;
+  balancesQuantityMilli?: string;
 }
 
 export interface BranchOpening {
@@ -40,7 +43,8 @@ export interface BranchOpening {
 
 export interface CutoverOpening {
   mode: 'operational' | 'financial';
-  mappingRunId: string;
+  /** The mapping run the opening was built from, or null when there is none - an empty string would read as an identifier that happens to be blank. */
+  mappingRunId: string | null;
   branches: BranchOpening[];
   totalMinor: bigint;
   /** Empty when the opening may be posted; anything here means it may not, and each entry names what refused. */
@@ -72,7 +76,7 @@ export const buildCutoverOpening = async (tx: Prisma.TransactionClient, input: C
     // No evidence, no opening: an opening built from an unmapped book is exactly the "opening that silently drops stock" this refuses.
     return {
       mode: book.activated_at ? 'financial' : 'operational',
-      mappingRunId: '',
+      mappingRunId: null,
       branches: [],
       totalMinor: 0n,
       blockers: [{ reason: 'mapping_run_missing', detail: 'the book has no mapping run; take one before opening' }],
@@ -121,7 +125,11 @@ export const buildCutoverOpening = async (tx: Prisma.TransactionClient, input: C
     }
     const layerSum = layerByKey.get(key);
     const layerValue = layerSum?.remaining_value_minor ?? 0n;
-    if (layerValue !== balance.value_minor) {
+    const layerQuantity = layerSum?.remaining_quantity_milli ?? 0n;
+    // Both halves of the position. A layer and a balance can agree on value and disagree on units - a layer written off in value but not in quantity, a count
+    // that moved units without revaluing - and an opening stated on the value alone would carry a position nobody can defend, which is the same failure as
+    // choosing between two disagreeing values.
+    if (layerValue !== balance.value_minor || layerQuantity !== balance.quantity_milli) {
       blockers.push({
         reason: 'layer_balance_mismatch',
         itemId: balance.item_id,
@@ -129,6 +137,8 @@ export const buildCutoverOpening = async (tx: Prisma.TransactionClient, input: C
         detail: 'the layers and the balance disagree; one of them is wrong and the opening cannot choose',
         layersMinor: layerValue.toString(),
         balancesMinor: balance.value_minor.toString(),
+        layersQuantityMilli: layerQuantity.toString(),
+        balancesQuantityMilli: balance.quantity_milli.toString(),
       });
       continue;
     }
