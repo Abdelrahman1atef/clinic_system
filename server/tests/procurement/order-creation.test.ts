@@ -9,10 +9,13 @@ import * as procurement from '../../src/modules/procurement/procurement.service'
 /**
  * 079 WP-18 T109 (G62, OD-24): awarding a quote and creating the order.
  *
- * What is proven: the order, its first revision, the request's award and the audit entry land together; awarding twice is refused
+ * What is proven: the order, its first revision, the request's award and the audit entries land together; awarding twice is refused
  * with the request already converted; a quote from another request is refused by name rather than accepted; a request with no
  * quotes cannot be awarded; and a draft that was never sent cannot become an order. Each refusal is asserted by its key, because
  * the point of a named refusal is that the screen can say something specific.
+ *
+ * Every service call runs inside `inOrg`: the services open their own transaction, but `withRequestOrganization` refuses unless the
+ * organisation is the one in the ambient context, so the context is put in place here rather than bypassed.
  */
 const seedClinic = async (email: string): Promise<SeededContext> => {
   const organization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: `Award ${email}`, email, phone: '+201550000002' } });
@@ -35,18 +38,18 @@ const seedSupplier = async (org: SeededContext) =>
 
 const seedSubmittedRequestWithQuote = async (org: SeededContext, unitPrice = 1200n) => {
   const supplier = await seedSupplier(org);
-  const request = await procurement.create(
+  const request = await inOrg(org.organizationId, () => procurement.create(
     { currency: 'EGP', lines: [{ description: 'Nitrile gloves', quantity_milli: 5000n, unit: 'box' }] },
     org.organizationId,
     org.userId,
-  );
-  await procurement.submit(request.id, org.organizationId, org.userId);
+  ));
+  await inOrg(org.organizationId, () => procurement.submit(request.id, org.organizationId, org.userId));
   const [line] = await prisma.procurementRequestLine.findMany({ where: { request_id: request.id } });
-  const quote = await procurement.recordQuote(request.id, {
+  const quote = await inOrg(org.organizationId, () => procurement.recordQuote(request.id, {
     book_id: supplier.book_id, supplier_ref: supplier.id, supplier_name: 'Cairo Medical Supply', currency: 'EGP',
     freight_minor: 500n, discount_minor: 0n, received_on: new Date('2026-12-25'),
     lines: [{ request_line_id: line.id, quantity_milli: 5000n, unit_price_minor: unitPrice }],
-  }, org.organizationId, org.userId);
+  }, org.organizationId, org.userId));
   return { request, quote, line, supplier };
 };
 
@@ -56,15 +59,19 @@ afterAll(async () => { await disconnectDb(); });
 describe('awarding a quote (T109)', () => {
   it('writes the order, revision 1, the request award and the audit entries in one step', async () => {
     const org = await seedClinic('award-create@test.clinic');
-    const { request, quote } = await seedSubmittedRequestWithQuote(org);
+    const { request, quote, supplier } = await seedSubmittedRequestWithQuote(org);
 
-    const created = await procurement.createOrder(request.id, { quote_id: quote.id }, org.organizationId, org.userId);
+    const created = await inOrg(org.organizationId, () => procurement.createOrder(request.id, { quote_id: quote.id }, org.organizationId, org.userId));
 
+    // The book is read off the quote's row, not off recordQuote's response: the response answers with what the caller just sent,
+    // and a client has no reason to be told the book it named.
+    const quoteRow = await prisma.procurementQuote.findUniqueOrThrow({ where: { id: quote.id } });
     const order = await prisma.procurementOrder.findUniqueOrThrow({ where: { id: created.id } });
     expect(order).toMatchObject({
-      request_id: request.id, supplier_ref: quote.supplier_ref, book_id: quote.book_id,
+      request_id: request.id, supplier_ref: quote.supplier_ref, book_id: quoteRow.book_id,
       currency: 'EGP', status: 'draft', current_revision_no: 1, approved_revision_no: null,
     });
+    expect(order.book_id).toBe(supplier.book_id);
 
     const revision = await prisma.procurementOrderRevision.findFirstOrThrow({ where: { order_id: order.id, revision_no: 1 } });
     // 5 boxes at 12.00 plus 5.00 freight, in minor units, computed once at the line and once at the total.
@@ -84,9 +91,9 @@ describe('awarding a quote (T109)', () => {
   it('refuses a second award with request_already_converted, and writes no second order', async () => {
     const org = await seedClinic('award-twice@test.clinic');
     const { request, quote } = await seedSubmittedRequestWithQuote(org);
-    await procurement.createOrder(request.id, { quote_id: quote.id }, org.organizationId, org.userId);
+    await inOrg(org.organizationId, () => procurement.createOrder(request.id, { quote_id: quote.id }, org.organizationId, org.userId));
 
-    await expect(procurement.createOrder(request.id, { quote_id: quote.id }, org.organizationId, org.userId))
+    await expect(inOrg(org.organizationId, () => procurement.createOrder(request.id, { quote_id: quote.id }, org.organizationId, org.userId)))
       .rejects.toMatchObject({ messageKey: 'procurement.request_already_converted', status: 409 });
     await expect(prisma.procurementOrder.count({ where: { request_id: request.id } })).resolves.toBe(1);
   });
@@ -96,19 +103,19 @@ describe('awarding a quote (T109)', () => {
     const first = await seedSubmittedRequestWithQuote(org);
     const second = await seedSubmittedRequestWithQuote(org);
 
-    await expect(procurement.createOrder(first.request.id, { quote_id: second.quote.id }, org.organizationId, org.userId))
+    await expect(inOrg(org.organizationId, () => procurement.createOrder(first.request.id, { quote_id: second.quote.id }, org.organizationId, org.userId)))
       .rejects.toMatchObject({ messageKey: 'procurement.quote_other_request', status: 422 });
   });
 
   it('refuses a request with no quotes with request_has_no_quotes', async () => {
     const org = await seedClinic('award-no-quotes@test.clinic');
-    const request = await procurement.create(
+    const request = await inOrg(org.organizationId, () => procurement.create(
       { currency: 'EGP', lines: [{ description: 'Gauze', quantity_milli: 1000n, unit: 'pack' }] },
       org.organizationId, org.userId,
-    );
-    await procurement.submit(request.id, org.organizationId, org.userId);
+    ));
+    await inOrg(org.organizationId, () => procurement.submit(request.id, org.organizationId, org.userId));
 
-    await expect(procurement.createOrder(request.id, { quote_id: '00000000-0000-4000-8000-000000000000' }, org.organizationId, org.userId))
+    await expect(inOrg(org.organizationId, () => procurement.createOrder(request.id, { quote_id: '00000000-0000-4000-8000-000000000000' }, org.organizationId, org.userId)))
       .rejects.toMatchObject({ messageKey: 'procurement.request_has_no_quotes', status: 422 });
   });
 
@@ -118,7 +125,7 @@ describe('awarding a quote (T109)', () => {
     // Back to draft: the guard is about the request's state, not about how it got there.
     await prisma.procurementRequest.update({ where: { id: request.id }, data: { status: 'draft' } });
 
-    await expect(procurement.createOrder(request.id, { quote_id: quote.id }, org.organizationId, org.userId))
+    await expect(inOrg(org.organizationId, () => procurement.createOrder(request.id, { quote_id: quote.id }, org.organizationId, org.userId)))
       .rejects.toMatchObject({ messageKey: 'procurement.request_not_awardable', status: 409 });
   });
 });
