@@ -182,6 +182,16 @@ The shape, which the audit durability cases already had:
 And the order that goes with it: **reproduce, then report, then fix**. A defect claimed without a reproduction is a hypothesis, and reporting it as a blocker
 spends someone else's decision on it.
 
+### 37. A fake that hands back the value the module wanted proves nothing about the binary
+
+A test that fakes a process must assert the **arguments** the module passes to it, and must hand back what that process actually prints, not the value the caller was written to expect. The two are not the same question, and only the second one is the test.
+
+`restoreSql` ran `psql` without `-A -t` and every read in the restore took the last line of stdout. `psql` prints a table by default, so that last line is `(1 row)`: the post-swap check read the restored database's mode as `(1 row)` and would have rolled every good restore back, the space check measured nothing, and the resume paths answered "no such database" for databases that existed. 184 cases passed, because each one's fake returned `recovered` - the value the code wanted - and none asserted the argv that produced it. `deploy/backup/*.sh` had read values with `-A -t`, and a comment saying why, for months.
+
+The same shape applies to a stubbed HTTP client, a mocked `fetch`, a faked clock and a stubbed shell: if the fake answers in the shape the caller assumed, the test proves the caller is self-consistent and nothing more.
+
+Ask, before trusting a fake: what does the real thing print, in what form, and does any case in this file fail if the arguments that make it print that are removed?
+
 ## Approval and evidence boundaries
 
 Authorization is scoped. Planning, implementation, source remediation, UI measurement, pilot, push, merge and deployment are separate where required by the owner or approved specification. Do not interpret approval of a plan as permission to execute it. Feature 079's frozen master, work-package dependencies and progress register remain authoritative for that program. Report genuine blockers, known limitations and unresolved decisions; continue authorized reversible work without repeated unnecessary confirmation.
