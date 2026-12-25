@@ -37,13 +37,13 @@ const REQUEST_SEQUENCE = 'procurement_request';
 
 const requireRequest = async (db: repo.Db, id: string, organization_id: string) => {
   const request = await repo.findRequest(db, id, organization_id);
-  if (!request) throw notFound('errors.procurement_request_not_found');
+  if (!request) throw notFound('procurement.request_not_found');
   return request;
 };
 
 const requireOrder = async (db: repo.Db, id: string, organization_id: string) => {
   const order = await repo.findOrder(db, id, organization_id);
-  if (!order) throw notFound('errors.procurement_order_not_found');
+  if (!order) throw notFound('procurement.order_not_found');
   return order;
 };
 
@@ -166,7 +166,7 @@ export const approveRevision = async (
     const alreadyDecided = (order.approvals ?? []).some((approval) => approval.revision_no === input.revision_no);
     assertRevisionOpenForDecision(order, input.revision_no, alreadyDecided);
     const revision = (order.revisions ?? []).find((row) => row.revision_no === input.revision_no);
-    if (!revision) throw notFound('errors.procurement_revision_not_found');
+    if (!revision) throw notFound('procurement.revision_not_found');
     await repo.recordApproval(tx, {
       organization_id, order_id, revision_id: revision.id, revision_no: input.revision_no,
       decision: input.decision, decided_by: actor_id, note: input.note ?? null,
