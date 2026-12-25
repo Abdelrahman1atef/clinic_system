@@ -3,7 +3,7 @@ import { Document, Image, Page, StyleSheet, View } from '@react-pdf/renderer';
 import { ShapedText as Text } from './RtlText';
 import type { Letterhead } from '../api/visit-documents';
 import { ageParts, formatLongAny } from '../utils/date';
-import { styles as base } from './ReportDocument';
+import { pairLabel, styles as base } from './ReportDocument';
 import { PRINT } from './printStandard';
 import { PageFooter } from './PageFooter';
 import { WATERMARK_BOX, WATERMARK_OPACITY } from './watermark';
@@ -145,7 +145,7 @@ export const InfoBox = ({ title, rows }: { title: string; rows: Row[] }) =>
       <View style={s.box}>
         {rows.map((row, i) => (
           <View key={i} style={s.row} wrap={false}>
-            <Text style={s.rowLabel}>{row.label}</Text>
+            <Text style={s.rowLabel}>{pairLabel(row.label)}</Text>
             <Text style={s.rowValue}>{row.value}</Text>
           </View>
         ))}
@@ -169,7 +169,7 @@ export const DataTable = ({ title, columns, rows }: { title: string; columns: Co
     <View style={s.tableHead} wrap={false}>
       {columns.map((c, i) => (
         <Text key={i} style={[s.headCell, { flex: c.flex }]}>
-          {c.label}
+          {pairLabel(c.label)}
         </Text>
       ))}
     </View>

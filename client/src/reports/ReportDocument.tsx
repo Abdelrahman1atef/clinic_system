@@ -1,5 +1,5 @@
 import { Document, Page, View, Image, StyleSheet } from '@react-pdf/renderer';
-import { RtlProvider, Text } from './RtlText';
+import { RtlProvider, ShapedText, Text } from './RtlText';
 import { registerReportFonts, FONT_FAMILY } from './fonts';
 import { PageFooter, FOOTER_ROOM } from './PageFooter';
 import { getPrintContext } from './printContext';
@@ -183,6 +183,24 @@ const ARABIC = /[؀-ۿ]/;
 const valueStyles = (value: string, rtl: boolean) => {
   const align = rtl ? styles.valueRtl : styles.valueEnd;
   return ARABIC.test(value) ? [styles.value, align, ...(rtl ? [{ direction: 'rtl' as const }] : [])] : [styles.value, align, { direction: 'ltr' as const }];
+};
+
+/**
+ * A label that carries both languages in one string ("No. / الرقم"), drawn as two runs.
+ *
+ * The period of a Latin abbreviation at the end of a left-to-right run is a neutral character with Arabic after it, so in a
+ * right-to-left paragraph the bidi algorithm gives it the paragraph's direction: "No. / الرقم" prints as ".No / الرقم", the stop
+ * carried to the far side of the word. Bidi control characters cannot fix it here - this font draws U+202A, U+202C and U+200E
+ * as visible marks, and a mark that is invisible but present reorders the separator too - so the Latin part is drawn as its own
+ * run with its own direction, inside the label's paragraph: the stop stays with its word and the separator stays where the
+ * string put it.
+ */
+export const pairLabel = (label: string): React.ReactNode => {
+  const parts = label.split(' / ');
+  if (parts.length !== 2) return label;
+  // an array rather than a fragment: the parts are runs of one label, and a reader of the tree (the report tests walk it
+  // without React) joins an array's parts into the same label
+  return [<ShapedText key="latin" style={{ direction: 'ltr' as const }}>{parts[0]}</ShapedText>, ' / ', parts[1]];
 };
 
 export interface ReportTableProps {
@@ -414,7 +432,7 @@ export const ReportSection = ({ title, lines, rtl, compact = false, variant = 's
           {heading}
           {labelled.map((line, i) => (
             <View key={i} style={[rtl ? styles.lineReverse : styles.line, ...(i === labelled.length - 1 ? [styles.totalRule] : [])]}>
-              <Text style={[styles.label, { width: panel.label, flexShrink: 0 }, rtl ? styles.gapRtl : styles.gapLtr]}>{line.label}</Text>
+              <Text style={[styles.label, { width: panel.label, flexShrink: 0 }, rtl ? styles.gapRtl : styles.gapLtr]}>{pairLabel(line.label)}</Text>
               <Text style={[...valueStyles(line.value, rtl), { width: panel.value }, ...(i === labelled.length - 1 ? [styles.total] : [])]}>{line.value}</Text>
             </View>
           ))}
@@ -424,7 +442,7 @@ export const ReportSection = ({ title, lines, rtl, compact = false, variant = 's
         <View style={wide ? [styles.blockWide] : [styles.block, ...(compact ? [{ width: PRINT.a5.blockWidth }] : []), anchor]}>
           {labelled.map((line, i) => (
             <View key={i} style={[wide ? (rtl ? styles.rowWideRtl : styles.rowWide) : rtl ? styles.lineReverse : styles.line, ...(compact ? [styles.lineA5] : [])]}>
-              <Text style={[wide ? styles.labelWide : styles.label, rtl ? styles.gapRtl : styles.gapLtr]}>{line.label}</Text>
+              <Text style={[wide ? styles.labelWide : styles.label, rtl ? styles.gapRtl : styles.gapLtr]}>{pairLabel(line.label)}</Text>
               <Text style={wide ? [styles.valueWide, { textAlign: rtl ? ('right' as const) : ('left' as const) }] : valueStyles(line.value, rtl)}>{line.value}</Text>
             </View>
           ))}
