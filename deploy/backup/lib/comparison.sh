@@ -18,8 +18,8 @@ comparison_shaped() { # $1 = the comparison JSON; true when it says something
     try {
       const parsed = JSON.parse(raw);
       // No Array.isArray here on purpose: a branches that is not an array has no `every`, so the catch below refuses it and no JSON input can tell whether
-      // the clause was there. tests/comparison-shape.test.sh pins the refusal with its "branches that is not an array" row; a clause nothing can reach is a
-      // clause nobody has seen work.
+      // the clause was there. The check is the catch, not a clause - do not re-add it. tests/comparison-shape.test.sh pins the refusal with its "branches
+      // that is not an array" row; a clause nothing can reach is a clause nobody has seen work.
       const ok = parsed.branches.length > 0
         && parsed.branches.every((branch) => typeof branch.branchId === "string" && typeof branch.beforeValueMinor === "string"
           && typeof branch.afterValueMinor === "string" && typeof branch.agree === "boolean")
