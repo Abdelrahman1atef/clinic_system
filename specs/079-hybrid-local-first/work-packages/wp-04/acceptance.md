@@ -47,4 +47,6 @@ No performance budget is proposed for the mint or the registration: neither has 
 
 ## 6. What waits on the owner
 
-OD-42 (§spec 5) decides whether an installation authenticates to the platform at all. Under option 1, §2's registration still lands but nothing authenticates as the machine; under option 2 it lands with a credential; under option 3 - which OD-42 fences off - it does not land at all until that decision changes. §1, §3 and §4 are unaffected by the answer.
+Nothing in §1-§4 waits on him: OD-42 is decided (option 2, a credential for identification only, `spec.md` §5, recorded 26 December 2026), so §2's registration lands with a credential that identifies the installation and with no route in the other direction.
+
+What would need his word is option 3 - a route by which the platform commands a clinic's machine. OD-42 fences it, and nothing here or in T031's implementation is permission for it: a case that adds one fails §2's fifth assertion (the route takes its identifier in the body and its audit allow-list cannot carry the proof) only in part, so the guard is the spec's own sentence and the review that reads it, not a test that could pass by accident.

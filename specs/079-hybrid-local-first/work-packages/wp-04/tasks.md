@@ -27,7 +27,7 @@ Children of T031 only. T132 belongs to the same package and is not specified her
 
 - **Master task:** T031 · **Suite:** OPS-05 · **Evidence:** `EV-T031-03-OPS-05`
 - **Lead:** platform tenant
-- **Order:** 3 · **Depends on:** T031-02, and the owner's answer to OD-42 for whichever option it selects
+- **Order:** 3 · **Depends on:** T031-02. OD-42 is decided (option 2, a credential for identification only, recorded in `spec.md` §5), so this task builds to that shape: the credential identifies the installation and opens no control route
 - **Affected paths:** `server/src/modules/platform-tenant/` or a new `platform-installation` module, `server/src/modules/platform-audit/platform-audit.registry.ts`, `docs/api/openapi.json`
 - **Work:** a platform route taking the installation's identifier and its proof in the body, recording it against a clinic; idempotent on the identifier; audited with its own action and an allow-list that cannot carry the proof; a refusal when the proof does not verify
 - **Tests:** a registration is recorded with its clinic, actor and time; a second registration from the same identity updates rather than duplicates; a wrong proof is refused and the refusal is audited; an identifier already registered to another clinic is refused
@@ -57,4 +57,4 @@ Children of T031 only. T132 belongs to the same package and is not specified her
 
 ## Ordering, in one line
 
-`T031-01 → T031-02 → (T031-03 ∥ T031-04) → T031-05`. T031-03 additionally waits on the owner's answer to OD-42 for the option it selects; T031-02 and T031-04 are buildable under any of the three options.
+`T031-01 → T031-02 → (T031-03 ∥ T031-04) → T031-05`. T031-03 builds to OD-42's recorded answer (option 2); T031-02 and T031-04 are buildable under any of the three, which is why they come first.
