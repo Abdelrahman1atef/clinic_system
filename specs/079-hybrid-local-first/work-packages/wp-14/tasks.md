@@ -50,6 +50,15 @@ Children of T092 only. T093 to T097 and T119 belong to the same package and are 
 - **Acceptance:** the document and the tree cannot disagree about which events exist
 - **Rollback:** additive
 
+## T093's entry conditions, recorded here because two of them are consequences of this package's own merges
+
+T093 (Windows-native notification APIs) is not specified in this file. Two conditions on it are fixed now, so the merge that created them does not leave them to be rediscovered:
+
+1. **The listeners draw their keys from `NOTIFICATION_EVENTS`.** `server/src/modules/notification/notification.constants.ts` now carries the registry, and nothing in `server/src` reads it yet - so "covered by construction" is structural only. T093's delivery path takes each event's keys from the registry rather than naming them again, and a listener that names a key outside it must fail a test. A registry nothing reads is a list.
+2. **#826 closes when the delivery path renders through `nativeRender`, and not before.** `server/src/shared/notification-native.ts` redacts what a notification may show outside the session, and the issue it was filed for (notification parameters carrying patient names) is still latent until the native delivery path calls it. The merge of T092-02 closed #826 by keyword rather than by evidence and it was reopened; T093 is what closes it, and the evidence is a test on the delivery path rather than a sentence in a description.
+
+**PR bodies for these children say `Refs #N`, never `Closes #N` with a condition attached** - GitHub reads the keyword and not the qualifier, which is how a latent issue was closed by a merge that did not fix it.
+
 ## Ordering, in one line
 
 `(T092-01 ∥ T092-02) → T092-04`, with `T092-03` gated on the owner decision, and `T092-05` last.
