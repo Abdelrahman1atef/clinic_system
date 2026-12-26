@@ -62,7 +62,7 @@ ALTER TABLE "external_operation_events" ADD CONSTRAINT "external_operation_event
   FOREIGN KEY ("organization_id") REFERENCES "organizations"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 -- Composite on purpose: a transition row cannot name a clinic other than its operation's, because there is no way to write the pair that the parent
 -- does not satisfy. The single-column version left that agreement to the writer.
-ALTER TABLE "external_operation_events" ADD CONSTRAINT "external_operation_events_operation_id_fkey"
+ALTER TABLE "external_operation_events" ADD CONSTRAINT "external_operation_events_organization_id_operation_id_fkey"
   FOREIGN KEY ("organization_id", "operation_id") REFERENCES "external_operations"("organization_id", "id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "external_operations" ENABLE ROW LEVEL SECURITY;
