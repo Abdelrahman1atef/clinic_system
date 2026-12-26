@@ -539,7 +539,14 @@ const stage = async (deps: RestoreDeps, state: RunState, files: { dump: string; 
   state.record.phase = 'staging';
   writeJournal(deps.config, state.record);
 
-  fs.mkdirSync(names.staging_dir, { recursive: true });
+  // Made here, in Node, and the failure named here. The script makes it too, and on the runner that call failed with a bare `Permission denied` while
+  // this one had already succeeded a moment earlier in the same process - so the two disagree about something, and the only way to find out what is to
+  // let each say its own error. Node's carries a code (EACCES, EPERM, ENOSPC) and the path; the shell's carried neither.
+  try {
+    fs.mkdirSync(names.staging_dir, { recursive: true });
+  } catch (error) {
+    return { ok: false, reason: 'staging', detail: `${names.staging_dir}: ${(error as Error).message}`, nextStep: 'The clinic was not changed. The staging directory is under Recovery and belongs to the service account; the message names what the account hit.' };
+  }
   const target = deps.config.targetWindowsPath as string;
   const key = deps.config.keyFile as string;
   const documents = await run(deps, {
