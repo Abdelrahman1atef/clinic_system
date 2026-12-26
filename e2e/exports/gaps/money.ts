@@ -25,10 +25,6 @@ export const gaps: Gap[] = [
 
   // ---- credit note
 
-  // #463: the statement's table runs past one page and the continuation pages carry no column headers. Closed by the
-  // statement batch of the rollout (docs/design/pdf-rollout-plan.md, Batch E), which repeats the header on page 2.
-  { id: 'statement', lang: 'en', check: 'continued', tranche: 'rollout Batch E (statement)', reason: "page 2 and page 3 of the statement continue Table 1 from the top of the sheet (y 800.5) with no column header above the rows; the only header cells on those pages are the next provider's table at y 381.3. #463's own finding, now asserted by the `continued` check" },
-  { id: 'statement', lang: 'ar', check: 'continued', tranche: 'rollout Batch E (statement)', reason: "page 2 and page 3 of the statement continue Table 1 from the top of the sheet (y 800.5) with no column header above the rows; the only header cells on those pages are the next provider's table at y 381.3. #463's own finding, now asserted by the `continued` check" },
   // ---- statements
 
   // ---- cash summary

@@ -38,9 +38,12 @@ const layout = StyleSheet.create({
   whenCol: { flex: 1.5 },
   visitCol: { flex: 1.5 },
   linesCol: { flex: 3.2 },
-  amountCol: { flex: 1.2 },
+  // the standard's figure column for a money table: wide enough for its own longest amount at the table's size
+  amountCol: { flex: 1.4 },
   tableHeading: { fontSize: 11, fontWeight: 700, marginBottom: 2 },
-  subRow: { fontSize: 8, color: '#555555', paddingLeft: 14, paddingRight: 14, paddingVertical: 1 },
+  subRow: { fontSize: 7.5, color: '#555555', paddingLeft: 14, paddingRight: 14, paddingVertical: 1 },
+  // a 9-column table gives its columns 1 pt of padding instead of 2: two columns' worth of padding is a column's width here
+  cellTight: { paddingHorizontal: 1 },
   totalRow: { flexDirection: 'row' as const, paddingVertical: 3, borderTopWidth: 1, borderTopColor: '#999999', fontWeight: 700 },
 });
 
@@ -168,6 +171,7 @@ export const StatementReport = ({ statement, patient, organization, currency, rt
   const columns = statementColumns(statement.scope, t);
   const cellStyle = (index: number, extra: Style[] = []): Style[] => [
     index === 0 ? layout.numberCol : index === 1 ? layout.whenCol : index === 2 ? layout.visitCol : index === 3 ? layout.linesCol : layout.amountCol,
+    layout.cellTight,
     ...(rtl ? [styles.cellRtl] : []),
     ...extra,
   ];
@@ -175,8 +179,8 @@ export const StatementReport = ({ statement, patient, organization, currency, rt
     const indexed = cells.map((cell, index) => ({ cell, index }));
     return rtl ? indexed.reverse() : indexed;
   };
-  const rowOf = (cells: string[], key: string | number, extra: Style[] = [], style: Style = styles.tableRow) => (
-    <View key={key} style={style} wrap={false}>
+  const rowOf = (cells: string[], key: string | number, extra: Style[] = [], style: Style = styles.tableRow, fixed = false) => (
+    <View key={key} style={style} wrap={false} fixed={fixed}>
       {ordered(cells).map(({ cell, index }) => (
         <Text key={index} style={cellStyle(index, extra)}>
           {cell}
@@ -203,7 +207,9 @@ export const StatementReport = ({ statement, patient, organization, currency, rt
           <View key={table.number} style={styles.section}>
             <Text style={[layout.tableHeading, ...(rtl ? [styles.cellRtl] : [])]}>{tableHeading(table, language, t)}</Text>
             <View style={[styles.table, styles.tableCompact]}>
-              {rowOf(columns, 'head', [styles.total])}
+              {/* #463: the column headers repeat at the top of every page the table runs onto - the same `fixed` row the invoice's line table uses,
+                  with the same column widths as the data rows, so page 2 is not a column of figures with nothing naming them */}
+              {rowOf(columns, 'head', [styles.total], styles.tableRow, true)}
               {table.rows.map((row, index) => (
                 <View key={row.invoice_id} wrap={false}>
                   {rowOf(statementRowCells(row, table.number, index, ctx), 'cells')}
