@@ -450,8 +450,20 @@ describe('the backup shell outside the image', () => {
     //
     // `restore-documents.sh` makes its directories one component at a time through `make_dir`, which is a workaround for that tool, not a better way to
     // make a directory. This case is the guard: a new `mkdir -p` in a shipped shell script is refused here rather than found by a clinic.
-    const shipped = ['backup.sh', 'restore.sh', 'restore-documents.sh', 'check-key.sh', 'target-guard.sh', 'rehearsal-record.sh', 'einvoice-submission-basis.sh'];
-    const offenders = shipped.filter((file) => /^\s*mkdir\s+-p\b/m.test(code(read(file))));
+    // `deploy/local/start.sh` is here because the Windows installer runs it on the clinic's own machine (`install-clinic.ps1` step 5) - the one shipped
+    // script that is not part of the backup bundle and still runs where the shell is Git for Windows'.
+    const repo = path.resolve(__dirname, '../../..');
+    const shipped = [
+      'deploy/backup/backup.sh',
+      'deploy/backup/restore.sh',
+      'deploy/backup/restore-documents.sh',
+      'deploy/backup/check-key.sh',
+      'deploy/backup/target-guard.sh',
+      'deploy/backup/rehearsal-record.sh',
+      'deploy/backup/einvoice-submission-basis.sh',
+      'deploy/local/start.sh',
+    ];
+    const offenders = shipped.filter((file) => /^\s*mkdir\s+-p\b/m.test(code(fs.readFileSync(path.join(repo, file), 'utf8'))));
     expect(offenders).toEqual([]);
   });
 
