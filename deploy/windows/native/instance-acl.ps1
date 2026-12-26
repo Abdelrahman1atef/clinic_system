@@ -117,7 +117,9 @@ function Assert-ServiceLogonAccount {
 #>
 function Get-RightsMask {
   param([string]$Rights)
-  $bits = @{ 'F' = 0x1F01FF; 'M' = 0x1301BF; 'RX' = 0x1200A9; 'R' = 0x120089; 'W' = 0x120116 }
+  # `D` is here so a delete entry is compared rather than scored as 0 (#905): without it, a `(D)` grant collapses into the principal's stronger
+  # read entry and disappears from the set without a word.
+  $bits = @{ 'F' = 0x1F01FF; 'M' = 0x1301BF; 'RX' = 0x1200A9; 'R' = 0x120089; 'W' = 0x120116; 'D' = 0x10000 }
   $mask = 0
   foreach ($letter in @('RX', 'F', 'M', 'W', 'R')) {
     if ($Rights -match ('(?<![A-Z])' + $letter + '(?![A-Z])')) { $mask = $mask -bor $bits[$letter] }
@@ -298,6 +300,33 @@ function Assert-AclAbsent {
 }
 
 <#
+  `(D)` on one directory object and nothing else - no `(OI)`, no `(CI)` - so it does not travel to anything inside it. NTFS needs DELETE on a directory
+  to rename it, which is what the restore's documents swap does (#905); creating, changing or deleting a file inside still needs a right on the file or
+  an inheritable one on the directory, and neither is granted here.
+
+  Its own `icacls` call because the shared set collapses to one entry per principal, keeping the greater mask: a `(D)` entry inside the set would lose to
+  the recovery account's `(OI)(CI)R` and be dropped silently, which is a permission that looks applied and is not.
+#>
+function Grant-ObjectDeleteOnObject {
+  param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Account)
+  $icaclsArgs = @($Path, '/grant', ($Account + ':(D)'))
+  $global:LASTEXITCODE = $null
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { $output = & icacls.exe @icaclsArgs 2>&1 | ForEach-Object { "$_" } }
+  finally { $ErrorActionPreference = $previous }
+  if ($LASTEXITCODE -ne 0) { throw ('icacls ' + $Path + ' /grant ' + $Account + ':(D) failed: ' + ($output -join "`n")) }
+  # Read back rather than assumed: an ACE that did not land is a restore that fails at the swap, which is where this started.
+  $sid = Get-PrincipalSid $Account
+  $landed = @((Get-Acl -LiteralPath $Path).Access | Where-Object {
+    if ($_.IsInherited -or $_.AccessControlType -ne 'Allow') { return $false }
+    $ruleSid = try { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value.ToUpperInvariant() } catch { '' }
+    ($ruleSid -eq $sid) -and ((($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Delete) -ne 0))
+  })
+  if ($landed.Count -eq 0) { throw ('the delete grant for ' + $Account + ' did not land on ' + $Path) }
+}
+
+<#
   The named principals and nobody else - which takes two commands, not one. `/inheritance:r` removes what the directory inherited; it does nothing to
   an ACE that was granted explicitly, and `/grant:r` replaces only the entries for the principals it names. So "inheritance removed, then the set" left
   an explicit grant for anybody who was not in the set, and said it had not. On the machines this has run on that was harmless because every ACE the
@@ -392,6 +421,12 @@ function Set-InstanceDirectoryAcl {
   # And then the directory itself is asked, because the exit code above cannot tell a set that was written from a command that did nothing (#741). This is
   # the check the step reports: it names the path and the principal, so the box says what happened rather than what usually happens.
   Assert-AclGrants -Path $Path -Grant $grant -Only -RequireProtected
+  # 079 (#905): and the one right the set cannot carry. The documents swap renames `Uploads` aside, which NTFS refuses without DELETE on the directory,
+  # and the recovery accounts hold read only on purpose. Granted after the set so nothing rewrites it, on the object alone so no file inside becomes
+  # writable - a restore that can move the folder and still cannot alter a patient's document.
+  if ($Directory -eq 'Uploads') {
+    foreach ($account in @($RecoveryAccounts | Where-Object { $_ -ne '' })) { Grant-ObjectDeleteOnObject -Path $Path -Account $account }
+  }
   return $grant
 }
 

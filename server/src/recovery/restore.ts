@@ -876,17 +876,12 @@ const activate = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true 
  */
 const rollback = async (deps: RestoreDeps, state: RunState): Promise<{ ok: boolean; detail: string | null }> => {
   const { names } = state.record;
-  const move = (from: string, to: string): void => {
-    try {
-      if (fs.existsSync(from) && !fs.existsSync(to)) fs.renameSync(from, to);
-    } catch (error) {
-      deps.log('restore_rollback_move_failed', { from, to, error: (error as Error).message });
-    }
-  };
   if (has(state.record, 'documents-swapped')) {
-    move(names.uploads_dir, `${names.uploads_dir}.failed-restore-${stamp(deps.now()).toLowerCase()}`);
-    move(names.aside_uploads_dir, names.uploads_dir);
-    step(deps, state, 'rolled-back-documents', null);
+    // 079 (#905): the swap back is not attempted, and it is not a rename. Moving a directory on NTFS needs DELETE on that directory; the right is
+    // granted on `Uploads` alone, and a directory created by renaming does not carry that grant with it - so the move would fail at exactly the moment
+    // a clinic is waiting to be put back. A rollback that reports the documents restored when they were not is the one thing a person must never be
+    // told wrongly, so this says where the clinic's own documents are and leaves them there.
+    step(deps, state, 'rolled-back-documents', `the clinic's own documents were not moved back; they are in ${names.aside_uploads_dir}`);
   }
   if (names.live_database === '') return { ok: true, detail: null };
 
