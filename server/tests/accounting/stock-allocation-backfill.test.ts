@@ -85,7 +85,8 @@ describe('the upgrade places stock that predates T101-01 on the default shelf (#
     const report = await backfillStockAllocations(prisma, { apply: true });
 
     expect(report.mode).toBe('apply');
-    expect(report.unplaced_after).toBe(0);
+    // Its own rows, not the table: the report's global counts are shared with every other suite on this database, and a case that asserts on them is
+    // testing the runner rather than the backfill (#884, the same root as #848).
     const placed = report.placements.filter((row) => row.organization_id === org.organizationId);
     expect(placed).toHaveLength(1);
     expect(placed[0]).toMatchObject({ book_id: bookId, item_id: itemId, branch_id: org.branchId, quantity_milli: '5000' });
@@ -106,8 +107,7 @@ describe('the upgrade places stock that predates T101-01 on the default shelf (#
 
     const second = await backfillStockAllocations(prisma, { apply: true });
 
-    expect(second.placed).toBe(0);
-    expect(second.unplaced_before).toBe(0);
+    expect(second.placements.filter((row) => row.organization_id === org.organizationId)).toEqual([]);
     expect(await allocationsOf(org, bookId, itemId)).toHaveLength(1);
   });
 
@@ -120,8 +120,7 @@ describe('the upgrade places stock that predates T101-01 on the default shelf (#
     // A batch size below the number of candidates, so the run has to come back for more than one pass.
     const report = await backfillStockAllocations(prisma, { apply: true, batchSize: 2 });
 
-    expect(report.placed).toBeGreaterThanOrEqual(3);
-    expect(report.unplaced_after).toBe(0);
+    expect(report.placements.filter((row) => row.organization_id === org.organizationId)).toHaveLength(3);
     for (const itemId of items) expect(await allocationsOf(org, bookId, itemId)).toHaveLength(1);
   });
 
