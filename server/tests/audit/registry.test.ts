@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { PREFERENCE_ENTITY_TYPE } from '../../src/modules/notification/notification.constants';
 import { ENTITY_TYPES, findResource } from '../../src/modules/audit/audit.registry';
 import { resolveRoute } from '../../src/modules/audit/audit.constants';
 
@@ -53,6 +54,12 @@ describe('audit registry — commerce and growth (028 T017a)', () => {
 
   it('has no generic resource for the new surfaces', () => {
     for (const route of ['support-access', 'announcements', 'plan', 'specialties']) expect(findResource(route)).toBeUndefined();
+  });
+
+  it('names the type a notification preference write records, which the scan below cannot see', () => {
+    // 079 WP-14 T092-03: the write passes its type as a constant to the service's own helper, so no `entity_type: '...'` literal
+    // exists for the scan to read - the shape, not just the type, is why this case is here beside it rather than in the suite.
+    expect(ENTITY_TYPES).toContain(PREFERENCE_ENTITY_TYPE);
   });
 
   it('lets the audit log filter by the new entity types, each once', () => {
