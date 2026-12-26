@@ -200,6 +200,17 @@ export async function listStockMovements(tx: Prisma.TransactionClient, input: { 
  * The balance stays the quantity and the valuation (master §14.2). These two helpers are the only places that touch `accounting_stock_allocations`,
  * so every path that moves a balance moves its detail in the same transaction, and the reconciliation in T100-02 has something to agree with.
  */
+/**
+ * The branch's default shelf, or null when the branch has no location at all. Exported because the #870 backfill places stock on the same shelf a write
+ * would choose, and a second copy of this ordering would drift the moment the preference changes.
+ */
+export const defaultLocationOf = async (tx: Prisma.TransactionClient, organizationId: string, branchId: string): Promise<string | null> => {
+  await ensureDefaults(organizationId, branchId, tx);
+  const fallback = await tx.storageLocation.findFirst({ where: { organization_id: organizationId, warehouse: { branch_id: branchId } },
+    orderBy: [{ is_default: 'desc' }, { created_at: 'asc' }], select: { id: true } });
+  return fallback?.id ?? null;
+};
+
 const locationOf = async (tx: Prisma.TransactionClient, organizationId: string, branchId: string, locationId?: string) => {
   if (locationId) {
     const found = await tx.storageLocation.findFirst({ where: { id: locationId, organization_id: organizationId },
@@ -209,11 +220,9 @@ const locationOf = async (tx: Prisma.TransactionClient, organizationId: string, 
     if (found.warehouse.branch_id !== branchId) throw validationError([{ field: 'storage_location_id', key: 'accounting.storage_location_wrong_branch' }]);
     return found.id;
   }
-  await ensureDefaults(organizationId, branchId, tx);
-  const fallback = await tx.storageLocation.findFirst({ where: { organization_id: organizationId, warehouse: { branch_id: branchId } },
-    orderBy: [{ is_default: 'desc' }, { created_at: 'asc' }], select: { id: true } });
+  const fallback = await defaultLocationOf(tx, organizationId, branchId);
   if (!fallback) throw conflict('accounting.storage_location_missing');
-  return fallback.id;
+  return fallback;
 };
 
 const allocate = async (tx: Prisma.TransactionClient, key: { organizationId: string; bookId: string; itemId: string; branchId: string;
