@@ -7613,6 +7613,8 @@
       "choose": "Restore this backup",
       "documents": "{{count}} document(s)",
       "documents_kept": "{{count}} document(s) added since then are kept on the disk.",
+      "fresh_backup": "A fresh backup of the clinic's data is taken before anything is replaced, so what is recorded after that backup is kept as an archive as well.",
+      "fresh_backup_failed": "The fresh backup before this restore could not be taken ({{reason}}); the copy of the previous data named above is still kept.",
       "confirm_title": "Everything since {{when}} will be gone",
       "confirm_body": "The clinic goes back to how it was at {{when}}. Everything recorded after that is lost, and everyone signs in again. The backup is restored and verified before anything is replaced; if it does not verify, nothing changes.",
       "reason_label": "Why (optional, recorded)",

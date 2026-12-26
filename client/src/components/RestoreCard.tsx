@@ -120,6 +120,9 @@ export const RestoreCard = ({
           {t('clinic_data.restore.record_line', { when: when(view.point_in_time), operator: view.operator })}
           {view.aside_database ? ` ${t('clinic_data.restore.kept_as', { database: view.aside_database })}` : ''}
           {view.documents_since_backup !== null ? ` ${t('clinic_data.restore.documents_kept', { count: view.documents_since_backup })}` : ''}
+          {view.pre_restore_backup && view.pre_restore_backup.outcome !== 'success'
+            ? ` ${t('clinic_data.restore.fresh_backup_failed', { reason: view.pre_restore_backup.reason ?? view.pre_restore_backup.outcome })}`
+            : ''}
           {view.next_step ? ` ${view.next_step}` : ''}
         </Alert>
       )}
@@ -151,6 +154,7 @@ export const RestoreCard = ({
         <div className="rounded-ds-2 border border-danger/40 p-ds-3">
           <h4 className="text-md font-semibold">{t('clinic_data.restore.confirm_title', { when: when(preview.backup.taken_at) })}</h4>
           <p className="mt-ds-2 text-md">{t('clinic_data.restore.confirm_body', { when: when(preview.backup.taken_at) })}</p>
+          <p className="mt-ds-2 text-md">{t('clinic_data.restore.fresh_backup')}</p>
           <p className="mt-ds-2 text-md text-text-secondary">{t('clinic_data.restore.disk_cost')}</p>
           <div className="mt-ds-3 flex flex-wrap items-end gap-ds-2">
             <Input
