@@ -26,14 +26,21 @@ import { provisionTenant } from '../../src/modules/platform-tenant/platform-tena
 const API = '/api/v1';
 
 interface Baseline {
-  patient: Record<string, unknown>;
-  appointmentPast: Record<string, unknown>;
-  appointmentAhead: Record<string, unknown>;
-  encounter: Record<string, unknown>;
-  invoice: Record<string, unknown>;
-  priceList: Array<Record<string, unknown>>;
-  teeth: Array<Record<string, unknown>>;
+  patient: { id: string; patient_number: string; first_name: string; last_name: string; phone: string | null };
+  appointmentPast: { id: string; patient_id: string; provider_id: string; date: string; branch_id: string };
+  appointmentAhead: { id: string; patient_id: string; date: string; branch_id: string };
+  encounter: { id: string; patient_id: string; diagnoses?: unknown[]; procedures?: unknown[] };
+  invoice: { id: string; total: string; tax_total: string; subtotal: string; items: Array<{ description: string; total: string }> };
+  priceList: Array<{ id: string; name: string; default_price: string }>;
+  teeth: Array<{ id: string; status: string }>;
 }
+
+/** `GET /services` answers with the branch's list in one of two shapes; both are the same rows. */
+const serviceRows = (body: unknown): Baseline['priceList'] => {
+  if (Array.isArray(body)) return body as Baseline['priceList'];
+  const wrapped = body as { services?: Baseline['priceList']; rows?: Baseline['priceList'] } | null;
+  return wrapped?.services ?? wrapped?.rows ?? [];
+};
 
 let token: string;
 let organizationId: string;
@@ -192,13 +199,13 @@ describe('the growth rehearsal (SCALE-01)', () => {
     expect(marked.status).toBe(200);
 
     baseline = {
-      patient: (await get(`/patients/${patientId}`)).body.data,
-      appointmentPast: (await get(`/appointments/${past.body.data.id}`)).body.data,
-      appointmentAhead: (await get(`/appointments/${aheadAppointmentId}`)).body.data,
-      encounter: (await get(`/encounters/${encounterId}`)).body.data,
-      invoice: (await get(`/invoices/${invoice.body.data.id}`)).body.data,
-      priceList: (await get('/services')).body.data as unknown as Array<Record<string, unknown>>,
-      teeth: (await get(`/dental-charts/${chartId}/teeth`)).body.data,
+      patient: (await get(`/patients/${patientId}`)).body.data as Baseline['patient'],
+      appointmentPast: (await get(`/appointments/${past.body.data.id}`)).body.data as Baseline['appointmentPast'],
+      appointmentAhead: (await get(`/appointments/${aheadAppointmentId}`)).body.data as Baseline['appointmentAhead'],
+      encounter: (await get(`/encounters/${encounterId}`)).body.data as Baseline['encounter'],
+      invoice: (await get(`/invoices/${invoice.body.data.id}`)).body.data as Baseline['invoice'],
+      priceList: serviceRows((await get('/services')).body.data),
+      teeth: (await get(`/dental-charts/${chartId}/teeth`)).body.data as Baseline['teeth'],
     };
     expect(Object.keys(baseline)).toHaveLength(7);
   }, 60_000);
@@ -290,13 +297,12 @@ describe('the clinic grows through the product\'s own endpoints', () => {
     expect(invoice.items.map((line: { description: string; total: string }) => ({ description: line.description, total: line.total })))
       .toEqual(baseline.invoice.items.map((line: { description: string; total: string }) => ({ description: line.description, total: line.total })));
 
-    const services = (await get('/services')).body.data;
-    const priceList: Array<Record<string, unknown>> = Array.isArray(services) ? services : (services.services ?? services.rows ?? []);
-    expect(priceList.map((row: { id: string; name: string; default_price: string }) => ({ id: row.id, name: row.name, price: row.default_price })))
-      .toEqual((Array.isArray(baseline.priceList) ? baseline.priceList : (baseline.priceList as unknown as { services: unknown[] }).services ?? []).map((row: { id: string; name: string; default_price: string }) => ({ id: row.id, name: row.name, price: row.default_price })));
+    const priceList = serviceRows((await get('/services')).body.data);
+    expect(priceList.map((row) => ({ id: row.id, name: row.name, price: row.default_price })))
+      .toEqual(baseline.priceList.map((row) => ({ id: row.id, name: row.name, price: row.default_price })));
 
     const teeth = (await get(`/dental-charts/${chartId}/teeth`)).body.data;
-    const marked = (array: Array<Record<string, unknown>>) => array.filter((tooth) => tooth.status === 'missing').map((tooth) => tooth.id);
+    const marked = (array: Baseline['teeth']) => array.filter((tooth) => tooth.status === 'missing').map((tooth) => tooth.id);
     expect(marked(teeth)).toEqual(marked(baseline.teeth));
     expect(marked(teeth).length).toBeGreaterThan(0);
   }, 60_000);
