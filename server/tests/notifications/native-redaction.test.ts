@@ -1,4 +1,4 @@
-import { NATIVE_PARAMS, NOT_NATIVE_PARAMS, nativeParams, nativeRender } from '../../src/shared/notification-native';
+import { NATIVE_PARAMS, NOT_NATIVE_PARAMS, nativeEnvelope, nativeParams, nativeRender } from '../../src/shared/notification-native';
 import { NOTIFICATION_EVENTS } from '../../src/modules/notification/notification.constants';
 
 /**
@@ -57,4 +57,29 @@ describe('a native surface shows no patient (#826)', () => {
     expect(nativeParams({ count: 2, patient_nickname: SENTINEL_NAME, appointment_note: SENTINEL_NAME })).toEqual({ count: 2 });
   });
 
+});
+
+/**
+ * 079 WP-14 T092-04: the contract a native surface consumes, asserted as a shape rather than described.
+ *
+ * The envelope is the thing T093 is written against, so the case is about what it *cannot* carry: five keys per notification and two on the envelope,
+ * no others, `params` not among them, and the unread count on the envelope rather than repeated per item.
+ */
+describe('the native contract (079 WP-14 T092-04)', () => {
+  it('hands a surface five fields per notification and the unread count once, and never the raw params', () => {
+    const row = {
+      id: 'n1', event_key: 'appointment:a1', title_key: 'notification.appointment_created.title',
+      body_key: 'notification.appointment_created.body', action_url: '/appointments?date=2026-12-26',
+      params: { patient: { name: SENTINEL_NAME, name_ar: SENTINEL_AR }, date: '2026-12-26', time: '10:00', count: 2 },
+    };
+
+    const envelope = nativeEnvelope([row], 3, (key, params) => `${key}:${Object.keys(params).sort().join(',')}`);
+
+    expect(Object.keys(envelope).sort()).toEqual(['items', 'unread_count']);
+    expect(envelope.unread_count).toBe(3);
+    expect(Object.keys(envelope.items[0]).sort()).toEqual(['action_url', 'body', 'event_key', 'id', 'title']);
+    // The two rendered strings are the proof that the raw values did not travel: they name the keys they were given, and `patient` is not one.
+    expect(envelope.items[0].body).toBe('notification.appointment_created.body:count,date,time');
+    expect(JSON.stringify(envelope)).not.toContain(SENTINEL_NAME);
+  });
 });
