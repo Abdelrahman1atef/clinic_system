@@ -75,9 +75,15 @@ const translate = (res: Response, key: string | undefined, params?: Record<strin
  * A money column is a decimal string by convention here, so that is what a `BigInt` becomes. Every envelope goes through this, and
  * `tests/architecture/envelope.test.ts` keeps every other `res.*` call inside this file - so there is no second way out.
  */
-const bigintSafe = (_key: string, value: unknown): unknown => (typeof value === 'bigint' ? value.toString() : value);
+export const bigintSafe = (_key: string, value: unknown): unknown => (typeof value === 'bigint' ? value.toString() : value);
 
-export const jsonBody = (res: Response, status: number, body: unknown) => res.status(status).type('application/json').send(JSON.stringify(body, bigintSafe));
+/**
+ * The body leaves through `res.json`, not through `res.send` of a string I built: `audit.middleware.ts` wraps `res.json` to capture the envelope and diff it,
+ * and a serialiser that bypassed that hook would record `changes: null` on every audited route - a 500 on one route traded for the silent loss of what
+ * changed on all of them. The replacer is installed once, on the app (`app.set('json replacer', bigintSafe)`), so it reaches every `res.json` including a
+ * route that bypasses the envelope.
+ */
+export const jsonBody = (res: Response, status: number, body: unknown) => res.status(status).json(body);
 
 export const successResponse = <T>(res: Response, data: T, messageKey?: string, params?: Record<string, string | number>) => {
   const body: SuccessEnvelope<T> = { status: 'success', message: translate(res, messageKey, params), data };
