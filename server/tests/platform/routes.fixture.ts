@@ -200,6 +200,11 @@ export const PLATFORM_ROUTES: PlatformRoute[] = [
   { method: 'post', path: `/tenants/${UNKNOWN}/domains/${UNKNOWN}/disable`, key: 'tenants:domains', stepUp: true, body: { reason: 'matrix probe' } },
   { method: 'get', path: '/restore-drills', key: 'health:read' },
   { method: 'post', path: '/restore-drills', key: 'health:drill', stepUp: true, body: { performed_on: '2026-10-01', duration_minutes: 30, result: 'passed' } },
+  // 079 (WP-04 T031-03): the installation's registration. `tenants:create` may record it, `tenants:read` may read it, and the identifier is a probe
+  // value because a registration names an installation the fixture has not minted - the matrix asks who may call it, not whether this one exists.
+  { method: 'post', path: '/installations', key: 'tenants:create', body: { identifier: UNKNOWN, organization_id: UNKNOWN } },
+  { method: 'get', path: `/installations/${UNKNOWN}`, key: 'tenants:read' },
+  { method: 'delete', path: `/installations/${UNKNOWN}`, key: 'tenants:create' },
 ];
 
 
@@ -216,4 +221,6 @@ export const ACTION_FAMILIES_028 = [
   'lifecycle',
   // 035
   'identity',
+  // 079 (WP-04 T031-03)
+  'installation',
 ] as const;

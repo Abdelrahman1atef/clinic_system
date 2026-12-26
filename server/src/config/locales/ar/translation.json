@@ -517,6 +517,10 @@
     "restore_unavailable": "الرجوع من نسخة احتياطية مش ممكن يبدأ على الجهاز ده دلوقتي. السبب مكتوب في كارت الرجوع.",
     "restore_confirmation_invalid": "التأكيد ده مش صالح خلاص. بص على بيانات النسخة تاني وابدأ الرجوع من هناك.",
     "external_operation_not_found": "العملية الخارجية غير موجودة"
+    "installation_unknown": "لا يوجد تثبيت بهذا المعرّف",
+    "installation_registered_elsewhere": "هذا التثبيت مسجَّل لعيادة أخرى",
+    "organization_already_registered": "هذه العيادة تستضيف تثبيتاً آخر بالفعل",
+    "installation_not_registered": "هذا التثبيت غير مسجَّل لعيادة"
   },
   "messages": {
     "care_episode_taken_over": "تم نقل مسؤولية الزيارة بنجاح.",
@@ -801,7 +805,9 @@
     "procurement_order_committed": "تم إرسال الأمر إلى المورد",
     "procurement_order_revision_saved": "تم حفظ النسخة",
     "credit_requested": "تم طلب إشعار دائن",
-    "procurement_order_created": "تم إنشاء الأمر"
+    "procurement_order_created": "تم إنشاء الأمر",
+    "installation_registered": "تم تسجيل التثبيت",
+    "installation_unregistered": "تم إلغاء تسجيل التثبيت"
   },
   "validation": {
     "required": "يجب إدخال {{field}}",
