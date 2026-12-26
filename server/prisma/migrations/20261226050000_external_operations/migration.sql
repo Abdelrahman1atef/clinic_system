@@ -31,6 +31,9 @@ CREATE TABLE "external_operations" (
 -- idempotency real rather than a convention the caller is trusted to follow.
 CREATE UNIQUE INDEX "external_operations_organization_id_kind_idempotency_key_key"
   ON "external_operations"("organization_id", "kind", "idempotency_key");
+-- The key a transition row points at: a composite foreign key needs the pair to be unique, and making it unique is what lets the child's
+-- `organization_id` be constrained to its parent's instead of merely written next to it.
+CREATE UNIQUE INDEX "external_operations_organization_id_id_key" ON "external_operations"("organization_id", "id");
 CREATE INDEX "external_operations_organization_id_state_idx" ON "external_operations"("organization_id", "state");
 CREATE INDEX "external_operations_organization_id_opened_at_idx" ON "external_operations"("organization_id", "opened_at");
 
@@ -57,8 +60,10 @@ CREATE INDEX "external_operation_events_operation_id_at_idx" ON "external_operat
 
 ALTER TABLE "external_operation_events" ADD CONSTRAINT "external_operation_events_organization_id_fkey"
   FOREIGN KEY ("organization_id") REFERENCES "organizations"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+-- Composite on purpose: a transition row cannot name a clinic other than its operation's, because there is no way to write the pair that the parent
+-- does not satisfy. The single-column version left that agreement to the writer.
 ALTER TABLE "external_operation_events" ADD CONSTRAINT "external_operation_events_operation_id_fkey"
-  FOREIGN KEY ("operation_id") REFERENCES "external_operations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  FOREIGN KEY ("organization_id", "operation_id") REFERENCES "external_operations"("organization_id", "id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 ALTER TABLE "external_operations" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "external_operations" FORCE ROW LEVEL SECURITY;

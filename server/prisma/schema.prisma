@@ -8025,6 +8025,8 @@ model ExternalOperation {
   events          ExternalOperationEvent[]
 
   @@unique([organization_id, kind, idempotency_key])
+  // The parent key the transition rows point at, so a child cannot name one clinic while its parent names another.
+  @@unique([organization_id, id])
   @@index([organization_id, state])
   @@index([organization_id, opened_at])
   @@map("external_operations")
@@ -8043,7 +8045,7 @@ model ExternalOperationEvent {
   actor_id        String?                 @db.Uuid
   at              DateTime                @default(now())
   organization    Organization            @relation(fields: [organization_id], references: [id], onDelete: Restrict)
-  operation       ExternalOperation       @relation(fields: [operation_id], references: [id], onDelete: Cascade)
+  operation       ExternalOperation       @relation(fields: [organization_id, operation_id], references: [organization_id, id], onDelete: Cascade)
 
   @@index([operation_id, at])
   @@map("external_operation_events")

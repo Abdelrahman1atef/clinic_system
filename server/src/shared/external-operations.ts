@@ -63,25 +63,36 @@ const record = (operation: { id: string; organization_id: string }, from: Extern
  * existing row knows it must not perform the side effect again.
  */
 export const open = async (input: OpenInput, c?: Client): Promise<{ operation: Operation; created: boolean }> => {
-  const existing = await client(c).externalOperation.findUnique({
-    where: { organization_id_kind_idempotency_key: { organization_id: input.organization_id, kind: input.kind, idempotency_key: input.idempotency_key } },
-    select: { ...select, organization_id: true },
-  });
+  const where = { organization_id_kind_idempotency_key: { organization_id: input.organization_id, kind: input.kind, idempotency_key: input.idempotency_key } };
+  const existing = await client(c).externalOperation.findUnique({ where, select: { ...select, organization_id: true } });
   if (existing) return { operation: existing, created: false };
 
-  const row = await client(c).externalOperation.create({
-    data: {
-      organization_id: input.organization_id,
-      kind: input.kind,
-      idempotency_key: input.idempotency_key,
-      provider: input.provider,
-      request_digest: input.request_digest ?? null,
-    },
-    select: { ...select, organization_id: true },
-  });
-  await record(row, null, 'pending', 'opened', null, null, c);
-  return { operation: row, created: true };
+  // Check-then-insert is a race, and a timeout is exactly what makes two overlapping calls likely: the first request may still be in flight when the
+  // caller retries. So the insert is allowed to lose the race and re-read the winner rather than surface a raw unique violation to the caller.
+  try {
+    const row = await client(c).externalOperation.create({
+      data: {
+        organization_id: input.organization_id,
+        kind: input.kind,
+        idempotency_key: input.idempotency_key,
+        provider: input.provider,
+        request_digest: input.request_digest ?? null,
+      },
+      select: { ...select, organization_id: true },
+    });
+    await record(row, null, 'pending', 'opened', null, null, c);
+    return { operation: row, created: true };
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    const winner = await client(c).externalOperation.findUnique({ where, select: { ...select, organization_id: true } });
+    if (!winner) throw error;
+    return { operation: winner, created: false };
+  }
 };
+
+/** P2002: the unique key was taken between the read and the write. Anything else is a real failure and is rethrown. */
+const isUniqueViolation = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && (error as { code?: string }).code === 'P2002';
 
 const current = async (id: string, organization_id: string, c?: Client) => {
   const row = await client(c).externalOperation.findFirst({ where: { id, organization_id }, select: { ...select, organization_id: true } });
@@ -90,9 +101,16 @@ const current = async (id: string, organization_id: string, c?: Client) => {
 };
 
 /** Counts the attempt before the request leaves: the number is the number of things that may have happened. */
-export const attempted = async (id: string, organization_id: string, c?: Client): Promise<Operation> =>
-  client(c).externalOperation.update({ where: { id }, data: { attempts: { increment: 1 } }, select });
+/** Counts the attempt against this clinic's operation: the update is scoped by `organization_id`, not by the id alone. */
+export const attempted = async (id: string, organization_id: string, c?: Client): Promise<Operation> => {
+  await current(id, organization_id, c);
+  return client(c).externalOperation.update({ where: { id }, data: { attempts: { increment: 1 } }, select });
+};
 
+/**
+ * The state change and its transition row are one transaction: a state change with no trail is the thing this table exists to prevent, and two
+ * statements are only atomic together inside one.
+ */
 const transition = async (
   id: string,
   organization_id: string,
@@ -100,21 +118,24 @@ const transition = async (
   detail: { reason?: string | null; evidence?: string | null; actor_id?: string | null; external_id?: string | null },
   c?: Client
 ): Promise<Operation> => {
-  const row = await current(id, organization_id, c);
-  if (!ALLOWED[row.state].includes(to)) throw new IllegalTransition(row.state, to);
-  const terminal = to === 'succeeded' || to === 'failed' || to === 'abandoned';
-  const updated = await client(c).externalOperation.update({
-    where: { id },
-    data: {
-      state: to,
-      last_error: to === 'failed' || to === 'uncertain' ? (detail.reason ?? null) : row.last_error,
-      external_id: detail.external_id ?? row.external_id,
-      ...(terminal ? { resolved_at: new Date() } : {}),
-    },
-    select,
-  });
-  await record(row, row.state, to, detail.reason ?? null, detail.evidence ?? null, detail.actor_id ?? null, c);
-  return updated;
+  const run = async (tx: Client): Promise<Operation> => {
+    const row = await current(id, organization_id, tx);
+    if (!ALLOWED[row.state].includes(to)) throw new IllegalTransition(row.state, to);
+    const terminal = to === 'succeeded' || to === 'failed' || to === 'abandoned';
+    const updated = await client(tx).externalOperation.update({
+      where: { id },
+      data: {
+        state: to,
+        last_error: to === 'failed' || to === 'uncertain' ? (detail.reason ?? null) : row.last_error,
+        external_id: detail.external_id ?? row.external_id,
+        ...(terminal ? { resolved_at: new Date() } : {}),
+      },
+      select,
+    });
+    await record(row, row.state, to, detail.reason ?? null, detail.evidence ?? null, detail.actor_id ?? null, tx);
+    return updated;
+  };
+  return c ? run(c) : db.$transaction(run);
 };
 
 export const succeeded = (id: string, organization_id: string, detail: { external_id?: string | null; evidence?: string | null }, c?: Client) =>

@@ -64,11 +64,36 @@ describe('external operation tracking (T041)', () => {
     expect(trail[2].reason).toContain('never received it');
   });
 
+  it('two overlapping opens on one key resolve to one row, and the loser reads the winner', async () => {
+    // The shape a timeout creates: the first request may still be in flight when the caller retries, so a check-then-insert would let both through
+    // and hand the second a raw unique violation. Both calls resolve, exactly one says it created the row, and the clinic has one operation.
+    const [a, b] = await Promise.all([
+      as(() => ops.open({ organization_id: ctx.organizationId, kind: 'message', idempotency_key: 'race-1', provider: 'whatsapp' })),
+      as(() => ops.open({ organization_id: ctx.organizationId, kind: 'message', idempotency_key: 'race-1', provider: 'whatsapp' })),
+    ]);
+
+    expect([a.created, b.created].filter(Boolean)).toHaveLength(1);
+    expect(a.operation.id).toBe(b.operation.id);
+    expect(await prisma.externalOperation.count({ where: { organization_id: ctx.organizationId, idempotency_key: 'race-1' } })).toBe(1);
+  });
+
+  it('counts an attempt only against its own clinic\'s operation', async () => {
+    const { operation } = await as(() => ops.open({ organization_id: ctx.organizationId, kind: 'other', idempotency_key: 'attempt-1', provider: 'x' }));
+    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Attempt clinic', email: 'ops-attempt@test.clinic', phone: '+201000000078' } });
+
+    // The parameter promises a scope, so it has to be one: under the bypass client an id-only update would write into another clinic's row.
+    const refusal = await runAsOrganization(other.id, () => ops.attempted(operation.id, other.id)).then(() => null, (e: Error) => e);
+    expect(refusal?.message).toMatch(/external_operation_not_found/);
+    const untouched = await prisma.externalOperation.findUnique({ where: { id: operation.id }, select: { attempts: true } });
+    expect(untouched?.attempts).toBe(0);
+  });
+
   it('lists what is unsettled, and another clinic sees none of it', async () => {
-    // What is unsettled after the cases above: `msg-1` never left pending, `pay-1` is uncertain. `inv-1` was resolved by the callback, `wh-1` was
-    // abandoned and `done-1` failed - all three settled, so none of them belongs on a list an operator works through.
+    // What is unsettled after the cases above: `msg-1` never left pending, `pay-1` is uncertain, and `race-1` / `attempt-1` were opened and never
+    // finished. `inv-1` was resolved by the callback, `wh-1` was abandoned and `done-1` failed - all settled, so none belongs on a list an operator
+    // works through.
     const mine = await as(() => ops.unresolved(ctx.organizationId));
-    expect(mine.map((o) => o.idempotency_key).sort()).toEqual(['msg-1', 'pay-1']);
+    expect(mine.map((o) => o.idempotency_key).sort()).toEqual(['attempt-1', 'msg-1', 'pay-1', 'race-1']);
 
     const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other clinic', email: 'ops-other@test.clinic', phone: '+201000000077' } });
     const theirs = await runAsOrganization(other.id, () => ops.unresolved(other.id));
