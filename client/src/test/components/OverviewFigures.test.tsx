@@ -20,6 +20,7 @@ const mocked = vi.mocked(reportsApi);
 const figure = (over: Partial<reportsApi.OverviewFigure> = {}): reportsApi.OverviewFigure => ({
   value: '115.00',
   source: 'revenue',
+  kind: 'money',
   level: 'branch',
   branch_id: 'branch-1',
   window: { from: '2026-02-01', to: '2026-02-10' },
@@ -118,6 +119,33 @@ describe('the overview on the dashboard', () => {
 
     expect(await screen.findByText(/one total in its report/)).toBeInTheDocument();
     expect(screen.queryByText('Breakdown')).toBeNull();
+  });
+
+  it('formats a figure by the kind the server declares, not by its name', async () => {
+    // The render that found this: `registrations = 18` drawn as 1800%, because the formatter looked for "ratio" in the key and "regis-tratio-ns" has one.
+    mocked.overview.mockResolvedValueOnce(
+      answer({
+        registrations: figure({ value: 18, source: 'patients', kind: 'count' }),
+        'totals.collection_ratio': figure({ value: 0.75, source: 'revenue', kind: 'rate' }),
+        'totals.collected': figure({ value: '158642.50', kind: 'money' }),
+      })
+    );
+    renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+
+    expect(await screen.findByTestId('figure-registrations')).toHaveTextContent('18');
+    expect(screen.getByTestId('figure-registrations')).not.toHaveTextContent('%');
+    expect(screen.getByTestId('figure-totals.collection_ratio')).toHaveTextContent('75%');
+    // Money keeps its own digits and gains the reader's separators: a five-figure balance has to be readable at a glance.
+    expect(screen.getByTestId('figure-totals.collected')).toHaveTextContent('158,642.50 SAR');
+  });
+
+  it('treats a number from a server that sends no kind as a count, never as a rate', async () => {
+    // An older server is the one case where the kind is missing. A count drawn as a count loses nothing; a count drawn as a rate invents a number.
+    mocked.overview.mockResolvedValueOnce(answer({ registrations: figure({ value: 18, source: 'patients', kind: undefined }) }));
+    renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+
+    expect(await screen.findByTestId('figure-registrations')).toHaveTextContent('18');
+    expect(screen.getByTestId('figure-registrations')).not.toHaveTextContent('%');
   });
 
   it('draws the rows behind a rate as the counts they are, not as percentages', async () => {

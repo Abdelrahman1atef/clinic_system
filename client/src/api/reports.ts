@@ -352,6 +352,12 @@ export const downloadCsv = async (path: ReportPath, params: Record<string, unkno
 export interface OverviewFigure {
   value: unknown;
   source: 'revenue' | 'outstanding' | 'appointments' | 'patients';
+  /**
+   * What the value counts in, declared by the server: clinic money, a number of things, or a 0-1 rate. Format from this, never from the key's name -
+   * `registrations` contains "ratio", and a formatter that decided by substring drew 18 registrations as 1800%. Absent from an older server, in which case
+   * a number is a count: drawing money as a count loses no digit, while drawing a count as a rate invents one.
+   */
+  kind?: 'money' | 'count' | 'rate';
   level: 'branch' | 'clinic';
   branch_id: string | null;
   /** `null` for a balance: `outstanding` is true as of now, and labelling it with a period would say it covers one. */
