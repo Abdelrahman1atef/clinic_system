@@ -17,6 +17,9 @@ import { billingWrites, fixClock, localInstant, newPatient, realClock } from './
  * - a period longer than the rule allows is **refused** by the validator rather than clamped, because a clamped window is a number that answers a
  *   different question than the one that was asked.
  *
+ * A balance is as of now, and that is the whole of it: a historical balance - what was owed at the end of a past period - would be a **separate report over
+ * the ledger**, not a mode of `outstanding`, and nothing here builds it.
+ *
  * The seeded figures: an invoice of 115.00 with 15.00 paid on 3 February, and one of 230.00 with nothing paid on 5 February - so collected is 15.00, billed
  * 345.00 and the balance as of now is 330.00, none of them zero by accident.
  */
@@ -55,7 +58,8 @@ describe('the composed answer over a week and a month (T081-03)', () => {
 
     for (const key of ['totals.billed', 'totals.net_billed', 'totals.collected']) {
       const summed = days.reduce((total, day) => total + money(day.figures[key]?.value ?? 0), 0);
-      expect({ key, week: money(week.figures[key].value), summed }).toEqual({ key, week: money(week.figures[key].value), summed: money(week.figures[key].value) });
+      // Stated once, in cents: the week is the days added up. A comparison of two object literals said the same thing in a form a reader had to decode.
+      expect({ key, summed }).toEqual({ key, summed: money(week.figures[key].value) });
     }
     // And the figures really do carry the week's window, so a screen cannot label them with a day.
     expect(week.figures['totals.collected'].window).toEqual({ from: '2026-02-02', to: '2026-02-08' });
@@ -96,6 +100,6 @@ describe('the composed answer over a week and a month (T081-03)', () => {
 
     // And the same rule the reports use for grouping: a day-by-day window longer than the rule allows is refused, not silently regrouped.
     const tooLongByDay = await request(app).get('/api/v1/reports/overview?from=2026-01-01&to=2026-06-30&group_by=day').set(bearer(ownerToken)).expect(422);
-    expect(tooLongByDay.body.error.length).toBeGreaterThan(0);
+    expect(tooLongByDay.body.error.map((entry: { field: string }) => entry.field)).toEqual(['group_by']);
   });
 });
