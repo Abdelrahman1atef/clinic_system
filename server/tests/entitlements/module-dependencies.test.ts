@@ -4,7 +4,7 @@ import { MODULES, missingPrerequisites, requiresOf, validateGraph, type ModuleDe
 /**
  * 079 WP-07 T066-01 (G10, FR-027): the dependency graph as data, refused at import and applied by the resolver.
  *
- * The mapping from master §9.3's twenty capabilities to registry keys is `specs/079-hybrid-local-first/work-packages/wp-07/spec.md` §3.2; these
+ * The mapping from master §9.3's twenty capabilities to registry keys is WP-07's spec §3.2 (the work package's own `spec.md`, section 3.2); these
  * cases assert the edges that table implies, not a copy of the table. The three refusals - unknown key, self-reference, cycle - are exercised on
  * fabricated graphs, because the real one is valid and a validator only proven on valid input proves nothing.
  */
