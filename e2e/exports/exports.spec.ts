@@ -27,6 +27,11 @@ for (const spec of REGISTRY) {
       let parsed: ParsedPdf;
       test.beforeAll(async () => {
         parsed = await parsePdf(new Uint8Array(readFileSync(file)));
+        // How many pages this export actually renders. Nothing else in the repository records it - the registry declares `pages` for
+        // 15 specs and no more, and the snapshot below compares page 1 alone - so a change confined to page 2 or later moves no
+        // snapshot and no check that can see it. Printed, not asserted: this is the measurement that says which documents have a
+        // page 2 at all, so the next patch can hold snapshots for those and not for the rest.
+        console.log(`export-pages ${spec.id} ${lang} ${parsed.pages.length}`);
       });
 
       for (const name of CHECK_NAMES) {
