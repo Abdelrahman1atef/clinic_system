@@ -21,7 +21,7 @@ Draft downstream specification, 2026-12-26. Written against master `ba2c0748`. T
 - T069 and T070: idempotent fulfilment, then grandfathering, refunds, cancellation and reactivation (§6).
 - The resolver's stage order as the one place the answer is decided, so the console, the API and a report cannot each resolve a different answer (§5).
 
-**Excluded.** No prices. No binding commercial policy: what a permanent right means legally, what a refund does to one, and what grace a lapsed subscription gets are the owner's decisions and are named in §10 rather than assumed. No store front-end beyond the surface §9.9 already names. No change to the hosted tenant state machine: `server/src/config/tenant-status.ts` and the subscription-to-clinic mapping are preserved, and a local refresh failure still never drives them (§9.8). No installer, backup or accounting work. No migration of any existing customer's rights: §9.8 stage 3 freezes existing agreements and T070 compares a proposed migration per customer.
+**Excluded.** No prices. No binding commercial policy: what a permanent right means, what a refund does to one, and what grace a lapsed subscription gets were answered by the owner on 26 December 2026 and are recorded in §10 - this slice does not apply them. No store front-end beyond the surface §9.9 already names. No change to the hosted tenant state machine: `server/src/config/tenant-status.ts` and the subscription-to-clinic mapping are preserved, and a local refresh failure still never drives them (§9.8). No installer, backup or accounting work. No migration of any existing customer's rights: §9.8 stage 3 freezes existing agreements and T070 compares a proposed migration per customer.
 
 **Release boundary.** WP-07 ships nothing to a clinic on its own. T065 is this document. T066, T129 and T130 are the contract; T067 to T070 are the implementation and the verification. The first clinic-visible effect is a module sold outside a plan, which needs T067 and T069 together, and the commercial release gate additionally needs COMM-04 and the pilot evidence WP-22 owns.
 
@@ -194,19 +194,20 @@ Proposed register updates, for WP-23 to apply rather than this document.
 - That `clinical.exchange` is sold inside another product rather than on its own. The master does not say.
 - That the store is the hosted surface §9.9 names, and that a local installation has no store at all.
 
-**Decisions only the owner can make.** None of these is answered here, and none blocks the mapping.
+**Decisions, answered by the owner on 26 December 2026.** Each was put to him with both answers and what follows from each; the reason is his, recorded so a later reader does not reopen what was closed.
 
-1. **What a permanent right is.** One-time purchase, a licence tied to a version, a licence tied to a machine, or a right that survives a move to a new host. T067 needs the answer; `data-model.md` §2 lists the three shapes and the one that survives the most answers.
-2. **OD-31 and the specialty condition.** MVP §25 P32 describes an enabled override without the specialty condition the running code applies. Preserve the stricter behaviour, as §9.8 stage 6 requires, until the owner decides.
-3. **OD-04, whether accounting is an add-on.** §3.3 finding 3. A capability no plan sells is either an add-on or a mistake.
-4. **What a refund does to a permanent right**, and what grace a lapsed recurring grant gets. §9.8 leaves the exact effects of expiry, refund, revocation and reactivation to explicit policy approval.
-5. **Whether a trial is a grant or a clinic status.** Today it is the second (`organizations.trial_ends_at`); §9.4 lists trial among the grant kinds. Both can be true, but only one of them is what T067 builds on.
+1. **What a permanent right is - it survives a move to a new host, scoped to the clinic.** A one-time purchase follows the clinic, not the machine and not the version: a customer is not at fault for a dead disk, and the data model keeps `version_rights` as a nullable value on a grant, so a paid major upgrade is a value rather than a new shape. T067 builds the grant with `scope = organization` and a nullable `ends_at` for `kind = permanent` only (`data-model.md` §2, option B).
+2. **OD-31, the specialty condition - the stricter rule stays.** An operator's override cannot enable a module outside the clinic's specialty. Widening later is one line; tightening after clinics have bought is a support conversation, and §9.8 stage 6 already required preserving the stricter behaviour.
+3. **OD-04, accounting - an add-on, not a plan key.** No seeded plan sells it and it gates a real module, so it is sold separately and needs a store entry and a grant path. **Its price is the owner's and is not set** - nothing in this package invents one.
+4. **Refunds and lapse - a 14-day grace window on both.** A refunded permanent right stops at the end of the window, and a lapsed recurring grant keeps working for the same 14 days before its keys switch off. Data is never deleted on either path, only access: a failed card must not switch a clinic off mid-morning.
+5. **A trial - the grant is the record, the clinic status is derived from it.** `organizations.trial_ends_at` keeps working for everything that reads it today, and the entitlement resolver reads the trial as a grant of kind `trial`, so "what is this clinic entitled to and why" has one answer in one place.
+6. **A price change - it applies from the renewal that follows the change, and the invoice keeps what was charged.** Changing what someone pays without them knowing is not acceptable and grandfathering a price forever is not either, so the change is visible on the next renewal and never retroactive to a period already billed. T130's snapshot columns carry the charged amount and the offer revision it came from.
 
-**Open, not blocked.** The mapping is complete without any of the five.
+**What these answers change in this package.** T067 builds to answers 1, 4 and 5; T130 to answer 6; the store surface to answer 3; nothing in the mapping in §3 changes, and no price is set by any of them.
 
 ## 11. Consistency check
 
-**Against the master.** T065 to T070 and T129 to T130 keep their owners, prerequisites and gap links; no task is created, moved or re-scoped. Master §9.3's twenty capabilities are all accounted for in §3.2, including the four that have no key. No decision is closed and no price is set.
+**Against the master.** T065 to T070 and T129 to T130 keep their owners, prerequisites and gap links; no task is created, moved or re-scoped. Master §9.3's twenty capabilities are all accounted for in §3.2, including the four that have no key. The six commercial decisions in §10 are closed by the owner's answers of 26 December 2026; no price is set by any of them.
 
 **Against the register.** T065's row is what this document set fills. The package state moves to *Partly present*, which the register already records for twelve packages whose modules are on master and whose tasks are not.
 
