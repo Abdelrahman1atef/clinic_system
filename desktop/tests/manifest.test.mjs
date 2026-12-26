@@ -1086,6 +1086,15 @@ test('the Windows window proof deliberately builds a shell fixture, not a host s
   assert.match(proof, /windows\/build-window-proof\.mjs/);
   assert.match(builder, /include: 'windows\/window-proof\.nsh'/);
   assert.match(builder, /artifactName: 'KelanCare-Window-Proof\.exe'/);
+  // One output directory, read from the builder and required in the proof, so the two cannot disagree. They did: the output moved to `dist-window-proof`
+  // and step 4 still opened the product's `dist\win-unpacked`, so the proof failed at its own unpacked build on the head a reviewer read.
+  const output = /const OUTPUT = '([^']+)'/.exec(builder);
+  assert.ok(output, 'the fixture builder names its output directory once, as a constant');
+  assert.ok(proof.includes(`Join-Path $desktop '${output[1]}'`), `the proof looks for the installer in ${output[1]}`);
+  assert.ok(
+    proof.includes(`Join-Path $desktop '${output[1]}\\win-unpacked\\KelanCare.exe'`),
+    `the proof opens the unpacked build in ${output[1]}\\win-unpacked`,
+  );
   assert.doesNotMatch(fixture, /install-host\.ps1|clinic-recovery/);
   assert.match(fixture, /!macro customInstall[\s\S]*?trust-root\.ps1/);
   assert.match(fixture, /!macro customUnInstall[\s\S]*?trust-root\.ps1" -Remove/);

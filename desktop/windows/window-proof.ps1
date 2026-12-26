@@ -476,8 +476,10 @@ try {
   $sha256 = ([System.Security.Cryptography.SHA256]::Create().ComputeHash($der)) | ForEach-Object { $_.ToString('X2') }
   $env:CLINIC_FINGERPRINT = $sha256 -join ':'
   Say "  the served root is $thumbprint, $($sha256 -join ':')"
-  $env:CLINIC_APP = Join-Path $desktop 'dist\win-unpacked\KelanCare.exe'
-  if (-not (Test-Path -LiteralPath $env:CLINIC_APP)) { Fail 4 'the unpacked build' $env:CLINIC_APP 'electron-builder --dir writes dist\win-unpacked.' }
+  # The fixture's own output directory, like the installer above it: it packages into `dist-window-proof`, so its unpacked build is there too. This
+  # line and its message still named the product's output directory after the move, and the proof failed at its own step 4 on the previous head.
+  $env:CLINIC_APP = Join-Path $desktop 'dist-window-proof\win-unpacked\KelanCare.exe'
+  if (-not (Test-Path -LiteralPath $env:CLINIC_APP)) { Fail 4 'the unpacked build' $env:CLINIC_APP 'electron-builder writes the unpacked build beside the installer, in the fixture output directory: dist-window-proof\win-unpacked.' }
   Push-Location $desktop
   try { Run 'npx' @('playwright', 'test', '--config', 'windows/playwright.config.mjs', 'untrusted.spec.mjs') 'the untrusted state' } finally { Pop-Location }
   Say '  it says untrusted, and shows the served fingerprint'
