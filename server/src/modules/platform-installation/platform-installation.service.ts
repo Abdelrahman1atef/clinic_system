@@ -39,7 +39,7 @@ export const register = async (input: { identifier: string; organizationId: stri
 
   await repo.register({ identifier: input.identifier, organizationId: input.organizationId, registeredBy: actor.id });
   const after = await repo.findByIdentifier(input.identifier);
-  if (!after) throw new AppError(500, 'errors.internal_error');
+  if (!after) throw new AppError(500, 'errors.internal_server_error');
   return { identifier: after.identifier, organization_id: after.organization_id as string, registered_at: after.registered_at, registered_by: after.registered_by };
 };
 

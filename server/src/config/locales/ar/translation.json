@@ -516,7 +516,7 @@
     "restore_backup_unknown": "النسخة الاحتياطية دي مش من النسخ اللي الجهاز ده يقدر يرجع منها. حدّث القائمة واختار واحدة منها.",
     "restore_unavailable": "الرجوع من نسخة احتياطية مش ممكن يبدأ على الجهاز ده دلوقتي. السبب مكتوب في كارت الرجوع.",
     "restore_confirmation_invalid": "التأكيد ده مش صالح خلاص. بص على بيانات النسخة تاني وابدأ الرجوع من هناك.",
-    "external_operation_not_found": "العملية الخارجية غير موجودة"
+    "external_operation_not_found": "العملية الخارجية غير موجودة",
     "installation_unknown": "لا يوجد تثبيت بهذا المعرّف",
     "installation_registered_elsewhere": "هذا التثبيت مسجَّل لعيادة أخرى",
     "organization_already_registered": "هذه العيادة تستضيف تثبيتاً آخر بالفعل",
