@@ -41,7 +41,7 @@ T092-05: the list below is not a description of the tree, it is checked against 
 | `modules/support-session/support-session.service.ts` | A support session requested, approved, declined or ended | none | `system` |
 | `modules/trial/trial.service.ts` | A trial notice (started, ending, ended) | none | `system` |
 
-**What the table already shows and the row above did not:** the spec's §2 row named three files, and the tree has ten. Seven of them were not in the document, which is exactly the disagreement T092-05 exists to make impossible - the row was written from the ones a notification task touched, not from the ones that notify.
+**What the table shows and the row above did not.** The row named three files and the tree has **ten** creators. Of the three names, only `notification.listeners.ts` creates a notification: `notification.bills.ts` and `notification.activity.ts` contain no `createFor*` call at all - they are the helpers the listener calls to build a bill or an activity payload. So **one of the ten was named and nine were not**, and the row named two things that are not creators, which is the disagreement T092-05 exists to make impossible: the row was written from the files a notification task touched, not from the files that notify.
 
 ## 3. Findings
 
