@@ -90,8 +90,10 @@ describe('notification paging (#825)', () => {
     const next = await page(`?take=1&unread=true&cursor=${unread.body.data.next_cursor}`);
     expect(next.body.data.items).toHaveLength(1);
     expect(next.body.data.items[0].id).not.toBe(unread.body.data.items[0].id);
-    // The default list is its own stream over the same rows: one page of it, and the row the unread list opened with is in it.
+    // The default list is its own stream over the same rows: its first page is the newest row, which is the one the unread list opened with - the
+    // same row, reached without a filter, which is what "independently" has to mean if it means anything.
     const all = await page('?take=1');
     expect(all.body.data.items).toHaveLength(1);
+    expect(all.body.data.items[0].id).toBe(unread.body.data.items[0].id);
   });
 });
