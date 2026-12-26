@@ -277,21 +277,24 @@ describe('a restore that works', () => {
     // The case with no record was the one that mattered most: a process killed while `backup.sh` ran. What such a process leaves on disk is the journal
     // as it stood at the instant the child was spawned, so that is what this reads - `readJournal` from the file, as a later process would, not the
     // object in memory.
-    let atSpawn: ReturnType<typeof readJournal> | null = null;
+    // An array rather than a `let`: the journal is read inside the spawn callback, and a variable assigned only there is narrowed to its initial `null`
+    // by the compiler, which then calls the reads below dead code. The array says "written during the run, read after it" without a cast.
+    const atSpawn: Array<ReturnType<typeof readJournal>> = [];
     const run = harness({
       child: (child) => {
         if (!String(child.args[0] ?? '').endsWith('backup.sh')) return undefined;
-        atSpawn = readJournal(run.config);
+        atSpawn.push(readJournal(run.config));
         return { code: 0, timedOut: false, stdout: 'backup: ok 20261225T210000Z (hourly/20261225T210000Z.dump.age)\n', stderr: '' };
       },
     });
     const { record } = await runRestore(run.deps, input);
 
+    expect(atSpawn).toHaveLength(1);
     // Started and not finished: the attempt is there, with no result and no finish time.
-    expect(atSpawn?.record?.pre_restore_backup).toMatchObject({ outcome: 'running', finished_at: null, started_at: '2026-12-25T21:00:00.000Z' });
-    expect(atSpawn?.record?.pre_restore_backup?.attempt_id).toMatch(/[0-9a-f-]{36}/);
+    expect(atSpawn[0]?.record?.pre_restore_backup).toMatchObject({ outcome: 'running', finished_at: null, started_at: '2026-12-25T21:00:00.000Z' });
+    expect(atSpawn[0]?.record?.pre_restore_backup?.attempt_id).toMatch(/[0-9a-f-]{36}/);
     // The same attempt is the one the finished record names, so a reader can join the two rather than guess.
-    expect(atSpawn?.record?.pre_restore_backup?.attempt_id).toBe(record.pre_restore_backup?.attempt_id);
+    expect(atSpawn[0]?.record?.pre_restore_backup?.attempt_id).toBe(record.pre_restore_backup?.attempt_id);
     expect(record.pre_restore_backup?.outcome).toBe('success');
     expect(record.pre_restore_backup?.finished_at).toBe('2026-12-25T21:00:00.000Z');
   });
