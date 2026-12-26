@@ -1,5 +1,9 @@
 {
   "accounting": {
+    "storage_location_not_found": "That storage location does not exist",
+    "storage_location_wrong_branch": "That storage location belongs to another branch",
+    "storage_location_insufficient": "That storage location does not hold that much of this item",
+    "storage_location_missing": "This branch has no storage location to put stock in",
     "account_not_found": "The account you picked is not in this clinic's book.",
     "accrual_accounts_invalid": "The accrual accounts you picked are not valid for this entry.",
     "allocation_draft_exists": "This treatment plan already has a draft allocation.",

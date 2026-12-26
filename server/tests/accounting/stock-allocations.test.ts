@@ -2,18 +2,17 @@ import type { Prisma } from '@prisma/client';
 import { disconnectDb, prisma, seedReferenceRows } from '../setup/db';
 import { runAsOrganization } from '../../src/shared/request-context';
 import { withRequestOrganization } from '../../src/config/db';
-import { createStockItem, createSupplier, receiveStock, reconcileStockAllocations } from '../../src/modules/accounting/costs.service';
+import { createStockItem, createSupplier, receiveStock, recordStockMovement, reconcileStockAllocations } from '../../src/modules/accounting/costs.service';
 import * as warehouse from '../../src/modules/warehouse/warehouse.service';
 
 /**
- * 079 WP-16 T100-02 (G58, FR-061, INV-01): a location's stock is a view of the branch balance, never a second balance that can drift.
+ * 079 WP-16 T100-02 and T101-01 (G58, FR-061, INV-01): a location's stock is a view of the branch balance, never a second balance that can drift.
  *
- * The invariant is arithmetic: for each branch balance, the allocations under it add up to that balance's quantity. The valuation is not part of
- * the sum because an allocation carries none - it cannot disagree with the balance about money, only about where the quantity sits.
+ * T100-02 built the model and the measurement: the allocations under a balance must add up to that balance's quantity, and a difference is reported
+ * with the rows named rather than written away. T101-01 makes the writes that keep it true - a receipt lands on the shelf it names, a consumption
+ * leaves the shelf it names, and both happen in the transaction that moves the balance, so the sum is never wrong between two commits.
  *
- * The allocation rows are written here with `prisma` rather than through a service, and that is not a shortcut: T101 owns the writes, this task
- * owns the model and the query that proves the writes come out even. A test that could only produce a balanced state by calling the code under
- * test would prove nothing about the arithmetic.
+ * The valuation is not part of the sum: an allocation carries quantity only, so it cannot disagree with the balance about money (master §14.2).
  *
  * Needs the database.
  */
@@ -36,78 +35,157 @@ const makeClinic = async (name: string) => {
 const asClinic = <T>(organizationId: string, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
   runAsOrganization(organizationId, () => withRequestOrganization(organizationId, work));
 
-/** A clinic with a book, one item, one branch holding `quantity_milli` of it, and two shelves to spread it over. */
-const stockedClinic = async (name: string, quantity_milli: string) => {
+/** A clinic with a book, one item, a supplier and two shelves, ready for a receipt that says where the stock goes. */
+const clinic = async (name: string) => {
   const { organization, branch, owner } = await makeClinic(name);
   const actor = { id: owner.id, organization_id: organization.id };
   const item = await asClinic(organization.id, (tx) =>
     createStockItem(tx, { organizationId: organization.id, actorId: owner.id, sku: 'GLOVE-M', name: 'Gloves, medium', unit: 'box' }));
   const supplier = await asClinic(organization.id, (tx) =>
     createSupplier(tx, { organizationId: organization.id, actorId: owner.id, code: 'SUP-1', name: 'Dental supply' }));
-  await asClinic(organization.id, (tx) => receiveStock(tx, {
-    organizationId: organization.id, actorId: owner.id, idempotencyKey: `receipt-${item.id}`,
-    body: { supplier_id: supplier.id, branch_id: branch.id, receipt_number: 'R-1', received_on: '2026-12-01',
-      lines: [{ item_id: item.id, quantity_milli, unit_cost_minor: '1500' }] },
-  }));
-  // Through the real service, inside the clinic's own request context: the warehouse module reads with the application client, so a call without
-  // the organisation set is answered `branch_not_found` rather than by the branch it was given.
-  const warehouseRow = await asClinic(organization.id, () => warehouse.create({ branch_id: branch.id, code: 'MAIN', name: 'Main store' }, actor, meta));
-  const shelf = await asClinic(organization.id, () => warehouse.createLocation({ warehouse_id: warehouseRow.id, code: 'A1', name: 'Aisle 1' }, actor, meta));
-  const second = await asClinic(organization.id, () => warehouse.createLocation({ warehouse_id: warehouseRow.id, code: 'A2', name: 'Aisle 2' }, actor, meta));
+  // Through the real service, inside the clinic's own request context: the warehouse module reads with the application client, so a call without the
+  // organisation set is answered `branch_not_found` rather than by the branch it was given.
+  const store = await asClinic(organization.id, () => warehouse.create({ branch_id: branch.id, code: 'MAIN', name: 'Main store' }, actor, meta));
+  const shelf = await asClinic(organization.id, () => warehouse.createLocation({ warehouse_id: store.id, code: 'A1', name: 'Aisle 1' }, actor, meta));
+  const second = await asClinic(organization.id, () => warehouse.createLocation({ warehouse_id: store.id, code: 'A2', name: 'Aisle 2' }, actor, meta));
   const book = await prisma.accountingBook.findUniqueOrThrow({ where: { organization_id: organization.id } });
-  const allocate = (storage_location_id: string, quantity_milli: bigint) => prisma.accountingStockAllocation.create({
-    data: { organization_id: organization.id, book_id: book.id, item_id: item.id, branch_id: branch.id, storage_location_id, quantity_milli },
-  });
-  return { organization, branch, owner, item, book, shelf, second, allocate };
+
+  const receive = (quantity_milli: string, storage_location_id?: string, key = 'R-1') => asClinic(organization.id, (tx) => receiveStock(tx, {
+    organizationId: organization.id, actorId: owner.id, idempotencyKey: `receipt-${key}`,
+    body: { supplier_id: supplier.id, branch_id: branch.id, receipt_number: key, received_on: '2026-12-01',
+      lines: [{ item_id: item.id, quantity_milli, unit_cost_minor: '1500', ...(storage_location_id ? { storage_location_id } : {}) }] },
+  }));
+  const move = (kind: 'consumption' | 'write_down' | 'transfer', quantity_milli: string, storage_location_id?: string, extra: { target_branch_id?: string; target_storage_location_id?: string } = {}) =>
+    asClinic(organization.id, (tx) => recordStockMovement(tx, {
+      organizationId: organization.id, actorId: owner.id, idempotencyKey: `movement-${kind}-${quantity_milli}`,
+      body: { branch_id: branch.id, movement_kind: kind, effective_day: '2026-12-02', reason: 'test',
+        ...extra,
+        lines: [{ item_id: item.id, quantity_milli, ...(storage_location_id ? { storage_location_id } : {}) }] },
+    }));
+  const allocatedAt = async (storage_location_id: string) => (await prisma.accountingStockAllocation.findFirst({
+    where: { organization_id: organization.id, item_id: item.id, storage_location_id }, select: { quantity_milli: true } }))?.quantity_milli ?? 0n;
+  const reconcile = () => asClinic(organization.id, (tx) => reconcileStockAllocations(tx, organization.id));
+
+  return { organization, branch, owner, item, supplier, store, shelf, second, book, receive, move, allocatedAt, reconcile };
 };
 
 describe('the allocation detail against the branch balance (079 WP-16 T100-02)', () => {
-  it('reconciles when the allocations under a balance add up to it', async () => {
-    const clinic = await stockedClinic('Allocation balanced clinic', '5000');
-    await clinic.allocate(clinic.shelf.id, 3000n);
-    await clinic.allocate(clinic.second.id, 2000n);
-
-    const report = await asClinic(clinic.organization.id, (tx) => reconcileStockAllocations(tx, clinic.organization.id));
-
-    expect(report).toEqual({ checked: 1, balanced: 1, differences: [] });
-  });
-
   it('reports a difference with the rows named, and writes no adjusting row', async () => {
-    const clinic = await stockedClinic('Allocation short clinic', '5000');
-    await clinic.allocate(clinic.shelf.id, 4000n);
-    const before = await prisma.accountingStockAllocation.count({ where: { organization_id: clinic.organization.id } });
+    const c = await clinic('Allocation short clinic');
+    await c.receive('5000', c.shelf.id);
+    // A row nobody's write path produced: the measurement has to see it and report it, not explain it away.
+    await prisma.accountingStockAllocation.updateMany({ where: { organization_id: c.organization.id, storage_location_id: c.shelf.id },
+      data: { quantity_milli: 4000n } });
+    const before = await prisma.accountingStockAllocation.count({ where: { organization_id: c.organization.id } });
 
-    const report = await asClinic(clinic.organization.id, (tx) => reconcileStockAllocations(tx, clinic.organization.id));
+    const report = await c.reconcile();
 
     expect(report.checked).toBe(1);
     expect(report.balanced).toBe(0);
     expect(report.differences).toEqual([{
-      item_id: clinic.item.id, branch_id: clinic.branch.id,
-      balance_milli: '5000', allocated_milli: '4000', difference_milli: '1000',
+      item_id: c.item.id, branch_id: c.branch.id, balance_milli: '5000', allocated_milli: '4000', difference_milli: '1000',
     }]);
     // The finding is the report. A row written to make the sum come out would be the cover-up this query exists to catch.
-    expect(await prisma.accountingStockAllocation.count({ where: { organization_id: clinic.organization.id } })).toBe(before);
-  });
-
-  it('counts stock that was received and never put on a shelf as a difference, not as balanced', async () => {
-    const clinic = await stockedClinic('Allocation unplaced clinic', '2500');
-
-    const report = await asClinic(clinic.organization.id, (tx) => reconcileStockAllocations(tx, clinic.organization.id));
-
-    expect(report).toEqual({ checked: 1, balanced: 0, differences: [{
-      item_id: clinic.item.id, branch_id: clinic.branch.id,
-      balance_milli: '2500', allocated_milli: '0', difference_milli: '2500',
-    }] });
+    expect(await prisma.accountingStockAllocation.count({ where: { organization_id: c.organization.id } })).toBe(before);
   });
 
   it('is scoped to the caller\'s clinic: another clinic\'s allocations are not in its report', async () => {
-    const mine = await stockedClinic('Allocation scoped clinic', '1000');
-    const other = await stockedClinic('Allocation other clinic', '9000');
-    await other.allocate(other.shelf.id, 9000n);
+    const mine = await clinic('Allocation scoped clinic');
+    const other = await clinic('Allocation other clinic');
+    await mine.receive('1000', mine.shelf.id);
+    await other.receive('9000', other.shelf.id);
 
-    const report = await asClinic(mine.organization.id, (tx) => reconcileStockAllocations(tx, mine.organization.id));
+    const report = await mine.reconcile();
 
     expect(report.checked).toBe(1);
-    expect(report.differences.map((row) => row.item_id)).toEqual([mine.item.id]);
+    expect(report.differences).toEqual([]);
+    expect(await mine.allocatedAt(mine.shelf.id)).toBe(1000n);
+  });
+});
+
+describe('the writes that keep it true (079 WP-16 T101-01)', () => {
+  it('a receipt lands on the shelf it names, and the detail agrees with the balance in the same transaction', async () => {
+    const c = await clinic('Receipt to a shelf');
+    await c.receive('5000', c.shelf.id);
+
+    expect(await c.allocatedAt(c.shelf.id)).toBe(5000n);
+    expect(await c.allocatedAt(c.second.id)).toBe(0n);
+    expect(await c.reconcile()).toEqual({ checked: 1, balanced: 1, differences: [] });
+  });
+
+  it('a receipt that names no shelf lands on the branch\'s default, so the sum holds for a caller that never heard of locations', async () => {
+    const c = await clinic('Receipt with no shelf');
+    await c.receive('2500');
+
+    const rows = await prisma.accountingStockAllocation.findMany({ where: { organization_id: c.organization.id }, select: { quantity_milli: true } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].quantity_milli).toBe(2500n);
+    expect(await c.reconcile()).toEqual({ checked: 1, balanced: 1, differences: [] });
+  });
+
+  it('a consumption takes from the shelf it names, and both the balance and the detail move', async () => {
+    const c = await clinic('Consumption from a shelf');
+    await c.receive('5000', c.shelf.id);
+
+    await c.move('consumption', '2000', c.shelf.id);
+
+    expect(await c.allocatedAt(c.shelf.id)).toBe(3000n);
+    expect(await c.reconcile()).toEqual({ checked: 1, balanced: 1, differences: [] });
+  });
+
+  it('a transfer leaves one shelf and arrives on the other, and the two branches\' balances still agree with their detail', async () => {
+    const c = await clinic('Transfer between shelves');
+    const target = await prisma.branch.create({ data: { organization_id: c.organization.id, name: 'Second', code: 'B2' } });
+    const targetStore = await asClinic(c.organization.id, () => warehouse.create({ branch_id: target.id, code: 'MAIN', name: 'Main store' },
+      { id: c.owner.id, organization_id: c.organization.id }, meta));
+    const targetShelf = await asClinic(c.organization.id, () => warehouse.createLocation({ warehouse_id: targetStore.id, code: 'B1', name: 'Aisle 1' },
+      { id: c.owner.id, organization_id: c.organization.id }, meta));
+    await c.receive('4000', c.shelf.id);
+
+    await c.move('transfer', '1500', c.shelf.id, { target_branch_id: target.id, target_storage_location_id: targetShelf.id });
+
+    expect(await c.allocatedAt(c.shelf.id)).toBe(2500n);
+    expect(await c.allocatedAt(targetShelf.id)).toBe(1500n);
+    const report = await c.reconcile();
+    expect(report.checked).toBe(2);
+    expect(report.balanced).toBe(2);
+    expect(report.differences).toEqual([]);
+  });
+
+  it('refuses a shelf of another branch as a field failure, rather than putting stock on it', async () => {
+    const c = await clinic('Wrong branch shelf');
+    const other = await prisma.branch.create({ data: { organization_id: c.organization.id, name: 'Other', code: 'B3' } });
+    const otherStore = await asClinic(c.organization.id, () => warehouse.create({ branch_id: other.id, code: 'MAIN', name: 'Other store' },
+      { id: c.owner.id, organization_id: c.organization.id }, meta));
+    const otherShelf = await asClinic(c.organization.id, () => warehouse.createLocation({ warehouse_id: otherStore.id, code: 'C1', name: 'Elsewhere' },
+      { id: c.owner.id, organization_id: c.organization.id }, meta));
+
+    await expect(c.receive('1000', otherShelf.id)).rejects.toMatchObject({ status: 400,
+      details: [{ field: 'storage_location_id', key: 'accounting.storage_location_wrong_branch' }] });
+    // Nothing was written: the refusal is in the transaction that would have written the receipt.
+    expect(await prisma.accountingStockReceipt.count({ where: { organization_id: c.organization.id } })).toBe(0);
+  });
+
+  it('refuses to take more than the shelf holds, which is what keeps the sum from going negative', async () => {
+    const c = await clinic('Over-consumption');
+    // The branch holds enough and this shelf does not: 2000 in total, 1000 of it on A1. The balance check passes and the shelf check is what stops
+    // it, which is the case that would otherwise write the detail negative while the balance looked healthy.
+    await c.receive('1000', c.shelf.id, 'R-1');
+    await c.receive('1000', c.second.id, 'R-2');
+
+    await expect(c.move('consumption', '1500', c.shelf.id))
+      .rejects.toMatchObject({ status: 409, messageKey: 'accounting.storage_location_insufficient' });
+    expect(await c.allocatedAt(c.shelf.id)).toBe(1000n);
+    expect(await c.reconcile()).toEqual({ checked: 1, balanced: 1, differences: [] });
+  });
+
+  it('leaves the detail alone for a write-down, which changes value and not quantity', async () => {
+    const c = await clinic('Write-down');
+    await c.receive('3000', c.shelf.id);
+
+    await c.move('write_down', '3000', c.shelf.id);
+
+    expect(await c.allocatedAt(c.shelf.id)).toBe(3000n);
+    expect(await c.reconcile()).toEqual({ checked: 1, balanced: 1, differences: [] });
   });
 });
