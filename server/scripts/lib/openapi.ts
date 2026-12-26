@@ -118,6 +118,20 @@ const OPERATION_NOTES: Record<string, string> = {
     'The caller\'s own notifications, newest first by `(created_at, id)` and by nothing else. `unread` filters that order (`true` unread only, `false` read only); it does not sort it, and a client that wants unread first sorts the page it holds. Page with `cursor`: pass the `next_cursor` of the previous page back as `cursor`. A full page always carries a `next_cursor`, including the last full page - the request after it comes back empty, and that is how a client knows it reached the end. `skip` is still answered for installed clients and is deprecated: an offset over a list that reorders skips rows.',
 };
 
+/**
+ * Refusals a route answers by name that its shape does not imply. The generator reads the routes, so it can see a validation failure, a missing session, a
+ * permission gate and a path parameter's 404 - but not a refusal a service throws on purpose. Those are declared here, per route, by status, and land in the
+ * document with the same envelope as the rest: the point is that a screen branching on a code can find that code in the contract without the document being
+ * hand-written.
+ */
+const DECLARED_RESPONSES: Record<string, Record<string, string>> = {
+  'GET /api/v1/reports/overview/drill': {
+    '422':
+      'The figure is not one of the composed figures (`validation.invalid_value`), or the report behind it carries it as a single number with no breakdown or rows (`figure_has_no_depth`).',
+    '404': 'The report answered nothing for this figure (`figure_not_on_answer`), so there is nothing to open - the composed answer leaves that figure out rather than sending a null.',
+  },
+};
+
 /** A query parameter whose contract is not visible from its name and type. Same key shape as `DEPRECATED_QUERY`, for parameters that are still the
  * recommended way to call the route and therefore must not be marked deprecated. */
 const QUERY_NOTES: Record<string, string> = {
@@ -162,6 +176,25 @@ export const buildOpenApi = (routes: RegisteredRoute[]): Json => {
       return note ? { description: note } : undefined;
     };
     const body = fields.filter((f) => f.location === 'body');
+    // What the route's shape implies: a validation failure, a missing session, a permission gate, a path parameter's 404, the rate limit.
+    const implied: Json = {
+      '2XX': envelope('Success - the response envelope', 'SuccessEnvelope'),
+      ...(fields.length ? { '400': envelope('A field failed validation', 'ErrorEnvelope') } : {}),
+      ...(signedIn || platformSession ? { '401': envelope('No valid session', 'ErrorEnvelope') } : {}),
+      ...(permissions.length || platformPermission ? { '403': envelope('The session lacks a required permission', 'ErrorEnvelope') } : {}),
+      ...(pathParams.length ? { '404': envelope('The record does not exist (or belongs to another clinic)', 'ErrorEnvelope') } : {}),
+      ...(realm === 'clinic' || realm === 'public' ? { '429': envelope('Rate limit reached', 'ErrorEnvelope') } : {}),
+    };
+    // Plus the refusals the route answers by name, declared where the generator reads them rather than typed into the document by hand. A declared status
+    // the shape already implies keeps the shape's wording.
+    const responses: Json = {
+      ...implied,
+      ...Object.fromEntries(
+        Object.entries(DECLARED_RESPONSES[`${method.toUpperCase()} ${route.path}`] ?? {})
+          .filter(([status]) => !(status in implied))
+          .map(([status, description]) => [status, envelope(description, 'ErrorEnvelope')])
+      ),
+    };
     const operation: Json = {
       operationId,
       summary: `${method.toUpperCase()} ${route.path}`,
@@ -194,14 +227,7 @@ export const buildOpenApi = (routes: RegisteredRoute[]): Json => {
             },
           }
         : {}),
-      responses: {
-        '2XX': envelope('Success - the response envelope', 'SuccessEnvelope'),
-        ...(fields.length ? { '400': envelope('A field failed validation', 'ErrorEnvelope') } : {}),
-        ...(signedIn || platformSession ? { '401': envelope('No valid session', 'ErrorEnvelope') } : {}),
-        ...(permissions.length || platformPermission ? { '403': envelope('The session lacks a required permission', 'ErrorEnvelope') } : {}),
-        ...(pathParams.length ? { '404': envelope('The record does not exist (or belongs to another clinic)', 'ErrorEnvelope') } : {}),
-        ...(realm === 'clinic' || realm === 'public' ? { '429': envelope('Rate limit reached', 'ErrorEnvelope') } : {}),
-      },
+      responses,
     };
     const key = openApiPath(route.path);
     (paths[key] ??= {})[method] = operation;
