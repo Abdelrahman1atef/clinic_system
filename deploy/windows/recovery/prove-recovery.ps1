@@ -263,6 +263,10 @@ $hostBin = Join-Path $InstallRoot 'Host\bin'
 $cli = Join-Path $BundleRoot 'server\dist\cli\clinic-recovery.js'
 $bootstrapCli = Join-Path $BundleRoot 'server\dist\cli\bootstrap.js'
 $recoveryDir = Join-Path $DataRoot 'Recovery'
+# The queue the product writes requests into and the service answers into. Set here because stage 3 asks the service for a backup, and
+# `Publish-RecoveryRequest` writes into `$queue`.
+$queue = Join-Path $recoveryDir 'requests'
+$resultsDir = Join-Path $queue 'results'
 $heartbeat = Join-Path $recoveryDir 'backup-heartbeat'
 $stateFile = Join-Path $recoveryDir 'state.json'
 
@@ -374,6 +378,69 @@ if ($access.Code -ne 0) {
 }
 
 # 3 - a clinic, and a real backup of it
+# The service's own backup, asked for the way the product asks for one: a `backup_now` request in the queue the API writes to. The service claims it, runs
+# the tick as itself - not as the runner, which is what every other backup in this file does - and answers with the attempt it ran. Everything asserted
+# here is read from what the service produced, never from what it was asked to do.
+#
+# This is a function because it is asked for twice: the first run uploads the synthetic document, and the second uploads the same one again. A replace is
+# the case that matters - rclone writes `x.partial` and renames it over `x.age`, which needs delete on the file it replaces - and it is the case a fresh
+# file name per run hides completely. That gap is how the service's own backups could fail on every run after the first while this leg stayed green.
+function Invoke-ServiceBackup {
+  param([string]$What)
+  try {
+    $dumpsBefore = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age' -ErrorAction Stop | Select-Object -ExpandProperty Name)
+  }
+  catch {
+    Fail 3 'the hourly directory to be listable before the service is asked' ($_.Exception.Message) 'The set of names before and after is the evidence that the service wrote a dump; a directory this proof cannot list is not evidence of anything, and stage 3 has already proved a dump is in it.'
+  }
+  $request = Publish-RecoveryRequest -Operation 'backup_now' -Value '' -Operator 'prove-recovery@clinic.example' -Reason ('the CI leg: ' + $What)
+  $deadline = (Get-Date).AddMinutes(5)
+  $answer = $null
+  $resultFile = Join-Path $resultsDir ($request + '.json')
+  while ((Get-Date) -lt $deadline) {
+    Start-Sleep -Seconds 5
+    if (-not (Test-Path -LiteralPath $resultFile)) { continue }
+    try { $answer = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json }
+    catch { Say ('    ' + $resultFile + ' is there but not readable yet: ' + $_.Exception.Message); continue }
+    if ($null -ne $answer) { break }
+  }
+  if ($null -eq $answer) {
+    Fail 3 ('the service to answer the backup it was asked for (' + $What + ')') ('no result for ' + $request + ' in ' + $resultsDir) 'The service claims requests between runs and writes a result for each. No result means it never claimed it: read its log, and Recovery\requests for the file.'
+  }
+  if ($answer.state -ne 'applied' -or [string]$answer.detail -notlike '*success*') {
+    # The summary line is not enough to act on, and the first run of this assertion proved it: it said `upload-document, documents: 0`, which is the same
+    # sentence whether the account could not read a document or could not write the target. So a failure here carries the service's own log and the ACL of
+    # the directory the run died in, because those two answers are the whole diagnosis and neither is in the summary.
+    $evidence = ''
+    $logsDir = Join-Path $DataRoot 'Logs'
+    foreach ($name in @('clinic-recovery.err.log', 'clinic-recovery.out.log', 'clinic-recovery.log')) {
+      $logFile = Join-Path $logsDir $name
+      if (Test-Path -LiteralPath $logFile) {
+        $evidence = $evidence + "`n--- " + $logFile + " (last 40 lines) ---`n" + ((Get-Content -LiteralPath $logFile -Tail 40) -join "`n")
+      }
+    }
+    if ($evidence -eq '') { $evidence = "`n(no service log under " + $logsDir + ")" }
+    $filesDir = Join-Path $TargetDir 'files'
+    $aclText = 'the files directory does not exist yet'
+    if (Test-Path -LiteralPath $filesDir) { $aclText = (Invoke-Native -Exe 'icacls.exe' -ArgList @($filesDir) -Quiet).Output }
+    # The state file, read directly: `Get-RecoveryStatus` fails the step when it cannot parse its answer, and a failure path must not be able to fail.
+    $stateText = '(no state file at ' + $stateFile + ')'
+    if (Test-Path -LiteralPath $stateFile) { $stateText = (Get-Content -LiteralPath $stateFile -Raw) }
+    Fail 3 ('the run the service performed to have succeeded (' + $What + ')') ([string]$answer.state + ' / ' + [string]$answer.detail) ('The result is at ' + $resultsDir + '. The service''s log and the ACL of ' + $filesDir + ' follow, because a run that dies on a document after uploading the dump is either the account or the fixture, and the summary line cannot say which.' + $evidence + "`n--- icacls " + $filesDir + " ---`n" + $aclText + "`n--- state ---`n" + $stateText)
+  }
+  $dumpsAfter = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+  $newDumps = @($dumpsAfter | Where-Object { $dumpsBefore -notcontains $_ })
+  if ($newDumps.Count -lt 1) {
+    Fail 3 ('a backup the service wrote by itself (' + $What + ')') ('before: [' + ($dumpsBefore -join ', ') + '] after: [' + ($dumpsAfter -join ', ') + ']') 'Nothing was run on the command line between the request and this check, so the only process that could have written one is the service.'
+  }
+  $beat = Get-Content -LiteralPath $heartbeat -Raw | ConvertFrom-Json
+  if ($beat.outcome -ne 'success') { Fail 3 ('the heartbeat of the service''s run to say success (' + $What + ')') ($beat | ConvertTo-Json -Compress) 'The service writes the heartbeat after every attempt it performs.' }
+  if ($beat.attempt_id -ne [string]$answer.attempt_id) {
+    Fail 3 ('the heartbeat to be the attempt the service answered with (' + $What + ')') ('heartbeat ' + $beat.attempt_id + ', result ' + [string]$answer.attempt_id) 'Two different attempt ids mean the dump and the answer came from different runs.'
+  }
+  return $newDumps
+}
+
 Head 3 'a clinic, created by the product, and two real backups of it: one from the CLI, one from the service'
 # T092: the installation has no clinic until somebody makes one, and on this runner nothing does - `native-stack.ps1` brings up PostgreSQL, the schema
 # and the API, and stops there. The restore leg then had nothing to restore and no user to come back, and the honest fix is the product's own creation
@@ -422,72 +489,22 @@ if ($status.Code -ne 0) { Fail 3 '`clinic-recovery status` to exit 0 after a goo
 if ($status.Json.verdict -ne 'ok') { Fail 3 'the verdict to be ok' $status.Json.verdict 'The service answered something other than ok after a successful run.' }
 Say ('    status: ' + $status.Json.verdict)
 
-# The hole this file had until the service was asked to do it: every backup in it was `clinic-recovery once`, run by the runner's own account. The suite
-# proved an administrator can take a backup, and never proved that the account which takes them in a clinic can - the key grant in stage 1 is what makes
-# the second possible, and this is what notices if it breaks again. `backup_now` is the product's own trigger (the API publishes the same request when
-# somebody asks for a backup in the product), so the service claims it, runs the tick as itself and answers with the attempt it ran.
-# By name, not by count: a count is a check that depends on a fact outside itself - it is safe only while nothing else deletes a dump in the same window,
-# and the day retention becomes count-based it quietly stops being able to fail. The set of names before and after cannot be defeated that way.
-try {
-  $serviceDumpsBefore = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age' -ErrorAction Stop | Select-Object -ExpandProperty Name)
+# The service's own backups: the first uploads the synthetic document, the second uploads the same document again and has to replace it.
+$firstDump = Invoke-ServiceBackup -What 'the first backup, which uploads the synthetic document'
+Say ('    the service took a backup as itself: ' + ($firstDump -join ', '))
+$secondDump = Invoke-ServiceBackup -What 'a second backup of the same document, which has to replace the copy already on the disk'
+Say ('    and a second one, replacing the document it already uploaded: ' + ($secondDump -join ', '))
+# One copy on the disk, not two: a replace that silently writes beside the old file is a mirror that is really a pile, and retention would spend its life
+# deleting duplicates of the same document.
+$uploaded = @(Get-ChildItem -LiteralPath (Join-Path $TargetDir 'files') -Recurse -Filter ($syntheticName + '.age') -ErrorAction SilentlyContinue)
+if ($uploaded.Count -ne 1) {
+  Fail 3 'one encrypted copy of the document on the disk after two backups' ([string]$uploaded.Count + ' copies') 'Two runs uploaded the same document. One copy means the second replaced the first, which is what rclone does when the account may delete the file it replaces; two means the account may create but not replace, and every nightly backup after the first would fail on a real clinic.'
 }
-catch {
-  Fail 3 'the hourly directory to be listable before the service is asked' ($_.Exception.Message) 'The set of names before and after is the evidence that the service wrote a dump; a directory this proof cannot list is not evidence of anything, and stage 3 has already proved a dump is in it.'
-}
-# `Publish-RecoveryRequest` writes into `$queue`, which the later stages set for themselves; without it the request would land in a directory named after
-# the working directory, and the service would never see it.
-$queue = Join-Path $recoveryDir 'requests'
-$resultsDir = Join-Path $queue 'results'
-$backupRequest = Publish-RecoveryRequest -Operation 'backup_now' -Value '' -Operator 'prove-recovery@clinic.example' -Reason 'the CI leg: the service takes a backup as itself, with nothing on the command line'
-$backupDeadline = (Get-Date).AddMinutes(5)
-$backupResult = $null
-while ((Get-Date) -lt $backupDeadline) {
-  Start-Sleep -Seconds 5
-  $resultFile = Join-Path $resultsDir ($backupRequest + '.json')
-  if (-not (Test-Path -LiteralPath $resultFile)) { continue }
-  try { $backupResult = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json }
-  catch { Say ('    ' + $resultFile + ' is there but not readable yet: ' + $_.Exception.Message); continue }
-  if ($null -ne $backupResult) { break }
-}
-if ($null -eq $backupResult) {
-  Fail 3 'the service to answer a backup_now request' ('no result for ' + $backupRequest + ' in ' + $resultsDir) 'The service claims requests between runs and writes a result for each. No result means it never claimed it: read its log, and `Recovery\requests` for the file.'
-}
-if ($backupResult.state -ne 'applied' -or [string]$backupResult.detail -notlike '*success*') {
-  # The summary line is not enough to act on, and the first run of this assertion proved it: it said `upload-document, documents: 0`, which is the same
-  # sentence whether the account could not read a document or could not write the target. So a failure here carries the service's own log and the ACL of
-  # the directory the run died in, because those two answers are the whole diagnosis and neither is in the summary.
-  $evidence = ''
-  $logsDir = Join-Path $DataRoot 'Logs'
-  foreach ($name in @('clinic-recovery.err.log', 'clinic-recovery.out.log', 'clinic-recovery.log')) {
-    $logFile = Join-Path $logsDir $name
-    if (Test-Path -LiteralPath $logFile) {
-      $evidence = $evidence + "`n--- " + $logFile + " (last 40 lines) ---`n" + ((Get-Content -LiteralPath $logFile -Tail 40) -join "`n")
-    }
-  }
-  if ($evidence -eq '') { $evidence = "`n(no service log under " + $logsDir + ")" }
-  $filesDir = Join-Path $TargetDir 'files'
-  $aclText = 'the files directory does not exist yet'
-  if (Test-Path -LiteralPath $filesDir) {
-    $aclText = (Invoke-Native -Exe 'icacls.exe' -ArgList @($filesDir) -Quiet).Output
-  }
-  # The state file, read directly: `Get-RecoveryStatus` fails the step when it cannot parse its answer, and a failure path must not be able to fail.
-  $stateText = '(no state file at ' + $stateFile + ')'
-  if (Test-Path -LiteralPath $stateFile) { $stateText = (Get-Content -LiteralPath $stateFile -Raw) }
-  Fail 3 'the run the service performed to have succeeded' ([string]$backupResult.state + ' / ' + [string]$backupResult.detail) ('The result is at ' + $resultsDir + '. The service''s log and the ACL of ' + $filesDir + ' follow, because a run that dies on a document after uploading the dump is either the account or the fixture, and the summary line cannot say which.' + $evidence + "`n--- icacls " + $filesDir + " ---`n" + $aclText + "`n--- state ---`n" + $stateText)
-}
-$serviceDumpsAfter = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
-$newDumps = @($serviceDumpsAfter | Where-Object { $serviceDumpsBefore -notcontains $_ })
-if ($newDumps.Count -lt 1) {
-  Fail 3 'a backup the service wrote by itself' ('before: [' + ($serviceDumpsBefore -join ', ') + '] after: [' + ($serviceDumpsAfter -join ', ') + ']') 'Nothing was run on the command line between the request and this check, so the only process that could have written one is the service.'
-}
-$beatAfter = Get-Content -LiteralPath $heartbeat -Raw | ConvertFrom-Json
-if ($beatAfter.outcome -ne 'success') { Fail 3 'the heartbeat of the service''s own run to say success' ($beatAfter | ConvertTo-Json -Compress) 'The service writes the heartbeat after every attempt it performs.' }
-if ($beatAfter.attempt_id -ne [string]$backupResult.attempt_id) {
-  Fail 3 'the heartbeat to be the attempt the service answered with' ('heartbeat ' + $beatAfter.attempt_id + ', result ' + [string]$backupResult.attempt_id) 'Two different attempt ids mean the dump and the answer came from different runs.'
-}
+Say ('    one copy of the document on the disk, written by the second run: ' + $uploaded[0].FullName)
 $serviceStatus = Get-RecoveryStatus -Step 3
-if ($serviceStatus.Json.verdict -ne 'ok') { Fail 3 'the status after the service''s own backup to read ok' $serviceStatus.Json.verdict 'The record of the run the service performed is the thing an operator reads.' }
-Say ('    the service took a backup as itself: ' + ($newDumps -join ', ') + ', attempt ' + $beatAfter.attempt_id + ', status ' + $serviceStatus.Json.verdict)
+if ($serviceStatus.Json.verdict -ne 'ok') { Fail 3 'the status after the service''s own backups to read ok' $serviceStatus.Json.verdict 'The record of the runs the service performed is the thing an operator reads.' }
+Say ('    status: ' + $serviceStatus.Json.verdict)
+
 
 # 4 - the disk that is not there, which is the failure a clinic never notices by itself
 Head 4 'the disk gone'
