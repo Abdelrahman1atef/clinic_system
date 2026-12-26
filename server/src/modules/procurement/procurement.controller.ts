@@ -36,3 +36,12 @@ export const commitOrder = async (req: Request, res: Response) =>
 
 export const startRevision = async (req: Request, res: Response) =>
   createdResponse(res, await procurementService.startRevision(req.params.id as string, req.body, orgOf(req), actorOf(req)), 'messages.procurement_order_revision_saved');
+
+export const listOrders = async (req: Request, res: Response) =>
+  successResponse(res, await procurementService.listOrders(orgOf(req), req.query.status as string | undefined));
+
+export const getOrder = async (req: Request, res: Response) =>
+  successResponse(res, await procurementService.getOrder(req.params.id as string, orgOf(req)));
+
+export const cancelRequest = async (req: Request, res: Response) =>
+  successResponse(res, await procurementService.cancel(req.params.id as string, orgOf(req), actorOf(req)), 'messages.procurement_request_cancelled');

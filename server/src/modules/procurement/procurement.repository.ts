@@ -34,7 +34,7 @@ export const findRequest = (db: Db, id: string, organization_id: string) =>
         orderBy: { received_on: 'asc' },
         select: {
           id: true, book_id: true, supplier_ref: true, supplier_name: true, currency: true,
-          freight_minor: true, discount_minor: true, status: true,
+          freight_minor: true, discount_minor: true, status: true, received_on: true, valid_until: true, note: true,
           lines: { select: { request_line_id: true, quantity_milli: true, unit: true, unit_price_minor: true } },
         },
       },
@@ -70,6 +70,57 @@ export const findOrder = (db: Db, id: string, organization_id: string) =>
       committed_at: true, supplier_ref: true, supplier_name: true, book_id: true,
       revisions: { orderBy: { revision_no: 'desc' }, take: 1, select: { id: true, revision_no: true, total_minor: true } },
       approvals: { orderBy: { decided_at: 'desc' }, take: 1, select: { revision_id: true, revision_no: true, decision: true } },
+    },
+  });
+
+/**
+ * The order header as a list row and as the guard reads it: the newest revision's number and total, and the newest decision.
+ * `findOrderDetail` below is the document; this is what a list needs and what `requireOrder` guards on.
+ */
+const ORDER_SELECT = {
+  id: true, organization_id: true, request_id: true, book_id: true, supplier_ref: true, supplier_name: true, currency: true,
+  status: true, current_revision_no: true, approved_revision_no: true, committed_at: true, created_at: true, updated_at: true,
+} as const;
+
+export const listOrders = (db: Db, organization_id: string, status?: string) =>
+  db.procurementOrder.findMany({
+    where: { organization_id, ...(status ? { status } : {}) },
+    select: {
+      ...ORDER_SELECT,
+      revisions: { orderBy: { revision_no: 'desc' }, take: 1, select: { revision_no: true, total_minor: true } },
+    },
+    orderBy: { created_at: 'desc' },
+    take: 200,
+  });
+
+/**
+ * One order as a document: every revision with its lines, and every decision taken on it. A purchase order that can only be
+ * written and never read back is not a record - the list above answers "which orders are open", this answers "what does this
+ * one say, what did it say before, and who approved it".
+ */
+export const findOrderDetail = (db: Db, id: string, organization_id: string) =>
+  db.procurementOrder.findFirst({
+    where: { id, organization_id },
+    select: {
+      ...ORDER_SELECT,
+      revisions: {
+        orderBy: { revision_no: 'desc' },
+        select: {
+          id: true, revision_no: true, currency: true, subtotal_minor: true, freight_minor: true, discount_minor: true,
+          total_minor: true, change_note: true, created_by: true, created_at: true,
+          lines: {
+            orderBy: { line_number: 'asc' },
+            select: {
+              id: true, line_number: true, catalog_item_id: true, description: true, quantity_milli: true, unit: true,
+              unit_price_minor: true, line_total_minor: true,
+            },
+          },
+        },
+      },
+      approvals: {
+        orderBy: { decided_at: 'desc' },
+        select: { id: true, revision_id: true, revision_no: true, decision: true, decided_by: true, decided_at: true, note: true },
+      },
     },
   });
 
