@@ -14,7 +14,7 @@ import { adminUser, doctorUser, receptionistUser } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import { addDays, localToday } from '../../utils/date';
 import * as reportsApi from '../../api/reports';
-import { dashboardAnswer } from '../components/reports/fixtures';
+import { dashboardAnswer, overviewAnswer } from '../components/reports/fixtures';
 import { accountantUser, doctorWithReports, ownerWithReports } from '../components/reports/users';
 import * as billingApi from '../../api/billing';
 
@@ -30,7 +30,9 @@ vi.mock('../../api/patients', async (importOriginal) => {
 });
 vi.mock('../../api/reports', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/reports')>();
-  return { ...actual, dashboard: vi.fn() };
+  // 079 WP-13 T081-01: the dashboard now composes the overview, so every suite that renders it has to answer that call - the guard that fails on an
+  // unmocked request stays strict rather than being relaxed.
+  return { ...actual, dashboard: vi.fn(), overview: vi.fn(async () => overviewAnswer()) };
 });
 vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), toCollect: vi.fn() }));
 vi.mock('../../api/coverage');

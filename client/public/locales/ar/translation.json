@@ -5052,7 +5052,8 @@
         "new_patients": "مرضى جدد",
         "returning": "مرضى عائدون",
         "registrations": "التسجيلات"
-      }
+      },
+      "load_failed": "تعذّر تحميل النظرة العامة."
     }
   },
   "exchange": {

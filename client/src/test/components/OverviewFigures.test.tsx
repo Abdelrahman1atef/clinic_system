@@ -117,16 +117,64 @@ describe('the overview on the dashboard', () => {
     expect(screen.queryByText('Breakdown')).toBeNull();
   });
 
-  it('shows nothing at all for a figure the report answered nothing for, and a plain failure for anything else', async () => {
+  it('draws the rows behind a rate as the counts they are, not as percentages', async () => {
+    // The figure is a rate; the rows under it are statuses. Deciding the row's format from the figure's key drew 2 completed appointments as 200%,
+    // which is a wrong number rather than a wrong label - so the row's own value decides, and a number there is a count.
+    mocked.overview.mockResolvedValue(answer({ no_show_rate: figure({ value: 0.25, source: 'appointments' }) }));
+    mocked.overviewDrill.mockResolvedValue({
+      generated_at: '2026-02-10T07:00:00.000Z',
+      scope: 'all',
+      currency: 'SAR',
+      filters: { from: '2026-02-01', to: '2026-02-10', branch_id: 'branch-1' },
+      figure: { key: 'no_show_rate', ...figure({ value: 0.25, source: 'appointments' }) },
+      rows: {
+        rows: [
+          { key: 'completed', label: null, value: 2 },
+          { key: 'no_show', label: null, value: 1 },
+        ],
+        total: 3,
+        truncated: false,
+      },
+      denominator: { path: 'settled', value: 3, from_rows: 3 },
+    });
+
+    renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+    // The figure itself is a rate and reads as one.
+    expect(await screen.findByTestId('figure-no_show_rate')).toHaveTextContent('25%');
+    await userEvent.click(screen.getByTestId('figure-no_show_rate'));
+
+    expect(await screen.findByText('completed')).toBeInTheDocument();
+    // 2 completed appointments, not 200%.
+    expect(screen.getByText('completed').closest('li')).toHaveTextContent('2');
+    expect(screen.queryByText('200%')).toBeNull();
+    expect(screen.getByText('no_show').closest('li')).toHaveTextContent('1');
+  });
+
+  it('says nothing rather than inventing a figure for a report that answered nothing, and says a failure is a failure', async () => {
+    // A figure the report answered nothing for is refused, and the screen shows neither a depth nor a failure: it simply has nothing to open.
     mocked.overviewDrill.mockRejectedValueOnce(refusal(404, 'figure_not_on_answer', 'nothing here'));
     renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
     await userEvent.click(await screen.findByTestId('figure-totals.collected'));
-    await waitFor(() => expect(screen.queryByText(/could not be loaded/)).toBeNull());
+    // Positive assertion first, so this cannot pass on the first tick before the refusal has been handled.
+    await waitFor(() => expect(mocked.overviewDrill).toHaveBeenCalledTimes(1));
     expect(screen.queryByText(/one total in its report/)).toBeNull();
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
 
-    // An error with no code is not a refusal this screen understands: it says so instead of guessing which one it was.
+    // An error with no code is not a refusal this screen understands: it says the detail failed rather than guessing which one it was.
     mocked.overviewDrill.mockRejectedValueOnce(new ApiError(500, 'boom'));
     await userEvent.click(screen.getByTestId('figure-totals.collected'));
     expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
+  });
+
+  it('tells a failed load apart from an empty answer', async () => {
+    // "Nothing to show" for a request that failed is a lie the reader cannot see through.
+    mocked.overview.mockRejectedValueOnce(new ApiError(500, 'boom'));
+    renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+    expect(await screen.findByText(/could not be loaded|overview could not be loaded/i)).toBeInTheDocument();
+    expect(screen.queryByText('Nothing to show for this period.')).toBeNull();
+
+    mocked.overview.mockResolvedValueOnce(answer({}));
+    renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+    expect(await screen.findByText('Nothing to show for this period.')).toBeInTheDocument();
   });
 });

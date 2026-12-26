@@ -6,7 +6,7 @@ import * as reportsApi from '../../api/reports';
 import { renderPage } from '../render';
 import { adminUser, receptionistUser } from '../mocks/api';
 import { localToday } from '../../utils/date';
-import { dashboardAnswer } from '../components/reports/fixtures';
+import { dashboardAnswer, overviewAnswer } from '../components/reports/fixtures';
 import { accountantUser, ownerWithReports } from '../components/reports/users';
 
 // 031: the dashboard's onboarding card — a clinic that did not sign up on its own shows none.
@@ -17,7 +17,9 @@ vi.mock('../../api/appointments', async (importOriginal) => {
 });
 vi.mock('../../api/reports', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/reports')>();
-  return { ...actual, dashboard: vi.fn() };
+  // 079 WP-13 T081-01: the dashboard now composes the overview, so every suite that renders it has to answer that call - the guard that fails on an
+  // unmocked request stays strict rather than being relaxed.
+  return { ...actual, dashboard: vi.fn(), overview: vi.fn(async () => overviewAnswer()) };
 });
 vi.mock('../../api/insurance-companies', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/insurance-companies')>()), list: vi.fn(async () => []) }));
 vi.mock('../../api/waitlist', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/waitlist')>()), list: vi.fn(async () => []) }));

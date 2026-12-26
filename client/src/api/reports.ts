@@ -386,7 +386,13 @@ export interface DrillAnswer {
   denominator?: { path: string; value: unknown; from_rows?: number };
 }
 
-export interface OverviewParams extends Range {
+/**
+ * The period is optional on purpose: without it the server resolves the same default every other report uses (the month so far in the clinic's zone).
+ * Making it required here would have been a client-side contract that the server does not have - and would push the dashboard into inventing dates.
+ */
+export interface OverviewParams {
+  from?: string;
+  to?: string;
   branch_id?: string;
   group_by?: GroupBy;
 }

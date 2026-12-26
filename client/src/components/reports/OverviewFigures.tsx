@@ -34,13 +34,26 @@ const LABELS: Record<string, string> = {
   registrations: 'registrations',
 };
 
-/** A figure's value in its own units: money as a 2-decimal string, a rate as a percentage, a count in the reader's digits. */
-const shown = (key: string, value: unknown, currency: string, language: string): string => {
+/**
+ * A figure in its own units: money as a 2-decimal string, a rate as a percentage, a count in the reader's digits.
+ *
+ * Only a **figure** may be a rate. The rows under it are counts and money - the statuses behind `no_show_rate` are 2 completed and 1 no-show, not 200%
+ * - so a row is formatted from its own value: a string is money, a number is a count. Deciding the format from the figure's key drew a rate's rows as
+ * percentages, which is a wrong number on the screen rather than a wrong label.
+ */
+const shownFigure = (key: string, value: unknown, currency: string, language: string): string => {
   if (typeof value === 'string') return `${value} ${currency}`;
   if (typeof value === 'number') {
     if (key.includes('rate') || key.includes('ratio')) return formatPercent(value, language);
     return formatNumber(value, language);
   }
+  return String(value ?? '');
+};
+
+/** A row of a drill: its own value decides. Money arrives as a 2-decimal string, a count as a number, and no row is a rate. */
+const shownRow = (value: unknown, currency: string, language: string): string => {
+  if (typeof value === 'string') return `${value} ${currency}`;
+  if (typeof value === 'number') return formatNumber(value, language);
   return String(value ?? '');
 };
 
@@ -60,6 +73,8 @@ export function OverviewFigures({ from, to, branchId }: OverviewFiguresProps) {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const [answer, setAnswer] = useState<reportsApi.OverviewAnswer | null>(null);
+  // A failed load and an empty answer are two different facts, and "nothing to show" for a failure is a lie a reader cannot see through.
+  const [failed, setFailed] = useState(false);
   const [drill, setDrill] = useState<Drill | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -68,10 +83,14 @@ export function OverviewFigures({ from, to, branchId }: OverviewFiguresProps) {
     void reportsApi
       .overview({ ...(from ? { from } : {}), ...(to ? { to } : {}), ...(branchId ? { branch_id: branchId } : {}) })
       .then((loaded) => {
-        if (live) setAnswer(loaded);
+        if (!live) return;
+        setAnswer(loaded);
+        setFailed(false);
       })
       .catch(() => {
-        if (live) setAnswer(null);
+        if (!live) return;
+        setAnswer(null);
+        setFailed(true);
       });
     return () => {
       live = false;
@@ -97,6 +116,7 @@ export function OverviewFigures({ from, to, branchId }: OverviewFiguresProps) {
     [from, to, branchId]
   );
 
+  if (failed) return <p className="text-sm text-danger">{t('reports.overview.load_failed')}</p>;
   if (!answer) return <EmptyState title={t('reports.overview.empty')} />;
   const entries = Object.entries(answer.figures);
   if (entries.length === 0) return <EmptyState title={t('reports.overview.empty')} />;
@@ -116,7 +136,7 @@ export function OverviewFigures({ from, to, branchId }: OverviewFiguresProps) {
             >
               <span className="text-sm text-text-faint">{t(`reports.overview.figures.${LABELS[key] ?? key}`)}</span>
               <span className="text-2xl font-semibold" data-testid={`figure-${key}`}>
-                {shown(key, figure.value, answer.currency, language)}
+                {shownFigure(key, figure.value, answer.currency, language)}
               </span>
               <span className="text-xs text-text-faint">
                 {/* A balance is true as of now; a period figure says which period, and the level says whose numbers these are. */}
@@ -138,10 +158,10 @@ export function OverviewFigures({ from, to, branchId }: OverviewFiguresProps) {
             <div>
               <h4 className="text-sm text-text-faint">{t('reports.overview.breakdown')}</h4>
               <ul className="flex flex-col gap-ds-1">
-                {drill.answer.breakdown.rows.map((row) => (
-                  <li key={row.key} className="flex justify-between text-sm">
+                {drill.answer.breakdown.rows.map((row, index) => (
+                  <li key={`${row.key}:${index}`} className="flex justify-between text-sm">
                     <span>{row.label ?? row.key}</span>
-                    <span>{shown(drill.key, row.value, drill.answer.currency, language)}</span>
+                    <span>{shownRow(row.value, drill.answer.currency, language)}</span>
                   </li>
                 ))}
               </ul>
@@ -151,10 +171,10 @@ export function OverviewFigures({ from, to, branchId }: OverviewFiguresProps) {
             <div>
               <h4 className="text-sm text-text-faint">{t('reports.overview.rows')}</h4>
               <ul className="flex flex-col gap-ds-1">
-                {drill.answer.rows.rows.map((row) => (
-                  <li key={row.key} className="flex justify-between text-sm">
+                {drill.answer.rows.rows.map((row, index) => (
+                  <li key={`${row.key}:${index}`} className="flex justify-between text-sm">
                     <span>{row.label ?? row.key}</span>
-                    <span>{shown(drill.key, row.value, drill.answer.currency, language)}</span>
+                    <span>{shownRow(row.value, drill.answer.currency, language)}</span>
                   </li>
                 ))}
               </ul>
