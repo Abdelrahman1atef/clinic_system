@@ -106,6 +106,9 @@ export const registry: ExportSpec[] = [
   {
     ...base,
     id: 'invoice-long',
+    // measured on the rendered document: it is two sheets (three for the statement), and the page-2/3 snapshots
+    // below hold the pages the suite used to ignore
+    pages: 2,
     title: 'Invoice, forty lines - the line table continues onto a second page (#463)',
     required: {
       en: [...patient.en, 'Invoice INV-2026-00099', 'Composite filling, tooth 11', 'Composite filling, tooth 18', num(4600, 'en'), num(4000, 'en'), num(600, 'en')],
@@ -172,6 +175,9 @@ export const registry: ExportSpec[] = [
   {
     ...base,
     id: 'statement',
+    // measured on the rendered document: it is two sheets (three for the statement), and the page-2/3 snapshots
+    // below hold the pages the suite used to ignore
+    pages: 3,
     title: 'Account statement, long, all providers (§12 rule 45; FR-013)',
     // 5 November 2026 = generated_at: the statement states the day its balances stand on
     required: {
@@ -291,6 +297,9 @@ export const registry: ExportSpec[] = [
   {
     ...base,
     id: 'business-report-revenue',
+    // measured on the rendered document: it is two sheets (three for the statement), and the page-2/3 snapshots
+    // below hold the pages the suite used to ignore
+    pages: 2,
     title: 'Business report: revenue (§15 rule 15)',
     required: {
       en: ['Revenue report', 'Report details', '1 – 3 Oct 2026', 'All branches', 'Billed and collected', 'By doctor', 'Sara Ali', 'Omar Hasan', 'By service', 'Composite filling', 'Night guard', 'By payment method', num(212.5, 'en')],

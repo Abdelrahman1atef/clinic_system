@@ -50,6 +50,9 @@ export const registry: ExportSpec[] = [
   },
   {
     id: 'detailed-report',
+    // measured on the rendered document: it is two sheets (three for the statement), and the page-2/3 snapshots
+    // below hold the pages the suite used to ignore
+    pages: 2,
     title: "Detailed doctor's report (§29)",
     size: 'A4',
     direction: 'bilingual',
@@ -85,6 +88,9 @@ export const registry: ExportSpec[] = [
   },
   {
     id: 'prescription-long',
+    // measured on the rendered document: it is two sheets (three for the statement), and the page-2/3 snapshots
+    // below hold the pages the suite used to ignore
+    pages: 2,
     title: 'Prescription, the longest note and direction, a PRN reason, three diagnoses (§28, A5 fit)',
     size: 'A5',
     direction: 'language',
@@ -102,6 +108,9 @@ export const registry: ExportSpec[] = [
   },
   {
     id: 'prescription-many',
+    // measured on the rendered document: it is two sheets (three for the statement), and the page-2/3 snapshots
+    // below hold the pages the suite used to ignore
+    pages: 2,
     title: 'Prescription, six medicines (§28, A5 fit)',
     size: 'A5',
     direction: 'language',

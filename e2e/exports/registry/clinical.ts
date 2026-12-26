@@ -46,6 +46,9 @@ export const registry: ExportSpec[] = [
   {
     ...base,
     id: 'perio-report',
+    // measured on the rendered document: it is two sheets (three for the statement), and the page-2/3 snapshots
+    // below hold the pages the suite used to ignore
+    pages: 2,
     title: 'Periodontal exam report (FR-021)',
     // the readings table's tooth codes (the fixture's 22 teeth, Universal) are identifiers: Western digits by FR-003
     identifiers: ['P-00001', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '18', '19', '20', '21', '28', '29', '30', '31'],
