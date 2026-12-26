@@ -57,6 +57,16 @@ case "$*" in
 esac
 exit 0`);
 
+// A remote whose document upload fails: the dump goes up, then the first document does not. `message` is what rclone writes to stderr about it, and
+// an empty one is the case that matters - a tool that dies under a permission error frequently says nothing at all.
+const remoteFailsDocuments = (message = '') => fake('rclone', `echo "rclone $*" >> "$FAKE_LOG"
+case "$*" in
+  *"lsf -R --files-only"*) printf 'a.age\\nb.age\\n' ;;
+  lsf*) : ;;
+  copyto*) case "$*" in *"/files/"*) ${message ? `printf '%s\\n' ${JSON.stringify(message)} >&2` : ':'}; exit 1 ;; esac ;;
+esac
+exit 0`);
+
 // `/manifest.mjs` is an absolute path inside the image, so the only way to let the run pass that step is a `node` that answers for it and defers to
 // the real one for the `-e` script `libpq_url` runs.
 const nodeDefers = () => fake('node', `case "$1" in -e) exec "${posix(process.execPath)}" "$@" ;; *) exit 0 ;; esac`);
@@ -248,6 +258,46 @@ describe('backup.sh records what the run did (T071-02)', () => {
     expect(status()).toMatchObject({ outcome: 'success', documents: 2 });
     expect(r.calls.filter((c) => c.includes('files/scan-1.pdf.age'))).toHaveLength(1);
     expect(r.calls.filter((c) => c.includes('files/scan-2.pdf.age'))).toHaveLength(1);
+  });
+
+  it('names the document and rclone\'s own line when a document upload fails (#600)', () => {
+    // The run used to say only `upload-document`, with documents: 0 - the same sentence whether the account could not read a document or could not write
+    // the target. The restore leg spent a round trip on that ambiguity, so the failure carries both facts: which document, and what rclone said.
+    const uploads = path.join(tmp, 'uploads');
+    fs.mkdirSync(uploads);
+    fs.writeFileSync(path.join(uploads, 'scan-1.pdf'), 'x');
+    dumpCompletes();
+    ageWritesCiphertext();
+    remoteFailsDocuments('ERROR : scan-1.pdf.age: Failed to copy: Access is denied.');
+    nodeDefers();
+    const r = run({ extraEnv: { CLINIC_UPLOAD_DIR: posix(uploads), FAKE_BYPASS_OK: 'ok-group' } });
+
+    expect(r.status).toBe(1);
+    expect(status()).toMatchObject({ outcome: 'failed', reason: 'upload-document' });
+    // The screen reads the row, the operator greps the alert: both carry the sentence, so they cannot disagree about it.
+    expect(inserts()[0]).toContain('upload-document');
+    expect(inserts()[0]).toContain("'scan-1.pdf: ERROR : scan-1.pdf.age: Failed to copy: Access is denied.'");
+    expect(r.stderr).toContain('"detail":"scan-1.pdf: ERROR : scan-1.pdf.age: Failed to copy: Access is denied."');
+  });
+
+  it('names the document alone when rclone dies without a word (#600)', () => {
+    // A silent tool is what an ACL or permission failure looks like, so this is the shape the detail was built for and the one it must not go quiet in:
+    // `scan-1.pdf: ` - a name and a colon - reads as a truncation, and the path is the fact the reader needs. Nothing is invented in place of the
+    // missing message; the reason code already says what failed.
+    const uploads = path.join(tmp, 'uploads');
+    fs.mkdirSync(uploads);
+    fs.writeFileSync(path.join(uploads, 'scan-1.pdf'), 'x');
+    dumpCompletes();
+    ageWritesCiphertext();
+    remoteFailsDocuments();
+    nodeDefers();
+    const r = run({ extraEnv: { CLINIC_UPLOAD_DIR: posix(uploads), FAKE_BYPASS_OK: 'ok-group' } });
+
+    expect(r.status).toBe(1);
+    expect(status()).toMatchObject({ outcome: 'failed', reason: 'upload-document' });
+    expect(inserts()[0]).toContain("'scan-1.pdf'");
+    expect(inserts()[0]).not.toContain('the tool gave no message');
+    expect(r.stderr).toContain('"detail":"scan-1.pdf"');
   });
 
   it('carries the attempt id and the scope into the row, the heartbeat and the output', () => {

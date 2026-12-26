@@ -510,7 +510,15 @@ if [ "$STORAGE_DRIVER" = "local" ] && [ -d "$LOCAL_UPLOAD_DIR" ]; then
     # above it uploaded fine cannot be acted on from that alone: the reader cannot tell a document the account cannot read from a target it cannot write,
     # and the CI leg spent a round trip on exactly that ambiguity.
     if ! rclone copyto "$WORK/document.age" "$BACKUP_REMOTE/files/$REL.age" 2>"$WORK/rclone.err"; then
-      fail_with_detail "upload-document" "$REL: $(grep -vi 'notice' "$WORK/rclone.err" 2>/dev/null | head -1 || true)"
+      # A silent tool is what an ACL or permission failure looks like, so the path has to stand on its own: with no message the detail would reach the
+      # record as a name and a colon, which reads as a truncation and leaves the reader no closer to the cause than the reason code alone. The path is
+      # the fact; `upload-document` already says what failed.
+      DOCUMENT_ERROR="$(grep -vi 'notice' "$WORK/rclone.err" 2>/dev/null | head -1 || true)"
+      if [ -n "$DOCUMENT_ERROR" ]; then
+        fail_with_detail "upload-document" "$REL: $DOCUMENT_ERROR"
+      else
+        fail_with_detail "upload-document" "$REL"
+      fi
     fi
     DOCUMENTS=$((DOCUMENTS + 1))
     # #222: written per document, so a run stopped halfway through the mirror records the documents it actually mirrored rather than none of them.
