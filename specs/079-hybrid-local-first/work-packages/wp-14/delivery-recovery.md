@@ -32,7 +32,7 @@
 ## 4. The two entry conditions from T093, carried in
 
 - The delivery path reads `NOTIFICATION_EVENTS` for each event's keys rather than naming them again; a listener that names a key outside the registry fails a case. Today only a test reads the registry, so "covered by construction" is structural.
-- The delivery path renders through `nativeRender`, and that is what closes #826 - by a case on the path, not by a keyword.
+- The delivery path renders through `nativeRender`, and the evidence is a case on that path: #826 is done when the case exists and passes, and no wording anywhere stands in for it.
 
 ## 5. Evidence T096 owes
 
