@@ -151,7 +151,8 @@ describe('navigation — 050 reception money', () => {
       'nav.main', 'nav.billing', 'nav.cash', 'nav.accounting', 'nav.stock', 'nav.marketing', 'nav.administration',
     ]);
     // Inventory and purchasing stands alone, and the book no longer carries it.
-    expect(NAV_SECTIONS.find((s) => s.labelKey === 'nav.stock')?.items.map((item) => item.to)).toEqual(['/billing/accounting/inventory']);
+    // 079 WP-18: the purchasing workspace joins the stock section as the second row it was cut for.
+    expect(NAV_SECTIONS.find((s) => s.labelKey === 'nav.stock')?.items.map((item) => item.to)).toEqual(['/billing/accounting/inventory', '/billing/purchasing']);
     expect(NAV_SECTIONS.find((s) => s.labelKey === 'nav.accounting')?.items.map((item) => item.to)).not.toContain('/billing/accounting/inventory');
     // Every destination of the old one-column Billing section is still there, once, with its grants untouched.
     const money = MONEY_SECTIONS.flatMap((labelKey) => NAV_SECTIONS.find((s) => s.labelKey === labelKey)?.items ?? []);
@@ -159,11 +160,13 @@ describe('navigation — 050 reception money', () => {
       '/billing/accounting', '/billing/accounting/advances', '/billing/accounting/allocations', '/billing/accounting/cost-allocations',
       '/billing/accounting/inventory', '/billing/accounting/operations', '/billing/accounting/payers', '/billing/accounting/payroll',
       '/billing/accounting/reports', '/billing/accounting/review', '/billing/approvals', '/billing/cash-counts', '/billing/cash-summary',
-      '/billing/collections', '/billing/income', '/billing/invoices', '/billing/payments', '/billing/receivables', '/billing/returns',
+      '/billing/collections', '/billing/income', '/billing/invoices', '/billing/payments', '/billing/purchasing', '/billing/receivables', '/billing/returns',
     ]);
     expect(new Set(money.map((item) => item.to)).size).toBe(money.length);
     expect(money.find((item) => item.to === '/billing/invoices')?.permissions).toEqual(['invoices:read']);
     expect(money.find((item) => item.to === '/billing/accounting/inventory')?.permissions).toEqual(['inventory:read', 'procurement:read']);
+    // 079 WP-18: the purchasing workspace is its own row and asks for Purchasing Read alone - the write inside it is `prepare`.
+    expect(money.find((item) => item.to === '/billing/purchasing')?.permissions).toEqual(['procurement:read']);
     // The other sections are untouched by the split.
     expect(NAV_SECTIONS.find((s) => s.labelKey === 'nav.main')?.items.map((item) => item.to)).toContain('/reports');
     expect(NAV_SECTIONS.find((s) => s.labelKey === 'nav.marketing')?.items.map((item) => item.to)).toEqual(['/marketing/segments', '/marketing/campaigns']);
