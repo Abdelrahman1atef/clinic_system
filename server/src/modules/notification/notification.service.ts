@@ -321,7 +321,7 @@ export const list = async (query: ListQuery, actor: Actor, reader: Reader) => {
   const cursor = query.cursor === undefined ? undefined : decodeNotificationCursor(query.cursor);
   // A cursor this API did not produce is refused rather than treated as "start from the beginning": a caller that has a cursor and is handed the
   // first page instead would loop forever without knowing it.
-  if (query.cursor !== undefined && !cursor) throw validationError([{ field: 'cursor', message: 'validation.invalid_value' }]);
+  if (query.cursor !== undefined && !cursor) throw validationError([{ field: 'cursor', key: 'validation.invalid_value' }]);
   const [total, rows, unread_count] = await Promise.all([
     notificationRepository.count(filter),
     notificationRepository.findPage(filter, take, cursor ? { cursor } : { skip }),
