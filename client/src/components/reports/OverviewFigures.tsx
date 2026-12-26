@@ -34,25 +34,37 @@ const LABELS: Record<string, string> = {
   registrations: 'registrations',
 };
 
-/**
- * A figure in its own units: money as a 2-decimal string, a rate as a percentage, a count in the reader's digits.
- *
- * Only a **figure** may be a rate. The rows under it are counts and money - the statuses behind `no_show_rate` are 2 completed and 1 no-show, not 200%
- * - so a row is formatted from its own value: a string is money, a number is a count. Deciding the format from the figure's key drew a rate's rows as
- * percentages, which is a wrong number on the screen rather than a wrong label.
- */
-const shownFigure = (key: string, value: unknown, currency: string, language: string): string => {
-  if (typeof value === 'string') return `${value} ${currency}`;
-  if (typeof value === 'number') {
-    if (key.includes('rate') || key.includes('ratio')) return formatPercent(value, language);
-    return formatNumber(value, language);
-  }
-  return String(value ?? '');
+const localeOf = (language: string) => (language === 'ar' ? 'ar-SA-u-nu-arab' : 'en-GB');
+
+/** Money with the currency's own digits and the reader's separators: `158,642.50 SAR` rather than `158642.50 SAR`. */
+const shownMoney = (value: string, currency: string, language: string): string => {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return `${value} ${currency}`;
+  // The digits come from the value the server sent, not from a fixed two: it already carries the clinic currency's minor digits.
+  const digits = (value.split('.')[1] ?? '').length;
+  return `${new Intl.NumberFormat(localeOf(language), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount)} ${currency}`;
 };
 
-/** A row of a drill: its own value decides. Money arrives as a 2-decimal string, a count as a number, and no row is a rate. */
+/**
+ * A figure in its own units, decided by the **kind the server declares**: money as an amount with its currency, a rate as a percentage, a count in the
+ * reader's digits.
+ *
+ * Not by the key's name: `registrations` contains "ratio", and a formatter that looked for "rate"/"ratio" in the key drew 18 registrations as **1800%** on a
+ * real screen. The same mistake one level up from the rows, where the row's own value decides.
+ *
+ * A server that does not send a kind is an older server: a number is then a count, because drawing money as a count loses no digit while drawing a count as
+ * a rate invents one.
+ */
+const shownFigure = (figure: reportsApi.OverviewFigure, value: unknown, currency: string, language: string): string => {
+  const kind = figure.kind ?? (typeof value === 'string' ? 'money' : 'count');
+  if (kind === 'money') return typeof value === 'string' ? shownMoney(value, currency, language) : formatNumber(Number(value), language);
+  if (kind === 'rate') return formatPercent(typeof value === 'number' ? value : Number(value), language);
+  return typeof value === 'number' ? formatNumber(value, language) : String(value ?? '');
+};
+
+/** A row of a drill: its own value decides. Money arrives as a decimal string, a count as a number, and no row is a rate. */
 const shownRow = (value: unknown, currency: string, language: string): string => {
-  if (typeof value === 'string') return `${value} ${currency}`;
+  if (typeof value === 'string') return shownMoney(value, currency, language);
   if (typeof value === 'number') return formatNumber(value, language);
   return String(value ?? '');
 };
@@ -136,7 +148,7 @@ export function OverviewFigures({ from, to, branchId }: OverviewFiguresProps) {
             >
               <span className="text-sm text-text-faint">{t(`reports.overview.figures.${LABELS[key] ?? key}`)}</span>
               <span className="text-2xl font-semibold" data-testid={`figure-${key}`}>
-                {shownFigure(key, figure.value, answer.currency, language)}
+                {shownFigure(figure, figure.value, answer.currency, language)}
               </span>
               <span className="text-xs text-text-faint">
                 {/* A balance is true as of now; a period figure says which period, and the level says whose numbers these are. */}

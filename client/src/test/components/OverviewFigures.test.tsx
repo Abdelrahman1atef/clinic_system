@@ -17,7 +17,14 @@ vi.mock('../../api/reports');
  */
 const mocked = vi.mocked(reportsApi);
 
-const figure = (over: Partial<reportsApi.OverviewFigure> = {}): reportsApi.OverviewFigure => ({
+type FigureKind = 'money' | 'count' | 'rate';
+
+/**
+ * The kind is required, not defaulted: a helper whose default is `money` silently mislabels every fixture that omits it, and it
+ * did - `no_show_rate` was built with a numeric 0.25 and no kind, so it was drawn as money (`0.3`) while the case asserted `25%`.
+ * A fixture that has to name its kind cannot inherit the wrong one.
+ */
+const figure = (over: Partial<reportsApi.OverviewFigure> & { kind: FigureKind }): reportsApi.OverviewFigure => ({
   value: '115.00',
   source: 'revenue',
   level: 'branch',
@@ -25,6 +32,13 @@ const figure = (over: Partial<reportsApi.OverviewFigure> = {}): reportsApi.Overv
   window: { from: '2026-02-01', to: '2026-02-10' },
   ...over,
 });
+
+/** A figure as an older server sends it: no kind at all. The one shape a fixture cannot express through `figure()`. */
+const figureWithoutKind = (over: Partial<reportsApi.OverviewFigure> = {}): reportsApi.OverviewFigure => {
+  const built = figure({ ...over, kind: 'count' });
+  delete built.kind;
+  return built;
+};
 
 const answer = (figures: Record<string, reportsApi.OverviewFigure>): reportsApi.OverviewAnswer => ({
   generated_at: '2026-02-10T07:00:00.000Z',
@@ -41,10 +55,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocked.overview.mockResolvedValue(
     answer({
-      'totals.collected': figure(),
+      'totals.collected': figure({ kind: 'money' }),
       // A balance: the server says it has no window, because it is true as of now.
-      'totals.outstanding': figure({ value: '100.00', source: 'outstanding', window: null }),
-      total: figure({ value: 4, source: 'appointments' }),
+      'totals.outstanding': figure({ value: '100.00', source: 'outstanding', kind: 'money', window: null }),
+      total: figure({ value: 4, source: 'appointments', kind: 'count' }),
     })
   );
 });
@@ -53,7 +67,7 @@ describe('the overview on the dashboard', () => {
   it('draws the figures the answer carries and never turns an absent one into a zero', async () => {
     // The doctor's scope has no outstanding report, so the answer handed to this case simply does not carry its keys - which is what the server does.
     // The shared fixture does carry them, so this case has to narrow it rather than assert against a fixture that contradicts the comment.
-    mocked.overview.mockResolvedValueOnce(answer({ 'totals.collected': figure(), total: figure({ value: 4, source: 'appointments' }) }));
+    mocked.overview.mockResolvedValueOnce(answer({ 'totals.collected': figure({ kind: 'money' }), total: figure({ value: 4, source: 'appointments', kind: 'count' }) }));
     renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
 
     expect(await screen.findByTestId('figure-totals.collected')).toHaveTextContent('115.00 SAR');
@@ -82,7 +96,7 @@ describe('the overview on the dashboard', () => {
       scope: 'all',
       currency: 'SAR',
       filters: { from: '2026-02-01', to: '2026-02-10', branch_id: 'branch-1' },
-      figure: { key: 'totals.collected', ...figure() },
+      figure: { key: 'totals.collected', ...figure({ kind: 'money' }) },
       breakdown: {
         rows: [
           { key: '2026-02-01..2026-02-10', label: null, value: '115.00' },
@@ -120,16 +134,43 @@ describe('the overview on the dashboard', () => {
     expect(screen.queryByText('Breakdown')).toBeNull();
   });
 
+  it('formats a figure by the kind the server declares, not by its name', async () => {
+    // The render that found this: `registrations = 18` drawn as 1800%, because the formatter looked for "ratio" in the key and "regis-tratio-ns" has one.
+    mocked.overview.mockResolvedValueOnce(
+      answer({
+        registrations: figure({ value: 18, source: 'patients', kind: 'count' }),
+        'totals.collection_ratio': figure({ value: 0.75, source: 'revenue', kind: 'rate' }),
+        'totals.collected': figure({ value: '158642.50', kind: 'money' }),
+      })
+    );
+    renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+
+    expect(await screen.findByTestId('figure-registrations')).toHaveTextContent('18');
+    expect(screen.getByTestId('figure-registrations')).not.toHaveTextContent('%');
+    expect(screen.getByTestId('figure-totals.collection_ratio')).toHaveTextContent('75%');
+    // Money keeps its own digits and gains the reader's separators: a five-figure balance has to be readable at a glance.
+    expect(screen.getByTestId('figure-totals.collected')).toHaveTextContent('158,642.50 SAR');
+  });
+
+  it('treats a number from a server that sends no kind as a count, never as a rate', async () => {
+    // An older server is the one case where the kind is missing. A count drawn as a count loses nothing; a count drawn as a rate invents a number.
+    mocked.overview.mockResolvedValueOnce(answer({ registrations: figureWithoutKind({ value: 18, source: 'patients' }) }));
+    renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+
+    expect(await screen.findByTestId('figure-registrations')).toHaveTextContent('18');
+    expect(screen.getByTestId('figure-registrations')).not.toHaveTextContent('%');
+  });
+
   it('draws the rows behind a rate as the counts they are, not as percentages', async () => {
     // The figure is a rate; the rows under it are statuses. Deciding the row's format from the figure's key drew 2 completed appointments as 200%,
     // which is a wrong number rather than a wrong label - so the row's own value decides, and a number there is a count.
-    mocked.overview.mockResolvedValue(answer({ no_show_rate: figure({ value: 0.25, source: 'appointments' }) }));
+    mocked.overview.mockResolvedValue(answer({ no_show_rate: figure({ value: 0.25, source: 'appointments', kind: 'rate' }) }));
     mocked.overviewDrill.mockResolvedValue({
       generated_at: '2026-02-10T07:00:00.000Z',
       scope: 'all',
       currency: 'SAR',
       filters: { from: '2026-02-01', to: '2026-02-10', branch_id: 'branch-1' },
-      figure: { key: 'no_show_rate', ...figure({ value: 0.25, source: 'appointments' }) },
+      figure: { key: 'no_show_rate', ...figure({ value: 0.25, source: 'appointments', kind: 'rate' }) },
       rows: {
         rows: [
           { key: 'completed', label: null, value: 2 },
