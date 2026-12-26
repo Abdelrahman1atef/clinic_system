@@ -84,7 +84,7 @@ const config = (over: Record<string, string> = {}): RecoveryConfig =>
 
 interface Harness {
   deps: RestoreDeps;
-  sql: Array<{ statement: string; role: 'owner' | 'app'; journalAtCall: RestoreRecord | null }>;
+  sql: Array<{ statement: string; role: 'owner' | 'app' | 'maintenance'; journalAtCall: RestoreRecord | null }>;
   children: SpawnInput[];
   journalDuring: (step: string) => RestoreRecord | null;
 }
