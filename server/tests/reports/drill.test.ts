@@ -82,6 +82,13 @@ describe('the three depths (GET /reports/overview/drill)', () => {
     expect(undeclared).toEqual([]);
   });
 
+  it('carries the same kind the overview declares, so the two levels format alike', async () => {
+    const body = (await drill(ownerToken, 'registrations').expect(200)).body.data as DrillBody;
+    const overview = (await request(app).get(`/api/v1/reports/overview?${PERIOD}`).set(bearer(ownerToken)).expect(200)).body.data;
+    expect(body.figure.kind).toBe('count');
+    expect(body.figure.kind).toBe(overview.figures.registrations.kind);
+  });
+
   it('answers a figure over the same window and level as the figure itself, and takes its value from the report', async () => {
     const body = (await drill(ownerToken, 'totals.collected', `&branch_id=${ctx.branchId}`).expect(200)).body.data as DrillBody;
 

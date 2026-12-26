@@ -14,10 +14,19 @@ import type { Actor, OrganizationContext, ReportFilters, ReportOutput, ReportQue
  * A figure a person may not see is **absent**, not null and not zero: a report the scope does not allow is never called, and a figure whose value is null
  * in its own report's answer is left out rather than passed through. The client renders what is there.
  */
+/** What a figure counts in: clinic money, a number of things, or a 0-1 rate. Declared, never guessed from the key's name. */
+export type FigureKind = 'money' | 'count' | 'rate';
+
 export interface OverviewFigure {
   value: unknown;
   /** Which report owns the number: the route a reader can open to see it in full. */
   source: ReportKey;
+  /**
+   * How to read and format the value. It is declared here rather than inferred from the key because a name is not a type: `registrations` contains
+   * "ratio", and a formatter that decided by substring drew 18 registrations as 1800% on a real screen (#893). A figure added without a kind does not
+   * compile, which is the guard.
+   */
+  kind: FigureKind;
   /** `branch` when the figure is one branch's, `clinic` when the answer covers every branch the caller may read. */
   level: 'branch' | 'clinic';
   branch_id: string | null;
@@ -40,21 +49,21 @@ export interface OverviewAnswer {
 /** The reports that answer over a period. `outstanding` does not: it is a balance as of the moment it is read, so its figures carry no window. */
 export const WINDOWED: ReadonlySet<ReportKey> = new Set<ReportKey>(['revenue', 'appointments', 'patients']);
 
-export const OVERVIEW_FIGURES: ReadonlyArray<{ path: string; source: ReportKey }> = [
-  { path: 'totals.billed', source: 'revenue' },
-  { path: 'totals.net_billed', source: 'revenue' },
-  { path: 'totals.collected', source: 'revenue' },
-  { path: 'totals.collection_ratio', source: 'revenue' },
-  { path: 'totals.outstanding', source: 'outstanding' },
-  { path: 'totals.patients', source: 'outstanding' },
-  { path: 'insurers_owe', source: 'outstanding' },
-  { path: 'total', source: 'appointments' },
-  { path: 'no_show_rate', source: 'appointments' },
-  { path: 'cancellation_rate', source: 'appointments' },
-  { path: 'seen', source: 'patients' },
-  { path: 'new', source: 'patients' },
-  { path: 'returning', source: 'patients' },
-  { path: 'registrations', source: 'patients' },
+export const OVERVIEW_FIGURES: ReadonlyArray<{ path: string; source: ReportKey; kind: FigureKind }> = [
+  { path: 'totals.billed', source: 'revenue', kind: 'money' },
+  { path: 'totals.net_billed', source: 'revenue', kind: 'money' },
+  { path: 'totals.collected', source: 'revenue', kind: 'money' },
+  { path: 'totals.collection_ratio', source: 'revenue', kind: 'rate' },
+  { path: 'totals.outstanding', source: 'outstanding', kind: 'money' },
+  { path: 'totals.patients', source: 'outstanding', kind: 'count' },
+  { path: 'insurers_owe', source: 'outstanding', kind: 'money' },
+  { path: 'total', source: 'appointments', kind: 'count' },
+  { path: 'no_show_rate', source: 'appointments', kind: 'rate' },
+  { path: 'cancellation_rate', source: 'appointments', kind: 'rate' },
+  { path: 'seen', source: 'patients', kind: 'count' },
+  { path: 'new', source: 'patients', kind: 'count' },
+  { path: 'returning', source: 'patients', kind: 'count' },
+  { path: 'registrations', source: 'patients', kind: 'count' },
 ];
 
 /** The value at a dotted path, or undefined when the answer does not carry it. */
@@ -98,12 +107,12 @@ export const overviewAnswer = async (
   const level = filters.branch_id ? ('branch' as const) : ('clinic' as const);
 
   const figures: Record<string, OverviewFigure> = {};
-  for (const { path, source } of OVERVIEW_FIGURES) {
+  for (const { path, source, kind } of OVERVIEW_FIGURES) {
     if (!answers.has(source)) continue;
     const value = valueAt(answers.get(source), path);
     // Absent, not null: a figure this person may not see, or one the report itself could not give, is not on the answer at all.
     if (value === null || value === undefined) continue;
-    figures[path] = { value, source, level, branch_id: filters.branch_id, window: WINDOWED.has(source) ? { from: filters.from, to: filters.to } : null };
+    figures[path] = { value, source, kind, level, branch_id: filters.branch_id, window: WINDOWED.has(source) ? { from: filters.from, to: filters.to } : null };
   }
 
   return {
