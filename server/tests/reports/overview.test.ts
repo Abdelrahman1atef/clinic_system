@@ -28,7 +28,7 @@ describe('the composed overview (GET /reports/overview)', () => {
 
   beforeAll(async () => {
     await resetDb();
-    ctx = await seedOrgBranchAdmin(app);
+    ctx = await seedOrgBranchAdmin();
     ownerToken = await loginAs(app);
     const doctor = await createUserWithRoles(app, ctx, ['doctor']);
     doctorToken = await doctor.token;
