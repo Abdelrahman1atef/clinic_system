@@ -66,6 +66,8 @@ export interface FieldErrorEntry {
   message: string;
   /** The chart tooth the refusal is about, when the server names one (`dental.*` rule refusals). */
   tooth_number?: number;
+  /** A stable name for the refusal, when the server sends one: a screen branches on this, never on the message. */
+  code?: string;
 }
 
 const isEnvelope = (data: unknown): data is { status: string; data?: unknown } =>

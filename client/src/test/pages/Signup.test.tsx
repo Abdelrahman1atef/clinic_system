@@ -9,6 +9,7 @@ import * as publicApi from '../../api/public';
 import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider } from '../../components/ui/Toast';
 import { adminUser, makeApiError } from '../mocks/api';
+import { ApiError } from '../../api/client';
 import { switchLanguage } from '../setup';
 
 /** 031 (MVP v1.26 §26 G21; spec US4): the clinic app's sign-up and the e-mailed link. */
@@ -197,6 +198,19 @@ describe('<SignupVerify>', () => {
     expect(screen.queryByText(/Your clinic is ready/)).not.toBeInTheDocument();
     expect(screen.getByText(/Sign in with the e-mail address and password you chose/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+  });
+
+  // 079 WP-24 T138-02: a link that ran out is not a link that never was. The page branches on the refusal's code, never on its wording, and says the
+  // sign-up survived while offering the way back - the same form, different words.
+  it('says an expired link kept the sign-up, and offers a new one', async () => {
+    vi.mocked(publicApi.verifySignup).mockRejectedValue(new ApiError(400, 'errors.validation_error', { token: 'This link has expired' }, undefined, undefined,
+      undefined, [{ field: 'token', message: 'This link has expired', code: 'signup_link_expired' }]));
+    renderAt('/signup/verify?token=expired-2');
+    expect(await screen.findByRole('heading', { name: 'Your link has expired - your sign-up has not' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'This link no longer works' })).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/Work e-mail/), 'late@clinic.test');
+    await userEvent.click(screen.getByRole('button', { name: 'Send a new link' }));
+    await waitFor(() => expect(publicApi.resendSignup).toHaveBeenCalledWith('late@clinic.test', POW));
   });
 
   it('answers an expired or unknown link with the new-link form, not the used-link message', async () => {
