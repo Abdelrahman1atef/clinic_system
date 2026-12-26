@@ -45,7 +45,12 @@ describe('dev clock — Date proxy', () => {
     installDevClock(0);
     setDevClockOffset(2 * DAY);
     expect(devClockOffset()).toBe(2 * DAY);
-    expect(Date.now() - RealDate.now()).toBeGreaterThanOrEqual(2 * DAY);
+    // The real clock is read first, then the shifted one: the proxy answers real time plus the offset, so the difference can only be
+    // the offset or more. Read the other way round, the real clock is a millisecond later than the shifted answer was computed from and
+    // the difference comes out 172799999 against a 172800000 expectation - which is the race this assertion had, not a fault in the proxy
+    // (it was red on master at 06:31 UTC on exactly that one millisecond).
+    const realBefore = RealDate.now();
+    expect(Date.now() - realBefore).toBeGreaterThanOrEqual(2 * DAY);
   });
 
   it('uninstall restores the real constructor', () => {
