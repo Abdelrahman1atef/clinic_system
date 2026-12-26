@@ -175,6 +175,18 @@ foreach ($item in @('dist', 'prisma', 'package.json')) {
   $source = Join-Path $serverSource $item
   if (-not (Test-Path -LiteralPath $source)) { throw ($item + ' is not in ' + $serverSource + ': build the server first (npm ci, npm run build)') }
 }
+# 079 (WP-02): and the tree about to travel has to be the one `npm run build` wrote, not a bare `tsc`. A build that skipped the strip ships a
+# clinic's installation with its comments in it - including the one that says in English what a local installation withholds - and nothing else
+# here would notice: the copy succeeds, the file list is identical, and every path is where it should be. The check is the stripper's own rule
+# (`--check`), so there is one definition of "a comment that should not be here"; and it is not a marker file, because a marker an earlier build
+# wrote would still be sitting there after a `tsc` had overwritten the tree around it. Its message goes to stdout and its exit code is the verdict.
+$stripScript = Join-Path $RepoRoot 'server\scripts\strip-output.cjs'
+if (-not (Test-Path -LiteralPath $stripScript)) { throw ('the strip that keeps the program from being a readable checkout is not in the checkout: ' + $stripScript) }
+$stripCheck = & node $stripScript --check (Join-Path $serverSource 'dist')
+if ($LASTEXITCODE -ne 0) {
+  throw ('the server in this payload is not stripped: ' + ($stripCheck -join ' ') + ' - build it with `npm run build` in server\, which runs the strip, rather than `tsc` alone')
+}
+Say ('    ' + ($stripCheck -join ' '))
 New-Item -ItemType Directory -Path $serverTarget -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $serverSource 'dist') -Destination (Join-Path $serverTarget 'dist') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $serverSource 'prisma') -Destination (Join-Path $serverTarget 'prisma') -Recurse -Force
@@ -237,6 +249,15 @@ Copy-Item -LiteralPath $clientDist -Destination (Join-Path $payload 'client\dist
 $clientMaps = @(Get-ChildItem -LiteralPath (Join-Path $payload 'client\dist') -Recurse -File -Filter '*.map' -ErrorAction SilentlyContinue)
 foreach ($map in $clientMaps) { Remove-Item -LiteralPath $map.FullName -Force }
 if ($clientMaps.Count -gt 0) { Say ('    - ' + $clientMaps.Count + ' source map(s) from client\dist') }
+# 079 (WP-02): and the web build's own manifest, which names the source file behind every chunk (`src\pages\PatientList.tsx`). The bundle is
+# minified, so this file is the one place a source path survives the web build. Nothing the gateway serves reads it - it is the input to
+# `client\scripts\check-bundle-size.mjs`, which runs on the build machine - so it stops at the payload boundary rather than being switched off
+# in `vite.config.ts`, where the size budget still needs it.
+$clientManifest = Join-Path $payload 'client\dist\.vite'
+if (Test-Path -LiteralPath $clientManifest) {
+  Remove-Item -LiteralPath $clientManifest -Recurse -Force
+  Say '    - the web build''s manifest (client\dist\.vite), which names the source file behind every chunk'
+}
 # 079 (WP-03 T128): and the notices for everything this step put in the payload. Until this existed the installation carried one notice file, for one
 # piece of borrowed artwork, while every dependency's licence travelled only as that package's own LICENSE file inside node_modules - and the app's
 # dependencies travelled as compiled bytes with no notice at all. `scripts/third-party-notices.mjs` reads the tree as it now stands, after the prune,
