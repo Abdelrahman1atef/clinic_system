@@ -19,8 +19,8 @@ describe('notification delivery (T096)', () => {
       select: { id: true, created_at: true },
     });
   const handovers = (ids: string[]) => prisma.notificationDelivery.count({ where: { surface: SURFACE, notification_id: { in: ids } } });
-  const run = (ids: string[], staleAfterMinutes = 60, now = new Date()) =>
-    prisma.$transaction((tx) => deliverToSurface(tx, { organization_id: ctx.organizationId, user_id: userId, surface: SURFACE, stale_after_minutes: staleAfterMinutes, take: 50, now }, ids));
+  const run = (ids: string[], staleAfterMinutes = 60, now = new Date(), take = 50) =>
+    prisma.$transaction((tx) => deliverToSurface(tx, { organization_id: ctx.organizationId, user_id: userId, surface: SURFACE, stale_after_minutes: staleAfterMinutes, take, now }, ids));
 
   beforeAll(async () => {
     await resetDb();
@@ -63,6 +63,25 @@ describe('notification delivery (T096)', () => {
     expect(await handovers([old.id])).toBe(1);
     // Still unread: counted is not read, and the bell's number keeps saying something is waiting.
     expect((await prisma.notification.findUniqueOrThrow({ where: { id: old.id }, select: { is_read: true } })).is_read).toBe(false);
+  });
+
+  it("leaves a full page's overflow waiting rather than counted, so the next poll hands it over", async () => {
+    // `counted` is staleness and only staleness. An item left out because the page was full is waiting, not stale: it is not recorded, so the next poll
+    // shows it instead of skipping it as already delivered. This case reds if `counted` goes back to being the complement of what came back, and it reds
+    // if the overflow is recorded - a row is exactly what makes the next poll skip it.
+    const older = await make(new Date(Date.now() - 60_000));
+    const newer = await make();
+
+    const first = await run([older.id, newer.id], 60, new Date(), 1);
+    expect(first.items.map((row) => row.id)).toEqual([newer.id]);
+    expect(first.counted).toBe(0);
+
+    const second = await run([older.id, newer.id], 60, new Date(), 1);
+    expect(second.items.map((row) => row.id)).toEqual([older.id]);
+    expect(second.counted).toBe(0);
+
+    // Both were handed over once, and only once.
+    expect(await handovers([older.id, newer.id])).toBe(2);
   });
 
   it('takes its handovers with the notification when the notification is deleted', async () => {
