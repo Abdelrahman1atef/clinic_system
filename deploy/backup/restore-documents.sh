@@ -54,7 +54,14 @@ while IFS= read -r SRC_FILE; do
   # The failure carries who the shell is and what the destination looks like to it. The destination it could not enter was one the restore process had
   # just created in the same account, and the two disagreeing is the finding - so the message names the identity the shell is actually running as,
   # because "the same account" is an assumption until a record says it.
-  mkdir -p "$DEST/$(dirname "$OUT")" || { echo "restore-documents: cannot create the directory for $OUT under $DEST (running as $(whoami 2>/dev/null || echo unknown); destination is $(ls -ld "$DEST" 2>&1 | head -1))" >&2; exit 1; }
+  # The failure carries the identity and the ACL, not just the sentence. The destination this cannot enter was made by the restore process moments
+  # earlier, and the two disagreeing is the finding - so the message names the SID the shell is running as, the destination's mode, and the ACEs the
+  # destination actually carries. `Unknown+User` is MSYS failing to resolve a virtual service account's SID, which is why the SID and the ACL are here
+  # rather than a name that says nothing.
+  mkdir -p "$DEST/$(dirname "$OUT")" || {
+    echo "restore-documents: cannot create the directory for $OUT under $DEST (running as $(whoami 2>/dev/null || echo unknown) $(whoami /user 2>/dev/null | tail -1); destination is $(ls -ld "$DEST" 2>&1 | head -1); icacls: $(icacls "$DEST" 2>&1 | tr '\n' ' ' | cut -c1-600))" >&2
+    exit 1
+  }
   age -d -i "$KEY" -o "$DEST/$OUT" "$SRC_FILE" || { echo "restore-documents: could not decrypt $REL" >&2; exit 1; }
   TOTAL=$((TOTAL + 1))
 done < "$WORK/list"
