@@ -79,9 +79,12 @@ export const invoiceDetail = async (id: string) => {
     ...invoice,
     subtotal: money(invoice.subtotal), vat_amount: money(invoice.vat_amount), total: money(invoice.total), amount_paid: money(invoice.amount_paid),
     einvoice_icv: invoice.einvoice_icv?.toString() ?? null,
-    lines: invoice.lines.map((l) => ({ ...l, unit_amount: money(l.unit_amount), amount: money(l.amount), quantity: String(l.quantity) })),
+    // 079 WP-07 T130-02: the snapshot's amount is a BigInt, which JSON cannot serialise - it goes out as a string, the way the ICV above already does.
+    lines: invoice.lines.map((l) => ({ ...l, unit_amount: money(l.unit_amount), amount: money(l.amount), quantity: String(l.quantity),
+      charged_amount_minor: l.charged_amount_minor?.toString() ?? null })),
     payments: invoice.payments.map((p) => ({ ...p, amount: money(p.amount), refunded_amount: money(p.refunded_amount) })),
-    credit_notes: invoice.credit_notes.map((n) => ({ ...n, subtotal: money(n.subtotal), vat_amount: money(n.vat_amount), total: money(n.total), einvoice_icv: n.einvoice_icv?.toString() ?? null })),
+    credit_notes: invoice.credit_notes.map((n) => ({ ...n, subtotal: money(n.subtotal), vat_amount: money(n.vat_amount), total: money(n.total), einvoice_icv: n.einvoice_icv?.toString() ?? null,
+      charged_amount_minor: n.charged_amount_minor?.toString() ?? null })),
   };
 };
 
