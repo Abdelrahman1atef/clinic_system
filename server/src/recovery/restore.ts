@@ -558,9 +558,7 @@ const stage = async (deps: RestoreDeps, state: RunState, files: { dump: string; 
     // The destination in the detail, because the script's own message names the directory it could not create and the reader still needs to know which
     // one it was asked for - the first run of this stage failed with a path that looked like the installation root and could not be told apart from one.
     const said = lastLine(documents.stderr) ?? lastLine(documents.stdout) ?? `restore-documents.sh exited ${documents.code}`;
-    // The account this process runs as goes in beside the shell's own report, so the two can be compared without a second run: the shell's `whoami`
-    // prints `Unknown+User` for a virtual service account, and `USERNAME` here is what Windows says the restore itself is.
-    return { ok: false, reason: 'documents', detail: `${names.staging_dir} (this process runs as ${process.env.USERNAME ?? 'unknown'}): ${said}`, nextStep: 'The clinic was not changed. Check the key media is the one these backups were made with, then start again.' };
+    return { ok: false, reason: 'documents', detail: `${names.staging_dir}: ${said}`, nextStep: 'The clinic was not changed. Check the key media is the one these backups were made with, then start again.' };
   }
   step(deps, state, 'documents-staged', names.staging_dir);
 

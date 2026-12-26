@@ -60,30 +60,35 @@ while IFS= read -r SRC_FILE; do
   # rather than a name that says nothing.
   CHILD="$DEST/$(dirname "$OUT")"
   if ! mkdir -p "$CHILD"; then
-    # One level at a time, each error verbatim, because the last run showed the shell creating a directory in this destination and failing to create a
-    # path two levels down in it - which is not a permission. `A` makes the first component on its own, `B` makes the full relative path with a plain
-    # `mkdir` once its parent exists; if `A` succeeds and `B` fails, the depth is the problem; if `A` fails where the probe succeeded, the name is.
+    # One call failed here and the same directories, made one level at a time a moment later, succeeded - so the record now carries what would tell the
+    # candidates apart: the exact argument byte for byte, which `mkdir` this shell actually has, the same path again with `-p` after the plain creates
+    # worked, and a path shaped like a clinic's (a space and Arabic letters, written as escapes so this file stays ASCII).
     REL_CHILD="${CHILD#"$DEST"/}"
     FIRST="${REL_CHILD%%/*}"
-    LIST_BEFORE="$(ls -la "$DEST" 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-400)"
+    ARG_Q="$(printf '%q' "$CHILD" 2>/dev/null || printf '%s' "$CHILD")"
+    ARG_OD="$(printf '%s' "$CHILD" | od -c | head -3 | tr -d '\r' | tr '\n' ' ' | cut -c1-300)"
+    MK_TYPE="$(type -a mkdir 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-200)"
+    MK_VER="$(mkdir --version 2>&1 | head -1 | tr -d '\r')"
     A_RC=0; A_ERR="$(mkdir "$DEST/$FIRST" 2>&1)" || A_RC=$?
     B_RC=skip; B_ERR=""
     if [ "$A_RC" -eq 0 ] || [ -d "$DEST/$FIRST" ]; then B_RC=0; B_ERR="$(mkdir "$DEST/$REL_CHILD" 2>&1)" || B_RC=$?; fi
-    KIND="$(stat "$DEST/$FIRST" 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-200)"
-    DEST_WIN="$(cygpath -w "$DEST" 2>/dev/null || echo "$DEST")"
-    SID="$(powershell -NoProfile -Command '[Security.Principal.WindowsIdentity]::GetCurrent().User.Value' 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-120)"
-    OWNER="$(powershell -NoProfile -Command "(Get-Acl '$DEST_WIN').Owner" 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-120)"
-    LIST_AFTER="$(ls -la "$DEST" 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-400)"
-    # And the same path again with `-p`, after taking the two directories away: same directory, same process, seconds apart. If this fails where the two
-    # plain `mkdir`s succeeded, the flag is the difference and the fix is to stop using it; if it succeeds, the earlier failure was a state that has
-    # already gone and the retry loop is the honest fix.
     C_RC=skip; C_ERR=""
     if [ "$A_RC" -eq 0 ] && [ "$B_RC" -eq 0 ]; then
       rmdir "$DEST/$REL_CHILD" 2>/dev/null || true
       rmdir "$DEST/$FIRST" 2>/dev/null || true
-      C_RC=0; C_ERR="$(mkdir -p "$DEST/$REL_CHILD" 2>&1)" || C_RC=$?
+      C_RC=0; C_ERR="$(mkdir -p "$CHILD" 2>&1)" || C_RC=$?
+      rmdir "$DEST/$REL_CHILD" 2>/dev/null || true
+      rmdir "$DEST/$FIRST" 2>/dev/null || true
     fi
-    echo "restore-documents: cannot create $CHILD (${#CHILD} chars) under $DEST; mkdir '$FIRST' rc=$A_RC said: $A_ERR; mkdir '$REL_CHILD' rc=$B_RC said: $B_ERR; then mkdir -p '$REL_CHILD' rc=$C_RC said: $C_ERR; stat: $KIND; shell SID: $SID; destination owner: $OWNER; before: $LIST_BEFORE; after: $LIST_AFTER" >&2
+    NONASCII="$(printf '\xd9\x85\xd8\xb1\xd8\xb6\xd9\x89/\xd8\xa3\xd8\xad\xd9\x85\xd8\xaf \xd8\xb9\xd9\x84\xd9\x8a/roundtrip.jpg')"
+    NA_FIRST="${NONASCII%%/*}"
+    NA_REST="${NONASCII#*/}"; NA_SECOND="${NA_REST%%/*}"
+    N1_RC=0; N1_ERR="$(mkdir -p "$DEST/$NONASCII" 2>&1)" || N1_RC=$?
+    rm -rf "$DEST/$NA_FIRST" 2>/dev/null || true
+    N2_RC=0; N2_ERR="$(mkdir "$DEST/$NA_FIRST" 2>&1)" || N2_RC=$?
+    N3_RC=0; N3_ERR="$(mkdir "$DEST/$NA_FIRST/$NA_SECOND" 2>&1)" || N3_RC=$?
+    rm -rf "$DEST/$NA_FIRST" 2>/dev/null || true
+    echo "restore-documents: cannot create $CHILD (${#CHILD} chars) under $DEST; argument as %q: $ARG_Q; argument od: $ARG_OD; mkdir is: $MK_TYPE / $MK_VER; plain mkdir '$FIRST' rc=$A_RC said: $A_ERR; plain mkdir '$REL_CHILD' rc=$B_RC said: $B_ERR; mkdir -p again rc=$C_RC said: $C_ERR; clinic-shaped path with -p rc=$N1_RC said: $N1_ERR; same path plain rc=$N2_RC/$N3_RC said: $N2_ERR $N3_ERR" >&2
     exit 1
   fi
   age -d -i "$KEY" -o "$DEST/$OUT" "$SRC_FILE" || { echo "restore-documents: could not decrypt $REL" >&2; exit 1; }
