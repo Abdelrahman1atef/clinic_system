@@ -4,7 +4,9 @@ name: Windows recovery
 #
 # `windows-native.yml` proves the stack comes up: PostgreSQL as a service, the schema, the API answering /health/ready. This job proves the fourth
 # service - the one that has to be right on the night nobody is looking - actually does what it says: a real encrypted backup to a second disk, the
-# failure when that disk is gone, the key check, and a restore into a scratch database that verifies against the manifest.
+# failure when that disk is gone, the key check, a restore into a scratch database that verifies against the manifest, and then a restore from the
+# product: a request published the way the API publishes it, the swap, the row written after the backup gone, the kept copy openable, and the clinic
+# answering on the restored database.
 #
 # It is a separate workflow on purpose. It calls `deploy/windows/native/native-stack.ps1` as one step rather than editing the job that owns it, so the
 # two can land independently: when the stack's own job changes, this one follows through a parameter, not through a merge conflict.
@@ -130,7 +132,7 @@ jobs:
       - name: the recovery proof
         shell: powershell
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\prove-recovery.ps1 -BackupTimeoutMinutes 10 -RehearsalTimeoutMinutes 10 -KeyCheckTimeoutMinutes 2
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\prove-recovery.ps1 -BackupTimeoutMinutes 10 -RehearsalTimeoutMinutes 10 -KeyCheckTimeoutMinutes 2 -RestoreTimeoutMinutes 10
           if ($LASTEXITCODE -ne 0) { throw "prove-recovery.ps1 failed at its step $LASTEXITCODE" }
 
       # 079 (the upload blocker of 2026-12-23): the recovery install replaces the ACL on `Uploads`, `Logs` and `Configuration` - it used to replace them
@@ -140,7 +142,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          # `clinic-recovery` by name and nothing else: step 7 of the proof stops it, so there is no process to borrow a token from here and its write
+          # `clinic-recovery` by name and nothing else: step 8 of the proof stops it, so there is no process to borrow a token from here and its write
           # probe cannot run - it ran at step 2 instead. Its rights are still checked, against the account the next start will use. The probe prints a
           # line saying exactly that, and any other service stopped here is still a failure.
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\assert-service-access.ps1 -AllowStopped clinic-recovery
