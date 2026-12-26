@@ -108,14 +108,14 @@ Nothing ships from this slice. T138's changes are additive at the route level an
 - That the trial clinic `provisionTenant` creates is the shape a customer expects, since no document states what a trial includes.
 - That the landing pages are the acquisition surface (WP-24's own prompt names them), and that the lead records exist to measure that funnel rather than to be a CRM.
 
-**Decisions only the owner can make.** None blocks the specification.
+**Decisions, answered.** Item 1 is the owner's answer of 26 December 2026; items 2 to 4 are decided here, because each has a known answer and none of them needed him.
 
 1. **How long an unverified sign-up is kept, and what it holds - answered: 7 days past the link, then deleted.** The link lives 24 hours (`TOKEN_TTL_HOURS`); after it expires the row is kept a further **7 days** (`PENDING_RETENTION_DAYS`, the owner's answer of 26 December 2026 and no longer a placeholder) and the daily trials tick then removes it, so a person who returns late resumes from the same row instead of retyping. What is held in those seven days: the clinic's name in both languages, the owner's first and last name, phone, country, city, specialty, a bcrypt password hash, the terms version, language, attribution, the token hash and the provider flag. His reason: there is no reason to hold data for someone who never became a customer.
-2. **What happens to a pending sign-up when the e-mail already has an account and that account has no clinic.** Offering the clinic they were setting up is the useful answer; refusing is the safe one. §3 rule 2 proposes the first, with the pending row consumable only by its own e-mail.
-3. **OD-32 and the deployment question**: whether a customer chooses clinic-host or join at sign-up, or only at install time.
-4. **Whether the store is reachable from a local installation.** Master §9.9 keeps the commercial portal available independently of a host; a local installation has no store at all today (`localEntitlements`, no platform console).
+2. **A pending sign-up whose e-mail already has an account with no clinic - offer the clinic they were setting up.** The pending row stays consumable only by its own e-mail, which is what makes the offer safe: the person proving the address is the person the row belongs to. Refusing instead sends a customer who already exists to a dead end, and the case they are in (started a clinic, stopped, came back) is the common one.
+3. **OD-32, when the host-or-join choice is made - at install time, not at sign-up.** At sign-up the person has no installation to attach to and the answer depends on hardware they have not chosen yet, so the form captures intent and the install decides. A sign-up that asked would be asking a question the person cannot answer yet.
+4. **Whether the store is reachable from a local installation - no, not now.** Master §9.9 keeps the commercial portal available independently of a host, and a local installation has no store at all today (`localEntitlements`, no platform console). The screen must not offer a purchase it cannot complete, for the same reason OD-30 is "no, for now" in WP-13: a surface that cannot finish is worse than one that is absent.
 
-**Open, not blocked.** The audit and the task order do not depend on any of the four.
+**Open, not blocked.** Nothing here depends on any of the four; none of them blocks the audit or the task order.
 
 ## 10. Consistency check
 
