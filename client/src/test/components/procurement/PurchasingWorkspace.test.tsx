@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PurchasingWorkspace from '../../../components/procurement/PurchasingWorkspace';
 import * as procurementApi from '../../../api/procurement';
@@ -51,8 +51,10 @@ describe('the purchasing workspace', () => {
     vi.mocked(procurementApi.listRequests).mockResolvedValue([request()]);
     renderPage(<PurchasingWorkspace />, { user: withGrants('procurement:read') });
 
-    expect(await screen.findByText('PR-0001')).toBeInTheDocument();
-    expect(screen.getByText('Sent')).toBeInTheDocument();
+    const row = (await screen.findByText('PR-0001')).closest('tr');
+    expect(row).not.toBeNull();
+    // Scoped to the row: 'Sent' is also an option in the status filter above it, and an unscoped query finds both.
+    expect(within(row as HTMLElement).getByText('Sent')).toBeInTheDocument();
   });
 
   it('gives a reader without procurement:prepare the list and no form', async () => {
