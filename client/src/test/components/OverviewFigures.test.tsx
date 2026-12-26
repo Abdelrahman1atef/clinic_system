@@ -51,6 +51,9 @@ beforeEach(() => {
 
 describe('the overview on the dashboard', () => {
   it('draws the figures the answer carries and never turns an absent one into a zero', async () => {
+    // The doctor's scope has no outstanding report, so the answer handed to this case simply does not carry its keys - which is what the server does.
+    // The shared fixture does carry them, so this case has to narrow it rather than assert against a fixture that contradicts the comment.
+    mocked.overview.mockResolvedValueOnce(answer({ 'totals.collected': figure(), total: figure({ value: 4, source: 'appointments' }) }));
     renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
 
     expect(await screen.findByTestId('figure-totals.collected')).toHaveTextContent('115.00 SAR');
