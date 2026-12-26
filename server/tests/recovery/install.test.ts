@@ -81,6 +81,22 @@ describe('the recovery scripts a clinic runs', () => {
     expect(code(install)).toContain('Translate([System.Security.Principal.SecurityIdentifier])');
   });
 
+  it('gives the recovery account the backup target with inheritance, so it can replace what it wrote', () => {
+    // Run 51965026249, stage 3: rclone wrote `<name>.age.partial` into the target and could not rename it over `<name>.age` - "Access is denied" -
+    // because the target carried the account's permission at the top level only. The first backup of a document succeeded and every later one failed,
+    // which on a clinic is a green install and a red nightly run from the second night onward. The grant has to inherit down the tree, and it has to
+    // be given when the disk is attached: attaching it later leaves the account without the right, and the failure then surfaces at the first backup,
+    // where it reads as a backup problem instead of an install one.
+    expect(code(install)).toContain('$targetGrants = @(($ADMINS + \':(OI)(CI)F\'), ($SYSTEM + \':(OI)(CI)F\'))');
+    expect(code(install)).toContain("foreach ($granted in $RecoveryAccounts) { $targetGrants += ($granted + ':(OI)(CI)F') }");
+    expect(code(install)).toContain('Set-DirectoryAcl -Path $TargetDir -Grant $targetGrants');
+    expect(code(install)).toContain("Fail 4 'the backup target to be there when the service is installed'");
+    // And the proof must not grant it a second time. A fixture that grants what the installer does not is a fixture that passes while the clinic
+    // fails - which is exactly the shape of the bug this case is about, so the leg's own grants stay limited to the key media in stage 1.
+    expect(code(prove)).not.toContain('Set-DirectoryAcl');
+    expect(code(prove)).not.toContain("$TargetDir, '/grant'");
+  });
+
   it('gives the recovery account what it needs and no more', () => {
     // Its own two directories: it writes them and nobody else does.
     expect(code(install)).toContain('Set-DirectoryAcl -Path $recoveryDir');
