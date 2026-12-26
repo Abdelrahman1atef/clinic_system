@@ -74,7 +74,16 @@ while IFS= read -r SRC_FILE; do
     SID="$(powershell -NoProfile -Command '[Security.Principal.WindowsIdentity]::GetCurrent().User.Value' 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-120)"
     OWNER="$(powershell -NoProfile -Command "(Get-Acl '$DEST_WIN').Owner" 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-120)"
     LIST_AFTER="$(ls -la "$DEST" 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-400)"
-    echo "restore-documents: cannot create $CHILD (${#CHILD} chars) under $DEST; mkdir '$FIRST' rc=$A_RC said: $A_ERR; mkdir '$REL_CHILD' rc=$B_RC said: $B_ERR; stat: $KIND; shell SID: $SID; destination owner: $OWNER; before: $LIST_BEFORE; after: $LIST_AFTER" >&2
+    # And the same path again with `-p`, after taking the two directories away: same directory, same process, seconds apart. If this fails where the two
+    # plain `mkdir`s succeeded, the flag is the difference and the fix is to stop using it; if it succeeds, the earlier failure was a state that has
+    # already gone and the retry loop is the honest fix.
+    C_RC=skip; C_ERR=""
+    if [ "$A_RC" -eq 0 ] && [ "$B_RC" -eq 0 ]; then
+      rmdir "$DEST/$REL_CHILD" 2>/dev/null || true
+      rmdir "$DEST/$FIRST" 2>/dev/null || true
+      C_RC=0; C_ERR="$(mkdir -p "$DEST/$REL_CHILD" 2>&1)" || C_RC=$?
+    fi
+    echo "restore-documents: cannot create $CHILD (${#CHILD} chars) under $DEST; mkdir '$FIRST' rc=$A_RC said: $A_ERR; mkdir '$REL_CHILD' rc=$B_RC said: $B_ERR; then mkdir -p '$REL_CHILD' rc=$C_RC said: $C_ERR; stat: $KIND; shell SID: $SID; destination owner: $OWNER; before: $LIST_BEFORE; after: $LIST_AFTER" >&2
     exit 1
   fi
   age -d -i "$KEY" -o "$DEST/$OUT" "$SRC_FILE" || { echo "restore-documents: could not decrypt $REL" >&2; exit 1; }
