@@ -1,3 +1,4 @@
+import { fromUnits, toUnits } from '../../shared/currency-context';
 import { AppError } from '../../shared/errors';
 import type { ReportKey, ReportScope } from './report.constants';
 import { OVERVIEW_FIGURES, WINDOWED, valueAt, type OverviewFigure, type ReportCallers } from './report.composition';
@@ -90,12 +91,17 @@ export const FIGURE_DRILLS: Record<string, FigureDrill> = {
   registrations: { breakdown: ACQUISITION },
 };
 
-/** The total of a row set in its own units: a count when the values are numbers, money when they are 2-decimal strings. */
+/**
+ * The total of a row set in its own units: a count when the values are numbers, money when they are strings.
+ *
+ * Money is summed in the **clinic currency's minor units** and written with its digits (`toUnits`/`fromUnits`), never with a literal two: a three-digit
+ * currency would lose its third digit here and nothing on the answer would say so - the same defect the credit note had in #886, one layer over.
+ */
 const totalOf = (rows: readonly DepthRow[]): number | string | null => {
   const values = rows.map((row) => row.value).filter((value): value is number | string => value !== null);
   if (values.length === 0) return null;
   if (values.every((value) => typeof value === 'number')) return values.reduce<number>((sum, value) => sum + Number(value), 0);
-  return (values.reduce<number>((sum, value) => sum + Math.round(Number(value) * 100), 0) / 100).toFixed(2);
+  return fromUnits(values.reduce<number>((sum, value) => sum + toUnits(value), 0));
 };
 
 /**

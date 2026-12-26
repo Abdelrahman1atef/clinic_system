@@ -1,10 +1,11 @@
 import request from 'supertest';
 import app from '../../src/app';
-import { resetDb, disconnectDb } from '../setup/db';
+import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, createUserWithRoles, loginAs, seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
 import { FIGURE_DRILLS, type DrillAnswer } from '../../src/modules/report/report.drill';
 import { OVERVIEW_FIGURES, valueAt } from '../../src/modules/report/report.composition';
 import { billingWrites, fixClock, insertAppointments, localInstant, newPatient, realClock } from './fixtures';
+import { currencyChanged } from '../../src/shared/currency-context';
 
 /**
  * 079 WP-13 T081-02 (COMM-10): the three depths - a figure to its breakdown to its rows, all projected from the one answer the figure came from.
@@ -137,6 +138,23 @@ describe('the three depths (GET /reports/overview/drill)', () => {
     // The patients behind the balance, with what each owes.
     expect(body.rows?.rows).toEqual([{ key: expect.any(String), label: null, value: '100.00' }]);
     expect(body.rows?.truncated).toBe(false);
+  });
+
+  it('adds money up in the clinic currency minor units, not in a literal two digits', async () => {
+    // A three-digit currency is where a `toFixed(2)` total shows itself: the drill's breakdown total would lose the third digit and the answer would not
+    // say so. This is the same defect the credit note had (#886), one layer over - so the case moves the clinic to KWD and reads the total back.
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { currency: 'KWD' } });
+    await currencyChanged(ctx.organizationId, 'KWD');
+    try {
+      const body = (await drill(ownerToken, 'totals.outstanding').expect(200)).body.data as DrillBody;
+      expect(body.figure.value).toBe('100.000');
+      expect(body.breakdown?.total).toBe('100.000');
+      // And the age bucket the balance sits in carries the same digits, so the two levels of the answer agree.
+      expect(body.breakdown?.rows.find((row) => row.value === '100.000')).toBeDefined();
+    } finally {
+      await prisma.organization.update({ where: { id: ctx.organizationId }, data: { currency: 'SAR' } });
+      await currencyChanged(ctx.organizationId, 'SAR');
+    }
   });
 
   it('refuses a figure the report carries as one number by name, rather than answering an empty set', async () => {
