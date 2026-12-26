@@ -100,7 +100,7 @@ export const DELETE = [
   'StaffConversation', 'StaffConversationMember', 'StaffMessage',
   'TreatmentPlanAllocation', 'TreatmentPlanAllocationLine', 'InsurerAdjudication',
   'AccountingBook', 'AccountingAccount', 'AccountingPeriod', 'AccountingSourceEvent', 'AccountingJournal', 'AccountingJournalLine',
-  'AccountingSupplier', 'AccountingStockItem', 'AccountingStockBalance', 'AccountingStockLayer', 'AccountingStockReceipt', 'AccountingStockReceiptLine',
+  'AccountingSupplier', 'AccountingStockAllocation', 'AccountingStockItem', 'AccountingStockBalance', 'AccountingStockLayer', 'AccountingStockReceipt', 'AccountingStockReceiptLine',
   // 079 WP-15 T122-01: the cutover evidence describes this clinic's own stock, so it goes with the stock when the clinic is deleted.
   'AccountingStockCutoverRun', 'AccountingStockCutoverMapping',
   // 079 WP-15 T122-04: the run itself and the steps it carried - the same evidence, for the same reason.

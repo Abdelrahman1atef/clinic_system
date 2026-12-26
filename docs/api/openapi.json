@@ -4571,6 +4571,71 @@
         }
       }
     },
+    "/api/v1/accounting/stock-allocations/reconciliation": {
+      "get": {
+        "operationId": "get_api_v1_accounting_stock_allocations_reconciliation",
+        "summary": "GET /api/v1/accounting/stock-allocations/reconciliation",
+        "tags": [
+          "accounting"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-permissions": [
+          {
+            "mode": "any",
+            "permissions": [
+              "accounting:read",
+              "inventory:read"
+            ]
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session lacks a required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/accounting/stock-balances": {
       "get": {
         "operationId": "get_api_v1_accounting_stock_balances",

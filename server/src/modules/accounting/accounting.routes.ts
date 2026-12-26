@@ -4,7 +4,7 @@ import { requireAnyPermission, requirePermission, requireRoles } from '../../mid
 import { validateRequestWith } from '../../middleware/validate.middleware';
 import { activateOpening, approvePlanAllocation, createBookSetup, getBookSetup, listAccountingAccounts, listAccountingEvents, listPlanAllocations, preparePlanAllocation, previewBankStatementCsv, retryAccountingEvent, updateBookReminders } from './accounting.controller';
 import { validateAccountingEventId, validateAccountingEventStatus, validateBankCsvPreview, validateBankStatementImport, validateBankStatementId, validateBankStatementMatch, validateBookReminders, validateBookSetup, validateOpening, validatePlanAllocation, validatePlanAllocationId } from './accounting.validator';
-import { createAccountingStockItem, createAccountingStockMovement, createAccountingSupplier, createAccountingSupplierBill, listAccountingStockBalances, listAccountingStockItems, listAccountingStockMovements, listAccountingSupplierBills, listAccountingSuppliers, payAccountingSupplierBill, receiveAccountingStock } from './costs.controller';
+import { createAccountingStockItem, createAccountingStockMovement, createAccountingSupplier, createAccountingSupplierBill, listAccountingStockBalances, listAccountingStockItems, listAccountingStockMovements, listAccountingSupplierBills, listAccountingSuppliers, payAccountingSupplierBill, receiveAccountingStock, reconcileAccountingStockAllocations } from './costs.controller';
 import { validateStockItem, validateStockMovement, validateStockMovementQuery, validateStockReceipt, validateSupplier, validateSupplierBill, validateSupplierPayment } from './costs.validator';
 import { disposeAccountingFixedAsset, listAccountingCostSchedules, postAccountingContractSchedule, postAccountingFixedAsset } from './schedules.controller';
 import { validateAssetDisposal, validateContractSchedule, validateFixedAsset } from './schedules.validator';
@@ -61,6 +61,9 @@ router.post('/allocations/:allocationId/approve', requirePermission('accounting'
 router.get('/suppliers', requireAnyPermission(['accounting', 'read'], ['procurement', 'read']), listAccountingSuppliers);
 router.post('/suppliers', requireAnyPermission(['accounting', 'prepare'], ['procurement', 'prepare']), validateSupplier, validateRequestWith(422), createAccountingSupplier);
 router.get('/stock-balances', requireAnyPermission(['accounting', 'read'], ['inventory', 'read']), listAccountingStockBalances);
+// 079 WP-16 T100-02: the allocation detail against the balance it belongs to. A read on purpose - a difference is a finding, and a route that
+// corrected one would be the thing this query exists to catch.
+router.get('/stock-allocations/reconciliation', requireAnyPermission(['accounting', 'read'], ['inventory', 'read']), reconcileAccountingStockAllocations);
 router.get('/stock-items', requireAnyPermission(['accounting', 'read'], ['inventory', 'read']), listAccountingStockItems);
 router.get('/stock-movements', requireAnyPermission(['accounting', 'read'], ['inventory', 'read']), validateStockMovementQuery, validateRequestWith(422), listAccountingStockMovements);
 router.post('/stock-items', requireAnyPermission(['accounting', 'prepare'], ['inventory', 'prepare']), validateStockItem, validateRequestWith(422), createAccountingStockItem);

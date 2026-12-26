@@ -1069,8 +1069,31 @@ model AccountingStockBalance {
   item            AccountingStockItem @relation(fields: [organization_id, book_id, item_id], references: [organization_id, book_id, id], onDelete: Restrict)
   branch          Branch              @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
 
+  allocations     AccountingStockAllocation[]
+
   @@id([organization_id, book_id, item_id, branch_id])
   @@map("accounting_stock_balances")
+}
+
+/// 079 WP-16 T100-02 (G58, FR-061, INV-01): where the stock of one branch actually sits - a row per storage location holding part of an item's
+/// branch balance. Quantity only: the valuation stays on the balance (master §14.2), so there is nothing here that can disagree with it about money.
+///
+/// The invariant is arithmetic and it is checked rather than assumed: the allocations of one balance must sum to that balance's quantity, and a
+/// difference is reported with the rows named - never written away as an adjusting row, which is what would turn a finding into a cover-up.
+model AccountingStockAllocation {
+  organization_id     String                @db.Uuid
+  book_id             String                @db.Uuid
+  item_id             String                @db.Uuid
+  branch_id           String                @db.Uuid
+  storage_location_id String                @db.Uuid
+  quantity_milli      BigInt                @default(0)
+  updated_at          DateTime              @default(now()) @updatedAt
+  balance             AccountingStockBalance @relation(fields: [organization_id, book_id, item_id, branch_id], references: [organization_id, book_id, item_id, branch_id], onDelete: Cascade)
+  location            StorageLocation       @relation(fields: [organization_id, storage_location_id], references: [organization_id, id], onDelete: Restrict)
+
+  @@id([organization_id, book_id, item_id, branch_id, storage_location_id])
+  @@index([organization_id, storage_location_id])
+  @@map("accounting_stock_allocations")
 }
 
 model AccountingStockReceipt {
@@ -8010,7 +8033,11 @@ model StorageLocation {
   organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   warehouse       Warehouse  @relation(fields: [warehouse_id], references: [id], onDelete: Cascade)
 
+  stock_allocations AccountingStockAllocation[]
+
   @@unique([organization_id, warehouse_id, code])
+  /// The composite foreign key from an allocation needs this pair to be unique, and the pair is what makes a cross-tenant location unreachable.
+  @@unique([organization_id, id])
   @@index([organization_id, warehouse_id])
   @@map("storage_locations")
 }

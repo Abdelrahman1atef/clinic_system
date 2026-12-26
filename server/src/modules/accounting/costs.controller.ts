@@ -3,7 +3,7 @@ import { currentUser, type AuthRequest } from '../../middleware/auth.middleware'
 import { withRequestOrganization } from '../../config/db';
 import { allowedBranchIds } from '../branch/branch.service';
 import { successResponse } from '../../utils/response';
-import { createStockItem, createSupplier, issueSupplierBill, listStockBalances, listStockItems, listStockMovements, listSupplierBills, listSuppliers, receiveStock, recordStockMovement, recordSupplierPayment } from './costs.service';
+import { createStockItem, createSupplier, issueSupplierBill, listStockBalances, listStockItems, listStockMovements, listSupplierBills, listSuppliers, receiveStock, reconcileStockAllocations, recordStockMovement, recordSupplierPayment } from './costs.service';
 import { stockItemBody, stockMovementBody, stockMovementQuery, stockReceiptBody, supplierBillBody, supplierBody, supplierPaymentBody } from './costs.validator';
 import { matchedData } from 'express-validator';
 import { badRequest, forbidden } from '../../shared/errors';
@@ -42,6 +42,12 @@ export async function listAccountingStockBalances(req: AuthRequest, res: Respons
   rejectSupport(req);
   const { organization_id: organizationId } = currentUser(req);
   return successResponse(res, { items: await withRequestOrganization(organizationId, (tx) => listStockBalances(tx, organizationId, allowedBranchIds())) });
+}
+
+export async function reconcileAccountingStockAllocations(req: AuthRequest, res: Response) {
+  rejectSupport(req);
+  const { organization_id: organizationId } = currentUser(req);
+  return successResponse(res, await withRequestOrganization(organizationId, (tx) => reconcileStockAllocations(tx, organizationId, allowedBranchIds())));
 }
 
 export async function listAccountingStockMovements(req: AuthRequest, res: Response) {
