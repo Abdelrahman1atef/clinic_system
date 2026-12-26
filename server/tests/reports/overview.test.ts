@@ -17,7 +17,7 @@ interface Overview {
   scope: string;
   currency: string;
   filters: { from: string; to: string; branch_id: string | null };
-  figures: Record<string, { value: unknown; source: string; level: string; branch_id: string | null; window: { from: string; to: string } }>;
+  figures: Record<string, { value: unknown; source: string; level: string; branch_id: string | null; window: { from: string; to: string } | null }>;
 }
 
 describe('the composed overview (GET /reports/overview)', () => {
@@ -61,6 +61,25 @@ describe('the composed overview (GET /reports/overview)', () => {
     const missing = OVERVIEW_FIGURES.filter((figure) => valueAt(answers.get(figure.source), figure.path) === undefined)
       .map((figure) => `${figure.source}.${figure.path}`);
     expect(missing).toEqual([]);
+  });
+
+  it('labels the window it resolved itself, and every report it called agrees with that window', async () => {
+    // No range in the query: the composition resolves the default once and hands it to every report, rather than reading one report's echo back as the
+    // label for all of them. If a report ever answered over a different range than it was asked, this is the case that says so.
+    const overview = (await get(ownerToken)).body.data as Overview;
+    expect(overview.filters.from).toBe('2026-02-01');
+    expect(overview.filters.to).toBe('2026-02-10');
+    for (const figure of Object.values(overview.figures)) {
+      // A balance is true as of now, not over a range: its figure carries no window rather than borrowing one.
+      if (figure.source === 'outstanding') expect(figure.window).toBeNull();
+      else expect(figure.window).toEqual({ from: overview.filters.from, to: overview.filters.to });
+    }
+
+    // The period reports, asked directly, echo the window the composition handed them.
+    for (const route of ['revenue', 'appointments', 'patients']) {
+      const data = (await request(app).get(`/api/v1/reports/${route}`).set(bearer(ownerToken)).expect(200)).body.data as { filters: { from: string; to: string } };
+      expect({ route, from: data.filters.from, to: data.filters.to }).toEqual({ route, from: overview.filters.from, to: overview.filters.to });
+    }
   });
 
   it('leaves a figure the scope may not read out of the answer rather than null or zero', async () => {

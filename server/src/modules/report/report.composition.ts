@@ -1,6 +1,8 @@
 import { SCOPE_ALLOWS, type ReportKey, type ReportScope } from './report.constants';
-// Type-only: the callers are handed in by `report.service.ts`, so the two files do not import each other at runtime.
-import type { Actor, ReportOutput, ReportQuery, RequestIo } from './report.service';
+
+// Everything comes in as an argument - the callers and the resolved window - so this file imports no runtime value from `report.service.ts`, which imports
+// it. Importing the getters directly made a cycle once and every caller came out undefined (#883).
+import type { Actor, OrganizationContext, ReportFilters, ReportOutput, ReportQuery, RequestIo } from './report.service';
 
 /**
  * 079 WP-13 T081-01 (COMM-10): one answer composed of the reports, so a figure on the owner's screen and the report behind it are the same number.
@@ -19,7 +21,8 @@ export interface OverviewFigure {
   /** `branch` when the figure is one branch's, `clinic` when the answer covers every branch the caller may read. */
   level: 'branch' | 'clinic';
   branch_id: string | null;
-  window: { from: string; to: string };
+  /** The window the figure covers, or null when its report is not a period report: a balance is true as of now, and labelling it with a range would say it covers one. */
+  window: { from: string; to: string } | null;
 }
 
 export interface OverviewAnswer {
@@ -34,6 +37,9 @@ export interface OverviewAnswer {
  * The figures the composition lifts, by the path they sit at in their own report's answer. The paths are checked against the reports themselves by
  * `tests/reports/overview.test.ts`: a report that renames or moves a figure fails that case rather than leaving the screen showing a stale number.
  */
+/** The reports that answer over a period. `outstanding` does not: it is a balance as of the moment it is read, so its figures carry no window. */
+const WINDOWED: ReadonlySet<ReportKey> = new Set<ReportKey>(['revenue', 'appointments', 'patients']);
+
 export const OVERVIEW_FIGURES: ReadonlyArray<{ path: string; source: ReportKey }> = [
   { path: 'totals.billed', source: 'revenue' },
   { path: 'totals.net_billed', source: 'revenue' },
@@ -60,18 +66,35 @@ export type ReportCallers = Partial<Record<ReportKey, (query: ReportQuery, actor
 
 const dataOf = (output: ReportOutput): unknown => (output.kind === 'json' ? output.data : null);
 
-export const overviewAnswer = async (query: ReportQuery, actor: Actor, scope: ReportScope, io: RequestIo, callers: ReportCallers): Promise<OverviewAnswer> => {
-  // Only the reports this scope may read, each called with the caller's own query, so the composition inherits the refusals instead of re-stating them.
+export const overviewAnswer = async (
+  query: ReportQuery,
+  actor: Actor,
+  scope: ReportScope,
+  io: RequestIo,
+  callers: ReportCallers,
+  resolved: { filters: ReportFilters; context: Pick<OrganizationContext, 'currency'> }
+): Promise<OverviewAnswer> => {
+  // The window, the branch and the currency are resolved once, by the caller, and handed to every report. Reading them back off one report's answer would
+  // label every figure with that report's range: correct only while every report defaults the same way, and silently wrong on a financial figure the day
+  // one of them does not. The reports resolve their own filters from the same query, so their echo agrees - and the suite asserts that it does.
+  const asked: ReportQuery = {
+    ...query,
+    from: resolved.filters.from,
+    to: resolved.filters.to,
+    branch_id: resolved.filters.branch_id ?? undefined,
+    provider_id: resolved.filters.provider_id ?? undefined,
+  };
+
+  // Only the reports this scope may read, each called with the resolved query, so the composition inherits the refusals instead of re-stating them.
   const sources = [...new Set(OVERVIEW_FIGURES.map((figure) => figure.source))].filter((source) => SCOPE_ALLOWS[scope].includes(source));
   const answers = new Map<ReportKey, unknown>();
   for (const source of sources) {
     const caller = callers[source];
     if (!caller) throw new Error(`the composition has no caller for ${source}`);
-    answers.set(source, dataOf(await caller(query, actor, scope, io)));
+    answers.set(source, dataOf(await caller(asked, actor, scope, io)));
   }
 
-  const first = [...answers.values()][0] as { filters?: { from: string; to: string; branch_id: string | null }; currency?: string } | undefined;
-  const filters = { from: first?.filters?.from ?? '', to: first?.filters?.to ?? '', branch_id: first?.filters?.branch_id ?? null };
+  const filters: ReportFilters = resolved.filters;
   const level = filters.branch_id ? ('branch' as const) : ('clinic' as const);
 
   const figures: Record<string, OverviewFigure> = {};
@@ -80,13 +103,13 @@ export const overviewAnswer = async (query: ReportQuery, actor: Actor, scope: Re
     const value = valueAt(answers.get(source), path);
     // Absent, not null: a figure this person may not see, or one the report itself could not give, is not on the answer at all.
     if (value === null || value === undefined) continue;
-    figures[path] = { value, source, level, branch_id: filters.branch_id, window: { from: filters.from, to: filters.to } };
+    figures[path] = { value, source, level, branch_id: filters.branch_id, window: WINDOWED.has(source) ? { from: filters.from, to: filters.to } : null };
   }
 
   return {
     generated_at: new Date().toISOString(),
     scope,
-    currency: first?.currency ?? '',
+    currency: resolved.context.currency,
     filters,
     figures,
   };
