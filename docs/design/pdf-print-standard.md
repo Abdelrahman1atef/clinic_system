@@ -68,6 +68,18 @@ spills into the footer's strip.
 | Secondary (patient line, tax number, notes, footer) | 8.5 | 1.4 | 400 |
 | Wide table (8 columns or more) | 8 | 1.4 | 400 |
 
+The **80 mm roll** is the one document with a scale of its own: `PRINT.roll` names `body 8.5`, `footer 7`, `margin 8` and a
+`rowGap` of 1.5 pt, the same row padding an A4 row uses. It is smaller because a 227 pt-wide roll is read close up; the
+point of naming it here is that the ticket draws from the same file as everything else, so the two scales cannot drift
+apart without the change showing up in one place.
+
+**The roll's height estimate is knowingly short.** `rollHeight` in `TicketReport.tsx` adds up the printed rows from its own
+constants (`ROW`, `rowHeight`, `SEPARATOR`) and does not read `PRINT.roll.rowGap`, so on a ticket of about forty rows the
+estimate is some 20 pt short of what is drawn and the 25 % `SLACK` in that function is what keeps the foot clear. That is
+an accepted trade - the alternative changes the height of every ticket ever printed, to buy back room nothing is using.
+The condition on it: if `SLACK` is ever tightened, or the estimate is touched for any other reason, `rollHeight` reads
+`PRINT.roll.rowGap` in that same change. Twenty points that the slack happens to absorb is not headroom.
+
 **Leading.** react-pdf multiplies `lineHeight` by the font size when the style sets a `fontSize`, and by the font's own
 line box when the size is inherited. Cairo's line box is 1.875 em, which is why every document printed a line almost
 twice its size and a three-line invoice filled 72 % of a sheet. The two forms are named in `PRINT.leading`:
@@ -300,8 +312,10 @@ their order, and what each pull request has to carry are in `docs/design/pdf-rol
    column header on continuation.
 7. **Perio report**: fixed in #458 — the summary, the staging and the recall are one keep-together block, so the
    appointment no longer lands alone on page 2.
-8. **Ticket**: adopt `PRINT`'s names for its own scale (8.5 body, 7 footer) so the two standards are visibly the same
-   family, and take the 1.5 pt row gap.
+8. **Ticket**: the roll's scale is named in `PRINT.roll` (`margin 8`, `body 8.5`, `footer 7`, `rowGap 1.5`) and the ticket
+   reads its margin, its text size, its footer size and its row padding from there instead of carrying its own copy. The values
+   are the ticket's own - a 227 pt roll is read close up and the A4 scale crowds it - but they now come from the same file as
+   every other document's, and a row gap of 1.5 pt matches an A4 row's.
 
 ## 6. How to check a change
 
