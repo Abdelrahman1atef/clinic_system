@@ -61840,6 +61840,26 @@
               }
             }
           },
+          "404": {
+            "description": "The report answered nothing for this figure (`figure_not_on_answer`), so there is nothing to open - the composed answer leaves that figure out rather than sending a null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The figure is not one of the composed figures (`validation.invalid_value`), or the report behind it carries it as a single number with no breakdown or rows (`figure_has_no_depth`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Rate limit reached",
             "content": {
