@@ -100,6 +100,58 @@ describe('a branch holds warehouses and a warehouse holds locations (T100-01)', 
     expect(defaults).toHaveLength(1);
   });
 
+  it('two concurrent creates that both ask to be the default leave one default, not two', async () => {
+    const org = await seedClinic('stores-concurrent-create@test.clinic');
+    const actor = { id: '00000000-0000-4000-8000-0000000000aa', organization_id: org.organizationId };
+    const meta = { ip_address: null, user_agent: null };
+
+    // The rule spans three statements - is this the branch's first, clear the previous default, insert - and the set-default case above only walks
+    // the path that takes the lock. This walks the create path: eight creates that each ask to be the default, all in flight at once. Without the
+    // per-branch lock and the transaction around those three statements, several read "no default" before any of them commits, clear nothing and
+    // insert themselves as the default - eight defaults in one branch, which is the state the rule exists to prevent.
+    const created = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        asClinic(org.organizationId, () => warehouse.create({ branch_id: org.branchId, code: `C${i}`, name: `C${i}`, is_default: true }, actor, meta))
+      )
+    );
+    expect(created).toHaveLength(8);
+    const defaults = await prisma.warehouse.findMany({ where: { branch_id: org.branchId, is_default: true }, select: { code: true } });
+    expect(defaults).toHaveLength(1);
+  });
+
+  it('a create holds the branch lock, so a reader never sees the branch without a default', async () => {
+    const org = await seedClinic('stores-create-lock@test.clinic');
+    const actor = { id: '00000000-0000-4000-8000-0000000000aa', organization_id: org.organizationId };
+    const meta = { ip_address: null, user_agent: null };
+    const first = await asClinic(org.organizationId, () => warehouse.create({ branch_id: org.branchId, code: 'A', name: 'A' }, actor, meta));
+    expect(first.is_default).toBe(true);
+
+    // Hold the branch's lock on another connection, then start a create that will clear A and set itself. While it waits, a reader must still see A:
+    // the clear and the insert are one transaction, so the gap between them is invisible - and if the create did not take the lock at all, it would
+    // already have committed and this would see the new default rather than A.
+    const release = { done: false };
+    const held = prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(hashtext('warehouse-default:${org.branchId}'))`);
+      while (!release.done) await new Promise((r) => setTimeout(r, 25));
+    }, { timeout: 20_000 });
+
+    let resolved = false;
+    const pending = asClinic(org.organizationId, () => warehouse.create({ branch_id: org.branchId, code: 'B', name: 'B', is_default: true }, actor, meta)).then((row) => {
+      resolved = true;
+      return row;
+    });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(resolved).toBe(false);
+    const during = await prisma.warehouse.findMany({ where: { branch_id: org.branchId, is_default: true }, select: { code: true } });
+    expect(during.map((w) => w.code)).toEqual(['A']);
+
+    release.done = true;
+    await held;
+    await pending;
+    const after = await prisma.warehouse.findMany({ where: { branch_id: org.branchId, is_default: true }, select: { code: true } });
+    expect(after.map((w) => w.code)).toEqual(['B']);
+  });
+
   it('a set-default waits for the branch\'s default lock instead of racing it', async () => {
     const org = await seedClinic('stores-lock@test.clinic');
     const actor = { id: '00000000-0000-4000-8000-0000000000aa', organization_id: org.organizationId };
@@ -144,6 +196,24 @@ describe('a branch holds warehouses and a warehouse holds locations (T100-01)', 
     await asClinic(org.organizationId, () => warehouse.setDefaultLocation(second.id, actor, meta));
     const defaults = await prisma.storageLocation.findMany({ where: { warehouse_id: store.id, is_default: true }, select: { code: true } });
     expect(defaults.map((l) => l.code)).toEqual(['SHELF-2']);
+  });
+
+  it('two concurrent location creates that both ask to be the default leave one default, not two', async () => {
+    const org = await seedClinic('stores-locations-concurrent@test.clinic');
+    const actor = { id: '00000000-0000-4000-8000-0000000000aa', organization_id: org.organizationId };
+    const meta = { ip_address: null, user_agent: null };
+    const store = await asClinic(org.organizationId, () => warehouse.create({ branch_id: org.branchId, code: 'A', name: 'A' }, actor, meta));
+
+    // The same three statements as the warehouse create, over the locations of one warehouse: eight concurrent creates that each ask to be the
+    // default leave exactly one.
+    const created = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        asClinic(org.organizationId, () => warehouse.createLocation({ warehouse_id: store.id, code: `L${i}`, name: `L${i}`, is_default: true }, actor, meta))
+      )
+    );
+    expect(created).toHaveLength(8);
+    const defaults = await prisma.storageLocation.findMany({ where: { warehouse_id: store.id, is_default: true }, select: { code: true } });
+    expect(defaults).toHaveLength(1);
   });
 
   it('a branch created after this table existed gets its own default store in the same transaction', async () => {

@@ -90,8 +90,10 @@ describe('every organisation is created with a currency and a country (#250)', (
     // 141 -> 142: 079 WP-12 T078-01 adds `tests/branches/second-branch.test.ts`, which creates the clinics whose branches it grows.
     // 142 -> 143: 079 WP-12 T080-01 adds `tests/departments/departments.test.ts`, which creates the clinics whose departments it scopes.
     // 143 -> 144: 079 WP-12 T079-01 adds `tests/branches/branch-specialties.test.ts`, which creates the clinics whose branches it scopes.
-    // 144 -> 145: 079 WP-16 T100-01 adds `tests/warehouses/warehouses.test.ts`, which creates the clinic a warehouse and its locations belong to. It
-    // passes `currency` and `country`, which is what this case is for - the count moves because a new call site exists, not because one broke the rule.
+    // 144 -> 145: 079 WP-16 T100-01 adds `tests/warehouses/warehouses.test.ts`, which creates the clinic a warehouse and its locations belong to.
+    // This counts the tree it runs in, so it is 145 here and 145 on #814's tree too: both PRs add one call site and neither carries the other's file.
+    // When both have landed the tree is at 146, and the PR that merges second is the one that rebases onto the merged master and takes 146 - the sum
+    // cannot be written here first, because this tree does not contain #814's file and the case would fail on itself.
     expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(145);
     expect(sources.filter((source) => /createOrganization\(\{/.test(source)).length).toBe(11);
   });

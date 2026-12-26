@@ -61,17 +61,28 @@ export const create = async (input: WarehouseInput, actor: Actor, meta: RequestM
 
   // A first warehouse is the default whether or not the caller said so: a branch with one store and no default would leave T101's allocations
   // with nowhere to land, and the alternative - a branch with a default that is not its only store - has no meaning.
-  const first = (await repo.countWarehouses(input.branch_id, actor.organization_id)) === 0;
-  const isDefault = input.is_default === true || first;
-  if (isDefault) await repo.clearWarehouseDefaults(actor.organization_id, input.branch_id);
-
-  const row = await repo.createWarehouse({
-    organization_id: actor.organization_id,
-    branch_id: input.branch_id,
-    code: input.code,
-    name: input.name,
-    name_ar: input.name_ar ?? null,
-    is_default: isDefault,
+  //
+  // The rule spans three statements - is this the branch's first, clear the previous default, insert - and every one of them can interleave with
+  // another create. Two concurrent creates that both ask to be the default both read "no default", both clear nothing and both insert, leaving two
+  // defaults; a create racing a set-default leaves two as well, because that path's lock only excludes other lock-takers. So the create takes the
+  // same per-branch lock and does its work in the same transaction, which is what this comment and the migration both say the rule is.
+  const { row, isDefault } = await repo.transaction(async (tx) => {
+    await repo.lockDefaultScope(`warehouse-default:${input.branch_id}`, tx);
+    const first = (await repo.countWarehouses(input.branch_id, actor.organization_id, tx)) === 0;
+    const isDefault = input.is_default === true || first;
+    if (isDefault) await repo.clearWarehouseDefaults(actor.organization_id, input.branch_id, undefined, tx);
+    const row = await repo.createWarehouse(
+      {
+        organization_id: actor.organization_id,
+        branch_id: input.branch_id,
+        code: input.code,
+        name: input.name,
+        name_ar: input.name_ar ?? null,
+        is_default: isDefault,
+      },
+      tx
+    );
+    return { row, isDefault };
   });
   await audit(actor, meta, 'create', WAREHOUSE, row.id, row.branch_id, {
     code: { before: null, after: row.code },
@@ -119,19 +130,26 @@ export const createLocation = async (input: LocationInput, actor: Actor, meta: R
   if (!warehouse) throw notFound('errors.warehouse_not_found');
   if (await repo.locationCodeTaken(input.warehouse_id, input.code, actor.organization_id)) throw conflict('errors.storage_location_code_taken');
 
-  // The same rule as the warehouse: the first location of a warehouse is its default, because a movement that names only the warehouse has to
-  // land somewhere and "nowhere in particular" is not a place.
-  const first = (await repo.countLocations(input.warehouse_id, actor.organization_id)) === 0;
-  const isDefault = input.is_default === true || first;
-  if (isDefault) await repo.clearLocationDefaults(actor.organization_id, input.warehouse_id);
-
-  const row = await repo.createLocation({
-    organization_id: actor.organization_id,
-    warehouse_id: input.warehouse_id,
-    code: input.code,
-    name: input.name,
-    name_ar: input.name_ar ?? null,
-    is_default: isDefault,
+  // The same rule as the warehouse, and the same race: the first location of a warehouse is its default, because a movement that names only the
+  // warehouse has to land somewhere and "nowhere in particular" is not a place. Count, clear and insert are one transaction under the warehouse's
+  // own per-scope lock, so two concurrent creates cannot both be the default and a reader never sees the gap between clearing and setting.
+  const { row, isDefault } = await repo.transaction(async (tx) => {
+    await repo.lockDefaultScope(`location-default:${input.warehouse_id}`, tx);
+    const first = (await repo.countLocations(input.warehouse_id, actor.organization_id, tx)) === 0;
+    const isDefault = input.is_default === true || first;
+    if (isDefault) await repo.clearLocationDefaults(actor.organization_id, input.warehouse_id, undefined, tx);
+    const row = await repo.createLocation(
+      {
+        organization_id: actor.organization_id,
+        warehouse_id: input.warehouse_id,
+        code: input.code,
+        name: input.name,
+        name_ar: input.name_ar ?? null,
+        is_default: isDefault,
+      },
+      tx
+    );
+    return { row, isDefault };
   });
   await audit(actor, meta, 'create', LOCATION, row.id, warehouse.branch_id, {
     code: { before: null, after: row.code },
