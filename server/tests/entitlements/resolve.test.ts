@@ -11,7 +11,9 @@ type Inputs = Parameters<typeof compute>[0];
 const dentistry = { slug: 'dentistry', module_keys: ['dental.chart', 'dental.perio'] };
 
 const inputs = (over: Partial<Inputs> = {}): Inputs => ({
-  planKeys: ['dental.perio', 'core.segmentation', 'core.billing'],
+  // 079 T066-01: the plan carries each module's prerequisite too, because a child without its parent is withheld by the graph - the cases below
+  // are about P32's sources, so the graph must not be the thing deciding them.
+  planKeys: ['dental.chart', 'dental.perio', 'core.communication.manual', 'core.segmentation', 'core.billing'],
   overrides: [],
   specialties: [dentistry],
   flags: [],
@@ -35,7 +37,7 @@ describe('entitlement resolution (P32)', () => {
   });
 
   it('a live override turns a module on or off; an expired one is ignored', () => {
-    expect(entitled({ planKeys: [], overrides: [{ key: 'dental.perio', enabled: true, ends_at: later }] })).toContain('dental.perio');
+    expect(entitled({ planKeys: [], overrides: [{ key: 'dental.chart', enabled: true, ends_at: later }, { key: 'dental.perio', enabled: true, ends_at: later }] })).toContain('dental.perio');
     expect(entitled({ overrides: [{ key: 'dental.perio', enabled: false, ends_at: later }] })).not.toContain('dental.perio');
     expect(entitled({ planKeys: [], overrides: [{ key: 'dental.perio', enabled: true, ends_at: earlier }] })).not.toContain('dental.perio');
     expect(entitled({ overrides: [{ key: 'dental.perio', enabled: false, ends_at: earlier }] })).toContain('dental.perio');
@@ -74,9 +76,9 @@ describe('entitlement resolution (P32)', () => {
   });
 
   it('sub-features need their own entitlement and their parent module', () => {
-    const base = { planKeys: ['dental.perio', 'dental.perio.3d'] };
+    const base = { planKeys: ['dental.chart', 'dental.perio', 'dental.perio.3d'] };
     expect(compute(inputs(base), NOW).features).toContain('dental.perio.3d');
-    expect(compute(inputs({ planKeys: ['dental.perio'] }), NOW).features).not.toContain('dental.perio.3d');
+    expect(compute(inputs({ planKeys: ['dental.chart', 'dental.perio'] }), NOW).features).not.toContain('dental.perio.3d');
     expect(compute(inputs({ planKeys: ['dental.perio.3d'] }), NOW).features).not.toContain('dental.perio.3d');
     expect(compute(inputs({ ...base, flags: [{ key: 'dental.perio.3d', default_enabled: false, starts_at: null }] }), NOW).features).not.toContain('dental.perio.3d');
   });

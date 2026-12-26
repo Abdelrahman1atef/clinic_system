@@ -2,7 +2,7 @@ import redis from '../../config/redis';
 import { logger } from '../../config/logger';
 import { cacheConfigured, cacheKey } from '../../shared/cache';
 import { env, type DeploymentProfile } from '../../config/env';
-import { FEATURE_KEYS, MODULES, SUB_FEATURES } from '../../config/modules';
+import { FEATURE_KEYS, MODULES, SUB_FEATURES, requiresOf } from '../../config/modules';
 import * as entitlementRepository from './entitlement.repository';
 
 /** Why a key is (not) entitled — what the console's *Features* tab shows as source chips. */
@@ -13,6 +13,12 @@ export interface EntitlementSource {
   override_ends_at: string | null;
   specialty: boolean;
   flag: boolean | null;
+  /**
+   * 079 WP-07 T066-01: the prerequisite that kept this module out, when the plan, an override or the specialty would have granted it. Absent when
+   * the module was withheld for one of those reasons instead - the graph is only ever the last word, so a clinic is never told "you need X" when the
+   * real answer is "your plan does not include this".
+   */
+  prerequisite?: string;
 }
 
 export interface Entitlements {
@@ -101,6 +107,21 @@ export const compute = (
     if (resolve(m.key, m.kind === 'essential', m.specialty)) entitled.add(m.key);
   }
 
+  // 079 WP-07 T066-01 (G10, FR-027): the dependency graph is the last word. A module whose prerequisite is not entitled goes too, and the reason
+  // recorded on it names the prerequisite. The loop runs to a fixpoint because withholding a module can withhold the one that needed it - the graph
+  // is validated acyclic at import, so this terminates, but it is written as a fixpoint rather than in graph order so a future edge cannot change
+  // the answer by being added in the wrong place.
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const key of [...entitled]) {
+      const missing = requiresOf(key).find((need) => !entitled.has(need));
+      if (!missing) continue;
+      entitled.delete(key);
+      sources[key] = { ...sources[key], prerequisite: missing };
+      changed = true;
+    }
+  }
+
   const features = new Set(entitled);
   for (const key of SUB_FEATURES) {
     // A sub-feature needs its parent module (the key without its last segment) as well.
@@ -117,7 +138,7 @@ export const compute = (
 };
 
 /** Why an entitlement removed a module: the condition a clinic has to fix, in the order that decides its next step. */
-export type WithheldReason = 'plan' | 'specialty' | 'override' | 'flag';
+export type WithheldReason = 'plan' | 'specialty' | 'override' | 'flag' | 'prerequisite';
 
 /** The message key and audit cause for each reason - one place, so the middleware and the services cannot drift apart. */
 export const WITHHELD_MESSAGES: Record<WithheldReason, { message: string; cause: WithheldReason }> = {
@@ -125,6 +146,8 @@ export const WITHHELD_MESSAGES: Record<WithheldReason, { message: string; cause:
   specialty: { message: 'errors.module_not_in_specialty', cause: 'specialty' },
   override: { message: 'errors.module_switched_off', cause: 'override' },
   flag: { message: 'errors.module_switched_off', cause: 'flag' },
+  // The refusal names the prerequisite rather than the product: "you need the periodontal chart" is the next step, "not available" is not.
+  prerequisite: { message: 'errors.module_requires_prerequisite', cause: 'prerequisite' },
 };
 
 /**
@@ -145,6 +168,9 @@ export const withheldReasonOf = (ent: Entitlements, key: string): WithheldReason
   if (!source.override && !source.plan) return 'plan';
   if (!source.specialty) return 'specialty';
   if (source.flag === false) return 'flag';
+  // Last, because it is the only reason that is not about this module's own rights: a clinic that never bought the prerequisite should read that
+  // first. `compute` only writes it when the module was otherwise entitled.
+  if (source.prerequisite) return 'prerequisite';
   return 'plan';
 };
 

@@ -21,10 +21,16 @@ export interface ModuleDefinition {
   resources: readonly string[];
   /** Locale key of the module's name (`modules.<key>.name` in en / ar). */
   name_key: string;
+  /**
+   * 079 WP-07 T066-01 (G10, FR-027): the modules that must be entitled before this one can be. `dental.perio` needs the chart it annotates;
+   * `core.procurement` needs somewhere to receive into. A key here is a module key, never a capability name from master §9.3 - the mapping from
+   * that table to these keys is `specs/079-hybrid-local-first/work-packages/wp-07/spec.md` §3.2.
+   */
+  requires: readonly string[];
 }
 
-const mod = (key: string, kind: ModuleKind, specialty: ModuleSpecialty, resources: readonly string[] = []): ModuleDefinition => ({
-  key, kind, specialty, resources, name_key: `modules.${key}.name`,
+const mod = (key: string, kind: ModuleKind, specialty: ModuleSpecialty, resources: readonly string[] = [], requires: readonly string[] = []): ModuleDefinition => ({
+  key, kind, specialty, resources, requires, name_key: `modules.${key}.name`,
 });
 
 export const MODULES: readonly ModuleDefinition[] = [
@@ -43,7 +49,8 @@ export const MODULES: readonly ModuleDefinition[] = [
   mod('core.prescriptions', 'records', 'core', ['prescriptions', 'drug_catalog']),
   // 050 (MVP v1.48 §20): Income Read — provider income, insurer receivables and the insurer-payment list.
   mod('core.billing', 'records', 'core', ['services', 'billing_settings', 'invoices', 'payments', 'income', 'einvoicing', 'cash_counts']),
-  mod('core.billing.insurance', 'records', 'core', ['insurance_companies']),
+  // §9.3: insurance is billed through billing, so the bill it is claimed against has to be there.
+  mod('core.billing.insurance', 'records', 'core', ['insurance_companies'], ['core.billing']),
   mod('core.accounting', 'records', 'core', ['accounting', 'accounting_payroll']),
   // 079 WP-15 T098 (master §13.2, §13.3): inventory, procurement and equipment are capabilities of their own, so a clinic
   // can run operational stock without buying full accounting. `records` kind: when one is withheld its existing records stay
@@ -51,16 +58,19 @@ export const MODULES: readonly ModuleDefinition[] = [
   // on the route itself (accounting.routes.ts:53-60), so a clinic that already bought accounting is unchanged - and the stock
   // services no longer require an activated book (costs.service.ts `stockBook`), which is what makes the capability real (#623).
   mod('core.inventory', 'records', 'core', ['inventory']),
-  mod('core.procurement', 'records', 'core', ['procurement']),
+  // §9.3's "supplier and receiving foundation": a purchase is received into stock, so stock has to be entitled.
+  mod('core.procurement', 'records', 'core', ['procurement'], ['core.inventory']),
   mod('core.equipment', 'records', 'core', ['equipment']),
   mod('core.communication.manual', 'records', 'core', ['messages', 'message_templates']),
-  mod('core.communication.automations.basic', 'tool', 'core'),
-  mod('core.communication.automations.all', 'tool', 'core'),
-  mod('core.segmentation', 'tool', 'core', ['segmentation']),
+  // Automation is built on the manual send it automates, and the "all" tier on the basic one: a clinic cannot automate a channel it cannot send on.
+  mod('core.communication.automations.basic', 'tool', 'core', [], ['core.communication.manual']),
+  mod('core.communication.automations.all', 'tool', 'core', [], ['core.communication.automations.basic']),
+  mod('core.segmentation', 'tool', 'core', ['segmentation'], ['core.communication.manual']),
   mod('core.reports', 'tool', 'core', ['reports']),
   mod('dental.chart', 'records', 'dentistry', ['dental_chart']),
-  mod('dental.perio', 'records', 'dentistry', ['perio_chart', 'microbiology']),
-  mod('dental.perio.research', 'tool', 'dentistry'),
+  // The periodontal chart annotates a chart, so it needs one: §9.3's "Dental capability".
+  mod('dental.perio', 'records', 'dentistry', ['perio_chart', 'microbiology'], ['dental.chart']),
+  mod('dental.perio.research', 'tool', 'dentistry', [], ['dental.perio']),
   // 038 (MVP v1.34 §27.1 DM1): the dermatology module — the second specialty, in beta.
   mod('derm.chart', 'records', 'dermatology', ['derm_chart']),
   mod('clinical.exchange', 'tool', 'core', ['clinical_data']),
@@ -71,6 +81,52 @@ export const MODULES: readonly ModuleDefinition[] = [
 
 /** Sub-features: guarded by `requireFeature(key)` / `hasFeature`, switchable by a flag or an override, never a permission pair. */
 export const SUB_FEATURES = ['dental.perio.3d'] as const;
+
+/**
+ * 079 WP-07 T066-01 (G10, FR-027): the dependency graph, checked as data rather than trusted as prose.
+ *
+ * Three things are refused here, and each of them is a way a graph like this goes wrong silently: a key that names a module nobody defined, a
+ * module that requires itself, and a cycle. All three would otherwise show up as a capability that can never be entitled, or as a resolver that
+ * loops. The check runs at import, so a bad graph stops the process rather than a clinic.
+ */
+export const validateGraph = (defs: readonly ModuleDefinition[]): void => {
+  const keys = new Set(defs.map((m) => m.key));
+  for (const m of defs) {
+    for (const need of m.requires) {
+      if (need === m.key) throw new Error(`module ${m.key} requires itself`);
+      if (!keys.has(need)) throw new Error(`module ${m.key} requires ${need}, which is not a module`);
+    }
+  }
+  // Depth-first, three colours: a grey node met again is the cycle, and the path is printed so the message names the loop rather than a member.
+  const state = new Map<string, 'grey' | 'black'>();
+  const byKey = new Map(defs.map((m) => [m.key, m]));
+  const visit = (key: string, path: string[]): void => {
+    if (state.get(key) === 'black') return;
+    if (state.get(key) === 'grey') throw new Error(`module dependency cycle: ${[...path.slice(path.indexOf(key)), key].join(' -> ')}`);
+    state.set(key, 'grey');
+    for (const need of byKey.get(key)?.requires ?? []) visit(need, [...path, key]);
+    state.set(key, 'black');
+  };
+  for (const m of defs) visit(m.key, []);
+};
+
+validateGraph(MODULES);
+
+/** What this module needs before it can be entitled; empty for a module that stands alone. */
+export const requiresOf = (key: string): readonly string[] => MODULES.find((m) => m.key === key)?.requires ?? [];
+
+/**
+ * The modules among `wanted` whose prerequisites are not all in `entitled`, each with the first one missing. Used by the console before a purchase
+ * and by the grant path, so both name the same prerequisite rather than two different ones.
+ */
+export const missingPrerequisites = (wanted: readonly string[], entitled: ReadonlySet<string>): Array<{ key: string; missing: string }> => {
+  const out: Array<{ key: string; missing: string }> = [];
+  for (const key of wanted) {
+    const missing = requiresOf(key).find((need) => !entitled.has(need));
+    if (missing) out.push({ key, missing });
+  }
+  return out;
+};
 
 export const MODULE_KEYS: readonly string[] = MODULES.map((m) => m.key);
 export const FEATURE_KEYS: readonly string[] = [...MODULE_KEYS, ...SUB_FEATURES];
