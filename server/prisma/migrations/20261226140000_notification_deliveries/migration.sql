@@ -15,7 +15,8 @@ CREATE TABLE "notification_deliveries" (
 
 -- One handover per notification and surface: a second poll, or a restart, finds the row and shows nothing again.
 CREATE UNIQUE INDEX "notification_deliveries_notification_id_surface_key" ON "notification_deliveries"("notification_id", "surface");
-CREATE INDEX "notification_deliveries_organization_id_surface_delivered_at_idx" ON "notification_deliveries"("organization_id", "surface", "delivered_at");
+-- Named under the 63-byte limit: the generated name is 64, and Postgres would truncate it to a name Prisma does not expect (drift on a table with none).
+CREATE INDEX "notification_deliveries_org_surface_delivered_idx" ON "notification_deliveries"("organization_id", "surface", "delivered_at");
 
 ALTER TABLE "notification_deliveries" ADD CONSTRAINT "notification_deliveries_organization_id_fkey"
   FOREIGN KEY ("organization_id") REFERENCES "organizations"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

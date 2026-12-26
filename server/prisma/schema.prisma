@@ -4246,7 +4246,9 @@ model NotificationDelivery {
 
   /// One handover per notification and surface: a second poll, or a restart, finds the row and shows nothing again.
   @@unique([notification_id, surface])
-  @@index([organization_id, surface, delivered_at])
+  /// Named explicitly and under 63 characters: the generated name is 64, Postgres truncates it on create while Prisma expects it whole, and `migrate diff`
+  /// reports that difference as a renamed index - a drift entry for a table that has no drift.
+  @@index([organization_id, surface, delivered_at], map: "notification_deliveries_org_surface_delivered_idx")
   @@map("notification_deliveries")
 }
 
