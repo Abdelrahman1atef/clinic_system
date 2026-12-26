@@ -15,10 +15,16 @@ KEY="${2:?usage: restore-documents.sh <files-source> <age-private-key-file> <des
 DEST="${3:?usage: restore-documents.sh <files-source> <age-private-key-file> <destination>}"
 
 [ -f "$KEY" ] || { echo "restore-documents: no key at $KEY - the documents cannot be decrypted without the clinic's age private key" >&2; exit 1; }
-# The destination is named when it cannot be made. It was not, and a restore died on `mkdir: cannot create directory
-# '/c/ProgramData/Kelancare': Permission denied` with nothing to say which path had been handed to it - so the reader could not tell a wrong
-# destination from a right one the account cannot create.
-mkdir -p "$DEST" || { echo "restore-documents: cannot create the destination $DEST" >&2; exit 1; }
+# The destination is the caller's to make: the restore creates it in its own process before this script runs, and so does the rehearsal. Creating it
+# again is only needed for a caller that does not - and on the runner that second attempt failed with `Permission denied` on a directory that existed,
+# made a moment earlier by the same account in the same restore, so the check is whether the shell can see it rather than whether it can make it.
+# The message carries the shell's own view, because "cannot create" and "cannot see" are different findings and this one looked like both.
+if [ -d "$DEST" ]; then
+  :
+elif ! mkdir -p "$DEST" 2>/dev/null; then
+  echo "restore-documents: cannot create the destination $DEST - the shell sees it as: $(ls -ld "$DEST" 2>&1 | head -1)" >&2
+  exit 1
+fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
