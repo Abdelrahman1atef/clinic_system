@@ -7,7 +7,7 @@ import { freshPow } from '../setup/pow';
 import { seedOrgBranchAdmin, ADMIN_EMAIL } from '../setup/auth';
 import { seedRegistry } from '../../src/modules/specialty/specialty.seed';
 import { outbox } from '../../src/shared/mailer';
-import { setSignupEnabled } from '../../src/modules/signup/signup.service';
+import { PENDING_RETENTION_DAYS, cleanupExpired, setSignupEnabled } from '../../src/modules/signup/signup.service';
 
 /** 031 (MVP v1.26 §26 G21, G26; contracts/public-api.md *POST /signup*). */
 const API = '/api/public';
@@ -97,6 +97,25 @@ describe('POST /api/public/signup', () => {
   it('tells the page the current terms version', async () => {
     const res = await request(app).get(`${API}/signup`);
     expect(res.body.data).toEqual({ terms_version: env.TERMS_VERSION, link_hours: 24 });
+  });
+
+  // 079 WP-24 T138-01: the daily job's question is the retention clock, not the link. A link that ran out yesterday is a late
+  // return, not litter - and one past the retention above is removed by the same run.
+  it('keeps a pending sign-up past its link and removes it once the retention runs out', async () => {
+    // Written straight to the row: the question here is what the job keeps, and a fourth sign-up from this address in the hour
+    // would spend the route's own rate limit on it.
+    await prisma.pendingSignup.create({
+      data: {
+        email_normalized: 'retained@x.test', clinic_name: 'Retained Clinic', owner_first_name: 'Late', owner_last_name: 'Return',
+        phone_e164: '+966503334455', country: 'SA', city: 'Riyadh', specialty_id: (await prisma.specialty.findFirstOrThrow({ where: { slug: 'periodontics' } })).id,
+        password_hash: 'x', terms_version: env.TERMS_VERSION, language: 'en', token_hash: 'retained-token-hash',
+        expires_at: new Date(Date.now() - 24 * 60 * 60 * 1000),
+      },
+    });
+    await cleanupExpired(new Date());
+    expect(await prisma.pendingSignup.count({ where: { email_normalized: 'retained@x.test' } })).toBe(1);
+    await cleanupExpired(new Date(Date.now() + (PENDING_RETENTION_DAYS + 1) * 24 * 60 * 60 * 1000));
+    expect(await prisma.pendingSignup.count({ where: { email_normalized: 'retained@x.test' } })).toBe(0);
   });
 
   it('is off with SIGNUP_ENABLED=false', async () => {

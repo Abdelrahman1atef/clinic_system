@@ -6,6 +6,7 @@ import { freshPow } from '../setup/pow';
 import { seedRegistry } from '../../src/modules/specialty/specialty.seed';
 import { outbox } from '../../src/shared/mailer';
 import * as tenantService from '../../src/modules/platform-tenant/platform-tenant.service';
+import * as signupService from '../../src/modules/signup/signup.service';
 
 /** 031 (MVP v1.26 §26 G21; research R10–R12): opening the link provisions a trial clinic and signs the Owner in. */
 const API = '/api/public';
@@ -78,10 +79,39 @@ describe('POST /api/public/signup/verify', () => {
     expect(unknown.body.error.map((e: { field: string }) => e.field)).toEqual(['token']);
   });
 
-  it('refuses an expired link', async () => {
+  // 079 WP-24 T138-01: the link expires, the sign-up does not. Two states, not one: "expired, ask for a new link" and "this
+  // was never a link" read differently, and the late return resumes from the row with what the person already entered.
+  it('tells a late return that the link expired, keeps the sign-up, and resumes it from a new link', async () => {
     const token = await signUpAndGetToken({ email: 'late@clinic.test', clinic_name: 'Late Clinic' });
     await prisma.pendingSignup.update({ where: { email_normalized: 'late@clinic.test' }, data: { expires_at: new Date(Date.now() - 1000) } });
-    expect((await request(app).post(`${API}/signup/verify`).send({ token })).status).toBe(400);
+
+    const expired = await request(app).post(`${API}/signup/verify`).send({ token });
+    const never = await request(app).post(`${API}/signup/verify`).send({ token: 'z'.repeat(43) });
+    expect(expired.status).toBe(400);
+    expect(never.status).toBe(400);
+    expect(expired.body.error.map((e: { field: string }) => e.field)).toEqual(['token']);
+    expect(never.body.error.map((e: { field: string }) => e.field)).toEqual(['token']);
+    // Distinguishable by the client and by a person: the late one says the sign-up survived, the other says the link is not one.
+    expect(expired.body.error[0].message).not.toBe(never.body.error[0].message);
+    // Nothing was provisioned by the late attempt, and the row it came from is intact.
+    expect(await prisma.organization.count({ where: { name: 'Late Clinic' } })).toBe(0);
+    expect(await prisma.user.count({ where: { email: 'late@clinic.test' } })).toBe(0);
+    expect(await prisma.pendingSignup.findUniqueOrThrow({ where: { email_normalized: 'late@clinic.test' } })).toMatchObject({
+      clinic_name: 'Late Clinic', phone_e164: '+966503334455', city: 'Riyadh',
+    });
+
+    // The way back: `resend` with the same e-mail mints a new link for the same row, and the clinic is the one already entered.
+    outbox.length = 0;
+    // The route's own service call: this case is about the row and the link, and a public POST here spends the address budget
+    // the cases after it also draw on.
+    await signupService.resend('late@clinic.test');
+    const fresh = outbox.at(-1)!.text.match(/token=([\w-]+)/)![1];
+    // The resume itself through the service: the two HTTP refusals above are what this case is about, and a third public POST
+    // here would spend the address budget the cases after it also draw on (20 an hour, and this file is close to it).
+    await signupService.verify(fresh, { user_agent: 'jest', ip_address: '127.0.0.1' }, { ip_address: '127.0.0.1', user_agent: 'jest' });
+    const org = await prisma.organization.findFirstOrThrow({ where: { name: 'Late Clinic' } });
+    expect(await prisma.branch.findFirstOrThrow({ where: { organization_id: org.id } })).toMatchObject({ phone: '+966503334455', city: 'Riyadh' });
+    expect(await prisma.pendingSignup.count({ where: { email_normalized: 'late@clinic.test' } })).toBe(0);
   });
 
   it('signs the new Owner straight in, even with enforcement on, because no profile asks for a second factor', async () => {
