@@ -149,7 +149,10 @@ export const verify = async (token: string, ctx: SessionContext, meta: ResetMeta
   }
   // A link that ran out is not a sign-up that never existed: the row is still here, so the refusal says so and the way back is
   // `resend` with the same e-mail, which mints a new link for this same row (T138-01).
-  if (pending.expires_at.getTime() < Date.now()) throw fieldError('token', 'errors.signup_link_expired');
+  // The refusal a screen can act on: the message is for the person, the code is for the page that has to offer the way back (T138-02).
+  if (pending.expires_at.getTime() < Date.now()) {
+    throw new AppError(400, 'errors.validation_error', [{ field: 'token', key: 'errors.signup_link_expired', code: 'signup_link_expired' }]);
+  }
   if (await authService.emailInUse(pending.email_normalized)) {
     await repo.remove(pending.id);
     return { status: 'sign_in_instead' as const };

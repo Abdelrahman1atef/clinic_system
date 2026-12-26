@@ -31,6 +31,11 @@ export interface FieldFailure {
   field: string;
   key: string;
   params?: Record<string, string | number>;
+  /**
+   * 079 WP-24 T138-02: a stable name for the refusal, when the client has to branch on it rather than show it. A translated message is for a person; a
+   * code is for the screen that has to offer the way back, and the two must not be the same string.
+   */
+  code?: string;
   /** The chart tooth the refusal is about, when it names one (`dental.*` rule refusals) — the client labels it. */
   tooth_number?: number;
 }

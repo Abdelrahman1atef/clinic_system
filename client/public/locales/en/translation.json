@@ -7264,7 +7264,9 @@
     "start_again": "Start the sign-up again",
     "treats_patients": "Do you also treat patients?",
     "treats_patients_hint": "Yes makes you a provider, so you can book and start visits yourself.",
-    "treats_patients_required": "Choose whether you also treat patients."
+    "treats_patients_required": "Choose whether you also treat patients.",
+    "expired_title": "Your link has expired - your sign-up has not",
+    "expired_body": "Everything you entered is still here. Ask for a new link with the same e-mail and it opens the same clinic."
   },
   "onboarding": {
     "show_tasks": "Show setup tasks",
@@ -7647,7 +7649,8 @@
         "no-backups": "There are no backups on the disk to restore from.",
         "no-verifiable-backup": "No backup on the disk has a manifest, so none of them can be verified before it replaces the clinic's data.",
         "service-unavailable": "The backup service on this machine is not answering."
-      }    }
+      }
+    }
   },
   "tenant_host": {
     "unknown_title": "Address not in use",

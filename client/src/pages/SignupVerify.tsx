@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as publicApi from '../api/public';
+import { isApiError } from '../api/client';
 import { isChallenge } from '../api/mfa';
 import { useAuth } from '../context/AuthContext';
 import { useFieldErrors } from '../hooks/useFieldErrors';
@@ -22,7 +23,11 @@ const verifyOnce = (token: string) => {
   return inFlight.get(token)!;
 };
 
-type Phase = 'verifying' | 'used' | 'invalid';
+type Phase = 'verifying' | 'used' | 'expired' | 'invalid';
+
+/** 079 WP-24 T138-02: the refusal the server sends for a link that ran out, read from its code rather than from its wording. */
+const isExpiredLink = (err: unknown): boolean =>
+  isApiError(err) && err.fieldErrorList.some((entry) => entry.code === 'signup_link_expired');
 
 export default function SignupVerify() {
   const { t } = useTranslation();
@@ -54,8 +59,10 @@ export default function SignupVerify() {
           navigate('/dashboard', { replace: true });
         }
       })
-      .catch(() => {
-        if (!cancelled) setPhase('invalid');
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        // A link that ran out is not a link that never was: the sign-up is still there, and the way back is a new link with the same e-mail.
+        setPhase(isExpiredLink(err) ? 'expired' : 'invalid');
       });
     return () => {
       cancelled = true;
@@ -91,6 +98,40 @@ export default function SignupVerify() {
         <Link to="/login" className="mt-ds-5 block text-center font-semibold text-primary hover:underline">
           {t('login.sign_in')}
         </Link>
+      </AuthLayout>
+    );
+  }
+
+  if (phase === 'expired') {
+    return (
+      <AuthLayout title={t('signup.expired_title')}>
+        <form className="space-y-ds-5" onSubmit={handleResend} noValidate>
+          <Alert variant="info">{t('signup.expired_body')}</Alert>
+          {banner && <Alert variant="error">{banner}</Alert>}
+          {sent && !banner ? (
+            <Alert variant="success">{t('signup.resent')}</Alert>
+          ) : (
+            <>
+              <Input
+                type="email"
+                name="email"
+                required
+                autoComplete="email"
+                dir="ltr"
+                label={t('signup.email')}
+                value={email}
+                error={fieldErrors.email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  clearField('email');
+                }}
+              />
+              <Button type="submit" isLoading={loading} className="w-full">
+                {t('signup.resend')}
+              </Button>
+            </>
+          )}
+        </form>
       </AuthLayout>
     );
   }

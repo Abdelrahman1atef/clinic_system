@@ -93,6 +93,9 @@ describe('POST /api/public/signup/verify', () => {
     expect(never.body.error.map((e: { field: string }) => e.field)).toEqual(['token']);
     // Distinguishable by the client and by a person: the late one says the sign-up survived, the other says the link is not one.
     expect(expired.body.error[0].message).not.toBe(never.body.error[0].message);
+    // And the screen can branch on it without reading the wording: the refusal names itself (T138-02).
+    expect(expired.body.error[0].code).toBe('signup_link_expired');
+    expect(never.body.error[0].code).toBeUndefined();
     // Nothing was provisioned by the late attempt, and the row it came from is intact.
     expect(await prisma.organization.count({ where: { name: 'Late Clinic' } })).toBe(0);
     expect(await prisma.user.count({ where: { email: 'late@clinic.test' } })).toBe(0);
