@@ -150,4 +150,41 @@ describe('<RestoreCard>', () => {
     expect(screen.getByText(/Restore in progress: restoring and verifying the backup/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Restore this backup' })).toBeDisabled();
   });
+
+  it('says the fresh backup started and never finished, instead of naming a failure reason nobody recorded', () => {
+    // The state a killed restore leaves: the restore itself was resolved as failed by the next process, and its pre-restore backup still says `running`
+    // with no `finished_at`. There is no reason line to show, and showing it as "could not be taken" would claim one.
+    const interrupted: backupApi.RestoreView = {
+      restore_id: 'restore-1',
+      artifact: ARTIFACT,
+      point_in_time: '2026-12-23T10:00:00.000Z',
+      operator: 'owner@clinic.example',
+      reason: 'restore',
+      started_at: '2026-12-25T20:59:00.000Z',
+      finished_at: '2026-12-25T21:04:00.000Z',
+      phase: 'failed',
+      outcome: 'failed',
+      reason_code: 'interrupted',
+      detail: 'the process that was restoring is no longer running',
+      next_step: null,
+      aside_database: 'clinic_system__pre_restore_20261225t210000z',
+      aside_uploads_dir: 'C:\\ProgramData\\Kelancare\\Uploads.pre-restore-20261225t210000z',
+      documents_since_backup: null,
+      api_ready: null,
+      space: null,
+      pre_restore_backup: {
+        attempt_id: '8f0d6f4e-1d7f-4a3e-9a3e-0b1c2d3e4f50',
+        outcome: 'running',
+        reason: null,
+        detail: null,
+        started_at: '2026-12-25T20:59:30.000Z',
+        finished_at: null,
+      },
+      in_progress: false,
+    };
+    show(options(), interrupted);
+
+    expect(screen.getByText(/started and never finished/i)).toBeInTheDocument();
+    expect(screen.queryByText(/could not be taken/i)).not.toBeInTheDocument();
+  });
 });

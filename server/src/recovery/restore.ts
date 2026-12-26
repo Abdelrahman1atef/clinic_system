@@ -16,8 +16,9 @@
  *      database has been renamed aside and its connections closed - so leaving the clinic read-only would be a fence with nothing behind it.
  *
  * What this module deliberately does not do: it does not decide whether a restore may happen (the product asks with a person's name on it, and the
- * service validates the archive, the key and the target), it does not run a backup (a restore holds the service for its whole duration and the loop
- * skips the slot), and it never deletes the previous database or the documents it moved aside.
+ * service validates the archive, the key and the target), it does not run a scheduled backup (a restore holds the service for its whole duration and
+ * the loop skips the slot - the one backup it does run is the pre-restore copy of the data as it is now, recorded on this restore), and it never deletes
+ * the previous database or the documents it moved aside.
  */
 
 import crypto from 'crypto';
@@ -107,11 +108,13 @@ export interface RestoreRecord {
 
 export interface PreRestoreBackup {
   attempt_id: string;
+  /** `running` until the backup returns, so an attempt a killed process began is still in the record; `success`/`failed` once it has. */
   outcome: string;
   reason: string | null;
   detail: string | null;
   started_at: string;
-  finished_at: string;
+  /** Null while `outcome` is `running`, and null forever if the process died there: the attempt is the record, not the result. */
+  finished_at: string | null;
 }
 
 /**
@@ -653,6 +656,17 @@ export const withDatabase = (url: string, database: string): string => {
 const takePreRestoreBackup = async (deps: RestoreDeps, state: RunState): Promise<void> => {
   const attemptId = crypto.randomUUID();
   const startedAt = deps.now();
+  // On disk before the backup is launched, not after it returns. A process killed while `backup.sh` runs is the case this record exists for, and it was
+  // the one case that left nothing behind: the journal now says an attempt began, and a reader can tell "started, never finished" from "never taken".
+  state.record.pre_restore_backup = {
+    attempt_id: attemptId,
+    outcome: 'running',
+    reason: null,
+    detail: null,
+    started_at: startedAt.toISOString(),
+    finished_at: null,
+  };
+  writeJournal(deps.config, state.record);
   let outcome = 'failed';
   let reason: string | null = 'not-run';
   let detail: string | null = null;
@@ -802,13 +816,17 @@ const swapDocuments = async (deps: RestoreDeps, state: RunState): Promise<{ ok: 
   }
   const asideError = move(names.uploads_dir, names.aside_uploads_dir);
   if (asideError) {
-    return { ok: false, reason: 'documents-aside', detail: asideError, nextStep: 'The database is restored and the documents were left as they were. Close any open file and start the restore again.' };
+    // What happened, and no remedy. Run 52006359251 failed here with EPERM because NTFS wants DELETE on the directory being renamed and the service is
+    // granted read on Uploads, so "Close any open file" sent the reader to the wrong place for a failure no open file could cause. The other half of that
+    // mistake is worth not repeating: naming the fix here would commit a shipped string to a design the owner has not chosen, and would tell a support
+    // engineer to widen an ACL by hand on a customer's machine.
+    return { ok: false, reason: 'documents-aside', detail: asideError, nextStep: 'The clinic was not changed: the database was rolled back and the documents were left where they were. The service is not allowed to rename the Uploads folder, so the restore could not move the documents aside.' };
   }
   const intoError = move(names.staging_dir, names.uploads_dir);
   if (intoError) {
     // Put the clinic's own documents back before reporting: a clinic with no documents directory is worse than a failed restore.
     move(names.aside_uploads_dir, names.uploads_dir);
-    return { ok: false, reason: 'documents-into-place', detail: intoError, nextStep: 'The clinic’s own documents were put back. Check nothing is holding the Uploads folder open, then start again.' };
+    return { ok: false, reason: 'documents-into-place', detail: intoError, nextStep: 'The clinic’s own documents were put back. The restored documents could not be put in place, and the message above is what the rename hit.' };
   }
   step(deps, state, 'documents-swapped', names.aside_uploads_dir);
   return { ok: true };
