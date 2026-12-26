@@ -189,5 +189,9 @@ describe('business report (PDF)', () => {
       'reports.revenue.by_period', 'reports.revenue.by_doctor', 'reports.revenue.by_service', 'reports.revenue.by_method',
     ]);
     expect(JSON.stringify(doc)).not.toContain('chartImage');
+    // every table repeats its column headers on a page it runs onto: the Arabic revenue report handed the last two rows of its
+    // by-service table to page 2 with no header over them, and English kept the same rows on page 1 - the two languages break a
+    // table in different places, so the header has to travel with the fragment in both
+    expect(tables.every((child) => (child.props as unknown as { repeatHead?: boolean }).repeatHead === true)).toBe(true);
   });
 });

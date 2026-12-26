@@ -215,6 +215,12 @@ export interface ReportTableProps {
   total?: string[];
   /** A line under the table. */
   note?: string;
+  /**
+   * Repeat the column headers at the top of every page the table runs onto (the same `fixed` row the statement and the
+   * invoice's line table use). Set by a document whose table can cross a page break: the fragment on the next page is then
+   * a table with its columns named, not a column of figures with nothing over them.
+   */
+  repeatHead?: boolean;
   rtl: boolean;
 }
 
@@ -240,7 +246,7 @@ const isFigure = (cell: string | undefined): boolean => {
  * starts at the reading edge. A column whose every non-empty cell is a figure is a figure column — the table works that
  * out from its own data, so no caller has to declare it.
  */
-export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTableProps) => {
+export const ReportTable = ({ title, columns, rows, total, note, repeatHead = false, rtl }: ReportTableProps) => {
   const ordered = <T,>(cells: readonly T[]): { cell: T; index: number }[] => {
     const indexed = cells.map((cell, index) => ({ cell, index }));
     return rtl ? indexed.reverse() : indexed;
@@ -269,7 +275,7 @@ export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTa
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
       <View style={tableStyle}>
-        <View style={headStyle} wrap={false}>
+        <View style={headStyle} wrap={false} fixed={repeatHead}>
           {ordered(columns).map(({ cell, index }) => (
             <Text key={index} style={[index === 0 ? styles.cellLabel : styles.cell, ...(rtl ? [styles.cellRtl] : []), styles.total]}>
               {cell}

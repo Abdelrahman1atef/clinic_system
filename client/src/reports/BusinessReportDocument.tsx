@@ -24,7 +24,7 @@ export const BusinessReport = ({ filters, organization, rtl, language, t, ...inp
       <ReportSection title={t('reports.print.details')} lines={sections.details} rtl={rtl} />
       <ReportSection title={t('reports.print.totals')} lines={sections.totals} rtl={rtl} />
       {sections.tables.map((table) => (
-        <ReportTable key={table.key} title={table.title} columns={table.columns} rows={table.rows} total={table.total} note={table.note} rtl={rtl} />
+        <ReportTable key={table.key} title={table.title} columns={table.columns} rows={table.rows} total={table.total} note={table.note} repeatHead rtl={rtl} />
       ))}
     </ReportDocument>
   );
