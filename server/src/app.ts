@@ -108,12 +108,17 @@ import procurementRoutes from './modules/procurement/procurement.routes';
 import { mountDevClockRoutes, mountDevRoutes } from './modules/dev/dev.routes';
 import platformRouter from './platform.router';
 import publicRouter from './public.router';
+import { bigintSafe } from './utils/response';
 
 const app = express();
 
 // 026 (R9, FR-013): only the configured number of reverse-proxy hops is trusted for the client address (req.ip);
 // 0 (development, test) means direct connections only — an `X-Forwarded-For` header is never trusted by itself.
 app.set('trust proxy', env.TRUST_PROXY);
+// 079 (#888, #857): a Prisma `BigInt` column is a JavaScript `BigInt`, and `JSON.stringify` refuses one - the route then answers 500 with an empty body. One
+// replacer on the app reaches every `res.json`, the envelope and any route that writes its own answer, and keeps the audit middleware's wrapper on `res.json`
+// working (it captures the envelope there).
+app.set('json replacer', bigintSafe);
 // Audit 2026-10-19 (AUD-01): paths match exactly as declared. Express matches case-insensitively by default, while the
 // audit planner, the platform audit and the support-session deny list read the path as written — `/api/v1/Patients`
 // reached the handler unaudited. Must be set before the first `app.use` (Express builds its router on first use);
