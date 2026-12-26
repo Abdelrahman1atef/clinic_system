@@ -195,6 +195,23 @@ describe('a restore that works', () => {
     expect(fs.existsSync(record.names.aside_uploads_dir)).toBe(true);
   });
 
+  it('names the staging directory when it cannot be made, because the shell said only Permission denied', async () => {
+    // Run 51983285715, stage 7: the record said `restore-documents: cannot create the destination /c/ProgramData/Kelancare/Recovery/restore/
+    // 20261226t174533z-documents` - the right path, and no reason. The directory is made here first, in Node, so the next run gets this side's error
+    // (with its code) rather than the shell's bare one, and the reason is its own so it cannot be mistaken for a documents failure.
+    // A file where this restore's staging directory belongs, so the journal (which lives beside it) still writes and only the staging mkdir fails.
+    fs.mkdirSync(path.join(dataRoot, 'Recovery', 'restore'), { recursive: true });
+    fs.writeFileSync(path.join(dataRoot, 'Recovery', 'restore', '20261225t210000z-documents'), 'a file where the staging directory should be\n');
+    const run = harness();
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.phase).toBe('failed');
+    expect(record.reason_code).toBe('staging');
+    expect(record.detail).toContain(path.join(dataRoot, 'Recovery', 'restore'));
+    // And the script was never asked to make a directory this side already knows it cannot make.
+    expect(run.children.filter((child) => (child.args ?? []).some((arg) => String(arg).includes('restore-documents')))).toHaveLength(0);
+  });
+
   it('unfreezes the copy it keeps, so the way back is a database and not a file', async () => {
     // The freeze travels with the database it was set on: without this the aside copy answers "not currently accepting connections", which a real
     // server did. The way back has to be readable by whoever needs it.
