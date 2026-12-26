@@ -51,7 +51,10 @@ while IFS= read -r SRC_FILE; do
       exit 1
       ;;
   esac
-  mkdir -p "$DEST/$(dirname "$OUT")" || { echo "restore-documents: cannot create the directory for $OUT under $DEST" >&2; exit 1; }
+  # The failure carries who the shell is and what the destination looks like to it. The destination it could not enter was one the restore process had
+  # just created in the same account, and the two disagreeing is the finding - so the message names the identity the shell is actually running as,
+  # because "the same account" is an assumption until a record says it.
+  mkdir -p "$DEST/$(dirname "$OUT")" || { echo "restore-documents: cannot create the directory for $OUT under $DEST (running as $(whoami 2>/dev/null || echo unknown); destination is $(ls -ld "$DEST" 2>&1 | head -1))" >&2; exit 1; }
   age -d -i "$KEY" -o "$DEST/$OUT" "$SRC_FILE" || { echo "restore-documents: could not decrypt $REL" >&2; exit 1; }
   TOTAL=$((TOTAL + 1))
 done < "$WORK/list"
