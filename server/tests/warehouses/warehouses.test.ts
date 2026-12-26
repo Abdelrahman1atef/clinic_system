@@ -81,6 +81,56 @@ describe('a branch holds warehouses and a warehouse holds locations (T100-01)', 
     expect(defaults.map((w) => w.code)).toEqual(['B']);
   });
 
+  it('two administrators moving the default at the same moment leave one default, not two', async () => {
+    const org = await seedClinic('stores-concurrent@test.clinic');
+    const actor = { id: '00000000-0000-4000-8000-0000000000aa', organization_id: org.organizationId };
+    const meta = { ip_address: null, user_agent: null };
+
+    const a = await asClinic(org.organizationId, () => warehouse.create({ branch_id: org.branchId, code: 'A', name: 'A' }, actor, meta));
+    const b = await asClinic(org.organizationId, () => warehouse.create({ branch_id: org.branchId, code: 'B', name: 'B' }, actor, meta));
+
+    // The two statements that carry the rule - clear the others, set this one - are only atomic together if nothing interleaves between them.
+    // Without the advisory lock this pair leaves both A and B marked default: each transaction clears what it can see and sets its own.
+    await Promise.all([
+      asClinic(org.organizationId, () => warehouse.setDefault(a.id, actor, meta)),
+      asClinic(org.organizationId, () => warehouse.setDefault(b.id, actor, meta)),
+    ]);
+
+    const defaults = await prisma.warehouse.findMany({ where: { branch_id: org.branchId, is_default: true }, select: { code: true } });
+    expect(defaults).toHaveLength(1);
+  });
+
+  it('a set-default waits for the branch\'s default lock instead of racing it', async () => {
+    const org = await seedClinic('stores-lock@test.clinic');
+    const actor = { id: '00000000-0000-4000-8000-0000000000aa', organization_id: org.organizationId };
+    const meta = { ip_address: null, user_agent: null };
+    const a = await asClinic(org.organizationId, () => warehouse.create({ branch_id: org.branchId, code: 'A', name: 'A' }, actor, meta));
+
+    // The parallel case above ends with one default, which is the outcome the rule wants - but it also ends that way by luck of scheduling. This
+    // case is the one that can only pass if the service actually takes the lock: hold the lock on another connection, call set-default, and check
+    // that the call has not resolved while the lock is held. Without `pg_advisory_xact_lock` in the service it returns immediately.
+    const release = { done: false };
+    const held = prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(hashtext('warehouse-default:${org.branchId}'))`);
+      while (!release.done) await new Promise((r) => setTimeout(r, 25));
+    }, { timeout: 20_000 });
+
+    let resolved = false;
+    const pending = asClinic(org.organizationId, () => warehouse.setDefault(a.id, actor, meta)).then((row) => { resolved = true; return row; });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(resolved).toBe(false);
+    // And a reader in the middle of the swap sees the default that was there before it, never none: the clear and the set are one transaction,
+    // so the intermediate "no default" state is not visible to anyone outside it.
+    const midSwap = await prisma.warehouse.findMany({ where: { branch_id: org.branchId, is_default: true }, select: { code: true } });
+    expect(midSwap.map((w) => w.code)).toEqual(['A']);
+
+    release.done = true;
+    await held;
+    await pending;
+    const defaults = await prisma.warehouse.findMany({ where: { branch_id: org.branchId, is_default: true }, select: { code: true } });
+    expect(defaults.map((w) => w.code)).toEqual(['A']);
+  });
+
   it('creates a location in a warehouse, and the first one is the default', async () => {
     const org = await seedClinic('stores-locations@test.clinic');
     const actor = { id: '00000000-0000-4000-8000-0000000000aa', organization_id: org.organizationId };

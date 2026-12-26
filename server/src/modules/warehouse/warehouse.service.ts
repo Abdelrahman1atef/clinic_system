@@ -85,8 +85,13 @@ export const create = async (input: WarehouseInput, actor: Actor, meta: RequestM
 export const setDefault = async (id: string, actor: Actor, meta: RequestMeta) => {
   const before = await repo.findWarehouse(id, actor.organization_id);
   if (!before) throw notFound('errors.warehouse_not_found');
-  await repo.clearWarehouseDefaults(actor.organization_id, before.branch_id, id);
-  const row = await repo.updateWarehouse(id, { is_default: true });
+  // Clear and set are two statements, and a second transaction can interleave between them: two concurrent calls would each clear what it saw and
+  // each set its own, leaving two defaults - the state the rule exists to prevent. The advisory lock is per branch, so branches stay parallel.
+  const row = await repo.transaction(async (tx) => {
+    await repo.lockDefaultScope(`warehouse-default:${before.branch_id}`, tx);
+    await repo.clearWarehouseDefaults(actor.organization_id, before.branch_id, id, tx);
+    return repo.updateWarehouse(id, { is_default: true }, tx);
+  });
   await audit(actor, meta, 'update', WAREHOUSE, row.id, row.branch_id, { is_default: { before: before.is_default, after: true } });
   return present(row);
 };
@@ -141,8 +146,11 @@ export const setDefaultLocation = async (id: string, actor: Actor, meta: Request
   const before = await repo.findLocation(id, actor.organization_id);
   if (!before) throw notFound('errors.storage_location_not_found');
   const warehouse = await repo.findWarehouse(before.warehouse_id, actor.organization_id);
-  await repo.clearLocationDefaults(actor.organization_id, before.warehouse_id, id);
-  const row = await repo.updateLocation(id, { is_default: true });
+  const row = await repo.transaction(async (tx) => {
+    await repo.lockDefaultScope(`location-default:${before.warehouse_id}`, tx);
+    await repo.clearLocationDefaults(actor.organization_id, before.warehouse_id, id, tx);
+    return repo.updateLocation(id, { is_default: true }, tx);
+  });
   await audit(actor, meta, 'update', LOCATION, row.id, warehouse?.branch_id ?? null, { is_default: { before: before.is_default, after: true } });
   return presentLocation(row);
 };

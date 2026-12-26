@@ -33,7 +33,7 @@ export const branchExists = async (branch_id: string, organization_id: string): 
 
 export const createWarehouse = (data: Prisma.WarehouseUncheckedCreateInput, c?: Client) => client(c).warehouse.create({ data });
 
-export const updateWarehouse = (id: string, data: Prisma.WarehouseUncheckedUpdateInput) => client().warehouse.update({ where: { id }, data });
+export const updateWarehouse = (id: string, data: Prisma.WarehouseUncheckedUpdateInput, c?: Client) => client(c).warehouse.update({ where: { id }, data });
 
 /** The previous default is cleared in the same transaction that sets the new one, so two defaults never coexist for a reader to see. */
 export const clearWarehouseDefaults = (organization_id: string, branch_id: string, exceptId?: string, c?: Client) =>
@@ -57,7 +57,7 @@ export const locationCodeTaken = async (warehouse_id: string, code: string, orga
 
 export const createLocation = (data: Prisma.StorageLocationUncheckedCreateInput, c?: Client) => client(c).storageLocation.create({ data });
 
-export const updateLocation = (id: string, data: Prisma.StorageLocationUncheckedUpdateInput) => client().storageLocation.update({ where: { id }, data });
+export const updateLocation = (id: string, data: Prisma.StorageLocationUncheckedUpdateInput, c?: Client) => client(c).storageLocation.update({ where: { id }, data });
 
 export const clearLocationDefaults = (organization_id: string, warehouse_id: string, exceptId?: string, c?: Client) =>
   client(c).storageLocation.updateMany({ where: { organization_id, warehouse_id, is_default: true, ...(exceptId ? { id: { not: exceptId } } : {}) }, data: { is_default: false } });
@@ -67,3 +67,13 @@ export const countWarehouses = async (branch_id: string, organization_id: string
 
 export const countLocations = async (warehouse_id: string, organization_id: string, c?: Client): Promise<number> =>
   client(c).storageLocation.count({ where: { warehouse_id, organization_id } });
+
+/**
+ * The default rule is two statements - clear the others, set this one - and two statements are only atomic together if a second transaction
+ * cannot interleave between them. A per-key advisory lock is what makes that true without a table lock: the key is the branch (or the warehouse
+ * for a location), so two administrators moving the default in *different* branches still run in parallel, and two moving it in the same branch
+ * queue. The lock is transaction-scoped, so it is released by commit or rollback and cannot leak on a thrown error.
+ */
+export const lockDefaultScope = (key: string, c: Client) => c.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+
+export const transaction = <T>(run: (tx: Client) => Promise<T>): Promise<T> => db.$transaction(run);
