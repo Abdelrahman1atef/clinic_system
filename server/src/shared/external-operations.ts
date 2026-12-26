@@ -69,8 +69,10 @@ export const open = async (input: OpenInput, c?: Client): Promise<{ operation: O
 
   // Check-then-insert is a race, and a timeout is exactly what makes two overlapping calls likely: the first request may still be in flight when the
   // caller retries. So the insert is allowed to lose the race and re-read the winner rather than surface a raw unique violation to the caller.
-  try {
-    const row = await client(c).externalOperation.create({
+  // The create and its opening row are one transaction: an operation whose `history()` does not begin at `pending` is the same defect as a state
+  // change with no trail, and a failure between two statements is exactly how it happens.
+  const insert = async (tx: Client): Promise<Operation> => {
+    const row = await client(tx).externalOperation.create({
       data: {
         organization_id: input.organization_id,
         kind: input.kind,
@@ -80,8 +82,13 @@ export const open = async (input: OpenInput, c?: Client): Promise<{ operation: O
       },
       select: { ...select, organization_id: true },
     });
-    await record(row, null, 'pending', 'opened', null, null, c);
-    return { operation: row, created: true };
+    await record(row, null, 'pending', 'opened', null, null, tx);
+    return row;
+  };
+
+  try {
+    const created = c ? await insert(c) : await db.$transaction(insert);
+    return { operation: created, created: true };
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
     const winner = await client(c).externalOperation.findUnique({ where, select: { ...select, organization_id: true } });

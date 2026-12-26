@@ -64,17 +64,30 @@ describe('external operation tracking (T041)', () => {
     expect(trail[2].reason).toContain('never received it');
   });
 
-  it('two overlapping opens on one key resolve to one row, and the loser reads the winner', async () => {
-    // The shape a timeout creates: the first request may still be in flight when the caller retries, so a check-then-insert would let both through
-    // and hand the second a raw unique violation. Both calls resolve, exactly one says it created the row, and the clinic has one operation.
-    const [a, b] = await Promise.all([
-      as(() => ops.open({ organization_id: ctx.organizationId, kind: 'message', idempotency_key: 'race-1', provider: 'whatsapp' })),
-      as(() => ops.open({ organization_id: ctx.organizationId, kind: 'message', idempotency_key: 'race-1', provider: 'whatsapp' })),
-    ]);
+  it('a second open that races an uncommitted insert loses on the unique index and re-reads the winner', async () => {
+    // The interleaving is forced rather than hoped for: the first insert is held open inside its transaction, so the second caller reaches the
+    // unique index while the row is still uncommitted and blocks there. Releasing the first then makes the second fail with P2002 - which is the
+    // branch under test. Without the catch it throws, and with the catch it re-reads the winner.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const key = 'race-forced-1';
+    const input = { organization_id: ctx.organizationId, kind: 'message' as const, idempotency_key: key, provider: 'whatsapp' };
 
-    expect([a.created, b.created].filter(Boolean)).toHaveLength(1);
-    expect(a.operation.id).toBe(b.operation.id);
-    expect(await prisma.externalOperation.count({ where: { organization_id: ctx.organizationId, idempotency_key: 'race-1' } })).toBe(1);
+    const first = prisma.$transaction(async (tx) => {
+      const row = await tx.externalOperation.create({ data: { ...input }, select: { id: true } });
+      await held;
+      return row.id;
+    });
+    await new Promise((r) => setTimeout(r, 100));
+
+    const loser = as(() => ops.open(input));
+    await new Promise((r) => setTimeout(r, 100));
+    release();
+    const firstId = await first;
+    // Without the catch this promise rejects with P2002 - the branch is the whole point of the case. With it, the loser resolves to the winner.
+    const result = await loser;
+    expect({ created: result.created, sameRow: result.operation.id === firstId }).toEqual({ created: false, sameRow: true });
+    expect(await prisma.externalOperation.count({ where: { organization_id: ctx.organizationId, idempotency_key: key } })).toBe(1);
   });
 
   it('counts an attempt only against its own clinic\'s operation', async () => {
@@ -89,11 +102,11 @@ describe('external operation tracking (T041)', () => {
   });
 
   it('lists what is unsettled, and another clinic sees none of it', async () => {
-    // What is unsettled after the cases above: `msg-1` never left pending, `pay-1` is uncertain, and `race-1` / `attempt-1` were opened and never
-    // finished. `inv-1` was resolved by the callback, `wh-1` was abandoned and `done-1` failed - all settled, so none belongs on a list an operator
+    // What is unsettled after the cases above: `msg-1` never left pending, `pay-1` is uncertain, `race-forced-1` was opened by the race case and
+    // `attempt-1` by the scoping case - all four never finished. `inv-1` was resolved by the callback, `wh-1` was abandoned and `done-1` failed - all settled, so none belongs on a list an operator
     // works through.
     const mine = await as(() => ops.unresolved(ctx.organizationId));
-    expect(mine.map((o) => o.idempotency_key).sort()).toEqual(['attempt-1', 'msg-1', 'pay-1', 'race-1']);
+    expect(mine.map((o) => o.idempotency_key).sort()).toEqual(['attempt-1', 'msg-1', 'pay-1', 'race-forced-1']);
 
     const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other clinic', email: 'ops-other@test.clinic', phone: '+201000000077' } });
     const theirs = await runAsOrganization(other.id, () => ops.unresolved(other.id));
