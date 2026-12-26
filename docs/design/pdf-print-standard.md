@@ -73,12 +73,12 @@ The **80 mm roll** is the one document with a scale of its own: `PRINT.roll` nam
 point of naming it here is that the ticket draws from the same file as everything else, so the two scales cannot drift
 apart without the change showing up in one place.
 
-**The roll's height estimate is knowingly short.** `rollHeight` in `TicketReport.tsx` adds up the printed rows from its own
-constants (`ROW`, `rowHeight`, `SEPARATOR`) and does not read `PRINT.roll.rowGap`, so on a ticket of about forty rows the
-estimate is some 20 pt short of what is drawn and the 25 % `SLACK` in that function is what keeps the foot clear. That is
-an accepted trade - the alternative changes the height of every ticket ever printed, to buy back room nothing is using.
-The condition on it: if `SLACK` is ever tightened, or the estimate is touched for any other reason, `rollHeight` reads
-`PRINT.roll.rowGap` in that same change. Twenty points that the slack happens to absorb is not headroom.
+**The roll's height estimate is derived, never tuned.** `rollHeight` in `TicketReport.tsx` counts a printed row as
+`PRINT.roll.body x 1.875 + 2 x PRINT.roll.rowGap`: 1.875 is Cairo's natural line box, which is what a line is when no
+`lineHeight` is set, and the row's padding comes from the same place the row draws it from. A row used to be counted at
+17.5 pt while it drew at 18.9, so every row was 1.4 pt short and only `SLACK` stood between a long ticket and its page
+edge - a defect nothing could see on a short ticket. If a height in that function ever needs a new number, it is derived
+from the standard or measured on a rendered ticket and named here; a literal put back is the drift returning.
 
 **Leading.** react-pdf multiplies `lineHeight` by the font size when the style sets a `fontSize`, and by the font's own
 line box when the size is inherited. Cairo's line box is 1.875 em, which is why every document printed a line almost

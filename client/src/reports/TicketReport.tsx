@@ -187,9 +187,18 @@ export const ticketBlocks = (ticket: PaymentTicket, { language, t }: TicketConte
   return blocks.filter((b) => b.lines.length > 0);
 };
 
-// Heights in points for the estimate below, measured on the rendered ticket: one printed row, one more wrapped line, a clinic name line, a separator, the QR block.
-const ROW = 17.5;
-const WRAPPED_LINE = 16;
+/**
+ * Cairo's natural line box: the face declares 1.875 em and the ticket sets no `lineHeight`, so a line of text is 1.875 x its size.
+ * It is the reason a row is taller than its size, and the reason the estimate is derived from `PRINT.roll` rather than tuned: a row
+ * used to be counted at 17.5 pt while it drew at 18.9, so every row was 1.4 pt short and only the slack stood between a long ticket
+ * and its page edge.
+ */
+const LINE_BOX = 1.875;
+/** One printed row: the text's own line box plus the row's padding top and bottom, both taken from the standard. */
+const ROW = PRINT.roll.body * LINE_BOX + 2 * PRINT.roll.rowGap;
+/** One more line inside a row that wraps: the text grows by a line box, the row's padding does not grow with it. */
+const WRAPPED_LINE = PRINT.roll.body * LINE_BOX;
+// The remaining heights in points for the estimate below, measured on the rendered ticket: a clinic name line, a separator, the QR block.
 const NAME_ROW = 21;
 const NAME_CHARS = 28;
 const TITLE_ROWS = 2;
