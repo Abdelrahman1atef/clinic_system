@@ -26,6 +26,7 @@ import path from 'path';
 
 import { buildChildEnv, toBashPath, type RecoveryConfig } from './config';
 import type { SpawnFn } from './exec';
+import { runBackup } from './run';
 import type { Logger } from './service';
 import type { AttemptScope } from './state';
 
@@ -41,6 +42,7 @@ export const RESTORE_STEPS = [
   'scratch-created',
   'documents-staged',
   'restored-and-verified',
+  'pre-restore-backup',
   'live-connections-closed',
   'live-renamed-aside',
   'scratch-renamed-into-place',
@@ -94,6 +96,22 @@ export interface RestoreRecord {
   api_ready: boolean | null;
   /** What the disk had to hold, and what it had, measured before anything was written. Null when the restore never got that far. */
   space: RestoreSpace | null;
+  /**
+   * T092, owner decision 2026-12-26: a backup of the data as it is *now*, taken before the swap. The restore still replaces the live database - the
+   * owner's position is that data after a broken backup point has no meaning to merge - but the newest data is then in an archive as well as in the
+   * copy the swap keeps, which is the answer to the one case his reasoning does not cover: a healthy database somebody damaged with a delete or a bad
+   * import. A backup that fails never blocks the restore; the record says it failed, and the aside copy is still kept.
+   */
+  pre_restore_backup: PreRestoreBackup | null;
+}
+
+export interface PreRestoreBackup {
+  attempt_id: string;
+  outcome: string;
+  reason: string | null;
+  detail: string | null;
+  started_at: string;
+  finished_at: string;
 }
 
 /**
@@ -624,6 +642,55 @@ export const withDatabase = (url: string, database: string): string => {
   return parsed.toString();
 };
 
+/**
+ * A backup of the data as it is now, before the swap (T092, owner decision 2026-12-26).
+ *
+ * The restore replaces the live database; what it replaces is kept aside either way. This is the belt to that brace: the newest data ends up in an
+ * archive on the backup disk as well, so "everything since the backup" is recoverable as a backup rather than only as a database an operator has to be
+ * told about. It is deliberately not a gate - a clinic restores because its data is in trouble, and a backup that fails here is a fact to record, not a
+ * reason to refuse the restore it was meant to protect.
+ */
+const takePreRestoreBackup = async (deps: RestoreDeps, state: RunState): Promise<void> => {
+  const attemptId = crypto.randomUUID();
+  const startedAt = deps.now();
+  let outcome = 'failed';
+  let reason: string | null = 'not-run';
+  let detail: string | null = null;
+  try {
+    const attempt = await runBackup(
+      {
+        bash: deps.config.bashExe,
+        script: deps.config.backupScript,
+        args: [],
+        env: buildChildEnv(deps.config, deps.env),
+        timeoutMs: deps.config.backupTimeoutMs,
+        now: deps.now,
+        startedAt,
+        daily: false,
+        attemptId,
+        target: deps.config.targetWindowsPath,
+      },
+      deps.spawn,
+    );
+    outcome = attempt.outcome;
+    reason = attempt.reason;
+    detail = attempt.detail;
+  } catch (error) {
+    // A backup that cannot even be started is recorded, not thrown: the restore the person asked for is still the thing to finish.
+    detail = (error as Error).message;
+  }
+  state.record.pre_restore_backup = {
+    attempt_id: attemptId,
+    outcome,
+    reason,
+    detail,
+    started_at: startedAt.toISOString(),
+    finished_at: deps.now().toISOString(),
+  };
+  writeJournal(deps.config, state.record);
+  step(deps, state, 'pre-restore-backup', `${outcome}${reason ? ` (${reason})` : ''}`);
+};
+
 /** The swap. Each statement is journaled after it succeeds, so the journal always says which of them have happened. */
 const swapDatabase = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true } | { ok: false; reason: string; detail: string; nextStep: string }> => {
   const { names } = state.record;
@@ -901,6 +968,7 @@ export const runRestore = async (deps: RestoreDeps, input: RestoreInput): Promis
       documents_since_backup: null,
       api_ready: null,
       space: null,
+      pre_restore_backup: null,
     },
   };
 
@@ -927,6 +995,9 @@ export const runRestore = async (deps: RestoreDeps, input: RestoreInput): Promis
 
   const staged = await stage(deps, state, ready.files);
   if (!staged.ok) return failedAfter(deps, state, staged);
+
+  // The data as it is now, in an archive, before anything is replaced. Recorded either way; never a reason to stop.
+  await takePreRestoreBackup(deps, state);
 
   // Counted before the documents move: after the swap the live directory is the backup's, and the answer would be zero.
   state.record.documents_since_backup = countDocumentsSince(ready.names.uploads_dir, pointInTime);
@@ -1071,6 +1142,7 @@ export interface RestoreView {
   documents_since_backup: number | null;
   api_ready: boolean | null;
   space: RestoreSpace | null;
+  pre_restore_backup: PreRestoreBackup | null;
   in_progress: boolean;
 }
 
@@ -1092,6 +1164,7 @@ export const viewOf = (record: RestoreRecord): RestoreView => ({
   documents_since_backup: record.documents_since_backup,
   api_ready: record.api_ready,
   space: record.space,
+  pre_restore_backup: record.pre_restore_backup,
   in_progress: !isTerminal(record.phase),
 });
 
