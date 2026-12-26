@@ -226,6 +226,31 @@ function Get-RecoveryStatus {
   return [pscustomobject]@{ Code = $result.Code; Json = $parsed; Raw = $result.Output }
 }
 
+# Moved above the stages that use it: stage 3 asks the service to take a backup as itself, and PowerShell resolves a function only after the line that
+# defines it has run. The body is unchanged.
+function Publish-RecoveryRequest {
+  # T092: a restore carries the two strings the service writes into `installation_states` and into its own record. The product publishes them from the
+  # signed-in owner; the proof publishes them from here, because the point of the leg is the service's side of the boundary.
+  param([string]$Operation, [string]$Value, [string]$Operator = '', [string]$Reason = '')
+  $id = [guid]::NewGuid().ToString()
+  $request = @{
+    version = 1
+    request_id = $id
+    operation = $Operation
+    value = $Value
+    requested_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    requested_by = 'prove-recovery'
+  }
+  if ($Operator -ne '') { $request['operator'] = $Operator }
+  if ($Reason -ne '') { $request['reason'] = $Reason }
+  $request = $request | ConvertTo-Json -Compress
+  $temporary = Join-Path $queue ($id + '.tmp')
+  [System.IO.File]::WriteAllText($temporary, $request, (New-Object System.Text.UTF8Encoding($false)))
+  Move-Item -LiteralPath $temporary -Destination (Join-Path $queue ($id + '.json'))
+  return $id
+}
+
+
 # ---------------------------------------------------------------------------------------------------------------- the run
 
 Say ('clinic-recovery proof: install ' + $InstallRoot)
@@ -317,6 +342,18 @@ if ($install.Code -ne 0) {
 $service = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
 if ($service -eq $null) { Fail 2 'the clinic-recovery service to exist' 'no such service' 'WinSW installs it; the output above is WinSW''s own.' }
 Say ('    clinic-recovery: ' + $service.Status)
+
+# The key media, readable by the account that reads it. This sits after the install and not beside the key in stage 1, because the account it names is a
+# service SID: `NT SERVICE\clinic-recovery` cannot be mapped to a SID until the service exists, and stage 1 would fail with ERROR_NONE_MAPPED (1332) for a
+# reason that has nothing to do with the key. It is still before stage 3 takes any backup, so the first run the service attempts already has it.
+# The leg's second run refused the restore with `key-absent`, and the product was right: the media is `%TEMP%\clinic-key-media` on the runner, which
+# inherits the runner user's profile ACL, so the CLI could read the key and the service could not. A clinic's key stick is readable by the account that
+# reads it; this is that right, which a runner does not have by accident.
+$grant = Invoke-Native -Exe 'icacls.exe' -ArgList @($KeyMedia, '/grant', 'NT SERVICE\clinic-recovery:(OI)(CI)(RX)', '/T', '/C')
+if ($grant.Code -ne 0) {
+  Fail 2 'the recovery service to be able to read the key media' ('icacls exited ' + $grant.Code + ': ' + $grant.Output) 'In a clinic this right is the stick''s own ACL, set when the media was formatted; on a runner it is this grant, and every service-side use of the key depends on it.'
+}
+Say ('    the recovery service can read the key media: ' + $KeyMedia)
 $recoveryAcl = Get-Acl -LiteralPath $recoveryDir
 if (-not $recoveryAcl.AreAccessRulesProtected) {
   Fail 2 'Recovery to have its inherited permissions removed' 'it still inherits them' 'A directory that inherits a grant is one somebody else controls.'
@@ -337,7 +374,7 @@ if ($access.Code -ne 0) {
 }
 
 # 3 - a clinic, and a real backup of it
-Head 3 'a clinic, created by the product, and a real backup of it'
+Head 3 'a clinic, created by the product, and two real backups of it: one from the CLI, one from the service'
 # T092: the installation has no clinic until somebody makes one, and on this runner nothing does - `native-stack.ps1` brings up PostgreSQL, the schema
 # and the API, and stops there. The restore leg then had nothing to restore and no user to come back, and the honest fix is the product's own creation
 # path, not an INSERT: `dist/cli/bootstrap.js` is what a real installer runs, so what the backup contains is a clinic a real installation would have. A
@@ -384,6 +421,50 @@ $status = Get-RecoveryStatus -Step 3
 if ($status.Code -ne 0) { Fail 3 '`clinic-recovery status` to exit 0 after a good backup' ('exit ' + $status.Code + ': ' + $status.Raw) 'The state file is at ' + $stateFile + '.' }
 if ($status.Json.verdict -ne 'ok') { Fail 3 'the verdict to be ok' $status.Json.verdict 'The service answered something other than ok after a successful run.' }
 Say ('    status: ' + $status.Json.verdict)
+
+# The hole this file had until the service was asked to do it: every backup in it was `clinic-recovery once`, run by the runner's own account. The suite
+# proved an administrator can take a backup, and never proved that the account which takes them in a clinic can - the key grant in stage 1 is what makes
+# the second possible, and this is what notices if it breaks again. `backup_now` is the product's own trigger (the API publishes the same request when
+# somebody asks for a backup in the product), so the service claims it, runs the tick as itself and answers with the attempt it ran.
+# By name, not by count: a count is a check that depends on a fact outside itself - it is safe only while nothing else deletes a dump in the same window,
+# and the day retention becomes count-based it quietly stops being able to fail. The set of names before and after cannot be defeated that way.
+$serviceDumpsBefore = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+# `Publish-RecoveryRequest` writes into `$queue`, which the later stages set for themselves; without it the request would land in a directory named after
+# the working directory, and the service would never see it.
+$queue = Join-Path $recoveryDir 'requests'
+$resultsDir = Join-Path $queue 'results'
+$backupRequest = Publish-RecoveryRequest -Operation 'backup_now' -Value '' -Operator 'prove-recovery@clinic.example' -Reason 'the CI leg: the service takes a backup as itself, with nothing on the command line'
+$backupDeadline = (Get-Date).AddMinutes(5)
+$backupResult = $null
+while ((Get-Date) -lt $backupDeadline) {
+  Start-Sleep -Seconds 5
+  $resultFile = Join-Path $resultsDir ($backupRequest + '.json')
+  if (-not (Test-Path -LiteralPath $resultFile)) { continue }
+  try { $backupResult = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json } catch { continue }
+  if ($null -ne $backupResult) { break }
+}
+if ($null -eq $backupResult) {
+  Fail 3 'the service to answer a backup_now request' ('no result for ' + $backupRequest + ' in ' + $resultsDir) 'The service claims requests between runs and writes a result for each. No result means it never claimed it: read its log, and `Recovery\requests` for the file.'
+}
+if ($backupResult.state -ne 'applied') {
+  Fail 3 'the service to run the backup it was asked for' ([string]$backupResult.state + ' / ' + [string]$backupResult.detail) ('The result is at ' + $resultsDir + ', and the next step it names is: ' + [string]$backupResult.next_step)
+}
+if ([string]$backupResult.detail -notlike '*success*') {
+  Fail 3 'the run the service performed to have succeeded' ([string]$backupResult.detail) 'The service answers with the run it performed; a run that failed here is the service account failing, which is the thing this assertion exists for.'
+}
+$serviceDumpsAfter = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+$newDumps = @($serviceDumpsAfter | Where-Object { $serviceDumpsBefore -notcontains $_ })
+if ($newDumps.Count -lt 1) {
+  Fail 3 'a backup the service wrote by itself' ('before: [' + ($serviceDumpsBefore -join ', ') + '] after: [' + ($serviceDumpsAfter -join ', ') + ']') 'Nothing was run on the command line between the request and this check, so the only process that could have written one is the service.'
+}
+$beatAfter = Get-Content -LiteralPath $heartbeat -Raw | ConvertFrom-Json
+if ($beatAfter.outcome -ne 'success') { Fail 3 'the heartbeat of the service''s own run to say success' ($beatAfter | ConvertTo-Json -Compress) 'The service writes the heartbeat after every attempt it performs.' }
+if ($beatAfter.attempt_id -ne [string]$backupResult.attempt_id) {
+  Fail 3 'the heartbeat to be the attempt the service answered with' ('heartbeat ' + $beatAfter.attempt_id + ', result ' + [string]$backupResult.attempt_id) 'Two different attempt ids mean the dump and the answer came from different runs.'
+}
+$serviceStatus = Get-RecoveryStatus -Step 3
+if ($serviceStatus.Json.verdict -ne 'ok') { Fail 3 'the status after the service''s own backup to read ok' $serviceStatus.Json.verdict 'The record of the run the service performed is the thing an operator reads.' }
+Say ('    the service took a backup as itself: ' + ($newDumps -join ', ') + ', attempt ' + $beatAfter.attempt_id + ', status ' + $serviceStatus.Json.verdict)
 
 # 4 - the disk that is not there, which is the failure a clinic never notices by itself
 Head 4 'the disk gone'
@@ -464,28 +545,6 @@ if ($document.service.account -ne 'NT SERVICE\clinic-recovery') {
   Fail 6 'the service to report the account it is actually running as' ([string]$document.service.account) 'The status document carries the account the process read from its own identity. Anything else means the service is not running as the account the definition names, which is the failure this row exists for.'
 }
 Say ('    the service runs as ' + $document.service.account + ', read from the process itself')
-
-function Publish-RecoveryRequest {
-  # T092: a restore carries the two strings the service writes into `installation_states` and into its own record. The product publishes them from the
-  # signed-in owner; the proof publishes them from here, because the point of the leg is the service's side of the boundary.
-  param([string]$Operation, [string]$Value, [string]$Operator = '', [string]$Reason = '')
-  $id = [guid]::NewGuid().ToString()
-  $request = @{
-    version = 1
-    request_id = $id
-    operation = $Operation
-    value = $Value
-    requested_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-    requested_by = 'prove-recovery'
-  }
-  if ($Operator -ne '') { $request['operator'] = $Operator }
-  if ($Reason -ne '') { $request['reason'] = $Reason }
-  $request = $request | ConvertTo-Json -Compress
-  $temporary = Join-Path $queue ($id + '.tmp')
-  [System.IO.File]::WriteAllText($temporary, $request, (New-Object System.Text.UTF8Encoding($false)))
-  Move-Item -LiteralPath $temporary -Destination (Join-Path $queue ($id + '.json'))
-  return $id
-}
 
 $second = $TargetDir + '-second'
 if (-not (Test-Path -LiteralPath $second)) { New-Item -ItemType Directory -Path $second -Force | Out-Null }
