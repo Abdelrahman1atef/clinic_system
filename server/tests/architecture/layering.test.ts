@@ -28,8 +28,10 @@ const PRISMA_ALLOWED = [
   /^shared\/health\.ts$/, // 026 (FR-017): calls config/db.ts's `pingDatabase()` only — never a Prisma value itself
   /^shared\/tenant-tables\.ts$/, // 034 (R2): reads the schema's own metadata (`Prisma.dmmf`) to classify tables — no query
   /^shared\/installation-state\/[^/]+\.repository\.ts$/, // T039-01 (079 WP-05): the installation's recovery state and session epoch, one row read by the auth middleware
+  /^shared\/installation-identity\/[^/]+\.repository\.ts$/, // T031-02 (079 WP-04): the installation's identity row - one row, read and written by the mint and by the registration that follows it
   /^cli\/recovery-(arm|activate)\.ts$/, // T039-01: standalone CLI entry points, $disconnect() on exit, same as server.ts
   /^cli\/custody-record\.ts$/, // T038-02 (079 WP-05): standalone CLI entry point - the only writer of the custody record, $disconnect() on exit
+  /^cli\/installation-mint\.ts$/, // T031-02 (079 WP-04): standalone CLI entry point - mints the installation's identity once, $disconnect() on exit, same as bootstrap.ts
   /^cli\/(communication|campaign|trials|billing|lifecycle|einvoice)-tick\.ts$/, // 026 (R21), 032, 034: standalone CLI entry points — $disconnect() on exit, same as server.ts
   /^cli\/(platform-(bootstrap|reset-factor)|rewrap-secrets)\.ts$/, // 027 (R5): standalone CLI entry points — $disconnect() on exit, same as bootstrap.ts
   /^cli\/(db-roles|rls-check|identity-check)\.ts$/, // 035 (R8): identity-check reads counts the same way; 028 (R1): creates the application roles through the owner connection (its own PrismaClient) — a standalone CLI entry point
