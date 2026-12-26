@@ -35,6 +35,10 @@ export const KEEP = [
 
 /** Removed when a clinic is deleted (in `deletionOrder()`). */
 export const DELETE = [
+  // 079 WP-16 T100-01: the places a clinic keeps stock leave with it. A location points at its warehouse by a cascading foreign key, and the
+  // deletion order sorts children first, so naming both is what the checker asks for rather than a choice between them.
+  'StorageLocation',
+  'Warehouse',
   'DepartmentMember', // 079 WP-12 T080-01: the joins leave before the department they point at (deletionOrder sorts children first)
   'DepartmentService',
   'Department',
