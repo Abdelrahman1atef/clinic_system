@@ -1,6 +1,7 @@
 import { query, type ValidationChain } from 'express-validator';
 import { clinicMoney, msg, pagination } from '../../shared/validation';
 import { CSV_PARTS, GROUP_BY, SERVICE_GROUPS, type CsvReport } from './report.constants';
+import { OVERVIEW_FIGURES } from './report.composition';
 
 /**
  * 025 (MVP v1.20 §15 rules 4, 13, 15; contracts *Common query parameters*): the query chains of the `/reports` routes —
@@ -74,6 +75,15 @@ export const validateRevenue = [...period(), oneOf('group_by', GROUP_BY), uuidQu
 
 /** `GET /reports/overview` - 079 WP-13 T081-01: the same period and branch filters the reports it composes take, and nothing else - every other filter belongs to a report, not to the composition. */
 export const validateOverview = [...period(), oneOf('group_by', GROUP_BY), uuidQuery('branch_id'), uuidQuery('provider_id'), fresh()];
+
+/**
+ * `GET /reports/overview/drill` - 079 WP-13 T081-02: one figure of the overview, by the key it carries there, over the same period and branch filters.
+ * The key is checked against the declared figures, so a figure the composition does not have is a field error rather than a 404 that reads like a route
+ * that does not exist.
+ */
+export const validateOverviewDrill = [
+  oneOf('figure', OVERVIEW_FIGURES.map((figure) => figure.path)), ...period(), oneOf('group_by', GROUP_BY), uuidQuery('branch_id'), uuidQuery('provider_id'), fresh(),
+];
 
 /** `GET /reports/revenue/by-doctor` — rule 6. */
 export const validateRevenueByDoctor = [...period(), uuidQuery('branch_id'), uuidQuery('provider_id'), fresh(), ...csv('revenue_by_doctor')];

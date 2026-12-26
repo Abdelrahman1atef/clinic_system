@@ -11,6 +11,7 @@ import { outstandingAnswer } from './report.outstanding';
 import { appointmentsAnswer, noShowsAnswer, type PracticeInput } from './report.appointments';
 import { patientsAnswer } from './report.patients';
 import { overviewAnswer } from './report.composition';
+import { drillAnswer } from './report.drill';
 import { buildCsv } from './report.csv';
 import {
   CSV_PARTS, DASHBOARD_TTL_SECONDS, DEFAULT_MIN_BALANCE_UNITS, DEFAULT_PAGE_SIZE, REPORT_ENTITY_TYPE, REPORT_TTL_SECONDS, SCOPE_ALLOWS,
@@ -63,6 +64,8 @@ export interface ReportQuery {
   date?: string;
   skip?: number;
   take?: number;
+  /** The overview figure a drill is asked for, by the key it carries on the composed answer (T081-02). */
+  figure?: string;
 }
 
 /** The organisation's clock: time zone, currency, the instant the request is answered and its local day. */
@@ -316,6 +319,18 @@ export const getOverview = async (query: ReportQuery, actor: Actor, scope: Repor
   json(await overviewAnswer(query, actor, scope, io,
     { revenue: getRevenue, outstanding: getOutstanding, appointments: getAppointments, patients: getPatients },
     await resolveFilters(query, actor, scope)));
+
+/**
+ * `GET /reports/overview/drill` - 079 WP-13 T081-02 (COMM-10): one figure, its breakdown and its rows, every level read out of the one answer the
+ * figure came from. The report that owns the figure is called once with the window the composition would have resolved, so a row set cannot come from a
+ * different period than the figure above it; a figure this scope may not read is refused by the report itself, and a figure the report carries as a
+ * single number is refused by name rather than answered with an empty set.
+ */
+export const getOverviewDrill = async (query: ReportQuery, actor: Actor, scope: ReportScope, io: RequestIo): Promise<ReportOutput> =>
+  json(await drillAnswer(query, actor, scope, io,
+    { revenue: getRevenue, outstanding: getOutstanding, appointments: getAppointments, patients: getPatients },
+    await resolveFilters(query, actor, scope),
+    query.figure ?? ''));
 
 export const getRevenue = async (query: ReportQuery, actor: Actor, scope: ReportScope, io: RequestIo): Promise<ReportOutput> => {
   assertAllowed('revenue', scope, query, actor);
