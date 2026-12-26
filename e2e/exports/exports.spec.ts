@@ -61,6 +61,21 @@ for (const spec of REGISTRY) {
         // purpose, its blocks move with it and its image is re-approved deliberately, with the diff looked at.
         expect(image).toMatchSnapshot(`${spec.id}.${lang}.png`, { maxDiffPixelRatio: 0.02 });
       });
+
+      // Pages 2 and beyond (#463 follow-up): this suite compared page 1 of every document and no other page, so a change confined to
+      // a continuation sheet - a repeated table header, a page height, the footer band - moved no snapshot and tripped no check that
+      // could see it. Three changes shipped that way in one night. The documents that have a second sheet declare it in the registry
+      // (`pages`), measured on the rendered PDF, and these hold the pages that were invisible.
+      for (let pageNumber = 2; pageNumber <= (spec.pages ?? 1); pageNumber += 1) {
+        test(`page ${pageNumber} snapshot`, async ({ page }, testInfo) => {
+          await page.setViewportSize(VIEWPORT[spec.size]);
+          await page.goto(`${pathToFileURL(file).href}#page=${pageNumber}&view=FitH&toolbar=0&navpanes=0`);
+          await page.waitForTimeout(1500);
+          const image = await page.screenshot();
+          await testInfo.attach(`${spec.id}.${lang}.p${pageNumber}.png`, { body: image, contentType: 'image/png' });
+          expect(image).toMatchSnapshot(`${spec.id}.${lang}.p${pageNumber}.png`, { maxDiffPixelRatio: 0.02 });
+        });
+      }
     });
   }
 }
