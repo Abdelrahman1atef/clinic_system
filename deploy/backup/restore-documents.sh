@@ -58,16 +58,21 @@ while IFS= read -r SRC_FILE; do
   # earlier, and the two disagreeing is the finding - so the message names the SID the shell is running as, the destination's mode, and the ACEs the
   # destination actually carries. `Unknown+User` is MSYS failing to resolve a virtual service account's SID, which is why the SID and the ACL are here
   # rather than a name that says nothing.
-  if ! mkdir -p "$DEST/$(dirname "$OUT")"; then
-    # The ACL is not the whole story any more: run 51994376211 showed `NT SERVICE\clinic-recovery:(I)(OI)(CI)(F)` on the destination and the shell still
-    # could not create a child in it. So the message separates "cannot write here" from "cannot write anywhere": a probe directory in the destination,
-    # and one in the shell's own temporary directory. The first failing and the second succeeding points at this directory; both failing points at the
-    # token the shell is running under.
+  CHILD="$DEST/$(dirname "$OUT")"
+  if ! mkdir -p "$CHILD"; then
+    # The ACL was on the destination in full control (run 51994376211) and the shell still could not create a child, so the message stops guessing and
+    # carries the four things that separate the candidates: whether this shell can write anywhere at all (a probe here, a probe in its own temp), the
+    # identity it is actually running under (`whoami /user` and `/groups` - a service SID appears in a token as a group, so the groups list is the one
+    # that says whether the ACL entry means anything to this process), whether the destination is a reparse point, and the failing path's length.
     DEST_PROBE=no
     if mkdir "$DEST/.write-probe" 2>/dev/null; then DEST_PROBE=yes; rmdir "$DEST/.write-probe" 2>/dev/null || true; fi
     TMP_PROBE=no
     if mkdir "${TMPDIR:-/tmp}/.write-probe-$$" 2>/dev/null; then TMP_PROBE=yes; rmdir "${TMPDIR:-/tmp}/.write-probe-$$" 2>/dev/null || true; fi
-    echo "restore-documents: cannot create the directory for $OUT under $DEST (running as $(whoami 2>/dev/null || echo unknown); can write in the destination: $DEST_PROBE; can write in tmp: $TMP_PROBE; destination is $(ls -ld "$DEST" 2>&1 | head -1); icacls: $(icacls "$DEST" 2>&1 | tr '\n' ' ' | cut -c1-400))" >&2
+    SHELL_USER="$(cmd //c 'whoami /user' 2>&1 | tr -d '\r' | tr '\n' ' ' || true)"
+    SHELL_GROUPS="$(cmd //c 'whoami /groups' 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-1500 || true)"
+    REPARSE="$(fsutil reparsepoint query "$DEST" 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-300 || true)"
+    PARENT_ACL="$(icacls "$(dirname "$DEST")" 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-400 || true)"
+    echo "restore-documents: cannot create $CHILD (${#CHILD} chars) under $DEST; can write in the destination: $DEST_PROBE; can write in tmp: $TMP_PROBE; whoami /user: $SHELL_USER; whoami /groups: $SHELL_GROUPS; reparse: $REPARSE; parent icacls: $PARENT_ACL" >&2
     exit 1
   fi
   age -d -i "$KEY" -o "$DEST/$OUT" "$SRC_FILE" || { echo "restore-documents: could not decrypt $REL" >&2; exit 1; }
