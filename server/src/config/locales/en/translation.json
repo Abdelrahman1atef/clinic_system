@@ -530,7 +530,8 @@
     "offer_expired": "This offer has expired. Ask for a current quote before confirming.",
     "offer_revision_order": "An offer revision must start after the one it replaces.",
     "notification_cursor_expired": "This notification cursor is older than the retention window. Ask for the first page again.",
-    "figure_has_no_depth": "The report behind this figure carries it as a single number, with no breakdown or rows behind it."
+    "figure_has_no_depth": "The report behind this figure carries it as a single number, with no breakdown or rows behind it.",
+    "figure_not_on_answer": "The report behind this figure answered nothing for it, so it is not on the answer to open."
   },
   "messages": {
     "care_episode_taken_over": "Visit responsibility transferred successfully.",

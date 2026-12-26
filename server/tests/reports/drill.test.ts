@@ -119,8 +119,9 @@ describe('the three depths (GET /reports/overview/drill)', () => {
     const body = (await drill(ownerToken, 'no_show_rate').expect(200)).body.data as DrillBody;
     const appointments = (await request(app).get(`/api/v1/reports/appointments?${PERIOD}`).set(bearer(ownerToken)).expect(200)).body.data;
 
-    // The denominator is the settled count, read from the same answer the rate came from - not recomputed here.
-    expect(body.denominator).toEqual({ path: 'settled', value: appointments.settled });
+    // The denominator is the settled count, read from the same answer the rate came from - and added up from the rows behind the figure, so the two
+    // numbers come from one answer and a drill whose rows do not add up to its denominator says so.
+    expect(body.denominator).toEqual({ path: 'settled', value: appointments.settled, from_rows: appointments.settled });
     expect(body.denominator?.value).toBe(4);
     const settled = (body.rows?.rows ?? []).filter((row) => ['completed', 'cancelled', 'no_show'].includes(row.key));
     expect(settled.reduce((sum, row) => sum + Number(row.value), 0)).toBe(4);
@@ -145,9 +146,20 @@ describe('the three depths (GET /reports/overview/drill)', () => {
   });
 
   it('refuses a figure the scope may not read, exactly as the report behind it does', async () => {
-    // The doctor's scope does not include the outstanding report: the drill inherits the report's refusal instead of re-stating it.
+    // The doctor's scope does not include the outstanding report, and the refusal comes from the report's own `assertAllowed` - the drill holds no
+    // allow-list of its own, so a rule added there cannot be missing here.
     await drill(doctorToken, 'totals.outstanding').expect(403);
     await request(app).get(`/api/v1/reports/outstanding?${PERIOD}`).set(bearer(doctorToken)).expect(403);
+  });
+
+  it('refuses a figure the report answered nothing for, rather than answering null', async () => {
+    // January has no settled appointment, so the appointments report answers no_show_rate as null and the composition leaves the figure off the answer
+    // entirely. A drill that answered null instead would put a zero on a screen where the overview had nothing, so it refuses by name.
+    const overview = (await request(app).get('/api/v1/reports/overview?from=2026-01-01&to=2026-01-31').set(bearer(ownerToken)).expect(200)).body.data;
+    expect('no_show_rate' in overview.figures).toBe(false);
+
+    const refused = await request(app).get('/api/v1/reports/overview/drill?figure=no_show_rate&from=2026-01-01&to=2026-01-31').set(bearer(ownerToken)).expect(404);
+    expect(refused.body.error[0]).toMatchObject({ field: 'figure', code: 'figure_not_on_answer' });
   });
 
   it('refuses a figure the overview does not have, and one that is not named at all', async () => {

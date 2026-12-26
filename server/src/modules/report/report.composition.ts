@@ -38,7 +38,7 @@ export interface OverviewAnswer {
  * `tests/reports/overview.test.ts`: a report that renames or moves a figure fails that case rather than leaving the screen showing a stale number.
  */
 /** The reports that answer over a period. `outstanding` does not: it is a balance as of the moment it is read, so its figures carry no window. */
-const WINDOWED: ReadonlySet<ReportKey> = new Set<ReportKey>(['revenue', 'appointments', 'patients']);
+export const WINDOWED: ReadonlySet<ReportKey> = new Set<ReportKey>(['revenue', 'appointments', 'patients']);
 
 export const OVERVIEW_FIGURES: ReadonlyArray<{ path: string; source: ReportKey }> = [
   { path: 'totals.billed', source: 'revenue' },

@@ -1,6 +1,6 @@
 import { AppError } from '../../shared/errors';
-import { SCOPE_ALLOWS, type ReportKey, type ReportScope } from './report.constants';
-import { OVERVIEW_FIGURES, valueAt, type OverviewFigure, type ReportCallers } from './report.composition';
+import type { ReportKey, ReportScope } from './report.constants';
+import { OVERVIEW_FIGURES, WINDOWED, valueAt, type OverviewFigure, type ReportCallers } from './report.composition';
 import type { Actor, OrganizationContext, ReportFilters, ReportQuery, RequestIo } from './report.service';
 
 /**
@@ -53,8 +53,8 @@ export interface DrillAnswer {
   figure: { key: string } & OverviewFigure;
   breakdown?: DrillDepth;
   rows?: DrillDepth;
-  /** The count the figure divides by, read from the same answer, when the figure names one. */
-  denominator?: { path: string; value: unknown };
+  /** The count the figure divides by, read from the same answer, and - when the declaration names them - the same count added up from its rows. */
+  denominator?: { path: string; value: unknown; from_rows?: number };
 }
 
 const money = (field: string): DepthSource[] => [{ kind: 'array', path: 'rows', key: 'period', value: field }];
@@ -129,8 +129,9 @@ const project = (answer: unknown, sources: readonly DepthSource[], page?: { tota
 
 /**
  * `GET /reports/overview/drill` - one figure, its breakdown and its rows, all from the report that owns the figure, called once with the window the
- * composition would have resolved. A figure this scope may not read is refused by the report itself (403, nothing computed), exactly as the overview
- * leaves it off the answer.
+ * composition would have resolved. A figure this scope may not read is refused **by the report itself** (`assertAllowed`, 403, nothing computed): this
+ * file deliberately holds no allow-list of its own, because `assertAllowed` also refuses the patients acquisition part and a provider that is not the
+ * caller, and a copy here would be a second permission model that stays right only until the next rule is added to the first.
  */
 export const drillAnswer = async (
   query: ReportQuery,
@@ -146,7 +147,6 @@ export const drillAnswer = async (
   const drill = FIGURE_DRILLS[key];
   if (!drill) throw new AppError(422, 'errors.validation_error', [{ field: 'figure', key: 'validation.invalid_value' }]);
   const source: ReportKey = declared.source;
-  if (!SCOPE_ALLOWS[scope].includes(source)) throw new AppError(403, 'errors.forbidden');
   if (drill.leaf) throw new AppError(422, 'errors.figure_has_no_depth', [{ field: 'figure', key: 'errors.figure_has_no_depth', code: 'figure_has_no_depth' }]);
 
   const caller = callers[source];
@@ -157,20 +157,35 @@ export const drillAnswer = async (
   const answer = output.kind === 'json' ? output.data : null;
 
   const value = valueAt(answer, declared.path);
+  // The composition omits a figure its report answered null for; a drill cannot open a figure that is not on the answer, and a null here would read as a
+  // zero on a screen that drew it. So it refuses by name, which is the same fact the absence states.
+  if (value === null || value === undefined) {
+    throw new AppError(404, 'errors.figure_not_on_answer', [{ field: 'figure', key: 'errors.figure_not_on_answer', code: 'figure_not_on_answer' }]);
+  }
   const filters = resolved.filters;
   const level = filters.branch_id ? ('branch' as const) : ('clinic' as const);
-  const windowed = source === 'revenue' || source === 'appointments' || source === 'patients';
   const breakdown = project(answer, drill.breakdown);
   const rows = drill.rows ? project(answer, drill.rows, drill.page) : undefined;
+  // The count the figure divides by, and - when the declaration names the rows that make it up - the same count added up from those rows. Two numbers
+  // from one answer: a drill whose rows do not add up to its denominator says so here rather than on a screen.
+  const denominator = drill.denominator
+    ? {
+        path: drill.denominator.path,
+        value: valueAt(answer, drill.denominator.path) ?? null,
+        ...(drill.denominator.over && rows
+          ? { from_rows: rows.rows.filter((row) => drill.denominator!.over!.includes(row.key)).reduce((sum, row) => sum + Number(row.value ?? 0), 0) }
+          : {}),
+      }
+    : undefined;
 
   return {
     generated_at: new Date().toISOString(),
     scope,
     currency: resolved.context.currency,
     filters,
-    figure: { key, value: value ?? null, source, level, branch_id: filters.branch_id, window: windowed ? { from: filters.from, to: filters.to } : null },
+    figure: { key, value, source, level, branch_id: filters.branch_id, window: WINDOWED.has(source) ? { from: filters.from, to: filters.to } : null },
     ...(breakdown ? { breakdown } : {}),
     ...(rows ? { rows } : {}),
-    ...(drill.denominator ? { denominator: { path: drill.denominator.path, value: valueAt(answer, drill.denominator.path) ?? null } } : {}),
+    ...(denominator ? { denominator } : {}),
   };
 };
