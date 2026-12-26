@@ -4,9 +4,10 @@ import type { Prisma } from '@prisma/client';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { AppError, conflict, notFound } from '../../shared/errors';
-import { fromHalalas, toHalalas, withVat } from '../../shared/subscription-math';
+import { fromHalalas, periodPrice, toHalalas, withVat, type PlanPrices } from '../../shared/subscription-math';
 import { einvoicingProvider, prepare, typeFor, type EInvoiceDocument, type Party } from '../../shared/einvoicing';
 import * as repo from './subscription.repository';
+import { firstOffer, offerInForce } from '../plan/plan-offer.service';
 
 /**
  * 032 (MVP v1.27 §25 rules B15–B18; research R7–R8): platform invoices and credit notes. A draft holds its lines and
@@ -23,6 +24,11 @@ export interface DraftLine {
   quantity?: string;
   unit_halalas: number;
   amount_halalas: number;
+  /** 079 WP-07 T130-02: the offer revision this line was priced from, and the amount as it was quoted - kept on the line, not recomputed later. */
+  offer_revision_id?: string | null;
+  charged_amount_minor?: bigint | null;
+  charged_currency?: string | null;
+  charged_minor_digits?: number | null;
 }
 
 export interface DraftInput {
@@ -88,11 +94,50 @@ export const createDraft = async (input: DraftInput) => {
       unit_amount: fromHalalas(line.unit_halalas),
       amount: fromHalalas(line.amount_halalas),
       sort_order: index,
+      // The snapshot: what this line charged, in the units it was quoted in, and the revision behind it. Null revision is honest - a plan with no
+      // published revision is still sold at its own price, and a document issued before the revision table existed has none to point at.
+      charged_amount_minor: line.charged_amount_minor ?? BigInt(Math.round(line.amount_halalas)),
+      charged_currency: line.charged_currency ?? 'SAR',
+      charged_minor_digits: line.charged_minor_digits ?? 2,
+      offer_revision_id: line.offer_revision_id ?? null,
     }))
   );
 };
 
 const money = (value: Prisma.Decimal | string | number) => fromHalalas(toHalalas(String(value)));
+
+/**
+ * 079 WP-07 T130-02 (COMM-11): a plan's line priced from the offer in force at the period start - the renewal that follows a price change charges the new
+ * price, and the line records the revision it was charged at. A plan with no published revision is priced from its own row, as it was before this unit.
+ */
+/**
+ * An amount in halalas (the documents' two-digit space) expressed in another minor-unit scale, so an amount and the scale stored beside it are always the
+ * same quantity. A three-digit currency scales up by ten; the round is exact because the source is an integer number of halalas.
+ */
+export const inScale = (halalas: number, digits: number): bigint => BigInt(Math.round(halalas / 10 ** (2 - digits)));
+
+export const pricedPlanLine = async (plan: PlanPrices & { id: string; name: string; name_ar: string }, cycle: 'monthly' | 'yearly', start: Date, end: Date): Promise<DraftLine> => {
+  // `offer_revision_id` null on a line means exactly one thing: **this plan has never had a published revision for this cycle**. A revision that exists
+  // but does not cover the period start is a different case - a start before the earliest `effective_from` - and it is priced at the earliest revision and
+  // records it, because falling back to the plan row there would be the repricing this unit exists to close, one path over.
+  const offer = (await offerInForce(plan.id, cycle, start)) ?? (await firstOffer(plan.id, cycle));
+  const digits = offer?.minor_digits ?? 2;
+  // The documents' arithmetic is in halalas (two minor digits); a revision quoted in another scale is converted once, here.
+  const scale = 10 ** (2 - digits);
+  const unit_halalas = offer ? Math.round(Number(offer.price_minor) * scale) : periodPrice(plan, cycle);
+  return {
+    ...planLine(plan, cycle, start, end),
+    plan_id: plan.id,
+    period_start: start,
+    period_end: end,
+    unit_halalas,
+    amount_halalas: unit_halalas,
+    offer_revision_id: offer?.id ?? null,
+    charged_amount_minor: offer ? offer.price_minor : BigInt(Math.round(unit_halalas)),
+    charged_currency: offer?.currency ?? 'SAR',
+    charged_minor_digits: digits,
+  };
+};
 
 /** The document the chain hashes — rebuilt the same way from the stored invoice when it is resubmitted. */
 export const invoiceDocument = (invoice: repo.InvoiceRow): EInvoiceDocument => ({
@@ -264,6 +309,13 @@ export const creditNote = async (
           data: {
             organization_id, invoice_id: invoice.id, number: place.number, subtotal: fromHalalas(subtotal), vat_amount: fromHalalas(vat),
             total: fromHalalas(input.total_halalas), reason: input.reason.slice(0, 300), payment_id: input.payment_id ?? null,
+            // The credit carries the amount it credited and the revision the invoice line was charged at. The amount is expressed in the **same** minor
+            // units as the digits and currency recorded beside it - both come from the line being credited - because a two-digit total written beside a
+            // three-digit scale is a credit a thousandth of what was paid, in a row that looks consistent.
+            charged_amount_minor: inScale(input.total_halalas, invoice.lines[0]?.charged_minor_digits ?? 2),
+            charged_currency: invoice.lines[0]?.charged_currency ?? 'SAR',
+            charged_minor_digits: invoice.lines[0]?.charged_minor_digits ?? 2,
+            offer_revision_id: invoice.lines[0]?.offer_revision_id ?? null,
             einvoice_type: type, einvoice_status: 'pending', einvoice_uuid: uuid, einvoice_icv: place.icv, einvoice_pih: place.pih,
             einvoice_hash: prepared.hash, einvoice_qr: prepared.qr, einvoice_provider: einvoicingProvider().name,
             created_by_admin_id: input.admin_id ?? null, created_at: now,

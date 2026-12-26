@@ -4820,7 +4820,9 @@ model PlanOfferRevision {
   created_by     String?      @db.Uuid
   created_at     DateTime     @default(now()) @db.Timestamptz(6)
 
-  plan Plan @relation(fields: [plan_id], references: [id])
+  plan          Plan                 @relation(fields: [plan_id], references: [id])
+  invoice_lines PlatformInvoiceLine[]
+  credit_notes  PlatformCreditNote[]
 
   @@unique([plan_id, cycle, revision])
   @@index([plan_id, cycle, effective_from])
@@ -5602,11 +5604,23 @@ model PlatformInvoiceLine {
   unit_amount     Decimal   @db.Decimal(12, 2)
   amount          Decimal   @db.Decimal(12, 2)
   sort_order      Int       @default(0)
+  /// 079 WP-07 T130-02 (COMM-11): what this line charged, as it was charged - in minor units, with the currency and scale it was quoted in - and the
+  /// offer revision it came from. A stored amount in minor units is what a credit note reproduces exactly; a computed total cannot be re-derived when a
+  /// rounding rule or a rate changes under it.
+  /// **Invariant:** `offer_revision_id` null means exactly one thing - this plan had never published a revision for this cycle when the line was priced.
+  /// A revision that exists but does not cover the period start is priced at the earliest and recorded, so the plan row is never the price of a plan that
+  /// has published one.
+  charged_amount_minor BigInt?
+  charged_currency     String? @db.VarChar(3)
+  charged_minor_digits Int?
+  offer_revision_id    String? @db.Uuid
 
-  organization Organization    @relation(fields: [organization_id], references: [id])
-  invoice      PlatformInvoice @relation(fields: [invoice_id], references: [id])
+  organization   Organization       @relation(fields: [organization_id], references: [id])
+  invoice        PlatformInvoice    @relation(fields: [invoice_id], references: [id])
+  offer_revision PlanOfferRevision? @relation(fields: [offer_revision_id], references: [id], onDelete: Restrict)
 
   @@index([invoice_id])
+  @@index([offer_revision_id])
   @@map("platform_invoice_lines")
 }
 
@@ -5634,12 +5648,20 @@ model PlatformCreditNote {
   einvoice_reported_at  DateTime?
   created_by_admin_id   String?         @db.Uuid
   created_at            DateTime        @default(now())
+  /// 079 WP-07 T130-02 (COMM-11): the amount this note credited, in the minor units and currency it was charged in, and the offer revision behind it - so a
+  /// credit is exact in its original currency instead of being recomputed from today's price.
+  charged_amount_minor BigInt?
+  charged_currency     String? @db.VarChar(3)
+  charged_minor_digits Int?
+  offer_revision_id    String? @db.Uuid
 
-  organization Organization    @relation(fields: [organization_id], references: [id])
-  invoice      PlatformInvoice @relation(fields: [invoice_id], references: [id])
+  organization   Organization       @relation(fields: [organization_id], references: [id])
+  invoice        PlatformInvoice    @relation(fields: [invoice_id], references: [id])
+  offer_revision PlanOfferRevision? @relation(fields: [offer_revision_id], references: [id], onDelete: Restrict)
 
   @@index([invoice_id])
   @@index([einvoice_status])
+  @@index([offer_revision_id])
   @@map("platform_credit_notes")
 }
 
