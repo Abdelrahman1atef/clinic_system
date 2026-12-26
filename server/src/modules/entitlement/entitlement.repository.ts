@@ -1,10 +1,11 @@
 // 028: cross-organisation by design — plan, override, specialty and flag rows of one organisation (no patient data).
-import prisma from '../../config/db-bypass';
+// The audited bypass client: its queries are NOT filtered by the row-level policies, which is why it is not named `prisma` here.
+import { bypassDb as bypassPrisma } from '../../config/db-bypass';
 
 /** The specialties a clinic holds — the one input the local profile reads (there is no plan there). */
 export const findSpecialties = async (organization_id: string): Promise<{ slug: string; module_keys: string[] }[]> =>
   (
-    await prisma.organizationSpecialty.findMany({
+    await bypassPrisma.organizationSpecialty.findMany({
       where: { organization_id },
       select: { specialty: { select: { slug: true, module_keys: true } } },
     })
@@ -12,21 +13,21 @@ export const findSpecialties = async (organization_id: string): Promise<{ slug: 
 
 export const findInputs = async (organization_id: string, now: Date) => {
   const [organization, overrides, specialties, flags] = await Promise.all([
-    prisma.organization.findUnique({ where: { id: organization_id }, select: { plan: { select: { module_keys: true } } } }),
-    prisma.tenantFeatureOverride.findMany({
+    bypassPrisma.organization.findUnique({ where: { id: organization_id }, select: { plan: { select: { module_keys: true } } } }),
+    bypassPrisma.tenantFeatureOverride.findMany({
       where: { organization_id, ends_at: { gt: now } },
       select: { key: true, enabled: true, ends_at: true, set_by: true },
     }),
-    prisma.organizationSpecialty.findMany({
+    bypassPrisma.organizationSpecialty.findMany({
       where: { organization_id },
       select: { specialty: { select: { slug: true, module_keys: true } } },
     }),
-    prisma.featureFlag.findMany({ select: { key: true, default_enabled: true, starts_at: true } }),
+    bypassPrisma.featureFlag.findMany({ select: { key: true, default_enabled: true, starts_at: true } }),
   ]);
   // T129-01 (§9.8 stage 5): the customer's own switch and an administrator's restriction are the same row with a different author, so the author is read
   // here - one extra query, and only when the clinic has a live override - and the trace can tell a person "you turned this off" from "we did".
   const authors = overrides.length
-    ? new Set((await prisma.platformAdmin.findMany({ where: { id: { in: overrides.map((o) => o.set_by) } }, select: { id: true } })).map((a) => a.id))
+    ? new Set((await bypassPrisma.platformAdmin.findMany({ where: { id: { in: overrides.map((o) => o.set_by) } }, select: { id: true } })).map((a) => a.id))
     : new Set<string>();
   return {
     planKeys: organization?.plan.module_keys ?? [],
@@ -56,7 +57,7 @@ export const findInputs = async (organization_id: string, now: Date) => {
  * The other three are index lookups.
  */
 export const findStamp = async (organization_id: string): Promise<string> => {
-  const rows = await prisma.$queryRaw<{ stamp: string | null }[]>`
+  const rows = await bypassPrisma.$queryRaw<{ stamp: string | null }[]>`
     SELECT concat_ws('|',
       (SELECT coalesce(md5(p.module_keys::text), '')
          FROM organizations o JOIN plans p ON p.id = o.plan_id WHERE o.id = ${organization_id}::uuid),

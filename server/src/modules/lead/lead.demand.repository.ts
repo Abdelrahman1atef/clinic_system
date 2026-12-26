@@ -1,7 +1,8 @@
 // 028 US13: the demand and funnel read models. Tagged `$queryRaw` templates only (every value bound, nothing concatenated) on the
 // audited bypass client - leads, requests and the registry are global, and the funnel's clinic milestones read other
 // organisations' status history and appointment existence (never patient data).
-import prisma from '../../config/db-bypass';
+// The audited bypass client: its queries are NOT filtered by the row-level policies, which is why it is not named `prisma` here.
+import { bypassDb as bypassPrisma } from '../../config/db-bypass';
 
 export interface DemandFilters {
   from: Date | null;
@@ -41,7 +42,7 @@ const FREE_TEXT_LIMIT = 200;
  * (status qualified or later), design-partner offers, countries, and the last 30 days against the 30 before.
  */
 export const demandRows = async (f: DemandFilters): Promise<DemandRow[]> => {
-  const rows = await prisma.$queryRaw<(Omit<DemandRow, 'requests_total' | 'requests_30d' | 'previous_30d' | 'qualified' | 'design_partners'> & Record<string, bigint | number>)[]>`
+  const rows = await bypassPrisma.$queryRaw<(Omit<DemandRow, 'requests_total' | 'requests_30d' | 'previous_30d' | 'qualified' | 'design_partners'> & Record<string, bigint | number>)[]>`
     WITH req AS (
       SELECT r.specialty_id, r.lead_id, r.created_at, r.design_partner_interest, l.country, l.status::text AS lead_status
       FROM specialty_requests r
@@ -72,7 +73,7 @@ export const demandRows = async (f: DemandFilters): Promise<DemandRow[]> => {
 
 /** Requests that name no registry specialty, newest first (the operator maps them). */
 export const freeTextRequests = (f: DemandFilters): Promise<FreeTextRow[]> =>
-  prisma.$queryRaw<FreeTextRow[]>`
+  bypassPrisma.$queryRaw<FreeTextRow[]>`
     SELECT r.id, r.lead_id, r.free_text, l.country, r.created_at
     FROM specialty_requests r
     JOIN leads l ON l.id = r.lead_id AND l.merged_into_id IS NULL
@@ -95,7 +96,7 @@ export interface FunnelFilters {
 
 /** Counts of leads (created in the period, merged-away ones excluded) that reached each status or clinic milestone. */
 export const funnelCounts = async (f: FunnelFilters): Promise<Record<string, number>> => {
-  const rows = await prisma.$queryRaw<Record<string, bigint>[]>`
+  const rows = await bypassPrisma.$queryRaw<Record<string, bigint>[]>`
     WITH cohort AS (
       SELECT l.id, l.organization_id,
         CASE l.status::text WHEN 'new' THEN 0 WHEN 'contacted' THEN 1 WHEN 'qualified' THEN 2 WHEN 'demo_scheduled' THEN 3 WHEN 'trial' THEN 4 WHEN 'won' THEN 5 ELSE 0 END AS current_rank
@@ -140,7 +141,7 @@ export const funnelCounts = async (f: FunnelFilters): Promise<Record<string, num
  * and have booked (`null` when none has).
  */
 export const medianMinutesToFirstAppointment = async (from: Date, to: Date): Promise<number | null> => {
-  const rows = await prisma.$queryRaw<{ median: number | null }[]>`
+  const rows = await bypassPrisma.$queryRaw<{ median: number | null }[]>`
     SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (o.first_appointment_at - o.signup_at)) / 60) AS median
     FROM organizations o
     WHERE o.signup_at >= ${from}::timestamptz AND o.signup_at < ${to}::timestamptz AND o.first_appointment_at IS NOT NULL`;
@@ -148,12 +149,12 @@ export const medianMinutesToFirstAppointment = async (from: Date, to: Date): Pro
   return median === null || median === undefined ? null : Math.round(Number(median));
 };
 
-export const requestById = (id: string) => prisma.specialtyRequest.findUnique({ where: { id } });
+export const requestById = (id: string) => bypassPrisma.specialtyRequest.findUnique({ where: { id } });
 
-export const specialtyRequestFor = (lead_id: string, specialty_id: string) => prisma.specialtyRequest.findFirst({ where: { lead_id, specialty_id } });
+export const specialtyRequestFor = (lead_id: string, specialty_id: string) => bypassPrisma.specialtyRequest.findFirst({ where: { lead_id, specialty_id } });
 
-export const mapRequestTo = (id: string, specialty_id: string) => prisma.specialtyRequest.update({ where: { id }, data: { specialty_id } });
+export const mapRequestTo = (id: string, specialty_id: string) => bypassPrisma.specialtyRequest.update({ where: { id }, data: { specialty_id } });
 
-export const removeRequest = (id: string) => prisma.specialtyRequest.delete({ where: { id } });
+export const removeRequest = (id: string) => bypassPrisma.specialtyRequest.delete({ where: { id } });
 
-export const specialtyIsKnown = async (id: string): Promise<boolean> => (await prisma.specialty.count({ where: { id } })) > 0;
+export const specialtyIsKnown = async (id: string): Promise<boolean> => (await bypassPrisma.specialty.count({ where: { id } })) > 0;

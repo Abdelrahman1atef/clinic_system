@@ -18,6 +18,27 @@ describe('bypass client usage (constitution 1.4.0)', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('names the bypass client at every import, so no file reads as the ordinary one (#902)', () => {
+    // `import prisma from '../../config/db-bypass'` was in 23 files: a reader saw the ordinary client's name on queries the row-level
+    // policies do not filter at all, which is how the next clinic-scoped query gets written through the client that skips the policies.
+    // The module no longer has a default export, so the first rule below is also a compile error; this keeps it that way, and the second
+    // rule catches an alias that hides the client even when the import is named.
+    const offenders: string[] = [];
+    for (const file of sourceFiles(srcDir)) {
+      const source = fs.readFileSync(file, 'utf8');
+      if (/import\s+[A-Za-z0-9_$]+\s*(?:,\s*\{[^}]*\})?\s*from\s*'[^']*db-bypass'/.test(source)) {
+        offenders.push(`${relative(file)}: a default import`);
+      }
+      for (const match of source.matchAll(/import\s*\{([^}]*)\}\s*from\s*'[^']*db-bypass'/g)) {
+        for (const part of match[1].split(',').map((piece) => piece.trim()).filter(Boolean)) {
+          const local = part.includes(' as ') ? part.split(' as ')[1].trim() : part;
+          if (!/bypass/i.test(local)) offenders.push(`${relative(file)}: ${local}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
   it('never uses the array form of $transaction in src/', () => {
     const offenders = sourceFiles(srcDir)
       .filter((file) => /\$transaction\(\s*(\[|[\w.]+\.map\()/.test(fs.readFileSync(file, 'utf8')))

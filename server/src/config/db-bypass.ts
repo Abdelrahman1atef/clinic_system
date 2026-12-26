@@ -13,4 +13,5 @@ export const bypassDb = new PrismaClient({
   datasources: { db: { url: env.DATABASE_BYPASS_URL ?? env.DATABASE_URL } },
 });
 
-export default bypassDb;
+// No default export, deliberately (#902): `import prisma from ".../db-bypass"` reads as the ordinary client on queries the row-level policies
+// do not filter. A default import is a compile error instead, so the name at the top of a file always says which client it is.

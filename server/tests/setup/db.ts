@@ -6,7 +6,7 @@ import { closeMessages } from '../../src/modules/message/message.queue';
 import { closeCampaigns } from '../../src/modules/campaign/campaign.queue';
 import redis, { redisConfigured } from '../../src/config/redis';
 import appPrisma from '../../src/config/db';
-import bypassPrisma from '../../src/config/db-bypass';
+import { bypassDb as bypassPrisma } from '../../src/config/db-bypass';
 import { resetOutbox } from '../../src/shared/mailer';
 import { settleAppointmentEvents } from '../../src/shared/appointment-events';
 import { settle as settlePlatformAudit } from '../../src/modules/platform-audit/platform-audit.service';
