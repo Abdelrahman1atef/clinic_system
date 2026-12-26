@@ -13,5 +13,6 @@ export const replaceToken = (id: string, token_hash: string, expires_at: Date) =
 
 export const remove = (id: string) => prisma.pendingSignup.delete({ where: { id } }).catch(() => undefined);
 
-/** The daily job: sign-ups whose link ran out. */
-export const deleteExpired = async (now: Date): Promise<number> => (await prisma.pendingSignup.deleteMany({ where: { expires_at: { lt: now } } })).count;
+/** The daily job: sign-ups whose link ran out before `cutoff` — the retention horizon, not the link's own expiry (T138-01). */
+export const deleteExpiredBefore = async (cutoff: Date): Promise<number> =>
+  (await prisma.pendingSignup.deleteMany({ where: { expires_at: { lt: cutoff } } })).count;

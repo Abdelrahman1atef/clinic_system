@@ -15,11 +15,21 @@ import * as repo from './signup.repository';
 
 /**
  * 031 (MVP v1.26 §26 G21; research R10–R12): self-service sign-up. A sign-up is kept as a pending row (the password as
- * a bcrypt hash, the e-mailed token as its SHA-256) until its single-use link is opened within 24 hours; then the clinic
+ * a bcrypt hash, the e-mailed token as its SHA-256) until its single-use link is opened - the link is good for 24 hours and the
+ * row outlives it, so a late return resumes instead of retyping (T138-01); then the clinic
  * is provisioned as a trial through the console's own routine, the Owner's password is the one chosen at sign-up, a lead
  * (source *trial*) is linked, and the Owner is signed in — or first asked to set up the second factor every Owner needs.
  */
 export const TOKEN_TTL_HOURS = 24;
+
+/**
+ * 079 WP-24 T138-01: how long a pending sign-up is kept after its link expires, so somebody who comes back late resumes
+ * from the same row instead of retyping what they entered. A pending row holds a name, a phone, a specialty and a bcrypt
+ * hash, and it is not a clinic yet - so this is a retention clock on a person who is not a customer, and WP-24's spec §9
+ * leaves its length to the owner. Until he sets one the row is kept this long past its link, and the daily job then
+ * removes it: the number is one constant, so his answer changes one line.
+ */
+export const PENDING_RETENTION_DAYS = 7;
 const VERIFIED_KEY = (hash: string) => `signup:verified:${hash}`;
 
 let enabledOverride: boolean | undefined;
@@ -137,7 +147,9 @@ export const verify = async (token: string, ctx: SessionContext, meta: ResetMeta
     if (await redis.get(VERIFIED_KEY(hash))) return { status: 'already_verified' as const };
     throw fieldError('token', 'errors.signup_token_invalid');
   }
-  if (pending.expires_at.getTime() < Date.now()) throw fieldError('token', 'errors.signup_token_invalid');
+  // A link that ran out is not a sign-up that never existed: the row is still here, so the refusal says so and the way back is
+  // `resend` with the same e-mail, which mints a new link for this same row (T138-01).
+  if (pending.expires_at.getTime() < Date.now()) throw fieldError('token', 'errors.signup_link_expired');
   if (await authService.emailInUse(pending.email_normalized)) {
     await repo.remove(pending.id);
     return { status: 'sign_in_instead' as const };
@@ -173,5 +185,6 @@ export const verify = async (token: string, ctx: SessionContext, meta: ResetMeta
   return authService.signInAfterPasswordSet(owner.id, ctx, meta, 'signup_verified');
 };
 
-/** The daily job (`trials-tick`): pending sign-ups whose link expired. */
-export const cleanupExpired = (now: Date = new Date()) => repo.deleteExpired(now);
+/** The daily job (`trials-tick`): pending sign-ups kept past their link's expiry for longer than the retention above. */
+export const cleanupExpired = (now: Date = new Date()) =>
+  repo.deleteExpiredBefore(new Date(now.getTime() - PENDING_RETENTION_DAYS * 24 * 60 * 60 * 1000));

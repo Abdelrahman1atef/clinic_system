@@ -402,6 +402,7 @@
     "signup_terms_changed": "The terms were updated — please reload the page and accept them again.",
     "signup_specialty": "Choose a specialty that is available or partly covered — or request yours.",
     "signup_token_invalid": "This link is not valid or has expired. Ask for a new one.",
+    "signup_link_expired": "This link has expired, but your sign-up is still here. Ask for a new link with the same e-mail and it keeps what you entered.",
     "signup_disabled": "Sign-up is not open at the moment.",
     "onboarding_incomplete": "Finish the required setup steps before hiding the checklist.",
     "not_invited": "This user is not waiting for an invitation.",
