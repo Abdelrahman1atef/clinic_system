@@ -312,9 +312,10 @@ const flagOf = (value: boolean | string | undefined): boolean | undefined => {
  * `unread=true` lists the unread ones only, `unread=false` the read ones only - a filter, not an ordering: the list is not sorted unread-first any
  * more, because an order over `is_read` is an order a reader changes by reading, which is what #825 was.
  *
- * What a client does instead, now that the server no longer sorts by read state: ask for `unread=true` for the unread view, and sort the page it holds
- * if it wants unread first on screen. Sorting a page the client already has is stable for that client; sorting on the server is what a cursor cannot
- * survive, because reading a notification moves it in the order and the next page then repeats or skips a row.
+ * What a client does instead, now that the server no longer sorts by read state: ask for `unread=true` for the unread view - which is what the bell does,
+ * so a read notification cannot push an unread one off the panel - and sort the page it holds if it needs an order of its own. Sorting a page the client
+ * already has is stable for that client; sorting on the server is what a cursor cannot survive, because reading a notification moves it in the order and
+ * the next page then repeats or skips a row.
  */
 export const list = async (query: ListQuery, actor: Actor, reader: Reader) => {
   const filter: notificationRepository.ListFilter = { user_id: actor.id, unread: flagOf(query.unread) };
