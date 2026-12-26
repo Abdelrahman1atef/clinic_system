@@ -263,7 +263,9 @@ const nameLines = (name: string): number => Math.max(1, Math.ceil(name.length / 
  * and they are gone. The 34 pt is the same in English and in Arabic on the fullest ticket the block set can produce.
  *
  * `ROW` sizes more than a printed row - the letterhead lines, the title rows and the foot allowance use it too - so an arithmetic
- * that counts it once per printed row comes out short.
+ * that counts it once per printed row comes out short, and so those three are over-counted now that the row is derived. That is
+ * left alone on purpose (it is part of the 34 pt) and it stops being harmless when a letterhead line, a title row or a sixth block
+ * is added: then they are measured on a rendered ticket in that change. The standard's roll section carries the same condition.
  */
 export const ticketHeight = (ticket: PaymentTicket, options: { logo?: boolean; copy?: boolean; language?: string; t?: Translate } = {}): number => {
   // the real labels decide which rows stack and how long the names run: the component passes its own language and translator
