@@ -90,7 +90,9 @@ describe('every organisation is created with a currency and a country (#250)', (
     // 141 -> 142: 079 WP-12 T078-01 adds `tests/branches/second-branch.test.ts`, which creates the clinics whose branches it grows.
     // 142 -> 143: 079 WP-12 T080-01 adds `tests/departments/departments.test.ts`, which creates the clinics whose departments it scopes.
     // 143 -> 144: 079 WP-12 T079-01 adds `tests/branches/branch-specialties.test.ts`, which creates the clinics whose branches it scopes.
-    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(144);
+    // 144 -> 145: 079 WP-16 T100-01 adds `tests/warehouses/warehouses.test.ts`, which creates the clinic a warehouse and its locations belong to. It
+    // passes `currency` and `country`, which is what this case is for - the count moves because a new call site exists, not because one broke the rule.
+    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(145);
     expect(sources.filter((source) => /createOrganization\(\{/.test(source)).length).toBe(11);
   });
 

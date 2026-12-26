@@ -73264,531 +73264,6 @@
         }
       }
     },
-    "/api/v1/webhooks/payments/sandbox/pay/{session}": {
-      "get": {
-        "operationId": "get_api_v1_webhooks_payments_sandbox_pay_by_session",
-        "summary": "GET /api/v1/webhooks/payments/sandbox/pay/:session",
-        "tags": [
-          "webhooks"
-        ],
-        "security": [],
-        "parameters": [
-          {
-            "name": "session",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "404": {
-            "description": "The record does not exist (or belongs to another clinic)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "2XX": {
-            "description": "Success - the response envelope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "operationId": "post_api_v1_webhooks_payments_sandbox_pay_by_session",
-        "summary": "POST /api/v1/webhooks/payments/sandbox/pay/:session",
-        "tags": [
-          "webhooks"
-        ],
-        "security": [],
-        "parameters": [
-          {
-            "name": "session",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "404": {
-            "description": "The record does not exist (or belongs to another clinic)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "2XX": {
-            "description": "Success - the response envelope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/webhooks/payments/{provider}": {
-      "post": {
-        "operationId": "post_api_v1_webhooks_payments_by_provider",
-        "summary": "POST /api/v1/webhooks/payments/:provider",
-        "tags": [
-          "webhooks"
-        ],
-        "security": [],
-        "parameters": [
-          {
-            "name": "provider",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "404": {
-            "description": "The record does not exist (or belongs to another clinic)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "2XX": {
-            "description": "Success - the response envelope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/webhooks/whatsapp": {
-      "get": {
-        "operationId": "get_api_v1_webhooks_whatsapp",
-        "summary": "GET /api/v1/webhooks/whatsapp",
-        "tags": [
-          "webhooks"
-        ],
-        "security": [],
-        "responses": {
-          "2XX": {
-            "description": "Success - the response envelope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "operationId": "post_api_v1_webhooks_whatsapp",
-        "summary": "POST /api/v1/webhooks/whatsapp",
-        "tags": [
-          "webhooks"
-        ],
-        "security": [],
-        "responses": {
-          "2XX": {
-            "description": "Success - the response envelope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/webhooks/whatsapp/{endpointToken}": {
-      "get": {
-        "operationId": "get_api_v1_webhooks_whatsapp_by_endpointToken",
-        "summary": "GET /api/v1/webhooks/whatsapp/:endpointToken",
-        "tags": [
-          "webhooks"
-        ],
-        "security": [],
-        "parameters": [
-          {
-            "name": "endpointToken",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "404": {
-            "description": "The record does not exist (or belongs to another clinic)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "2XX": {
-            "description": "Success - the response envelope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "operationId": "post_api_v1_webhooks_whatsapp_by_endpointToken",
-        "summary": "POST /api/v1/webhooks/whatsapp/:endpointToken",
-        "tags": [
-          "webhooks"
-        ],
-        "security": [],
-        "parameters": [
-          {
-            "name": "endpointToken",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "404": {
-            "description": "The record does not exist (or belongs to another clinic)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "2XX": {
-            "description": "Success - the response envelope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/working-hours/{id}": {
-      "delete": {
-        "operationId": "delete_api_v1_working_hours_by_id",
-        "summary": "DELETE /api/v1/working-hours/:id",
-        "tags": [
-          "working-hours"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "x-required-permissions": [
-          {
-            "mode": "all",
-            "permissions": [
-              "branches:write"
-            ]
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "No valid session",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The session lacks a required permission",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The record does not exist (or belongs to another clinic)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limit reached",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "2XX": {
-            "description": "Success - the response envelope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "operationId": "put_api_v1_working_hours_by_id",
-        "summary": "PUT /api/v1/working-hours/:id",
-        "tags": [
-          "working-hours"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "x-required-permissions": [
-          {
-            "mode": "all",
-            "permissions": [
-              "branches:write"
-            ]
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "apply_to_matching": {
-                    "type": "boolean"
-                  },
-                  "break_end": {
-                    "type": "string"
-                  },
-                  "break_start": {
-                    "type": "string"
-                  },
-                  "day_of_week": {
-                    "type": "integer"
-                  },
-                  "end_time": {
-                    "type": "string"
-                  },
-                  "is_open": {
-                    "type": "boolean"
-                  },
-                  "start_time": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "400": {
-            "description": "A field failed validation",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The session lacks a required permission",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The record does not exist (or belongs to another clinic)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limit reached",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "2XX": {
-            "description": "Success - the response envelope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/health": {
-      "get": {
-        "operationId": "get_health",
-        "summary": "GET /health",
-        "tags": [
-          "health"
-        ],
-        "security": [],
-        "responses": {
-          "2XX": {
-            "description": "Success - the response envelope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/health/ready": {
-      "get": {
-        "operationId": "get_health_ready",
-        "summary": "GET /health/ready",
-        "tags": [
-          "health"
-        ],
-        "security": [],
-        "responses": {
-          "2XX": {
-            "description": "Success - the response envelope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/internal/tls-ask": {
-      "get": {
-        "operationId": "get_internal_tls_ask",
-        "summary": "GET /internal/tls-ask",
-        "tags": [
-          "internal"
-        ],
-        "security": [],
-        "responses": {
-          "2XX": {
-            "description": "Success - the response envelope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/warehouses": {
       "get": {
         "operationId": "get_api_v1_warehouses",
@@ -74444,6 +73919,531 @@
               }
             }
           },
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/payments/sandbox/pay/{session}": {
+      "get": {
+        "operationId": "get_api_v1_webhooks_payments_sandbox_pay_by_session",
+        "summary": "GET /api/v1/webhooks/payments/sandbox/pay/:session",
+        "tags": [
+          "webhooks"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "The record does not exist (or belongs to another clinic)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_api_v1_webhooks_payments_sandbox_pay_by_session",
+        "summary": "POST /api/v1/webhooks/payments/sandbox/pay/:session",
+        "tags": [
+          "webhooks"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "The record does not exist (or belongs to another clinic)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/payments/{provider}": {
+      "post": {
+        "operationId": "post_api_v1_webhooks_payments_by_provider",
+        "summary": "POST /api/v1/webhooks/payments/:provider",
+        "tags": [
+          "webhooks"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "The record does not exist (or belongs to another clinic)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/whatsapp": {
+      "get": {
+        "operationId": "get_api_v1_webhooks_whatsapp",
+        "summary": "GET /api/v1/webhooks/whatsapp",
+        "tags": [
+          "webhooks"
+        ],
+        "security": [],
+        "responses": {
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_api_v1_webhooks_whatsapp",
+        "summary": "POST /api/v1/webhooks/whatsapp",
+        "tags": [
+          "webhooks"
+        ],
+        "security": [],
+        "responses": {
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/whatsapp/{endpointToken}": {
+      "get": {
+        "operationId": "get_api_v1_webhooks_whatsapp_by_endpointToken",
+        "summary": "GET /api/v1/webhooks/whatsapp/:endpointToken",
+        "tags": [
+          "webhooks"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "endpointToken",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "The record does not exist (or belongs to another clinic)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_api_v1_webhooks_whatsapp_by_endpointToken",
+        "summary": "POST /api/v1/webhooks/whatsapp/:endpointToken",
+        "tags": [
+          "webhooks"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "endpointToken",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "The record does not exist (or belongs to another clinic)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/working-hours/{id}": {
+      "delete": {
+        "operationId": "delete_api_v1_working_hours_by_id",
+        "summary": "DELETE /api/v1/working-hours/:id",
+        "tags": [
+          "working-hours"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-permissions": [
+          {
+            "mode": "all",
+            "permissions": [
+              "branches:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session lacks a required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record does not exist (or belongs to another clinic)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "put_api_v1_working_hours_by_id",
+        "summary": "PUT /api/v1/working-hours/:id",
+        "tags": [
+          "working-hours"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-permissions": [
+          {
+            "mode": "all",
+            "permissions": [
+              "branches:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "apply_to_matching": {
+                    "type": "boolean"
+                  },
+                  "break_end": {
+                    "type": "string"
+                  },
+                  "break_start": {
+                    "type": "string"
+                  },
+                  "day_of_week": {
+                    "type": "integer"
+                  },
+                  "end_time": {
+                    "type": "string"
+                  },
+                  "is_open": {
+                    "type": "boolean"
+                  },
+                  "start_time": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "A field failed validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session lacks a required permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record does not exist (or belongs to another clinic)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "get_health",
+        "summary": "GET /health",
+        "tags": [
+          "health"
+        ],
+        "security": [],
+        "responses": {
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "get_health_ready",
+        "summary": "GET /health/ready",
+        "tags": [
+          "health"
+        ],
+        "security": [],
+        "responses": {
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/tls-ask": {
+      "get": {
+        "operationId": "get_internal_tls_ask",
+        "summary": "GET /internal/tls-ask",
+        "tags": [
+          "internal"
+        ],
+        "security": [],
+        "responses": {
           "2XX": {
             "description": "Success - the response envelope",
             "content": {
