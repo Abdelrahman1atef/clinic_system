@@ -18,25 +18,12 @@ import { AppError, notFound } from '../../shared/errors';
 import { withRequestOrganization } from '../../config/db';
 import { nextSequenceTx, padSequence } from '../../shared/sequence';
 import { recordWithin } from '../audit/audit.service';
+import { jsonSafe } from '../../shared/json-safe';
 import * as repo from './procurement.repository';
 import {
   assertCommitAllowed, assertRevisionOpenForDecision, lineTotalMinor, nextRevisionState, quoteTotals, rankQuotes,
   type QuoteInput,
 } from './procurement.domain';
-
-/**
- * A read response cannot carry a BigInt: `res.json` is `JSON.stringify`, which throws on one, so every endpoint that returned a
- * quantity or an amount straight out of the table answered 500 - `GET /requests/:id` (its lines) and the quote comparison
- * (its totals) both did. The convention everywhere else in this codebase is a decimal string for money and milli-units, and
- * this makes the read paths speak it. A Date becomes the ISO string it would have become anyway, so nothing else changes.
- */
-type JsonSafe<T> = T extends bigint ? string
-  : T extends Date ? string
-  : T extends readonly (infer U)[] ? JsonSafe<U>[]
-  : T extends object ? { [K in keyof T]: JsonSafe<T[K]> }
-  : T;
-const jsonSafe = <T>(value: T): JsonSafe<T> =>
-  JSON.parse(JSON.stringify(value, (_key, inner) => (typeof inner === 'bigint' ? inner.toString() : inner))) as JsonSafe<T>;
 
 export type RequestLineInput = {
   catalog_item_id?: string | null;
