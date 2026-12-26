@@ -38,6 +38,9 @@ export const KEEP = [
 
 /** Removed when a clinic is deleted (in `deletionOrder()`). */
 export const DELETE = [
+  // 079 WP-14 T096: a handover leaves with the notification it belongs to - the cascade removes it, and naming it here is what the deletion-order
+  // checker asks for rather than a second decision about it.
+  'NotificationDelivery',
   // 079 WP-16 T100-01: the places a clinic keeps stock leave with it. A location points at its warehouse by a cascading foreign key, and the
   // deletion order sorts children first, so naming both is what the checker asks for rather than a choice between them.
   'StorageLocation',
@@ -297,8 +300,11 @@ export const tableOf = (name: ModelName): string => modelInfo(name).dbName ?? na
  * - `expiring` - a clock removes it before the clinic lifecycle reaches it. Every entry names the code that does the
  *   pruning and the period, and `tests/architecture/tenant-retention.test.ts` proves both against that code, so a
  *   claimed expiry that nothing implements fails instead of reading as retention work.
+ * - `expires_with_parent` - the row has no clock of its own: it is a child whose meaning ends with its parent, so the
+ *   parent's cascade removes it. The entry names the parent, and the test proves the foreign key really cascades - a
+ *   classification that says "removed with its parent" about a `RESTRICT` key would be a claim nobody checked.
  */
-export const RETENTION_CLASSES = ['clinic_record', 'platform_record', 'expiring'] as const;
+export const RETENTION_CLASSES = ['clinic_record', 'platform_record', 'expiring', 'expires_with_parent'] as const;
 export type RetentionClass = (typeof RETENTION_CLASSES)[number];
 
 export interface RetentionRule {
@@ -315,6 +321,8 @@ export interface RetentionRule {
   days?: number;
   /** `expiring` only: the predicate the pruner filters on, so "which rows" is checked against the code instead of asserted here. */
   applies_to?: { column: string; value: string | number | boolean };
+  /** `expires_with_parent` only: the model whose deletion removes this row, whose foreign key the test reads for ON DELETE CASCADE. */
+  parent_model?: ModelName;
 }
 
 /**
@@ -330,6 +338,18 @@ export const EXPIRING: Readonly<Record<ModelName, RetentionRule>> = {
     period_constant: 'RETENTION_DAYS',
     days: 90,
     applies_to: { column: 'is_read', value: true },
+  },
+};
+
+/**
+ * Rows removed by their parent's cascade rather than by a clock of their own. Kept separate from `EXPIRING` because the two say different things: an
+ * `expiring` row has a policy, a child has a parent.
+ */
+export const EXPIRES_WITH_PARENT: Readonly<Record<ModelName, RetentionRule>> = {
+  NotificationDelivery: {
+    class: 'expires_with_parent',
+    basis: '079 WP-14 T096: a handover record - which surface was shown which notification - means nothing once its notification is gone, so it is removed by the notification rather than by a retention policy of its own.',
+    parent_model: 'Notification',
   },
 };
 
@@ -358,6 +378,8 @@ const PLATFORM_DEFAULT = 'Kept past the clinic\'s deletion: the platform\'s own 
 export const retentionOf = (name: ModelName): RetentionRule => {
   const expiring = EXPIRING[name];
   if (expiring) return expiring;
+  const child = EXPIRES_WITH_PARENT[name];
+  if (child) return child;
   if ((KEEP as readonly string[]).includes(name)) {
     return { class: 'platform_record', basis: RETENTION_BASIS[name] ?? PLATFORM_DEFAULT };
   }

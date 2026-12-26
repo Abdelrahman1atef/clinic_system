@@ -592,6 +592,7 @@ model Organization {
   message_templates           MessageTemplate[]
   message_automations         MessageAutomation[]
   notifications               Notification[]
+  notification_deliveries     NotificationDelivery[]
   notification_preferences    NotificationPreference[]
   saved_segments              SavedSegment[]
   campaigns                   Campaign[]
@@ -4219,9 +4220,38 @@ model Notification {
   organization Organization @relation(fields: [organization_id], references: [id])
   user         User         @relation(fields: [user_id], references: [id])
 
+  deliveries NotificationDelivery[]
+
   @@index([user_id, is_read, created_at])
   @@map("notifications")
 }
+
+/// 079 WP-14 T096 (NOTIFY-09): what a surface outside the session was handed. A notification says a person has something waiting; this says whether a
+/// surface ever showed it, per installation, which is what makes "shown once" and "recovered after a restart" answerable at all.
+///
+/// It has no clock of its own: a delivery row means nothing once its notification is gone, so it is removed by the notification's cascade rather than by a
+/// retention rule. The notification's own clock is the only one - and a notification nobody reads is never pruned, so its delivery rows live as long as it
+/// does. That is deliberate: unread is the state that keeps a row alive.
+model NotificationDelivery {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  notification_id String   @db.Uuid
+  /// The installation the notification was handed to. Not a user: one person reads on a phone and at a desk, and each is its own handover.
+  surface         String   @db.VarChar(120)
+  delivered_at    DateTime @default(now()) @db.Timestamptz(6)
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  notification Notification @relation(fields: [notification_id], references: [id], onDelete: Cascade)
+
+  /// One handover per notification and surface: a second poll, or a restart, finds the row and shows nothing again.
+  @@unique([notification_id, surface])
+  /// Named explicitly and under 63 characters: the generated name is 64, Postgres truncates it on create while Prisma expects it whole, and `migrate diff`
+  /// reports that difference as a renamed index - a drift entry for a table that has no drift.
+  @@index([organization_id, surface, delivered_at], map: "notification_deliveries_org_surface_delivered_idx")
+  @@map("notification_deliveries")
+}
+
 
 /// 079 WP-14 T092-03 (NOTIFY-04): the surface a notification is delivered on. One value today - the in-app bell - and a column rather than a
 /// constant so a second surface is a value and a preference row, not a migration of the table that already holds the choices.

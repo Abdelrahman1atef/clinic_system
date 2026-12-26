@@ -528,7 +528,8 @@
     "organization_already_registered": "That clinic already hosts another installation",
     "installation_not_registered": "That installation is not registered to a clinic",
     "offer_expired": "This offer has expired. Ask for a current quote before confirming.",
-    "offer_revision_order": "An offer revision must start after the one it replaces."
+    "offer_revision_order": "An offer revision must start after the one it replaces.",
+    "notification_cursor_expired": "This notification cursor is older than the retention window. Ask for the first page again."
   },
   "messages": {
     "care_episode_taken_over": "Visit responsibility transferred successfully.",

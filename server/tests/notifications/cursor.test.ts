@@ -2,6 +2,7 @@ import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, createUserWithRoles, seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
+import { encodeNotificationCursor } from '../../src/shared/notification-cursor';
 
 /**
  * #825: `GET /notifications` used to page with `skip`/`take` over a list ordered unread-first, and `is_read` is the field a reader changes by
@@ -95,5 +96,23 @@ describe('notification paging (#825)', () => {
     const all = await page('?take=1');
     expect(all.body.data.items).toHaveLength(1);
     expect(all.body.data.items[0].id).toBe(unread.body.data.items[0].id);
+  });
+  it('refuses a cursor older than the retention window instead of resetting it, with the same code in both languages (T096)', async () => {
+    // 90 days is the retention window: nothing older can be paged from, because the rows behind it are pruned. A silent reset would replay the window onto
+    // the screen; the refusal names itself with a code, so the wording in either language cannot change what the client does. This case reds if the refusal
+    // is removed - the request would then answer 200 with the first page.
+    const expired = encodeNotificationCursor({ created_at: new Date(Date.now() - 91 * 24 * 60 * 60 * 1000), id: '00000000-0000-0000-0000-000000000000' });
+
+    const english = await page(`?cursor=${expired}`);
+    expect(english.status).toBe(400);
+    expect(english.body.error[0]).toMatchObject({ field: 'cursor', code: 'notification_cursor_expired' });
+    expect(english.body.data).toBeUndefined();
+
+    const arabic = await request(app).get(`/api/v1/notifications?cursor=${expired}`).set(bearer(user.token)).set('Accept-Language', 'ar');
+    expect(arabic.status).toBe(400);
+    expect(arabic.body.error[0].code).toBe('notification_cursor_expired');
+    // Both catalogues carry the sentence and they are different sentences: the code is what a client branches on, not the wording.
+    expect(arabic.body.error[0].message).not.toBe(english.body.error[0].message);
+    expect(String(english.body.error[0].message).length).toBeGreaterThan(0);
   });
 });

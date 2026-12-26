@@ -382,6 +382,11 @@ export const list = async (query: ListQuery, actor: Actor, reader: Reader) => {
   // A cursor this API did not produce is refused rather than treated as "start from the beginning": a caller that has a cursor and is handed the
   // first page instead would loop forever without knowing it.
   if (query.cursor !== undefined && !cursor) throw validationError([{ field: 'cursor', key: 'validation.invalid_value' }]);
+  // 079 WP-14 T096: a cursor older than the retention window is REFUSED, not reset. A silent reset would replay up to 90 days of notifications onto a
+  // reception screen, which is worse than an error - and the code is what the client branches on, so translating the message cannot change behaviour.
+  if (cursor && Date.parse(cursor.at) < Date.now() - RETENTION_DAYS * DAY_MS) {
+    throw validationError([{ field: 'cursor', key: 'errors.notification_cursor_expired', code: 'notification_cursor_expired' }]);
+  }
   const [total, rows, unread_count] = await Promise.all([
     notificationRepository.count(filter),
     notificationRepository.findPage(filter, take, cursor ? { cursor } : { skip }),

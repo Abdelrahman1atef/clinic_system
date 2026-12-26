@@ -528,7 +528,8 @@
     "organization_already_registered": "هذه العيادة تستضيف تثبيتاً آخر بالفعل",
     "installation_not_registered": "هذا التثبيت غير مسجَّل لعيادة",
     "offer_expired": "انتهت صلاحية هذا العرض. اطلب عرضًا سعرًا محدثًا قبل التأكيد.",
-    "offer_revision_order": "يجب أن تبدأ مراجعة العرض بعد المراجعة التي تحل محلها."
+    "offer_revision_order": "يجب أن تبدأ مراجعة العرض بعد المراجعة التي تحل محلها.",
+    "notification_cursor_expired": "مؤشر الإشعارات هذا أقدم من مدة الاحتفاظ. اطلب الصفحة الأولى من جديد."
   },
   "messages": {
     "care_episode_taken_over": "تم نقل مسؤولية الزيارة بنجاح.",
