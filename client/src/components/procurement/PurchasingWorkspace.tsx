@@ -303,7 +303,7 @@ export default function PurchasingWorkspace() {
                         <TableCell>{quote.supplier_name}</TableCell>
                         <TableCell>{money(quote.total_minor)} {quote.currency}</TableCell>
                         <TableCell>
-                          {canPrepare && (detail.status === 'submitted' || detail.status === 'converted') && !detail.awarded_quote_id ? (
+                          {canPrepare && detail.status === 'submitted' && !detail.awarded_quote_id ? (
                             <Button size="sm" disabled={busy} onClick={() => award(quote.id)}>{t('procurement.award')}</Button>
                           ) : null}
                         </TableCell>
