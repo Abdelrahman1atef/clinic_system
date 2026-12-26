@@ -69,7 +69,7 @@ describe('<Sidebar> — rail and drawer (021 US17)', () => {
     vi.mocked(authApi.memberships).mockReset().mockResolvedValue([]);
     vi.mocked(devClockApi.getClock).mockReset().mockRejectedValue(new Error('Development clock is not enabled in this fixture'));
     vi.mocked(alertsApi.list).mockReset().mockResolvedValue({ count: 0, items: [] });
-    vi.mocked(notificationsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 10, unread_count: 0 });
+    vi.mocked(notificationsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 10, unread_count: 0, next_cursor: null });
     vi.mocked(organizationsApi.fetchLogo).mockReset().mockRejectedValue(makeApiError(404, 'No logo'));
     vi.mocked(usersApi.updateMyPreferences).mockClear();
   });
@@ -135,7 +135,7 @@ describe('<Sidebar> — the sections carry their own labels (#408)', () => {
     vi.mocked(authApi.memberships).mockReset().mockResolvedValue([]);
     vi.mocked(devClockApi.getClock).mockReset().mockRejectedValue(new Error('Development clock is not enabled in this fixture'));
     vi.mocked(alertsApi.list).mockReset().mockResolvedValue({ count: 0, items: [] });
-    vi.mocked(notificationsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 10, unread_count: 0 });
+    vi.mocked(notificationsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 10, unread_count: 0, next_cursor: null });
     vi.mocked(organizationsApi.fetchLogo).mockReset().mockRejectedValue(makeApiError(404, 'No logo'));
     vi.mocked(usersApi.updateMyPreferences).mockClear();
   });

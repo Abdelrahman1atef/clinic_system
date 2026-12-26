@@ -108,7 +108,7 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
     invalidateOrgLogo('org1');
     vi.mocked(organizationsApi.fetchLogo).mockReset().mockRejectedValue(makeApiError(404, 'No logo'));
     vi.mocked(alertsApi.list).mockReset().mockResolvedValue({ count: 0, items: [] });
-    vi.mocked(notificationsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 10, unread_count: 0 });
+    vi.mocked(notificationsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 10, unread_count: 0, next_cursor: null });
     vi.mocked(appointmentsApi.today).mockReset().mockResolvedValue(todayBoard());
     vi.mocked(authApi.logout).mockReset().mockResolvedValue();
     URL.createObjectURL = vi.fn(() => 'blob:logo');
