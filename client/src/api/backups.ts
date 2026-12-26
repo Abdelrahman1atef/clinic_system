@@ -91,6 +91,8 @@ export interface RestoreView {
   aside_uploads_dir: string;
   documents_since_backup: number | null;
   api_ready: boolean | null;
+  /** T092, owner decision 2026-12-26: a backup of the data as it was taken before the swap, and what came of it. */
+  pre_restore_backup: { attempt_id: string; outcome: string; reason: string | null; detail: string | null; started_at: string; finished_at: string } | null;
   space: {
     database_required_bytes: number | null;
     database_free_bytes: number | null;

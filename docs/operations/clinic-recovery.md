@@ -139,15 +139,19 @@ What it does, in order, and why that order:
 2. **The disk is asked first.** A restore needs room for a second copy of the database (measured from PostgreSQL's own size for the live one, times
    1.5, plus 256 MB) and for the documents to be staged (their size on the backup disk, plus 64 MB). Either shortfall is refused before anything is
    written, with the volume and both numbers.
-3. **The swap is short and journaled.** Connections to the live database are closed, it is renamed `<database>__pre_restore_<stamp>`, the verified
+3. **A backup of the data as it is now is taken first** (owner decision, 2026-12-26). Before anything is replaced, `backup.sh` runs once more, so
+   everything recorded since the chosen backup also exists as an archive on the backup disk. It is not a gate: a backup that fails is recorded in the
+   restore's record and the restore continues, because a clinic restores when its data is already in trouble. It lands in the same `hourly` folder the
+   product lists, so after a restore the state the clinic came from is also a backup an operator can pick from that list.
+4. **The swap is short and journaled.** Connections to the live database are closed, it is renamed `<database>__pre_restore_<stamp>`, the verified
    copy takes its name, connections are allowed again, and the documents are moved the same way: `Uploads` becomes `Uploads.pre-restore-<stamp>` and
    the restored documents take its place. Nothing is deleted.
-4. **The result is checked before it is called done.** The clinic's data must answer as the application role and `installation_states` must say
+5. **The result is checked before it is called done.** The clinic's data must answer as the application role and `installation_states` must say
    `recovered`, which is what proves the database now holding the live name is the one that was restored. The API's own answer is recorded beside it.
-5. **It is activated** with the operator's email and the reason they gave, so the clinic works again and every session minted before the restore is
+6. **It is activated** with the operator's email and the reason they gave, so the clinic works again and every session minted before the restore is
    refused.
-6. **It is recorded** in `Recovery\restores\<id>.json`: who asked, when, from which backup, the backup's point in time, how many documents had arrived
-   since then (kept, not deleted), and where the previous database and documents were left.
+7. **It is recorded** in `Recovery\restores\<id>.json`: who asked, when, from which backup, the backup's point in time, whether the fresh backup was
+   taken, how many documents had arrived since then (kept, not deleted), and where the previous database and documents were left.
 
 ### What happens when it goes wrong
 
@@ -162,6 +166,30 @@ What it does, in order, and why that order:
 | The next start cannot put the previous database back | the record says `rollback-incomplete` and the clinic is told plainly that it is **not** on its own data, with the name the previous database is kept under. |
 | The restored copy does not answer as the application role | rolled back automatically: the restored copy is kept as `<database>__failed_restore_<stamp>`, the previous database takes the live name back, the documents are put back. |
 | The data verified but activation failed | no rollback - the record says the clinic is restored and read-only, and names `clinic-recovery activate` as the next step. |
+
+### Getting a record back out of the kept copy
+
+The copy the swap keeps is the database **exactly as it was at the moment of the swap**, plus the `Uploads` directory as it was. It is not a backup and
+it is not partial: it is the clinic's data, under another name.
+
+This is the answer to the one case where a restore is not simply "go back": the database was healthy, and somebody deleted a record or an import spoiled
+part of it. The data after the backup is real, and this copy is the only place it survives.
+
+To read something out of it, connect to it as the database owner and ask it what you need. The copy is a database, so the query is the query:
+
+```powershell
+# what is in it, and how big it is
+psql "$env:DATABASE_MIGRATION_URL" -c "\l clinic_system__pre_restore_*"
+
+# the record that was deleted: connect with the same URL, switch to the copy, read it, then re-enter it in the live clinic
+psql "$env:DATABASE_MIGRATION_URL" -c "\c clinic_system__pre_restore_20261226t101626z" -c "SELECT patient_number, first_name, last_name, phone FROM patients WHERE patient_number = 'P-0001'"
+```
+
+Read it as the owner, or as `clinic_bypass` with `SET app.organization_id = '<the clinic''s id>'` - the same row-level security holds inside the copy, so a
+connection without the tenant set sees nothing and that is not evidence the row is missing. The documents that were live at the time are in
+`Uploads.pre-restore-<stamp>` beside the live `Uploads`, and they are ordinary files.
+
+Nothing in the product reads this copy yet: the last restore's record names it, and older ones are only on the disk.
 
 ### The copies it keeps
 

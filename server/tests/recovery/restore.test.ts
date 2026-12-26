@@ -115,7 +115,10 @@ const harness = (options: {
     spawn: async (input) => {
       children.push(input);
       const forced = options.child ? options.child(input) : undefined;
-      return forced ?? { code: 0, timedOut: false, stdout: 'restore: done in 3s\n', stderr: '' };
+      if (forced) return forced;
+      // The pre-restore backup is `backup.sh`, and its own ok line is what makes a run a success - an exit 0 without it is `no-ok-line`.
+      if (String(input.args[0] ?? '').endsWith('backup.sh')) return { code: 0, timedOut: false, stdout: 'backup: ok 20261225T210000Z (hourly/20261225T210000Z.dump.age)\n', stderr: '' };
+      return { code: 0, timedOut: false, stdout: 'restore: done in 3s\n', stderr: '' };
     },
     sql: async (statement, role) => {
       sql.push({ statement, role, journalAtCall: readJournal(conf).record });
@@ -226,6 +229,29 @@ describe('a restore that works', () => {
     expect(beforeAside?.journalAtCall?.steps.map((s) => s.name)).toContain('live-connections-closed');
     const beforeIntoPlace = run.sql.find((entry) => /RENAME TO "clinic_system"/.test(entry.statement));
     expect(beforeIntoPlace?.journalAtCall?.steps.map((s) => s.name)).toContain('live-renamed-aside');
+  });
+
+  it('takes a backup of the data as it is now before it replaces anything, and records it', async () => {
+    const run = harness();
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.pre_restore_backup?.outcome).toBe('success');
+    expect(record.pre_restore_backup?.attempt_id).toMatch(/[0-9a-f-]{36}/);
+    // It runs after the archive was proved and before the first rename: the point is to archive the data the swap is about to move aside.
+    const names = record.steps.map((entry) => entry.name);
+    expect(names.indexOf('pre-restore-backup')).toBeGreaterThan(names.indexOf('restored-and-verified'));
+    expect(names.indexOf('pre-restore-backup')).toBeLessThan(names.indexOf('live-renamed-aside'));
+    expect(run.children.some((child) => String(child.args[0] ?? '').endsWith('backup.sh'))).toBe(true);
+  });
+
+  it('does not refuse the restore when that backup fails, and says so in the record', async () => {
+    // A clinic restores because its data is in trouble; a backup that cannot be taken is a fact to record, not a reason to abandon the restore.
+    const run = harness({ child: (child) => (String(child.args[0] ?? '').endsWith('backup.sh') ? { code: 1, timedOut: false, stdout: '', stderr: '{"event":"backup_failed","reason":"backup-target"}\n' } : undefined) });
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.phase).toBe('completed');
+    expect(record.pre_restore_backup?.outcome).toBe('failed');
+    expect(record.pre_restore_backup?.reason).toBe('backup-target');
   });
 
   it('counts the documents that arrived after the backup, before they are moved aside', async () => {
@@ -405,6 +431,7 @@ describe('a journal left by a process that died', () => {
     documents_since_backup: null,
     api_ready: null,
     space: null,
+    pre_restore_backup: null,
   });
   const at = (name: RestoreRecord['steps'][number]['name']): RestoreRecord['steps'][number] => ({ name, at: '2026-12-25T20:00:01.000Z', detail: null });
 
@@ -541,6 +568,9 @@ describe('a crash between a statement and the line that records it', () => {
     documents_since_backup: null,
     api_ready: null,
     space: null,
+    // Required on the record since the pre-restore backup: a record that names none says so with `null`, and the crash tests below
+    // are all about a restore that died before it could take one.
+    pre_restore_backup: null,
     ...over,
   });
   const at = (name: RestoreRecord['steps'][number]['name']): RestoreRecord['steps'][number] => ({ name, at: '2026-12-25T20:00:01.000Z', detail: null });
