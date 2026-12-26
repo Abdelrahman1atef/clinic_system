@@ -188,7 +188,7 @@ export const drillAnswer = async (
     scope,
     currency: resolved.context.currency,
     filters,
-    figure: { key, value, source, level, branch_id: filters.branch_id, window: WINDOWED.has(source) ? { from: filters.from, to: filters.to } : null },
+    figure: { key, value, source, kind: declared.kind, level, branch_id: filters.branch_id, window: WINDOWED.has(source) ? { from: filters.from, to: filters.to } : null },
     ...(breakdown ? { breakdown } : {}),
     ...(rows ? { rows } : {}),
     ...(denominator ? { denominator } : {}),

@@ -82,6 +82,28 @@ describe('the composed overview (GET /reports/overview)', () => {
     }
   });
 
+  it('says what each figure counts in, so a formatter never has to guess from its name', async () => {
+    // `registrations` contains "ratio", and a formatter that decided by substring drew 18 registrations as 1800% on a real screen (#893). The kind is
+    // declared in the composition, so a figure added without one does not compile - and this case proves the answer carries it.
+    const overview = (await get(ownerToken, 'from=2026-02-01&to=2026-02-10')).body.data as Overview;
+    const kinds = Object.values(overview.figures).map((figure) => (figure as { kind?: string }).kind);
+    expect(kinds.length).toBeGreaterThan(0);
+    expect(kinds.every((kind) => kind === 'money' || kind === 'count' || kind === 'rate')).toBe(true);
+    // The declaration carries all three, so this cannot pass on a tree where everything defaulted to one. Checked on the declaration rather than the answer:
+    // a rate whose report answered null is absent from this answer (nothing is settled in this fixture), and asserting it here would test the fixture.
+    expect(new Set(OVERVIEW_FIGURES.map((figure) => figure.kind))).toEqual(new Set(['money', 'count', 'rate']));
+    // The two the render got wrong, named on the declaration: registrations is a count (its name contains "ratio"), the collection ratio is a rate.
+    const kindOf = (path: string) => OVERVIEW_FIGURES.find((figure) => figure.path === path)?.kind;
+    expect(kindOf('registrations')).toBe('count');
+    expect(kindOf('totals.collection_ratio')).toBe('rate');
+    // And every figure on the answer carries the kind its declaration gives it - the assertion that catches a wrong declaration on a figure nobody named,
+    // which is the only failure this can still have.
+    const mismatched = Object.entries(overview.figures)
+      .filter(([path, figure]) => (figure as { kind?: string }).kind !== kindOf(path))
+      .map(([path, figure]) => `${path}: declared ${kindOf(path)}, answered ${(figure as { kind?: string }).kind}`);
+    expect(mismatched).toEqual([]);
+  });
+
   it('leaves a figure the scope may not read out of the answer rather than null or zero', async () => {
     const overview = (await get(doctorToken, 'from=2026-02-01&to=2026-02-10').expect(200)).body.data as Overview;
     expect(overview.scope).toBe('summary');
