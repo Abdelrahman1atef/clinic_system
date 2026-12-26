@@ -568,6 +568,9 @@ describe('a crash between a statement and the line that records it', () => {
     documents_since_backup: null,
     api_ready: null,
     space: null,
+    // Required on the record since the pre-restore backup: a record that names none says so with `null`, and the crash tests below
+    // are all about a restore that died before it could take one.
+    pre_restore_backup: null,
     ...over,
   });
   const at = (name: RestoreRecord['steps'][number]['name']): RestoreRecord['steps'][number] => ({ name, at: '2026-12-25T20:00:01.000Z', detail: null });
