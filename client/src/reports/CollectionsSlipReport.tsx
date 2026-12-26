@@ -87,8 +87,8 @@ export const CollectionsSlipReport = (props: CollectionsSlipReportProps) => {
       <ReportSection title={t('collections.slip.details')} lines={header} rtl={rtl} />
       <ReportSection title={t('collections.totals')} lines={totals} rtl={rtl} />
       <ReportTable title={t('collections.by_method')} columns={methodColumns} rows={methodRows} rtl={rtl} />
-      {dayRows.length > 0 && <ReportTable title={t('collections.by_day')} columns={dayColumns} rows={dayRows} rtl={rtl} />}
-      <ReportTable title={t('collections.rows')} columns={rowColumns} rows={rows} note={rows.length === 0 ? t('collections.empty') : undefined} rtl={rtl} />
+      {dayRows.length > 0 && <ReportTable title={t('collections.by_day')} columns={dayColumns} rows={dayRows} repeatHead rtl={rtl} />}
+      <ReportTable title={t('collections.rows')} columns={rowColumns} rows={rows} note={rows.length === 0 ? t('collections.empty') : undefined} repeatHead rtl={rtl} />
       <ReportSection title={t('collections.slip.handed_over_by')} lines={handedOverBy} rtl={rtl} />
       <ReportSection title={t('collections.slip.received_by')} lines={receivedBy} rtl={rtl} />
     </ReportDocument>
