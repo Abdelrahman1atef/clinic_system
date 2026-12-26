@@ -187,9 +187,18 @@ export const ticketBlocks = (ticket: PaymentTicket, { language, t }: TicketConte
   return blocks.filter((b) => b.lines.length > 0);
 };
 
-// Heights in points for the estimate below, measured on the rendered ticket: one printed row, one more wrapped line, a clinic name line, a separator, the QR block.
-const ROW = 17.5;
-const WRAPPED_LINE = 16;
+/**
+ * Cairo's natural line box: the face declares 1.875 em and the ticket sets no `lineHeight`, so a line of text is 1.875 x its size.
+ * It is the reason a row is taller than its size, and the reason the estimate is derived from `PRINT.roll` rather than tuned: a row
+ * used to be counted at 17.5 pt while it drew at 18.9, so every row was 1.4 pt short and only the slack stood between a long ticket
+ * and its page edge.
+ */
+const LINE_BOX = 1.875;
+/** One printed row: the text's own line box plus the row's padding top and bottom, both taken from the standard. */
+const ROW = PRINT.roll.body * LINE_BOX + 2 * PRINT.roll.rowGap;
+/** One more line inside a row that wraps: the text grows by a line box, the row's padding does not grow with it. */
+const WRAPPED_LINE = PRINT.roll.body * LINE_BOX;
+// The remaining heights in points for the estimate below, measured on the rendered ticket: a clinic name line, a separator, the QR block.
 const NAME_ROW = 21;
 const NAME_CHARS = 28;
 const TITLE_ROWS = 2;
@@ -199,8 +208,12 @@ const HEADING = 13;
 const LOGO = 52;
 const QR_SIZE = 100;
 const QR_BLOCK = QR_SIZE + 4 + 2 * 11 + 6;
-const SLACK = 1.02;
-const EXTRA = 12;
+/**
+ * There is no slack factor and no flat extra: the estimate was 1.4 pt short per row and `SLACK` 1.02 with `EXTRA` 12 were what kept the
+ * foot clear, so with the row height derived (above) both were paying for a drift that no longer exists. What clearance a ticket has now
+ * is the conservatism of the constants below, each measured on a rendered ticket and each named with what it stands for - and it is
+ * enough that a line the wrapping estimate misses by one still leaves the foot clear.
+ */
 const MIN_HEIGHT = 160;
 
 const ARABIC_LETTER = /[؀-ۿ]/;
@@ -239,12 +252,18 @@ const nameLines = (name: string): number => Math.max(1, Math.ceil(name.length / 
 
 /**
  * react-pdf needs a page height and a roll has no fixed one: the estimate is the printed rows (letterhead, title block, every line of
- * every block, a QR block when the ticket has a QR) plus 25 % slack for a wrapped Arabic line. A longer ticket is always taller.
+ * every block, a QR block when the ticket has a QR). A longer ticket is always taller.
  *
- * The estimate is knowingly short: it counts rows from its own constants and does not read `PRINT.roll.rowGap`, so the 1.5 pt row
- * padding is not in the sum and `SLACK` is what keeps the foot clear (about 20 pt on a forty-row ticket). If `SLACK` is ever
- * tightened, or this function is touched for any other reason, it reads `PRINT.roll.rowGap` in the same change - twenty points the
- * slack happens to absorb is not headroom.
+ * The row part of that sum is derived (see `ROW`), so it is what the sheet draws. What is left is the constants below, and they do not
+ * all err the same way: the separators, the letterhead lines and the QR block over-estimate, while `HEADING` at 13 is 3 pt short of
+ * the 16 a heading draws and the title block is 2.7 pt short. The 34 pt a ticket has under its foot is those two effects netting out
+ * rather than generosity - a sixth block that brings a heading eats 3 pt of it, which is why the constants are measured and named.
+ *
+ * There is no slack factor and no flat extra to put back: they were what this function used while the row height was 1.4 pt short,
+ * and they are gone. The 34 pt is the same in English and in Arabic on the fullest ticket the block set can produce.
+ *
+ * `ROW` sizes more than a printed row - the letterhead lines, the title rows and the foot allowance use it too - so an arithmetic
+ * that counts it once per printed row comes out short.
  */
 export const ticketHeight = (ticket: PaymentTicket, options: { logo?: boolean; copy?: boolean; language?: string; t?: Translate } = {}): number => {
   // the real labels decide which rows stack and how long the names run: the component passes its own language and translator
@@ -264,7 +283,7 @@ const rollHeight = (
   const head = names.reduce((n, name) => n + nameLines(name) * NAME_ROW, 0) + letterheadLines(org, ctx).length * ROW + (options.logo ? LOGO : 0);
   const title = (TITLE_ROWS + (options.copy ? 1 : 0)) * ROW;
   const body = lines + blocks.filter((b) => b.heading).length * HEADING + (blocks.length + 1) * SEPARATOR + (options.qr ? QR_BLOCK + SEPARATOR : 0) + (getPrintContext() ? ROW : 0);
-  return Math.max(MIN_HEIGHT, Math.ceil((MARGIN * 2 + head + title + body) * SLACK + EXTRA));
+  return Math.max(MIN_HEIGHT, Math.ceil(MARGIN * 2 + head + title + body));
 };
 
 /**
