@@ -19,7 +19,12 @@
 #
 #   restore.sh <dump-path-or-remote> --key <private-key-file> --target <owner-database-url>
 #              --operator <name> --reason <why this restore was made>
-#              [--manifest <path-or-remote>] [--files <documents-dir>] [--env-file <installation .env>] [--force]
+#              [--manifest <path-or-remote>] [--files <documents-dir>] [--env-file <installation .env>] [--identity-key <file>] [--force]
+#
+# 079 (WP-04 T031-04): `--key` is the age private key that decrypts the dump, and `--identity-key` is the installation's identity key file - the one
+# `installation-mint` wrote. They are different keys for different jobs and must not be conflated. When `--identity-key` is given it is passed to
+# verify-restore, which reports whose recovery point this is and whether this machine can prove it is that installation; without it, the run still
+# compares every table, migration and document, and says it could not check the identity.
 #
 # 079 (#772): `--env-file` is what a native installation passes instead of `set -a; . .env; set +a`. The installation's `.env` is DATA: it is read a line at
 # a time, the CR of a CRLF ending is stripped, and only the keys this script needs are exported - nothing in it is executed, and a value is never asked to
@@ -39,6 +44,7 @@ TARGET_URL=""
 MANIFEST_REF=""
 FILES_DIR="/uploads"
 ENV_FILE=""
+IDENTITY_KEY=""
 FORCE=0
 OPERATOR=""
 REASON=""
@@ -50,6 +56,8 @@ while [ $# -gt 0 ]; do
     --manifest) MANIFEST_REF="$2"; shift 2 ;;
     --files) FILES_DIR="$2"; shift 2 ;;
     --env-file) ENV_FILE="$2"; shift 2 ;;
+    --identity-key) IDENTITY_KEY="$2"; shift 2 ;;
+    --identity-key=*) IDENTITY_KEY="${1#*=}"; shift ;;
     --env-file=*) ENV_FILE="${1#*=}"; shift ;;
     --force) FORCE=1; shift ;;
     --operator) OPERATOR="$2"; shift 2 ;;
@@ -242,7 +250,9 @@ echo "restore: verifying against the manifest (documents in $FILES_DIR)"
 # D3 P10 (SEC-08): the backup container holds a minimal environment, not the API's - so this CLI runs with the development defaults of
 # config/env (no production refusals) and a placeholder JWT_SECRET it never uses; the storage settings (STORAGE_DRIVER, S3_*) come from the
 # environment of the restore run when documents are verified (docs/operations/backup-restore.md).
-env -u NODE_ENV -u APP_ENV JWT_SECRET="${JWT_SECRET:-restore-tooling-unused-placeholder}" LOG_LEVEL=warn   DATABASE_URL="$APP_URL" DATABASE_BYPASS_URL="$BYPASS_URL" UPLOAD_DIR="$FILES_DIR" node "$APP_DIR/dist/cli/verify-restore.js" "$WORK/manifest.json" || STATUS=1
+# T031-04: the identity key is the SECOND argument and is passed only when the caller gave one, because the identity check is about the machine and
+# the exit code is about the copy. A restore that does not know where the installation's key file is must not fail its data comparison for it.
+env -u NODE_ENV -u APP_ENV JWT_SECRET="${JWT_SECRET:-restore-tooling-unused-placeholder}" LOG_LEVEL=warn   DATABASE_URL="$APP_URL" DATABASE_BYPASS_URL="$BYPASS_URL" UPLOAD_DIR="$FILES_DIR" node "$APP_DIR/dist/cli/verify-restore.js" "$WORK/manifest.json" ${IDENTITY_KEY:+"$IDENTITY_KEY"} || STATUS=1
 
 END="$(date +%s)"
 echo "restore: done in $((END - START))s"

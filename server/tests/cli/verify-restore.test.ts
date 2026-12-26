@@ -1,7 +1,7 @@
 import { resetDb, disconnectDb, prisma } from '../setup/db';
 import { seedOrgBranchAdmin } from '../setup/auth';
 import { tableRowCounts, appliedMigrationNames } from '../../src/config/db';
-import { verifyRestore, loadManifest, type RestoreManifest } from '../../src/cli/verify-restore';
+import { verifyRestore, loadManifest, identityReport, type RestoreManifest } from '../../src/cli/verify-restore';
 import { storage, setStorage } from '../../src/shared/storage';
 
 /**
@@ -154,6 +154,20 @@ describe('loadManifest', () => {
     // Read, never enforced here: whether this machine may act as that installation is `recoveryIdentityVerdict`'s answer, not the loader's.
     expect(loadManifest(file)).toEqual({ tables: { organizations: 1 }, migrations: ['0_init'], installationId: 'clinic-1', installationIdentifier: identifier });
     fs.unlinkSync(file);
+  });
+
+  it('reports the identity verdict without turning it into a failed restore (T031-04)', () => {
+    const ids = { manifest: 'a'.repeat(32), local: 'a'.repeat(32) };
+    // The defect this holds: `no-key` used to set the exit code, so restore.sh reported "the restore failed" at its last step with the copy intact -
+    // a machine that holds the identity and lost its key. The exit code answers one question, is this copy intact, and no verdict changes it.
+    expect(identityReport('no-key', ids).failsRun).toBe(false);
+    expect(identityReport('no-key', ids).line).toContain('restore the key file');
+    expect(identityReport('different', ids).failsRun).toBe(false);
+    expect(identityReport('different', ids).line).toContain('replacement host');
+    expect(identityReport('match', ids).failsRun).toBe(false);
+    expect(identityReport('match', ids).line).toContain(ids.local);
+    expect(identityReport('no-identity', { manifest: null, local: null }).failsRun).toBe(false);
+    expect(identityReport('no-identity', { manifest: null, local: null }).line).toContain('nothing to compare');
   });
 });
 

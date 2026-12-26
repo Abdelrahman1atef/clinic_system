@@ -9,6 +9,7 @@
 import fs from 'fs';
 import prisma, { tableRowCounts, appliedMigrationNames, storageKeysInUse } from '../config/db';
 import { storage } from '../shared/storage';
+import type { RecoveryIdentityVerdict } from '../shared/installation-identity/installation-identity.rules';
 import { read as readIdentity } from '../shared/installation-identity/installation-identity.repository';
 import { recoveryIdentityVerdict } from '../shared/installation-identity/installation-identity.rules';
 import { isImageKey } from '../shared/images';
@@ -101,6 +102,28 @@ export const verifyRestore = async (manifest: RestoreManifest): Promise<VerifyRe
   return { ok, tableMismatches, missingTables, extraTables, missingMigrations, extraMigrations, missingFiles, elapsedMs: Date.now() - started };
 };
 
+/**
+ * T031-04 (079 WP-04 §1.4): what the run says about whose recovery point this is, and whether that sentence alone stops it.
+ *
+ * It does not. The exit code answers one question - is this copy intact - and a machine that holds the identity and lost its key has an intact copy.
+ * `restore.sh` turns a non-zero exit into "the restore failed", so failing here told an operator on their worst day that a good restore was bad, at the
+ * last step, with the data fine. The line is printed before the verdict so it is read either way, and the operator acts on it: restore the key file
+ * before registering or verifying a licence. The same holds for `different`, which is a replacement host and a transfer decision (T132) rather than a
+ * failed copy. This function is the decision in one place so a test can hold it: a verdict that sets `failsRun` is a verdict that reports a copy as bad.
+ */
+export const identityReport = (
+  verdict: RecoveryIdentityVerdict,
+  ids: { manifest: string | null; local: string | null }
+): { line: string; failsRun: boolean } => {
+  const lines: Record<RecoveryIdentityVerdict, string> = {
+    match: `this machine is installation ${ids.local} and holds its key`,
+    different: `this recovery point was written by installation ${ids.manifest} and this machine is ${ids.local} - a replacement host, which is a transfer decision (T132) before it is a restore`,
+    'no-key': `this machine holds the identity ${ids.local} and not its private key - it can serve reads and cannot prove itself; restore the key file before registering or verifying a licence`,
+    'no-identity': 'neither this recovery point nor this machine carries an installation identity, so there is nothing to compare',
+  };
+  return { line: lines[verdict], failsRun: false };
+};
+
 /* istanbul ignore next -- CLI entry point, exercised by the restore drill, not by unit tests */
 if (require.main === module) {
   const manifestPath = process.argv[2];
@@ -110,8 +133,12 @@ if (require.main === module) {
     process.exit(1);
   }
   // T031-04: the key file is optional, because a run that only compares counts does not need it; when it is given and the identity names this
-  // machine, the verdict above decides whether the run can say the installation is itself.
-  let identityFailed = false;
+  // machine, the verdict above decides whether the run can say the installation is itself. A path that was GIVEN and is not there is a different
+  // thing from no path at all: it is a typo or a key that was never restored, and the run says so rather than reporting `no-key` and exiting 0.
+  if (keyFile && !fs.existsSync(keyFile)) {
+    console.error(`verify-restore: the identity key file ${keyFile} does not exist`);
+    process.exit(1);
+  }
   (async () => {
     try {
       const manifest = loadManifest(manifestPath);
@@ -122,22 +149,15 @@ if (require.main === module) {
         console.log(`verify-restore: this recovery point was written by installation ${manifest.installationId}`);
       }
       // T031-04 (079 WP-04): whose archive this is, and whether this machine can prove it is that installation. The key file is the second argument
-      // because its path is the installer's decision, not a default (`installation-mint` takes it the same way). `no-key` fails the run: an
-      // installation that carries an identity it cannot prove is the state acceptance §1.5 says must say so rather than fail silently.
+      // because its path is the installer's decision, not a default (`installation-mint` takes it the same way). The verdict is reported, never folded
+      // into the exit code: see `identityReport`.
       const local = await readIdentity();
       const verdict = recoveryIdentityVerdict({
         manifestIdentifier: manifest.installationIdentifier ?? null,
         localIdentifier: local?.identifier ?? null,
         keyFilePresent: Boolean(keyFile) && fs.existsSync(keyFile as string),
       });
-      const lines: Record<typeof verdict, string> = {
-        match: `this machine is installation ${local?.identifier} and holds its key`,
-        different: `this recovery point was written by installation ${manifest.installationIdentifier} and this machine is ${local?.identifier} - a replacement host, which is a transfer decision (T132) before it is a restore`,
-        'no-key': `this machine holds the identity ${local?.identifier} and not its private key - it can serve reads and cannot prove itself; restore the key file before registering or verifying a licence`,
-        'no-identity': 'neither this recovery point nor this machine carries an installation identity, so there is nothing to compare',
-      };
-      console.log(`verify-restore: ${lines[verdict]}`);
-      if (verdict === 'no-key') identityFailed = true;
+      console.log(`verify-restore: ${identityReport(verdict, { manifest: manifest.installationIdentifier ?? null, local: local?.identifier ?? null }).line}`);
       if (result.ok) {
         console.log(`verify-restore: OK — every table, migration and storage key matches the manifest (${seconds}s)`);
       } else {
@@ -150,7 +170,7 @@ if (require.main === module) {
         if (result.missingFiles.length) console.error('missing storage files:', result.missingFiles.join(', '));
       }
       await prisma.$disconnect();
-      process.exit(result.ok && !identityFailed ? 0 : 1);
+      process.exit(result.ok ? 0 : 1);
     } catch (err) {
       console.error('verify-restore failed:', (err as Error).message);
       await prisma.$disconnect().catch(() => undefined);
