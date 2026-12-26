@@ -2,7 +2,8 @@ name: CI main
 
 # 2026-12-16 (owner): what a pull request run cannot do, and nothing else. The full matrix lives in `ci.yml` on the pull
 # request, where the bytes are proved before they merge. This workflow runs after the merge and on the nightly schedule:
-# the build, the migrations and one server shard as a smoke set, the backup -> restore drill, and publish.
+# the build, the migrations and the server suite in the same three shards the pull request runs, the backup -> restore
+# drill, and publish. Deploys stay manual and the owner's.
 #
 # Measured before the split (day to 2026-12-16T11:13Z): 42 master push runs cost 3,727 job-minutes, and 18 of them
 # re-tested a tree a pull request run had already tested - 1,724 job-minutes, 46%. What remains here is the part of a
@@ -133,11 +134,16 @@ jobs:
     if: needs.tip_guard.outputs.current == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    # One entry, not a matrix: the value exists only to keep the environment below identical to the pull request's.
+    # Three shards, the same split the pull request runs. It used to be one entry selecting every server file, on the
+    # argument that one job is the cheapest way to keep the verdict without a matrix of its own. It is not: the whole
+    # suite on one runner takes about three times what a shard takes, the job outlived the patience of whoever was
+    # watching it, and three merges in a row landed on a master whose own run was cancelled rather than waited out. A
+    # gate that costs three times what it should is a gate that gets skipped, and an unproven master turns every later
+    # failure into a guess.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1]
+        shard: [1, 2, 3]
     services:
       # tests/setup/env.ts asserts loopback, port 5434 and a clinic_078_accounting_<name>_test database before it
       # migrates or truncates anything, so the service is published on 5434 and each shard gets its own database.
@@ -184,10 +190,8 @@ jobs:
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: 6381
       REDIS_DB: ${{ matrix.shard }}
-      # `--shard=1/1` is not a shard: it selects every server file, so this one job is the whole server suite on the
-      # merged tree - 713 test files (5,341 test cases), the same set the pull request runs in three shards. That is deliberate: the merged tree
-      # is the thing this workflow is here to prove, and one job running all of it is the cheapest way to keep the
-      # verdict without a matrix of its own.
+      # Each shard gets its own database and its own Redis database index, so three of them run at once without meeting
+      # each other: the same 713 files (5,341 test cases) the pull request splits three ways, split the same way here.
       NODE_OPTIONS: --max-old-space-size=4096
       # Pinned, not inherited: the runner's zone is UTC, and a suite must not decide its own outcome by reading the host
       # zone. A case that needs another zone starts a child process with TZ in its environment (tests/dev/dev-clock).
@@ -208,12 +212,12 @@ jobs:
       - run: npm ci
         working-directory: server
       # maxWorkers=1: several test files share one hardcoded seed email (tests/setup/auth.ts ADMIN_EMAIL) - two of them
-      # running in true parallel inside this one database raced on it (the e2e run surfaced this, T065). The pull request
-      # splits the same suite into three shards, each with its own database; this job runs it whole.
+      # running in true parallel inside one database raced on it (the e2e run surfaced this, T065). The shards are
+      # separate jobs with a database each, which is what makes the split safe rather than a race.
       # --testTimeout=60000: several suites set a longer budget for their own slow cases; the 20 s config default was what
       # the local gate tripped on. Jest still prints one FAIL line per failing suite and its own summary, not the passing ones.
-      - name: server tests (shard ${{ matrix.shard }}/1)
-        run: npx jest --shard=${{ matrix.shard }}/1 --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit --testTimeout=60000
+      - name: server tests (shard ${{ matrix.shard }}/3)
+        run: npx jest --shard=${{ matrix.shard }}/3 --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit --testTimeout=60000
         working-directory: server
 
   # 027 + C7-29: every web suite in one job. A clinic run wants eight jobs against a twenty-job account ceiling, so the
