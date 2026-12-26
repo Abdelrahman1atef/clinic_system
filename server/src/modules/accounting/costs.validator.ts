@@ -25,6 +25,8 @@ export const validateStockReceipt = [
   uuidBody('supplier_id'), uuidBody('branch_id'), text('receipt_number', 100), dayField('received_on'),
   body('lines').isArray({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'lines')),
   uuidBody('lines.*.item_id'), integerString('lines.*.quantity_milli', true), integerString('lines.*.unit_cost_minor', false),
+  // 079 T101-01: where the stock lands. Omitted means the branch's default location, which is what every caller did before this existed.
+  uuidBody('lines.*.storage_location_id').optional(),
   body('lines.*.lot_number').optional({ nullable: true }).isString().bail().trim().isLength({ max: 100 }),
   body('lines.*.expires_on').optional().custom((value: unknown) => {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -41,6 +43,8 @@ export const stockReceiptBody = (req: Request) => matchedData<{
 
 export const validateStockMovement = [
   uuidBody('branch_id'), uuidBody('target_branch_id').optional(), uuidBody('supplier_bill_id').optional(), uuidBody('lines.*.supplier_bill_line_id').optional(),
+  // 079 T101-01: the shelf the stock leaves, and for a transfer the shelf it arrives on. Both optional; absent means the branch's default.
+  uuidBody('lines.*.storage_location_id').optional(), uuidBody('lines.*.target_storage_location_id').optional(),
   body('movement_kind').isIn(['consumption', 'transfer', 'return', 'write_down', 'loss']).withMessage(msg('validation.invalid_value', 'movement_kind')),
   dayField('effective_day'), text('reason', 500), body('lines').isArray({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'lines')),
   uuidBody('lines.*.item_id'), integerString('lines.*.quantity_milli', true),

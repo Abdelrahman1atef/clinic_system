@@ -1,5 +1,9 @@
 {
   "accounting": {
+    "storage_location_not_found": "مكان التخزين هذا غير موجود",
+    "storage_location_wrong_branch": "مكان التخزين هذا يتبع فرعاً آخر",
+    "storage_location_insufficient": "مكان التخزين هذا لا يحمل هذه الكمية من الصنف",
+    "storage_location_missing": "لا يوجد مكان تخزين في هذا الفرع",
     "account_not_found": "الحساب الذي اخترته غير موجود في دفاتر العيادة.",
     "accrual_accounts_invalid": "حسابات الاستحقاق التي اخترتها غير صالحة لهذا القيد.",
     "allocation_draft_exists": "توجد مسودة توزيع لهذه الخطة العلاجية بالفعل.",

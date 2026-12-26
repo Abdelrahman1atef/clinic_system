@@ -1,16 +1,21 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
-import { conflict, notFound } from '../../shared/errors';
+import { conflict, notFound, validationError } from '../../shared/errors';
 import { recordWithin } from '../audit/audit.service';
 import { captureAccountingSource } from './accounting.service';
 import { createCatalogItem } from '../catalog/catalog.service';
+import { ensureDefaults } from '../warehouse/warehouse.service';
 import { allocateLateVariance, issueFifo, issueMovingAverage } from './costing';
 
-type ReceiptLineInput = { item_id: string; quantity_milli: string; unit_cost_minor: string; lot_number?: string; expires_on?: string };
+type ReceiptLineInput = { item_id: string; quantity_milli: string; unit_cost_minor: string; lot_number?: string; expires_on?: string;
+  /** 079 T101-01: the shelf it lands on. Absent means the branch's default location. */
+  storage_location_id?: string };
 type ReceiptInput = { supplier_id: string; branch_id: string; receipt_number: string; received_on: string; lines: ReceiptLineInput[] };
 type StockMovementInput = { branch_id: string; target_branch_id?: string; supplier_bill_id?: string;
   movement_kind: 'consumption' | 'transfer' | 'return' | 'write_down' | 'loss'; effective_day: string; reason: string;
-  lines: Array<{ item_id: string; quantity_milli: string; supplier_bill_line_id?: string }> };
+  lines: Array<{ item_id: string; quantity_milli: string; supplier_bill_line_id?: string;
+    /** 079 T101-01: the shelf the stock leaves, and for a transfer the shelf it arrives on. */
+    storage_location_id?: string; target_storage_location_id?: string }> };
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
 const totalMinor = (quantityMilli: bigint, unitCostMinor: bigint) => (quantityMilli * unitCostMinor + 500n) / 1000n;
@@ -189,6 +194,39 @@ export async function listStockMovements(tx: Prisma.TransactionClient, input: { 
 }
 
 /** Record a physical receipt, update the serialized stock valuation pool and capture its durable GL source together. */
+/**
+ * 079 WP-16 T101-01 (G58, FR-061, INV-01): the shelf a write touches, and the allocation row it moves.
+ *
+ * The balance stays the quantity and the valuation (master §14.2). These two helpers are the only places that touch `accounting_stock_allocations`,
+ * so every path that moves a balance moves its detail in the same transaction, and the reconciliation in T100-02 has something to agree with.
+ */
+const locationOf = async (tx: Prisma.TransactionClient, organizationId: string, branchId: string, locationId?: string) => {
+  if (locationId) {
+    const found = await tx.storageLocation.findFirst({ where: { id: locationId, organization_id: organizationId },
+      select: { id: true, warehouse: { select: { branch_id: true } } } });
+    // A location of another branch is a field failure, not a 404: the caller named a real place and the answer is that it is not this one.
+    if (!found) throw validationError([{ field: 'storage_location_id', key: 'accounting.storage_location_not_found' }]);
+    if (found.warehouse.branch_id !== branchId) throw validationError([{ field: 'storage_location_id', key: 'accounting.storage_location_wrong_branch' }]);
+    return found.id;
+  }
+  await ensureDefaults(organizationId, branchId, tx);
+  const fallback = await tx.storageLocation.findFirst({ where: { organization_id: organizationId, warehouse: { branch_id: branchId } },
+    orderBy: [{ is_default: 'desc' }, { created_at: 'asc' }], select: { id: true } });
+  if (!fallback) throw conflict('accounting.storage_location_missing');
+  return fallback.id;
+};
+
+const allocate = async (tx: Prisma.TransactionClient, key: { organizationId: string; bookId: string; itemId: string; branchId: string;
+  locationId: string }, delta: bigint) => {
+  const id = { organization_id: key.organizationId, book_id: key.bookId, item_id: key.itemId, branch_id: key.branchId, storage_location_id: key.locationId };
+  const row = await tx.accountingStockAllocation.findUnique({ where: { organization_id_book_id_item_id_branch_id_storage_location_id: id } });
+  const next = (row?.quantity_milli ?? 0n) + delta;
+  // Taking more than this shelf holds is the drift T101-02 reports: refusing it here is what keeps the sum equal in the first place.
+  if (next < 0n) throw conflict('accounting.storage_location_insufficient');
+  await tx.accountingStockAllocation.upsert({ where: { organization_id_book_id_item_id_branch_id_storage_location_id: id },
+    create: { ...id, quantity_milli: next }, update: { quantity_milli: next } });
+};
+
 export async function receiveStock(tx: Prisma.TransactionClient, input: {
   organizationId: string; actorId: string; idempotencyKey: string; branchIds?: readonly string[]; body: ReceiptInput;
 }) {
@@ -256,6 +294,16 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
         quantity_milli: quantity, value_minor: value },
       update: { quantity_milli: (balance?.quantity_milli ?? 0n) + quantity, value_minor: (balance?.value_minor ?? 0n) + value },
     });
+    // 079 T101-01: the same transaction says where it landed. Two lines of one item may name two shelves, so the quantity is grouped by location
+    // before it is written - a per-line upsert would be the same rows with more round trips, but the grouping is what makes the sum obvious.
+    const byLocation = new Map<string, bigint>();
+    for (const line of itemLines) {
+      const locationId = await locationOf(tx, input.organizationId, branch.id, line.storage_location_id);
+      byLocation.set(locationId, (byLocation.get(locationId) ?? 0n) + line.quantity);
+    }
+    for (const [locationId, allocated] of byLocation) {
+      await allocate(tx, { organizationId: input.organizationId, bookId: book.id, itemId, branchId: branch.id, locationId }, allocated);
+    }
   }
 
   const payload = { receipt_id: receipt.id, branch_id: branch.id, supplier_id: supplier.id, total_minor: total.toString(),
@@ -361,6 +409,11 @@ export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
     supplier_bill_line_id?: string | null; line_number: number; quantity_milli: bigint; value_minor: bigint }> = [];
   for (const [index, requested] of body.lines.entries()) {
     const quantity = BigInt(requested.quantity_milli);
+    // 079 T101-01: the shelf it leaves, and the shelf it arrives on when it is a transfer. Resolved before the cost branches so both of them move
+    // the same detail; a write-down changes the value and not the quantity, so it moves nothing here.
+    const sourceLocation = await locationOf(tx, input.organizationId, branch.id, requested.storage_location_id);
+    const targetLocation = isTransfer && targetBranch
+      ? await locationOf(tx, input.organizationId, targetBranch.id, requested.target_storage_location_id) : null;
     const balanceKey = { organization_id_book_id_item_id_branch_id: { organization_id: input.organizationId, book_id: book.id,
       item_id: requested.item_id, branch_id: branch.id } };
     const balance = await tx.accountingStockBalance.findUnique({ where: balanceKey });
@@ -378,6 +431,15 @@ export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
             quantity_milli: quantity, value_minor: cost },
           update: { quantity_milli: (targetBalance?.quantity_milli ?? 0n) + quantity, value_minor: (targetBalance?.value_minor ?? 0n) + cost } });
       }
+    // 079 T101-01: the detail moves with the balance, in this transaction. A write-down changes value only, so it moves no quantity.
+    if (body.movement_kind !== 'write_down') {
+      await allocate(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id, branchId: branch.id,
+        locationId: sourceLocation }, -quantity);
+    }
+    if (targetLocation && targetBranch) {
+      await allocate(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id, branchId: targetBranch.id,
+        locationId: targetLocation }, quantity);
+    }
       persistentLines.push({ organization_id: input.organizationId, book_id: book.id, movement_id: movement.id, item_id: requested.item_id,
         layer_id: null, supplier_bill_line_id: requested.supplier_bill_line_id ?? null, line_number: persistentLines.length + 1,
         quantity_milli: quantity, value_minor: cost });
@@ -447,6 +509,15 @@ export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
       // A write-down affects only value. The requested quantity records the affected stock subset, not a physical issue.
       const totalRecorded = persistentLines.slice(-layers.length).reduce((sum, line) => sum + line.value_minor, 0n);
       if (totalRecorded !== issueCost) throw conflict('accounting.stock_layer_reconciliation_required');
+    }
+    // 079 T101-01: the detail moves with the balance, in this transaction. A write-down changes value only, so it moves no quantity.
+    if (body.movement_kind !== 'write_down') {
+      await allocate(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id, branchId: branch.id,
+        locationId: sourceLocation }, -quantity);
+    }
+    if (targetLocation && targetBranch) {
+      await allocate(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id, branchId: targetBranch.id,
+        locationId: targetLocation }, quantity);
     }
     if (persistentLines.length === 0) {
       persistentLines.push({ organization_id: input.organizationId, book_id: book.id, movement_id: movement.id, item_id: requested.item_id,
