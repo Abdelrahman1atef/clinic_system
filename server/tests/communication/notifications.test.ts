@@ -358,7 +358,7 @@ describe('staff notifications', () => {
   });
 
   describe('reading (FR-030)', () => {
-    it('lists the caller’s own, unread first then newest, paged, with the unread count; filters unread / read', async () => {
+    it('lists the caller’s own, newest first by (created_at, id), paged, with the unread count; filters unread / read', async () => {
       const make = (user_id: string, created_at: Date, is_read = false) =>
         prisma.notification.create({
           data: {
@@ -373,12 +373,17 @@ describe('staff notifications', () => {
 
       const all = await list(drA.token);
       expect(all.body.data).toMatchObject({ total: 3, unread_count: 2 });
-      expect((all.body.data.items as Item[]).map((i) => i.id)).toEqual([newUnread.id, oldUnread.id, newRead.id]);
-      expect((all.body.data.items as Item[])[2]).toMatchObject({ is_read: true, read_at: newRead.created_at.toISOString() });
+      // #825: the order is `(created_at, id)` newest first, and nothing else. It used to sort unread-first, which is an order the reader changes by
+      // reading - the list reordered under a cursor and the page after it repeated or skipped rows. So `newRead` (03) leads, then `newUnread` (02),
+      // then `oldUnread` (01), whatever their read state.
+      expect((all.body.data.items as Item[]).map((i) => i.id)).toEqual([newRead.id, newUnread.id, oldUnread.id]);
+      expect((all.body.data.items as Item[])[0]).toMatchObject({ is_read: true, read_at: newRead.created_at.toISOString() });
 
+      // The second row of the same order: `newUnread` (02) follows `newRead` (03). Offset paging still answers, because an installed client may send
+      // `skip`; a caller holding a cursor is on the stable path and the cursor wins (see the cursor cases).
       const page = await list(drA.token, '?skip=1&take=1');
       expect(page.body.data).toMatchObject({ total: 3, skip: 1, take: 1, unread_count: 2 });
-      expect((page.body.data.items as Item[]).map((i) => i.id)).toEqual([oldUnread.id]);
+      expect((page.body.data.items as Item[]).map((i) => i.id)).toEqual([newUnread.id]);
 
       const unread = await list(drA.token, '?unread=true');
       expect(unread.body.data).toMatchObject({ total: 2, unread_count: 2 });
@@ -394,7 +399,9 @@ describe('staff notifications', () => {
     it('is self-service: any signed-in member reads their own list (no grant needed)', async () => {
       const res = await list(accountant.token);
       expect(res.status).toBe(200);
-      expect(res.body.data).toEqual({ items: [], total: 0, skip: 0, take: 25, unread_count: 0 });
+      // `next_cursor` is null because the page is not full: a cursor past a short page would invite a request that can only come back empty, so the
+      // service emits one only when there is a full page to continue from.
+      expect(res.body.data).toEqual({ items: [], total: 0, skip: 0, take: 25, unread_count: 0, next_cursor: null });
       expect((await request(app).get('/api/v1/notifications')).status).toBe(401);
     });
   });
