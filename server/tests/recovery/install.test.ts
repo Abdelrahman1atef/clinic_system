@@ -81,6 +81,20 @@ describe('the recovery scripts a clinic runs', () => {
     expect(code(install)).toContain('Translate([System.Security.Principal.SecurityIdentifier])');
   });
 
+  it('gives the same grants to the directories that were already there, without taking the API\'s away', () => {
+    // Run 51990207825, stage 7: the service could create a directory in `Recovery` and could not create one inside `Recovery\restore`, which it had made
+    // itself on a run before the grant - `running as Unknown+User; destination is drwxr-xr-x ... 20261226t184349z-documents`. A grant reaches children
+    // created after it, so a directory that already existed kept the ACL it inherited then. The installer now walks what is there.
+    expect(code(install)).toContain('function Add-DirectoryAcl');
+    expect(code(install)).toContain("foreach ($existing in @(Get-ChildItem -LiteralPath $recoveryDir -Directory -ErrorAction SilentlyContinue)) {");
+    expect(code(install)).toContain('Add-DirectoryAcl -Path $existing.FullName -Grant $ownGrants');
+    // Additive, not a replace: `Recovery\published` and `Recovery\requests` carry the API's and the worker's grants, and `Set-DirectoryAcl` would take
+    // them away. `/grant:r` replaces only the named principals' entries.
+    const add = code(install).slice(code(install).indexOf('function Add-DirectoryAcl'), code(install).indexOf('function Get-DotEnvValue'));
+    expect(add).toContain("'/grant:r'");
+    expect(add).not.toContain('/inheritance:r');
+  });
+
   it('gives the recovery account the backup target with inheritance, so it can replace what it wrote', () => {
     // Run 51965026249, stage 3: rclone wrote `<name>.age.partial` into the target and could not rename it over `<name>.age` - "Access is denied" -
     // because the target carried the account's permission at the top level only. The first backup of a document succeeded and every later one failed,
