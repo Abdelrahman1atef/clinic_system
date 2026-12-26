@@ -10,6 +10,7 @@ import { byDoctorAnswer, byServiceAnswer, revenueAnswer, type RevenueInput } fro
 import { outstandingAnswer } from './report.outstanding';
 import { appointmentsAnswer, noShowsAnswer, type PracticeInput } from './report.appointments';
 import { patientsAnswer } from './report.patients';
+import { overviewAnswer } from './report.composition';
 import { buildCsv } from './report.csv';
 import {
   CSV_PARTS, DASHBOARD_TTL_SECONDS, DEFAULT_MIN_BALANCE_UNITS, DEFAULT_PAGE_SIZE, REPORT_ENTITY_TYPE, REPORT_TTL_SECONDS, SCOPE_ALLOWS,
@@ -306,6 +307,14 @@ const revenueInput = (actor: Actor, { context, filters }: ResolvedReport): Reven
 });
 
 /** `GET /reports/revenue` — rule 5 (US2): billed vs collected per bucket, totals, the comparison period, by method. */
+/**
+ * `GET /reports/overview` - 079 WP-13 T081-01 (COMM-10): one answer composed of the reports a person may read, each figure carrying the report that owns
+ * it, the window it covers and its level. It calls the report services rather than the repository, so a figure here and the same figure on its own report
+ * are one number by construction; a figure the scope does not allow is absent from the answer rather than null.
+ */
+export const getOverview = async (query: ReportQuery, actor: Actor, scope: ReportScope, io: RequestIo): Promise<ReportOutput> =>
+  json(await overviewAnswer(query, actor, scope, io, { revenue: getRevenue, outstanding: getOutstanding, appointments: getAppointments, patients: getPatients }));
+
 export const getRevenue = async (query: ReportQuery, actor: Actor, scope: ReportScope, io: RequestIo): Promise<ReportOutput> => {
   assertAllowed('revenue', scope, query, actor);
   const resolved = await resolveFilters(query, actor, scope);

@@ -72,6 +72,9 @@ export const validateDashboard = [uuidQuery('branch_id'), dateQuery('date'), fre
 /** `GET /reports/revenue` — rule 5. */
 export const validateRevenue = [...period(), oneOf('group_by', GROUP_BY), uuidQuery('branch_id'), uuidQuery('provider_id'), fresh(), ...csv('revenue')];
 
+/** `GET /reports/overview` - 079 WP-13 T081-01: the same period and branch filters the reports it composes take, and nothing else - every other filter belongs to a report, not to the composition. */
+export const validateOverview = [...period(), oneOf('group_by', GROUP_BY), uuidQuery('branch_id'), uuidQuery('provider_id'), fresh()];
+
 /** `GET /reports/revenue/by-doctor` — rule 6. */
 export const validateRevenueByDoctor = [...period(), uuidQuery('branch_id'), uuidQuery('provider_id'), fresh(), ...csv('revenue_by_doctor')];
 
