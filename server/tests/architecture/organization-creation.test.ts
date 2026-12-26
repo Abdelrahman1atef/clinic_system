@@ -101,6 +101,8 @@ describe('every organisation is created with a currency and a country (#250)', (
     // 148 -> 149: 079 WP-14 T092-03 adds `tests/notifications/preferences.test.ts`, which creates the clinics whose preferences must not leak into
     // each other. One file, so the count moves by one.
     // 149 -> 150: 079 WP-04 T031-05 adds `tests/installation/ops-05.test.ts`, which creates the clinic each install registers and the one it must not.
+    // 150 -> 151: 079 WP-18 adds `tests/procurement/procurement.http.test.ts`, which creates the clinics whose purchasing lifecycle it walks
+    // through the routes a screen calls. One file, so the count moves by one.
     expect(sources.filter((source) => /createOrganization\(\{/.test(source)).length).toBe(11);
   });
 

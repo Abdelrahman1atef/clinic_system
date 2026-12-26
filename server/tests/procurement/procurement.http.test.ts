@@ -112,6 +112,43 @@ describe('the purchasing lifecycle over HTTP (WP-18 T108/T109), and reading the 
     expect(list.body.data[0].revisions[0].revision_no).toBe(1);
   });
 
+  it('writes a second revision on an approved order, and the new revision is not approved', async () => {
+    // The same conversion bug lived here: `startRevision` declared BigInt inputs and the route sends digit strings, so
+    // `quoteTotals` mixed `'2000' * '900'` with a BigInt and threw. This walks the path that would have hit it.
+    const clinic = await seedClinic('purchasing-revision@test.clinic');
+    const { bookId, supplierId } = await seedBookAndSupplier(clinic.organizationId);
+    const token = await loginAs(app, 'purchasing-revision@test.clinic');
+
+    const created = await createRequest(token);
+    const requestId = created.body.data.id as string;
+    const detail = await request(app).get(`/api/v1/procurement/requests/${requestId}`).set(bearer(token));
+    const requestLineId = detail.body.data.lines[0].id as string;
+    await request(app).post(`/api/v1/procurement/requests/${requestId}/submit`).set(bearer(token));
+    const quote = await request(app).post(`/api/v1/procurement/requests/${requestId}/quotes`).set(bearer(token)).send({
+      book_id: bookId, supplier_ref: supplierId, supplier_name: 'Acme Supplies', currency: 'SAR', received_on: '2026-12-26',
+      freight_minor: '0', discount_minor: '0',
+      lines: [{ request_line_id: requestLineId, quantity_milli: '5000', unit_price_minor: '1200' }],
+    });
+    const order = await request(app).post(`/api/v1/procurement/requests/${requestId}/order`).set(bearer(token)).send({ quote_id: quote.body.data.id });
+    const orderId = order.body.data.id as string;
+    await request(app).post(`/api/v1/procurement/orders/${orderId}/approval`).set(bearer(token)).send({ revision_no: 1, decision: 'approved' });
+
+    const revision = await request(app).post(`/api/v1/procurement/orders/${orderId}/revisions`).set(bearer(token)).send({
+      freight_minor: '100', discount_minor: '0',
+      lines: [{ description: 'Nitrile gloves', quantity_milli: '2000', unit: 'Box', unit_price_minor: '900' }],
+    });
+    expect(revision.status).toBe(201);
+    expect(revision.body.data).toMatchObject({ current_revision_no: 2, approved_revision_no: null, status: 'draft' });
+
+    const after = await request(app).get(`/api/v1/procurement/orders/${orderId}`).set(bearer(token));
+    expect(after.body.data.revisions).toHaveLength(2);
+    expect(after.body.data.revisions[0].revision_no).toBe(2);
+    // 2000 x 900 / 1000 = 1800, plus 100 freight, in integer minor units.
+    expect(after.body.data.revisions[0].total_minor).toBe('1900');
+    expect(after.body.data.revisions[0].lines[0].line_total_minor).toBe('1800');
+    expect(after.body.data.approved_revision_no).toBeNull();
+  });
+
   it('cancels a request that has no order, refuses a second cancel, and refuses to cancel one that became an order', async () => {
     const clinic = await seedClinic('purchasing-cancel@test.clinic');
     const { bookId, supplierId } = await seedBookAndSupplier(clinic.organizationId);
