@@ -27,7 +27,9 @@ export const checkRls = async (db: PrismaClient, appRole?: string, output: (line
 
   const covered = tables.filter((t) => t.rls && t.forced && t.policies > 0);
   const exempt = tables.filter((t) => !(t.rls || t.policies));
-  const broken = tables.filter((t) => (t.has_org || t.policies > 0 || t.rls) && !(t.rls && t.forced && t.policies > 0) && !['leads', 'platform_audit_logs'].includes(t.relname));
+  // `installation_identities` is exempt on the same ground as `platform_audit_logs`: its `organization_id` is nullable and empty until the platform
+  // records the clinic, so there is no tenant to scope the row by before the registration exists (T031-03, `tests/architecture/rls`).
+  const broken = tables.filter((t) => (t.has_org || t.policies > 0 || t.rls) && !(t.rls && t.forced && t.policies > 0) && !['leads', 'platform_audit_logs', 'installation_identities'].includes(t.relname));
 
   // D3 P1: every table under row-level security carries the permissive `rls_bypass` policy beside its tenant policy - the audited client and the
   // migration owner reach every row through it (membership of clinic_rls_bypass), not through the BYPASSRLS attribute.
