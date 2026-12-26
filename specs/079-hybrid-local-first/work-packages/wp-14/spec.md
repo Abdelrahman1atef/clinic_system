@@ -24,6 +24,25 @@
 | Delivery to the client is polling | `client/src/layout/AlertsBell.tsx` on `POLL_INTERVAL_MS` and `ACTIVITY_POLL_MS`; no `text/event-stream`, `EventSource`, socket or push transport anywhere in `server/src` | **Confirmed.** There is no server-push path to preserve; FR-053's "preserve" is about the API and the bell. |
 | A per-user or per-type notification preference exists | searched `schema.prisma` for a notification preference model and `server/src` for a preference read | **Missing.** Nothing decides whether a person is told about an event, only whether their role sees the screen. |
 
+### 2.1 Every event that creates a notification, held to the tree
+
+T092-05: the list below is not a description of the tree, it is checked against it. `server/tests/notifications/event-audit.test.ts` scans `src` for every call that creates a notification and compares the files it finds with this table, in both directions - a file that creates one and is not named here fails, and a row here whose file no longer creates one fails too. The row above says which events exist; this one says where.
+
+| Source file | What it reports | `event_key` | Type |
+|---|---|---|---|
+| `modules/notification/notification.listeners.ts` | An appointment booked, moved, cancelled or changed, to its provider; an admission left unpaid; bulk appointments moved, received or cancelled; a message that failed | `unpaid-admission:<id>`, `message-failed:<message>`; none for the appointment and bulk notices | `appointment`, `alert` |
+| `modules/additional-cost/additional-cost.service.ts` | An additional-cost request decided, to the people who asked | none | `alert` |
+| `modules/care-episode/care-episode.notifications.ts` | Responsibility for a care episode passing to someone | `care-episode:<id>:responsibility:<revision>` | `system` |
+| `modules/clinic-einvoice/clinic-einvoice.notices.ts` | An e-invoicing onboarding or switch outcome | none | `system` |
+| `modules/invoice/invoice.return.ts` | A procedure-return request decided | none | `alert` |
+| `modules/lifecycle/lifecycle.notices.ts` | A clinic lifecycle notice (trial ending, suspension, closure) | none | `system` |
+| `modules/limit/limit.service.ts` | A usage limit reached or about to be | none | `system` |
+| `modules/subscription/subscription.notices.ts` | A billing outcome (payment failed, cancelled, resumed) | none | `system` |
+| `modules/support-session/support-session.service.ts` | A support session requested, approved, declined or ended | none | `system` |
+| `modules/trial/trial.service.ts` | A trial notice (started, ending, ended) | none | `system` |
+
+**What the table already shows and the row above did not:** the spec's §2 row named three files, and the tree has ten. Seven of them were not in the document, which is exactly the disagreement T092-05 exists to make impossible - the row was written from the ones a notification task touched, not from the ones that notify.
+
 ## 3. Findings
 
 ### 3.1 The page a client asks for is not the page it gets back
