@@ -15,7 +15,10 @@ KEY="${2:?usage: restore-documents.sh <files-source> <age-private-key-file> <des
 DEST="${3:?usage: restore-documents.sh <files-source> <age-private-key-file> <destination>}"
 
 [ -f "$KEY" ] || { echo "restore-documents: no key at $KEY - the documents cannot be decrypted without the clinic's age private key" >&2; exit 1; }
-mkdir -p "$DEST"
+# The destination is named when it cannot be made. It was not, and a restore died on `mkdir: cannot create directory
+# '/c/ProgramData/Kelancare': Permission denied` with nothing to say which path had been handed to it - so the reader could not tell a wrong
+# destination from a right one the account cannot create.
+mkdir -p "$DEST" || { echo "restore-documents: cannot create the destination $DEST" >&2; exit 1; }
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -42,7 +45,7 @@ while IFS= read -r SRC_FILE; do
       exit 1
       ;;
   esac
-  mkdir -p "$DEST/$(dirname "$OUT")"
+  mkdir -p "$DEST/$(dirname "$OUT")" || { echo "restore-documents: cannot create the directory for $OUT under $DEST" >&2; exit 1; }
   age -d -i "$KEY" -o "$DEST/$OUT" "$SRC_FILE" || { echo "restore-documents: could not decrypt $REL" >&2; exit 1; }
   TOTAL=$((TOTAL + 1))
 done < "$WORK/list"

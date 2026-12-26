@@ -370,6 +370,31 @@ describe('the backup shell outside the image', () => {
     }
   });
 
+  it('names the destination it could not create, because the failure that found this named nothing useful', () => {
+    // Run 51972234805, stage 7: `mkdir: cannot create directory '/c/ProgramData/Kelancare': Permission denied` - the installation root, not the staging
+    // directory the restore had asked for. Whether that was the wrong path or a right one the account cannot create could not be answered from the
+    // record, and a reader who cannot tell those apart looks in the wrong place. The script now says which destination it was given. A destination that
+    // is a file makes `mkdir -p` fail as any user, root included, which is what makes this case portable.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'restore-documents-dest-'));
+    try {
+      fs.mkdirSync(path.join(dir, 'bin'));
+      fs.writeFileSync(path.join(dir, 'bin', 'rclone'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      fs.writeFileSync(path.join(dir, 'bin', 'age'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      const key = path.join(dir, 'clinic.age.key');
+      fs.writeFileSync(key, 'AGE-SECRET-KEY-1\n');
+      const files = path.join(dir, 'files');
+      fs.mkdirSync(files);
+      const destination = path.join(dir, 'not-a-directory');
+      fs.writeFileSync(destination, 'this is a file\n');
+      const env = { ...process.env, PATH: `${path.join(dir, 'bin')}:${process.env.PATH ?? ''}` };
+      const run = spawnSync('sh', [path.join(BACKUP, 'restore-documents.sh'), files, key, destination], { env, encoding: 'utf8' });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toContain(`cannot create the destination ${destination}`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('read a directory only after making it or while saying how absence is meant, because empty and never-made are not the same answer', () => {
     // The class, not the two lines. A `find` or `ls` over a path this code did not create reports two different situations the same way: a clinic with
     // nothing in it, and a tree that was never made or cannot be read. Both `backup.sh` and `restore-documents.sh` have now failed that way, one on each
