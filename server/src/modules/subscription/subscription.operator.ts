@@ -4,7 +4,7 @@ import { logEvent } from '../../shared/log/events';
 import { errorFields } from '../../shared/log/error-fields';
 import { paymentGateway } from '../../shared/payments';
 import { runAsOrganization } from '../../shared/request-context';
-import { addPeriod, fromHalalas, periodPrice, toHalalas, type Cycle } from '../../shared/subscription-math';
+import { addPeriod, fromHalalas, toHalalas, type Cycle } from '../../shared/subscription-math';
 import * as repo from './subscription.repository';
 import * as invoices from './subscription.invoices';
 import * as state from './subscription.state';
@@ -71,7 +71,7 @@ export const setBankTransfer = (organization_id: string, input: { plan_id: strin
       period_start: now,
       period_end: end,
       due_date: new Date(now.getTime() + env.BANK_TRANSFER_DUE_DAYS * DAY_MS),
-      lines: [{ ...invoices.planLine(plan, input.cycle, now, end), plan_id: plan.id, period_start: now, period_end: end, unit_halalas: periodPrice(plan, input.cycle), amount_halalas: periodPrice(plan, input.cycle) }],
+      lines: [await invoices.pricedPlanLine(plan, input.cycle, now, end)],
     });
     const issued = await invoices.issue(draft.id, organization_id, now);
     await state.applyStarted((await repo.findById(sub.id, organization_id))!, issued, now, actor);

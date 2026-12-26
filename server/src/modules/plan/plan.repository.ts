@@ -46,3 +46,13 @@ export const isUsed = async (id: string): Promise<boolean> => {
 };
 
 export const remove = (id: string) => prisma.plan.delete({ where: { id } });
+
+/**
+ * 079 WP-07 T130-02: the revision in force for a plan and term at an instant. One where-clause, used by the service's transactional read and by the
+ * standalone one the invoice path needs, so "the offer in force" cannot mean two different things in two places.
+ */
+export const offerInForce = (planId: string, cycle: 'monthly' | 'yearly', at: Date) =>
+  prisma.planOfferRevision.findFirst({
+    where: { plan_id: planId, cycle, effective_from: { lte: at }, OR: [{ effective_to: null }, { effective_to: { gt: at } }] },
+    orderBy: { revision: 'desc' },
+  });

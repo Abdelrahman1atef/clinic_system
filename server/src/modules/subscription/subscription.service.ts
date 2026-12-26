@@ -263,7 +263,7 @@ export const checkout = async (actor: Actor, input: { plan_id: string; cycle: Cy
     kind: 'subscription',
     period_start: now,
     period_end: end,
-    lines: [{ ...invoices.planLine(plan, input.cycle, now, end), plan_id: plan.id, period_start: now, period_end: end, unit_halalas: periodPrice(plan, input.cycle), amount_halalas: periodPrice(plan, input.cycle) }],
+    lines: [await invoices.pricedPlanLine(plan, input.cycle, now, end)],
   });
   const result = await openCheckout(actor.organization_id, draft, `${plan.name} — ${input.cycle}`);
   await audit(actor, meta, sub.id, 'checkout', { plan_id: plan.id, cycle: input.cycle });
@@ -575,7 +575,11 @@ export const change = async (actor: Actor, input: { plan_id: string; cycle: Cycl
         kind: 'proration',
         period_start: now,
         period_end: sub.current_period_end,
-        lines: [{ ...invoices.prorationLine(plan, left, total), plan_id: plan.id, period_start: now, period_end: sub.current_period_end, quantity: (left / total).toFixed(4), unit_halalas: periodPrice(plan, sub.cycle) - periodPrice(sub.plan, sub.cycle), amount_halalas: subtotal }],
+        lines: [{ ...invoices.prorationLine(plan, left, total), plan_id: plan.id, period_start: now, period_end: sub.current_period_end, quantity: (left / total).toFixed(4),
+          unit_halalas: periodPrice(plan, sub.cycle) - periodPrice(sub.plan, sub.cycle), amount_halalas: subtotal,
+          // A proration is charged at the plan's price today, so it records the amount and the scale, and no revision: there is no single revision behind a
+          // difference between two plans.
+          charged_amount_minor: BigInt(Math.round(subtotal)), charged_currency: 'SAR', charged_minor_digits: 2 }],
       });
       const payment = await repo.createPayment({ organization_id: actor.organization_id, invoice_id: draft.id, amount: draft.total, method: 'card', status: 'pending', provider: paymentGateway().name });
       let charge: ChargeResult;
@@ -789,7 +793,7 @@ const periodInvoice = async (sub: repo.SubscriptionRow, plan: PlanRow, cycle: Cy
       period_start: start,
       period_end: end,
       due_date: sub.method === 'bank_transfer' ? new Date(now.getTime() + env.BANK_TRANSFER_DUE_DAYS * 86_400_000) : null,
-      lines: [{ ...invoices.planLine(plan, cycle, start, end), plan_id: plan.id, period_start: start, period_end: end, unit_halalas: periodPrice(plan, cycle), amount_halalas: periodPrice(plan, cycle) }],
+      lines: [await invoices.pricedPlanLine(plan, cycle, start, end)],
     });
   } catch (err) {
     // Another run made it between the look-up and the insert (the period's unique index).
