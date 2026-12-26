@@ -15,15 +15,22 @@ KEY="${2:?usage: restore-documents.sh <files-source> <age-private-key-file> <des
 DEST="${3:?usage: restore-documents.sh <files-source> <age-private-key-file> <destination>}"
 
 [ -f "$KEY" ] || { echo "restore-documents: no key at $KEY - the documents cannot be decrypted without the clinic's age private key" >&2; exit 1; }
+
+# A directory and its parents, made from the first component that exists. Not `mkdir -p`: in this shell, on an absolute `/c/...` path, `-p` walks up to the
+# drive and decides `/c/ProgramData/Kelancare` is missing - `mkdir: cannot create directory '/c/ProgramData/Kelancare': Permission denied` - whatever the
+# directory underneath it is, while a plain `mkdir` of the same path succeeds. Run 52003937295: `mkdir 'images' rc=0`, `mkdir 'images/synthetic' rc=0`,
+# `mkdir -p` of the same path rc=1 naming `/c/ProgramData/Kelancare`, and a clinic-shaped path (a space and Arabic letters) the same way round.
+make_dir() {
+  [ -d "$1" ] && return 0
+  PARENT="$(dirname "$1")"
+  [ "$PARENT" = "$1" ] && return 1
+  make_dir "$PARENT" || return 1
+  mkdir "$1" 2>/dev/null
+}
 # The destination is the caller's to make: the restore creates it in its own process before this script runs, and so does the rehearsal. Creating it
-# again is only needed for a caller that does not - and on the runner that second attempt failed with `Permission denied` on a directory that existed,
-# made a moment earlier by the same account in the same restore, so the check is whether the shell can see it rather than whether it can make it.
-# The message carries the shell's own view, because "cannot create" and "cannot see" are different findings and this one looked like both.
-if [ -d "$DEST" ]; then
-  :
-elif ! mkdir -p "$DEST" 2>/dev/null; then
-  echo "restore-documents: cannot create the destination $DEST - the shell sees it as: $(ls -ld "$DEST" 2>&1 | head -1)" >&2
-  exit 1
+# again is only needed for a caller that does not, and it is made one component at a time for the reason above.
+if [ ! -d "$DEST" ]; then
+  make_dir "$DEST" || { echo "restore-documents: cannot create the destination $DEST" >&2; exit 1; }
 fi
 
 WORK="$(mktemp -d)"
@@ -34,7 +41,7 @@ echo "restore-documents: fetching $SRC"
 # nothing: on a clinic that has never uploaded a document the directory below was never there, the `find` on the next line failed, and the rehearsal
 # reported `documents` on a restore that was correct. Zero documents is a restore with nothing to decrypt. `backup.sh` had this exact shape on the
 # writing side with its `files/` listing, and `rehearse-local.sh` writes a rehearsal document, which is why the Docker drill has never seen either.
-mkdir -p "$WORK/files"
+make_dir "$WORK/files"
 rclone copy "$SRC" "$WORK/files/" || { echo "restore-documents: could not read $SRC" >&2; exit 1; }
 
 # A listing that cannot read the tree fails here, with what it was reading: an empty list is what a clinic with no documents legitimately produces, and
@@ -59,36 +66,8 @@ while IFS= read -r SRC_FILE; do
   # destination actually carries. `Unknown+User` is MSYS failing to resolve a virtual service account's SID, which is why the SID and the ACL are here
   # rather than a name that says nothing.
   CHILD="$DEST/$(dirname "$OUT")"
-  if ! mkdir -p "$CHILD"; then
-    # One call failed here and the same directories, made one level at a time a moment later, succeeded - so the record now carries what would tell the
-    # candidates apart: the exact argument byte for byte, which `mkdir` this shell actually has, the same path again with `-p` after the plain creates
-    # worked, and a path shaped like a clinic's (a space and Arabic letters, written as escapes so this file stays ASCII).
-    REL_CHILD="${CHILD#"$DEST"/}"
-    FIRST="${REL_CHILD%%/*}"
-    ARG_Q="$(printf '%q' "$CHILD" 2>/dev/null || printf '%s' "$CHILD")"
-    ARG_OD="$(printf '%s' "$CHILD" | od -c | head -3 | tr -d '\r' | tr '\n' ' ' | cut -c1-300)"
-    MK_TYPE="$(type -a mkdir 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-200)"
-    MK_VER="$(mkdir --version 2>&1 | head -1 | tr -d '\r')"
-    A_RC=0; A_ERR="$(mkdir "$DEST/$FIRST" 2>&1)" || A_RC=$?
-    B_RC=skip; B_ERR=""
-    if [ "$A_RC" -eq 0 ] || [ -d "$DEST/$FIRST" ]; then B_RC=0; B_ERR="$(mkdir "$DEST/$REL_CHILD" 2>&1)" || B_RC=$?; fi
-    C_RC=skip; C_ERR=""
-    if [ "$A_RC" -eq 0 ] && [ "$B_RC" -eq 0 ]; then
-      rmdir "$DEST/$REL_CHILD" 2>/dev/null || true
-      rmdir "$DEST/$FIRST" 2>/dev/null || true
-      C_RC=0; C_ERR="$(mkdir -p "$CHILD" 2>&1)" || C_RC=$?
-      rmdir "$DEST/$REL_CHILD" 2>/dev/null || true
-      rmdir "$DEST/$FIRST" 2>/dev/null || true
-    fi
-    NONASCII="$(printf '\xd9\x85\xd8\xb1\xd8\xb6\xd9\x89/\xd8\xa3\xd8\xad\xd9\x85\xd8\xaf \xd8\xb9\xd9\x84\xd9\x8a/roundtrip.jpg')"
-    NA_FIRST="${NONASCII%%/*}"
-    NA_REST="${NONASCII#*/}"; NA_SECOND="${NA_REST%%/*}"
-    N1_RC=0; N1_ERR="$(mkdir -p "$DEST/$NONASCII" 2>&1)" || N1_RC=$?
-    rm -rf "$DEST/$NA_FIRST" 2>/dev/null || true
-    N2_RC=0; N2_ERR="$(mkdir "$DEST/$NA_FIRST" 2>&1)" || N2_RC=$?
-    N3_RC=0; N3_ERR="$(mkdir "$DEST/$NA_FIRST/$NA_SECOND" 2>&1)" || N3_RC=$?
-    rm -rf "$DEST/$NA_FIRST" 2>/dev/null || true
-    echo "restore-documents: cannot create $CHILD (${#CHILD} chars) under $DEST; argument as %q: $ARG_Q; argument od: $ARG_OD; mkdir is: $MK_TYPE / $MK_VER; plain mkdir '$FIRST' rc=$A_RC said: $A_ERR; plain mkdir '$REL_CHILD' rc=$B_RC said: $B_ERR; mkdir -p again rc=$C_RC said: $C_ERR; clinic-shaped path with -p rc=$N1_RC said: $N1_ERR; same path plain rc=$N2_RC/$N3_RC said: $N2_ERR $N3_ERR" >&2
+  if ! make_dir "$CHILD"; then
+    echo "restore-documents: cannot create $CHILD (${#CHILD} chars) under $DEST; plain mkdir said: $(mkdir "$CHILD" 2>&1)" >&2
     exit 1
   fi
   age -d -i "$KEY" -o "$DEST/$OUT" "$SRC_FILE" || { echo "restore-documents: could not decrypt $REL" >&2; exit 1; }

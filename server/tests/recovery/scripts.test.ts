@@ -417,8 +417,8 @@ describe('the backup shell outside the image', () => {
       {
         file: 'restore-documents.sh',
         line: 'find "$WORK/files" -type f',
-        absence: 'created: `mkdir -p "$WORK/files"` before the fetch, and a listing that fails says so',
-        guard: 'mkdir -p "$WORK/files"',
+        absence: 'created: `make_dir "$WORK/files"` before the fetch, and a listing that fails says so',
+        guard: 'make_dir "$WORK/files"',
       },
     ];
     // The read still exists, and so does what makes its absence mean one thing rather than two: a guard that is deleted takes the inventory entry with it.
@@ -437,7 +437,7 @@ describe('the backup shell outside the image', () => {
 
     // The ordering is the fix, so it is asserted as an ordering: the tree is made before anything fetches into it.
     const text = code(read('restore-documents.sh'));
-    const mkdirAt = text.indexOf('mkdir -p "$WORK/files"');
+    const mkdirAt = text.indexOf('make_dir "$WORK/files"');
     expect(mkdirAt).toBeGreaterThan(-1);
     expect(mkdirAt).toBeLessThan(text.indexOf('rclone copy "$SRC" "$WORK/files/"'));
   });
