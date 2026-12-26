@@ -37192,12 +37192,22 @@
         ],
         "parameters": [
           {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "skip",
             "in": "query",
             "required": false,
             "schema": {
               "type": "integer"
-            }
+            },
+            "deprecated": true,
+            "description": "Deprecated, and lossy: paging by offset over a list that reorders when a notification is read can skip a row. Use `cursor` instead - take `next_cursor` from the previous page and pass it back as `cursor`."
           },
           {
             "name": "take",

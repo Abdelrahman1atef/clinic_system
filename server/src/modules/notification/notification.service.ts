@@ -1,5 +1,6 @@
 import type { Prisma, NotificationType } from '@prisma/client';
-import { notFound } from '../../shared/errors';
+import { notFound, validationError } from '../../shared/errors';
+import { decodeNotificationCursor, encodeNotificationCursor } from '../../shared/notification-cursor';
 import { invalidatePrefix, remember } from '../../shared/cache';
 import { currencyName, formatDate, formatTime, type MessageLanguage } from '../../shared/message-placeholders';
 import { arabicIndicDigits } from '../../shared/arabic';
@@ -294,6 +295,8 @@ export const present = (row: notificationRepository.NotificationRow, reader: Rea
 export interface ListQuery {
   /** `true` / `false` (or `1` / `0`) as the query string carries it; empty = no filter. */
   unread?: boolean | string;
+  /** #825: the opaque cursor of the previous page. Takes precedence over `skip`, which is deprecated. */
+  cursor?: string;
   skip?: number;
   take?: number;
 }
@@ -312,12 +315,27 @@ export const list = async (query: ListQuery, actor: Actor, reader: Reader) => {
   const filter: notificationRepository.ListFilter = { user_id: actor.id, unread: flagOf(query.unread) };
   const skip = query.skip ?? 0;
   const take = query.take ?? DEFAULT_TAKE;
+  // #825: `cursor` wins over `skip` when both arrive - a caller that has a cursor has the stable path, and silently paging by offset instead would
+  // be the defect this replaces. `skip` stays in the answer so an installed client that reads it does not break on upgrade.
+  const cursor = query.cursor === undefined ? undefined : decodeNotificationCursor(query.cursor);
+  // A cursor this API did not produce is refused rather than treated as "start from the beginning": a caller that has a cursor and is handed the
+  // first page instead would loop forever without knowing it.
+  if (query.cursor !== undefined && !cursor) throw validationError([{ field: 'cursor', message: 'validation.invalid_value' }]);
   const [total, rows, unread_count] = await Promise.all([
     notificationRepository.count(filter),
-    notificationRepository.findPage(filter, skip, take),
+    notificationRepository.findPage(filter, take, cursor ? { cursor } : { skip }),
     unreadCount(actor.organization_id, actor.id),
   ]);
-  return { items: rows.map((row) => present(row, reader)), total, skip, take, unread_count };
+  const last = rows[rows.length - 1];
+  // The next cursor is emitted only when this page was full: a short page is the end, and a cursor past it would invite an empty request loop.
+  return {
+    items: rows.map((row) => present(row, reader)),
+    total,
+    skip,
+    take,
+    unread_count,
+    next_cursor: rows.length === take && last ? encodeNotificationCursor(last) : null,
+  };
 };
 
 // ---- marking read -----------------------------------------------------------------------------------------------

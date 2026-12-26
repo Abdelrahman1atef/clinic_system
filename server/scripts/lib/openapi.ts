@@ -107,6 +107,15 @@ const permissionsOf = (handlers: Function[]): Json[] => {
 const platformPermissionOf = (handlers: Function[]): string | undefined =>
   handlers.map((h) => (h as unknown as Record<symbol, string | undefined>)[PLATFORM_PERMISSION]).find((p) => p !== undefined);
 
+/**
+ * #825: `skip` still answers on `GET /notifications` so an installed client keeps working, but it is lossy over a list that reorders when a
+ * notification is read - which is the defect the cursor replaces. The document says so where a client reads it, rather than leaving the
+ * deprecation in a changelog nobody opens.
+ */
+const DEPRECATED_QUERY: Record<string, string> = {
+  'GET /api/v1/notifications skip': 'Deprecated, and lossy: paging by offset over a list that reorders when a notification is read can skip a row. Use `cursor` instead - take `next_cursor` from the previous page and pass it back as `cursor`.',
+};
+
 const envelope = (description: string, schema: string): Json => ({ description, content: { 'application/json': { schema: { $ref: `#/components/schemas/${schema}` } } } });
 
 export const buildOpenApi = (routes: RegisteredRoute[]): Json => {
@@ -129,6 +138,12 @@ export const buildOpenApi = (routes: RegisteredRoute[]): Json => {
     used.add(operationId);
 
     const query = fields.filter((f) => f.location === 'query');
+    // A query parameter this API still answers but no longer recommends. The validators cannot say "deprecated" - a rule is a validation, not a
+    // contract annotation - so the one place that knows the parameter is the document names it here, per route and field.
+    const deprecated = (field: string): { deprecated: true; description: string } | undefined => {
+      const note = DEPRECATED_QUERY[`${method.toUpperCase()} ${route.path} ${field}`];
+      return note ? { deprecated: true, description: note } : undefined;
+    };
     const body = fields.filter((f) => f.location === 'body');
     const operation: Json = {
       operationId,
@@ -141,7 +156,7 @@ export const buildOpenApi = (routes: RegisteredRoute[]): Json => {
         ? {
             parameters: [
               ...pathParams.map((name) => ({ name, in: 'path', required: true, schema: /id$/i.test(name) ? { type: 'string', format: 'uuid' } : { type: 'string' } })),
-              ...query.map((f) => ({ name: f.name, in: 'query', required: f.required, schema: hintOf(f.rules) })),
+              ...query.map((f) => ({ name: f.name, in: 'query', required: f.required, schema: hintOf(f.rules), ...deprecated(f.name) })),
             ],
           }
         : {}),
