@@ -28,8 +28,6 @@ export interface CollectionsSlipReportProps {
   t: (key: string) => string;
 }
 
-const BLANK = '______________________';
-
 /** FR-004: the printing moment (an ISO instant the page hands over) as a long date and the reader's time; anything that is not a date is printed as it came. */
 const printedStamp = (value: string, language: string, formatTime: (hhmm: string) => string): string =>
   Number.isNaN(Date.parse(value)) ? value : `${formatLongInstant(value, language)} ${formatTime(clockTime(value))}`;
@@ -70,12 +68,12 @@ export const collectionsSlipLines = ({ collections: c, language, printedAt, form
   ]);
   const handedOverBy: ReportLine[] = [
     { label: t('collections.slip.name'), value: nameOf(c.cashier, language) },
-    { label: t('collections.slip.signature'), value: BLANK },
+    { label: t('collections.slip.signature'), value: '', rule: true },
     { label: t('collections.slip.time'), value: '____ : ____' },
   ];
   const receivedBy: ReportLine[] = [
-    { label: t('collections.slip.name'), value: BLANK },
-    { label: t('collections.slip.signature'), value: BLANK },
+    { label: t('collections.slip.name'), value: '', rule: true },
+    { label: t('collections.slip.signature'), value: '', rule: true },
     { label: t('collections.slip.time'), value: '____ : ____' },
   ];
   return { header, totals, methodColumns, methodRows, dayColumns, dayRows, rowColumns, rows, handedOverBy, receivedBy };
@@ -147,12 +145,12 @@ export const cashCountSlipLines = ({ count: c, currency, employeeNumber, languag
   if (c.note) figures.push({ label: t('cashCounts.note'), value: c.note });
   const handedOverBy: ReportLine[] = [
     { label: t('collections.slip.name'), value: nameOf(c.cashier, language) },
-    { label: t('collections.slip.signature'), value: BLANK },
+    { label: t('collections.slip.signature'), value: '', rule: true },
     { label: t('collections.slip.time'), value: '____ : ____' },
   ];
   const receivedBy: ReportLine[] = [
-    { label: t('collections.slip.name'), value: BLANK },
-    { label: t('collections.slip.signature'), value: BLANK },
+    { label: t('collections.slip.name'), value: '', rule: true },
+    { label: t('collections.slip.signature'), value: '', rule: true },
     { label: t('collections.slip.time'), value: '____ : ____' },
   ];
   return { header, figures, handedOverBy, receivedBy };

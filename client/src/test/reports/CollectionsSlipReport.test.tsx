@@ -103,11 +103,14 @@ describe('collections hand-over slip', () => {
     expect(lines.handedOverBy.map((l) => l.label)).toEqual(['Name', 'Signature', 'Time']);
     expect(lines.handedOverBy[0].value).toBe('Rana Desk');
     expect(lines.receivedBy.map((l) => l.label)).toEqual(['Name', 'Signature', 'Time']);
-    expect(lines.receivedBy[0].value).toMatch(/^_+$/);
+    expect(lines.receivedBy[0]).toEqual({ label: 'Name', value: '', rule: true });
     const doc = JSON.stringify(CollectionsSlipReport({ collections: collections(), organization: null, rtl: false, language: 'en', printedAt: 'x', t: tt }));
     expect(doc).toContain('Cash hand-over slip');
     expect(doc).toContain('Handed over by');
     expect(doc).toContain('Received by');
+    // the blank is a rule across the value column, not a run of underscores (print standard, key-value blocks):
+    // the time field keeps its own four-underscore halves, so only a longer run would be a blank drawn as text
+    expect(doc).not.toMatch(/_{6,}/);
   });
 
   it('prints in Arabic: Arabic names and labels, right to left', async () => {

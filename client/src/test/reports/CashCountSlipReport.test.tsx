@@ -99,11 +99,14 @@ describe('cash count hand-over slip', () => {
     const lines = cashCountSlipLines({ count: count(), language: 'en', ...base });
     expect(lines.handedOverBy.map((l) => l.label)).toEqual(['Name', 'Signature', 'Time']);
     expect(lines.handedOverBy[0].value).toBe('Rana Desk');
-    expect(lines.receivedBy[0].value).toMatch(/^_+$/);
+    expect(lines.receivedBy[0]).toEqual({ label: 'Name', value: '', rule: true });
     const doc = JSON.stringify(CashCountSlipReport({ count: count(), organization: null, rtl: false, language: 'en', ...base }));
     expect(doc).toContain('Cash hand-over slip');
     expect(doc).toContain('Handed over by');
     expect(doc).toContain('Received by');
+    // the blank is a rule across the value column, not a run of underscores (print standard, key-value blocks):
+    // the time field keeps its own four-underscore halves, so only a longer run would be a blank drawn as text
+    expect(doc).not.toMatch(/_{6,}/);
     const baselineDoc = JSON.stringify(CashCountSlipReport({ count: baseline(), organization: null, rtl: false, language: 'en', ...base }));
     expect(baselineDoc).toContain('Baseline');
     expect(baselineDoc).not.toContain('Expected cash');
