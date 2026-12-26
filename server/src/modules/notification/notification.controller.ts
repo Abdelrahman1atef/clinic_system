@@ -43,7 +43,6 @@ export const listPreferences = async (req: Request, res: Response) => {
 };
 
 export const setPreference = async (req: Request, res: Response) => {
-  const { id, organization_id } = currentUser(req);
   const { enabled } = matchedData(req, { locations: ['body'] }) as { enabled: boolean };
-  return successResponse(res, await notificationService.setPreference(organization_id, id, req.params.type as NotificationType, enabled));
+  return successResponse(res, await notificationService.setPreference(actorOf(req), requestMeta(req), req.params.type as NotificationType, enabled));
 };

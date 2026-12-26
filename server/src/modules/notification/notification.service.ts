@@ -9,7 +9,7 @@ import * as auditService from '../audit/audit.service';
 import * as notificationRepository from './notification.repository';
 import {
   BILL_KEYS, CAMPAIGN_CANCELLED_KEYS, CAMPAIGN_COMPLETED_KEYS, COUNT_TTL_SECONDS, DEFAULT_CHANNEL, DEFAULT_TAKE, FAILED_SUMMARY_KEYS,
-  NOTIFICATION_ENTITY_TYPE, NOTIFICATION_TYPES, RETENTION_DAYS, isSwitchable,
+  NOTIFICATION_ENTITY_TYPE, NOTIFICATION_TYPES, PREFERENCE_ENTITY_TYPE, RETENTION_DAYS, isSwitchable,
   billEventKey, billUrl, campaignEventKey, campaignUrl, countKey, failedMessagesUrl, failedSummaryKey,
 } from './notification.constants';
 
@@ -214,10 +214,20 @@ export const listPreferences = async (organization_id: string, user_id: string) 
  * Sets one type's choice. A type in the fixed set is refused with a field failure that says which one and why - the clinic cannot stop hearing the
  * things it needs someone to act on (owner decision of 2026-12-26), and a silent no-op would look like it had been saved.
  */
-export const setPreference = async (organization_id: string, user_id: string, type: NotificationType, enabled: boolean) => {
+export const setPreference = async (actor: Actor, meta: RequestMeta, type: NotificationType, enabled: boolean) => {
   if (!isSwitchable(type)) throw validationError([{ field: 'type', key: 'notification.type_not_switchable' }]);
-  const row = await notificationRepository.upsertPreference(organization_id, user_id, type, DEFAULT_CHANNEL, enabled);
-  await invalidateCounts(organization_id, [user_id]);
+  const before = await notificationRepository.findPreferences(actor.organization_id, actor.id);
+  const was = before.find((row) => row.type === type && row.channel === DEFAULT_CHANNEL)?.enabled ?? true;
+  const row = await notificationRepository.upsertPreference(actor.organization_id, actor.id, type, DEFAULT_CHANNEL, enabled);
+  await invalidateCounts(actor.organization_id, [actor.id]);
+  // 079 WP-14 T092-03: the write is audited, and the entry names the type and both states. "Who turned the payment notices off" is a question a
+  // clinic asks after a missed bill, and this route is the only thing that can answer it - a preference is personal in whose setting it is, but the
+  // effect is on whether the clinic hears that someone has to act.
+  // The entity is the person, because `audit_logs.entity_id` is a uuid and a type name is not one; the type is the key of the change, so one row
+  // says who, which type, and both states. "Who turned the payment notices off" is a query over this, not an archaeology of the settings table.
+  audit(actor, meta, actor.id, `notification preference ${type}: ${enabled ? 'on' : 'off'}`, {
+    [type]: { before: was ? 'on' : 'off', after: enabled ? 'on' : 'off' },
+  }, PREFERENCE_ENTITY_TYPE);
   return { type: row.type, channel: row.channel, enabled: row.enabled, switchable: true };
 };
 
@@ -393,13 +403,14 @@ export const list = async (query: ListQuery, actor: Actor, reader: Reader) => {
 
 // ---- marking read -----------------------------------------------------------------------------------------------
 
-const audit = (actor: Actor, meta: RequestMeta, entity_id: string, description: string, changes: auditService.AuditEntry['changes']) =>
+const audit = (actor: Actor, meta: RequestMeta, entity_id: string, description: string, changes: auditService.AuditEntry['changes'],
+  entity_type: string = NOTIFICATION_ENTITY_TYPE) =>
   auditService.record({
     organization_id: actor.organization_id,
     branch_id: actor.branch_id,
     user_id: actor.id,
     action: 'update',
-    entity_type: NOTIFICATION_ENTITY_TYPE,
+    entity_type,
     entity_id,
     description,
     changes,

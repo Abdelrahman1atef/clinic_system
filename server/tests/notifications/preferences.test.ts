@@ -1,7 +1,8 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, type SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setup/auth';
+import { startAudit, waitForAudit } from '../setup/audit';
 import { runAsOrganization } from '../../src/shared/request-context';
 import { withRequestOrganization } from '../../src/config/db';
 import * as notificationService from '../../src/modules/notification/notification.service';
@@ -23,9 +24,14 @@ let ctx: SeededContext;
 const asOrg = <T>(organizationId: string, work: () => Promise<T>): Promise<T> =>
   runAsOrganization(organizationId, () => withRequestOrganization(organizationId, work));
 
+const meta = { ip_address: '127.0.0.1', user_agent: 'test' };
+const actorOf = (userId: string) => ({ id: userId, organization_id: ctx.organizationId, branch_id: ctx.branchId });
+
 beforeAll(async () => {
   await resetDb();
   ctx = await seedOrgBranchAdmin();
+  // Audit entries are written by the queue's worker (spec §17), so the test that reads one has to start it, as the server does.
+  await startAudit();
 });
 afterAll(disconnectDb);
 
@@ -51,7 +57,7 @@ describe('notification preferences (079 WP-14 T092-03)', () => {
       organization_id: ctx.organizationId, branch_id: ctx.branchId, email: `muted-${Math.random().toString(36).slice(2, 8)}@test.clinic`,
       password_hash: 'not-a-real-hash', first_name: 'Muted', last_name: 'User',
     } });
-    await asOrg(ctx.organizationId, () => notificationService.setPreference(ctx.organizationId, user.id, 'appointment', false));
+    await asOrg(ctx.organizationId, () => notificationService.setPreference(actorOf(user.id), meta, 'appointment', false));
     const before = await prisma.notification.count({ where: { organization_id: ctx.organizationId, user_id: user.id } });
 
     const created = await asOrg(ctx.organizationId, () => notificationService.createForUsers([user.id], notification(ctx.organizationId, 'appointment')));
@@ -61,7 +67,7 @@ describe('notification preferences (079 WP-14 T092-03)', () => {
   });
 
   it('refuses to silence a type in the fixed set, and says which one and why', async () => {
-    await expect(asOrg(ctx.organizationId, () => notificationService.setPreference(ctx.organizationId, ctx.userId, 'alert', false)))
+    await expect(asOrg(ctx.organizationId, () => notificationService.setPreference(actorOf(ctx.userId), meta, 'alert', false)))
       .rejects.toMatchObject({ status: 400, details: [{ field: 'type', key: 'notification.type_not_switchable' }] });
     // A refusal that wrote the row anyway would be the silent no-op this case exists to rule out.
     expect(await prisma.notificationPreference.count({ where: { organization_id: ctx.organizationId, user_id: ctx.userId, type: 'alert' } })).toBe(0);
@@ -83,12 +89,35 @@ describe('notification preferences (079 WP-14 T092-03)', () => {
       organization_id: organization.id, branch_id: branch.id, email: 'other-preferences@test.clinic',
       password_hash: 'not-a-real-hash', first_name: 'Other', last_name: 'User',
     } });
-    await asOrg(ctx.organizationId, () => notificationService.setPreference(ctx.organizationId, ctx.userId, 'system', false));
+    await asOrg(ctx.organizationId, () => notificationService.setPreference(actorOf(ctx.userId), meta, 'system', false));
 
     const created = await asOrg(organization.id, () => notificationService.createForUsers([other.id], notification(organization.id, 'system')));
 
     expect(created).toBe(1);
     expect(await prisma.notificationPreference.count({ where: { organization_id: organization.id } })).toBe(0);
+  });
+
+  it('records who turned a type off, and records the turn back on, so the question has an answer', async () => {
+    const user = await prisma.user.create({ data: {
+      organization_id: ctx.organizationId, branch_id: ctx.branchId, email: 'audited-preference@test.clinic',
+      password_hash: 'not-a-real-hash', first_name: 'Audited', last_name: 'User',
+    } });
+    const actor = actorOf(user.id);
+
+    await asOrg(ctx.organizationId, () => notificationService.setPreference(actor, meta, 'appointment', false));
+    const off = await waitForAudit({ organization_id: ctx.organizationId, entity_type: 'notification_preference',
+      entity_id: user.id, action: 'update' });
+    expect(off.user_id).toBe(user.id);
+    expect(off.changes).toMatchObject({ appointment: { before: 'on', after: 'off' } });
+    expect(off.description).toContain('appointment');
+
+    await asOrg(ctx.organizationId, () => notificationService.setPreference(actor, meta, 'appointment', true));
+    const on = await waitForAudit({ organization_id: ctx.organizationId, entity_type: 'notification_preference',
+      entity_id: user.id, action: 'update', changes: { path: ['appointment', 'after'], equals: 'on' } });
+    expect(on.changes).toMatchObject({ appointment: { before: 'off', after: 'on' } });
+    // Two writes, two entries: a reader can see the off and the on, not only the latest state.
+    expect(await prisma.auditLog.count({ where: { organization_id: ctx.organizationId, entity_type: 'notification_preference',
+      entity_id: user.id } })).toBe(2);
   });
 
   it('answers the two routes for the caller, and a fixed type through the route is the same refusal', async () => {

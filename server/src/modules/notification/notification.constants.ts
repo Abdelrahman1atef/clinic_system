@@ -45,6 +45,9 @@ export const RETENTION_DAYS = 90;
 /** The audit entity of a read / read-all (research R14). */
 export const NOTIFICATION_ENTITY_TYPE = 'notification';
 
+/** 079 WP-14 T092-03: the audit entity of a preference write - its own, because the question it answers ("who turned this off") is about a setting, not a notification. */
+export const PREFERENCE_ENTITY_TYPE = 'notification_preference';
+
 export const DEFAULT_TAKE = 25;
 
 /** The title and body keys of each kind of notification (`notification.*` in the server catalogues). */
