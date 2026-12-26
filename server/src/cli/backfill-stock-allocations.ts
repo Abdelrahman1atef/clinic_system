@@ -21,7 +21,7 @@ dotenv.config();
 import { writeFileSync } from 'fs';
 import { PrismaClient, type Prisma } from '@prisma/client';
 import { checkConnectionUrl } from './identity-check';
-import { ensureDefaults } from '../modules/warehouse/warehouse.service';
+import { defaultLocationOf } from '../modules/accounting/costs.service';
 
 const BACKFILL_BATCH_SIZE = 500;
 
@@ -38,18 +38,13 @@ export type BackfillReport = {
 };
 
 /**
- * The shelf a write would have chosen after T101-01: the branch's default location, creating the default warehouse and location when the branch has
- * neither. A branch that has a warehouse but no location is the same upgrade state one level down, so the default shelf is created there too rather
- * than the placement being refused - the point of the run is that no balance is left without a shelf.
+ * The shelf a write would have chosen after T101-01 - asked of the service that chooses it, never re-derived here. `defaultLocationOf` also creates the
+ * default warehouse and location when the branch has neither. A branch that has a warehouse but no location is the same upgrade state one level down, so
+ * this run creates the default shelf there rather than refusing the placement: the point of the run is that no balance is left without a shelf.
  */
 const defaultLocation = async (tx: Prisma.TransactionClient, organizationId: string, branchId: string): Promise<string> => {
-  await ensureDefaults(organizationId, branchId, tx);
-  const found = await tx.storageLocation.findFirst({
-    where: { organization_id: organizationId, warehouse: { branch_id: branchId } },
-    orderBy: [{ is_default: 'desc' }, { created_at: 'asc' }],
-    select: { id: true },
-  });
-  if (found) return found.id;
+  const found = await defaultLocationOf(tx, organizationId, branchId);
+  if (found) return found;
   const warehouse = await tx.warehouse.findFirst({
     where: { organization_id: organizationId, branch_id: branchId },
     orderBy: [{ is_default: 'desc' }, { created_at: 'asc' }],
@@ -104,10 +99,12 @@ export const backfillStockAllocations = async (db: PrismaClient, options: { batc
           });
           written.push({ ...row, storage_location_id });
         }
-        return written;
+        // Scanned, not written: a row placed by a concurrent writer is a row this pass still looked at, and breaking on the written count would end the
+        // run early with the remaining candidates unplaced.
+        return { scanned: rows.length, written };
       });
-      placements.push(...batch);
-      if (batch.length < batchSize) break;
+      placements.push(...batch.written);
+      if (batch.scanned < batchSize) break;
     }
   }
 

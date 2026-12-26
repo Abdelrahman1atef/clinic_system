@@ -25,8 +25,8 @@ const seedClinic = async (email: string): Promise<SeededContext> => {
   return { organizationId: organization.id, branchId: branch.id, roleId: roles.owner, userId: user.id, roles };
 };
 
-/** A book, one item and a balance with no allocation - exactly the state a clinic arrives from before #853. */
-const seedUnplacedBalance = async (org: SeededContext, tag: string, quantityMilli: bigint) => {
+/** The clinic's one book. */
+const seedBook = async (org: SeededContext) => {
   const book = await prisma.accountingBook.create({
     data: {
       organization_id: org.organizationId, currency: 'SAR', minor_digits: 2, timezone: 'Asia/Riyadh', fiscal_start_month: 1,
@@ -34,13 +34,25 @@ const seedUnplacedBalance = async (org: SeededContext, tag: string, quantityMill
     },
     select: { id: true },
   });
+  return book.id;
+};
+
+/** An item with a balance and no allocation - exactly the state a clinic arrives from before #853. */
+const seedBalance = async (org: SeededContext, bookId: string, tag: string, quantityMilli: bigint) => {
   const item = await prisma.accountingStockItem.create({
-    data: { organization_id: org.organizationId, book_id: book.id, sku: `GLOVE-${tag}`, name: 'Gloves M', unit: 'box' }, select: { id: true },
+    data: { organization_id: org.organizationId, book_id: bookId, sku: `GLOVE-${tag}`, name: 'Gloves M', unit: 'box' }, select: { id: true },
   });
   await prisma.accountingStockBalance.create({
-    data: { organization_id: org.organizationId, book_id: book.id, item_id: item.id, branch_id: org.branchId, quantity_milli: quantityMilli, value_minor: 0n },
+    data: { organization_id: org.organizationId, book_id: bookId, item_id: item.id, branch_id: org.branchId, quantity_milli: quantityMilli, value_minor: 0n },
   });
-  return { bookId: book.id, itemId: item.id };
+  return item.id;
+};
+
+/** A book, one item and a balance with no allocation, for the cases that only need one. */
+const seedUnplacedBalance = async (org: SeededContext, tag: string, quantityMilli: bigint) => {
+  const bookId = await seedBook(org);
+  const itemId = await seedBalance(org, bookId, tag, quantityMilli);
+  return { bookId, itemId };
 };
 
 const allocationsOf = (org: SeededContext, bookId: string, itemId: string) =>
@@ -97,6 +109,20 @@ describe('the upgrade places stock that predates T101-01 on the default shelf (#
     expect(second.placed).toBe(0);
     expect(second.unplaced_before).toBe(0);
     expect(await allocationsOf(org, bookId, itemId)).toHaveLength(1);
+  });
+
+  it('works through more candidates than one batch, and does not stop on a batch that wrote fewer than it scanned', async () => {
+    const org = await seedClinic('backfill-batches@example.com');
+    const bookId = await seedBook(org);
+    // Three balances in one book: a clinic has one book, so the run's batching is over items, not over clinics.
+    const items = [await seedBalance(org, bookId, 'batch-a', 1000n), await seedBalance(org, bookId, 'batch-b', 2000n), await seedBalance(org, bookId, 'batch-c', 3000n)];
+
+    // A batch size below the number of candidates, so the run has to come back for more than one pass.
+    const report = await backfillStockAllocations(prisma, { apply: true, batchSize: 2 });
+
+    expect(report.placed).toBeGreaterThanOrEqual(3);
+    expect(report.unplaced_after).toBe(0);
+    for (const itemId of items) expect(await allocationsOf(org, bookId, itemId)).toHaveLength(1);
   });
 
   it('leaves a balance that already has an allocation exactly as it is', async () => {
