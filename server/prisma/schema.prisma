@@ -690,6 +690,8 @@ model Organization {
   care_financial_requests         CareFinancialRequest[]
 
   departments                  Department[]
+  warehouses                   Warehouse[]
+  storage_locations            StorageLocation[]
   department_members           DepartmentMember[]
   department_services          DepartmentService[]
   @@index([status])
@@ -1630,6 +1632,8 @@ model Branch {
   branch_specialties           BranchSpecialty[]
 
   departments                  Department[]
+  warehouses                   Warehouse[]
+
   @@unique([organization_id, id], map: "branches_tenant_id_key")
   @@unique([organization_id, code])
   @@map("branches")
@@ -7953,4 +7957,49 @@ model ProcurementOrderApproval {
   /// One decision per revision: a second approver cannot quietly overwrite the first.
   @@unique([organization_id, order_id, revision_id], map: "procurement_order_approvals_revision_key")
   @@map("procurement_order_approvals")
+}
+
+/// 079 WP-16 T100-01 (G58, FR-060, INV-01): a warehouse is a place inside one branch where stock is kept, and a storage location is a shelf, room
+/// or rack inside it. Additive: the branch balance stays the quantity and the valuation (master §14.2), and a location is where a movement touched
+/// rather than a second balance. `is_default` marks the warehouse (and, inside it, the location) that stock lands in when a caller names none; the
+/// service keeps one default per branch and one per warehouse inside the transaction that changes it, because a partial unique index is a
+/// predicate Prisma cannot declare and `check-schema-drift` would report it on every future migration.
+model Warehouse {
+  id              String            @id @default(uuid()) @db.Uuid
+  organization_id String            @db.Uuid
+  branch_id       String            @db.Uuid
+  code            String            @db.VarChar(40)
+  name            String            @db.VarChar(120)
+  name_ar         String?           @db.VarChar(120)
+  is_default      Boolean           @default(false)
+  is_active       Boolean           @default(true)
+  created_at      DateTime          @default(now())
+  updated_at      DateTime          @default(now()) @updatedAt
+  organization    Organization      @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  branch          Branch            @relation(fields: [branch_id], references: [id], onDelete: Cascade)
+  locations       StorageLocation[]
+
+  @@unique([organization_id, branch_id, code])
+  @@index([organization_id, branch_id])
+  @@map("warehouses")
+}
+
+/// A storage location inside one warehouse. Unique by code within its warehouse, so two warehouses in the same branch may both have a `SHELF-1`.
+model StorageLocation {
+  id              String     @id @default(uuid()) @db.Uuid
+  organization_id String     @db.Uuid
+  warehouse_id    String     @db.Uuid
+  code            String     @db.VarChar(40)
+  name            String     @db.VarChar(120)
+  name_ar         String?    @db.VarChar(120)
+  is_default      Boolean    @default(false)
+  is_active       Boolean    @default(true)
+  created_at      DateTime   @default(now())
+  updated_at      DateTime   @default(now()) @updatedAt
+  organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  warehouse       Warehouse  @relation(fields: [warehouse_id], references: [id], onDelete: Cascade)
+
+  @@unique([organization_id, warehouse_id, code])
+  @@index([organization_id, warehouse_id])
+  @@map("storage_locations")
 }

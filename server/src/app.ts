@@ -81,6 +81,7 @@ import planUsageRoutes from './modules/plan-usage/plan-usage.routes';
 import { clinicSpecialtyRoutes } from './modules/specialty/specialty.routes';
 import { clinicAnnouncementRoutes } from './modules/announcement/announcement.routes';
 import clinicCatalogRoutes from './modules/catalog/catalog.routes';
+import warehouseRoutes from './modules/warehouse/warehouse.routes';
 import backupRoutes from './modules/backup/backup.routes';
 import backupKeyRoutes from './modules/backup-key/backup-key.routes';
 import supportAccessRoutes from './modules/support-access/support-access.routes';
@@ -352,6 +353,8 @@ app.use('/api/v1/specialties', clinicSpecialtyRoutes);
 app.use('/api/v1/announcements', clinicAnnouncementRoutes);
 // 079 WP-16 T099-01: the clinic's item catalogue (inventory or accounting grants).
 app.use('/api/v1/catalog', clinicCatalogRoutes);
+// 079 WP-16 T100-01 (G58, FR-060): the warehouses a branch keeps stock in and the storage locations inside them.
+app.use('/api/v1/warehouses', warehouseRoutes);
 
 // T071-02 (079 WP-05): the clinic's view of its own backups (owners and admins).
 app.use('/api/v1/backups', backupRoutes);

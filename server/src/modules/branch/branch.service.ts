@@ -9,6 +9,7 @@ import * as entitlementService from '../entitlement/entitlement.service';
 import { WITHHELD_MESSAGES } from '../entitlement/entitlement.service';
 import * as limitService from '../limit/limit.service';
 import { BRANCH_CREATE_FIELDS, BRANCH_UPDATABLE_FIELDS } from './branch.constants';
+import { ensureDefaults as ensureWarehouseDefaults } from '../warehouse/warehouse.service';
 import { copyPriceListToNewBranch } from '../service/service.service';
 
 /**
@@ -49,6 +50,9 @@ export const createBranch = async (body: Record<string, unknown>, organization_i
     const branch = await branchRepository.create({ ...data, is_main: isFirst }, tx);
     const created = promote ? await branchRepository.promoteToMainWithin(tx, organization_id, branch.id, {}) : branch;
     if (!isFirst) await copyPriceListToNewBranch(created.id, organization_id, tx);
+    // 079 WP-16 T100-01: every branch keeps stock somewhere, so its default warehouse and location are created in the same transaction as the
+    // branch itself. The migration backfilled the branches that already existed; this is the path for the ones created after it.
+    await ensureWarehouseDefaults(organization_id, created.id, tx);
     return created;
   }));
 };
