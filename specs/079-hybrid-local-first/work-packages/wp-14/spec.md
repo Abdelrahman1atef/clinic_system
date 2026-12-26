@@ -32,16 +32,21 @@ T092-05: the list below is not a description of the tree, it is checked against 
 |---|---|---|---|
 | `modules/notification/notification.listeners.ts` | An appointment booked, moved, cancelled or changed, to its provider; an admission left unpaid; bulk appointments moved, received or cancelled; a message that failed | `unpaid-admission:<id>`, `message-failed:<message>`; none for the appointment and bulk notices | `appointment`, `alert` |
 | `modules/additional-cost/additional-cost.service.ts` | An additional-cost request decided, to the people who asked | none | `alert` |
+| `modules/notification/notification.activity.ts` | A visit activity - a payment, a refund or an appointment event - to the branch's members and to the people who can update appointments | the activity's own `event_key` | `payment`, `appointment` |
 | `modules/care-episode/care-episode.notifications.ts` | Responsibility for a care episode passing to someone | `care-episode:<id>:responsibility:<revision>` | `system` |
 | `modules/clinic-einvoice/clinic-einvoice.notices.ts` | An e-invoicing onboarding or switch outcome | none | `system` |
 | `modules/invoice/invoice.return.ts` | A procedure-return request decided | none | `alert` |
+| `modules/invoice/invoice.discount-notice.ts` | An invoice discount request raised, approved or declined, to the people who can update discounts and services | `invoice-discount:<request>:<status>` | `alert` |
 | `modules/lifecycle/lifecycle.notices.ts` | A clinic lifecycle notice (trial ending, suspension, closure) | none | `system` |
 | `modules/limit/limit.service.ts` | A usage limit reached or about to be | none | `system` |
 | `modules/subscription/subscription.notices.ts` | A billing outcome (payment failed, cancelled, resumed) | none | `system` |
 | `modules/support-session/support-session.service.ts` | A support session requested, approved, declined or ended | none | `system` |
+| `modules/staff-chat/staff-chat.service.ts` | A staff message to a colleague, written in the same transaction as the message and through the locked-user creator | `staff-chat:<message>` | `system` |
 | `modules/trial/trial.service.ts` | A trial notice (started, ending, ended) | none | `system` |
 
-**What the table shows and the row above did not.** The row named three files and the tree has **ten** creators. Of the three names, only `notification.listeners.ts` creates a notification: `notification.bills.ts` and `notification.activity.ts` contain no `createFor*` call at all - they are the helpers the listener calls to build a bill or an activity payload. So **one of the ten was named and nine were not**, and the row named two things that are not creators, which is the disagreement T092-05 exists to make impossible: the row was written from the files a notification task touched, not from the files that notify.
+**What the table shows and the row above did not.** The row named three files and the tree has **thirteen** creators. Of the three names, one creates a notification (`notification.listeners.ts`), one builds an activity payload **and sends it** (`notification.activity.ts`, at its own `createForUsers` call), and one only builds a payload (`notification.bills.ts`, which has no creator call at all). So **one of the thirteen was named and twelve were not**, and the row named one thing that is not a creator - the disagreement T092-05 exists to make impossible: the row was written from the files a notification task touched, not from the files that notify.
+
+**And the first version of the check had the same defect one level down.** Its scan matched `notificationService.<method>(` and nothing else, so it read ten files and reported agreement with a ten-row table while three files - `notification.activity.ts`, `invoice.discount-notice.ts` and `staff-chat.service.ts` - called a creator they had imported by name and were invisible to it. The scan now follows the import: a creator reached through the service, imported by name, or reached through a namespace import counts, and a file that writes notification rows through the repository counts too. The floor in the check is thirteen, which the narrow scan could not reach, and four fixture cases hold each shape - including the one that must *not* count, another module's own `createWithin`.
 
 ## 3. Findings
 
