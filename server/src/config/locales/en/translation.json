@@ -340,6 +340,7 @@
     "password_same_as_current": "The new password must be different from the current one",
     "invalid_invitation": "The invitation link is invalid or has expired",
     "module_not_entitled": "This feature is not included in your clinic plan",
+    "module_requires_prerequisite": "This module needs {{prerequisite}} first",
     "module_not_in_plan": "This feature is not included in your clinic plan",
     "module_not_in_specialty": "This feature needs a specialty your clinic does not have. Ask your provider to enable it",
     "module_switched_off": "This feature is switched off for your clinic",
