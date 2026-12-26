@@ -8878,5 +8878,24 @@
     "quote_saved": "Quote saved.",
     "order_created_notice": "Order created from the quote. Approve its first revision, then send it.",
     "order_committed_notice": "Order sent to the supplier."
+  },
+  "notification": {
+    "preferences": {
+      "title": "Notifications",
+      "subtitle": "What this clinic tells you about, and the few things it will always tell you.",
+      "fixed": "This clinic always sends this one: somebody has to act on it.",
+      "retry": "Try again",
+      "failed": "That could not be saved. Nothing has changed.",
+      "type": {
+        "appointment": "Appointments",
+        "payment": "Payments",
+        "system": "Daily summary",
+        "alert": "A message that failed to send"
+      },
+      "hint": {
+        "appointment": "Changes to the appointments on your day.",
+        "system": "The day's totals, once a day."
+      }
+    }
   }
 }

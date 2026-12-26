@@ -60,4 +60,32 @@ export const markRead = async (id: string): Promise<NotificationItem> => (await 
 export const markAllRead = async (): Promise<{ updated: number; unread_count: number }> =>
   (await api.put<{ updated: number; unread_count: number }>('/notifications/read-all')).data;
 
-export const notificationsApi = { list, markRead, markAllRead };
+/**
+ * 079 WP-14 T092-03 / T095: what this person is told, per type, on the in-app surface.
+ *
+ * `switchable` is the server's answer, not the screen's: a type the clinic cannot stop hearing (a failed patient message, a bill
+ * to collect) comes back with `switchable: false` and `enabled: true`, and the screen explains it rather than offering a switch that
+ * the server would refuse. The list is the server's too - a type this build does not know still arrives and is named by its own key.
+ */
+export interface NotificationPreference {
+  type: NotificationType;
+  channel: 'in_app';
+  enabled: boolean;
+  switchable: boolean;
+}
+
+/** Every type the caller may be told about, with this person's choice and whether the type can be switched off at all. */
+export const preferences = async (): Promise<NotificationPreference[]> =>
+  (await api.get<{ items: NotificationPreference[] }>('/notifications/preferences')).data.items;
+
+/**
+ * Sets one type's choice.
+ *
+ * A type in the fixed set is refused with **400** from `validationError`, and the refusal carries a localised `message` written from its
+ * key and **no `code`**: `error.middleware.ts` adds `code` only when the field failure has one, and this one does not. So a caller shows
+ * the message it was given and does not branch on a code - branching on a field the server does not send is a branch that never runs.
+ */
+export const setPreference = async (type: NotificationType, enabled: boolean): Promise<NotificationPreference> =>
+  (await api.put<NotificationPreference>(`/notifications/preferences/${type}`, { enabled })).data;
+
+export const notificationsApi = { list, markRead, markAllRead, preferences, setPreference };
