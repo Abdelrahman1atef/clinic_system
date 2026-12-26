@@ -8,7 +8,7 @@ import * as reportService from './report.service';
 import { reviewHistoricalRefunds } from './report.historical-refunds';
 import {
   validateAppointments, validateDashboard, validateNoShows, validateOutstanding, validatePatients, validateRevenue, validateRevenueByDoctor,
-  validateRevenueByService, validateHistoricalRefunds,
+  validateRevenueByService, validateHistoricalRefunds, validateOverview,
 } from './report.validator';
 
 /**
@@ -29,6 +29,8 @@ export const reportGuard = (validators: ValidationChain[]): RequestHandler[] => 
 
 // US1 — rule 1: the day at a glance (every scope; the accountant's money only, the doctor's own day).
 router.get('/dashboard', ...reportGuard(validateDashboard), reportHandler(reportService.getDashboard));
+// 079 WP-13 T081-01 — one answer composed of the reports below, each figure naming the report that owns it.
+router.get('/overview', ...reportGuard(validateOverview), reportHandler(reportService.getOverview));
 // US2 — rules 5–7: revenue, by doctor, by service (`all`, `financial`, the doctor's own attributed money).
 router.get('/revenue', ...reportGuard(validateRevenue), reportHandler(reportService.getRevenue));
 router.get('/revenue/by-doctor', ...reportGuard(validateRevenueByDoctor), reportHandler(reportService.getRevenueByDoctor));
