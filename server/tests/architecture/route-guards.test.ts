@@ -61,6 +61,9 @@ const SELF_SERVICE: Record<string, string> = {
   'GET /api/v1/notifications': 'the caller\'s own stored notifications',
   'PUT /api/v1/notifications/read-all': 'marks the caller\'s own notifications read',
   'PUT /api/v1/notifications/:p/read': 'marks one of the caller\'s own notifications read (another\'s is 404)',
+  // 079 WP-14 T092-03: the caller's own preferences, self-service for the same reason the rest of the module is.
+  'GET /api/v1/notifications/preferences': 'the caller\'s own preference rows, and the fixed types with their reason',
+  'PUT /api/v1/notifications/preferences/:p': 'sets the caller\'s own preference for one type; a non-switchable type is refused by the service',
   'POST /api/v1/announcements/:p/dismiss': 'the caller dismisses an announcement for themselves',
   // the browser reporting itself
   'POST /api/v1/client-errors': 'the app\'s own crash report; written to the log only, rate-limited',
