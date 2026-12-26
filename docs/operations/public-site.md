@@ -100,7 +100,9 @@ per address, no puzzle. A refused write answers 429 with `retry_after`. Answers 
 
 ## Daily job
 
-`trials-tick` (daily) also deletes pending sign-ups whose 24-hour link expired and site events older than 13 months.
+`trials-tick` (daily) also deletes pending sign-ups kept past their 24-hour link - seven days past it, the retention clock in
+`signup.service.ts` - and site events older than 13 months. A link that expired yesterday is a late return, not litter: the
+row is kept so the person resumes from it with a new link instead of typing everything again.
 
 ## Checks before a release
 
