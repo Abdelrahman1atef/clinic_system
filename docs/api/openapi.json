@@ -61763,8 +61763,7 @@
             "required": false,
             "schema": {
               "type": "string"
-            },
-            "description": "The overview figure's key, e.g. totals.collected. A key the composition does not carry is a 422 field error."
+            }
           },
           {
             "name": "fresh",
@@ -61833,16 +61832,6 @@
           },
           "403": {
             "description": "The session lacks a required permission",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The figure is not one of the composed figures, or the report carries it as a single number with no depth behind it",
             "content": {
               "application/json": {
                 "schema": {
