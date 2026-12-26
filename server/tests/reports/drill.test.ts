@@ -17,10 +17,9 @@ import { billingWrites, fixClock, insertAppointments, localInstant, newPatient, 
  * The period is February 2026 on the reports' clock (today 10 February): four appointments in it - two completed, one cancelled, one no-show - two
  * patients registered in it, one invoice of 115.00 with 15.00 paid, so the outstanding balance is 100.00 and no figure in this file is zero by accident.
  */
-interface DrillBody extends DrillAnswer {
-  breakdown?: { rows: { key: string; value: number | string | null }[]; total: number | string | null; truncated: boolean };
-  rows?: { rows: { key: string; value: number | string | null }[]; total: number | string | null; truncated: boolean };
-}
+// The answer's own type, not a re-declaration of it: narrowing `breakdown`/`rows` here dropped the `label` on every row and made the interface
+// incompatible with the one it claimed to extend, which the suite never saw because jest transpiles tests too.
+type DrillBody = DrillAnswer;
 
 describe('the three depths (GET /reports/overview/drill)', () => {
   let ctx: SeededContext;
@@ -96,7 +95,8 @@ describe('the three depths (GET /reports/overview/drill)', () => {
     const revenue = (await request(app).get(`/api/v1/reports/revenue?${PERIOD}&branch_id=${ctx.branchId}`).set(bearer(ownerToken)).expect(200)).body.data;
     expect(body.figure.value).toBe(valueAt(revenue, 'totals.collected'));
     // And the breakdown is the report's own rows, bucket by bucket.
-    expect(body.breakdown?.rows.map((row) => row.key)).toEqual(valueAt(revenue, 'rows').map((row: { period: string }) => row.period));
+    const revenueRows = valueAt(revenue, 'rows') as { period: string }[];
+    expect(body.breakdown?.rows.map((row) => row.key)).toEqual(revenueRows.map((row) => row.period));
   });
 
   it('leaves a depth the report did not give this scope absent, not empty', async () => {
