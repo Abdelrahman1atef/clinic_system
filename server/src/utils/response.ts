@@ -64,9 +64,24 @@ const translate = (res: Response, key: string | undefined, params?: Record<strin
     : t('errors.unexpected', { defaultValue: 'An unexpected error occurred.' });
 };
 
+/**
+ * 079 (#888, #857): the one place a JSON body leaves the API, with a replacer that cannot leak a `BigInt`.
+ *
+ * Prisma returns a `BigInt` column as a JavaScript `BigInt`, and `JSON.stringify` refuses one - so the route answers **500 with an empty body**, which a
+ * client reads as a missing row and a support engineer reads as nothing at all. It bit twice: the procurement request detail and quote comparison
+ * (#857), then an invoice detail whose row spread carried a money column (#888). Both were fixed at the route; this closes the class instead, because a
+ * fix per route only holds until the next select adds a column.
+ *
+ * A money column is a decimal string by convention here, so that is what a `BigInt` becomes. Every envelope goes through this, and
+ * `tests/architecture/envelope.test.ts` keeps every other `res.*` call inside this file - so there is no second way out.
+ */
+const bigintSafe = (_key: string, value: unknown): unknown => (typeof value === 'bigint' ? value.toString() : value);
+
+export const jsonBody = (res: Response, status: number, body: unknown) => res.status(status).type('application/json').send(JSON.stringify(body, bigintSafe));
+
 export const successResponse = <T>(res: Response, data: T, messageKey?: string, params?: Record<string, string | number>) => {
   const body: SuccessEnvelope<T> = { status: 'success', message: translate(res, messageKey, params), data };
-  return res.status(200).json(body);
+  return jsonBody(res, 200, body);
 };
 
 /**
@@ -80,13 +95,13 @@ export const publicCachedResponse = <T>(res: Response, data: T, maxAgeSeconds: n
 
 export const createdResponse = <T>(res: Response, data: T, messageKey?: string, params?: Record<string, string | number>) => {
   const body: SuccessEnvelope<T> = { status: 'success', message: translate(res, messageKey, params), data };
-  return res.status(201).json(body);
+  return jsonBody(res, 201, body);
 };
 
 /** 202 Accepted — a write whose effect runs in the background (026 US5: `POST /patient-imports/:id/apply`). */
 export const acceptedResponse = <T>(res: Response, data: T, messageKey?: string, params?: Record<string, string | number>) => {
   const body: SuccessEnvelope<T> = { status: 'success', message: translate(res, messageKey, params), data };
-  return res.status(202).json(body);
+  return jsonBody(res, 202, body);
 };
 
 /** 204 No Content — spec contracts that answer with no envelope (e.g. `POST /report-events`). */
@@ -175,7 +190,7 @@ export const errorResponse = <E = unknown>(
     error: errorDetails,
     reference: currentContext()?.requestId,
   };
-  return res.status(status).json(body);
+  return jsonBody(res, status, body);
 };
 
 /**
