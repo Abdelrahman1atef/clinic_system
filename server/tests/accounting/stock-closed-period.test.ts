@@ -45,6 +45,17 @@ const seedBook = async (org: SeededContext, email: string) => {
   await prisma.accountingStockBalance.create({
     data: { organization_id: org.organizationId, book_id: book.id, item_id: item.id, branch_id: org.branchId, quantity_milli: 50_000n, value_minor: 100_000n },
   });
+  // 079 WP-16 T101-02: every stock write names the shelf it touched (#853), so the fixture places its stock too. A balance with no allocation is a state the
+  // product no longer produces, and the close now refuses on it - which is the point of the reconciliation, not a reason to weaken it here.
+  const warehouse = await prisma.warehouse.create({
+    data: { organization_id: org.organizationId, branch_id: org.branchId, code: `WH-${email.slice(0, 20)}`, name: 'Fixture warehouse' }, select: { id: true },
+  });
+  const shelf = await prisma.storageLocation.create({
+    data: { organization_id: org.organizationId, warehouse_id: warehouse.id, code: 'F1', name: 'Fixture shelf' }, select: { id: true },
+  });
+  await prisma.accountingStockAllocation.create({
+    data: { organization_id: org.organizationId, book_id: book.id, item_id: item.id, branch_id: org.branchId, storage_location_id: shelf.id, quantity_milli: 50_000n },
+  });
   return { bookId: book.id, itemId: item.id };
 };
 

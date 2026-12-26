@@ -53,6 +53,31 @@ describe('accounting period publication', () => {
     expect(await prisma.accountingPeriodReopen.count({ where: { organization_id: ctx.organizationId } })).toBe(1);
   });
 
+  // 079 WP-16 T101-02: the shelves against the branch balance is a blocker on the close, with its rows named, and never an adjusting entry. A close that
+  // wrote the difference away would destroy the only record that the detail and the balance had stopped agreeing.
+  it('refuses to close on a difference between the shelves and the branch balance, and names the rows', async () => {
+    const item = await prisma.accountingStockItem.create({ data: { organization_id: ctx.organizationId, book_id: bookId,
+      sku: 'CLOSE-DRIFT-1', name: 'Drift item', unit: 'unit' } });
+    await prisma.accountingStockBalance.create({ data: { organization_id: ctx.organizationId, book_id: bookId, branch_id: ctx.branchId,
+      item_id: item.id, quantity_milli: 5000n } });
+
+    const drifted = await request(app).get('/api/v1/accounting/periods/checklist?month_start=2026-01-01').set(bearer(ctx.ownerToken)).expect(200);
+    expect(drifted.body.data).toMatchObject({ ready: false, stock_allocation_differences: 1 });
+    expect(drifted.body.data.stock_allocation_rows).toEqual([{ item_id: item.id, branch_id: ctx.branchId,
+      balance_milli: '5000', allocated_milli: '0', difference_milli: '5000' }]);
+    const refused = await request(app).post('/api/v1/accounting/periods/close').set(bearer(ctx.ownerToken)).send({ month_start: '2026-01-01' });
+    expect(refused.status).toBe(409);
+
+    // Putting the stock on a shelf is what clears it - the reconciliation reports, the operator decides, and nothing writes an adjusting row on its own.
+    const location = await prisma.storageLocation.create({ data: { organization_id: ctx.organizationId,
+      warehouse_id: (await prisma.warehouse.create({ data: { organization_id: ctx.organizationId, branch_id: ctx.branchId, code: 'DRIFT', name: 'Drift warehouse' } })).id,
+      code: 'D1', name: 'Drift shelf' } });
+    await prisma.accountingStockAllocation.create({ data: { organization_id: ctx.organizationId, book_id: bookId, branch_id: ctx.branchId,
+      item_id: item.id, storage_location_id: location.id, quantity_milli: 5000n } });
+    const cleared = await request(app).get('/api/v1/accounting/periods/checklist?month_start=2026-01-01').set(bearer(ctx.ownerToken)).expect(200);
+    expect(cleared.body.data).toMatchObject({ stock_allocation_differences: 0, stock_allocation_rows: [] });
+  });
+
   function sourceEvidence(month: string) {
     const payload = { branch_id: ctx.branchId, amount_minor: '1' };
     return { organization_id: ctx.organizationId, book_id: bookId, source_kind: 'close_race', source_id: randomUUID(),

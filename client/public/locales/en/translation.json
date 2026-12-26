@@ -119,7 +119,9 @@
         "unallocated_cost_minor": "Unallocated costs (minor units)",
         "margin_before_allocation_minor": "Profit before allocation (minor units)",
         "margin_after_allocation_minor": "Profit after allocation (minor units)"
-      }
+      },
+      "stock_allocation_differences": "Stock not on a shelf",
+      "stock_allocation_difference": "{{count}} stock balance(s) do not match the shelves holding them. Place the stock on a shelf - the close is refused until the two agree."
     },
     "cutover": "Opening date",
     "fiscal_month": "Fiscal year start month",

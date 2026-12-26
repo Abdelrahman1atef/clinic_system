@@ -119,7 +119,9 @@
         "unallocated_cost_minor": "تكاليف غير موزعة (بوحدات فرعية)",
         "margin_before_allocation_minor": "الربح قبل التوزيع (بوحدات فرعية)",
         "margin_after_allocation_minor": "الربح بعد التوزيع (بوحدات فرعية)"
-      }
+      },
+      "stock_allocation_differences": "مخزون غير موضوع على رف",
+      "stock_allocation_difference": "{{count}} رصيد مخزون لا يطابق الأرفف التي تحمله. ضع المخزون على رف - يُرفض الإقفال حتى يتفق الاثنان."
     },
     "cutover": "تاريخ الافتتاح",
     "fiscal_month": "شهر بداية السنة المالية",
