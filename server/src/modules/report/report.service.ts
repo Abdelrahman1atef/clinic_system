@@ -313,7 +313,9 @@ const revenueInput = (actor: Actor, { context, filters }: ResolvedReport): Reven
  * are one number by construction; a figure the scope does not allow is absent from the answer rather than null.
  */
 export const getOverview = async (query: ReportQuery, actor: Actor, scope: ReportScope, io: RequestIo): Promise<ReportOutput> =>
-  json(await overviewAnswer(query, actor, scope, io, { revenue: getRevenue, outstanding: getOutstanding, appointments: getAppointments, patients: getPatients }));
+  json(await overviewAnswer(query, actor, scope, io,
+    { revenue: getRevenue, outstanding: getOutstanding, appointments: getAppointments, patients: getPatients },
+    await resolveFilters(query, actor, scope)));
 
 export const getRevenue = async (query: ReportQuery, actor: Actor, scope: ReportScope, io: RequestIo): Promise<ReportOutput> => {
   assertAllowed('revenue', scope, query, actor);
