@@ -266,7 +266,9 @@ The native installation under `C:\Program Files\KelanCare` runs the same `deploy
 carries, with the service scheduling them instead of crond. The same-machine procedure - stop the writers, prove the
 key, restore into an empty database, point the installation at it, activate it - is written out step by step, with the
 installation's own paths and its read-only-until-activation rule, in
-[windows-restore-same-machine.md](windows-restore-same-machine.md).
+[windows-restore-same-machine.md](windows-restore-same-machine.md), and the same procedure as a one-page list for the
+person doing it is [windows-restore-checklist.md](windows-restore-checklist.md). Both carry the do-not-use-on-real-data
+warning until someone has walked them.
 
 ## Drill K1 — before go-live and every quarter
 

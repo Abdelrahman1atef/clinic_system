@@ -19,7 +19,12 @@
 #
 #   restore.sh <dump-path-or-remote> --key <private-key-file> --target <owner-database-url>
 #              --operator <name> --reason <why this restore was made>
-#              [--manifest <path-or-remote>] [--files <documents-dir>] [--force]
+#              [--manifest <path-or-remote>] [--files <documents-dir>] [--env-file <installation .env>] [--force]
+#
+# 079 (#772): `--env-file` is what a native installation passes instead of `set -a; . .env; set +a`. The installation's `.env` is DATA: it is read a line at
+# a time, the CR of a CRLF ending is stripped, and only the keys this script needs are exported - nothing in it is executed, and a value is never asked to
+# survive a shell's quoting. Sourcing it was the documented step, and on Windows it both ran whatever the file contained and broke on the CRLF the installer
+# writes. The keys it reads are the five DATABASE_* URLs (the live databases a --force restore must never replace) and the four role passwords db-roles needs.
 #
 # T039-01 (079 WP-05, spec §19.5 steps 9 and 11): a restore produces a READ-ONLY recovered installation. After the data load this script
 # arms it (`recovery-arm.js`): `installation_states` is set to `recovered` with a session epoch of now, so every session minted before the
@@ -33,6 +38,7 @@ KEY_FILE=""
 TARGET_URL=""
 MANIFEST_REF=""
 FILES_DIR="/uploads"
+ENV_FILE=""
 FORCE=0
 OPERATOR=""
 REASON=""
@@ -43,6 +49,8 @@ while [ $# -gt 0 ]; do
     --target) TARGET_URL="$2"; shift 2 ;;
     --manifest) MANIFEST_REF="$2"; shift 2 ;;
     --files) FILES_DIR="$2"; shift 2 ;;
+    --env-file) ENV_FILE="$2"; shift 2 ;;
+    --env-file=*) ENV_FILE="${1#*=}"; shift ;;
     --force) FORCE=1; shift ;;
     --operator) OPERATOR="$2"; shift 2 ;;
     --reason) REASON="$2"; shift 2 ;;
@@ -60,8 +68,26 @@ refuse() {
 }
 
 if [ -z "$DUMP_REF" ] || [ -z "$KEY_FILE" ] || [ -z "$TARGET_URL" ]; then
-  echo "usage: restore.sh <dump-path-or-remote> --key <private-key-file> --target <owner-database-url> --operator <name> --reason <why> [--manifest <path-or-remote>] [--files <documents-dir>] [--force]" >&2
+  echo "usage: restore.sh <dump-path-or-remote> --key <private-key-file> --target <owner-database-url> --operator <name> --reason <why> [--manifest <path-or-remote>] [--files <documents-dir>] [--env-file <installation .env>] [--force]" >&2
   exit 1
+fi
+# The installation's own settings, read as data. `tr -d '\r'` rather than `${line%$'\r'}` because this runs under plain `sh` in the backup image and under
+# Git Bash on the clinic's machine, and only one of those understands `$'...'`. Nothing here is evaluated: a value goes into the environment exactly as the
+# file spells it, which is also what makes a password with `$` or a quote in it work.
+if [ -n "$ENV_FILE" ]; then
+  [ -r "$ENV_FILE" ] || refuse "--env-file is not readable: $ENV_FILE"
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="$(printf '%s' "$line" | tr -d '\r')"
+    case "$line" in '' | '#'*) continue ;; esac
+    case "$line" in *=*) ;; *) continue ;; esac
+    key="${line%%=*}"
+    value="${line#*=}"
+    case "$key" in
+      DATABASE_URL | DATABASE_BYPASS_URL | DATABASE_MIGRATION_URL | DATABASE_SESSION_STORE_URL | DATABASE_QUEUE_URL | DB_APP_PASSWORD | DB_BYPASS_PASSWORD | DB_STORE_PASSWORD | DB_QUEUE_PASSWORD)
+        export "$key=$value"
+        ;;
+    esac
+  done <"$ENV_FILE"
 fi
 [ -n "$OPERATOR" ] || refuse "--operator is required: the recovered installation records who made it"
 [ -n "$REASON" ] || refuse "--reason is required: the recovered installation records why it was made"
@@ -134,7 +160,9 @@ TABLES="$PSQL_VALUE"
 if [ "$TABLES" != "0" ]; then
   [ "$FORCE" = "1" ] || refuse "$SAFE_TARGET is not empty ($TABLES relations) — restore into an empty database, or pass --force to replace it"
   TARGET_KEY="$(db_key "$TARGET_URL")"
-  for LIVE in "${DATABASE_MIGRATION_URL:-}" "${DATABASE_BYPASS_URL:-}" "${DATABASE_URL:-}"; do
+  # All five, not three (#772): the queue and the session store are connections of their own, and a clinic whose queue points at the database a --force restore
+  # just replaced is a clinic writing its jobs into the copy it thinks it retired.
+  for LIVE in "${DATABASE_MIGRATION_URL:-}" "${DATABASE_BYPASS_URL:-}" "${DATABASE_URL:-}" "${DATABASE_SESSION_STORE_URL:-}" "${DATABASE_QUEUE_URL:-}"; do
     [ -n "$LIVE" ] && [ "$(db_key "$(libpq_url "$LIVE" 2>/dev/null || true)")" = "$TARGET_KEY" ] && refuse "$SAFE_TARGET is the database this server runs on — --force never replaces it"
   done
 fi

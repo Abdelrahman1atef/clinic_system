@@ -383,6 +383,11 @@ jobs:
       # 079 WP-15 T122-05: the drill's verdict is "the two comparisons are equal", and two empty comparisons are equal - so the shape check is what stands
       # between a restore that produced nothing and a green row reading "identical comparison". This drives it through one good comparison and three bad
       # ones (no branches, a zero total, a branch missing a field) and fails on each bad one, so weakening it cannot stay green.
+      # 079 (#772): the runbook used to tell a clinic to source its `.env` into the shell before a restore - which runs whatever the file contains, and on
+      # Windows leaves a carriage return inside every password. `--env-file` reads it as data; this is the case that holds it, and that it bites.
+      - name: The installation's .env reaches the restore as data (#772)
+        timeout-minutes: 2
+        run: sh deploy/backup/tests/restore-env-file.test.sh
       - name: The drill's comparison shape check (T122-05)
         timeout-minutes: 2
         run: sh deploy/backup/tests/comparison-shape.test.sh
