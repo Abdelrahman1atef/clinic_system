@@ -37,6 +37,9 @@ export const offerAt = async (tx: Prisma.TransactionClient, planId: string, cycl
 /** The same question asked outside a transaction, which is where an invoice line is priced: the caller has a plan and a period start, not a client. */
 export const offerInForce = (planId: string, cycle: 'monthly' | 'yearly', at: Date) => repo.offerInForce(planId, cycle, at);
 
+/** The earliest revision for a cycle, or null when the plan has never had one. */
+export const firstOffer = (planId: string, cycle: 'monthly' | 'yearly') => repo.firstOffer(planId, cycle);
+
 /**
  * The requote rule: a quote whose window has passed is not confirmed at the old price, it is refused so the caller asks for a fresh one. Silence here would be
  * a clinic charged a price nobody offered it.

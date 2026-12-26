@@ -54,6 +54,33 @@ describe('the charged price and the revision behind it (T130-02)', () => {
     expect(stored.offer_revision_id).toBe(first.id);
   });
 
+  it('prices at the earliest revision when the period starts before any revision was in force, and records it', async () => {
+    // `openRevision` defaults `effective_from` to now, so a period that starts earlier is the ordinary case rather than a corner: the fallback must not
+    // reach the mutable plan row, or the repricing this unit closes comes back through the other door.
+    const p = await plan('SNAP-E', '299.00');
+    const earliest = await prisma.$transaction((tx) => openRevision(tx, { plan_id: p.id, cycle: 'monthly', price_minor: 27900n, currency: 'SAR', effective_from: new Date('2026-06-01T00:00:00Z') }, null));
+
+    const line = await invoices.pricedPlanLine({ ...p, price_monthly: p.price_monthly.toString() } as never, 'monthly', new Date('2026-05-01T00:00:00Z'), new Date('2026-06-01T00:00:00Z'));
+
+    expect(line.unit_halalas).toBe(27900);
+    expect(line.offer_revision_id).toBe(earliest.id);
+  });
+
+  it('writes a credit in the same scale as the line it credits, not in the document two-digit space', async () => {
+    // A plan quoted in a three-digit currency: 5.000 is 5000 minor units, and the document's arithmetic is in halalas, so 500 halalas must be written as
+    // 5000 beside digits 3 - writing 500 there reads as 0.500 and credits a thousandth of what was paid.
+    const p = await plan('SNAP-F', '299.00');
+    const offer = await prisma.$transaction((tx) => openRevision(tx, { plan_id: p.id, cycle: 'monthly', price_minor: 5000n, currency: 'KWD', minor_digits: 3, effective_from: new Date('2026-01-01T00:00:00Z') }, null));
+    const line = await invoices.pricedPlanLine({ ...p, price_monthly: p.price_monthly.toString() } as never, 'monthly', new Date('2026-02-01T00:00:00Z'), new Date('2026-03-01T00:00:00Z'));
+
+    expect(line.unit_halalas).toBe(500);
+    expect(line.charged_amount_minor).toBe(5000n);
+    expect(line.charged_minor_digits).toBe(3);
+    expect(invoices.inScale(500, 3)).toBe(5000n);
+    expect(invoices.inScale(500, 2)).toBe(500n);
+    expect(offer.currency).toBe('KWD');
+  });
+
   it('prices from the plan row when no revision has been published, and records no revision', async () => {
     const p = await plan('SNAP-C', '199.00');
 

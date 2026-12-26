@@ -3,7 +3,8 @@
 -- A price change applies from the renewal that follows it, and an invoice keeps the price it actually charged. The amount is stored in the minor units it
 -- was quoted in, with its currency and scale, because a total recomputed later from a plan row - after a reprice, a rounding-rule change or a rate
 -- revision - is a different number presented as if it were the original. The revision is nullable: a document issued before this migration has no revision
--- to point at, and a plan with no published revision is still sold at its own price.
+-- to point at, and a plan with no published revision is still sold at its own price. **Invariant:** null means exactly that one thing; a revision that
+-- exists but does not cover the period start is priced at the earliest and recorded.
 ALTER TABLE "platform_invoice_lines"
   ADD COLUMN "charged_amount_minor" BIGINT,
   ADD COLUMN "charged_currency" VARCHAR(3),

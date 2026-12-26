@@ -56,3 +56,7 @@ export const offerInForce = (planId: string, cycle: 'monthly' | 'yearly', at: Da
     where: { plan_id: planId, cycle, effective_from: { lte: at }, OR: [{ effective_to: null }, { effective_to: { gt: at } }] },
     orderBy: { revision: 'desc' },
   });
+
+/** The earliest revision a plan ever published for a cycle, or null when it has never had one - the only case a line may be priced from the plan row. */
+export const firstOffer = (planId: string, cycle: 'monthly' | 'yearly') =>
+  prisma.planOfferRevision.findFirst({ where: { plan_id: planId, cycle }, orderBy: { revision: 'asc' } });

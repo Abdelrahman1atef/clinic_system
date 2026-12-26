@@ -5607,6 +5607,9 @@ model PlatformInvoiceLine {
   /// 079 WP-07 T130-02 (COMM-11): what this line charged, as it was charged - in minor units, with the currency and scale it was quoted in - and the
   /// offer revision it came from. A stored amount in minor units is what a credit note reproduces exactly; a computed total cannot be re-derived when a
   /// rounding rule or a rate changes under it.
+  /// **Invariant:** `offer_revision_id` null means exactly one thing - this plan had never published a revision for this cycle when the line was priced.
+  /// A revision that exists but does not cover the period start is priced at the earliest and recorded, so the plan row is never the price of a plan that
+  /// has published one.
   charged_amount_minor BigInt?
   charged_currency     String? @db.VarChar(3)
   charged_minor_digits Int?
