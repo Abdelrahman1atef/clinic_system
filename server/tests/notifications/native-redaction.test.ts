@@ -1,48 +1,26 @@
-import fs from 'fs';
-import path from 'path';
 import { NATIVE_PARAMS, NOT_NATIVE_PARAMS, nativeParams, nativeRender } from '../../src/shared/notification-native';
-import {
-  APPOINTMENT_KEYS, BULK_KEYS, CAMPAIGN_CANCELLED_KEYS, CAMPAIGN_COMPLETED_KEYS, FAILED_SUMMARY_KEYS, MESSAGE_FAILED_KEYS,
-} from '../../src/modules/notification/notification.constants';
+import { NOTIFICATION_EVENTS } from '../../src/modules/notification/notification.constants';
 
 /**
  * 079 WP-14 T092-02 (#826): what a notification may show outside the session.
  *
- * The two cases that matter are not "the current listener's patient name is redacted" - that is one string on one day. They are: an unrecognised
- * parameter is **dropped** (the function fails closed), and a listener that adds a patient-bearing parameter and classifies it nowhere **fails this
- * suite**. The second one is written by reading the listeners' own source, because a registry that a new listener does not have to touch is a
- * registry that stops being true.
+ * Two properties, and neither is "the current listener's patient name is redacted" - that is one string on one day:
+ *
+ *  - **the function fails closed**: an unrecognised parameter is dropped before interpolation, so a listener that adds `patient_nickname` tomorrow
+ *    cannot leak it whether or not anyone classifies it;
+ *  - **every event is covered by construction**: `NOTIFICATION_EVENTS` is a `Record` over an exhaustive union, so a new activity, bill or campaign
+ *    kind is a compile error until its keys are registered, and this test walks that registry rather than a list in the file.
+ *
+ * A source scan was tried here first and removed: it was blind to shorthand (`params: { patient, user }`), it went red on a colon inside a free-text
+ * value for the wrong reason, and its file list was hardcoded so a new listener was never scanned. A false floor is worse than no floor - the first
+ * person who hits a false red deletes the test.
  */
 const SENTINEL_NAME = 'Zxq Patientname';
 const SENTINEL_AR = 'زكف المريض';
 const SENTINEL_PHONE = '+201000009999';
 
 
-/** The `{ ... }` after each `params:` in `source`, brace-balanced so a nested object does not end the match early. */
-const paramObjects = (source: string): string[] => {
-  const found: string[] = [];
-  for (const start of source.matchAll(/params:\s*\{/g)) {
-    let depth = 0;
-    const from = (start.index ?? 0) + start[0].length - 1;
-    for (let i = from; i < source.length; i += 1) {
-      if (source[i] === '{') depth += 1;
-      else if (source[i] === '}') {
-        depth -= 1;
-        if (depth === 0) {
-          found.push(source.slice(from + 1, i));
-          break;
-        }
-      }
-    }
-  }
-  return found;
-};
-
-const everyKey = [
-  ...Object.values(APPOINTMENT_KEYS),
-  ...Object.values(BULK_KEYS),
-  MESSAGE_FAILED_KEYS, FAILED_SUMMARY_KEYS, CAMPAIGN_COMPLETED_KEYS, CAMPAIGN_CANCELLED_KEYS,
-];
+const everyKey = Object.values(NOTIFICATION_EVENTS);
 
 describe('a native surface shows no patient (#826)', () => {
   it('renders every event without the patient, the phone or the free-text reason, even when the row carries them', () => {
@@ -57,6 +35,7 @@ describe('a native surface shows no patient (#826)', () => {
       time: '10:00',
     };
 
+    expect(everyKey.length).toBeGreaterThanOrEqual(28);
     for (const keys of everyKey) {
       const rendered = nativeRender(
         { title_key: keys.title_key, body_key: keys.body_key, params, action_url: '/appointments?date=2026-12-26', id: 'n1', event_key: 'k1' },
@@ -72,33 +51,10 @@ describe('a native surface shows no patient (#826)', () => {
     }
   });
 
+
   it('fails closed: a parameter it does not recognise is dropped, not passed through', () => {
     // The key a future listener would add without thinking about the lock screen.
     expect(nativeParams({ count: 2, patient_nickname: SENTINEL_NAME, appointment_note: SENTINEL_NAME })).toEqual({ count: 2 });
   });
 
-  it('every parameter the listeners write is either native-safe or classified with a reason', () => {
-    // Read the listeners themselves: a parameter added there and classified nowhere fails here, which is the only version of this test that
-    // survives the next person who writes a listener.
-    const dir = path.resolve(__dirname, '../../src/modules/notification');
-    const files = ['notification.listeners.ts', 'notification.bills.ts', 'notification.activity.ts'];
-    const seen = new Map<string, string[]>();
-
-    for (const file of files) {
-      const source = fs.readFileSync(path.join(dir, file), 'utf8');
-      for (const body of paramObjects(source)) {
-        // Top-level keys only: a nested `{ name, name_ar }` inside `patient` belongs to the key that holds it, which is why the object is
-        // brace-balanced before its keys are read rather than matched with a regular expression that guesses where it ends.
-        for (const key of body.matchAll(/(?:^|[,{\s])([a-z_][a-z0-9_]*)\s*:/g)) {
-          const name = key[1];
-          seen.set(name, [...(seen.get(name) ?? []), file]);
-        }
-      }
-    }
-
-    const unclassified = [...seen.keys()].filter((key) => !NATIVE_PARAMS.has(key) && !(key in NOT_NATIVE_PARAMS));
-    expect(unclassified).toEqual([]);
-    // And the check has teeth: the listeners do write parameters, so an empty scan cannot pass it.
-    expect(seen.size).toBeGreaterThan(3);
-  });
 });
