@@ -446,11 +446,28 @@ while ((Get-Date) -lt $backupDeadline) {
 if ($null -eq $backupResult) {
   Fail 3 'the service to answer a backup_now request' ('no result for ' + $backupRequest + ' in ' + $resultsDir) 'The service claims requests between runs and writes a result for each. No result means it never claimed it: read its log, and `Recovery\requests` for the file.'
 }
-if ($backupResult.state -ne 'applied') {
-  Fail 3 'the service to run the backup it was asked for' ([string]$backupResult.state + ' / ' + [string]$backupResult.detail) ('The result is at ' + $resultsDir + ', and the next step it names is: ' + [string]$backupResult.next_step)
-}
-if ([string]$backupResult.detail -notlike '*success*') {
-  Fail 3 'the run the service performed to have succeeded' ([string]$backupResult.detail) 'The service answers with the run it performed; a run that failed here is the service account failing, which is the thing this assertion exists for.'
+if ($backupResult.state -ne 'applied' -or [string]$backupResult.detail -notlike '*success*') {
+  # The summary line is not enough to act on, and the first run of this assertion proved it: it said `upload-document, documents: 0`, which is the same
+  # sentence whether the account could not read a document or could not write the target. So a failure here carries the service's own log and the ACL of
+  # the directory the run died in, because those two answers are the whole diagnosis and neither is in the summary.
+  $evidence = ''
+  $logsDir = Join-Path $DataRoot 'Logs'
+  foreach ($name in @('clinic-recovery.err.log', 'clinic-recovery.out.log', 'clinic-recovery.log')) {
+    $logFile = Join-Path $logsDir $name
+    if (Test-Path -LiteralPath $logFile) {
+      $evidence = $evidence + "`n--- " + $logFile + " (last 40 lines) ---`n" + ((Get-Content -LiteralPath $logFile -Tail 40) -join "`n")
+    }
+  }
+  if ($evidence -eq '') { $evidence = "`n(no service log under " + $logsDir + ")" }
+  $filesDir = Join-Path $TargetDir 'files'
+  $aclText = 'the files directory does not exist yet'
+  if (Test-Path -LiteralPath $filesDir) {
+    $aclText = (Invoke-Native -Exe 'icacls.exe' -ArgList @($filesDir) -Quiet).Output
+  }
+  # The state file, read directly: `Get-RecoveryStatus` fails the step when it cannot parse its answer, and a failure path must not be able to fail.
+  $stateText = '(no state file at ' + $stateFile + ')'
+  if (Test-Path -LiteralPath $stateFile) { $stateText = (Get-Content -LiteralPath $stateFile -Raw) }
+  Fail 3 'the run the service performed to have succeeded' ([string]$backupResult.state + ' / ' + [string]$backupResult.detail) ('The result is at ' + $resultsDir + '. The service''s log and the ACL of ' + $filesDir + ' follow, because a run that dies on a document after uploading the dump is either the account or the fixture, and the summary line cannot say which.' + $evidence + "`n--- icacls " + $filesDir + " ---`n" + $aclText + "`n--- state ---`n" + $stateText)
 }
 $serviceDumpsAfter = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
 $newDumps = @($serviceDumpsAfter | Where-Object { $serviceDumpsBefore -notcontains $_ })
