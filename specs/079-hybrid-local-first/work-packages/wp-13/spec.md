@@ -45,7 +45,7 @@ Every "confirmed" below was read from the file; every "missing" says how it was 
 1. **A consolidated answer across a group's clinics**, for a person entitled to more than one: the same figures, summed and comparable, with the clinic always named.
 2. **The isolation proof, as a test**: a person entitled to one clinic cannot obtain a consolidated answer for another, cannot infer a figure by differencing two totals, and a group's consolidation contains no row from a clinic they are not entitled to. This is the case T046 consumes, so its name and its assertions are the qualification, not a smoke test.
 
-**OD-30 gates T082 and is the owner's.** The master plan records it as "separate specification and privacy review" before "cross-organization consolidation" (`master-plan-r3.md:3054`). This document does not settle it. What T081 can do without it: everything in §3, which never leaves one clinic. What cannot be built until it is answered: §4's consolidation, and the shape of the consent or entitlement a group's owner needs.
+**OD-30 is answered: no cross-clinic consolidation for now.** The owner decided on 26 December 2026 that reporting stays single-clinic, because the data belongs to the clinic and one clinic's owner never sees figures drawn from another's. So T082-01 and T082-02 stay specified and unbuilt rather than blocked, and nothing in this package builds a consolidated answer. What that leaves standing: §3's composition, which never leaves one clinic, and §4.2's isolation proof, which is the case that must pass unchanged if the answer is ever revisited - a "no for now" is not a reason to delete the proof that the boundary holds.
 
 ## 5. What this slice deliberately does not do
 
@@ -55,14 +55,14 @@ No change to a report's figures, no new route, no schema change, no client scree
 
 | Question | State | What this slice does about it |
 |---|---|---|
-| **OD-30 — cross-organisation reporting** | Open. The master plan requires a separate specification and a privacy review | T082's consolidation is specified only to the point where the question begins; §4 says what is gated and what is not |
+| **OD-30 — cross-organisation reporting** | **Answered: no, for now** (owner, 26 December 2026). Reporting stays single-clinic | T082-01/02 stay specified and unbuilt; §4 records the answer, and §4.2's isolation proof stays the case that must pass if it is revisited |
 | **T070 (grandfathering, refunds)** | Not built; behind T129/T130/T066 | Recorded as an inherited prerequisite for T081's implementation, not as a reason to park the specification. The dashboard reads what exists; if T070 changes a refund's shape, the composition changes and the isolation proof does not |
 | **T080 (departments)** | On master (`#788`) | Nothing is blocked |
 | Is the unit a branch or a clinic? | **Decided here: both, and the screen says which.** Every figure today is a branch's; a clinic's figure is the sum of its branches, and a group's is the sum of its clinics. The label is part of the answer, so a number cannot be read at the wrong level |
 
 ## 7. Acceptance for this slice
 
-Every "confirmed" claim above cites a path read at `c2a59b97`; every "missing" claim says how it was checked; OD-30 is put to the owner as the decision it is rather than settled here; and T070's absence is recorded as an inherited prerequisite.
+Every "confirmed" claim above cites a path read at `c2a59b97`; every "missing" claim says how it was checked; OD-30 is recorded with the owner's answer of 26 December 2026 rather than left open; and T070's absence is recorded as an inherited prerequisite.
 
 ## 8. What is still owed by WP-13
 
