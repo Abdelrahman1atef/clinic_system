@@ -1,5 +1,6 @@
 import { body, param, query } from 'express-validator';
 import { msg, optionalString, requiredString, uuidParam } from '../../shared/validation';
+import { ORDER_STATUSES, REQUEST_STATUSES } from './procurement.domain';
 
 /** 079 WP-18 T108/T109: the field shapes. Money and quantities arrive as strings of digits and become BigInt in the service. */
 
@@ -37,17 +38,17 @@ const isoDate = (field: string, optional = false) =>
   (optional ? body(field).optional({ values: 'null' }) : body(field)).isISO8601().withMessage(msg('validation.invalid_value', field));
 
 /**
- * Only the statuses a request can actually hold. `quoting` and `awarded` were offered here and written by nothing, so a filter
- * that used either of them returned an empty list that read as "no requests" rather than "no such state". A real `quoting`
- * state is a product decision; until it exists, the filter does not pretend to it.
+ * The filter offers only the statuses the lifecycle writes, and takes them from `procurement.domain.ts` rather than repeating
+ * them: `quoting` and `awarded` on a request, and `pending_approval` and `cancelled` on an order, are values no code writes, so
+ * a filter of one of them answered an empty list that read as "nothing here" rather than "no such state" (#858). One
+ * vocabulary, in the module that decides the rules.
  */
 export const validateListRequests = [
-  query('status').optional().isIn(['draft', 'submitted', 'converted', 'cancelled']).withMessage(msg('validation.invalid_value', 'status')),
+  query('status').optional().isIn([...REQUEST_STATUSES]).withMessage(msg('validation.invalid_value', 'status')),
 ];
 
-/** The order statuses the lifecycle writes: draft, approved, committed (cancelled is T112's). */
 export const validateListOrders = [
-  query('status').optional().isIn(['draft', 'pending_approval', 'approved', 'committed', 'cancelled']).withMessage(msg('validation.invalid_value', 'status')),
+  query('status').optional().isIn([...ORDER_STATUSES]).withMessage(msg('validation.invalid_value', 'status')),
 ];
 
 export const validateRequestId = [uuidParam('id')];

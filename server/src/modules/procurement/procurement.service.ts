@@ -30,7 +30,13 @@ import {
  * (its totals) both did. The convention everywhere else in this codebase is a decimal string for money and milli-units, and
  * this makes the read paths speak it. A Date becomes the ISO string it would have become anyway, so nothing else changes.
  */
-const jsonSafe = <T>(value: T): T => JSON.parse(JSON.stringify(value, (_key, inner) => (typeof inner === 'bigint' ? inner.toString() : inner))) as T;
+type JsonSafe<T> = T extends bigint ? string
+  : T extends Date ? string
+  : T extends readonly (infer U)[] ? JsonSafe<U>[]
+  : T extends object ? { [K in keyof T]: JsonSafe<T[K]> }
+  : T;
+const jsonSafe = <T>(value: T): JsonSafe<T> =>
+  JSON.parse(JSON.stringify(value, (_key, inner) => (typeof inner === 'bigint' ? inner.toString() : inner))) as JsonSafe<T>;
 
 export type RequestLineInput = {
   catalog_item_id?: string | null;
@@ -201,7 +207,7 @@ export const createOrder = async (
     if (request.status === 'cancelled') {
       throw new AppError(409, 'procurement.request_cancelled', [{ field: 'request_id', key: 'procurement.request_cancelled' }]);
     }
-    if (request.awarded_quote_id || request.status === 'awarded' || request.status === 'converted') {
+    if (request.awarded_quote_id || request.status === 'converted') {
       throw new AppError(409, 'procurement.request_already_converted', [{ field: 'request_id', key: 'procurement.request_already_converted' }]);
     }
     if (request.status !== 'submitted' && request.status !== 'quoting') {

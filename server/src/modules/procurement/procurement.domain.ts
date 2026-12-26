@@ -79,7 +79,16 @@ export type OrderApprovalState = {
   approved_revision_no?: number | null;
 };
 
-export const ORDER_STATUSES = ['draft', 'pending_approval', 'approved', 'committed', 'cancelled'] as const;
+/**
+ * The order statuses the lifecycle writes: an order is created `draft`, a decision makes it `approved` (or puts it back to
+ * `draft` when the revision is rejected), and a commit makes it `committed`. `pending_approval` and `cancelled` belong to the
+ * wider vocabulary this package describes - nothing raises an order into a pending state, and cancelling an order is T112's -
+ * so neither is offered as a filter value that could never match (#858).
+ */
+export const ORDER_STATUSES = ['draft', 'approved', 'committed'] as const;
+
+/** The request statuses the lifecycle writes: created, sent, turned into an order, or cancelled (#858). */
+export const REQUEST_STATUSES = ['draft', 'submitted', 'converted', 'cancelled'] as const;
 
 /**
  * OD-24: the guard that makes "approved" mean "this version of this order". It returns nothing on success and throws the

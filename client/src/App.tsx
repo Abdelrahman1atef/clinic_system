@@ -78,6 +78,7 @@ const AccountingPayerReview = lazy(() => import('./components/accounting/Account
 const AccountingPayroll = lazy(() => import('./components/accounting/AccountingPayroll'));
 const AccountingOperations = lazy(() => import('./components/accounting/AccountingOperations'));
 const InventoryPurchasing = lazy(() => import('./components/accounting/InventoryPurchasing'));
+const PurchasingWorkspace = lazy(() => import('./components/procurement/PurchasingWorkspace'));
 const AccountingReports = lazy(() => import('./components/accounting/AccountingReports'));
 const AccountingCostAllocations = lazy(() => import('./components/accounting/AccountingCostAllocations'));
 // v1.63.13 (MVP §12 rule 47): the cash counts and their review (Cash Counts Read).
@@ -250,6 +251,9 @@ export function AppRoutes() {
         <Route path="billing/accounting/payroll" element={<RequirePermission permission="accounting_payroll:read"><LazyPage><AccountingPayroll /></LazyPage></RequirePermission>} />
         <Route path="billing/accounting/operations" element={<RequirePermission permission="accounting:read"><LazyPage><AccountingOperations /></LazyPage></RequirePermission>} />
         <Route path="billing/accounting/inventory" element={<RequirePermission permission={['inventory:read', 'procurement:read']}><LazyPage><InventoryPurchasing /></LazyPage></RequirePermission>} />
+        {/* 079 WP-18: the purchasing lifecycle the API has had since #737 and no screen could reach. Read opens it; the
+            writes inside it are gated again by `procurement:prepare`, and the server refuses either way. */}
+        <Route path="billing/purchasing" element={<RequirePermission permission="procurement:read"><LazyPage><PurchasingWorkspace /></LazyPage></RequirePermission>} />
         <Route path="billing/accounting/reports" element={<RequirePermission permission="accounting:read"><LazyPage><AccountingReports /></LazyPage></RequirePermission>} />
         <Route path="billing/accounting/cost-allocations" element={<RequirePermission permission="accounting:read"><LazyPage><AccountingCostAllocations /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices/:id" element={<RequirePermission permission="invoices:read"><LazyPage><Invoice /></LazyPage></RequirePermission>} />
