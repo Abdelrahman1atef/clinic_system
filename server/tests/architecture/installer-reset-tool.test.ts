@@ -90,7 +90,7 @@ describe('the setup states the reset tool is there only after checking it (#674)
 
   it('lets the recovery-code sentence follow the check rather than asserting it', () => {
     // The sentence is a variable set by WriteResetTool in both of its branches: what was copied, or what is missing.
-    expect(resetTool).toContain('StrCpy $ResetToolNote "This setup puts the tool in $ClinicHost\\bin."');
+    expect(resetTool).toContain('StrCpy $ResetToolNote "This setup puts the reset tool in $ClinicHost\\bin: run reset-admin.cmd there, and Windows asks for administrator rights when it does."');
     expect(resetTool).toContain('StrCpy $ResetToolNote "The tool that uses this code could not be copied onto this computer: $ResetToolMissing');
     expect(messages).toMatch(/LangString MsgRecoveryCode \$\{LANG_ENGLISH\} "[^"]*\$ResetToolNote"/);
     expect(messages).toMatch(/LangString MsgRecoveryCode \$\{LANG_ARABIC\} "[^"]*\$ResetToolNote"/);

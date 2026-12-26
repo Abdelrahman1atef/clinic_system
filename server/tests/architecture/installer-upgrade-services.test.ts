@@ -23,7 +23,9 @@ const INSTALLER = path.resolve(__dirname, '../../../desktop/installer/installer.
 const script = fs.readFileSync(INSTALLER, 'utf8');
 const lines = script.split('\n');
 
-const SERVICES = ['clinic-gateway', 'clinic-worker', 'clinic-api', 'kelancare-postgres'];
+// The five the installation registers. `clinic-recovery` was missing from the uninstaller entirely (#741), so it is named here with the rest: the guard
+// counts what the non-upgrade branch deregisters, and a service the list does not know about is a service that can be left behind without a red.
+const SERVICES = ['clinic-recovery', 'clinic-gateway', 'clinic-worker', 'clinic-api', 'kelancare-postgres'];
 
 /** The branch that decides whether this pass is an upgrade: `{ start, elseAt, end }` line indexes (0-based), or null when it is not there. */
 const upgradeBranch = (text: string): { start: number; elseAt: number; end: number } | null => {
