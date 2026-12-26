@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { mint, current } from '../../src/modules/installation/installation.service';
+import { mint, current } from '../../src/shared/installation-identity/installation-identity.mint';
 import {
   IDENTIFIER_PATTERN, generateIdentifier, mintRefusal, refusalMessage, signStatement, verifyStatement,
 } from '../../src/shared/installation-identity/installation-identity.rules';

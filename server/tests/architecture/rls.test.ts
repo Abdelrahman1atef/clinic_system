@@ -25,6 +25,9 @@ const EXEMPT = new Set([
   // 035 (§6 rule 28, research R3/R13): a person's sign-in spans clinics — no organisation; the application role has no
   // access to it at all (tests/identity/identity.test.ts proves the REVOKE).
   'identities',
+  // 079 T031-02: one row about the installation itself - its identifier and the public half of its key - with no organisation column, so there
+  // is nothing for a row-level policy to scope, for the same reason as the recovery state beside it.
+  'installation_identities',
   // 079 T039-01: one row about the installation itself - its recovery mode and the session epoch - with no organisation column, so there is
   // nothing for a row-level policy to scope. This list is about tenancy only; which roles may write the row is a grant question, and today the
   // application role still can (#215).

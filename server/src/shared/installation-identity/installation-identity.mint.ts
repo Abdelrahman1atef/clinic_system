@@ -1,10 +1,14 @@
 import { generateKeyPairSync } from 'crypto';
 import { writeFileSync } from 'fs';
-import * as identity from '../../shared/installation-identity/installation-identity.repository';
-import { ALGORITHM, generateIdentifier, mintRefusal, refusalMessage, type InstallationIdentity } from '../../shared/installation-identity/installation-identity.rules';
+import * as identity from './installation-identity.repository';
+import { ALGORITHM, generateIdentifier, mintRefusal, refusalMessage, type InstallationIdentity } from './installation-identity.rules';
 
 /**
  * T031-02 (079 WP-04, G12): minting the installation's identity, once.
+ *
+ * It lives in `shared/` beside its rules and repository rather than in a module: T031-02 has no HTTP surface, and a module directory
+ * would have to grow five empty layers to satisfy the layering check (`tests/architecture/layering.test.ts`). The registration route
+ * arrives with T031-03, and that is when a module exists to hold it.
  *
  * The key pair is generated on the host and the private half is written to a file the operator names; only the public half reaches the
  * database. That asymmetry is the whole point: a dump restored on another machine carries the identity and cannot prove itself, because the

@@ -3,7 +3,7 @@ loadEnv();
 
 import { installationId } from '../config/env';
 import prisma from '../config/db';
-import { mint } from '../modules/installation/installation.service';
+import { mint } from '../shared/installation-identity/installation-identity.mint';
 
 /**
  * T031-02 (079 WP-04, G12): mint this installation's identity. Run once, on the host, after the database exists.
