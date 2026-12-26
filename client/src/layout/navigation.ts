@@ -117,6 +117,9 @@ export const NAV_SECTIONS: NavSection[] = [
       // Owner ruling of 2026-12-23: the accountant reads inventory and purchasing - either capability's read opens it, and
       // the page itself has no write on it.
       { to: '/billing/accounting/inventory', labelKey: 'accounting.inventory.title', icon: Layers, permissions: ['inventory:read', 'procurement:read'], tier: 'occasional' },
+      // 079 WP-18: the second row the section was cut for - the requests, the quotes and the orders, which had an API since #737
+      // and no way in. Purchasing Read opens it; starting a request or approving a revision asks for procurement:prepare inside.
+      { to: '/billing/purchasing', labelKey: 'procurement.title', icon: ClipboardList, permissions: ['procurement:read'], tier: 'occasional' },
     ],
   },
   {

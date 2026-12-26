@@ -167,6 +167,7 @@
   "POST /api/v1/procurement/orders/:id/commit": "recorded by the procurement service as `procurement_order`, inside the write's own transaction",
   "POST /api/v1/procurement/orders/:id/revisions": "recorded by the procurement service as `procurement_order_revision`, inside the write's own transaction",
   "POST /api/v1/procurement/requests": "recorded by the procurement service as `procurement_request`, inside the write's own transaction",
+  "POST /api/v1/procurement/requests/:id/cancel": "recorded by the procurement service as `procurement_request`, inside the write's own transaction",
   "POST /api/v1/procurement/requests/:id/order": "recorded by the procurement service as `procurement_order` and `procurement_request`, inside the write's own transaction",
   "POST /api/v1/procurement/requests/:id/quotes": "recorded by the procurement service as `procurement_quote`, inside the write's own transaction",
   "POST /api/v1/procurement/requests/:id/submit": "recorded by the procurement service as `procurement_request`, inside the write's own transaction",
