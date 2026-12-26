@@ -25,6 +25,10 @@ const EXEMPT = new Set([
   // 035 (§6 rule 28, research R3/R13): a person's sign-in spans clinics — no organisation; the application role has no
   // access to it at all (tests/identity/identity.test.ts proves the REVOKE).
   'identities',
+  // 079 WP-07 T130-01 (#872): a price revision of a platform plan, not a clinic's row - it carries no `organization_id` and no clinic can read it, for the
+  // same reason `plans` is exempt above: the commercial catalogue is the platform's, and the offer a clinic is quoted is a row about that catalogue rather
+  // than about the clinic. If a revision ever gains a tenant column, this entry is wrong and the table needs RLS instead.
+  'plan_offer_revisions',
   // 079 T031-02: one row about the installation itself - its identifier and the public half of its key - with no organisation column, so there
   // is nothing for a row-level policy to scope, for the same reason as the recovery state beside it.
   'installation_identities',

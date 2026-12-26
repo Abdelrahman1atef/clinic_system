@@ -4794,8 +4794,37 @@ model Plan {
   changes_from  OrganizationPlanChange[] @relation("PlanFrom")
   subscriptions Subscription[]           @relation("SubscriptionPlan")
   scheduled_in  Subscription[]           @relation("SubscriptionScheduledPlan")
+  offer_revisions PlanOfferRevision[]
 
   @@map("plans")
+}
+
+/// 079 WP-07 T130-01 (COMM-11): an immutable offer revision - the price a clinic was quoted, with everything needed to reproduce it: the currency, the
+/// minor-unit scale, the window it was offered in, the market, the tax basis and its rate version, the rounding rule and the term. A plan's own price columns
+/// stay what the console edits; a revision is what a quote, an order or an invoice is bound to, so repricing a plan cannot change a document already issued.
+model PlanOfferRevision {
+  id             String       @id @default(uuid()) @db.Uuid
+  plan_id        String       @db.Uuid
+  revision       Int
+  cycle          BillingCycle
+  price_minor    BigInt
+  currency       String       @db.VarChar(3)
+  minor_digits   Int          @default(2)
+  market         String?      @db.VarChar(2)
+  tax_basis      String?      @db.VarChar(40)
+  tax_rate_bp    Int?
+  rate_version   String?      @db.VarChar(40)
+  rounding_rule  String       @default("half_up") @db.VarChar(40)
+  effective_from DateTime     @db.Timestamptz(6)
+  effective_to   DateTime?    @db.Timestamptz(6)
+  created_by     String?      @db.Uuid
+  created_at     DateTime     @default(now()) @db.Timestamptz(6)
+
+  plan Plan @relation(fields: [plan_id], references: [id])
+
+  @@unique([plan_id, cycle, revision])
+  @@index([plan_id, cycle, effective_from])
+  @@map("plan_offer_revisions")
 }
 
 model OrganizationPlanChange {

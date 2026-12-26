@@ -526,7 +526,9 @@
     "installation_unknown": "No installation with that identifier has been minted here",
     "installation_registered_elsewhere": "That installation is registered to another clinic",
     "organization_already_registered": "That clinic already hosts another installation",
-    "installation_not_registered": "That installation is not registered to a clinic"
+    "installation_not_registered": "That installation is not registered to a clinic",
+    "offer_expired": "This offer has expired. Ask for a current quote before confirming.",
+    "offer_revision_order": "An offer revision must start after the one it replaces."
   },
   "messages": {
     "care_episode_taken_over": "Visit responsibility transferred successfully.",
