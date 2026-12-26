@@ -142,6 +142,7 @@ describe('<RestoreCard>', () => {
       documents_since_backup: null,
       api_ready: null,
       space: null,
+      pre_restore_backup: null,
       in_progress: true,
     };
     show(options(), running);
