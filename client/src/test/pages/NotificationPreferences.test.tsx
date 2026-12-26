@@ -28,8 +28,13 @@ const LIST: notificationsApi.NotificationPreference[] = [
   preference({ type: 'alert', enabled: true, switchable: false }),
 ];
 
-const refusal = (code: string, message: string) =>
-  new ApiError(422, message, {}, undefined, undefined, undefined, [{ field: 'type', message, code }]);
+/**
+ * What the server answers for a fixed type: **400** from `validationError`, with a localised message written from its key and **no `code`** -
+ * `error.middleware.ts` adds `code` only when the field failure has one. The fixture is built from that shape rather than from a 422 with a
+ * code the route cannot produce, which would have made the case pass whatever the screen did.
+ */
+const refusal = (message: string) =>
+  new ApiError(400, message, {}, undefined, undefined, undefined, [{ field: 'type', message }]);
 
 const renderScreen = () => renderPage(<NotificationPreferences />, { route: '/settings/notifications', path: '/settings/notifications' });
 const toggleIn = (type: string) => within(screen.getByTestId(`preference-${type}`)).getByRole('checkbox');
@@ -73,9 +78,10 @@ describe('<NotificationPreferences>', () => {
     expect(toggleIn('system')).toBeChecked();
   });
 
-  it('puts a refused change back and says which one was refused', async () => {
-    // The server refuses a fixed type with a stable code; the screen must not leave the switch looking saved.
-    vi.mocked(notificationsApi.setPreference).mockRejectedValueOnce(refusal('notification.type_not_switchable', 'This clinic always sends this one'));
+  it('puts a refused change back and shows the sentence the server sent', async () => {
+    // The server refuses a fixed type with a 400 and a localised message and no code; the screen must not leave the switch looking saved,
+    // and must show that sentence rather than a code it invented.
+    vi.mocked(notificationsApi.setPreference).mockRejectedValueOnce(refusal('This clinic always sends this one: somebody has to act on it.'));
     renderScreen();
 
     await waitFor(() => expect(toggleIn('appointment')).toBeInTheDocument());
@@ -83,6 +89,7 @@ describe('<NotificationPreferences>', () => {
 
     await waitFor(() => expect(toggleIn('appointment')).toBeChecked());
     expect(notificationsApi.setPreference).toHaveBeenCalledWith('appointment', false);
+    expect(await screen.findByText('This clinic always sends this one: somebody has to act on it.')).toBeInTheDocument();
   });
 
   it('shows why the list is missing, and reads it again on retry', async () => {

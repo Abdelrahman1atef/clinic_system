@@ -79,8 +79,11 @@ export const preferences = async (): Promise<NotificationPreference[]> =>
   (await api.get<{ items: NotificationPreference[] }>('/notifications/preferences')).data.items;
 
 /**
- * Sets one type's choice. A type in the fixed set answers 422 with `notification.type_not_switchable` - a stable code, so the screen
- * reads the code and not the sentence.
+ * Sets one type's choice.
+ *
+ * A type in the fixed set is refused with **400** from `validationError`, and the refusal carries a localised `message` written from its
+ * key and **no `code`**: `error.middleware.ts` adds `code` only when the field failure has one, and this one does not. So a caller shows
+ * the message it was given and does not branch on a code - branching on a field the server does not send is a branch that never runs.
  */
 export const setPreference = async (type: NotificationType, enabled: boolean): Promise<NotificationPreference> =>
   (await api.put<NotificationPreference>(`/notifications/preferences/${type}`, { enabled })).data;

@@ -11,8 +11,11 @@ import { Alert, Button, PageHeader, Toggle, useToast } from '../components/ui';
  *
  * The screen draws the server's list and the server's `switchable`, and decides nothing itself: a type the clinic needs somebody to
  * act on (a patient message that failed, a bill to collect) arrives `switchable: false` and stays on, with the reason shown beside it
- * rather than a switch that would be refused. Toggling is optimistic and reverts on refusal, because the one refusal that matters -
- * `notification.type_not_switchable` - is a stable code the screen reads, not a sentence it parses.
+ * rather than a switch that would be refused.
+ *
+ * Toggling is optimistic and reverts on refusal, because a switch that moved and stayed moved would tell this person they had been
+ * heard when the clinic had refused. The refusal is whatever the server answered - a **400 with a localised message and no `code`** for
+ * a fixed type - so the screen shows that message; it does not read a code, because this failure does not carry one.
  *
  * What a reader should check by eye, since no case in this repository renders it in a browser: the four rows and their order, a fixed
  * row's toggle that does not move and its explanation, a switchable row that stays where it was put after a reload, and the banner with
