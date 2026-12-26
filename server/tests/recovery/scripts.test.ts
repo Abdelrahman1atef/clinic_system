@@ -389,7 +389,48 @@ describe('the backup shell outside the image', () => {
       const env = { ...process.env, PATH: `${path.join(dir, 'bin')}:${process.env.PATH ?? ''}` };
       const run = spawnSync('sh', [path.join(BACKUP, 'restore-documents.sh'), files, key, destination], { env, encoding: 'utf8' });
       expect(run.status).not.toBe(0);
-      expect(run.stderr).toContain(`cannot create the destination ${destination}`);
+      // The same record the documents loop uses (`dir_failure_record`): the path and its length, the write probe, the stat, the SID and the owner.
+      expect(run.stderr).toContain(`cannot create ${destination}`);
+      expect(run.stderr).toContain(`write probe in ${dir} rc=0`);
+      expect(run.stderr).toContain('shell SID: ');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('records the identity, the owner and a write probe when a document directory cannot be made, not just the sentence', () => {
+    // This is the case that closed the identity question on the Windows leg: `mkdir -p` failed on a path the same account had just written two levels up,
+    // and the run's own line could not say who the shell was or whether the destination was writable at all. The failure now carries the argument and its
+    // length, a write probe in the destination (removed again), the destination's stat, the shell's SID and the destination's owner.
+    //
+    // Fixture: the destination exists and is writable, and the first component of the document's own path is a regular file - so `make_dir` fails on the
+    // name, not on permission. The probe's rc therefore has to be 0, which is the distinction the line exists to make.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'restore-documents-record-'));
+    try {
+      fs.mkdirSync(path.join(dir, 'bin'));
+      // The fetch has to actually land a file: the loop below only runs over what was copied, and a no-op `rclone` would report a restore of nothing.
+      fs.writeFileSync(path.join(dir, 'bin', 'rclone'), '#!/bin/sh\ncp -a "$2"/. "$3"/\n', { mode: 0o755 });
+      fs.writeFileSync(path.join(dir, 'bin', 'age'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      const key = path.join(dir, 'clinic.age.key');
+      fs.writeFileSync(key, 'AGE-SECRET-KEY-1\n');
+      const files = path.join(dir, 'files');
+      fs.mkdirSync(path.join(files, 'photo'), { recursive: true });
+      fs.writeFileSync(path.join(files, 'photo', 'pic.png.age'), 'not really encrypted\n');
+      const destination = path.join(dir, 'dest');
+      fs.mkdirSync(destination);
+      fs.writeFileSync(path.join(destination, 'photo'), 'a file where the directory has to go\n');
+      const env = { ...process.env, PATH: `${path.join(dir, 'bin')}:${process.env.PATH ?? ''}` };
+      const run = spawnSync('sh', [path.join(BACKUP, 'restore-documents.sh'), files, key, destination], { env, encoding: 'utf8' });
+      expect(run.status).not.toBe(0);
+      const line = run.stderr;
+      expect(line).toContain(`cannot create ${path.join(destination, 'photo')}`);
+      expect(line).toMatch(/\(\d+ chars\)/);
+      expect(line).toContain(`write probe in ${destination} rc=0`);
+      expect(line).toContain(`${destination} stat: `);
+      expect(line).toContain('shell SID: ');
+      expect(line).toContain(`${destination} owner: `);
+      // The probe is a file made and removed, not a leftover in the clinic's document directory.
+      expect(fs.readdirSync(destination)).toEqual(['photo']);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -449,7 +490,13 @@ describe('the backup shell outside the image', () => {
     // coreutils 9.0. A clinic runs these scripts through Git for Windows' bash, which is that same shell, so this is not an artefact of the runner.
     //
     // `restore-documents.sh` makes its directories one component at a time through `make_dir`, which is a workaround for that tool, not a better way to
-    // make a directory. This case is the guard: a new `mkdir -p` in a shipped shell script is refused here rather than found by a clinic.
+    // make a directory. This case is the guard: a new `mkdir -p` in one of these scripts is refused here rather than found by a clinic.
+    //
+    // The list is the scripts that run where that shell is, and nothing else: the seven the backup bundle and the recovery service invoke, plus the two
+    // the Windows installer runs on the clinic's own machine (`deploy/local/start.sh`, `deploy/local/trust-root.sh`). Deliberately outside it, because
+    // their paths are Linux paths inside a container or inside the Docker drill: `deploy/backup/rehearse-local.sh`, the grafana entrypoint,
+    // `deploy/scripts/deploy.sh`, `rollback.sh`, the web entrypoint, and the test fixtures. If one of those ever runs on a clinic machine, it belongs in
+    // this list first.
     // `deploy/local/start.sh` is here because the Windows installer runs it on the clinic's own machine (`install-clinic.ps1` step 5) - the one shipped
     // script that is not part of the backup bundle and still runs where the shell is Git for Windows'.
     const repo = path.resolve(__dirname, '../../..');
@@ -462,6 +509,7 @@ describe('the backup shell outside the image', () => {
       'deploy/backup/rehearsal-record.sh',
       'deploy/backup/einvoice-submission-basis.sh',
       'deploy/local/start.sh',
+      'deploy/local/trust-root.sh',
     ];
     const offenders = shipped.filter((file) => /^\s*mkdir\s+-p\b/m.test(code(fs.readFileSync(path.join(repo, file), 'utf8'))));
     expect(offenders).toEqual([]);
