@@ -35,7 +35,10 @@ export const createWarehouse = (data: Prisma.WarehouseUncheckedCreateInput, c?: 
 
 export const updateWarehouse = (id: string, data: Prisma.WarehouseUncheckedUpdateInput, c?: Client) => client(c).warehouse.update({ where: { id }, data });
 
-/** The previous default is cleared in the same transaction that sets the new one, so two defaults never coexist for a reader to see. */
+/**
+ * The previous default is cleared in the same transaction that sets the new one - under the branch's advisory lock, so two concurrent swaps queue
+ * instead of interleaving - so a reader sees the old default until the swap commits and never sees none.
+ */
 export const clearWarehouseDefaults = (organization_id: string, branch_id: string, exceptId?: string, c?: Client) =>
   client(c).warehouse.updateMany({ where: { organization_id, branch_id, is_default: true, ...(exceptId ? { id: { not: exceptId } } : {}) }, data: { is_default: false } });
 
