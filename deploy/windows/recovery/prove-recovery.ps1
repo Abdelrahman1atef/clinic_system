@@ -12,12 +12,15 @@
                         on the "stick" (a directory outside the install root), and nothing on the machine that can open the backups
     2  the service      installed by install-recovery-service.ps1, with the ACLs read back - and, in the same step, assert-service-access.ps1 run while
                         all three services are running, which is the only moment the recovery account's negative rows can be performed
-    3  a real backup    `clinic-recovery once` writes an encrypted dump, its manifest, the heartbeat and a state file - and `status` says ok
+    3  the clinic       `dist/cli/bootstrap.js` creates an organisation, a branch and an owner the way a real installer does, then `clinic-recovery once`
+                        writes an encrypted dump, its manifest, the heartbeat and a state file - and `status` says ok
     4  the disk gone    the target directory is removed and the next run refuses *before* the dump, records backup-target, flips the heartbeat to
                         failed, and `status` fails with the disk named. A second failure makes it `blocked`
     5  the key check    `check-key` proves the private key opens the newest dump and records the date
     6  the rehearsal    `rehearse` restores into a scratch database, verifies it, writes the record, and drops the scratch database
-    7  the clean-up     the service is stopped and the scratch database is gone
+    7  a restore        a patient written after the backup, a restore request published the way the API publishes one, the swap, the row gone, the
+                        clinic's users back, the kept copy openable, and the API answering on the restored database
+    8  the clean-up     the service is stopped and the scratch database is gone
 
   What this cannot prove, and does not claim: SmartScreen and Defender reputation, how long an install takes on a clinic's hardware, and what the
   service does across a real reboot (the runner is destroyed instead). Those are named in the README and in the pull request.
@@ -40,11 +43,16 @@ param(
   # restore. At 45 minutes the backup outlived the job and the job was the thing that failed, so nobody ever heard the child say what was wrong.
   [int]$BackupTimeoutMinutes = 10,
   [int]$RehearsalTimeoutMinutes = 10,
-  [int]$KeyCheckTimeoutMinutes = 2
+  [int]$KeyCheckTimeoutMinutes = 2,
+  # T092: the restore's own bound, and the one that matters most on this runner. Stage 7 waits fifteen minutes for the service to file a record; if the
+  # service is still restoring when that runs out, the stage fails with nothing in the record to read. Set below the wait, the service abandons the
+  # restore itself, rolls it back and writes the refusal into the record - so a red job says what happened instead of going quiet. Ten minutes is twice
+  # the longest restore this suite has seen and half the clinic default of 90, which was longer than the whole job.
+  [int]$RestoreTimeoutMinutes = 10
 )
 
 $ErrorActionPreference = 'Stop'
-$script:Total = 7
+$script:Total = 8
 $script:Started = Get-Date
 $script:StageStarted = $null
 $script:StageNumber = 0
@@ -112,6 +120,23 @@ function Get-DotEnvValue {
     if ($line -match ('^' + [regex]::Escape($Key) + '=(.*)$')) { return $Matches[1].Trim() }
   }
   return ''
+}
+
+# The installation's `.env`, into this process's environment. The product's CLIs read their configuration from the environment the service runs with, and
+# a proof that passed them one variable at a time would be a proof that keeps a second list of what the installation needs - and the day that list is
+# short, the CLI fails on a variable the installation has. Values are set as they are read; nothing is rewritten.
+function Import-DotEnv {
+  param([string]$Path)
+  foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
+    if ($line -match '^\s*#' -or $line -match '^\s*$') { continue }
+    if ($line -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
+      $value = $Matches[2].Trim()
+      if ($value.Length -ge 2 -and (($value.StartsWith('"') -and $value.EndsWith('"')) -or ($value.StartsWith("'") -and $value.EndsWith("'")))) {
+        $value = $value.Substring(1, $value.Length - 2)
+      }
+      Set-Item -Path ('Env:' + $Matches[1]) -Value $value
+    }
+  }
 }
 
 # The one door a connection string goes through before psql sees it on this side: the PowerShell twin of `libpqUrl` in
@@ -211,6 +236,7 @@ Say ('                      keys    ' + $KeyMedia)
 $envFile = Join-Path $DataRoot 'Configuration\.env'
 $hostBin = Join-Path $InstallRoot 'Host\bin'
 $cli = Join-Path $BundleRoot 'server\dist\cli\clinic-recovery.js'
+$bootstrapCli = Join-Path $BundleRoot 'server\dist\cli\bootstrap.js'
 $recoveryDir = Join-Path $DataRoot 'Recovery'
 $heartbeat = Join-Path $recoveryDir 'backup-heartbeat'
 $stateFile = Join-Path $recoveryDir 'state.json'
@@ -274,10 +300,13 @@ Say ('    private   ' + $keyFile + ' (outside the installation, as the clinic''s
 # The deadlines, before anything that has one. Written into the .env rather than passed on a command line, because the CLI reads them from there and so
 # does the service: one file, one answer for both, and the proof states the number it is running under instead of assuming the default.
 Say ''
-Say ('    bounds:  backup ' + $BackupTimeoutMinutes + ' min, rehearsal ' + $RehearsalTimeoutMinutes + ' min, key check ' + $KeyCheckTimeoutMinutes + ' min')
+Say ('    bounds:  backup ' + $BackupTimeoutMinutes + ' min, rehearsal ' + $RehearsalTimeoutMinutes + ' min, key check ' + $KeyCheckTimeoutMinutes + ' min, restore ' + $RestoreTimeoutMinutes + ' min')
 Set-DotEnvValue -Path $envFile -Key 'RECOVERY_BACKUP_TIMEOUT_MINUTES' -Value ([string]$BackupTimeoutMinutes)
 Set-DotEnvValue -Path $envFile -Key 'RECOVERY_REHEARSAL_TIMEOUT_MINUTES' -Value ([string]$RehearsalTimeoutMinutes)
 Set-DotEnvValue -Path $envFile -Key 'RECOVERY_KEY_CHECK_TIMEOUT_MINUTES' -Value ([string]$KeyCheckTimeoutMinutes)
+# T092: the restore's bound, set below the fifteen minutes stage 7 waits, so a hang is the service's refusal in the record rather than the stage's
+# timeout with nothing to read. `server/src/recovery/config.ts` reads this key; the clinic default is 90, which is longer than this whole job.
+Set-DotEnvValue -Path $envFile -Key 'RECOVERY_RESTORE_TIMEOUT_MINUTES' -Value ([string]$RestoreTimeoutMinutes)
 
 # 2 - the service, installed
 Head 2 'the service'
@@ -307,8 +336,25 @@ if ($access.Code -ne 0) {
   Fail 2 'every service, as the account it runs as, to reach what the product needs' ('the probe exited ' + $access.Code) 'Its rows are above, and each names the service, the account, the directory and the right. This is the moment the recovery install has just written those ACLs.'
 }
 
-# 3 - a real backup
-Head 3 'a real backup, to the clinic''s disk'
+# 3 - a clinic, and a real backup of it
+Head 3 'a clinic, created by the product, and a real backup of it'
+# T092: the installation has no clinic until somebody makes one, and on this runner nothing does - `native-stack.ps1` brings up PostgreSQL, the schema
+# and the API, and stops there. The restore leg then had nothing to restore and no user to come back, and the honest fix is the product's own creation
+# path, not an INSERT: `dist/cli/bootstrap.js` is what a real installer runs, so what the backup contains is a clinic a real installation would have. A
+# hand-seeded organisation would make the proof pass while testing this file's SQL instead of the product's.
+Import-DotEnv -Path $envFile
+$ownerPasswordFile = Join-Path $env:TEMP ('proof-owner-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
+[System.IO.File]::WriteAllText($ownerPasswordFile, ([guid]::NewGuid().ToString('N') + 'Aa1!'), (New-Object System.Text.UTF8Encoding($false)))
+$env:OWNER_PASSWORD_FILE = $ownerPasswordFile
+Say '    creating the clinic with the product''s own bootstrap (dist/cli/bootstrap.js)'
+$bootstrap = Invoke-Native -Exe 'node.exe' -ArgList @($bootstrapCli, '--org-name', 'Proof Clinic', '--country', 'EG', '--owner-email', 'proof-owner@clinic.example', '--branch-name', 'Main')
+Remove-Item -LiteralPath $ownerPasswordFile -Force -ErrorAction SilentlyContinue
+Remove-Item -Path 'Env:OWNER_PASSWORD_FILE' -ErrorAction SilentlyContinue
+if ($bootstrap.Code -ne 0) {
+  Fail 3 'the product''s bootstrap to create a clinic' ('exit ' + $bootstrap.Code) 'Its own output is above. Without a clinic there is nothing for a backup to contain and nothing for a restore to bring back, so the restore leg would be proving an empty database.'
+}
+Say '    the clinic exists: an organisation, a branch and an owner'
+
 # 079 (the upload blocker of 2026-12-23): a file in the uploads, put there before the backup, so that the run has to read it as the recovery service and
 # the restore has to put it back. Without it this proof backed up an empty directory and could not tell a backup that took the patient's photos from one
 # that silently skipped them - which is what an `(OI)R` grant on `Uploads` does to every file in a subdirectory, because `OI` inherits to files and not
@@ -420,7 +466,9 @@ if ($document.service.account -ne 'NT SERVICE\clinic-recovery') {
 Say ('    the service runs as ' + $document.service.account + ', read from the process itself')
 
 function Publish-RecoveryRequest {
-  param([string]$Operation, [string]$Value)
+  # T092: a restore carries the two strings the service writes into `installation_states` and into its own record. The product publishes them from the
+  # signed-in owner; the proof publishes them from here, because the point of the leg is the service's side of the boundary.
+  param([string]$Operation, [string]$Value, [string]$Operator = '', [string]$Reason = '')
   $id = [guid]::NewGuid().ToString()
   $request = @{
     version = 1
@@ -429,7 +477,10 @@ function Publish-RecoveryRequest {
     value = $Value
     requested_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     requested_by = 'prove-recovery'
-  } | ConvertTo-Json -Compress
+  }
+  if ($Operator -ne '') { $request['operator'] = $Operator }
+  if ($Reason -ne '') { $request['reason'] = $Reason }
+  $request = $request | ConvertTo-Json -Compress
   $temporary = Join-Path $queue ($id + '.tmp')
   [System.IO.File]::WriteAllText($temporary, $request, (New-Object System.Text.UTF8Encoding($false)))
   Move-Item -LiteralPath $temporary -Destination (Join-Path $queue ($id + '.json'))
@@ -465,8 +516,127 @@ if ($reverted -ne $TargetDir) {
 }
 Say ('    the destination was put back to ' + $reverted)
 
-# 7 - the clean-up
-Head 7 'the clean-up'
+
+# 7 - a restore from a backup the product made
+#
+# T092 (#600). The rehearsal proves a backup can be read. This proves the other half: that a clinic which loses its data gets it back through the
+# product's own path - a request in Recovery\requests, the service doing the swap, and the clinic answering afterwards - and that the row written after
+# the backup is gone, which is the only honest way to show a restore restored something rather than left everything alone.
+Head 7 'a restore from a backup the product made'
+$ownerUrl = Get-LibpqUrl (Get-DotEnvValue $envFile 'DATABASE_MIGRATION_URL')
+$bypassUrl = Get-LibpqUrl (Get-DotEnvValue $envFile 'DATABASE_BYPASS_URL')
+if ($ownerUrl -eq '' -or $bypassUrl -eq '') {
+  Fail 7 'the owner and bypass connection strings in the installation''s .env' ('owner=' + $ownerUrl + ' bypass=' + $bypassUrl) 'The restore runs on the owner connection; without it nothing can be swapped.'
+}
+$psqlCandidates = @((Join-Path $DataRoot 'Host\pgsql\bin\psql.exe'), (Join-Path $hostBin '..\pgsql\bin\psql.exe'))
+$psqlExe = $psqlCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if ($null -eq $psqlExe -or -not (Test-Path -LiteralPath $psqlExe)) {
+  Fail 7 'psql.exe to ask the database about the restore' ([string]$psqlExe) 'Without it this leg cannot check its own result, and a check that cannot run is not a pass.'
+}
+
+# One read, with its exit code and its own words. `-Quiet` on a read whose answer is asserted is how this stage first failed with `org= branch=` and
+# nothing else: an empty answer and a broken connection printed the same sentence, and neither said which had happened. A read that cannot say what went
+# wrong is not evidence.
+function Read-Scalar {
+  param([string]$Url, [string]$Sql, [string]$What)
+  $result = Invoke-Native -Exe $psqlExe -ArgList @('-X', '-q', '-w', '-v', 'ON_ERROR_STOP=1', '-tAc', $Sql, $Url) -Quiet
+  if ($result.Code -ne 0) {
+    Fail 7 ('the database to answer ' + $What) ('psql exit ' + $result.Code + ': ' + $result.Output) ('The connection string came from ' + $envFile + '; the statement was: ' + $Sql)
+  }
+  return $result.Output.Trim()
+}
+
+# The row that exists only after the backup. If it survives the restore, nothing was restored.
+$afterId = [guid]::NewGuid().ToString()
+$orgId = Read-Scalar -Url $ownerUrl -Sql 'SELECT id FROM organizations LIMIT 1' -What 'the organisation stage 3 created'
+$branchId = Read-Scalar -Url $ownerUrl -Sql 'SELECT id FROM branches LIMIT 1' -What 'the branch stage 3 created'
+if ($orgId -eq '' -or $branchId -eq '') {
+  Fail 7 'an organisation and a branch to put the post-backup row under' ('org=' + $orgId + ' branch=' + $branchId) 'Stage 3 creates the clinic with dist/cli/bootstrap.js; an empty answer here means that step wrote nothing, or this leg is reading a different installation.'
+}
+$insertSql = "INSERT INTO patients (id, organization_id, branch_id, patient_number, first_name, last_name, phone, preferred_language, updated_at) VALUES ('$afterId', '$orgId', '$branchId', 'PROOF-AFTER', 'After', 'Backup', '+200000000000', 'en', now())"
+$insert = Invoke-Native -Exe $psqlExe -ArgList @('-X', '-q', '-w', '-v', 'ON_ERROR_STOP=1', '-c', $insertSql, $ownerUrl) -Quiet
+if ($insert.Code -ne 0) {
+  Fail 7 'a patient row written after the backup' ('psql exit ' + $insert.Code + ': ' + $insert.Output) ('The restore leg needs a row the backup cannot contain; without it the assertion below would pass on a restore that did nothing. The statement was: ' + $insertSql)
+}
+$before = Read-Scalar -Url $bypassUrl -Sql "SELECT count(*) FROM patients WHERE patient_number = 'PROOF-AFTER'" -What 'the post-backup row it just wrote'
+if ($before -ne '1') {
+  Fail 7 'the post-backup row to be there before the restore' ([string]$before) 'It was just inserted on the owner connection; reading it back as the bypass role proves the read the assertion below uses.'
+}
+Say '    a patient row written after the backup is present (PROOF-AFTER)'
+
+$dumps = @(Get-ChildItem -LiteralPath (Join-Path $TargetDir 'hourly') -Filter '*.dump.age' -ErrorAction SilentlyContinue | Sort-Object Name)
+if ($dumps.Count -eq 0) {
+  Fail 7 'a backup in hourly\ to restore from' $TargetDir 'Step 3 wrote one; if it is gone, the restore leg has nothing to restore and that is the finding.'
+}
+$artifact = 'hourly/' + $dumps[$dumps.Count - 1].Name
+Say ('    restoring ' + $artifact + ' through a request published the way the product publishes it')
+
+$restoreRequest = Publish-RecoveryRequest -Operation 'restore' -Value $artifact -Operator 'prove-recovery@clinic.example' -Reason 'the CI restore leg: a real backup restored through the product'
+$restoresDir = Join-Path $recoveryDir 'restores'
+$restoreDeadline = (Get-Date).AddMinutes(15)
+$restoreRecord = $null
+while ((Get-Date) -lt $restoreDeadline) {
+  Start-Sleep -Seconds 5
+  if (-not (Test-Path -LiteralPath $restoresDir)) { continue }
+  foreach ($file in @(Get-ChildItem -LiteralPath $restoresDir -Filter '*.json' -ErrorAction SilentlyContinue)) {
+    $candidate = $null
+    try { $candidate = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json } catch { continue }
+    if ($null -ne $candidate -and $candidate.request_id -eq $restoreRequest) { $restoreRecord = $candidate; break }
+  }
+  if ($null -ne $restoreRecord) { break }
+}
+if ($null -eq $restoreRecord) {
+  Fail 7 'the service to write a restore record for the request' ('no record for ' + $restoreRequest + ' in ' + $restoresDir) 'The service claims requests between runs and files every restore in Recovery\restores. No record means the request was never claimed: read the service log and Recovery\requests.'
+}
+if ($restoreRecord.phase -ne 'completed') {
+  Fail 7 'the restore to complete' ([string]$restoreRecord.phase + ' / ' + [string]$restoreRecord.reason_code + ' / ' + [string]$restoreRecord.detail) ('The record is at ' + $restoresDir + ' and the next step it names is: ' + [string]$restoreRecord.next_step)
+}
+Say ('    the restore completed: ' + $restoreRecord.restore_id + ', backup taken ' + $restoreRecord.point_in_time + ', by ' + $restoreRecord.operator)
+
+# The row written after the backup must be gone, and the clinic's own rows must still be there.
+$after = Read-Scalar -Url $bypassUrl -Sql "SELECT count(*) FROM patients WHERE patient_number = 'PROOF-AFTER'" -What 'whether the post-backup row survived'
+if ($after -ne '0') {
+  Fail 7 'the post-backup row to be gone after the restore' ([string]$after) 'The backup was taken before that row existed. If it is still there, the live database was not replaced by the backup and the record above is wrong.'
+}
+$users = Read-Scalar -Url $bypassUrl -Sql 'SELECT count(*) FROM users' -What 'the users the restore brought back'
+if ([int]$users -lt 1) {
+  Fail 7 'the clinic''s own users to be back after the restore' ([string]$users) 'A restore that empties the user table is a clinic nobody can sign in to; this is the row that says the data came back.'
+}
+Say ('    the post-backup row is gone and ' + $users + ' user(s) came back')
+
+# The copy the restore kept must be openable: a way back nobody can open is a file, not a way back.
+$aside = [string]$restoreRecord.names.aside_database
+if ($aside -eq '') {
+  Fail 7 'the restore record to name the copy it kept' 'no aside_database' 'The record is what tells an operator where the previous data is; without the name there is nothing to put back.'
+}
+$asideBuilder = [System.UriBuilder]::new($ownerUrl)
+$asideBuilder.Path = '/' + $aside
+$asideAnswer = Invoke-Native -Exe $psqlExe -ArgList @('-X', '-q', '-w', '-tAc', 'SELECT 1', $asideBuilder.Uri.AbsoluteUri) -Quiet
+if ($asideAnswer.Code -ne 0) {
+  Fail 7 ('the kept copy ' + $aside + ' to accept connections') ('exit ' + $asideAnswer.Code + ': ' + $asideAnswer.Output) 'The write freeze is set on the live database and travels with it when it is renamed. The swap unfreezes the copy; if it did not, the way back is a database nobody can open.'
+}
+Say ('    the previous database is kept as ' + $aside + ' and accepts connections')
+
+# The clinic answers again: the API on the restored database, not a 502 behind a gateway.
+$port = Get-DotEnvValue $envFile 'PORT'
+if ($port -eq '') { $port = '5000' }
+$healthUrl = 'http://127.0.0.1:' + $port + '/health/ready'
+$healthy = $false
+$healthDeadline = (Get-Date).AddMinutes(3)
+while ((Get-Date) -lt $healthDeadline) {
+  try {
+    $answer = Invoke-WebRequest -Uri $healthUrl -UseBasicParsing -TimeoutSec 10
+    if ($answer.StatusCode -eq 200) { $healthy = $true; break }
+  }
+  catch { Start-Sleep -Seconds 5 }
+}
+if (-not $healthy) {
+  Fail 7 ('the clinic to answer on ' + $healthUrl + ' after the restore') 'no 200 within three minutes' 'The restore activates the installation, so a clinic that does not answer is a restore that left it unusable. Read the API log and Recovery\restores for the record.'
+}
+Say ('    the clinic answers on ' + $healthUrl + ' on the restored database')
+
+# 8 - the clean-up
+Head 8 'the clean-up'
 # The synthetic upload from step 3 goes with the proof: it was never a patient's, and a clinic's Uploads is not a place to leave one.
 if ($null -ne $syntheticFile -and (Test-Path -LiteralPath $syntheticFile)) { Remove-Item -LiteralPath $syntheticFile -Force }
 if ($null -ne $syntheticDir -and (Test-Path -LiteralPath $syntheticDir) -and @(Get-ChildItem -LiteralPath $syntheticDir -Force).Count -eq 0) { Remove-Item -LiteralPath $syntheticDir -Force }
@@ -484,7 +654,7 @@ for ($attempt = 0; $attempt -lt 30; $attempt++) {
   if ($stoppedStatus -eq 'Stopped') { break }
 }
 if ($stoppedStatus -ne 'Stopped') {
-  Fail 7 'the service to be stopped' $stoppedStatus 'A service left running holds the state file and the log open, and the clean-up assertions below are about a machine at rest.'
+  Fail 8 'the service to be stopped' $stoppedStatus 'A service left running holds the state file and the log open, and the clean-up assertions below are about a machine at rest.'
 }
 Say ('    clinic-recovery: ' + $stoppedStatus)
 $scratch = @()
@@ -499,7 +669,7 @@ if ($null -eq $psqlExe) { $psqlExe = $psqlCandidates[0] }
 # "there is no scratch database left behind" - a check that could not fail, guarding the one thing step 7 exists for. Both halves are fixed: the path is
 # asserted before it is used, and a psql that cannot answer is a failure rather than an empty answer.
 if (-not (Test-Path -LiteralPath $psqlExe)) {
-  Fail 7 'psql.exe to ask the database about scratch databases' $psqlExe 'Without it this check cannot run, and a check that cannot run is not a pass.'
+  Fail 8 'psql.exe to ask the database about scratch databases' $psqlExe 'Without it this check cannot run, and a check that cannot run is not a pass.'
 }
 # This line put the connection string first and passed the raw `DATABASE_MIGRATION_URL` - both rules broken at once, in the last call site that predated
 # them, and neither the shell rule nor the TypeScript one could reach it. The array is built by `Get-RehearsalDatabases` now, which
@@ -508,26 +678,26 @@ $dbs = $null
 try {
   $dbs = Get-RehearsalDatabases -PsqlExe $psqlExe -OwnerUrl $ownerUrl
 } catch {
-  Fail 7 'the database to answer whether a scratch database is left' ($_.Exception.Message) ('The owner connection string comes from ' + $envFile + ', and a check that cannot run is not a pass.')
+  Fail 8 'the database to answer whether a scratch database is left' ($_.Exception.Message) ('The owner connection string comes from ' + $envFile + ', and a check that cannot run is not a pass.')
 }
 if ($dbs.Output.Trim() -ne '') { $scratch = @($dbs.Output.Trim() -split "`n") }
-if ($scratch.Count -gt 0) { Fail 7 'the scratch database to be dropped' ($scratch -join ', ') 'A rehearsal that leaves a copy of the clinic''s data behind is a second clinic on the clinic''s disk.' }
+if ($scratch.Count -gt 0) { Fail 8 'the scratch database to be dropped' ($scratch -join ', ') 'A rehearsal that leaves a copy of the clinic''s data behind is a second clinic on the clinic''s disk.' }
 Say '    no scratch database left behind'
 # Where the rehearsal actually writes, which is `Recovery\rehearsals\rehearsal-<random>` - `rehearsal.ts` makes it with `mkdtempSync` under
 # `config.rehearsalDir`. This scan used to look in `Recovery` itself, one level up, so it could not have found a workspace even when one was there: a
 # check that looks in the wrong directory is as vacuous as one that cannot run, and this one guards the documents decrypted in the clear.
 $rehearsalDir = Join-Path $recoveryDir 'rehearsals'
 if (-not (Test-Path -LiteralPath $rehearsalDir)) {
-  Fail 7 'the rehearsal directory to exist' $rehearsalDir 'Step 6 recorded its rehearsal into it, so its absence means the rehearsal wrote somewhere else.'
+  Fail 8 'the rehearsal directory to exist' $rehearsalDir 'Step 6 recorded its rehearsal into it, so its absence means the rehearsal wrote somewhere else.'
 }
 $workspaces = @()
 try {
   $workspaces = @(Get-ChildItem -LiteralPath $rehearsalDir -Directory -ErrorAction Stop | Where-Object { $_.Name -like 'rehearsal-*' })
 }
 catch {
-  Fail 7 'the rehearsal directory to be searchable for a workspace' ($_.Exception.Message) 'It holds the documents decrypted in the clear, so a scan that cannot look is not evidence that none is left.'
+  Fail 8 'the rehearsal directory to be searchable for a workspace' ($_.Exception.Message) 'It holds the documents decrypted in the clear, so a scan that cannot look is not evidence that none is left.'
 }
-if ($workspaces.Count -gt 0) { Fail 7 'the rehearsal workspace to be removed' ($workspaces[0].FullName) 'It holds the documents decrypted in the clear.' }
+if ($workspaces.Count -gt 0) { Fail 8 'the rehearsal workspace to be removed' ($workspaces[0].FullName) 'It holds the documents decrypted in the clear.' }
 Say '    no decrypted workspace left behind'
 
 Say ''
