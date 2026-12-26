@@ -690,8 +690,6 @@ model Organization {
   care_financial_requests         CareFinancialRequest[]
 
   departments                  Department[]
-  external_operations          ExternalOperation[]
-  external_operation_events    ExternalOperationEvent[]
   department_members           DepartmentMember[]
   department_services          DepartmentService[]
   @@index([status])
@@ -7955,64 +7953,4 @@ model ProcurementOrderApproval {
   /// One decision per revision: a second approver cannot quietly overwrite the first.
   @@unique([organization_id, order_id, revision_id], map: "procurement_order_approvals_revision_key")
   @@map("procurement_order_approvals")
-}
-
-/// 079 WP-21 T041 (G16, OPS-08): one row per operation the clinic hands to something outside it, with the state machine that keeps "might it have
-/// happened" answerable. Keyed by the caller's idempotency key, so a retry finds the row instead of causing a second side effect.
-model ExternalOperation {
-  id              String                 @id @default(uuid()) @db.Uuid
-  organization_id String                 @db.Uuid
-  kind            ExternalOperationKind
-  idempotency_key String                 @db.VarChar(128)
-  provider        String                 @db.VarChar(40)
-  request_digest  String?                @db.VarChar(64)
-  state           ExternalOperationState @default(pending)
-  attempts        Int                    @default(0)
-  external_id     String?                @db.VarChar(160)
-  last_error      String?                @db.VarChar(300)
-  opened_at       DateTime               @default(now())
-  updated_at      DateTime               @default(now()) @updatedAt
-  resolved_at     DateTime?
-  organization    Organization           @relation(fields: [organization_id], references: [id], onDelete: Restrict)
-  events          ExternalOperationEvent[]
-
-  @@unique([organization_id, kind, idempotency_key])
-  @@index([organization_id, state])
-  @@index([organization_id, opened_at])
-  @@map("external_operations")
-}
-
-/// The transitions, append-only: what the clinic believed about an operation, when, and on what evidence. A row per change rather than a column,
-/// because after an incident the question is the sequence.
-model ExternalOperationEvent {
-  id              String                  @id @default(uuid()) @db.Uuid
-  organization_id String                  @db.Uuid
-  operation_id    String                  @db.Uuid
-  from_state      ExternalOperationState?
-  to_state        ExternalOperationState
-  reason          String?                 @db.VarChar(300)
-  evidence        String?                 @db.VarChar(160)
-  actor_id        String?                 @db.Uuid
-  at              DateTime                @default(now())
-  organization    Organization            @relation(fields: [organization_id], references: [id], onDelete: Restrict)
-  operation       ExternalOperation       @relation(fields: [operation_id], references: [id], onDelete: Cascade)
-
-  @@index([operation_id, at])
-  @@map("external_operation_events")
-}
-
-enum ExternalOperationKind {
-  einvoice
-  message
-  webhook
-  payment
-  other
-}
-
-enum ExternalOperationState {
-  pending
-  succeeded
-  failed
-  uncertain
-  abandoned
 }
