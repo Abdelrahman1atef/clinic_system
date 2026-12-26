@@ -199,8 +199,12 @@ documents keep their signature blocks where they already are, at the end of thei
   Rows are never stretched to fill a page, and a document never adds a filler block.
 * A long table breaks between rows (`wrap={false}` on every row), never inside a row, and never leaves a last page with
   four lines or fewer: a section that would land alone moves to the next page as a whole.
-* A continued table repeats its column header. **Not implemented yet** — see the checklist (`statement`,
-  `collections-slip`, `detailed-report`, `perio-report`).
+* A continued table repeats its column header (`ReportTable`'s `repeatHead`, drawn as a `fixed` row the way the statement's
+  and the invoice's line tables do it). The fragment on the next page is then a table with its columns named, not a column
+  of figures with nothing over them. It is proved in **both** languages: the two languages paginate differently, and the
+  Arabic revenue report handed the last two rows of its by-service table to page 2 while English kept the same rows on
+  page 1, so a document that is right in one language is not evidence about the other. In place for the statement (#463)
+  and the business reports; `collections-slip`, `detailed-report` and `perio-report` are still to do (checklist 6).
 
 ### The paper size is fixed
 
