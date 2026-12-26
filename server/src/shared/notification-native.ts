@@ -47,7 +47,7 @@ export interface NativeRenderable {
  * 079 WP-14 T092-04 (NOTIFY-01..03): **the contract a native surface consumes** - the typed shape, so T093 can be written without inventing a field
  * and T094 can assert against it rather than against a screenshot.
  *
- * Six fields per notification and one per envelope, and nothing else:
+ * Five fields per notification and two on the envelope, and nothing else:
  *
  *  - `title` and `body` are **rendered** here, not in the surface: the surface gets words, never a key and never a parameter it could interpolate
  *    differently. Both come from `nativeRender`, which drops every parameter outside `NATIVE_PARAMS`.
