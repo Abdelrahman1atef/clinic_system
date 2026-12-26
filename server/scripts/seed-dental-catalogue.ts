@@ -2,7 +2,8 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import { assertNotProduction } from '../src/shared/deployment';
-import bypassDb from '../src/config/db-bypass';
+// The audited bypass client: its queries are NOT filtered by the row-level policies, which is why it is not named `prisma` here.
+import { bypassDb as bypassPrisma } from '../src/config/db-bypass';
 import redisClient from '../src/config/redis';
 import * as serviceService from '../src/modules/service/service.service';
 
@@ -23,11 +24,11 @@ if (process.env.APP_ENV !== 'development' || !isRenderDatabase(process.env.DATAB
 }
 
 const main = async () => {
-  const organizations = await bypassDb.organization.findMany({ select: { id: true } });
+  const organizations = await bypassPrisma.organization.findMany({ select: { id: true } });
   let branchesSeeded = 0;
   let servicesAdded = 0;
   for (const organization of organizations) {
-    const branches = await bypassDb.branch.findMany({ where: { organization_id: organization.id }, orderBy: { created_at: 'asc' }, select: { id: true } });
+    const branches = await bypassPrisma.branch.findMany({ where: { organization_id: organization.id }, orderBy: { created_at: 'asc' }, select: { id: true } });
     for (const branch of branches) {
       servicesAdded += await serviceService.seedBranchServices(branch.id, organization.id);
       branchesSeeded += 1;
@@ -40,6 +41,6 @@ main().catch((error: unknown) => {
   process.stderr.write(`Dental catalogue seed failed: ${error instanceof Error ? error.message : 'unknown error'}\n`);
   process.exitCode = 1;
 }).finally(async () => {
-  await bypassDb.$disconnect();
+  await bypassPrisma.$disconnect();
   redisClient.disconnect();
 });

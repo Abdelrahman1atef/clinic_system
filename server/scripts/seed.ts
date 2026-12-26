@@ -10,7 +10,8 @@ import { assertNotProduction } from '../src/shared/deployment';
 assertNotProduction('seed');
 
 // 028: the seed spans organisations — the audited bypass client; service calls run as the organisation.
-import prisma from '../src/config/db-bypass';
+// The audited bypass client: its queries are NOT filtered by the row-level policies, which is why it is not named `bypassPrisma` here.
+import { bypassDb as bypassPrisma } from '../src/config/db-bypass';
 import { runAsOrganization } from '../src/shared/request-context';
 import { provisionDefaultRoles, syncCatalogue } from '../src/modules/permission/permission.service';
 import { seedOrganization } from '../src/modules/clinical-catalog/clinical-catalog.service';
@@ -31,7 +32,7 @@ const BRANCH_CODE = 'RUH-01';
 const ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL ?? 'admin@clinic.com';
 const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? 'password123';
 
-type UserCreate = Parameters<typeof prisma.user.create>[0]['data'];
+type UserCreate = Parameters<typeof bypassPrisma.user.create>[0]['data'];
 
 /**
  * 035: a staff row is created through the `users_identity_fill` trigger, which inserts the person (unique lower(email))
@@ -39,18 +40,18 @@ type UserCreate = Parameters<typeof prisma.user.create>[0]['data'];
  * membership up first, then update or create.
  */
 const upsertStaff = async (organization_id: string, email: string, update: Record<string, unknown>, create: UserCreate) => {
-  const existing = await prisma.user.findUnique({ where: { organization_id_email: { organization_id, email } } });
-  return existing ? prisma.user.update({ where: { id: existing.id }, data: update }) : prisma.user.create({ data: create });
+  const existing = await bypassPrisma.user.findUnique({ where: { organization_id_email: { organization_id, email } } });
+  return existing ? bypassPrisma.user.update({ where: { id: existing.id }, data: update }) : bypassPrisma.user.create({ data: create });
 };
 
 async function main() {
-  const existingOrg = await prisma.organization.findFirst({ where: { name: ORG_NAME } });
+  const existingOrg = await bypassPrisma.organization.findFirst({ where: { name: ORG_NAME } });
   const org = existingOrg
-    ? await prisma.organization.update({
+    ? await bypassPrisma.organization.update({
         where: { id: existingOrg.id },
         data: { email: 'admin@clinic.com', phone: '+966500000000' },
       })
-    : await prisma.organization.create({
+    : await bypassPrisma.organization.create({
         // 052 (MVP v1.50 §5): a new clinic starts with one free follow-up per consultation (an existing one keeps its choice).
         // #250: `currency` and `country` have no database default on purpose (a row without one is a data problem, not
         // riyals), so the seed states them: this is the Riyadh clinic.
@@ -65,18 +66,18 @@ async function main() {
         },
       });
 
-  const existingBranch = await prisma.branch.findFirst({ where: { organization_id: org.id, code: BRANCH_CODE } });
+  const existingBranch = await bypassPrisma.branch.findFirst({ where: { organization_id: org.id, code: BRANCH_CODE } });
   const branch = existingBranch
     ? existingBranch
-    : await prisma.branch.create({
+    : await bypassPrisma.branch.create({
         data: { organization_id: org.id, name: 'Riyadh Branch', code: BRANCH_CODE, is_main: true, country: 'SA' },
       });
 
   // 028: the starter registry, and Dentistry for the seeded clinic (the migration only covers clinics that existed then).
   await seedRegistry();
-  const dentistry = await prisma.specialty.findUnique({ where: { slug: 'dentistry' }, select: { id: true } });
-  if (dentistry && (await prisma.organizationSpecialty.count({ where: { organization_id: org.id } })) === 0) {
-    await prisma.organizationSpecialty.create({ data: { organization_id: org.id, specialty_id: dentistry.id, is_primary: true } });
+  const dentistry = await bypassPrisma.specialty.findUnique({ where: { slug: 'dentistry' }, select: { id: true } });
+  if (dentistry && (await bypassPrisma.organizationSpecialty.count({ where: { organization_id: org.id } })) === 0) {
+    await bypassPrisma.organizationSpecialty.create({ data: { organization_id: org.id, specialty_id: dentistry.id, is_primary: true } });
   }
 
   const communication = await runAsOrganization(org.id, async () => {
@@ -99,7 +100,7 @@ async function main() {
   const defaultPasswordHash = await bcrypt.hash('password123', 10);
 
   // Always seed the primary Owner account
-  const ownerRole = await prisma.role.findUniqueOrThrow({
+  const ownerRole = await bypassPrisma.role.findUniqueOrThrow({
     where: { organization_id_slug: { organization_id: org.id, slug: 'owner' } },
   });
   const ownerUser = await upsertStaff(org.id, ADMIN_EMAIL, { status: 'active' }, {
@@ -110,7 +111,7 @@ async function main() {
     email: ADMIN_EMAIL,
     password_hash: defaultPasswordHash,
   });
-  await prisma.userRole.upsert({
+  await bypassPrisma.userRole.upsert({
     where: { user_id_role_id: { user_id: ownerUser.id, role_id: ownerRole.id } },
     update: {},
     create: { user_id: ownerUser.id, role_id: ownerRole.id },
@@ -119,7 +120,7 @@ async function main() {
   // Seed specified counts per role (1 Admin, 2 Doctors, 2 for each other role)
   let createdUsersCount = 1; // starting with owner
   for (const item of rolesList) {
-    const roleRecord = await prisma.role.findUniqueOrThrow({
+    const roleRecord = await bypassPrisma.role.findUniqueOrThrow({
       where: { organization_id_slug: { organization_id: org.id, slug: item.slug } },
     });
 
@@ -141,7 +142,7 @@ async function main() {
         is_provider: isProvider,
       });
 
-      await prisma.userRole.upsert({
+      await bypassPrisma.userRole.upsert({
         where: { user_id_role_id: { user_id: seededUser.id, role_id: roleRecord.id } },
         update: {},
         create: { user_id: seededUser.id, role_id: roleRecord.id },
@@ -154,8 +155,8 @@ async function main() {
   // Spec §9 research R9: default dental catalogue so procedures have something to pick from before billing
   const servicesAdded = await runAsOrganization(org.id, () => seedBranchServices(branch.id, org.id));
 
-  const roles = await prisma.role.count({ where: { organization_id: org.id, is_system: true } });
-  const permissions = await prisma.permission.count();
+  const roles = await bypassPrisma.role.count({ where: { organization_id: org.id, is_system: true } });
+  const permissions = await bypassPrisma.permission.count();
   console.log(
     `Seed complete: org=${org.name}, branch=${branch.code}, ` +
       `total users seeded=${createdUsersCount}, permissions=${permissions}, system roles=${roles}, ` +
@@ -169,7 +170,7 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    await bypassPrisma.$disconnect();
     redis.disconnect();
     // The imported services open queue connections, so the process would never end on its own.
     setTimeout(() => process.exit(process.exitCode ?? 0), 200).unref();

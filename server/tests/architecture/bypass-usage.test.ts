@@ -1,4 +1,5 @@
 import fs from 'fs';
+import path from 'path';
 import { isAllowed, relative, sourceFiles, specifiersOf, srcDir } from './bypass-allowlist';
 
 /**
@@ -24,10 +25,20 @@ describe('bypass client usage (constitution 1.4.0)', () => {
     // The module no longer has a default export, so the first rule below is also a compile error; this keeps it that way, and the second
     // rule catches an alias that hides the client even when the import is named.
     const offenders: string[] = [];
-    for (const file of sourceFiles(srcDir)) {
+    // `src/` and the operator scripts alike: `lint-types` checks both, and a script that imports the bypass as `prisma` reads exactly as
+    // misleadingly as a module does.
+    const scriptsDir = path.resolve(__dirname, '../../scripts');
+    const files = [...sourceFiles(srcDir), ...(fs.existsSync(scriptsDir) ? sourceFiles(scriptsDir) : [])];
+    for (const file of files) {
       const source = fs.readFileSync(file, 'utf8');
       if (/import\s+[A-Za-z0-9_$]+\s*(?:,\s*\{[^}]*\})?\s*from\s*'[^']*db-bypass'/.test(source)) {
         offenders.push(`${relative(file)}: a default import`);
+      }
+      // `import * as prisma from '...db-bypass'` compiles, reads exactly like the ordinary client, and is caught by neither of the two rules
+      // below unless it is named here - the reviewer's finding on this PR, and the same defect class as everything else tonight: a guard whose
+      // title is wider than what it checks.
+      for (const match of source.matchAll(/import\s+\*\s+as\s+([A-Za-z0-9_$]+)\s+from\s*'[^']*db-bypass'/g)) {
+        if (!/bypass/i.test(match[1])) offenders.push(`${relative(file)}: namespace import as ${match[1]}`);
       }
       for (const match of source.matchAll(/import\s*\{([^}]*)\}\s*from\s*'[^']*db-bypass'/g)) {
         for (const part of match[1].split(',').map((piece) => piece.trim()).filter(Boolean)) {
