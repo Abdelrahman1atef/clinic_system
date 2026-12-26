@@ -6,6 +6,7 @@ import { DIAGNOSIS_TYPES, FINDING_KINDS } from '../../src/modules/encounter/enco
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { ADMIN_PASSWORD, bearer, loginAs, provisionRoles } from '../setup/auth';
 import { provisionTenant } from '../../src/modules/platform-tenant/platform-tenant.service';
+import { installDevClock, uninstallDevClock } from '../../src/shared/dev-clock';
 
 /**
  * 079 WP-12 T078-03 (SCALE-01, G41): a solo practitioner grows into a multi-user clinic without data loss.
@@ -70,6 +71,12 @@ const day = (offsetDays: number): string => {
   const date = new Date();
   date.setDate(date.getDate() + offsetDays);
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+};
+
+/** Minutes since midnight in the clinic's zone, read from the real clock (call it before installing the dev clock). */
+const clinicMinutesNow = (): number => {
+  const [hours, minutes] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()).split(':').map(Number);
+  return hours * 60 + minutes;
 };
 
 beforeAll(async () => {
@@ -153,7 +160,20 @@ describe('the growth rehearsal (SCALE-01)', () => {
 
     // The product refuses to book in the past ("Appointments cannot be booked in the past"), which is right - so the past record is a
     // visit that happened: booked for today, checked in, and carried through to a completed encounter below.
-    const past = await post('/appointments', { branch_id: branchId, patient_id: patientId, provider_id: providerId, date: day(0), start_time: '09:00', duration: 30, type: 'consultation', priority: 'normal', source: 'phone' });
+    //
+    // Booking it needs the clinic's clock to be before its own 09:00 start, which is only true in the morning. That made this rehearsal
+    // test the hour the machine happened to run: the same commit was green at 07:15 Cairo and red at 09:08, and it would have been red
+    // for the other fifteen hours of every day since it was written. The dev clock (feature 055) puts the booking moment at 08:00 clinic
+    // time, so the visit is still booked as a future slot through the same endpoint - the API path is the thing worth rehearsing - and
+    // the clock returns to real time immediately after, which is what makes it a past visit for the check-in and the completion below.
+    const minutesNow = clinicMinutesNow();
+    if (minutesNow >= 9 * 60) installDevClock((8 * 60 - minutesNow) * 60_000);
+    let past: Awaited<ReturnType<typeof post>>;
+    try {
+      past = await post('/appointments', { branch_id: branchId, patient_id: patientId, provider_id: providerId, date: day(0), start_time: '09:00', duration: 30, type: 'consultation', priority: 'normal', source: 'phone' });
+    } finally {
+      uninstallDevClock();
+    }
     expect(past.status).toBe(201);
 
     const ahead = await post('/appointments', { branch_id: branchId, patient_id: patientId, provider_id: providerId, date: day(3), start_time: '11:00', duration: 30, type: 'consultation', priority: 'normal', source: 'phone' });
