@@ -11,6 +11,29 @@ import { notificationCountKey } from '../../shared/cache';
 /** §13 Notification.type: (a) an appointment change → `appointment`, (b) a manual message that failed → `alert`, (c) the daily summary → `system`. */
 export const NOTIFICATION_TYPES: readonly NotificationType[] = ['appointment', 'payment', 'system', 'alert'];
 
+/**
+ * 079 WP-14 T092-03 (NOTIFY-04), owner decision of 2026-12-26: the types a clinic cannot stop hearing.
+ *
+ * `alert` is a message that failed - someone has to reach the patient another way, and the bell is the only place that says so. `payment` is the
+ * bill-to-collect notice (060), which exists so a desk member collects it. Both are "somebody must do something", which is the line this set draws.
+ *
+ * The cost of deciding by type rather than by event: a payment *received* notice (the visit-activity feed) is also `payment`, so it cannot be
+ * silenced either. That is accepted - it is low-volume and informational, and the alternative is a per-notification decision, which is the
+ * argument this decision exists to end.
+ *
+ * A type that is not here is switchable, and switchable is the default: a new event type inherits "the clinic may silence this" without anyone
+ * deciding again, and the owner's protection is the set above rather than an allow-list that has to grow.
+ */
+export const NON_SWITCHABLE_TYPES: readonly NotificationType[] = ['alert', 'payment'];
+
+/** The types a preference may name. The complement of `NON_SWITCHABLE_TYPES`, and the only list a write is checked against. */
+export const SWITCHABLE_TYPES: readonly NotificationType[] = NOTIFICATION_TYPES.filter((type) => !NON_SWITCHABLE_TYPES.includes(type));
+
+export const isSwitchable = (type: NotificationType) => SWITCHABLE_TYPES.includes(type);
+
+/** The one surface notifications are delivered on today; the column exists so a second one is a value, not a migration. */
+export const DEFAULT_CHANNEL = 'in_app' as const;
+
 /** Rule 23 / FR-031: the unread count is cached per user for at most a minute, and cleared when their notifications change. */
 export const COUNT_TTL_SECONDS = 60;
 /** 026 (R17, FR-014): org-first — `shared/cache.ts` `notificationCountKey`. */
@@ -21,6 +44,9 @@ export const RETENTION_DAYS = 90;
 
 /** The audit entity of a read / read-all (research R14). */
 export const NOTIFICATION_ENTITY_TYPE = 'notification';
+
+/** 079 WP-14 T092-03: the audit entity of a preference write - its own, because the question it answers ("who turned this off") is about a setting, not a notification. */
+export const PREFERENCE_ENTITY_TYPE = 'notification_preference';
 
 export const DEFAULT_TAKE = 25;
 

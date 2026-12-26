@@ -1602,6 +1602,7 @@
     "retry_conflict": "This message was already sent with different text."
   },
   "notification": {
+    "type_not_switchable": "This notification cannot be switched off: someone has to act on it",
     "unpaid_admission": {
       "title": "Admitted before payment",
       "body": "{{patient}} was admitted by {{user}} before consultation payment on {{date}} at {{time}}. Reason: {{reason}}"

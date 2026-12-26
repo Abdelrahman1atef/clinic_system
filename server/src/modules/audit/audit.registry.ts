@@ -259,6 +259,10 @@ export const ENTITY_TYPES = [
     // 063 (MVP v1.63 §12 rule 43): clinic e-invoicing settings, onboarding, switch and XML downloads (self-audited, never a secret).
     'einvoice',
     'message', 'communication_settings', 'marketing_consent', 'notification',
+    // 079 WP-14 T092-03: a person's own notification switch, written by the notification service on PUT — so, like the
+    // entry above, it is not a route in AUDITED_RESOURCES. Its own type and not `notification`, because a row that exists
+    // in the log and cannot be filtered for is the state this list exists to prevent.
+    'notification_preference',
     'staff_chat',
     // 025 (MVP v1.20 §15 rule 15): report CSV downloads (`export`) and prints (`print`) — recorded by the report and
     // clinical-exchange services. 066 records reads of the Owner's historical refund review in its service.

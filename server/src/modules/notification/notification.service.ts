@@ -8,7 +8,8 @@ import type { BillEvent } from '../../shared/billing-events';
 import * as auditService from '../audit/audit.service';
 import * as notificationRepository from './notification.repository';
 import {
-  BILL_KEYS, CAMPAIGN_CANCELLED_KEYS, CAMPAIGN_COMPLETED_KEYS, COUNT_TTL_SECONDS, DEFAULT_TAKE, FAILED_SUMMARY_KEYS, NOTIFICATION_ENTITY_TYPE, RETENTION_DAYS,
+  BILL_KEYS, CAMPAIGN_CANCELLED_KEYS, CAMPAIGN_COMPLETED_KEYS, COUNT_TTL_SECONDS, DEFAULT_CHANNEL, DEFAULT_TAKE, FAILED_SUMMARY_KEYS,
+  NOTIFICATION_ENTITY_TYPE, NOTIFICATION_TYPES, PREFERENCE_ENTITY_TYPE, RETENTION_DAYS, isSwitchable,
   billEventKey, billUrl, campaignEventKey, campaignUrl, countKey, failedMessagesUrl, failedSummaryKey,
 } from './notification.constants';
 
@@ -152,7 +153,9 @@ export const createForActiveUsersWithin = async (
   input: NotificationInput,
 ): Promise<string[]> => {
   const recipients: string[] = [];
+  const muted = await silenced(input.organization_id, input.type, [...new Set(userIds)]);
   for (const userId of [...new Set(userIds)].sort()) {
+    if (muted.has(userId)) continue;
     const active = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM users
       WHERE organization_id = ${input.organization_id}::uuid AND id = ${userId}::uuid AND status::text = 'active'
@@ -168,12 +171,64 @@ export const createForActiveUsersWithin = async (
  * Creates the same notification for each active member specified; a user with the same `event_key` already gets none.
  * Returns how many were created and clears their cached counts (rule 23 (c)).
  */
+/**
+ * 079 WP-14 T092-03 (NOTIFY-04): who among these has silenced this type on this channel.
+ *
+ * A type in `NON_SWITCHABLE_TYPES` is never filtered - not because a row could exist (the write refuses it) but because a rule that depends on
+ * "no row can exist" is a rule that breaks the first time a row gets in another way.
+ */
+const silenced = async (organization_id: string, type: NotificationType, user_ids: readonly string[]) =>
+  isSwitchable(type) ? notificationRepository.findSilencedUserIds(organization_id, type, DEFAULT_CHANNEL, user_ids) : new Set<string>();
+
 export const createForUsers = async (user_ids: readonly string[], input: NotificationInput): Promise<number> => {
-  const recipients = await notificationRepository.findActiveUserIds(input.organization_id, [...new Set(user_ids)]);
+  const active = await notificationRepository.findActiveUserIds(input.organization_id, [...new Set(user_ids)]);
+  if (active.length === 0) return 0;
+  const muted = await silenced(input.organization_id, input.type, active);
+  const recipients = active.filter((id) => !muted.has(id));
   if (recipients.length === 0) return 0;
   const created = await notificationRepository.createMany(notificationRows(recipients, input));
   if (created > 0) await invalidateCounts(input.organization_id, recipients);
   return created;
+};
+
+/**
+ * 079 WP-14 T092-03 (NOTIFY-04): what this person is told, as one list with the fixed types in it.
+ *
+ * The list is every type, not only the rows: a screen that showed only what has been switched off would leave "is this on?" a question the reader
+ * answers by absence. `switchable: false` is the fixed set, and the reason it carries is the one the screen shows.
+ */
+export const listPreferences = async (organization_id: string, user_id: string) => {
+  const rows = await notificationRepository.findPreferences(organization_id, user_id);
+  const chosen = new Map(rows.filter((row) => row.channel === DEFAULT_CHANNEL).map((row) => [row.type, row.enabled]));
+  return {
+    items: NOTIFICATION_TYPES.map((type) => ({
+      type,
+      channel: DEFAULT_CHANNEL,
+      enabled: chosen.get(type) ?? true,
+      switchable: isSwitchable(type),
+    })),
+  };
+};
+
+/**
+ * Sets one type's choice. A type in the fixed set is refused with a field failure that says which one and why - the clinic cannot stop hearing the
+ * things it needs someone to act on (owner decision of 2026-12-26), and a silent no-op would look like it had been saved.
+ */
+export const setPreference = async (actor: Actor, meta: RequestMeta, type: NotificationType, enabled: boolean) => {
+  if (!isSwitchable(type)) throw validationError([{ field: 'type', key: 'notification.type_not_switchable' }]);
+  const before = await notificationRepository.findPreferences(actor.organization_id, actor.id);
+  const was = before.find((row) => row.type === type && row.channel === DEFAULT_CHANNEL)?.enabled ?? true;
+  const row = await notificationRepository.upsertPreference(actor.organization_id, actor.id, type, DEFAULT_CHANNEL, enabled);
+  await invalidateCounts(actor.organization_id, [actor.id]);
+  // 079 WP-14 T092-03: the write is audited, and the entry names the type and both states. "Who turned the payment notices off" is a question a
+  // clinic asks after a missed bill, and this route is the only thing that can answer it - a preference is personal in whose setting it is, but the
+  // effect is on whether the clinic hears that someone has to act.
+  // The entity is the person, because `audit_logs.entity_id` is a uuid and a type name is not one; the type is the key of the change, so one row
+  // says who, which type, and both states. "Who turned the payment notices off" is a query over this, not an archaeology of the settings table.
+  audit(actor, meta, actor.id, `notification preference ${type}: ${enabled ? 'on' : 'off'}`, {
+    [type]: { before: was ? 'on' : 'off', after: enabled ? 'on' : 'off' },
+  }, PREFERENCE_ENTITY_TYPE);
+  return { type: row.type, channel: row.channel, enabled: row.enabled, switchable: true };
 };
 
 /** One user's notification (see `createForUsers`); whether it was created. */
@@ -348,13 +403,14 @@ export const list = async (query: ListQuery, actor: Actor, reader: Reader) => {
 
 // ---- marking read -----------------------------------------------------------------------------------------------
 
-const audit = (actor: Actor, meta: RequestMeta, entity_id: string, description: string, changes: auditService.AuditEntry['changes']) =>
+const audit = (actor: Actor, meta: RequestMeta, entity_id: string, description: string, changes: auditService.AuditEntry['changes'],
+  entity_type: string = NOTIFICATION_ENTITY_TYPE) =>
   auditService.record({
     organization_id: actor.organization_id,
     branch_id: actor.branch_id,
     user_id: actor.id,
     action: 'update',
-    entity_type: NOTIFICATION_ENTITY_TYPE,
+    entity_type,
     entity_id,
     description,
     changes,

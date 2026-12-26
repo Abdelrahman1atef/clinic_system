@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { NotificationType, Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { PERSON_SELECT } from '../../shared/person';
 
@@ -30,6 +30,28 @@ export const findActiveUserIds = async (organization_id: string, ids: readonly s
   ids.length
     ? (await prisma.user.findMany({ where: { id: { in: [...ids] }, organization_id, status: 'active' }, select: { id: true } })).map((u) => u.id)
     : [];
+
+/** Every preference row this user has (absent rows are the default: enabled). */
+export const findPreferences = async (organization_id: string, user_id: string) =>
+  prisma.notificationPreference.findMany({ where: { organization_id, user_id }, select: { type: true, channel: true, enabled: true } });
+
+/** The users among these who have silenced this type on this channel. One query, so a listener pays for it once per notification, not per person. */
+export const findSilencedUserIds = async (organization_id: string, type: NotificationType, channel: string, ids: readonly string[]): Promise<Set<string>> =>
+  ids.length === 0
+    ? new Set<string>()
+    : new Set((await prisma.notificationPreference.findMany({
+        where: { organization_id, type, channel: channel as never, enabled: false, user_id: { in: [...ids] } },
+        select: { user_id: true },
+      })).map((row) => row.user_id));
+
+/** The row a person's choice becomes; `enabled: true` is written rather than deleted so the audit trail shows they chose it back. */
+export const upsertPreference = async (organization_id: string, user_id: string, type: NotificationType, channel: string, enabled: boolean) =>
+  prisma.notificationPreference.upsert({
+    where: { organization_id_user_id_type_channel: { organization_id, user_id, type, channel: channel as never } },
+    create: { organization_id, user_id, type, channel: channel as never, enabled },
+    update: { enabled },
+    select: { type: true, channel: true, enabled: true },
+  });
 
 /** A user's names (the one who changed an appointment). */
 export const findUser = (id: string) => prisma.user.findUnique({ where: { id }, select: PERSON_SELECT });

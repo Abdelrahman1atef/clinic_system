@@ -226,6 +226,7 @@
   "PUT /api/v1/einvoicing/switch": "recorded by the clinic-einvoice service as `einvoice` (self-audited; never a key, secret or OTP)",
   "PUT /api/v1/encounters/:encounterId/intake": "recorded by the intake service (`visit_intake`, per field)",
   "PUT /api/v1/notifications/:id/read": "recorded by the notification service (`notification`)",
+  "PUT /api/v1/notifications/preferences/:type": "recorded by the notification service as `notification_preference`",
   "PUT /api/v1/notifications/read-all": "recorded by the notification service (`notification`)",
   "PUT /api/v1/organization/address": "recorded by the tenant-address service as `organization_address`",
   "PUT /api/v1/patients/:id/consent": "recorded by the consent service as `marketing_consent`",

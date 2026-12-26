@@ -592,6 +592,7 @@ model Organization {
   message_templates           MessageTemplate[]
   message_automations         MessageAutomation[]
   notifications               Notification[]
+  notification_preferences    NotificationPreference[]
   saved_segments              SavedSegment[]
   campaigns                   Campaign[]
   services                    Service[]
@@ -1842,6 +1843,7 @@ model User {
   message_templates_updated  MessageTemplate[]  @relation("MessageTemplateUpdatedBy")
   messages_sent              Message[]          @relation("MessageSentBy")
   notifications              Notification[]
+  notification_preferences   NotificationPreference[]
   consents_updated           MarketingConsent[] @relation("MarketingConsentUpdatedBy")
   marketing_consents_changed MarketingConsent[] @relation("MarketingConsentChangedBy")
 
@@ -4219,6 +4221,41 @@ model Notification {
 
   @@index([user_id, is_read, created_at])
   @@map("notifications")
+}
+
+/// 079 WP-14 T092-03 (NOTIFY-04): the surface a notification is delivered on. One value today - the in-app bell - and a column rather than a
+/// constant so a second surface is a value and a preference row, not a migration of the table that already holds the choices.
+enum NotificationChannel {
+  in_app
+}
+
+/// 079 WP-14 T092-03 (NOTIFY-04): what one person has asked to be told, per type and surface.
+///
+/// The absent row is the default and the default is **enabled**: a clinic that upgrades into this table loses no notification, and a type added
+/// later is switched on until someone says otherwise. A row exists only to silence something, which is why `enabled: false` is the only value that
+/// changes behaviour.
+///
+/// A type in `NON_SWITCHABLE_TYPES` (`server/src/modules/notification/notification.constants.ts`) cannot have a row at all: the service refuses the
+/// write and says why. That is the owner's decision of 2026-12-26 - the clinic cannot stop hearing the things it needs someone to act on - and the
+/// set lives beside the type list so a new event type inherits a decision instead of needing a new argument.
+model NotificationPreference {
+  id              String              @id @default(uuid()) @db.Uuid
+  organization_id String              @db.Uuid
+  user_id         String              @db.Uuid
+  type            NotificationType
+  channel         NotificationChannel @default(in_app)
+  enabled         Boolean             @default(true)
+  created_at      DateTime            @default(now())
+  updated_at      DateTime            @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  user         User         @relation(fields: [user_id], references: [id])
+
+  /// Named by hand: the derived name would be truncated at 63 characters, and a truncated name is a name nobody can find.
+  @@unique([organization_id, user_id, type, channel], map: "notification_preferences_user_type_channel_key")
+  /// The lookup every notification makes: this user's rows in this clinic. The migration creates it, so the model says it too.
+  @@index([organization_id, user_id])
+  @@map("notification_preferences")
 }
 
 /// Â§13 rule 14: one row per trigger and organisation (a missing row = off). `channels` is the ordered fallback list

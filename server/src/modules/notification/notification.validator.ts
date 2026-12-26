@@ -1,5 +1,6 @@
-import { checkExact, query } from 'express-validator';
+import { body, checkExact, param, query } from 'express-validator';
 import { msg, pagination, uuidParam } from '../../shared/validation';
+import { NOTIFICATION_TYPES } from './notification.constants';
 
 /**
  * 023 contracts/endpoints.md *Notifications* (self-service). The two writes take no body: any field sent is refused
@@ -20,3 +21,12 @@ export const validateListNotifications = [
 export const validateMarkRead = [uuidParam('id'), noBody()];
 
 export const validateMarkAllRead = [noBody()];
+
+/**
+ * 079 WP-14 T092-03 (NOTIFY-04): one type's choice. The type is checked here so an unknown one is a 422 on `type` rather than a 500 from the
+ * database's enum; whether the type is *allowed* to be switched is the service's decision, because the answer comes with a reason.
+ */
+export const validateSetPreference = [
+  param('type').isIn([...NOTIFICATION_TYPES]).withMessage(msg('validation.invalid_value', 'type')),
+  body('enabled').isBoolean({ strict: true }).withMessage(msg('validation.invalid_value', 'enabled')),
+];
