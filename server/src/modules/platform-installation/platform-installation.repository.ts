@@ -30,9 +30,15 @@ export const findByOrganization = async (organizationId: string): Promise<Regist
   return rows[0] ?? null;
 };
 
-/** True when the clinic exists and is not deleted - a registration against a clinic nobody can open is a record with no subject. */
+/**
+ * True when the clinic exists and is not deleted - a registration against a clinic nobody can open is a record with no subject.
+ *
+ * The `deleted_at` clause is the half that makes the sentence true. A deleted clinic is tombstoned rather than removed, so `WHERE "id"` alone answered
+ * yes for it, and the middleware that refuses an action on a deleted clinic is mounted on `/tenants/:id/...` and never sees `/installations`.
+ */
 export const organizationExists = async (organizationId: string): Promise<boolean> => {
-  const rows = await prisma.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "organizations" WHERE "id" = CAST(${organizationId} AS uuid)`;
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT "id" FROM "organizations" WHERE "id" = CAST(${organizationId} AS uuid) AND "deleted_at" IS NULL`;
   return rows.length === 1;
 };
 

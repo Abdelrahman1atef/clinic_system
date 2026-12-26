@@ -63,6 +63,19 @@ describe('the installation registration (T031-03)', () => {
     expect(refused.status).toBe(404);
   });
 
+  it('refuses a clinic that was deleted, which still has a row', async () => {
+    // A deleted clinic is tombstoned, not removed, so "the row is there" is not "the clinic exists". The middleware that refuses an action on a
+    // deleted clinic is mounted on `/tenants/:id/...` and never sees this route, so the clause has to be in the query.
+    const identifier = await mintIdentity();
+    const gone = await clinic('Deleted Host Clinic');
+    await prisma.organization.update({ where: { id: gone }, data: { deleted_at: new Date(), status: 'deleted' } });
+
+    const refused = await request(app).post(`${PLATFORM_API}/installations`).set(platformBearer(session.token)).send({ identifier, organization_id: gone });
+    expect(refused.status).toBe(404);
+    const row = await prisma.installationIdentity.findFirst({ where: { identifier } });
+    expect(row?.organization_id ?? null).toBeNull();
+  });
+
   it('refuses to register one installation to a second clinic', async () => {
     // The other half of "one clinic, one installation" - a second installation claiming the same clinic - cannot be expressed here, and that is a
     // fact about the schema rather than a gap in the test: the identity table holds one row per installation, so a second installation is a different
