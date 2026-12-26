@@ -1,5 +1,6 @@
 import type { NotificationType } from '@prisma/client';
 import type { AppointmentEventKind } from '../../shared/appointment-events';
+import type { ActivityKind } from '../../shared/visit-activity';
 import { notificationCountKey } from '../../shared/cache';
 
 /**
@@ -80,3 +81,68 @@ export const billUrl = (invoice_id: string | null) => (invoice_id ? `/billing/in
 /** Once per desk member and event: a rebuilt draft, a retry or a board refresh never repeats it. */
 export const billEventKey = (kind: keyof typeof BILL_KEYS, invoice_id: string | null, appointment_id: string | null) =>
   `bill:${kind}:${invoice_id ?? appointment_id ?? 'none'}`;
+
+/**
+ * 079 WP-14 T092-02 (#826): **every** notification event, in one registry typed against an exhaustive union.
+ *
+ * The catalogue used to be seven separate maps plus a template-built key for the visit activity, which meant a new event was invisible to anything
+ * that wanted to enumerate the events - a scan of one map covered a quarter of them, and a scan of the source missed the shorthand the codebase
+ * writes. This is a `Record` over the union, so adding an `ActivityKind`, a bill kind or a campaign kind is a **compile error** until its keys are
+ * here, and a test that walks this object covers every event by construction rather than by a list somebody has to remember to extend.
+ */
+export type NotificationEventKey =
+  | `appointment.${AppointmentEventKind}`
+  | `bulk.${keyof typeof BULK_KEYS}`
+  | `bill.${keyof typeof BILL_KEYS}`
+  | `activity.${ActivityKind}`
+  | 'message_failed'
+  | 'failed_summary'
+  | 'campaign_completed'
+  | 'campaign_cancelled';
+
+type KeyPair = { title_key: string; body_key: string };
+
+const appointmentEvents = Object.fromEntries(
+  (Object.keys(APPOINTMENT_KEYS) as AppointmentEventKind[]).map((kind) => [`appointment.${kind}`, APPOINTMENT_KEYS[kind]])
+) as Record<`appointment.${AppointmentEventKind}`, KeyPair>;
+
+const bulkEvents = Object.fromEntries(
+  (Object.keys(BULK_KEYS) as Array<keyof typeof BULK_KEYS>).map((kind) => [`bulk.${kind}`, BULK_KEYS[kind]])
+) as Record<`bulk.${keyof typeof BULK_KEYS}`, KeyPair>;
+
+const billEvents = Object.fromEntries(
+  (Object.keys(BILL_KEYS) as Array<keyof typeof BILL_KEYS>).map((kind) => [`bill.${kind}`, BILL_KEYS[kind]])
+) as Record<`bill.${keyof typeof BILL_KEYS}`, KeyPair>;
+
+/**
+ * The activity events are built from a template in the listener, which is exactly why they are written out here: `satisfies Record<...>` over the
+ * `ActivityKind` union makes a new kind a **compile error** until its keys exist. A mapped type built from an array would compile happily with a
+ * kind missing, which is the failure mode this registry exists to remove.
+ */
+const activityEvents = {
+  'activity.scheduled': { title_key: 'notification.activity.scheduled', body_key: 'notification.activity.body' },
+  'activity.confirmed': { title_key: 'notification.activity.confirmed', body_key: 'notification.activity.body' },
+  'activity.awaiting_payment': { title_key: 'notification.activity.awaiting_payment', body_key: 'notification.activity.body' },
+  'activity.checked_in': { title_key: 'notification.activity.checked_in', body_key: 'notification.activity.body' },
+  'activity.in_progress': { title_key: 'notification.activity.in_progress', body_key: 'notification.activity.body' },
+  'activity.completed': { title_key: 'notification.activity.completed', body_key: 'notification.activity.body' },
+  'activity.cancelled': { title_key: 'notification.activity.cancelled', body_key: 'notification.activity.body' },
+  'activity.no_show': { title_key: 'notification.activity.no_show', body_key: 'notification.activity.body' },
+  'activity.visit_started': { title_key: 'notification.activity.visit_started', body_key: 'notification.activity.body' },
+  'activity.visit_completed': { title_key: 'notification.activity.visit_completed', body_key: 'notification.activity.body' },
+  'activity.visit_cancelled': { title_key: 'notification.activity.visit_cancelled', body_key: 'notification.activity.body' },
+  'activity.visit_reopened': { title_key: 'notification.activity.visit_reopened', body_key: 'notification.activity.body' },
+  'activity.payment': { title_key: 'notification.activity.payment', body_key: 'notification.activity.body' },
+  'activity.refund': { title_key: 'notification.activity.refund', body_key: 'notification.activity.body' },
+} satisfies Record<`activity.${ActivityKind}`, KeyPair>;
+
+export const NOTIFICATION_EVENTS: Record<NotificationEventKey, KeyPair> = {
+  ...appointmentEvents,
+  ...bulkEvents,
+  ...billEvents,
+  ...activityEvents,
+  message_failed: MESSAGE_FAILED_KEYS,
+  failed_summary: FAILED_SUMMARY_KEYS,
+  campaign_completed: CAMPAIGN_COMPLETED_KEYS,
+  campaign_cancelled: CAMPAIGN_CANCELLED_KEYS,
+};
