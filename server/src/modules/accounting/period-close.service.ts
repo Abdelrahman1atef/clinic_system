@@ -54,7 +54,11 @@ export async function publishAccountingPeriod(tx: Prisma.TransactionClient, inpu
   await holdAccountingPeriods(tx, input.bookId, [start], 'exclusive');
   const checklist = await periodCloseChecklist(tx, input.organizationId, input.bookId, start);
   if (!checklist.period) throw notFound('accounting.period_not_found');
-  if (!checklist.ready) throw conflict('accounting.period_close_checks_failed');
+  // The count travels with the refusal, not only to this screen: a caller that is not the accounting page has to be able to say what is blocking it, and
+  // "some checks did not pass" with nothing named is a wall rather than a guard (T101-02).
+  if (!checklist.ready) throw new AppError(409, 'accounting.period_close_checks_failed', {
+    stock_allocation_differences: checklist.stock_allocation_differences,
+  });
   const cutoff = new Date();
   const end = new Date(Date.UTC(Number(start.slice(0, 4)), Number(start.slice(5, 7)), 1)).toISOString().slice(0, 10);
   const journalCount = await tx.$queryRaw<Array<{ count: bigint }>>`SELECT count(*)::bigint AS count FROM accounting_journals

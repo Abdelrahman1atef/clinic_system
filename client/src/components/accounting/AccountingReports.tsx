@@ -74,9 +74,13 @@ export default function AccountingReports() {
       {checklist && <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{t('accounting.reports_workspace.close_checklist')}</h2>
           <span role="status" className={checklist.ready ? 'text-success-text' : 'text-warning-text'}>{t(checklist.ready ? 'accounting.reports_workspace.ready' : 'accounting.reports_workspace.needs_review')}</span></div>
-        <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3 lg:grid-cols-6">
-          {(['pending_events','review_events','unbalanced_journals','unreconciled_bank_lines','unresolved_cash_differences','pending_approvals'] as const).map((key) => <div key={key}><dt>{t(`accounting.reports_workspace.${key}`)}</dt><dd className="font-semibold">{checklist[key]}</dd></div>)}
+        <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3 lg:grid-cols-7">
+          {(['pending_events','review_events','unbalanced_journals','unreconciled_bank_lines','unresolved_cash_differences','pending_approvals','stock_allocation_differences'] as const).map((key) => <div key={key}><dt>{t(`accounting.reports_workspace.${key}`)}</dt><dd className="font-semibold">{checklist[key]}</dd></div>)}
         </dl>
+        {/* 079 WP-16 T101-02: the count alone is a wall - the one thing that clears it is placing the stock, so the screen has to say which stock. */}
+        {checklist.stock_allocation_differences > 0 && <p role="alert" className="text-sm text-warning-text">
+          {t('accounting.reports_workspace.stock_allocation_difference', { count: checklist.stock_allocation_differences })}
+        </p>}
         <div className="flex flex-wrap items-end gap-2">{can('accounting','close') && <Button type="button" disabled={!checklist.ready || working || checklist.period?.status === 'published'} onClick={() => void closePeriod()}>{t('accounting.reports_workspace.close')}</Button>}
           {can('accounting','reopen') && checklist.period?.status === 'published' && <><Input name="reopen_reason" label={t('accounting.reports_workspace.reopen_reason')} value={reason} onChange={(event) => setReason(event.target.value)} required />
             <Button type="button" variant="secondary" disabled={working || reason.trim().length < 3} onClick={() => void reopenPeriod()}>{t('accounting.reports_workspace.reopen')}</Button></>}</div>

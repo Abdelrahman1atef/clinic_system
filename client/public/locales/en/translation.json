@@ -119,7 +119,9 @@
         "unallocated_cost_minor": "Unallocated costs (minor units)",
         "margin_before_allocation_minor": "Profit before allocation (minor units)",
         "margin_after_allocation_minor": "Profit after allocation (minor units)"
-      }
+      },
+      "stock_allocation_differences": "Stock not on a shelf",
+      "stock_allocation_difference": "{{count}} stock balance(s) do not match the shelves holding them. Place the stock on a shelf - the close is refused until the two agree."
     },
     "cutover": "Opening date",
     "fiscal_month": "Fiscal year start month",
@@ -7647,7 +7649,8 @@
         "no-backups": "There are no backups on the disk to restore from.",
         "no-verifiable-backup": "No backup on the disk has a manifest, so none of them can be verified before it replaces the clinic's data.",
         "service-unavailable": "The backup service on this machine is not answering."
-      }    }
+      }
+    }
   },
   "tenant_host": {
     "unknown_title": "Address not in use",
