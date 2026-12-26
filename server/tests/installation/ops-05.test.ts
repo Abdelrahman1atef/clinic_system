@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync } from 'fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { generateKeyPairSync } from 'crypto';
+import { spawnSync } from 'child_process';
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
@@ -125,5 +126,60 @@ describe('G12: an entitlement minted for one installation does not verify on ano
     // The private half never reaches the database, which is what makes the dump insufficient to prove itself elsewhere.
     const row = await prisma.installationIdentity.findFirstOrThrow();
     expect(JSON.stringify(row)).not.toContain('BEGIN PRIVATE KEY');
+  });
+});
+
+/**
+ * The install path is the command, not the service under it: `installation-mint` is what the installer runs, and every case above would still
+ * pass if that file stopped calling the mint. This runs the real entry point, the way the installer does, and reads what it leaves behind.
+ */
+describe('OPS-05: the install command itself mints, registers and refuses (T031-05)', () => {
+  const serverRoot = resolve(__dirname, '../..');
+  const runMint = (args: string[]) =>
+    spawnSync(process.execPath, [join(serverRoot, 'node_modules/tsx/dist/cli.mjs'), 'src/cli/installation-mint.ts', ...args], {
+      cwd: serverRoot, encoding: 'utf8', env: process.env,
+    });
+
+  it('mints on the command the installer runs, and the identifier it prints is the one the platform registers', async () => {
+    const keyFile = keyFileIn(dir);
+    const minted = runMint([keyFile]);
+    // dotenv prints its own tip on stderr, so the assertion is about a refusal rather than about silence.
+    expect(minted.stderr).not.toContain('installation-mint:');
+    expect(minted.status).toBe(0);
+    const printed = minted.stdout.match(/([0-9a-f]{32})/);
+    expect(printed).not.toBeNull();
+    // The command's own product: a key on disk, a row carrying the same identifier it printed, and no private half in the database.
+    expect(existsSync(keyFile)).toBe(true);
+    expect(readFileSync(keyFile, 'utf8')).toContain('BEGIN PRIVATE KEY');
+    const row = await prisma.installationIdentity.findFirstOrThrow();
+    expect(row.identifier).toBe(printed![1]);
+    expect(JSON.stringify(row)).not.toContain('PRIVATE KEY');
+    // And what an install then does with it: the platform registers the clinic against that identifier and can read it back.
+    const organizationId = await clinic('Command Install Clinic');
+    const registered = await request(app)
+      .post(`${PLATFORM_API}/installations`)
+      .set(platformBearer(session.token))
+      .send({ identifier: printed![1], organization_id: organizationId });
+    expect(registered.status).toBe(201);
+    expect((await prisma.installationIdentity.findFirstOrThrow()).organization_id).toBe(organizationId);
+  });
+
+  it('refuses a second run of the command, and a run whose key cannot be written, without touching the identity it has', async () => {
+    const keyFile = keyFileIn(dir);
+    expect(runMint([keyFile]).status).toBe(0);
+    const first = await prisma.installationIdentity.findFirstOrThrow();
+
+    const again = runMint([keyFile]);
+    expect(again.status).toBe(1);
+    expect(again.stderr).toContain('installation-mint:');
+    expect(await prisma.installationIdentity.count()).toBe(1);
+    expect((await prisma.installationIdentity.findFirstOrThrow()).identifier).toBe(first.identifier);
+
+    // A fresh machine whose key path cannot be written: the command fails and leaves no identity, which is the state an install must not end in.
+    await prisma.installationIdentity.deleteMany();
+    rmSync(keyFile, { force: true });
+    const unwritable = runMint([join(dir, 'no-such-directory', 'installation-key.pem')]);
+    expect(unwritable.status).toBe(1);
+    expect(await prisma.installationIdentity.count()).toBe(0);
   });
 });
