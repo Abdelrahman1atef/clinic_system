@@ -816,15 +816,17 @@ const swapDocuments = async (deps: RestoreDeps, state: RunState): Promise<{ ok: 
   }
   const asideError = move(names.uploads_dir, names.aside_uploads_dir);
   if (asideError) {
-    // The cause named, not a guess: run 52006359251 failed here with EPERM because NTFS wants DELETE on the directory being renamed and the service is
-    // granted read on Uploads. "Close any open file" sent the reader to the wrong place for a failure that no open file could cause.
-    return { ok: false, reason: 'documents-aside', detail: asideError, nextStep: 'The clinic was not changed: the database was put back and the documents were left where they were. The service is not allowed to rename the Uploads folder, so the folder permission has to be fixed before a restore can finish.' };
+    // What happened, and no remedy. Run 52006359251 failed here with EPERM because NTFS wants DELETE on the directory being renamed and the service is
+    // granted read on Uploads, so "Close any open file" sent the reader to the wrong place for a failure no open file could cause. The other half of that
+    // mistake is worth not repeating: naming the fix here would commit a shipped string to a design the owner has not chosen, and would tell a support
+    // engineer to widen an ACL by hand on a customer's machine.
+    return { ok: false, reason: 'documents-aside', detail: asideError, nextStep: 'The clinic was not changed: the database was rolled back and the documents were left where they were. The service is not allowed to rename the Uploads folder, so the restore could not move the documents aside.' };
   }
   const intoError = move(names.staging_dir, names.uploads_dir);
   if (intoError) {
     // Put the clinic's own documents back before reporting: a clinic with no documents directory is worse than a failed restore.
     move(names.aside_uploads_dir, names.uploads_dir);
-    return { ok: false, reason: 'documents-into-place', detail: intoError, nextStep: 'The clinic’s own documents were put back. The message above is what the rename hit; a permission on the Uploads folder has to be fixed before a restore can finish.' };
+    return { ok: false, reason: 'documents-into-place', detail: intoError, nextStep: 'The clinic’s own documents were put back. The restored documents could not be put in place, and the message above is what the rename hit.' };
   }
   step(deps, state, 'documents-swapped', names.aside_uploads_dir);
   return { ok: true };

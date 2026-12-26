@@ -263,8 +263,12 @@ describe('a restore that works', () => {
 
     expect(record.outcome).toBe('failed');
     expect(record.reason_code).toBe('documents-aside');
-    expect(record.next_step).toMatch(/permission/i);
+    expect(record.next_step).toMatch(/not allowed to rename the Uploads folder/i);
+    expect(record.next_step).toMatch(/rolled back/i);
+    // No cause it cannot prove, and no remedy: the first version of this text said "close an open file", and the second would have committed a shipped
+    // string to a design the owner has not chosen yet. Neither belongs in a record someone reads after a failed restore.
     expect(record.next_step).not.toMatch(/open file/i);
+    expect(record.next_step).not.toMatch(/icacls|has to be fixed/i);
     // And the clinic was not changed: the database was put back.
     expect(record.steps.map((entry) => entry.name)).toContain('rolled-back-database');
   });
