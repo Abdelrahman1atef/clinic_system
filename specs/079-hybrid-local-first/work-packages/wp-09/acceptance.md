@@ -12,10 +12,13 @@ Companion to [`spec.md`](spec.md) and [`tasks.md`](tasks.md). Automated only; OD
 
 ## 2. ADMIN-04 · Ordinary platform administration cannot expose medical data
 
-1. **No clinical resource.** No route under `/api/v1/platform` returns a chart, encounter, prescription, diagnosis, clinical note or visit document, checked by walking the router rather than by inspection.
-2. **A floor, so an empty router cannot pass.** The same test asserts the platform router exposes at least the route count it exposes today, so a router that lost its routes fails rather than passes.
-3. **Support sessions are the only path to a clinic's screens**, and they are consented and terminated (`server/src/modules/support-access/`, `support-session/`); the test asserts no platform route returns clinical rows outside a support session.
-4. **The exclusion survives the permission matrix.** A `platform_owner` holds every key; the test asserts that even the owner's key set reaches no clinical resource.
+Two suites, because the exclusion has two sides: what an answer carries, and whether the route exists at all.
+
+1. **No clinical resource.** No path under `/api/v1/platform` in the generated router table (`docs/api/openapi.json`) names a chart, encounter, prescription, diagnosis, clinical note or visit document - checked over the table rather than by inspection. `server/tests/platform/medical-exclusion.test.ts` (T090-04).
+2. **A floor, so an empty router cannot pass.** The same suite asserts 100+ platform paths, with `/tenants`, `/tenants/{id}` and `/admins` named among them, so a router that lost its mounts fails rather than passes. It first exercises the pattern against the clinic API, which does carry these resources, so a pattern that matched nothing cannot pass here while proving nothing there.
+3. **Absent at runtime, not refused.** Thirteen clinical paths answer 404 as `platform_owner` - the most privileged role, so a 403 from lower in the chain cannot stand in for the route not existing. This is the half the permission matrix cannot make: a guarded clinical route would pass a matrix replay and fail this.
+4. **No answer carries clinical content.** `server/tests/platform/no-patient-data.test.ts` (027 T056, FR-031, SC-004) seeds a clinic with sentinel values in every patient-side field, calls every platform GET as an owner, and asserts neither the sentinels nor the patient-side key names appear in any answer, CSV or platform audit entry. It iterates the routes that exist, so it cannot catch a route that does not; that is what items 1-3 are for.
+5. **Support sessions remain the only path to a clinic's screens**, consented and terminated (`server/src/modules/support-access/`, `support-session/`). Not asserted by T090-04: the consent and termination cases live with those modules, and this suite only proves that no platform route reaches clinical rows with or without a session.
 
 ## 3. Regression that must stay green
 
