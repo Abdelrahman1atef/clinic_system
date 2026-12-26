@@ -106,6 +106,49 @@ export async function listStockBalances(tx: Prisma.TransactionClient, organizati
   return rows.map((row) => ({ ...row, quantity_milli: row.quantity_milli.toString(), value_minor: row.value_minor.toString() }));
 }
 
+/**
+ * 079 WP-16 T100-02 (G58, FR-061, INV-01): the query that proves the allocation detail agrees with the balance it belongs to.
+ *
+ * The branch balance is the quantity and the valuation (master §14.2); `accounting_stock_allocations` says which shelf the quantity sits on and
+ * carries no value at all. So the only way the two can disagree is quantity, and the whole invariant is one sum: for each balance, the
+ * allocations under it add up to that balance's quantity.
+ *
+ * This reads and reports. It never writes, and in particular it never writes an adjusting allocation to make the sum come out - a difference is
+ * a finding, and the row that makes it go away is the row that hides it. T101-02 turns a non-empty `differences` into a refusal; this task is the
+ * measurement it refuses on.
+ *
+ * An allocation without a balance row cannot appear here: the foreign key is composite and cascades, so the parent is guaranteed. The reverse -
+ * a balance with no allocations - is the ordinary state of stock that has never been put away, and it is only a difference when the quantity is
+ * non-zero, which is what the loop below checks rather than assuming.
+ */
+export async function reconcileStockAllocations(tx: Prisma.TransactionClient, organizationId: string, branchIds?: readonly string[]) {
+  const book = await findStockBook(tx, organizationId);
+  if (!book) return { checked: 0, balanced: 0, differences: [] };
+  const scope = { organization_id: organizationId, book_id: book.id, ...(branchIds ? { branch_id: { in: [...branchIds] } } : {}) };
+  const [balances, allocated] = await Promise.all([
+    tx.accountingStockBalance.findMany({ where: scope, select: { item_id: true, branch_id: true, quantity_milli: true } }),
+    tx.accountingStockAllocation.groupBy({ by: ['item_id', 'branch_id'], where: scope, _sum: { quantity_milli: true } }),
+  ]);
+  const onShelf = new Map(allocated.map((row) => [`${row.branch_id}:${row.item_id}`, row._sum.quantity_milli ?? 0n]));
+  const differences: Array<{ item_id: string; branch_id: string; balance_milli: string; allocated_milli: string; difference_milli: string }> = [];
+  let balanced = 0;
+  for (const balance of balances) {
+    const allocatedMilli = onShelf.get(`${balance.branch_id}:${balance.item_id}`) ?? 0n;
+    if (allocatedMilli === balance.quantity_milli) {
+      balanced += 1;
+      continue;
+    }
+    differences.push({
+      item_id: balance.item_id,
+      branch_id: balance.branch_id,
+      balance_milli: balance.quantity_milli.toString(),
+      allocated_milli: allocatedMilli.toString(),
+      difference_milli: (balance.quantity_milli - allocatedMilli).toString(),
+    });
+  }
+  return { checked: balances.length, balanced, differences };
+}
+
 export async function listStockMovements(tx: Prisma.TransactionClient, input: { organizationId: string; branchIds?: readonly string[];
   branchId?: string; itemId?: string; movementKind?: StockMovementInput['movement_kind']; skip: number; take: number }) {
   const book = await findStockBook(tx, input.organizationId);
