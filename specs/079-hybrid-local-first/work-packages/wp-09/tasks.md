@@ -35,6 +35,7 @@ Children of T090 only. T032, T083-T085 and T091 belong to the same package and a
 - **Work:** read the platform router and assert no clinical resource is reachable: no chart, encounter, prescription, diagnosis, visit document or clinical note. Assert a floor of routes so a shrunken router cannot pass by being empty.
 - **Acceptance:** ADMIN-04 holds as a test whose name says what it proves
 - **Rollback:** additive
+- **Status:** Implemented, not verified, not accepted. `server/tests/platform/medical-exclusion.test.ts`, 16 cases green locally (PostgreSQL 16, Redis 7, jest in band), in pull request #816. It joins `server/tests/platform/no-patient-data.test.ts` (027 T056) rather than replacing it: that suite proves no answer carries clinical content, this one proves no route names a clinical resource, that the router has a floor, and that thirteen clinical paths are absent at runtime as `platform_owner`. Proven able to fail: mounting the clinic's patient router on the platform router turned the table case and every runtime case red, and reverting restored 16/16
 
 ## WP-09-T090-05 · Per-administrator scoping decided out, and its future shape recorded
 
@@ -44,6 +45,7 @@ Children of T090 only. T032, T083-T085 and T091 belong to the same package and a
 - **If a future requirement asks for it:** a nullable scope (tenant ids or a country) read in `requirePlatformPermission` beside `platformCan`, defaulting to no scope so every existing administrator keeps what they have. Additive, one column or one table, no change to the matrix.
 - **Acceptance:** the decision is in `spec.md` §3.3 and §6 with its reasoning, and no document in this package claims a scope exists
 - **Rollback:** not applicable
+- **Status:** Decided and swept, 26 December 2026. The decision was already in `spec.md` §3.3 item 3 and §6; the sweep searched `spec.md`, `plan.md`, `tasks.md` and `acceptance.md` for a claim that a per-administrator scope exists and found none - the only mentions are the decision itself, the §2 fact that `PlatformAdmin` carries a role and nothing else, and `plan.md`'s note that the permission catalogue changes only if a scope decision lands. The sweep is recorded in `spec.md` §6 so the next reader does not have to repeat it. Documentation only; no code
 
 ## Ordering, in one line
 
