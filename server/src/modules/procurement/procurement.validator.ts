@@ -36,8 +36,18 @@ const requiredUnitField = (field: string) =>
 const isoDate = (field: string, optional = false) =>
   (optional ? body(field).optional({ values: 'null' }) : body(field)).isISO8601().withMessage(msg('validation.invalid_value', field));
 
+/**
+ * Only the statuses a request can actually hold. `quoting` and `awarded` were offered here and written by nothing, so a filter
+ * that used either of them returned an empty list that read as "no requests" rather than "no such state". A real `quoting`
+ * state is a product decision; until it exists, the filter does not pretend to it.
+ */
 export const validateListRequests = [
-  query('status').optional().isIn(['draft', 'submitted', 'quoting', 'awarded', 'converted', 'cancelled']).withMessage(msg('validation.invalid_value', 'status')),
+  query('status').optional().isIn(['draft', 'submitted', 'converted', 'cancelled']).withMessage(msg('validation.invalid_value', 'status')),
+];
+
+/** The order statuses the lifecycle writes: draft, approved, committed (cancelled is T112's). */
+export const validateListOrders = [
+  query('status').optional().isIn(['draft', 'pending_approval', 'approved', 'committed', 'cancelled']).withMessage(msg('validation.invalid_value', 'status')),
 ];
 
 export const validateRequestId = [uuidParam('id')];

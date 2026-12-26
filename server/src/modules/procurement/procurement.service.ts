@@ -24,6 +24,14 @@ import {
   type QuoteInput,
 } from './procurement.domain';
 
+/**
+ * A read response cannot carry a BigInt: `res.json` is `JSON.stringify`, which throws on one, so every endpoint that returned a
+ * quantity or an amount straight out of the table answered 500 - `GET /requests/:id` (its lines) and the quote comparison
+ * (its totals) both did. The convention everywhere else in this codebase is a decimal string for money and milli-units, and
+ * this makes the read paths speak it. A Date becomes the ISO string it would have become anyway, so nothing else changes.
+ */
+const jsonSafe = <T>(value: T): T => JSON.parse(JSON.stringify(value, (_key, inner) => (typeof inner === 'bigint' ? inner.toString() : inner))) as T;
+
 export type RequestLineInput = {
   catalog_item_id?: string | null;
   description: string;
@@ -58,7 +66,7 @@ const requireOrder = async (db: repo.Db, id: string, organization_id: string) =>
 
 export const list = (organization_id: string, status?: string) => repo.listRequests(repo.db, organization_id, status);
 
-export const get = (id: string, organization_id: string) => requireRequest(repo.db, id, organization_id);
+export const get = async (id: string, organization_id: string) => jsonSafe(await requireRequest(repo.db, id, organization_id));
 
 /** The request, its lines, its number and its audit entry land together or not at all. */
 export const create = async (
@@ -257,11 +265,11 @@ export const createOrder = async (
 export const compare = async (request_id: string, organization_id: string) => {
   const request = await requireRequest(repo.db, request_id, organization_id);
   const quotes = (request.quotes ?? []) as unknown as (QuoteInput & { id: string; supplier_name: string })[];
-  return rankQuotes(quotes.map((quote) => ({
+  return jsonSafe(rankQuotes(quotes.map((quote) => ({
     id: quote.id, supplier_name: quote.supplier_name, currency: quote.currency,
     freight_minor: BigInt(quote.freight_minor), discount_minor: BigInt(quote.discount_minor),
     lines: quote.lines.map((line) => ({ quantity_milli: BigInt(line.quantity_milli), unit_price_minor: BigInt(line.unit_price_minor) })),
-  })));
+  }))));
 };
 
 export const approveRevision = async (
@@ -351,4 +359,45 @@ export const startRevision = async (
       },
     });
     return { id: order_id, ...next };
+  });
+
+/** The order list, organisation-scoped and newest first, under the same 200-row cap as the request list. */
+export const listOrders = async (organization_id: string, status?: string) => jsonSafe(await repo.listOrders(repo.db, organization_id, status));
+
+/**
+ * One order with every revision, its lines and every decision taken on it. `requireOrder` reads the newest revision's header
+ * alone because that is all a guard needs; a screen needs the document, and until this path existed an order could be created
+ * and then never read again.
+ */
+export const getOrder = async (id: string, organization_id: string) => {
+  const order = await repo.findOrderDetail(repo.db, id, organization_id);
+  if (!order) throw notFound('procurement.order_not_found');
+  return jsonSafe(order);
+};
+
+/**
+ * Cancelling a request. Allowed while it is a draft or has been sent, and refused once it carries an order: the order is then
+ * the document that holds the commitment, and cancelling that is the order's own path (WP-18 T112), not this one.
+ *
+ * The request row is locked first, so a cancel and an award of the same request cannot both succeed - one of them waits and
+ * then sees the other's result. Nothing is deleted: the row keeps its lines and its quotes, and the audit entry records the
+ * status it moved from.
+ */
+export const cancel = async (id: string, organization_id: string, actor_id: string) =>
+  withRequestOrganization(organization_id, async (tx) => {
+    await repo.lockRequest(tx, id, organization_id);
+    const request = await requireRequest(tx, id, organization_id);
+    if (request.status === 'cancelled') {
+      throw new AppError(409, 'procurement.request_already_cancelled', [{ field: 'status', key: 'procurement.request_already_cancelled' }]);
+    }
+    if (request.awarded_quote_id || request.status === 'converted') {
+      throw new AppError(409, 'procurement.request_has_order', [{ field: 'status', key: 'procurement.request_has_order' }]);
+    }
+    await repo.updateRequest(tx, id, organization_id, { status: 'cancelled' });
+    await recordWithin(tx, {
+      organization_id, user_id: actor_id, action: 'update', entity_type: 'procurement_request', entity_id: id,
+      description: `cancel procurement request ${request.reference}`,
+      changes: { status: { before: request.status, after: 'cancelled' } },
+    });
+    return { id, status: 'cancelled' };
   });
