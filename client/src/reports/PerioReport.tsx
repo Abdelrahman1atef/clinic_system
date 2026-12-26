@@ -20,7 +20,7 @@ export const PerioReport = ({ source, can, rtl, t }: PerioReportProps) => {
       <ReportImage src={source.graphImage} />
       {/* FR-021: the readings as a table with units; the plain lines only when the source has none */}
       {sections.readings && source.readingsTable ? (
-        <ReportTable title={source.readingsTable.title} columns={source.readingsTable.columns} rows={source.readingsTable.rows} rtl={rtl} />
+        <ReportTable title={source.readingsTable.title} columns={source.readingsTable.columns} rows={source.readingsTable.rows} repeatHead rtl={rtl} />
       ) : (
         <ReportSection title={t('reports.perio.readings')} lines={sections.readings} rtl={rtl} />
       )}
