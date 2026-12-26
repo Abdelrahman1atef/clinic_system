@@ -4253,6 +4253,8 @@ model NotificationPreference {
 
   /// Named by hand: the derived name would be truncated at 63 characters, and a truncated name is a name nobody can find.
   @@unique([organization_id, user_id, type, channel], map: "notification_preferences_user_type_channel_key")
+  /// The lookup every notification makes: this user's rows in this clinic. The migration creates it, so the model says it too.
+  @@index([organization_id, user_id])
   @@map("notification_preferences")
 }
 
