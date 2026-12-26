@@ -8813,6 +8813,7 @@
     "note": "Note",
     "add_line": "Add a line",
     "save_request": "Save request",
+    "send_request": "Send request",
     "quotes": "Supplier quotes",
     "no_quotes": "No supplier has quoted this request yet.",
     "rank": "Rank",
