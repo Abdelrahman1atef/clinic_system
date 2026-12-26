@@ -105,6 +105,17 @@ describe('the psql the restore reads values with', () => {
     expect(calls[0].args[calls[0].args.length - 1]).not.toContain('connection_limit=');
   });
 
+  it('reaches the maintenance database for the statements that cannot be issued from the live one', async () => {
+    const { calls, spawn } = capture({ code: 0, timedOut: false, stdout: '', stderr: '' });
+    const sql = restoreSql({ config: config(), env: {}, spawn });
+    await sql('ALTER DATABASE "clinic_system" WITH ALLOW_CONNECTIONS false', 'maintenance');
+
+    const url = new URL(calls[0].args[calls[0].args.length - 1]);
+    // Same server, same credentials, a different database: `ALLOW_CONNECTIONS` and `RENAME` are refused for the database the session is connected to.
+    expect(url.username).toBe('postgres');
+    expect(url.pathname).toBe('/postgres');
+  });
+
   it('returns what the process printed, without touching it', async () => {
     const { spawn } = capture({ code: 0, timedOut: false, stdout: 'recovered\r\n', stderr: '' });
     const result = await restoreSql({ config: config(), env: {}, spawn })('SELECT 1', 'owner');

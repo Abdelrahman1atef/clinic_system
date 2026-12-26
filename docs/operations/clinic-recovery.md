@@ -165,7 +165,9 @@ What it does, in order, and why that order:
 
 ### The copies it keeps
 
-Each restore leaves the previous database and the previous `Uploads` directory in place, under names that carry the timestamp. There is no automatic
+Each restore leaves the previous database and the previous `Uploads` directory in place, under names that carry the timestamp. The database copy is
+left able to accept connections: the write freeze is set on the live database and travels with it when it is renamed, so the swap unfreezes the copy
+immediately - a copy nobody can open is a file, not a way back. There is no automatic
 cleanup and there will not be one: a clinic deleting its own last good copy on a timer is not a feature. The disk cost is on the card. To remove them
 by hand, once the restored clinic has been used and trusted:
 

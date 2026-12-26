@@ -189,6 +189,19 @@ describe('a restore that works', () => {
     expect(fs.existsSync(record.names.aside_uploads_dir)).toBe(true);
   });
 
+  it('unfreezes the copy it keeps, so the way back is a database and not a file', async () => {
+    // The freeze travels with the database it was set on: without this the aside copy answers "not currently accepting connections", which a real
+    // server did. The way back has to be readable by whoever needs it.
+    const run = harness();
+    const { record } = await runRestore(run.deps, input);
+    const statements = run.sql.map((entry) => entry.statement);
+    expect(statements).toContain(`ALTER DATABASE "${record.names.aside_database}" WITH ALLOW_CONNECTIONS true`);
+    // And every statement that freezes or renames goes through the maintenance connection: PostgreSQL refuses both on the database the session is
+    // connected to, which is the defect a real server found.
+    const renames = run.sql.filter((entry) => /ALLOW_CONNECTIONS|RENAME TO/.test(entry.statement));
+    expect(renames.every((entry) => entry.role === 'maintenance')).toBe(true);
+  });
+
   it('records who asked, from which backup, and what it covered', async () => {
     const run = harness();
     const { record } = await runRestore(run.deps, input);

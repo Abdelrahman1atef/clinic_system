@@ -129,7 +129,13 @@ export interface SqlResult {
 }
 
 /** The owner connection for the statements that rename databases, and the application role for the check that reads the restored copy. */
-export type RestoreSql = (statement: string, role: 'owner' | 'app') => Promise<SqlResult>;
+/**
+ * `owner` is a connection to the live database - it is the only one that can measure it, read its settings and end its sessions. `maintenance` is a
+ * connection to the `postgres` database on the same server, and it is the only one that can freeze, rename or unfreeze the live database: PostgreSQL
+ * refuses `ALLOW_CONNECTIONS false` and `RENAME` for the database the session is connected to, which is a fact this module learned from a real server
+ * rather than from a fake one. `app` is the application role, used for the one check that must read the clinic's data the way the clinic does.
+ */
+export type RestoreSql = (statement: string, role: 'owner' | 'app' | 'maintenance') => Promise<SqlResult>;
 
 export interface RestoreInput {
   request_id: string;
@@ -485,7 +491,8 @@ const dropScratch = async (deps: RestoreDeps, names: RestoreNames): Promise<void
  */
 const databaseExists = async (deps: RestoreDeps, name: string): Promise<boolean> => {
   if (name === '') return false;
-  const result = await deps.sql(`SELECT 1 FROM pg_database WHERE datname = ${literal(name)}`, 'owner');
+  // `pg_database` is cluster-wide, and this is asked while the live database may be frozen - so it goes through the maintenance connection.
+  const result = await deps.sql(`SELECT 1 FROM pg_database WHERE datname = ${literal(name)}`, 'maintenance');
   return result.code === 0 && (lastLine(result.stdout) ?? '').trim() === '1';
 };
 
@@ -579,7 +586,11 @@ export const restoreSql = (input: { config: RecoveryConfig; env: NodeJS.ProcessE
   const owner = (input.config.env.DATABASE_MIGRATION_URL ?? '').trim();
   if (owner === '') return { code: null, stdout: '', stderr: 'DATABASE_MIGRATION_URL is missing from the installation\'s .env' };
   let url: string;
-  if (role === 'owner') {
+  if (role === 'maintenance') {
+    // Same server and same credentials, a different database: the statements that freeze and rename the live database cannot be issued from a
+    // session that is connected to it. `postgres` is the maintenance database every PostgreSQL cluster has.
+    url = withDatabase(owner, 'postgres');
+  } else if (role === 'owner') {
     url = libpqUrl(owner);
   } else {
     const parsed = new URL(libpqUrl(owner));
@@ -619,35 +630,44 @@ const swapDatabase = async (deps: RestoreDeps, state: RunState): Promise<{ ok: t
   state.record.phase = 'swapping';
   writeJournal(deps.config, state.record);
 
-  const deny = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS false`, 'owner');
+  const deny = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS false`, 'maintenance');
   if (deny.code !== 0) {
     return { ok: false, reason: 'freeze', detail: lastLine(deny.stderr) ?? `psql exited ${deny.code}`, nextStep: 'The clinic was not changed. Check the owner connection in Configuration\\.env, then start again.' };
   }
   // The connections that were open are what would keep the rename from happening; terminating them is the write freeze made real.
   const killed = await deps.sql(
     `SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = ${literal(names.live_database)} AND pid <> pg_backend_pid()`,
-    'owner',
+    // From the maintenance connection, not from the live database: once connections are disallowed a new session cannot reach the live database at
+    // all, so a terminate issued from there would fail with "not currently accepting connections" - which is what a real server did.
+    'maintenance',
   );
   if (killed.code !== 0) {
-    await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+    await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'maintenance');
     return { ok: false, reason: 'connections', detail: lastLine(killed.stderr) ?? `psql exited ${killed.code}`, nextStep: 'The clinic was not changed. Check the owner connection can end other sessions, then start again.' };
   }
   step(deps, state, 'live-connections-closed', (lastLine(killed.stdout) ?? '0') + ' connection(s) closed');
 
-  const aside = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} RENAME TO ${quoteIdent(names.aside_database)}`, 'owner');
+  const aside = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} RENAME TO ${quoteIdent(names.aside_database)}`, 'maintenance');
   if (aside.code !== 0) {
-    await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+    await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'maintenance');
     return { ok: false, reason: 'rename-aside', detail: lastLine(aside.stderr) ?? `psql exited ${aside.code}`, nextStep: 'The clinic was not changed. Something reconnected during the swap; start the restore again.' };
+  }
+  // The freeze travels with the database it was set on, so the copy that is now aside is frozen too - and a copy nobody can open is not "the way
+  // back", it is a file. A real server showed this: the kept database answered "not currently accepting connections". The aside copy is unfrozen
+  // immediately, while the restored copy takes the live name and stays frozen until the moment it is allowed to accept connections.
+  const asideAllow = await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} WITH ALLOW_CONNECTIONS true`, 'maintenance');
+  if (asideAllow.code !== 0) {
+    return { ok: false, reason: 'aside-frozen', detail: lastLine(asideAllow.stderr) ?? `psql exited ${asideAllow.code}`, nextStep: 'The previous database is in place but cannot be opened; start the restore again so the swap is completed.' };
   }
   step(deps, state, 'live-renamed-aside', names.aside_database);
 
-  const into = await deps.sql(`ALTER DATABASE ${quoteIdent(names.scratch_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'owner');
+  const into = await deps.sql(`ALTER DATABASE ${quoteIdent(names.scratch_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'maintenance');
   if (into.code !== 0) {
     return { ok: false, reason: 'rename-into-place', detail: lastLine(into.stderr) ?? `psql exited ${into.code}`, nextStep: 'The previous database is in place under its timestamped name and the restore can be started again.' };
   }
   step(deps, state, 'scratch-renamed-into-place', names.live_database);
 
-  const allow = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+  const allow = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'maintenance');
   if (allow.code !== 0) {
     return { ok: false, reason: 'unfreeze', detail: lastLine(allow.stderr) ?? `psql exited ${allow.code}`, nextStep: 'The restored database is in place but not accepting connections; start the restore again so the swap is completed.' };
   }
@@ -664,10 +684,12 @@ const swapDatabase = async (deps: RestoreDeps, state: RunState): Promise<{ ok: t
 const completeSwap = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true } | { ok: false; reason: string; detail: string; nextStep: string }> => {
   const { names } = state.record;
   if (!has(state.record, 'scratch-renamed-into-place')) {
-    const into = await deps.sql(`ALTER DATABASE ${quoteIdent(names.scratch_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'owner');
+    const into = await deps.sql(`ALTER DATABASE ${quoteIdent(names.scratch_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'maintenance');
     if (into.code !== 0) {
       // The rename may have succeeded before the process died, leaving the journal one line behind reality. The server settles it: the live name
-      // exists, the scratch does not, and the database under the live name is the restored one. Anything else is a real failure.
+      // exists, the scratch does not, and the database under the live name is the restored one. The unfreeze comes first, because the check reads a
+      // table inside the live database and a frozen database cannot be read.
+      await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'maintenance');
       const liveExists = await databaseExists(deps, names.live_database);
       const scratchExists = await databaseExists(deps, names.scratch_database);
       if (!(liveExists && !scratchExists && (await liveIsRestoredCopy(deps)))) {
@@ -678,7 +700,7 @@ const completeSwap = async (deps: RestoreDeps, state: RunState): Promise<{ ok: t
     step(deps, state, 'scratch-renamed-into-place', names.live_database);
   }
   if (!has(state.record, 'live-accepts-connections')) {
-    const allow = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+    const allow = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'maintenance');
     if (allow.code !== 0) {
       return { ok: false, reason: 'unfreeze', detail: lastLine(allow.stderr) ?? `psql exited ${allow.code}`, nextStep: 'The restored database is in place but not accepting connections; start the restore again so the swap is completed.' };
     }
@@ -785,17 +807,17 @@ const rollback = async (deps: RestoreDeps, state: RunState): Promise<{ ok: boole
 
   if (has(state.record, 'scratch-renamed-into-place')) {
     const failed = `${names.live_database}__failed_restore_${stamp(deps.now()).toLowerCase()}`.slice(0, 63);
-    const away = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} RENAME TO ${quoteIdent(failed)}`, 'owner');
-    const back = away.code === 0 ? await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'owner') : away;
+    const away = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} RENAME TO ${quoteIdent(failed)}`, 'maintenance');
+    const back = away.code === 0 ? await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'maintenance') : away;
     if (back.code !== 0) {
       return { ok: false, detail: lastLine(back.stderr) ?? `psql exited ${back.code}` };
     }
-    await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+    await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'maintenance');
     step(deps, state, 'rolled-back-database', `the restore's copy is kept as ${failed}`);
     return { ok: true, detail: null };
   }
   if (has(state.record, 'live-renamed-aside')) {
-    const back = await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'owner');
+    const back = await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'maintenance');
     if (back.code !== 0) {
       // The rename may have happened without its journal line - the mirror image of the case `completeSwap` handles. If the live name is back and the
       // aside name is gone, there is nothing to put back and the clinic is already on its own data.
@@ -803,7 +825,7 @@ const rollback = async (deps: RestoreDeps, state: RunState): Promise<{ ok: boole
       const asideExists = await databaseExists(deps, names.aside_database);
       if (!(liveExists && !asideExists)) return { ok: false, detail: lastLine(back.stderr) ?? `psql exited ${back.code}` };
     }
-    await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+    await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'maintenance');
     step(deps, state, 'rolled-back-database', names.live_database);
     return { ok: true, detail: null };
   }
@@ -811,7 +833,7 @@ const rollback = async (deps: RestoreDeps, state: RunState): Promise<{ ok: boole
   await dropScratch(deps, names).catch(() => undefined);
   fs.rmSync(names.staging_dir, { recursive: true, force: true });
   // The freeze is a statement of its own, so it may have landed without the rename that was meant to follow it.
-  const unfrozen = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+  const unfrozen = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'maintenance');
   return unfrozen.code === 0 ? { ok: true, detail: null } : { ok: false, detail: lastLine(unfrozen.stderr) ?? `psql exited ${unfrozen.code}` };
 };
 
@@ -958,7 +980,7 @@ export const resolveInterrupted = async (deps: RestoreDeps): Promise<RestoreOutc
         liveExists = await databaseExists(deps, names.live_database);
         asideExists = await databaseExists(deps, names.aside_database);
         if (!liveExists && asideExists) {
-          const back = await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'owner');
+          const back = await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'maintenance');
           putBack = back.code === 0;
           liveExists = putBack;
           deps.log('restore_cleanup_put_back', { restore_id: record.restore_id, put_back: putBack, detail: putBack ? null : lastLine(back.stderr) });
@@ -972,7 +994,7 @@ export const resolveInterrupted = async (deps: RestoreDeps): Promise<RestoreOutc
       // `ALLOW_CONNECTIONS true` on a database that was never frozen changes nothing, so it is always undone here.
       let unfrozen = true;
       if (names.live_database !== '') {
-        const allow = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'owner');
+        const allow = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'maintenance');
         unfrozen = allow.code === 0;
       }
       // The clinic is only in trouble when its data is somewhere else: the previous database exists under its aside name and the live name does not.
