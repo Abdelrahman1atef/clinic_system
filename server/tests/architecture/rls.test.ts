@@ -54,7 +54,10 @@ const EXEMPT = new Set([
 ]);
 
 /** Exempt tables that may nevertheless carry an `organization_id` column (a conversion link, a nullable platform key). */
-const EXEMPT_WITH_ORGANIZATION = new Set(['leads', 'platform_audit_logs']);
+// 079 (T031-03): the installation identity carries the clinic it is registered to as a nullable column - a registration, not a tenancy. There is
+// no organisation to scope the row by before it exists, which is why the table stays exempt; the column is what lets the platform answer "which
+// installation hosts this clinic" without a second table.
+const EXEMPT_WITH_ORGANIZATION = new Set(['leads', 'platform_audit_logs', 'installation_identities']);
 
 afterAll(disconnectDb);
 

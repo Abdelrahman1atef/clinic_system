@@ -15,6 +15,7 @@ import { platformChannelRoutes } from './modules/channel/channel.routes';
 import platformSupportRoutes from './modules/platform-support/platform-support.routes';
 import supportSessionRoutes from './modules/support-session/support-session.routes';
 import platformSettingsRoutes from './modules/platform-settings/platform-settings.routes';
+import platformInstallationRoutes from './modules/platform-installation/platform-installation.routes';
 import platformHealthRoutes from './modules/platform-health/platform-health.routes';
 import platformLifecycleRoutes from './modules/platform-lifecycle/platform-lifecycle.routes';
 import { platformAudit } from './middleware/platform-audit.middleware';
@@ -40,6 +41,8 @@ platform.use('/', platformSupportRoutes);
 platform.use('/', supportSessionRoutes);
 platform.use('/', platformHealthRoutes);
 platform.use('/', platformSettingsRoutes);
+// 079 (WP-04 T031-03): which installation hosts which clinic.
+platform.use('/', platformInstallationRoutes);
 platform.use('/', planRoutes);
 platform.use('/', limitRoutes);
 platform.use('/', featureFlagRoutes);

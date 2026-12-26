@@ -149,6 +149,12 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   'POST /support-sessions/:id/open': { action: 'support_session.open', targetType: 'support_session', targetParam: 'id' },
   'POST /support-sessions/:id/end': { action: 'support_session.end', targetType: 'support_session', targetParam: 'id' },
 
+  // 079 (WP-04 T031-03): which installation hosts which clinic. The identifier is an installation's name, not a credential, and it is recorded
+  // because a later transfer has to name the installation it supersedes.
+  'POST /installations': { action: 'installation.register', targetType: 'organization', organizationParam: 'organization_id', fields: ['identifier', 'organization_id'] },
+  'GET /installations/:id': { action: 'installation.read', targetType: 'installation', targetParam: 'id' },
+  'DELETE /installations/:id': { action: 'installation.unregister', targetType: 'installation', targetParam: 'id' },
+
   // Health and queues.
   'GET /health': { action: 'health.read' },
   'POST /queues/:name/retry-failed': { action: 'queue.retry_failed', targetType: 'queue', targetParam: 'name' },

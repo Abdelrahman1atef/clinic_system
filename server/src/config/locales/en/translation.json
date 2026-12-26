@@ -516,7 +516,11 @@
     "restore_backup_unknown": "That backup is not one this installation can restore. Reload the list and choose one from it.",
     "restore_unavailable": "A restore cannot start on this machine right now. The reason is shown on the restore card.",
     "restore_confirmation_invalid": "This confirmation is no longer valid. Look at the backup facts again and start the restore from there.",
-    "external_operation_not_found": "External operation not found"
+    "external_operation_not_found": "External operation not found",
+    "installation_unknown": "No installation with that identifier has been minted here",
+    "installation_registered_elsewhere": "That installation is registered to another clinic",
+    "organization_already_registered": "That clinic already hosts another installation",
+    "installation_not_registered": "That installation is not registered to a clinic"
   },
   "messages": {
     "care_episode_taken_over": "Visit responsibility transferred successfully.",
@@ -801,7 +805,9 @@
     "procurement_order_committed": "Order sent to the supplier",
     "procurement_order_revision_saved": "Revision saved",
     "credit_requested": "Credit note requested",
-    "procurement_order_created": "Order created"
+    "procurement_order_created": "Order created",
+    "installation_registered": "Installation registered",
+    "installation_unregistered": "Installation unregistered"
   },
   "validation": {
     "required": "{{field}} is required",

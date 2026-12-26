@@ -91,12 +91,11 @@ describe('every organisation is created with a currency and a country (#250)', (
     // 142 -> 143: 079 WP-12 T080-01 adds `tests/departments/departments.test.ts`, which creates the clinics whose departments it scopes.
     // 143 -> 144: 079 WP-12 T079-01 adds `tests/branches/branch-specialties.test.ts`, which creates the clinics whose branches it scopes.
     // 144 -> 145: 079 WP-16 T100-01 adds `tests/warehouses/warehouses.test.ts`, which creates the clinic a warehouse and its locations belong to.
-    // This counts the tree it runs in, so it is 145 here and 145 on #814's tree too: both PRs add one call site and neither carries the other's file.
-    // When both have landed the tree is at 146, and the PR that merges second is the one that rebases onto the merged master and takes 146 - the sum
-    // cannot be written here first, because this tree does not contain #814's file and the case would fail on itself.
-    // 144 -> 145: 079 WP-21 T041 adds `tests/integration/external-operations.test.ts`, which creates the clinics an operation is opened for. The count is
-    // files, not call sites: that file creates two organisations - the caller's and one whose operation must not be found - and moves the number by one.
-    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(146);
+    // 145 -> 146: 079 WP-21 T041 adds `tests/integration/external-operations.test.ts`, which creates the clinics an operation is opened for. The count
+    // is files, not call sites: that file creates two organisations - the caller's and one whose operation must not be found - and moves the number by one.
+    // 146 -> 147: 079 WP-04 T031-03 adds `tests/platform/installations.test.ts`, whose `clinic()` helper creates the clinics a registration names. It
+    // passes `currency` and `country`, which is what this case is for - the count moves because a new call site exists, not because one broke the rule.
+    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(147);
     expect(sources.filter((source) => /createOrganization\(\{/.test(source)).length).toBe(11);
   });
 

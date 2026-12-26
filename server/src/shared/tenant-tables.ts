@@ -19,6 +19,9 @@ export const KEEP = [
   'SupportSession', // audit_logs.support_session_id points here
   'Lead', // operator-side (§26), organisation link only
   'OrganizationStatusChange',
+  // 079 T031-03: the installation identity carries the clinic it is registered to, but it is one row per database rather than a clinic's row -
+  // deleting a clinic must leave the installation unregistered, not delete the machine's identity. Export and deletion order do not apply to it.
+  'InstallationIdentity',
   'OrganizationPlanChange',
   'OrganizationAccessSwitch', // 079 T098-04: the record of what a clinic was entitled to and when it changed - kept with the plan changes beside it
   'TenantUsageDaily',
@@ -123,6 +126,7 @@ export const NOT_EXPORTED = [
   'DepartmentMember',
   'DepartmentService',
   'BranchSpecialty', // 079 WP-12 T079-01: derived from the clinic's own specialties, which the export already carries
+  'InstallationIdentity', // 079 T031-03: the machine's identity, not the clinic's record - the export carries the clinic, never the installation
   'PlatformAuditLog', 'Lead', 'RevenueMovement', 'TenantLimitOverride', 'TenantFeatureOverride', 'TenantDeletion',
   'TenantExport', 'SavedPaymentMethod', 'TenantChannelSetting', 'AnnouncementDismissal', 'SubscriptionEvent',
   'LimitNoticeClaim', // #387: operational, like the overrides beside it - never in an export.

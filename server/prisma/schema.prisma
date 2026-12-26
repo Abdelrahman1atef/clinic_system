@@ -699,6 +699,8 @@ model Organization {
   @@index([status])
   @@index([plan_id])
   @@map("organizations")
+  /// T031-03 (079 WP-04): the installation this clinic is registered to, if any - one per clinic.
+  installation_identity InstallationIdentity?
 }
 
 model AccountingBook {
@@ -4909,6 +4911,13 @@ model InstallationIdentity {
   algorithm  String   @default("ed25519") @db.VarChar(20)
   minted_at  DateTime @default(now())
   minted_by  String?  @db.VarChar(120)
+  /// T031-03 (079 WP-04): the clinic this installation is registered to. Null means not registered yet - a fresh install is in that state until an
+  /// operator records it. `SET NULL` on delete, because a deleted clinic leaves the installation unregistered rather than deleting its identity.
+  organization_id String?   @unique @db.Uuid
+  registered_at   DateTime?
+  registered_by   String?   @db.VarChar(120)
+
+  organization Organization? @relation(fields: [organization_id], references: [id], onDelete: SetNull)
 
   @@map("installation_identities")
 }

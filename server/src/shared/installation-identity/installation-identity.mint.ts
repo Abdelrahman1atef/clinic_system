@@ -2,6 +2,7 @@ import { generateKeyPairSync } from 'crypto';
 import { writeFileSync } from 'fs';
 import * as identity from './installation-identity.repository';
 import { ALGORITHM, generateIdentifier, mintRefusal, refusalMessage, type InstallationIdentity } from './installation-identity.rules';
+import { hardenKeyFile } from './installation-identity.acl';
 
 /**
  * T031-02 (079 WP-04, G12): minting the installation's identity, once.
@@ -40,6 +41,9 @@ export const mint = async (input: { keyFile: string; mintedBy: string | null }):
   const privatePem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
   const publicPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
   writeFileSync(input.keyFile, privatePem, { mode: 0o600 });
+  // #805: the mode above is a POSIX statement, and NTFS ignores it. On Windows the file's protection is its ACL, so the mint applies one and
+  // reads it back before the identity exists - a key whose ACL did not land is a key that must not become the installation's identity.
+  hardenKeyFile(input.keyFile);
 
   const identifier = generateIdentifier();
   await identity.write({ identifier, publicKey: publicPem, mintedBy: input.mintedBy });
