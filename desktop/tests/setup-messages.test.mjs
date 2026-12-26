@@ -27,6 +27,26 @@ test('the recovery-code box says where this setup puts the tool, and promises no
   assert.doesNotMatch(ARABIC, /اختصار|قائمة ابدأ/);
 });
 
+test('the recovery code is never put on the clipboard, because Windows keeps a history of it (#752 review)', () => {
+  // The setup used to run `cmd /c echo <code>| clip` and then tell the person to paste it. A clipboard entry is not private: Windows 11 keeps a clipboard
+  // history (Win+V) that survives a reboot, and with clipboard sync on the entry leaves the machine. Clearing the clipboard when the box closed would
+  // empty the clipboard and leave the history entry behind, so the setup does not touch it at all - the code is in the administrators-only file the box
+  // names, and copying it from there is the person's own decision.
+  assert.doesNotMatch(installer, /\|\s*clip\b/i, 'the setup writes nothing to the clipboard');
+  assert.doesNotMatch(installer, /Set-Clipboard|clipboard\.writeText|Clipboard::/i);
+  // And the box says so rather than staying silent, so a person does not assume it was copied for them.
+  const { ENGLISH, ARABIC } = strings.get('MsgRecoveryCode');
+  assert.match(ENGLISH, /does not put it on the clipboard/i);
+  assert.match(ARABIC, /لا يضع هذا التثبيت الرمز في الحافظة/);
+  // The pair that existed only because the clipboard could refuse has nothing left to say.
+  assert.equal(strings.has('MsgRecoveryCodeNoClipboard'), false);
+  // And the code is not written into the two files a clinic sends us: the result file and the install log name the administrators-only file instead. The
+  // same finding applies to them - a credential in a file that travels with a support message is a credential in a shared place.
+  assert.doesNotMatch(installer, /AppendResultLine "recovery code: \$R0"/);
+  assert.doesNotMatch(installer, /DetailPrint "[^"]*\$R0[^"]*recovery/i);
+  assert.match(installer, /AppendResultLine "recovery code: written - see /);
+});
+
 test('every box is read in the language chosen at the start (#595)', () => {
   assert.ok(boxes.length >= 15, `the scan found ${boxes.length} boxes`);
   for (const { text, line } of boxes) {

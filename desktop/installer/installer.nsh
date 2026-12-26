@@ -57,8 +57,6 @@ Var ResetToolMissing
 Var ResetToolNote
 ; #741: 1 once `RequireSetupElevation` has read the token. Declared in the pass that uses it, for the reason above.
 Var IsSetupElevated
-; #741 review: 1 when the recovery code reached the clipboard, which decides which of the two boxes is shown.
-Var IsCodeOnClipboard
 ; #749: the arguments the backup answers add to the install-host call. A variable of its own rather than a scratch register: `$R6` is the
 ; specialty's in `customInit`, and a value that outlives the function that set it is the kind of defect this file has been bitten by before.
 Var BackupArguments
@@ -441,24 +439,20 @@ Function WriteRecoveryCode
     Delete "$TEMP\kelancare-recovery-code.txt"
     ; The line ending the step wrote, not part of the code.
     StrCpy $R0 $R0 -2
-    ; A twelve-character code read off a box in the middle of an installation is a transcription error waiting to happen, so it goes on the clipboard -
-    ; and whether that worked decides which of the two sentences is shown, because a box that says "it is on the clipboard" has to be telling the truth.
-    StrCpy $IsCodeOnClipboard "0"
-    nsExec::ExecToStack 'cmd /c echo $R0| clip'
-    Pop $R1
-    ${If} $R1 == 0
-      StrCpy $IsCodeOnClipboard "1"
-    ${EndIf}
-    !insertmacro AppendResultLine "recovery code: $R0"
+    ; A twelve-character code read off a box in the middle of an installation is a transcription error waiting to happen, and this setup used to answer that
+    ; by putting the code on the clipboard. That is the wrong trade for a credential: Windows keeps a clipboard history (Win+V) that survives a reboot, and a
+    ; machine with clipboard sync on copies the entry off the computer - so clearing the clipboard when the box closes would empty the clipboard and leave the
+    ; history entry behind. The setup does not touch the clipboard at all. The code is in the administrators-only file this box names, and opening that file to
+    ; copy it is the person's own decision rather than one this setup makes for them.
+    ; Not the code itself: the result file is the file a clinic is asked to send us, and the install log is printed into a CI job. The code is in the box
+    ; in front of the person and in the administrators-only file, and nowhere a support message carries it.
+    !insertmacro AppendResultLine "recovery code: written - see C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only)"
     !insertmacro AppendResultLine "recovery code file: C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only)"
     !insertmacro AppendResultLine "recovery: write the code down - if the code and that file are both lost, the way back in is a restore from backup"
-    DetailPrint "The recovery code is $R0, in C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only). Clipboard: $IsCodeOnClipboard"
+    !insertmacro AppendResultLine "recovery: the clipboard was not touched - Windows keeps a clipboard history and sync copies it off the machine"
+    DetailPrint "The recovery code was written to C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only). It is shown in the box that follows and is not put on the clipboard; this log and the result file name the file rather than the code."
     ${IfNot} ${Silent}
-      ${If} $IsCodeOnClipboard == "1"
-        MessageBox MB_ICONINFORMATION|MB_OK "$(MsgRecoveryCode)"
-      ${Else}
-        MessageBox MB_ICONINFORMATION|MB_OK "$(MsgRecoveryCodeNoClipboard)"
-      ${EndIf}
+      MessageBox MB_ICONINFORMATION|MB_OK "$(MsgRecoveryCode)"
     ${EndIf}
   ${Else}
     !insertmacro AppendResultLine "recovery code: NOT written - create-recovery-code.ps1 exited $0"
