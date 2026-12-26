@@ -816,13 +816,15 @@ const swapDocuments = async (deps: RestoreDeps, state: RunState): Promise<{ ok: 
   }
   const asideError = move(names.uploads_dir, names.aside_uploads_dir);
   if (asideError) {
-    return { ok: false, reason: 'documents-aside', detail: asideError, nextStep: 'The database is restored and the documents were left as they were. Close any open file and start the restore again.' };
+    // The cause named, not a guess: run 52006359251 failed here with EPERM because NTFS wants DELETE on the directory being renamed and the service is
+    // granted read on Uploads. "Close any open file" sent the reader to the wrong place for a failure that no open file could cause.
+    return { ok: false, reason: 'documents-aside', detail: asideError, nextStep: 'The clinic was not changed: the database was put back and the documents were left where they were. The service is not allowed to rename the Uploads folder, so the folder permission has to be fixed before a restore can finish.' };
   }
   const intoError = move(names.staging_dir, names.uploads_dir);
   if (intoError) {
     // Put the clinic's own documents back before reporting: a clinic with no documents directory is worse than a failed restore.
     move(names.aside_uploads_dir, names.uploads_dir);
-    return { ok: false, reason: 'documents-into-place', detail: intoError, nextStep: 'The clinic’s own documents were put back. Check nothing is holding the Uploads folder open, then start again.' };
+    return { ok: false, reason: 'documents-into-place', detail: intoError, nextStep: 'The clinic’s own documents were put back. The message above is what the rename hit; a permission on the Uploads folder has to be fixed before a restore can finish.' };
   }
   step(deps, state, 'documents-swapped', names.aside_uploads_dir);
   return { ok: true };

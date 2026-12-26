@@ -247,6 +247,28 @@ describe('a restore that works', () => {
     expect(run.children.some((child) => String(child.args[0] ?? '').endsWith('backup.sh'))).toBe(true);
   });
 
+  it('names the folder permission when the documents cannot be renamed aside, because no open file causes that error', async () => {
+    // Run 52006359251: `documents-aside` failed with `EPERM` renaming `C:\ProgramData\Kelancare\Uploads`, and the record's next step told the reader to
+    // close an open file. The cause was the ACL - NTFS wants DELETE on a directory to rename it, and the service is granted read - so the advice sent
+    // someone to look at the one thing that was not the problem. The fixture makes the rename fail the way a permission does: the destination name is
+    // already taken by a directory.
+    const run = harness();
+    // A non-empty directory where the aside copy has to go: the rename cannot take the name, which is the shape a refused rename has here. (Linux
+    // replaces an empty one, Windows refuses both, and this case asserts the record rather than the platform's message.)
+    fs.mkdirSync(path.join(dataRoot, 'Uploads'), { recursive: true });
+    const taken = `${path.join(dataRoot, 'Uploads')}.pre-restore-20261225t210000z`;
+    fs.mkdirSync(taken, { recursive: true });
+    fs.writeFileSync(path.join(taken, 'already-here.txt'), 'not empty\n');
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.outcome).toBe('failed');
+    expect(record.reason_code).toBe('documents-aside');
+    expect(record.next_step).toMatch(/permission/i);
+    expect(record.next_step).not.toMatch(/open file/i);
+    // And the clinic was not changed: the database was put back.
+    expect(record.steps.map((entry) => entry.name)).toContain('rolled-back-database');
+  });
+
   it('writes the attempt before the backup runs, so a process killed mid-backup leaves a record that it started', async () => {
     // The case with no record was the one that mattered most: a process killed while `backup.sh` ran. What such a process leaves on disk is the journal
     // as it stood at the instant the child was spawned, so that is what this reads - `readJournal` from the file, as a later process would, not the
