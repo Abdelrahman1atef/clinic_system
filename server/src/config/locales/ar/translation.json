@@ -1597,6 +1597,7 @@
     "retry_conflict": "سبق إرسال هذه الرسالة بنص مختلف."
   },
   "notification": {
+    "type_not_switchable": "لا يمكن إيقاف هذا التنبيه: هناك من يجب أن يتصرف بشأنه",
     "unpaid_admission": {
       "title": "السماح بالدخول قبل السداد",
       "body": "سمح {{user}} بدخول {{patient}} قبل سداد الكشف بتاريخ {{date}} الساعة {{time}}. السبب: {{reason}}"

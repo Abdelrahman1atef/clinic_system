@@ -63,7 +63,7 @@ export const DELETE = [
   'DermLesion', 'DermLesionObservation', 'DermLesionPhoto', 'DermBiopsy', 'DermProcedureSettings', 'DermPhotoConsent',
   'FindingSuggestionDismissal', 'InsuranceCompany', 'PatientCoverage', 'ClinicalImport', 'ServiceCategory', 'Invoice',
   'InvoiceItem', 'Payment', 'PatientAdvance', 'PatientAdvanceApplication', 'PatientAdvanceRefund', 'PatientAdvanceReversal', 'CreditNote', 'InsurerPayment', 'InsurerPaymentAllocation', 'MessageTemplate', 'Message',
-  'Notification', 'MessageAutomation', 'MarketingConsent', 'SavedSegment', 'Campaign', 'CampaignRecipient',
+  'NotificationPreference', 'Notification', 'MessageAutomation', 'MarketingConsent', 'SavedSegment', 'Campaign', 'CampaignRecipient',
   'PatientImport', 'TenantChannelSetting', 'TenantLimitOverride', 'TenantFeatureOverride', 'AnnouncementDismissal',
   // #387: a monthly notice claim is operational state - it leaves with the clinic and is not part of an export.
   'LimitNoticeClaim',
