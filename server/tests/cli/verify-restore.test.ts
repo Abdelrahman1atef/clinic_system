@@ -1,7 +1,7 @@
 import { resetDb, disconnectDb, prisma } from '../setup/db';
 import { seedOrgBranchAdmin } from '../setup/auth';
 import { tableRowCounts, appliedMigrationNames } from '../../src/config/db';
-import { verifyRestore, loadManifest, type RestoreManifest } from '../../src/cli/verify-restore';
+import { verifyRestore, loadManifest, identityReport, type RestoreManifest } from '../../src/cli/verify-restore';
 import { storage, setStorage } from '../../src/shared/storage';
 
 /**
@@ -140,8 +140,38 @@ describe('loadManifest', () => {
     // A manifest written before 079 WP-02 T016-02 carries no installation, and a restore must still accept it: the id is read, never enforced.
     const manifest: RestoreManifest = { tables: { organizations: 1 }, migrations: ['0_init'] };
     fs.writeFileSync(file, JSON.stringify(manifest));
-    expect(loadManifest(file)).toEqual({ ...manifest, installationId: null });
+    expect(loadManifest(file)).toEqual({ ...manifest, installationId: null, installationIdentifier: null });
     fs.unlinkSync(file);
+  });
+
+  it('reads the installation identity a recovery point was written under (T031-04)', () => {
+    const fs = require('fs') as typeof import('fs');
+    const os = require('os') as typeof import('os');
+    const path = require('path') as typeof import('path');
+    const file = path.join(os.tmpdir(), `identity-manifest-${Date.now()}.json`);
+    const identifier = 'a'.repeat(32);
+    fs.writeFileSync(file, JSON.stringify({ tables: { organizations: 1 }, migrations: ['0_init'], application: { installation_id: 'clinic-1', installation_identifier: identifier } }));
+    // Read, never enforced here: whether this machine may act as that installation is `recoveryIdentityVerdict`'s answer, not the loader's.
+    expect(loadManifest(file)).toEqual({ tables: { organizations: 1 }, migrations: ['0_init'], installationId: 'clinic-1', installationIdentifier: identifier });
+    fs.unlinkSync(file);
+  });
+
+  it('reports the identity verdict without turning it into a failed restore (T031-04)', () => {
+    const ids = { manifest: 'a'.repeat(32), local: 'a'.repeat(32) };
+    // The defect this holds: a counts-only run, which the usage line allows, used to come back `no-key` and set the exit code - so restore.sh reported
+    // "the restore failed" at its last step with the copy intact. `not-checked` is that run, and it does not touch the exit code.
+    expect(identityReport('not-checked', ids).failsRun).toBe(false);
+    expect(identityReport('not-checked', ids).line).toContain('did not check whose it is');
+    // `no-key` now means one thing only: a key file was offered and it is not there. That is a caller error, and it stops the run.
+    expect(identityReport('no-key', ids).failsRun).toBe(true);
+    expect(identityReport('no-key', ids).line).toContain('is not there');
+    // A replacement host is a transfer decision for the operator, not a bad copy.
+    expect(identityReport('different', ids).failsRun).toBe(false);
+    expect(identityReport('different', ids).line).toContain('replacement host');
+    expect(identityReport('match', ids).failsRun).toBe(false);
+    expect(identityReport('match', ids).line).toContain(ids.local);
+    expect(identityReport('no-identity', { manifest: null, local: null }).failsRun).toBe(false);
+    expect(identityReport('no-identity', { manifest: null, local: null }).line).toContain('nothing to compare');
   });
 });
 

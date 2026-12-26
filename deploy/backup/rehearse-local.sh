@@ -248,6 +248,18 @@ PATIENTS=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-src" psql -U postgres -d
 pass "source built ($PATIENTS patients)"
 if in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/rls-check.js >/dev/null; then pass "rls-check on the source as clinic_app"; else failed "rls-check on the source"; fi
 
+# 079 WP-04 T031-04: the drill's installation HAS an identity, minted before the recovery point so the dump carries the row and the manifest carries
+# its identifier. Without this the restored copy has no identity at all, the verdict is `no-identity`, and the drill cannot see what `verify-restore`
+# does to a machine that holds an identity and was given no key - which is exactly the state a clinic restores into. The key file goes into the keys
+# volume the restore container mounts read-only, so the restore below can hand it over.
+step "3a. the installation identity, before the recovery point (T031-04)"
+if OUT=$(in_image -v "$NAME-keys:/keys" -e "DATABASE_URL=$SRC_BYPASS" -e "INSTALLATION_ID=rehearsal-installation" "$IMAGE" \
+  node dist/cli/installation-mint.js /keys/identity.key 2>&1); then
+  pass "installation identity minted into the source: $(printf '%s' "$OUT" | sed -n 's/^installation identity \([0-9a-f]*\) minted.*/\1/p' | head -1)"
+else
+  failed "installation-mint on the source: $(printf '%s' "$OUT" | tail -1)"
+fi
+
 # 079 WP-15 T122-05: the clinic the drill cuts over, seeded BEFORE the recovery point so the restored copy has a book to cut over. It is seeded through the
 # real services - a chart from `prepareBookSetup` (not an activated book: activating is the cutover's job) and one `receiveStock` for every item, because a
 # layer's identity is immutable and its remaining quantity cannot exceed the original, so a hand-written fixture would be testing its own arithmetic against
@@ -344,12 +356,19 @@ in_image -v "$BACKUP_TARGET_HOST:/backups:ro" -v "$NAME-keys:/keys:ro" -v "$NAME
   sh /restore-documents.sh /backups/files /keys/key.txt /restored
 START_RESTORE=$(date +%s)
 if OUT=$(run_script /restore.sh "${REHEARSAL_RESTORE_SH:-}" "${RESTORE_OPTS[@]}" -e "DATABASE_MIGRATION_URL=$SRC_OWNER" \
-  -- "$DUMP" --key /keys/key.txt --target "$DST_OWNER" --files /restored "${RESTORE_ID[@]}" "${RESTORE_WHY[@]}" 2>&1); then
+  -- "$DUMP" --key /keys/key.txt --target "$DST_OWNER" --files /restored --identity-key /keys/identity.key "${RESTORE_ID[@]}" "${RESTORE_WHY[@]}" 2>&1); then
   pass "restore.sh: restored, roles re-created, rls-check and verify-restore OK in $(( $(date +%s) - START_RESTORE ))s"
 else
   failed "restore.sh into the new cluster"
 fi
 printf '%s\n' "$OUT" | grep -vE 'NOTICE: Config file|^(Covered by|Without row-level)' | sed 's/^/    /'
+# T031-04: the restored copy carries the identity and the restore was handed its key, so the run must say it recognised the installation - not merely
+# that the tables matched. This is the line a machine without the key cannot print, and the line that used to fail the run instead.
+if printf '%s' "$OUT" | grep -q 'verify-restore: this machine is installation '; then
+  pass "verify-restore recognised the installation whose key it was given"
+else
+  failed "verify-restore did not recognise the installation (T031-04)"
+fi
 expect_refusal "the bypass role as the restoring role" "connect as the database owner" \
   -- "$DUMP" --key /keys/key.txt --target "$DST_BYPASS" --force "${RESTORE_ID[@]}" "${RESTORE_WHY[@]}"
 
