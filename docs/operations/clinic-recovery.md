@@ -141,7 +141,8 @@ What it does, in order, and why that order:
    written, with the volume and both numbers.
 3. **A backup of the data as it is now is taken first** (owner decision, 2026-12-26). Before anything is replaced, `backup.sh` runs once more, so
    everything recorded since the chosen backup also exists as an archive on the backup disk. It is not a gate: a backup that fails is recorded in the
-   restore's record and the restore continues, because a clinic restores when its data is already in trouble.
+   restore's record and the restore continues, because a clinic restores when its data is already in trouble. It lands in the same `hourly` folder the
+   product lists, so after a restore the state the clinic came from is also a backup an operator can pick from that list.
 4. **The swap is short and journaled.** Connections to the live database are closed, it is renamed `<database>__pre_restore_<stamp>`, the verified
    copy takes its name, connections are allowed again, and the documents are moved the same way: `Uploads` becomes `Uploads.pre-restore-<stamp>` and
    the restored documents take its place. Nothing is deleted.
@@ -180,8 +181,8 @@ To read something out of it, connect to it as the database owner and ask it what
 # what is in it, and how big it is
 psql "$env:DATABASE_MIGRATION_URL" -c "\l clinic_system__pre_restore_*"
 
-# the record that was deleted: read it from the copy, then re-enter it in the live clinic
-psql -d "clinic_system__pre_restore_20261226t101626z" -c "SELECT patient_number, first_name, last_name, phone FROM patients WHERE patient_number = 'P-0001'"
+# the record that was deleted: connect with the same URL, switch to the copy, read it, then re-enter it in the live clinic
+psql "$env:DATABASE_MIGRATION_URL" -c "\c clinic_system__pre_restore_20261226t101626z" -c "SELECT patient_number, first_name, last_name, phone FROM patients WHERE patient_number = 'P-0001'"
 ```
 
 Read it as the owner, or as `clinic_bypass` with `SET app.organization_id = '<the clinic''s id>'` - the same row-level security holds inside the copy, so a
