@@ -40,7 +40,15 @@ export interface ReportPatientHeader {
 
 export interface ReportLine {
   label: string;
+  /** The row's text. A row that carries a `rule` prints no text, so its value is empty. */
   value: string;
+  /**
+   * A blank: the row's value is a rule across the value column - a signature line, a name line - drawn by `ReportSection` at
+   * the column's own width. It is never a run of characters: a string of underscores is as long as its character count, not as
+   * long as the column, so it stops short of the column's end in one language and overruns it in the other, and the two
+   * languages then draw two different form fields.
+   */
+  rule?: boolean;
 }
 
 // ---- Chart report (US13) --------------------------------------------------------------------

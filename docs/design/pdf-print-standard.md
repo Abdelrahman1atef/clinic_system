@@ -121,6 +121,12 @@ This is the rule that fixes the gutter.
 * A **totals** block (`variant="totals"`) sits at the reading *end* — under the figure columns of the table above it —
   with a 0.75 pt rule over it and its last row in bold.
 * A row whose label is empty is a paragraph and always keeps the full width.
+* A **blank** in a row - a signature line, a name line, a hand-over line - is a rule the width of the value column, not a
+  run of characters. `ReportLine` carries `rule: true` and no text, and `ReportSection` draws the rule at the column's own
+  width: in a narrow block the `52 %` value column, in a full-width block the rest of the row. A string of underscores is
+  as long as its character count, which has nothing to do with the column it sits in, so it stops short of the column's
+  end in one language and overruns it in the other, and the same slip then draws two different form fields. A rule row
+  takes no text, so it does not decide the block's shape.
 
 In Arabic the block's container stays left-to-right and the rows are `row-reverse`: react-pdf ignores `space-between`
 under `direction: rtl` and draws a label and its value as one run with the value at the far edge of the sheet.
@@ -280,8 +286,10 @@ their order, and what each pull request has to carry are in `docs/design/pdf-rol
    same grid as the page; the QR keeps its own column.
 3. **Statement**: give the money columns their own width (`flex 1.4`), the sub-lines 7.5 pt, and drop the cell padding to
    1 pt for a 9-column table. Then repeat the column header on page 2.
-4. **Collections slip and cash-count slip**: the signature blanks become part of their row's value column, not a
-   page-edge string.
+4. **Collections slip and cash-count slip**: a signature blank is a rule the width of its value column, drawn by
+   `ReportSection` (`rule: true` on a `ReportLine`), not a string of underscores. The blanks were already inside their row's
+   value column after the block work (#581, #583) - what was left was a line that stopped short of the column it belongs to,
+   at a length nothing in the standard could name. *collections slip, cash-count slip.*
 5. **Platform invoice and business reports**: the QR and the totals row keep their block together (`wrap={false}` around
    the block) so a page break cannot orphan them.
 6. **Every document with a long table** (`statement`, `collections-slip`, `detailed-report`, `perio-report`): repeat the

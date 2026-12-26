@@ -57,6 +57,9 @@ export const styles = StyleSheet.create({
   paragraphLine: { fontWeight: 400, lineHeight: PRINT.leading.body, paddingVertical: 1.5 },
   label: { color: '#555555', lineHeight: PRINT.leading.body, flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   value: { width: PRINT.valueWidth, flexShrink: 0, lineHeight: PRINT.leading.body, fontWeight: 500 },
+  // a blank fills the value column: the row's height comes from its label, so the rule stretches to the row and adds no height of its own
+  rule: { width: PRINT.valueWidth, flexShrink: 0, alignSelf: 'stretch' as const, borderBottomWidth: 0.5, borderBottomColor: '#555555' },
+  ruleWide: { flexGrow: 1, flexShrink: 1, alignSelf: 'stretch' as const, borderBottomWidth: 0.5, borderBottomColor: '#555555' },
   valueStart: { textAlign: 'left' as const },
   valueEnd: { textAlign: 'right' as const },
   valueRtl: { textAlign: 'right' as const },
@@ -443,7 +446,11 @@ export const ReportSection = ({ title, lines, rtl, compact = false, variant = 's
           {labelled.map((line, i) => (
             <View key={i} style={[wide ? (rtl ? styles.rowWideRtl : styles.rowWide) : rtl ? styles.lineReverse : styles.line, ...(compact ? [styles.lineA5] : [])]}>
               <Text style={[wide ? styles.labelWide : styles.label, rtl ? styles.gapRtl : styles.gapLtr]}>{pairLabel(line.label)}</Text>
-              <Text style={wide ? [styles.valueWide, { textAlign: rtl ? ('right' as const) : ('left' as const) }] : valueStyles(line.value, rtl)}>{line.value}</Text>
+              {line.rule ? (
+                <View style={wide ? styles.ruleWide : styles.rule} />
+              ) : (
+                <Text style={wide ? [styles.valueWide, { textAlign: rtl ? ('right' as const) : ('left' as const) }] : valueStyles(line.value, rtl)}>{line.value}</Text>
+              )}
             </View>
           ))}
         </View>
