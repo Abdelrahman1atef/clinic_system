@@ -116,3 +116,8 @@ docs/Clinic Platform — Business Model.md
 # 068: whole development database snapshots can contain personal data and credentials.
 server/.snapshots/
 
+
+# A local Redis writes its dump next to wherever it was started; inside server/ that made it stageable once, and a Redis dump of a real clinic would be
+# a data exposure rather than a tidiness problem.
+dump.rdb
+*.rdb
