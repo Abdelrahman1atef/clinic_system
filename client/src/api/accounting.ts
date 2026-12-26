@@ -67,7 +67,11 @@ export const saveReminders = async (pending_reminders: AccountingReminder[]) =>
 export type AccountingStatementKind = 'trial_balance' | 'income_statement' | 'balance_sheet' | 'direct_cash_flow' | 'branch_profitability' | 'receivable_aging' | 'payable_aging' |
   'cost_allocation_detail' | 'service_profitability' | 'doctor_profitability' | 'department_profitability';
 export interface PeriodChecklist { period: { id: string; status: string } | null; month_start: string; pending_events: number; review_events: number;
-  unbalanced_journals: number; unreconciled_bank_lines: number; unresolved_cash_differences: number; pending_approvals: number; ready: boolean }
+  unbalanced_journals: number; unreconciled_bank_lines: number; unresolved_cash_differences: number; pending_approvals: number;
+  /** 079 WP-16 T101-02: balances whose shelves do not add up to them. A count with the rows behind it, because the screen has to name what to place. */
+  stock_allocation_differences: number;
+  stock_allocation_rows: Array<{ item_id: string; branch_id: string; balance_milli: string; allocated_milli: string; difference_milli: string }>;
+  ready: boolean }
 export interface AccountingStatement { kind: AccountingStatementKind; from: string | null; through: string;
   rows: Array<Record<string, string | Array<{ dimension_id: string; dimension_name: string; amount_minor: string }>>>; totals: Record<string, string> }
 export const getPeriodChecklist = async (monthStart: string) =>

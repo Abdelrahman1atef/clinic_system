@@ -119,9 +119,12 @@ describe('the installation registration (T031-03)', () => {
     const identifier = await mintIdentity();
     const organizationId = await clinic('Audited Clinic');
     await request(app).post(`${PLATFORM_API}/installations`).set(platformBearer(session.token)).send({ identifier, organization_id: organizationId });
+    // The row this case minted, not the newest row of the table: the shared test database has concurrent runs, and another run's registration can
+    // commit a later `created_at` between the request and this read (#884, the same root as #848).
     const entries = await prisma.$queryRaw<Array<{ action: string; target_id: string | null }>>`
-      SELECT "action", "target_id" FROM "platform_audit_logs" WHERE "action" = 'installation.register' ORDER BY "created_at" DESC LIMIT 1
+      SELECT "action", "target_id" FROM "platform_audit_logs" WHERE "action" = 'installation.register' AND "target_id" = ${organizationId}
     `;
+    expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({ action: 'installation.register', target_id: organizationId });
   });
 });

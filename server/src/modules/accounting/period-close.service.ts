@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { AppError, conflict, notFound } from '../../shared/errors';
 import { recordWithin } from '../audit/audit.service';
 import { holdAccountingPeriods } from './period-lock';
+import { reconcileStockAllocations } from './costs.service';
 
 const monthStart = (value: string) => {
   if (!/^\d{4}-(0[1-9]|1[0-2])-01$/.test(value)) throw new AppError(422, 'errors.validation_error');
@@ -15,7 +16,7 @@ export async function periodCloseChecklist(tx: Prisma.TransactionClient, organiz
   const period = await tx.accountingPeriod.findUnique({ where: { organization_id_book_id_start_day: {
     organization_id: organizationId, book_id: bookId, start_day: new Date(`${month}T00:00:00Z`),
   } } });
-  const [events, unbalanced, unmatched, cashDifferences, pendingManualEntries, pendingCostAllocations] = await Promise.all([
+  const [events, unbalanced, unmatched, cashDifferences, pendingManualEntries, pendingCostAllocations, allocationDrift] = await Promise.all([
     tx.$queryRaw<Array<{ status: string; count: bigint }>>`SELECT status::text, count(*)::bigint AS count FROM accounting_source_events
       WHERE organization_id=${organizationId}::uuid AND book_id=${bookId}::uuid AND effective_day >= ${month}::date AND effective_day < ${end}::date
       GROUP BY status`,
@@ -33,15 +34,19 @@ export async function periodCloseChecklist(tx: Prisma.TransactionClient, organiz
       effective_day: { gte: new Date(`${month}T00:00:00Z`), lt: new Date(`${end}T00:00:00Z`) }, status: 'draft' } }),
     tx.accountingCostAllocation.count({ where: { organization_id: organizationId, book_id: bookId,
       period_start: new Date(`${month}T00:00:00Z`), status: 'draft' } }),
+    // 079 WP-16 T101-02: the shelves against the branch balance. A difference is a blocker with its rows named, and never an adjusting entry: a close that
+    // wrote the difference away would destroy the only record that the detail and the balance had stopped agreeing.
+    reconcileStockAllocations(tx, organizationId),
   ]);
   const pendingApprovals = pendingManualEntries + pendingCostAllocations;
   return { period: period ? { id: period.id, status: period.status } : null, month_start: month,
     pending_events: Number(events.find((e) => e.status === 'pending')?.count ?? 0n), review_events: Number(events.find((e) => e.status === 'review')?.count ?? 0n),
     unbalanced_journals: Number(unbalanced[0]?.count ?? 0n), unreconciled_bank_lines: Number(unmatched[0]?.count ?? 0n),
     unresolved_cash_differences: Number(cashDifferences[0]?.count ?? 0n), pending_approvals: pendingApprovals,
+    stock_allocation_differences: allocationDrift.differences.length, stock_allocation_rows: allocationDrift.differences,
     ready: !!period && period.status !== 'published' && !events.some((e) => ['pending', 'review'].includes(e.status)) &&
       Number(unbalanced[0]?.count ?? 0n) === 0 && Number(unmatched[0]?.count ?? 0n) === 0 &&
-      Number(cashDifferences[0]?.count ?? 0n) === 0 && pendingApprovals === 0 };
+      Number(cashDifferences[0]?.count ?? 0n) === 0 && pendingApprovals === 0 && allocationDrift.differences.length === 0 };
 }
 
 export async function publishAccountingPeriod(tx: Prisma.TransactionClient, input: { organizationId: string; bookId: string; start: string; actorId: string }) {
@@ -49,7 +54,11 @@ export async function publishAccountingPeriod(tx: Prisma.TransactionClient, inpu
   await holdAccountingPeriods(tx, input.bookId, [start], 'exclusive');
   const checklist = await periodCloseChecklist(tx, input.organizationId, input.bookId, start);
   if (!checklist.period) throw notFound('accounting.period_not_found');
-  if (!checklist.ready) throw conflict('accounting.period_close_checks_failed');
+  // The count travels with the refusal, not only to this screen: a caller that is not the accounting page has to be able to say what is blocking it, and
+  // "some checks did not pass" with nothing named is a wall rather than a guard (T101-02).
+  if (!checklist.ready) throw new AppError(409, 'accounting.period_close_checks_failed', {
+    stock_allocation_differences: checklist.stock_allocation_differences,
+  });
   const cutoff = new Date();
   const end = new Date(Date.UTC(Number(start.slice(0, 4)), Number(start.slice(5, 7)), 1)).toISOString().slice(0, 10);
   const journalCount = await tx.$queryRaw<Array<{ count: bigint }>>`SELECT count(*)::bigint AS count FROM accounting_journals
