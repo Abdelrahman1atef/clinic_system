@@ -27,6 +27,7 @@ const PRISMA_ALLOWED = [
   /^shared\/tenant-tx\.ts$/, // 027 (FR-044): the transaction-local organisation setting for 028's row-level security — one $transaction wrapper
   /^shared\/health\.ts$/, // 026 (FR-017): calls config/db.ts's `pingDatabase()` only — never a Prisma value itself
   /^shared\/tenant-tables\.ts$/, // 034 (R2): reads the schema's own metadata (`Prisma.dmmf`) to classify tables — no query
+  /^shared\/external-operations\.ts$/, // T041 (079 WP-21): the one shared owner of the external-operation record - a repository-shaped state machine over `external_operation` and its event log, which runs inside a caller's transaction when it has one and opens its own (`db.$transaction`) when it does not
   /^shared\/installation-state\/[^/]+\.repository\.ts$/, // T039-01 (079 WP-05): the installation's recovery state and session epoch, one row read by the auth middleware
   /^shared\/installation-identity\/[^/]+\.repository\.ts$/, // T031-02 (079 WP-04): the installation's identity row - one row, read and written by the mint and by the registration that follows it
   /^cli\/recovery-(arm|activate)\.ts$/, // T039-01: standalone CLI entry points, $disconnect() on exit, same as server.ts
