@@ -43,14 +43,23 @@ describe('the organisation pin (WP-13 T082-02)', () => {
     expect(clients).toEqual(['config/db-bypass.ts', 'config/db.ts', 'config/session-store-db.ts']);
   });
 
-  it('pins the organisation from the request context, not from a parameter', () => {
+  it('pins the organisation from the request context, inside the transaction, before the caller\'s queries', () => {
     const source = fs.readFileSync(path.join(SRC, 'config/db.ts'), 'utf8');
 
+    // The `$transaction` branch on its own, not the file. The file holds a second `set_config` - `SET_ORGANIZATION`, which runs one
+    // statement outside a transaction - and matching that one made this case pass while the in-transaction pin was deleted: a guard
+    // that is green for a reason other than the one it claims. Scoped to the branch, deleting the pin reds it.
+    const start = source.indexOf("if (property === '$transaction') {");
+    const end = source.indexOf('const value = Reflect.get(target, property, receiver);');
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const branch = source.slice(start, end);
+
     // The value comes from the request's own context...
-    expect(source).toContain('const organizationId = currentOrganizationId();');
+    expect(branch).toContain('const organizationId = currentOrganizationId();');
     // ...and is set inside the transaction, before the caller's queries run.
-    const pinned = source.indexOf('set_config(\'app.organization_id\', ${organizationId}');
-    const ran = source.indexOf('return (input as (client: Prisma.TransactionClient) => Promise<unknown>)(tx);');
+    const pinned = branch.indexOf("set_config('app.organization_id', ${organizationId}");
+    const ran = branch.indexOf('(input as (client: Prisma.TransactionClient) => Promise<unknown>)(tx)');
     expect(pinned).toBeGreaterThan(-1);
     expect(ran).toBeGreaterThan(pinned);
   });
