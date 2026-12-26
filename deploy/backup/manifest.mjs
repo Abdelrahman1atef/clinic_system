@@ -95,6 +95,10 @@ const main = async () => {
       // 079 (WP-02 T016-02): which installation this recovery point came from. A restore brings the database and not the `.env`, so this is the
       // only place that can say whether the id on the machine matches the one the queued work in the dump was written under.
       installation_id: env.INSTALLATION_ID || env.NODE_ENV || null,
+      // T031-04 (079 WP-04): the installation's identity - the value a licence and a registration are bound to, read from the row the mint wrote and
+      // passed in by `backup.sh`. `installation_id` above is the queue namespace and answers a different question; an archive written by an
+      // installation that never minted carries `null` here, which `verify-restore` reports rather than guessing at.
+      installation_identifier: env.INSTALLATION_IDENTIFIER || null,
     },
     // T092: which run produced this archive, and what it covers. Written by the run itself from the scope it decided before this file was built, so the
     // manifest cannot disagree with the row and the service state about coverage. An archive whose scope nobody recorded says `unknown`.

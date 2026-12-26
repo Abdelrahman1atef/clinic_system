@@ -140,7 +140,19 @@ describe('loadManifest', () => {
     // A manifest written before 079 WP-02 T016-02 carries no installation, and a restore must still accept it: the id is read, never enforced.
     const manifest: RestoreManifest = { tables: { organizations: 1 }, migrations: ['0_init'] };
     fs.writeFileSync(file, JSON.stringify(manifest));
-    expect(loadManifest(file)).toEqual({ ...manifest, installationId: null });
+    expect(loadManifest(file)).toEqual({ ...manifest, installationId: null, installationIdentifier: null });
+    fs.unlinkSync(file);
+  });
+
+  it('reads the installation identity a recovery point was written under (T031-04)', () => {
+    const fs = require('fs') as typeof import('fs');
+    const os = require('os') as typeof import('os');
+    const path = require('path') as typeof import('path');
+    const file = path.join(os.tmpdir(), `identity-manifest-${Date.now()}.json`);
+    const identifier = 'a'.repeat(32);
+    fs.writeFileSync(file, JSON.stringify({ tables: { organizations: 1 }, migrations: ['0_init'], application: { installation_id: 'clinic-1', installation_identifier: identifier } }));
+    // Read, never enforced here: whether this machine may act as that installation is `recoveryIdentityVerdict`'s answer, not the loader's.
+    expect(loadManifest(file)).toEqual({ tables: { organizations: 1 }, migrations: ['0_init'], installationId: 'clinic-1', installationIdentifier: identifier });
     fs.unlinkSync(file);
   });
 });

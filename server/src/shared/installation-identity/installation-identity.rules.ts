@@ -36,6 +36,33 @@ export const refusalMessage = (refusal: MintRefusal): string =>
     ? 'this installation already has an identity - minting again would orphan every licence granted to it (see the identity row in installation_identities)'
     : 'the key file already exists - it belongs to an identity this database does not know, so restoring the database is the step, not replacing the key';
 
+/**
+ * T031-04 (079 WP-04, G12): what a recovery point's identity means on the machine that is being restored.
+ *
+ * Four answers, and only one of them is silence:
+ *
+ *  - `match` - the archive was written by this installation, so the licences and the registration it carries belong here;
+ *  - `different` - the archive names another installation. That is not a refusal by itself: moving a clinic onto new hardware is a restore, and the
+ *    transfer it implies is T132's decision, not this check's. It is a fact the operator has to see before activating;
+ *  - `no-key` - this machine cannot prove itself, because the identity row is there and the private key is not. The installation can serve reads and
+ *    cannot prove anything, which is exactly the state a dump restored without its key produces (spec §3.1, §5);
+ *  - `no-identity` - either side has none: an archive from an installation that never minted, or a machine that has not. Nothing to compare.
+ */
+export type RecoveryIdentityVerdict = 'match' | 'different' | 'no-key' | 'no-identity';
+
+export const recoveryIdentityVerdict = (input: {
+  /** What the archive says it was written by, or null when it says nothing. */
+  manifestIdentifier: string | null;
+  /** What this machine's row says it is, or null when it has none. */
+  localIdentifier: string | null;
+  /** Whether the private key file is on this machine. */
+  keyFilePresent: boolean;
+}): RecoveryIdentityVerdict => {
+  if (!input.manifestIdentifier || !input.localIdentifier) return 'no-identity';
+  if (input.manifestIdentifier !== input.localIdentifier) return 'different';
+  return input.keyFilePresent ? 'match' : 'no-key';
+};
+
 export interface InstallationIdentity {
   identifier: string;
   publicKey: string;

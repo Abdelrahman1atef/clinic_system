@@ -96,7 +96,9 @@ describe('the recovery-point manifest', () => {
     const manifest = JSON.parse(fs.readFileSync(paths.out, 'utf8'));
     // 079 (WP-02 T016-02): the installation the recovery point came from is part of the application half, because a restore brings the database
     // and not the `.env` - this is the only place that says which installation's queued work is inside the dump.
-    expect(manifest.application).toEqual({ version: '1.2.3', git_sha: 'abc123', profile: 'local', installation_id: 'clinic-test' });
+    // T031-04 (079 WP-04): the identity the archive was written under travels beside the queue namespace, and both are named here so a third field
+    // added to `application` has to be a decision rather than an omission.
+    expect(manifest.application).toEqual({ version: '1.2.3', git_sha: 'abc123', profile: 'local', installation_id: 'clinic-test', installation_identifier: null });
     expect(manifest.configuration).toMatchObject({ DEPLOYMENT_PROFILE: 'local', STORAGE_DRIVER: 'local' });
     expect(manifest.keys).toEqual({
       age_recipient: 'age1testrecipient',

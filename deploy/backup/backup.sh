@@ -438,7 +438,17 @@ MANIFEST_JS="${MANIFEST_JS:-/manifest.mjs}"
 # needs the key. The product shows a person what a backup covered before they trade their clinic for it, and the manifest itself is encrypted to the
 # offline key, so without this the screen could only say "unknown" until the key was in the machine. It carries no patient data: a count, a byte total
 # and a version. A sidecar that cannot be written never fails a backup that worked - the artifact is still restorable, it just cannot describe itself.
-MANIFEST_SUMMARY="$(GIT_SHA="${GIT_SHA:-}" APP_VERSION="${APP_VERSION:-}" node "$MANIFEST_JS" "$WORK/db-manifest.json" "$LOCAL_UPLOAD_DIR" "$WORK/manifest.json")" || fail "manifest-extended"
+# T031-04 (079 WP-04): the installation's identity travels with the recovery point. The id above names the queue namespace; this names the
+# installation a licence and a registration are bound to, and it is read from the database because that is where the mint put it - the `.env` does
+# not carry it. An installation that has not minted has no row, and an empty answer is recorded as absent rather than as an error: a clinic that
+# never minted still needs its backups. A psql that fails is also not fatal here, for the same reason - the manifest says `null` and `verify-restore`
+# reports that it cannot tell.
+INSTALLATION_IDENTIFIER=""
+if psql_value "$DUMP_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT identifier FROM installation_identities WHERE id = 'installation'" >/dev/null 2>&1; then
+  INSTALLATION_IDENTIFIER="$PSQL_VALUE"
+fi
+
+MANIFEST_SUMMARY="$(GIT_SHA="${GIT_SHA:-}" APP_VERSION="${APP_VERSION:-}" INSTALLATION_IDENTIFIER="$INSTALLATION_IDENTIFIER" node "$MANIFEST_JS" "$WORK/db-manifest.json" "$LOCAL_UPLOAD_DIR" "$WORK/manifest.json")" || fail "manifest-extended"
 printf '%s\n' "$MANIFEST_SUMMARY" > "$WORK/index.json"
 
 if ! age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/backup.dump.age" "$WORK/backup.dump" 2>"$WORK/dump-age.err"; then
