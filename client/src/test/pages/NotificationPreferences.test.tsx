@@ -81,7 +81,9 @@ describe('<NotificationPreferences>', () => {
   it('puts a refused change back and shows the sentence the server sent', async () => {
     // The server refuses a fixed type with a 400 and a localised message and no code; the screen must not leave the switch looking saved,
     // and must show that sentence rather than a code it invented.
-    vi.mocked(notificationsApi.setPreference).mockRejectedValueOnce(refusal('This clinic always sends this one: somebody has to act on it.'));
+    // The server's own sentence for `notification.type_not_switchable`, so the case proves the screen shows what it was sent rather than its own
+    // wording - and so the assertion below cannot also match the row's own explanation of the fixed types.
+    vi.mocked(notificationsApi.setPreference).mockRejectedValueOnce(refusal('This notification cannot be switched off: someone has to act on it'));
     renderScreen();
 
     await waitFor(() => expect(toggleIn('appointment')).toBeInTheDocument());
@@ -89,7 +91,7 @@ describe('<NotificationPreferences>', () => {
 
     await waitFor(() => expect(toggleIn('appointment')).toBeChecked());
     expect(notificationsApi.setPreference).toHaveBeenCalledWith('appointment', false);
-    expect(await screen.findByText('This clinic always sends this one: somebody has to act on it.')).toBeInTheDocument();
+    expect(await screen.findByText('This notification cannot be switched off: someone has to act on it')).toBeInTheDocument();
   });
 
   it('shows why the list is missing, and reads it again on retry', async () => {
