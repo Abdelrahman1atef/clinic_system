@@ -115,12 +115,20 @@ Those are named in the pull request rather than implied to be covered.
 
 ## What it needs from the installer
 
+All of this is the setup's step 10 since #749 (`deploy/windows/setup/install-host.ps1`), which is what turned this from a service that could be
+installed by hand in CI into one a clinic gets:
+
 - `Host\bin\age.exe` and `Host\bin\WinSW.exe` (the installer's `Host\bin` step), and `Host\bin\rclone.exe` - `backup.sh` writes even a local target
   through rclone (`copyto`, `lsf`, `delete`), so it is needed with no off-site remote at all. The CI job does not download any of the three: they are
   pinned in one place, the installer's step, and a missing one fails the proof at its first step naming that step;
 - `Recovery` and `Backups` created with the recovery account's ACLs (this script re-applies them, but the installer creates the tree);
-- `BACKUP_TARGET_DIR`, `BACKUP_AGE_RECIPIENT`, `RECOVERY_KEY_FILE` and `BACKUP_HEARTBEAT_FILE` in `Configuration\.env`;
-- `server\dist` built from the commit being installed.
+- `BACKUP_TARGET_DIR`, `BACKUP_AGE_RECIPIENT`, `RECOVERY_KEY_FILE` and `BACKUP_HEARTBEAT_FILE` in `Configuration\.env` - the destination and the
+  recipient from the setup's backup page, the recipient created by `deploy/windows/setup/create-backup-key.ps1` on the clinic's media;
+- the scripts it runs: `deploy\backup` at `Host\app\deploy\backup`, and a shell at `Host\git\usr\bin\bash.exe`, which this script names as
+  `RECOVERY_BASH` in the service definition because the service looks for Git Bash in `C:\Program Files\Git` and on the PATH, and neither is where an
+  installation keeps it;
+- `server\dist` built from the commit being installed - at `Host\app\dist` once installed, which is why `config.ts` resolves the program directory
+  from what is on the disk.
 
 ## One limitation worth knowing
 

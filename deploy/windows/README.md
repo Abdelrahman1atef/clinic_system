@@ -32,7 +32,17 @@ The setup is built by the **Windows installer** workflow (`.github/workflows/win
 8. the clinic and its Owner, through `bootstrap.js` with the answers the wizard collected
 9. the readiness proof
 
-It registers four services: `kelancare-postgres`, `clinic-api`, `clinic-worker` and `clinic-gateway`. The program and its runtime are copied into the installation and every service points there, so the payload directory is deleted once the install finishes.
+It registers five services: `kelancare-postgres`, `clinic-api`, `clinic-worker`, `clinic-gateway` and `clinic-recovery`.
+
+**The fifth is the backups** (079, #749). The nine steps above install the clinic; the setup then runs a tenth that copies the portable shell to
+`Host\git` and the `deploy\backup` scripts to `Host\app\deploy`, creates the clinic's `age` key pair on the media the setup page named, and
+installs `clinic-recovery` - the service that runs the hourly encrypted backup. Without it a clinic installed from the setup had no backups at all:
+`/admin/clinic-data` said the service was not installed and nothing was being copied. The page asks two things, a backup folder (prefilled with
+`C:\ProgramData\Kelancare\Backups`) and the folder on the clinic's key media; a folder on the clinic data's own disk is accepted only with the box
+that says what such a copy survives ticked, and the key folder is refused on the system drive. A silent install takes the same answers from
+`KELANCARE_BACKUP_TARGET`, `KELANCARE_BACKUP_KEY_DIR` and `KELANCARE_BACKUP_SAME_DEVICE`, and installs the service with no destination when it is
+given none - which the screen then says. The same-machine restore steps are in
+[docs/operations/windows-restore-same-machine.md](../../docs/operations/windows-restore-same-machine.md). The program and its runtime are copied into the installation and every service points there, so the payload directory is deleted once the install finishes.
 
 **Where things land.** The program in `C:\Program Files\KelanCare` (or the folder chosen), the data and configuration under `C:\ProgramData\Kelancare`, logs in `C:\ProgramData\Kelancare\Logs`. A failing step is named on screen with the step number and its log; the native stack's own log is `%TEMP%\native-stack-<stamp>.log`.
 
@@ -74,6 +84,6 @@ The clinic's names never travel on a command line on this path either: they are 
 | Who it is for | a clinic | us, developing and rehearsing |
 | Needs | an administrator, Windows 10/11 x64 | WSL2, Docker Desktop, Git, 12 GB, a restart |
 | Runs | `install-host.ps1`, then `native-stack.ps1`, nine steps | `deploy/local/start.sh`, the compose stack |
-| Services | `kelancare-postgres`, `clinic-api`, `clinic-worker`, `clinic-gateway` | Docker containers |
+| Services | `kelancare-postgres`, `clinic-api`, `clinic-worker`, `clinic-gateway`, `clinic-recovery` | Docker containers, plus the `backup` container |
 | Data | `C:\ProgramData\Kelancare` | Docker volumes |
 | Artifact | `kelancare-setup` from the **Windows installer** workflow | none; it is a script in the repository |

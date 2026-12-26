@@ -12,6 +12,7 @@
  *     `rclone`, and `D:/clinic-backup` is a path neither of them understands the way the operator meant it.
  */
 
+import fs from 'fs';
 import path from 'path';
 
 export interface RecoveryConfig {
@@ -120,6 +121,20 @@ const positiveInteger = (value: string | undefined, name: string, fallback: numb
  */
 const minutes = (value: string | undefined, name: string, fallbackMinutes: number): number => positiveInteger(value, name, fallbackMinutes) * 60 * 1000;
 
+/**
+ * Where `dist/cli/*.js` lives, which `restore.sh` runs (`db-roles`, `rls-check`, `verify-restore`).
+ *
+ * A checkout keeps it in `server/`. An installation keeps the program in `Host\app` and the `deploy/` scripts beside it (`Host\app\deploy`), so
+ * `<bundleRoot>\server` does not exist there and a restore would look for its own tools in a directory the installer never made. Which layout this
+ * is, is decided by what is on the disk rather than by a second argument the service could be started with and get wrong: a checkout always wins,
+ * because `server/dist` is there.
+ */
+export const resolveAppDir = (bundleRoot: string): string => {
+  if (fs.existsSync(path.join(bundleRoot, 'server', 'dist'))) return path.join(bundleRoot, 'server');
+  if (fs.existsSync(path.join(bundleRoot, 'dist'))) return bundleRoot;
+  return path.join(bundleRoot, 'server');
+};
+
 export const resolveConfig = (input: ResolveInput): RecoveryConfig => {
   const env = input.env;
   const value = (key: string): string => (env[key] ?? '').trim();
@@ -150,7 +165,7 @@ export const resolveConfig = (input: ResolveInput): RecoveryConfig => {
     rehearsalRecordScript: path.join(input.bundleRoot, 'deploy', 'backup', 'rehearsal-record.sh'),
     targetGuardScript: path.join(input.bundleRoot, 'deploy', 'backup', 'target-guard.sh'),
     manifestJs: path.join(input.bundleRoot, 'deploy', 'backup', 'manifest.mjs'),
-    appDir: path.join(input.bundleRoot, 'server'),
+    appDir: resolveAppDir(input.bundleRoot),
     bashExe: input.bashExe,
     nodeExe: input.nodeExe,
     pgBinDir: input.pgBinDir,
@@ -173,6 +188,25 @@ export const resolveConfig = (input: ResolveInput): RecoveryConfig => {
   };
 };
 
+export const hasSameDeviceConsent = (config: RecoveryConfig, target = config.targetWindowsPath): boolean => {
+  const approved = config.env.BACKUP_TARGET_SAME_DEVICE_PATH?.trim();
+  return target !== null && target === approved && config.env.BACKUP_TARGET_SAME_DEVICE?.trim() === '1';
+};
+
+/**
+ * The backup tools this installation must have, by the directory the installer put them in - and the ones that are not there.
+ *
+ * The directory used to be a guess: `C:\Program Files\Kelancare`, whatever the clinic chose. On an installation anywhere else that is a directory that
+ * does not exist, and the shell that runs `backup.sh` got a PATH with no `age.exe` and no `rclone.exe` on it - so the first backup spent two minutes
+ * of `pg_dump` and then failed with `age: command not found`, which names neither the tool's directory nor the setting that was wrong. The roots come
+ * from the installer now, and this is what says they arrived: the service refuses to start rather than starting, looking healthy and failing at the
+ * first backup.
+ */
+export const BACKUP_TOOLS = ['age.exe', 'rclone.exe'];
+
+export const missingBackupTools = (config: RecoveryConfig): string[] =>
+  BACKUP_TOOLS.map((name) => path.join(config.hostBinDir, name)).filter((file) => !fs.existsSync(file));
+
 /**
  * The environment one child gets: the installation's `.env`, with the values that were facts about a container replaced by facts about this machine.
  *
@@ -184,9 +218,12 @@ export const buildChildEnv = (config: RecoveryConfig, base: NodeJS.ProcessEnv): 
   for (const [key, value] of Object.entries(base)) if (typeof value === 'string') env[key] = value;
   Object.assign(env, config.env);
 
+  const sameDeviceConsent = hasSameDeviceConsent(config);
   const derived: Record<string, string> = {
     // `/backups` is the bind mount inside compose. On this machine the target is the disk itself.
     BACKUP_REMOTE: config.targetBashPath ?? '',
+    BACKUP_TARGET_SAME_DEVICE: sameDeviceConsent ? '1' : '0',
+    BACKUP_TARGET_SAME_DEVICE_PATH: sameDeviceConsent ? (config.targetBashPath ?? '') : '',
     // `backup.sh` reads its documents from the API's mount by default; natively the uploads directory is a real one.
     CLINIC_UPLOAD_DIR: toBashPath(config.uploadsDir),
     // `node /manifest.mjs` and `sh /target-guard.sh` are paths inside the backup image.

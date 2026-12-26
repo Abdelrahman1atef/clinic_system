@@ -270,7 +270,10 @@ Say ('    LICENSE.txt: ' + [math]::Round((Get-Item -LiteralPath $licenceOut).Len
 
 # 5 - the installation scripts themselves
 Step 'the installation scripts'
-foreach ($item in @('deploy\local', 'deploy\windows', 'desktop\installer')) {
+# 079 (#749): `deploy\backup` travels too. It is what the recovery service runs - `backup.sh`, `target-guard.sh`, `check-key.sh`, `restore.sh`,
+# `restore-documents.sh`, `rehearsal-record.sh` and `manifest.mjs` - and the payload shipped without it, so an installation had no backup service
+# and, once the installer ran one, would have had nothing for it to execute.
+foreach ($item in @('deploy\local', 'deploy\windows', 'deploy\backup', 'desktop\installer')) {
   $source = Join-Path $RepoRoot $item
   $target = Join-Path $payload $item
   New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null

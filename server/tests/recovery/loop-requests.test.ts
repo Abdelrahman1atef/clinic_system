@@ -229,6 +229,7 @@ describe('a run in flight', () => {
       source: 'config.json',
       updated_at: '2026-12-23T09:59:59.000Z',
       error: null,
+      same_device: false,
     });
     release!();
     const outcome = await running;

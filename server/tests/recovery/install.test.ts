@@ -97,6 +97,31 @@ describe('the recovery scripts a clinic runs', () => {
     // because that is where the set is written now, and it is asserted there rather than inferred from this script's absence of a line.
   });
 
+  it('give the service the roots it was installed with, so the shell it runs finds the backup tools', () => {
+    // The service was registered with `run --bundle-root` and nothing else, so `loadConfig` defaulted the installation to Program Files: the shell got
+    // a PATH with no `age.exe` and no `rclone.exe`, and the first backup failed inside `backup.sh` after the dump had already been taken.
+    expect(code(install)).toContain(
+      '<arguments>"$cli" run --bundle-root "$BundleRoot" --install-root "$InstallRoot" --data-root "$DataRoot"</arguments>',
+    );
+  });
+
+  it('stage the supervisor and its definition before unregistering an existing service', () => {
+    // An upgrade keeps this registration on purpose and electron-builder's own uninstaller then moves the installation's files out of $INSTDIR, so both
+    // the executable and its `.xml` are gone by the time this step runs. Unregistering first failed twice for that reason: the missing executable was
+    // "not recognized as the name of a cmdlet", and a staged copy with no definition beside it made WinSW answer `Unable to locate
+    // clinic-recovery.[xml|yml] file within executable directory` - a WinSW executable cannot run any command without its definition, `uninstall`
+    // included. Copy, then definition, then unregister, then register: the order `native-stack.ps1` already uses for the two Node services.
+    const codeText = code(install);
+    const stagedAt = codeText.indexOf('Copy-Item -LiteralPath $WinSwPath -Destination $serviceExe');
+    const definedAt = codeText.indexOf('[System.IO.File]::WriteAllText($serviceXml');
+    const unregisterAt = codeText.indexOf("Invoke-Native -Exe $serviceExe -ArgList @('uninstall')");
+    const registerAt = codeText.indexOf("Invoke-Native -Exe $serviceExe -ArgList @('install')");
+    expect(stagedAt).toBeGreaterThan(-1);
+    expect(definedAt).toBeGreaterThan(stagedAt);
+    expect(unregisterAt).toBeGreaterThan(definedAt);
+    expect(registerAt).toBeGreaterThan(unregisterAt);
+  });
+
   it('install WinSW as one copy named after the service, with a bounded restart policy', () => {
     expect(code(install)).toContain('Copy-Item -LiteralPath $WinSwPath -Destination $serviceExe');
     expect(install).toContain('<id>clinic-recovery</id>');
@@ -131,7 +156,9 @@ describe('the recovery scripts a clinic runs', () => {
     // The runner caught `node <cli> --bundle-root <path> once`, which the CLI refuses because it reads argv[0] as the command - while the service
     // definition, which writes `run --bundle-root`, worked. The command is now its own parameter, so there is no position left for a flag to take.
     expect(code(prove)).toContain('param([string]$Command, [string[]]$ArgList = @())');
-    expect(code(prove)).toContain("@($cli, $Command, '--bundle-root', $BundleRoot)");
+    // Every call carries the roots as well as the bundle: the CLI defaults the installation to `C:\Program Files\Kelancare`, so a proof against an
+    // installation anywhere else ran the shell with no `age.exe` on its PATH and failed at the first backup instead of at the setup that was wrong.
+    expect(code(prove)).toContain("@($cli, $Command, '--bundle-root', $BundleRoot, '--install-root', $InstallRoot, '--data-root', $DataRoot)");
     // Every call names a command, and none of them smuggles one in through the flags.
     const calls = [...code(prove).matchAll(/Invoke-Recovery -Command '([a-z-]+)'/g)].map((match) => match[1]);
     expect(calls.length).toBeGreaterThan(3);

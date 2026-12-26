@@ -40,13 +40,13 @@ const config = (): RecoveryConfig =>
     hostBinDir: path.join(root, 'bin'),
   });
 
-const deps = (answer: ChildResult, over: Partial<RecoveryConfig> = {}): ApplyDeps & { calls: Array<{ file: string; args: string[] }> } => {
-  const calls: Array<{ file: string; args: string[] }> = [];
+const deps = (answer: ChildResult, over: Partial<RecoveryConfig> = {}): ApplyDeps & { calls: Array<{ file: string; args: string[]; env: Record<string, string | undefined> | undefined }> } => {
+  const calls: Array<{ file: string; args: string[]; env: Record<string, string | undefined> | undefined }> = [];
   return {
     config: { ...config(), ...over },
     settingsFile: settingsPath(path.join(dataRoot, 'Recovery')),
     spawn: async (input) => {
-      calls.push({ file: input.file, args: input.args });
+      calls.push({ file: input.file, args: input.args, env: input.env });
       return answer;
     },
     now: () => new Date('2026-12-23T10:00:00Z'),
@@ -100,6 +100,49 @@ describe('the guard', () => {
     expect(verdict.ok).toBe(false);
     expect(verdict.reason).toBe('target-not-absolute');
     expect(harness.calls).toHaveLength(0);
+  });
+});
+
+describe('the acknowledged same-disk destination', () => {
+  const accepted: ChildResult = {
+    code: 0,
+    timedOut: false,
+    stdout: 'target-guard: /c/programdata/kelancare/backups on device 1, data (/c/programdata/kelancare/uploads) on 1\n',
+    stderr:
+      '{"event":"backup_target_same_device_accepted","target":"/c/programdata/kelancare/backups","data":"/c/programdata/kelancare/uploads","device":"1","reason":"the target is on the same device as the clinic\'s data, and this installation recorded at setup that its operator accepted a copy that survives a mistake and not the disk failing"}\n',
+  };
+
+  it('does not send A\'s consent to the guard when the operator proposes B', async () => {
+    const target = 'D:/clinic-backup';
+    const harness = deps(accepted, {
+      env: { ...config().env, BACKUP_TARGET_SAME_DEVICE: '1', BACKUP_TARGET_SAME_DEVICE_PATH: target },
+    });
+    await guardDestination(harness, target);
+    await guardDestination(harness, 'D:/different-folder');
+    expect(harness.calls[0].env).toMatchObject({ BACKUP_TARGET_SAME_DEVICE: '1', BACKUP_TARGET_SAME_DEVICE_PATH: '/d/clinic-backup' });
+    expect(harness.calls[1].env).toMatchObject({ BACKUP_TARGET_SAME_DEVICE: '0', BACKUP_TARGET_SAME_DEVICE_PATH: '' });
+  });
+
+  it('is accepted, and the verdict says why rather than calling it a second disk', async () => {
+    const harness = deps(accepted);
+    const verdict = await guardDestination(harness, 'C:/ProgramData/Kelancare/Backups');
+    expect(verdict.ok).toBe(true);
+    expect(verdict.sameDevice).toBe(true);
+    expect(verdict.detail).toContain('same disk');
+  });
+
+  it('records the acknowledgement on the document, so the screen can say what such a copy survives', async () => {
+    const harness = deps(accepted);
+    const applied = await applyDestinationRequest(harness, request('C:/ProgramData/Kelancare/Backups'));
+    expect(applied.result.state).toBe('applied');
+    expect(readSettings(harness.settingsFile).settings?.same_device).toBe(true);
+  });
+
+  it('is a second disk when the guard says nothing about a device, and the warning is not carried over', async () => {
+    const harness = deps(ok);
+    const applied = await applyDestinationRequest(harness, request('E:/clinic-backup'));
+    expect(applied.result.state).toBe('applied');
+    expect(readSettings(harness.settingsFile).settings?.same_device).toBe(false);
   });
 });
 

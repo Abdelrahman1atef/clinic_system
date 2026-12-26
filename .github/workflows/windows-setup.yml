@@ -158,6 +158,9 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
+          # 079 (#749): the key step's decisions, which are the difference between a service that runs and one that produces nothing.
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-create-backup-key.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-create-backup-key.ps1 failed at its case above' }
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-clinic-values.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-clinic-values.ps1 failed at its case above' }
       # 079 (#531): the recovery code is written where only administrators can read it, the reset shortcut is written elevated, and both assertions can
@@ -240,13 +243,33 @@ jobs:
       # The installation, from the payload alone: no checkout, no Node.js, no Git, no Docker. `install-host.ps1` is the file the installer runs, so
       # what is proved here is what a clinic's machine will do. The PATH is the one the step above emptied, passed again because each step starts
       # from the job's environment.
+      - name: a fresh install without a backup destination is refused before services are installed
+        shell: powershell
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $payload = 'D:\payload'
+          $output = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $payload 'install-host.ps1') -PayloadRoot $payload | Out-String
+          $code = $LASTEXITCODE
+          if ($code -ne 13 -or $output -notmatch 'A backup destination is required') { throw ('expected a missing-destination refusal, got exit ' + $code + ': ' + $output) }
+          if (Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue) { throw 'the recovery service was registered without a destination' }
+          if (Get-Service -Name 'kelancare-postgres' -ErrorAction SilentlyContinue) { throw 'the native stack ran before rejecting the missing destination' }
+          Write-Host 'setup refused the missing destination before installing services'
+          exit 0
+
       - name: the clinic, installed from the payload
         shell: powershell
         timeout-minutes: 45
         env:
           PATH: 'C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Program Files\PowerShell\7'
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File D:\payload\install-host.ps1 -PayloadRoot D:\payload
+          # 079 (#749): the two answers the setup's backup page collects, given here the way the page gives them - a destination and the clinic's key
+          # media, both on D: because a copy on the clinic data's own disk is the case the guard allows only with an acknowledgement, and this lane is
+          # proving the ordinary one. The service is installed by the same step that installs the clinic, and the assertion below asks it for a backup.
+          # Both folders exist before the install, the way they do on a clinic's machine: the setup's page browses for folders that are there, and the
+          # key step refuses to invent one - a folder it creates is a folder on whichever disk answered.
+          foreach ($dir in @('D:\clinic-key', 'D:\clinic-backup')) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+          powershell -NoProfile -ExecutionPolicy Bypass -File D:\payload\install-host.ps1 -PayloadRoot D:\payload -BackupTarget D:\clinic-backup -BackupKeyDir D:\clinic-key
 
       # 079 (the upload blocker of 2026-12-23): every service, as the account it is actually running as, creates a directory under `Uploads` and under
       # `Uploads\images` - and reads what it must. The clinic that could not upload a photo had every service Running and every earlier check green,
@@ -332,7 +355,7 @@ jobs:
           if ($licence.StatusCode -ne 200) { throw 'the licence was not served from the installed web root' }
           if ($licence.Content -notmatch 'All rights reserved') { throw ('the licence served is not the product licence: ' + $licence.Content.Substring(0, [math]::Min(120, $licence.Content.Length))) }
           Write-Host ('licence: ' + $licence.RawContentLength + ' bytes, served from /licenses/LICENSE.txt after the payload was deleted')
-          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway', 'clinic-recovery')) {
             $service = Get-Service -Name $name -ErrorAction SilentlyContinue
             if ($null -eq $service) { throw ($name + ' is not installed') }
             Write-Host ($name + ': ' + $service.Status)
@@ -342,6 +365,53 @@ jobs:
           Write-Host ('trusted root: ' + $record.thumbprint + ' for ' + $record.address)
           if ($record.address -ne 'https://clinic.local') { throw ('the trust record names ' + $record.address) }
           } *>&1 | Tee-Object -FilePath $capture
+      # 079 (#749): the backup service the installer just installed, asked for a real backup on a machine that has nothing else.
+      #
+      # This is the assertion the product was missing: every lane above proves the clinic comes up, and none of them asked whether anything was being
+      # backed up. The service runs its first slot immediately when it has never run one, so a minute or two after the install there is an encrypted
+      # dump on D: - or this step says why there is not, in the service's own words.
+      - name: the backup service makes a backup
+        shell: powershell
+        timeout-minutes: 20
+        run: |
+          $capture = Join-Path $env:TEMP 'step-backup.out'
+          & {
+          $ErrorActionPreference = 'Stop'
+          $recovery = 'C:\ProgramData\Kelancare\Recovery'
+          $marker = Join-Path $recovery 'installed.json'
+          if (-not (Test-Path -LiteralPath $marker)) { throw ('the installer did not record that it installed the service: ' + $marker + ' is not there') }
+          Write-Host ('installed marker: ' + (Get-Content -LiteralPath $marker -Raw))
+          $envFile = 'C:\ProgramData\Kelancare\Configuration\.env'
+          foreach ($key in @('BACKUP_TARGET_DIR', 'BACKUP_AGE_RECIPIENT', 'RECOVERY_KEY_FILE', 'BACKUP_STATUS_FILE', 'RECOVERY_REQUESTS_DIR', 'RECOVERY_INSTALLED_FILE')) {
+            $line = @(Get-Content -LiteralPath $envFile | Where-Object { $_ -like ($key + '=*') })
+            if ($line.Count -eq 0) { throw ($key + ' is not in the installation .env') }
+            Write-Host ($line[0])
+          }
+          # The status document the screen reads, written by the service: it is the only evidence that the service is running its loop rather than
+          # merely being registered.
+          $status = Join-Path $recovery 'published\status.json'
+          $deadline = (Get-Date).AddMinutes(10)
+          while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $status)) { Start-Sleep -Seconds 10 }
+          if (-not (Test-Path -LiteralPath $status)) { throw ('the service published no status in ten minutes: ' + $status + ' is not there') }
+          $parsed = Get-Content -LiteralPath $status -Raw | ConvertFrom-Json
+          Write-Host ('verdict: ' + $parsed.verdict + '; target: ' + $parsed.settings.path)
+          if ($parsed.settings.path -ne 'D:\clinic-backup') { throw ('the service is backing up to ' + $parsed.settings.path + ', not the destination the setup was given') }
+          # And the artifact itself, encrypted, on the other disk.
+          $deadline = (Get-Date).AddMinutes(10)
+          $dumps = @()
+          while ((Get-Date) -lt $deadline) {
+            $dumps = @(Get-ChildItem -LiteralPath 'D:\clinic-backup\hourly' -Filter '*.dump.age' -ErrorAction SilentlyContinue)
+            if ($dumps.Count -gt 0) { break }
+            Start-Sleep -Seconds 10
+          }
+          if ($dumps.Count -eq 0) {
+            $log = Join-Path 'C:\ProgramData\Kelancare\Logs' 'clinic-recovery.log'
+            if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 40 | ForEach-Object { Write-Host ('  ' + $_) } }
+            throw 'no encrypted dump appeared on D:\clinic-backup within ten minutes of the install'
+          }
+          Write-Host ('backup: ' + $dumps[0].FullName + ' (' + $dumps[0].Length + ' bytes)')
+          } *>&1 | Tee-Object -FilePath $capture
+
       # Git and Node back, for the steps after this one: the runner's own post steps (the checkout's and setup-node's among them) run after the
       # job's steps and expect both. `always()` because the install may be what failed, and a runner left without them fails the job for a reason
       # that is not this lane's.

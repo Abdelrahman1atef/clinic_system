@@ -180,6 +180,50 @@ jobs:
           NSISDIR=$PWD/../nsis ../nsis/linux/makensis -V2 -WX -NOCD -DVERSION=0.0.0 -DallowToChangeInstallationDirectory -DBUILD_UNINSTALLER installer/harness.nsi
           rm -f installer/compile-check.exe installer/compile-check-uninstaller.exe
 
+      # #749: every page the setup asks for is registered, in the order it is meant to run, and each page's own function exists in the file it comes
+      # from. Two branches each added a page to this installer, and a merge that keeps one and drops the other compiles, installs and silently asks
+      # nothing - which is the failure this step exists for. It reads the same files the compiler just read.
+      - name: every page the setup asks is registered, in order
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          installer=installer/installer.nsh
+          # The body of `customPageAfterChangeDir`, which is where a page is actually asked for. A `Page custom` line anywhere else - or inside a macro
+          # nothing expands - compiles, installs, and asks nothing, so the check reads the block rather than the file.
+          awk '/^!macro customPageAfterChangeDir/{f=1} f{print} f&&/^!macroend/{exit}' "$installer" > page-block.txt
+          if ! grep -q 'Page custom ClinicPageCreate' page-block.txt; then
+            echo "customPageAfterChangeDir asks no clinic page - or the macro is not there at all:" >&2
+            cat page-block.txt >&2
+            exit 1
+          fi
+          clinic=$(grep -n 'Page custom ClinicPageCreate ClinicPageLeave' page-block.txt | cut -d: -f1)
+          specialty=$(grep -n 'Page custom SpecialtyPageCreate SpecialtyPageLeave' page-block.txt | cut -d: -f1)
+          backup=$(grep -n 'Page custom BackupPageCreate BackupPageLeave' page-block.txt | cut -d: -f1)
+          for pair in "clinic:$clinic" "specialty:$specialty" "backup:$backup"; do
+            name=${pair%%:*}
+            line=${pair#*:}
+            if [ -z "$line" ]; then
+              echo "the setup does not ask for its $name page: a page that is written and never inserted asks nothing" >&2
+              cat page-block.txt >&2
+              exit 1
+            fi
+          done
+          if ! [ "$clinic" -lt "$specialty" ] || ! [ "$specialty" -lt "$backup" ]; then
+            echo "the pages are asked for out of order: clinic $clinic, specialty $specialty, backup $backup" >&2
+            echo "the clinic page writes the values file, the specialty page writes its last line, and the backup page writes two files of its own" >&2
+            exit 1
+          fi
+          for entry in "ClinicPageCreate:installer/clinic-page.nsh" "SpecialtyPageCreate:installer/clinic-page.nsh" "BackupPageCreate:installer/backup-page.nsh"; do
+            fn=${entry%%:*}
+            file=${entry#*:}
+            if ! grep -q "^Function $fn\$" "$file"; then
+              echo "the $fn page is asked for and its function is not defined in $file" >&2
+              exit 1
+            fi
+          done
+          echo "pages asked for in order: clinic $clinic, specialty $specialty, backup $backup - each defined in its own file"
+          rm -f page-block.txt
+
       # #393: `installer.nsh` refuses to compile without the define, so a setup that asks no folder cannot be built. A guard nobody has watched fire is
       # a guard that may not work: this compiles the same harness without the define and requires the failure, and requires the failure to be this one
       # rather than any other.
@@ -394,6 +438,9 @@ jobs:
 
       - name: run the setup, the way a person does
         shell: pwsh
+        env:
+          KELANCARE_BACKUP_TARGET: D:\clinic-backup
+          KELANCARE_BACKUP_KEY_DIR: D:\clinic-key
         # A silent install skips the wizard page, so the clinic's answers are handed to it - the same six values the page collects, and the same code
         # path creates the clinic. The password is one the product accepts: 8+, upper, lower, a digit, and not a well-known one.
         #
@@ -406,6 +453,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
           if ($setup -eq $null) { throw 'the artifact holds no .exe' }
+          foreach ($folder in @($env:KELANCARE_BACKUP_TARGET, $env:KELANCARE_BACKUP_KEY_DIR)) { New-Item -ItemType Directory -Force -Path $folder | Out-Null }
           Write-Host ('running ' + $setup.FullName + ' (' + [math]::Round($setup.Length / 1MB) + ' MB)')
           # The two answer files were written by the step before the first run: the same two files this one reads, because a setup that stopped on a locked
           # folder is still a setup that read its answers.
@@ -921,12 +969,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'the clinic did not answer 200 on its own address' }
           $app = Invoke-WebRequest -Uri 'https://clinic.local/' -UseBasicParsing -TimeoutSec 60
           if ($app.StatusCode -ne 200) { throw 'the app was not served' }
-          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway', 'clinic-recovery')) {
             $service = Get-Service -Name $name -ErrorAction SilentlyContinue
             if ($null -eq $service) { throw ($name + ' is not installed') }
             Write-Host ($name + ': ' + $service.Status)
             if ($service.Status -ne 'Running') { throw ($name + ' is ' + $service.Status) }
           }
+          # #749: the setup installed the backup service and recorded the destination it was given. The service's first slot runs immediately, so the
+          # proof that it is really backing up is in the setup lane (`the backup service makes a backup`); here the assertion is that this setup - the
+          # product one, from the .exe - configured it rather than leaving a service with no destination.
+          $marker = 'C:\ProgramData\Kelancare\Recovery\installed.json'
+          if (-not (Test-Path -LiteralPath $marker)) { throw ('the setup did not install the backup service: ' + $marker + ' is not there') }
+          $envLines = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\Configuration\.env'
+          $targetLine = @($envLines | Where-Object { $_ -like 'BACKUP_TARGET_DIR=*' })
+          if ($targetLine.Count -eq 0) { throw 'the installation .env has no BACKUP_TARGET_DIR' }
+          Write-Host $targetLine[0]
+          if ($targetLine[0] -notlike '*clinic-backup*') { throw ('the destination the setup recorded is not the one it was given: ' + $targetLine[0]) }
+          $recipientLine = @($envLines | Where-Object { $_ -like 'BACKUP_AGE_RECIPIENT=age1*' })
+          if ($recipientLine.Count -eq 0) { throw 'the setup installed the service with no age recipient, so nothing could be encrypted' }
           $record = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json' -Raw | ConvertFrom-Json
           Write-Host ('trusted root: ' + $record.thumbprint + ' for ' + $record.address)
           if ($record.address -ne 'https://clinic.local') { throw ('the trust record names ' + $record.address) }
@@ -1008,8 +1068,13 @@ jobs:
           KELANCARE_CLINIC_COUNTRY: EG
           KELANCARE_OWNER_EMAIL: owner@elnasr.clinic
           KELANCARE_OWNER_PASSWORD: Nasr-Clinic-2026
+          # #749: the two answers the backup page collects, given the way a silent install gives them. The folders exist first, as they do on a
+          # clinic's machine: the page browses for folders that are there, and the key step refuses to invent one.
+          KELANCARE_BACKUP_TARGET: D:\clinic-backup
+          KELANCARE_BACKUP_KEY_DIR: D:\clinic-key
         run: |
           $ErrorActionPreference = 'Stop'
+          foreach ($dir in @('D:\clinic-backup', 'D:\clinic-key')) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
           $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
           if ($setup -eq $null) { throw 'the artifact holds no .exe' }
           Unblock-File -LiteralPath $setup.FullName
@@ -1029,6 +1094,7 @@ jobs:
           if ($process.ExitCode -ne 0) { throw ('the setup exited ' + $process.ExitCode) }
           if (-not (Test-Path -LiteralPath $target)) { throw ('nothing was installed into ' + $target) }
           Set-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Value $target
+          Set-Content -LiteralPath "$env:TEMP\kelancare-chosen-backup-folder.txt" -Value $env:KELANCARE_BACKUP_TARGET
 
       # 079 (#531): the reset tool has to work from the folder the clinic chose, and the shortcut has to follow it there. The tool derived the
       # installation from `C:\Program Files\KelanCare` in its first version, which is a path that does not exist on this machine - so the shortcut
@@ -1128,7 +1194,7 @@ jobs:
           Write-Host ('the database engine is at ' + $engine)
           if (Test-Path -LiteralPath (Join-Path $target 'Host\pgsql')) { throw ('the database engine was also installed into ' + $target + ', where it cannot run') }
           $expected = Join-Path $target 'Host'
-          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway', 'clinic-recovery')) {
             $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $name + "'")
             if ($null -eq $service) { throw ($name + ' is not installed') }
             Write-Host ($name + ': ' + $service.State + ' from ' + $service.PathName)
@@ -1189,6 +1255,148 @@ jobs:
           & powershell -NoProfile -ExecutionPolicy Bypass -File $poll -Url 'https://clinic.local/health/ready' -TimeoutSeconds 180
           if ($LASTEXITCODE -ne 0) { throw 'the clinic did not answer 200 on its own address' }
 
+      - name: the fresh chosen-folder setup writes a real encrypted dump to the chosen drive
+        id: fresh_chosen_folder_backup
+        continue-on-error: true # Run the independent upgrade probe too; the final verdict still fails if this step failed.
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $data = Join-Path $env:ProgramData 'Kelancare'
+          $install = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
+          $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-backup-folder.txt" -Raw).Trim()
+          if ([IO.Path]::GetPathRoot($target) -ieq [IO.Path]::GetPathRoot($data)) { throw 'this case must use a backup folder on the non-system drive' }
+          $key = @(Get-Content -LiteralPath (Join-Path $data 'Configuration\.env') | Where-Object { $_ -like 'RECOVERY_KEY_FILE=*' })
+          if ($key.Count -ne 1) { throw 'the fresh setup did not record exactly one private-key path' }
+          $keyPath = $key[0].Substring('RECOVERY_KEY_FILE='.Length).Trim()
+          if (-not (Test-Path -LiteralPath $keyPath -PathType Leaf)) { throw 'the fresh backup proof must run with the test private key attached' }
+          $stateFile = Join-Path $data 'Recovery\state.json'
+          $deadline = [DateTime]::UtcNow.AddMinutes(8)
+          $attempt = $null
+          while ([DateTime]::UtcNow -lt $deadline) {
+            if (Test-Path -LiteralPath $stateFile) {
+              $attempt = (Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json).last_attempt
+              if ($null -ne $attempt) { break }
+            }
+            Start-Sleep -Seconds 3
+          }
+          if ($null -eq $attempt) { throw 'the fresh recovery service never recorded a backup attempt' }
+          if ($attempt.outcome -ne 'success') { throw ('fresh backup failed: ' + $attempt.reason + ' - ' + $attempt.detail) }
+          $dump = Get-ChildItem -LiteralPath (Join-Path $target 'hourly') -Filter '*.dump.age' -File -ErrorAction Stop |
+            Where-Object { $_.Length -gt 0 } | Select-Object -First 1
+          if ($null -eq $dump) { throw ('no encrypted dump appeared in the chosen folder: ' + $target) }
+          $plain = Join-Path $env:TEMP ('fresh-backup-proof-' + [guid]::NewGuid().ToString() + '.dump')
+          try {
+            $age = Join-Path $install 'Host\bin\age.exe'
+            & $age -d -i $keyPath -o $plain $dump.FullName
+            if ($LASTEXITCODE -ne 0) { throw 'the selected folder contains a file the matching test key cannot open' }
+            $pgRestore = Join-Path $data 'Host\pgsql\bin\pg_restore.exe'
+            & $pgRestore --list $plain | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'the decrypted file is not a PostgreSQL archive' }
+            Write-Host ('verified encrypted PostgreSQL dump at ' + $dump.FullName + ' (' + $dump.Length + ' bytes)')
+          } finally { Remove-Item -LiteralPath $plain -Force -ErrorAction SilentlyContinue }
+
+      - name: setup keeps making encrypted backups with the private-key media unplugged
+        id: offline_key_check
+        shell: pwsh
+        timeout-minutes: 35
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $data = Join-Path $env:ProgramData 'Kelancare'
+          $config = Join-Path $data 'Configuration\.env'
+          function Read-Setting([string]$name) {
+            $line = @(Get-Content -LiteralPath $config | Where-Object { $_ -like "$name=*" })
+            if ($line.Count -ne 1) { throw "expected exactly one $name in the install configuration" }
+            return $line[0].Substring($name.Length + 1).Trim()
+          }
+          $recipient = Read-Setting 'BACKUP_AGE_RECIPIENT'
+          $key = Read-Setting 'RECOVERY_KEY_FILE'
+          $backupTarget = Read-Setting 'BACKUP_TARGET_DIR'
+          if ($recipient -notlike 'age1*' -or -not (Test-Path -LiteralPath $key -PathType Leaf)) { throw 'the first setup did not create a key on the test medium' }
+          $install = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
+          $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
+          $unplugged = $key + '.offline'
+          Move-Item -LiteralPath $key -Destination $unplugged
+          try {
+            $offlineSince = [DateTime]::UtcNow
+            $process = Start-Process -FilePath $setup.FullName -ArgumentList ('/S /D=' + $install) -PassThru
+            if (-not $process.WaitForExit(1200000)) { throw 'the in-place setup did not finish within 20 minutes' }
+            if ($process.ExitCode -ne 0) { throw ('the in-place setup with the key unplugged exited ' + $process.ExitCode) }
+            if ((Read-Setting 'BACKUP_AGE_RECIPIENT') -cne $recipient -or (Read-Setting 'RECOVERY_KEY_FILE') -ne $key -or (Test-Path -LiteralPath $key)) {
+              throw 'the in-place setup changed the encryption recipient or replaced the missing key'
+            }
+            (Get-Service -Name 'clinic-recovery').WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
+            $queue = Read-Setting 'RECOVERY_REQUESTS_DIR'
+            $id = [guid]::NewGuid().ToString()
+            $request = @{ version = 1; request_id = $id; operation = 'backup_now'; value = $null; requested_at = [DateTime]::UtcNow.ToString('o'); requested_by = 'windows-installer-ci' } | ConvertTo-Json -Compress
+            $tmp = Join-Path $queue "$id.tmp"
+            [IO.File]::WriteAllText($tmp, $request, [Text.UTF8Encoding]::new($false))
+            Move-Item -LiteralPath $tmp -Destination (Join-Path $queue "$id.json")
+            $result = Join-Path $queue "results\$id.json"
+            $deadline = [DateTime]::UtcNow.AddMinutes(8)
+            while (-not (Test-Path -LiteralPath $result) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Seconds 5 }
+            if (-not (Test-Path -LiteralPath $result)) { throw 'the running service did not answer Back up now with the key unplugged' }
+            $reply = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
+            if ($reply.state -ne 'applied' -or -not $reply.attempt_id -or $reply.target -ne $backupTarget) { throw ('the service did not make the requested backup: ' + ($reply | ConvertTo-Json -Compress)) }
+            $dump = Get-ChildItem -LiteralPath (Join-Path $backupTarget 'hourly'),(Join-Path $backupTarget 'daily') -Filter '*.dump.age' -File -ErrorAction SilentlyContinue |
+              Where-Object { $_.Length -gt 0 -and $_.LastWriteTimeUtc -ge $offlineSince } | Select-Object -First 1
+            if ($null -eq $dump) { throw 'no encrypted dump was written while the key was unplugged' }
+            Write-Host ('Back up now produced attempt ' + $reply.attempt_id + ' and an encrypted dump while the key was unplugged')
+            $bash = Join-Path $install 'Host\git\usr\bin\bash.exe'
+            $bundle = Join-Path $install 'Host\app'
+            $restore = (Join-Path $bundle 'deploy\backup\restore.sh').Replace('\', '/')
+            $refusal = & $bash $restore $dump.FullName.Replace('\', '/') --key $key.Replace('\', '/') --target 'postgresql://postgres@127.0.0.1:1/ci_never_used' --operator 'Installer CI' --reason 'missing key proof' 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0 -or $refusal -notmatch 'key file not found') { throw ('restore did not refuse the missing private key: ' + $refusal) }
+            $node = Join-Path $install 'Host\node\node.exe'
+            $cli = Join-Path $bundle 'dist\cli\clinic-recovery.js'
+            $refusal = & $node $cli rehearse --bundle-root $bundle --install-root $install --data-root $data --env-file $config 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0 -or $refusal -notmatch 'the key media is not in the machine') { throw ('rehearsal did not refuse the missing private key: ' + $refusal) }
+            Write-Host 'Restore and rehearsal both refused the missing key; normal backups did not.'
+          } finally {
+            if (-not (Test-Path -LiteralPath $key)) { Move-Item -LiteralPath $unplugged -Destination $key }
+          }
+          exit 0
+
+      - name: capture the second setup and recovery service diagnostics on failure
+        if: failure() && steps.offline_key_check.outcome == 'failure'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Get-CimInstance Win32_Service -Filter "Name='clinic-recovery'" |
+            Select-Object Name, State, Status, StartMode, StartName, PathName, ExitCode, ServiceSpecificExitCode, ProcessId | Format-List
+          foreach ($name in @('kelancare-setup-result.txt', 'kelancare-uninstall-result.txt', 'kelancare-setup.log')) {
+            $path = Join-Path $env:TEMP $name
+            if (-not (Test-Path -LiteralPath $path)) { Write-Host "No $name was written"; continue }
+            Write-Host ('=== ' + $name + ' last written UTC ' + (Get-Item -LiteralPath $path).LastWriteTimeUtc.ToString('o'))
+            Get-Content -LiteralPath $path | Select-String -Pattern '10/10|backups:|backup service:|backup key:|stop check exited|registrations kept|clinic-recovery|FAILED|install-host\.ps1 exit|key media is not|key was not touched' | Select-Object -Last 80
+          }
+          $recoveryInstallLogs = @(Get-ChildItem -LiteralPath $env:TEMP -Filter 'install-recovery-*.log' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 2)
+          if ($recoveryInstallLogs.Count -eq 0) { Write-Host 'No recovery installer log was written' }
+          foreach ($file in $recoveryInstallLogs) {
+            Write-Host ('=== ' + $file.Name + ' last written UTC ' + $file.LastWriteTimeUtc.ToString('o'))
+            Get-Content -LiteralPath $file.FullName -Tail 80
+          }
+          $setupLog = Join-Path $env:TEMP 'kelancare-setup.log'
+          if (Test-Path -LiteralPath $setupLog) {
+            Write-Host '=== second setup output from the recovery bootstrap onward'
+            $inRecovery = $false
+            foreach ($line in (Get-Content -LiteralPath $setupLog)) {
+              if ($line -match '^10/10 ') { $inRecovery = $true }
+              if ($inRecovery) { Write-Host $line }
+            }
+          }
+          $logs = Join-Path $env:ProgramData 'Kelancare\Logs'
+          $files = @(Get-ChildItem -LiteralPath $logs -Filter 'clinic-recovery*.log' -File -ErrorAction SilentlyContinue)
+          if ($files.Count -eq 0) { Write-Host "No recovery service logs at $logs" }
+          foreach ($file in $files) {
+            Write-Host ('=== ' + $file.Name + ' last written UTC ' + $file.LastWriteTimeUtc.ToString('o'))
+            Get-Content -LiteralPath $file.FullName -Tail 65
+          }
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddMinutes(-30) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'clinic-recovery|KelanCare recovery' } | Select-Object -First 12 TimeCreated, Id, Message | Format-List
+
       - name: uninstall, and nothing of it is left behind
         shell: pwsh
         run: |
@@ -1196,19 +1404,26 @@ jobs:
           $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
           $uninstaller = Join-Path $target 'Uninstall KelanCare.exe'
           if (-not (Test-Path -LiteralPath $uninstaller)) { throw ('there is no uninstaller at ' + $uninstaller) }
+          # The result file has to be this uninstall's, not the one the in-place setup left behind. An upgrade runs the previous version's uninstaller with
+          # `--updated`, and that uninstaller writes this same file with "registrations kept - an upgrade replaces them" - so a lane that only waited for
+          # the file to exist read the upgrade's record, called it finished, and asserted against services the real uninstall had not reached yet. It
+          # reported "kelancare-postgres is still installed" while `Un_A.exe` was still running and was killed with the job. Deleting it first, and
+          # requiring a write after this moment, is what makes the signal belong to this run.
+          $result = Join-Path $env:TEMP 'kelancare-uninstall-result.txt'
+          if (Test-Path -LiteralPath $result) { Remove-Item -LiteralPath $result -Force }
+          $startedAt = [DateTime]::UtcNow
           $process = Start-Process -FilePath $uninstaller -ArgumentList '/S' -PassThru
           if (-not $process.WaitForExit(1800000)) { throw 'the uninstall did not finish within 30 minutes' }
           Write-Host ('the uninstaller stub exited ' + $process.ExitCode)
           # The stub is not the uninstall: electron-builder's uninstaller unpacks `Un_A.exe` into the temporary folder and that one does the work, so the
           # stub exits before a single service is deregistered. The result file is written at the start of the real uninstall, so it is the signal that the
-          # work has begun - and then the services going is the signal that it has finished. Asserting straight after the stub is how this lane reported
-          # "kelancare-postgres is still installed" on an uninstall that had not started yet.
-          $result = Join-Path $env:TEMP 'kelancare-uninstall-result.txt'
+          # work has begun - and then the data line is the signal that it has finished.
+          $fresh = { (Test-Path -LiteralPath $result) -and ((Get-Item -LiteralPath $result).LastWriteTimeUtc -ge $startedAt) }
           for ($i = 0; $i -lt 120; $i++) {
-            if (Test-Path -LiteralPath $result) { break }
+            if (& $fresh) { break }
             Start-Sleep -Seconds 5
           }
-          if (-not (Test-Path -LiteralPath $result)) { throw 'the uninstall never started: no kelancare-uninstall-result.txt after ten minutes' }
+          if (-not (& $fresh)) { throw 'the uninstall never started: no kelancare-uninstall-result.txt written by this run after ten minutes' }
           # And the services going is not the end either: the folder, the hosts line, the certificate and the data choice all come after them. The last
           # thing the uninstaller writes is the data line, so that is what "finished" means here - and it is the only signal that cannot arrive early.
           for ($i = 0; $i -lt 120; $i++) {
@@ -1218,11 +1433,14 @@ jobs:
           }
           $said = Get-Content -LiteralPath $result -Raw -ErrorAction SilentlyContinue
           if (-not ($said -match '(?m)^data: ')) { throw 'the uninstall never reached its last step: the result file has no data line after ten minutes' }
+          # A plain uninstall is not an upgrade, and this run passed no `--updated`: if the record says the registrations were kept, the uninstaller read
+          # its own command line wrongly and the assertion below would be reporting the consequence rather than the cause.
+          if ($said -match 'registrations kept') { throw ('this uninstall took the upgrade branch, so nothing was deregistered: ' + $said) }
           Write-Host 'the uninstall has finished'
           # The uninstall's own account, which is what a person is asked for when they say it left something running.
           $result = Join-Path $env:TEMP 'kelancare-uninstall-result.txt'
           if (Test-Path -LiteralPath $result) { Write-Host '=== kelancare-uninstall-result.txt'; Get-Content -LiteralPath $result } else { Write-Host 'no kelancare-uninstall-result.txt was written' }
-          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+          foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway', 'clinic-recovery')) {
             $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $name + "'")
             if ($null -ne $service) { throw ($name + ' is still installed after the uninstall') }
           }
@@ -1247,4 +1465,14 @@ jobs:
           $count = (Get-ChildItem -LiteralPath $database -Force | Measure-Object).Count
           Write-Host ("the clinic's data is still there: $count entries in $database")
           if ($count -eq 0) { throw "the clinic's database directory is empty" }
+
+      - name: require the fresh chosen-folder encrypted dump proof
+        # `!= 'success'`, not `== 'failure'`: a probe step that was skipped or cancelled is not a proof either, and `== 'failure'` let the job finish
+        # green when the proof had not run at all. The probe itself is `continue-on-error`, so its own conclusion cannot be the verdict - this step is.
+        if: always() && steps.fresh_chosen_folder_backup.outcome != 'success'
+        env:
+          FRESH_PROOF_OUTCOME: ${{ steps.fresh_chosen_folder_backup.outcome }}
+        shell: pwsh
+        run: |
+          throw ('the fresh chosen-folder setup did not prove an encrypted backup on the chosen drive (outcome: ' + $env:FRESH_PROOF_OUTCOME + '); see the fresh backup proof above')
 

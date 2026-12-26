@@ -18,7 +18,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import { toBashPath, type RecoveryConfig } from './config';
+import { hasSameDeviceConsent, toBashPath, type RecoveryConfig } from './config';
 
 export const SETTINGS_VERSION = 1;
 
@@ -37,6 +37,15 @@ export interface RecoverySettings {
   updated_at: string;
   /** Who asked for the value: the operator's name from the request, or null when it was seeded at install. */
   updated_by: string | null;
+  /**
+   * True when this destination is on the same disk as the clinic's data, and the person who installed it said so out loud.
+   *
+   * The installer's page refuses to write a destination on the data's own disk unless that acknowledgement is ticked, and it records the answer as
+   * `BACKUP_TARGET_SAME_DEVICE=1` in `.env`. It is carried here so the screen can say what such a copy does and does not survive, beside the last
+   * successful backup, instead of leaving a clinic to believe it is protected against the disk failing. A copy on another disk is false and needs no
+   * sentence.
+   */
+  same_device: boolean;
 }
 
 export interface SettingsRead {
@@ -66,6 +75,9 @@ export const parseSettings = (raw: unknown): RecoverySettings | null => {
     seeded_from: seeded,
     updated_at: value.updated_at,
     updated_by: typeof value.updated_by === 'string' && value.updated_by !== '' ? value.updated_by : null,
+    // Absent in a document written before this field existed, and absent means "not acknowledged": a warning invented for an installation that never
+    // gave the answer would be as wrong as a missing one for an installation that did.
+    same_device: value.same_device === true,
   };
 };
 
@@ -102,23 +114,25 @@ export const writeSettings = (file: string, settings: RecoverySettings): void =>
  * The one seeding path: a missing document is created from the value the installation already carries in `.env`, and `.env` is not written back.
  * Called on every resolution, so a machine that has never had the document gets one before its first run rather than after it.
  */
-export const seedSettings = (file: string, envTarget: string | null, now: Date): RecoverySettings => {
+export const seedSettings = (file: string, envTarget: string | null, now: Date, sameDevice = false): RecoverySettings => {
   const settings: RecoverySettings = {
     version: SETTINGS_VERSION,
     target: envTarget === null || envTarget.trim() === '' ? null : envTarget.trim(),
     seeded_from: 'BACKUP_TARGET_DIR',
     updated_at: now.toISOString(),
     updated_by: null,
+    same_device: sameDevice,
   };
   writeSettings(file, settings);
   return settings;
 };
 
+
 export interface ResolvedSettings {
   /** The configuration the service should run with, with the destination from the document. */
   config: RecoveryConfig;
   /** What `status` reports: which value is in force and where it came from. */
-  applied: { path: string | null; source: 'config.json' | 'env' | 'none'; updated_at: string | null; error: string | null };
+  applied: { path: string | null; source: 'config.json' | 'env' | 'none'; updated_at: string | null; error: string | null; same_device: boolean };
   /** The document as read, for a caller that needs to rewrite it (a request that changes the destination). */
   settings: RecoverySettings | null;
 }
@@ -136,23 +150,31 @@ export const resolveSettings = (input: { config: RecoveryConfig; settingsFile: s
   const read = readSettings(input.settingsFile);
   if (read.missing) {
     const envTarget = input.config.targetWindowsPath;
-    const seeded = seedSettings(input.settingsFile, envTarget, input.now);
+    // The installer's own answer travels with the value it applies to: a destination on the data's disk is only ever there because somebody ticked
+    // the acknowledgement, and the seed is the one moment `.env` decides anything.
+    const seeded = seedSettings(input.settingsFile, envTarget, input.now, hasSameDeviceConsent(input.config, envTarget));
     return {
       config: withTarget(input.config, seeded.target),
-      applied: { path: seeded.target, source: 'config.json', updated_at: seeded.updated_at, error: null },
+      applied: { path: seeded.target, source: 'config.json', updated_at: seeded.updated_at, error: null, same_device: seeded.same_device },
       settings: seeded,
     };
   }
   if (!read.readable || !read.settings) {
     return {
       config: withTarget(input.config, null),
-      applied: { path: null, source: 'none', updated_at: null, error: read.error },
+      applied: { path: null, source: 'none', updated_at: null, error: read.error, same_device: false },
       settings: null,
     };
   }
   return {
     config: withTarget(input.config, read.settings.target),
-    applied: { path: read.settings.target, source: 'config.json', updated_at: read.settings.updated_at, error: null },
+    applied: {
+      path: read.settings.target,
+      source: 'config.json',
+      updated_at: read.settings.updated_at,
+      error: null,
+      same_device: read.settings.same_device && hasSameDeviceConsent(input.config, read.settings.target),
+    },
     settings: read.settings,
   };
 };

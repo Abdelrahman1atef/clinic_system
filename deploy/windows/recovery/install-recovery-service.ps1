@@ -47,8 +47,19 @@ param(
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
   [string]$BundleRoot = '',
   [string]$WinSwPath = '',
+  # 079 (#749): the runtime and the shell the service runs with, named by the caller rather than found. On a clinic's machine neither is on the PATH:
+  # the installation keeps Node in `Host\node` and the portable Git in `Host\git`, and both were deleted with the payload before this was fixed. A
+  # `Get-Command node.exe` here is the reason a service could be installed by hand in CI and never on a clinic's machine.
+  [string]$NodeExe = '',
+  [string]$BashExe = '',
+  # The compiled CLI, which lives at `server\dist\cli\clinic-recovery.js` in a checkout and at `dist\cli\clinic-recovery.js` in an installation
+  # (`Host\app`). Empty means: whichever of those two is on the disk.
+  [string]$CliPath = '',
   [string]$KeyFile = '',
   [string]$TargetDir = '',
+  # 079 (#749): the setup's own answer to the page that says what a copy on the clinic data's own disk survives. Recorded here rather than in the
+  # setup, because this is the script that already owns every key the service reads from `.env`.
+  [switch]$TargetSameDevice,
   [int]$RehearsalDays = 30,
   [string[]]$RecoveryAccounts = @('NT SERVICE\clinic-recovery'),
   # T092: the accounts that run the API and the worker. They read the one document the service publishes and they create request files in the queue - and
@@ -212,11 +223,34 @@ $logsDir = Join-Path $DataRoot 'Logs'
 $configurationDir = Join-Path $DataRoot 'Configuration'
 $uploadsDir = Join-Path $DataRoot 'Uploads'
 $envFile = Join-Path $configurationDir '.env'
-$cli = Join-Path $BundleRoot 'server\dist\cli\clinic-recovery.js'
+# The two layouts this runs in, decided by what is on the disk: a checkout (`server\dist`) and an installation (`dist` at the bundle root, which is
+# `Host\app`). Neither is guessed from the other.
+$checkoutCli = Join-Path $BundleRoot 'server\dist\cli\clinic-recovery.js'
+$installedCli = Join-Path $BundleRoot 'dist\cli\clinic-recovery.js'
+if ($CliPath -ne '') { $cli = $CliPath }
+elseif (Test-Path -LiteralPath $installedCli) { $cli = $installedCli }
+else { $cli = $checkoutCli }
 $serviceExe = Join-Path $InstallRoot 'Host\bin\clinic-recovery.exe'
 $serviceXml = Join-Path $InstallRoot 'Host\bin\clinic-recovery.xml'
-$nodeExe = (Get-Command node.exe -ErrorAction SilentlyContinue)
-if ($nodeExe -ne $null) { $nodeExePath = $nodeExe.Source } else { $nodeExePath = '' }
+# The runtime, in the same order of preference: the one the caller named, the one the installation carries, and only then the PATH.
+$nodeExePath = ''
+foreach ($candidate in @($NodeExe, (Join-Path $InstallRoot 'Host\node\node.exe'))) {
+  if ($candidate -ne '' -and (Test-Path -LiteralPath $candidate)) { $nodeExePath = $candidate; break }
+}
+if ($nodeExePath -eq '') {
+  $found = Get-Command node.exe -ErrorAction SilentlyContinue
+  if ($found -ne $null) { $nodeExePath = $found.Source }
+}
+# The shell. `RECOVERY_BASH` is written into the service definition below, because it is the service's own environment: `clinic-recovery` looks for a
+# Git Bash in `C:\Program Files\Git` and on the PATH, and an installation keeps its copy at `Host\git` where neither search goes.
+$bashExePath = ''
+foreach ($candidate in @($BashExe, (Join-Path $InstallRoot 'Host\git\usr\bin\bash.exe'), (Join-Path $InstallRoot 'Host\git\bin\bash.exe'))) {
+  if ($candidate -ne '' -and (Test-Path -LiteralPath $candidate)) { $bashExePath = $candidate; break }
+}
+if ($bashExePath -eq '') {
+  $foundBash = Get-Command bash.exe -ErrorAction SilentlyContinue
+  if ($foundBash -ne $null) { $bashExePath = $foundBash.Source }
+}
 
 # 1 - the tree
 Head 1 'the recovery tree'
@@ -226,6 +260,15 @@ foreach ($dir in @($recoveryDir, $backupsDir, $logsDir, $publishedDir, $requests
 Say ('    ' + $recoveryDir + '  (the service writes: state, rehearsals, the heartbeat)')
 Say ('    ' + $backupsDir + '  (the service writes: the encrypted backups)')
 Say ('    ' + $logsDir + '  (the service appends its log)')
+
+# An in-place repair or payload upgrade can call this directly, without the NSIS stop gate.
+$existing = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
+if ($null -ne $existing) {
+  Say '    clinic-recovery already exists: stopping it before replacing its executable or registration'
+  $stop = Invoke-Native -Exe 'sc.exe' -ArgList @('stop', 'clinic-recovery') -Quiet
+  try { $existing.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60)) }
+  catch { Fail 3 'clinic-recovery to stop before replacing its files' ($stop.Output + '; ' + $_.Exception.Message) 'Check the service and retry the setup.' }
+}
 
 # 2 - the settings the service needs in the .env the API also reads
 Head 2 'the installation settings'
@@ -239,7 +282,32 @@ try {
   if ((Get-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE') -ne $heartbeat) {
     Set-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE' -Value $heartbeat
   }
-  if ($TargetDir -ne '') { Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_DIR' -Value $TargetDir }
+  # A silent upgrade with no destination answer is not permission to change a destination or revoke its existing consent.
+  if ($TargetDir -ne '') {
+    Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_DIR' -Value $TargetDir
+    Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_SAME_DEVICE' -Value $(if ($TargetSameDevice) { '1' } else { '' })
+    Set-DotEnvValue -Path $envFile -Key 'BACKUP_TARGET_SAME_DEVICE_PATH' -Value $(if ($TargetSameDevice) { $TargetDir } else { '' })
+    # A newly chosen target must replace the active settings document, not just its first-run seed in .env.
+    # No selection reaches this block on an unchanged upgrade. Replace atomically so the service sees one entire decision.
+    $settingsFile = Join-Path $recoveryDir 'config.json'
+    $temporary = "$settingsFile.setup-$PID.tmp"
+    $newSettings = @{
+      version = 1
+      target = $TargetDir
+      seeded_from = 'BACKUP_TARGET_DIR'
+      updated_at = [DateTime]::UtcNow.ToString('o')
+      updated_by = $null
+      same_device = [bool]$TargetSameDevice
+    } | ConvertTo-Json -Compress
+    try {
+      [IO.File]::WriteAllText($temporary, $newSettings, (New-Object System.Text.UTF8Encoding($false)))
+      if ([IO.File]::Exists($settingsFile)) { [IO.File]::Replace($temporary, $settingsFile, [NullString]::Value) }
+      else { [IO.File]::Move($temporary, $settingsFile) }
+    }
+    finally {
+      if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
+    }
+  }
   if ($KeyFile -ne '') { Set-DotEnvValue -Path $envFile -Key 'RECOVERY_KEY_FILE' -Value $KeyFile }
   # T092: the three paths the API needs. They are written here because this is the script that creates the directories, and the API reads its settings from
   # the same `.env` this script is already correcting.
@@ -272,8 +340,18 @@ if (-not (Test-Path -LiteralPath $WinSwPath)) {
   Fail 3 'WinSW in Host\bin' $WinSwPath 'The installer puts WinSW.exe there (deploy\windows\native\native-stack.ps1, the Host\bin step). It is a template: WinSW wants one copy named after each service.'
 }
 if ($nodeExePath -eq '') {
-  Fail 3 'node.exe on the PATH' 'not found' 'The installer installs Node.js; the service runs the CLI with it.'
+  Fail 3 'node.exe, the runtime the service runs' ('not found: -NodeExe is "' + $NodeExe + '", ' + (Join-Path $InstallRoot 'Host\node\node.exe') + ' is not there, and the PATH has none') 'The installer carries the runtime and passes -NodeExe; a by-hand run needs Node.js on the PATH.'
 }
+if ($bashExePath -eq '') {
+  Fail 3 'bash.exe, the shell the backup scripts run in' ('not found: -BashExe is "' + $BashExe + '", ' + (Join-Path $InstallRoot 'Host\git\usr\bin\bash.exe') + ' is not there, and the PATH has none') 'The installer carries a portable Git and puts it at Host\git; a by-hand run needs Git for Windows.'
+}
+# The new supervisor copy and its definition are staged first, and the old registration is removed with them. An upgrade keeps this registration on
+# purpose (the clinic keeps its service account and its settings) and then electron-builder's own uninstaller moves the installation's files out of
+# $INSTDIR - so by the time this step runs, both `clinic-recovery.exe` and `clinic-recovery.xml` are gone. Unregistering first therefore failed twice
+# over: PowerShell answered "not recognized as the name of a cmdlet" for the missing executable, and once a copy was staged, WinSW itself answered
+# `Unable to locate clinic-recovery.[xml|yml] file within executable directory`, because a WinSW executable with no definition beside it cannot run
+# any command at all, `uninstall` included. `native-stack.ps1` already stages WinSW under each service's name, writes the definition, and only then
+# unregisters and re-registers; this is that order, in the one script that was not following it.
 try {
   Copy-Item -LiteralPath $WinSwPath -Destination $serviceExe -Force
 }
@@ -287,12 +365,13 @@ $xml = @"
   <name>KelanCare recovery</name>
   <description>Hourly encrypted backups, the key check and the restore rehearsal for this installation.</description>
   <executable>$nodeExePath</executable>
-  <arguments>"$cli" run --bundle-root "$BundleRoot"</arguments>
+  <arguments>"$cli" run --bundle-root "$BundleRoot" --install-root "$InstallRoot" --data-root "$DataRoot"</arguments>
   <workingdirectory>$BundleRoot</workingdirectory>
   <serviceaccount>
     <username>$account</username>
     <allowservicelogon>true</allowservicelogon>
   </serviceaccount>
+  <env name="RECOVERY_BASH" value="$bashExePath" />
   <logpath>$logsDir</logpath>
   <log mode="roll-by-size">
     <sizeThreshold>5120</sizeThreshold>
@@ -309,18 +388,24 @@ $xml = @"
 [System.IO.File]::WriteAllText($serviceXml, $xml, (New-Object System.Text.UTF8Encoding($false)))
 Say ('    ' + $serviceXml)
 Say ('    node.exe   ' + $nodeExePath)
+Say ('    bash.exe   ' + $bashExePath + '  (RECOVERY_BASH, which is where the service looks for its shell)')
+Say ('    the CLI    ' + $cli)
+Say ('    the roots  ' + $InstallRoot + '  |  ' + $DataRoot + '  (passed to the CLI: the backup tools it runs are in Host\bin under the installation it was given, not under a guessed Program Files)')
 Say ('    account    ' + $account)
 Say '    restarts   10s, then 30s, then stop and stay stopped (the failure is then visible as a stopped service, not as a quiet loop)'
 
-$existing = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
-if ($existing -ne $null) {
-  Say '    clinic-recovery already exists: stopping it to update the definition'
-  $stop = Invoke-Native -Exe 'sc.exe' -ArgList @('stop', 'clinic-recovery') -Quiet
-  Start-Sleep -Seconds 2
+# The definition is on disk by now, so the staged supervisor can run `uninstall` against the old registration - and the new definition is what
+# `install` writes next, which is why it is written before the old registration goes rather than after it.
+if ($null -ne $existing) {
+  foreach ($needed in @($serviceExe, $serviceXml)) {
+    if (-not (Test-Path -LiteralPath $needed)) {
+      Fail 3 'the staged supervisor and its definition, to unregister the old service with' $needed ('Both were just written under ' + $InstallRoot + '\Host\bin; one being absent means the staging did not land.')
+    }
+  }
   $uninstall = Invoke-Native -Exe $serviceExe -ArgList @('uninstall') -Quiet
-  if ($uninstall.Code -ne 0) { Say ('    uninstall said: ' + $uninstall.Output) }
-  Start-Sleep -Seconds 2
+  if ($uninstall.Code -ne 0) { Fail 3 'the old clinic-recovery registration to be removed' $uninstall.Output 'Check the service and retry the setup.' }
 }
+
 $install = Invoke-Native -Exe $serviceExe -ArgList @('install')
 if ($install.Code -ne 0) {
   Fail 3 'the service to be installed' ('clinic-recovery.exe install exited ' + $install.Code) 'The message above is WinSW''s own. A service with this name that could not be removed, or a missing .NET Framework, are the two usual causes.'

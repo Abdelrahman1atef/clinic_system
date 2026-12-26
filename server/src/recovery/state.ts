@@ -111,6 +111,8 @@ export interface AppliedSettings {
   updated_at: string | null;
   /** Set when the settings document exists but could not be read: the destination is then not configured, and this says why. */
   error: string | null;
+  /** The destination is on the clinic data's own disk and the installer recorded that its operator accepted it (`settings.ts`). */
+  same_device: boolean;
 }
 
 export interface RequestSummary {
@@ -134,7 +136,7 @@ export const emptyState = (): RecoveryState => ({
   schedule: { next_due_at: null },
   target: { path: null, present: null, checked_at: null },
   last_skip: null,
-  settings: { path: null, source: 'none', updated_at: null, error: null },
+  settings: { path: null, source: 'none', updated_at: null, error: null, same_device: false },
   requests: { pending: 0, expired: 0, last: null },
 });
 

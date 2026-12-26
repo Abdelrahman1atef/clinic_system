@@ -57,8 +57,9 @@ Var ResetToolMissing
 Var ResetToolNote
 ; #741: 1 once `RequireSetupElevation` has read the token. Declared in the pass that uses it, for the reason above.
 Var IsSetupElevated
-; #741 review: 1 when the recovery code reached the clipboard, which decides which of the two boxes is shown.
-Var IsCodeOnClipboard
+; #749: the arguments the backup answers add to the install-host call. A variable of its own rather than a scratch register: `$R6` is the
+; specialty's in `customInit`, and a value that outlives the function that set it is the kind of defect this file has been bitten by before.
+Var BackupArguments
 !endif
 ; 1 once the uninstall has opened its own result file, so a macro shared with the setup knows whether `$9` is a handle it may seek.
 Var UninstallResultOpen
@@ -99,6 +100,7 @@ Var UninstallResultOpen
   !define MUI_LANGDLL_ALWAYSSHOW
 !endif
 !include "${__FILEDIR__}\clinic-page.nsh"
+!include "${__FILEDIR__}\backup-page.nsh"
 !include "${__FILEDIR__}\setup-messages.nsh"
 
 ; 079 (#592): the words, in both languages the setup offers, and the two hooks that make the choice travel.
@@ -110,6 +112,7 @@ Var UninstallResultOpen
   !ifndef BUILD_UNINSTALLER
     !insertmacro ClinicPageStrings
     !insertmacro SpecialtyPageStrings
+    !insertmacro BackupPageStrings
   !endif
   !insertmacro UninstallPageStrings
   !insertmacro SetupMessageStrings
@@ -296,10 +299,14 @@ FunctionEnd
   ; 079: the specialty on a page of its own. It comes second because the clinic page writes none of the values file - this page writes all six lines, the
   ; specialty being the last of them - and because a clinic that already has an Owner skips both.
   Page custom SpecialtyPageCreate SpecialtyPageLeave
-  ; Each page's header text is a function defined here, not in the page's own file: this macro is expanded after MUI2 has been included, and the page's
-  ; file is compiled before it.
+  ; 079 (#749): the backups, third. This page writes two files of its own and none of the clinic's values, so it can follow the specialty without
+  ; either page's writer depending on the other's order; the service that uses these answers is installed in the same run.
+  Page custom BackupPageCreate BackupPageLeave
+  ; Each page's header text is a function defined here, not in the page's own files: this macro is expanded after MUI2 has been included, and the page
+  ; files are compiled before it.
   !insertmacro ClinicHeaderFunction
   !insertmacro SpecialtyHeaderFunction
+  !insertmacro BackupHeaderFunction
 !macroend
 
 ; One handle, opened at the start of the install and closed at the end: the file is written in order and nothing re-opens it. Opening it again
@@ -432,24 +439,20 @@ Function WriteRecoveryCode
     Delete "$TEMP\kelancare-recovery-code.txt"
     ; The line ending the step wrote, not part of the code.
     StrCpy $R0 $R0 -2
-    ; A twelve-character code read off a box in the middle of an installation is a transcription error waiting to happen, so it goes on the clipboard -
-    ; and whether that worked decides which of the two sentences is shown, because a box that says "it is on the clipboard" has to be telling the truth.
-    StrCpy $IsCodeOnClipboard "0"
-    nsExec::ExecToStack 'cmd /c echo $R0| clip'
-    Pop $R1
-    ${If} $R1 == 0
-      StrCpy $IsCodeOnClipboard "1"
-    ${EndIf}
-    !insertmacro AppendResultLine "recovery code: $R0"
+    ; A twelve-character code read off a box in the middle of an installation is a transcription error waiting to happen, and this setup used to answer that
+    ; by putting the code on the clipboard. That is the wrong trade for a credential: Windows keeps a clipboard history (Win+V) that survives a reboot, and a
+    ; machine with clipboard sync on copies the entry off the computer - so clearing the clipboard when the box closes would empty the clipboard and leave the
+    ; history entry behind. The setup does not touch the clipboard at all. The code is in the administrators-only file this box names, and opening that file to
+    ; copy it is the person's own decision rather than one this setup makes for them.
+    ; Not the code itself: the result file is the file a clinic is asked to send us, and the install log is printed into a CI job. The code is in the box
+    ; in front of the person and in the administrators-only file, and nowhere a support message carries it.
+    !insertmacro AppendResultLine "recovery code: written - see C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only)"
     !insertmacro AppendResultLine "recovery code file: C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only)"
     !insertmacro AppendResultLine "recovery: write the code down - if the code and that file are both lost, the way back in is a restore from backup"
-    DetailPrint "The recovery code is $R0, in C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only). Clipboard: $IsCodeOnClipboard"
+    !insertmacro AppendResultLine "recovery: the clipboard was not touched - Windows keeps a clipboard history and sync copies it off the machine"
+    DetailPrint "The recovery code was written to C:\ProgramData\Kelancare\Configuration\recovery-code.txt (administrators only). It is shown in the box that follows and is not put on the clipboard; this log and the result file name the file rather than the code."
     ${IfNot} ${Silent}
-      ${If} $IsCodeOnClipboard == "1"
-        MessageBox MB_ICONINFORMATION|MB_OK "$(MsgRecoveryCode)"
-      ${Else}
-        MessageBox MB_ICONINFORMATION|MB_OK "$(MsgRecoveryCodeNoClipboard)"
-      ${EndIf}
+      MessageBox MB_ICONINFORMATION|MB_OK "$(MsgRecoveryCode)"
     ${EndIf}
   ${Else}
     !insertmacro AppendResultLine "recovery code: NOT written - create-recovery-code.ps1 exited $0"
@@ -742,20 +745,31 @@ FunctionEnd
 
 !endif
 
-; One of the four services this installation created, stopped before the files it runs from are removed.
-;
-; Stopping and deregistering are two macros because they are two different decisions (#416): a service whose files are about to change must not be
-; running, but a registration that the next step needs is not the uninstaller's to take away. `sc.exe stop` runs first because a service that is slow
-; to stop should be asked rather than killed mid-write.
+; Ask SCM to stop the service, then confirm it is stopped before the caller can remove or replace anything.
+; sc.exe returns before StopPending ends. WinSW can otherwise report success at deregistering a service it still sees running.
+; A missing service is fine (fresh install or an older version). A service we cannot verify is not safe to touch.
 !macro StopClinicService SERVICE LABEL
   DetailPrint "Stopping ${LABEL} (${SERVICE})..."
   nsExec::ExecToLog 'sc.exe stop "${SERVICE}"'
   Pop $0
-  ; The uninstall's result file, when this macro is expanded there. The setup calls this macro too - it stops the previous build's services before it removes
-  ; their folder - and in the setup `$9` is not open at all: seeking a handle that was never opened is a needless risk on a clinic's machine, and a handle
-  ; check costs one comparison.
+  nsExec::ExecToStack /TIMEOUT=90000 'powershell.exe -NoProfile -NonInteractive -Command "$$ErrorActionPreference = $\'Stop$\'; $$s = Get-Service | Where-Object ServiceName -eq $\'${SERVICE}$\'; if ($$null -eq $$s) { Write-Output $\'absent$\'; exit 0 }; try { $$s.WaitForStatus($\'Stopped$\', [TimeSpan]::FromSeconds(60)); Write-Output $\'Stopped$\'; exit 0 } catch { $$s.Refresh(); Write-Output ($\'last state: $\' + $$s.Status + $\'; $\' + $$_.Exception.Message); exit 1 }"'
+  Pop $0
+  Pop $2
+  DetailPrint "${SERVICE}: stop check exited $0 - $2"
   ${If} $UninstallResultOpen == "1"
+    FileWrite $9 "${SERVICE}: stop check exited $0 - $2$\r$\n"
     FileSeek $9 0 END
+  ${EndIf}
+  ${If} $0 != "0"
+    !ifmacrodef AppendResultLine
+      !insertmacro AppendResultLine "${SERVICE}: stop check exited $0 - $2"
+    !endif
+    ${IfNot} ${Silent}
+      StrCpy $R8 "${SERVICE}"
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgServiceStopFailed)"
+    ${EndIf}
+    SetErrorLevel 2
+    Quit
   ${EndIf}
 !macroend
 
@@ -799,7 +813,53 @@ FunctionEnd
   FileWriteByte $8 0xFE
   FileWriteUTF16LE $8 "$INSTDIR"
   FileClose $8
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}" -InstallRootFile "$TEMP\kelancare-install-root.txt"'
+  ; #749: the backup answers, and the two files they travel in. The page wrote them when it ran; a silent install takes the same three answers from
+  ; the environment, and the files are written here for both paths so the command below has one shape. Empty is a legitimate answer - the service is
+  ; installed and makes no backups until a destination and a key exist - and the result file says which it was.
+  ${If} ${Silent}
+  ${AndIf} $BackupTarget == ""
+    ReadEnvStr $BackupTarget "KELANCARE_BACKUP_TARGET"
+  ${EndIf}
+  ${If} ${Silent}
+  ${AndIf} $BackupKeyDir == ""
+    ReadEnvStr $BackupKeyDir "KELANCARE_BACKUP_KEY_DIR"
+  ${EndIf}
+  ${If} ${Silent}
+  ${AndIf} $BackupTarget != ""
+  ${AndIf} $BackupSameDevice != ${BST_CHECKED}
+    ReadEnvStr $0 "KELANCARE_BACKUP_SAME_DEVICE"
+    ${If} $0 == "1"
+      StrCpy $BackupSameDevice ${BST_CHECKED}
+    ${EndIf}
+  ${EndIf}
+  StrCpy $BackupArguments ""
+  ${If} $BackupTarget != ""
+    Delete "$TEMP\kelancare-backup-target.txt"
+    FileOpen $8 "$TEMP\kelancare-backup-target.txt" w
+    FileWriteByte $8 0xFF
+    FileWriteByte $8 0xFE
+    FileWriteUTF16LE $8 "$BackupTarget"
+    FileClose $8
+    StrCpy $BackupArguments "$BackupArguments -BackupTargetFile $\"$TEMP\kelancare-backup-target.txt$\""
+    !insertmacro AppendResultLine "backups: destination $BackupTarget"
+  ${Else}
+    !insertmacro AppendResultLine "backups: no new destination was given - existing settings are kept"
+  ${EndIf}
+  ${If} $BackupKeyDir != ""
+    Delete "$TEMP\kelancare-backup-key.txt"
+    FileOpen $8 "$TEMP\kelancare-backup-key.txt" w
+    FileWriteByte $8 0xFF
+    FileWriteByte $8 0xFE
+    FileWriteUTF16LE $8 "$BackupKeyDir"
+    FileClose $8
+    StrCpy $BackupArguments "$BackupArguments -BackupKeyDirFile $\"$TEMP\kelancare-backup-key.txt$\""
+    !insertmacro AppendResultLine "backups: key media $BackupKeyDir"
+  ${EndIf}
+  ${If} $BackupSameDevice == ${BST_CHECKED}
+    StrCpy $BackupArguments "$BackupArguments -BackupTargetSameDevice"
+    !insertmacro AppendResultLine "backups: the destination is on the clinic data's own disk, and that was accepted on the page"
+  ${EndIf}
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}" -InstallRootFile "$TEMP\kelancare-install-root.txt"$BackupArguments'
   Pop $0
   ; Kept, because the steps below pop into $0 again and the payload is removed on the strength of this answer.
   StrCpy $1 $0
@@ -811,6 +871,25 @@ FunctionEnd
     ${IfNot} ${Silent}
       MessageBox MB_ICONSTOP|MB_OK "$(MsgPayloadDamaged)"
     ${EndIf}
+  ${ElseIf} $0 == 11
+    ; #749: the clinic is up and its backup service is not. Its own sentence, because "step 11 of nine" would be nonsense and "the clinic did not
+    ; start" would be false.
+    DetailPrint "The backup service did not install: install-host.ps1 exited 11."
+    !insertmacro AppendResultLine "backup service: not installed - install-host.ps1 exited 11"
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgBackupServiceFailed)"
+    ${EndIf}
+  ${ElseIf} $0 == 12
+    DetailPrint "The clinic's backup key could not be created: install-host.ps1 exited 12."
+    !insertmacro AppendResultLine "backup key: not created - install-host.ps1 exited 12"
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgBackupKeyFailed)"
+    ${EndIf}
+  ${ElseIf} $0 == 13
+    !insertmacro AppendResultLine "backup destination required: no new folder was supplied and no saved destination exists"
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgBackupTargetRequired)"
+    ${EndIf}
   ${ElseIf} $0 == "error"
     DetailPrint "The installation could not be started at all: nsExec could not run PowerShell."
     ${IfNot} ${Silent}
@@ -821,6 +900,19 @@ FunctionEnd
     ${IfNot} ${Silent}
       MessageBox MB_ICONSTOP|MB_OK "$(MsgStoppedAtStep)"
     ${EndIf}
+  ${EndIf}
+
+  ; The builder can otherwise leave the outer setup with exit 0 even after this stage failed.
+  ; Keep the real child status and stop before the rest of the install can replace it.
+  ${If} $1 != 0
+    !insertmacro AppendResultLine "install-host.ps1 exit: $1"
+    FileClose $6
+    ${If} $1 == "error"
+      SetErrorLevel 1
+    ${Else}
+      SetErrorLevel $1
+    ${EndIf}
+    Quit
   ${EndIf}
 
   ; Only when the clinic came up: `bootstrap.js` needs the API that step 1 started.
@@ -941,6 +1033,9 @@ FunctionEnd
   ${AndIf} ${FileExists} "${FOLDER}\${UNINSTALLER}"
     DetailPrint "Removing the folder the earlier name used: ${FOLDER}"
     !insertmacro NoteOldFolder "old folder: removing - ${FOLDER}"
+    ; #749: the backup service too. Its executable is `Host\bin\clinic-recovery.exe`, and a service still running out of a folder being removed
+    ; leaves that folder behind - which is exactly what the uninstall lane caught after the service was added to the installation.
+    !insertmacro StopClinicService "clinic-recovery" "the backups"
     !insertmacro StopClinicService "clinic-gateway" "the gateway"
     !insertmacro StopClinicService "clinic-worker" "the background work"
     !insertmacro StopClinicService "clinic-api" "the clinic's API"
@@ -1150,10 +1245,11 @@ FunctionEnd
     StrCpy $ClinicPlainUninstall ""
   ${EndIf}
 
-  ; 1. The five services, stopped either way: a service whose file is about to change must not be running.
-  ;    In this order: the gateway talks to the API, the API and the worker talk to the database, so the gateway goes first and the database last.
+  ; 1. Every service, stopped either way: a service whose file is about to change must not be running.
+  ;    In this order: the backup service first, so it does not start a run while the rest is being taken down; then the gateway, which talks to the API;
+  ;    then the API and the worker, which talk to the database; and the database last.
   DetailPrint "Stopping the clinic's services before anything is removed..."
-  !insertmacro StopClinicService "clinic-recovery" "the backup and recovery work"
+  !insertmacro StopClinicService "clinic-recovery" "the backups"
   !insertmacro StopClinicService "clinic-gateway" "the gateway"
   !insertmacro StopClinicService "clinic-worker" "the background work"
   !insertmacro StopClinicService "clinic-api" "the clinic's API"
@@ -1169,7 +1265,7 @@ FunctionEnd
     FileWrite $9 "services: stopped, registrations kept - an upgrade replaces them$\r$\n"
     FileSeek $9 0 END
   ${Else}
-    !insertmacro RemoveClinicService "clinic-recovery" "the backup and recovery work"
+    !insertmacro RemoveClinicService "clinic-recovery" "the backups"
     !insertmacro RemoveClinicService "clinic-gateway" "the gateway"
     !insertmacro RemoveClinicService "clinic-worker" "the background work"
     !insertmacro RemoveClinicService "clinic-api" "the clinic's API"

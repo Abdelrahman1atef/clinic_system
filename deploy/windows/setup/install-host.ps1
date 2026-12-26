@@ -38,7 +38,22 @@ param(
   # clinic's own Arabic name already travels in a file for exactly this reason (`create-owner.ps1`); the installation folder travels the same way now, and a
   # file is read with the encoding it was written with rather than the one the console happens to be in.
   [string]$InstallRootFile = '',
+  # The clinic's data root. The setup's backup page compares a destination against this folder's disk, and it reads the same fact from `CLINIC_ENV` in
+  # `desktop/installer/installer.nsh` - `<this>\Configuration\.env`. If this default ever moves, that define moves with it, or the page accepts a
+  # destination the service then refuses on every run.
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
+  # 079 (#749): the two answers the setup's backup page collects, and the two files it writes them into. A path can carry Arabic, so the files are the
+  # product path (UTF-16, read by Read-TextFile below, exactly like the install folder); the plain parameters are for a run by hand and for CI.
+  [string]$BackupTarget = '',
+  [string]$BackupTargetFile = '',
+  [string]$BackupKeyDir = '',
+  [string]$BackupKeyDirFile = '',
+  # Set only when the page's operator ticked the sentence about a copy on the clinic data's own disk. It is recorded in `.env` and read by
+  # `deploy/backup/target-guard.sh`, which refuses a same-disk target that is not acknowledged here.
+  [switch]$BackupTargetSameDevice,
+  # The recovery service is part of the product; this exists for the one lane that installs the stack without it (`windows-native.yml`), which runs
+  # native-stack.ps1 directly and never this file.
+  [switch]$NoBackupService,
   # The address this installation serves. It is the one the desktop shell was compiled with, so it is a fact about the build rather than a choice
   # made on this machine - the installer passes the same value the build used.
   [string]$ClinicAddress = 'https://clinic.local'
@@ -122,6 +137,9 @@ $required = @(
   @{ Path = 'bin\age.exe'; What = 'the backup encryption tool' },
   @{ Path = 'bin\age-keygen.exe'; What = 'the backup key generator' },
   @{ Path = 'bin\rclone.exe'; What = 'the tool the backup writes through' },
+  @{ Path = 'deploy\windows\recovery\install-recovery-service.ps1'; What = 'the backup service installer' },
+  @{ Path = 'deploy\backup\backup.sh'; What = 'the backup the service runs' },
+  @{ Path = 'deploy\windows\setup\create-backup-key.ps1'; What = 'the key step' },
   @{ Path = 'server\dist\server.js'; What = 'the built API' },
   @{ Path = 'client\dist\index.html'; What = 'the built clinic app' }
 )
@@ -174,6 +192,45 @@ foreach ($module in @('Microsoft.PowerShell.Security', 'Microsoft.PowerShell.Uti
 }
 Say ('    modules loaded: Microsoft.PowerShell.Security, Utility, Management (PSModulePath ' + $env:PSModulePath + ')')
 
+$backupTargetValue = $BackupTarget
+if ($BackupTargetFile -ne '') {
+  if (-not (Test-Path -LiteralPath $BackupTargetFile)) { Say ('  the backup folder was not written: ' + $BackupTargetFile); Stop-SetupLog; exit 11 }
+  $read = Read-TextFile $BackupTargetFile
+  if ($null -eq $read) { Say ('  the file naming the backup folder could not be read: ' + $BackupTargetFile); Stop-SetupLog; exit 11 }
+  $backupTargetValue = $read.Trim()
+}
+$backupKeyValue = $BackupKeyDir
+if ($BackupKeyDirFile -ne '') {
+  if (-not (Test-Path -LiteralPath $BackupKeyDirFile)) { Say ('  the key folder was not written: ' + $BackupKeyDirFile); Stop-SetupLog; exit 11 }
+  $readKey = Read-TextFile $BackupKeyDirFile
+  if ($null -eq $readKey) { Say ('  the file naming the key folder could not be read: ' + $BackupKeyDirFile); Stop-SetupLog; exit 11 }
+  $backupKeyValue = $readKey.Trim()
+}
+
+if (-not $NoBackupService -and [string]::IsNullOrWhiteSpace($backupTargetValue)) {
+  # A later Clinic Data selection is authoritative. Only use the older .env on installations that have no settings document yet.
+  $activeTarget = ''
+  $settingsFile = Join-Path $DataRoot 'Recovery\config.json'
+  $envFile = Join-Path $DataRoot 'Configuration\.env'
+  if (Test-Path -LiteralPath $settingsFile -PathType Leaf) {
+    try {
+      $settings = [IO.File]::ReadAllText($settingsFile) | ConvertFrom-Json
+      if ($settings.version -eq 1 -and $settings.target -is [string]) { $activeTarget = $settings.target }
+    }
+    catch { Say ('  could not read the current backup settings: ' + $_.Exception.Message) }
+  }
+  elseif (Test-Path -LiteralPath $envFile -PathType Leaf) {
+    foreach ($line in [IO.File]::ReadAllLines($envFile)) {
+      if ($line -match '^BACKUP_TARGET_DIR=(.*)$') { $activeTarget = $Matches[1].Trim(); break }
+    }
+  }
+  if ([string]::IsNullOrWhiteSpace($activeTarget)) {
+    Say 'A backup destination is required before the clinic can be installed. Choose a backup folder or give its path to the silent setup.'
+    Stop-SetupLog
+    exit 13
+  }
+}
+
 $nativeStack = Join-Path $PayloadRoot 'deploy\windows\native\native-stack.ps1'
 $arguments = @(
   '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $nativeStack,
@@ -203,6 +260,118 @@ if ($code -ne 0) {
   Stop-SetupLog
   exit $code
 }
+# 10 - the backup service
+#
+# 079 (#749): the fourth service is part of the installation, not a second thing somebody remembers to run. Until this step existed, a machine
+# installed from the setup had no `clinic-recovery`, so `/admin/clinic-data` said the service was not installed and nothing was backed up - on a
+# product sold to clinics.
+#
+# What it needs, and none of it is on a clinic's machine until this puts it there:
+#   - the shell: the service runs `deploy/backup/*.sh` through Git Bash, and the payload's portable Git was deleted with the payload;
+#   - the bundle: `config.ts` resolves its scripts under `<bundleRoot>\deployackup` and its CLI under `<bundleRoot>\dist` once installed, so the
+#     `deployackup` scripts are copied beside the program in `Hostpp`;
+#   - the key: without an `age` recipient no backup can be encrypted, so the pair is generated onto the clinic's media when the setup was given one.
+
+if (-not $NoBackupService) {
+  Say ''
+  Say '10/10  the backup service'
+  $deploySource = Join-Path $PayloadRoot 'deploy'
+  $deployTarget = Join-Path (Join-Path $InstallRoot 'Host') 'app\deploy'
+  $gitSource = Join-Path $PayloadRoot 'git'
+  $gitTarget = Join-Path (Join-Path $InstallRoot 'Host') 'git'
+  foreach ($tree in @(
+      @{ From = $gitSource; To = $gitTarget; What = 'the shell the backup scripts run in' },
+      @{ From = (Join-Path $deploySource 'backup'); To = (Join-Path $deployTarget 'backup'); What = 'the backup scripts' })) {
+    if (-not (Test-Path -LiteralPath $tree.From)) {
+      Say ('  ' + $tree.What + ' is not in the payload: ' + $tree.From)
+      Say '  This is a fault in the payload, not in this machine. Nothing else was changed.'
+      Stop-SetupLog
+      exit 11
+    }
+    New-Item -ItemType Directory -Path $tree.To -Force | Out-Null
+    # A mirror, so an upgrade leaves one copy of the scripts rather than the previous version's beside them.
+    $copied = & robocopy $tree.From $tree.To /MIR /NFL /NDL /NJH /NJS /NP /R:1 /W:1 2>&1 | ForEach-Object { "$_" }
+    if ($LASTEXITCODE -ge 8) {
+      Say ('  ' + $tree.What + ' could not be copied to ' + $tree.To + ': robocopy exited ' + $LASTEXITCODE)
+      foreach ($line in $copied) { Say ('    ' + $line) }
+      Stop-SetupLog
+      exit 11
+    }
+    Say ('    ' + $tree.What + ' -> ' + $tree.To)
+  }
+
+  # An upgrade keeps the key it already has. `create-backup-key.ps1` refuses to replace one - it is the only copy that opens the clinic's existing
+  # backups - so running it again on every setup would fail an upgrade that had nothing wrong with it. The recipient in `.env` and the key file it
+  # names are the two facts that mean "this installation already has its key".
+  $existingRecipient = ''
+  $existingKeyFile = ''
+  $envPath = Join-Path (Join-Path $DataRoot 'Configuration') '.env'
+  if (Test-Path -LiteralPath $envPath) {
+    foreach ($line in [System.IO.File]::ReadAllLines($envPath)) {
+      if ($line -match '^BACKUP_AGE_RECIPIENT=(.*)$') { $existingRecipient = $Matches[1].Trim() }
+      if ($line -match '^RECOVERY_KEY_FILE=(.*)$') { $existingKeyFile = $Matches[1].Trim() }
+    }
+  }
+  # The two facts recorded in `.env`, and nothing about whether the media answers right now: a clinic that boots without its USB stick plugged in must
+  # still be able to upgrade and encrypt backups using the public recipient. Testing the private key file instead failed the upgrade at exit 12, and the
+  # page's both-or-neither rule leaves no way to work around it.
+  $keyAlreadyInstalled = ($existingRecipient -like 'age1*') -and ($existingKeyFile -ne '')
+  if ($keyAlreadyInstalled) {
+    Say ('  this installation already has its key: ' + $existingKeyFile + ' (recipient ' + $existingRecipient + ')')
+    if (Test-Path -LiteralPath $existingKeyFile) {
+      Say '  the media is in the machine; nothing was generated and the key was not touched'
+    }
+    else {
+      Say '  the key media is not in the machine. Backups still encrypt with the configured public recipient; restore and rehearsal need the private key on the media.'
+    }
+  }
+  elseif ($backupKeyValue -ne '') {
+    Say '  the clinic''s key media: ' + $backupKeyValue
+    $keyArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PayloadRoot 'deploy\windows\setup\create-backup-key.ps1'),
+      '-KeyDir', $backupKeyValue, '-InstallRoot', $InstallRoot, '-DataRoot', $DataRoot, '-TargetDir', $backupTargetValue)
+    $keyStep = & powershell @keyArguments 2>&1 | ForEach-Object { "$_" }
+    $keyCode = $LASTEXITCODE
+    foreach ($line in $keyStep) { Say ('    ' + $line) }
+    if ($keyCode -ne 0) {
+      Say ''
+      Say ('FAILED at the key step (' + $keyCode + '): the backups have no recipient, so they would have nothing to encrypt to.')
+      Say ('  setup log: ' + $setupLog)
+      Stop-SetupLog
+      exit 12
+    }
+  }
+  else {
+    Say '  no key media was given: the service is installed and makes no backups until an age recipient is in the .env'
+  }
+
+  $recoveryArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PayloadRoot 'deploy\windows\recovery\install-recovery-service.ps1'),
+    '-RepoRoot', $PayloadRoot, '-InstallRoot', $InstallRoot, '-DataRoot', $DataRoot,
+    '-BundleRoot', (Join-Path (Join-Path $InstallRoot 'Host') 'app'),
+    '-WinSwPath', (Join-Path $PayloadRoot 'bin\WinSW.exe'),
+    '-NodeExe', (Join-Path (Join-Path $InstallRoot 'Host') 'node\node.exe'),
+    '-BashExe', (Join-Path $gitTarget 'usr\bin\bash.exe'))
+  if ($backupTargetValue -ne '') { $recoveryArguments += @('-TargetDir', $backupTargetValue) }
+  if ($BackupTargetSameDevice) { $recoveryArguments += @('-TargetSameDevice') }
+  # Windows PowerShell treats native stderr as an error record. With Stop it can end this pipeline before the transcript
+  # prints the child's output and before the wrapper reports the service-step exit. Capture both streams before checking the code.
+  $previousErrorAction = $ErrorActionPreference
+  try {
+    $ErrorActionPreference = 'Continue'
+    $recovery = & powershell @recoveryArguments 2>&1 | ForEach-Object { "$_" }
+    $recoveryCode = $LASTEXITCODE
+  }
+  finally { $ErrorActionPreference = $previousErrorAction }
+  foreach ($line in $recovery) { Say ('    ' + $line) }
+  if ($recoveryCode -ne 0) {
+    Say ''
+    Say ('FAILED at the backup service (' + $recoveryCode + '): clinic-recovery is the service that runs the backups, and it is not running.')
+    Say ('  setup log: ' + $setupLog)
+    Stop-SetupLog
+    exit 11
+  }
+  Say '    clinic-recovery: installed, and the clinic''s backups are its own from here'
+}
+
 Say ''
 Say ('the clinic is at ' + $ClinicAddress + ' on this machine.')
 Say ('the payload in ' + $PayloadRoot + ' is no longer needed: the program and its runtime are in ' + $InstallRoot + ', and the services run from there.')

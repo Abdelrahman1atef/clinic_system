@@ -441,7 +441,9 @@ MANIFEST_JS="${MANIFEST_JS:-/manifest.mjs}"
 MANIFEST_SUMMARY="$(GIT_SHA="${GIT_SHA:-}" APP_VERSION="${APP_VERSION:-}" node "$MANIFEST_JS" "$WORK/db-manifest.json" "$LOCAL_UPLOAD_DIR" "$WORK/manifest.json")" || fail "manifest-extended"
 printf '%s\n' "$MANIFEST_SUMMARY" > "$WORK/index.json"
 
-age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/backup.dump.age" "$WORK/backup.dump" || fail "encrypt-dump"
+if ! age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/backup.dump.age" "$WORK/backup.dump" 2>"$WORK/dump-age.err"; then
+  fail_with_detail "encrypt-dump" "$(head -1 "$WORK/dump-age.err")"
+fi
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/manifest.json.age" "$WORK/manifest.json" || fail "encrypt-manifest"
 
 rclone copyto "$WORK/backup.dump.age" "$BACKUP_REMOTE/hourly/$TS.dump.age" || fail "upload-dump-hourly"

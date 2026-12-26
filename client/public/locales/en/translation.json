@@ -7596,7 +7596,8 @@
         "database_only": "the database only",
         "database_and_documents": "the database and the documents",
         "unknown": "an unrecorded scope"
-      }
+      },
+      "same_device": "This folder is on the same disk as the clinic's data. The copy there protects against a deletion, a wrong change or a corrupted database, and does not protect against this disk failing."
     },
     "restore": {
       "title": "Restore from a backup",
@@ -7646,8 +7647,7 @@
         "no-backups": "There are no backups on the disk to restore from.",
         "no-verifiable-backup": "No backup on the disk has a manifest, so none of them can be verified before it replaces the clinic's data.",
         "service-unavailable": "The backup service on this machine is not answering."
-      }
-    }
+      }    }
   },
   "tenant_host": {
     "unknown_title": "Address not in use",

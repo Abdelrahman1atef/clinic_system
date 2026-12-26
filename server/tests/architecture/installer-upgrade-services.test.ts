@@ -25,6 +25,8 @@ const lines = script.split('\n');
 
 // The five the installation registers. `clinic-recovery` was missing from the uninstaller entirely (#741), so it is named here with the rest: the guard
 // counts what the non-upgrade branch deregisters, and a service the list does not know about is a service that can be left behind without a red.
+// It runs out of `Host\bin`, so it is stopped before that folder is removed like the other four, and it is deregistered only when nothing is coming to
+// re-register it - `install-host.ps1` step 10 does re-register it on an upgrade, so it belongs on the same side of the branch as the rest.
 const SERVICES = ['clinic-recovery', 'clinic-gateway', 'clinic-worker', 'clinic-api', 'kelancare-postgres'];
 
 /** The branch that decides whether this pass is an upgrade: `{ start, elseAt, end }` line indexes (0-based), or null when it is not there. */

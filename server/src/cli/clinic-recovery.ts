@@ -22,7 +22,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import { buildChildEnv, parseEnvFile, resolveConfig, type RecoveryConfig } from '../recovery/config';
+import { buildChildEnv, missingBackupTools, parseEnvFile, resolveConfig, type RecoveryConfig } from '../recovery/config';
 import { spawnChild } from '../recovery/exec';
 import { absentKeyCheck, runKeyCheck } from '../recovery/key-check';
 import { createLogger } from '../recovery/log';
@@ -119,6 +119,21 @@ const main = async (): Promise<number> => {
   const resolved = resolveSettings({ config: baseConfig, settingsFile, now: new Date() });
   const config = resolved.config;
   const log = createLogger(config.logPath);
+
+  // Before anything is scheduled or dumped: the tools the shell calls, where this installation keeps them. A service that starts happily and cannot
+  // encrypt is the worst version of this defect - the machine looks protected until the first backup, and the message it leaves names the shell
+  // command rather than the directory that was wrong. `once` is the same run by hand, so it is the same check.
+  if (options.command === 'run' || options.command === 'once') {
+    const missing = missingBackupTools(config);
+    if (missing.length > 0) {
+      log('service_start_failed', { reason: 'missing-tool', missing, host_bin_dir: config.hostBinDir });
+      process.stderr.write(
+        `clinic-recovery: the backup tools are not where this installation keeps them: ${missing.join(', ')} under ${config.hostBinDir}. ` +
+          'The installer passes the installation root; a by-hand run needs --install-root.\n',
+      );
+      return 1;
+    }
+  }
 
   if (options.command === 'run') {
     const stopping = { value: false };
