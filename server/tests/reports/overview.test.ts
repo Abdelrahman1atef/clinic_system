@@ -96,6 +96,12 @@ describe('the composed overview (GET /reports/overview)', () => {
     const kindOf = (path: string) => OVERVIEW_FIGURES.find((figure) => figure.path === path)?.kind;
     expect(kindOf('registrations')).toBe('count');
     expect(kindOf('totals.collection_ratio')).toBe('rate');
+    // And every figure on the answer carries the kind its declaration gives it - the assertion that catches a wrong declaration on a figure nobody named,
+    // which is the only failure this can still have.
+    const mismatched = Object.entries(overview.figures)
+      .filter(([path, figure]) => (figure as { kind?: string }).kind !== kindOf(path))
+      .map(([path, figure]) => `${path}: declared ${kindOf(path)}, answered ${(figure as { kind?: string }).kind}`);
+    expect(mismatched).toEqual([]);
   });
 
   it('leaves a figure the scope may not read out of the answer rather than null or zero', async () => {
