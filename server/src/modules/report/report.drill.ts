@@ -94,9 +94,8 @@ export const FIGURE_DRILLS: Record<string, FigureDrill> = {
 const totalOf = (rows: readonly DepthRow[]): number | string | null => {
   const values = rows.map((row) => row.value).filter((value): value is number | string => value !== null);
   if (values.length === 0) return null;
-  if (values.every((value) => typeof value === 'number')) return values.reduce((sum: number, value) => sum + (value as number), 0);
-  const cents = values.reduce((sum, value) => sum + Math.round(Number(value) * 100), 0);
-  return (cents / 100).toFixed(2);
+  if (values.every((value) => typeof value === 'number')) return values.reduce<number>((sum, value) => sum + Number(value), 0);
+  return (values.reduce<number>((sum, value) => sum + Math.round(Number(value) * 100), 0) / 100).toFixed(2);
 };
 
 /**
