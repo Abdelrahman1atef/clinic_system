@@ -311,6 +311,10 @@ const flagOf = (value: boolean | string | undefined): boolean | undefined => {
  * `GET /notifications` (FR-030): the caller's notifications, newest first by `(created_at, id)`, paged by cursor, with their unread count (cached).
  * `unread=true` lists the unread ones only, `unread=false` the read ones only - a filter, not an ordering: the list is not sorted unread-first any
  * more, because an order over `is_read` is an order a reader changes by reading, which is what #825 was.
+ *
+ * What a client does instead, now that the server no longer sorts by read state: ask for `unread=true` for the unread view, and sort the page it holds
+ * if it wants unread first on screen. Sorting a page the client already has is stable for that client; sorting on the server is what a cursor cannot
+ * survive, because reading a notification moves it in the order and the next page then repeats or skips a row.
  */
 export const list = async (query: ListQuery, actor: Actor, reader: Reader) => {
   const filter: notificationRepository.ListFilter = { user_id: actor.id, unread: flagOf(query.unread) };
@@ -328,7 +332,9 @@ export const list = async (query: ListQuery, actor: Actor, reader: Reader) => {
     unreadCount(actor.organization_id, actor.id),
   ]);
   const last = rows[rows.length - 1];
-  // The next cursor is emitted only when this page was full: a short page is the end, and a cursor past it would invite an empty request loop.
+  // The next cursor is emitted only when this page was full, so a full page ALWAYS carries one - including the last full page. The request after it
+  // comes back empty, and that empty answer is how a client learns it reached the end. A short page carries none, because there is nothing after it
+  // to point at.
   return {
     items: rows.map((row) => present(row, reader)),
     total,

@@ -112,6 +112,19 @@ const platformPermissionOf = (handlers: Function[]): string | undefined =>
  * notification is read - which is the defect the cursor replaces. The document says so where a client reads it, rather than leaving the
  * deprecation in a changelog nobody opens.
  */
+/** A route whose contract is not visible from its name, its parameters and its gates. Keyed `METHOD path`, the same shape as `DEPRECATED_QUERY`. */
+const OPERATION_NOTES: Record<string, string> = {
+  'GET /api/v1/notifications':
+    'The caller\'s own notifications, newest first by `(created_at, id)` and by nothing else. `unread` filters that order (`true` unread only, `false` read only); it does not sort it, and a client that wants unread first sorts the page it holds. Page with `cursor`: pass the `next_cursor` of the previous page back as `cursor`. A full page always carries a `next_cursor`, including the last full page - the request after it comes back empty, and that is how a client knows it reached the end. `skip` is still answered for installed clients and is deprecated: an offset over a list that reorders skips rows.',
+};
+
+/** A query parameter whose contract is not visible from its name and type. Same key shape as `DEPRECATED_QUERY`, for parameters that are still the
+ * recommended way to call the route and therefore must not be marked deprecated. */
+const QUERY_NOTES: Record<string, string> = {
+  'GET /api/v1/notifications cursor':
+    'Take `next_cursor` from the previous page and pass it back here. The list is ordered by `(created_at, id)` newest first and `unread` filters it rather than sorting it, so a page is a stable slice of one order. `next_cursor` is null when the page was not full - a full page always carries one, and the request after it comes back empty, which is how a client learns it reached the end.',
+};
+
 const DEPRECATED_QUERY: Record<string, string> = {
   'GET /api/v1/notifications skip': 'Deprecated, and lossy: paging by offset over a list that reorders when a notification is read can skip a row. Use `cursor` instead - take `next_cursor` from the previous page and pass it back as `cursor`.',
 };
@@ -144,10 +157,15 @@ export const buildOpenApi = (routes: RegisteredRoute[]): Json => {
       const note = DEPRECATED_QUERY[`${method.toUpperCase()} ${route.path} ${field}`];
       return note ? { deprecated: true, description: note } : undefined;
     };
+    const noted = (field: string): { description: string } | undefined => {
+      const note = QUERY_NOTES[`${method.toUpperCase()} ${route.path} ${field}`];
+      return note ? { description: note } : undefined;
+    };
     const body = fields.filter((f) => f.location === 'body');
     const operation: Json = {
       operationId,
       summary: `${method.toUpperCase()} ${route.path}`,
+      ...(OPERATION_NOTES[`${method.toUpperCase()} ${route.path}`] ? { description: OPERATION_NOTES[`${method.toUpperCase()} ${route.path}`] } : {}),
       tags: [tagOf(route.path)],
       security: platformSession ? [{ platformBearer: [] }] : signedIn ? [{ bearerAuth: [] }] : [],
       ...(permissions.length ? { 'x-required-permissions': permissions } : {}),
@@ -156,7 +174,7 @@ export const buildOpenApi = (routes: RegisteredRoute[]): Json => {
         ? {
             parameters: [
               ...pathParams.map((name) => ({ name, in: 'path', required: true, schema: /id$/i.test(name) ? { type: 'string', format: 'uuid' } : { type: 'string' } })),
-              ...query.map((f) => ({ name: f.name, in: 'query', required: f.required, schema: hintOf(f.rules), ...deprecated(f.name) })),
+              ...query.map((f) => ({ name: f.name, in: 'query', required: f.required, schema: hintOf(f.rules), ...deprecated(f.name), ...noted(f.name) })),
             ],
           }
         : {}),

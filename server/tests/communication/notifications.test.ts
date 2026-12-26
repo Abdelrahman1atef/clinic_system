@@ -399,8 +399,8 @@ describe('staff notifications', () => {
     it('is self-service: any signed-in member reads their own list (no grant needed)', async () => {
       const res = await list(accountant.token);
       expect(res.status).toBe(200);
-      // `next_cursor` is null because the page is not full: a cursor past a short page would invite a request that can only come back empty, so the
-      // service emits one only when there is a full page to continue from.
+      // `next_cursor` is null because this page is not full. A full page always carries one - including the last full page, whose follow-up request
+      // comes back empty, and that empty answer is how a client learns it reached the end. A short page points at nothing.
       expect(res.body.data).toEqual({ items: [], total: 0, skip: 0, take: 25, unread_count: 0, next_cursor: null });
       expect((await request(app).get('/api/v1/notifications')).status).toBe(401);
     });
