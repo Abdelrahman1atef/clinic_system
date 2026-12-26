@@ -71,7 +71,8 @@ const cases: { name: string; page: ReactElement; question: string; button: strin
   { name: 'reopening a published month', page: <AccountingReports />, question: 'accounting.reports_workspace.confirm_reopen', button: 'accounting.reports_workspace.reopen',
     sent: () => accounting.reopenAccountingPeriod, given: () => {
       vi.mocked(accounting.getPeriodChecklist).mockResolvedValue({ period: { id: 'period-1', status: 'published' }, month_start: '2026-01-01', pending_events: 0, review_events: 0,
-        unbalanced_journals: 0, unreconciled_bank_lines: 0, unresolved_cash_differences: 0, pending_approvals: 0, ready: false } as accounting.PeriodChecklist);
+        unbalanced_journals: 0, unreconciled_bank_lines: 0, unresolved_cash_differences: 0, pending_approvals: 0,
+        stock_allocation_differences: 0, stock_allocation_rows: [], ready: false } as accounting.PeriodChecklist);
       vi.mocked(accounting.getFinancialStatement).mockResolvedValue({ kind: 'trial_balance', from: null, through: '2026-01-31', rows: [], totals: {} } as unknown as accounting.AccountingStatement); },
     fill: async (actor) => { await screen.findByRole('button', { name: t('accounting.reports_workspace.reopen') }); return actor.type(document.querySelector<HTMLInputElement>('input[name="reopen_reason"]')!, 'A late invoice'); } },
   { name: 'the approval of a plan allocation', page: <AccountingAllocations />, question: 'accounting.allocations.confirm_approve', button: 'accounting.allocations.approve',

@@ -14,8 +14,9 @@ vi.mock('../../utils/download', () => ({ saveBlob: vi.fn() }));
 afterEach(() => vi.restoreAllMocks());
 
 const user = { ...adminUser, permissions: [...adminUser.permissions, 'accounting:read', 'accounting:close', 'accounting:reopen', 'accounting:export'] };
-const checklist = { period: { id: 'period-1', status: 'open' }, month_start: '2026-01-01', pending_events: 0, review_events: 0,
-  unbalanced_journals: 0, unreconciled_bank_lines: 0, unresolved_cash_differences: 0, pending_approvals: 0, ready: true };
+const checklist: accounting.PeriodChecklist = { period: { id: 'period-1', status: 'open' }, month_start: '2026-01-01', pending_events: 0, review_events: 0,
+  unbalanced_journals: 0, unreconciled_bank_lines: 0, unresolved_cash_differences: 0, pending_approvals: 0,
+  stock_allocation_differences: 0, stock_allocation_rows: [], ready: true };
 const report = { kind: 'trial_balance' as const, from: null, through: '2026-01-31', rows: [{ account_id: 'cash', code: '1000', name: 'Cash', category: 'asset',
   debit_minor: '1000', credit_minor: '0', balance_minor: '1000' }], totals: { debit_minor: '1000', credit_minor: '1000' } };
 function setup() { vi.mocked(accounting.getPeriodChecklist).mockResolvedValue(checklist); vi.mocked(accounting.getFinancialStatement).mockResolvedValue(report); }
