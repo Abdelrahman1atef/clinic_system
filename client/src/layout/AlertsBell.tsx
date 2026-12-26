@@ -22,7 +22,7 @@ const ICONS: Record<string, LucideIcon> = {
 
 const SEVERITY_TEXT: Record<AlertSeverity, string> = { info: 'text-info', warning: 'text-warning', danger: 'text-danger' };
 
-/** contracts/ui.md *AlertsBell*: the bell lists the 10 latest notifications (unread first). */
+/** contracts/ui.md *AlertsBell*: the bell lists the caller's unread notifications - the attention view - newest first, up to ten. */
 const NOTIFICATIONS_TAKE = 10;
 
 const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
@@ -35,9 +35,13 @@ const LINK_ROW = `${ROW} transition-colors duration-base ease-ds hover:bg-sideba
  * the caller's own data, and the list, each alert a link to its source. Polled with the Today board (every 30 s while
  * the tab is visible) and again when opened; a failed poll keeps the last list.
  *
- * 023 US7 (contracts/ui.md *AlertsBell*): the caller's stored notifications join it — one count (alerts + unread
- * notifications); the panel lists *Notifications* (unread in bold, how long ago) above the alerts. Opening one marks it
- * read and follows its link; *Mark all as read*. Visit activity is polled more frequently than the alerts.
+ * 023 US7 (contracts/ui.md *AlertsBell*): the caller's stored notifications join it - one count (alerts + unread
+ * notifications); the panel lists the unread *Notifications* (how long ago) above the alerts. Opening one marks it read and follows its link;
+ * *Mark all as read*. Visit activity is polled more frequently than the alerts.
+ *
+ * 079 WP-14 T092-02 (#825): the list asks for `unread: true`. The server orders by `(created_at, id)` and `unread` filters that order rather than sorting
+ * it, because a cursor cannot name `is_read` - reading a row moves it in the order. So the attention view is the filtered stream, and a read notification
+ * no longer pushes an unread one off the panel; the mixed list, read and unread together, is the notifications page.
  */
 export default function AlertsBell() {
   const { t, i18n } = useTranslation();
@@ -65,7 +69,7 @@ export default function AlertsBell() {
   const loadNotifications = useCallback(async () => {
     const seq = ++notificationsSequence.current;
     try {
-      const next = await notificationsApi.list({ take: NOTIFICATIONS_TAKE });
+      const next = await notificationsApi.list({ take: NOTIFICATIONS_TAKE, unread: true });
       if (seq === notificationsSequence.current) setNotifications(next);
     } catch {
       // keep the last list; the next poll tries again
@@ -127,6 +131,7 @@ export default function AlertsBell() {
 
   const alertCount = alerts?.count ?? 0;
   const items = alerts?.items ?? [];
+  // Already the attention view: the server sends unread rows only, newest first, so the panel needs no sort of its own.
   const notes = notifications?.items ?? [];
   const unread = notifications?.unread_count ?? 0;
   const count = alertCount + unread;

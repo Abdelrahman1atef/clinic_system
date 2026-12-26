@@ -1,5 +1,6 @@
 import type { Prisma, NotificationType } from '@prisma/client';
-import { notFound } from '../../shared/errors';
+import { notFound, validationError } from '../../shared/errors';
+import { decodeNotificationCursor, encodeNotificationCursor } from '../../shared/notification-cursor';
 import { invalidatePrefix, remember } from '../../shared/cache';
 import { currencyName, formatDate, formatTime, type MessageLanguage } from '../../shared/message-placeholders';
 import { arabicIndicDigits } from '../../shared/arabic';
@@ -294,6 +295,8 @@ export const present = (row: notificationRepository.NotificationRow, reader: Rea
 export interface ListQuery {
   /** `true` / `false` (or `1` / `0`) as the query string carries it; empty = no filter. */
   unread?: boolean | string;
+  /** #825: the opaque cursor of the previous page. Takes precedence over `skip`, which is deprecated. */
+  cursor?: string;
   skip?: number;
   take?: number;
 }
@@ -305,19 +308,42 @@ const flagOf = (value: boolean | string | undefined): boolean | undefined => {
 };
 
 /**
- * `GET /notifications` (FR-030): the caller's notifications, unread first then newest first, paged, with their unread
- * count (cached). `unread=true` lists the unread ones only, `unread=false` the read ones only.
+ * `GET /notifications` (FR-030): the caller's notifications, newest first by `(created_at, id)`, paged by cursor, with their unread count (cached).
+ * `unread=true` lists the unread ones only, `unread=false` the read ones only - a filter, not an ordering: the list is not sorted unread-first any
+ * more, because an order over `is_read` is an order a reader changes by reading, which is what #825 was.
+ *
+ * What a client does instead, now that the server no longer sorts by read state: ask for `unread=true` for the unread view - which is what the bell does,
+ * so a read notification cannot push an unread one off the panel - and sort the page it holds if it needs an order of its own. Sorting a page the client
+ * already has is stable for that client; sorting on the server is what a cursor cannot survive, because reading a notification moves it in the order and
+ * the next page then repeats or skips a row.
  */
 export const list = async (query: ListQuery, actor: Actor, reader: Reader) => {
   const filter: notificationRepository.ListFilter = { user_id: actor.id, unread: flagOf(query.unread) };
   const skip = query.skip ?? 0;
   const take = query.take ?? DEFAULT_TAKE;
+  // #825: `cursor` wins over `skip` when both arrive - a caller that has a cursor has the stable path, and silently paging by offset instead would
+  // be the defect this replaces. `skip` stays in the answer so an installed client that reads it does not break on upgrade.
+  const cursor = query.cursor === undefined ? undefined : decodeNotificationCursor(query.cursor);
+  // A cursor this API did not produce is refused rather than treated as "start from the beginning": a caller that has a cursor and is handed the
+  // first page instead would loop forever without knowing it.
+  if (query.cursor !== undefined && !cursor) throw validationError([{ field: 'cursor', key: 'validation.invalid_value' }]);
   const [total, rows, unread_count] = await Promise.all([
     notificationRepository.count(filter),
-    notificationRepository.findPage(filter, skip, take),
+    notificationRepository.findPage(filter, take, cursor ? { cursor } : { skip }),
     unreadCount(actor.organization_id, actor.id),
   ]);
-  return { items: rows.map((row) => present(row, reader)), total, skip, take, unread_count };
+  const last = rows[rows.length - 1];
+  // The next cursor is emitted only when this page was full, so a full page ALWAYS carries one - including the last full page. The request after it
+  // comes back empty, and that empty answer is how a client learns it reached the end. A short page carries none, because there is nothing after it
+  // to point at.
+  return {
+    items: rows.map((row) => present(row, reader)),
+    total,
+    skip,
+    take,
+    unread_count,
+    next_cursor: rows.length === take && last ? encodeNotificationCursor(last) : null,
+  };
 };
 
 // ---- marking read -----------------------------------------------------------------------------------------------

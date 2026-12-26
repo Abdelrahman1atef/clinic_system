@@ -30,7 +30,7 @@ describe('<AlertsBell> - announcements', () => {
     await switchLanguage('en');
     vi.mocked(alertsApi.list).mockReset().mockResolvedValue({ count: 2, items: [announcement(), announcement({ id: 'an2', severity: 'danger', title: 'Fixed notice', body: '', dismissible: false })] });
     vi.mocked(alertsApi.dismiss).mockReset().mockResolvedValue();
-    vi.mocked(notificationsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 10, unread_count: 0 });
+    vi.mocked(notificationsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 10, unread_count: 0, next_cursor: null });
   });
 
   it('lists announcements with their text, severity and a Dismiss button only when dismissible', async () => {

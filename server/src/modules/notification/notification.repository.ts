@@ -63,15 +63,25 @@ export const count = (f: ListFilter) => prisma.notification.count({ where: where
 
 export const countUnread = (user_id: string) => prisma.notification.count({ where: { user_id, is_read: false } });
 
-/** FR-030: unread first, then newest first (the `(user_id, is_read, created_at)` index). */
-export const findPage = (f: ListFilter, skip: number, take: number) =>
+/**
+ * FR-030, #825: newest first by `(created_at, id)` - and only those two, because the cursor names them and a cursor over a column a request can
+ * change is a cursor that moves under the reader. The unread-first ordering the bell used to rely on is gone from the API: `unread=true` is a
+ * filter, and sorting a page unread-first is the client's business. `skip` is the deprecated offset path, kept for one release for an installed
+ * client; it is lossy over a list that reorders, which is what #825 is about.
+ */
+export const findPage = (f: ListFilter, take: number, options: { cursor?: { at: string; id: string }; skip?: number } = {}) =>
   prisma.notification.findMany({
-    where: whereOf(f),
+    where: { ...whereOf(f), ...(options.cursor ? afterCursor(options.cursor) : {}) },
     select: NOTIFICATION_SELECT,
-    orderBy: [{ is_read: 'asc' }, { created_at: 'desc' }, { id: 'desc' }],
-    skip,
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    ...(options.cursor ? {} : { skip: options.skip ?? 0 }),
     take,
   });
+
+/** Rows strictly after the cursor in `(created_at desc, id desc)` order: older, or the same instant and a smaller id. */
+const afterCursor = (cursor: { at: string; id: string }): Prisma.NotificationWhereInput => ({
+  OR: [{ created_at: { lt: new Date(cursor.at) } }, { created_at: new Date(cursor.at), id: { lt: cursor.id } }],
+});
 
 /** The user's own notification, or null (another user's looks absent). */
 export const findOwn = (id: string, user_id: string) => prisma.notification.findFirst({ where: { id, user_id }, select: NOTIFICATION_SELECT });

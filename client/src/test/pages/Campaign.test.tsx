@@ -228,7 +228,7 @@ describe('Campaign finished notification', () => {
           created_at: new Date().toISOString(),
         },
       ],
-      total: 1, skip: 0, take: 10, unread_count: 1,
+      total: 1, skip: 0, take: 10, unread_count: 1, next_cursor: null,
     });
   });
 

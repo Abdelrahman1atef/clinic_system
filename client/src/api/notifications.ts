@@ -27,17 +27,29 @@ export interface NotificationPage {
   take: number;
   /** Every unread notification of the caller, not only those on this page. */
   unread_count: number;
+  /**
+   * Where the next page starts, or null when there is none. A full page always carries one, including the last full page - the request after it comes
+   * back empty, and that empty answer is how a caller learns it reached the end.
+   */
+  next_cursor: string | null;
 }
 
 export interface NotificationQuery {
   unread?: boolean;
+  /** The `next_cursor` of the previous page. Preferred over `skip`, which is deprecated. */
+  cursor?: string;
   skip?: number;
   take?: number;
 }
 
 const clean = (query: NotificationQuery) => Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined));
 
-/** Any signed-in user: their own notifications, unread first, newest first. */
+/**
+ * Any signed-in user: their own notifications, newest first by `(created_at, id)`.
+ *
+ * `unread` filters that order rather than sorting it - the server cannot sort by read state, because a cursor over `is_read` is invalidated the moment a
+ * notification is read. The bell asks for `unread: true` (the attention view); a screen that wants the mixed list shows the newest-first stream.
+ */
 export const list = async (query: NotificationQuery = {}): Promise<NotificationPage> =>
   (await api.get<NotificationPage>('/notifications', { params: clean(query) })).data;
 

@@ -37185,6 +37185,7 @@
       "get": {
         "operationId": "get_api_v1_notifications",
         "summary": "GET /api/v1/notifications",
+        "description": "The caller's own notifications, newest first by `(created_at, id)` and by nothing else. `unread` filters that order (`true` unread only, `false` read only); it does not sort it, and a client that wants unread first sorts the page it holds. Page with `cursor`: pass the `next_cursor` of the previous page back as `cursor`. A full page always carries a `next_cursor`, including the last full page - the request after it comes back empty, and that is how a client knows it reached the end. `skip` is still answered for installed clients and is deprecated: an offset over a list that reorders skips rows.",
         "tags": [
           "notifications"
         ],
@@ -37195,12 +37196,23 @@
         ],
         "parameters": [
           {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Take `next_cursor` from the previous page and pass it back here. The list is ordered by `(created_at, id)` newest first and `unread` filters it rather than sorting it, so a page is a stable slice of one order. `next_cursor` is null when the page was not full - a full page always carries one, and the request after it comes back empty, which is how a client learns it reached the end."
+          },
+          {
             "name": "skip",
             "in": "query",
             "required": false,
             "schema": {
               "type": "integer"
-            }
+            },
+            "deprecated": true,
+            "description": "Deprecated, and lossy: paging by offset over a list that reorders when a notification is read can skip a row. Use `cursor` instead - take `next_cursor` from the previous page and pass it back as `cursor`."
           },
           {
             "name": "take",

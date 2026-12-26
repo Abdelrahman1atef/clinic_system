@@ -44,7 +44,7 @@ const NOTES: NotificationItem[] = [
   note({ id: 'n4', title: 'Appointment cancelled', body: 'Rana Reception cancelled an appointment', is_read: true, read_at: minutesAgo(60), created_at: minutesAgo(3 * 24 * 60) }),
 ];
 
-const pageOf = (items: NotificationItem[], unread = items.filter((n) => !n.is_read).length): NotificationPage => ({ items, total: items.length, skip: 0, take: 10, unread_count: unread });
+const pageOf = (items: NotificationItem[], unread = items.filter((n) => !n.is_read).length): NotificationPage => ({ items, total: items.length, skip: 0, take: 10, unread_count: unread, next_cursor: null });
 
 const alert = (over: Partial<AlertItem> = {}): AlertItem => ({
   kind: 'follow_up_due', severity: 'info', title_key: 'alerts.follow_up_due', params: { name: 'Omar Hasan', name_ar: null, date: '2026-10-05' }, link: '/encounters/e9', ...over,
@@ -86,12 +86,13 @@ describe('<AlertsBell> — notifications (023 US7)', () => {
     vi.restoreAllMocks();
   });
 
-  it('shows one count — the alerts and the unread notifications — and asks for the 10 latest notifications', async () => {
+  it('shows one count — the alerts and the unread notifications — and asks for the 10 latest unread ones', async () => {
     renderBell();
     const bell = await screen.findByRole('button', { name: 'Alerts: 5' });
     expect(within(bell).getByText('5')).toBeInTheDocument();
     expect(notificationsApi.list).toHaveBeenCalledTimes(1);
-    expect(notificationsApi.list).toHaveBeenCalledWith({ take: 10 });
+    // 079 T092-02: the attention view. Unfiltered, a read notification from today pushes an unread one off the panel for good.
+    expect(notificationsApi.list).toHaveBeenCalledWith({ take: 10, unread: true });
     expect(alertsApi.list).toHaveBeenCalledTimes(1);
   });
 

@@ -11,6 +11,9 @@ const noBody = () => checkExact([], { locations: ['body'], message: msg('validat
 export const validateListNotifications = [
   // Kept as text (`true` / `false` / `1` / `0`): a value sanitised to `false` would be dropped by matchedData as an empty optional.
   query('unread').optional({ values: 'falsy' }).isBoolean().withMessage(msg('validation.invalid_value', 'unread')),
+  // #825: the opaque cursor of the previous page. Shape-checked only for length and alphabet here; the service decides whether it decodes, so a
+  // forged cursor is a field error rather than a silent first page.
+  query('cursor').optional({ values: 'falsy' }).isString().withMessage(msg('validation.invalid_value', 'cursor')).bail().isLength({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'cursor')),
   ...pagination(),
 ];
 
