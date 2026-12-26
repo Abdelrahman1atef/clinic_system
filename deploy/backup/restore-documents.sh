@@ -60,19 +60,21 @@ while IFS= read -r SRC_FILE; do
   # rather than a name that says nothing.
   CHILD="$DEST/$(dirname "$OUT")"
   if ! mkdir -p "$CHILD"; then
-    # The ACL was on the destination in full control (run 51994376211) and the shell still could not create a child, so the message stops guessing and
-    # carries the four things that separate the candidates: whether this shell can write anywhere at all (a probe here, a probe in its own temp), the
-    # identity it is actually running under (`whoami /user` and `/groups` - a service SID appears in a token as a group, so the groups list is the one
-    # that says whether the ACL entry means anything to this process), whether the destination is a reparse point, and the failing path's length.
-    DEST_PROBE=no
-    if mkdir "$DEST/.write-probe" 2>/dev/null; then DEST_PROBE=yes; rmdir "$DEST/.write-probe" 2>/dev/null || true; fi
-    TMP_PROBE=no
-    if mkdir "${TMPDIR:-/tmp}/.write-probe-$$" 2>/dev/null; then TMP_PROBE=yes; rmdir "${TMPDIR:-/tmp}/.write-probe-$$" 2>/dev/null || true; fi
-    SHELL_USER="$(cmd //c 'whoami /user' 2>&1 | tr -d '\r' | tr '\n' ' ' || true)"
-    SHELL_GROUPS="$(cmd //c 'whoami /groups' 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-1500 || true)"
-    REPARSE="$(fsutil reparsepoint query "$DEST" 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-300 || true)"
-    PARENT_ACL="$(icacls "$(dirname "$DEST")" 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-400 || true)"
-    echo "restore-documents: cannot create $CHILD (${#CHILD} chars) under $DEST; can write in the destination: $DEST_PROBE; can write in tmp: $TMP_PROBE; whoami /user: $SHELL_USER; whoami /groups: $SHELL_GROUPS; reparse: $REPARSE; parent icacls: $PARENT_ACL" >&2
+    # One level at a time, each error verbatim, because the last run showed the shell creating a directory in this destination and failing to create a
+    # path two levels down in it - which is not a permission. `A` makes the first component on its own, `B` makes the full relative path with a plain
+    # `mkdir` once its parent exists; if `A` succeeds and `B` fails, the depth is the problem; if `A` fails where the probe succeeded, the name is.
+    REL_CHILD="${CHILD#"$DEST"/}"
+    FIRST="${REL_CHILD%%/*}"
+    LIST_BEFORE="$(ls -la "$DEST" 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-400)"
+    A_RC=0; A_ERR="$(mkdir "$DEST/$FIRST" 2>&1)" || A_RC=$?
+    B_RC=skip; B_ERR=""
+    if [ "$A_RC" -eq 0 ] || [ -d "$DEST/$FIRST" ]; then B_RC=0; B_ERR="$(mkdir "$DEST/$REL_CHILD" 2>&1)" || B_RC=$?; fi
+    KIND="$(stat "$DEST/$FIRST" 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-200)"
+    DEST_WIN="$(cygpath -w "$DEST" 2>/dev/null || echo "$DEST")"
+    SID="$(powershell -NoProfile -Command '[Security.Principal.WindowsIdentity]::GetCurrent().User.Value' 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-120)"
+    OWNER="$(powershell -NoProfile -Command "(Get-Acl '$DEST_WIN').Owner" 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-120)"
+    LIST_AFTER="$(ls -la "$DEST" 2>&1 | tr -d '\r' | tr '\n' ' ' | cut -c1-400)"
+    echo "restore-documents: cannot create $CHILD (${#CHILD} chars) under $DEST; mkdir '$FIRST' rc=$A_RC said: $A_ERR; mkdir '$REL_CHILD' rc=$B_RC said: $B_ERR; stat: $KIND; shell SID: $SID; destination owner: $OWNER; before: $LIST_BEFORE; after: $LIST_AFTER" >&2
     exit 1
   fi
   age -d -i "$KEY" -o "$DEST/$OUT" "$SRC_FILE" || { echo "restore-documents: could not decrypt $REL" >&2; exit 1; }
