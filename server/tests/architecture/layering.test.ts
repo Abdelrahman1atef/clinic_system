@@ -79,7 +79,7 @@ describe('layering (constitution VI)', () => {
     const offenders: string[] = [];
     for (const file of walk(modulesDir).filter((f) => f.endsWith('.controller.ts'))) {
       const content = fs.readFileSync(file, 'utf8');
-      if (/bcrypt|jsonwebtoken|prisma\./.test(content)) offenders.push(rel(file));
+      if (/bcrypt|jsonwebtoken|(?:bypass)?[Pp]risma\./.test(content)) offenders.push(rel(file));
     }
     expect(offenders).toEqual([]);
   });

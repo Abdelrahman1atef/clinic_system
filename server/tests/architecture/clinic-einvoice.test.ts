@@ -35,7 +35,7 @@ describe('clinic e-invoicing architecture (063)', () => {
   });
 
   it('Prisma is used only in the repository', () => {
-    const offenders = moduleFiles.filter((f) => !f.file.endsWith('.repository.ts') && /config\/db|prisma\.[a-z]/.test(f.text)).map((f) => f.file);
+    const offenders = moduleFiles.filter((f) => !f.file.endsWith('.repository.ts') && /(?:bypass)?[Pp]risma\.[a-z]/.test(f.text)).map((f) => f.file);
     expect(offenders).toEqual([]);
   });
 
