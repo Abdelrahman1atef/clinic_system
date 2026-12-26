@@ -19,7 +19,7 @@
 2. **Activation that the server can still refuse.** `action_url` is a client route, and the surface opens it. The rule: the route is checked where it is built (it comes from the notification's own row, never from the surface), and the app re-checks the session on arrival - so a stale notification on a lock screen opens a sign-in, not a patient. A surface that could name its own destination would be a link a notification could be made to carry.
 3. **Recovery that is bounded by the cursor.** A surface that was closed asks from its last cursor; the server answers the same keyset page a screen gets. A cursor older than retention is refused with a message that says to start again, not silently reset - a silent reset looks like "nothing was missed".
 
-## 3. The three questions this spec answers, and one it does not
+## 3. The three questions this spec answers, and the fourth the owner answered
 
 **What happens to a key across a restart.** The `event_key` is in the row, so the dedupe survives the process: after a restart the same event writes nothing new. What does *not* survive is the delivery record unless it is stored - which is why §2.1 is a record and not memory. A surface that restarts re-reads its record and does not re-show what it already showed.
 
@@ -27,7 +27,7 @@
 
 **What happens when the row is written and the delivery then fails.** The row stays, unread, and the surface's next poll sees it. Delivery is not a transaction with the write: a notification that could not be shown is a notification a person has not seen, and the unread count already says so. Nothing is marked delivered that was not handed over.
 
-**What this does not decide, and is the owner's.** Whether a delivery that failed *hours* ago should be shown when the machine comes back - a toast for an appointment that has already happened is noise on a reception screen, and a product decision, not a technical one. The mechanism supports either: the record makes "deliver only what is recent" one condition. It goes to him as a question rather than a rule here.
+**A delivery that failed hours ago is counted, not shown - decided by the owner, 26 December 2026.** When a surface returns and the handover it missed is older than its delivery window, the row is marked delivered to that surface and stays unread: it appears in the count and in the list, and it raises no toast. His reason: a toast for an appointment that has already happened is noise on a reception screen, and the count still says something is waiting. The delivery record is what makes this one condition rather than a special case - the same row that says what a surface was handed says how long ago, and the window is a constant beside it.
 
 ## 4. The two entry conditions from T093, carried in
 
