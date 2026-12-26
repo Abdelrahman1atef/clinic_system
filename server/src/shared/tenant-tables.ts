@@ -39,6 +39,10 @@ export const DELETE = [
   // deletion order sorts children first, so naming both is what the checker asks for rather than a choice between them.
   'StorageLocation',
   'Warehouse',
+  // 079 WP-21 T041: the record of what a clinic handed to an outside system leaves with it - a deleted clinic's operations are not another clinic's
+  // history. The transition events cascade from the operation, so the child is named first.
+  'ExternalOperationEvent',
+  'ExternalOperation',
   'DepartmentMember', // 079 WP-12 T080-01: the joins leave before the department they point at (deletionOrder sorts children first)
   'DepartmentService',
   'Department',
