@@ -84,6 +84,8 @@ const config = (over: Record<string, string> = {}): RecoveryConfig =>
 
 interface Harness {
   deps: RestoreDeps;
+  /** The config the deps were built from, so a case can read the journal from disk the way another process would. */
+  config: RecoveryConfig;
   sql: Array<{ statement: string; role: 'owner' | 'app' | 'maintenance'; journalAtCall: RestoreRecord | null }>;
   children: SpawnInput[];
   journalDuring: (step: string) => RestoreRecord | null;
@@ -136,6 +138,7 @@ const harness = (options: {
   };
   return {
     deps,
+    config: conf,
     sql,
     children,
     journalDuring: (step) => sql.find((entry) => entry.statement.includes(step))?.journalAtCall ?? null,
@@ -242,6 +245,29 @@ describe('a restore that works', () => {
     expect(names.indexOf('pre-restore-backup')).toBeGreaterThan(names.indexOf('restored-and-verified'));
     expect(names.indexOf('pre-restore-backup')).toBeLessThan(names.indexOf('live-renamed-aside'));
     expect(run.children.some((child) => String(child.args[0] ?? '').endsWith('backup.sh'))).toBe(true);
+  });
+
+  it('writes the attempt before the backup runs, so a process killed mid-backup leaves a record that it started', async () => {
+    // The case with no record was the one that mattered most: a process killed while `backup.sh` ran. What such a process leaves on disk is the journal
+    // as it stood at the instant the child was spawned, so that is what this reads - `readJournal` from the file, as a later process would, not the
+    // object in memory.
+    let atSpawn: ReturnType<typeof readJournal> | null = null;
+    const run = harness({
+      child: (child) => {
+        if (!String(child.args[0] ?? '').endsWith('backup.sh')) return undefined;
+        atSpawn = readJournal(run.config);
+        return { code: 0, timedOut: false, stdout: 'backup: ok 20261225T210000Z (hourly/20261225T210000Z.dump.age)\n', stderr: '' };
+      },
+    });
+    const { record } = await runRestore(run.deps, input);
+
+    // Started and not finished: the attempt is there, with no result and no finish time.
+    expect(atSpawn?.record?.pre_restore_backup).toMatchObject({ outcome: 'running', finished_at: null, started_at: '2026-12-25T21:00:00.000Z' });
+    expect(atSpawn?.record?.pre_restore_backup?.attempt_id).toMatch(/[0-9a-f-]{36}/);
+    // The same attempt is the one the finished record names, so a reader can join the two rather than guess.
+    expect(atSpawn?.record?.pre_restore_backup?.attempt_id).toBe(record.pre_restore_backup?.attempt_id);
+    expect(record.pre_restore_backup?.outcome).toBe('success');
+    expect(record.pre_restore_backup?.finished_at).toBe('2026-12-25T21:00:00.000Z');
   });
 
   it('does not refuse the restore when that backup fails, and says so in the record', async () => {

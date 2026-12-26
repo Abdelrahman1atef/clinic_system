@@ -91,6 +91,15 @@ export const RestoreCard = ({
 
   const blocked = options.blockers.length > 0;
 
+  // A pre-restore backup that never came back is not the same fact as one that failed: the process died while it ran, so there is no reason line and
+  // nothing to retry from here. `running` is what the journal holds in that case, and showing it as a failure would claim a reason nobody recorded.
+  const freshBackupLine = (() => {
+    const backup = view?.pre_restore_backup;
+    if (!backup || backup.outcome === 'success') return '';
+    if (backup.outcome === 'running') return ` ${t('clinic_data.restore.fresh_backup_unfinished')}`;
+    return ` ${t('clinic_data.restore.fresh_backup_failed', { reason: backup.reason ?? backup.outcome })}`;
+  })();
+
   return (
     <div className="flex flex-col gap-ds-3">
       <p className="text-md text-text-secondary">{t('clinic_data.restore.intro')}</p>
@@ -120,9 +129,7 @@ export const RestoreCard = ({
           {t('clinic_data.restore.record_line', { when: when(view.point_in_time), operator: view.operator })}
           {view.aside_database ? ` ${t('clinic_data.restore.kept_as', { database: view.aside_database })}` : ''}
           {view.documents_since_backup !== null ? ` ${t('clinic_data.restore.documents_kept', { count: view.documents_since_backup })}` : ''}
-          {view.pre_restore_backup && view.pre_restore_backup.outcome !== 'success'
-            ? ` ${t('clinic_data.restore.fresh_backup_failed', { reason: view.pre_restore_backup.reason ?? view.pre_restore_backup.outcome })}`
-            : ''}
+          {freshBackupLine}
           {view.next_step ? ` ${view.next_step}` : ''}
         </Alert>
       )}

@@ -16,8 +16,9 @@
  *      database has been renamed aside and its connections closed - so leaving the clinic read-only would be a fence with nothing behind it.
  *
  * What this module deliberately does not do: it does not decide whether a restore may happen (the product asks with a person's name on it, and the
- * service validates the archive, the key and the target), it does not run a backup (a restore holds the service for its whole duration and the loop
- * skips the slot), and it never deletes the previous database or the documents it moved aside.
+ * service validates the archive, the key and the target), it does not run a scheduled backup (a restore holds the service for its whole duration and
+ * the loop skips the slot - the one backup it does run is the pre-restore copy of the data as it is now, recorded on this restore), and it never deletes
+ * the previous database or the documents it moved aside.
  */
 
 import crypto from 'crypto';
@@ -107,11 +108,13 @@ export interface RestoreRecord {
 
 export interface PreRestoreBackup {
   attempt_id: string;
+  /** `running` until the backup returns, so an attempt a killed process began is still in the record; `success`/`failed` once it has. */
   outcome: string;
   reason: string | null;
   detail: string | null;
   started_at: string;
-  finished_at: string;
+  /** Null while `outcome` is `running`, and null forever if the process died there: the attempt is the record, not the result. */
+  finished_at: string | null;
 }
 
 /**
@@ -653,6 +656,17 @@ export const withDatabase = (url: string, database: string): string => {
 const takePreRestoreBackup = async (deps: RestoreDeps, state: RunState): Promise<void> => {
   const attemptId = crypto.randomUUID();
   const startedAt = deps.now();
+  // On disk before the backup is launched, not after it returns. A process killed while `backup.sh` runs is the case this record exists for, and it was
+  // the one case that left nothing behind: the journal now says an attempt began, and a reader can tell "started, never finished" from "never taken".
+  state.record.pre_restore_backup = {
+    attempt_id: attemptId,
+    outcome: 'running',
+    reason: null,
+    detail: null,
+    started_at: startedAt.toISOString(),
+    finished_at: null,
+  };
+  writeJournal(deps.config, state.record);
   let outcome = 'failed';
   let reason: string | null = 'not-run';
   let detail: string | null = null;
