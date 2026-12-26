@@ -9,8 +9,7 @@ import * as billingApi from '../../api/billing';
 import * as branchesApi from '../../api/branches';
 import * as reportsApi from '../../api/reports';
 import {
-  appointmentsAnswer, byDoctorAnswer, byServiceAnswer, dashboardAnswer, noShowsAnswer, outstandingAnswer, patientsAnswer, revenueAnswer,
-} from '../components/reports/fixtures';
+  appointmentsAnswer, byDoctorAnswer, byServiceAnswer, dashboardAnswer, noShowsAnswer, outstandingAnswer, patientsAnswer, revenueAnswer, overviewAnswer } from '../components/reports/fixtures';
 import { localToday } from '../../utils/date';
 import { renderPage } from '../render';
 import { switchLanguage, t } from '../setup';
@@ -40,6 +39,8 @@ vi.mock('../../api/reports', async (importOriginal) => {
   return {
     ...actual, dashboard: vi.fn(), revenue: vi.fn(), revenueByDoctor: vi.fn(), revenueByService: vi.fn(), patients: vi.fn(), appointments: vi.fn(),
     noShows: vi.fn(), outstanding: vi.fn(),
+    // 079 WP-13 T081-01: the dashboard composes the overview now, so this suite answers that call too.
+    overview: vi.fn(async () => overviewAnswer()),
   };
 });
 vi.mock('../../api/insurance-companies', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/insurance-companies')>()), list: vi.fn(async () => []) }));

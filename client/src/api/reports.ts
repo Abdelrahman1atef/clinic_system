@@ -345,3 +345,60 @@ export const downloadCsv = async (path: ReportPath, params: Record<string, unkno
   const disposition = (res.headers as Record<string, string | undefined> | undefined)?.['content-disposition'];
   return { blob: res.data, fileName: fileNameFrom(disposition, `${fallback}.csv`) };
 };
+
+// ---- 079 WP-13 T081-01/T081-02: the composed answer and the depth under a figure -------------------------------------
+
+/** One figure of the composed answer, with the report that owns it, the window it covers and its level (T081-01). */
+export interface OverviewFigure {
+  value: unknown;
+  source: 'revenue' | 'outstanding' | 'appointments' | 'patients';
+  level: 'branch' | 'clinic';
+  branch_id: string | null;
+  /** `null` for a balance: `outstanding` is true as of now, and labelling it with a period would say it covers one. */
+  window: Range | null;
+}
+
+export interface OverviewAnswer {
+  generated_at: string;
+  scope: ReportScope;
+  currency: string;
+  filters: { from: string; to: string; branch_id: string | null };
+  /** A figure the caller may not see is **absent** here - not null, not zero. Render what is there. */
+  figures: Record<string, OverviewFigure>;
+}
+
+/** One level of a drill: the rows, their total in their own units, and whether they are a page of a longer set (T081-02). */
+export interface DrillDepth {
+  rows: { key: string; label: string | null; value: number | string | null }[];
+  total: number | string | null;
+  truncated: boolean;
+}
+
+export interface DrillAnswer {
+  generated_at: string;
+  scope: ReportScope;
+  currency: string;
+  filters: { from: string; to: string; branch_id: string | null };
+  figure: { key: string } & OverviewFigure;
+  /** Absent when the report did not give this person that level: a permission is not an empty set. */
+  breakdown?: DrillDepth;
+  rows?: DrillDepth;
+  denominator?: { path: string; value: unknown; from_rows?: number };
+}
+
+/**
+ * The period is optional on purpose: without it the server resolves the same default every other report uses (the month so far in the clinic's zone).
+ * Making it required here would have been a client-side contract that the server does not have - and would push the dashboard into inventing dates.
+ */
+export interface OverviewParams {
+  from?: string;
+  to?: string;
+  branch_id?: string;
+  group_by?: GroupBy;
+}
+
+export const overview = async (params: OverviewParams) => (await api.get<OverviewAnswer>('/reports/overview', { params })).data;
+
+/** A figure to its breakdown to its rows. Refused with `figure_has_no_depth` (422) or `figure_not_on_answer` (404) - branch on the code. */
+export const overviewDrill = async (params: OverviewParams & { figure: string }) =>
+  (await api.get<DrillAnswer>('/reports/overview/drill', { params })).data;

@@ -218,3 +218,16 @@ export const byCategoryAnswer = (): reportsApi.ByServiceAnswer =>
       { key: 'cat:new_consultation', kind: 'consultation', visit_category: 'new_consultation', quantity: 3, amount: '300.00', share: 0.3 },
     ],
   });
+
+/** 079 WP-13 T081-01: the composed overview as the dashboard receives it - one period figure and one balance, so both label rules are exercised. */
+export const overviewAnswer = (over: Partial<reportsApi.OverviewAnswer> = {}): reportsApi.OverviewAnswer => ({
+  generated_at: '2026-12-26T07:00:00.000Z',
+  scope: 'all',
+  currency: 'SAR',
+  filters: { from: '2026-12-01', to: '2026-12-26', branch_id: 'branch-1' },
+  figures: {
+    'totals.collected': { value: '115.00', source: 'revenue', level: 'branch', branch_id: 'branch-1', window: { from: '2026-12-01', to: '2026-12-26' } },
+    'totals.outstanding': { value: '100.00', source: 'outstanding', level: 'branch', branch_id: 'branch-1', window: null },
+  },
+  ...over,
+});

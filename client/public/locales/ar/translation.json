@@ -5024,6 +5024,36 @@
       "col_vat": "VAT | الضريبة",
       "col_total": "Total | الإجمالي",
       "total_taxable": "Total taxable amount | إجمالي المبلغ الخاضع للضريبة"
+    },
+    "overview": {
+      "title": "نظرة عامة",
+      "empty": "لا شيء لعرضه في هذه الفترة.",
+      "as_of_now": "حتى الآن",
+      "over_period": "من {{from}} إلى {{to}}",
+      "branch_level": "هذا الفرع",
+      "clinic_level": "كل الفروع",
+      "breakdown": "التفصيل",
+      "rows": "الصفوف",
+      "truncated": "الصفحة الأولى فقط",
+      "no_depth": "هذا الرقم إجمالي واحد في تقريره، ولا تفصيل خلفه.",
+      "drill_failed": "تعذّر تحميل التفصيل خلف هذا الرقم.",
+      "figures": {
+        "billed": "المفوتر",
+        "net_billed": "صافي المفوتر",
+        "collected": "المحصّل",
+        "collection_ratio": "نسبة التحصيل",
+        "outstanding": "المتأخر",
+        "patients_owing": "مرضى عليهم مبالغ",
+        "insurers_owe": "مستحق على شركات التأمين",
+        "appointments": "المواعيد",
+        "no_show_rate": "نسبة عدم الحضور",
+        "cancellation_rate": "نسبة الإلغاء",
+        "seen": "المرضى المراجعون",
+        "new_patients": "مرضى جدد",
+        "returning": "مرضى عائدون",
+        "registrations": "التسجيلات"
+      },
+      "load_failed": "تعذّر تحميل النظرة العامة."
     }
   },
   "exchange": {

@@ -4944,6 +4944,36 @@
       "col_vat": "VAT | الضريبة",
       "col_total": "Total | الإجمالي",
       "total_taxable": "Total taxable amount | إجمالي المبلغ الخاضع للضريبة"
+    },
+    "overview": {
+      "title": "Overview",
+      "empty": "Nothing to show for this period.",
+      "as_of_now": "As of now",
+      "over_period": "{{from}} to {{to}}",
+      "branch_level": "This branch",
+      "clinic_level": "All branches",
+      "breakdown": "Breakdown",
+      "rows": "Rows",
+      "truncated": "First page only",
+      "no_depth": "This figure is one total in its report, with nothing broken down behind it.",
+      "drill_failed": "The detail behind this figure could not be loaded.",
+      "figures": {
+        "billed": "Billed",
+        "net_billed": "Net billed",
+        "collected": "Collected",
+        "collection_ratio": "Collection ratio",
+        "outstanding": "Outstanding",
+        "patients_owing": "Patients owing",
+        "insurers_owe": "Insurers owe",
+        "appointments": "Appointments",
+        "no_show_rate": "No-show rate",
+        "cancellation_rate": "Cancellation rate",
+        "seen": "Patients seen",
+        "new_patients": "New patients",
+        "returning": "Returning patients",
+        "registrations": "Registrations"
+      },
+      "load_failed": "The overview could not be loaded."
     }
   },
   "exchange": {
