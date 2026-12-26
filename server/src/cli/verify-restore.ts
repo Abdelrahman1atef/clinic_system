@@ -118,10 +118,13 @@ export const identityReport = (
   const lines: Record<RecoveryIdentityVerdict, string> = {
     match: `this machine is installation ${ids.local} and holds its key`,
     different: `this recovery point was written by installation ${ids.manifest} and this machine is ${ids.local} - a replacement host, which is a transfer decision (T132) before it is a restore`,
-    'no-key': `this machine holds the identity ${ids.local} and not its private key - it can serve reads and cannot prove itself; restore the key file before registering or verifying a licence`,
+    'no-key': `the key file given for installation ${ids.local} is not there - this machine can serve reads and cannot prove itself; restore the key file before registering or verifying a licence`,
+    'not-checked': 'no installation key file was given, so this run compared the copy and did not check whose it is',
     'no-identity': 'neither this recovery point nor this machine carries an installation identity, so there is nothing to compare',
   };
-  return { line: lines[verdict], failsRun: false };
+  // Only `no-key` fails the run, and it now means one thing: a key file was offered and it is not there, which is a caller error worth stopping for.
+  // `not-checked` is the counts-only run the usage line allows, and `different` is a transfer decision for the operator, not a bad copy.
+  return { line: lines[verdict], failsRun: verdict === 'no-key' };
 };
 
 /* istanbul ignore next -- CLI entry point, exercised by the restore drill, not by unit tests */
@@ -132,13 +135,9 @@ if (require.main === module) {
     console.error('usage: node dist/cli/verify-restore.js <manifest.json> [path-to-private-key-file]');
     process.exit(1);
   }
-  // T031-04: the key file is optional, because a run that only compares counts does not need it; when it is given and the identity names this
-  // machine, the verdict above decides whether the run can say the installation is itself. A path that was GIVEN and is not there is a different
-  // thing from no path at all: it is a typo or a key that was never restored, and the run says so rather than reporting `no-key` and exiting 0.
-  if (keyFile && !fs.existsSync(keyFile)) {
-    console.error(`verify-restore: the identity key file ${keyFile} does not exist`);
-    process.exit(1);
-  }
+  // T031-04: the key file is optional, because a run that only compares counts does not need it. The three states are kept apart all the way to the
+  // verdict: no path offered (`not-checked`), a path that is not there (`no-key`, a caller error), and a key in hand (`match` or `different`).
+  const keyFileState = !keyFile ? 'not-offered' : fs.existsSync(keyFile) ? 'present' : 'missing';
   (async () => {
     try {
       const manifest = loadManifest(manifestPath);
@@ -155,9 +154,12 @@ if (require.main === module) {
       const verdict = recoveryIdentityVerdict({
         manifestIdentifier: manifest.installationIdentifier ?? null,
         localIdentifier: local?.identifier ?? null,
-        keyFilePresent: Boolean(keyFile) && fs.existsSync(keyFile as string),
+        keyFile: keyFileState,
       });
-      console.log(`verify-restore: ${identityReport(verdict, { manifest: manifest.installationIdentifier ?? null, local: local?.identifier ?? null }).line}`);
+      const identity = identityReport(verdict, { manifest: manifest.installationIdentifier ?? null, local: local?.identifier ?? null });
+      // The path itself, when one was given and is not there: the verdict says what that means, and this says which file to look for.
+      if (keyFileState === 'missing') console.error(`verify-restore: the identity key file ${keyFile} does not exist`);
+      console.log(`verify-restore: ${identity.line}`);
       if (result.ok) {
         console.log(`verify-restore: OK — every table, migration and storage key matches the manifest (${seconds}s)`);
       } else {
@@ -170,7 +172,7 @@ if (require.main === module) {
         if (result.missingFiles.length) console.error('missing storage files:', result.missingFiles.join(', '));
       }
       await prisma.$disconnect();
-      process.exit(result.ok ? 0 : 1);
+      process.exit(result.ok && !identity.failsRun ? 0 : 1);
     } catch (err) {
       console.error('verify-restore failed:', (err as Error).message);
       await prisma.$disconnect().catch(() => undefined);

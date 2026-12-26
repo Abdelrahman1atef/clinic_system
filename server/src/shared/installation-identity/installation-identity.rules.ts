@@ -44,23 +44,30 @@ export const refusalMessage = (refusal: MintRefusal): string =>
  *  - `match` - the archive was written by this installation, so the licences and the registration it carries belong here;
  *  - `different` - the archive names another installation. That is not a refusal by itself: moving a clinic onto new hardware is a restore, and the
  *    transfer it implies is T132's decision, not this check's. It is a fact the operator has to see before activating;
- *  - `no-key` - this machine cannot prove itself, because the identity row is there and the private key is not. The installation can serve reads and
- *    cannot prove anything, which is exactly the state a dump restored without its key produces (spec §3.1, §5);
+ *  - `no-key` - a key file was offered and it is not there. The installation can serve reads and cannot prove anything, which is exactly the state a dump
+ *    restored without its key produces (spec §3.1, §5);
+ *  - `not-checked` - no key file was offered at all, which the usage line allows for a run that only compares counts. This is NOT `no-key`: the machine
+ *    may hold its key perfectly well, and the caller's omission is not evidence about the machine. Conflating the two made every restore of a minted
+ *    installation end in a failed restore at its last step with the copy intact;
  *  - `no-identity` - either side has none: an archive from an installation that never minted, or a machine that has not. Nothing to compare.
  */
-export type RecoveryIdentityVerdict = 'match' | 'different' | 'no-key' | 'no-identity';
+export type RecoveryIdentityVerdict = 'match' | 'different' | 'no-key' | 'not-checked' | 'no-identity';
+
+/** The three states of the key file, kept apart because they answer different questions. */
+export type KeyFileState = 'not-offered' | 'missing' | 'present';
 
 export const recoveryIdentityVerdict = (input: {
   /** What the archive says it was written by, or null when it says nothing. */
   manifestIdentifier: string | null;
   /** What this machine's row says it is, or null when it has none. */
   localIdentifier: string | null;
-  /** Whether the private key file is on this machine. */
-  keyFilePresent: boolean;
+  /** Whether a key file was offered, and whether it is on this machine. */
+  keyFile: KeyFileState;
 }): RecoveryIdentityVerdict => {
   if (!input.manifestIdentifier || !input.localIdentifier) return 'no-identity';
   if (input.manifestIdentifier !== input.localIdentifier) return 'different';
-  return input.keyFilePresent ? 'match' : 'no-key';
+  if (input.keyFile === 'not-offered') return 'not-checked';
+  return input.keyFile === 'present' ? 'match' : 'no-key';
 };
 
 export interface InstallationIdentity {

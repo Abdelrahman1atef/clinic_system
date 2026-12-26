@@ -158,10 +158,14 @@ describe('loadManifest', () => {
 
   it('reports the identity verdict without turning it into a failed restore (T031-04)', () => {
     const ids = { manifest: 'a'.repeat(32), local: 'a'.repeat(32) };
-    // The defect this holds: `no-key` used to set the exit code, so restore.sh reported "the restore failed" at its last step with the copy intact -
-    // a machine that holds the identity and lost its key. The exit code answers one question, is this copy intact, and no verdict changes it.
-    expect(identityReport('no-key', ids).failsRun).toBe(false);
-    expect(identityReport('no-key', ids).line).toContain('restore the key file');
+    // The defect this holds: a counts-only run, which the usage line allows, used to come back `no-key` and set the exit code - so restore.sh reported
+    // "the restore failed" at its last step with the copy intact. `not-checked` is that run, and it does not touch the exit code.
+    expect(identityReport('not-checked', ids).failsRun).toBe(false);
+    expect(identityReport('not-checked', ids).line).toContain('did not check whose it is');
+    // `no-key` now means one thing only: a key file was offered and it is not there. That is a caller error, and it stops the run.
+    expect(identityReport('no-key', ids).failsRun).toBe(true);
+    expect(identityReport('no-key', ids).line).toContain('is not there');
+    // A replacement host is a transfer decision for the operator, not a bad copy.
     expect(identityReport('different', ids).failsRun).toBe(false);
     expect(identityReport('different', ids).line).toContain('replacement host');
     expect(identityReport('match', ids).failsRun).toBe(false);
