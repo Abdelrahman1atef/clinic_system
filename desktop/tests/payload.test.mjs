@@ -63,3 +63,31 @@ test('the payload build says where the megabytes are', () => {
   assert.match(payloadScript, /what the setup carries, largest first:/);
   assert.match(payloadScript, /Sort-Object MB -Descending/);
 });
+
+test('the app the gateway serves carries no map of its sources', () => {
+  // 079 (WP-02): the bundle is minified, so the bundler's manifest - `client\dist\.vite\manifest.json`, whose keys are source paths - is the
+  // one place a source path survives the web build. It is the size check's input on the build machine and nothing on a clinic's machine reads
+  // it, so it stops at the payload boundary rather than being switched off in `vite.config.ts`, where the size budget still needs it.
+  assert.match(payloadScript, /\$clientManifest = Join-Path \$payload 'client\\dist\\\.vite'/);
+  assert.match(payloadScript, /Remove-Item -LiteralPath \$clientManifest -Recurse -Force/);
+});
+
+test('the program the services run is stripped before it travels', () => {
+  // 079 (WP-02): what a clinic's machine carries is what `npm run build` wrote, so the strip is asserted where the build is defined rather than
+  // in this payload script. It runs after `tsc` and after the locales are copied - a strip before either would be a pass over a tree that is not
+  // the one that ships - and it is the same file the build runs, not a second implementation of it.
+  const serverPackage = JSON.parse(fs.readFileSync(path.join(root, 'server', 'package.json'), 'utf8'));
+  const build = serverPackage.scripts.build;
+  assert.match(build, /tsc/);
+  assert.ok(build.indexOf('copy-locales.cjs') < build.indexOf('strip-output.cjs'), 'the strip runs after the compiled tree is complete');
+  assert.ok(fs.existsSync(path.join(root, 'server', 'scripts', 'strip-output.cjs')), 'the strip script is in the checkout');
+});
+
+test('the payload refuses a server tree that was never stripped', () => {
+  // 079 (WP-02): `build-payload.ps1` copies whatever `server\dist` the builder produced, so a machine that ran `tsc` alone would ship a readable
+  // tree and nothing would notice - the copy succeeds and the file list is identical. The check is the stripper's own `--check`, run over the tree
+  // about to be copied, so "a comment that should not be here" has one definition and there is no marker file to go stale.
+  assert.match(payloadScript, /\$stripScript = Join-Path \$RepoRoot 'server\\scripts\\strip-output\.cjs'/);
+  assert.match(payloadScript, /& node \$stripScript --check \(Join-Path \$serverSource 'dist'\)/);
+  assert.match(payloadScript, /if \(\$LASTEXITCODE -ne 0\) \{\s*\n\s*throw \('the server in this payload is not stripped/);
+});

@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "nodemon src/server.ts",
-    "build": "tsc && node scripts/copy-locales.cjs",
+    "build": "tsc && node scripts/copy-locales.cjs && node scripts/strip-output.cjs",
     "start": "node dist/server.js",
     "lint": "oxlint src",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.scripts.json",
