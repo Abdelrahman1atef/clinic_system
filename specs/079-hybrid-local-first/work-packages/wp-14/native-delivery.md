@@ -27,7 +27,7 @@ Six questions, each answerable on a Windows host in an afternoon. The first thre
 Both are recorded in WP-14's task register and both are conditions on the delivery path, so T093's evidence has to include them:
 
 1. **The delivery path takes each event's keys from `NOTIFICATION_EVENTS`.** Today the registry is read only by a test, so "covered by construction" is structural. The delivery path must read it, and a listener that names a key outside it must fail a case - a registry nothing reads is a list.
-2. **The delivery path renders through `nativeRender`, and that is what closes #826.** #826 is the notification parameters carrying patient names; it was closed by a merge keyword once and reopened, and a sentence in a description is not evidence. The evidence is a case on the delivery path.
+2. **The delivery path renders through `nativeRender`.** The defect tracked in #826 is notification parameters carrying patient names; a merge that mentions an issue has already been mistaken for evidence once here, so a sentence in a description does not count. The evidence is a case on the delivery path, and #826 is done when that case exists and passes.
 
 Neither condition can be satisfied by a document; both are named here so the implementation does not have to rediscover them.
 
