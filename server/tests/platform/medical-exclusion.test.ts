@@ -74,8 +74,8 @@ describe('ADMIN-04: the platform API exposes no medical data', () => {
     });
 
     it.each(CLINICAL_PROBES)('%s is not there (404, not a refusal from lower in the chain)', async (path) => {
-      const bearer = platformBearer(await platformSignIn(app, await createAdmin({ role: 'platform_owner' })));
-      const response = await request(app).get(`${PLATFORM_API}${path}`).set('Authorization', bearer);
+      const session = await platformSignIn(app, await createAdmin({ role: 'platform_owner' }));
+      const response = await request(app).get(`${PLATFORM_API}${path}`).set(platformBearer(session.token));
 
       // 404 rather than 401/403: the route does not exist. A refusal would mean the resource exists behind a permission check, which is a
       // different claim from the one ADMIN-04 makes and the one this test must hold.
