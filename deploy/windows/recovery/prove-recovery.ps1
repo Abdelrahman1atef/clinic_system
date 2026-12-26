@@ -435,8 +435,13 @@ function Invoke-ServiceBackup {
   }
   $beat = Get-Content -LiteralPath $heartbeat -Raw | ConvertFrom-Json
   if ($beat.outcome -ne 'success') { Fail 3 ('the heartbeat of the service''s run to say success (' + $What + ')') ($beat | ConvertTo-Json -Compress) 'The service writes the heartbeat after every attempt it performs.' }
-  if ($beat.attempt_id -ne [string]$answer.attempt_id) {
-    Fail 3 ('the heartbeat to be the attempt the service answered with (' + $What + ')') ('heartbeat ' + $beat.attempt_id + ', result ' + [string]$answer.attempt_id) 'Two different attempt ids mean the dump and the answer came from different runs.'
+  # The attempt id is not in the heartbeat. The service writes `{outcome, finished_at, reason, documents}` there - the file's age is what `/health/ready`
+  # reads, and it overwrites the shell's version of the file a moment after the run - so comparing ids against it compares against nothing. The id lives
+  # in the record the service keeps: the state file's `last_attempt`. Found the hard way: this assertion read the heartbeat and got an empty string.
+  $attemptRecord = Get-RecoveryStatus -Step 3
+  $recordedAttempt = [string]$attemptRecord.Json.state.last_attempt.attempt_id
+  if ($recordedAttempt -ne [string]$answer.attempt_id) {
+    Fail 3 ('the record to name the attempt the service answered with (' + $What + ')') ('state ' + $recordedAttempt + ', result ' + [string]$answer.attempt_id) 'Two different attempt ids mean the dump and the answer came from different runs, and the record is what an operator reads.'
   }
   return $newDumps
 }
