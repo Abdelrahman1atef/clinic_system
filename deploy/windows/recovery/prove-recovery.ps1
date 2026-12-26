@@ -428,7 +428,12 @@ Say ('    status: ' + $status.Json.verdict)
 # somebody asks for a backup in the product), so the service claims it, runs the tick as itself and answers with the attempt it ran.
 # By name, not by count: a count is a check that depends on a fact outside itself - it is safe only while nothing else deletes a dump in the same window,
 # and the day retention becomes count-based it quietly stops being able to fail. The set of names before and after cannot be defeated that way.
-$serviceDumpsBefore = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+try {
+  $serviceDumpsBefore = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age' -ErrorAction Stop | Select-Object -ExpandProperty Name)
+}
+catch {
+  Fail 3 'the hourly directory to be listable before the service is asked' ($_.Exception.Message) 'The set of names before and after is the evidence that the service wrote a dump; a directory this proof cannot list is not evidence of anything, and stage 3 has already proved a dump is in it.'
+}
 # `Publish-RecoveryRequest` writes into `$queue`, which the later stages set for themselves; without it the request would land in a directory named after
 # the working directory, and the service would never see it.
 $queue = Join-Path $recoveryDir 'requests'
@@ -440,7 +445,8 @@ while ((Get-Date) -lt $backupDeadline) {
   Start-Sleep -Seconds 5
   $resultFile = Join-Path $resultsDir ($backupRequest + '.json')
   if (-not (Test-Path -LiteralPath $resultFile)) { continue }
-  try { $backupResult = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json } catch { continue }
+  try { $backupResult = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json }
+  catch { Say ('    ' + $resultFile + ' is there but not readable yet: ' + $_.Exception.Message); continue }
   if ($null -ne $backupResult) { break }
 }
 if ($null -eq $backupResult) {
@@ -634,9 +640,9 @@ $insert = Invoke-Native -Exe $psqlExe -ArgList @('-X', '-q', '-w', '-v', 'ON_ERR
 if ($insert.Code -ne 0) {
   Fail 7 'a patient row written after the backup' ('psql exit ' + $insert.Code + ': ' + $insert.Output) ('The restore leg needs a row the backup cannot contain; without it the assertion below would pass on a restore that did nothing. The statement was: ' + $insertSql)
 }
-$before = Read-Scalar -Url $bypassUrl -Sql "SELECT count(*) FROM patients WHERE patient_number = 'PROOF-AFTER'" -What 'the post-backup row it just wrote'
-if ($before -ne '1') {
-  Fail 7 'the post-backup row to be there before the restore' ([string]$before) 'It was just inserted on the owner connection; reading it back as the bypass role proves the read the assertion below uses.'
+$rowAfterBackup = Read-Scalar -Url $bypassUrl -Sql "SELECT count(*) FROM patients WHERE patient_number = 'PROOF-AFTER'" -What 'the post-backup row it just wrote'
+if ($rowAfterBackup -ne '1') {
+  Fail 7 'the post-backup row to be there before the restore' ([string]$rowAfterBackup) 'It was just inserted on the owner connection; reading it back as the bypass role proves the read the assertion below uses.'
 }
 Say '    a patient row written after the backup is present (PROOF-AFTER)'
 
@@ -654,9 +660,15 @@ $restoreRecord = $null
 while ((Get-Date) -lt $restoreDeadline) {
   Start-Sleep -Seconds 5
   if (-not (Test-Path -LiteralPath $restoresDir)) { continue }
-  foreach ($file in @(Get-ChildItem -LiteralPath $restoresDir -Filter '*.json' -ErrorAction SilentlyContinue)) {
+  # Listed where a failure to list is a failure: a directory this loop cannot read is not a directory with no restore in it, and the silence would
+  # turn "the records are unreadable" into "the service never claimed the request" - the wrong answer, from the same fifteen minutes.
+  $restoreFiles = @()
+  try { $restoreFiles = @(Get-ChildItem -LiteralPath $restoresDir -Filter '*.json' -ErrorAction Stop) }
+  catch { Fail 7 'the restore records directory to be listable' ($_.Exception.Message) ('The service files every restore under ' + $restoresDir + '; a scan that cannot read it is not evidence that no record is there.') }
+  foreach ($file in $restoreFiles) {
     $candidate = $null
-    try { $candidate = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json } catch { continue }
+    try { $candidate = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json }
+    catch { Say ('    ' + $file.FullName + ' is there but not readable yet: ' + $_.Exception.Message); continue }
     if ($null -ne $candidate -and $candidate.request_id -eq $restoreRequest) { $restoreRecord = $candidate; break }
   }
   if ($null -ne $restoreRecord) { break }
@@ -698,16 +710,23 @@ $port = Get-DotEnvValue $envFile 'PORT'
 if ($port -eq '') { $port = '5000' }
 $healthUrl = 'http://127.0.0.1:' + $port + '/health/ready'
 $healthy = $false
+$lastHealthError = 'no attempt was made'
 $healthDeadline = (Get-Date).AddMinutes(3)
 while ((Get-Date) -lt $healthDeadline) {
   try {
     $answer = Invoke-WebRequest -Uri $healthUrl -UseBasicParsing -TimeoutSec 10
     if ($answer.StatusCode -eq 200) { $healthy = $true; break }
   }
-  catch { Start-Sleep -Seconds 5 }
+  catch {
+    # The refusal, not the silence: a clinic that never answers and a clinic whose API answers 500 for three minutes read the same in the assertion
+    # below, and this is the one line that tells them apart.
+    $lastHealthError = $_.Exception.Message
+    Say ('    the clinic is not answering yet: ' + $lastHealthError)
+    Start-Sleep -Seconds 5
+  }
 }
 if (-not $healthy) {
-  Fail 7 ('the clinic to answer on ' + $healthUrl + ' after the restore') 'no 200 within three minutes' 'The restore activates the installation, so a clinic that does not answer is a restore that left it unusable. Read the API log and Recovery\restores for the record.'
+  Fail 7 ('the clinic to answer on ' + $healthUrl + ' after the restore') ('no 200 within three minutes; last refusal: ' + [string]$lastHealthError) 'The restore activates the installation, so a clinic that does not answer is a restore that left it unusable. Read the API log and Recovery\restores for the record.'
 }
 Say ('    the clinic answers on ' + $healthUrl + ' on the restored database')
 
