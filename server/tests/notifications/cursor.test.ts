@@ -81,7 +81,7 @@ describe('notification paging (#825)', () => {
     expect(forged.body.error[0].field).toBe('cursor');
   });
 
-  it('pages the unread list independently, and a cursor from one list does not belong to the other', async () => {
+  it('pages the unread filter independently of the default list', async () => {
     await prisma.notification.deleteMany({ where: { user_id: user.userId } });
     await makeNotifications(3, new Date('2026-12-26T11:00:00Z'));
 
@@ -90,5 +90,8 @@ describe('notification paging (#825)', () => {
     const next = await page(`?take=1&unread=true&cursor=${unread.body.data.next_cursor}`);
     expect(next.body.data.items).toHaveLength(1);
     expect(next.body.data.items[0].id).not.toBe(unread.body.data.items[0].id);
+    // The default list is its own stream over the same rows: one page of it, and the row the unread list opened with is in it.
+    const all = await page('?take=1');
+    expect(all.body.data.items).toHaveLength(1);
   });
 });

@@ -308,8 +308,9 @@ const flagOf = (value: boolean | string | undefined): boolean | undefined => {
 };
 
 /**
- * `GET /notifications` (FR-030): the caller's notifications, unread first then newest first, paged, with their unread
- * count (cached). `unread=true` lists the unread ones only, `unread=false` the read ones only.
+ * `GET /notifications` (FR-030): the caller's notifications, newest first by `(created_at, id)`, paged by cursor, with their unread count (cached).
+ * `unread=true` lists the unread ones only, `unread=false` the read ones only - a filter, not an ordering: the list is not sorted unread-first any
+ * more, because an order over `is_read` is an order a reader changes by reading, which is what #825 was.
  */
 export const list = async (query: ListQuery, actor: Actor, reader: Reader) => {
   const filter: notificationRepository.ListFilter = { user_id: actor.id, unread: flagOf(query.unread) };

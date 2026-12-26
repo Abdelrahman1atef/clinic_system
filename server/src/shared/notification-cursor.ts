@@ -20,7 +20,8 @@ export interface NotificationCursor {
 export const encodeNotificationCursor = (row: { created_at: Date; id: string }): string =>
   Buffer.from(`${row.created_at.toISOString()}|${row.id}`, 'utf8').toString('base64url');
 
-/** The cursor in `raw`, or `null` when it is not one this API produced. A malformed cursor is a 422, never a silent first page. */
+/** The cursor in `raw`, or `null` when it is not one this API produced. A malformed cursor is answered 400 with `field: cursor` by the service, never
+ * treated as a request for the first page. */
 export const decodeNotificationCursor = (raw: unknown): NotificationCursor | null => {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 200 || !/^[A-Za-z0-9_-]+$/.test(raw)) return null;
   const parts = Buffer.from(raw, 'base64url').toString('utf8').split('|');
