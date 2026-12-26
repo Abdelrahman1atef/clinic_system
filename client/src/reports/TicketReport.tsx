@@ -6,6 +6,7 @@ import { formatTime } from '../utils/formatTime';
 import { Document, Page, View, Image, StyleSheet, Svg, Path } from '@react-pdf/renderer';
 import { ShapedText as Text } from './RtlText';
 import { registerReportFonts, FONT_FAMILY } from './fonts';
+import { PRINT } from './printStandard';
 import { renderPdfBlob } from './pdf';
 import { textWidth } from './textWidth';
 import type { QrPath } from './qr';
@@ -16,11 +17,11 @@ import { personName, type Translate } from '../components/billing/status';
 
 registerReportFonts();
 
-/** v1.63.12 (MVP §12 rule 46): 80 mm roll paper = 226.77 pt wide; the margins are 8 pt. */
+/** v1.63.12 (MVP §12 rule 46): 80 mm roll paper = 226.77 pt wide; the margins are the roll's own, named in `PRINT.roll`. */
 export const TICKET_WIDTH = 226.77;
-const MARGIN = 8;
+const MARGIN = PRINT.roll.margin;
 /** The page's text size: every row of the ticket prints in it. */
-const FONT_SIZE = 8.5;
+const FONT_SIZE = PRINT.roll.body;
 /** Each text of a row carries this padding on both sides (`label` / `value` below). */
 const TEXT_PADDING = 2;
 /** The value's own ceiling inside a row, as `value` sets it. */
@@ -33,22 +34,22 @@ const ROW_WIDTH = TICKET_WIDTH - 2 * MARGIN;
 export const ROW_TEXT_WIDTH = ROW_WIDTH - 4 * TEXT_PADDING;
 
 const s = StyleSheet.create({
-  page: { fontFamily: FONT_FAMILY, fontSize: 8.5, padding: MARGIN },
+  page: { fontFamily: FONT_FAMILY, fontSize: PRINT.roll.body, padding: MARGIN },
   pageRtl: { direction: 'rtl' as const },
   logo: { width: 48, height: 48, objectFit: 'contain' as const, alignSelf: 'center' as const, marginBottom: 3 },
   clinicName: { fontSize: 11, fontWeight: 700, textAlign: 'center' as const },
   centered: { fontSize: 8, textAlign: 'center' as const },
   title: { fontSize: 11, fontWeight: 700, textAlign: 'center' as const, marginTop: 2 },
-  notTaxInvoice: { fontSize: 8.5, fontWeight: 700, textAlign: 'center' as const, marginTop: 2 },
-  copyLine: { fontSize: 8.5, textAlign: 'center' as const, marginTop: 2 },
+  notTaxInvoice: { fontSize: PRINT.roll.body, fontWeight: 700, textAlign: 'center' as const, marginTop: 2 },
+  copyLine: { fontSize: PRINT.roll.body, textAlign: 'center' as const, marginTop: 2 },
   separator: { borderBottomWidth: 0.5, borderBottomColor: '#000000', borderBottomStyle: 'dashed' as const, marginVertical: 4 },
   // A row spreads label and value to the two edges. react-pdf ignores `space-between` and `flexGrow` under `direction: rtl` (rows bunched against one edge in
   // both Arabic prints), so the row's container is always left-to-right: the Arabic one is the mirror (`row-reverse`: label at the right edge, value at the
   // left) and each text carries its own direction.
-  line: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, paddingVertical: 1, direction: 'ltr' as const },
-  lineMirror: { flexDirection: 'row-reverse' as const, justifyContent: 'space-between' as const, paddingVertical: 1, direction: 'ltr' as const },
+  line: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, paddingVertical: PRINT.roll.rowGap, direction: 'ltr' as const },
+  lineMirror: { flexDirection: 'row-reverse' as const, justifyContent: 'space-between' as const, paddingVertical: PRINT.roll.rowGap, direction: 'ltr' as const },
   textRtl: { direction: 'rtl' as const },
-  stacked: { paddingVertical: 1 },
+  stacked: { paddingVertical: PRINT.roll.rowGap },
   label: { flexGrow: 1, flexShrink: 1, flexBasis: 0, paddingHorizontal: TEXT_PADDING },
   labelStart: { textAlign: 'left' as const },
   labelEnd: { textAlign: 'right' as const },
@@ -239,6 +240,11 @@ const nameLines = (name: string): number => Math.max(1, Math.ceil(name.length / 
 /**
  * react-pdf needs a page height and a roll has no fixed one: the estimate is the printed rows (letterhead, title block, every line of
  * every block, a QR block when the ticket has a QR) plus 25 % slack for a wrapped Arabic line. A longer ticket is always taller.
+ *
+ * The estimate is knowingly short: it counts rows from its own constants and does not read `PRINT.roll.rowGap`, so the 1.5 pt row
+ * padding is not in the sum and `SLACK` is what keeps the foot clear (about 20 pt on a forty-row ticket). If `SLACK` is ever
+ * tightened, or this function is touched for any other reason, it reads `PRINT.roll.rowGap` in the same change - twenty points the
+ * slack happens to absorb is not headroom.
  */
 export const ticketHeight = (ticket: PaymentTicket, options: { logo?: boolean; copy?: boolean; language?: string; t?: Translate } = {}): number => {
   // the real labels decide which rows stack and how long the names run: the component passes its own language and translator

@@ -1,5 +1,6 @@
 import { Text, StyleSheet } from '@react-pdf/renderer';
 import { FONT_FAMILY } from './fonts';
+import { PRINT } from './printStandard';
 import { getPrintContext, type PrintName } from './printContext';
 import { keepSpaceBeforeFi } from './arabicText';
 import { dateLocale } from '../utils/date';
@@ -13,7 +14,7 @@ const s = StyleSheet.create({
   // the print standard (docs/design/pdf-print-standard.md): the footer sits inside the page margins, 14 pt off the foot, in the secondary size
   footer: { position: 'absolute' as const, left: 36, right: 36, bottom: 14, textAlign: 'center' as const, fontFamily: FONT_FAMILY, fontSize: 7.5, color: '#555555' },
   rtl: { direction: 'rtl' as const },
-  ticket: { marginTop: 6, textAlign: 'center' as const, fontFamily: FONT_FAMILY, fontSize: 7, color: '#555555' },
+  ticket: { marginTop: 6, textAlign: 'center' as const, fontFamily: FONT_FAMILY, fontSize: PRINT.roll.footer, color: '#555555' },
 });
 
 /** The room a page leaves under its content for the footer; it is defined in `footerRoom.ts` so `pdf.ts` can read it without importing this file's styles. */

@@ -1,5 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { PRINT } from '../../reports/printStandard';
+import { setPrintContext } from '../../reports/printContext';
+import { TicketFooter } from '../../reports/PageFooter';
 import path from 'node:path';
 
 // #650: the report's own components are replaced by their props, but the font store stays the real one - a row is decided by the width its texts measure
@@ -378,6 +381,44 @@ describe('TicketReport', () => {
     expect(size.width).toBeCloseTo(226.77, 2);
     expect(TICKET_WIDTH).toBeCloseTo(226.77, 2);
     expect(size.height).toBe(ticketHeight(full(), { logo: false, copy: false, language: 'en', t }));
+  });
+
+  it('takes its scale from PRINT.roll - the text size, the margins, the row gap and the footer', () => {
+    // the components are identity mocks, so the tree is plain props: every style object in it is the one the ticket draws with
+    const document = TicketReport({ ticket: full(), organization: null, qr: qrPath, rtl: false, language: 'en', t }) as unknown as {
+      props: { children: { props: { style: { fontSize: number; padding: number }; children: unknown } } };
+    };
+    const page = document.props.children;
+    expect(page.props.style.fontSize).toBe(PRINT.roll.body);
+    expect(page.props.style.padding).toBe(PRINT.roll.margin);
+    const flat: Record<string, unknown>[] = [];
+    const walk = (node: unknown): void => {
+      if (Array.isArray(node)) {
+        node.forEach(walk);
+        return;
+      }
+      if (!node || typeof node !== 'object') return;
+      const element = node as { props?: { style?: unknown; children?: unknown } };
+      if (!element.props) return;
+      const style = element.props.style;
+      for (const one of Array.isArray(style) ? style : style ? [style] : []) {
+        if (one && typeof one === 'object') flat.push(one as Record<string, unknown>);
+      }
+      walk(element.props.children);
+    };
+    walk(page);
+    // a row and the stacked row the labels wrap into carry the standard's row gap, and the footer its own size - all from PRINT.roll,
+    // so a value put back as a literal here shows up as a failed assertion the moment PRINT.roll moves
+    expect(flat.some((one) => one.paddingVertical === PRINT.roll.rowGap)).toBe(true);
+    // the footer is drawn only when a print context is set (the ticket's foot line is the clinic and the print time), so it is
+    // rendered here with one, and its size comes from the same place
+    setPrintContext({ clinic: { name: 'Nile Dental', logo: null }, user: { name: 'Dina Doctor' }, timeFormat: '12h', t: ((key: string) => key) as never });
+    try {
+      const footer = TicketFooter({ language: 'en' }) as unknown as { props: { style: { fontSize: number } } } | null;
+      expect(footer?.props.style.fontSize).toBe(PRINT.roll.footer);
+    } finally {
+      setPrintContext(null);
+    }
   });
 
   describe('ticketHeight', () => {

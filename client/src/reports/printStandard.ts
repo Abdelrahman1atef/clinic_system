@@ -75,4 +75,10 @@ export const PRINT = {
    * wraps onto a line of its own while its value stays on the first. On A5 the block takes its whole column instead.
    */
   a5: { margin: 24, body: 9, section: 10, title: 13, leading: 1.35, blockWidth: '100%' },
+  /**
+   * The 80 mm roll keeps a smaller scale of its own, named here so the ticket draws from the same file as every other document
+   * rather than carrying its own copy of the numbers: a 227 pt-wide roll is read close up and the A4 scale crowds it. `rowGap` is
+   * the vertical padding of a row, the same 1.5 pt an A4 row uses, so a ticket row and a page row breathe alike.
+   */
+  roll: { margin: 8, body: 8.5, footer: 7, rowGap: 1.5 },
 } as const;
