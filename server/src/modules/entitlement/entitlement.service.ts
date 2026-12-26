@@ -5,6 +5,24 @@ import { env, type DeploymentProfile } from '../../config/env';
 import { FEATURE_KEYS, MODULES, SUB_FEATURES, requiresOf } from '../../config/modules';
 import * as entitlementRepository from './entitlement.repository';
 
+/**
+ * 079 WP-07 T129-01 (§9.8): the eight stages, in the order they decide. A stage that comes earlier wins over every stage after it, so the order is the
+ * rule rather than a description of one: a security hold is not a plan question, and an eligibility failure is not a commercial one.
+ */
+export const PRECEDENCE_STAGES = ['security', 'essential', 'legacy', 'grants', 'flags_overrides', 'eligibility', 'limits', 'action'] as const;
+export type PrecedenceStage = (typeof PRECEDENCE_STAGES)[number];
+
+/**
+ * The stages this resolver does not decide, and where each is decided instead. Named rather than omitted, because a trace that lists four stages and says
+ * nothing about the other four reads as though the resolver had considered them and found them satisfied.
+ */
+export const STAGES_ELSEWHERE: Record<Exclude<PrecedenceStage, 'essential' | 'grants' | 'flags_overrides' | 'eligibility'>, string> = {
+  security: 'decided before the resolver is read: the tenant status machine (`shared/tenant-status.ts`) refuses a suspended, cancelled or deleting clinic, and a marketing flag cannot stand in for that hold',
+  legacy: 'not an input yet: no agreement record exists (T070 is unbuilt), so the plan is the only purchased source',
+  limits: 'decided by the limit module against recorded usage - this resolver grants or withholds a key and knows no cap',
+  action: 'decided after the resolver: `requirePermission` intersects the answer with the caller role, branch and scope',
+};
+
 /** Why a key is (not) entitled — what the console's *Features* tab shows as source chips. */
 export interface EntitlementSource {
   essential: boolean;
@@ -19,6 +37,13 @@ export interface EntitlementSource {
    * real answer is "your plan does not include this".
    */
   prerequisite?: string;
+  /** §9.8's stage that decided this key: the rule the answer came from, not the input it was read from. */
+  stage: PrecedenceStage;
+  /**
+   * Who set a live override, when the input said so: the customer's own switch (`customer`) or an administrator's restriction (`platform`). Null when
+   * there is no live override - or when the caller built the inputs without saying, which is why it is null rather than guessed.
+   */
+  override_actor: 'customer' | 'platform' | null;
 }
 
 export interface Entitlements {
@@ -66,9 +91,17 @@ export const localEntitlements = (specialties: readonly { slug: string; module_k
   };
 };
 
-/** Pure resolution of MVP §25 P32 — exported for the table test. */
+/**
+ * The inputs, with the override's actor optional: the repository always says who set it, and a hand-built input (a table case) may not, in which case the
+ * trace reports `override_actor: null` rather than assuming an administrator.
+ */
+export type ResolveInputs = Omit<Awaited<ReturnType<typeof entitlementRepository.findInputs>>, 'overrides'> & {
+  overrides: { key: string; enabled: boolean; ends_at: Date; actor?: 'customer' | 'platform' }[];
+};
+
+/** Pure resolution of MVP §25 P32, with §9.8's stage recorded per key — exported for the table test. */
 export const compute = (
-  inputs: Awaited<ReturnType<typeof entitlementRepository.findInputs>>,
+  inputs: ResolveInputs,
   now: Date,
   profile: DeploymentProfile = 'hosted'
 ): Entitlements => {
@@ -89,13 +122,28 @@ export const compute = (
     const flag = flags.get(key);
     const flagOn = flag ? flag.default_enabled && (!flag.starts_at || flag.starts_at <= now) : null;
     const specialtyOk = specialty === 'core' || specialtySlugs.has(specialty) || specialtyKeys.has(key);
+    // The stage is the first rule that decided the answer, in §9.8's order: essential, then a live override (with eligibility still binding), then the plan,
+    // then eligibility, then the flag. A granted key therefore reports the stage that granted it, and a withheld one the stage that withheld it.
+    const stage: PrecedenceStage = essential
+      ? 'essential'
+      : override
+        ? (specialtyOk ? 'flags_overrides' : 'eligibility')
+        : !plan.has(key)
+          ? 'grants'
+          : !specialtyOk
+            ? 'eligibility'
+            : flagOn === false
+              ? 'flags_overrides'
+              : 'grants';
     sources[key] = {
       essential,
       plan: plan.has(key),
       override: override ? (override.enabled ? 'on' : 'off') : null,
       override_ends_at: override ? override.ends_at.toISOString() : null,
+      override_actor: override ? (override.actor ?? null) : null,
       specialty: specialtyOk,
       flag: flagOn,
+      stage,
     };
     if (essential) return true;
     // A live override beats the global flag (FR-024): a feature can be piloted for one clinic or stopped for one.
@@ -117,7 +165,8 @@ export const compute = (
       const missing = requiresOf(key).find((need) => !entitled.has(need));
       if (!missing) continue;
       entitled.delete(key);
-      sources[key] = { ...sources[key], prerequisite: missing };
+      // §9.8 stage 6 is where a dependency unavailable belongs, so the trace names eligibility rather than the stage that would have granted it.
+      sources[key] = { ...sources[key], prerequisite: missing, stage: 'eligibility' };
       changed = true;
     }
   }
@@ -126,7 +175,12 @@ export const compute = (
   for (const key of SUB_FEATURES) {
     // A sub-feature needs its parent module (the key without its last segment) as well.
     const parent = key.slice(0, key.lastIndexOf('.'));
-    if (resolve(key, false, 'core') && entitled.has(parent)) features.add(key);
+    const own = resolve(key, false, 'core');
+    if (own && entitled.has(parent)) features.add(key);
+    // A sub-feature its own inputs grant, whose parent module is not entitled, is withheld at §9.8's eligibility stage (a dependency unavailable): the trace
+    // must not report "granted by the plan" for something the parent then withholds. A sub-feature the plan does not carry is a different answer, and the
+    // earlier stage already decided it - grants comes before eligibility, so that stage stays.
+    else if (own && !entitled.has(parent) && sources[key]) sources[key] = { ...sources[key], stage: 'eligibility' };
   }
 
   return {
