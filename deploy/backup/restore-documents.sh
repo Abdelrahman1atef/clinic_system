@@ -58,10 +58,18 @@ while IFS= read -r SRC_FILE; do
   # earlier, and the two disagreeing is the finding - so the message names the SID the shell is running as, the destination's mode, and the ACEs the
   # destination actually carries. `Unknown+User` is MSYS failing to resolve a virtual service account's SID, which is why the SID and the ACL are here
   # rather than a name that says nothing.
-  mkdir -p "$DEST/$(dirname "$OUT")" || {
-    echo "restore-documents: cannot create the directory for $OUT under $DEST (running as $(whoami 2>/dev/null || echo unknown) $(whoami /user 2>/dev/null | tail -1); destination is $(ls -ld "$DEST" 2>&1 | head -1); icacls: $(icacls "$DEST" 2>&1 | tr '\n' ' ' | cut -c1-600))" >&2
+  if ! mkdir -p "$DEST/$(dirname "$OUT")"; then
+    # The ACL is not the whole story any more: run 51994376211 showed `NT SERVICE\clinic-recovery:(I)(OI)(CI)(F)` on the destination and the shell still
+    # could not create a child in it. So the message separates "cannot write here" from "cannot write anywhere": a probe directory in the destination,
+    # and one in the shell's own temporary directory. The first failing and the second succeeding points at this directory; both failing points at the
+    # token the shell is running under.
+    DEST_PROBE=no
+    if mkdir "$DEST/.write-probe" 2>/dev/null; then DEST_PROBE=yes; rmdir "$DEST/.write-probe" 2>/dev/null || true; fi
+    TMP_PROBE=no
+    if mkdir "${TMPDIR:-/tmp}/.write-probe-$$" 2>/dev/null; then TMP_PROBE=yes; rmdir "${TMPDIR:-/tmp}/.write-probe-$$" 2>/dev/null || true; fi
+    echo "restore-documents: cannot create the directory for $OUT under $DEST (running as $(whoami 2>/dev/null || echo unknown); can write in the destination: $DEST_PROBE; can write in tmp: $TMP_PROBE; destination is $(ls -ld "$DEST" 2>&1 | head -1); icacls: $(icacls "$DEST" 2>&1 | tr '\n' ' ' | cut -c1-400))" >&2
     exit 1
-  }
+  fi
   age -d -i "$KEY" -o "$DEST/$OUT" "$SRC_FILE" || { echo "restore-documents: could not decrypt $REL" >&2; exit 1; }
   TOTAL=$((TOTAL + 1))
 done < "$WORK/list"
