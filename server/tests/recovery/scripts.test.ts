@@ -442,6 +442,19 @@ describe('the backup shell outside the image', () => {
     expect(mkdirAt).toBeLessThan(text.indexOf('rclone copy "$SRC" "$WORK/files/"'));
   });
 
+  it('never makes a directory with `mkdir -p`, because on an absolute path it walks up to the drive and fails there', () => {
+    // Run 52003937295, on the Windows runner: `mkdir -p` of `/c/ProgramData/Kelancare/Recovery/restore/<stamp>-documents/images/synthetic` failed with
+    // `mkdir: cannot create directory '/c/ProgramData/Kelancare': Permission denied` - the drive root, not the directory under it - while plain `mkdir`
+    // of `images` and of `images/synthetic` both returned 0 in the same process seconds later, with the argument's bytes identical and `mkdir` being
+    // coreutils 9.0. A clinic runs these scripts through Git for Windows' bash, which is that same shell, so this is not an artefact of the runner.
+    //
+    // `restore-documents.sh` makes its directories one component at a time through `make_dir`, which is a workaround for that tool, not a better way to
+    // make a directory. This case is the guard: a new `mkdir -p` in a shipped shell script is refused here rather than found by a clinic.
+    const shipped = ['backup.sh', 'restore.sh', 'restore-documents.sh', 'check-key.sh', 'target-guard.sh', 'rehearsal-record.sh', 'einvoice-submission-basis.sh'];
+    const offenders = shipped.filter((file) => /^\s*mkdir\s+-p\b/m.test(code(read(file))));
+    expect(offenders).toEqual([]);
+  });
+
   it('never hand psql a connection string first, or one libpq refuses - including in the proof, which is code that ships', () => {
     // The third place the same two rules were broken, and the first the shell and the TypeScript could not see: `prove-recovery.ps1` asked the database
     // about leftover scratch databases with `@($ownerUrl, '-X', '-tAc', <sql>)` - the URL first, so a Windows psql drops the flags and the query and

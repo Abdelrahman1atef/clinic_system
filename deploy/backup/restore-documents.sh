@@ -16,10 +16,11 @@ DEST="${3:?usage: restore-documents.sh <files-source> <age-private-key-file> <de
 
 [ -f "$KEY" ] || { echo "restore-documents: no key at $KEY - the documents cannot be decrypted without the clinic's age private key" >&2; exit 1; }
 
-# A directory and its parents, made from the first component that exists. Not `mkdir -p`: in this shell, on an absolute `/c/...` path, `-p` walks up to the
-# drive and decides `/c/ProgramData/Kelancare` is missing - `mkdir: cannot create directory '/c/ProgramData/Kelancare': Permission denied` - whatever the
-# directory underneath it is, while a plain `mkdir` of the same path succeeds. Run 52003937295: `mkdir 'images' rc=0`, `mkdir 'images/synthetic' rc=0`,
-# `mkdir -p` of the same path rc=1 naming `/c/ProgramData/Kelancare`, and a clinic-shaped path (a space and Arabic letters) the same way round.
+# A workaround for a broken tool, not a better way to make a directory. In Git for Windows' bash, `mkdir -p` on an absolute `/c/...` path walks up to the
+# drive, decides `/c` is missing and fails with `cannot create directory '/c/ProgramData/Kelancare': Permission denied` - whatever the directory under it
+# is - while a plain `mkdir` of the same path succeeds. Run 52003937295: `mkdir 'images' rc=0`, `mkdir 'images/synthetic' rc=0`, `mkdir -p` of the same
+# path rc=1 naming `/c/ProgramData/Kelancare`, and a clinic-shaped path (a space and Arabic letters) the same way round. Do not copy this into a script
+# that does not have to run there; `scripts.test.ts` refuses a new `mkdir -p` in the shipped shell scripts instead.
 make_dir() {
   [ -d "$1" ] && return 0
   PARENT="$(dirname "$1")"
