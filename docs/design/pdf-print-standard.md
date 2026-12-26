@@ -88,6 +88,14 @@ the block set can produce - every optional row, the longest names, both language
 enough that a line the wrapping estimate misses by one still leaves the foot clear. Measured after the trim: fullest
 ticket 855 pt in English and 839 pt in Arabic, both with 34 pt clear; the fixture ticket 747 pt with 34 pt clear.
 
+**A condition on `ROW`: it is not a row height.** The letterhead lines, the title rows and the foot allowance are counted with
+`ROW` as well as the printed rows, so deriving the printed row from what is drawn and applying the same number to the other
+three over-counts them. That is deliberate to leave: the over-count is part of the 34 pt a ticket has, and taking it out would
+mean measuring three more things to buy back paper nobody has asked for. It stops being deliberate the moment something adds
+letterhead lines, title rows or a sixth block - at that point those counts are measured on a rendered ticket the way the row
+was, in that same change, and this paragraph is rewritten to say what they are. Until then, a ticket whose sheet runs longer
+than its ink is the over-count working, not a fault.
+
 **Leading.** react-pdf multiplies `lineHeight` by the font size when the style sets a `fontSize`, and by the font's own
 line box when the size is inherited. Cairo's line box is 1.875 em, which is why every document printed a line almost
 twice its size and a three-line invoice filled 72 % of a sheet. The two forms are named in `PRINT.leading`:
