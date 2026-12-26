@@ -12,7 +12,7 @@ A clinic's owner opens one screen and sees the day, the money and the patients, 
 
 ## 2. What exists on master, read at `c2a59b97`
 
-Every "confirmed" below was read from the file; every "missing" says how it was checked.
+Every "confirmed" below was read from the file; every "missing" says how it was checked. The report module, `shared/report-periods.ts` and this directory are **unchanged between `c2a59b97` and `9122591b`** - `git diff --stat` over those paths is empty - so these citations hold at current master, and the two merges between them (#853, #850) touch other modules.
 
 ### 2.1 Nine report routes, all clinic- and branch-scoped
 
@@ -28,7 +28,7 @@ Every "confirmed" below was read from the file; every "missing" says how it was 
 
 ### 2.3 The rows behind a figure are a CSV, not a drill-through
 
-- **Confirmed:** `report.csv.ts` exposes `CSV_PARTS`, `csvTable` and `buildCsv`, so a report can be exported part by part; the audit registry names `report` as an entity type for CSV downloads and prints (`audit.registry.ts`).
+- **Confirmed:** `report.csv.ts` exposes `csvTable` and `buildCsv`, and the parts a caller may ask for are `CSV_PARTS`, defined and exported in `report.constants.ts:24` - the CSV file names them only in the comment above `csvTable` (`report.csv.ts:298`), which validates the requested part against that constant rather than owning it. So a report can be exported part by part, and the parts are the same list the validator holds. The audit registry names `report` as an entity type for CSV downloads (`export`) and prints (`print`) (`audit.registry.ts:263-265`).
 
 ### 2.4 Nothing reads across clinics
 
