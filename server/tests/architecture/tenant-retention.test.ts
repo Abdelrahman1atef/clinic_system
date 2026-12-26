@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import {
+import { EXPIRES_WITH_PARENT,
   DELETE, EXPIRING, KEEP, RETENTION_CLASSES, delegateOf, modelInfo, organisationModels, retentionOf, retentionTable, tableOf,
 } from '../../src/shared/tenant-tables';
 
@@ -62,6 +62,21 @@ describe('tenant retention classification', () => {
       // a registry value written from `server/` would be `src/modules/...` and fail here first.
       expect(`${model}: ${rule.pruned_by}`).toMatch(/: server\/src\//);
       expect(fs.existsSync(path.resolve(root, rule.pruned_by as string))).toBe(true);
+    }
+  });
+
+  it('proves "expires with its parent" against the foreign key that has to cascade', () => {
+    // A row classified as a child is removed by the parent's cascade. If the key were RESTRICT the classification would be a claim nobody checked, and the
+    // rows would outlive their parent until someone noticed.
+    const schema = fs.readFileSync(path.resolve(__dirname, '../../prisma/schema.prisma'), 'utf8');
+    for (const [model, rule] of Object.entries(EXPIRES_WITH_PARENT)) {
+      expect(RETENTION_CLASSES).toContain(rule.class);
+      expect(rule.parent_model).toBeTruthy();
+      const block = schema.slice(schema.indexOf(`model ${model} {`));
+      const body = block.slice(0, block.indexOf('\n}'));
+      const parent = rule.parent_model as string;
+      const relation = new RegExp(`${parent.charAt(0).toLowerCase()}${parent.slice(1)}\\s+${parent}\\s+@relation\\([^)]*onDelete:\\s*Cascade`).test(body);
+      expect({ model, cascades: relation }).toEqual({ model, cascades: true });
     }
   });
 

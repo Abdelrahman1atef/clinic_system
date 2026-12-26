@@ -170,8 +170,8 @@
       ]
     },
     "renamed_index": {
-      "count": 50,
-      "sha256": "c7d5368d1afe6ae5d8a3dc53db4386f436a6584fb2cad9d6b879eb2e6e38d06c",
+      "count": 51,
+      "sha256": "c8fba51298846b75759adc3c9a97ea6fa73e4e913ab4eb436909e6795e50f3a9",
       "tables": [
         "accounting_accounts",
         "accounting_asset_schedule_lines",
@@ -192,6 +192,7 @@
         "cash_custody_movements",
         "cash_disbursements",
         "insurer_adjudications",
+        "notification_deliveries",
         "patient_advance_applications",
         "patient_advance_refunds",
         "patient_advance_reversals",
