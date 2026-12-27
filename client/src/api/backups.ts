@@ -89,6 +89,8 @@ export interface RestoreView {
   next_step: string | null;
   aside_database: string;
   aside_uploads_dir: string;
+  /** Set when a rollback left the clinic's own documents aside: the database is back and the documents are not (#905). */
+  documents_left_aside: string | null;
   documents_since_backup: number | null;
   api_ready: boolean | null;
   /** T092, owner decision 2026-12-26: a backup of the data as it was taken before the swap, and what came of it. */

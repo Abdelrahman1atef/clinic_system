@@ -824,9 +824,20 @@ const swapDocuments = async (deps: RestoreDeps, state: RunState): Promise<{ ok: 
   }
   const intoError = move(names.staging_dir, names.uploads_dir);
   if (intoError) {
-    // Put the clinic's own documents back before reporting: a clinic with no documents directory is worse than a failed restore.
-    move(names.aside_uploads_dir, names.uploads_dir);
-    return { ok: false, reason: 'documents-into-place', detail: intoError, nextStep: 'The clinic’s own documents were put back. The restored documents could not be put in place, and the message above is what the rename hit.' };
+    // 079 (#905): the move back is attempted once and its result is read, not assumed. On NTFS a rename needs DELETE on the directory being renamed, the
+    // right is granted on `Uploads` alone, and a directory created by renaming does not carry it - so this can fail, and when it does there is no live
+    // `Uploads` at all while the clinic's own documents sit aside. A message that says they were put back when they were not is the one thing a person
+    // must never be told wrongly; one branch, two outcomes, both true.
+    const backError = move(names.aside_uploads_dir, names.uploads_dir);
+    if (backError !== null || !fs.existsSync(names.uploads_dir)) {
+      return {
+        ok: false,
+        reason: 'documents-into-place',
+        detail: `${intoError}; putting the clinic's own documents back failed: ${backError ?? 'the move reported success but the Uploads folder is not there'}`,
+        nextStep: `The restored documents could not be moved into place and the clinic's own documents were NOT put back: there is no Uploads folder, and they are in ${names.aside_uploads_dir}. Follow the manual undo in docs/operations/clinic-recovery.md before the clinic is used.`,
+      };
+    }
+    return { ok: false, reason: 'documents-into-place', detail: intoError, nextStep: 'The clinic’s own documents were put back. Check nothing is holding the Uploads folder open, then start again.' };
   }
   step(deps, state, 'documents-swapped', names.aside_uploads_dir);
   return { ok: true };
@@ -941,7 +952,14 @@ const failedAfter = async (deps: RestoreDeps, state: RunState, failure: { reason
     });
     return { record, recordPath: archiveJournal(deps.config, record) };
   }
-  const record = finish(deps, state, outcome, outcome, { reason_code: failure.reason, detail: failure.detail, next_step: failure.nextStep });
+  // 079 (#905): the database came back; the documents did not move, because the account cannot rename a directory it did not create. The card renders
+  // `next_step` and the outcome label, so this is where a mixed state stops reading as "the clinic was put back as it was".
+  const documentsAside = has(state.record, 'rolled-back-documents') ? state.record.names.aside_uploads_dir : null;
+  const nextStep =
+    documentsAside === null
+      ? failure.nextStep
+      : `The database is back on the clinic's own data, but the clinic's own documents were NOT moved back: they are in ${documentsAside}, and the Uploads folder holds the backup's documents. Put them back by hand using docs/operations/clinic-recovery.md before the clinic is used.`;
+  const record = finish(deps, state, outcome, outcome, { reason_code: failure.reason, detail: failure.detail, next_step: nextStep });
   return { record, recordPath: archiveJournal(deps.config, record) };
 };
 
@@ -1152,6 +1170,12 @@ export interface RestoreView {
   next_step: string | null;
   aside_database: string;
   aside_uploads_dir: string;
+  /**
+   * Where the clinic's own documents are, when a rollback left them aside instead of moving them back (#905). Null when they are where they belong.
+   * The card needs it to say that the database and the documents are in different states - a screen that cannot say that has moved the truth from the
+   * wrong place to nowhere.
+   */
+  documents_left_aside: string | null;
   documents_since_backup: number | null;
   api_ready: boolean | null;
   space: RestoreSpace | null;
@@ -1174,6 +1198,7 @@ export const viewOf = (record: RestoreRecord): RestoreView => ({
   next_step: record.next_step,
   aside_database: record.names.aside_database,
   aside_uploads_dir: record.names.aside_uploads_dir,
+  documents_left_aside: has(record, 'rolled-back-documents') ? record.names.aside_uploads_dir : null,
   documents_since_backup: record.documents_since_backup,
   api_ready: record.api_ready,
   space: record.space,

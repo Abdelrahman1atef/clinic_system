@@ -177,21 +177,36 @@ describe('client locale catalogues (FR-019, FR-021)', () => {
   });
 
   it('references only keys that exist (every literal t("…") in src)', () => {
-    // 026 (T074): a literal two-segment key is checked against the union of every namespace's English keys —
-    // a file scoped to another namespace (`useTranslation('help')`) writes the same two-segment shape
-    // (`t('ui.title')`, `t('topics.register_patient.title')`) but means a different catalogue; `content.test.ts`
+    // 026 (T074): a literal key of any depth is checked against the union of every namespace's English keys —
+    // a file scoped to another namespace (`useTranslation('help')`) means a different catalogue, and `content.test.ts`
     // checks the `help` namespace's own ids precisely, so this scan only needs to not false-fail on them.
+    //
+    // Any depth, not two segments (#905): the scan used to match `[a-z]+\.[a-z_]+` only, so a three-segment key such as
+    // `clinic_data.restore.outcome.rolled-back_documents_aside` was invisible to it — and that key was written one level
+    // higher than the card reads it, which put the bare code `rolled-back` on the screen in the state the card exists to name.
+    // A locale check that cannot see the keys the app actually reads is testing the file, not the product.
     const unionKeys = new Set(enKeys);
     for (const ns of namespaceNames) {
       if (ns === 'translation') continue;
       for (const key of flatten(namespaceCatalogues[ns].en as Record<string, unknown>)) unionKeys.add(key);
     }
+    // A key counts as present when it is a leaf, when a plural or ordinal family of it is (`visitCategory.nth` ->
+    // `nth_ordinal_one`), or when it is a parent object a table reads as a header (`perio.research.measure`). Anything
+    // else is a string the app asks for and no catalogue has, which renders as the key itself on the screen.
+    const present = (key: string): boolean => {
+      if (unionKeys.has(key)) return true;
+      for (const candidate of unionKeys) {
+        if (candidate.startsWith(`${key}_`)) return true;
+        if (candidate.startsWith(`${key}.`)) return true;
+      }
+      return false;
+    };
     const missing: string[] = [];
     for (const file of walk(srcDir)) {
       const content = fs.readFileSync(file, 'utf8');
-      for (const m of content.matchAll(/\bt\(\s*['"]([a-z_]+\.[a-z_]+)['"]/g)) {
+      for (const m of content.matchAll(/\bt\(\s*['"]([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+)['"]/g)) {
         // A counted text exists as its plural family (`key_other`).
-        if (!unionKeys.has(m[1]) && !unionKeys.has(`${m[1]}_other`)) missing.push(`${path.relative(srcDir, file)} → ${m[1]}`);
+        if (!present(m[1])) missing.push(`${path.relative(srcDir, file)} → ${m[1]}`);
       }
     }
     expect(missing).toEqual([]);

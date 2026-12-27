@@ -125,9 +125,18 @@ export const RestoreCard = ({
 
       {view && !view.in_progress && view.outcome && (
         <Alert variant={view.outcome === 'completed' ? 'info' : 'error'}>
-          <strong>{t(`clinic_data.restore.outcome.${view.outcome}`, { defaultValue: view.outcome })}</strong>{' '}
+          {/* A rollback puts the database back; after #905 it does not put the documents back. "The clinic was put back as it was" is false in exactly
+              the case this outcome exists for, so a mixed state gets its own sentence and names the folder the clinic's own documents are in. */}
+          <strong>
+            {view.outcome === 'rolled-back' && view.documents_left_aside
+              ? // The key is written out, not built from `view.outcome`: a literal is a key the locale check can see, and a built one is how this
+                // sentence sat one level above where the card read it and put the bare code `rolled-back` on the screen (#905).
+                t('clinic_data.restore.outcome.rolled-back_documents_aside')
+              : t(`clinic_data.restore.outcome.${view.outcome}`, { defaultValue: view.outcome })}
+          </strong>{' '}
           {t('clinic_data.restore.record_line', { when: when(view.point_in_time), operator: view.operator })}
           {view.aside_database ? ` ${t('clinic_data.restore.kept_as', { database: view.aside_database })}` : ''}
+          {view.documents_left_aside ? ` ${t('clinic_data.restore.documents_left_aside', { path: view.documents_left_aside })}` : ''}
           {view.documents_since_backup !== null ? ` ${t('clinic_data.restore.documents_kept', { count: view.documents_since_backup })}` : ''}
           {freshBackupLine}
           {view.next_step ? ` ${view.next_step}` : ''}

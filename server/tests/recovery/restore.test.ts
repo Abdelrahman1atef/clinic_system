@@ -441,7 +441,75 @@ describe('a restore that must not touch the clinic', () => {
     const statements = run.sql.map((entry) => entry.statement);
     expect(statements.some((s) => /RENAME TO "clinic_system__failed_restore_/.test(s))).toBe(true);
     expect(statements.some((s) => /RENAME TO "clinic_system"/.test(s))).toBe(true);
+    // This fixture has no `Uploads`, so the line below would pass whether the documents were moved or not. The case after it is the one that can tell.
     expect(fs.existsSync(record.names.aside_uploads_dir)).toBe(false);
+  });
+
+  it("rolls the database back and leaves the clinic's own documents aside, saying where they are", async () => {
+    // #905: the rollback puts the database back and does not move the documents, because the recovery account cannot rename a directory it did not
+    // create. A record that read "put back as it was" over this state would be the lie the whole change exists to remove.
+    fs.mkdirSync(path.join(dataRoot, 'Uploads'), { recursive: true });
+    fs.writeFileSync(path.join(dataRoot, 'Uploads', 'clinic-own.pdf'), 'patient data from before the restore');
+    const run = harness({ sql: (statement) => (/FROM "installation_states"/.test(statement) ? { code: 1, stdout: '', stderr: 'FATAL: password authentication failed\n' } : undefined) });
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.phase).toBe('rolled-back');
+    // The clinic's own document is still in the aside folder, untouched, and the live directory was not renamed a second time.
+    expect(fs.existsSync(path.join(record.names.aside_uploads_dir, 'clinic-own.pdf'))).toBe(true);
+    expect(fs.existsSync(record.names.uploads_dir)).toBe(true);
+    expect(fs.existsSync(`${record.names.uploads_dir}.failed-restore-20261225t210000z`)).toBe(false);
+    // The step carries the path, and the record and the view agree about it.
+    const step = record.steps.find((entry) => entry.name === 'rolled-back-documents');
+    expect(step?.detail).toContain(record.names.aside_uploads_dir);
+    expect(viewOf(record).documents_left_aside).toBe(record.names.aside_uploads_dir);
+    // The sentence the card renders says the database came back and the documents did not, and names the folder.
+    expect(record.next_step).toContain('database is back');
+    expect(record.next_step).toContain(record.names.aside_uploads_dir);
+    expect(record.next_step).not.toContain('put back as it was');
+  });
+
+  it('does not claim the documents were put back when the swap cannot put them back', async () => {
+    // The other branch that used to lie: the second rename of the swap fails, the move back is attempted, and it fails too - so there is no live
+    // `Uploads` at all. The message must say that, not "the clinic's own documents were put back".
+    fs.mkdirSync(path.join(dataRoot, 'Uploads'), { recursive: true });
+    fs.writeFileSync(path.join(dataRoot, 'Uploads', 'clinic-own.pdf'), 'patient data from before the restore');
+    const run = harness();
+    const uploads = run.deps.config.uploadsDir;
+    const real = fs.renameSync.bind(fs);
+    const spy = jest.spyOn(fs, 'renameSync').mockImplementation(((from: fs.PathLike, to: fs.PathLike) => {
+      if (String(to) === uploads) throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+      return real(from, to);
+    }) as typeof fs.renameSync);
+    try {
+      const { record } = await runRestore(run.deps, input);
+      expect(record.reason_code).toBe('documents-into-place');
+      expect(fs.existsSync(uploads)).toBe(false);
+      expect(record.next_step).toContain('NOT put back');
+      expect(record.next_step).toContain(record.names.aside_uploads_dir);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('says the documents were put back when the move back does succeed', async () => {
+    // One message, two outcomes, both true: when the account can rename the aside copy back, the sentence says so.
+    fs.mkdirSync(path.join(dataRoot, 'Uploads'), { recursive: true });
+    fs.writeFileSync(path.join(dataRoot, 'Uploads', 'clinic-own.pdf'), 'patient data from before the restore');
+    const run = harness();
+    const real = fs.renameSync.bind(fs);
+    const spy = jest.spyOn(fs, 'renameSync').mockImplementation(((from: fs.PathLike, to: fs.PathLike) => {
+      if (String(from).endsWith('-documents')) throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+      return real(from, to);
+    }) as typeof fs.renameSync);
+    try {
+      const { record } = await runRestore(run.deps, input);
+      expect(record.reason_code).toBe('documents-into-place');
+      expect(fs.existsSync(path.join(record.names.uploads_dir, 'clinic-own.pdf'))).toBe(true);
+      expect(record.next_step).toContain('were put back');
+      expect(record.next_step).not.toContain('NOT put back');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('does not roll back a restore whose data is verified but whose activation failed', async () => {

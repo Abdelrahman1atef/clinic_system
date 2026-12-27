@@ -4943,7 +4943,8 @@
       "col_rate": "VAT % | الضريبة %",
       "col_vat": "VAT | الضريبة",
       "col_total": "Total | الإجمالي",
-      "total_taxable": "Total taxable amount | إجمالي المبلغ الخاضع للضريبة"
+      "total_taxable": "Total taxable amount | إجمالي المبلغ الخاضع للضريبة",
+      "buyer": "Buyer"
     },
     "overview": {
       "title": "Overview",
@@ -7670,7 +7671,8 @@
       "outcome": {
         "completed": "Restore completed.",
         "rolled-back": "Restore failed and the clinic was put back as it was.",
-        "failed": "Restore did not complete."
+        "failed": "Restore did not complete.",
+        "rolled-back_documents_aside": "Restore failed. The database is back on the clinic’s own data, but the documents are not."
       },
       "scope": {
         "database_only": "database only",
@@ -7684,7 +7686,8 @@
         "no-backups": "There are no backups on the disk to restore from.",
         "no-verifiable-backup": "No backup on the disk has a manifest, so none of them can be verified before it replaces the clinic's data.",
         "service-unavailable": "The backup service on this machine is not answering."
-      }
+      },
+      "documents_left_aside": "The clinic’s own documents were not moved back; they are in {{path}}. Put them back before the clinic is used - the steps are in docs/operations/clinic-recovery.md."
     }
   },
   "tenant_host": {

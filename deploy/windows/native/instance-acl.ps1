@@ -121,7 +121,8 @@ function Get-RightsMask {
   # read entry and disappears from the set without a word.
   $bits = @{ 'F' = 0x1F01FF; 'M' = 0x1301BF; 'RX' = 0x1200A9; 'R' = 0x120089; 'W' = 0x120116; 'D' = 0x10000 }
   $mask = 0
-  foreach ($letter in @('RX', 'F', 'M', 'W', 'R')) {
+  # `D` is in the list as well as the table: a mapping the loop never reads is a permission that scores zero while looking supported (#905).
+  foreach ($letter in @('RX', 'F', 'M', 'W', 'R', 'D')) {
     if ($Rights -match ('(?<![A-Z])' + $letter + '(?![A-Z])')) { $mask = $mask -bor $bits[$letter] }
   }
   return $mask
@@ -316,14 +317,23 @@ function Grant-ObjectDeleteOnObject {
   try { $output = & icacls.exe @icaclsArgs 2>&1 | ForEach-Object { "$_" } }
   finally { $ErrorActionPreference = $previous }
   if ($LASTEXITCODE -ne 0) { throw ('icacls ' + $Path + ' /grant ' + $Account + ':(D) failed: ' + ($output -join "`n")) }
-  # Read back rather than assumed: an ACE that did not land is a restore that fails at the swap, which is where this started.
+  # Read back rather than assumed: an ACE that did not land is a restore that fails at the swap, which is where this started. The check is two-sided,
+  # because "did the ACE land" cannot tell a delete on this directory from a delete that reaches every file inside it - which is the capability the
+  # read-only ACL exists to withhold (#905).
   $sid = Get-PrincipalSid $Account
-  $landed = @((Get-Acl -LiteralPath $Path).Access | Where-Object {
+  $deleteRight = [System.Security.AccessControl.FileSystemRights]::Delete
+  $deleteChild = [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles
+  $ours = @((Get-Acl -LiteralPath $Path).Access | Where-Object {
     if ($_.IsInherited -or $_.AccessControlType -ne 'Allow') { return $false }
     $ruleSid = try { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value.ToUpperInvariant() } catch { '' }
-    ($ruleSid -eq $sid) -and ((($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Delete) -ne 0))
+    ($ruleSid -eq $sid) -and ((($_.FileSystemRights -band $deleteRight) -ne 0))
   })
-  if ($landed.Count -eq 0) { throw ('the delete grant for ' + $Account + ' did not land on ' + $Path) }
+  if ($ours.Count -eq 0) { throw ('the delete grant for ' + $Account + ' did not land on ' + $Path) }
+  $travels = @($ours | Where-Object {
+    ($_.InheritanceFlags -ne [System.Security.AccessControl.InheritanceFlags]::None) -or
+    ((($_.FileSystemRights -band $deleteChild)) -ne 0)
+  })
+  if ($travels.Count -gt 0) { throw ('the delete grant for ' + $Account + ' on ' + $Path + ' inherits, so it would reach the files inside: ' + (($travels | ForEach-Object { $_.FileSystemRights.ToString() + ' / ' + $_.InheritanceFlags.ToString() }) -join '; ')) }
 }
 
 <#

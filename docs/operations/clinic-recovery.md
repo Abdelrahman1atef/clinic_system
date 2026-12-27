@@ -164,7 +164,7 @@ What it does, in order, and why that order:
 | The process dies before the archive was verified, after a rename | the next start puts the previous database back and records `rolled-back`. |
 | The process dies between a statement and the line that records it | the next start asks the server what is actually there rather than trusting the journal: a rename that happened is kept and the restore is finished, one that left the live name empty is undone. |
 | The next start cannot put the previous database back | the record says `rollback-incomplete` and the clinic is told plainly that it is **not** on its own data, with the name the previous database is kept under. |
-| The restored copy does not answer as the application role | rolled back automatically: the restored copy is kept as `<database>__failed_restore_<stamp>`, the previous database takes the live name back, the documents are put back. |
+| The restored copy does not answer as the application role | rolled back automatically: the restored copy is kept as `<database>__failed_restore_<stamp>` and the previous database takes the live name back. **The documents are not put back**: `Uploads` holds the backup's documents and the clinic's own stay in `Uploads.pre-restore-<stamp>`. The record and the card name that folder, because the clinic is then on its old database with the backup's documents - see *Putting the clinic's own documents back by hand* below. |
 | The data verified but activation failed | no rollback - the record says the clinic is restored and read-only, and names `clinic-recovery activate` as the next step. |
 
 ### Getting a record back out of the kept copy
@@ -190,6 +190,33 @@ connection without the tenant set sees nothing and that is not evidence the row 
 `Uploads.pre-restore-<stamp>` beside the live `Uploads`, and they are ordinary files.
 
 Nothing in the product reads this copy yet: the last restore's record names it, and older ones are only on the disk.
+
+### Putting the clinic's own documents back by hand
+
+The rollback puts the **database** back and does not move the documents: renaming a directory on NTFS needs DELETE on that directory, the recovery
+service's account is given that right on `Uploads` alone, and a directory created by renaming does not carry the grant with it. So when a rollback
+leaves the clinic's own documents in `Uploads.pre-restore-<stamp>`, putting them back is a written procedure, done by a Windows administrator, not
+something the service attempts and fails at while a clinic waits.
+
+Do this when the record's outcome is `rolled-back` and its `next_step` names a `Uploads.pre-restore-<stamp>` folder - or when the card says the database
+is back and the documents are not. The folder name is in the record (`names.aside_uploads_dir`) and on the card. Do **not** do it for a `completed` restore.
+
+```powershell
+# 1. Stop the application, so nothing is writing into Uploads while it moves.
+#    (Services > Kelancare API > Stop, or: Stop-Service -Name KelancareApi)
+
+# 2. Keep what is there now as evidence, under its own name. It is the backup's documents, not the clinic's.
+Rename-Item "C:\ProgramData\Kelancare\Uploads" "Uploads.restored-20261225t210000z"
+
+# 3. Put the clinic's own documents back in the live place.
+Rename-Item "C:\ProgramData\Kelancare\Uploads.pre-restore-20261225t210000z" "Uploads"
+
+# 4. Start the application and open one document from before the restore: it must open, and a document created after
+#    the backup must be gone. Only then remove the folder from step 2.
+```
+
+The restore record stays `rolled-back` afterwards; it describes what the service did, not what a person did by hand. If step 3 fails because the folder
+is in use, stop the application fully and check no file in it is open - the same reason the swap refuses to run while the folder is held.
 
 ### The copies it keeps
 

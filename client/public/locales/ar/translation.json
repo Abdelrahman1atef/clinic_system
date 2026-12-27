@@ -5023,7 +5023,8 @@
       "col_rate": "VAT % | الضريبة %",
       "col_vat": "VAT | الضريبة",
       "col_total": "Total | الإجمالي",
-      "total_taxable": "Total taxable amount | إجمالي المبلغ الخاضع للضريبة"
+      "total_taxable": "Total taxable amount | إجمالي المبلغ الخاضع للضريبة",
+      "buyer": "المشتري"
     },
     "overview": {
       "title": "نظرة عامة",
@@ -7846,7 +7847,8 @@
       "outcome": {
         "completed": "الرجوع تم.",
         "rolled-back": "الرجوع فشل والعيادة رجعت زي ما كانت.",
-        "failed": "الرجوع ما تمش."
+        "failed": "الرجوع ما تمش.",
+        "rolled-back_documents_aside": "الاستعادة فشلت. قاعدة البيانات رجعت على بيانات العيادة، لكن المستندات لأ."
       },
       "scope": {
         "database_only": "قاعدة البيانات بس",
@@ -7860,7 +7862,8 @@
         "no-backups": "مفيش نسخ على القرص ينفع الرجوع منها.",
         "no-verifiable-backup": "مفيش نسخة على القرص معاها بيان، فمفيش واحدة تنفع تتحقق قبل ما تستبدل بيانات العيادة.",
         "service-unavailable": "خدمة النسخ الاحتياطي على الجهاز مش بترد."
-      }
+      },
+      "documents_left_aside": "مستندات العيادة ما رجعتش مكانها؛ موجودة في {{path}}. رجّعها قبل ما العيادة تشتغل - الخطوات في docs/operations/clinic-recovery.md."
     }
   },
   "tenant_host": {
