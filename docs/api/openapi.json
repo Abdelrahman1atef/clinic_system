@@ -8215,6 +8215,10 @@
                   "duration": {
                     "type": "integer"
                   },
+                  "expected_updated_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
                   "notes": {
                     "type": "string"
                   },
@@ -8251,10 +8255,6 @@
                   },
                   "type": {
                     "type": "string"
-                  },
-                  "updated_at": {
-                    "type": "string",
-                    "format": "date-time"
                   }
                 }
               }
@@ -20373,6 +20373,10 @@
                   "encounter_id": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "expected_updated_at": {
+                    "type": "string",
+                    "format": "date-time"
                   },
                   "notes": {
                     "type": "string"

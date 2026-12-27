@@ -4,7 +4,7 @@ import { linkVisitToPlan, sessionsOfPlan } from './treatment-plan.sessions';
 import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
-import { assertCurrent, expectedVersion, staleWrite, isCurrent, requiredVersion } from '../../shared/version';
+import { assertCurrent, staleWrite, isCurrent, requiredVersion } from '../../shared/version';
 import { money, roundMoney } from '../../shared/money';
 import { surfacesFor, dedupeSurfaces } from '../../shared/teeth';
 import * as repo from './treatment-plan.repository';

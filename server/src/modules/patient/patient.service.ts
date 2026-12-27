@@ -11,7 +11,7 @@ import { canonicalPhone, patientPhoneSearchNeedles } from '../../shared/phone';
 import * as patientRepository from './patient.repository';
 import * as branchService from '../branch/branch.service';
 import { nextSequence } from '../../shared/sequence';
-import { assertCurrent, expectedVersion, staleWrite, requiredVersion } from '../../shared/version';
+import { assertCurrent, staleWrite, requiredVersion } from '../../shared/version';
 import { isoDate, parseDate } from '../../shared/time';
 import { loadTimeline, registerTimelineSource, timelineTypes, type TimelinePage, type TimelineViewer } from './patient.timeline';
 import { buildSummary, type SummaryViewer } from './patient.summary';
