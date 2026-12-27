@@ -354,7 +354,10 @@ Function ClinicPageCreate
       ; without running the whole installer - has no header, and an unconditional `Call` there is a runtime error ("resolving install function
       ; ClinicAppointPageHeader") rather than a page. Asked for by address, the page works either way and loses nothing but its heading in a pass that
       ; never shows one.
-      GetFunctionAddress $R9 ClinicAppointPageHeader
+      ;
+      ; The name is quoted on purpose: a bare name is resolved while the script is assembled, so the same error came back from `GetFunctionAddress` and the
+      ; guard never ran. A quoted string is looked up at run time, which is the whole point of asking.
+      GetFunctionAddress $R9 "ClinicAppointPageHeader"
       ${If} $R9 != 0
         Call ClinicAppointPageHeader
       ${EndIf}
@@ -394,7 +397,7 @@ Function ClinicPageCreate
     ; The specialty is asked on the page after this one, and it reads this: a clinic that was not asked for is not asked its specialty again either.
     StrCpy $ClinicHasOwner ""
     DetailPrint "This computer already runs a clinic; this setup updates the program and keeps it."
-    GetFunctionAddress $R9 ClinicUpgradePageHeader
+    GetFunctionAddress $R9 "ClinicUpgradePageHeader"
     ${If} $R9 != 0
       Call ClinicUpgradePageHeader
     ${EndIf}
