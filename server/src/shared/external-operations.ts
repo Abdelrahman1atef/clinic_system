@@ -68,38 +68,27 @@ export const open = async (input: OpenInput, c?: Client): Promise<{ operation: O
   if (existing) return { operation: existing, created: false };
 
   // Check-then-insert is a race, and a timeout is exactly what makes two overlapping calls likely: the first request may still be in flight when the
-  // caller retries. So the insert is allowed to lose the race and re-read the winner rather than surface a raw unique violation to the caller.
-  // The create and its opening row are one transaction: an operation whose `history()` does not begin at `pending` is the same defect as a state
+  // caller retries. The insert that loses waits for the winner and then does nothing (`ON CONFLICT DO NOTHING`), so the read below finds the winner.
+  // Catching the unique violation instead cannot work inside the caller's transaction: PostgreSQL aborts it on the first error (#833).
+  // The insert and its opening row are one transaction: an operation whose `history()` does not begin at `pending` is the same defect as a state
   // change with no trail, and a failure between two statements is exactly how it happens.
-  const insert = async (tx: Client): Promise<Operation> => {
-    const row = await client(tx).externalOperation.create({
-      data: {
+  const insert = async (tx: Client): Promise<{ operation: Operation; created: boolean }> => {
+    const { count } = await tx.externalOperation.createMany({
+      data: [{
         organization_id: input.organization_id,
         kind: input.kind,
         idempotency_key: input.idempotency_key,
         provider: input.provider,
         request_digest: input.request_digest ?? null,
-      },
-      select: { ...select, organization_id: true },
+      }],
+      skipDuplicates: true,
     });
-    await record(row, null, 'pending', 'opened', null, null, tx);
-    return row;
+    const row = await tx.externalOperation.findUniqueOrThrow({ where, select: { ...select, organization_id: true } });
+    if (count === 1) await record(row, null, 'pending', 'opened', null, null, tx);
+    return { operation: row, created: count === 1 };
   };
-
-  try {
-    const created = c ? await insert(c) : await db.$transaction(insert);
-    return { operation: created, created: true };
-  } catch (error) {
-    if (!isUniqueViolation(error)) throw error;
-    const winner = await client(c).externalOperation.findUnique({ where, select: { ...select, organization_id: true } });
-    if (!winner) throw error;
-    return { operation: winner, created: false };
-  }
+  return c ? insert(c) : db.$transaction(insert);
 };
-
-/** P2002: the unique key was taken between the read and the write. Anything else is a real failure and is rethrown. */
-const isUniqueViolation = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && (error as { code?: string }).code === 'P2002';
 
 const current = async (id: string, organization_id: string, c?: Client) => {
   const row = await client(c).externalOperation.findFirst({ where: { id, organization_id }, select: { ...select, organization_id: true } });

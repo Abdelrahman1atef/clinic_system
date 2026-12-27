@@ -1,5 +1,7 @@
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin } from '../setup/auth';
+import { overlap } from '../setup/overlap';
+import db from '../../src/config/db';
 import { runAsOrganization } from '../../src/shared/request-context';
 import * as ops from '../../src/shared/external-operations';
 
@@ -64,30 +66,37 @@ describe('external operation tracking (T041)', () => {
     expect(trail[2].reason).toContain('never received it');
   });
 
-  it('a second open that races an uncommitted insert loses on the unique index and re-reads the winner', async () => {
-    // The interleaving is forced rather than hoped for: the first insert is held open inside its transaction, so the second caller reaches the
-    // unique index while the row is still uncommitted and blocks there. Releasing the first then makes the second fail with P2002 - which is the
-    // branch under test. Without the catch it throws, and with the catch it re-reads the winner.
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    const key = 'race-forced-1';
+  // The first insert is held open until the database reports the second one waiting on it, so the race is made and not hoped for.
+  const race = (key: string, second: (input: ops.OpenInput) => Promise<Awaited<ReturnType<typeof ops.open>>>, end: 'commit' | 'rollback' = 'commit') => {
     const input = { organization_id: ctx.organizationId, kind: 'message' as const, idempotency_key: key, provider: 'whatsapp' };
+    return overlap((tx) => tx.externalOperation.create({ data: input, select: { id: true } }), () => second(input), end);
+  };
+  const inTransaction = (input: ops.OpenInput) => as(() => db.$transaction(async (tx) => {
+    const result = await ops.open(input, tx);
+    // The caller's own write after it, which is why a caller passes its transaction at all.
+    await tx.branch.update({ where: { id: ctx.branchId }, data: { name: `after ${input.idempotency_key}` } });
+    return result;
+  }));
 
-    const first = prisma.$transaction(async (tx) => {
-      const row = await tx.externalOperation.create({ data: { ...input }, select: { id: true } });
-      await held;
-      return row.id;
-    });
-    await new Promise((r) => setTimeout(r, 100));
-
-    const loser = as(() => ops.open(input));
-    await new Promise((r) => setTimeout(r, 100));
-    release();
-    const firstId = await first;
-    // Without the catch this promise rejects with P2002 - the branch is the whole point of the case. With it, the loser resolves to the winner.
-    const result = await loser;
-    expect({ created: result.created, sameRow: result.operation.id === firstId }).toEqual({ created: false, sameRow: true });
+  it.each([
+    ['on its own', 'race-alone', (input: ops.OpenInput) => as(() => ops.open(input))],
+    ['inside the caller\'s transaction (#833)', 'race-in-tx', inTransaction],
+  ])('a second open that races an uncommitted insert finds the winner: %s', async (_where, key, second) => {
+    const { first, second: loser } = await race(key, second);
+    expect({ created: loser.created, id: loser.operation.id }).toEqual({ created: false, id: first!.id });
     expect(await prisma.externalOperation.count({ where: { organization_id: ctx.organizationId, idempotency_key: key } })).toBe(1);
+    expect(await as(() => ops.history(loser.operation.id, ctx.organizationId))).toEqual([]);
+  });
+
+  it('keeps the caller\'s transaction usable after losing the race (#833)', async () => {
+    await race('race-then-write', inTransaction);
+    expect((await prisma.branch.findUniqueOrThrow({ where: { id: ctx.branchId } })).name).toBe('after race-then-write');
+  });
+
+  it('opens the operation itself, with its trail, when the insert it waited for is rolled back', async () => {
+    const { second } = await race('race-rolled-back', inTransaction, 'rollback');
+    expect(second.created).toBe(true);
+    expect((await as(() => ops.history(second.operation.id, ctx.organizationId))).map((row) => row.to_state)).toEqual(['pending']);
   });
 
   it('counts an attempt only against its own clinic\'s operation', async () => {
@@ -102,11 +111,11 @@ describe('external operation tracking (T041)', () => {
   });
 
   it('lists what is unsettled, and another clinic sees none of it', async () => {
-    // What is unsettled after the cases above: `msg-1` never left pending, `pay-1` is uncertain, `race-forced-1` was opened by the race case and
-    // `attempt-1` by the scoping case - all four never finished. `inv-1` was resolved by the callback, `wh-1` was abandoned and `done-1` failed - all settled, so none belongs on a list an operator
+    // What is unsettled after the cases above: `msg-1` never left pending, `pay-1` is uncertain, the `race-` keys were opened by the race cases and
+    // `attempt-1` by the scoping case - none of them finished. `inv-1` was resolved by the callback, `wh-1` was abandoned and `done-1` failed - all settled, so none belongs on a list an operator
     // works through.
     const mine = await as(() => ops.unresolved(ctx.organizationId));
-    expect(mine.map((o) => o.idempotency_key).sort()).toEqual(['attempt-1', 'msg-1', 'pay-1', 'race-forced-1']);
+    expect(mine.map((o) => o.idempotency_key).sort()).toEqual(['attempt-1', 'msg-1', 'pay-1', 'race-alone', 'race-in-tx', 'race-rolled-back', 'race-then-write']);
 
     const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other clinic', email: 'ops-other@test.clinic', phone: '+201000000077' } });
     const theirs = await runAsOrganization(other.id, () => ops.unresolved(other.id));
