@@ -3,6 +3,8 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, createUserWithRoles, loginAs, seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
+import { zoneOffUtcDay } from '../setup/clinic-day';
+import { dateInZone } from '../../src/shared/time';
 
 /**
  * v1.63.16 (062 export quality, tranche 1: plumbing; MVP section 16 rule 17): the server half - the browser may read the file name (CORS exposes `Content-Disposition`), a CSV is served as
@@ -12,7 +14,8 @@ describe('export plumbing (062 tranche 1)', () => {
   let ctx: SeededContext;
   let ownerToken: string;
   let patientId: string;
-  const today = new Date().toISOString().slice(0, 10);
+  const zone = zoneOffUtcDay();
+  const today = dateInZone(new Date(), zone);
 
   const send = (token: string, body: Record<string, unknown>) => request(app).post('/api/v1/report-events').set(bearer(token)).send(body);
 
@@ -20,6 +23,7 @@ describe('export plumbing (062 tranche 1)', () => {
     await resetDb();
     await startAudit();
     ctx = await seedOrgBranchAdmin();
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { timezone: zone } });
     ownerToken = await loginAs(app);
     patientId = (await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'P-PLUMB-1', first_name: 'Plumb', last_name: 'Patient', phone: '+966500009911' } })).id;
     const chart = await request(app).post(`/api/v1/patients/${patientId}/dental-chart`).set(bearer(ownerToken)).send({ chart_type: 'adult' });

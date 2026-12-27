@@ -10,10 +10,10 @@ export const createReportEvent = async (req: Request, res: Response) => {
   return noContentResponse(res);
 };
 
-/** `<stem>-<parts>-<YYYY-MM-DD>.csv`: the file number or the stem says whose, the parts say what, the day says when. A stored file number is made safe for a file name. */
-const exportFileName = (stem: string, parts: readonly string[]): string => {
+/** `<stem>-<parts>-<YYYY-MM-DD>.csv`: the file number or the stem says whose, the parts say what, the clinic's day says when. A stored file number is made safe for a file name. */
+const exportFileName = async (req: Request, stem: string, parts: readonly string[]): Promise<string> => {
   const safe = (text: string) => text.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, '');
-  return `${safe(stem)}-${parts.map(safe).join('+')}-${new Date().toISOString().slice(0, 10)}.csv`;
+  return `${safe(stem)}-${parts.map(safe).join('+')}-${await clinicalExchangeService.exportDay(currentUser(req).organization_id)}.csv`;
 };
 
 const partsOf = (raw: unknown): ExportPart[] => {
@@ -37,7 +37,7 @@ export const exportPatient = async (req: Request, res: Response) => {
       mimeType: 'text/csv; charset=utf-8',
       // A pseudonymised file must not carry the patient's id anywhere, the download name included - and it is the service that says whether the file was anonymised (a role may be held to it) (C4-20 review).
       // An identified file is named by the file number (never the patient's UUID), the parts and the day.
-      fileName: exportFileName(result.anonymised ? 'clinical-export-anonymised' : `clinical-export-${result.patient_number}`, query.parts),
+      fileName: await exportFileName(req, result.anonymised ? 'clinical-export-anonymised' : `clinical-export-${result.patient_number}`, query.parts),
       inline: false,
     });
   }
@@ -57,7 +57,7 @@ export const exportCohort = async (req: Request, res: Response) => {
       stream: Readable.from(buf),
       size: buf.length,
       mimeType: 'text/csv; charset=utf-8',
-      fileName: exportFileName('cohort-export', [req.body.kind ?? 'chart']),
+      fileName: await exportFileName(req, 'cohort-export', [req.body.kind ?? 'chart']),
       inline: false,
     });
   }

@@ -4,7 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
-import { createAppointment, seedCycleContext, type CycleContext } from '../cycle/fixtures';
+import { createAppointment, seedCycleContext, today, type CycleContext } from '../cycle/fixtures';
 
 /**
  * Owner 2026-10-23 (MVP v1.37 §8 rule 23): the desk's walk-in check-in never depends on the clock, the clinic's hours, a
@@ -60,8 +60,7 @@ describe('appointments: walk-in check-in (§8 rule 23)', () => {
   it('is never refused by the clinic\'s hours, a holiday today or the doctor\'s schedule', async () => {
     await prisma.workingHours.deleteMany({ where: { branch_id: ctx.branchId } });
     await prisma.providerSchedule.deleteMany({ where: { branch_id: ctx.branchId } });
-    const today = new Date();
-    await prisma.holiday.create({ data: { branch_id: ctx.branchId, name: 'Walk-in test closure', date: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())), is_recurring: false } });
+    await prisma.holiday.create({ data: { branch_id: ctx.branchId, name: 'Walk-in test closure', date: new Date(today()), is_recurring: false } });
     const res = await walkIn(ctx.receptionist.token, { patient_id: patientId, provider_id: ctx.doctor.id });
     expect(res.status).toBe(201);
     expect(res.body.data.status).toBe('checked_in');

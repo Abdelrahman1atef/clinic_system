@@ -80,6 +80,9 @@ export const findMany = async (filters: AuditFilters, skip: number, take: number
 
 export const count = (filters: AuditFilters) => prisma.auditLog.count({ where: whereOf(filters) });
 
+export const findOrganizationTimezone = (organization_id: string) =>
+  prisma.organization.findUniqueOrThrow({ where: { id: organization_id }, select: { timezone: true } });
+
 /** 021 US2: the update trail of several records of one type, oldest first, with who made each change. */
 export const findUpdatesOf = (organization_id: string, entity_type: string, entity_ids: readonly string[]) =>
   prisma.auditLog.findMany({

@@ -22,7 +22,9 @@ describe('dev clock (client, development only)', () => {
     vi.mocked(devClockApi.getClock).mockResolvedValue({ offset_ms: 3 * DAY, now: '', today: '' });
     expect(await installDevClock()).toBe(3 * DAY);
     expect(clientClockOffset()).toBe(3 * DAY);
-    expect(Date.now() - RealDate.now()).toBeGreaterThanOrEqual(3 * DAY);
+    // #727: the real clock is read first. Read second, it can already be a millisecond on, and the difference comes out short.
+    const real = RealDate.now();
+    expect(Date.now() - real).toBeGreaterThanOrEqual(3 * DAY);
     expect(new Date(0).getTime()).toBe(0);
     expect(new Date() instanceof Date).toBe(true);
   });
