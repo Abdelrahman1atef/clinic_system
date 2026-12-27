@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Card, Input, PageHeader, Select, Skeleton, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from '../ui';
+import { Alert, Button, Card, Checkbox, Input, PageHeader, Select, Skeleton, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from '../ui';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useConfirm } from '../../hooks/useConfirm';
+import { useCurrency } from '../../hooks/useCurrency';
+import { useAccountantView } from '../../hooks/useAccountantView';
+import { accountingCellText, visibleAccountingColumns } from '../../utils/accountingCell';
 import { saveBlob } from '../../utils/download';
 import * as accounting from '../../api/accounting';
 
@@ -11,7 +13,10 @@ const currentMonth = () => { const now = new Date(); return `${now.getFullYear()
 const monthEnd = (month: string) => { const [year, number] = month.split('-').map(Number); return new Date(Date.UTC(year, number, 0)).toISOString().slice(0,10); };
 
 export default function AccountingReports() {
-  const { t } = useTranslation(); const { can } = usePermissions();
+  const { t, i18n } = useTranslation(); const { can } = usePermissions();
+  const { currency } = useCurrency();
+  const { fullBook, toggle: toggleFullBook } = useAccountantView();
+  const language = i18n.language;
   const { confirm, confirmDialog } = useConfirm();
   const [month, setMonth] = useState(currentMonth()); const [from, setFrom] = useState(currentMonth()); const [through, setThrough] = useState(monthEnd(currentMonth()));
   const [kind, setKind] = useState<accounting.AccountingStatementKind>('trial_balance');
@@ -86,13 +91,15 @@ export default function AccountingReports() {
             <Button type="button" variant="secondary" disabled={working || reason.trim().length < 3} onClick={() => void reopenPeriod()}>{t('accounting.reports_workspace.reopen')}</Button></>}</div>
       </Card>}
       {report && <Card className="overflow-x-auto p-4"><h2 className="mb-3 font-semibold">{t(`accounting.reports_workspace.${kind}`)} · {report.from ?? t('accounting.reports_workspace.all_time')} – {report.through}</h2>
-        {report.rows.length ? <Table numbered={false}><TableHead><TableRow>{Object.keys(report.rows[0]).map((key) => <TableHeaderCell key={key}>{t(`accounting.reports_workspace.columns.${key}`, { defaultValue: key })}</TableHeaderCell>)}</TableRow></TableHead>
-          <TableBody>{report.rows.map((row,index) => <TableRow key={`${row.account_id ?? row.dimension_id ?? row.line_id ?? row.code}-${index}`}>{Object.entries(row).map(([key,value]) => <TableCell key={key}>
-            {Array.isArray(value) ? <details><summary>{t('accounting.reports_workspace.allocation_lines', { count: value.length })}</summary><ul className="list-disc ps-5">{value.map((allocation,index) => <li key={`${allocation.dimension_id}-${index}`}>
-              <bdi>{allocation.dimension_name}: {allocation.amount_minor}</bdi></li>)}</ul></details> : <bdi>{value as ReactNode}</bdi>}
+        {/* #991: the identifiers belong in the export; the screen shows money unless the reader asks for the full book. */}
+        <Checkbox name="accounting_full_book" className="mb-3" label={t('accounting.reports_workspace.full_book')} hint={t('accounting.reports_workspace.full_book_hint')} checked={fullBook} onChange={() => toggleFullBook()} />
+        {report.rows.length ? <Table numbered={false}><TableHead><TableRow>{visibleAccountingColumns(Object.keys(report.rows[0]), fullBook).map((key) => <TableHeaderCell key={key}>{t(`accounting.reports_workspace.columns.${key}`, { defaultValue: key })}</TableHeaderCell>)}</TableRow></TableHead>
+          <TableBody>{report.rows.map((row,index) => <TableRow key={`${row.account_id ?? row.dimension_id ?? row.line_id ?? row.code}-${index}`}>{visibleAccountingColumns(Object.keys(row), fullBook).map((key) => <TableCell key={key}>
+            {Array.isArray(row[key]) ? <details><summary>{t('accounting.reports_workspace.allocation_lines', { count: (row[key] as unknown[]).length })}</summary><ul className="list-disc ps-5">{(row[key] as Array<{ dimension_id: string; dimension_name: string; amount_minor: string }>).map((allocation,index) => <li key={`${allocation.dimension_id}-${index}`}>
+              <bdi>{allocation.dimension_name}: {accountingCellText('amount_minor', allocation.amount_minor, currency, language)}</bdi></li>)}</ul></details> : <bdi>{accountingCellText(key, row[key], currency, language)}</bdi>}
           </TableCell>)}</TableRow>)}</TableBody></Table>
           : <p role="status">{t('accounting.reports_workspace.empty')}</p>}
-        <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2">{Object.entries(report.totals).map(([key,value]) => <div key={key}><dt className="text-sm">{t(`accounting.reports_workspace.totals.${key}`, { defaultValue: key })}</dt><dd className="font-semibold"><bdi>{value || '—'}</bdi></dd></div>)}</dl>
+        <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2">{Object.entries(report.totals).map(([key,value]) => <div key={key}><dt className="text-sm">{t(`accounting.reports_workspace.totals.${key}`, { defaultValue: key })}</dt><dd className="font-semibold"><bdi>{accountingCellText(key, value, currency, language)}</bdi></dd></div>)}</dl>
       </Card>}
     </>}
   </div>;
