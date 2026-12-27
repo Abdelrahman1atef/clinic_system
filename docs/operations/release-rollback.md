@@ -78,6 +78,8 @@ What it does, in order:
    previous release's `api`/`web` containers are **never recreated** up to this point (`docker compose up -d` would otherwise
    recreate a named service's container up front, before honouring any `depends_on` condition — this is why the migration is its
    own explicit gate rather than relying on Compose's dependency ordering).
+   Its last step puts stock recorded before shelves existed on the branch's default shelf, and names each row it placed in the output.
+   A failure there prints a warning and does not stop the release; the next deploy tries again.
 7. *D1*: starts the new `api` and **waits for it to become healthy** (`up --wait`, up to 120 s — its own `/health/ready` check), then
    `web`. When the API does not become healthy the script **starts the previous release again** (`IMAGE_TAG` back, `api` and `web` up
    with `--no-build`) and exits 1. The migration has already run by then, so the previous release must work against the new schema —

@@ -124,6 +124,22 @@ describe('the upgrade places stock that predates T101-01 on the default shelf (#
     for (const itemId of items) expect(await allocationsOf(org, bookId, itemId)).toHaveLength(1);
   });
 
+  it('finishes a batch that takes longer than Prisma\'s five seconds, which is what a few hundred items take', async () => {
+    const org = await seedClinic('backfill-slow@example.com');
+    const bookId = await seedBook(org);
+    const items = [await seedBalance(org, bookId, 'slow-a', 1000n), await seedBalance(org, bookId, 'slow-b', 2000n), await seedBalance(org, bookId, 'slow-c', 3000n)];
+    // Three slow writes stand in for five hundred ordinary ones: 1,200 unplaced items ended the real run with P2028.
+    await prisma.$executeRawUnsafe(`CREATE FUNCTION zz_slow_placement() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(1.9); RETURN NEW; END $$`);
+    try {
+      await prisma.$executeRawUnsafe('CREATE TRIGGER zz_slow_placement BEFORE INSERT ON accounting_stock_allocations FOR EACH ROW EXECUTE FUNCTION zz_slow_placement()');
+      const report = await backfillStockAllocations(prisma, { apply: true });
+      expect(report.unplaced_after).toBe(0);
+    } finally {
+      await prisma.$executeRawUnsafe('DROP FUNCTION IF EXISTS zz_slow_placement() CASCADE');
+    }
+    for (const itemId of items) expect(await allocationsOf(org, bookId, itemId)).toHaveLength(1);
+  }, 30_000);
+
   it('leaves a balance that already has an allocation exactly as it is', async () => {
     const org = await seedClinic('backfill-placed@example.com');
     const { bookId, itemId } = await seedUnplacedBalance(org, 'placed', 4000n);

@@ -10,8 +10,9 @@
  * says "placed on the default shelf by the upgrade", not "found there". That is why the run report is part of the change rather than a console line - it
  * names every row the run wrote, with the shelf it went to.
  *
- * Dry run is the default. Apply after `prisma migrate deploy`, with the application stopped or before it starts:
- *   node dist/cli/backfill-stock-allocations.js --apply [--batch-size 500] [--report stock-allocation-backfill.json]
+ * Dry run is the default. Every upgrade applies it after the queue schema: the `migrate` service in `deploy/compose.yaml`, and step 7 of `native-stack.ps1`.
+ * By hand, after `prisma migrate deploy`, with the application stopped or before it starts:
+ *   node dist/cli/backfill-stock-allocations.js --apply [--batch-size 100] [--report stock-allocation-backfill.json]
  * Requires DATABASE_BYPASS_URL or DATABASE_MIGRATION_URL. Re-running places nothing: a balance with any allocation is skipped.
  */
 import dotenv from 'dotenv';
@@ -23,7 +24,9 @@ import { PrismaClient, type Prisma } from '@prisma/client';
 import { checkConnectionUrl } from './identity-check';
 import { defaultLocationOf } from '../modules/accounting/costs.service';
 
-const BACKFILL_BATCH_SIZE = 500;
+const BACKFILL_BATCH_SIZE = 100;
+/** A batch is several statements a row, and Prisma's default of five seconds ended a run over 1,200 items on a fast machine. */
+const BATCH_TIMEOUT_MS = 60_000;
 
 type Candidate = { organization_id: string; book_id: string; item_id: string; branch_id: string; quantity_milli: string };
 export type Placement = Candidate & { storage_location_id: string };
@@ -102,7 +105,7 @@ export const backfillStockAllocations = async (db: PrismaClient, options: { batc
         // Scanned, not written: a row placed by a concurrent writer is a row this pass still looked at, and breaking on the written count would end the
         // run early with the remaining candidates unplaced.
         return { scanned: rows.length, written };
-      });
+      }, { timeout: BATCH_TIMEOUT_MS });
       placements.push(...batch.written);
       if (batch.scanned < batchSize) break;
     }
@@ -152,6 +155,8 @@ const main = async () => {
     console.log(`Balances with no shelf before: ${report.unplaced_before}`);
     console.log(`Rows placed: ${report.placed}`);
     console.log(`Balances with no shelf after: ${report.unplaced_after}`);
+    // The upgrade's log is the record of the guess, so it names every row and not only the totals.
+    for (const row of report.placements) console.log(`placed item ${row.item_id}: ${row.quantity_milli} milli on shelf ${row.storage_location_id}`);
     for (const row of report.by_branch) console.log(`${row.organization_id} ${row.branch_id}: ${row.rows} rows, ${row.quantity_milli} milli placed on the default shelf`);
     if (reportPath) {
       writeFileSync(reportPath, JSON.stringify(report, null, 2));

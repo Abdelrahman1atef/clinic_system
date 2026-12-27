@@ -114,7 +114,9 @@ services:
     # only after this run. Removing it makes every guarded write fail with "permission denied for function".
     # 079 (#279): and the queue's schema last, as the owner - pg-boss's own objects are created by the installer, because the runtime connects as `app_queue`,
     # which has no CREATE in `pgboss` and cannot install anything. This is the step that makes `migrate: false` true.
-    command: ['sh', '-c', 'node dist/cli/db-roles.js && npx prisma migrate deploy && node dist/cli/db-roles.js && node dist/cli/queue-schema.js']
+    # 079 (#870): then stock recorded before shelves existed goes on its branch's default shelf, or the clinic's next month close is refused. It is the one
+    # step that does not stop the release: the API runs without it, and the next upgrade tries again.
+    command: ['sh', '-c', 'node dist/cli/db-roles.js && npx prisma migrate deploy && node dist/cli/db-roles.js && node dist/cli/queue-schema.js && { node dist/cli/backfill-stock-allocations.js --apply || echo "WARNING: stock recorded before shelves existed was not placed on a shelf, and the month close stays refused until it is"; }']
     env_file: .env
     mem_limit: ${MIGRATE_MEMORY_LIMIT:-768m}
     security_opt:

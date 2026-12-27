@@ -1115,8 +1115,8 @@ $prismaCli = Join-Path $serverDir 'node_modules\prisma\build\index.js'
 if (-not (Test-Path -LiteralPath $prismaCli)) { Fail 7 'the Prisma CLI to be installed' $prismaCli 'Run npm ci in server\ first: the migrations are applied by the CLI that is in its node_modules.' }
 $migrate = Invoke-Native -Exe $nodeExePath -ArgList @($prismaCli, 'migrate', 'deploy') -WorkDir $serverDir
 if ($migrate.Code -ne 0) { Fail 7 'the migrations to apply' ('prisma migrate deploy exited ' + $migrate.Code) 'The message above is Prisma''s own. A migration that needs an extension this PostgreSQL does not have is the usual cause.' }
-# The same four steps the Docker installation runs, in the same order (`deploy/compose.yaml`, the migrate service): the roles, the migrations, the roles again
-# for the objects the migrations just created, and the queue schema. The queue step is not optional and it is not the migration's: `20261219030000_queue_schema`
+# The same steps the Docker installation runs, in the same order (`deploy/compose.yaml`, the migrate service): the roles, the migrations, the roles again
+# for the objects the migrations just created, the queue schema, and the stock that has no shelf. The queue step is not optional and it is not the migration's: `20261219030000_queue_schema`
 # creates the schema and grants it, but the tables inside it are pg-boss's own, created by `queue-schema.js` as the migration owner. Without it the API starts,
 # connects, and then refuses - pg-boss's `check()` finds no installation and the server exits with "pg-boss is not installed", which is exactly how step 8
 # failed the first time it ran against a database built this way.
@@ -1124,6 +1124,10 @@ $rolesAgain = Invoke-Native -Exe $nodeExePath -ArgList @('dist/cli/db-roles.js')
 if ($rolesAgain.Code -ne 0) { Fail 7 'the roles to be granted on the objects the migrations created' ('db-roles exited ' + $rolesAgain.Code) 'The second run is the one that grants on the tables; the first ran before they existed.' }
 $queueSchema = Invoke-Native -Exe $nodeExePath -ArgList @('dist/cli/queue-schema.js') -WorkDir $serverDir
 if ($queueSchema.Code -ne 0) { Fail 7 'the queue schema to be installed' ('queue-schema exited ' + $queueSchema.Code) 'This runs as the migration owner, which is the role the default privileges are scoped to. A different role here leaves tables that app_queue cannot use.' }
+# 079 (#870): stock recorded before shelves existed goes on its branch's default shelf, or the clinic's next month close is refused. It is the one step here that
+# does not stop the installation: the API runs without it, and the next upgrade tries again. A fresh installation has nothing to place.
+$placed = Invoke-Native -Exe $nodeExePath -ArgList @('dist/cli/backfill-stock-allocations.js', '--apply') -WorkDir $serverDir
+if ($placed.Code -ne 0) { Say ('    WARNING: stock recorded before shelves existed was not placed on a shelf (exit ' + $placed.Code + '), and the month close stays refused until it is') }
 
 # 8 - the API and the worker, as services
 Head 8 'the API and the worker'
