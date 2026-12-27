@@ -44,3 +44,28 @@ it('refuses an amount it cannot read instead of matching the whole remainder', a
   await waitFor(() => expect(screen.getByText(/Enter an amount/i)).toBeInTheDocument());
   expect(accounting.matchBankStatementLine).not.toHaveBeenCalled();
 });
+
+/**
+ * Review nit on #1003, and it is the same class as the finding: after a successful match the screen said "Matched", and a
+ * refused amount left that notice standing beside the refusal - a screen telling two contradictory things at once.
+ */
+it('takes the success notice down when it refuses the next amount', async () => {
+  vi.mocked(accounting.listBankStatements).mockResolvedValue([statement] as unknown as accounting.BankStatement[]);
+  vi.mocked(accounting.listBankStatementLines).mockResolvedValue([line] as unknown as accounting.BankStatementLine[]);
+  vi.mocked(accounting.listBankMatchCandidates).mockResolvedValue([candidate] as unknown as accounting.BankMatchCandidate[]);
+  vi.mocked(accounting.listManualAccountingEntries).mockResolvedValue([]);
+  vi.mocked(accounting.matchBankStatementLine).mockResolvedValue({ line_id: 'line-1', status: 'matched', matched_minor: '12000', amount_minor: '12000' });
+  await switchLanguage('en');
+  renderPage(<AccountingReconciliation accounts={accounts as unknown as accounting.AccountingChartAccount[]} branches={branches as never} />, { user });
+  const actor = userEvent.setup();
+
+  const amountInput = await screen.findByLabelText('Amount');
+  await actor.type(amountInput, '120.00');
+  await actor.click(screen.getAllByRole('button', { name: 'Match' })[0]);
+  expect(await screen.findByText('Matched')).toBeInTheDocument();
+
+  await actor.type(screen.getByLabelText('Amount'), '12.5.0');
+  await actor.click(screen.getAllByRole('button', { name: 'Match' })[0]);
+  await waitFor(() => expect(screen.getByText(/Enter an amount/i)).toBeInTheDocument());
+  expect(screen.queryByText('Matched')).not.toBeInTheDocument();
+});
