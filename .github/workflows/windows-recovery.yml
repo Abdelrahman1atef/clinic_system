@@ -267,10 +267,21 @@ jobs:
             icacls $scratch /grant ($sid + ':(OI)(CI)R') | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'icacls could not write the read-only grant the product uses' }
             Grant-ObjectDeleteOnObject -Path $scratch -Account $sid
+            # The same question the read-back asks, in the same terms: DELETE present by bit, no inheritance flags, no DELETE_CHILD. Asserting the rights
+            # are exactly `Delete` is a stricter test than the product needs and a different one from the guard's - the entry carries whatever else the
+            # account holds, and the case would fail while the check passed, which is what it did on its first real run.
             $deleteRight = [System.Security.AccessControl.FileSystemRights]::Delete
-            $delete = @(Entries $scratch $sid | Where-Object { $_.FileSystemRights -eq $deleteRight })
-            if ($delete.Count -ne 1) { throw 'the delete entry the product account needs was not written' }
-            if ($delete[0].InheritanceFlags -ne [System.Security.AccessControl.InheritanceFlags]::None) { throw 'the delete entry inherits, so it would reach the files inside' }
+            $deleteChild = [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles
+            $holds = @(Entries $scratch $sid | Where-Object { (($_.FileSystemRights -band $deleteRight) -ne 0) })
+            if ($holds.Count -eq 0) { throw 'no entry for the product account carries DELETE: the grant wrote nothing' }
+            $clean = @($holds | Where-Object {
+              ($_.InheritanceFlags -eq [System.Security.AccessControl.InheritanceFlags]::None) -and
+              ((($_.FileSystemRights -band $deleteChild)) -eq 0)
+            })
+            if ($clean.Count -eq 0) {
+              $shapes = ($holds | ForEach-Object { $_.FileSystemRights.ToString() + ' / ' + $_.InheritanceFlags.ToString() }) -join '; '
+              throw ('an entry carries DELETE but inherits, so it would reach the files inside: ' + $shapes)
+            }
 
             # 3. the inheriting shape: asked of the read-back directly, because the grant itself now writes an entry that cannot inherit. The directory
             # holds only an inheritable delete, and the check has to refuse it, and refuse it for that reason.
