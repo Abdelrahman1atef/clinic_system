@@ -36,12 +36,19 @@ const firstOfMonth = (at: Date) => new Date(Date.UTC(at.getUTCFullYear(), at.get
 export const recordMovement = async (
   sub: { id: string; organization_id: string },
   kind: 'new' | 'expansion' | 'contraction' | 'churn' | 'reactivation',
-  plan_id: string,
+  /**
+   * T068-01: null for a subscription with no plan - a software or service subscription. A movement is a plan's amount moving, and the column is
+   * `NOT NULL` on `revenue_movements`, so there is nothing to write. Guarded here rather than at each call site: the money-in path (`applyPaid`'s
+   * `new`, its `reactivation`, `applyStarted`'s `new`) reached this with a null plan and would have moved the subscription to active and then thrown,
+   * leaving the row moved and the money record missing - a half-applied payment, which is worse than a crash.
+   */
+  plan_id: string | null,
   before: number,
   after: number,
   at: Date,
   invoice_id: string | null = null
 ) => {
+  if (!plan_id) return;
   if (before === after && kind !== 'new') return;
   await repo.addMovement({
     organization_id: sub.organization_id, subscription_id: sub.id, occurred_at: at, month: firstOfMonth(at), kind, plan_id,
@@ -128,7 +135,8 @@ export const applyStarted = async (sub: repo.SubscriptionRow, invoice: { id: str
   if (!(await repo.updateIfStatus(sub.id, 'incomplete', { status: 'active', current_period_start: at, current_period_end: addPeriod(at, sub.cycle) }))) return false;
   await addEvent(sub, 'activated', 'incomplete', 'active', actor, { invoice_id: invoice.id, method: sub.method });
   await recordMovement(sub, 'new', sub.plan_id, 0, mrrOfSubscription(sub), at, invoice.id);
-  await assignPlan(sub.organization_id, sub.plan_id, 'Bank-transfer subscription');
+  // A software or service subscription carries no plan (T068-01), and assigning one would answer the plan question with a row nobody bought.
+  if (sub.kind === 'plan' && sub.plan_id) await assignPlan(sub.organization_id, sub.plan_id, 'Bank-transfer subscription');
   await syncClinicFor(sub, 'active', 'Bank-transfer subscription started', at);
   return true;
 };
@@ -143,15 +151,17 @@ export const applyRenewed = async (sub: repo.SubscriptionRow, invoice: { id: str
   const plan = sub.scheduled_plan ?? sub.plan;
   const cycle = (sub.scheduled_cycle ?? sub.cycle) as Cycle;
   const before = mrrOfSubscription(sub);
-  const after = mrrOf(plan, cycle);
+  // T068-01: a subscription with no plan renews its period and moves no amount - the same shape as `recordMovement`'s guard, applied here because the
+  // period advance is still real for a service subscription.
+  const after = plan ? mrrOf(plan, cycle) : before;
   const advanced = await repo.updateIf(sub.id, { status: { in: ['active', 'past_due'] }, current_period_end: sub.current_period_end }, {
-    plan_id: plan.id, cycle, scheduled_plan_id: null, scheduled_cycle: null, current_period_start: start, current_period_end: addPeriod(start, cycle),
+    plan_id: plan?.id ?? null, cycle, scheduled_plan_id: null, scheduled_cycle: null, current_period_start: start, current_period_end: addPeriod(start, cycle),
     ...(declined ? {} : { past_due_since: null, retry_count: 0, next_retry_at: null }),
   });
   if (!advanced) return false;
   await addEvent(sub, sub.scheduled_plan_id || sub.scheduled_cycle ? 'change_applied' : 'renewed', sub.status, sub.status, { kind: 'system' }, { invoice_id: invoice.id });
-  if (after !== before) await recordMovement(sub, after > before ? 'expansion' : 'contraction', plan.id, before, after, at, invoice.id);
-  if (plan.id !== sub.plan_id) await assignPlan(sub.organization_id, plan.id, 'Scheduled subscription change');
+  if (after !== before) await recordMovement(sub, after > before ? 'expansion' : 'contraction', plan?.id ?? null, before, after, at, invoice.id);
+  if (plan && plan.id !== sub.plan_id) await assignPlan(sub.organization_id, plan.id, 'Scheduled subscription change');
   return true;
 };
 
