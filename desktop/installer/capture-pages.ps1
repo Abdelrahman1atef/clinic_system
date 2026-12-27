@@ -1,0 +1,336 @@
+<#
+  The wizard's pages, photographed.
+
+  Why this exists: an NSIS page is drawn by Windows, not by the script that describes it, so a label that reads correctly in
+  `backup-page.nsh` can be clipped by its control or reordered by the bidirectional algorithm on screen - and no compiler, test or log
+  can see either. The owner sent a photograph of the backup page whose key-folder label had lost the words after "USB" (#912), and that
+  photograph is the only place the fault has ever been visible.
+
+  So this drives the real wizard - `installer/harness.nsi`, which compiles the same pages, in the same order, with the same compiler as
+  the build - and saves one PNG per page. It is not an assertion: it produces the picture a person would look at, and the job that runs
+  it uploads them. What it must not do is install anything: the harness carries no payload, and this stops on the page it was asked for.
+
+  `-Pages` names the pages to stop after, in the order the wizard asks them: welcome, directory, clinic, specialty, backup, finish.
+#>
+param(
+  [Parameter(Mandatory)][string]$Exe,
+  [Parameter(Mandatory)][string]$Out,
+  [string]$Prefix = 'page',
+  [string[]]$Pages = @('welcome', 'directory', 'clinic', 'specialty', 'backup'),
+  # #912: the harness built with `CAPTURE_ONE_PAGE` asks one page and installs nothing, so the wizard can be walked to its end and the
+  # uninstaller it writes photographed. The uninstaller's first page is the data question, which is the other page the owner was shown.
+  [switch]$ToTheEnd,
+  [string]$Uninstaller
+)
+
+$ErrorActionPreference = 'Stop'
+New-Item -ItemType Directory -Force -Path $Out | Out-Null
+Add-Type -AssemblyName System.Drawing
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public class Native {
+  public struct RECT { public int Left, Top, Right, Bottom; }
+  public delegate bool EnumProc(IntPtr hwnd, IntPtr l);
+
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr l);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr hwnd, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr hwnd, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SetWindowTextW(IntPtr hwnd, string text);
+  [DllImport("user32.dll")] public static extern int GetDlgCtrlID(IntPtr hwnd);
+  [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr parent, int id);
+
+  public static List<IntPtr> Children(IntPtr parent) {
+    var found = new List<IntPtr>();
+    EnumChildWindows(parent, delegate(IntPtr h, IntPtr l) { found.Add(h); return true; }, IntPtr.Zero);
+    return found;
+  }
+
+  public static List<IntPtr> EveryTopLevel() {
+    var found = new List<IntPtr>();
+    EnumWindows(delegate(IntPtr h, IntPtr l) { if (IsWindowVisible(h)) found.Add(h); return true; }, IntPtr.Zero);
+    return found;
+  }
+
+  public static List<IntPtr> TopLevel(uint pid) {
+    var found = new List<IntPtr>();
+    EnumWindows(delegate(IntPtr h, IntPtr l) {
+      uint owner; GetWindowThreadProcessId(h, out owner);
+      if (owner == pid && IsWindowVisible(h)) found.Add(h);
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+
+  public static string ClassOf(IntPtr h) { var s = new StringBuilder(256); GetClassNameW(h, s, 256); return s.ToString(); }
+  public static string TextOf(IntPtr h) { var s = new StringBuilder(4096); GetWindowTextW(h, s, 4096); return s.ToString(); }
+}
+'@
+
+$WM_COMMAND = 0x0111
+$BM_CLICK = 0x00F5
+$BM_GETCHECK = 0x00F0
+$CB_SETCURSEL = 0x014E
+$IDOK = [IntPtr]1
+
+# The wizard, once: the process's own top-level dialog. Anything else the process shows while it runs is a box over it - an error, which
+# is itself worth photographing, because its sentences are the ones a person reads when the page refuses an answer.
+# An NSIS uninstaller copies itself into %TEMP% and re-launches from there, so the window that appears belongs to a process this script
+# never started - a search by process id finds nothing and waits out its whole deadline, which is what the first version of the uninstaller
+# phase did. The window is found by what it says instead.
+function Get-WindowByTitle {
+  param([string]$TitlePart)
+  foreach ($handle in [Native]::EveryTopLevel()) {
+    if ([Native]::ClassOf($handle) -ne '#32770') { continue }
+    if ([Native]::TextOf($handle) -like "*$TitlePart*") { return $handle }
+  }
+  return [IntPtr]::Zero
+}
+
+function Get-WizardWindow {
+  param($Process)
+  $handles = [Native]::TopLevel([uint32]$Process.Id)
+  if ($handles.Count -eq 0) { return [IntPtr]::Zero }
+  return $handles | Sort-Object { $r = New-Object Native+RECT; [Native]::GetWindowRect($_, [ref]$r) | Out-Null; ($r.Right - $r.Left) * ($r.Bottom - $r.Top) } -Descending | Select-Object -First 1
+}
+
+function Save-Shot {
+  param([IntPtr]$Window, [string]$Path)
+  $rect = New-Object Native+RECT
+  [Native]::GetWindowRect($Window, [ref]$rect) | Out-Null
+  $width = $rect.Right - $rect.Left
+  $height = $rect.Bottom - $rect.Top
+  if ($width -le 0 -or $height -le 0) { throw "the window at $Path has no size: $width x $height" }
+  $bitmap = New-Object System.Drawing.Bitmap($width, $height)
+  $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+  $hdc = $graphics.GetHdc()
+  # PW_RENDERFULLCONTENT: a dialog that is not the foreground window still renders, which is what makes this work on a runner with no
+  # one sitting in front of it.
+  $printed = [Native]::PrintWindow($Window, $hdc, 2)
+  $graphics.ReleaseHdc($hdc)
+  $graphics.Dispose()
+  $bitmap.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
+  # A capture that came back one colour is a black rectangle, and a black rectangle in an artifact reads as "the page is fine" to
+  # nobody but wastes the run. Say so rather than leaving it to be discovered.
+  $first = $bitmap.GetPixel(0, 0).ToArgb()
+  $flat = $true
+  for ($x = 0; $x -lt $width; $x += [Math]::Max(1, [int]($width / 20))) {
+    for ($y = 0; $y -lt $height; $y += [Math]::Max(1, [int]($height / 20))) {
+      if ($bitmap.GetPixel($x, $y).ToArgb() -ne $first) { $flat = $false; break }
+    }
+    if (-not $flat) { break }
+  }
+  $bitmap.Dispose()
+  if ($flat) { Write-Warning "$Path is a single colour - PrintWindow drew nothing for this window" }
+  Write-Host "captured $Path ($width x $height, printwindow=$printed)"
+}
+
+# What the page says, in the order Windows lays it out: the dump is evidence a person can read without opening the picture, and it is
+# how a page that drew nothing is told apart from a page that drew the wrong words.
+function Write-PageText {
+  param([IntPtr]$Window, [string]$Path)
+  $lines = New-Object System.Collections.Generic.List[string]
+  foreach ($child in [Native]::Children($Window)) {
+    $class = [Native]::ClassOf($child)
+    if ($class -notin @('Static', 'Button', 'Edit', 'ComboBox')) { continue }
+    $text = [Native]::TextOf($child)
+    if ([string]::IsNullOrWhiteSpace($text)) { continue }
+    $lines.Add("$class`t$text")
+  }
+  $lines | Set-Content -Path $Path -Encoding UTF8
+}
+
+# The pages ask questions, and the wizard will not move past one that has not been answered. These are the answers a clinic would give;
+# nothing here reaches an installation, because the harness has no payload and the run stops on the page being photographed.
+function Fill-PageFields {
+  param([IntPtr]$Window, [string]$Page = '')
+  $values = @('Capture Clinic', 'عيادة التصوير', 'capture@clinic.example', 'Capture Owner', 'Clinic2026x', 'Clinic2026x')
+  $edits = @([Native]::Children($Window) | Where-Object { [Native]::ClassOf($_) -eq 'Edit' -and [Native]::IsWindowVisible($_) })
+  if ($edits.Count -eq 0) { return }
+  # The backup page is answered by leaving both boxes empty - "install without backups" - and that is the only answer that can be given on a
+  # runner with one disk: the page refuses a key folder on the clinic's own disk, which is the only disk there is. It prefills the backup
+  # folder, so the boxes are cleared rather than filled.
+  if ($Page -eq 'backup') {
+    foreach ($edit in $edits) { [Native]::SetWindowTextW($edit, '') | Out-Null }
+    Write-Host "cleared $($edits.Count) boxes on the backup page: no destination and no key is a setup that installs without backups"
+    return
+  }
+  # The directory page has one box and a default that is already right: writing the clinic's answers into it would install to a folder
+  # called "Capture Clinic", so a page with one box is left alone.
+  if ($edits.Count -eq 1) { return }
+  for ($i = 0; $i -lt [Math]::Min($edits.Count, $values.Count); $i++) {
+    [Native]::SetWindowTextW($edits[$i], $values[$i]) | Out-Null
+  }
+  # Read back, because "I wrote it" and "the box has it" are two claims and only the second one explains a page that will not move on: a page
+  # whose required fields are empty is a page whose Next does nothing, and a run that cannot tell an empty box from a filled one cannot say which.
+  $readback = @($edits | ForEach-Object { [Native]::TextOf($_) })
+  Write-Host ("filled {0} of {1} boxes on this page: {2}" -f [Math]::Min($edits.Count, $values.Count), $edits.Count, ($readback -join ' | '))
+  foreach ($combo in [Native]::Children($Window) | Where-Object { [Native]::ClassOf($_) -eq 'ComboBox' }) {
+    [Native]::SendMessage($combo, $CB_SETCURSEL, [IntPtr]0, [IntPtr]::Zero) | Out-Null
+  }
+  # A specialty nobody picked is a page that refuses to leave, so the first one is picked when none is.
+  $radios = @([Native]::Children($Window) | Where-Object { [Native]::ClassOf($_) -eq 'Button' -and [Native]::TextOf($_) -ne '' })
+  $chosen = $false
+  foreach ($radio in $radios) {
+    if ([Native]::SendMessage($radio, $BM_GETCHECK, [IntPtr]::Zero, [IntPtr]::Zero) -ne [IntPtr]::Zero) { $chosen = $true }
+  }
+  if (-not $chosen -and $radios.Count -gt 0) { [Native]::SendMessage($radios[0], $BM_CLICK, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
+}
+
+# Next. The wizard answers `WM_COMMAND`/`IDOK` - the same message its own button sends - and that is what moves it, in every language. A click
+# posted at the button by control id was tried first and moved nothing: `GetDlgItem(hwnd, 1)` finds a control on these pages, and clicking it
+# leaves the page where it is. The words are no help either: Arabic draws Next as `ال&تالي`, with the mnemonic inside the word.
+function Click-Next {
+  param([IntPtr]$Window)
+  # The button itself, by its word with the mnemonic taken out: `ال&تالي` is Next, and `&Next` is Next. A `WM_COMMAND`/IDOK posted at the dialog
+  # moved the wizard's own pages and left the custom ones where they were, which is the difference this line exists for.
+  $next = @([Native]::Children($Window) | Where-Object {
+      [Native]::ClassOf($_) -eq 'Button' -and [Native]::IsWindowEnabled($_) -and
+      (([Native]::TextOf($_)) -replace '&', '') -match 'التالي|Next|تثبيت|Install|إنهاء|Finish'
+    }) | Select-Object -First 1
+  if ($next) { [Native]::PostMessage($next, $BM_CLICK, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; return }
+  [Native]::PostMessage($Window, $WM_COMMAND, $IDOK, [IntPtr]::Zero) | Out-Null
+}
+
+# What is on the page, as one string: two captures that agree are the same page, and a click that changed nothing is a click that did not land.
+function Get-PageSignature {
+  param([IntPtr]$Window)
+  $texts = @([Native]::Children($Window) | ForEach-Object { [Native]::TextOf($_) } | Where-Object { $_ })
+  return ($texts -join "`n")
+}
+
+# A picture is evidence only if it is the page it claims to be, and the uninstaller's window is found by its title - the one place a wrong
+# window could be photographed and still look like a photograph. So every picture is checked against a control that only that page has,
+# before it is accepted: the page's own heading or its own field. Both languages, because the build under the camera may be either.
+$PageMarkers = @{
+  'welcome'   = @('مرحبا بك', 'Welcome')
+  'directory' = @('إختر موقع التنصيب', 'Choose Install Location')
+  'clinic'    = @('البريد الإلكتروني للمالك', "Owner's e-mail")
+  'specialty' = @('نوع العيادة', 'Kind of clinic')
+  'backup'    = @('النسخ الاحتياطي', 'Backups')
+}
+# The uninstaller's first page is the data question, and the checkbox is the one control no other window has.
+$UninstallerMarkers = @('احذف بيانات العيادة', 'Delete the clinic')
+
+function Assert-Page {
+  param([IntPtr]$Window, [string[]]$Markers, [string]$What)
+  $texts = @([Native]::Children($Window) | ForEach-Object { [Native]::TextOf($_) })
+  foreach ($marker in $Markers) {
+    foreach ($text in $texts) {
+      if ($text -and $text.Contains($marker)) { Write-Host "the $What window is the $What window: it says ""$marker"""; return }
+    }
+  }
+  throw "the window captured as the $What page is not that page: none of its controls says any of $($Markers -join ', '). What it does say: $($texts -join ' | ')"
+}
+
+$process = Start-Process -FilePath $Exe -PassThru
+try {
+  $deadline = (Get-Date).AddSeconds(60)
+  $wizard = [IntPtr]::Zero
+  while ((Get-Date) -lt $deadline) {
+    $wizard = Get-WizardWindow -Process $process
+    if ($wizard -ne [IntPtr]::Zero) { break }
+    Start-Sleep -Milliseconds 500
+  }
+  if ($wizard -eq [IntPtr]::Zero) { throw "the wizard never showed a window: $Exe" }
+
+  $index = 0
+  foreach ($page in $Pages) {
+    $index++
+    Start-Sleep -Milliseconds 1200
+    $shot = Join-Path $Out ("{0}-{1:D2}-{2}.png" -f $Prefix, $index, $page)
+    Assert-Page -Window $wizard -Markers $PageMarkers[$page] -What $page
+    Save-Shot -Window $wizard -Path $shot
+    Write-PageText -Window $wizard -Path ([System.IO.Path]::ChangeExtension($shot, '.txt'))
+
+    if ($page -eq $Pages[-1]) {
+      if (-not $ToTheEnd) { break }
+      # The page still has to be answered before it will let the wizard go - the backup page prefills a folder and refuses to leave without a
+      # key beside it - so the same fill runs here as on every other page, and only then does the walk start.
+      Fill-PageFields -Window $wizard -Page $page
+      # Past the last page: the install section (which writes the uninstaller and, in this build, installs nothing), then the finish page.
+      for ($rest = 1; $rest -le 6; $rest++) {
+        Start-Sleep -Milliseconds 1500
+        if ($process.HasExited) { break }
+        Click-Next -Window $wizard
+      }
+      break
+    }
+    $before = Get-PageSignature -Window $wizard
+    # Three attempts, because a page that refuses an answer is a page that stays: the box is dismissed, the answers are written again (the
+    # page keeps them; only a page the wizard re-creates loses them), and Next is clicked again. A page that has not moved after three is a
+    # page this script cannot leave, and saying so beats five pictures of it.
+    $moved = $false
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+      Fill-PageFields -Window $wizard -Page $page
+      Click-Next -Window $wizard
+      # Polled, not slept on: a page that refuses takes a moment to put its box up, and a scan that runs too early reports "no box" and then
+      # clicks into a dialog that is disabled - which is how the first version of this script produced five pictures of one page.
+      $deadline = (Get-Date).AddSeconds(8)
+      while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 300
+        if (@([Native]::TopLevel([uint32]$process.Id) | Where-Object { $_ -ne $wizard }).Count -gt 0) { break }
+        if ((Get-PageSignature -Window $wizard) -ne $before) { break }
+      }
+      $boxes = @([Native]::TopLevel([uint32]$process.Id) | Where-Object { $_ -ne $wizard })
+      foreach ($box in $boxes) {
+        $path = Join-Path $Out ("{0}-{1:D2}-{2}-box{3}.png" -f $Prefix, $index, $page, $attempt)
+        Save-Shot -Window $box -Path $path
+        Write-PageText -Window $box -Path ([System.IO.Path]::ChangeExtension($path, '.txt'))
+        Write-Host "the $page page answered with a box:"
+        Get-Content -Path ([System.IO.Path]::ChangeExtension($path, '.txt')) | ForEach-Object { Write-Host "   $_" }
+        [Native]::PostMessage($box, $WM_COMMAND, $IDOK, [IntPtr]::Zero) | Out-Null
+        Start-Sleep -Milliseconds 600
+      }
+      if ((Get-PageSignature -Window $wizard) -ne $before) { $moved = $true; break }
+      Write-Host "the $page page did not move on attempt $attempt"
+    }
+    if (-not $moved) {
+      throw "the wizard did not leave the $page page: $($boxes.Count) box(es) over it, and the page is unchanged"
+    }
+  }
+
+  if ($Uninstaller) {
+    if (-not (Test-Path $Uninstaller)) { throw "there is no uninstaller to photograph at $Uninstaller" }
+    # The wizard is closed first, and deliberately: the uninstaller's window carries the same title as the setup's, so a search by title
+    # finds whichever came first - and the run that taught this lesson photographed the setup's own backup page while asking for the
+    # uninstaller's. The assertion below is what caught it; closing the other window is what stops it happening.
+    if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit(5000) | Out-Null }
+    Start-Sleep -Milliseconds 800
+    $uninstall = Start-Process -FilePath $Uninstaller -PassThru
+    try {
+      $deadline = (Get-Date).AddSeconds(60)
+      $window = [IntPtr]::Zero
+      while ((Get-Date) -lt $deadline) {
+        $window = Get-WindowByTitle -TitlePart 'Kelan Care installer compile check'
+        if ($window -ne [IntPtr]::Zero) { break }
+        Start-Sleep -Milliseconds 500
+      }
+      if ($window -eq [IntPtr]::Zero) { throw "the uninstaller never showed a window: $Uninstaller" }
+      Start-Sleep -Milliseconds 1500
+      Assert-Page -Window $window -Markers $UninstallerMarkers -What 'uninstaller'
+      $shot = Join-Path $Out ("{0}-uninstall.png" -f $Prefix)
+      Save-Shot -Window $window -Path $shot
+      Write-PageText -Window $window -Path ([System.IO.Path]::ChangeExtension($shot, '.txt'))
+    } finally {
+      if (-not $uninstall.HasExited) { $uninstall.Kill() }
+      $uninstall.WaitForExit(5000) | Out-Null
+    }
+  }
+}
+finally {
+  if (-not $process.HasExited) { $process.Kill() }
+  $process.WaitForExit(5000) | Out-Null
+}

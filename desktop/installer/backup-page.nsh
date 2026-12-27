@@ -53,7 +53,7 @@ Var BackupErrorField
   LangString BackupTargetLabel ${LANG_ENGLISH} "Backup folder"
   LangString BackupTargetLabel ${LANG_ARABIC} "مجلد النسخ الاحتياطي"
   LangString BackupKeyLabel ${LANG_ENGLISH} "Key folder (the clinic's USB stick)"
-  LangString BackupKeyLabel ${LANG_ARABIC} "مجلد المفتاح (ذاكرة USB الخاصة بالعيادة)"
+  LangString BackupKeyLabel ${LANG_ARABIC} "مجلد المفتاح على ذاكرة USB"
   LangString BackupBrowse ${LANG_ENGLISH} "Choose..."
   LangString BackupBrowse ${LANG_ARABIC} "اختيار..."
   LangString BackupSameDevice ${LANG_ENGLISH} "This folder is on the same disk as the clinic's data. I understand that a copy there survives a deletion, a wrong change or a corrupted database - and does not survive this disk failing."
@@ -231,7 +231,7 @@ Function BackupPageCreate
   ${NSD_CreateLabel} 0 0 100% 32u "$(BackupIntro)"
   Pop $0
 
-  ${NSD_CreateLabel} 0 36u 40% 12u "$(BackupTargetLabel)"
+  ${NSD_CreateLabel} 0 34u 40% 24u "$(BackupTargetLabel)"
   Pop $0
   ${NSD_CreateText} 42% 34u 42% 13u "$BackupTarget"
   Pop $BackupTargetField
@@ -239,7 +239,7 @@ Function BackupPageCreate
   Pop $0
   ${NSD_OnClick} $0 BrowseBackupTarget
 
-  ${NSD_CreateCheckbox} 0 50u 100% 24u "$(BackupSameDevice)"
+  ${NSD_CreateCheckbox} 0 60u 100% 24u "$(BackupSameDevice)"
   Pop $BackupSameDeviceCheck
   ${If} $BackupSameDevice == "1"
     ${NSD_Check} $BackupSameDeviceCheck
@@ -247,15 +247,15 @@ Function BackupPageCreate
 
   ${NSD_OnChange} $BackupTargetField BackupTargetChanged
 
-  ${NSD_CreateLabel} 0 78u 40% 12u "$(BackupKeyLabel)"
+  ${NSD_CreateLabel} 0 86u 40% 24u "$(BackupKeyLabel)"
   Pop $0
-  ${NSD_CreateText} 42% 76u 42% 13u "$BackupKeyDir"
+  ${NSD_CreateText} 42% 86u 42% 13u "$BackupKeyDir"
   Pop $BackupKeyField
-  ${NSD_CreateButton} 86% 76u 14% 13u "$(BackupBrowse)"
+  ${NSD_CreateButton} 86% 86u 14% 13u "$(BackupBrowse)"
   Pop $0
   ${NSD_OnClick} $0 BrowseBackupKey
 
-  ${NSD_CreateLabel} 0 96u 100% 20u "$(BackupHint)"
+  ${NSD_CreateLabel} 0 112u 100% 20u "$(BackupHint)"
   Pop $0
 
   nsDialogs::Show

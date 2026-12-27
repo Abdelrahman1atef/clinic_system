@@ -1,0 +1,161 @@
+name: Windows installer pages
+
+# 079 (#912): the setup's pages, photographed in Arabic.
+#
+# Every other check of this installer reads its source: `windows-installer.yml` compiles it, installs with it silently and asserts what the
+# installation did. None of them can see what a page looks like, because a page is drawn by Windows rather than by the script that describes
+# it - and on 2026-12-27 the owner sent a photograph of the backup page whose key-folder label had lost the words after "USB". The script was
+# correct; what Windows drew was not.
+#
+# So this job builds the wizard from the same pages, in the same order, with the same compiler as the build (`installer/harness.nsi`, no
+# payload), drives it, and uploads one PNG per page. Three sets, because each answers a question the others cannot:
+#
+#   master  - the same pages as they are on master, so a reviewer can see the fault this pull request is about;
+#   arabic  - this branch's pages in Arabic, which is the thing being changed;
+#   english - this branch's pages in English, which is what makes "the label is clipped" a fact about the Arabic string rather than the box.
+#
+# It asserts nothing about the pictures: a person looks at them, and the pull request carries them. What it does assert is that the pages were
+# reached, because an artifact of nothing reads as a pass. Nothing is installed: the harness's install section writes an uninstaller and stops.
+
+on:
+  pull_request:
+    paths:
+      - 'desktop/installer/**'
+      - '.github/workflows/windows-installer-pages.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: windows-installer-pages-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pages:
+    name: the setup's pages, photographed
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+
+      # The same archive, the same digest, the same compiler as the build and as `windows-installer.yml`: a page photographed through a
+      # different NSIS is a picture of a different setup.
+      - name: the NSIS electron-builder downloads
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe -sSL -o nsis.7z https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z
+          $expected = 'VKMiizYdmNdJOWpRGz4trl4lD++BvYP2irAXpMilheUP0pc93iKlWAoP843Vlraj8YG19CVn0j+dCo/hURz9+Q=='
+          $hex = (([Convert]::FromBase64String($expected)) | ForEach-Object { $_.ToString('x2') }) -join ''
+          $actual = (Get-FileHash -Algorithm SHA512 nsis.7z).Hash.ToLower()
+          if ($actual -ne $hex) { throw "the NSIS archive is not the release electron-builder pins: sha512 $actual" }
+          7z x -y -onsis nsis.7z > $null
+          $compiler = 'nsis\Bin\makensis.exe'
+          if (-not (Test-Path $compiler)) { throw "the archive has no $compiler" }
+          & $compiler -VERSION
+          "NSISDIR=$PWD\nsis" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: the address the installer carries, generated the way the build generates it
+        working-directory: desktop
+        shell: pwsh
+        env:
+          CLINIC_ADDRESS: https://clinic.local
+        run: node scripts/embed-address.mjs
+
+      - name: photograph the pages
+        shell: pwsh
+        # A wizard nobody is sitting in front of can wait forever on a page it cannot leave. Ten minutes is three builds and fifteen pictures;
+        # past that the run is stuck, and the pictures it did take are uploaded by the step below.
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $compiler = "$env:GITHUB_WORKSPACE\nsis\Bin\makensis.exe"
+          # The four files that carry every word the setup says. `master` swaps those and keeps this branch's harness - which is the only
+          # thing that knows how to start in Arabic - so the picture is of master's words in master's boxes.
+          $strings = @(
+            'desktop/installer/backup-page.nsh',
+            'desktop/installer/clinic-page.nsh',
+            'desktop/installer/installer.nsh',
+            'desktop/installer/setup-messages.nsh'
+          )
+          function Build-And-Capture([string]$label, [string]$define) {
+            $installPass = Join-Path $env:GITHUB_WORKSPACE 'desktop\installer\compile-check-install.exe'
+            $uninstaller = Join-Path $env:GITHUB_WORKSPACE 'desktop\installer\compile-check-uninstaller.exe'
+            Push-Location desktop
+            try {
+              # `CAPTURE_ONE_PAGE`: the page under the camera is the wizard's first page, and the install section installs nothing. A
+              # wizard cannot be driven past a page it will not leave from a session with nobody in front of it (#912), and the two pages
+              # this job exists for are the backup page and the uninstaller's.
+              # No `-WX`: under `CAPTURE_ONE_PAGE` the two pages the wizard does not ask are still compiled and still warn that nothing
+              # calls them, and a warning is not what this build is for - the gate that treats a warning as an error is the compile job in
+              # `windows-installer.yml`, which builds the real setup.
+              $arguments = @('-V2', '-NOCD', '-DVERSION=0.0.0', '-DallowToChangeInstallationDirectory', '-DCAPTURE_ONE_PAGE')
+              if ($define) { $arguments += $define }
+              & $compiler @arguments installer/harness.nsi
+              if ($LASTEXITCODE -ne 0) { throw "the harness did not compile for $label" }
+              Copy-Item installer/compile-check.exe $installPass -Force
+            } finally { Pop-Location }
+            # Two passes, because electron-builder runs two and only one of them gives the uninstaller its pages: the `BUILD_UNINSTALLER`
+            # pass is the one that inserts `customUnWelcomePage`. An uninstaller written by the other pass has no pages at all and runs
+            # straight to "Completed" - which is exactly what the first version of this photographed and the assertion refused.
+            Remove-Item $uninstaller -ErrorAction SilentlyContinue
+            # The arguments go in as one array, never as a bare `-DVERSION=0.0.0` in the call: PowerShell split that token at the first dot
+            # of the version and handed makensis `.0.0` as the script to compile ("Can't open script \".0.0\""), which is a red job that
+            # says nothing about the installer. The same array shape the install pass uses above is used here, and the path is printed
+            # before the compiler runs so the next failure names what it tried.
+            # `$define` belongs here as much as in the install pass: without `ARABIC_CAPTURE` this pass starts in English, and its own
+            # silent run writes that answer into the registry the uninstaller reads its language from - so an Arabic arm's uninstaller came
+            # up in English and the picture that was supposed to show Arabic showed the language it was not.
+            $uninstallerArguments = @(
+              '-V2', '-NOCD', '-DVERSION=0.0.0', '-DallowToChangeInstallationDirectory', '-DCAPTURE_ONE_PAGE', '-DBUILD_UNINSTALLER'
+            )
+            if ($define) { $uninstallerArguments += $define }
+            $uninstallerArguments += 'installer/harness.nsi'
+            # From `desktop`, where the install pass compiled: the script path in the arguments is relative to it, and running the same
+            # command from the repository root is what the previous head did - the log printed the path it tried, which is how it was
+            # found in one look rather than by re-reading the script.
+            Push-Location desktop
+            try {
+              Write-Host "the uninstaller pass: $compiler $($uninstallerArguments -join ' ') (from $PWD)"
+              & $compiler @uninstallerArguments
+              if ($LASTEXITCODE -ne 0) { throw "the uninstaller pass did not compile for $label" }
+            } finally { Pop-Location }
+            # A silent run executes that pass's install section, which writes the uninstaller and installs nothing else.
+            $silent = Start-Process -FilePath (Resolve-Path 'desktop\installer\compile-check.exe') -ArgumentList '/S' -Wait -PassThru
+            Write-Host "the uninstaller pass exited $($silent.ExitCode); the uninstaller is $(if (Test-Path $uninstaller) { 'there' } else { 'missing' })"
+            pwsh -NoProfile -ExecutionPolicy Bypass -File desktop\installer\capture-pages.ps1 `
+              -Exe (Resolve-Path $installPass) -Out "shots\$label" -Prefix $label `
+              -Pages backup -Uninstaller $uninstaller
+            if ($LASTEXITCODE -ne 0) { throw "the capture script failed for $label" }
+            $shots = @(Get-ChildItem "shots\$label" -Filter '*.png')
+            Write-Host "$label`: $($shots.Count) pictures"
+            if ($shots.Count -lt 2) { throw "$label reached only $($shots.Count) of the two pictures (the backup page and the uninstaller's) - what is there is uploaded, and the text beside each picture says what the wizard showed" }
+          }
+
+          # Each arm on its own, and the failures collected: one arm that does not compile must not hide the other two, and a comparison
+          # between nothing and nothing is exactly the defect this job exists to catch. An arm that produced fewer than its two pictures has
+          # already failed itself, in Build-And-Capture, so an empty `shots\master` cannot pass as a baseline.
+          $failures = @()
+          git fetch --no-tags origin master
+          git checkout origin/master -- $strings
+          try { Build-And-Capture -label 'master' -define '-DARABIC_CAPTURE' } catch { $failures += "master: $_" }
+          finally { git checkout HEAD -- $strings }
+          try { Build-And-Capture -label 'arabic' -define '-DARABIC_CAPTURE' } catch { $failures += "arabic: $_" }
+          try { Build-And-Capture -label 'english' -define '' } catch { $failures += "english: $_" }
+          git status --short
+          if ($failures.Count -gt 0) { throw ($failures -join "`n") }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: installer-pages
+          path: shots
+          if-no-files-found: warn
+          retention-days: 14

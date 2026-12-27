@@ -36,6 +36,14 @@ InstallDir "$TEMP\kelancare-compile-check"
   !insertmacro MUI_LANGUAGE "English"
   !insertmacro MUI_LANGUAGE "Arabic"
   !insertmacro customHeader
+
+  ; #912: the uninstaller reads the language the setup was answered in (`customUnInit`), and electron-builder's own script wires that up in
+  ; `un.onInit`. Without it here the uninstaller fell back to the first language loaded - English - so an Arabic arm's uninstaller came up in
+  ; English and the photograph was of the wrong language while being the right page.
+  Function un.onInit
+    !insertmacro customUnInit
+  FunctionEnd
+
   Section "Install"
     WriteUninstaller "${__FILEDIR__}\compile-check-uninstaller.exe"
   SectionEnd
@@ -46,18 +54,38 @@ InstallDir "$TEMP\kelancare-compile-check"
   SectionEnd
 !else
   Function .onInit
+    ; 079 (#912): the capture job photographs the pages in Arabic, and the harness has no language dialog to pick it with - the real
+    ; setup gets that from electron-builder's `MUI_LANGDLL_DISPLAY`, which is not here. 1025 is `${LANG_ARABIC}`, written as its number
+    ; for the reason `clinic-page.nsh` writes it as its number: at this point in the file the constant does not exist yet, because
+    ; `MUI_LANGUAGE "Arabic"` is what loads it and that comes further down.
+    !ifdef ARABIC_CAPTURE
+      StrCpy $LANGUAGE 1025
+    !endif
     !insertmacro customInit
   FunctionEnd
 
-  !insertmacro MUI_PAGE_WELCOME
   ; 079 (#393): the folder question, in the place electron-builder puts it - `assistedInstaller.nsh` inserts this page under exactly this define and
   ; nowhere else. The harness had the build's gap as well as the build: it went from the welcome page straight to the clinic's own page, so it
   ; compiled happily on a setup that never asks where to install. `installer.nsh` now refuses to compile without the define, so this block is the
   ; page compiled, in the order the clinic sees it: welcome, folder, clinic details, install, finish.
-  !ifdef allowToChangeInstallationDirectory
-    !insertmacro MUI_PAGE_DIRECTORY
+  ; #912: the page under the camera, first, and the rest of the wizard out of the way. A wizard cannot be driven past a page it will not leave
+  ; from a session with nobody in front of it - the clinic page refuses every click there, for reasons that are the session's and not the
+  ; page's - so the photography job builds a harness whose first page is the one being photographed. `backup` is the only page this needs:
+  ; it is the one whose label the owner photographed.
+  !ifdef CAPTURE_ONE_PAGE
+    Page custom BackupPageCreate BackupPageLeave
+    ; All three, not only the backup page's: `installer.nsh` compiles every page file whatever pages are inserted, and each page's create
+    ; function calls its own header function, so a page left out of the wizard is still a function this pass has to find.
+    !insertmacro ClinicHeaderFunction
+    !insertmacro SpecialtyHeaderFunction
+    !insertmacro BackupHeaderFunction
+  !else
+    !insertmacro MUI_PAGE_WELCOME
+    !ifdef allowToChangeInstallationDirectory
+      !insertmacro MUI_PAGE_DIRECTORY
+    !endif
+    !insertmacro customPageAfterChangeDir
   !endif
-  !insertmacro customPageAfterChangeDir
   !insertmacro MUI_PAGE_INSTFILES
   !insertmacro MUI_LANGUAGE "English"
   !insertmacro MUI_LANGUAGE "Arabic"
@@ -66,7 +94,11 @@ InstallDir "$TEMP\kelancare-compile-check"
   Section "Install"
     ; The real setup writes the uninstaller it ships, which is also what makes the uninstall section below valid.
     WriteUninstaller "${__FILEDIR__}\compile-check-uninstaller.exe"
-    !insertmacro customInstall
+    ; #912: the page alone installs nothing. Without this, a run that clicks past the last page would install a whole clinic on the runner -
+    ; the compile job never noticed because it compiles this file and never runs it.
+    !ifndef CAPTURE_ONE_PAGE
+      !insertmacro customInstall
+    !endif
   SectionEnd
 !endif
 
