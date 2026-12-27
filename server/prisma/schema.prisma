@@ -5565,8 +5565,10 @@ model Subscription {
   updated_at           DateTime           @default(now()) @updatedAt
 
   organization   Organization        @relation(fields: [organization_id], references: [id])
-  /// Optional because `plan_id` is: a software or service subscription is not sold as a plan (T068-01).
-  plan           Plan?               @relation("SubscriptionPlan", fields: [plan_id], references: [id])
+  /// Optional because `plan_id` is: a software or service subscription is not sold as a plan (T068-01). `Restrict` is stated rather than left to
+  /// Prisma's default, which changes with the column: a nullable relation defaults to `SetNull`, and nulling a plan subscription's plan would
+  /// violate `subscriptions_plan_kind_agree` on delete - a refusal with a confusing message instead of the refusal it is.
+  plan           Plan?               @relation("SubscriptionPlan", fields: [plan_id], references: [id], onDelete: Restrict)
   scheduled_plan Plan?               @relation("SubscriptionScheduledPlan", fields: [scheduled_plan_id], references: [id])
   payment_method SavedPaymentMethod? @relation(fields: [payment_method_id], references: [id])
   events         SubscriptionEvent[]
