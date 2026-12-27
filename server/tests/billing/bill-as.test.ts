@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { putFresh } from '../setup/fresh-put';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
@@ -22,7 +23,7 @@ describe('billing: the route of an invoice (bill_as)', () => {
   let slot = 0;
 
   const post = (token: string, url: string, body: Record<string, unknown> = {}) => request(app).post(`/api/v1/${url}`).set(bearer(token)).send(body);
-  const put = (token: string, id: string, body: Record<string, unknown>) => request(app).put(`/api/v1/invoices/${id}`).set(bearer(token)).send(body);
+  const put = (token: string, id: string, body: Record<string, unknown>) => putFresh(app, `/api/v1/invoices/${id}`, token, body);
   const invoiceOf = async (id: string) => (await request(app).get(`/api/v1/invoices/${id}`).set(bearer(ctx.accountant.token))).body.data as InvoiceBody;
   const nextStart = () => `${String(7 + Math.floor(slot / 4)).padStart(2, '0')}:${String((slot++ % 4) * 15).padStart(2, '0')}`;
 

@@ -155,7 +155,7 @@ describe('staff notifications', () => {
       const newId = moved.body.data.id as string;
 
       const later = nextSlot();
-      const changed = await request(app).put(`/api/v1/appointments/${newId}`).set(bearer(receptionist.token)).send(later);
+      const changed = await putFresh(app, `/api/v1/appointments/${newId}`, receptionist.token, later);
       expect(changed.status).toBe(200);
       await settleAppointmentEvents();
       // A change of the notes only is no change of the appointment's time.

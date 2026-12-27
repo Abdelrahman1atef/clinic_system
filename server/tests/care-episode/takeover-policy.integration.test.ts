@@ -19,6 +19,17 @@ import { runAsOrganization } from '../../src/shared/request-context';
 import { appointmentsTodayKey, dashboardPrefix, patientProfileKey, reportKey, slotsKey } from '../../src/shared/cache';
 import { isoDate, nowInZone, parseDate } from '../../src/shared/time';
 
+/**
+ * 079 (stale writes): a chart write now has to say which version it was made at, so these permission and context cases read the row first - the
+ * refusal they are about (403, 409) still comes after the version check, and a case that sends no version would be refused for the wrong reason.
+ */
+const chartVersionOf = async (id: string) =>
+  (await prisma.dentalChart.findUniqueOrThrow({ where: { id } })).last_updated_at.toISOString();
+
+/** The same, for an encounter: the version its own update route asks for. */
+const encounterVersionOf = async (id: string) =>
+  (await prisma.encounter.findUniqueOrThrow({ where: { id } })).updated_at.toISOString();
+
 const deferred = () => {
   let resolve!: () => void;
   const promise = new Promise<void>((done) => { resolve = done; });
@@ -466,10 +477,10 @@ describe('care episode emergency takeover integration policy', () => {
     expect(await prisma.dentalChart.count({ where: { patient_id: ctx.patientId } })).toBe(1);
     const dentalTooth = await prisma.toothRecord.findUniqueOrThrow({ where: { dental_chart_id_tooth_number: { dental_chart_id: dentalChartId, tooth_number: 3 } } });
     const missingDentalChartContext = await request(app).put(`/api/v1/dental-charts/${dentalChartId}`)
-      .set(bearer(ctx.otherDoctor.token)).send({ notes: 'No visit context' });
+      .set(bearer(ctx.otherDoctor.token)).send({ notes: 'No visit context', expected_updated_at: await chartVersionOf(dentalChartId) });
     expect(missingDentalChartContext.status).toBe(409);
     const unauthorizedDentalChartWrite = await request(app).put(`/api/v1/dental-charts/${dentalChartId}`)
-      .set(bearer(ctx.otherDoctor.token)).send({ notes: 'Nonresponsible provider', encounter_id: visit.id });
+      .set(bearer(ctx.otherDoctor.token)).send({ notes: 'Nonresponsible provider', encounter_id: visit.id, expected_updated_at: await chartVersionOf(dentalChartId) });
     expect(unauthorizedDentalChartWrite.status).toBe(403);
     const missingDentalToothContext = await request(app).put(`/api/v1/teeth/${dentalTooth.id}`)
       .set(bearer(ctx.otherDoctor.token)).send({ expected_updated_at: dentalTooth.updated_at.toISOString(), status: 'present', notes: 'No visit context' });
@@ -634,11 +645,11 @@ describe('care episode emergency takeover integration policy', () => {
     expect((await prisma.procedure.findUniqueOrThrow({ where: { id: dermSettingsProcedure.id } })).execution_progress).toBe('partial');
 
     const revokedDentalChartWrite = await request(app).put(`/api/v1/dental-charts/${dentalChartId}`)
-      .set(bearer(ctx.doctor.token)).send({ notes: 'Former provider', encounter_id: visit.id });
+      .set(bearer(ctx.doctor.token)).send({ notes: 'Former provider', encounter_id: visit.id, expected_updated_at: await chartVersionOf(dentalChartId) });
     expect(revokedDentalChartWrite.status).toBe(403);
     expect((await prisma.dentalChart.findUniqueOrThrow({ where: { id: dentalChartId } })).notes).toBeNull();
     const currentDentalChartWrite = await request(app).put(`/api/v1/dental-charts/${dentalChartId}`)
-      .set(bearer(ctx.otherDoctor.token)).send({ notes: 'Current provider', encounter_id: visit.id });
+      .set(bearer(ctx.otherDoctor.token)).send({ notes: 'Current provider', encounter_id: visit.id, expected_updated_at: await chartVersionOf(dentalChartId) });
     expect(currentDentalChartWrite.status).toBe(200);
     const latestDentalTooth = await prisma.toothRecord.findUniqueOrThrow({ where: { id: dentalTooth.id } });
     const revokedDentalToothWrite = await request(app).put(`/api/v1/teeth/${dentalTooth.id}`)
@@ -696,7 +707,7 @@ describe('care episode emergency takeover integration policy', () => {
     expect((await prisma.dermLesion.findUniqueOrThrow({ where: { id: dermDisposableLesion.id } })).deleted_at).not.toBeNull();
 
     const oldDoctorWrite = await request(app).put(`/api/v1/encounters/${visit.id}`).set(bearer(ctx.doctor.token))
-      .send({ chief_complaint: 'Attempt after takeover' });
+      .send({ chief_complaint: 'Attempt after takeover', expected_updated_at: await encounterVersionOf(visit.id) });
     // The prior provider's own-scope read is now hidden by the existing endpoint contract.
     expect(oldDoctorWrite.status).toBe(404);
     expect((await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).chief_complaint).toBe('Sensitive initial complaint');
@@ -795,7 +806,7 @@ describe('care episode emergency takeover integration policy', () => {
     expect(revokedPerioWrite.status).toBe(403);
 
     const currentDoctorWrite = await request(app).put(`/api/v1/encounters/${visit.id}`).set(bearer(ctx.otherDoctor.token))
-      .send({ chief_complaint: 'Continued under current provider' });
+      .send({ chief_complaint: 'Continued under current provider', expected_updated_at: await encounterVersionOf(visit.id) });
     expect(currentDoctorWrite.status).toBe(200);
     const currentPrescriptionWrite = await request(app).put(`/api/v1/prescriptions/${prescriptionDraft.id}`)
       .set(bearer(ctx.otherDoctor.token)).send({ expected_updated_at: prescriptionDraft.updated_at, notes: 'Continued under current provider' });
@@ -946,7 +957,7 @@ describe('care episode emergency takeover integration policy', () => {
       }
       await waitForEpisodeLockWaiters(1);
       const oldWritePromise = request(app).put(`/api/v1/encounters/${visit.id}`)
-        .set(bearer(ctx.doctor.token)).send({ chief_complaint: 'Must not commit after takeover' });
+        .set(bearer(ctx.doctor.token)).send({ chief_complaint: 'Must not commit after takeover', expected_updated_at: await encounterVersionOf(visit.id) });
       pendingRequests.push(oldWritePromise);
       const earlyWrite = await Promise.race([
         oldWritePromise.then((response) => ({ response })),
@@ -989,7 +1000,7 @@ describe('care episode emergency takeover integration policy', () => {
     await locked.promise;
 
     const pendingWrite = request(app).put(`/api/v1/encounters/${visit.id}`)
-      .set(bearer(ctx.doctor.token)).send({ chief_complaint: 'Must not commit after deactivation' }).then((response) => response);
+      .set(bearer(ctx.doctor.token)).send({ chief_complaint: 'Must not commit after deactivation', expected_updated_at: await encounterVersionOf(visit.id) }).then((response) => response);
     try {
       await waitForEpisodeLockWaiters(1);
       await prisma.user.update({ where: { id: ctx.doctor.id }, data: { status: 'inactive' } });
@@ -1086,7 +1097,7 @@ describe('care episode emergency takeover integration policy', () => {
       await waitForEpisodeLockWaiters(1);
 
       const oldWritePromise = request(app).put(`/api/v1/dental-charts/${chartId}`)
-        .set(bearer(ctx.doctor.token)).send({ notes: 'Former provider write must not commit', encounter_id: visit.id });
+        .set(bearer(ctx.doctor.token)).send({ notes: 'Former provider write must not commit', encounter_id: visit.id, expected_updated_at: await chartVersionOf(chartId) });
       pendingRequests.push(oldWritePromise);
       const earlyWrite = await Promise.race([
         oldWritePromise.then((response) => ({ response })),

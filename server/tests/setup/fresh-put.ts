@@ -18,11 +18,12 @@ export const putFresh = async (
   token: string,
   body: Record<string, unknown> = {},
   versionPath?: string,
+  headers: Record<string, string> = {},
 ) => {
   const read = await request(app).get(versionPath ?? path).set(bearer(token));
   const data = (read.body as { data?: Record<string, unknown> } | undefined)?.data ?? {};
   // `updated_at` is the row's version on most surfaces; the dental chart's version column is `last_updated_at`.
   const version = (data.updated_at ?? data.last_updated_at) as string | undefined;
   if (!version) throw new Error(`putFresh: ${versionPath ?? path} returned no version to send back (status ${read.status})`);
-  return request(app).put(path).set(bearer(token)).send({ ...body, expected_updated_at: version });
+  return request(app).put(path).set(bearer(token)).set(headers).send({ ...body, expected_updated_at: version });
 };

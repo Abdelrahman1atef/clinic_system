@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { putFresh } from '../setup/fresh-put';
 import path from 'path';
 import request from 'supertest';
 import { randomUUID } from 'crypto';
@@ -262,7 +263,7 @@ describe('patient nationality and photo (POST/PUT /patients, POST/GET /patients/
       .post('/api/v1/patients')
       .set(bearer(token))
       .send({ branch_id: ctx.branchId, first_name: 'Nada', last_name: 'Saleh', gender: 'female', date_of_birth: '1988-02-03', ...body });
-  const edit = (token: string, id: string, body: Record<string, unknown>) => request(app).put(`/api/v1/patients/${id}`).set(bearer(token)).send(body);
+  const edit = (token: string, id: string, body: Record<string, unknown>) => putFresh(app, `/api/v1/patients/${id}`, token, body);
   const upload = (token: string, id: string, file?: { buffer: Buffer; name: string }) => {
     const req = request(app).post(`/api/v1/patients/${id}/photo`).set(bearer(token));
     return file ? req.attach('file', file.buffer, file.name) : req.send({});
