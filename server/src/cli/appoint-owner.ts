@@ -100,6 +100,19 @@ export const appointOwnerOnExistingClinic = async (args: AppointOwnerArgs, passw
   const existing = await runAsOrganization(organization.id, () => userRepository.findByEmail(organization.id, email));
   let userId: string;
   let outcome: 'created' | 'promoted';
+  // `users.branch_id` is NOT NULL (`schema.prisma`), so an account cannot be written without one. A clinic with no branch at all is a different fault
+  // from a missing Owner - it means the organisation was created without the branch `bootstrap` always makes - and inventing an id here would put a
+  // user in a branch that does not exist. So the path narrows: refuse, with the reason, rather than default it to something plausible.
+  const branch = await withBypass('bootstrap', (client) =>
+    client.branch.findFirst({ where: { organization_id: organization.id }, orderBy: { created_at: 'asc' } }),
+  );
+  if (!branch) {
+    throw new BootstrapRefusal(
+      'the clinic at ' + organization.name + ' has no branch, and an account has to belong to one. That is a different fault from a missing Owner ' +
+        'account, and this command cannot repair it.',
+    );
+  }
+  let branchId = branch.id;
 
   if (existing) {
     const current = await runAsOrganization(organization.id, () => userRepository.findById(existing.id, organization.id));
@@ -111,17 +124,15 @@ export const appointOwnerOnExistingClinic = async (args: AppointOwnerArgs, passw
       await runAsOrganization(organization.id, () => userRepository.update(existing.id, { status: 'active' }));
     }
     userId = existing.id;
+    branchId = current.branch_id ?? branch.id;
     outcome = 'promoted';
   } else {
-    const branch = await withBypass('bootstrap', (client) =>
-      client.branch.findFirst({ where: { organization_id: organization.id }, orderBy: { created_at: 'asc' } }),
-    );
     const password_hash = await bcrypt.hash(password, HASH_ROUNDS);
     const created = await runAsOrganization(organization.id, () =>
       userRepository.create(
         {
           organization_id: organization.id,
-          ...(branch ? { branch_id: branch.id } : {}),
+          branch_id: branch.id,
           email,
           // Both columns are NOT NULL with no default, and the product's own bootstrap passes an empty string when nobody typed a name
           // (`bootstrap.ts`, `ownerFirstName: string`). An appointment follows the same convention rather than inventing a null.
@@ -141,7 +152,7 @@ export const appointOwnerOnExistingClinic = async (args: AppointOwnerArgs, passw
   await runAsOrganization(organization.id, () =>
     auditService.record({
       organization_id: organization.id,
-      branch_id: null,
+      branch_id: branchId,
       user_id: null,
       action: outcome === 'created' ? 'create' : 'update',
       entity_type: 'user',
