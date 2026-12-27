@@ -39,8 +39,8 @@
   "generatedWith": "prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma, run against PostgreSQL 19 locally and postgres:15-alpine in CI; the disagreement is naming and index shape, which neither server version changes",
   "classes": {
     "added_foreign_key": {
-      "count": 74,
-      "sha256": "1c6d8b392f3f5ae24d5c68659be61a6ca05166b7bf30c80da18c7823c7725a2f",
+      "count": 75,
+      "sha256": "6d63d1509b68c25a3b5f6409d93fe626628d026f33aec30ac30197e91fa2f7f4",
       "tables": [
         "accounting_asset_schedule_lines",
         "accounting_contract_schedule_lines",
@@ -86,8 +86,8 @@
       ]
     },
     "removed_foreign_key": {
-      "count": 109,
-      "sha256": "858b81692f18c5a1d972009e4d858266b921062ce4d8fa64403b1532ae5c06a0",
+      "count": 110,
+      "sha256": "420377ca113b0e7a39a66f487479fd6d05c0650cf5cb459c2742d686deeca934",
       "tables": [
         "accounting_asset_schedule_lines",
         "accounting_compensation_versions",
@@ -173,8 +173,8 @@
       ]
     },
     "renamed_index": {
-      "count": 50,
-      "sha256": "c7d5368d1afe6ae5d8a3dc53db4386f436a6584fb2cad9d6b879eb2e6e38d06c",
+      "count": 51,
+      "sha256": "db849d37b11869cfe4d92de234a191edbefefb5604f295ed1fdcb186544d4547",
       "tables": [
         "accounting_accounts",
         "accounting_asset_schedule_lines",
@@ -186,6 +186,7 @@
         "accounting_stock_items",
         "accounting_stock_layers",
         "accounting_stock_movement_lines",
+        "accounting_stock_movements",
         "accounting_stock_receipt_lines",
         "accounting_stock_receipts",
         "accounting_supplier_bill_lines",
