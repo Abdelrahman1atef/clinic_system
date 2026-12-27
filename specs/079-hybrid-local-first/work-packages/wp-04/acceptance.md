@@ -52,3 +52,12 @@ No performance budget is proposed for the mint or the registration: neither has 
 Nothing in §1-§4 waits on him: OD-42 is decided (option 2, a credential for identification only, `spec.md` §5, recorded 26 December 2026), so §2's registration lands with a credential that identifies the installation and with no route in the other direction.
 
 What would need his word is option 3 - a route by which the platform commands a clinic's machine. OD-42 fences it, and nothing here or in T031's implementation is permission for it: a case that adds one fails §2's fifth assertion (the route takes its identifier in the body and its audit allow-list cannot carry the proof) only in part, so the guard is the spec's own sentence and the review that reads it, not a test that could pass by accident.
+
+## 7. The platform registry · recorded, not in this slice (WP-04-T031-06)
+
+§2's registration is recorded on the clinic's own identity row, which holds one row per database by design. The platform side needs a table that holds many installations - one row per registered installation - and that is WP-04-T031-06, recorded 27 December 2026 from what OPS-05 §2's cases found (issue #938). It is not measured here and not built in this slice.
+
+- A second clinic's registration adds a second row; the same installation registering twice updates one row.
+- A clinic that already hosts an installation is refused with `organization_already_registered` - the refusal §2.4 asks for, which the clinic-side service cannot reach and which moves to the registry with it.
+- The registry's read route answers for one installation by identifier, and enumerates for T085's view.
+- What a row must carry beyond the identifier, the clinic and the time is an open question in that unit: it depends on T132's transfer record, which is not written.
