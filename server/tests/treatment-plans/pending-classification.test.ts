@@ -165,7 +165,7 @@ describe('pending classification (056, owner review 2026-10-31)', () => {
     const patientId = await newPatient();
     const planId = await plan(patientId);
     const linked = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
-    await send('put', ctx.receptionist.token, `appointments/${linked.id}`, { treatment_plan_id: planId, updated_at: linked.updated_at });
+    await send('put', ctx.receptionist.token, `appointments/${linked.id}`, { treatment_plan_id: planId, expected_updated_at: linked.updated_at });
     await send('post', ctx.receptionist.token, `appointments/${linked.id}/check-in`);
     expect((await prisma.appointment.findUniqueOrThrow({ where: { id: linked.id } })).visit_category).toBe('treatment_session');
   });
@@ -173,7 +173,7 @@ describe('pending classification (056, owner review 2026-10-31)', () => {
     const patientId = await newPatient();
     const planId = await plan(patientId);
     const linked = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
-    await send('put', ctx.receptionist.token, `appointments/${linked.id}`, { treatment_plan_id: planId, updated_at: linked.updated_at });
+    await send('put', ctx.receptionist.token, `appointments/${linked.id}`, { treatment_plan_id: planId, expected_updated_at: linked.updated_at });
     const unlinkedPatient = await newPatient();
     await plan(unlinkedPatient);
     const unlinked = await createAppointment(ctx, { status: 'scheduled', patientId: unlinkedPatient, startTime: nextStart() });

@@ -2,6 +2,7 @@ import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
+import { putFresh } from '../setup/fresh-put';
 import { seedCycleContext, today, type CycleContext } from '../cycle/fixtures';
 import { billedVisit, billingWrites, http, newPatient } from './fixtures';
 
@@ -86,7 +87,7 @@ describe('GET /reports/revenue/by-service', () => {
     // A cash invoice with a 30.00 invoice-level discount, credited 23.00.
     const cash = (await newPatient({ branchId: ctx.branchId })).id;
     const draft = await billing.draft(cash, [{ service_id: filling, unit_price: 100 }, { service_id: scaling, unit_price: 80 }]);
-    expect((await api.put(ctx.ownerToken, `invoices/${draft}`, { discount_amount: 30, discount_type: 'fixed' })).status).toBe(200);
+    expect((await putFresh(app, `/api/v1/invoices/${draft}`, ctx.ownerToken, { discount_amount: 30, discount_type: 'fixed' })).status).toBe(200);
     await billing.issue(draft);
     await billing.credit(draft, { patient_amount: '23.00' });
 

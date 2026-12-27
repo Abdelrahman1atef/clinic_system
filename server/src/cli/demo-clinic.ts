@@ -366,9 +366,11 @@ const runPatientStory = async (ctx: BuildCtx, index: number, patientId: string) 
 
   // todo-later F-016: every fourth visit (the ones that carry neither a plan nor an exam) ends with a follow-up to book, so the Follow-ups list and *Book follow-up* have rows in a demo.
   if (index % 4 === 1) {
+    // 079: the follow-up save names the version it read, like every other edit of a record that already exists.
+    const { updated_at: encounterVersion } = await prisma.encounter.findUniqueOrThrow({ where: { id: encounter.id }, select: { updated_at: true } });
     await encounterService.updateFollowUp(
       encounter.id,
-      { follow_up_needed: true, follow_up_date: addDays(addDays(ctx.today, dayOffset), 14), follow_up_notes: 'Review the filling' },
+      { follow_up_needed: true, follow_up_date: addDays(addDays(ctx.today, dayOffset), 14), follow_up_notes: 'Review the filling', expected_updated_at: encounterVersion.toISOString() },
       doctorActor,
       'all'
     );

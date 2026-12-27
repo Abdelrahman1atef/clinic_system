@@ -213,7 +213,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
     setApplying(true);
     setDiscountError(null);
     try {
-      const updated = await invoicesApi.update(invoice.id, { discount_type: discountType, discount_amount: value });
+      const updated = await invoicesApi.update(invoice.id, { discount_type: discountType, discount_amount: value }, invoice.updated_at);
       setDiscounted(updated);
       setAmount(updated.patient_balance);
     } catch (err) {

@@ -245,7 +245,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
         </Button>
       )}
       {canUpdate && allows('confirmed') && (
-        <Button size="sm" variant="secondary" isLoading={busy} onClick={() => run(() => appointmentsApi.update(a.id, { status: 'confirmed', updated_at: a.updated_at }))}>
+        <Button size="sm" variant="secondary" isLoading={busy} onClick={() => run(() => appointmentsApi.update(a.id, { status: 'confirmed', expected_updated_at: a.updated_at }))}>
           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.confirm')}
         </Button>
@@ -318,7 +318,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
         </Button>
       )}
       {canUpdate && allows('scheduled') && !past && (
-        <Button size="sm" variant="secondary" isLoading={busy} onClick={() => run(() => appointmentsApi.update(a.id, { status: 'scheduled', updated_at: a.updated_at }))}>
+        <Button size="sm" variant="secondary" isLoading={busy} onClick={() => run(() => appointmentsApi.update(a.id, { status: 'scheduled', expected_updated_at: a.updated_at }))}>
           {t('appointments.actions.rebook')}
         </Button>
       )}

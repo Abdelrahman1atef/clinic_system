@@ -87,17 +87,17 @@ describe('treatment sessions (056)', () => {
       const patientId = await newPatient();
       const planId = await plan(patientId);
       const ok = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
-      const put = await send('put', ctx.receptionist.token, `appointments/${ok.id}`, { treatment_plan_id: planId, updated_at: ok.updated_at });
+      const put = await send('put', ctx.receptionist.token, `appointments/${ok.id}`, { treatment_plan_id: planId, expected_updated_at: ok.updated_at });
       expect(put.status).toBe(200);
       expect((await prisma.appointment.findUniqueOrThrow({ where: { id: ok.id } })).treatment_plan_id).toBe(planId);
 
       const other = await createAppointment(ctx, { status: 'scheduled', patientId: await newPatient(), startTime: nextStart() });
-      const foreign = await send('put', ctx.receptionist.token, `appointments/${other.id}`, { treatment_plan_id: planId, updated_at: other.updated_at });
+      const foreign = await send('put', ctx.receptionist.token, `appointments/${other.id}`, { treatment_plan_id: planId, expected_updated_at: other.updated_at });
       expect(foreign.status).toBe(404);
 
       const draft = await plan(patientId, 'draft');
       const again = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
-      const refused = await send('put', ctx.receptionist.token, `appointments/${again.id}`, { treatment_plan_id: draft, updated_at: again.updated_at });
+      const refused = await send('put', ctx.receptionist.token, `appointments/${again.id}`, { treatment_plan_id: draft, expected_updated_at: again.updated_at });
       expect(refused.status).toBe(400);
       expect(refused.body.message).toBe(msg('errors.plan_not_open_for_sessions'));
     });
@@ -109,7 +109,7 @@ describe('treatment sessions (056)', () => {
       const planId = await plan(patientId);
       await send('put', ctx.doctor.token, `treatment-plans/${planId}/sessions`, { expected_session_count: 3 });
       const apt = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
-      expect((await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, updated_at: apt.updated_at })).status).toBe(200);
+      expect((await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, expected_updated_at: apt.updated_at })).status).toBe(200);
 
       const arrived = await send('post', ctx.receptionist.token, `appointments/${apt.id}/check-in`);
       expect(arrived.status).toBe(200);
@@ -136,7 +136,7 @@ describe('treatment sessions (056)', () => {
       const planId = await plan(patientId);
       await send('put', ctx.doctor.token, `treatment-plans/${planId}/sessions`, { expected_session_count: 2 });
       const apt = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
-      await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, updated_at: apt.updated_at });
+      await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, expected_updated_at: apt.updated_at });
       const card = (await send('get', ctx.receptionist.token, 'appointments/today')).body.data.cards.find((c: { appointment: { id: string } }) => c.appointment.id === apt.id);
       expect(card.plan_session).toMatchObject({ plan_id: planId, number: 1, of: 2 });
     });
@@ -147,7 +147,7 @@ describe('treatment sessions (056)', () => {
       await send('put', ctx.doctor.token, `treatment-plans/${planId}/sessions`, { expected_session_count: 3 });
       const apt = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
       const plain = await createAppointment(ctx, { status: 'scheduled', startTime: nextStart() });
-      await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, updated_at: apt.updated_at });
+      await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, expected_updated_at: apt.updated_at });
       const one = (await send('get', ctx.receptionist.token, `appointments/${apt.id}`)).body.data;
       expect(one.plan_session).toMatchObject({ plan_id: planId, number: 1, of: 3 });
       const list = (await send('get', ctx.receptionist.token, `appointments?patient_id=${patientId}`)).body.data.items as { id: string; plan_session?: unknown }[];
@@ -161,7 +161,7 @@ describe('treatment sessions (056)', () => {
       await send('put', ctx.doctor.token, `treatment-plans/${planId}/sessions`, { expected_session_count: 3 });
       const apt = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
       const plain = await createAppointment(ctx, { status: 'scheduled', startTime: nextStart() });
-      await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, updated_at: apt.updated_at });
+      await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, expected_updated_at: apt.updated_at });
       const day = new Date(apt.date).toISOString().slice(0, 10);
       const res = await send('get', ctx.receptionist.token, `appointments/calendar?view=day&date=${day}`);
       expect({ status: res.status, body: res.status === 200 ? 'ok' : res.body }).toEqual({ status: 200, body: 'ok' });
@@ -181,10 +181,12 @@ describe('treatment sessions (056)', () => {
       const visit = await startVisit(app, ctx.doctor.token, { appointment_id: apt.id, chief_complaint: 'Review' });
       expect((await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).treatment_plan_id).toBeNull();
 
-      const linked = await send('put', ctx.doctor.token, `encounters/${visit.id}/treatment-plan`, { treatment_plan_id: planId });
+      // 079: the plan set names the version it read.
+      const version = async () => (await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).updated_at.toISOString();
+      const linked = await send('put', ctx.doctor.token, `encounters/${visit.id}/treatment-plan`, { treatment_plan_id: planId, expected_updated_at: await version() });
       expect(linked.status).toBe(200);
       expect((await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).treatment_plan_id).toBe(planId);
-      const unlinked = await send('put', ctx.doctor.token, `encounters/${visit.id}/treatment-plan`, { treatment_plan_id: null });
+      const unlinked = await send('put', ctx.doctor.token, `encounters/${visit.id}/treatment-plan`, { treatment_plan_id: null, expected_updated_at: await version() });
       expect(unlinked.status).toBe(200);
       expect((await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).treatment_plan_id).toBeNull();
 
@@ -193,7 +195,7 @@ describe('treatment sessions (056)', () => {
       const done = await send('post', ctx.doctor.token, `encounters/${visit.id}/procedures`, { service_id: serviceId, name: 'Root canal', unit_price: 350, planned_procedure_id: item.id });
       expect(done.status).toBe(201);
       expect((await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).treatment_plan_id).toBe(planId);
-      const refused = await send('put', ctx.doctor.token, `encounters/${visit.id}/treatment-plan`, { treatment_plan_id: null });
+      const refused = await send('put', ctx.doctor.token, `encounters/${visit.id}/treatment-plan`, { treatment_plan_id: null, expected_updated_at: await version() });
       expect(refused.status).toBe(409);
       expect(refused.body.message).toBe(msg('encounter.plan_has_procedures'));
     });
@@ -207,7 +209,7 @@ describe('treatment sessions (056)', () => {
       const booked: string[] = [];
       for (let i = 0; i < 3; i += 1) {
         const apt = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
-        await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, updated_at: apt.updated_at });
+        await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, expected_updated_at: apt.updated_at });
         booked.push(apt.id);
       }
       expect((await request(app).delete(`/api/v1/appointments/${booked[1]}`).set(bearer(ctx.ownerToken)).send({ cancellation_reason: 'Patient asked' })).status).toBe(200);
@@ -223,7 +225,7 @@ describe('treatment sessions (056)', () => {
       await send('put', ctx.doctor.token, `treatment-plans/${planId}/sessions`, { expected_session_count: 3 });
       for (let i = 0; i < 2; i += 1) {
         const apt = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
-        await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, updated_at: apt.updated_at });
+        await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, expected_updated_at: apt.updated_at });
       }
       const numbers = async () => (await send('get', ctx.doctor.token, `treatment-plans/${planId}`)).body.data.sessions.map((x: { number: number | null }) => x.number);
       const before = await numbers();
@@ -249,7 +251,7 @@ describe('treatment sessions (056)', () => {
     const patientId = await newPatient();
     const planId = await plan(patientId);
     const apt = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
-    await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, updated_at: apt.updated_at });
+    await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, expected_updated_at: apt.updated_at });
     await send('post', ctx.receptionist.token, `appointments/${apt.id}/check-in`);
     const visit = await startVisit(app, ctx.doctor.token, { appointment_id: apt.id, chief_complaint: 'Check the dressing' });
     const done = await send('post', ctx.doctor.token, `encounters/${visit.id}/complete`);
