@@ -38,6 +38,7 @@ export async function createCatalogItem(tx: Prisma.TransactionClient, input: Cat
     name_ar: input.nameAr ?? null,
     base_unit: normalizeUnitName(input.baseUnit),
   });
+  if (!row) throw conflict('inventory_catalog.sku_taken');
   if (input.actorId) {
     await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'create', entity_type: 'catalog_item',
       entity_id: row.id, description: `create catalog item ${row.sku}`, changes: { sku: { before: null, after: row.sku } } });
@@ -143,6 +144,7 @@ export async function addUnit(tx: Prisma.TransactionClient, input: UnitInput) {
     numerator: input.numerator,
     denominator: input.denominator,
   });
+  if (!row) throw conflict('inventory_catalog.unit_taken');
   if (input.actorId) {
     await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'create', entity_type: 'catalog_item_unit',
       entity_id: row.id, description: `add unit ${row.name} to ${item.sku}`,

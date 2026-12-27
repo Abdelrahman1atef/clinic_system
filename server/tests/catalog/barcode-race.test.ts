@@ -4,7 +4,7 @@ import app from '../../src/app';
 import { addBarcode } from '../../src/modules/catalog/catalog.service';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, loginAs, seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
-import { waitFor } from '../setup/wait';
+import { overlap } from '../setup/overlap';
 
 /**
  * #746: two people scan the same delivery at the same moment, so two adds of one new barcode overlap. Both read "nobody has it", both insert, and the unique
@@ -32,33 +32,12 @@ const scan = (code: string) => request(app).get('/api/v1/catalog/barcodes').quer
 const rowsOf = (barcode: string) => prisma.catalogItemBarcode.findMany({ where: { organization_id: ctx.organizationId, barcode } });
 const auditsOf = (id: string) => prisma.auditLog.count({ where: { entity_type: 'catalog_item_barcode', entity_id: id } });
 
-/** Runs the second add through the route while the first is still uncommitted, then ends the first and answers with both. */
-const overlap = async (barcode: string, firstItem: string, secondItem: string, end: 'commit' | 'rollback' = 'commit') => {
-  let release = () => {};
-  let holding = () => {};
-  const mayEnd = new Promise<void>((resolve) => { release = resolve; });
-  const held = new Promise<void>((resolve) => { holding = resolve; });
-  const first = prisma.$transaction(async (tx) => {
-    const row = await addBarcode(tx, { organizationId: ctx.organizationId, catalogItemId: firstItem, barcode, actorId: ctx.userId });
-    holding();
-    await mayEnd;
-    if (end === 'rollback') throw new Error('the first add gave up');
-    return row;
-  }, { timeout: 15_000 }).catch((error: Error) => { if (end === 'commit') throw error; return null; });
-  try {
-    await Promise.race([held, first]);
-    const second = add(secondItem, barcode).then((res) => res);
-    await waitFor(async () => {
-      const [row] = await prisma.$queryRaw<{ waiting: number }[]>`
-        SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-      return row!.waiting > 0;
-    }, { what: 'the second add to wait on the first', timeoutMs: 10_000, intervalMs: 20 });
-    release();
-    return { first: await first, second: await second };
-  } finally {
-    release();
-  }
-};
+/** The first add held open, the second sent through the route. */
+const overlapping = (barcode: string, firstItem: string, secondItem: string, end?: 'commit' | 'rollback') => overlap(
+  (tx) => addBarcode(tx, { organizationId: ctx.organizationId, catalogItemId: firstItem, barcode, actorId: ctx.userId }),
+  () => add(secondItem, barcode),
+  end,
+);
 
 beforeAll(async () => {
   await resetDb();
@@ -71,7 +50,7 @@ afterAll(disconnectDb);
 
 describe('two adds of one new barcode that overlap (#746)', () => {
   it('tells the second desk the barcode belongs to another item, not that there was a conflict', async () => {
-    const { first, second } = await overlap('746-other', gloves, masks);
+    const { first, second } = await overlapping('746-other', gloves, masks);
 
     expect(second.status).toBe(409);
     expect(second.body.message).toBe(TAKEN);
@@ -79,7 +58,7 @@ describe('two adds of one new barcode that overlap (#746)', () => {
   });
 
   it('answers the second add of the same item with the row that won, once in the table and once in the audit', async () => {
-    const { first, second } = await overlap('746-same', gloves, gloves);
+    const { first, second } = await overlapping('746-same', gloves, gloves);
 
     expect(second.status).toBe(201);
     expect(second.body.data).toMatchObject({ id: first!.id, catalog_item_id: gloves, barcode: '746-same' });
@@ -88,7 +67,7 @@ describe('two adds of one new barcode that overlap (#746)', () => {
   });
 
   it('gives the barcode to the second add when the first one never commits', async () => {
-    const { second } = await overlap('746-rollback', gloves, masks, 'rollback');
+    const { second } = await overlapping('746-rollback', gloves, masks, 'rollback');
 
     expect(second.status).toBe(201);
     expect(await rowsOf('746-rollback')).toEqual([expect.objectContaining({ id: second.body.data.id, catalog_item_id: masks })]);
