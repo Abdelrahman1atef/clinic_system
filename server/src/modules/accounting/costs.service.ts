@@ -46,7 +46,7 @@ async function findStockBook(tx: Prisma.TransactionClient, organizationId: strin
   return tx.accountingBook.findFirst({ where: { organization_id: organizationId } });
 }
 
-export export async function stockBook(tx: Prisma.TransactionClient, organizationId: string) {
+export async function stockBook(tx: Prisma.TransactionClient, organizationId: string) {
   const existing = await findStockBook(tx, organizationId);
   if (existing) return existing;
   const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { currency: true, timezone: true } });
@@ -175,11 +175,24 @@ export async function listStockMovements(tx: Prisma.TransactionClient, input: { 
       AND: [{ branch_id: { in: [...allowed] } }, { OR: [{ target_branch_id: null }, { target_branch_id: { in: [...allowed] } }] }],
     } : {}),
   };
-  const [rows, total] = await Promise.all([
+  // A filter must not return rows that do not match it: the receipts answer to the same item and kind filter as the
+  // movements. The query's kind list has no `receipt` member, so any movement_kind at all excludes receipts.
+  const receiptWhere: Prisma.AccountingStockReceiptWhereInput = {
+    organization_id: input.organizationId, book_id: book.id,
+    ...(input.branchId ? { branch_id: input.branchId } : allowed ? { branch_id: { in: [...allowed] } } : {}),
+    ...(input.itemId ? { lines: { some: { item_id: input.itemId } } } : {}),
+    ...(input.movementKind ? { id: { in: [] } } : {}),
+  };
+  const [rows, total, receipts, receiptTotal] = await Promise.all([
     tx.accountingStockMovement.findMany({ where, include: { lines: { include: {
       supplier_bill_line: { select: { id: true, bill_id: true, net_minor: true, tax_minor: true } } }, orderBy: { line_number: 'asc' } } },
       orderBy: [{ effective_day: 'desc' }, { created_at: 'desc' }, { id: 'desc' }], skip: input.skip, take: input.take }),
     tx.accountingStockMovement.count({ where }),
+    // The page of receipts is only as wide as the merge needs; the count below is the number the log reports.
+    tx.accountingStockReceipt.findMany({ where: receiptWhere,
+      include: { lines: true, supplier: { select: { code: true, name: true } } },
+      orderBy: [{ received_on: 'desc' }, { created_at: 'desc' }, { id: 'desc' }], take: input.skip + input.take }),
+    tx.accountingStockReceipt.count({ where: receiptWhere }),
   ]);
   const events = rows.length ? await tx.accountingSourceEvent.findMany({ where: { organization_id: input.organizationId, book_id: book.id,
     source_kind: 'stock_movement', source_id: { in: rows.map((row) => row.id) } },
@@ -187,12 +200,6 @@ export async function listStockMovements(tx: Prisma.TransactionClient, input: { 
   // 079 (#927 follow-up): a receipt writes stock and leaves no movement row, so the log used to show a balance rising
   // with nothing to explain it. The receipts of the same book are read into the same shape and merged here rather than
   // written as a second movement, because a receipt is not an issue and a second write would be a second truth.
-  const receipts = await tx.accountingStockReceipt.findMany({
-    where: { organization_id: input.organizationId, book_id: book.id,
-      ...(input.branchId ? { branch_id: input.branchId } : allowed ? { branch_id: { in: [...allowed] } } : {}) },
-    include: { lines: true, supplier: { select: { code: true, name: true } } },
-    orderBy: [{ received_on: 'desc' }, { created_at: 'desc' }, { id: 'desc' }], take: input.skip + input.take,
-  });
   const receiptRows = receipts.map((receipt) => ({
     id: receipt.id, source: 'receipt' as const, movement_kind: 'receipt' as const, branch_id: receipt.branch_id,
     target_branch_id: null, effective_day: receipt.received_on, reason: receipt.receipt_number, actor_id: receipt.actor_id,
@@ -223,7 +230,7 @@ export async function listStockMovements(tx: Prisma.TransactionClient, input: { 
     return new Date(right.created_at).getTime() - new Date(left.created_at).getTime();
   });
   return { items: merged.slice(input.skip, input.skip + input.take),
-    total: total + receipts.length, skip: input.skip, take: input.take };
+    total: total + receiptTotal, skip: input.skip, take: input.take };
 }
 
 /** Record a physical receipt, update the serialized stock valuation pool and capture its durable GL source together. */
@@ -248,7 +255,7 @@ export const defaultLocationOf = async (tx: Prisma.TransactionClient, organizati
  * Where each line of one write lands in one branch: the shelf it names, or the branch's default when it names none. Read once for the whole write - one query for
  * every shelf named and one look for the default - because a receipt holds up to 200 lines and its balance rows stay locked while this runs (#863).
  */
-const locationsOf = async (tx: Prisma.TransactionClient, organizationId: string, branchId: string, named: ReadonlyArray<string | undefined>) => {
+export const locationsOf = async (tx: Prisma.TransactionClient, organizationId: string, branchId: string, named: ReadonlyArray<string | undefined>) => {
   // The database spells an id in lower case whatever the caller sent, and two spellings of one shelf are one shelf.
   const ids = [...new Set(named.flatMap((id) => (id ? [id.toLowerCase()] : [])))];
   const found = ids.length === 0 ? [] : await tx.storageLocation.findMany({ where: { id: { in: ids }, organization_id: organizationId },
@@ -267,7 +274,7 @@ const locationsOf = async (tx: Prisma.TransactionClient, organizationId: string,
   };
 };
 
-export export const allocate = async (tx: Prisma.TransactionClient, key: { organizationId: string; bookId: string; itemId: string; branchId: string;
+export const allocate = async (tx: Prisma.TransactionClient, key: { organizationId: string; bookId: string; itemId: string; branchId: string;
   locationId: string }, delta: bigint) => {
   const id = { organization_id: key.organizationId, book_id: key.bookId, item_id: key.itemId, branch_id: key.branchId, storage_location_id: key.locationId };
   const row = await tx.accountingStockAllocation.findUnique({ where: { organization_id_book_id_item_id_branch_id_storage_location_id: id } });

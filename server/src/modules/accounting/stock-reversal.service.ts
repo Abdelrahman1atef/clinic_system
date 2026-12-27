@@ -1,9 +1,9 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { conflict, notFound } from '../../shared/errors';
 import { recordWithin } from '../audit/audit.service';
 import { captureAccountingSource } from './accounting.service';
-import { allocate, locationOf, stockBook } from './costs.service';
+import { allocate, locationsOf, stockBook } from './costs.service';
 
 /**
  * 079 (#927 follow-up, owner request 2026-12-27): undoing a movement that was a mistake.
@@ -71,8 +71,12 @@ export async function reverseStockMovement(tx: Prisma.TransactionClient, input: 
   const holdingBranchId = isTransfer ? original.target_branch_id! : original.branch_id;
   const returningBranchId = original.branch_id;
 
+  // One shelf lookup per branch for the whole reversal, the way a receipt or a movement does it (#863): the reversal
+  // names no shelf, so each branch answers with its default and there is no second query per line.
+  const locations = new Map<string, (id?: string) => string>();
   for (const branchId of [...new Set([holdingBranchId, returningBranchId])].sort()) {
     await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78006, hashtext(${`${input.organizationId}:${book.id}:${branchId}`}))) SELECT true AS locked FROM held`;
+    locations.set(branchId, await locationsOf(tx, input.organizationId, branchId, [undefined]));
   }
 
   // Two writers can both pass the check above; the unique index is what actually stops the second. That refusal is the
@@ -83,12 +87,19 @@ export async function reverseStockMovement(tx: Prisma.TransactionClient, input: 
     movement_kind: 'reversal', reason, effective_day: original.effective_day, actor_id: input.actorId,
     idempotency_key: input.idempotencyKey, request_hash: requestHash, reverses_movement_id: original.id,
   } }).catch((error: unknown) => {
-    if ((error as { code?: string }).code === 'P2002') throw conflict('accounting.stock_already_reversed');
+    // Two unique rules are in play on this insert, so the constraint is what says which one was broken: the reversal
+    // index means the movement is already reversed, the idempotency key means this request key was used for another one.
+    if ((error as { code?: string }).code === 'P2002') {
+      const target = (error as { meta?: { target?: unknown } }).meta?.target;
+      const named = Array.isArray(target) ? target.join(',') : String(target ?? '');
+      if (named.includes('reverses_movement_id') || named.includes('reversed_once')) throw conflict('accounting.stock_already_reversed');
+      if (named.includes('idempotency_key')) throw conflict('accounting.idempotency_conflict');
+    }
     throw error;
   });
 
-  const holdingLocation = await locationOf(tx, input.organizationId, holdingBranchId, undefined);
-  const returningLocation = await locationOf(tx, input.organizationId, returningBranchId, undefined);
+  const holdingLocation = locations.get(holdingBranchId)!();
+  const returningLocation = locations.get(returningBranchId)!();
   const persistentLines: Array<{ organization_id: string; book_id: string; movement_id: string; item_id: string; layer_id: string | null;
     line_number: number; quantity_milli: bigint; value_minor: bigint }> = [];
   const postingLines: Array<{ item_id: string; quantity_milli: string; value_minor: string }> = [];
@@ -168,6 +179,3 @@ export async function reverseStockMovement(tx: Prisma.TransactionClient, input: 
     lines: persistentLines.map((line) => ({ ...line, quantity_milli: line.quantity_milli.toString(), value_minor: line.value_minor.toString() })),
     replayed: false };
 }
-
-/** A stable id for the reversal's own audit trail; the caller's idempotency key is what makes a retry safe. */
-export const reversalRequestId = () => randomUUID();
