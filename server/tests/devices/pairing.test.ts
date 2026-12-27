@@ -1,0 +1,98 @@
+import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
+import * as service from '../../src/modules/device/device.service';
+import * as repo from '../../src/modules/device/device.repository';
+import { runAsOrganization } from '../../src/shared/request-context';
+
+/**
+ * 079 WP-04 T132-01 (multi-device): the code that admits a machine, and the root it is told to trust.
+ *
+ * The two cases that decide whether this is a door or a hole are first: **a redeemed code cannot be redeemed again**, and **an expired one is
+ * refused**. A pairing code that can be replayed is a door left open in every clinic that ever paired, and single use is held by the claim
+ * (`updateMany where redeemed_at is null`) rather than by a check somebody could race.
+ *
+ * The third case is the reason the fingerprint is in the payload at all: what the machine is handed must be the fingerprint of the root the host
+ * actually serves, so a name that resolves to the wrong machine is caught by the one value a hijacked name cannot fake.
+ */
+describe('079 WP-04 T132-01: pairing a second machine', () => {
+  let ctx: SeededContext;
+  const previousRoot = process.env.LOCAL_CA_ROOT;
+
+  beforeAll(async () => {
+    await resetDb();
+    ctx = await seedOrgBranchAdmin();
+    // The clinic's own root, as the web container writes it. A fixture certificate: the fingerprint is computed from the file, which is the
+    // whole point - nothing here is stubbed to a constant.
+    process.env.LOCAL_CA_ROOT = `${__dirname}/fixtures/clinic-root.pem`;
+  });
+  afterAll(async () => {
+    if (previousRoot === undefined) delete process.env.LOCAL_CA_ROOT;
+    else process.env.LOCAL_CA_ROOT = previousRoot;
+    await disconnectDb();
+  });
+  afterEach(async () => {
+    // Devices first: the code they were admitted with is the row the device points at, and neither cascades.
+    await prisma.clinicDevice.deleteMany();
+    await prisma.devicePairingCode.deleteMany();
+  });
+
+  it('cannot be redeemed twice', async () => {
+    const minted = await service.mintCode(ctx.organizationId, ctx.userId);
+    const first = await service.join({ code: minted.code, name: 'Reception 2' });
+    expect(first.device.name).toBe('Reception 2');
+
+    await expect(service.join({ code: minted.code, name: 'Reception 3' })).rejects.toThrow();
+    // One machine, not two: the second exchange wrote nothing.
+    expect(await prisma.clinicDevice.count({ where: { organization_id: ctx.organizationId } })).toBe(1);
+  });
+
+  it('refuses an expired code', async () => {
+    const minted = await service.mintCode(ctx.organizationId, ctx.userId);
+    // One millisecond past its life, and nothing else about the code has changed.
+    const after = new Date(minted.expires_at.getTime() + 1);
+    await expect(service.join({ code: minted.code, name: 'Late' }, after)).rejects.toThrow();
+    expect(await prisma.clinicDevice.count({ where: { organization_id: ctx.organizationId } })).toBe(0);
+  });
+
+  it('hands the machine the address and the fingerprint of the root the host serves', async () => {
+    const minted = await service.mintCode(ctx.organizationId, ctx.userId);
+    const joined = await service.join({ code: minted.code, name: 'Front desk' });
+    // The same value `openssl x509 -fingerprint -sha256` prints for the clinic's root - so a person can check it by hand on the host.
+    expect(joined.fingerprint).toBe(minted.fingerprint);
+    expect(joined.fingerprint).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+    expect(joined.address).toBeTruthy();
+    // And the device records what it was told to trust, so a rebuilt host is a visible change rather than a silent one.
+    expect(joined.device.root_fingerprint).toBe(joined.fingerprint);
+  });
+
+  it('stores the code as a hash, so a database read hands nobody a working key', async () => {
+    const minted = await service.mintCode(ctx.organizationId, ctx.userId);
+    const rows = await prisma.devicePairingCode.findMany({ where: { organization_id: ctx.organizationId } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].code_hash).toBe(repo.hashCode(minted.code));
+    expect(rows[0].code_hash).not.toContain(minted.code);
+  });
+
+  it('refuses to mint on an installation with no root of its own', async () => {
+    delete process.env.LOCAL_CA_ROOT;
+    await expect(service.mintCode(ctx.organizationId, ctx.userId)).rejects.toThrow();
+    process.env.LOCAL_CA_ROOT = `${__dirname}/fixtures/clinic-root.pem`;
+  });
+
+  it('holds single use in the claim itself, not only in the check before it', async () => {
+    // The exchange reads the row and then claims it, and a sequential case can only prove the read. The claim is what holds the race - two
+    // machines redeeming one code at the same moment - so it is exercised here on its own, with the service's check out of the way.
+    const minted = await service.mintCode(ctx.organizationId, ctx.userId);
+    const row = await prisma.devicePairingCode.findFirstOrThrow({ where: { organization_id: ctx.organizationId } });
+    const first = await runAsOrganization(ctx.organizationId, () =>
+      repo.redeem({ code_id: row.id, organization_id: ctx.organizationId, name: 'First', root_fingerprint: minted.fingerprint, at: new Date() })
+    );
+    expect(first).not.toBeNull();
+
+    const second = await runAsOrganization(ctx.organizationId, () =>
+      repo.redeem({ code_id: row.id, organization_id: ctx.organizationId, name: 'Second', root_fingerprint: minted.fingerprint, at: new Date() })
+    );
+    expect(second).toBeNull();
+    expect(await prisma.clinicDevice.count({ where: { organization_id: ctx.organizationId } })).toBe(1);
+  });
+});
