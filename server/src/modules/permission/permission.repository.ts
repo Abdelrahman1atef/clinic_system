@@ -17,20 +17,20 @@ export const countCatalogue = () => prisma.permission.count();
 
 // B4 (audit SEC-07): the catalogue is global (no organisation) and the application role may only READ it - the boot sync that
 // keeps it in step with config/permissions.ts runs as the bypass role.
-export const upsertCatalogue = (entries: ReadonlyArray<{ resource: string; action: string }>) =>
-  bypassDb.$transaction(async (tx) => {
-    const rows = [];
-    for (const e of entries) {
-      rows.push(
-        await tx.permission.upsert({
-          where: { resource_action: { resource: e.resource, action: e.action } },
-          update: {},
-          create: { resource: e.resource, action: e.action },
-        })
-      );
-    }
-    return rows;
+//
+// #936: one statement, not one upsert per pair. The loop was 130 round trips inside a single interactive transaction, so a
+// client that is not beside the database turns the round trips into the deadline: at ~70 ms each the 5 s Prisma default
+// expired around the 70th pair and the seed died here with P2028 ("Transaction not found") on every run. `INSERT ... ON
+// CONFLICT DO NOTHING` is atomic by itself, so the transaction only added that ceiling - and the old `update: {}` wrote
+// nothing on a match, which is what `skipDuplicates` does. Returns how many pairs the catalogue was missing.
+export const upsertCatalogue = async (entries: ReadonlyArray<{ resource: string; action: string }>): Promise<number> => {
+  if (entries.length === 0) return 0;
+  const { count } = await bypassDb.permission.createMany({
+    data: entries.map((e) => ({ resource: e.resource, action: e.action })),
+    skipDuplicates: true,
   });
+  return count;
+};
 
 /** Active user → roles → grants. Returns null when the user is missing or not active. */
 export const findEffectiveGrants = async (userId: string, tx?: Prisma.TransactionClient): Promise<{
@@ -107,7 +107,14 @@ export const createSystemRole = async (
   });
 };
 
-/** Owner grants are re-synchronised so a newly catalogued pair reaches owners without a data migration. */
+/**
+ * Owner grants are re-synchronised so a newly catalogued pair reaches owners without a data migration.
+ *
+ * #936: the same shape as the catalogue sync - one upsert per pair, 128 of them, one round trip each, inside a single
+ * interactive transaction, which the 5 s default cannot cover on a slow link. Insert what is missing, then set the scope on
+ * everything that is there: two statements, and the unit of work is kept. `organization_id` is left to the
+ * `role_permissions_fill_organization` trigger, exactly as the upsert left it.
+ */
 export const syncOwnerGrants = async (organization_id: string) => {
   const owner = await prisma.role.findUnique({ where: { organization_id_slug: { organization_id, slug: 'owner' } }, select: { id: true } });
   if (!owner) return;
@@ -115,13 +122,15 @@ export const syncOwnerGrants = async (organization_id: string) => {
     where: { NOT: { resource: 'staff_chat', action: { in: ['read', 'send'] } } },
     select: { id: true },
   });
+  if (permissions.length === 0) return;
+  const permissionIds = permissions.map((p) => p.id);
+  const grants: Prisma.RolePermissionCreateManyInput[] = permissionIds.map((permission_id) => ({
+    role_id: owner.id,
+    permission_id,
+    scope: 'all',
+  }));
   await prisma.$transaction(async (tx) => {
-    for (const p of permissions) {
-      await tx.rolePermission.upsert({
-        where: { role_id_permission_id: { role_id: owner.id, permission_id: p.id } },
-        update: { scope: 'all' },
-        create: { role_id: owner.id, permission_id: p.id, scope: 'all' },
-      });
-    }
+    await tx.rolePermission.createMany({ data: grants, skipDuplicates: true });
+    await tx.rolePermission.updateMany({ where: { role_id: owner.id, permission_id: { in: permissionIds } }, data: { scope: 'all' } });
   });
 };
