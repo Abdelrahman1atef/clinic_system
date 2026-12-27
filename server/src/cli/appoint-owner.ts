@@ -123,8 +123,10 @@ export const appointOwnerOnExistingClinic = async (args: AppointOwnerArgs, passw
           organization_id: organization.id,
           ...(branch ? { branch_id: branch.id } : {}),
           email,
-          first_name: args.ownerFirstName ?? null,
-          last_name: args.ownerLastName ?? null,
+          // Both columns are NOT NULL with no default, and the product's own bootstrap passes an empty string when nobody typed a name
+          // (`bootstrap.ts`, `ownerFirstName: string`). An appointment follows the same convention rather than inventing a null.
+          first_name: args.ownerFirstName ?? '',
+          last_name: args.ownerLastName ?? '',
           password_hash,
         },
         [ownerRole.id],

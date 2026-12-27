@@ -353,7 +353,6 @@ try {
   Check 'an orphaned service SID is taken off, and the directory read back' ($answer.Reported -and $orphanLeft.Count -eq 0) ($answer.Said + ' | still on the directory: ' + $orphanLeft.Count)
   $answer = Get-AclAnswer 'engine'
   Check 'the second engine grant is refused when only the first one ran' ($answer.Answered -eq 1 -and -not $answer.Reported -and $answer.Said -match 'S-1-5-80-2 failed') ('it reported: ' + $answer.Value)
-}
   # #918: the scan itself, over a folder that holds both shapes at once - one unexpected principal with an explicit delete, and one that inherits a
   # delete from its parent. The two are different findings with different fixes, so they are asserted separately, and the principals this installation
   # expects are asserted absent.
@@ -379,6 +378,7 @@ try {
   & icacls.exe $scanRoot '/remove:g' $inheritedSid | Out-Null
   & icacls.exe $scanChild '/remove:g' $explicitSid | Out-Null
 
+}
 finally { Remove-Item -LiteralPath $aclWork -Recurse -Force -ErrorAction SilentlyContinue }
 
 # #905/#866: the documents swap needs two rights, not one. Measured on a clinic's machine (Windows job 52088695569): delete on `Uploads` landed and the
