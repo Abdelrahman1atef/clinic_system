@@ -48,6 +48,7 @@ export const RESTORE_STEPS = [
   'live-renamed-aside',
   'scratch-renamed-into-place',
   'live-accepts-connections',
+  'documents-permissions',
   'documents-swapped',
   'verified',
   'activated',
@@ -804,6 +805,33 @@ const completeSwap = async (deps: RestoreDeps, state: RunState): Promise<{ ok: t
 
 const literal = (value: string): string => `'${value.replace(/'/g, "''")}'`;
 
+/**
+ * The permissions of the directory the swap moved aside, copied onto the directory that took its name.
+ *
+ * The staged directory is created by this service under `Recovery`, so it carries Recovery's entries and not the installation's `Uploads` set. Run
+ * 52097131589 restored a clinic successfully and then answered `/health/ready` with `failing:["storage"]` for three minutes, because the API could not
+ * write the directory that had replaced the clinic's own - a clinic that cannot save a document, reported by nothing else.
+ *
+ * The DACL is copied from the directory that was just renamed aside rather than rebuilt from the installer's rules: that makes the new directory the old
+ * one's twin, including anything a clinic has customised, and it keeps this file from carrying a second copy of the install's permission list that can
+ * drift from the first. The service created the staged directory, so it is its owner and holds WRITE_DAC on it; it holds read on the directory it
+ * renamed aside, which carries READ_CONTROL. Both are asserted by the read-back below rather than assumed.
+ */
+const copyDocumentsAcl = async (deps: RestoreDeps, from: string, to: string): Promise<{ ok: true } | { ok: false; detail: string }> => {
+  const quote = (value: string): string => `'${value.replace(/'/g, "''")}'`;
+  const command = [
+    `$source = Get-Acl -LiteralPath ${quote(from)}`,
+    `$target = Get-Acl -LiteralPath ${quote(to)}`,
+    `$target.SetSecurityDescriptorSddlForm($source.Sddl)`,
+    `Set-Acl -LiteralPath ${quote(to)} -AclObject $target`,
+    `if ((Get-Acl -LiteralPath ${quote(to)}).Sddl -ne $source.Sddl) { Write-Error 'the DACL did not land on the directory that took the name'; exit 3 }`,
+  ].join('; ');
+  const result = await run(deps, { file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-Command', command], timeoutMs: 60_000 });
+  if (result.code === 0) return { ok: true };
+  const said = lastLine(result.stderr) ?? lastLine(result.stdout) ?? `powershell exited ${result.code}`;
+  return { ok: false, detail: `the documents were moved into place and their folder did not take the clinic's permissions: ${said}` };
+};
+
 /** Move the documents: the live directory aside, the staged one into its place. Two renames, because a copy is not a swap. */
 const swapDocuments = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true } | { ok: false; reason: string; detail: string; nextStep: string }> => {
   const { names } = state.record;
@@ -851,6 +879,17 @@ const swapDocuments = async (deps: RestoreDeps, state: RunState): Promise<{ ok: 
     // sentence that sent the operator to look for one pointed away from the only thing that knows what the rename hit.
     return { ok: false, reason: 'documents-into-place', detail: intoError, nextStep: 'The clinic’s own documents were put back. The restored documents could not be put in place, and the message above is what the rename hit.' };
   }
+  // The new directory is the old one's twin before anything else touches it, or the clinic has documents it cannot save (run 52097131589).
+  const acl = await copyDocumentsAcl(deps, names.aside_uploads_dir, names.uploads_dir);
+  if (!acl.ok) {
+    return {
+      ok: false,
+      reason: 'documents-acl',
+      detail: acl.detail,
+      nextStep: 'The clinic\u2019s documents are in place and their folder kept the service\u2019s permissions, so the clinic cannot save a document. The restore has to be run again once the permissions are fixed.',
+    };
+  }
+  step(deps, state, 'documents-permissions', names.uploads_dir);
   step(deps, state, 'documents-swapped', names.aside_uploads_dir);
   return { ok: true };
 };

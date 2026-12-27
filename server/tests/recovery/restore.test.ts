@@ -326,6 +326,30 @@ describe('a restore that works', () => {
     expect(record.pre_restore_backup?.reason).toBe('backup-target');
   });
 
+  it('gives the directory that takes the name the permissions of the one that left it, and will not call the swap done when it cannot', async () => {
+    // Run 52097131589: the restore completed, and the clinic could not save a document afterwards - `/health/ready` answered `failing:["storage"]` for
+    // three minutes because the staged directory carried Recovery's entries and not the installation's `Uploads` set. The swap now copies the DACL from
+    // the directory it renamed aside, and a copy that does not land is a failed restore with its own reason rather than a completed one.
+    const run = harness();
+    const { record } = await runRestore(run.deps, input);
+    const acl = run.children.find((child) => child.file === 'powershell.exe');
+    expect(acl).toBeDefined();
+    const command = String(acl?.args.join(' '));
+    expect(command).toContain(record.names.aside_uploads_dir);
+    expect(command).toContain(record.names.uploads_dir);
+    expect(record.steps.map((entry) => entry.name)).toContain('documents-permissions');
+
+    const refused = harness({
+      child: (child) =>
+        child.file === 'powershell.exe' ? { code: 3, timedOut: false, stdout: '', stderr: 'the DACL did not land on the directory that took the name\n' } : undefined,
+    });
+    const failed = await runRestore(refused.deps, input);
+    expect(failed.record.reason_code).toBe('documents-acl');
+    expect(failed.record.detail).toContain('did not land');
+    // Not recorded as swapped: the documents are in place and the clinic cannot write them, which is not the same fact.
+    expect(failed.record.steps.map((entry) => entry.name)).not.toContain('documents-swapped');
+  });
+
   it('counts the documents that arrived after the backup, before they are moved aside', async () => {
     const uploads = path.join(dataRoot, 'Uploads');
     fs.mkdirSync(path.join(uploads, '2026'), { recursive: true });

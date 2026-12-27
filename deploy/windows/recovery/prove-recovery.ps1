@@ -748,16 +748,17 @@ while ((Get-Date) -lt $healthDeadline) {
   }
   catch {
     # The refusal, not the silence: a clinic that never answers and a clinic whose API answers 500 for three minutes read the same in the assertion
-    # below, and this is the one line that tells them apart.
+    # below, and this is the one line that tells them apart. The body is kept too - a 503 from `/health/ready` names the dependencies it could not reach,
+    # and three minutes of "not answering yet" says nothing about which one (run 52092757971: `failing:["storage"]`).
     $lastHealthError = $_.Exception.Message
     # `ErrorDetails` carries the response body on both PowerShell 5.1 and 7; the status comes off the response when there is one.
     $lastHealthBody = ''
     if ($null -ne $_.ErrorDetails -and $_.ErrorDetails.Message) { $lastHealthBody = [string]$_.ErrorDetails.Message }
-  }
-  Say ('    the clinic is not answering yet: ' + $lastHealthError)
-  if ($lastHealthBody -ne '' -and $lastHealthBody -ne $previousHealthBody) {
-    Say ('      it said: ' + $lastHealthBody)
-    $previousHealthBody = $lastHealthBody
+    Say ('    the clinic is not answering yet: ' + $lastHealthError)
+    if ($lastHealthBody -ne '' -and $lastHealthBody -ne $previousHealthBody) {
+      Say ('      it said: ' + $lastHealthBody)
+      $previousHealthBody = $lastHealthBody
+    }
   }
   Start-Sleep -Seconds 5
 }
@@ -767,6 +768,29 @@ if (-not $healthy) {
   Fail 7 ('the clinic to answer on ' + $healthUrl + ' after the restore') ('no 200 within three minutes; last refusal: ' + $said) 'The restore activates the installation, so a clinic that does not answer is a restore that left it unusable. Read the API log and Recovery\restores for the record.'
 }
 Say ('    the clinic answers on ' + $healthUrl + ' on the restored database')
+
+# And it can save a document, not merely answer. Run 52097131589 completed a restore and then answered `/health/ready` with `failing:["storage"]` for
+# three minutes, because the directory that took the name carried the recovery service's entries and not the clinic's. The readiness answer above is the
+# API's own write probe; this row names the account the writes will happen as, so a directory that is writable by the runner and not by the API cannot
+# pass. A real upload through the API would be the stronger check and needs a signed-in session; this is the row the proof can hold today.
+$apiAccount = 'NT SERVICE\clinic-api'
+try { $apiSid = (New-Object System.Security.Principal.NTAccount($apiAccount)).Translate([System.Security.Principal.SecurityIdentifier]).Value }
+catch { Fail 7 ($apiAccount + ' to be an account this machine can resolve') $_.Exception.Message 'The row below cannot be asked without it, and a row that cannot be asked is not a pass.' }
+$newUploads = Get-Acl -LiteralPath (Join-Path $DataRoot 'Uploads')
+$apiWrite = @($newUploads.Access | Where-Object {
+  if ($_.AccessControlType -ne 'Allow') { return $false }
+  # The entry may print as the account or as its SID; both are the same principal, and matching either avoids a translate that throws on entries
+  # this machine cannot resolve - which the catch rule in `install.test.ts` refuses, rightly, because a swallowed one turns "could not ask" into "passed".
+  if (($_.IdentityReference.Value -ne $apiAccount) -and ($_.IdentityReference.Value -ne $apiSid)) { return $false }
+  # Modify covers create, write and delete of the files inside; `CreateFiles` alone is what an upload needs and is what the installer writes.
+  (($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Modify) -eq [System.Security.AccessControl.FileSystemRights]::Modify) -or
+  (($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::CreateFiles) -ne 0)
+})
+if ($apiWrite.Count -eq 0) {
+  $shapes = @($newUploads.Access | ForEach-Object { $_.IdentityReference.Value + ':' + $_.FileSystemRights.ToString() + '/' + $_.InheritanceFlags.ToString() }) -join '; '
+  Fail 7 ('the restored Uploads folder to grant ' + $apiAccount + ' write') $shapes 'The swap copies the permissions of the directory it replaced, so this means the copy did not land: the clinic would restore successfully and then be unable to save a document.'
+}
+Say ('    the restored Uploads folder grants ' + $apiAccount + ' write, as the clinic''s own did')
 
 # 8 - the clean-up
 Head 8 'the clean-up'
