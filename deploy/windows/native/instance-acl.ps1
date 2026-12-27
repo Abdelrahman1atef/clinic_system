@@ -323,14 +323,21 @@ function Grant-ObjectDeleteOnObject {
   $sid = Get-PrincipalSid $Account
   $deleteRight = [System.Security.AccessControl.FileSystemRights]::Delete
   $deleteChild = [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles
-  # The entry this function wrote, not any entry that carries the bit: `FullControl` and `Modify` both contain DELETE, and on a fresh install the
-  # recovery account is the installing person, who already holds `(OI)(CI)F`. Comparing by bit found that ACE and failed the install on a machine where
-  # nothing was wrong (#905, first Windows run). The grant written here is exactly `Delete`, so that is what is compared.
-  $ours = @((Get-Acl -LiteralPath $Path).Access | Where-Object {
+  # The right, not the shape of the ACE. `icacls /grant <account>:(D)` does not add a second entry for a principal that already has one - it merges the
+  # rights into the existing explicit entry for that SID. On an installer's own account (`F`, which already contains DELETE) nothing new is written, and a
+  # check that looks for a Delete-only entry fails a machine where the rename works. The first Windows run failed twice this way: once by matching any
+  # entry with the bit, then by requiring an entry whose rights are exactly `Delete` (#905).
+  $explicit = @((Get-Acl -LiteralPath $Path).Access | Where-Object {
     if ($_.IsInherited -or $_.AccessControlType -ne 'Allow') { return $false }
     $ruleSid = try { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value.ToUpperInvariant() } catch { '' }
-    ($ruleSid -eq $sid) -and ($_.FileSystemRights -eq $deleteRight)
+    ($ruleSid -eq $sid)
   })
+  # A right that already contains DELETE - `F`, `M` - is the rename working, and it is not ours to police: it belongs to whoever installed.
+  $broader = @($explicit | Where-Object { (($_.FileSystemRights -band $deleteRight) -ne 0) -and ($_.FileSystemRights -ne $deleteRight) })
+  if ($broader.Count -gt 0) { return }
+  # Otherwise the account holds read on the object, which is the product's own configuration, and the entry this function wrote has to be there and has to
+  # stay on the object: a delete that inherits would reach every file inside `Uploads`, which is the capability the read-only ACL exists to withhold.
+  $ours = @($explicit | Where-Object { $_.FileSystemRights -eq $deleteRight })
   if ($ours.Count -eq 0) { throw ('the delete grant for ' + $Account + ' did not land on ' + $Path) }
   $travels = @($ours | Where-Object {
     ($_.InheritanceFlags -ne [System.Security.AccessControl.InheritanceFlags]::None) -or

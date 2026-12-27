@@ -230,41 +230,58 @@ jobs:
 
       # A failure has already printed its log; this keeps it readable after the runner is gone - and puts it somewhere this lane can read without a
       # token. The job log needs one; a pull request comment does not. Artifacts would not help: downloading one needs a token too.
-      - name: the delete grant cannot inherit
+      - name: the delete grant is judged by the right, not the shape of the ACE
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           # #905: the documents swap needs DELETE on the `Uploads` directory object and nothing that travels, because an inheritable delete reaches every
-          # file inside it - the capability the read-only ACL exists to withhold. This builds the defect the read-back exists to refuse, on a scratch tree,
-          # and requires it to throw; then removes it and requires the same call to pass. One case alone cannot tell a check that works from one that
-          # always throws or never does.
+          # file inside it - the capability the read-only ACL exists to withhold. Three shapes, because one cannot tell a check that works from one that
+          # always throws or never does, and because `icacls /grant <account>:(D)` merges into an entry the principal already has:
+          #   1. the installer's own account already holds `(OI)(CI)F`, which contains DELETE: the check must pass and must not add an entry;
+          #   2. the product's account holds read only: the check must pass with an explicit `(D)` that does not inherit;
+          #   3. that `(D)` made inheritable: the check must fail, and fail for inheriting.
           . .\deploy\windows\native\instance-acl.ps1
           $scratch = Join-Path $env:TEMP ('delete-grant-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
           New-Item -ItemType Directory -Path $scratch -Force | Out-Null
+          function Entries([string]$Path, [string]$Sid) {
+            $bare = $Sid.TrimStart('*')
+            @((Get-Acl -LiteralPath $Path).Access | Where-Object {
+              if ($_.IsInherited -or $_.AccessControlType -ne 'Allow') { return $false }
+              $ruleSid = try { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value.ToUpperInvariant() } catch { '' }
+              ($ruleSid -eq $bare)
+            })
+          }
           try {
-            # `*SID`, the form `Get-PrincipalSid` short-circuits and the form every caller uses: a bare SID would be re-resolved as an account name and
-            # the case would then go red on "did not land" instead of proving the inheritance check.
+            # `*SID`, the form `Get-PrincipalSid` short-circuits and the form every caller uses.
             $sid = '*' + (New-Object System.Security.Principal.NTAccount('NT SERVICE\clinic-recovery')).Translate([System.Security.Principal.SecurityIdentifier]).Value
-            # The negative: an inheritable delete already on the directory, then the grant the installer writes.
+
+            # 1. the installer's own shape: full control already there, so there is nothing to grant and nothing to refuse.
+            icacls $scratch /grant ($sid + ':(OI)(CI)F') | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'icacls could not write the full-control grant a real install has' }
+            # It must pass. Whether `icacls` merges the `(D)` into the existing entry or writes a second one is its business; the check must not demand a
+            # Delete-only entry from an account that already holds a right containing DELETE.
+            Grant-ObjectDeleteOnObject -Path $scratch -Account $sid
+
+            # 2. the product's shape: read only, so the delete entry has to be written and has to stay on the object.
+            icacls $scratch /remove:g $sid | Out-Null
+            icacls $scratch /grant ($sid + ':(OI)(CI)R') | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'icacls could not write the read-only grant the product uses' }
+            Grant-ObjectDeleteOnObject -Path $scratch -Account $sid
+            $deleteRight = [System.Security.AccessControl.FileSystemRights]::Delete
+            $delete = @(Entries $scratch $sid | Where-Object { $_.FileSystemRights -eq $deleteRight })
+            if ($delete.Count -ne 1) { throw 'the delete entry the product account needs was not written' }
+            if ($delete[0].InheritanceFlags -ne [System.Security.AccessControl.InheritanceFlags]::None) { throw 'the delete entry inherits, so it would reach the files inside' }
+
+            # 3. the same entry made inheritable: the check has to refuse it, and refuse it for that reason.
             icacls $scratch /grant ($sid + ':(OI)(CI)(D)') | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw 'icacls could not write the inheritable delete this case needs' }
+            if ($LASTEXITCODE -ne 0) { throw 'icacls could not make the delete entry inheritable' }
             $threw = $false
             try { Grant-ObjectDeleteOnObject -Path $scratch -Account $sid } catch {
               $threw = $true
               if ($_.Exception.Message -notmatch 'inherits') { throw ('it threw, but not for inheriting: ' + $_.Exception.Message) }
             }
-            if (-not $threw) { throw 'the read-back accepted a delete grant that inherits: it would reach every file inside Uploads' }
-            # The positive: the same call with nothing inheritable on the directory.
-            icacls $scratch /remove:g $sid | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw 'icacls could not remove the inheritable delete this case needs gone' }
-            Grant-ObjectDeleteOnObject -Path $scratch -Account $sid
-            # The shape a real install has: on a fresh machine the recovery account is the installing person, who already holds `(OI)(CI)F` - and
-            # FullControl contains DELETE. The check must compare the entry it wrote, not any entry carrying the bit; comparing by bit failed the
-            # install on a machine where nothing was wrong. A case that only ever sees the clean-room shape cannot fail the way a real machine does.
-            icacls $scratch /grant ($sid + ':(OI)(CI)F') | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw 'icacls could not write the full-control grant a real install has' }
-            Grant-ObjectDeleteOnObject -Path $scratch -Account $sid
-            'the delete grant refuses to inherit, lands when it does not, and is not confused by full control'
+            if (-not $threw) { throw 'the check accepted a delete grant that inherits: it would reach every file inside Uploads' }
+            'full control passes untouched, read gets a delete that stays on the object, and an inheriting delete fails'
           } finally {
             icacls $scratch /remove:g $sid 2>&1 | Out-Null
             Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue
