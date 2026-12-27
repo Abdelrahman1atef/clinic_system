@@ -2,6 +2,10 @@
 --
 -- The original is never edited or deleted, so the history keeps the mistake and the correction beside it. The unique
 -- index is the rule "one reversal per movement", enforced where two writers cannot both pass a check.
+-- rollback-safe: enum value added, none removed. Only this release writes 'reversal', and it writes it as a new
+-- row of its own kind; the previous release can still read every movement it wrote itself. A reversal made before a
+-- rollback is one append-only row, so the way back is to delete that row (or leave it and keep the new release), not
+-- to remove the value - Postgres cannot remove an enum value without rewriting the column.
 ALTER TYPE "AccountingStockMovementKind" ADD VALUE IF NOT EXISTS 'reversal';
 
 ALTER TABLE accounting_stock_movements ADD COLUMN reverses_movement_id uuid;
