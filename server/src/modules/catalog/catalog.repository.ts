@@ -4,7 +4,11 @@ import type { Prisma } from '@prisma/client';
 export const findItemBySku = (tx: Prisma.TransactionClient, organizationId: string, sku: string) =>
   tx.catalogItem.findFirst({ where: { organization_id: organizationId, sku }, select: { id: true } });
 
-export const insertItem = (tx: Prisma.TransactionClient, data: Prisma.CatalogItemUncheckedCreateInput) => tx.catalogItem.create({ data });
+/** Answers `null` when another request claimed the SKU a moment earlier (#930), for the reason `insertBarcode` gives. The id is always a fresh one, so the SKU is the only key it can lose on. */
+export const insertItem = async (tx: Prisma.TransactionClient, data: Prisma.CatalogItemCreateManyInput) => {
+  const [created] = await tx.catalogItem.createManyAndReturn({ data: [data], skipDuplicates: true });
+  return created ?? null;
+};
 
 export const listItems = (tx: Prisma.TransactionClient, organizationId: string) =>
   tx.catalogItem.findMany({
@@ -51,7 +55,11 @@ export const listBarcodesForItem = (tx: Prisma.TransactionClient, organizationId
 export const findUnitByName = (tx: Prisma.TransactionClient, organizationId: string, catalogItemId: string, name: string) =>
   tx.catalogItemUnit.findFirst({ where: { organization_id: organizationId, catalog_item_id: catalogItemId, name }, select: { id: true } });
 
-export const insertUnit = (tx: Prisma.TransactionClient, data: Prisma.CatalogItemUnitUncheckedCreateInput) => tx.catalogItemUnit.create({ data });
+/** Answers `null` when another request added a unit of this name to the item a moment earlier (#930), for the reason `insertBarcode` gives. */
+export const insertUnit = async (tx: Prisma.TransactionClient, data: Prisma.CatalogItemUnitCreateManyInput) => {
+  const [created] = await tx.catalogItemUnit.createManyAndReturn({ data: [data], skipDuplicates: true });
+  return created ?? null;
+};
 
 export const listUnitsForItem = (tx: Prisma.TransactionClient, organizationId: string, catalogItemId: string) =>
   tx.catalogItemUnit.findMany({
