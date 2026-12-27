@@ -250,7 +250,17 @@ psql_value() {
 # The connection string is derived above rather than inside, because the record needs it and `libpq_url` only parses a string - it does not connect.
 {
 TARGET_GUARD="${TARGET_GUARD:-/target-guard.sh}"
-sh "$TARGET_GUARD" "$BACKUP_REMOTE" "$LOCAL_UPLOAD_DIR" || fail "backup-target"
+# T071-02: the guard's own sentence, not just its exit code. `fail "backup-target"` told the clinic's screen that the target was the problem and
+# nothing more, so "the backup disk is not connected" and "the target is a folder on the disk the backup is meant to survive" arrived as the same
+# word - one needs someone to fetch a disk, the other needs the destination changed. The guard already says which; this carries that sentence into
+# the run's `detail`, which the screen shows beside the reason, and keeps it in the log.
+if ! TARGET_GUARD_OUT="$(sh "$TARGET_GUARD" "$BACKUP_REMOTE" "$LOCAL_UPLOAD_DIR" 2>&1)"; then
+  printf '%s\n' "$TARGET_GUARD_OUT" >&2
+  TARGET_GUARD_SAID="$(printf '%s' "$TARGET_GUARD_OUT" | sed -n 's/.*"reason":"\([^"]*\)".*/\1/p' | head -1)"
+  fail_with_detail "backup-target" "${TARGET_GUARD_SAID:-$TARGET_GUARD_OUT}"
+fi
+# The accepted-same-device and remote notes are worth keeping in the log on a run that continues.
+[ -n "${TARGET_GUARD_OUT:-}" ] && printf '%s\n' "$TARGET_GUARD_OUT" >&2
 
 # T092: what this run covers, decided once here from the same facts the mirror below acts on - so the manifest, the run row, the heartbeat and the
 # service's state cannot disagree about it. It is recorded rather than derived later: a document count cannot tell a clinic with no documents from a

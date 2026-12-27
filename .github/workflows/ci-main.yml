@@ -395,6 +395,12 @@ jobs:
       - name: The drill's comparison shape check (T122-05)
         timeout-minutes: 2
         run: sh deploy/backup/tests/comparison-shape.test.sh
+      # 079 WP-05 T071-02: an absent target is a failure the clinic has to be able to read. The guard already says which absence it is - a disk that
+      # is not connected, or a target on the disk the backup is meant to survive - and this holds that sentence to the record the screen shows,
+      # with a psql that captures the row instead of running it, so the case needs no database.
+      - name: An absent target says why (T071-02)
+        timeout-minutes: 2
+        run: sh deploy/backup/tests/absent-target-reason.test.sh
       # #689: the drill's own cap, under the job's. A stage that stalls is already named by the script's EXIT trap and by its
       # TERM handler; this makes the step the thing that fails, with its logs, rather than the job being reported `cancelled`.
       - name: Backup → restore rehearsal
