@@ -733,22 +733,38 @@ if ($port -eq '') { $port = '5000' }
 $healthUrl = 'http://127.0.0.1:' + $port + '/health/ready'
 $healthy = $false
 $lastHealthError = 'no attempt was made'
+# The answer, not just the refusal. A 503 from `/health/ready` carries the dependencies the API could not reach (`{"failing":["storage"]}`), and three
+# minutes of "not answering yet" says nothing about which one - which is how a completed restore that left the clinic unable to store a document read as
+# a generic timeout. The body is printed when it changes, so a stuck dependency is one line and not thirty-six.
+$lastHealthBody = ''
+$previousHealthBody = ''
 $healthDeadline = (Get-Date).AddMinutes(3)
 while ((Get-Date) -lt $healthDeadline) {
   try {
     $answer = Invoke-WebRequest -Uri $healthUrl -UseBasicParsing -TimeoutSec 10
     if ($answer.StatusCode -eq 200) { $healthy = $true; break }
+    $lastHealthError = 'HTTP ' + [int]$answer.StatusCode
+    $lastHealthBody = [string]$answer.Content
   }
   catch {
     # The refusal, not the silence: a clinic that never answers and a clinic whose API answers 500 for three minutes read the same in the assertion
     # below, and this is the one line that tells them apart.
     $lastHealthError = $_.Exception.Message
-    Say ('    the clinic is not answering yet: ' + $lastHealthError)
-    Start-Sleep -Seconds 5
+    # `ErrorDetails` carries the response body on both PowerShell 5.1 and 7; the status comes off the response when there is one.
+    $lastHealthBody = ''
+    if ($null -ne $_.ErrorDetails -and $_.ErrorDetails.Message) { $lastHealthBody = [string]$_.ErrorDetails.Message }
   }
+  Say ('    the clinic is not answering yet: ' + $lastHealthError)
+  if ($lastHealthBody -ne '' -and $lastHealthBody -ne $previousHealthBody) {
+    Say ('      it said: ' + $lastHealthBody)
+    $previousHealthBody = $lastHealthBody
+  }
+  Start-Sleep -Seconds 5
 }
 if (-not $healthy) {
-  Fail 7 ('the clinic to answer on ' + $healthUrl + ' after the restore') ('no 200 within three minutes; last refusal: ' + [string]$lastHealthError) 'The restore activates the installation, so a clinic that does not answer is a restore that left it unusable. Read the API log and Recovery\restores for the record.'
+  $said = [string]$lastHealthError
+  if ($lastHealthBody -ne '') { $said = $said + ' and it said: ' + $lastHealthBody }
+  Fail 7 ('the clinic to answer on ' + $healthUrl + ' after the restore') ('no 200 within three minutes; last refusal: ' + $said) 'The restore activates the installation, so a clinic that does not answer is a restore that left it unusable. Read the API log and Recovery\restores for the record.'
 }
 Say ('    the clinic answers on ' + $healthUrl + ' on the restored database')
 
