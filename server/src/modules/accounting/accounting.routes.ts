@@ -74,7 +74,9 @@ router.post('/stock-movements', requireAnyPermission(['accounting', 'prepare'], 
 router.post('/stock-movements/:id/reversal', requireAnyPermission(['accounting', 'prepare'], ['inventory', 'prepare']), validateReversal, validateRequestWith(422), reverseAccountingStockMovement);
 // #990: the receipts still waiting for a supplier bill, so the bill step survives a closed tab, a different person and the
 // next morning. `pending_bill` is a quantity question - see listReceiptsPendingBill - and the route is read-only.
-router.get('/receipts', requirePermission('accounting', 'read'), listAccountingReceiptsPendingBill);
+// The same pair as `/supplier-bills`, deliberately: the list exists to feed the bill screen, so whoever may read a bill must be
+// able to see what still needs one. `accounting:read` alone would hand the Accountant a bills screen whose other half is missing.
+router.get('/receipts', requireAnyPermission(['accounting', 'read'], ['procurement', 'read']), listAccountingReceiptsPendingBill);
 router.get('/supplier-bills', requireAnyPermission(['accounting', 'read'], ['procurement', 'read']), listAccountingSupplierBills);
 router.post('/supplier-bills', requirePermission('accounting', 'prepare'), validateSupplierBill, validateRequestWith(422), createAccountingSupplierBill);
 router.post('/supplier-bills/:billId/payments', requirePermission('accounting', 'disburse'), validateSupplierPayment, validateRequestWith(422), payAccountingSupplierBill);
