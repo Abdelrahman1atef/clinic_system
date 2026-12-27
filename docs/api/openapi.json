@@ -35025,6 +35025,10 @@
                   "due_date": {
                     "type": "string"
                   },
+                  "expected_updated_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
                   "notes": {
                     "type": "string"
                   }
