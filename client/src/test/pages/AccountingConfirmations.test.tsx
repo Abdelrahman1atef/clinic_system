@@ -52,7 +52,9 @@ const advance = () => vi.mocked(accounting.listPatientAdvances).mockResolvedValu
   applications: [], refunds: [], reversals: [] }] as unknown as accounting.PatientAdvanceRecord[]);
 const typeRefund = async (actor: UserEvent) => actor.type(await screen.findByLabelText(t('accounting.advances.refund_amount')), '5');
 
-const cases: { name: string; page: ReactElement; question: string; button: string; sent: () => unknown; given: () => void; fill?: (actor: UserEvent) => Promise<unknown> }[] = [
+const cases: { name: string; page: ReactElement; question: string; button: string; sent: () => unknown; given: () => void; fill?: (actor: UserEvent) => Promise<unknown>;
+  /** The part of the request body the case exists to pin, asserted with `toHaveBeenCalledWith` when present. */
+  sentWith?: Record<string, unknown> }[] = [
   { name: 'a refund of patient credit', page: <AccountingAdvances />, question: 'accounting.advances.confirm_refund', button: 'accounting.advances.refund',
     sent: () => accounting.refundPatientAdvance, given: advance, fill: typeRefund },
   { name: 'a reversal of patient credit', page: <AccountingAdvances />, question: 'accounting.advances.confirm_reversal', button: 'accounting.advances.reverse',
