@@ -819,16 +819,27 @@ const literal = (value: string): string => `'${value.replace(/'/g, "''")}'`;
  */
 const copyDocumentsAcl = async (deps: RestoreDeps, from: string, to: string): Promise<{ ok: true } | { ok: false; detail: string }> => {
   const quote = (value: string): string => `'${value.replace(/'/g, "''")}'`;
+  // The access rules only. A full SDDL carries the owner and the group as well, and setting an owner the caller does not hold SeRestorePrivilege for is
+  // refused - which is what the first attempt at this did (run 52100962142). The rules are what the clinic's permissions are.
+  const sections = '[System.Security.AccessControl.AccessControlSections]::Access';
   const command = [
     `$source = Get-Acl -LiteralPath ${quote(from)}`,
+    `$rules = $source.GetSecurityDescriptorSddlForm(${sections})`,
     `$target = Get-Acl -LiteralPath ${quote(to)}`,
-    `$target.SetSecurityDescriptorSddlForm($source.Sddl)`,
+    `$target.SetSecurityDescriptorSddlForm($rules, ${sections})`,
     `Set-Acl -LiteralPath ${quote(to)} -AclObject $target`,
-    `if ((Get-Acl -LiteralPath ${quote(to)}).Sddl -ne $source.Sddl) { Write-Error 'the DACL did not land on the directory that took the name'; exit 3 }`,
+    `$landed = (Get-Acl -LiteralPath ${quote(to)}).GetSecurityDescriptorSddlForm(${sections})`,
+    `if ($landed -ne $rules) { Write-Error ('the DACL did not land on the directory that took the name: ' + $landed); exit 3 }`,
   ].join('; ');
   const result = await run(deps, { file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-Command', command], timeoutMs: 60_000 });
   if (result.code === 0) return { ok: true };
-  const said = lastLine(result.stderr) ?? lastLine(result.stdout) ?? `powershell exited ${result.code}`;
+  // PowerShell writes an error record over several lines and the last one is `+ FullyQualifiedErrorId`, which says nothing about the cause. The first
+  // line that is not one of those decorations is the one worth keeping.
+  const said =
+    (result.stderr || result.stdout)
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line !== '' && !line.startsWith('+') && !line.startsWith('At line')) ?? `powershell exited ${result.code}`;
   return { ok: false, detail: `the documents were moved into place and their folder did not take the clinic's permissions: ${said}` };
 };
 
