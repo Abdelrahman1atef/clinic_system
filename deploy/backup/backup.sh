@@ -67,6 +67,11 @@ state_get() {
   cat "$WORK/state.$1" 2>/dev/null || true
 }
 
+# A value as the inside of a JSON string: control characters become spaces, then backslashes and quotes are escaped.
+json_text() {
+  printf '%s' "$1" | tr '\001-\037' ' ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+
 fail() {
   # FR-026: a structured alert line, never a heartbeat, never touching retention — and the next run is unaffected.
   # T071-02: the reason also reaches the clinic's screen through the EXIT trap's row, so the screen and the alert cannot disagree.
@@ -80,16 +85,17 @@ fail() {
 # know which one stopped the run, and the remedy for a mirror written by an older version is "delete these paths" — so the paths are in the
 # alert. Ten of them, plus a count, so a target with thousands of leftovers is still one readable log line.
 # A failure that carries the tool's own message, for the cases where the reason code is not enough to act on (an unreadable directory is a
-# different job from an unencrypted one). One line, quotes escaped, so it stays a single JSON record in the log.
+# different job from an unencrypted one). One line. It is kept as the tool said it, and escaped only where it is written as JSON: `record_run` cuts it,
+# and a cut through an escape is a broken file.
 fail_with_detail() {
-  DETAIL="$(printf '%s' "${2:-}" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | head -1)"
+  DETAIL="$(printf '%s' "${2:-}" | head -1)"
   [ -n "$DETAIL" ] || DETAIL="the tool gave no message"
   # T071-02: the same reason and detail go to the clinic's screen through the EXIT trap.
   FAIL_REASON="$1"
   FAIL_DETAIL="$DETAIL"
   state_set reason "$1"
   state_set detail "$DETAIL"
-  echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$1\",\"detail\":\"$DETAIL\"}" >&2
+  echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$1\",\"detail\":\"$(json_text "$DETAIL")\"}" >&2
   exit 1
 }
 
@@ -127,8 +133,8 @@ record_run() {
   # The same facts as a file, at the path the local profile already requires (`BACKUP_HEARTBEAT_FILE`, the dead-man switch the API's readiness
   # reads). This is the half that works when the database is the thing that is broken: the row needs a connection, this needs a disk.
   if [ -n "${BACKUP_HEARTBEAT_FILE:-}" ]; then
-    printf '{"outcome":"%s","finished_at":"%s","reason":"%s","documents":%s,"attempt_id":"%s","scope":"%s"}\n' "$OUTCOME" \
-      "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$REASON" "$DOCS" "$ATTEMPT_ID" "$SCOPE" > "$BACKUP_HEARTBEAT_FILE" 2>/dev/null \
+    printf '{"outcome":"%s","finished_at":"%s","reason":"%s","detail":"%s","documents":%s,"attempt_id":"%s","scope":"%s"}\n' "$OUTCOME" \
+      "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$REASON" "$(json_text "$DETAIL")" "$DOCS" "$ATTEMPT_ID" "$SCOPE" > "$BACKUP_HEARTBEAT_FILE" 2>/dev/null \
       || echo "{\"event\":\"backup_status_file_failed\",\"ts\":\"$TS\"}" >&2
   fi
   return 0
@@ -280,6 +286,8 @@ esac
 state_set scope "$SCOPE"
 state_set attempt_id "${RECOVERY_ATTEMPT_ID:-}"
 export RECOVERY_SCOPE="$SCOPE"
+# Said here and not at the end, so a run that fails after this line has said it too: the service reads the scope from this output (#887).
+echo "{\"event\":\"backup_scope\",\"ts\":\"$TS\",\"scope\":\"$SCOPE\",\"attempt_id\":\"${RECOVERY_ATTEMPT_ID:-}\"}"
 
 # 043: libpq (pg_dump, psql) refuses Prisma's `?schema=public` ("invalid URI query parameter") — and
 # deploy/env.production.example writes it into every database URL, so every backup failed on a real server. Prisma-only
@@ -569,7 +577,6 @@ if [ -n "${BACKUP_HEARTBEAT_URL:-}" ]; then
   curl -fsS -o /dev/null "$BACKUP_HEARTBEAT_URL" || echo "{\"event\":\"backup_heartbeat_failed\",\"ts\":\"$TS\"}" >&2
 fi
 
-echo "{\"event\":\"backup_scope\",\"ts\":\"$TS\",\"scope\":\"$SCOPE\",\"attempt_id\":\"${RECOVERY_ATTEMPT_ID:-}\"}"
 echo "backup: ok $TS (hourly/$TS.dump.age)"
 } &
 RUN_PID=$!

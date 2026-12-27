@@ -171,6 +171,10 @@ describe('the heartbeat the service writes for /health/ready', () => {
     expect(freshness.state).toBe('fresh');
     expect(freshness.outcome).toBe('failed');
     expect(freshness.reason).toBe('backup-target');
+    // #953: the sentence is in the file, for whoever opens it when the database is what is broken. `/health/ready` is public and prints this record
+    // whole, and a detail can name a document or a folder, so the reader leaves it where it is.
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).detail).toBe('the target directory does not exist');
+    expect(JSON.stringify(freshness)).not.toContain('does not exist');
   });
 
   it('goes stale when the service stops ticking, which is the whole point of the service owning it', () => {

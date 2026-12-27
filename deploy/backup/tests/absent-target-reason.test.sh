@@ -54,6 +54,7 @@ run() { # run <target> -> sets rc, out, err, status, sql
 run "$tmp/detached-disk"
 check "absent target exits non-zero" 1 "$rc"
 check_has "the status file names the target as the failed step" '"reason":"backup-target"' "$status"
+check_has "the status file carries the guard's sentence (#953)" '"detail":"[^"]*does not exist' "$status"
 check_has "the log keeps the guard's event" 'backup_target_missing' "$err"
 check_has "the alert line carries the guard's sentence" 'does not exist' "$err"
 check_has "the run row would carry the guard's sentence as detail" 'does not exist' "$sql"

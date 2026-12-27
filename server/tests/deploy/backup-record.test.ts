@@ -3,6 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { roleStatements } from '../../src/cli/db-roles';
+import { classifyBackupResult } from '../../src/recovery/run';
 
 /**
  * T071-02 (079 WP-05): a backup run writes down what it did, where the clinic can read it. Three properties, all of them about the script
@@ -278,6 +279,45 @@ describe('backup.sh records what the run did (T071-02)', () => {
     expect(inserts()[0]).toContain('upload-document');
     expect(inserts()[0]).toContain("'scan-1.pdf: ERROR : scan-1.pdf.age: Failed to copy: Access is denied.'");
     expect(r.stderr).toContain('"detail":"scan-1.pdf: ERROR : scan-1.pdf.age: Failed to copy: Access is denied."');
+  });
+
+  it('says what a failed run covered, and the service reads the same answer (#887)', () => {
+    // The row said `database_and_documents` and the service said `unknown` about one run, because the shell printed its scope only after a success.
+    const uploads = path.join(tmp, 'uploads');
+    fs.mkdirSync(uploads);
+    fs.writeFileSync(path.join(uploads, 'scan-1.pdf'), 'x');
+    dumpCompletes();
+    ageWritesCiphertext();
+    remoteFailsDocuments('ERROR : Access is denied.');
+    nodeDefers();
+    const r = run({ extraEnv: { CLINIC_UPLOAD_DIR: posix(uploads), FAKE_BYPASS_OK: 'ok-group' } });
+
+    expect(r.status).toBe(1);
+    expect(inserts()[0]).toContain("'database_and_documents'");
+    expect(status()).toMatchObject({ outcome: 'failed', scope: 'database_and_documents' });
+    expect(classifyBackupResult({ code: r.status, timedOut: false, stdout: r.stdout, stderr: r.stderr })).toMatchObject({
+      outcome: 'failed', reason: 'upload-document', scope: 'database_and_documents', documents: 0,
+    });
+  });
+
+  it.each([
+    ['quotes and a Windows path', 'ERROR : "D:\\clinic data\\scan": Access is denied.', 'scan-1.pdf: ERROR : "D:\\clinic data\\scan": Access is denied.'],
+    ['a quote where the text is cut', `${'x'.repeat(487)}"tail`, `scan-1.pdf: ${'x'.repeat(487)}"`],
+  ])('writes the detail into the status file as readable JSON: %s (#953)', (_what, message, detail) => {
+    const uploads = path.join(tmp, 'uploads');
+    fs.mkdirSync(uploads);
+    fs.writeFileSync(path.join(uploads, 'scan-1.pdf'), 'x');
+    dumpCompletes();
+    ageWritesCiphertext();
+    fs.writeFileSync(path.join(tmp, 'said'), message);
+    fake('rclone', `case "$*" in copyto*/files/*) cat "${posix(path.join(tmp, 'said'))}" >&2; exit 1 ;; esac\nexit 0`);
+    nodeDefers();
+    const r = run({ extraEnv: { CLINIC_UPLOAD_DIR: posix(uploads), FAKE_BYPASS_OK: 'ok-group' } });
+
+    expect(r.status).toBe(1);
+    expect(status()).toMatchObject({ reason: 'upload-document', detail });
+    const alert = r.stderr.split('\n').find((line) => line.includes('"event":"backup_failed"'))!;
+    expect(JSON.parse(alert).detail).toBe(`scan-1.pdf: ${message}`);
   });
 
   it('names the document alone when rclone dies without a word (#600)', () => {

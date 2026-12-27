@@ -112,6 +112,23 @@ describe('classifying what the shell said', () => {
   });
 });
 
+// #887: the shell's row carries the scope it decided whatever happened next, so the service's record of the same run must not answer `unknown`.
+describe('the scope of a run that did not succeed (#887)', () => {
+  const said = '{"event":"backup_scope","ts":"20261219T170000Z","scope":"database_and_documents","attempt_id":"a"}\n';
+  const ends: [string, Parameters<typeof classifyBackupResult>[0]][] = [
+    ['stopped by the service', { code: null, timedOut: false, stdout: '', stderr: '' }],
+    ['timed out', { code: null, timedOut: true, stdout: '', stderr: '' }],
+    ['no ok line', { code: 0, timedOut: false, stdout: '', stderr: '' }],
+    ['a failure with a reason', { code: 1, timedOut: false, stdout: '', stderr: '{"event":"backup_failed","reason":"upload-document"}\n' }],
+    ['a missing target', { code: 1, timedOut: false, stdout: '', stderr: '{"event":"backup_target_missing","reason":"gone"}\n' }],
+    ['a failure without a reason', { code: 7, timedOut: false, stdout: '', stderr: 'boom\n' }],
+  ];
+  it.each(ends)('is what the shell said, and unknown only when it said nothing: %s', (_how, result) => {
+    expect(classifyBackupResult({ ...result, stdout: said + result.stdout }).scope).toBe('database_and_documents');
+    expect(classifyBackupResult(result).scope).toBe('unknown');
+  });
+});
+
 describe('running the shell', () => {
   it('runs the script and returns what it printed', async () => {
     const file = script('ok.sh', 'echo "backup: ok 20261219T170000Z (hourly/x.dump.age)"');

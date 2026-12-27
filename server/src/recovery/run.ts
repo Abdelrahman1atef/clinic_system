@@ -57,8 +57,8 @@ const lastLine = (text: string): string | null => {
  * What the run said it covered, from the one line the shell writes for it.
  *
  * Absent is `unknown` and stays `unknown`. The alternative - reading zero documents as "database only" - would turn a clinic with no uploads into a
- * backup that excluded them, and reading a success as "database and documents" would claim coverage nobody measured. A run that failed covers nothing
- * either way, so its scope is unknown whatever the line says.
+ * backup that excluded them, and reading a success as "database and documents" would claim coverage nobody measured. A run that failed keeps the scope
+ * it was started with: the row `backup.sh` writes says the same, the outcome says it was not reached, and `documents` says how far it got (#887).
  */
 const scopeIn = (text: string): AttemptScope => {
   for (const alert of alertsIn(text)) {
@@ -74,7 +74,7 @@ export const classifyBackupResult = (result: Pick<ChildResult, 'code' | 'timedOu
   if (result.code === null && !result.timedOut) {
     // The child was terminated rather than finishing: the service was stopped while it ran. That is not a failed backup - nothing said the backup was
     // wrong - and it is not a success either, so it gets its own outcome and the next run is the one that reports.
-    return { outcome: 'stopped-by-service', reason: 'stopped-by-service', detail: 'the service was stopped while the run was going', documents: 0, scope: 'unknown' };
+    return { outcome: 'stopped-by-service', reason: 'stopped-by-service', detail: 'the service was stopped while the run was going', documents: 0, scope };
   }
 
   if (result.timedOut) {
@@ -86,7 +86,7 @@ export const classifyBackupResult = (result: Pick<ChildResult, 'code' | 'timedOu
       reason: 'timeout',
       detail: `the run did not finish within its bound and was stopped${said.length === 0 ? '' : `; last line: ${said.join(' | last line: ')}`}`,
       documents: 0,
-      scope: 'unknown',
+      scope,
     };
   }
 
@@ -100,7 +100,7 @@ export const classifyBackupResult = (result: Pick<ChildResult, 'code' | 'timedOu
         reason: 'no-ok-line',
         detail: `the run exited 0 without the shell's ok line; last line: ${lastLine(result.stdout) ?? 'none'}`,
         documents,
-        scope: 'unknown',
+        scope,
       };
     }
     return { outcome: 'success', reason: null, detail: null, documents, scope };
@@ -112,13 +112,13 @@ export const classifyBackupResult = (result: Pick<ChildResult, 'code' | 'timedOu
     const files = failure.files && failure.files.length > 0 ? ` (${failure.files.slice(0, 5).join(', ')}${failure.count && failure.count > 5 ? `, +${failure.count - 5} more` : ''})` : '';
     const targetMissing = alerts.find((alert) => alert.event === 'backup_target_missing');
     const detail = failure.detail ?? (targetMissing?.reason ? targetMissing.reason : null) ?? `${failure.reason ?? 'the run failed'}${files}`;
-    return { outcome: 'failed', reason: failure.reason ?? `exit-${result.code}`, detail, documents, scope: 'unknown' };
+    return { outcome: 'failed', reason: failure.reason ?? `exit-${result.code}`, detail, documents, scope };
   }
 
   const targetMissing = alerts.find((alert) => alert.event === 'backup_target_missing');
   if (targetMissing) {
     // `target-guard.sh` writes this one before `backup.sh` can name the failure; it means the same thing to an operator.
-    return { outcome: 'failed', reason: 'backup-target', detail: targetMissing.reason ?? 'the backup target is not there', documents, scope: 'unknown' };
+    return { outcome: 'failed', reason: 'backup-target', detail: targetMissing.reason ?? 'the backup target is not there', documents, scope };
   }
 
   return {
@@ -126,7 +126,7 @@ export const classifyBackupResult = (result: Pick<ChildResult, 'code' | 'timedOu
     reason: `exit-${result.code}`,
     detail: lastLine(result.stderr) ?? lastLine(result.stdout) ?? 'the run gave no output',
     documents,
-    scope: 'unknown',
+    scope,
   };
 };
 
