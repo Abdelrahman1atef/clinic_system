@@ -21,23 +21,27 @@ function compile(address) {
   });
 }
 
+/** #681: a wait with a limit and a name of its own. The case once used up its two minutes and could not say on which of these. */
+const within = (name, wait) => test.step(name, wait, { timeout: 25000 });
+
 test('a document the app prints reaches the window as bytes, and the window writes them out', async () => {
   compile('https://clinic.local');
-  const app = await electron.launch({ args: [path.join(root, 'src', 'main.js')], env: { ...process.env, BROWSER: '/bin/true' } });
-  const page = await app.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
+  const app = await within('the shell starts', () =>
+    electron.launch({ args: [path.join(root, 'src', 'main.js')], env: { ...process.env, BROWSER: '/bin/true' } }));
+  const page = await within('its window opens', () => app.firstWindow());
+  await within('the page loads', () => page.waitForLoadState('domcontentloaded'));
 
   // A real PDF, built by the shell itself, so the bytes are a document and not a string that looks like one.
-  const bytes = await app.evaluate(async ({ webContents }) => {
+  const bytes = await within('the shell builds a PDF', () => app.evaluate(async ({ webContents }) => {
     const buffer = await webContents.getAllWebContents()[0].printToPDF({});
     return buffer.toString('base64');
-  });
+  }));
   expect(bytes.length).toBeGreaterThan(1000);
 
-  const answer = await page.evaluate(async (data) => {
+  const answer = await within('the window writes the document', () => page.evaluate(async (data) => {
     const binary = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
     return window.shellMenu.print(binary.buffer, 'invoice.pdf');
-  }, bytes);
+  }, bytes));
 
   // The window says where it put it, and the file on disk is the document the page handed over - the whole of it, byte for byte.
   expect(answer.path).toContain('kelancare-print-');
@@ -48,7 +52,7 @@ test('a document the app prints reaches the window as bytes, and the window writ
   expect(written.equals(Buffer.from(bytes, 'base64'))).toBe(true);
 
   fs.rmSync(answer.path, { force: true });
-  await app.close();
+  await within('the shell closes', () => app.close());
 });
 
 test('the page\'s own print route prints nothing in the shell - the reason the window takes the bytes', async () => {

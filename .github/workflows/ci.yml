@@ -418,6 +418,15 @@ jobs:
       - name: A window opens
         working-directory: desktop
         run: xvfb-run -a npx playwright test
+      # #681: the print case used up its two minutes once, and the `error-context.md` the log pointed at went with the runner.
+      - name: What the window was, when it did not
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: desktop-check-test-results
+          path: desktop/test-results
+          retention-days: 14
+          if-no-files-found: warn
       # The setup carries the clinic's payload, and the payload is assembled on Windows by `deploy/windows/setup/build-payload.ps1`. This job proves
       # the packaging config, not the payload, so a placeholder stands in for it - a directory that is not there is a config that names a file
       # which is not in the tree, which is exactly what this step is here to catch on Linux rather than on the Windows runner.
