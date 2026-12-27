@@ -131,15 +131,35 @@ describe('G12: an entitlement minted for one installation does not verify on ano
 
 /**
  * §1.6: two installations never share an identifier. A single mint cannot show this - the collision it forbids is between two machines - so it is
- * checked over a batch of generated identities, which is what the acceptance asks for ("rather than by inspection"). The mint's own contribution is
- * that it takes the identifier from this generator and from nothing else; `installation-identity.mint.ts` calls `generateIdentifier()` and writes
- * whatever it returns.
+ * checked over a batch, as the acceptance asks ("rather than by inspection").
+ *
+ * What a green batch does **not** show: that the identifier is unpredictable. Twenty thousand distinct 32-hex values come from a counter as easily as
+ * from randomness - `next++.toString(16).padStart(32, '0')` satisfies both assertions below - and a guessable identifier is the opposite of what §1.6
+ * is for. The second case is the one that guards that, by holding the identifier to `crypto.randomBytes(16)`: a counter fails it, and so does a
+ * generator whose byte count quietly shrinks from the 128 bits this rests on.
+ *
+ * What neither case holds: that the mint takes its identifier from this generator and from nothing else. That is read in `installation-identity.mint.ts`,
+ * where `generateIdentifier()` is its only source, and it cannot be tested here - the single-row constraint forbids minting a second installation in one
+ * database to compare against.
  */
 describe('OPS-05 §1.6: identifiers do not collide across a batch (T031-05)', () => {
   it('generates distinct 32-hex identifiers over a batch far larger than any clinic will ever mint', () => {
     const batch = Array.from({ length: 20_000 }, () => generateIdentifier());
     expect(batch.every((identifier) => /^[0-9a-f]{32}$/.test(identifier))).toBe(true);
     expect(new Set(batch).size).toBe(batch.length);
+  });
+
+  it('draws each identifier from sixteen random bytes, so a distinct-but-guessable generator fails', () => {
+    const crypto = require('crypto') as typeof import('crypto');
+    const spy = jest.spyOn(crypto, 'randomBytes');
+    try {
+      const identifier = generateIdentifier();
+      // Sixteen bytes is the 128 bits the whole scheme rests on: a smaller draw is a smaller space, and a counter draws nothing at all.
+      expect(spy).toHaveBeenCalledWith(16);
+      expect(identifier).toMatch(/^[0-9a-f]{32}$/);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
