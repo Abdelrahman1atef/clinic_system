@@ -97,6 +97,16 @@ Function ValidateClinicAnswers
     StrCpy $ClinicError "$(ClinicErrName)"
     Return
   ${EndIf}
+  ; #920: everything an Owner needs, on its own, because the appoint page has no clinic name to check and still has to refuse an address or a
+  ; password that would leave a clinic nobody can sign in to.
+  Call ValidateOwnerAnswers
+FunctionEnd
+
+Function ValidateOwnerAnswers
+  ; Reset here as well as in the caller: the appoint page calls this on its own, and an error left from an earlier attempt would refuse a page that is now
+  ; correct.
+  StrCpy $ClinicError ""
+  StrCpy $ClinicErrorField ""
 
   ${If} $ClinicOwnerEmail == ""
     StrCpy $ClinicErrorField "the Owner's e-mail"
@@ -367,6 +377,10 @@ Function ClinicPageCreate
       Pop $0
       ${NSD_CreatePassword} 42% 84u 58% 13u "$ClinicPasswordAgain"
       Pop $ClinicPasswordAgainField
+      ; Without this the page paints and its controls never appear: the person is shown an empty page, the leave function reads empty boxes, and the
+      ; refusal they get names a field with no box to type in - which is the loop this page exists to end. Every branch of this function that creates
+      ; controls has to reach it.
+      nsDialogs::Show
       Return
     ${EndIf}
     StrCpy $ClinicPageIsUpgrade "1"
@@ -384,6 +398,8 @@ Function ClinicPageCreate
     ${EndIf}
     ${NSD_CreateLabel} 0 0 100% 90u "$(ClinicKept)"
     Pop $0
+    ; The same rule as the appoint page above: controls that are never shown are an empty page.
+    nsDialogs::Show
     Return
   ${EndIf}
   ; A clinic that already has an Owner is not asked again: the answers would be ignored, and a person who typed them would believe they had changed
@@ -523,18 +539,19 @@ Function ClinicPageLeave
     ${NSD_GetText} $ClinicOwnerNameField $ClinicOwnerName
     ${NSD_GetText} $ClinicPasswordField $ClinicPassword
     ${NSD_GetText} $ClinicPasswordAgainField $ClinicPasswordAgain
-    ${If} $ClinicOwnerEmail == ""
-      MessageBox MB_ICONEXCLAMATION|MB_OK "$(ClinicErrEmailEmpty)"
+    ; The same rules the clinic page applies, through the same function: an appointment that set a weak password would be a way in for anybody who
+    ; guessed it, and two ways of validating one account is how the two drift apart.
+    Call ValidateOwnerAnswers
+    ${If} $ClinicError != ""
+      MessageBox MB_ICONEXCLAMATION|MB_OK "$ClinicError"
       Abort
     ${EndIf}
-    ${If} $ClinicPassword == ""
-      MessageBox MB_ICONEXCLAMATION|MB_OK "$(ClinicErrPasswordEmpty)"
-      Abort
-    ${EndIf}
-    ${If} $ClinicPassword != $ClinicPasswordAgain
-      MessageBox MB_ICONEXCLAMATION|MB_OK "$(ClinicErrPasswordMismatch)"
-      Abort
-    ${EndIf}
+    ; #920: the two files `create-owner.ps1` is handed, written here. On the clinic path the specialty page writes them, and that page cannot run on this
+    ; one - it aborts when no clinic is being asked for - so without this the wizard would pass two files nobody wrote, the address would arrive empty,
+    ; and the run would refuse after the program was already installed.
+    StrCpy $ClinicValuesFile "$TEMP\kelancare-clinic.txt"
+    StrCpy $ClinicPasswordFile "$TEMP\kelancare-owner-password.txt"
+    Call WriteClinicValues
     Return
   ${EndIf}
   ${NSD_GetText} $ClinicNameEnField $ClinicNameEn
