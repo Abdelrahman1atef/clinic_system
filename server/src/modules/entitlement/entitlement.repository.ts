@@ -12,7 +12,7 @@ export const findSpecialties = async (organization_id: string): Promise<{ slug: 
   ).map((row) => row.specialty);
 
 export const findInputs = async (organization_id: string, now: Date) => {
-  const [organization, overrides, specialties, flags] = await Promise.all([
+  const [organization, overrides, specialties, flags, grants] = await Promise.all([
     bypassPrisma.organization.findUnique({ where: { id: organization_id }, select: { plan: { select: { module_keys: true } } } }),
     bypassPrisma.tenantFeatureOverride.findMany({
       where: { organization_id, ends_at: { gt: now } },
@@ -23,6 +23,17 @@ export const findInputs = async (organization_id: string, now: Date) => {
       select: { specialty: { select: { slug: true, module_keys: true } } },
     }),
     bypassPrisma.featureFlag.findMany({ select: { key: true, default_enabled: true, starts_at: true } }),
+    // 079 WP-07 T067-01: the resolver's fifth input - what the clinic holds by right rather than by plan. A superseded row is history, and a grant that
+    // has ended is not read here: `compute` decides what an ended grant means (held but inactive), and this query answers "what is live now".
+    bypassPrisma.featureGrant.findMany({
+      where: {
+        organization_id,
+        superseded_by: null,
+        starts_at: { lte: now },
+        OR: [{ ends_at: null }, { ends_at: { gt: now } }],
+      },
+      select: { feature_key: true, ends_at: true },
+    }),
   ]);
   // T129-01 (§9.8 stage 5): the customer's own switch and an administrator's restriction are the same row with a different author, so the author is read
   // here - one extra query, and only when the clinic has a live override - and the trace can tell a person "you turned this off" from "we did".
@@ -34,6 +45,7 @@ export const findInputs = async (organization_id: string, now: Date) => {
     overrides: overrides.map((o) => ({ key: o.key, enabled: o.enabled, ends_at: o.ends_at, actor: authors.has(o.set_by) ? ('platform' as const) : ('customer' as const) })),
     specialties: specialties.map((s) => s.specialty),
     flags,
+    grants: grants.map((g) => ({ key: g.feature_key, ends_at: g.ends_at })),
   };
 };
 
@@ -67,7 +79,9 @@ export const findStamp = async (organization_id: string): Promise<string> => {
          FROM organization_specialties os JOIN specialties s ON s.id = os.specialty_id
         WHERE os.organization_id = ${organization_id}::uuid),
       (SELECT coalesce(string_agg(md5(key) || ':' || default_enabled::text || ':' || coalesce(starts_at::text, '-'), ',' ORDER BY md5(key)), '')
-         FROM feature_flags)
+         FROM feature_flags),
+      (SELECT coalesce(string_agg(md5(feature_key) || ':' || coalesce(ends_at::text, '-') || ':' || revision::text, ',' ORDER BY md5(feature_key)), '')
+         FROM feature_grants WHERE organization_id = ${organization_id}::uuid AND superseded_by IS NULL)
     ) AS stamp`;
   return rows[0]?.stamp ?? '';
 };

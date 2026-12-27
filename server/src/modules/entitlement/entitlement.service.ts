@@ -109,6 +109,9 @@ export const compute = (
   // the hosted path.
   if (profile === 'local') return localEntitlements(inputs.specialties);
   const plan = new Set(inputs.planKeys);
+  // 079 WP-07 T067-01 (G11): a permanent grant is a purchase too, and §9.8's stage 4 is where both purchases are read - the plan and the grants the
+  // clinic holds by right. `findInputs` has already excluded the superseded rows and the grants that have not started.
+  const granted = new Set((inputs.grants ?? []).map((g) => g.key));
   const overrides = new Map(inputs.overrides.filter((o) => o.ends_at > now).map((o) => [o.key, o]));
   const specialtySlugs = new Set(inputs.specialties.map((s) => s.slug));
   const specialtyKeys = new Set(inputs.specialties.flatMap((s) => s.module_keys));
@@ -128,7 +131,7 @@ export const compute = (
       ? 'essential'
       : override
         ? (specialtyOk ? 'flags_overrides' : 'eligibility')
-        : !plan.has(key)
+        : !plan.has(key) && !granted.has(key)
           ? 'grants'
           : !specialtyOk
             ? 'eligibility'
@@ -148,7 +151,7 @@ export const compute = (
     if (essential) return true;
     // A live override beats the global flag (FR-024): a feature can be piloted for one clinic or stopped for one.
     if (override) return override.enabled && specialtyOk;
-    return plan.has(key) && specialtyOk && flagOn !== false;
+    return (plan.has(key) || granted.has(key)) && specialtyOk && flagOn !== false;
   };
 
   for (const m of MODULES) {
