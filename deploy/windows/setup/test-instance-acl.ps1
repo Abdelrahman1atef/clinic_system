@@ -356,6 +356,16 @@ try {
 }
 finally { Remove-Item -LiteralPath $aclWork -Recurse -Force -ErrorAction SilentlyContinue }
 
+# #905/#866: the documents swap needs two rights, not one. Measured on a clinic's machine (Windows job 52088695569): delete on `Uploads` landed and the
+# swap still failed at step 7 with EPERM, because the recovery account could not create a folder on the data root. A check that only asked about delete
+# would have called that machine correct.
+$repair = Get-Content -LiteralPath (Join-Path $RepoRoot 'deploy\windows\native\instance-acl.ps1') -Raw
+Check 'the repair grants create-a-folder on the data root, for the account the backup runs as' ($repair -match 'Grant-ObjectRightOnObject -Path \$DataRoot -Account \$sid -Right \(\[System\.Security\.AccessControl\.FileSystemRights\]::CreateDirectories\)') 'the data root grant is not in Repair-ServicePermissions'
+Check 'the delete read-back is one definition, not two' (($repair -match 'function Assert-ObjectDeleteOnly[\s\S]{0,400}Assert-ObjectRightOnObject -Path \$Path -Account \$Account -Right') -and ($repair -match 'function Grant-ObjectDeleteOnObject[\s\S]{0,400}Grant-ObjectRightOnObject -Path \$Path -Account \$Account -Right')) 'the delete pair is not a wrapper over the general one'
+Check 'the folder scan reports who, which kind, and what to do' (($repair -match 'function Get-UnexpectedDeleteHolders') -and ($repair -match 'Category = \$category') -and ($repair -match 'Advice = \$advice')) 'the scan does not carry principal, category and advice'
+Check 'an inherited right is attributed to the ancestor that grants it, not to the folder' ($repair -match 'function Get-InheritedRightSource' -and $repair -match '\$source = Get-InheritedRightSource') 'an inherited finding does not name where it comes from'
+Check 'the expected holders are matched by SID, not by an English name' ($repair -match 'ExpectedSids' -and $repair -match 'IdentityReference\.Translate\(\[System\.Security\.Principal\.SecurityIdentifier\]\)') 'the scan compares names'
+
 if ($script:failures -gt 0) {
   Say ''
   Say ('the shared directory permissions: ' + $script:failures + ' case(s) failed')
