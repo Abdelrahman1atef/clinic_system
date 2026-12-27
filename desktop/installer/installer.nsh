@@ -60,6 +60,10 @@ Var IsSetupElevated
 ; #749: the arguments the backup answers add to the install-host call. A variable of its own rather than a scratch register: `$R6` is the
 ; specialty's in `customInit`, and a value that outlives the function that set it is the kind of defect this file has been bitten by before.
 Var BackupArguments
+; #920: 1 when this run is appointing an Owner on a clinic that is already here, rather than creating one. Set in `CreateOwnerStep` from the two facts
+; that decide it: the database answered "no active Owner", and the clinic's own configuration is on the disk.
+Var ClinicAppointOnly
+Var ClinicAppointArgument
 !endif
 ; 1 once the uninstall has opened its own result file, so a macro shared with the setup knows whether `$9` is a handle it may seek.
 Var UninstallResultOpen
@@ -623,6 +627,14 @@ Function CreateOwnerStep
   ${EndIf}
   ${If} $2 == 1
     Delete "${OWNER_MARKER}"
+    ; #920: no active Owner, and a clinic already on this machine. That is the state `bootstrap` cannot repair - it refuses on the branch code before it
+    ; reaches a user - and the only thing that can is the appoint command, which refuses in turn unless there really is no active Owner. Both facts are
+    ; needed: without the configuration this is a first install and the clinic has to be created.
+    ${If} ${FileExists} "${CLINIC_ENV}"
+      StrCpy $ClinicAppointOnly "1"
+      DetailPrint "This computer already runs a clinic, and its database answers that it has no active Owner: this run appoints one instead of creating the clinic again."
+      !insertmacro AppendResultLine "clinic: the clinic is already here and has no active Owner - appointing one instead of creating a clinic"
+    ${EndIf}
   ${EndIf}
   ${If} ${Silent}
     ; 079: the answers come from a file when the setup carries one, and from the environment when it does not. One hand-off shape rather than two: these
@@ -685,14 +697,25 @@ Function CreateOwnerStep
   DetailPrint "Creating the clinic and its Owner..."
   ; The answer is read, not just the exit code: the reason a clinic was not created is the only useful thing this step can leave behind, and under
   ; `/S` the child's output goes nowhere a person will look. `$7` is that output and nothing else uses it.
-  nsExec::ExecToStack /TIMEOUT=300000 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\create-owner.ps1" -ValuesFile "$ClinicValuesFile" -PasswordFile "$ClinicPasswordFile" -ReportFile "$TEMP\kelancare-bootstrap-result.json" -NodeExe "$ClinicHost\node\node.exe" -BootstrapScript "$ClinicHost\app\dist\cli\bootstrap.js" -EnvFile "C:\ProgramData\Kelancare\Configuration\.env" -WorkDir "$ClinicHost\app"'
+  ; #920: the one difference between creating a clinic and appointing an Owner on one that is here. Built as an argument rather than a second call, so the
+  ; exit codes and the failure sentences below stay one path.
+  StrCpy $ClinicAppointArgument ""
+  ${If} $ClinicAppointOnly == "1"
+    StrCpy $ClinicAppointArgument " -AppointOwner"
+  ${EndIf}
+  nsExec::ExecToStack /TIMEOUT=300000 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\create-owner.ps1" -ValuesFile "$ClinicValuesFile" -PasswordFile "$ClinicPasswordFile" -ReportFile "$TEMP\kelancare-bootstrap-result.json" -NodeExe "$ClinicHost\node\node.exe" -BootstrapScript "$ClinicHost\app\dist\cli\bootstrap.js" -EnvFile "C:\ProgramData\Kelancare\Configuration\.env" -WorkDir "$ClinicHost\app"$ClinicAppointArgument'
   Pop $0
   Pop $7
   Delete "$ClinicValuesFile"
   Delete "$ClinicPasswordFile"
   ${If} $0 == 0
-    DetailPrint "The clinic was created. Its Owner signs in as $ClinicOwnerEmail."
-    !insertmacro AppendResultLine "clinic: created for $ClinicOwnerEmail"
+    ${If} $ClinicAppointOnly == "1"
+      DetailPrint "An Owner was appointed on the clinic this computer already had. They sign in as $ClinicOwnerEmail."
+      !insertmacro AppendResultLine "clinic: an Owner was appointed on the clinic that was already here, for $ClinicOwnerEmail"
+    ${Else}
+      DetailPrint "The clinic was created. Its Owner signs in as $ClinicOwnerEmail."
+      !insertmacro AppendResultLine "clinic: created for $ClinicOwnerEmail"
+    ${EndIf}
     ; #527: the price list is seeded by the same step, and a seeding failure deliberately does not fail the install - so this is the one path where
     ; the clinic exists and something still went wrong. `create-owner.ps1` leaves the one line in a file of its own because under `/S` nobody sees a
     ; console, and `$7` (its whole output) is the wrong thing to copy here: it also carries the configuration diagnostics.

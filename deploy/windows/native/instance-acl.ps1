@@ -606,10 +606,6 @@ function Repair-ServicePermissions {
     [string[]]$GatewayServiceNames = @('clinic-gateway'),
     [string[]]$RecoveryServiceNames = @('clinic-recovery'),
     [switch]$RequireApi,
-    # #918: what a finding means on this machine. A new installation must write the ACL this product expects, so a stranger holding delete on `Uploads`
-    # is a refusal there. An installation that already exists may carry a site policy somebody chose, which is not a broken install, so the same finding
-    # is a warning. The caller says which it is; this function cannot tell.
-    [switch]$RefuseOnUnexpectedDelete,
     [scriptblock]$Say = $null
   )
   $report = {
@@ -667,8 +663,12 @@ function Repair-ServicePermissions {
   # 079 (#918): and the folder's delete permission, asked as a whole rather than one account at a time. `Assert-ObjectDeleteOnly` above proves the
   # recovery account can rename `Uploads`; this proves that nobody else can delete what is inside it, and that nothing inherited from a parent reaches in
   # - the two shapes a one-account read-back cannot see. Every finding names the principal, which kind it is, and the sentence to follow, because a
-  # warning nobody can act on is noise. A warning by default: `-RefuseOnUnexpectedDelete` is what a new installation passes, and only the caller knows
-  # whether this machine is new.
+  # warning nobody can act on is noise.
+  #
+  # Every finding is a warning, and that is deliberate rather than unfinished. A new installation ought to refuse a stranger holding delete on `Uploads`;
+  # an installation that already exists may carry a site policy somebody chose, which is not a broken install. This function cannot tell the two apart -
+  # `-RequireApi` distinguishes an install from a repair, not a fresh machine from an existing one - so it refuses neither, and the lines go to the log.
+  # When the installer's own `DetectExistingInstallation` answer reaches here, the refusal arrives with it, in the same commit as the caller that passes it.
   $uploadsDir = Join-Path $DataRoot 'Uploads'
   if (Test-Path -LiteralPath $uploadsDir) {
     $expectedDelete = @('S-1-5-32-544', 'S-1-5-18', 'S-1-3-0')
@@ -680,9 +680,6 @@ function Repair-ServicePermissions {
     if ($deleteFindings.Count -gt 0) {
       foreach ($finding in $deleteFindings) {
         & $report ('    ' + $uploadsDir + ': ' + $finding.Principal + ' holds delete (' + $finding.Category + ', from ' + $finding.Source + ') - ' + $finding.Advice)
-      }
-      if ($RefuseOnUnexpectedDelete) {
-        throw ('the delete permission on ' + $uploadsDir + ' is not the one this installation writes: ' + $deleteFindings.Count + ' unexpected principal(s), named in the lines above. Nothing else was changed.')
       }
     }
     else { & $report ('    ' + $uploadsDir + ': nobody outside the accounts this installation writes holds delete on it') }
