@@ -816,4 +816,69 @@ describe('a crash between a statement and the line that records it', () => {
     expect(record.next_step).toContain('NOT on its own data');
     expect(record.next_step).toContain(record.names.aside_database);
   });
+
+  it('ends the sessions that came back before it puts the previous database back (#959)', async () => {
+    // The swap closes what it finds and then unfreezes the restored copy - and the API, which no restore ever stops, reconnects to it. The
+    // rollback's rename is refused while those sessions are attached, which is how run 52100962142 ended `rollback-incomplete` with "There are 5
+    // other sessions using the database" and left the clinic on the restore's copy. The rollback has to do what the swap already does.
+    let attached = 0;
+    let swapped = false;
+    const run = harness({
+      sql: (statement) => {
+        if (/RENAME TO "clinic_system"$/.test(statement)) swapped = true;
+        if (/FROM "installation_states"/.test(statement)) return { code: 1, stdout: '', stderr: 'FATAL: password authentication failed\n' };
+        // The restored copy accepts connections, and the clinic's API reconnects to it at once.
+        if (swapped && /^ALTER DATABASE "clinic_system" WITH ALLOW_CONNECTIONS true/.test(statement)) {
+          attached = 5;
+          return undefined;
+        }
+        if (/pg_terminate_backend/.test(statement)) {
+          attached = 0;
+          return { code: 0, stdout: '5\n', stderr: '' };
+        }
+        if (attached > 0 && /RENAME TO "clinic_system__failed_restore_/.test(statement)) {
+          return { code: 1, stdout: '', stderr: 'ERROR:  database "clinic_system" is being accessed by other users\nDETAIL:  There are 5 other sessions using the database.\n' };
+        }
+        return undefined;
+      },
+    });
+    const { record } = await runRestore(run.deps, input);
+
+    // The clinic is back on its own data, which it cannot be while the rollback's rename is refused.
+    expect(record.phase).toBe('rolled-back');
+    expect(record.reason_code).toBe('app-role');
+    // And the sessions were ended from the maintenance connection: a terminate issued from the live database is refused once it stops accepting
+    // connections, which is a fact this module already learned from a real server.
+    const ended = run.sql.filter((entry) => /pg_terminate_backend/.test(entry.statement));
+    expect(ended.length).toBeGreaterThan(1);
+    expect(ended[ended.length - 1].role).toBe('maintenance');
+    // After the rollback's own rename was first attempted and before the rename that puts the previous database back.
+    const statements = run.sql.map((entry) => entry.statement);
+    const lastEnd = statements.map((s) => (/pg_terminate_backend/.test(s) ? 1 : 0)).lastIndexOf(1);
+    const putBack = statements.findIndex((s) => /RENAME TO "clinic_system"$/.test(s) && statements.indexOf(s) > statements.findIndex((x) => /RENAME TO "clinic_system__failed_restore_/.test(x)));
+    expect(putBack).toBeGreaterThan(lastEnd);
+  });
+
+  it('a rollback that still cannot rename says which sessions are attached (#959)', async () => {
+    // Sessions that outlive the terminate - a connection that comes back between the two statements, or a role the server will not let end them -
+    // are the case where a count was all a person had. The failure names the owners instead: what the session is, who it is, and where.
+    const run = harness({
+      sql: (statement) => {
+        if (/FROM "installation_states"/.test(statement)) return { code: 1, stdout: '', stderr: 'FATAL: password authentication failed\n' };
+        if (/application_name/.test(statement)) {
+          return { code: 0, stdout: 'clinic-api as clinic_app on clinic_system\nclinic-api as clinic_app on clinic_system\nclinic-worker as clinic_app on clinic_system\n', stderr: '' };
+        }
+        if (/RENAME TO "clinic_system__failed_restore_/.test(statement)) {
+          return { code: 1, stdout: '', stderr: 'ERROR:  database "clinic_system" is being accessed by other users\nDETAIL:  There are 3 other sessions using the database.\n' };
+        }
+        return undefined;
+      },
+    });
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.reason_code).toBe('rollback-incomplete');
+    expect(record.detail).toContain('3 attached');
+    expect(record.detail).toContain('clinic-api as clinic_app on clinic_system');
+    expect(record.detail).toContain('clinic-worker as clinic_app on clinic_system');
+  });
 });
