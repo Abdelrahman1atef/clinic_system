@@ -5,10 +5,15 @@ import * as accounting from '../../api/accounting';
 import * as providersApi from '../../api/providers';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useConfirm } from '../../hooks/useConfirm';
+import { useCurrency } from '../../hooks/useCurrency';
+import { hasAtMostDigits, toMinor } from '../../utils/currencyUnits';
+import { accountingCellText } from '../../utils/accountingCell';
 
 export default function AccountingPayroll() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { can } = usePermissions();
+  const { currency, digits } = useCurrency();
+  const language = i18n.language;
   const { confirm, confirmDialog } = useConfirm();
   const [providers, setProviders] = useState<providersApi.Provider[]>([]);
   const [batches, setBatches] = useState<accounting.PayrollBatch[]>([]);
@@ -44,15 +49,16 @@ export default function AccountingPayroll() {
     setSaving(true); setError(''); setNotice('');
     try {
       await accounting.setPayrollCompensation({ provider_id: selectedProvider.id, effective_from: effectiveFrom, component: compensationType,
-        ...(compensationType === 'fixed' ? { fixed_minor: fixedMinor } : { rate_basis_points: Number(rate), basis }), reason: reason.trim() });
+        ...(compensationType === 'fixed' ? { fixed_minor: String(toMinor(fixedMinor, digits)) } : { rate_basis_points: Number(rate), basis }), reason: reason.trim() });
       setNotice(t('accounting.payroll.compensation_saved')); setReason('');
     } catch (e) { setError(e instanceof Error ? e.message : t('accounting.payroll.save_error')); }
     finally { setSaving(false); }
   }
 
   function addRow() {
-    if (!selectedProvider || !componentKey.trim() || !/^(0|[1-9]\d*)$/.test(amountMinor)) return;
-    setRows((items) => [...items, { provider_id: selectedProvider.id, branch_id: selectedProvider.branch_id, component_key: componentKey.trim(), amount_minor: amountMinor }]);
+    if (!selectedProvider || !componentKey.trim() || !hasAtMostDigits(amountMinor, digits)) return;
+    setRows((items) => [...items, { provider_id: selectedProvider.id, branch_id: selectedProvider.branch_id, component_key: componentKey.trim(), amount_minor: String(toMinor(amountMinor, digits)) }]);
+    setAmountMinor('');
     setComponentKey(''); setAmountMinor(''); setPreview(null);
   }
 
@@ -88,7 +94,7 @@ export default function AccountingPayroll() {
             <Input name="payroll_effective_from" label={t('accounting.payroll.effective_from')} type="date" value={effectiveFrom} onChange={(event) => setEffectiveFrom(event.target.value)} required />
             <Select name="payroll_component" label={t('accounting.payroll.component')} value={compensationType} onChange={(event) => setCompensationType(event.target.value as typeof compensationType)}
               options={[{ value: 'fixed', label: t('accounting.payroll.fixed') }, { value: 'percentage', label: t('accounting.payroll.percentage') }]} />
-            {compensationType === 'fixed' ? <Input name="payroll_fixed_minor" label={t('accounting.payroll.fixed_minor')} value={fixedMinor} onChange={(event) => setFixedMinor(event.target.value)} required /> : <>
+            {compensationType === 'fixed' ? <Input name="payroll_fixed_minor" label={t('accounting.payroll.fixed_minor')} value={fixedMinor} onChange={(event) => setFixedMinor(event.target.value)} inputMode="decimal" required /> : <>
               <Input name="payroll_rate" label={t('accounting.payroll.rate_basis_points')} type="number" min="1" max="10000" value={rate} onChange={(event) => setRate(event.target.value)} required />
               <Select name="payroll_basis" label={t('accounting.payroll.basis')} value={basis} onChange={(event) => setBasis(event.target.value as typeof basis)}
                 options={[{ value: 'net_earned', label: t('accounting.payroll.net_earned') }, { value: 'allocated_collections', label: t('accounting.payroll.allocated_collections') }]} />
@@ -104,14 +110,14 @@ export default function AccountingPayroll() {
             <Select name="import_provider" label={t('accounting.payroll.provider')} value={providerId} onChange={(event) => setProviderId(event.target.value)}
               options={[{ value: '', label: t('accounting.payroll.choose_provider') }, ...providers.map((provider) => ({ value: provider.id, label: `${provider.first_name} ${provider.last_name}` }))]} />
             <Input name="component_key" label={t('accounting.payroll.component_key')} value={componentKey} onChange={(event) => setComponentKey(event.target.value)} />
-            <Input name="amount_minor" label={t('accounting.payroll.amount_minor')} value={amountMinor} onChange={(event) => setAmountMinor(event.target.value)} inputMode="numeric" />
+            <Input name="amount_minor" label={t('accounting.payroll.amount_minor')} value={amountMinor} onChange={(event) => setAmountMinor(event.target.value)} inputMode="decimal" />
           </div>
-          <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" disabled={!selectedProvider || !componentKey || !/^(0|[1-9]\d*)$/.test(amountMinor)} onClick={addRow}>{t('accounting.payroll.add_row')}</Button>
+          <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" disabled={!selectedProvider || !componentKey || !hasAtMostDigits(amountMinor, digits)} onClick={addRow}>{t('accounting.payroll.add_row')}</Button>
             <Button type="button" variant="secondary" disabled={saving || !rows.length} onClick={() => void showPreview()}>{t('accounting.payroll.preview')}</Button>
             {preview && <Button type="button" disabled={saving} onClick={() => void apply()}>{t('accounting.payroll.apply')}</Button>}</div>
           {rows.length > 0 && <p className="text-sm">{t('accounting.payroll.staged_rows', { count: rows.length })}</p>}
           {preview && <div className="overflow-x-auto"><Table numbered={false}><TableHead><TableRow><TableHeaderCell>{t('accounting.payroll.component_key')}</TableHeaderCell><TableHeaderCell>{t('accounting.payroll.amount_minor')}</TableHeaderCell><TableHeaderCell>{t('accounting.payroll.expected_minor')}</TableHeaderCell><TableHeaderCell>{t('accounting.payroll.outcome')}</TableHeaderCell></TableRow></TableHead>
-            <TableBody>{preview.map((row, index) => <TableRow key={`${row.component_key}-${index}`}><TableCell>{row.component_key}</TableCell><TableCell>{row.amount_minor}</TableCell><TableCell>{row.expected_minor ?? '—'}</TableCell><TableCell>{t(`accounting.payroll.outcomes.${row.outcome}`, { defaultValue: row.outcome })}</TableCell></TableRow>)}</TableBody></Table></div>}
+            <TableBody>{preview.map((row, index) => <TableRow key={`${row.component_key}-${index}`}><TableCell>{row.component_key}</TableCell><TableCell><bdi>{accountingCellText('amount_minor', row.amount_minor, currency, language)}</bdi></TableCell><TableCell><bdi>{row.expected_minor ? accountingCellText('expected_minor', row.expected_minor, currency, language) : '—'}</bdi></TableCell><TableCell>{t(`accounting.payroll.outcomes.${row.outcome}`, { defaultValue: row.outcome })}</TableCell></TableRow>)}</TableBody></Table></div>}
         </Card>
       </>}
       <Card className="space-y-3 overflow-x-auto p-4"><h2 className="font-semibold">{t('accounting.payroll.history')}</h2>

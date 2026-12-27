@@ -32,10 +32,10 @@ it('previews and applies payroll rows with review outcomes and bilingual labels'
   await screen.findByRole('heading', { name: 'Payroll accounting' });
   await actor.selectOptions(screen.getAllByLabelText('Provider')[0], provider.id);
   await actor.type(screen.getByLabelText('Payroll component key'), 'dec-doctor');
-  await actor.type(screen.getByLabelText('Imported amount (minor units)'), '5000');
+  await actor.type(screen.getByLabelText('Imported amount'), '50.00');
   await actor.click(screen.getByRole('button', { name: 'Add import row' }));
   await actor.type(screen.getByLabelText('Payroll component key'), 'dec-conflict');
-  await actor.type(screen.getByLabelText('Imported amount (minor units)'), '5001');
+  await actor.type(screen.getByLabelText('Imported amount'), '50.01');
   await actor.click(screen.getByRole('button', { name: 'Add import row' }));
   await actor.click(screen.getByRole('button', { name: 'Preview amounts' }));
   expect(await screen.findByText('Ready to accrue')).toBeInTheDocument();
