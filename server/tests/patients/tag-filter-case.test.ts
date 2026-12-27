@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setup/auth';
 
 /**
@@ -107,7 +108,7 @@ describe('the patient list filters by tag without regard to case (tester note 20
   it('follows an edit of the tags', async () => {
     const patient = await register(['Gold'], 'Edited');
     expect(await search({ tags: ['GOLD'] })).toContain('Edited');
-    expect((await request(app).put(`/api/v1/patients/${patient.id}`).set(bearer(token)).send({ tags: ['Platinum'] })).status).toBe(200);
+    expect((await putFresh(app, `/api/v1/patients/${patient.id}`, token, { tags: ['Platinum'] })).status).toBe(200);
     expect(await search({ tags: ['gold'] })).not.toContain('Edited');
     expect(await search({ tags: ['PLATINUM'] })).toContain('Edited');
   });

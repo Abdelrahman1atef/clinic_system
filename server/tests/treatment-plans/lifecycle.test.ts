@@ -2,6 +2,7 @@ import request from 'supertest';
 import { Prisma } from '@prisma/client';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg, msgWith } from '../setup/i18n';
@@ -369,7 +370,7 @@ describe('treatment-plans: lifecycle', () => {
     expect(itemPriceChange.status).toBe(409);
     expect(itemPriceChange.body.message).toBe(msg('errors.plan_prices_locked'));
 
-    const planDiscountChange = await request(app).put(`/api/v1/treatment-plans/${planId}`).set(bearer(token)).send({ total_discount: 10 });
+    const planDiscountChange = await putFresh(app, `/api/v1/treatment-plans/${planId}`, token, { total_discount: 10 });
     expect(planDiscountChange.status).toBe(409);
     expect(planDiscountChange.body.message).toBe(msg('errors.plan_prices_locked'));
   });
@@ -381,7 +382,7 @@ describe('treatment-plans: lifecycle', () => {
     const phase = await addPhase(plan.id);
     const item1 = await addItem(phase.id, { name: 'Item A', estimated_price: 100 });
     const item2 = await addItem(phase.id, { name: 'Item B', estimated_price: 100 });
-    await request(app).put(`/api/v1/treatment-plans/${plan.id}`).set(bearer(token)).send({ total_discount: 200 });
+    await putFresh(app, `/api/v1/treatment-plans/${plan.id}`, token, { total_discount: 200 });
     await request(app).post(`/api/v1/treatment-plans/${plan.id}/present`).set(bearer(token));
     await request(app).post(`/api/v1/treatment-plans/${plan.id}/accept`).set(bearer(token)).send({ acknowledgment_method: 'verbal' });
 
@@ -402,7 +403,7 @@ describe('treatment-plans: lifecycle', () => {
     const phase = await addPhase(plan.id);
     const item1 = await addItem(phase.id, { name: 'Item A', estimated_price: 100 });
     await addItem(phase.id, { name: 'Item B', estimated_price: 100 });
-    await request(app).put(`/api/v1/treatment-plans/${plan.id}`).set(bearer(token)).send({ total_discount: 150 });
+    await putFresh(app, `/api/v1/treatment-plans/${plan.id}`, token, { total_discount: 150 });
     await request(app).post(`/api/v1/treatment-plans/${plan.id}/present`).set(bearer(token));
 
     const cancel = await request(app).put(`/api/v1/planned-procedures/${item1.id}`).set(bearer(token)).send({ status: 'cancelled' });
@@ -434,7 +435,7 @@ describe('treatment-plans: lifecycle', () => {
     const cancelRes = await request(app).post(`/api/v1/treatment-plans/${cancelled.id}/cancel`).set(bearer(token)).send({ reason: 'not needed' });
     expect(cancelRes.status).toBe(200);
 
-    const headerChange = await request(app).put(`/api/v1/treatment-plans/${cancelled.id}`).set(bearer(token)).send({ title: 'New title' });
+    const headerChange = await putFresh(app, `/api/v1/treatment-plans/${cancelled.id}`, token, { title: 'New title' });
     expect(headerChange.status).toBe(409);
     expect(headerChange.body.message).toBe(msgWith('errors.plan_not_editable', { status: 'cancelled' }));
   });
@@ -443,11 +444,11 @@ describe('treatment-plans: lifecycle', () => {
 
   it('a doctor can edit header/notes on presented and accepted plans', async () => {
     const { planId: presentedId } = await buildPresentedPlan();
-    const presentedEdit = await request(app).put(`/api/v1/treatment-plans/${presentedId}`).set(bearer(doctor.token)).send({ notes: 'Doctor note' });
+    const presentedEdit = await putFresh(app, `/api/v1/treatment-plans/${presentedId}`, doctor.token, { notes: 'Doctor note' });
     expect(presentedEdit.status).toBe(200);
 
     const { planId: acceptedId } = await buildAcceptedPlan();
-    const acceptedEdit = await request(app).put(`/api/v1/treatment-plans/${acceptedId}`).set(bearer(doctor.token)).send({ title: 'Doctor renamed' });
+    const acceptedEdit = await putFresh(app, `/api/v1/treatment-plans/${acceptedId}`, doctor.token, { title: 'Doctor renamed' });
     expect(acceptedEdit.status).toBe(200);
   });
 

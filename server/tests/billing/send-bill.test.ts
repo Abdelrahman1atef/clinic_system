@@ -2,6 +2,7 @@ import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { bearer, createUserWithRoles, staffOf } from '../setup/auth';
 import { expectNoAudit, startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
@@ -203,7 +204,7 @@ describe('billing: send the bill while the visit is open (rule 38)', () => {
       const first = (await send(ctx.doctor.token, v.id, 'coverage')).body.data as Sent;
       const id = first.invoice.id;
       expect((await post(ctx.accountant.token, `invoices/${id}/items`, { description: 'X-ray film', unit_price: 15 })).status).toBe(201);
-      expect((await request(app).put(`/api/v1/invoices/${id}`).set(bearer(ctx.ownerToken)).send({ discount_type: 'fixed', discount_amount: 10 })).status).toBe(200);
+      expect((await putFresh(app, `/api/v1/invoices/${id}`, ctx.ownerToken, { discount_type: 'fixed', discount_amount: 10 })).status).toBe(200);
       expect((await post(ctx.doctor.token, `encounters/${v.id}/procedures`, { name: 'Polish', unit_price: '30.00' })).status).toBe(201);
 
       const again = await send(ctx.doctor.token, v.id, 'coverage');

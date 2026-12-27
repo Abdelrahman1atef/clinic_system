@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { putFresh } from '../setup/fresh-put';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, createUserWithRoles } from '../setup/auth';
@@ -23,7 +24,7 @@ describe('PUT /encounters/:id/follow-up — follow-up after completion', () => {
   const openVisit = async () => {
     const appointment = await createAppointment(ctx, { status: 'checked_in', startTime: nextStart() });
     const visit = await startVisit(app, ctx.doctor.token, { appointment_id: appointment.id });
-    await request(app).put(`/api/v1/encounters/${visit.id}`).set(bearer(ctx.doctor.token)).send({ chief_complaint: 'Pain lower left', clinical_notes: 'Deep caries 19' });
+    await putFresh(app, `/api/v1/encounters/${visit.id}`, ctx.doctor.token, { chief_complaint: 'Pain lower left', clinical_notes: 'Deep caries 19' });
     return visit;
   };
 
@@ -91,7 +92,7 @@ describe('PUT /encounters/:id/follow-up — follow-up after completion', () => {
 
   it('keeps the other edits closed on a completed visit (PUT /encounters/:id still 409)', async () => {
     const visit = await completedVisit();
-    const res = await request(app).put(`/api/v1/encounters/${visit.id}`).set(bearer(ctx.doctor.token)).send({ follow_up_notes: 'Through the old route' });
+    const res = await putFresh(app, `/api/v1/encounters/${visit.id}`, ctx.doctor.token, { follow_up_notes: 'Through the old route' });
     expect(res.status).toBe(409);
     expect(res.body.message).toBe(msg('errors.encounter_not_editable'));
   });

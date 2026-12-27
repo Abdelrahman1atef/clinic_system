@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { bearer } from '../setup/auth';
 import { expectNoAudit, startAudit, waitForAudit } from '../setup/audit';
 import { msgWith } from '../setup/i18n';
@@ -91,7 +92,7 @@ describe('appointment ↔ visit state machine (v1.16)', () => {
     expect(arabic.body.message).toBe(msgWith('appointment.visit_open', { number: visit.encounter_number }, 'ar'));
 
     // Completing the visit completes the appointment (§9 rule 4).
-    await request(app).put(`/api/v1/encounters/${visit.id}`).set(bearer(ctx.doctor.token)).send({ chief_complaint: 'Check-up' });
+    await putFresh(app, `/api/v1/encounters/${visit.id}`, ctx.doctor.token, { chief_complaint: 'Check-up' });
     expect((await request(app).post(`/api/v1/encounters/${visit.id}/complete`).set(bearer(ctx.doctor.token)).send()).status).toBe(200);
     expect((await getAppointment(app, ctx.ownerToken, appointment.id)).body.data).toMatchObject({ status: 'completed', encounter: { id: visit.id, status: 'completed' } });
   });
@@ -118,7 +119,7 @@ describe('appointment ↔ visit state machine (v1.16)', () => {
     const checkIn = await act(appointment.id, 'check-in');
     expect(checkIn.status).toBe(409);
     expect(checkIn.body.message).toBe(msgWith('errors.invalid_transition', { from: 'in_progress', to: 'checked_in' }));
-    const viaPut = await request(app).put(`/api/v1/appointments/${appointment.id}`).set(bearer(ctx.ownerToken)).send({ status: 'checked_in' });
+    const viaPut = await putFresh(app, `/api/v1/appointments/${appointment.id}`, ctx.ownerToken, { status: 'checked_in' });
     expect(viaPut.status).toBe(400);
     expect((await getAppointment(app, ctx.ownerToken, appointment.id)).body.data.status).toBe('in_progress');
   });

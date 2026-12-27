@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
 import { seedBranchCalendar, seedProvider } from '../setup/scheduling';
 
@@ -77,7 +78,7 @@ describe('encounters: listing, scoping, services, timeline', () => {
     const before = await request(app).get(`/api/v1/patients/${patientId}`).set(bearer(ownerToken));
     expect(before.status).toBe(200);
     const created = await request(app).post('/api/v1/encounters').set(bearer(doctorA.token)).send({ patient_id: patientId, chief_complaint: 'Cache check' });
-    await request(app).put(`/api/v1/encounters/${created.body.data.id}`).set(bearer(doctorA.token)).send({ clinical_notes: 'cache bust' });
+    await putFresh(app, `/api/v1/encounters/${created.body.data.id}`, doctorA.token, { clinical_notes: 'cache bust' });
     const after = await request(app).get(`/api/v1/patients/${patientId}`).set(bearer(ownerToken));
     expect(after.status).toBe(200);
   });

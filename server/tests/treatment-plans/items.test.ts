@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
 import { msg, msgWith } from '../setup/i18n';
 import { startAudit, waitForAudit } from '../setup/audit';
@@ -65,7 +66,7 @@ describe('treatment-plans: items', () => {
     expect(res.body.data.plan.total_estimated).toBe('300.00');
     expect(res.body.data.plan.total_final).toBe('300.00');
 
-    await request(app).put(`/api/v1/treatment-plans/${plan.id}`).set(bearer(token)).send({ total_discount: 30 });
+    await putFresh(app, `/api/v1/treatment-plans/${plan.id}`, token, { total_discount: 30 });
     const reloaded = await request(app).get(`/api/v1/treatment-plans/${plan.id}`).set(bearer(token));
     expect(reloaded.body.data.total_final).toBe('270.00');
   });
@@ -89,7 +90,7 @@ describe('treatment-plans: items', () => {
     expect(overDiscount.body.message).toBe(msg('errors.discount_exceeds_price'));
 
     const item = await request(app).post(`/api/v1/treatment-phases/${phase.id}/procedures`).set(bearer(token)).send({ name: 'Y', estimated_price: 100 });
-    const planOverDiscount = await request(app).put(`/api/v1/treatment-plans/${plan.id}`).set(bearer(token)).send({ total_discount: 500 });
+    const planOverDiscount = await putFresh(app, `/api/v1/treatment-plans/${plan.id}`, token, { total_discount: 500 });
     expect(planOverDiscount.status).toBe(409);
     expect(planOverDiscount.body.message).toBe(msg('errors.plan_discount_exceeds_total'));
     // 013 B011-2: the refusal lands on the plan form's field.
@@ -145,7 +146,7 @@ describe('treatment-plans: items', () => {
     const phase = await addPhase(plan.id);
     const a = await request(app).post(`/api/v1/treatment-phases/${phase.id}/procedures`).set(bearer(token)).send({ name: 'A', estimated_price: 100 });
     const b = await request(app).post(`/api/v1/treatment-phases/${phase.id}/procedures`).set(bearer(token)).send({ name: 'B', estimated_price: 100 });
-    await request(app).put(`/api/v1/treatment-plans/${plan.id}`).set(bearer(token)).send({ total_discount: 150 });
+    await putFresh(app, `/api/v1/treatment-plans/${plan.id}`, token, { total_discount: 150 });
 
     const removeB = await request(app).delete(`/api/v1/planned-procedures/${b.body.data.id}`).set(bearer(token));
     expect(removeB.status).toBe(409);

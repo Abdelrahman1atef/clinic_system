@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { putFresh } from '../setup/fresh-put';
 import app from '../../src/app';
 import { resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
@@ -33,7 +34,7 @@ describe('audit: appointment moves driven by a visit', () => {
     const booked = await request(app).post('/api/v1/appointments').set(bearer(token)).send({ patient_id: patientId, provider_id: provider.id, date: day, start_time: '09:00' });
     expect(booked.status).toBe(201);
     const appointmentId = booked.body.data.id as string;
-    await request(app).put(`/api/v1/appointments/${appointmentId}`).set(bearer(token)).send({ status: 'confirmed' });
+    await putFresh(app, `/api/v1/appointments/${appointmentId}`, token, { status: 'confirmed' });
     await request(app).post(`/api/v1/appointments/${appointmentId}/check-in`).set(bearer(token)).send({ early: true });
 
     const created = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appointmentId, chief_complaint: 'Cavity' });

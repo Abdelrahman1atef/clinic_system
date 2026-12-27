@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { putFresh } from '../setup/fresh-put';
 import app from '../../src/app';
 import { resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setup/auth';
@@ -36,7 +37,7 @@ describe('patient previous_file_number', () => {
     const create = await request(app).post('/api/v1/patients').set(bearer(token)).send({
       branch_id: ctx.branchId, first_name: 'Edit', last_name: 'Later', phone: '+966500050003', gender: 'male', date_of_birth: '1990-01-01',
     });
-    const res = await request(app).put(`/api/v1/patients/${create.body.data.id}`).set(bearer(token)).send({ previous_file_number: 'F-00123' });
+    const res = await putFresh(app, `/api/v1/patients/${create.body.data.id}`, token, { previous_file_number: 'F-00123' });
     expect(res.status).toBe(200);
     expect(res.body.data.previous_file_number).toBe('F-00123');
   });

@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext, ADMIN_EMAIL, ADMIN_PASSWORD, sameSite, sessionCookieOf } from '../setup/auth';
 import { startAudit, waitForAudit, expectNoAudit } from '../setup/audit';
 import { resolveRoute } from '../../src/modules/audit/audit.constants';
@@ -46,7 +47,7 @@ describe('audit middleware', () => {
     const patient = await prisma.patient.create({
       data: { branch_id: ctx.branchId, patient_number: 'P-AUD-1', first_name: 'Diff', last_name: 'Case', phone: '+966500002222', city: 'Jeddah' },
     });
-    const res = await request(app).put(`/api/v1/patients/${patient.id}`).set(bearer(token)).send({ phone: '+966500003333', city: 'Riyadh' });
+    const res = await putFresh(app, `/api/v1/patients/${patient.id}`, token, { phone: '+966500003333', city: 'Riyadh' });
     expect(res.status).toBe(200);
     // The write is queued: the row does not have to exist the instant the response returns.
     const immediately = await prisma.auditLog.count({ where: { action: 'update', entity_id: patient.id } });

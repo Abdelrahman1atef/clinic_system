@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { putFresh } from '../setup/fresh-put';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
@@ -23,7 +24,7 @@ describe('encounters: a reopened visit leaves its appointment Completed (§9 rul
   const completedVisit = async () => {
     const apt = await createAppointment(ctx, { date: today(), startTime: '08:00', status: 'checked_in' });
     const visit = await startVisit(app, ctx.doctor.token, { appointment_id: apt.id });
-    await request(app).put(`/api/v1/encounters/${visit.id}`).set(bearer(ctx.doctor.token)).send({ clinical_notes: 'Examined.' });
+    await putFresh(app, `/api/v1/encounters/${visit.id}`, ctx.doctor.token, { clinical_notes: 'Examined.' });
     const done = await post(ctx.doctor.token, `encounters/${visit.id}/complete`);
     expect(done.status).toBe(200);
     expect((await appointmentOf(apt.id)).status).toBe('completed');

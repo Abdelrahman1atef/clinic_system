@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { bearer } from '../setup/auth';
 import { msg, msgWith } from '../setup/i18n';
 import { isoDate, parseDate } from '../../src/shared/time';
@@ -104,7 +105,7 @@ describe('appointments: reception decisions — edge cases', () => {
   it('a reopened visit that is cancelled returns its appointment to Checked-in (rule 15)', async () => {
     const apt = await createAppointment(ctx, { patientId: await patient(), date: today(), startTime: '08:00', status: 'checked_in' });
     const visit = await startVisit(app, ctx.doctor.token, { appointment_id: apt.id });
-    await request(app).put(`/api/v1/encounters/${visit.id}`).set(bearer(ctx.doctor.token)).send({ clinical_notes: 'Examined.' });
+    await putFresh(app, `/api/v1/encounters/${visit.id}`, ctx.doctor.token, { clinical_notes: 'Examined.' });
     expect((await post(ctx.doctor.token, `encounters/${visit.id}/complete`)).status).toBe(200);
     expect((await post(ctx.ownerToken, `encounters/${visit.id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
     expect((await row(apt.id)).status).toBe('completed');

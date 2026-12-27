@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
 import { msg, msgWith, field } from '../setup/i18n';
 
@@ -90,7 +91,7 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
     expect(one.body.data.blood_type).toBe('O-');
     expect(Array.isArray(one.body.data.appointments)).toBe(true);
 
-    const updated = await request(app).put(`/api/v1/patients/${patientId}`).set(bearer(token)).send({ city: 'Riyadh', blood_type: 'AB+' });
+    const updated = await putFresh(app, `/api/v1/patients/${patientId}`, token, { city: 'Riyadh', blood_type: 'AB+' });
     expect(updated.status).toBe(200);
     expect(updated.body.data.city).toBe('Riyadh');
     expect(updated.body.data.blood_type).toBe('AB+');
@@ -98,7 +99,7 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
 
   // 013 B008-2 / B001-2: the edit screen can send empty or null values — they must be refused on the field.
   it('hardens patient updates: required fields, null phone, clearing optional fields, minors (013 B008-2)', async () => {
-    const put = (body: Record<string, unknown>, id = patientId) => request(app).put(`/api/v1/patients/${id}`).set(bearer(token)).send(body);
+    const put = (body: Record<string, unknown>, id = patientId) => putFresh(app, `/api/v1/patients/${id}`, token, body);
 
     const emptyName = await put({ first_name: '' });
     expect(emptyName.status).toBe(400);
@@ -141,9 +142,9 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
     expect((missing.body.error as { field: string }[]).map((e) => e.field)).toEqual(['gender']);
     const created = await request(app).post('/api/v1/patients').set(bearer(token)).send({ ...base, gender: 'female' });
     expect(created.status).toBe(201);
-    const blank = await request(app).put(`/api/v1/patients/${created.body.data.id}`).set(bearer(token)).send({ gender: null });
+    const blank = await putFresh(app, `/api/v1/patients/${created.body.data.id}`, token, { gender: null });
     expect(blank.status).toBe(400);
-    const untouched = await request(app).put(`/api/v1/patients/${created.body.data.id}`).set(bearer(token)).send({ city: 'Riyadh' });
+    const untouched = await putFresh(app, `/api/v1/patients/${created.body.data.id}`, token, { city: 'Riyadh' });
     expect(untouched.status).toBe(200);
   });
 
@@ -179,9 +180,9 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
     expect((missing.body.error as { field: string }[]).map((e) => e.field)).toContain('date_of_birth');
     const created = await request(app).post('/api/v1/patients').set(bearer(token)).send({ branch_id: ctx.branchId, first_name: 'Has', last_name: 'Dob', phone: '+966500000921', date_of_birth: '1990-01-01', gender: 'male' });
     expect(created.status).toBe(201);
-    const blank = await request(app).put(`/api/v1/patients/${created.body.data.id}`).set(bearer(token)).send({ date_of_birth: null });
+    const blank = await putFresh(app, `/api/v1/patients/${created.body.data.id}`, token, { date_of_birth: null });
     expect(blank.status).toBe(400);
-    const untouched = await request(app).put(`/api/v1/patients/${created.body.data.id}`).set(bearer(token)).send({ city: 'Riyadh' });
+    const untouched = await putFresh(app, `/api/v1/patients/${created.body.data.id}`, token, { city: 'Riyadh' });
     expect(untouched.status).toBe(200);
   });
 
@@ -191,7 +192,7 @@ describe('patient module (FR-006, FR-007, FR-011, FR-025)', () => {
     });
     expect(created.status).toBe(201);
     expect(created.body.data).toMatchObject({ middle_name: 'Khaled', middle_name_ar: 'خالد' });
-    const updated = await request(app).put(`/api/v1/patients/${created.body.data.id}`).set(bearer(token)).send({ middle_name: 'Khalid' });
+    const updated = await putFresh(app, `/api/v1/patients/${created.body.data.id}`, token, { middle_name: 'Khalid' });
     expect(updated.body.data.middle_name).toBe('Khalid');
   });
 

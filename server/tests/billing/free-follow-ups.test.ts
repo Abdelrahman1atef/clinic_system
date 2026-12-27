@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { bearer } from '../setup/auth';
 import { startAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
@@ -200,7 +201,7 @@ describe('billing: free follow-ups in the window (052)', () => {
     const first = await allowanceUsed();
     const apt = await createAppointment(ctx, { status: 'scheduled', patientId: first.patientId, startTime: nextStart() });
     const created = await post(ctx.receptionist.token, `appointments/${apt.id}/invoice`);
-    const discounted = await request(app).put(`/api/v1/invoices/${created.body.data.invoice.id}`).set(bearer(ctx.ownerToken)).send({ discount_type: 'percentage', discount_amount: 100 });
+    const discounted = await putFresh(app, `/api/v1/invoices/${created.body.data.invoice.id}`, ctx.ownerToken, { discount_type: 'percentage', discount_amount: 100 });
     expect(discounted.status).toBe(200);
     expect(discounted.body.data.patient_balance).toBe('0.00');
 

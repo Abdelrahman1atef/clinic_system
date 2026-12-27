@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { bearer } from '../setup/auth';
 import { msgWith } from '../setup/i18n';
 import { isoDate } from '../../src/shared/time';
@@ -97,7 +98,7 @@ describe('appointments: no-show before its time, and undoing one (§8 rule 29)',
     const apt = await createAppointment(ctx, { patientId: patient.id, date: nextDate(1, 3), startTime: '10:00' });
     await post(`appointments/${apt.id}/no-show`, { early: true });
     expect(await countOf(patient.id)).toBe(1);
-    const res = await request(app).put(`/api/v1/appointments/${apt.id}`).set(bearer(ctx.receptionist.token)).send({ status: 'scheduled' });
+    const res = await putFresh(app, `/api/v1/appointments/${apt.id}`, ctx.receptionist.token, { status: 'scheduled' });
     expect(res.status).toBe(200);
     expect(await countOf(patient.id)).toBe(0);
   });

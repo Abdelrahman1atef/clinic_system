@@ -175,9 +175,10 @@ describe('dental: chart', () => {
       await openEncounter(patient.id, provider.token);
       const chart = await request(app).get(`/api/v1/patients/${patient.id}/dental-chart`).set(bearer(token));
       const id = chart.body.data.id;
-      const first = await request(app).put(`/api/v1/dental-charts/${id}`).set(bearer(token)).send({ notes: 'first writer' });
+      const first = await putFresh(app, `/api/v1/dental-charts/${id}`, token, { notes: 'first writer' }, `/api/v1/patients/${patient.id}/dental-chart`);
       expect(first.status).toBe(200);
 
+      // Deliberately the version read before the first save: the row has moved, so this is the stale one.
       const stale = await request(app).put(`/api/v1/dental-charts/${id}`).set(bearer(token))
         .send({ notes: 'second writer', expected_updated_at: chart.body.data.last_updated_at });
       expect(stale.status).toBe(409);
