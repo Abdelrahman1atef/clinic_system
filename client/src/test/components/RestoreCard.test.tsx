@@ -216,10 +216,12 @@ describe('<RestoreCard>', () => {
       pre_restore_backup: null,
       in_progress: false,
     };
-    show(options(), rolledBack);
+    const { container } = show(options(), rolledBack);
 
     expect(screen.queryByText(/put back as it was/i)).not.toBeInTheDocument();
     expect(screen.getByText(/the documents are not/i)).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(aside.replace(/\\\\/g, '\\\\\\\\')))).toBeInTheDocument();
+    // The folder is asserted as a plain string against the rendered text, not as a regex built from the path: a Windows path is mostly backslashes, and
+    // `\P`, `\K`, `\U` are identity escapes in a regex while `\D` is a character class - so a pattern built from this path can never match it (#905).
+    expect(container.textContent).toContain(aside);
   });
 });
