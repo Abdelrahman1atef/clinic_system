@@ -2,6 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { execFileSync } from 'child_process';
+import { isExecutable, shPath } from '../setup/host-os';
 
 /**
  * T071-01 (079 WP-05): the same-device guard.
@@ -17,18 +18,18 @@ const backup = path.join(repoRoot, 'deploy/backup/backup.sh');
 
 const run = (args: string[]): { status: number; stdout: string; stderr: string } => {
   try {
-    const stdout = execFileSync('sh', args, { encoding: 'utf8', stdio: 'pipe' });
+    const stdout = execFileSync('sh', args.map(shPath), { encoding: 'utf8', stdio: 'pipe' });
     return { status: 0, stdout, stderr: '' };
   } catch (error: any) {
     return { status: error.status ?? -1, stdout: String(error.stdout ?? ''), stderr: String(error.stderr ?? '') };
   }
 };
 
-const deviceOf = (dir: string): string => execFileSync('sh', ['-c', `stat -c %d '${dir}'`], { encoding: 'utf8' }).trim();
+const deviceOf = (dir: string): string => execFileSync('sh', ['-c', `stat -c %d '${shPath(dir)}'`], { encoding: 'utf8' }).trim();
 
 describe('the backup target guard refuses a target that is not a backup', () => {
   it('is valid shell and executable', () => {
-    expect(fs.statSync(guard).mode & 0o111).toBeGreaterThan(0);
+    expect(isExecutable(guard)).toBe(true);
     expect(() => execFileSync('sh', ['-n', guard])).not.toThrow();
   });
 
@@ -95,13 +96,13 @@ describe('backup.sh consults the guard before it touches the database', () => {
     // Every tool the script would use after the guard is stubbed, and each records the arguments it was called with: if a dumping, encrypting,
     // uploading or pinging tool runs, the guard did not stop the run.
     for (const tool of ['psql', 'pg_dump', 'pg_restore', 'age', 'rclone', 'curl']) {
-      fs.writeFileSync(path.join(bin, tool), `#!/bin/sh\nprintf '%s %s\\n' "${tool}" "$*" >> '${log}'\nexit 0\n`, { mode: 0o755 });
+      fs.writeFileSync(path.join(bin, tool), `#!/bin/sh\nprintf '%s %s\\n' "${tool}" "$*" >> '${shPath(log)}'\nexit 0\n`, { mode: 0o755 });
     }
     // `node` answers the connection-string parse the script does before the guard. An empty answer would look like "no database to record into"
     // and the row would be skipped for the wrong reason.
     fs.writeFileSync(
       path.join(bin, 'node'),
-      `#!/bin/sh\nprintf '%s %s\\n' node "$*" >> '${log}'\ncase "$*" in *connection_limit*) printf 'postgresql://clinic_bypass:x@postgres:5432/clinic_system\\n' ;; esac\nexit 0\n`,
+      `#!/bin/sh\nprintf '%s %s\\n' node "$*" >> '${shPath(log)}'\ncase "$*" in *connection_limit*) printf 'postgresql://clinic_bypass:x@postgres:5432/clinic_system\\n' ;; esac\nexit 0\n`,
       { mode: 0o755 },
     );
     const withStubs = (() => {
@@ -114,12 +115,12 @@ describe('backup.sh consults the guard before it touches the database', () => {
             stdio: 'pipe',
             env: {
               ...process.env,
-              PATH: `${bin}:${process.env.PATH ?? ''}`,
+              PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}`,
               DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:x@postgres:5432/clinic_system',
               BACKUP_AGE_RECIPIENT: 'age1example',
-              BACKUP_REMOTE: target,
-              CLINIC_UPLOAD_DIR: data,
-              TARGET_GUARD: guard,
+              BACKUP_REMOTE: shPath(target),
+              CLINIC_UPLOAD_DIR: shPath(data),
+              TARGET_GUARD: shPath(guard),
             },
           }),
         };

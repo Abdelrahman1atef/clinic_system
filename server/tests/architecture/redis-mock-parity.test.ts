@@ -30,7 +30,7 @@ const mocksOfRedis = (): { file: string; source: string }[] => {
         const source = fs.readFileSync(full, 'utf8');
         // This file is skipped by name: the only `jest.mock('...config/redis'` text in it is the example the anchor below reads, and a guard that counted
         // its own example as a mock would demand the example be a superset of the module - true, but it is not what the file is checking.
-        const file = path.relative(TESTS, full);
+        const file = path.relative(TESTS, full).split(path.sep).join('/');
         if (file !== 'architecture/redis-mock-parity.test.ts' && /jest\.mock\(\s*['"][^'"]*config\/redis['"]/.test(source)) found.push({ file, source });
       }
     }

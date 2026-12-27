@@ -1,7 +1,8 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { capabilitiesOf } from '../../src/config/env';
-import { BASE_ENV, LOCAL_ENV, reachableCases, sellerCases, addressCases, noExtraOriginCase } from './env-guard-cases';
+import { BASE_ENV, LOCAL_ENV, reachableCases, sellerCases, addressCases, noExtraOriginCase, startUp } from './env-guard-cases';
 
 /**
  * WP-02 T016-01: the deployment profile and the guard baseline.
@@ -31,36 +32,6 @@ const fixture: { counts: Record<string, number>; refusals: FixtureEntry[] } = JS
 );
 
 const ofClass = (name: FixtureEntry['class']) => fixture.refusals.filter((entry) => entry.class === name);
-
-/**
- * Start the configuration module against a real environment and return the message it refused with, or null when it
- * started. `jest.resetModules()` is what makes the import-time guard run again for the next case.
- */
-const startUp = (env: Record<string, string>): string | null => {
-  const saved = { ...process.env };
-  jest.resetModules();
-  try {
-    for (const [name, value] of Object.entries({ ...BASE_ENV, ...env })) process.env[name] = value;
-    require('../../src/config/env');
-    return null;
-  } catch (error: any) {
-    return error?.message ?? String(error);
-  } finally {
-    process.env = saved;
-  }
-};
-
-/** The module as parsed from the valid hosted base, for assertions that need a real configuration object. */
-const parsed = (): { env: any; assertProductionSecretsAreSafe: (vars: any) => void } => {
-  const saved = { ...process.env };
-  jest.resetModules();
-  try {
-    for (const [name, value] of Object.entries(BASE_ENV)) process.env[name] = value;
-    return require('../../src/config/env');
-  } finally {
-    process.env = saved;
-  }
-};
 
 describe('the deployment profile derives its capabilities in one place', () => {
   it('hosted has the console, the public site, e-invoicing and an external heartbeat', () => {
@@ -118,6 +89,21 @@ describe('the deployment profile derives its capabilities in one place', () => {
 describe('the hosted guard baseline, measured from a real start-up', () => {
   it('a valid hosted environment starts with no refusal at all', () => {
     expect(startUp(BASE_ENV)).toBeNull();
+  });
+
+  it('and a developer\'s own .env does not answer for a case (#934)', () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'own-env-'));
+    fs.writeFileSync(path.join(folder, '.env'), 'DEV_QUICK_LOGIN=true\n');
+    const cwd = process.cwd();
+    process.chdir(folder);
+    process.env.DEV_TIME_TRAVEL = 'true';
+    try {
+      expect(startUp(BASE_ENV)).toBeNull();
+    } finally {
+      delete process.env.DEV_TIME_TRAVEL;
+      process.chdir(cwd);
+      fs.rmSync(folder, { recursive: true });
+    }
   });
 
   it('refuses exactly the fixture\'s reachable entries, set for set, in both directions', () => {

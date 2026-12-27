@@ -65,7 +65,7 @@ for (const file of sources(path.join(SERVER, 'src'))) {
   for (const match of source.matchAll(SPECIFIER)) {
     const name = packageOf(match[1]);
     if (name) {
-      const at = path.relative(SERVER, file);
+      const at = path.relative(SERVER, file).split(path.sep).join('/');
       if (!imported.has(name)) imported.set(name, at);
       importers.set(name, [...(importers.get(name) ?? []), at]);
     }
