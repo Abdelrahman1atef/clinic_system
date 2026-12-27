@@ -207,6 +207,11 @@ if ($BackupKeyDirFile -ne '') {
   $backupKeyValue = $readKey.Trim()
 }
 
+# #916: the backup destination is a setting, not a precondition of installing the product - the page says so in its own words ("leave both empty to
+# install without backups"), and the rest of this file already tolerates the empty case (the recovery service is installed and makes no backups until a
+# recipient and a destination are in the .env). This block used to end the run with exit 13 when the page collected nothing, after every file had been
+# written and after the wizard was gone, so the only way forward was the whole wizard again - the clinic page, the install folder and the backup answers -
+# to fix one field. It now resolves the destination the installation is already using, carries on, and says which case this is.
 if (-not $NoBackupService -and [string]::IsNullOrWhiteSpace($backupTargetValue)) {
   # A later Clinic Data selection is authoritative. Only use the older .env on installations that have no settings document yet.
   $activeTarget = ''
@@ -224,10 +229,12 @@ if (-not $NoBackupService -and [string]::IsNullOrWhiteSpace($backupTargetValue))
       if ($line -match '^BACKUP_TARGET_DIR=(.*)$') { $activeTarget = $Matches[1].Trim(); break }
     }
   }
-  if ([string]::IsNullOrWhiteSpace($activeTarget)) {
-    Say 'A backup destination is required before the clinic can be installed. Choose a backup folder or give its path to the silent setup.'
-    Stop-SetupLog
-    exit 13
+  if (-not [string]::IsNullOrWhiteSpace($activeTarget)) {
+    Say ('  backup destination already configured for this installation: ' + $activeTarget)
+    $backupTargetValue = $activeTarget
+  }
+  else {
+    Say '  no backup destination: the service is installed and makes no backups until one is set from the clinic''s screen (Clinic Data -> Backup service)'
   }
 }
 

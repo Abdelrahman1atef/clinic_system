@@ -26,6 +26,13 @@ export interface RateLimitOptions {
    * every call through this middleware counts.
    */
   countOnly?: boolean;
+  /**
+   * #921: the sentence this bucket's refusal is written in. The default is the credential one, because every bucket used to share it and
+   * the sign-in, forgot, reset and recovery buckets are the ones that mean it. A bucket that is not guarding a credential - the general
+   * ceiling, the webhook ceiling, the session refresh - must not say "too many attempts": on a page a person is working in, that reads as
+   * "your password is being throttled", which is both wrong and alarming. Default `errors.too_many_attempts`.
+   */
+  messageKey?: string;
 }
 
 /** Test-only limit overrides, keyed by bucket name — production code never calls this. */
@@ -74,10 +81,19 @@ export const fallbackBucket = {
   },
 };
 
-const refuse = (req: Request, res: Response, result: WindowResult, bucket: string) => {
+const refuse = (req: Request, res: Response, result: WindowResult, bucket: string, messageKey = 'errors.too_many_attempts') => {
   res.setHeader('Retry-After', String(result.resetSeconds));
   logEvent('rate_limit.hit', { bucket, ip: clientIp(req) ?? 'unknown' });
-  return errorResponse(res, 429, 'errors.too_many_attempts', { retry_after_seconds: result.resetSeconds }, { minutes: minutesOf(result.resetSeconds) });
+  // #921: the seconds are passed as well as the minutes. `minutesOf` rounds up and floors at 1, so a three-second wait used to read
+  // "try again in 1 minutes" - a sentence that is wrong about the time and wrong about the number. The non-credential sentences use
+  // `{{seconds}}` and say nothing about minutes at all.
+  return errorResponse(
+    res,
+    429,
+    messageKey,
+    { retry_after_seconds: result.resetSeconds },
+    { minutes: minutesOf(result.resetSeconds), seconds: result.resetSeconds },
+  );
 };
 
 /**
@@ -91,7 +107,7 @@ export const rateLimit = (options: RateLimitOptions) => async (req: Request, res
   const redisKey = `rl:${options.bucket}:${options.key(req)}`;
   try {
     const result = options.countOnly ? await peekWindow(redisKey, limit) : await hitWindow(redisKey, limit, options.windowSeconds);
-    if (!result.allowed) return refuse(req, res, result, options.bucket);
+    if (!result.allowed) return refuse(req, res, result, options.bucket, options.messageKey);
     return next();
   } catch (err) {
     // #257: a limiter that cannot reach Redis must not lock the clinic out. `logger.warn` alone is not enough - the level has to be one the tests see, or this

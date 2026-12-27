@@ -161,17 +161,38 @@ describe('silent refresh', () => {
       expect(seenTokens[1]).toBe('Bearer old');
     });
 
-    it('429: no expiry event, the token is kept, the request fails with the rate-limit message', async () => {
+    it('429: no expiry event, the token is kept, and the request is retried once after the wait it was given', async () => {
+      // #921: a throttled refresh used to fail the waiting page with the limiter's own sentence ("too many attempts"), which over a
+      // table reads as "your password is being throttled". Now the request waits the window out, refreshes once more, and carries on.
       applySession('old', 900, { broadcast: false });
-      const limited = fail({ url: '/auth/refresh' }, 429, 'Too many requests — try again in 30 seconds.');
-      limited.response.headers = { 'retry-after': '30' };
-      postSpy.mockRejectedValue(limited);
-      await expect(api.get('/patients')).rejects.toMatchObject({ status: 429, message: 'Too many requests — try again in 30 seconds.', retryAfterSeconds: 30 });
+      const limited = fail({ url: '/auth/refresh' }, 429, 'The clinic session was checking in too often.');
+      limited.response.headers = { 'retry-after': '1' };
+      postSpy.mockRejectedValueOnce(limited);
+      postSpy.mockResolvedValueOnce({ data: { data: { token: 'new', expires_in: 900 } } } as any);
+      const answer = await api.get('/patients').catch((e) => e);
       expect(expired).not.toHaveBeenCalled();
-      expect(getConnectionSnapshot().service).toBe('ok');
-      expect(postSpy).toHaveBeenCalledTimes(1);
+      // Two refreshes: the one that was refused, and the one after the wait. The request itself was retried with the new token.
+      expect(postSpy).toHaveBeenCalledTimes(2);
+      expect(seenTokens).toEqual(['Bearer old', 'Bearer new']);
+      expect(answer).toBeTruthy();
+    });
+
+    it('429 twice: the page lands on the connection banner, and nothing is retried a third time', async () => {
+      // The guard against the obvious way to make the above worse: a throttle is not a reason to hammer the API. One retry, then the
+      // banner - and the session is still kept, because a rate limit says nothing about it.
+      applySession('old', 900, { broadcast: false });
+      const limited = fail({ url: '/auth/refresh' }, 429, 'The clinic session was checking in too often.');
+      limited.response.headers = { 'retry-after': '0' };
+      postSpy.mockRejectedValue(limited);
+      await expect(api.get('/patients')).rejects.toMatchObject({ status: 503, message: t('errors.service_unavailable') });
+      expect(expired).not.toHaveBeenCalled();
+      expect(getConnectionSnapshot().service).toBe('restarting');
+      // Exactly two refreshes for that request: the refused one and the single retry.
+      expect(postSpy).toHaveBeenCalledTimes(2);
+      // A later request starts its own budget rather than inheriting the flag - and still does not loop.
+      postSpy.mockClear();
       await expect(api.get('/users')).rejects.toBeTruthy();
-      expect(seenTokens).toEqual(['Bearer old', 'Bearer old']);
+      expect(postSpy).toHaveBeenCalledTimes(2);
     });
 
     it('a proactive refresh that fails during a deploy leaves the session alone too', async () => {

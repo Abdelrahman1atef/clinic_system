@@ -113,6 +113,12 @@ export const writeSettings = (file: string, settings: RecoverySettings): void =>
 /**
  * The one seeding path: a missing document is created from the value the installation already carries in `.env`, and `.env` is not written back.
  * Called on every resolution, so a machine that has never had the document gets one before its first run rather than after it.
+ *
+ * A machine with no destination gets no document. There is nothing to record - nobody chose anything - and the document is not a note: once it exists,
+ * `.env` is never consulted for the destination again, so seeding it empty would freeze "no destination" as a decision and quietly ignore a destination
+ * the installation carries. It also puts a settings file on a machine that has none, which is the thing the Windows lane's no-destination case refuses:
+ * a clinic that never chose a backup destination should not have one on disk that nobody selected. The first destination, from the clinic's screen,
+ * writes the document itself.
  */
 export const seedSettings = (file: string, envTarget: string | null, now: Date, sameDevice = false): RecoverySettings => {
   const settings: RecoverySettings = {
@@ -123,7 +129,7 @@ export const seedSettings = (file: string, envTarget: string | null, now: Date, 
     updated_by: null,
     same_device: sameDevice,
   };
-  writeSettings(file, settings);
+  if (settings.target !== null) writeSettings(file, settings);
   return settings;
 };
 
@@ -153,6 +159,15 @@ export const resolveSettings = (input: { config: RecoveryConfig; settingsFile: s
     // The installer's own answer travels with the value it applies to: a destination on the data's disk is only ever there because somebody ticked
     // the acknowledgement, and the seed is the one moment `.env` decides anything.
     const seeded = seedSettings(input.settingsFile, envTarget, input.now, hasSameDeviceConsent(input.config, envTarget));
+    // Nothing to seed and nothing written: the machine has no document and no destination, and `.env` stays the fallback until a person sets one. The
+    // source says so rather than claiming a document that is not there.
+    if (seeded.target === null) {
+      return {
+        config: withTarget(input.config, null),
+        applied: { path: null, source: 'none', updated_at: null, error: null, same_device: false },
+        settings: null,
+      };
+    }
     return {
       config: withTarget(input.config, seeded.target),
       applied: { path: seeded.target, source: 'config.json', updated_at: seeded.updated_at, error: null, same_device: seeded.same_device },

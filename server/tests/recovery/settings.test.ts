@@ -98,6 +98,21 @@ describe('seeding, and the precedence that follows it', () => {
     expect(fs.readFileSync(envFile, 'utf8')).toBe(before);
   });
 
+  it('leaves no document on a machine that has no destination, and does not freeze the fallback', () => {
+    // The Windows lane's no-destination case: a clinic that never chose a backup destination must not have a settings document on disk that nobody
+    // selected. Nothing is written, and the resolution says so instead of claiming a document.
+    const resolved = resolveSettings({ config: config({ BACKUP_TARGET_DIR: '' }), settingsFile: file(), now: new Date('2026-12-23T10:00:00Z') });
+    expect(resolved.config.targetWindowsPath).toBeNull();
+    expect(resolved.applied).toEqual({ path: null, source: 'none', updated_at: null, error: null, same_device: false });
+    expect(fs.existsSync(file())).toBe(false);
+    // And because no document was written, `.env` is still the fallback: a destination the installation carries later seeds the document then, which is
+    // the opposite of the empty document this test refuses - that one would have been the authority from its first byte and ignored this value.
+    const later = resolveSettings({ config: config({ BACKUP_TARGET_DIR: 'E:/clinic-backup' }), settingsFile: file(), now: new Date('2026-12-23T11:00:00Z') });
+    expect(later.config.targetWindowsPath).toBe('E:/clinic-backup');
+    expect(later.applied.source).toBe('config.json');
+    expect(readSettings(file()).missing).toBe(false);
+  });
+
   it('uses the document once it exists, whatever .env says', () => {
     writeSettings(file(), {
       version: 1,
@@ -162,11 +177,16 @@ describe('seeding, and the precedence that follows it', () => {
     expect(resolved.applied.same_device).toBe(false);
   });
 
-  it('seeds a demo installation with no destination, which is a state and not an error', () => {
+  it('leaves a demo installation with no destination without a document, which is a state and not an error', () => {
+    // This case used to expect `source: 'config.json'`, because the seed wrote a document holding a null target. It was a state and not an error then,
+    // and it still is - but the document is not a note: its existence is what makes it the authority and stops `.env` being consulted, so writing one
+    // for a machine that chose nothing freezes a decision nobody made, and puts a settings file on a clinic's disk that nobody selected. The Windows
+    // lane's no-destination case asserts the file is not there, and it is right. Nothing is written; the resolution says so.
     const resolved = resolveSettings({ config: config({ BACKUP_TARGET_DIR: '' }), settingsFile: file(), now: new Date('2026-12-23T10:00:00Z') });
     expect(resolved.config.targetWindowsPath).toBeNull();
-    expect(resolved.applied.source).toBe('config.json');
+    expect(resolved.applied.source).toBe('none');
     expect(resolved.applied.error).toBeNull();
+    expect(fs.existsSync(file())).toBe(false);
   });
 });
 

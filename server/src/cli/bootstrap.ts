@@ -65,7 +65,7 @@ import redis from '../config/redis';
 import bcrypt from 'bcryptjs';
 import { OPERATING_COUNTRY_CODES, operatingCountry } from '../shared/operating-countries';
 
-const HASH_ROUNDS = 10;
+export const HASH_ROUNDS = 10;
 const PASSWORD_MIN_LENGTH = 8;
 
 /** 079 (specialty at setup): the product's own default, so an install that answers nothing is still a complete clinic. */

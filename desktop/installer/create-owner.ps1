@@ -36,6 +36,13 @@ param(
   [Parameter(Mandatory = $true)][string]$PasswordFile,
   [Parameter(Mandatory = $true)][string]$NodeExe,
   [Parameter(Mandatory = $true)][string]$BootstrapScript,
+  # #920: appoint an Owner on a clinic that already exists, instead of creating a clinic.
+  #
+  # The situation: the clinic is on this machine, its database answers that it has no active Owner, and the account the clinic was installed for is not in
+  # its users table. Creating the clinic again is not the answer - `bootstrap` refuses on the branch code before it reaches a user - and nothing else the
+  # product ships can produce an Owner. This runs `dist\cli\appoint-owner.js`, which does exactly that and nothing else: it refuses if any active Owner
+  # exists, writes the account through the product's own creation path, and records the repair in the clinic's audit trail.
+  [switch]$AppointOwner,
   # The installation's `.env`, which the CLI needs exactly as the API does: `dotenv` reads the working directory, and the API itself is started with
   # `--env-file`. This passes the same file the same way, so the clinic is created against the database the installation actually uses.
   [Parameter(Mandatory = $true)][string]$EnvFile,
@@ -130,9 +137,34 @@ $specialty = 'dentistry'
 if ($lines.Length -gt 5 -and $lines[5].Trim() -ne '') { $specialty = $lines[5].Trim() }
 $password = (Read-TextFile $PasswordFile).TrimEnd("`r", "`n")
 
-if ($orgName -eq '' -or $ownerEmail -eq '' -or $password -eq '') {
+if ($AppointOwner) {
+  # #920: an appointment needs the address and the password, and nothing else - the clinic's name is a fact about a clinic that already exists.
+  if ($ownerEmail -eq '' -or $password -eq '') {
+    Write-Result 'could not appoint an Owner: the address or the password arrived empty'
+    exit 3
+  }
+}
+elseif ($orgName -eq '' -or $ownerEmail -eq '' -or $password -eq '') {
   Write-Result 'could not create the clinic: the name, the e-mail or the password arrived empty'
   exit 3
+}
+
+# #920: the appoint path runs a different command with a different argument shape, so it is chosen here rather than branched at the invocation: one
+# `$cliScript` and one `$cliArgs`, so the run block below has a single call and a single error path.
+$cliScript = $BootstrapScript
+$cliArgs = @()
+if ($AppointOwner) {
+  $cliScript = Join-Path (Split-Path -Parent $BootstrapScript) 'appoint-owner.js'
+  if (-not (Test-Path -LiteralPath $cliScript)) {
+    Write-Result ('could not appoint an Owner: ' + $cliScript + ' is not in this installation, so this build cannot repair a clinic without one')
+    exit 3
+  }
+  if ($ownerEmail -eq '') {
+    Write-Result 'could not appoint an Owner: no address was given, and an Owner nobody can name is not an Owner'
+    exit 3
+  }
+  $cliArgs = @('--owner-email', $ownerEmail)
+  if ($ownerName -ne '') { $cliArgs += @('--owner-first-name', $ownerName) }
 }
 
 $json = '{"orgName":' + (Get-JsonString $orgName) +
@@ -176,7 +208,12 @@ try {
   $strict = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
   try {
-    $output = & $NodeExe ("--env-file=" + $EnvFile) $BootstrapScript ("--report-file=" + $ReportFile) 2>&1 | ForEach-Object { "$_" }
+    if ($AppointOwner) {
+      $output = & $NodeExe ("--env-file=" + $EnvFile) $cliScript @cliArgs 2>&1 | ForEach-Object { "$_" }
+    }
+    else {
+      $output = & $NodeExe ("--env-file=" + $EnvFile) $cliScript ("--report-file=" + $ReportFile) 2>&1 | ForEach-Object { "$_" }
+    }
     $code = $LASTEXITCODE
   }
   finally {
@@ -203,6 +240,17 @@ try {
   if (Test-Path -LiteralPath $ReportFile) { $report = Get-Content -LiteralPath $ReportFile -Raw | ConvertFrom-Json }
 } catch {
   $report = $null
+}
+
+if ($AppointOwner) {
+  if ($code -eq 0) {
+    # The command's own line, which says the clinic and whether the account was created or promoted - the two facts a support reader needs.
+    $said = (@($output | Where-Object { $_ -match '^owner appointed:' }) | Select-Object -First 1)
+    if ($said) { Write-Result ([string]$said) } else { Write-Result ('an Owner was appointed for ' + $ownerEmail + ' on the clinic this machine already had') }
+    exit 0
+  }
+  Write-Result ('the clinic on this machine has no active Owner, and appointing one was refused: ' + $text)
+  exit 1
 }
 
 if ($code -eq 0 -and $report -ne $null -and $report.ok -eq $true) {

@@ -60,6 +60,14 @@ Var IsSetupElevated
 ; #749: the arguments the backup answers add to the install-host call. A variable of its own rather than a scratch register: `$R6` is the
 ; specialty's in `customInit`, and a value that outlives the function that set it is the kind of defect this file has been bitten by before.
 Var BackupArguments
+; #920: 1 when this run is appointing an Owner on a clinic that is already here, rather than creating one. Set in `CreateOwnerStep` from the two facts
+; that decide it: the database answered "no active Owner", and the clinic's own configuration is on the disk.
+Var ClinicAppointOnly
+; #920: whether the clinic's configuration was on the disk *before this run wrote anything*. The install writes `${CLINIC_ENV}` itself, so asking the disk
+; after it has run answers "a clinic is here" on every machine, first install included - which is how a first install came to take the repair path and create
+; no clinic at all.
+Var ClinicEnvAtStart
+Var ClinicAppointArgument
 !endif
 ; 1 once the uninstall has opened its own result file, so a macro shared with the setup knows whether `$9` is a handle it may seek.
 Var UninstallResultOpen
@@ -284,6 +292,12 @@ FunctionEnd
       SetErrorLevel 1
     ${EndIf}
     Quit
+  ${EndIf}
+  ; #920: the one fact that cannot be read later. The install writes `${CLINIC_ENV}` before `CreateOwnerStep` decides whether the clinic it is looking at
+  ; was already here, so the question is asked here, before anything is written.
+  StrCpy $ClinicEnvAtStart ""
+  ${If} ${FileExists} "${CLINIC_ENV}"
+    StrCpy $ClinicEnvAtStart "1"
   ${EndIf}
   ; #741: before the pages, before any file, before any registry key of this installation is written - and after the two lines above, because a message
   ; about administrator rights is worth nothing in a language the person did not choose, and `/VALIDATEANSWERS` writes one file in $TEMP and leaves.
@@ -623,6 +637,18 @@ Function CreateOwnerStep
   ${EndIf}
   ${If} $2 == 1
     Delete "${OWNER_MARKER}"
+    ; #920: no active Owner, and a clinic already on this machine. That is the state `bootstrap` cannot repair - it refuses on the branch code before it
+    ; reaches a user - and the only thing that can is the appoint command, which refuses in turn unless there really is no active Owner.
+    ;
+    ; "Already on this machine" is `$ClinicEnvAtStart`, read in `.onInit`, and not `${CLINIC_ENV}` read here: by this point the host install has written that
+    ; file itself, so the test was true on every run - a first install took this branch, `appoint-owner` refused with "this installation holds no clinic", and
+    ; no clinic was ever created. The database's "no active Owner" cannot tell a clinic with no Owner from no clinic at all, which is why the disk fact is
+    ; needed beside it.
+    ${If} $ClinicEnvAtStart == "1"
+      StrCpy $ClinicAppointOnly "1"
+      DetailPrint "This computer already runs a clinic, and its database answers that it has no active Owner: this run appoints one instead of creating the clinic again."
+      !insertmacro AppendResultLine "clinic: the clinic is already here and has no active Owner - appointing one instead of creating a clinic"
+    ${EndIf}
   ${EndIf}
   ${If} ${Silent}
     ; 079: the answers come from a file when the setup carries one, and from the environment when it does not. One hand-off shape rather than two: these
@@ -685,14 +711,25 @@ Function CreateOwnerStep
   DetailPrint "Creating the clinic and its Owner..."
   ; The answer is read, not just the exit code: the reason a clinic was not created is the only useful thing this step can leave behind, and under
   ; `/S` the child's output goes nowhere a person will look. `$7` is that output and nothing else uses it.
-  nsExec::ExecToStack /TIMEOUT=300000 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\create-owner.ps1" -ValuesFile "$ClinicValuesFile" -PasswordFile "$ClinicPasswordFile" -ReportFile "$TEMP\kelancare-bootstrap-result.json" -NodeExe "$ClinicHost\node\node.exe" -BootstrapScript "$ClinicHost\app\dist\cli\bootstrap.js" -EnvFile "C:\ProgramData\Kelancare\Configuration\.env" -WorkDir "$ClinicHost\app"'
+  ; #920: the one difference between creating a clinic and appointing an Owner on one that is here. Built as an argument rather than a second call, so the
+  ; exit codes and the failure sentences below stay one path.
+  StrCpy $ClinicAppointArgument ""
+  ${If} $ClinicAppointOnly == "1"
+    StrCpy $ClinicAppointArgument " -AppointOwner"
+  ${EndIf}
+  nsExec::ExecToStack /TIMEOUT=300000 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\create-owner.ps1" -ValuesFile "$ClinicValuesFile" -PasswordFile "$ClinicPasswordFile" -ReportFile "$TEMP\kelancare-bootstrap-result.json" -NodeExe "$ClinicHost\node\node.exe" -BootstrapScript "$ClinicHost\app\dist\cli\bootstrap.js" -EnvFile "C:\ProgramData\Kelancare\Configuration\.env" -WorkDir "$ClinicHost\app"$ClinicAppointArgument'
   Pop $0
   Pop $7
   Delete "$ClinicValuesFile"
   Delete "$ClinicPasswordFile"
   ${If} $0 == 0
-    DetailPrint "The clinic was created. Its Owner signs in as $ClinicOwnerEmail."
-    !insertmacro AppendResultLine "clinic: created for $ClinicOwnerEmail"
+    ${If} $ClinicAppointOnly == "1"
+      DetailPrint "An Owner was appointed on the clinic this computer already had. They sign in as $ClinicOwnerEmail."
+      !insertmacro AppendResultLine "clinic: an Owner was appointed on the clinic that was already here, for $ClinicOwnerEmail"
+    ${Else}
+      DetailPrint "The clinic was created. Its Owner signs in as $ClinicOwnerEmail."
+      !insertmacro AppendResultLine "clinic: created for $ClinicOwnerEmail"
+    ${EndIf}
     ; #527: the price list is seeded by the same step, and a seeding failure deliberately does not fail the install - so this is the one path where
     ; the clinic exists and something still went wrong. `create-owner.ps1` leaves the one line in a file of its own because under `/S` nobody sees a
     ; console, and `$7` (its whole output) is the wrong thing to copy here: it also carries the configuration diagnostics.
@@ -722,12 +759,16 @@ Function CreateOwnerStep
     ; step as one that failed with no reason.
     !insertmacro AppendResultLine "clinic: not created - creating it did not finish within five minutes"
     !insertmacro AppendResultLine "$7"
+    ; #944: and the setup exits non-zero. A machine that ends this run with no clinic is not an installed clinic, and an exit 0 here is what let a run that
+    ; created nothing report success and fail three steps later, in checks that had nothing to do with the cause.
+    SetErrorLevel 1
     ${IfNot} ${Silent}
       MessageBox MB_ICONSTOP|MB_OK "$(MsgClinicTimedOut)"
     ${EndIf}
   ${ElseIf} $0 == 3
     DetailPrint "The clinic was not created: the setup could not find the clinic's runtime or the file that creates it."
     !insertmacro AppendResultLine "clinic: not created - the runtime or create-owner.ps1 was missing"
+    SetErrorLevel 1
     ${IfNot} ${Silent}
       MessageBox MB_ICONSTOP|MB_OK "$(MsgClinicFilesMissing)"
     ${EndIf}
@@ -737,6 +778,9 @@ Function CreateOwnerStep
     ; reason belongs where the failure is, and create-owner.ps1 already prints the one sentence that matters.
     !insertmacro AppendResultLine "clinic: not created - create-owner.ps1 exited $0, and it said:"
     !insertmacro AppendResultLine "$7"
+    ; #944: the reason is in the result file, and the exit code says there is a reason. Without it a refusal - the appointment that found no clinic, for one
+    ; - ended with the setup reporting success.
+    SetErrorLevel 1
     ${IfNot} ${Silent}
       MessageBox MB_ICONSTOP|MB_OK "$(MsgClinicNotCreated)"
     ${EndIf}
@@ -843,7 +887,9 @@ FunctionEnd
     StrCpy $BackupArguments "$BackupArguments -BackupTargetFile $\"$TEMP\kelancare-backup-target.txt$\""
     !insertmacro AppendResultLine "backups: destination $BackupTarget"
   ${Else}
-    !insertmacro AppendResultLine "backups: no new destination was given - existing settings are kept"
+    ; #916: with no destination at all this is the line that says so; the clinic's own screen (Clinic Data -> Backup service) shows destination_none
+    ; and sets one later, which is where the person who needs it will look.
+    !insertmacro AppendResultLine "backups: no new destination was given - any destination this installation already has is kept, and with none the clinic's screen says so and one can be set there"
   ${EndIf}
   ${If} $BackupKeyDir != ""
     Delete "$TEMP\kelancare-backup-key.txt"
@@ -885,11 +931,8 @@ FunctionEnd
     ${IfNot} ${Silent}
       MessageBox MB_ICONSTOP|MB_OK "$(MsgBackupKeyFailed)"
     ${EndIf}
-  ${ElseIf} $0 == 13
-    !insertmacro AppendResultLine "backup destination required: no new folder was supplied and no saved destination exists"
-    ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "$(MsgBackupTargetRequired)"
-    ${EndIf}
+  ; #916: there is no exit 13 any more. A run with no backup destination installs, says so in the result file and on the clinic's own screen, and
+  ; the branch that stopped the wizard for it is gone with the message it showed.
   ${ElseIf} $0 == "error"
     DetailPrint "The installation could not be started at all: nsExec could not run PowerShell."
     ${IfNot} ${Silent}

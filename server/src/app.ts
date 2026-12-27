@@ -172,12 +172,12 @@ app.use('/api/public', publicRouter);
 // 032 (MVP v1.27 §25 rule B5): the payment gateway's callbacks and the sandbox gateway's page — same reasons, own parsers.
 // Audit 2026-10-19 (AUD-23): both sit before the /api/v1 ceiling, so they get their own per-address limit — generous
 // (a provider retries a 429) and failing open (a Redis outage must not drop delivery reports or payments).
-app.use('/api/v1/webhooks', rateLimit({ bucket: 'webhook', limit: env.RATE_LIMIT_WEBHOOK, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: true }));
+app.use('/api/v1/webhooks', rateLimit({ bucket: 'webhook', limit: env.RATE_LIMIT_WEBHOOK, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: true, messageKey: 'errors.too_many_requests' }));
 app.use('/api/v1/webhooks/payments', billingWebhookRoutes);
 app.use('/api/v1/webhooks', webhookRawBody, webhookRoutes);
 // 026 (R8, D5): the general ceiling for every other API call, per address — fails open (a Redis outage must not
 // turn into a total outage for signed-in users; the auth buckets, mounted inside their own router, fail closed).
-app.use('/api/v1', rateLimit({ bucket: 'api', limit: env.RATE_LIMIT_API, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: true }));
+app.use('/api/v1', rateLimit({ bucket: 'api', limit: env.RATE_LIMIT_API, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: true, messageKey: 'errors.too_many_requests' }));
 // 026 (R12, FR-045): the patient-import module's own 8 MB JSON parser, ahead of the 1 MB default — its preview
 // route sends the whole checked sheet (up to 10 000 rows) as JSON. Parser only (the router is mounted below, with
 // every other module, so it still passes through the access log and the audit middleware).

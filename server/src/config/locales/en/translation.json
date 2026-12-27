@@ -186,6 +186,8 @@
     "session_idle": "You were signed out after a period without activity. Please sign in again",
     "session_expired": "Your working day has ended - for your safety you are signed out after 12 hours. Please sign in again",
     "too_many_attempts": "Too many attempts — try again in {{minutes}} minutes",
+    "too_many_requests": "This installation is receiving requests faster than it can answer. Nothing you entered was lost — try again in {{seconds}} seconds",
+    "session_refresh_limited": "The clinic's session was checking in too often. Nothing you entered was lost — try again in {{seconds}} seconds",
     "current_password_wrong": "Current password is incorrect",
     "payload_too_large": "This request is larger than allowed",
     "unsupported_media_type": "Send this request as JSON",

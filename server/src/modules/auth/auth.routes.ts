@@ -27,7 +27,7 @@ const forgotEmailLimit = rateLimit({
   failOpen: false,
 });
 const resetLimit = rateLimit({ bucket: 'reset', limit: env.RATE_LIMIT_RESET, windowSeconds: 60 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
-const refreshLimit = rateLimit({ bucket: 'refresh', limit: env.RATE_LIMIT_REFRESH, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
+const refreshLimit = rateLimit({ bucket: 'refresh', limit: env.RATE_LIMIT_REFRESH, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false, messageKey: 'errors.session_refresh_limited' });
 
 /** #754: the two Google legs - 20 per address per 15 minutes, failing closed like the other credential buckets. */
 const googleSignInLimit = rateLimit({ bucket: 'google-signin', limit: 20, windowSeconds: 15 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
