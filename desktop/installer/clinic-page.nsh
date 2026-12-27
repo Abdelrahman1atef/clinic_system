@@ -270,17 +270,9 @@ FunctionEnd
 
   ; #920: the page a clinic with no Owner gets, which offers the repair rather than refusing. The sentences say what is wrong, what will happen, and
   ; that nothing else on the machine changes - the person reading it is standing in a clinic.
-  LangString ClinicAppointTitle ${LANG_ENGLISH} "This clinic has no Owner"
-  LangString ClinicAppointTitle ${LANG_ARABIC} "هذه العيادة بلا مالك"
-  LangString ClinicAppointSubtitle ${LANG_ENGLISH} "The program is installed; the account that owns the clinic is not."
-  LangString ClinicAppointSubtitle ${LANG_ARABIC} "البرنامج مثبَّت، لكن الحساب الذي يملك العيادة غير موجود."
   LangString ClinicAppointIntro ${LANG_ENGLISH} "This computer already runs a clinic, and its database answers that it has no active Owner, so nobody can open the clinic's settings. Fill this in and the setup will appoint one. Nothing else on this computer is changed: the clinic's name, its patients, its appointments, its invoices and its backups stay exactly as they are.$\r$\n$\r$\nThis is only offered while the clinic has no Owner at all. If an Owner exists, the setup does not ask."
   LangString ClinicAppointIntro ${LANG_ARABIC} "هذا الجهاز عليه عيادة بالفعل، وقاعدة بياناتها تجيب بأنه لا يوجد مالك نشط، فلا يستطيع أحد فتح إعدادات العيادة. املأ ما يلي وسيعيِّن التثبيت مالكًا. لا يتغير أي شيء آخر على هذا الجهاز: اسم العيادة ومرضاها ومواعيدها وفواتيرها ونسخها الاحتياطية تبقى كما هي تمامًا.$\r$\n$\r$\nهذا العرض لا يظهر إلا حين لا يكون للعيادة مالك على الإطلاق. فإن وُجد مالك فلا يسأل التثبيت."
   ; #743: the one page an upgrade gets. It asks nothing, because there is nothing an upgrade can be told that it does not already have.
-  LangString ClinicKeptTitle ${LANG_ENGLISH} "Your clinic is kept"
-  LangString ClinicKeptTitle ${LANG_ARABIC} "عيادتك محفوظة"
-  LangString ClinicKeptSubtitle ${LANG_ENGLISH} "Only the program is being updated."
-  LangString ClinicKeptSubtitle ${LANG_ARABIC} "البرنامج فقط هو الذي يُحدَّث."
   LangString ClinicKept ${LANG_ENGLISH} "This computer already runs a clinic, so this setup is an update, not a new installation.$\r$\n$\r$\nIts name, its Owner's sign-in, its patients, its appointments, its invoices and its backups stay exactly as they are. Nothing here asks for them again, and nothing here replaces them.$\r$\n$\r$\nPress Next to update the program."
   LangString ClinicKept ${LANG_ARABIC} "هذا الجهاز عليه عيادة بالفعل، فهذا التثبيت تحديث وليس تثبيتًا جديدًا.$\r$\n$\r$\nاسمها وبيانات دخول المالك والمرضى والمواعيد والفواتير والنسخ الاحتياطية تبقى كما هي تمامًا. لا شيء هنا يطلبها من جديد، ولا شيء هنا يستبدلها.$\r$\n$\r$\nاضغط التالي لتحديث البرنامج."
 !macroend
@@ -316,19 +308,10 @@ FunctionEnd
   FunctionEnd
 !macroend
 
-; #920: the header of the page that offers the repair.
-!macro ClinicAppointHeaderFunction
-  Function ClinicAppointPageHeader
-    !insertmacro MUI_HEADER_TEXT "$(ClinicAppointTitle)" "$(ClinicAppointSubtitle)"
-  FunctionEnd
-!macroend
-
-; #743: the page an upgrade gets instead of the two that ask for a clinic.
-!macro ClinicUpgradeHeaderFunction
-  Function ClinicUpgradePageHeader
-    !insertmacro MUI_HEADER_TEXT "$(ClinicKeptTitle)" "$(ClinicKeptSubtitle)"
-  FunctionEnd
-!macroend
+; #961: these two pages have no MUI header, and that is deliberate. A header is a `Function` that only exists in a pass that expands the page macros, and
+; the pass that compiles this file to photograph the pages expands none of them - so a `Call` to one, guarded or not, stops that build at assembly time
+; (six attempts, three of them with a `GetFunctionAddress` whose argument NSIS resolves while assembling). A page with no title bar loses a heading; the
+; sentence it would have carried is the first line of the page's own text. Nothing here needs a function another pass may not define.
 
 
 Function ClinicPageCreate
@@ -350,20 +333,6 @@ Function ClinicPageCreate
       ; The specialty is not asked again: the clinic already answered that when it was created.
       StrCpy $ClinicHasOwner ""
       DetailPrint "This computer already runs a clinic, and it has no active Owner: this run offers to appoint one."
-      ; #961: the header is a function that exists only when `customHeader` has been expanded. A pass that compiles this file to photograph the pages -
-      ; without running the whole installer - has no header, and an unconditional `Call` there is a runtime error ("resolving install function
-      ; ClinicAppointPageHeader") rather than a page. Asked for by address, the page works either way and loses nothing but its heading in a pass that
-      ; never shows one.
-      ;
-      ; The name reaches `GetFunctionAddress` in a variable, and that is the part that matters: a literal - quoted or not - is resolved while the script
-      ; is assembled, which is how the same error came back twice from a call that was already guarded. A value in a register is only read when the page
-      ; runs, so a function this pass never defines is a zero instead of a build that stops.
-      StrCpy $R8 "ClinicAppointPageHeader"
-      GetFunctionAddress $R9 $R8
-      ${If} $R9 != 0
-        ; `Call $R9`, never `Call ClinicAppointPageHeader`: a bare name is resolved while the script is assembled, so the guard would never be reached.
-        Call $R9
-      ${EndIf}
       nsDialogs::Create 1018
       Pop $ClinicUpgradeDialog
       ${If} $ClinicUpgradeDialog == error
@@ -400,11 +369,6 @@ Function ClinicPageCreate
     ; The specialty is asked on the page after this one, and it reads this: a clinic that was not asked for is not asked its specialty again either.
     StrCpy $ClinicHasOwner ""
     DetailPrint "This computer already runs a clinic; this setup updates the program and keeps it."
-    StrCpy $R8 "ClinicUpgradePageHeader"
-    GetFunctionAddress $R9 $R8
-    ${If} $R9 != 0
-      Call $R9
-    ${EndIf}
     nsDialogs::Create 1018
     Pop $ClinicUpgradeDialog
     ${If} $ClinicUpgradeDialog == error
@@ -431,13 +395,7 @@ Function ClinicPageCreate
     Abort
   ${EndIf}
   StrCpy $ClinicHasOwner "1"
-  ; The header is a macro expanded from `customPageAfterChangeDir`, so it exists only in a pass that expands that macro. Asked for by address, the page
-  ; runs in a pass that compiles the pages on their own and loses only its heading there.
-  StrCpy $R8 "ClinicPageHeader"
-  GetFunctionAddress $R9 $R8
-  ${If} $R9 != 0
-    Call $R9
-  ${EndIf}
+  Call ClinicPageHeader
   nsDialogs::Create 1018
   Pop $ClinicPageDialog
   ${If} $ClinicPageDialog == error
@@ -627,11 +585,7 @@ Function SpecialtyPageCreate
   ${If} $ClinicHasOwner != "1"
     Abort
   ${EndIf}
-  StrCpy $R8 "SpecialtyPageHeader"
-  GetFunctionAddress $R9 $R8
-  ${If} $R9 != 0
-    Call $R9
-  ${EndIf}
+  Call SpecialtyPageHeader
   nsDialogs::Create 1018
   Pop $SpecialtyPageDialog
   ${If} $SpecialtyPageDialog == error

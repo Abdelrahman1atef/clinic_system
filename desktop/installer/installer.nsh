@@ -379,8 +379,6 @@ FunctionEnd
   ; Each page's header text is a function defined here, not in the page's own files: this macro is expanded after MUI2 has been included, and the page
   ; files are compiled before it.
   !insertmacro ClinicHeaderFunction
-  !insertmacro ClinicAppointHeaderFunction
-  !insertmacro ClinicUpgradeHeaderFunction
   !insertmacro SpecialtyHeaderFunction
   !insertmacro BackupHeaderFunction
 !macroend
