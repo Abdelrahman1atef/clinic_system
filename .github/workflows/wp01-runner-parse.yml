@@ -14,6 +14,11 @@ on:
     paths:
       - 'specs/079-hybrid-local-first/work-packages/wp-01/runner/**'
 
+# #560: only the newest head's answer is wanted.
+concurrency:
+  group: wp01-runner-parse-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
