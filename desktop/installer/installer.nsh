@@ -232,19 +232,23 @@ FunctionEnd
 ; no clinic's configuration beside it, or the other way round.
 Function ReportClinicMode
   Push $0
+  Push $1
   !insertmacro ResolveClinicPaths
   Call DetectExistingInstallation
+  ; The decision is chosen into $1 and written once, so the byte order mark is the two bytes immediately before the first line of text: the reader sniffs
+  ; for it, and a mark with a branch between it and the text is the shape the installer's own case refuses.
+  StrCpy $1 "mode: setup$\r$\n"
+  ${If} $ClinicInstalled == "1"
+    StrCpy $1 "mode: upgrade$\r$\n"
+  ${EndIf}
   FileOpen $0 "$TEMP\kelancare-clinic-mode.txt" w
   FileWriteByte $0 0xFF
   FileWriteByte $0 0xFE
-  ${If} $ClinicInstalled == "1"
-    FileWriteUTF16LE $0 "mode: upgrade$\r$\n"
-  ${Else}
-    FileWriteUTF16LE $0 "mode: setup$\r$\n"
-  ${EndIf}
+  FileWriteUTF16LE $0 "$1"
   FileWriteUTF16LE $0 "evidence: $ClinicInstalledEvidence$\r$\n"
   FileWriteUTF16LE $0 "install folder: $INSTDIR$\r$\n"
   FileClose $0
+  Pop $1
   Pop $0
 FunctionEnd
 
