@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { putFresh } from '../setup/fresh-put';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
@@ -38,7 +39,7 @@ describe('patients: ID type and the insurance coverage (§7 rule 13 v1.33)', () 
     const created = await register({ national_id: '2100000002', national_id_type: 'iqama' });
     expect(created.status).toBe(201);
     expect(created.body.data).toMatchObject({ national_id: '2100000002', national_id_type: 'iqama', first_name: 'Identity', first_name_ar: 'هوية' });
-    const edited = await send('put', ctx.receptionist.token, `patients/${created.body.data.id}`, { national_id_type: 'passport' });
+    const edited = await putFresh(app, `/api/v1/patients/${created.body.data.id}`, ctx.receptionist.token, { national_id_type: 'passport' });
     expect(edited.status).toBe(200);
     expect(edited.body.data.national_id_type).toBe('passport');
   });

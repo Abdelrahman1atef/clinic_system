@@ -4,7 +4,7 @@ import { linkVisitToPlan, sessionsOfPlan } from './treatment-plan.sessions';
 import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
-import { assertCurrent, expectedVersion, staleWrite, isCurrent } from '../../shared/version';
+import { assertCurrent, expectedVersion, staleWrite, isCurrent, requiredVersion } from '../../shared/version';
 import { money, roundMoney } from '../../shared/money';
 import { surfacesFor, dedupeSurfaces } from '../../shared/teeth';
 import * as repo from './treatment-plan.repository';
@@ -332,7 +332,7 @@ export const listPlansForPatient = async (patientId: string, actor: Actor, opts:
 export const updatePlan = async (id: string, body: Record<string, unknown>, actor: Actor) => {
   const existing = await loadPlan(id, actor.organization_id);
   // Audit CLN-04: an edit made on a plan another tab has since changed is refused (409) - checked here and again inside the lock.
-  const expected = expectedVersion(body);
+  const expected = requiredVersion(body);
   assertCurrent(existing.updated_at, expected);
   const data = pick(body, PLAN_UPDATE_FIELDS) as Record<string, unknown>;
 

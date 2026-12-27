@@ -11,7 +11,7 @@ import { canonicalPhone, patientPhoneSearchNeedles } from '../../shared/phone';
 import * as patientRepository from './patient.repository';
 import * as branchService from '../branch/branch.service';
 import { nextSequence } from '../../shared/sequence';
-import { assertCurrent, expectedVersion, staleWrite } from '../../shared/version';
+import { assertCurrent, expectedVersion, staleWrite, requiredVersion } from '../../shared/version';
 import { isoDate, parseDate } from '../../shared/time';
 import { loadTimeline, registerTimelineSource, timelineTypes, type TimelinePage, type TimelineViewer } from './patient.timeline';
 import { buildSummary, type SummaryViewer } from './patient.summary';
@@ -309,7 +309,7 @@ export const updatePatient = async (id: string, body: Record<string, unknown>, o
   const existing = await patientRepository.findById(id, organization_id);
   if (!existing) throw notFound('errors.patient_not_found');
   // Audit C4-27: two staff adding different allergies at once - the second save, made on the older file, is refused (409) instead of overwriting.
-  const expected = expectedVersion(body);
+  const expected = requiredVersion(body);
   assertCurrent(existing.updated_at, expected);
   const data = toDb(pick(body, PATIENT_UPDATABLE_FIELDS)) as Prisma.PatientUncheckedUpdateInput;
   checkNationality(data);

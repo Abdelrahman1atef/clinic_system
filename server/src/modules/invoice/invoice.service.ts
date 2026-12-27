@@ -1,4 +1,4 @@
-import { assertCurrent, expectedVersion, staleWrite } from '../../shared/version';
+import { assertCurrent, expectedVersion, staleWrite, requiredVersion } from '../../shared/version';
 import { AppError, conflict, forbidden, notFound, setupRequired, type SetupProvider } from '../../shared/errors';
 import { captureIssuedInvoice } from '../accounting/accounting.service';
 import * as permissionService from '../permission/permission.service';
@@ -1684,7 +1684,7 @@ export const updateInvoice = async (id: string, body: Record<string, unknown>, a
   // Multi-device: a draft edited on two machines at once. The writer names the `updated_at` it read; a row that moved since answers 409
   // `errors.stale_write`, which is the same key every other guarded write answers with - the care episode's own `errors.stale_update` is a
   // different sentence about a different table, and the two never share a log line.
-  const expected = expectedVersion(body);
+  const expected = requiredVersion(body);
   await onDraft(id, actor, async (tx) => {
     const current = await repo.findPlain(tx, id);
     assertCurrent(current.updated_at, expected);

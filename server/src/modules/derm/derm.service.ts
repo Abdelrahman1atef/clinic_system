@@ -1,4 +1,5 @@
 import type { DermAnswer, DermSettingsKind, Prisma } from '@prisma/client';
+import { requiredVersion } from '../../shared/version';
 import { AppError, conflict, notFound } from '../../shared/errors';
 import { dateInZone, isoDate, parseDate } from '../../shared/time';
 import * as auditService from '../audit/audit.service';
@@ -315,8 +316,10 @@ export const updateLesion = async (id: string, body: Record<string, unknown>, ac
   }
   if (typeof body.clinical_concern === 'boolean') data.clinical_concern = body.clinical_concern;
   // Spec edge case: two people editing — the last save wins and the later saver is told they overwrote a newer version.
-  const expected = typeof body.expected_updated_at === 'string' ? new Date(body.expected_updated_at) : null;
-  const overwritten = expected !== null && !Number.isNaN(expected.getTime()) && lesion.updated_at.getTime() > expected.getTime();
+  // The version is required here even though the save is not refused for it: a lesion write says which version it was read at, and the answer tells
+  // the saver they overwrote a newer one. Required and report-only, which is the policy this surface was specified with.
+  const expected = requiredVersion(body);
+  const overwritten = lesion.updated_at.getTime() > expected.getTime();
   const row = await repo.updateLesion(
     id,
     data as Prisma.DermLesionUncheckedUpdateInput,
