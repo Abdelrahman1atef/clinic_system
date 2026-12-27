@@ -96,7 +96,10 @@ describe('what the backup disk keeps (#960)', () => {
 
     expect(plan.size.overCap).toBe(true);
     expect(plan.size.capBytes).toBe(4 * GB);
-    expect(plan.size.usedBytesAfter).toBeLessThanOrEqual(plan.size.capBytes);
+    // `capBytes` is null on an installation whose volume cannot be asked, which is why the type is nullable; here it was asked, so it is a number and the
+    // assertion says so rather than letting a null pass as "under the cap".
+    expect(plan.size.capBytes).not.toBeNull();
+    expect(plan.size.usedBytesAfter).toBeLessThanOrEqual(plan.size.capBytes ?? 0);
     expect(plan.remove.every((entry) => entry.reason === 'size')).toBe(true);
     // Oldest first across the whole pool: the daily copies are the oldest, so they go before the hourly ones of the same day.
     expect(plan.remove[0].taken_at < plan.remove[plan.remove.length - 1].taken_at).toBe(true);

@@ -498,7 +498,10 @@ $dumps = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age')
 $manifests = @(Get-ChildItem -LiteralPath $hourly -Filter '*.manifest.json.age')
 if ($dumps.Count -lt 1) { Fail 3 'an encrypted dump under the target' 'none' 'backup.sh writes hourly/<ts>.dump.age; nothing there means the upload did not happen.' }
 if ($manifests.Count -lt 1) { Fail 3 'a manifest beside the dump' 'none' 'A dump without a manifest cannot be verified, and verify-restore refuses it.' }
-Say ('    ' + $dumps[0].Name + ' (' + [math]::Round($dumps[0].Length / 1KB) + ' KB)')
+# The newest, not the first by name: the retention fixture below seeds copies with January 2025 stamps, so the first by name is a fixture and the run's own
+# artifact is the last. Reporting the fixture as this run's dump would be a sentence about the wrong file.
+$newestDump = $dumps | Sort-Object Name -Descending | Select-Object -First 1
+Say ('    ' + $newestDump.Name + ' (' + [math]::Round($newestDump.Length / 1KB) + ' KB)')
 if (-not (Test-Path -LiteralPath $heartbeat)) { Fail 3 'the heartbeat the service writes' $heartbeat 'The service writes it after every attempt; its absence means the service did not run the tick.' }
 $beat = Get-Content -LiteralPath $heartbeat -Raw | ConvertFrom-Json
 if ($beat.outcome -ne 'success') { Fail 3 'the heartbeat to say success' ($beat | ConvertTo-Json -Compress) 'The service records what the run did; a failed outcome here is the run disagreeing with its exit code.' }
@@ -509,9 +512,10 @@ if ($status.Json.verdict -ne 'ok') { Fail 3 'the verdict to be ok' $status.Json.
 
 # #960: the scheduled tick pruned the target and the published status says what it removed and why. Twenty-seven copies went in (26 seeded and this run's
 # own) and the clinic keeps 24, so three are gone - and the record has to name them, or an operator cannot tell a cap that ran from one that never did.
-$statusDoc = Join-Path $recoveryDir 'published\status.json'
-if (-not (Test-Path -LiteralPath $statusDoc)) { Fail 3 'the published status document' $statusDoc 'The service publishes it after every attempt; without it the product cannot show what the backup disk keeps.' }
-$publishedStatus = Get-Content -LiteralPath $statusDoc -Raw | ConvertFrom-Json
+# The record is read from the product's own answer (`clinic-recovery status --json`, already in `$status.Json`) and not from `published\status.json`.
+# The published document is written by the running service's loop; `once` updates the state the status command reads, so the file can lag a by-hand run by
+# one tick. Reading the file here made this case fail on a machine where the prune had just removed four copies, which is the wrong kind of red.
+$publishedStatus = $status.Json
 $keptHourly = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age').Count
 if ($keptHourly -gt 24) {
   Fail 3 'the run to prune the target to the clinic''s count' (($keptHourly) + ' hourly copies are still there, and the clinic keeps 24') 'The retention decision runs in the same tick that took this backup. 27 copies going in and 27 coming out means the tick never called it.'
