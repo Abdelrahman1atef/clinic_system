@@ -1,6 +1,7 @@
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
 import * as entitlementService from '../../src/modules/entitlement/entitlement.service';
+import * as entitlementRepository from '../../src/modules/entitlement/entitlement.repository';
 
 /**
  * 079 WP-07 T068-01 (G11, G24; COMM-02): a recurring software right lapses, and comes back without rebuilding anything.
@@ -73,27 +74,20 @@ describe('079 WP-07 T068-01: a recurring right lapses and comes back', () => {
     expect((await entitlementService.resolve(ctx.organizationId, 'hosted')).modules).not.toContain('core.inventory');
 
     // The return: a new right supersedes the ended one, which is how this table keeps history. Deleting the old row would lose the answer to "what did
-    // this clinic hold, and when".
-    //
-    // Three statements, in one transaction, because the table allows one live row per capability and scope (`feature_grants_one_live`) and there is no
-    // product path that supersedes a grant yet - that is the half of T068-01 this file does not supply. The new row is written superseded, the old row is
-    // pointed at it, and only then does the new row go live: at no statement boundary are two rows live, which is what the index is for.
-    const renewed = await prisma.$transaction(async (tx) => {
-      const row = await tx.featureGrant.create({
-        data: {
-          organization_id: ctx.organizationId,
-          feature_key: 'core.inventory',
-          kind: 'recurring',
-          origin: 'order',
-          reason: 'renewed',
-          ends_at: new Date(NOW.getTime() + 30 * DAY),
-          revision: 2,
-          superseded_by: ended.id,
-        },
-      });
-      await tx.featureGrant.update({ where: { id: ended.id }, data: { superseded_by: row.id } });
-      return tx.featureGrant.update({ where: { id: row.id }, data: { superseded_by: null } });
+    // this clinic hold, and when". The order that makes it legal - new row superseded, old row pointed at it, new row live - lives in the repository now,
+    // because the table allows one live row per capability and scope and a caller that got that order wrong would deadlock against its own index.
+    const renewed = await entitlementRepository.replaceGrant({
+      organization_id: ctx.organizationId,
+      feature_key: 'core.inventory',
+      scope: 'organization',
+      kind: 'recurring',
+      origin: 'order',
+      reason: 'renewed',
+      ends_at: new Date(NOW.getTime() + 30 * DAY),
     });
+    expect(renewed.revision).toBe(2);
+    // The old row is history and the new one is the live row: one live row, and the answer to "what did this clinic hold" is still there.
+    expect((await prisma.featureGrant.findUniqueOrThrow({ where: { id: ended.id } })).superseded_by).toBe(renewed.id);
 
     const answer = await entitlementService.resolve(ctx.organizationId, 'hosted');
     expect(answer.modules).toContain('core.inventory');

@@ -11,6 +11,40 @@ export const findSpecialties = async (organization_id: string): Promise<{ slug: 
     })
   ).map((row) => row.specialty);
 
+/**
+ * 079 WP-07 T068-01: a right replaced by another - the renewal, the reactivation, the version change.
+ *
+ * `feature_grants_one_live` allows one live row per capability and scope, so the replacement is one transaction and the order inside it is the invariant:
+ * the new row is written already superseded, the old row is pointed at it, and only then does the new row go live. At no statement boundary are two rows
+ * live for the same capability and scope, which is what the index exists to hold - and the three steps are here rather than in the caller so no caller can
+ * get the order wrong.
+ *
+ * A right that has ended is still the live row by that index (`superseded_by IS NULL` asks which row is current, not which row still grants), so this
+ * finds it exactly as it finds a right that has not ended, and the `revision` keeps climbing rather than restarting.
+ */
+export const replaceGrant = async (input: {
+  organization_id: string;
+  feature_key: string;
+  scope: string;
+  kind: string;
+  ends_at: Date | null;
+  origin: string;
+  origin_ref?: string | null;
+  version_rights?: string | null;
+  reason: string;
+  created_by?: string | null;
+}) =>
+  bypassPrisma.$transaction(async (tx) => {
+    const current = await tx.featureGrant.findFirst({
+      where: { organization_id: input.organization_id, feature_key: input.feature_key, scope: input.scope, superseded_by: null },
+      select: { id: true, revision: true },
+      orderBy: { revision: 'desc' },
+    });
+    const row = await tx.featureGrant.create({ data: { ...input, revision: (current?.revision ?? 0) + 1, superseded_by: current?.id ?? null } });
+    if (current) await tx.featureGrant.update({ where: { id: current.id }, data: { superseded_by: row.id } });
+    return tx.featureGrant.update({ where: { id: row.id }, data: { superseded_by: null } });
+  });
+
 export const findInputs = async (organization_id: string, now: Date) => {
   const [organization, overrides, specialties, flags, grants] = await Promise.all([
     bypassPrisma.organization.findUnique({ where: { id: organization_id }, select: { plan: { select: { module_keys: true } } } }),
