@@ -99,8 +99,10 @@ export async function reverseAccountingStockMovement(req: AuthRequest, res: Resp
   const body = reversalBody(req);
   const idempotencyKey = req.get('Idempotency-Key')?.trim();
   if (!idempotencyKey) throw badRequest('accounting.idempotency_key_required');
+  // Express 5 types a route parameter as `string | string[]`; this file reads every one of them the same way.
+  const movementId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const movement = await withRequestOrganization(organizationId, (tx) => reverseStockMovement(tx, {
-    organizationId, actorId, idempotencyKey, movementId: req.params.id, reason: body.reason,
+    organizationId, actorId, idempotencyKey, movementId, reason: body.reason,
   }));
   return successResponse(res, movement);
 }
