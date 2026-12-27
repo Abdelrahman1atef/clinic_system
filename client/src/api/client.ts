@@ -407,7 +407,7 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean; _connectionAttempt?: number };
+type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean; _connectionAttempt?: number; _refreshThrottled?: boolean };
 
 /** 026 (R28, FR-041): a read is retried with increasing waits while the service looks like it is restarting;
  * a write never is (it may already have gone through) — `readRetryable` decides which path a request takes. */
@@ -443,6 +443,19 @@ export const withLock = <T>(fn: () => Promise<T>): Promise<T> => {
 const refreshRefused = (err: unknown): boolean => {
   const status = axios.isAxiosError(err) ? err.response?.status : undefined;
   return status === 401 || status === 403;
+};
+
+/** #921: how long a page will wait for a throttled refresh before it stops trying, whatever the server says. */
+const REFRESH_THROTTLE_MAX_WAIT_MS = 30_000;
+
+/** #921: the wait a refused refresh asked for, in milliseconds; 0 when it named none, so the retry is immediate. */
+const refreshThrottleWaitMs = (err: AxiosError<ErrorEnvelope>): number => {
+  const details = err.response?.data?.error;
+  const fromBody = details && typeof details === 'object' && !Array.isArray(details) ? (details as Record<string, unknown>).retry_after_seconds : undefined;
+  const header = err.response?.headers?.['retry-after'];
+  const seconds = typeof fromBody === 'number' ? fromBody : header ? Number(header) : 0;
+  if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+  return Math.min(seconds * 1000, REFRESH_THROTTLE_MAX_WAIT_MS);
 };
 
 /** Audit 2026-10-19 (A1-2): what a request fails with when the refresh it waited for failed without ending the session. */
@@ -537,7 +550,34 @@ api.interceptors.response.use(
       } catch (refreshError) {
         // Audit 2026-10-19 (A1-2): the session was kept — this request fails the way the refresh did ("service
         // unavailable" during a deploy, the rate-limit message on a 429), never retried (its token is still the old one).
-        if (axios.isAxiosError<ErrorEnvelope>(refreshError) && !refreshRefused(refreshError)) return Promise.reject(refreshFailure(refreshError));
+        if (axios.isAxiosError<ErrorEnvelope>(refreshError) && !refreshRefused(refreshError)) {
+          // #921: a refresh the rate limiter refused is neither a data error nor an auth error. Until this, the page
+          // that was waiting on it showed the limiter's sentence - "too many attempts, try again in N minutes" - over
+          // a table the person was working in, which reads as "your password is being throttled".
+          //
+          // One retry, once, after the wait the refusal named (capped, and immediate when it named none). If that retry
+          // is refused too, the page lands on the connection banner and is not retried again: a throttle is not a
+          // reason to hammer the API, and a retry loop here would be a second, worse version of the fault.
+          if (refreshError.response?.status === 429) {
+            if (!(config as RetriableConfig)._refreshThrottled) {
+              (config as RetriableConfig)._refreshThrottled = true;
+              const waitMs = refreshThrottleWaitMs(refreshError);
+              if (waitMs > 0) await wait(waitMs);
+              try {
+                const token = await refreshAccessToken();
+                config.headers.set('Authorization', `Bearer ${token}`);
+                return api.request(config);
+              } catch (retryError) {
+                setServiceRestarting();
+                if (axios.isAxiosError<ErrorEnvelope>(retryError) && refreshRefused(retryError)) return Promise.reject(refreshFailure(retryError));
+                return Promise.reject(new ApiError(503, i18n.t('errors.service_unavailable')));
+              }
+            }
+            setServiceRestarting();
+            return Promise.reject(new ApiError(503, i18n.t('errors.service_unavailable')));
+          }
+          return Promise.reject(refreshFailure(refreshError));
+        }
         // A refused refresh falls through to the normal error path with the original 401.
       }
     }
