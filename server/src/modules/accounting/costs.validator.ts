@@ -85,3 +85,14 @@ export const validateSupplierPayment = [
   header('Idempotency-Key').isString().bail().trim().isLength({ min: 8, max: 128 }).withMessage(msg('validation.invalid_value', 'Idempotency-Key')),
 ];
 export const supplierPaymentBody = (req: Request) => matchedData<{ amount_minor: string; payment_method: 'bank_transfer'; paid_on: string }>(req, { locations: ['body'] });
+
+/**
+ * 079: the body of a reversal. Only the reason is the operator's: the quantities and the cost come from the movement
+ * being reversed, because a reversal that let the caller restate them would be a new movement wearing an old one's name.
+ */
+export const validateReversal = [
+  uuidParam('id'), text('reason', 500),
+  header('Idempotency-Key').isString().bail().trim().isLength({ min: 8, max: 128 }).withMessage(msg('validation.invalid_value', 'Idempotency-Key')),
+];
+
+export const reversalBody = (req: Request) => matchedData<{ reason: string }>(req, { locations: ['body'] });

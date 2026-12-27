@@ -4,7 +4,8 @@ import { withRequestOrganization } from '../../config/db';
 import { allowedBranchIds } from '../branch/branch.service';
 import { successResponse } from '../../utils/response';
 import { createStockItem, createSupplier, issueSupplierBill, listStockBalances, listStockItems, listStockMovements, listSupplierBills, listSuppliers, receiveStock, reconcileStockAllocations, recordStockMovement, recordSupplierPayment } from './costs.service';
-import { stockItemBody, stockMovementBody, stockMovementQuery, stockReceiptBody, supplierBillBody, supplierBody, supplierPaymentBody } from './costs.validator';
+import { reversalBody, stockItemBody, stockMovementBody, stockMovementQuery, stockReceiptBody, supplierBillBody, supplierBody, supplierPaymentBody } from './costs.validator';
+import { reverseStockMovement } from './stock-reversal.service';
 import { matchedData } from 'express-validator';
 import { badRequest, forbidden } from '../../shared/errors';
 
@@ -86,6 +87,22 @@ export async function createAccountingStockMovement(req: AuthRequest, res: Respo
   }));
   return successResponse(res, { ...movement, supplier_credit_minor: movement.supplier_credit_minor.toString(),
     supplier_tax_minor: movement.supplier_tax_minor.toString() });
+}
+
+/**
+ * 079: undo a movement by writing the compensating one. The original is untouched, and a second reversal of the same
+ * movement is refused by the unique index rather than by this handler.
+ */
+export async function reverseAccountingStockMovement(req: AuthRequest, res: Response) {
+  rejectSupport(req);
+  const { id: actorId, organization_id: organizationId } = currentUser(req);
+  const body = reversalBody(req);
+  const idempotencyKey = req.get('Idempotency-Key')?.trim();
+  if (!idempotencyKey) throw badRequest('accounting.idempotency_key_required');
+  const movement = await withRequestOrganization(organizationId, (tx) => reverseStockMovement(tx, {
+    organizationId, actorId, idempotencyKey, movementId: req.params.id, reason: body.reason,
+  }));
+  return successResponse(res, movement);
 }
 
 export async function createAccountingSupplierBill(req: AuthRequest, res: Response) {
