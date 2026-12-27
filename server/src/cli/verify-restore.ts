@@ -9,7 +9,7 @@
 import fs from 'fs';
 import prisma, { tableRowCounts, appliedMigrationNames, storageKeysInUse } from '../config/db';
 import { storage } from '../shared/storage';
-import type { RecoveryIdentityVerdict } from '../shared/installation-identity/installation-identity.rules';
+import type { KeyFileState, RecoveryIdentityVerdict } from '../shared/installation-identity/installation-identity.rules';
 import { read as readIdentity } from '../shared/installation-identity/installation-identity.repository';
 import { recoveryIdentityVerdict } from '../shared/installation-identity/installation-identity.rules';
 import { isImageKey } from '../shared/images';
@@ -127,6 +127,15 @@ export const identityReport = (
   return { line: lines[verdict], failsRun: verdict === 'no-key' };
 };
 
+/**
+ * T031-05 (079 WP-04): the key file's state, read from the path the operator gave - the first link in the chain that ends in the exit code.
+ *
+ * Exported so the case calls the CLI's own reading instead of a copy of it. A test that re-typed this expression would agree with itself and keep
+ * passing while the CLI changed: a `statSync().isFile()`, a trim, a default path. The three states stay apart here and stay apart all the way down.
+ */
+export const keyFileStateOf = (keyFile: string | undefined): KeyFileState =>
+  !keyFile ? 'not-offered' : fs.existsSync(keyFile) ? 'present' : 'missing';
+
 /* istanbul ignore next -- CLI entry point, exercised by the restore drill, not by unit tests */
 if (require.main === module) {
   const manifestPath = process.argv[2];
@@ -137,7 +146,7 @@ if (require.main === module) {
   }
   // T031-04: the key file is optional, because a run that only compares counts does not need it. The three states are kept apart all the way to the
   // verdict: no path offered (`not-checked`), a path that is not there (`no-key`, a caller error), and a key in hand (`match` or `different`).
-  const keyFileState = !keyFile ? 'not-offered' : fs.existsSync(keyFile) ? 'present' : 'missing';
+  const keyFileState = keyFileStateOf(keyFile);
   (async () => {
     try {
       const manifest = loadManifest(manifestPath);
