@@ -75,9 +75,11 @@ describe('dev clock (client, development only)', () => {
     expect(source).not.toMatch(/^import .*dev\/clock/m);
     expect(source).toMatch(/import\.meta\.env\.DEV\s*\?\s*import\('\.\/dev\/clock'\)/);
     // Issue #950: the render is not inside the clock's `.then` any more - the first paint is its own call, above it.
+    // The statement, not the words: the comment above that line says `render()` used to sit inside `clockReady.then(...)`,
+    // so searching for the bare text measured the prose and never the code (#954, #957).
     const renderCall = source.indexOf('render(0);');
     expect(renderCall).toBeGreaterThan(-1);
-    expect(source.indexOf('clockReady.then')).toBeGreaterThan(renderCall);
+    expect(source.indexOf('void clockReady.then')).toBeGreaterThan(renderCall);
   });
 
   it('TopHeader loads DevClockControl only behind import.meta.env.DEV', () => {
