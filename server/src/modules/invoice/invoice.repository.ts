@@ -348,6 +348,14 @@ export const invoiceAttribution = async (
 
 export const updateInvoice = (tx: Tx, id: string, data: Prisma.InvoiceUncheckedUpdateInput) => tx.invoice.update({ where: { id }, data });
 
+/**
+ * 079 T068-01 / multi-device: the invoice as the writer read it, or nothing. Same shape as the patient and encounter guards - one helper
+ * (`shared/version`), one compare-and-swap - so a draft edited on two machines answers `errors.stale_write` instead of the second save winning
+ * silently. Returns false when the row moved, and the caller decides what to say.
+ */
+export const updateInvoiceIfCurrent = async (tx: Tx, id: string, expected: Date, data: Prisma.InvoiceUncheckedUpdateInput) =>
+  (await tx.invoice.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.InvoiceUncheckedUpdateManyInput })).count === 1;
+
 /** Rule 19: whether any money moved on the invoice — a patient payment, an insurer allocation or a credit note. */
 export const hasMoneyMoved = async (tx: Tx, invoice_id: string) => {
   const [payments, allocations, credits] = await Promise.all([

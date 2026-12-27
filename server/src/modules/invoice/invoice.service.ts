@@ -1,3 +1,4 @@
+import { assertCurrent, expectedVersion, staleWrite } from '../../shared/version';
 import { AppError, conflict, forbidden, notFound, setupRequired, type SetupProvider } from '../../shared/errors';
 import { captureIssuedInvoice } from '../accounting/accounting.service';
 import * as permissionService from '../permission/permission.service';
@@ -1677,8 +1678,13 @@ export const updateInvoice = async (id: string, body: Record<string, unknown>, a
   // 052 (MVP v1.50 §12 rule 16): the desk switches a draft between the patient's coverage and cash — the snapshot is taken again
   // for the new route and the lines re-priced (the audit middleware records the update with the header before and after).
   const route = typeof body.bill_as === 'string' ? await routeSnapshot(id, body.bill_as as BillAs, actor, settings) : null;
+  // Multi-device: a draft edited on two machines at once. The writer names the `updated_at` it read; a row that moved since answers 409
+  // `errors.stale_write`, which is the same key every other guarded write answers with - the care episode's own `errors.stale_update` is a
+  // different sentence about a different table, and the two never share a log line.
+  const expected = expectedVersion(body);
   await onDraft(id, actor, async (tx) => {
     const current = await repo.findPlain(tx, id);
+    assertCurrent(current.updated_at, expected);
     const data: Record<string, unknown> = route ? { ...snapshotColumns(route) } : {};
     if ('due_date' in body) data.due_date = body.due_date ? parseDate(body.due_date as string) : null;
     if ('notes' in body) data.notes = body.notes ?? null;
@@ -1698,7 +1704,8 @@ export const updateInvoice = async (id: string, body: Record<string, unknown>, a
       const over = type === 'percentage' ? amount > max : toUnits(money(amount)) * 100 > share * max;
       if (over) throw new AppError(422, 'invoice.discount_over_max', [{ field: 'discount_amount', key: 'invoice.discount_over_max', params: { max } }], { max });
     }
-    await repo.updateInvoice(tx, id, data);
+    if (expected ? !(await repo.updateInvoiceIfCurrent(tx, id, expected, data)) : false) throw staleWrite();
+    if (!expected) await repo.updateInvoice(tx, id, data);
   });
   return detailOf(id, actor.organization_id, 'all');
 };
