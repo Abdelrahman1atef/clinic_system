@@ -374,8 +374,9 @@ jobs:
     needs: [tip_guard]
     if: needs.tip_guard.outputs.current == 'true' && (github.ref == 'refs/heads/master' || github.event_name == 'schedule' || github.event_name == 'pull_request')
     runs-on: ubuntu-latest
-    # #689: above the sum of this job's step caps (2 + 55), so the job cap never fires before a step names itself.
-    timeout-minutes: 65
+    # #689: above the sum of this job's step caps (2 + 2 + 2 + 2 + 2 + 55), so the job cap never fires before a step names itself. The fifth 2-minute step is
+    # T071-02's absent-target case; the sum went from 63 to 65 and the cap moves with it rather than the step's own budget shrinking to fit.
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         timeout-minutes: 2
