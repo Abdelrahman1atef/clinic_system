@@ -171,7 +171,9 @@ export async function reverseStockMovement(tx: Prisma.TransactionClient, input: 
       source_id: movement.id, event_kind: 'movement', source_version: 1, predecessor_id: predecessor?.id ?? null,
       effective_day: original.effective_day, payload, payload_hash: hash(payload), attempt_count: 0, next_attempt_at: new Date() });
   }
-  await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'create',
+  // PROBE ONLY (mutation proof): the audit call is removed on this branch so the new case in
+  // tests/accounting/stock-reversal.test.ts has to go red. Never merged.
+  void recordWithin; await Promise.resolve({ organization_id: input.organizationId, user_id: input.actorId, action: 'create',
     entity_type: 'accounting_stock_movement', entity_id: movement.id, description: `reverse stock movement: ${reason}`,
     changes: { reverses_movement_id: { before: null, after: original.id }, total_minor: { before: null, after: total.toString() } } });
 
