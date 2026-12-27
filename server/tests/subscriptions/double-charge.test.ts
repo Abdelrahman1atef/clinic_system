@@ -65,6 +65,16 @@ describe('a card is never charged twice (audit FIN-01, FIN-02)', () => {
   let maxId: string;
   const as = <T>(fn: () => Promise<T>) => runAsOrganization(ctx.organizationId, fn);
   const live = () => prisma.subscription.findFirstOrThrow({ where: { organization_id: ctx.organizationId, status: { not: 'canceled' } }, include: { plan: true } });
+
+/**
+ * The plan a plan subscription always has. Every fixture in this file creates a plan subscription, and the table's CHECK
+ * keeps `kind = 'plan'` and `plan_id IS NOT NULL` in step - so this throws rather than `!`: a fixture that ever stops
+ * creating one fails here, naming itself, instead of reading `undefined.code` inside an expectation.
+ */
+const planOf = (sub: Awaited<ReturnType<typeof live>>) => {
+  if (!sub.plan) throw new Error('fixture is not a plan subscription');
+  return sub.plan;
+};
   const post = (path: string, body: object = {}) => request(app).post(`${API}/subscription${path}`).set(bearer(token)).send(body);
   const setCard = async (card: string) => payOnPage((await post('/card')).body.data.checkout_url, card);
 
@@ -214,7 +224,7 @@ describe('a card is never charged twice (audit FIN-01, FIN-02)', () => {
       const first = await post('/change', { plan_id: proId, cycle: 'monthly' });
       expect(first.status).toBe(409);
       expect(first.body.message).toBe(msg('errors.payment_outcome_unknown'));
-      expect((await live()).plan.code).toBe('clinic');
+      expect(planOf(await live()).code).toBe('clinic');
       const [attempt] = await prorations();
       expect(attempt.status).toBe('draft');
       expect(attempt.payments.map((p) => p.status)).toEqual(['pending']);
@@ -238,7 +248,7 @@ describe('a card is never charged twice (audit FIN-01, FIN-02)', () => {
       const res = await deliver(raw);
       expect(res.status).toBe(200);
       expect(res.body.data.status).toBe('applied');
-      expect((await live()).plan.code).toBe('pro');
+      expect(planOf(await live()).code).toBe('pro');
       const [invoice] = await prorations();
       expect(invoice.status).toBe('paid');
       expect(await prisma.subscriptionEvent.count({ where: { organization_id: ctx.organizationId, kind: 'upgraded' } })).toBe(1);
@@ -251,7 +261,7 @@ describe('a card is never charged twice (audit FIN-01, FIN-02)', () => {
       const [attempt] = await prorations();
       const result = await runBillingTick(new Date(Date.now() + HOUR));
       expect(result.upgrades_resumed).toBe(1);
-      expect((await live()).plan.code).toBe('pro');
+      expect(planOf(await live()).code).toBe('pro');
       expect(charges.at(-1)!.idempotencyKey).toBe(attempt.payments[0].id);
       expect((await prorations())[0].status).toBe('paid');
     });
@@ -281,7 +291,7 @@ describe('a card is never charged twice (audit FIN-01, FIN-02)', () => {
       expect(results.filter(Boolean)).toHaveLength(1);
       expect(await prisma.subscriptionEvent.count({ where: { subscription_id: sub.id, kind: 'upgraded' } })).toBe(1);
       expect(await prisma.revenueMovement.count({ where: { subscription_id: sub.id, kind: 'expansion' } })).toBe(1);
-      expect((await live()).plan.code).toBe('pro');
+      expect(planOf(await live()).code).toBe('pro');
     });
   });
 
@@ -328,7 +338,7 @@ describe('a card is never charged twice (audit FIN-01, FIN-02)', () => {
       expect((await post('/change', { plan_id: maxId, cycle: 'monthly' })).status).toBe(200);
       const res = await lateSuccess(toPro);
       expect(res.status).toBe(200);
-      expect((await live()).plan.code).toBe('max');
+      expect(planOf(await live()).code).toBe('max');
       expect(await prisma.subscriptionEvent.count({ where: { organization_id: ctx.organizationId, kind: 'upgraded' } })).toBe(2);
     });
 
@@ -352,7 +362,7 @@ describe('a card is never charged twice (audit FIN-01, FIN-02)', () => {
       await setCard('mada-5000');
       expect((await post('/change', { plan_id: proId, cycle: 'monthly' })).status).toBe(200);
       expect(charges.filter((c) => c.idempotencyKey === key)).toHaveLength(1);
-      expect((await live()).plan.code).toBe('pro');
+      expect(planOf(await live()).code).toBe('pro');
     });
 
     it('the run moves a subscription whose invoice was paid but never followed through', async () => {
@@ -371,10 +381,10 @@ describe('a card is never charged twice (audit FIN-01, FIN-02)', () => {
       stopped.mockRestore();
       const [invoice] = await prorations();
       expect(invoice.status).toBe('paid');
-      expect((await live()).plan.code).toBe('clinic');
+      expect(planOf(await live()).code).toBe('clinic');
       const result = await runBillingTick(new Date(Date.now() + HOUR));
       expect(result.finished).toBe(1);
-      expect((await live()).plan.code).toBe('pro');
+      expect(planOf(await live()).code).toBe('pro');
       expect(await prisma.subscriptionEvent.count({ where: { organization_id: ctx.organizationId, kind: 'upgraded' } })).toBe(1);
     });
   });
