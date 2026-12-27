@@ -521,7 +521,7 @@ if ($keptHourly -gt 24) {
   Fail 3 'the run to prune the target to the clinic''s count' (($keptHourly) + ' hourly copies are still there, and the clinic keeps 24') 'The retention decision runs in the same tick that took this backup. 27 copies going in and 27 coming out means the tick never called it.'
 }
 $retention = $publishedStatus.retention
-if ($null -eq $retention) { Fail 3 'the status to carry the retention record' 'the document has no `retention` field' 'The service records the count, the dates kept and every removal; a document without it is a build that does not publish what the disk keeps.' }
+if ($null -eq $retention) { Fail 3 'the status to carry the retention record' ('the answer has no `retention` field: ' + ($publishedStatus | ConvertTo-Json -Compress -Depth 3)) 'The service records the count, the dates kept and every removal, and the status answer carries the same record; without it a build does not say what the disk keeps.' }
 $removed = @($retention.removed)
 if ($removed.Count -lt 1) { Fail 3 'the status to name what the prune removed' ($retention | ConvertTo-Json -Compress) 'Three copies were beyond the count, so a record with no removals is the service disagreeing with its own disk.' }
 $byCount = @($removed | Where-Object { $_.reason -eq 'count' })
