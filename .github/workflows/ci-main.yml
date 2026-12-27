@@ -374,8 +374,9 @@ jobs:
     needs: [tip_guard]
     if: needs.tip_guard.outputs.current == 'true' && (github.ref == 'refs/heads/master' || github.event_name == 'schedule' || github.event_name == 'pull_request')
     runs-on: ubuntu-latest
-    # #689: above the sum of this job's step caps (2 + 55), so the job cap never fires before a step names itself.
-    timeout-minutes: 65
+    # #689: above the sum of this job's step caps (2 + 2 + 2 + 2 + 2 + 55), so the job cap never fires before a step names itself. The fifth 2-minute step is
+    # T071-02's absent-target case; the sum went from 63 to 65 and the cap moves with it rather than the step's own budget shrinking to fit.
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         timeout-minutes: 2
@@ -395,6 +396,12 @@ jobs:
       - name: The drill's comparison shape check (T122-05)
         timeout-minutes: 2
         run: sh deploy/backup/tests/comparison-shape.test.sh
+      # 079 WP-05 T071-02: an absent target is a failure the clinic has to be able to read. The guard already says which absence it is - a disk that
+      # is not connected, or a target on the disk the backup is meant to survive - and this holds that sentence to the record the screen shows,
+      # with a psql that captures the row instead of running it, so the case needs no database.
+      - name: An absent target says why (T071-02)
+        timeout-minutes: 2
+        run: sh deploy/backup/tests/absent-target-reason.test.sh
       # #689: the drill's own cap, under the job's. A stage that stalls is already named by the script's EXIT trap and by its
       # TERM handler; this makes the step the thing that fails, with its logs, rather than the job being reported `cancelled`.
       - name: Backup → restore rehearsal
