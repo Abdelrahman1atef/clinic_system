@@ -10,10 +10,11 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import { PrismaClient } from '@prisma/client';
+import { BLIND_BYPASS_REPAIR, bypassReach } from '../shared/bypass-role';
 import { NON_OWNER_ROLES, collectRlsProblems } from './rls-expectations';
 
 /** 068: the snapshot importer checks clinic_app through its owner connection without Redis or a second URL. */
-export const checkRls = async (db: PrismaClient, appRole?: string, output: (line: string) => void = console.log): Promise<string[]> => {
+export const checkRls = async (db: PrismaClient, appRole?: string, output: (line: string) => void = console.log, bypassRole = 'clinic_bypass'): Promise<string[]> => {
   const [role] = await db.$queryRaw<{ rolname: string; rolsuper: boolean; rolbypassrls: boolean; bypass_member: boolean }[]>`
     SELECT rolname, rolsuper, rolbypassrls,
            (EXISTS (SELECT 1 FROM pg_roles g WHERE g.rolname = 'clinic_rls_bypass') AND pg_has_role(COALESCE(${appRole ?? null}, current_user::text), 'clinic_rls_bypass', 'MEMBER')) AS bypass_member
@@ -68,6 +69,11 @@ export const checkRls = async (db: PrismaClient, appRole?: string, output: (line
   const roleUnsafe =!role || role.rolsuper || role.rolbypassrls || role.bypass_member;
   if (roleUnsafe) output('PROBLEM — the application role can bypass row-level security (superuser, BYPASSRLS or a member of clinic_rls_bypass; connect as clinic_app; npm run db:roles).');
 
+  // #915: the other direction. Skipped when the role does not exist on this server, as its grants are below.
+  const bypass = await bypassReach(db, bypassRole);
+  const blind = bypass !== undefined && !bypass.reads;
+  if (blind) output(`PROBLEM — ${bypassRole} reads no rows: it is not in clinic_rls_bypass, so nobody can sign in (${BLIND_BYPASS_REPAIR}).`);
+
   // C1-14: the policies are exactly the reviewed ones (not just text that mentions the organisation setting), the application and bypass roles own no
   // table, and the application role holds exactly the privileges db-roles gives it. Same rules as tests/cli/rls-check.test.ts (cli/rls-expectations.ts).
   const connectedAs = role?.rolname ?? 'clinic_app';
@@ -79,7 +85,7 @@ export const checkRls = async (db: PrismaClient, appRole?: string, output: (line
     ...unbypassable.map((t) => `${t.relname}: missing bypass policy`),
     ...unguarded.map((g) => `${g.child}.${g.child_column}: missing parent guard`),
     ...staleGuards.map((g) => `${g.child}: stale parent guard`),
-    ...(roleUnsafe ? ['Unsafe application role'] : []), ...detail,
+    ...(roleUnsafe ? ['Unsafe application role'] : []), ...(blind ? [`${bypassRole}: reads no rows`] : []), ...detail,
   ];
 };
 
