@@ -336,7 +336,9 @@ function Grant-ObjectDeleteOnObject {
   $broader = @($explicit | Where-Object { (($_.FileSystemRights -band $deleteRight) -ne 0) -and ($_.FileSystemRights -ne $deleteRight) })
   if ($broader.Count -gt 0) { return }
   # Otherwise the account holds read on the object, which is the product's own configuration, and the entry this function wrote has to be there and has to
-  # stay on the object: a delete that inherits would reach every file inside `Uploads`, which is the capability the read-only ACL exists to withhold.
+  # stay on the object. What is refused below is an inheriting delete **on the entry this function wrote** - not every inheriting delete the account has:
+  # an account that already holds an inheriting `(OI)(CI)M` returned above, because Modify contains DELETE and the rename works. Policing a grant that was
+  # already on the machine is not this function's job, and a comment that claims it would be a stronger promise than the code keeps (#905).
   $ours = @($explicit | Where-Object { $_.FileSystemRights -eq $deleteRight })
   if ($ours.Count -eq 0) { throw ('the delete grant for ' + $Account + ' did not land on ' + $Path) }
   $travels = @($ours | Where-Object {
