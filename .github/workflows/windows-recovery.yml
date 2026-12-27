@@ -272,11 +272,13 @@ jobs:
             if ($delete.Count -ne 1) { throw 'the delete entry the product account needs was not written' }
             if ($delete[0].InheritanceFlags -ne [System.Security.AccessControl.InheritanceFlags]::None) { throw 'the delete entry inherits, so it would reach the files inside' }
 
-            # 3. the same entry made inheritable: the check has to refuse it, and refuse it for that reason.
+            # 3. the inheriting shape: asked of the read-back directly, because the grant itself now writes an entry that cannot inherit. The directory
+            # holds only an inheritable delete, and the check has to refuse it, and refuse it for that reason.
+            icacls $scratch /remove:g $sid | Out-Null
             icacls $scratch /grant ($sid + ':(OI)(CI)(D)') | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'icacls could not make the delete entry inheritable' }
             $threw = $false
-            try { Grant-ObjectDeleteOnObject -Path $scratch -Account $sid } catch {
+            try { Assert-ObjectDeleteOnly -Path $scratch -Account $sid } catch {
               $threw = $true
               if ($_.Exception.Message -notmatch 'inherits') { throw ('it threw, but not for inheriting: ' + $_.Exception.Message) }
             }

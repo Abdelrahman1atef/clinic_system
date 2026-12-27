@@ -301,51 +301,69 @@ function Assert-AclAbsent {
 }
 
 <#
-  `(D)` on one directory object and nothing else - no `(OI)`, no `(CI)` - so it does not travel to anything inside it. NTFS needs DELETE on a directory
+  DELETE on one directory object and nothing else - no `(OI)`, no `(CI)` - so it does not travel to anything inside it. NTFS needs DELETE on a directory
   to rename it, which is what the restore's documents swap does (#905); creating, changing or deleting a file inside still needs a right on the file or
   an inheritable one on the directory, and neither is granted here.
 
-  Its own `icacls` call because the shared set collapses to one entry per principal, keeping the greater mask: a `(D)` entry inside the set would lose to
-  the recovery account's `(OI)(CI)R` and be dropped silently, which is a permission that looks applied and is not.
+  Two functions, because the grant and the question are not the same thing:
+
+    - `Grant-ObjectDeleteOnObject` writes the entry. It uses .NET rather than `icacls`, because `icacls /grant <account>:(D)` merges the right into
+      whatever entry the principal already has - on an installer's own account that is `(OI)(CI)F`, so the merged entry contains DELETE and keeps its
+      inheritance flags, and a check that only asked "does it hold DELETE" would certify a delete that reaches every file inside `Uploads`.
+    - `Assert-ObjectDeleteOnly` is the read-back, and it can be asked of any directory, including one this file never touched - which is how the case in
+      `windows-recovery.yml` proves it refuses an inheriting delete.
+
+  Its own grant rather than a line in the shared set because the set collapses to one entry per principal, keeping the greater mask: a `(D)` entry inside
+  it would lose to the recovery account's `(OI)(CI)R` and be dropped silently, which is a permission that looks applied and is not.
 #>
-function Grant-ObjectDeleteOnObject {
+function Assert-ObjectDeleteOnly {
   param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Account)
-  $icaclsArgs = @($Path, '/grant', ($Account + ':(D)'))
-  $global:LASTEXITCODE = $null
-  $previous = $ErrorActionPreference
-  $ErrorActionPreference = 'Continue'
-  try { $output = & icacls.exe @icaclsArgs 2>&1 | ForEach-Object { "$_" } }
-  finally { $ErrorActionPreference = $previous }
-  if ($LASTEXITCODE -ne 0) { throw ('icacls ' + $Path + ' /grant ' + $Account + ':(D) failed: ' + ($output -join "`n")) }
-  # Read back rather than assumed: an ACE that did not land is a restore that fails at the swap, which is where this started. The check is two-sided,
-  # because "did the ACE land" cannot tell a delete on this directory from a delete that reaches every file inside it - which is the capability the
-  # read-only ACL exists to withhold (#905).
   $sid = Get-PrincipalSid $Account
+  if ($sid -eq '') { throw ('the delete grant could not be checked: ' + $Account + ' is not an account this machine can resolve') }
+  # The read-back on its own, so a directory the grant never touched can be asked the same question: does this account hold DELETE **on this object**, with nothing that
+  # travels? An entry with inheritance flags, or with DELETE_CHILD, would reach the files inside - which is the capability the read-only ACL withholds.
   $deleteRight = [System.Security.AccessControl.FileSystemRights]::Delete
   $deleteChild = [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles
-  # The right, not the shape of the ACE. `icacls /grant <account>:(D)` does not add a second entry for a principal that already has one - it merges the
-  # rights into the existing explicit entry for that SID. On an installer's own account (`F`, which already contains DELETE) nothing new is written, and a
-  # check that looks for a Delete-only entry fails a machine where the rename works. The first Windows run failed twice this way: once by matching any
-  # entry with the bit, then by requiring an entry whose rights are exactly `Delete` (#905).
   $explicit = @((Get-Acl -LiteralPath $Path).Access | Where-Object {
     if ($_.IsInherited -or $_.AccessControlType -ne 'Allow') { return $false }
     $ruleSid = try { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value.ToUpperInvariant() } catch { '' }
     ($ruleSid -eq $sid)
   })
-  # A right that already contains DELETE - `F`, `M` - is the rename working, and it is not ours to police: it belongs to whoever installed.
-  $broader = @($explicit | Where-Object { (($_.FileSystemRights -band $deleteRight) -ne 0) -and ($_.FileSystemRights -ne $deleteRight) })
-  if ($broader.Count -gt 0) { return }
-  # Otherwise the account holds read on the object, which is the product's own configuration, and the entry this function wrote has to be there and has to
-  # stay on the object. What is refused below is an inheriting delete **on the entry this function wrote** - not every inheriting delete the account has:
-  # an account that already holds an inheriting `(OI)(CI)M` returned above, because Modify contains DELETE and the rename works. Policing a grant that was
-  # already on the machine is not this function's job, and a comment that claims it would be a stronger promise than the code keeps (#905).
-  $ours = @($explicit | Where-Object { $_.FileSystemRights -eq $deleteRight })
-  if ($ours.Count -eq 0) { throw ('the delete grant for ' + $Account + ' did not land on ' + $Path) }
-  $travels = @($ours | Where-Object {
-    ($_.InheritanceFlags -ne [System.Security.AccessControl.InheritanceFlags]::None) -or
-    ((($_.FileSystemRights -band $deleteChild)) -ne 0)
+  $holdsDelete = @($explicit | Where-Object { (($_.FileSystemRights -band $deleteRight) -ne 0) })
+  if ($holdsDelete.Count -eq 0) { throw ('the delete grant for ' + $Account + ' did not land on ' + $Path) }
+  $clean = @($holdsDelete | Where-Object {
+    ($_.InheritanceFlags -eq [System.Security.AccessControl.InheritanceFlags]::None) -and
+    ((($_.FileSystemRights -band $deleteChild)) -eq 0)
   })
-  if ($travels.Count -gt 0) { throw ('the delete grant for ' + $Account + ' on ' + $Path + ' inherits, so it would reach the files inside: ' + (($travels | ForEach-Object { $_.FileSystemRights.ToString() + ' / ' + $_.InheritanceFlags.ToString() }) -join '; ')) }
+  if ($clean.Count -eq 0) {
+    $shapes = ($holdsDelete | ForEach-Object { $_.FileSystemRights.ToString() + ' / ' + $_.InheritanceFlags.ToString() }) -join '; '
+    throw ('the delete grant for ' + $Account + ' on ' + $Path + ' inherits, so it would reach the files inside: ' + $shapes)
+  }
+}
+function Grant-ObjectDeleteOnObject {
+  param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Account)
+  # Written with .NET rather than `icacls`, because `icacls /grant <account>:(D)` merges the right into whatever entry the principal already has. On an
+  # installer's own account that entry is `(OI)(CI)F`: the merged entry contains DELETE, keeps its inheritance flags, and a check that only asks whether
+  # the account holds DELETE would certify a delete that reaches every file inside `Uploads` (#905, third Windows run). An access rule built here has no
+  # inheritance to inherit and nothing to merge into.
+  $sid = Get-PrincipalSid $Account
+  if ($sid -eq '') { throw ('the delete grant could not be written: ' + $Account + ' is not an account this machine can resolve') }
+  try {
+    $acl = Get-Acl -LiteralPath $Path
+    $identity = New-Object System.Security.Principal.SecurityIdentifier($sid)
+    $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+      $identity,
+      [System.Security.AccessControl.FileSystemRights]::Delete,
+      [System.Security.AccessControl.InheritanceFlags]::None,
+      [System.Security.AccessControl.PropagationFlags]::None,
+      [System.Security.AccessControl.AccessControlType]::Allow
+    )
+    $acl.AddAccessRule($rule)
+    Set-Acl -LiteralPath $Path -AclObject $acl
+  }
+  catch { throw ('granting delete on ' + $Path + ' to ' + $Account + ' failed: ' + $_.Exception.Message) }
+
+  Assert-ObjectDeleteOnly -Path $Path -Account $Account
 }
 
 <#
