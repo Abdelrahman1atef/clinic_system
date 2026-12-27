@@ -85,14 +85,51 @@ describe('079 WP-04 T132-01: pairing a second machine', () => {
     const minted = await service.mintCode(ctx.organizationId, ctx.userId);
     const row = await prisma.devicePairingCode.findFirstOrThrow({ where: { organization_id: ctx.organizationId } });
     const first = await runAsOrganization(ctx.organizationId, () =>
-      repo.redeem({ code_id: row.id, organization_id: ctx.organizationId, name: 'First', root_fingerprint: minted.fingerprint, at: new Date() })
+      repo.redeem({ code_id: row.id, organization_id: ctx.organizationId, name: 'First', root_fingerprint: minted.fingerprint, at: new Date(), minted_by: ctx.userId })
     );
     expect(first).not.toBeNull();
 
     const second = await runAsOrganization(ctx.organizationId, () =>
-      repo.redeem({ code_id: row.id, organization_id: ctx.organizationId, name: 'Second', root_fingerprint: minted.fingerprint, at: new Date() })
+      repo.redeem({ code_id: row.id, organization_id: ctx.organizationId, name: 'Second', root_fingerprint: minted.fingerprint, at: new Date(), minted_by: ctx.userId })
     );
     expect(second).toBeNull();
     expect(await prisma.clinicDevice.count({ where: { organization_id: ctx.organizationId } })).toBe(1);
+  });
+
+  /**
+   * The registry completeness test proves a row exists; only reading the log back proves the row is true. This is the case that would have caught
+   * an entry naming the Owner as the device: the entity id is the row that was written, and the actor is the person who wrote it.
+   */
+  describe('what the audit log says', () => {
+    // The log is append-only, so every assertion is scoped to the row this case wrote - a count of the table would pass on somebody else's entry.
+    const entriesFor = (entity_type: string, entity_id: string) =>
+      runAsOrganization(ctx.organizationId, () =>
+        prisma.auditLog.findMany({ where: { organization_id: ctx.organizationId, entity_type, entity_id } })
+      );
+
+    it('records the mint against the pairing code it created, not against the Owner', async () => {
+      const minted = await service.mintCode(ctx.organizationId, ctx.userId);
+      const code = await prisma.devicePairingCode.findFirstOrThrow({ where: { organization_id: ctx.organizationId } });
+      const entries = await entriesFor('device_pairing_code', code.id);
+      expect(entries).toHaveLength(1);
+      expect(entries[0].user_id).toBe(ctx.userId);
+      expect(entries[0].action).toBe('create');
+      // The entry names the code, never the person: an audit log that says the Owner is a device is a log nobody can read.
+      expect(entries[0].entity_id).not.toBe(ctx.userId);
+      expect(await entriesFor('clinic_device', ctx.userId)).toHaveLength(0);
+      // Nothing joined yet: a code is an invitation, not a machine.
+      expect(await prisma.clinicDevice.count({ where: { organization_id: ctx.organizationId } })).toBe(0);
+      expect(minted.code).toHaveLength(8);
+    });
+
+    it('records the join against the machine, with the code\'s minter as the actor', async () => {
+      const minted = await service.mintCode(ctx.organizationId, ctx.userId);
+      const joined = await service.join({ code: minted.code, name: 'Front desk' });
+      const entries = await entriesFor('clinic_device', joined.device.id);
+      expect(entries).toHaveLength(1);
+      expect(entries[0].user_id).toBe(ctx.userId);
+      expect(entries[0].action).toBe('create');
+      expect(entries[0].description).toContain('minter');
+    });
   });
 });

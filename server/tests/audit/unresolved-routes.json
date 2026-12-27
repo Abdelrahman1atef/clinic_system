@@ -147,6 +147,7 @@
   "POST /api/v1/messages/preview": "a read despite the method (renders a message without sending)",
   "POST /api/v1/messages/send": "recorded by the message service as `message` (without the text)",
   "POST /api/v1/onboarding/hide": "recorded by the onboarding service (the card is hidden for the clinic)",
+  "POST /api/v1/pairing-codes": "recorded by mintCode inside the transaction that writes the code, against the code's own id - the walker would record the route as the resource its first segment names, and the actor of a mint is the Owner who minted it, not the row it creates",
   "POST /api/v1/patient-imports": "a preview only - recorded when applied (patient-import.service)",
   "POST /api/v1/patient-imports/:id/apply": "recorded by the patient-import service (`patient_import`, per patient)",
   "POST /api/v1/patient-imports/:id/discard": "discards a preview, nothing was written",

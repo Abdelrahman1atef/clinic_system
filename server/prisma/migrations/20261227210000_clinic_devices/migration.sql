@@ -43,7 +43,7 @@ ALTER TABLE "device_pairing_codes" ADD CONSTRAINT "device_pairing_codes_organiza
 ALTER TABLE "clinic_devices" ADD CONSTRAINT "clinic_devices_organization_id_fkey"
     FOREIGN KEY ("organization_id") REFERENCES "organizations"("id") ON UPDATE CASCADE;
 ALTER TABLE "clinic_devices" ADD CONSTRAINT "clinic_devices_organization_id_pairing_code_id_fkey"
-    FOREIGN KEY ("organization_id", "pairing_code_id") REFERENCES "device_pairing_codes"("organization_id", "id") ON DELETE SET NULL ON UPDATE CASCADE;
+    FOREIGN KEY ("organization_id", "pairing_code_id") REFERENCES "device_pairing_codes"("organization_id", "id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- 028 (R1): the tenant policy, like every clinic table.
 ALTER TABLE "device_pairing_codes" ENABLE ROW LEVEL SECURITY;

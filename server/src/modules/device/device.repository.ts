@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from 'crypto';
+import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { bypassDb } from '../../config/db-bypass';
+import { createWithin as recordWithin } from '../audit/audit.repository';
 
 /**
  * 079 WP-04 T132-01 (multi-device): the pairing code and the machines it admits.
@@ -29,18 +31,18 @@ export const generateCode = (): string => {
   return code;
 };
 
-export const createCode = (organization_id: string, code_hash: string, expires_at: Date, created_by: string | null) =>
-  prisma.devicePairingCode.create({ data: { organization_id, code_hash, expires_at, created_by } });
+export const createCode = (organization_id: string, code_hash: string, expires_at: Date, created_by: string | null, tx: Prisma.TransactionClient = prisma) =>
+  tx.devicePairingCode.create({ data: { organization_id, code_hash, expires_at, created_by } });
 
 /** The row a code names, live or not: the caller decides what an expired or redeemed one means. Read before any clinic is known. */
 export const findCodeByHash = (code_hash: string) =>
-  bypassDb.devicePairingCode.findUnique({ where: { code_hash }, select: { id: true, organization_id: true, expires_at: true, redeemed_at: true } });
+  bypassDb.devicePairingCode.findUnique({ where: { code_hash }, select: { id: true, organization_id: true, expires_at: true, redeemed_at: true, created_by: true } });
 
 /**
  * Claim the code and admit the machine, or neither. The claim is the guard: `redeemed_at: null` in the `where` means a code that was redeemed a
  * millisecond ago cannot be redeemed again, and the device row is written in the same transaction so a crash leaves no half-admission.
  */
-export const redeem = async (input: { code_id: string; organization_id: string; name: string; root_fingerprint: string; at: Date }) =>
+export const redeem = async (input: { code_id: string; organization_id: string; name: string; root_fingerprint: string; at: Date; minted_by: string | null }) =>
   prisma.$transaction(async (tx) => {
     const claimed = await tx.devicePairingCode.updateMany({
       where: { id: input.code_id, redeemed_at: null },
@@ -55,6 +57,16 @@ export const redeem = async (input: { code_id: string; organization_id: string; 
         pairing_code_id: input.code_id,
         enrolled_at: input.at,
       },
+    });
+    // The question the device table exists to answer is "which machines joined this clinic, and who let them in". The machine has no session to
+    // attribute the join to, so the actor recorded is the code's minter - the person who read the code off the host and handed it over.
+    await recordWithin(tx, {
+      organization_id: input.organization_id,
+      user_id: input.minted_by,
+      action: 'create',
+      entity_type: 'clinic_device',
+      entity_id: device.id,
+      description: "a machine joined this clinic with a pairing code; the actor is the code's minter, not the machine",
     });
     return device;
   });

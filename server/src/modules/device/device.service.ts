@@ -1,6 +1,8 @@
 import { conflict } from '../../shared/errors';
 import { env } from '../../config/env';
 import { runAsOrganization } from '../../shared/request-context';
+import prisma from '../../config/db';
+import { createWithin as recordWithin } from '../audit/audit.repository';
 import { rootFingerprint } from './device.fingerprint';
 import * as repo from './device.repository';
 
@@ -33,7 +35,22 @@ export const mintCode = async (organization_id: string, created_by: string | nul
   const expires_at = new Date(now.getTime() + CODE_TTL_MS);
   // The write runs in the clinic's own context: the policy on the table is the one every clinic table has, and a service that wrote
   // outside a context would be refused by it - which is the point of the policy.
-  await runAsOrganization(organization_id, () => repo.createCode(organization_id, repo.hashCode(code), expires_at, created_by));
+  // The code and the record of who minted it are written together: a pairing code is a security action with an actor, and an audit entry that
+  // could be lost while the code survives would be a record of a door that says nothing about who opened it.
+  await runAsOrganization(organization_id, () =>
+    prisma.$transaction(async (tx) => {
+      const row = await repo.createCode(organization_id, repo.hashCode(code), expires_at, created_by, tx);
+      await recordWithin(tx, {
+        organization_id,
+        user_id: created_by,
+        action: 'create',
+        entity_type: 'device_pairing_code',
+        entity_id: row.id,
+        description: 'pairing code minted - a machine may join this clinic with it for ten minutes',
+      });
+      return row;
+    })
+  );
   return { code, expires_at, fingerprint };
 };
 
@@ -45,7 +62,7 @@ export const join = async (input: { code: string; name: string }, now: Date = ne
   // The clinic is the code's, and the device is written in that clinic's context - the code was looked up before any clinic was known, so
   // this is the moment the exchange acquires one.
   const device = await runAsOrganization(row.organization_id, () =>
-    repo.redeem({ code_id: row.id, organization_id: row.organization_id, name: input.name, root_fingerprint: fingerprint, at: now })
+    repo.redeem({ code_id: row.id, organization_id: row.organization_id, name: input.name, root_fingerprint: fingerprint, at: now, minted_by: row.created_by })
   );
   // Lost the race: another exchange redeemed this code between the read and the claim. The claim is what decides, so this is the refusal.
   if (!device) throw conflict('errors.pairing_code_invalid');
