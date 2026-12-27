@@ -60,3 +60,25 @@ it('keeps preparation and import controls hidden from payroll readers', async ()
   expect(screen.queryByText('Compensation terms')).not.toBeInTheDocument();
   expect(screen.queryByText('Review payroll import')).not.toBeInTheDocument();
 });
+
+/**
+ * #991: the fixed compensation field is money now. A case that types a value which is valid in BOTH units - "1" is 1.00
+ * and also 1 minor unit - proves nothing about the conversion, so this one types a value that cannot be mistaken and pins
+ * what reaches the wire.
+ */
+it('sends the fixed compensation in minor units when it is typed as money', async () => {
+  vi.mocked(accounting.listPayrollBatches).mockResolvedValue([]);
+  vi.mocked(providersApi.list).mockResolvedValue([provider]);
+  vi.mocked(accounting.setPayrollCompensation).mockResolvedValue({ id: 'comp-1' } as never);
+  await switchLanguage('en');
+  const actor = userEvent.setup();
+  renderPage(<AccountingPayroll />, { user });
+
+  await screen.findByRole('heading', { name: 'Payroll accounting' });
+  await actor.selectOptions(screen.getAllByLabelText('Provider')[0], provider.id);
+  await actor.type(screen.getByLabelText(/Fixed amount/), '1500.00');
+  await actor.type(screen.getByLabelText(/Signed agreement or reason/), 'annual agreement');
+  await actor.click(screen.getByRole('button', { name: 'Save compensation version' }));
+
+  await waitFor(() => expect(accounting.setPayrollCompensation).toHaveBeenCalledWith(expect.objectContaining({ fixed_minor: '150000' })));
+});

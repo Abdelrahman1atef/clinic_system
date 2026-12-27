@@ -63,7 +63,9 @@ const cases: { name: string; page: ReactElement; question: string; button: strin
     fill: async (actor) => { await screen.findByText('B-1'); return actor.type(document.querySelector<HTMLInputElement>('input[name="supplier-payment-bill-1"]')!, '900'); } },
   { name: 'a processor fee entry', page: <AccountingOperations />, question: 'accounting.reconciliation.confirm_fee', button: 'accounting.reconciliation.prepare_fee',
     sent: () => accounting.prepareProcessorFee, given: statement,
-    fill: async (actor) => { await actor.type(await screen.findByLabelText(new RegExp(t('accounting.reconciliation.fee_amount').replace(/[()]/g, '\\$&'))), '100');
+    // #991: the fee field is money now, not minor units - 1.00 against a line of -700 (7.00), and the wire keeps 100.
+    sentWith: { amount_minor: '100' },
+    fill: async (actor) => { await actor.type(await screen.findByLabelText(new RegExp(t('accounting.reconciliation.fee_amount').replace(/[()]/g, '\\$&'))), '1.00');
       return actor.selectOptions(document.querySelector<HTMLSelectElement>('select[name="fee_branch"]')!, 'branch-1'); } },
   { name: 'the approval of a processor fee', page: <AccountingOperations />, question: 'accounting.reconciliation.confirm_approval', button: 'accounting.reconciliation.approve_fee',
     sent: () => accounting.approveManualAccountingEntry, given: () => { statement(); vi.mocked(accounting.listManualAccountingEntries).mockResolvedValue([{ id: 'entry-1',
@@ -81,7 +83,7 @@ const cases: { name: string; page: ReactElement; question: string; button: strin
 ];
 
 describe('the accounting actions that ask first', () => {
-  it.each(cases)('$name: nothing is sent on Cancel, and one request on Confirm', async ({ page, question, button, sent, given, fill }) => {
+  it.each(cases)('$name: nothing is sent on Cancel, and one request on Confirm', async ({ page, question, button, sent, given, fill, sentWith }) => {
     given();
     const actor = userEvent.setup();
     renderPage(page, { user });
@@ -94,5 +96,8 @@ describe('the accounting actions that ask first', () => {
     await press(actor, button);
     await answerConfirm(actor, t(question));
     await waitFor(() => expect(sent()).toHaveBeenCalledTimes(1));
+    // Where a case names what it sends, the conversion is pinned too - a case that only counts calls proves the button works,
+    // not that the field's unit means what the label says.
+    if (sentWith) expect(sent()).toHaveBeenCalledWith(expect.objectContaining(sentWith), expect.any(String));
   });
 });
