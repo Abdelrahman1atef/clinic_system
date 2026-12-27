@@ -271,24 +271,8 @@ FunctionEnd
   LangString ClinicKeptTitle ${LANG_ARABIC} "عيادتك محفوظة"
   LangString ClinicKeptSubtitle ${LANG_ENGLISH} "Only the program is being updated."
   LangString ClinicKeptSubtitle ${LANG_ARABIC} "البرنامج فقط هو الذي يُحدَّث."
-  LangString ClinicKept ${LANG_ENGLISH} "This computer already runs a clinic, so this setup is an update, not a new installation.$
-$
-$
-$
-Its name, its Owner's sign-in, its patients, its appointments, its invoices and its backups stay exactly as they are. Nothing here asks for them again, and nothing here replaces them.$
-$
-$
-$
-Press Next to update the program."
-  LangString ClinicKept ${LANG_ARABIC} "هذا الجهاز عليه عيادة بالفعل، فهذا التثبيت تحديث وليس تثبيتًا جديدًا.$
-$
-$
-$
-اسمها وبيانات دخول المالك والمرضى والمواعيد والفواتير والنسخ الاحتياطية تبقى كما هي تمامًا. لا شيء هنا يطلبها من جديد، ولا شيء هنا يستبدلها.$
-$
-$
-$
-اضغط التالي لتحديث البرنامج."
+  LangString ClinicKept ${LANG_ENGLISH} "This computer already runs a clinic, so this setup is an update, not a new installation.$\r$\n$\r$\nIts name, its Owner's sign-in, its patients, its appointments, its invoices and its backups stay exactly as they are. Nothing here asks for them again, and nothing here replaces them.$\r$\n$\r$\nPress Next to update the program."
+  LangString ClinicKept ${LANG_ARABIC} "هذا الجهاز عليه عيادة بالفعل، فهذا التثبيت تحديث وليس تثبيتًا جديدًا.$\r$\n$\r$\nاسمها وبيانات دخول المالك والمرضى والمواعيد والفواتير والنسخ الاحتياطية تبقى كما هي تمامًا. لا شيء هنا يطلبها من جديد، ولا شيء هنا يستبدلها.$\r$\n$\r$\nاضغط التالي لتحديث البرنامج."
 !macroend
 
 ; 079 (specialty at setup): the second question, on a page of its own.
