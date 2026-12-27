@@ -218,7 +218,10 @@ Function BackupPageCreate
       ${GetParent} "$BackupEnvValue" $BackupKeyDir
     ${EndIf}
   ${EndIf}
-  Call BackupPageHeader
+  GetFunctionAddress $R9 "BackupPageHeader"
+  ${If} $R9 != 0
+    Call $R9
+  ${EndIf}
   nsDialogs::Create 1018
   Pop $BackupPageDialog
   ${If} $BackupPageDialog == error

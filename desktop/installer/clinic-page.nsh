@@ -359,7 +359,8 @@ Function ClinicPageCreate
       ; guard never ran. A quoted string is looked up at run time, which is the whole point of asking.
       GetFunctionAddress $R9 "ClinicAppointPageHeader"
       ${If} $R9 != 0
-        Call ClinicAppointPageHeader
+        ; `Call $R9`, never `Call ClinicAppointPageHeader`: a bare name is resolved while the script is assembled, so the guard would never be reached.
+        Call $R9
       ${EndIf}
       nsDialogs::Create 1018
       Pop $ClinicUpgradeDialog
@@ -399,7 +400,7 @@ Function ClinicPageCreate
     DetailPrint "This computer already runs a clinic; this setup updates the program and keeps it."
     GetFunctionAddress $R9 "ClinicUpgradePageHeader"
     ${If} $R9 != 0
-      Call ClinicUpgradePageHeader
+      Call $R9
     ${EndIf}
     nsDialogs::Create 1018
     Pop $ClinicUpgradeDialog
@@ -427,7 +428,12 @@ Function ClinicPageCreate
     Abort
   ${EndIf}
   StrCpy $ClinicHasOwner "1"
-  Call ClinicPageHeader
+  ; The header is a macro expanded from `customPageAfterChangeDir`, so it exists only in a pass that expands that macro. Asked for by address, the page
+  ; runs in a pass that compiles the pages on their own and loses only its heading there.
+  GetFunctionAddress $R9 "ClinicPageHeader"
+  ${If} $R9 != 0
+    Call $R9
+  ${EndIf}
   nsDialogs::Create 1018
   Pop $ClinicPageDialog
   ${If} $ClinicPageDialog == error
@@ -617,7 +623,10 @@ Function SpecialtyPageCreate
   ${If} $ClinicHasOwner != "1"
     Abort
   ${EndIf}
-  Call SpecialtyPageHeader
+  GetFunctionAddress $R9 "SpecialtyPageHeader"
+  ${If} $R9 != 0
+    Call $R9
+  ${EndIf}
   nsDialogs::Create 1018
   Pop $SpecialtyPageDialog
   ${If} $SpecialtyPageDialog == error

@@ -21,6 +21,46 @@ const sources = files.map((name) => [name, fs.readFileSync(path.join(installer, 
 /** Every line with its number, comments dropped: a string named in a comment is prose, not a reference. */
 const code = (text) => text.split('\n').map((line, index) => [index + 1, line]).filter(([, line]) => !line.trim().startsWith(';'));
 
+/**
+ * The macros and functions of each file, with the macro a function was defined inside.
+ *
+ * A function defined inside a `!macro` exists only in the passes that expand it, which is the whole reason this file has invariants about them.
+ */
+const blocks = [];
+for (const [file, text] of sources) {
+  const stack = [];
+  text.split('\n').forEach((line, index) => {
+    const openMacro = line.match(/^\s*!macro\s+(\w+)/);
+    const closeMacro = /^\s*!macroend/.test(line);
+    const openFunction = line.match(/^\s*Function\s+(\S+)/);
+    const closeFunction = /^\s*FunctionEnd/.test(line);
+    if (openMacro) {
+      const block = { file, kind: 'macro', name: openMacro[1], lines: [] };
+      blocks.push(block);
+      stack.push(block);
+      return;
+    }
+    if (closeMacro) {
+      stack.pop();
+      return;
+    }
+    if (openFunction) {
+      const macro = [...stack].reverse().find((block) => block.kind === 'macro')?.name ?? null;
+      const block = { file, kind: 'function', name: openFunction[1], macro, lines: [] };
+      blocks.push(block);
+      stack.push(block);
+      return;
+    }
+    if (closeFunction) {
+      stack.pop();
+      return;
+    }
+    stack[stack.length - 1]?.lines.push([index + 1, line]);
+  });
+}
+/** `function -> macro it was defined inside`, for the functions that only exist in one expansion. */
+const definedInsideAMacro = new Map(blocks.filter((block) => block.kind === 'function' && block.macro).map((block) => [block.name, block.macro]));
+
 /** `name -> Set(language)` from every `LangString` the tree declares, and the languages it declares at all. */
 const declared = new Map();
 for (const [, text] of sources) {
@@ -60,6 +100,45 @@ test('a function asked for by address is asked for by name, so the lookup happen
   // Unquoted, `makensis` resolves the name while assembling and stops the build on a function this pass does not define - which is the error the guard
   // exists to survive. Quoted, the name is looked up when the page runs and a missing function is a zero.
   assert.deepEqual(bare, []);
+});
+
+test('no page names a header function in a Call, because a bare name is resolved while the script is assembled', () => {
+  const problems = [];
+  for (const block of blocks) {
+    for (const [line, body] of block.lines) {
+      if (body.trim().startsWith(';')) continue;
+      const call = body.match(/^\s*Call\s+(\S+)/);
+      if (!call) continue;
+      const target = call[1];
+      // `Call $R9` and friends are the address form: the value was put there at run time and the assembler resolves nothing.
+      if (/^\$/.test(target)) continue;
+      // The uninstaller's page function is compiled into the uninstaller, whose page macro the template always expands, and no pass compiles the
+      // uninstaller's pages on their own - so the shape that fails a build here cannot fail one there.
+      if (target.startsWith('un.')) continue;
+      const macro = definedInsideAMacro.get(target);
+      // A call inside the same macro that defines the function is the one shape that always resolves: both are in the same expansion.
+      if (macro !== undefined && block.macro !== macro) {
+        problems.push(`${block.file}:${line} calls ${target}, which only exists inside !macro ${macro}`);
+      }
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('a call through a register is a call through an address a GetFunctionAddress loaded', () => {
+  const problems = [];
+  for (const block of blocks.filter((entry) => entry.kind === 'function')) {
+    const loaded = new Set();
+    for (const [line, body] of block.lines) {
+      if (body.trim().startsWith(';')) continue;
+      const asked = body.match(/^\s*GetFunctionAddress\s+(\$\w+)\s+"/);
+      if (asked) loaded.add(asked[1]);
+      const call = body.match(/^\s*Call\s+(\$(?:R?\d))\s*$/);
+      if (call && !loaded.has(call[1])) problems.push(`${block.file}:${line} calls ${call[1]} in ${block.name}, and nothing loaded an address into it`);
+    }
+  }
+  // `Call $R9` without the `GetFunctionAddress` is the same defect wearing the address form: it calls whatever was in the register.
+  assert.deepEqual(problems, []);
 });
 
 test('the header macros a page calls are inserted where the pages are built', () => {
