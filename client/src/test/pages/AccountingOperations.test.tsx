@@ -150,7 +150,7 @@ it('takes the digits an Arabic keyboard produces, and prints the balance the way
   renderPage(<AccountingOperations />, { user: accountUser });
   await screen.findByRole('heading', { name: 'Accounting operations' });
 
-  const row = (await screen.findByText('GLOVE · Gloves')).closest('tr');
+  const row = (await screen.findByRole('cell', { name: 'GLOVE · Gloves' })).closest('tr');
   expect(row).not.toBeNull();
   expect(within(row as HTMLElement).getByText('10')).toBeInTheDocument();
   expect(within(row as HTMLElement).getByText('855.00')).toBeInTheDocument();
