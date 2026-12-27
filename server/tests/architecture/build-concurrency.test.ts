@@ -55,7 +55,6 @@ describe('the installer build queues, the proofs cancel (#421)', () => {
       const { group, 'cancel-in-progress': cancel } = concurrencyOf(name);
       return !group?.includes('${{ github.ref }}') || (cancel !== true && cancel !== ON_PULL_REQUESTS_ONLY);
     });
-    // `ci-main.yml` runs the backup rehearsal on some pull requests and never cancels it. It is the one left in #560.
-    expect(keeping).toEqual(['ci-main.yml']);
+    expect(keeping).toEqual([]);
   });
 });

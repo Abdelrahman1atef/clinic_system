@@ -98,6 +98,6 @@ describe('compose hardening', () => {
     // #559 narrowed what this line used to hold ("a master run is never cancelled by a newer one"): a master run that has started
     // is still never cancelled, `publish` included, but one still waiting is replaced by a newer push, and the sweep reports that
     // commit as superseded. Nothing but a master push can do it, which is why the group names the event and the ref.
-    expect(ci).toMatch(/^concurrency:\n  group: ci-main-\$\{\{ github\.event_name \}\}-\$\{\{ github\.ref \}\}\n  cancel-in-progress: false/m);
+    expect(ci).toMatch(/^concurrency:\n  group: ci-main-\$\{\{ github\.event_name \}\}-\$\{\{ github\.ref \}\}\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/m);
   });
 });

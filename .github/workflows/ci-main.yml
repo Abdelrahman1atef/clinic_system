@@ -68,9 +68,10 @@ on:
 # request with a migration, or a dispatch from any branch, takes master's place in the queue; without `github.event_name` a
 # merge takes the nightly backup drill's. Re-running an old master run also joins the group, and replaces the tip if the tip
 # is still waiting.
+# #560: a pull request is the exception. Its new head replaces the backup rehearsal of the old one, which proves nothing anybody will merge.
 concurrency:
   group: ci-main-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
