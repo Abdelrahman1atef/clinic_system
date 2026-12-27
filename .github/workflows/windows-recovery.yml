@@ -230,6 +230,38 @@ jobs:
 
       # A failure has already printed its log; this keeps it readable after the runner is gone - and puts it somewhere this lane can read without a
       # token. The job log needs one; a pull request comment does not. Artifacts would not help: downloading one needs a token too.
+      - name: the delete grant cannot inherit
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # #905: the documents swap needs DELETE on the `Uploads` directory object and nothing that travels, because an inheritable delete reaches every
+          # file inside it - the capability the read-only ACL exists to withhold. This builds the defect the read-back exists to refuse, on a scratch tree,
+          # and requires it to throw; then removes it and requires the same call to pass. One case alone cannot tell a check that works from one that
+          # always throws or never does.
+          . .\deploy\windows\native\instance-acl.ps1
+          $scratch = Join-Path $env:TEMP ('delete-grant-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+          New-Item -ItemType Directory -Path $scratch -Force | Out-Null
+          try {
+            $sid = (New-Object System.Security.Principal.NTAccount('NT SERVICE\clinic-recovery')).Translate([System.Security.Principal.SecurityIdentifier]).Value
+            # The negative: an inheritable delete already on the directory, then the grant the installer writes.
+            icacls $scratch /grant ('*' + $sid + ':(OI)(CI)(D)') | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'icacls could not write the inheritable delete this case needs' }
+            $threw = $false
+            try { Grant-ObjectDeleteOnObject -Path $scratch -Account $sid } catch {
+              $threw = $true
+              if ($_.Exception.Message -notmatch 'inherits') { throw ('it threw, but not for inheriting: ' + $_.Exception.Message) }
+            }
+            if (-not $threw) { throw 'the read-back accepted a delete grant that inherits: it would reach every file inside Uploads' }
+            # The positive: the same call with nothing inheritable on the directory.
+            icacls $scratch /remove:g ('*' + $sid) | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'icacls could not remove the inheritable delete this case needs gone' }
+            Grant-ObjectDeleteOnObject -Path $scratch -Account $sid
+            'the delete grant refuses to inherit, and lands when it does not'
+          } finally {
+            icacls $scratch /remove:g ('*' + $sid) 2>&1 | Out-Null
+            Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue
+          }
+
       - name: the log, when it failed
         if: failure()
         shell: pwsh
