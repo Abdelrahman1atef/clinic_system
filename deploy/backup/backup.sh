@@ -477,8 +477,16 @@ rclone copyto "$WORK/index.json" "$BACKUP_REMOTE/hourly/$TS.index.json" || echo 
 # the pruning too and the disk that was already full stayed full. It runs here, after `hourly/$TS` exists, and still deletes only what is past
 # the window. `daily/` does not exist until the first 02:00 UTC run — rclone's "directory not found" there is not a backup failure; a real
 # retention problem is logged, never silenced.
-rclone delete --min-age 48h "$BACKUP_REMOTE/hourly/" || echo "{\"event\":\"backup_retention_warning\",\"ts\":\"$TS\",\"target\":\"hourly\"}" >&2
-rclone delete --min-age 35d "$BACKUP_REMOTE/daily/" || echo "{\"event\":\"backup_retention_warning\",\"ts\":\"$TS\",\"target\":\"daily\"}" >&2
+# #960: what this disk keeps is a count and a cap, not an age. `rclone delete --min-age` was a rule about time when the thing a clinic is short of is a
+# disk, and it could not say what it removed or why. The decision is the same code the native service runs (`retainOnTarget`), reached here through the
+# compiled CLI that ships in this image: one implementation, two schedulers. Its own line goes into this run's log, and it reports rather than fails the
+# backup - a prune that could not run is a full disk, not a lost backup.
+if [ -f /app/dist/cli/recovery-prune.js ]; then
+  node /app/dist/cli/recovery-prune.js --target "$BACKUP_REMOTE" --settings "${RECOVERY_SETTINGS_FILE:-}" \
+    || echo "{\"event\":\"backup_retention_warning\",\"ts\":\"$TS\",\"target\":\"$BACKUP_REMOTE\"}" >&2
+else
+  echo "{\"event\":\"backup_retention_skipped\",\"ts\":\"$TS\",\"detail\":\"no recovery-prune.js in this image\"}" >&2
+fi
 
 
 # D2 (audit C7-31): the daily copy is made by `--daily` (the 02:00 entry) - and when no copy of the UTC day exists yet, by the next run that

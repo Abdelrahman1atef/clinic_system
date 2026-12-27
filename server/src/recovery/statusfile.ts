@@ -18,7 +18,7 @@ import fs from 'fs';
 import path from 'path';
 
 import type { RestoreView } from './restore';
-import type { AppliedSettings, Attempt, KeyCheck, Rehearsal, RecoveryState, Verdict } from './state';
+import type { AppliedSettings, Attempt, KeyCheck, Rehearsal, RecoveryState, RetentionRecord, Verdict } from './state';
 
 export const PRODUCT_STATUS_VERSION = 1;
 
@@ -59,6 +59,11 @@ export interface ProductStatus {
    * left to do when it did not complete. Null on an installation that has never restored.
    */
   restore: RestoreView | null;
+  /**
+   * #960: what the backup disk keeps - the counts, the dates kept and every removal with its reason. The screen shows it before a clinic needs it,
+   * because "how far back can we go" is a question about the safety net and not a diagnostic.
+   */
+  retention: RetentionRecord | null;
 }
 
 export interface ProductStatusRead {
@@ -99,6 +104,7 @@ export const buildProductStatus = (input: {
   next_due_at: input.state.schedule.next_due_at,
   requests: input.state.requests,
   restore: input.restore,
+  retention: input.state.retention,
 });
 
 /** Temp-then-rename, like every other file the service publishes: a reader sees the previous document or this one, never half of one. */

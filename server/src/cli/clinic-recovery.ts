@@ -27,7 +27,7 @@ import { spawnChild } from '../recovery/exec';
 import { absentKeyCheck, runKeyCheck } from '../recovery/key-check';
 import { createLogger } from '../recovery/log';
 import { runRehearsal } from '../recovery/rehearsal';
-import { createRecoveryService, defaultFileExists, runServiceLoop } from '../recovery/service';
+import { createRecoveryService, defaultFileExists, retentionSettingsFrom, runServiceLoop } from '../recovery/service';
 import { readProcessAccount } from '../recovery/identity';
 import { resolveSettings, settingsPath } from '../recovery/settings';
 import { buildStatus, exitCodeFor, formatStatus } from '../recovery/status';
@@ -176,7 +176,10 @@ const main = async (): Promise<number> => {
   }
 
   if (options.command === 'once') {
-    const service = createRecoveryService({ config, now: () => new Date(), fileExists: defaultFileExists, readState, writeState, writeHeartbeat, log });
+    // #960: `once` is the same tick the schedule runs, so it prunes too - with the numbers from the same settings document, or a by-hand run would
+    // keep a different policy from the scheduled one.
+    const retentionSettings = (): ReturnType<typeof retentionSettingsFrom> => retentionSettingsFrom(settingsPath(config.recoveryDir));
+    const service = createRecoveryService({ config, now: () => new Date(), fileExists: defaultFileExists, readState, writeState, writeHeartbeat, log, retentionSettings });
     const result = await service.tick({ daily: options.daily });
     if (!result.ran) {
       process.stderr.write(`clinic-recovery: nothing was run (${result.reason ?? 'unknown'})\n`);

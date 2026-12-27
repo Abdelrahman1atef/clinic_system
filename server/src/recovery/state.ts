@@ -103,6 +103,26 @@ export interface RecoveryState {
   settings: AppliedSettings;
   /** What the product has asked for and not yet had answered, so a queue that is not moving is visible. */
   requests: RequestSummary;
+  /**
+   * #960: what the last prune kept and what it removed, and why. A cap is a statement about how far back the safety net reaches, so it is published
+   * beside the backup it describes rather than living only in a log an operator cannot read.
+   */
+  retention: RetentionRecord | null;
+}
+
+export interface RetentionRecord {
+  /** When the decision was made and carried out. */
+  at: string;
+  policy: { hourly: number; daily: number; minCopies: number; sizeCapPercent: number };
+  /** What the target held when the decision was made. */
+  counts: { hourly: number; daily: number; total: number };
+  /** The dates still kept, newest first: how far back the net reaches, in the form a person reads. */
+  kept: string[];
+  /** Each removal that happened, oldest first, with when and why. */
+  removed: Array<{ path: string; kind: 'hourly' | 'daily'; taken_at: string; removed_at: string; reason: 'count' | 'size' }>;
+  /** Removals that were decided and did not happen. Named, because a cap that silently did not run is a clinic believing it has room it has not. */
+  failed: Array<{ path: string; error: string }>;
+  size: { volumeBytes: number | null; capBytes: number | null; usedBytes: number; overCap: boolean; floorReached: boolean };
 }
 
 export interface AppliedSettings {
@@ -138,6 +158,7 @@ export const emptyState = (): RecoveryState => ({
   last_skip: null,
   settings: { path: null, source: 'none', updated_at: null, error: null, same_device: false },
   requests: { pending: 0, expired: 0, last: null },
+  retention: null,
 });
 
 /**
@@ -211,6 +232,8 @@ export const readState = (file: string): StateRead => {
         target: { ...emptyState().target, ...parsed.target },
         settings: { ...emptyState().settings, ...parsed.settings },
         requests: { ...emptyState().requests, ...parsed.requests },
+        // Absent in a state file written before #960, and absent is the honest answer: no prune has run on this installation yet.
+        retention: parsed.retention ?? null,
         last_attempt: normalizeAttempt(parsed.last_attempt),
         last_success: normalizeAttempt(parsed.last_success),
         last_failure: normalizeAttempt(parsed.last_failure),

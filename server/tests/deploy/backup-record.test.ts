@@ -470,7 +470,10 @@ exit 0`);
       return i;
     };
     const hourly = at('upload-manifest-hourly');
-    const retention = at('rclone delete --min-age 48h "$BACKUP_REMOTE/hourly/"');
+    // #960: the prune is the count-and-cap decision in `retention.ts`, reached through the compiled CLI, not `rclone delete --min-age`. The property this
+    // case holds is unchanged and is the reason it exists: the prune runs after this run's own copy is on the target, and before the daily copy and the
+    // documents mirror, so a run that dies later has still left the target pruned rather than grown.
+    const retention = at('recovery-prune.js --target');
     const daily = at('upload-dump-daily');
     const documents = at('upload-document');
     expect(retention).toBeGreaterThan(hourly);

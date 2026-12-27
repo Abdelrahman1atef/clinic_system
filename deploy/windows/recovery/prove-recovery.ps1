@@ -475,6 +475,19 @@ if (-not (Test-Path -LiteralPath $syntheticDir)) { New-Item -ItemType Directory 
 $syntheticFile = Join-Path $syntheticDir $syntheticName
 [System.IO.File]::WriteAllBytes($syntheticFile, [byte[]](0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0xFF, 0xD9))
 Say ('    a synthetic upload to prove the round trip: ' + $syntheticFile)
+# #960: the prune, on a real target with more copies than the clinic keeps. Twenty-six older copies are written below the run's own stamp, so the run's
+# copy is the newest and what the policy removes is this fixture - it can never touch the artifact stage 7 restores. The unit tests prove the policy; this
+# proves the service called it on a tick, which is the difference between a function and a working product. The stamps are deliberately from January 2025:
+# they are older than everything this proof writes, so "oldest first" has an unambiguous meaning.
+$hourly = Join-Path $TargetDir 'hourly'
+if (-not (Test-Path -LiteralPath $hourly)) { New-Item -ItemType Directory -Path $hourly -Force | Out-Null }
+$seedBase = New-Object System.DateTime(2025, 1, 1, 0, 0, 0, [System.DateTimeKind]::Utc)
+for ($seed = 0; $seed -lt 26; $seed++) {
+  $seedStamp = $seedBase.AddHours($seed).ToString('yyyyMMddTHHmmssZ')
+  [System.IO.File]::WriteAllBytes((Join-Path $hourly ($seedStamp + '.dump.age')), [byte[]](1..64))
+  [System.IO.File]::WriteAllText((Join-Path $hourly ($seedStamp + '.manifest.json.age')), '{}')
+}
+Say ('    seeded 26 older copies in the target, so the prune has something to remove: ' + $hourly)
 $once = Invoke-Recovery -Command 'once'
 if ($once.Code -ne 0) {
   Fail 3 'one backup to succeed' ('exit ' + $once.Code) 'The output above is backup.sh''s own; `clinic-recovery status` says the same thing in a sentence.'
@@ -485,7 +498,10 @@ $dumps = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age')
 $manifests = @(Get-ChildItem -LiteralPath $hourly -Filter '*.manifest.json.age')
 if ($dumps.Count -lt 1) { Fail 3 'an encrypted dump under the target' 'none' 'backup.sh writes hourly/<ts>.dump.age; nothing there means the upload did not happen.' }
 if ($manifests.Count -lt 1) { Fail 3 'a manifest beside the dump' 'none' 'A dump without a manifest cannot be verified, and verify-restore refuses it.' }
-Say ('    ' + $dumps[0].Name + ' (' + [math]::Round($dumps[0].Length / 1KB) + ' KB)')
+# The newest, not the first by name: the retention fixture below seeds copies with January 2025 stamps, so the first by name is a fixture and the run's own
+# artifact is the last. Reporting the fixture as this run's dump would be a sentence about the wrong file.
+$newestDump = $dumps | Sort-Object Name -Descending | Select-Object -First 1
+Say ('    ' + $newestDump.Name + ' (' + [math]::Round($newestDump.Length / 1KB) + ' KB)')
 if (-not (Test-Path -LiteralPath $heartbeat)) { Fail 3 'the heartbeat the service writes' $heartbeat 'The service writes it after every attempt; its absence means the service did not run the tick.' }
 $beat = Get-Content -LiteralPath $heartbeat -Raw | ConvertFrom-Json
 if ($beat.outcome -ne 'success') { Fail 3 'the heartbeat to say success' ($beat | ConvertTo-Json -Compress) 'The service records what the run did; a failed outcome here is the run disagreeing with its exit code.' }
@@ -493,6 +509,24 @@ Say ('    heartbeat: ' + (Get-Content -LiteralPath $heartbeat -Raw).Trim())
 $status = Get-RecoveryStatus -Step 3
 if ($status.Code -ne 0) { Fail 3 '`clinic-recovery status` to exit 0 after a good backup' ('exit ' + $status.Code + ': ' + $status.Raw) 'The state file is at ' + $stateFile + '.' }
 if ($status.Json.verdict -ne 'ok') { Fail 3 'the verdict to be ok' $status.Json.verdict 'The service answered something other than ok after a successful run.' }
+
+# #960: the scheduled tick pruned the target and the published status says what it removed and why. Twenty-seven copies went in (26 seeded and this run's
+# own) and the clinic keeps 24, so three are gone - and the record has to name them, or an operator cannot tell a cap that ran from one that never did.
+# The record is read from the product's own answer (`clinic-recovery status --json`, already in `$status.Json`) and not from `published\status.json`.
+# The published document is written by the running service's loop; `once` updates the state the status command reads, so the file can lag a by-hand run by
+# one tick. Reading the file here made this case fail on a machine where the prune had just removed four copies, which is the wrong kind of red.
+$publishedStatus = $status.Json
+$keptHourly = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age').Count
+if ($keptHourly -gt 24) {
+  Fail 3 'the run to prune the target to the clinic''s count' (($keptHourly) + ' hourly copies are still there, and the clinic keeps 24') 'The retention decision runs in the same tick that took this backup. 27 copies going in and 27 coming out means the tick never called it.'
+}
+$retention = $publishedStatus.retention
+if ($null -eq $retention) { Fail 3 'the status to carry the retention record' ('the answer has no `retention` field: ' + ($publishedStatus | ConvertTo-Json -Compress -Depth 3)) 'The service records the count, the dates kept and every removal, and the status answer carries the same record; without it a build does not say what the disk keeps.' }
+$removed = @($retention.removed)
+if ($removed.Count -lt 1) { Fail 3 'the status to name what the prune removed' ($retention | ConvertTo-Json -Compress) 'Three copies were beyond the count, so a record with no removals is the service disagreeing with its own disk.' }
+$byCount = @($removed | Where-Object { $_.reason -eq 'count' })
+if ($byCount.Count -lt 1) { Fail 3 'at least one removal to say its reason was the count' (($removed | ForEach-Object { $_.reason }) -join ', ') 'A removal without a reason is the thing this replaces: `rclone delete --min-age` could not say why.' }
+Say ('    the clinic keeps ' + $retention.counts.hourly + ' hourly and ' + $retention.counts.daily + ' daily; the prune removed ' + $removed.Count + ' (' + $byCount[0].reason + '): ' + $byCount[0].path + ' at ' + $byCount[0].removed_at)
 Say ('    status: ' + $status.Json.verdict)
 
 # The service's own backups: the first uploads the synthetic document, the second uploads the same document again and has to replace it.
