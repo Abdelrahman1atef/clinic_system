@@ -696,3 +696,28 @@ describe('the Windows job that runs it', () => {
     expect(script).toContain("'(?im)^([A-Z0-9_]+)=postgresql://[^\\r\\n]*'");
   });
 });
+
+/**
+ * The probe that runs after an install, and the two rows #956 added to it.
+ *
+ * This suite cannot run PowerShell, so it holds the shape of the rows rather than their answer: the marker, the right, and a failure branch that names
+ * the same marker the pass does. The rows themselves run on a Windows runner in `windows-recovery.yml` and `windows-setup.yml`, which is where the
+ * answer comes from.
+ */
+describe('the access probe, on the two directories under Recovery', () => {
+  const probe = fs.readFileSync(path.join(ROOT, 'deploy/windows/setup/assert-service-access.ps1'), 'utf8');
+
+  it('asks the API about the directory it reads and the one it writes (#956)', () => {
+    // The recovery installer described these two grants for months and never applied them: the status document, the backup index and the heartbeat
+    // were unreadable to the API, and a restore request could not be published at all - with every lane green, because nothing asked.
+    expect(probe).toContain("Directory = 'published'; Right = 'ReadData'");
+    expect(probe).toContain("Directory = 'requests'; Right = 'CreateFiles'");
+    expect(probe).toContain("Marker = 'published-read'");
+    expect(probe).toContain("Marker = 'requests-write'");
+    // By effective access, the same mechanism as the rows above it - not an ACL read by a script that agrees with the thing it is checking.
+    expect(probe).toContain('Test-EffectiveRight -Path $path -Sid $sid -Right');
+    // And the failure branch names the marker the pass does, so a red is distinguishable from a note and from the other rows.
+    expect(probe).toContain("[row=' + $product.Marker + '-missing]");
+    expect(probe).toContain("[row=' + $product.Marker + ']");
+  });
+});
