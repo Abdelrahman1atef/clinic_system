@@ -411,6 +411,7 @@
     "subscription_exists": "This clinic already has a subscription — change the plan or pay the open invoice instead.",
     "subscription_none": "This clinic has no subscription yet.",
     "subscription_not_active": "Only an active subscription can be changed or cancelled.",
+    "subscription_not_a_plan": "This subscription is not a plan subscription, so it has no plan to change.",
     "subscription_suspended_operator": "This clinic was suspended by the service operator. Please contact support.",
     "subscription_cancelled_operator": "This clinic was cancelled by the service operator. Please contact support.",
     "billing_busy": "A payment for this clinic is being processed — try again in a minute.",

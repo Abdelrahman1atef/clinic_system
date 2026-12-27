@@ -84,6 +84,9 @@ export const changePlan = (subscriptionId: string, organization_id: string, inpu
   runAsOrganization(organization_id, () => withBillingLock(organization_id, async () => {
     const sub = await subscriptionOf(subscriptionId, organization_id);
     if (sub.status === 'canceled') throw conflict('errors.subscription_not_active');
+    // T068-01: a software or service subscription has no plan, so there is no plan to change - refused here rather than
+    // dereferencing a plan the row does not have.
+    if (!sub.plan) throw conflict('errors.subscription_not_a_plan');
     const plan = await operatorPlan(input.plan_id);
     const actor = { kind: 'operator' as const, id: admin_id };
     if (input.effective === 'renewal') {
