@@ -118,7 +118,7 @@ export const identityReport = (
   const lines: Record<RecoveryIdentityVerdict, string> = {
     match: `this machine is installation ${ids.local} and holds its key`,
     different: `this recovery point was written by installation ${ids.manifest} and this machine is ${ids.local} - a replacement host, which is a transfer decision (T132) before it is a restore`,
-    'no-key': `the key file given for installation ${ids.local} is not there - this machine can serve reads and cannot prove itself; restore the key file before registering or verifying a licence`,
+    'no-key': `the key file given for installation ${ids.local} is not there - this machine can serve reads and cannot prove itself; restore the key file before verifying a licence`,
     'not-checked': 'no installation key file was given, so this run compared the copy and did not check whose it is',
     'no-identity': 'neither this recovery point nor this machine carries an installation identity, so there is nothing to compare',
   };
