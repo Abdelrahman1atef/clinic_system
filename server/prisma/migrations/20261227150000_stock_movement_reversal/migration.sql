@@ -11,6 +11,7 @@ ALTER TABLE accounting_stock_movements
   FOREIGN KEY (organization_id, book_id, reverses_movement_id)
   REFERENCES accounting_stock_movements(organization_id, book_id, id) ON DELETE RESTRICT;
 
+-- A plain unique index, not a partial one: Postgres treats NULLs as distinct, so the many unreversed movements do not
+-- collide, and Prisma can see the constraint (a partial index is invisible to it, and the relation above needs it).
 CREATE UNIQUE INDEX accounting_stock_movements_reversed_once
-  ON accounting_stock_movements(organization_id, book_id, reverses_movement_id)
-  WHERE reverses_movement_id IS NOT NULL;
+  ON accounting_stock_movements(organization_id, book_id, reverses_movement_id);

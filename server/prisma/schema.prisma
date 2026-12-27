@@ -1199,6 +1199,8 @@ model AccountingStockMovement {
 
   @@unique([organization_id, book_id, id])
   @@unique([organization_id, book_id, idempotency_key])
+  /// 079: "a movement is reversed at most once". Postgres treats NULLs as distinct here, so unreversed movements do not collide.
+  @@unique([organization_id, book_id, reverses_movement_id])
   @@map("accounting_stock_movements")
 }
 

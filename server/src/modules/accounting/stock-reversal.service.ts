@@ -75,12 +75,17 @@ export async function reverseStockMovement(tx: Prisma.TransactionClient, input: 
     await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78006, hashtext(${`${input.organizationId}:${book.id}:${branchId}`}))) SELECT true AS locked FROM held`;
   }
 
+  // Two writers can both pass the check above; the unique index is what actually stops the second. That refusal is the
+  // same conflict the check raises, not a 500.
   const movement = await tx.accountingStockMovement.create({ data: {
     organization_id: input.organizationId, book_id: book.id, branch_id: holdingBranchId,
     target_branch_id: isTransfer ? returningBranchId : null, supplier_bill_id: null,
     movement_kind: 'reversal', reason, effective_day: original.effective_day, actor_id: input.actorId,
     idempotency_key: input.idempotencyKey, request_hash: requestHash, reverses_movement_id: original.id,
-  } });
+  } }).catch((error: unknown) => {
+    if ((error as { code?: string }).code === 'P2002') throw conflict('accounting.stock_already_reversed');
+    throw error;
+  });
 
   const holdingLocation = await locationOf(tx, input.organizationId, holdingBranchId, undefined);
   const returningLocation = await locationOf(tx, input.organizationId, returningBranchId, undefined);
