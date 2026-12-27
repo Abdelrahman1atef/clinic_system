@@ -33,13 +33,14 @@
     "file cannot rot into a lie.",
     "",
     "079 WP-15 T122-01 adds `accounting_stock_cutover_mappings`, and one new foreign key on it raises `removed_foreign_key` 92 -> 93 and `added_foreign_key` 57 -> 58. It is the same cosmetic naming disagreement every other table already has: raw SQL names the key `..._fkey`, Prisma names it after its columns. Nothing else moved - the table's index names are spelled at the 63 characters Postgres keeps, so no `renamed_index` was added (#710).",
-    "079 WP-15 T122-04 adds `accounting_stock_cutover_steps`, whose one foreign key to `accounting_stock_cutover_executions` moves `added_foreign_key` 58 -> 59 and `removed_foreign_key` 93 -> 94, the same pair the T122-01 mapping table moved in #715."
+    "079 WP-15 T122-04 adds `accounting_stock_cutover_steps`, whose one foreign key to `accounting_stock_cutover_executions` moves `added_foreign_key` 58 -> 59 and `removed_foreign_key` 93 -> 94, the same pair the T122-01 mapping table moved in #715.",
+    "2026-12-27 (079 WP-07 T067-01): `feature_grants` adds one foreign key to each of the two classes. Nothing else moves: the table's CHECK is a constraint Prisma cannot express but the diff does not report it, and its `id` carries no database default - the first draft's `DEFAULT gen_random_uuid()` was the one altered-column line, removed rather than baselined."
   ],
   "generatedWith": "prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma, run against PostgreSQL 19 locally and postgres:15-alpine in CI; the disagreement is naming and index shape, which neither server version changes",
   "classes": {
     "added_foreign_key": {
-      "count": 73,
-      "sha256": "6083f82ea76ab8216af06241a00248fc4dd9f23972c94b519dfadccf7ce031a5",
+      "count": 74,
+      "sha256": "1c6d8b392f3f5ae24d5c68659be61a6ca05166b7bf30c80da18c7823c7725a2f",
       "tables": [
         "accounting_asset_schedule_lines",
         "accounting_contract_schedule_lines",
@@ -62,6 +63,7 @@
         "einvoice_attempts",
         "einvoice_documents",
         "einvoice_units",
+        "feature_grants",
         "microbiology_samples",
         "procurement_order_approvals",
         "procurement_order_revision_lines",
@@ -84,8 +86,8 @@
       ]
     },
     "removed_foreign_key": {
-      "count": 108,
-      "sha256": "16372a7138d3fa5e2bd82a9b06074c90d4b41cc1912cca7798b3182b972952ac",
+      "count": 109,
+      "sha256": "858b81692f18c5a1d972009e4d858266b921062ce4d8fa64403b1532ae5c06a0",
       "tables": [
         "accounting_asset_schedule_lines",
         "accounting_compensation_versions",
@@ -115,6 +117,7 @@
         "einvoice_attempts",
         "einvoice_documents",
         "einvoice_units",
+        "feature_grants",
         "microbiology_samples",
         "procurement_order_approvals",
         "procurement_order_revision_lines",

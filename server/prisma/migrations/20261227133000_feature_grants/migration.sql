@@ -1,6 +1,6 @@
 -- 079 WP-07 T067-01: a capability a clinic holds by right rather than by plan (`data-model.md` §2, option B).
 CREATE TABLE "feature_grants" (
-    "id" UUID NOT NULL DEFAULT gen_random_uuid(),
+    "id" UUID NOT NULL,
     "organization_id" UUID NOT NULL,
     "feature_key" VARCHAR(80) NOT NULL,
     "kind" VARCHAR(20) NOT NULL,
