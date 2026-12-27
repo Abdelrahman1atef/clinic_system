@@ -270,8 +270,20 @@ jobs:
           # service's business, and this case is about the setup not stopping the clinic for a setting that can be set later.
           if ($null -eq (Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue)) { throw 'the recovery service was not installed, so the install did not complete' }
           # And nothing invented a destination on the way through.
+          # The message names what was invented, not only where it was written: a red that says the file exists sends the next person to read the whole
+          # document by hand, and "…: D:\clinic-backup" says which destination appeared and which writer seeded it (`seeded_from`) without printing a
+          # document that carries the installation's paths.
           $settings = Join-Path 'C:\ProgramData\Kelancare' 'Recovery\config.json'
-          if (Test-Path -LiteralPath $settings) { throw ('a backup destination was configured without being asked for: ' + $settings) }
+          if (Test-Path -LiteralPath $settings) {
+            $found = '<unreadable: ' + $settings + '>'
+            try {
+              $document = [IO.File]::ReadAllText($settings) | ConvertFrom-Json
+              $target = if ($null -eq $document.target) { '<null>' } else { [string]$document.target }
+              $found = 'target ' + $target + ', seeded_from ' + [string]$document.seeded_from
+            }
+            catch { $found = 'the document could not be read: ' + $_.Exception.Message }
+            throw ('a backup destination was configured without being asked for: ' + $settings + ' names ' + $found)
+          }
           Write-Host 'the install completed with no backup destination, and the log says so'
           exit 0
 
