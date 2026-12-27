@@ -786,7 +786,11 @@ Say '    the clinic can use its documents folder (the readiness answer names no 
 # Recovery the API is granted read on, and until that grant was applied the answer here was `unreadable` with `open-failed:EPERM` on every native
 # installation - a clinic that cannot tell whether it has backups. The body is the evidence: this is the API saying it opened the file itself, not a
 # script describing an ACL.
+# The record is at the top of the body on some answers and under `data` on others. The run of 2026-12-27 answered
+# `{"status":"success","data":{"status":"ready","backup":{"state":"fresh","age_seconds":8,...}}}`, so it is read from either shape rather than from the
+# one this row assumed first - the first version of it failed on a machine where the answer was exactly right, which is what a guessed shape buys.
 $backupAnswer = $healthAnswer.backup
+if ($null -eq $backupAnswer -and $null -ne $healthAnswer.data) { $backupAnswer = $healthAnswer.data.backup }
 if ($null -eq $backupAnswer -or $null -eq $backupAnswer.state) {
   Fail 7 'the readiness answer to carry the backup record' ([string]$answer.Content) 'The API reports how fresh the last backup is on every installation with a heartbeat path; a body without it means the answer changed shape, and this row cannot be skipped into passing.'
 }
