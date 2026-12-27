@@ -17,7 +17,7 @@ Companion to [`spec.md`](spec.md) and [`tasks.md`](tasks.md). Everything here is
 
 ## 2. OPS-05, the registration half · the platform knows which installation hosts which clinic
 
-1. A registration records the installation, the clinic, the actor and the time, and the platform can list it.
+1. A registration records the installation, the clinic, the actor and the time, and the platform can read it back by its identifier - `GET /platform/installations/:id`. **There is no list route**, so nothing enumerates registrations today: the three routes are `POST`, `GET /:id` and `DELETE /:id` (`platform-installation.routes.ts`), and T085 builds the platform view that will.
 2. A second registration from the same identity updates the row: one row, not two.
 3. A registration naming an identifier that was never minted is refused, and the refusal is audited with its actor and action. **There is no proof of possession at registration** - see the note below.
 4. A registration naming an identifier already registered to another clinic is refused.
