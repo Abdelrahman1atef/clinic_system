@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { disconnectDb, prisma, seedReferenceRows } from '../setup/db';
 import { runAsOrganization } from '../../src/shared/request-context';
@@ -187,5 +188,114 @@ describe('the writes that keep it true (079 WP-16 T101-01)', () => {
 
     expect(await c.allocatedAt(c.shelf.id)).toBe(3000n);
     expect(await c.reconcile()).toEqual({ checked: 1, balanced: 1, differences: [] });
+  });
+});
+
+/** The transaction with every read and write of a shelf or its store written down, so a case can say how many a write made. */
+const countingShelves = (tx: Prisma.TransactionClient) => {
+  const calls: string[] = [];
+  const watched = (model: string, delegate: object) => new Proxy(delegate, {
+    get: (target, operation) => {
+      const call = Reflect.get(target, operation) as unknown;
+      if (typeof call !== 'function') return call;
+      return (...args: unknown[]) => { calls.push(`${model}.${String(operation)}`); return Reflect.apply(call, target, args); };
+    },
+  });
+  const counted = new Proxy(tx, {
+    get: (target, name) => {
+      const value = Reflect.get(target, name) as unknown;
+      if (name === 'storageLocation' || name === 'warehouse') return watched(name, value as object);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  return { tx: counted, calls };
+};
+
+describe('a receipt asks where its lines land once, not once per line (#863)', () => {
+  type Clinic = Awaited<ReturnType<typeof clinic>>;
+  const receiveLines = (c: Clinic, key: string, shelves: Array<string | undefined>) => asClinic(c.organization.id, async (tx) => {
+    const counted = countingShelves(tx);
+    const receipt = await receiveStock(counted.tx, {
+      organizationId: c.organization.id, actorId: c.owner.id, idempotencyKey: `receipt-${key}`,
+      body: { supplier_id: c.supplier.id, branch_id: c.branch.id, receipt_number: key, received_on: '2026-12-01',
+        lines: shelves.map((storage_location_id) => ({ item_id: c.item.id, quantity_milli: '1000', unit_cost_minor: '1500', ...(storage_location_id ? { storage_location_id } : {}) })) },
+    });
+    return { receipt, calls: counted.calls };
+  });
+
+  it('reads the shelves as often for 200 lines as for one, whether the lines name a shelf or leave it to the branch', async () => {
+    const c = await clinic('Long receipt');
+    const one = await receiveLines(c, 'ONE', [undefined]);
+    const many = await receiveLines(c, 'MANY', Array<undefined>(200).fill(undefined));
+    // The control: a count of nothing would agree with itself whatever the code did.
+    expect(one.calls.length).toBeGreaterThan(0);
+    expect(many.calls).toEqual(one.calls);
+
+    const named = await receiveLines(c, 'NAMED', Array.from({ length: 200 }, (_, index) => (index % 2 ? c.shelf.id : c.second.id)));
+    expect(named.calls).toEqual(['storageLocation.findMany']);
+    expect(await c.allocatedAt(c.second.id)).toBe(100_000n);
+    expect(await c.reconcile()).toEqual({ checked: 1, balanced: 1, differences: [] });
+  });
+
+  it('puts each line where it says, when some name a shelf, one spells it in capitals and some name none', async () => {
+    const c = await clinic('Mixed receipt');
+    await receiveLines(c, 'MIXED', [c.shelf.id, c.shelf.id.toUpperCase(), c.second.id, undefined]);
+
+    const rows = await prisma.accountingStockAllocation.findMany({ where: { organization_id: c.organization.id }, select: { quantity_milli: true } });
+    expect(rows.reduce((sum, row) => sum + row.quantity_milli, 0n)).toBe(4000n);
+    expect(await c.allocatedAt(c.shelf.id)).toBeGreaterThanOrEqual(2000n);
+    expect(await c.allocatedAt(c.second.id)).toBeGreaterThanOrEqual(1000n);
+    expect(await c.reconcile()).toEqual({ checked: 1, balanced: 1, differences: [] });
+  });
+
+  it('refuses the whole receipt when only its last line names a shelf that is not there, and stores none of it', async () => {
+    const c = await clinic('One bad line');
+    await expect(receiveLines(c, 'BAD', [c.shelf.id, undefined, '00000000-0000-4000-8000-000000000000'])).rejects.toMatchObject({
+      details: [{ field: 'storage_location_id', key: 'accounting.storage_location_not_found' }] });
+    expect(await prisma.accountingStockReceipt.count({ where: { organization_id: c.organization.id } })).toBe(0);
+    expect(await c.allocatedAt(c.shelf.id)).toBe(0n);
+  });
+});
+
+describe('a retry is the same request only when it names the same shelf', () => {
+  const conflict = { status: 409, messageKey: 'accounting.idempotency_conflict' };
+
+  it('replays a receipt to the same shelf and refuses the same key for another one, which used to be answered as done', async () => {
+    const c = await clinic('Receipt retried');
+    await c.receive('1000', c.shelf.id, 'RETRY');
+
+    expect(await c.receive('1000', c.shelf.id, 'RETRY')).toMatchObject({ replayed: true });
+    await expect(c.receive('1000', c.second.id, 'RETRY')).rejects.toMatchObject(conflict);
+    await expect(c.receive('1000', undefined, 'RETRY')).rejects.toMatchObject(conflict);
+    expect(await c.allocatedAt(c.shelf.id)).toBe(1000n);
+    expect(await c.allocatedAt(c.second.id)).toBe(0n);
+  });
+
+  it('holds a movement to the shelf it leaves and a transfer to the shelf it arrives on', async () => {
+    const c = await clinic('Movement retried');
+    await c.receive('5000', c.shelf.id);
+    await c.move('consumption', '1000', c.shelf.id);
+    expect(await c.move('consumption', '1000', c.shelf.id)).toMatchObject({ replayed: true });
+    await expect(c.move('consumption', '1000', c.second.id)).rejects.toMatchObject(conflict);
+
+    const target = await prisma.branch.create({ data: { organization_id: c.organization.id, name: 'Second', code: 'B2' } });
+    const actor = { id: c.owner.id, organization_id: c.organization.id };
+    const store = await asClinic(c.organization.id, () => warehouse.create({ branch_id: target.id, code: 'MAIN', name: 'Main store' }, actor, meta));
+    const near = await asClinic(c.organization.id, () => warehouse.createLocation({ warehouse_id: store.id, code: 'B1', name: 'Near' }, actor, meta));
+    const far = await asClinic(c.organization.id, () => warehouse.createLocation({ warehouse_id: store.id, code: 'B2', name: 'Far' }, actor, meta));
+    const to = (shelf: string) => ({ target_branch_id: target.id, target_storage_location_id: shelf });
+    await c.move('transfer', '2000', c.shelf.id, to(near.id));
+    expect(await c.move('transfer', '2000', c.shelf.id, to(near.id))).toMatchObject({ replayed: true });
+    await expect(c.move('transfer', '2000', c.shelf.id, to(far.id))).rejects.toMatchObject(conflict);
+    expect(await c.allocatedAt(near.id)).toBe(2000n);
+  });
+
+  it('keeps the fingerprint of a receipt that names no shelf, so a retry that crosses an update is still a retry', async () => {
+    const c = await clinic('Fingerprint');
+    await c.receive('1000', undefined, 'OLD');
+    const before = { supplier_id: c.supplier.id, branch_id: c.branch.id, receipt_number: 'OLD', received_on: '2026-12-01',
+      lines: [{ item_id: c.item.id, quantity_milli: '1000', unit_cost_minor: '1500', lot_number: null, expires_on: null }] };
+    const stored = await prisma.accountingStockReceipt.findFirstOrThrow({ where: { organization_id: c.organization.id }, select: { request_hash: true } });
+    expect(stored.request_hash).toBe(createHash('sha256').update(JSON.stringify(before)).digest('hex'));
   });
 });
