@@ -38,6 +38,7 @@
   LangString MsgPayloadDamaged ${LANG_ENGLISH} "KelanCare is installed, but the clinic could not be started.$\r$\n$\r$\nThe setup found that a file it carries is missing or incomplete, before it changed anything on this machine. That is a fault in the file you downloaded, not in your computer.$\r$\n$\r$\nDownload the setup again, and if it says the same thing send us this message - there is a log in your temporary folder ($TEMP) named native-stack-*.log."
   LangString MsgPayloadDamaged ${LANG_ARABIC} "تم تثبيت KelanCare، لكن تعذّر تشغيل العيادة.$\r$\n$\r$\nوجد التثبيت أن ملفًا مما يحمله ناقص أو غير مكتمل، قبل أن يغيّر أي شيء على هذا الجهاز. الخلل في الملف الذي نزّلته، لا في جهازك.$\r$\n$\r$\nنزّل التثبيت مرة أخرى، وإن ظهرت الرسالة نفسها فأرسلها إلينا - يوجد سجل في المجلد المؤقت لديك ($TEMP) باسم native-stack-*.log."
 
+
   LangString MsgInstallerBlocked ${LANG_ENGLISH} "KelanCare is installed, but the clinic could not be started.$\r$\n$\r$\nThe setup could not run the program that installs it - Windows did not let it start. Nothing on this machine was changed.$\r$\n$\r$\nRestart the computer and run the setup again. If it says the same thing, send us this message."
   LangString MsgInstallerBlocked ${LANG_ARABIC} "تم تثبيت KelanCare، لكن تعذّر تشغيل العيادة.$\r$\n$\r$\nلم يستطع التثبيت تشغيل البرنامج الذي يثبّت العيادة - لم يسمح له Windows بالبدء. لم يتغيّر أي شيء على هذا الجهاز.$\r$\n$\r$\nأعد تشغيل الكمبيوتر ثم شغّل التثبيت مرة أخرى. وإن ظهرت الرسالة نفسها فأرسلها إلينا."
 
