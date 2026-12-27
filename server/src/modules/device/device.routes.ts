@@ -5,7 +5,7 @@ import { rateLimit } from '../../middleware/rate-limit.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { clientIp } from '../../shared/request-meta';
 import * as controller from './device.controller';
-import { validateJoin } from './device.validator';
+import { validateDeviceId, validateJoin } from './device.validator';
 
 /**
  * 079 WP-04 T132-01 (multi-device): the machines a clinic admits.
@@ -22,6 +22,6 @@ router.post('/join', joinLimit, validateJoin, validateRequest, controller.join);
 router.use(authenticate);
 router.post('/pairing-codes', requirePermission('organization', 'write'), controller.mint);
 router.get('/', requirePermission('organization', 'write'), controller.list);
-router.delete('/:id', requirePermission('organization', 'write'), controller.revoke);
+router.delete('/:id', requirePermission('organization', 'write'), validateDeviceId, validateRequest, controller.revoke);
 
 export default router;

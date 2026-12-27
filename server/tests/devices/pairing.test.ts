@@ -95,4 +95,38 @@ describe('079 WP-04 T132-01: pairing a second machine', () => {
     expect(second).toBeNull();
     expect(await prisma.clinicDevice.count({ where: { organization_id: ctx.organizationId } })).toBe(1);
   });
+
+  /**
+   * Revoking is the button pressed when a laptop is gone. It must not depend on the machine answering - a revoke that fails because the machine is
+   * the one that was stolen fails at the worst possible moment - so the row is the whole of it, and a machine that never finished joining (its row
+   * is there, its name is there, it was never handed a working session) is revoked the same way as one that did.
+   */
+  describe('revoking a machine', () => {
+    const seedDevice = async (name: string) =>
+      runAsOrganization(ctx.organizationId, () =>
+        prisma.clinicDevice.create({ data: { organization_id: ctx.organizationId, name, root_fingerprint: `sha256:${'0'.repeat(64)}` } })
+      );
+
+    it('revokes a machine that never finished joining, without asking it anything', async () => {
+      const device = await seedDevice('Half-joined laptop');
+      const result = await service.revoke(device.id, ctx.organizationId);
+      expect(result.id).toBe(device.id);
+      const row = await prisma.clinicDevice.findFirstOrThrow({ where: { id: device.id } });
+      expect(row.revoked_at).not.toBeNull();
+    });
+
+    it('answers a second tap with the first tap, instead of a conflict', async () => {
+      const device = await seedDevice('Stolen laptop');
+      const first = await service.revoke(device.id, ctx.organizationId);
+      const second = await service.revoke(device.id, ctx.organizationId, new Date(Date.now() + 60_000));
+      expect(second.revoked_at?.getTime()).toBe(first.revoked_at?.getTime());
+      const rows = await prisma.clinicDevice.findMany({ where: { id: device.id } });
+      expect(rows).toHaveLength(1);
+    });
+
+    it('refuses an id this clinic does not hold, as a 404 and not a 409', async () => {
+      // An id no clinic holds: there is nothing to have conflicted with, and a 409 here would read to the person on the phone as "try again".
+      await expect(service.revoke('00000000-0000-4000-8000-000000000000', ctx.organizationId)).rejects.toMatchObject({ status: 404 });
+    });
+  });
 });
