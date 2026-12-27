@@ -243,18 +243,74 @@ jobs:
       # The installation, from the payload alone: no checkout, no Node.js, no Git, no Docker. `install-host.ps1` is the file the installer runs, so
       # what is proved here is what a clinic's machine will do. The PATH is the one the step above emptied, passed again because each step starts
       # from the job's environment.
-      - name: a fresh install without a backup destination is refused before services are installed
+      # #916: the destination is a setting, not a precondition of installing the product. This step used to assert the refusal - exit 13 and the sentence
+      # that went with it - and that refusal was the defect: the page tells the operator the two boxes may be left empty, and the setup then stopped at
+      # the end of the run, after every file was written and after the wizard was gone, so the only way forward was the whole wizard again to fix one
+      # field. What it asserts now is the install that is supposed to happen, and the two places the operator learns about it afterwards.
+      - name: a fresh install with no backup destination installs, and says so
         shell: powershell
-        timeout-minutes: 5
+        timeout-minutes: 45
+        env:
+          PATH: 'C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Program Files\PowerShell\7'
         run: |
           $ErrorActionPreference = 'Stop'
           $payload = 'D:\payload'
+          $log = Join-Path $env:TEMP 'kelancare-setup.log'
+          if (Test-Path -LiteralPath $log) { Remove-Item -LiteralPath $log -Force }
           $output = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $payload 'install-host.ps1') -PayloadRoot $payload | Out-String
           $code = $LASTEXITCODE
-          if ($code -ne 13 -or $output -notmatch 'A backup destination is required') { throw ('expected a missing-destination refusal, got exit ' + $code + ': ' + $output) }
-          if (Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue) { throw 'the recovery service was registered without a destination' }
-          if (Get-Service -Name 'kelancare-postgres' -ErrorAction SilentlyContinue) { throw 'the native stack ran before rejecting the missing destination' }
-          Write-Host 'setup refused the missing destination before installing services'
+          if ($code -ne 0) { throw ('the install with no backup destination did not complete: exit ' + $code + ' - ' + $output) }
+          # The sentence a person reads in the log afterwards, and the reason this case exists: nothing is silent about the missing destination.
+          $logText = ''
+          if (Test-Path -LiteralPath $log) { $logText = Get-Content -LiteralPath $log -Raw }
+          if ($logText -notmatch 'no backup destination: the service is installed and makes no backups') {
+            throw ('the setup log does not say the installation has no destination: ' + $logText)
+          }
+          # Installed, not refused: the service exists. Its own state is not asserted - whether it can start with no recipient and no destination is the
+          # service's business, and this case is about the setup not stopping the clinic for a setting that can be set later.
+          if ($null -eq (Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue)) { throw 'the recovery service was not installed, so the install did not complete' }
+          # And nothing invented a destination on the way through.
+          $settings = Join-Path 'C:\ProgramData\Kelancare' 'Recovery\config.json'
+          if (Test-Path -LiteralPath $settings) { throw ('a backup destination was configured without being asked for: ' + $settings) }
+          Write-Host 'the install completed with no backup destination, and the log says so'
+          exit 0
+
+      # #916: and the machine goes back to nothing, because the step below is named "the clinic, installed from the payload" and has to still be a first
+      # install. A case that quietly became install-over-existing would test the upgrade path under a name that says the opposite, and duplicate the lane
+      # that already covers upgrades. Every removal is read back rather than assumed: a reset that half-worked would surface three steps later as a
+      # mysterious failure in a case that had nothing to do with it.
+      - name: the machine is put back to nothing
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $services = @('clinic-recovery', 'clinic-gateway', 'clinic-worker', 'clinic-api', 'kelancare-postgres')
+          $roots = @('C:\Program Files\KelanCare', 'C:\ProgramData\Kelancare')
+          foreach ($name in $services) {
+            $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+            if ($null -eq $service) { continue }
+            if ($service.Status -ne 'Stopped') { Stop-Service -Name $name -Force -ErrorAction SilentlyContinue }
+            & sc.exe delete $name | Out-Null
+          }
+          foreach ($dir in $roots) {
+            if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
+          }
+          # `sc delete` is asynchronous: the service object goes when the SCM gets to it.
+          $waited = 0
+          while ($waited -lt 30) {
+            $left = @($services | Where-Object { Get-Service -Name $_ -ErrorAction SilentlyContinue })
+            if ($left.Count -eq 0) { break }
+            Start-Sleep -Seconds 3
+            $waited = $waited + 3
+          }
+          foreach ($name in $services) {
+            if (Get-Service -Name $name -ErrorAction SilentlyContinue) { throw ('the machine was not put back: ' + $name + ' is still registered') }
+          }
+          foreach ($dir in $roots) {
+            if (Test-Path -LiteralPath $dir) { throw ('the machine was not put back: ' + $dir + ' is still there') }
+          }
+          # The hosts entry and the certificate the trust-root step wrote are left alone on purpose: both are re-written idempotently by the next
+          # install, and removing a machine certificate by name to tidy a runner is a worse risk than the one it removes.
+          Write-Host 'no services and no clinic data: the next step installs on a machine that has nothing'
           exit 0
 
       - name: the clinic, installed from the payload
