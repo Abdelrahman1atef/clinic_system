@@ -60,6 +60,11 @@ export interface StatusReport {
   settings: { file: string; target: string | null; source: 'config.json' | 'env' | 'none'; updated_at: string | null; updated_by: string | null; error: string | null };
   /** What the product has asked for and not yet had answered. A queue that is not moving is visible here rather than inferred from a blank screen. */
   requests: { directory: string; pending: number; expired: number; last: { request_id: string; operation: string; state: string; reason: string | null; decided_at: string } | null };
+  /**
+   * #960: what the backup disk keeps - the counts, the dates kept and every removal with its reason. The same record the published status carries, in the
+   * answer an operator gets from `clinic-recovery status`, so the two surfaces cannot say different things about how far back the safety net reaches.
+   */
+  retention: RecoveryState['retention'];
 }
 
 const ageSeconds = (from: string | null, now: Date): number | null => {
@@ -133,6 +138,7 @@ export const buildStatus = (input: StatusInput): StatusReport => {
         ? { request_id: lastRequest.request_id, operation: lastRequest.operation, state: lastRequest.state, reason: lastRequest.reason, decided_at: lastRequest.decided_at }
         : null,
     },
+    retention: input.read.state?.retention ?? null,
   };
   report.exit_code = exitCodeFor(report);
   return report;
@@ -219,6 +225,21 @@ export const formatStatus = (report: StatusReport): string => {
     const last = report.requests.last;
     lines.push(
       `  requests: ${report.requests.pending} waiting${report.requests.expired > 0 ? `, ${report.requests.expired} expired` : ''}${last ? `; last ${last.operation} ${last.state} at ${last.decided_at}${last.reason ? ` (${last.reason})` : ''}` : ''}`,
+    );
+  }
+  // #960: the same facts the published document carries, in the sentence form an operator reads on the machine. "How far back can we go" is a question
+  // about the safety net, so it is answered without opening a JSON file.
+  const retention = report.retention;
+  if (retention) {
+    const removed = retention.removed.length;
+    lines.push(
+      `  backup disk: keeps ${retention.counts.hourly} hourly and ${retention.counts.daily} daily` +
+        (retention.policy.hourly !== retention.counts.hourly || retention.policy.daily !== retention.counts.daily
+          ? ` (policy ${retention.policy.hourly}/${retention.policy.daily}, floor ${retention.policy.minCopies})`
+          : '') +
+        `; ${removed === 0 ? 'nothing was removed' : `${removed} removed`}` +
+        (removed > 0 ? `, oldest ${retention.removed[0].taken_at} by ${retention.removed[0].reason}` : '') +
+        (retention.size.floorReached ? '; the size cap stopped at the floor, so the disk is still over it' : ''),
     );
   }
   if (report.next_due_at) lines.push(`  next run: ${report.next_due_at}`);
