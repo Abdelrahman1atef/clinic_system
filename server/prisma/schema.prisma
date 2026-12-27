@@ -4860,7 +4860,9 @@ model FeatureGrant {
   created_by      String?   @db.Uuid
   created_at      DateTime  @default(now()) @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  // No `onDelete` on purpose: the model is KEEP, so a deleted clinic's tombstone has to be able to answer what it held by right. `Subscription`, the other
+  // KEEP models and the export all assume the row outlives the clinic; a cascade here would be the one place that disagreed.
+  organization Organization @relation(fields: [organization_id], references: [id])
 
   @@unique([organization_id, feature_key, scope, revision])
   @@index([organization_id, feature_key])

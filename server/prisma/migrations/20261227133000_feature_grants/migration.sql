@@ -19,12 +19,14 @@ CREATE TABLE "feature_grants" (
     CONSTRAINT "feature_grants_pkey" PRIMARY KEY ("id")
 );
 
--- Only a permanent grant may be unbounded, so the nullable column cannot become a shortcut for "an override without an expiry".
+-- Both directions, because one direction leaves a contradiction legal: a permanent grant has no expiry, and only a permanent grant may lack one. The
+-- nullable column therefore cannot become a shortcut for "an override without an expiry", and "permanent until March" cannot exist.
 ALTER TABLE "feature_grants" ADD CONSTRAINT "feature_grants_permanent_only_unbounded"
-    CHECK ("kind" = 'permanent' OR "ends_at" IS NOT NULL);
+    CHECK (("kind" = 'permanent') = ("ends_at" IS NULL));
 
+-- No cascade: this table is KEEP, so the row outlives the clinic the tombstone still has to describe. The export runs before the delete.
 ALTER TABLE "feature_grants" ADD CONSTRAINT "feature_grants_organization_id_fkey"
-    FOREIGN KEY ("organization_id") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+    FOREIGN KEY ("organization_id") REFERENCES "organizations"("id") ON UPDATE CASCADE;
 
 CREATE UNIQUE INDEX "feature_grants_organization_id_feature_key_scope_revision_key"
     ON "feature_grants"("organization_id", "feature_key", "scope", "revision");

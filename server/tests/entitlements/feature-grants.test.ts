@@ -73,10 +73,42 @@ describe('079 WP-07 T067-01: a clinic keeps what it bought', () => {
     const after = await entitlementRepository.findStamp(ctx.organizationId);
     expect(after).not.toBe(before);
 
-    // Superseding it is a change too: the row that replaced it is what the resolver reads, and the old row leaving the live set moves the stamp.
+    // Superseding it is a change too: the row that replaced it is what the resolver reads, and the old row leaving the live set moves the stamp. The
+    // replacement is a real row - a branch allowance, a different scope, so the one-live-per-scope index allows both until the old one is superseded.
     const live = await prisma.featureGrant.findFirstOrThrow();
-    await prisma.featureGrant.update({ where: { id: live.id }, data: { superseded_by: '00000000-0000-0000-0000-000000000000' } });
+    const replacement = await prisma.featureGrant.create({
+      data: {
+        organization_id: ctx.organizationId,
+        feature_key: 'core.billing',
+        kind: 'permanent',
+        scope: 'branch_allowance',
+        origin: 'manual',
+        reason: 'the branch that bought it',
+      },
+    });
+    await prisma.featureGrant.update({ where: { id: live.id }, data: { superseded_by: replacement.id } });
     expect(await entitlementRepository.findStamp(ctx.organizationId)).not.toBe(after);
+  });
+
+  it('buys capability inside the rules - the specialty and the flag still decide', async () => {
+    // The specialty half at the resolver's own level, because every clinic in this database is seeded with the one specialty that exists: a grant on a
+    // dentistry module, with no specialty in the inputs, is bought and still not entitled. Pure inputs, so the case states the rule rather than the seed.
+    const withoutSpecialty = entitlementService.compute(
+      { planKeys: [], grants: [{ key: 'dental.chart', ends_at: null }], overrides: [], specialties: [], flags: [] },
+      new Date(),
+      'hosted'
+    );
+    expect(withoutSpecialty.modules).not.toContain('dental.chart');
+    expect(withoutSpecialty.sources['dental.chart'].specialty).toBe(false);
+
+    // The flag half against the database: a global flag that is off withholds a granted module, and turning it on is what entitles it - which is the
+    // difference between a purchase and a bypass.
+    await prisma.featureFlag.create({ data: { key: 'core.billing', default_enabled: false } });
+    await grant(ctx.organizationId, 'core.billing');
+    expect((await entitlementService.resolve(ctx.organizationId, 'hosted')).modules).not.toContain('core.billing');
+    await prisma.featureFlag.update({ where: { key: 'core.billing' }, data: { default_enabled: true } });
+    expect((await entitlementService.resolve(ctx.organizationId, 'hosted')).modules).toContain('core.billing');
+    await prisma.featureFlag.deleteMany();
   });
 
   it('is invisible to another clinic', async () => {

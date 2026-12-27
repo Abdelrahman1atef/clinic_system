@@ -28,6 +28,10 @@ export const findInputs = async (organization_id: string, now: Date) => {
     bypassPrisma.featureGrant.findMany({
       where: {
         organization_id,
+        // `scope` is part of the grant's meaning (`data-model.md` §2): an allowance or a device-scoped right is not a clinic-wide capability, and reading
+        // one as though it were would hand the whole clinic what was sold to one branch. The resolver understands clinic-wide today, and says so here
+        // rather than by omission.
+        scope: 'organization',
         superseded_by: null,
         starts_at: { lte: now },
         OR: [{ ends_at: null }, { ends_at: { gt: now } }],
@@ -80,7 +84,7 @@ export const findStamp = async (organization_id: string): Promise<string> => {
         WHERE os.organization_id = ${organization_id}::uuid),
       (SELECT coalesce(string_agg(md5(key) || ':' || default_enabled::text || ':' || coalesce(starts_at::text, '-'), ',' ORDER BY md5(key)), '')
          FROM feature_flags),
-      (SELECT coalesce(string_agg(md5(feature_key) || ':' || coalesce(ends_at::text, '-') || ':' || revision::text, ',' ORDER BY md5(feature_key)), '')
+      (SELECT coalesce(string_agg(md5(feature_key) || ':' || scope || ':' || coalesce(ends_at::text, '-') || ':' || revision::text, ',' ORDER BY md5(feature_key)), '')
          FROM feature_grants WHERE organization_id = ${organization_id}::uuid AND superseded_by IS NULL)
     ) AS stamp`;
   return rows[0]?.stamp ?? '';
