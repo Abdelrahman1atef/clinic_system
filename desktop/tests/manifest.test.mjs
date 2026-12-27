@@ -428,6 +428,29 @@ test('the clinic page asks the database whether an Owner exists, and a silent in
   assert.match(nsh, /!macro customUnInstall[\s\S]*?Delete "\$\{OWNER_MARKER\}"/);
   // The silent run with no values writes its line, and then says it failed: a setup that installs a clinic nobody can sign in to has not succeeded.
   assert.match(nsh, /a silent install was given no answers, in the environment or in a file beside the setup"[\s\S]{0,200}?SetErrorLevel 1/);
+  // #944: and "is a clinic already on this machine" is asked in `.onInit`, before the run writes the configuration, not in `CreateOwnerStep` after it has.
+  // The host install writes `${CLINIC_ENV}` itself, so the test there was true on every machine - a first install took the repair path, `appoint-owner`
+  // refused with "this installation holds no clinic", and no clinic was created on a clean machine at all.
+  assert.match(nsh, /\$ClinicEnvAtStart ""[\s\S]{0,200}?StrCpy \$ClinicEnvAtStart "1"/);
+  assert.match(nsh, /!macro customInit[\s\S]*?\$ClinicEnvAtStart "1"[\s\S]*?Call RequireSetupElevation/);
+  assert.match(nsh, /\$ClinicEnvAtStart == "1"[\s\S]{0,300}?StrCpy \$ClinicAppointOnly "1"/);
+  assert.doesNotMatch(nsh, /\$\{FileExists\} "\$\{CLINIC_ENV\}"[\s\S]{0,300}?StrCpy \$ClinicAppointOnly "1"/);
+  // The three ways this step can end with no clinic say so in the exit code as well as in the result file: an exit 0 on a machine with no clinic is what
+  // let the run report success and fail three steps later, in checks that had nothing to do with the cause.
+  // One branch at a time, not a window of characters: a window wide enough to reach the next branch's `SetErrorLevel` passes on a branch that has none,
+  // which is the defect this is here to catch. The step is split where its branches begin.
+  const step = nsh.slice(nsh.indexOf('Function CreateOwnerStep'), nsh.indexOf('FunctionEnd', nsh.indexOf('Function CreateOwnerStep')));
+  const branches = step.split(/\$\{(?:Else|ElseIf)\}/);
+  const clinicFailures = [
+    'creating it did not finish within five minutes',
+    'the runtime or create-owner.ps1 was missing',
+    'create-owner.ps1 exited $0, and it said:',
+  ];
+  for (const line of clinicFailures) {
+    const branch = branches.find((chunk) => chunk.includes('clinic: not created - ' + line));
+    assert.ok(branch !== undefined, 'the step has a branch that says: ' + line);
+    assert.match(branch, /SetErrorLevel [1-9]/, line + ' sets a non-zero exit level in its own branch');
+  }
   // The result file is one handle (nothing re-opens it, which is what corrupted it), and every write pushes its buffer out: a setup killed half way
   // through still leaves what it had reached, which is the only reason the file exists.
   // Either spelling of the write: the line reaches the file and its buffer is pushed out. **The file is UTF-16 now**, because `FileWrite` converts to the

@@ -37,6 +37,7 @@ const PRISMA_ALLOWED = [
   /^cli\/(platform-(bootstrap|reset-factor)|rewrap-secrets)\.ts$/, // 027 (R5): standalone CLI entry points — $disconnect() on exit, same as bootstrap.ts
   /^cli\/(db-roles|rls-check|identity-check)\.ts$/, // 035 (R8): identity-check reads counts the same way; 028 (R1): creates the application roles through the owner connection (its own PrismaClient) — a standalone CLI entry point
   /^cli\/bootstrap\.ts$/, // 026 (R10): standalone CLI entry point — $disconnect() on exit, same as server.ts
+  /^cli\/appoint-owner\.ts$/, // #920/#743: standalone CLI entry point — it reads the clinic through `withBypass` and writes through the user and role repositories, and takes the client for one reason: `$disconnect()` on exit, the same as bootstrap.ts
   /^cli\/verify-restore\.ts$/, // 026 (R20): the restore-drill CLI reads table counts and storage keys through config/db.ts's repository-free helpers
   /^cli\/cutover-run\.ts$/, // 079 (T122-05): standalone CLI entry point - the cutover runner's only caller in the tree, argument parsing and an exit code around one service call
   /^cli\/cutover-drill-fixture\.ts$/, // 079 (T122-05): standalone CLI entry point for the rollback drill - it seeds one organisation through the real services so the drill has a book to cut over; nothing in the application calls it
