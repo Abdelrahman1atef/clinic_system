@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import ConnectionBanner from '../../layout/ConnectionBanner';
+import AuthLayout from '../../layout/AuthLayout';
 import { __resetConnectionForTests, setServiceOk, setServiceRestarting, setServingSavedData } from '../../api/connection';
 import { switchLanguage } from '../setup';
 
@@ -85,4 +86,18 @@ describe('<ConnectionBanner>', () => {
     act(() => setServiceRestarting());
     expect(screen.getByText(/غير متاحة مؤقتًا/)).toBeInTheDocument();
   });
+  // Issue #950: the banner used to live only inside `AppShell`, which nobody signed out ever reaches - so the screen that was
+  // blank this morning had nowhere to say the service was not answering. It is on the sign-in card now.
+  it('is on the sign-in screen, where the blank page was', () => {
+    render(
+      <AuthLayout title="Sign in">
+        <div />
+      </AuthLayout>
+    );
+    expect(screen.queryByText(/temporarily unavailable/i)).toBeNull();
+    act(() => setServiceRestarting());
+    expect(screen.getByText(/temporarily unavailable/i)).toBeInTheDocument();
+    act(() => setServiceOk());
+  });
+
 });

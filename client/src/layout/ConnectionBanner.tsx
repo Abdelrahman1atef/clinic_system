@@ -8,9 +8,10 @@ const SERVICE_RECOVERY_DELAY_MS = 1000;
 /**
  * 026 (R28, D17, FR-041): a bar above the page — *No connection* while the browser is offline (it takes
  * priority: the service may be perfectly fine, the browser just has no network), else *Service restarting*
- * after no response or a 502/503/504. `AppShell` mounts it once, above every route.
+ * after no response or a 502/503/504. `AppShell` mounts it once above every signed-in route, and `AuthLayout` above the
+ * sign-in card - the screen that used to sit blank while the API said nothing (issue #950).
  */
-export default function ConnectionBanner() {
+export default function ConnectionBanner({ className = '' }: { className?: string } = {}) {
   const { t } = useTranslation();
   const { online, service, data } = useConnection();
   const [showRestarting, setShowRestarting] = useState(service === 'restarting');
@@ -28,7 +29,7 @@ export default function ConnectionBanner() {
 
   if (!online) {
     return (
-      <div data-app-chrome>
+      <div data-app-chrome className={className}>
         <Alert variant="warning" className="rounded-none">
           {t('connection.offline')}
         </Alert>
@@ -37,7 +38,7 @@ export default function ConnectionBanner() {
   }
   if (showRestarting) {
     return (
-      <div data-app-chrome>
+      <div data-app-chrome className={className}>
         <Alert variant="warning" className="rounded-none">
           {t('connection.restarting')}
         </Alert>
@@ -49,7 +50,7 @@ export default function ConnectionBanner() {
   // same way, so telling someone their typing is safe is how it gets lost twice.
   if (data === 'saved') {
     return (
-      <div data-app-chrome>
+      <div data-app-chrome className={className}>
         <Alert variant="warning" className="rounded-none">
           {t('connection.saved_data')}
         </Alert>
