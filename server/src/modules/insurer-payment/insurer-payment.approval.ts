@@ -16,6 +16,7 @@ import * as queryRepo from './insurer-payment.approval.repository';
 import { allowedBranchIds, worksIn } from '../branch/branch.service';
 import { RECEIVABLE_STATUSES } from './insurer-payment.constants';
 import { invalidateDashboard } from '../../shared/cache';
+import { captureInsurerPaymentAllocation, captureInsurerPaymentMovement } from '../accounting/accounting.service';
 
 type Actor = invoiceService.Actor;
 type EffectiveGrants = NonNullable<Awaited<ReturnType<typeof effectivePermissions>>>;
@@ -324,6 +325,9 @@ export const decideReversalRequest = async (id: string, actor: Actor, action: 'a
     const reversedAt = new Date();
     if (!(await paymentRepo.markReversed(tx, payload.insurer_payment_id, { reversed_at: reversedAt, reversed_by: actor.id, reversal_reason: row.reason })).count) throw conflict('billing.insurer_payment_reversed');
     for (const item of payload.allocations) await invoiceService.settle(tx, item.invoice_id);
+    // #974: the books reverse with the payment, as they do on the direct route. Every invoice was held to the episode's branch above.
+    await captureInsurerPaymentMovement(tx, await paymentRepo.findPayment(payload.insurer_payment_id, tx),
+      allocations.map((item) => ({ invoice_id: item.invoice_id, branch_id: episode.branch_id, amount: item.amount })), reversedAt);
     if (!(await financialRequests.markExecuted(tx, actor.organization_id, id, payload.insurer_payment_id))) throw conflict('billing.manual_credit_stale');
     await audit.recordWithin(tx, { organization_id: actor.organization_id, branch_id: row.branch_id, user_id: actor.id, action: 'update', entity_type: 'care_episode', entity_id: row.episode_id, description: 'insurer reversal approved and executed', changes: { request_id: { before: id, after: 'executed' }, insurer_payment_id: { before: payload.insurer_payment_id, after: 'reversed' } } });
     await audit.recordWithin(tx, { organization_id: actor.organization_id, branch_id: payments[0].branch_id, user_id: actor.id, action: 'update', entity_type: 'insurer_payment', entity_id: payload.insurer_payment_id, description: 'insurer payment reversed through approved visit request', changes: { reversed_at: { before: null, after: reversedAt }, reversal_reason: { before: null, after: row.reason } } });
@@ -409,11 +413,16 @@ export const decideAllocationRequest = async (id: string, actor: Actor, action: 
     if (amount + toUnits(existing._sum.amount?.toString() ?? '0') > toUnits(source.amount)) throw conflict('billing.financial_request_stale');
     await financialRequests.expirePending(tx, actor.organization_id, id);
     if (row.status !== 'pending' || !(await financialRequests.approveForExecution(tx, actor.organization_id, id, actor.id, reason?.trim() || null))) throw conflict('billing.manual_credit_stale');
+    const allocated: Array<{ invoice_id: string; branch_id: string; amount: { toString(): string } }> = [];
     for (const item of payload.allocations) {
       await paymentRepo.createAllocation(tx, { insurer_payment_id: source.id, invoice_id: item.invoice_id, amount: money(item.amount) });
       await invoiceService.settle(tx, item.invoice_id);
-      branches.add((await invoiceRepo.findPlain(tx, item.invoice_id)).branch_id);
+      const { branch_id } = await invoiceRepo.findPlain(tx, item.invoice_id);
+      branches.add(branch_id);
+      allocated.push({ invoice_id: item.invoice_id, branch_id, amount: money(item.amount) });
     }
+    // #974: the receipt was recorded as unapplied, and this is what applies it in the books.
+    await captureInsurerPaymentAllocation(tx, await paymentRepo.findPayment(source.id, tx), allocated, new Date());
     if (!(await financialRequests.markExecuted(tx, actor.organization_id, id, source.id))) throw conflict('billing.manual_credit_stale');
     await audit.recordWithin(tx, { organization_id: actor.organization_id, branch_id: row.branch_id, user_id: actor.id, action: 'update', entity_type: 'care_episode', entity_id: row.episode_id, description: 'insurer allocation request approved and executed', changes: { request_id: { before: id, after: 'executed' }, allocation_total: { before: null, after: fromUnits(amount) } } });
     return tx.careFinancialRequest.findFirstOrThrow({ where: { id, organization_id: actor.organization_id } });

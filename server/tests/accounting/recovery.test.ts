@@ -1,5 +1,5 @@
 import appDb from '../../src/config/db';
-import { captureAccountingSource, captureInsurerPaymentMovement } from '../../src/modules/accounting/accounting.service';
+import { captureAccountingSource, captureInsurerPaymentMovement, captureInvoiceCreditNote } from '../../src/modules/accounting/accounting.service';
 import { processAccountingBatch } from '../../src/modules/accounting/accounting.processor';
 import { runAsOrganization } from '../../src/shared/request-context';
 import { disconnectDb, prisma, seedReferenceRows } from '../setup/db';
@@ -90,6 +90,37 @@ it('moves a source event arriving in a closed period to observable review', asyn
   });
   expect(await prisma.accountingJournal.count({ where: { organization_id: organization.id } })).toBe(0);
   expect(drawer.source_mapping).toBe('cash_drawer');
+});
+
+it('dates a credit note and an insurer reversal by the clinic\'s day, which after midnight is not the UTC day (#973)', async () => {
+  const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Accounting after midnight clinic' } });
+  const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main', code: 'MAIN' } });
+  const day = new Date('2026-12-01T00:00:00.000Z');
+  const book = await prisma.accountingBook.create({ data: { organization_id: organization.id, currency: 'SAR', minor_digits: 2,
+    timezone: 'Asia/Riyadh', fiscal_start_month: 1, cutover_day: day, stock_method: 'fifo', activated_at: day } });
+  // 01:30 on the first of January in Riyadh, and still December in UTC.
+  const afterMidnight = new Date('2026-12-31T22:30:00.000Z');
+  const amount = (value: string) => ({ toString: () => value });
+  const payment = { id: 'insurer-payment-after-midnight', organization_id: organization.id, branch_id: branch.id,
+    insurance_company_id: 'insurance-after-midnight', method: 'bank_transfer', payment_date: day, amount: amount('25.00') };
+
+  const { reversal, credit } = await runAsOrganization(organization.id, () => appDb.$transaction(async (tx) => {
+    await captureInsurerPaymentMovement(tx, payment, []);
+    await captureAccountingSource(tx, { organization_id: organization.id, book_id: book.id, source_kind: 'invoice', source_id: 'invoice-after-midnight',
+      event_kind: 'issued', source_version: 1, predecessor_id: null, effective_day: day, payload: { subtotal_minor: '10000', earned_minor: '10000' },
+      payload_hash: 'invoice-after-midnight' });
+    return {
+      reversal: await captureInsurerPaymentMovement(tx, payment, [], afterMidnight),
+      credit: await captureInvoiceCreditNote(tx, {
+        note: { id: 'note-after-midnight', organization_id: organization.id, invoice_id: 'invoice-after-midnight', invoice_item_id: null,
+          patient_amount: amount('10.00'), insurer_amount: amount('0.00'), patient_tax: amount('0.00'), insurer_tax: amount('0.00'), created_at: afterMidnight },
+        invoice: { branch_id: branch.id, patient_balance: amount('90.00'), insurer_balance: amount('0.00') },
+      }),
+    };
+  }));
+
+  expect(reversal?.effective_day.toISOString()).toBe('2027-01-01T00:00:00.000Z');
+  expect(credit?.effective_day.toISOString()).toBe('2027-01-01T00:00:00.000Z');
 });
 
 it('holds a dependent insurer reversal until its receipt revision is eligible and posted', async () => {

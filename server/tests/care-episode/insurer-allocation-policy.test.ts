@@ -10,6 +10,8 @@ import { bearer } from '../setup/auth';
 import { startAudit } from '../setup/audit';
 import { seedCycleContext, startVisit, today, type CycleContext } from '../cycle/fixtures';
 import * as financialRequests from '../../src/modules/care-episode/care-financial-request.repository';
+import { processAccountingBatch } from '../../src/modules/accounting/accounting.processor';
+import { financialStatement } from '../../src/modules/accounting/financial-reports.service';
 
 const deferred = () => {
   let resolve!: () => void;
@@ -30,6 +32,25 @@ const waitForEpisodeLockWaiters = async (expected: number) => {
 describe('strict visit insurer allocation approvals', () => {
   let ctx: CycleContext;
   let companyId: string;
+
+  /** #974: a book for this clinic, open for the current month, with the three accounts an insurer receipt moves between. */
+  const openBook = async () => {
+    const book = await prisma.accountingBook.create({ data: { organization_id: ctx.organizationId, currency: 'SAR', minor_digits: 2,
+      timezone: 'Asia/Riyadh', fiscal_start_month: 1, cutover_day: new Date('2026-01-01'), stock_method: 'fifo', activated_at: new Date('2026-01-01') } });
+    await prisma.accountingPeriod.create({ data: { organization_id: ctx.organizationId, book_id: book.id, start_day: new Date(`${today().slice(0, 7)}-01`) } });
+    for (const [code, type, source_mapping] of [['BANK', 'asset', 'bank'], ['UNAPPLIED', 'liability', 'unapplied_insurer'], ['INSURER_AR', 'asset', 'insurer_receivable']] as const) {
+      await prisma.accountingAccount.create({ data: { organization_id: ctx.organizationId, book_id: book.id, code, name_en: code, name_ar: code, type,
+        source_mapping, statement_key: code.toLowerCase() } });
+    }
+  };
+  /** Debit minus credit of each account, in minor units, once everything recorded has been posted. */
+  const books = async () => {
+    await processAccountingBatch({ now: new Date(), batchSize: 20 });
+    const lines = await prisma.accountingJournalLine.findMany({ where: { organization_id: ctx.organizationId }, include: { account: { select: { source_mapping: true } } } });
+    const of = (mapping: string) => Number(lines.filter((line) => line.account.source_mapping === mapping)
+      .reduce((sum, line) => sum + line.debit_minor - line.credit_minor, 0n));
+    return { bank: of('bank'), unapplied: of('unapplied_insurer'), receivable: of('insurer_receivable') };
+  };
 
   beforeAll(async () => {
     await resetDb();
@@ -240,10 +261,12 @@ describe('strict visit insurer allocation approvals', () => {
       .toMatchObject({ request_type: 'patient_credit_application', status: 'expired' });
     expect((await prisma.invoice.findUniqueOrThrow({ where: { id: creditSourceId } })).patient_balance.toString()).toBe('-10');
     expect((await prisma.invoice.findUniqueOrThrow({ where: { id: creditTargetId } })).patient_balance.toString()).toBe('95');
+    await openBook();
     const receipt = await request(app).post('/api/v1/insurer-payments').set(bearer(ctx.accountant.token)).send({
       insurance_company_id: companyId, payment_date: today(), amount: '50.00', method: 'bank_transfer', allocations: [],
     });
     expect(receipt.status).toBe(201);
+    expect(await books()).toEqual({ bank: 5000, unapplied: -5000, receivable: 0 });
     const paymentId = receipt.body.data.id as string;
 
     const crossEpisodeBatch = await request(app).post(`/api/v1/insurer-payments/${paymentId}/allocation-requests`).set(bearer(ctx.doctor.token)).send({
@@ -461,6 +484,11 @@ describe('strict visit insurer allocation approvals', () => {
     const settled = await prisma.invoice.findUniqueOrThrow({ where: { id: invoice.id }, select: { insurer_paid: true, insurer_balance: true } });
     expect(Number(settled.insurer_paid.toString())).toBe(40);
     expect(Number(settled.insurer_balance.toString())).toBe(60);
+    // #974: approved twice at once and recorded once. The money moves to the invoice's receivable, and the bank is not touched.
+    expect(await books()).toEqual({ bank: 5000, unapplied: -1000, receivable: -4000 });
+    const book = await prisma.accountingBook.findUniqueOrThrow({ where: { organization_id: ctx.organizationId } });
+    const aging = await prisma.$transaction((tx) => financialStatement(tx, { organizationId: ctx.organizationId, bookId: book.id, kind: 'receivable_aging', through: today(), language: 'en' }));
+    expect(aging.rows).toEqual([expect.objectContaining({ payer: 'insurer', reference_id: invoice.id, balance_minor: '-4000' })]);
 
     const expiredAt = Date.now() - 25 * 60 * 60 * 1000;
     const allocationRequestTime = jest.spyOn(Date, 'now').mockReturnValue(expiredAt);
@@ -558,6 +586,7 @@ describe('strict visit insurer allocation approvals', () => {
     const restored = await prisma.invoice.findUniqueOrThrow({ where: { id: invoice.id }, select: { insurer_paid: true, insurer_balance: true } });
     expect(Number(restored.insurer_paid.toString())).toBe(0);
     expect(Number(restored.insurer_balance.toString())).toBe(100);
+    expect(await books()).toEqual({ bank: 0, unapplied: 0, receivable: 0 });
 
     expect((await submitAdditionalCredit('credit-cross-episode-target-completed')).status).toBe(201);
     const pendingAtCompletion = await prisma.careFinancialRequest.findFirstOrThrow({ where: {
