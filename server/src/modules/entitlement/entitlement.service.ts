@@ -111,6 +111,9 @@ export const compute = (
   const plan = new Set(inputs.planKeys);
   // 079 WP-07 T067-01 (G11): a permanent grant is a purchase too, and §9.8's stage 4 is where both purchases are read - the plan and the grants the
   // clinic holds by right. `findInputs` has already excluded the superseded rows and the grants that have not started.
+  // `grants` is required by `ResolveInputs`, and the `?? []` is defence rather than a second contract: it covers a caller that reaches `compute` without the
+  // type - a script, a REPL, a future untyped path - and it must not become the place the contract actually lives. A caller that omits grants is saying
+  // there are none, and the type makes it say so.
   const granted = new Set((inputs.grants ?? []).map((g) => g.key));
   const overrides = new Map(inputs.overrides.filter((o) => o.ends_at > now).map((o) => [o.key, o]));
   const specialtySlugs = new Set(inputs.specialties.map((s) => s.slug));
