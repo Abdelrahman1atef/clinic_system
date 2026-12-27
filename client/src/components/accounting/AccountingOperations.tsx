@@ -9,7 +9,7 @@ import { useCurrency } from '../../hooks/useCurrency';
 import { formatMoney, formatPlainAmount } from '../../utils/money';
 import { fromMinor, toMinor } from '../../utils/currencyUnits';
 import { QUANTITY_DIGITS, formatQuantity, lineValueMinor, toMilli } from '../../utils/quantityUnits';
-import { parseDecimal } from '../../utils/numberInput';
+import { parseDecimal, parsePositiveDecimal } from '../../utils/numberInput';
 import AccountingReconciliation from './AccountingReconciliation';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -86,10 +86,13 @@ export default function AccountingOperations() {
   const quantity = (milli: number | string) => formatQuantity(milli, language);
   const quantityError = t('accounting.operations.quantity_invalid', { digits: QUANTITY_DIGITS });
   const moneyError = t('accounting.operations.money_invalid', { digits: clinic.digits });
+  /** Zero parses and is not a quantity: the server refuses it, so the control must not offer it. */
+  const quantityMessage = (code: string) => (code === 'zero' ? t('accounting.operations.quantity_positive') : quantityError);
+  const moneyMessage = (code: string) => (code === 'zero' ? t('accounting.operations.money_positive') : moneyError);
   const unitOf = (itemId: string) => stockItems.find((item) => item.id === itemId)?.unit ?? '';
   const nameOf = (itemId: string) => stockItems.find((item) => item.id === itemId)?.name ?? '';
 
-  const receiptQuantity = parseDecimal(receipt.quantity_milli, QUANTITY_DIGITS);
+  const receiptQuantity = parsePositiveDecimal(receipt.quantity_milli, QUANTITY_DIGITS);
   const receiptCost = parseDecimal(receipt.unit_cost_minor, clinic.digits);
   const receiptSummary = receiptQuantity.ok && receiptCost.ok
     ? t('accounting.operations.receive_summary', {
@@ -97,7 +100,7 @@ export default function AccountingOperations() {
       money: formatMoney(fromMinor(lineValueMinor(toMilli(receiptQuantity.value), toMinor(receiptCost.value, clinic.digits)), clinic.digits), clinic.currency, language),
     })
     : '';
-  const movementQuantity = parseDecimal(movement.quantity_milli, QUANTITY_DIGITS);
+  const movementQuantity = parsePositiveDecimal(movement.quantity_milli, QUANTITY_DIGITS);
   const movementSummary = movementQuantity.ok
     ? t('accounting.operations.movement_summary', {
       kind: t(`accounting.operations.${movement.movement_kind}`), quantity: quantity(toMilli(movementQuantity.value)),
@@ -117,7 +120,7 @@ export default function AccountingOperations() {
   async function receiveStock(event: FormEvent) {
     event.preventDefault(); setSaving(true); setError(''); setNotice('');
     try {
-      if (!receiptQuantity.ok) { setError(quantityError); return; }
+      if (!receiptQuantity.ok) { setError(quantityMessage(receiptQuantity.code)); return; }
       if (!receiptCost.ok) { setError(moneyError); return; }
       const created = await accounting.receiveAccountingStock({ supplier_id: receipt.supplier_id, branch_id: receipt.branch_id, receipt_number: receipt.receipt_number,
         received_on: receipt.received_on, lines: [{ item_id: receipt.item_id, quantity_milli: String(toMilli(receiptQuantity.value)),
@@ -139,15 +142,15 @@ export default function AccountingOperations() {
   }
   async function recordMovement(event: FormEvent) {
     event.preventDefault();
-    if (!movementQuantity.ok) { setError(quantityError); return; }
+    if (!movementQuantity.ok) { setError(quantityMessage(movementQuantity.code)); return; }
     await save(() => accounting.createAccountingStockMovement({ branch_id: movement.branch_id,
       ...(movement.movement_kind === 'transfer' ? { target_branch_id: movement.target_branch_id } : {}), movement_kind: movement.movement_kind,
       effective_day: movement.effective_day, reason: movement.reason,
       lines: [{ item_id: movement.item_id, quantity_milli: String(toMilli(movementQuantity.value)) }] }, crypto.randomUUID()), 'accounting.operations.moved');
   }
   async function payBill(billId: string) {
-    const parsed = parseDecimal(paymentAmounts[billId] ?? '', clinic.digits);
-    if (!parsed.ok) { setError(moneyError); return; }
+    const parsed = parsePositiveDecimal(paymentAmounts[billId] ?? '', clinic.digits);
+    if (!parsed.ok) { setError(moneyMessage(parsed.code)); return; }
     await save(() => accounting.payAccountingSupplierBill(billId,
       { amount_minor: String(toMinor(parsed.value, clinic.digits)), payment_method: 'bank_transfer', paid_on: today() }, crypto.randomUUID()), 'accounting.operations.payment_saved');
   }
@@ -254,7 +257,7 @@ export default function AccountingOperations() {
       <Card className="overflow-x-auto p-4"><h2 className="mb-3 font-semibold">{t('accounting.operations.supplier_bills')}</h2>
         {bills.length === 0 ? <p>{t('accounting.operations.no_bills')}</p> : <div className="overflow-x-auto"><Table numbered={false}><TableHead><TableRow><TableHeaderCell>{t('accounting.operations.supplier')}</TableHeaderCell><TableHeaderCell>{t('accounting.operations.bill')}</TableHeaderCell><TableHeaderCell>{t('accounting.operations.outstanding_minor', { currency: clinic.currency })}</TableHeaderCell><TableHeaderCell>{t('accounting.operations.due_date')}</TableHeaderCell>{can('accounting', 'disburse') && <TableHeaderCell>{t('accounting.operations.pay')}</TableHeaderCell>}</TableRow></TableHead>
           <TableBody>{bills.map((bill) => <TableRow key={bill.id}><TableCell>{bill.supplier.code} · {bill.supplier.name}</TableCell><TableCell>{bill.supplier_number}</TableCell><TableCell>{money(bill.outstanding_minor)}</TableCell><TableCell>{bill.due_day.slice(0, 10)}</TableCell>{can('accounting', 'disburse') && <TableCell><div className="flex min-w-48 gap-2"><Input name={`supplier-payment-${bill.id}`} aria-label={t('accounting.operations.payment_amount', { currency: clinic.currency })} inputMode="decimal" value={paymentAmounts[bill.id] ?? ''} onChange={(event) => setPaymentAmounts({ ...paymentAmounts, [bill.id]: event.target.value })} />
-            <Button type="button" disabled={saving || BigInt(bill.outstanding_minor) <= 0n || !parseDecimal(paymentAmounts[bill.id] ?? '', clinic.digits).ok} onClick={async () => (await confirm(t('accounting.operations.confirm_payment'))) && void payBill(bill.id)}>{t('accounting.operations.pay')}</Button></div></TableCell>}</TableRow>)}</TableBody></Table></div>}
+            <Button type="button" disabled={saving || BigInt(bill.outstanding_minor) <= 0n || !parsePositiveDecimal(paymentAmounts[bill.id] ?? '', clinic.digits).ok} onClick={async () => (await confirm(t('accounting.operations.confirm_payment'))) && void payBill(bill.id)}>{t('accounting.operations.pay')}</Button></div></TableCell>}</TableRow>)}</TableBody></Table></div>}
       </Card>
     </>}
   </div>;

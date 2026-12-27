@@ -331,6 +331,8 @@
       "unit_cost_minor": "Unit cost ({{currency}})",
       "receive_stock": "Record stock receipt",
       "quantity_hint": "In {{unit}}",
+      "quantity_positive": "The quantity has to be more than zero.",
+      "money_positive": "The amount has to be more than zero.",
       "quantity_invalid": "The quantity takes numbers only, with at most {{digits}} decimals.",
       "money_invalid": "The amount takes numbers only, with at most {{digits}} decimals.",
       "receive_summary": "Receiving {{quantity}} {{unit}} for {{money}}",
