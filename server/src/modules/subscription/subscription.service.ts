@@ -149,7 +149,7 @@ export const overview = async (actor: Actor, now: Date = new Date()) => {
       status: sub.status,
       cycle: sub.cycle,
       method: sub.method,
-      plan: planBrief(sub.plan),
+      plan: sub.plan ? planBrief(sub.plan) : null,
       current_period_start: sub.current_period_start,
       current_period_end: sub.current_period_end,
       cancel_at_period_end: sub.cancel_at_period_end,
@@ -531,9 +531,12 @@ const requireActive = async (organization_id: string) => {
 export const previewChange = async (actor: Actor, input: { plan_id: string; cycle: Cycle }, now: Date = new Date()) => {
   const sub = await requireActive(actor.organization_id);
   const plan = await choosablePlan(input.plan_id, sub.plan_id);
-  const kind = changeKind({ plan_id: sub.plan_id, cycle: sub.cycle, plan: sub.plan }, { plan_id: plan.id, cycle: input.cycle, plan });
+  // T068-01: a plan change is a plan subscription's; a software or service subscription has none to change.
+  const current = sub.plan;
+  if (!current) throw conflict('errors.subscription_not_a_plan');
+  const kind = changeKind({ plan_id: current.id, cycle: sub.cycle, plan: current }, { plan_id: plan.id, cycle: input.cycle, plan });
   const upgrade = kind === 'upgrade' && sub.method === 'card';
-  const subtotal = upgrade ? prorationSubtotal(periodPrice(sub.plan, sub.cycle), periodPrice(plan, sub.cycle), sub.current_period_start!, sub.current_period_end!, now) : 0;
+  const subtotal = upgrade ? prorationSubtotal(periodPrice(current, sub.cycle), periodPrice(plan, sub.cycle), sub.current_period_start!, sub.current_period_end!, now) : 0;
   return {
     kind,
     effective: upgrade ? 'now' : kind === 'none' ? null : 'renewal',
@@ -554,7 +557,10 @@ export const change = async (actor: Actor, input: { plan_id: string; cycle: Cycl
     if ((await resolveOpenUpgrades(await requireActive(actor.organization_id), now, owner)) === 'unknown') throw outcomeUnknown();
     const sub = await requireActive(actor.organization_id);
     const plan = await choosablePlan(input.plan_id, sub.plan_id);
-    const kind = changeKind({ plan_id: sub.plan_id, cycle: sub.cycle, plan: sub.plan }, { plan_id: plan.id, cycle: input.cycle, plan });
+    // T068-01: a plan change is a plan subscription's; a software or service subscription has none to change.
+    const current = sub.plan;
+    if (!current) throw conflict('errors.subscription_not_a_plan');
+    const kind = changeKind({ plan_id: current.id, cycle: sub.cycle, plan: current }, { plan_id: plan.id, cycle: input.cycle, plan });
     if (kind === 'none') return overview(actor, now);
     if (kind !== 'upgrade' || sub.method !== 'card') {
       await repo.update(sub.id, { scheduled_plan_id: plan.id === sub.plan_id ? null : plan.id, scheduled_cycle: input.cycle === sub.cycle ? null : input.cycle });
@@ -565,7 +571,7 @@ export const change = async (actor: Actor, input: { plan_id: string; cycle: Cycl
     const token = openToken(actor.organization_id, sub.payment_method);
     if (!token) throw conflict('errors.no_saved_card');
     const { left, total } = daysLeft(sub.current_period_start!, sub.current_period_end!, now);
-    const subtotal = prorationSubtotal(periodPrice(sub.plan, sub.cycle), periodPrice(plan, sub.cycle), sub.current_period_start!, sub.current_period_end!, now);
+    const subtotal = prorationSubtotal(periodPrice(current, sub.cycle), periodPrice(plan, sub.cycle), sub.current_period_start!, sub.current_period_end!, now);
     if (subtotal === 0) {
       await state.applyUpgrade(sub, plan, null, now, owner);
     } else {
@@ -576,7 +582,7 @@ export const change = async (actor: Actor, input: { plan_id: string; cycle: Cycl
         period_start: now,
         period_end: sub.current_period_end,
         lines: [{ ...invoices.prorationLine(plan, left, total), plan_id: plan.id, period_start: now, period_end: sub.current_period_end, quantity: (left / total).toFixed(4),
-          unit_halalas: periodPrice(plan, sub.cycle) - periodPrice(sub.plan, sub.cycle), amount_halalas: subtotal,
+          unit_halalas: periodPrice(plan, sub.cycle) - periodPrice(current, sub.cycle), amount_halalas: subtotal,
           // A proration is charged at the plan's price today, so it records the amount and the scale, and no revision: there is no single revision behind a
           // difference between two plans.
           charged_amount_minor: BigInt(Math.round(subtotal)), charged_currency: 'SAR', charged_minor_digits: 2 }],
@@ -820,6 +826,9 @@ export const renew = async (subscriptionId: string, organization_id: string, now
         return 'canceled';
       }
       const plan = sub.scheduled_plan ?? sub.plan;
+      // T068-01: a software or service subscription has no plan, so this path has no price to invoice. Its period price comes
+      // with the half of the unit that sells one; skipping is the honest answer until then - an invented amount would not be.
+      if (!plan) return 'skipped';
       const cycle = (sub.scheduled_cycle ?? sub.cycle) as Cycle;
       const start = sub.current_period_end;
       const invoice = await periodInvoice(sub, plan, cycle, start, addPeriod(start, cycle), now);

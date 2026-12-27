@@ -30,6 +30,17 @@ export interface SubscriptionQuery {
   take?: number;
 }
 
+/**
+ * T068-01: `plan` is optional on `subscriptions` - a software or service subscription is not sold as a plan - so the console
+ * renders no plan and no MRR for one instead of dereferencing a plan it does not have. A plan subscription always has its
+ * plan: the table's CHECK keeps `kind = 'plan'` and `plan_id IS NOT NULL` in step.
+ */
+const planOfRow = (plan: { id: string; code: string; name: string; name_ar: string } | null) =>
+  plan ? { id: plan.id, code: plan.code, name: plan.name, name_ar: plan.name_ar } : null;
+
+const mrrOfRow = (plan: { price_monthly: unknown; price_yearly: unknown } | null, cycle: Cycle, status: string) =>
+  plan && (status === 'active' || status === 'past_due') ? subscriptionService.mrrString(plan, cycle) : '0.00';
+
 export const listSubscriptions = async (q: SubscriptionQuery) => {
   const { items, total } = await repo.listSubscriptions({
     status: q.status, plan_id: q.plan, cycle: q.cycle, method: q.method, renewal_before: q.renewal_before, dunning: q.dunning, q: q.q, organization_id: q.organization_id, ...pageOf(q.page, q.take),
@@ -38,7 +49,7 @@ export const listSubscriptions = async (q: SubscriptionQuery) => {
     items: items.map((row) => ({
       id: row.id,
       organization: row.organization,
-      plan: { id: row.plan.id, code: row.plan.code, name: row.plan.name, name_ar: row.plan.name_ar },
+      plan: planOfRow(row.plan),
       cycle: row.cycle,
       method: row.method,
       status: row.status,
@@ -48,7 +59,7 @@ export const listSubscriptions = async (q: SubscriptionQuery) => {
       retry_count: row.retry_count,
       next_retry_at: row.next_retry_at,
       hard_declined: row.hard_declined,
-      mrr: row.status === 'active' || row.status === 'past_due' ? subscriptionService.mrrString(row.plan, row.cycle as Cycle) : '0.00',
+      mrr: mrrOfRow(row.plan, row.cycle as Cycle, row.status),
     })),
     total,
   };
@@ -60,8 +71,8 @@ export const subscriptionDetail = async (id: string) => {
   const payments = await repo.paymentsOfSubscription(id);
   return {
     ...sub,
-    plan: { id: sub.plan.id, code: sub.plan.code, name: sub.plan.name, name_ar: sub.plan.name_ar },
-    mrr: sub.status === 'active' || sub.status === 'past_due' ? subscriptionService.mrrString(sub.plan, sub.cycle as Cycle) : '0.00',
+    plan: planOfRow(sub.plan),
+    mrr: mrrOfRow(sub.plan, sub.cycle as Cycle, sub.status),
     invoices: sub.invoices.map((inv) => ({ ...inv, total: money(inv.total) })),
     payments: payments.map((p) => ({ ...p, amount: money(p.amount), refunded_amount: money(p.refunded_amount) })),
   };
