@@ -51,7 +51,16 @@ param(
   # the SCM will start the service as - and only the write probe, which needs a live process to borrow a token from, cannot run. Naming one here says so
   # in the output; it does not make the service's rights unchecked.
   [string[]]$AllowStopped = @(),
-  [switch]$SkipWriteProbe
+  [switch]$SkipWriteProbe,
+  # 079 (#905): the documents swap asks a question none of the rows above ask - can the recovery account rename the `Uploads` directory itself? A rename
+  # is a delete of the old name and a create of the new one in the same directory, so it needs DELETE on `Uploads` **and** the create right on the data
+  # root; the install grants the first and, until this probe said so, nobody had looked at the second. The rows are ordered so the record says which of
+  # the two is missing rather than failing both at once: what Windows will allow on each object, then a real rename of a scratch directory in the data
+  # root (the parent right alone), then the real rename of `Uploads`, put straight back.
+  #
+  # It reports and does not judge: these rows are printed with `probe` and a failing one does not exit non-zero. The restore that follows is what judges,
+  # and a probe that aborted the run before it would take the evidence with it.
+  [switch]$ProbeDocumentsSwap
 )
 
 $ErrorActionPreference = 'Stop'
@@ -622,6 +631,69 @@ if (-not $SkipWriteProbe) {
         Bad ($service.Name + ' could not create a directory under ' + $directory + ' as itself: ' + $why)
         if (Test-Path -LiteralPath $probe) { Remove-Item -LiteralPath $probe -Recurse -Force -ErrorAction SilentlyContinue }
       }
+    }
+  }
+}
+
+if ($ProbeDocumentsSwap) {
+  $uploadsProbe = Join-Path $DataRoot 'Uploads'
+  $recoveryServices = @($services | Where-Object { $RecoveryServiceNames -contains $_.Name })
+  foreach ($service in $recoveryServices) {
+    $probeSid = $service.RegisteredSid
+    if ($probeSid -eq '') { $probeSid = $service.RunningSid }
+    Say ''
+    Say ('  probe    ' + $service.Name + ' renaming ' + $uploadsProbe + ': the two rights a rename needs, then the rename itself')
+    if ($probeSid -eq '') {
+      Say ('  probe    ' + $service.Name + ': its account could not be resolved, so none of the rows below could be asked')
+      continue
+    }
+    $deleteOnUploads = Test-EffectiveRight -Path $uploadsProbe -Sid $probeSid -Right ([System.Security.AccessControl.FileSystemRights]::Delete)
+    if ($deleteOnUploads.Allowed) { Say ('  probe ok ' + $service.RightsAs + ' holds DELETE on ' + $uploadsProbe + ' - by an effective access check') }
+    else { Say ('  probe NO ' + $service.RightsAs + ' does not hold DELETE on ' + $uploadsProbe + ': ' + $deleteOnUploads.Why) }
+    $createOnRoot = Test-EffectiveRight -Path $DataRoot -Sid $probeSid -Right ([System.Security.AccessControl.FileSystemRights]::CreateDirectories)
+    if ($createOnRoot.Allowed) { Say ('  probe ok ' + $service.RightsAs + ' holds create in ' + $DataRoot + ' - by an effective access check') }
+    else { Say ('  probe NO ' + $service.RightsAs + ' does not hold create in ' + $DataRoot + ', which the new name needs: ' + $createOnRoot.Why) }
+    if ($service.ProcessId -le 0) {
+      Say ('  probe    ' + $service.Name + ' is not running, so no token can be borrowed and the renames below were not attempted')
+      continue
+    }
+    # The parent right on its own: a scratch directory made and renamed in the data root, as the service. Nothing about `Uploads` is involved, so a
+    # failure here is the data root and only the data root.
+    $stamp = [guid]::NewGuid().ToString('N').Substring(0, 8)
+    $scratch = Join-Path $DataRoot ('probe-swap-' + $stamp)
+    $scratchMoved = 'probe-swap-' + $stamp + '-moved'
+    $probeError = ''
+    $made = [ClinicTokenRunner]::RunAs($service.ProcessId, ('/c mkdir "' + $scratch + '"'), [ref]$probeError)
+    if ($made -lt 0) {
+      Say ('  probe    ' + $service.Name + ': the token borrow was refused (' + $probeError + '), so no rename was attempted as it. ' + (Get-CallerNote))
+      continue
+    }
+    if ($made -ne 0 -or -not (Test-Path -LiteralPath $scratch)) {
+      Say ('  probe NO ' + $service.Name + ' could not create ' + $scratch + ' as itself (cmd exited ' + $made + '): the data root refuses it a new name, so a rename there cannot work either')
+    }
+    else {
+      $probeError = ''
+      $renamed = [ClinicTokenRunner]::RunAs($service.ProcessId, ('/c ren "' + $scratch + '" "' + $scratchMoved + '"'), [ref]$probeError)
+      if ($renamed -eq 0 -and (Test-Path -LiteralPath (Join-Path $DataRoot $scratchMoved))) {
+        Say ('  probe ok ' + $service.Name + ' renamed a scratch directory inside ' + $DataRoot + ' as itself - the parent right is enough for that half')
+      }
+      else { Say ('  probe NO ' + $service.Name + ' could not rename a scratch directory inside ' + $DataRoot + ' as itself (cmd exited ' + $renamed + ') - the parent right is missing, and that alone fails the documents swap') }
+      $null = [ClinicTokenRunner]::RunAs($service.ProcessId, ('/c rmdir /s /q "' + $scratch + '"'), [ref]$probeError)
+      $null = [ClinicTokenRunner]::RunAs($service.ProcessId, ('/c rmdir /s /q "' + (Join-Path $DataRoot $scratchMoved) + '"'), [ref]$probeError)
+    }
+    # And the real thing, last: the rename the restore performs, put straight back. If it succeeds the swap's rename half is proved on this machine; if it
+    # fails, the rows above say which right was missing.
+    if (Test-Path -LiteralPath $uploadsProbe) {
+      $aside = 'Uploads.probe-' + $stamp
+      $probeError = ''
+      $moved = [ClinicTokenRunner]::RunAs($service.ProcessId, ('/c ren "' + $uploadsProbe + '" "' + $aside + '"'), [ref]$probeError)
+      if ($moved -eq 0 -and (Test-Path -LiteralPath (Join-Path $DataRoot $aside))) {
+        Say ('  probe ok ' + $service.Name + ' renamed ' + $uploadsProbe + ' itself, as the restore does - by a real rename under its own token')
+        $back = [ClinicTokenRunner]::RunAs($service.ProcessId, ('/c ren "' + (Join-Path $DataRoot $aside) + '" "Uploads"'), [ref]$probeError)
+        if ($back -eq 0 -and (Test-Path -LiteralPath $uploadsProbe)) { Say ('  probe ok ... and put it back') }
+        else { Say ('  probe NO the probe renamed ' + $uploadsProbe + ' to ' + $aside + ' and could not put it back (cmd exited ' + $back + '): rename it back by hand before anything else touches this clinic') }
+      }
+      else { Say ('  probe NO ' + $service.Name + ' could not rename ' + $uploadsProbe + ' as itself (cmd exited ' + $moved + '): the restore''s documents swap cannot work on this machine, and the rows above say which right is missing') }
     }
   }
 }
