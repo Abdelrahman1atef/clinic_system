@@ -837,7 +837,9 @@ const swapDocuments = async (deps: RestoreDeps, state: RunState): Promise<{ ok: 
         nextStep: `The restored documents could not be moved into place and the clinic's own documents were NOT put back: there is no Uploads folder, and they are in ${names.aside_uploads_dir}. Follow the manual undo in docs/operations/clinic-recovery.md before the clinic is used.`,
       };
     }
-    return { ok: false, reason: 'documents-into-place', detail: intoError, nextStep: 'The clinic’s own documents were put back. Check nothing is holding the Uploads folder open, then start again.' };
+    // #907's wording, kept: on this path `Uploads` was renamed aside and the staging rename failed, so no open file inside it can be the cause - the
+    // sentence that sent the operator to look for one pointed away from the only thing that knows what the rename hit.
+    return { ok: false, reason: 'documents-into-place', detail: intoError, nextStep: 'The clinic’s own documents were put back. The restored documents could not be put in place, and the message above is what the rename hit.' };
   }
   step(deps, state, 'documents-swapped', names.aside_uploads_dir);
   return { ok: true };

@@ -323,10 +323,13 @@ function Grant-ObjectDeleteOnObject {
   $sid = Get-PrincipalSid $Account
   $deleteRight = [System.Security.AccessControl.FileSystemRights]::Delete
   $deleteChild = [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles
+  # The entry this function wrote, not any entry that carries the bit: `FullControl` and `Modify` both contain DELETE, and on a fresh install the
+  # recovery account is the installing person, who already holds `(OI)(CI)F`. Comparing by bit found that ACE and failed the install on a machine where
+  # nothing was wrong (#905, first Windows run). The grant written here is exactly `Delete`, so that is what is compared.
   $ours = @((Get-Acl -LiteralPath $Path).Access | Where-Object {
     if ($_.IsInherited -or $_.AccessControlType -ne 'Allow') { return $false }
     $ruleSid = try { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value.ToUpperInvariant() } catch { '' }
-    ($ruleSid -eq $sid) -and ((($_.FileSystemRights -band $deleteRight) -ne 0))
+    ($ruleSid -eq $sid) -and ($_.FileSystemRights -eq $deleteRight)
   })
   if ($ours.Count -eq 0) { throw ('the delete grant for ' + $Account + ' did not land on ' + $Path) }
   $travels = @($ours | Where-Object {
@@ -434,7 +437,10 @@ function Set-InstanceDirectoryAcl {
   # 079 (#905): and the one right the set cannot carry. The documents swap renames `Uploads` aside, which NTFS refuses without DELETE on the directory,
   # and the recovery accounts hold read only on purpose. Granted after the set so nothing rewrites it, on the object alone so no file inside becomes
   # writable - a restore that can move the folder and still cannot alter a patient's document.
-  if ($Directory -eq 'Uploads') {
+  # The leaf, not the directory kind: `Repair-ServicePermissions` passes `-Directory 'Uploads'` for `Uploads\images` as well, and the swap only needs
+  # DELETE on the folder it renames. Granting it on `Uploads\images` too would put a delete right one level deeper than the sentence that describes it
+  # (#905).
+  if ($Directory -eq 'Uploads' -and (Split-Path -Leaf $Path) -eq 'Uploads') {
     foreach ($account in @($RecoveryAccounts | Where-Object { $_ -ne '' })) { Grant-ObjectDeleteOnObject -Path $Path -Account $account }
   }
   return $grant

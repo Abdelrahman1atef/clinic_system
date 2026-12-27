@@ -258,7 +258,13 @@ jobs:
             icacls $scratch /remove:g $sid | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'icacls could not remove the inheritable delete this case needs gone' }
             Grant-ObjectDeleteOnObject -Path $scratch -Account $sid
-            'the delete grant refuses to inherit, and lands when it does not'
+            # The shape a real install has: on a fresh machine the recovery account is the installing person, who already holds `(OI)(CI)F` - and
+            # FullControl contains DELETE. The check must compare the entry it wrote, not any entry carrying the bit; comparing by bit failed the
+            # install on a machine where nothing was wrong. A case that only ever sees the clean-room shape cannot fail the way a real machine does.
+            icacls $scratch /grant ($sid + ':(OI)(CI)F') | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'icacls could not write the full-control grant a real install has' }
+            Grant-ObjectDeleteOnObject -Path $scratch -Account $sid
+            'the delete grant refuses to inherit, lands when it does not, and is not confused by full control'
           } finally {
             icacls $scratch /remove:g $sid 2>&1 | Out-Null
             Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue

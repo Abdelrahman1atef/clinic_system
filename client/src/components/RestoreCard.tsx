@@ -136,7 +136,10 @@ export const RestoreCard = ({
           </strong>{' '}
           {t('clinic_data.restore.record_line', { when: when(view.point_in_time), operator: view.operator })}
           {view.aside_database ? ` ${t('clinic_data.restore.kept_as', { database: view.aside_database })}` : ''}
-          {view.documents_left_aside ? ` ${t('clinic_data.restore.documents_left_aside', { path: view.documents_left_aside })}` : ''}
+          {/* The record's own next step already names the folder in most cases; the line is for when it does not, so the screen says it exactly once. */}
+          {view.documents_left_aside && !(view.next_step ?? '').includes(view.documents_left_aside)
+            ? ` ${t('clinic_data.restore.documents_left_aside', { path: view.documents_left_aside })}`
+            : ''}
           {view.documents_since_backup !== null ? ` ${t('clinic_data.restore.documents_kept', { count: view.documents_since_backup })}` : ''}
           {freshBackupLine}
           {view.next_step ? ` ${view.next_step}` : ''}
