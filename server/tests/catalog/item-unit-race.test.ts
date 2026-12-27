@@ -40,15 +40,20 @@ const firstStockItem = (sku: string) => (tx: Prisma.TransactionClient) =>
 const firstUnit = (name: string) => (tx: Prisma.TransactionClient) =>
   addUnit(tx, { organizationId: ctx.organizationId, actorId: ctx.userId, catalogItemId: tablets, name, isPurchase: true, numerator: 10n, denominator: 1n });
 
-beforeAll(async () => {
+/** A fresh clinic, signed in, allowed to keep stock and with no stock book yet. */
+const freshClinic = async () => {
   await resetDb();
   ctx = await seedOrgBranchAdmin();
   await prisma.tenantFeatureOverride.create({ data: { organization_id: ctx.organizationId, key: 'core.accounting', enabled: true,
     reason: 'Catalogue race test', ends_at: new Date(Date.now() + 86_400_000), set_by: ctx.userId } });
   await bust(ctx.organizationId);
   token = await loginAs(app);
+};
+
+beforeAll(async () => {
+  await freshClinic();
   tablets = (await newItem('TABLETS').expect(201)).body.data.id;
-  // Opens the clinic's stock book. Without it two first stock items meet on the book's own key, which is a different collision.
+  // Opens the clinic's stock book. Without it two first stock items meet on the book's own key, which is the last block's collision.
   await newStockItem('OPENS-THE-BOOK').expect(200);
 });
 afterAll(disconnectDb);
@@ -153,5 +158,39 @@ describe('the catalogue by hand, with nobody racing (smoke)', () => {
     expect([sameSku.status, sameSku.body.message]).toEqual([409, SKU_TAKEN]);
     const sameUnit = await newUnit('smoke-box', '30');
     expect([sameUnit.status, sameUnit.body.message]).toEqual([409, UNIT_TAKEN]);
+  });
+});
+
+describe('the first two stock items of a clinic with no stock book, added at once (#951)', () => {
+  const books = () => prisma.accountingBook.count({ where: { organization_id: ctx.organizationId } });
+  beforeEach(async () => {
+    await freshClinic();
+    expect(await books()).toBe(0);
+  });
+
+  it('refuses the second by its SKU, and leaves one book, one catalogue row and one stock row', async () => {
+    const { first, second } = await overlap(firstStockItem('FIRST-EVER'), () => newStockItem('FIRST-EVER'));
+
+    expect(second.status).toBe(409);
+    expect(second.body.message).toBe(SKU_TAKEN);
+    expect(await books()).toBe(1);
+    expect((await catalogRows('FIRST-EVER')).map((row) => row.id)).toEqual([first!.id]);
+    expect((await stockRows('FIRST-EVER')).map((row) => row.id)).toEqual([first!.id]);
+  });
+
+  it('takes both when their SKUs differ, on the one book', async () => {
+    const { first, second } = await overlap(firstStockItem('FIRST-A'), () => newStockItem('FIRST-B'));
+
+    expect(second.status).toBe(200);
+    expect(second.body.data.book_id).toBe(first!.book_id);
+    expect(await books()).toBe(1);
+  });
+
+  it('opens the book itself when the first one never commits', async () => {
+    const { second } = await overlap(firstStockItem('FIRST-LOST'), () => newStockItem('FIRST-LOST'), 'rollback');
+
+    expect(second.status).toBe(200);
+    expect(await books()).toBe(1);
+    expect((await stockRows('FIRST-LOST')).map((row) => row.id)).toEqual([second.body.data.id]);
   });
 });
