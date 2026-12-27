@@ -259,8 +259,10 @@ if ! TARGET_GUARD_OUT="$(sh "$TARGET_GUARD" "$BACKUP_REMOTE" "$LOCAL_UPLOAD_DIR"
   TARGET_GUARD_SAID="$(printf '%s' "$TARGET_GUARD_OUT" | sed -n 's/.*"reason":"\([^"]*\)".*/\1/p' | head -1)"
   fail_with_detail "backup-target" "${TARGET_GUARD_SAID:-$TARGET_GUARD_OUT}"
 fi
-# The accepted-same-device and remote notes are worth keeping in the log on a run that continues.
-[ -n "${TARGET_GUARD_OUT:-}" ] && printf '%s\n' "$TARGET_GUARD_OUT" >&2
+# The accepted-same-device and remote notes are worth keeping in the log on a run that continues. Written as an `if` rather than `[ -n ... ] && printf`:
+# under `set -e` a guard that succeeded while printing nothing would make that AND-list return 1 and end the run here - a failed backup with no reason
+# recorded, which is the failure this change exists to end.
+if [ -n "${TARGET_GUARD_OUT:-}" ]; then printf '%s\n' "$TARGET_GUARD_OUT" >&2; fi
 
 # T092: what this run covers, decided once here from the same facts the mirror below acts on - so the manifest, the run row, the heartbeat and the
 # service's state cannot disagree about it. It is recorded rather than derived later: a document count cannot tell a clinic with no documents from a
