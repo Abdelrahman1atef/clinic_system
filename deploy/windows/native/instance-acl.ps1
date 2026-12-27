@@ -606,6 +606,10 @@ function Repair-ServicePermissions {
     [string[]]$GatewayServiceNames = @('clinic-gateway'),
     [string[]]$RecoveryServiceNames = @('clinic-recovery'),
     [switch]$RequireApi,
+    # #918: what a finding means on this machine. A new installation must write the ACL this product expects, so a stranger holding delete on `Uploads`
+    # is a refusal there. An installation that already exists may carry a site policy somebody chose, which is not a broken install, so the same finding
+    # is a warning. The caller says which it is; this function cannot tell.
+    [switch]$RefuseOnUnexpectedDelete,
     [scriptblock]$Say = $null
   )
   $report = {
@@ -659,6 +663,30 @@ function Repair-ServicePermissions {
   if (-not (Test-Path -LiteralPath $imagesDir)) { New-Item -ItemType Directory -Path $imagesDir -Force | Out-Null }
   $imagesGrant = Set-InstanceDirectoryAcl -Path $imagesDir -Directory 'Uploads' -ApiAccounts $api -RecoveryAccounts $recovery -GatewayAccounts $gateway -InstallerAccount $InstallerAccount
   & $report ('    ' + $imagesDir + ': ' + ($imagesGrant -join ', '))
+
+  # 079 (#918): and the folder's delete permission, asked as a whole rather than one account at a time. `Assert-ObjectDeleteOnly` above proves the
+  # recovery account can rename `Uploads`; this proves that nobody else can delete what is inside it, and that nothing inherited from a parent reaches in
+  # - the two shapes a one-account read-back cannot see. Every finding names the principal, which kind it is, and the sentence to follow, because a
+  # warning nobody can act on is noise. A warning by default: `-RefuseOnUnexpectedDelete` is what a new installation passes, and only the caller knows
+  # whether this machine is new.
+  $uploadsDir = Join-Path $DataRoot 'Uploads'
+  if (Test-Path -LiteralPath $uploadsDir) {
+    $expectedDelete = @('S-1-5-32-544', 'S-1-5-18', 'S-1-3-0')
+    if ($InstallerAccount -ne '') {
+      $installerSid = Get-PrincipalSid $InstallerAccount
+      if ($installerSid -ne '') { $expectedDelete += $installerSid }
+    }
+    $deleteFindings = @(Get-UnexpectedDeleteHolders -Path $uploadsDir -ExpectedSids $expectedDelete)
+    if ($deleteFindings.Count -gt 0) {
+      foreach ($finding in $deleteFindings) {
+        & $report ('    ' + $uploadsDir + ': ' + $finding.Principal + ' holds delete (' + $finding.Category + ', from ' + $finding.Source + ') - ' + $finding.Advice)
+      }
+      if ($RefuseOnUnexpectedDelete) {
+        throw ('the delete permission on ' + $uploadsDir + ' is not the one this installation writes: ' + $deleteFindings.Count + ' unexpected principal(s), named in the lines above. Nothing else was changed.')
+      }
+    }
+    else { & $report ('    ' + $uploadsDir + ': nobody outside the accounts this installation writes holds delete on it') }
+  }
 
   # The engine the backup runs. `psql` and `pg_dump` live in `Host\pgsql\bin`, and the account the backup runs as has to be able to execute them - it
   # could not, refused every backup with "psql is not on PATH" for a file that was on `PATH`, and every check in this product passed. `Host`'s ACL is

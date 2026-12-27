@@ -354,6 +354,31 @@ try {
   $answer = Get-AclAnswer 'engine'
   Check 'the second engine grant is refused when only the first one ran' ($answer.Answered -eq 1 -and -not $answer.Reported -and $answer.Said -match 'S-1-5-80-2 failed') ('it reported: ' + $answer.Value)
 }
+  # #918: the scan itself, over a folder that holds both shapes at once - one unexpected principal with an explicit delete, and one that inherits a
+  # delete from its parent. The two are different findings with different fixes, so they are asserted separately, and the principals this installation
+  # expects are asserted absent.
+  $scanRoot = Join-Path $aclWork 'scan'
+  $scanChild = Join-Path $scanRoot 'Uploads'
+  New-Item -ItemType Directory -Path $scanChild -Force | Out-Null
+  $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  $explicitSid = 'S-1-1-0'
+  $inheritedSid = 'S-1-5-32-545'
+  & icacls.exe $scanRoot '/grant' ($inheritedSid + ':(OI)(CI)(D)') | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'icacls could not grant the parent an inheritable delete' }
+  & icacls.exe $scanChild '/grant' ($explicitSid + ':(D)') | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'icacls could not grant the child an explicit delete' }
+  $scanExpected = @($me, 'S-1-5-32-544', 'S-1-5-18', 'S-1-3-0')
+  $found = @(Get-UnexpectedDeleteHolders -Path $scanChild -ExpectedSids $scanExpected)
+  $explicitFinding = @($found | Where-Object { $_.Sid -eq $explicitSid })
+  $inheritedFinding = @($found | Where-Object { $_.Sid -eq $inheritedSid })
+  $foundSummary = (@($found | ForEach-Object { $_.Sid + '/' + $_.Category }) -join ', ')
+  Check 'the scan reports a principal holding delete explicitly, and says that is what it is' ($explicitFinding.Count -eq 1 -and $explicitFinding[0].Category -eq 'explicit') ('findings: ' + $foundSummary)
+  Check 'the scan reports an inherited delete as its own kind, naming the folder it comes from' ($inheritedFinding.Count -eq 1 -and $inheritedFinding[0].Category -eq 'inherited' -and $inheritedFinding[0].Source -eq $scanRoot) ('source: ' + ($inheritedFinding | ForEach-Object { $_.Source }))
+  Check 'and every finding carries a sentence saying what to do about it' (@($found | Where-Object { $_.Advice -eq '' -or $null -eq $_.Advice }).Count -eq 0) ('findings without advice: ' + @($found | Where-Object { $_.Advice -eq '' }).Count)
+  Check 'the principals this installation expects are not findings' (@($found | Where-Object { $scanExpected -contains $_.Sid }).Count -eq 0) ('it reported an expected principal: ' + (($found | ForEach-Object { $_.Sid }) -join ', '))
+  & icacls.exe $scanRoot '/remove:g' $inheritedSid | Out-Null
+  & icacls.exe $scanChild '/remove:g' $explicitSid | Out-Null
+
 finally { Remove-Item -LiteralPath $aclWork -Recurse -Force -ErrorAction SilentlyContinue }
 
 # #905/#866: the documents swap needs two rights, not one. Measured on a clinic's machine (Windows job 52088695569): delete on `Uploads` landed and the
@@ -361,10 +386,9 @@ finally { Remove-Item -LiteralPath $aclWork -Recurse -Force -ErrorAction Silentl
 # would have called that machine correct.
 $repair = Get-Content -LiteralPath (Join-Path $RepoRoot 'deploy\windows\native\instance-acl.ps1') -Raw
 Check 'the repair grants create-a-folder on the data root, for the account the backup runs as' ($repair -match 'Grant-ObjectRightOnObject -Path \$DataRoot -Account \$sid -Right \(\[System\.Security\.AccessControl\.FileSystemRights\]::CreateDirectories\)') 'the data root grant is not in Repair-ServicePermissions'
-Check 'the delete read-back is one definition, not two' (($repair -match 'function Assert-ObjectDeleteOnly[\s\S]{0,400}Assert-ObjectRightOnObject -Path \$Path -Account \$Account -Right') -and ($repair -match 'function Grant-ObjectDeleteOnObject[\s\S]{0,400}Grant-ObjectRightOnObject -Path \$Path -Account \$Account -Right')) 'the delete pair is not a wrapper over the general one'
-Check 'the folder scan reports who, which kind, and what to do' (($repair -match 'function Get-UnexpectedDeleteHolders') -and ($repair -match 'Category = \$category') -and ($repair -match 'Advice = \$advice')) 'the scan does not carry principal, category and advice'
-Check 'an inherited right is attributed to the ancestor that grants it, not to the folder' ($repair -match 'function Get-InheritedRightSource' -and $repair -match '\$source = Get-InheritedRightSource') 'an inherited finding does not name where it comes from'
-Check 'the expected holders are matched by SID, not by an English name' ($repair -match 'ExpectedSids' -and $repair -match 'IdentityReference\.Translate\(\[System\.Security\.Principal\.SecurityIdentifier\]\)') 'the scan compares names'
+# #918: the scan is only worth having if something calls it. This is the wiring, and it is the one property here that has to be read rather than run -
+# `Repair-ServicePermissions` needs registered services and a real data root, which the cases below do not build. The scan itself is exercised below.
+Check 'the repair calls the folder scan, so the check is not a definition nobody runs' ($repair -match 'Repair-ServicePermissions[\s\S]*Get-UnexpectedDeleteHolders -Path \$uploadsDir') 'the scan has no caller'
 
 if ($script:failures -gt 0) {
   Say ''
