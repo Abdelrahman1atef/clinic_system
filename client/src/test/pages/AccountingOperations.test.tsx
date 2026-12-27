@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as accounting from '../../api/accounting';
 import * as branchesApi from '../../api/branches';
@@ -89,14 +89,16 @@ it('records stock receipt and supplier invoice against the returned receipt line
   renderPage(<AccountingOperations />, { user: accountUser });
   await screen.findByRole('heading', { name: 'Accounting operations' });
   await actor.type(document.querySelector<HTMLInputElement>('input[name="receipt_number"]')!, 'GRN-42');
-  await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '3000');
-  await actor.type(document.querySelector<HTMLInputElement>('input[name="unit_cost_minor"]')!, '200');
+  // 079/#927: the operator types 3 boxes at 2.00 - what the shelf count says - and the API receives thousandths and
+  // minor units. Before this, the form asked for 3000 and 200 and a person typing 3 stored 0.003 of a box.
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '3');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="unit_cost_minor"]')!, '2.00');
   await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
   await screen.findByRole('heading', { name: 'Supplier invoice for receipt GRN-42' });
   await actor.type(document.querySelector<HTMLInputElement>('input[name="supplier_invoice_number"]')!, 'SUP-INV-42');
-  await actor.type(document.querySelector<HTMLInputElement>('input[name="supplier_net_minor"]')!, '600');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="supplier_net_minor"]')!, '6.00');
   const taxInput = document.querySelector<HTMLInputElement>('input[name="supplier_tax_minor"]')!;
-  await actor.clear(taxInput); await actor.type(taxInput, '60');
+  await actor.clear(taxInput); await actor.type(taxInput, '0.60');
   await actor.click(screen.getByRole('button', { name: 'Record supplier bill' }));
   await waitFor(() => expect(accounting.createAccountingSupplierBill).toHaveBeenCalledWith(expect.objectContaining({
     receipt_id: 'receipt-1', supplier_number: 'SUP-INV-42', net_minor: '600', tax_minor: '60',
@@ -133,4 +135,49 @@ it('submits contract schedules and fixed asset acquisition through accounting AP
     branch_id: 'branch-1', asset_number: 'ASSET-01', name: 'Dental chair', asset_account_id: 'asset-1', funding_account_id: 'bank-1',
     cost_minor: '900000', useful_months: 36,
   }), expect.any(String)));
+});
+
+it('takes the digits an Arabic keyboard produces, and prints the balance the way the inventory page prints it', async () => {
+  setUp();
+  vi.mocked(accounting.listAccountingSuppliers).mockResolvedValue([{ id: 'supplier-1', code: 'SUP', name: 'Supplier', tax_reference: null }]);
+  // The same balance the read-only inventory page shows as 10 and 855.00. This table used to print the stored 10000.
+  vi.mocked(accounting.listAccountingStockBalances).mockResolvedValue([{ id: 'balance-1', branch_id: 'branch-1', quantity_milli: '10000', value_minor: '85500',
+    item: { id: 'item-1', sku: 'GLOVE', name: 'Gloves', unit: 'box' }, branch: { id: 'branch-1', name: 'Main', name_ar: 'الرئيسي' } }]);
+  vi.mocked(accounting.receiveAccountingStock).mockClear();
+  vi.mocked(accounting.receiveAccountingStock).mockResolvedValue({ id: 'receipt-1', lines: [{ id: 'receipt-line-1', item_id: 'item-1', quantity_milli: '10000', unit_cost_minor: '8550' }] });
+  await switchLanguage('en');
+  const actor = userEvent.setup();
+  renderPage(<AccountingOperations />, { user: accountUser });
+  await screen.findByRole('heading', { name: 'Accounting operations' });
+
+  const row = (await screen.findByRole('cell', { name: 'GLOVE · Gloves' })).closest('tr');
+  expect(row).not.toBeNull();
+  expect(within(row as HTMLElement).getByText('10')).toBeInTheDocument();
+  expect(within(row as HTMLElement).getByText('855.00')).toBeInTheDocument();
+  expect(within(row as HTMLElement).queryByText('10000')).toBeNull();
+
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="receipt_number"]')!, 'GRN-43');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '١٠');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="unit_cost_minor"]')!, '٨٥٫٥٠');
+  await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
+  await waitFor(() => expect(accounting.receiveAccountingStock).toHaveBeenCalledWith(expect.objectContaining({
+    lines: [{ item_id: 'item-1', quantity_milli: '10000', unit_cost_minor: '8550' }],
+  }), expect.any(String)));
+});
+
+it('refuses more decimals than the quantity holds instead of rounding them away', async () => {
+  setUp();
+  vi.mocked(accounting.listAccountingSuppliers).mockResolvedValue([{ id: 'supplier-1', code: 'SUP', name: 'Supplier', tax_reference: null }]);
+  vi.mocked(accounting.receiveAccountingStock).mockClear();
+  await switchLanguage('en');
+  const actor = userEvent.setup();
+  renderPage(<AccountingOperations />, { user: accountUser });
+  await screen.findByRole('heading', { name: 'Accounting operations' });
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="receipt_number"]')!, 'GRN-44');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '1.2345');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="unit_cost_minor"]')!, '2.00');
+  await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
+  // The message says what the field holds, not that something was "too precise": the operator has to know what to type.
+  expect(await screen.findByText('The quantity takes numbers only, with at most 3 decimals.')).toBeInTheDocument();
+  expect(accounting.receiveAccountingStock).not.toHaveBeenCalled();
 });

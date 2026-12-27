@@ -8,6 +8,10 @@ import * as procurement from '../../api/procurement';
 import * as accounting from '../../api/accounting';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useCurrency } from '../../hooks/useCurrency';
+import { formatPlainAmount } from '../../utils/money';
+import { fromMinor, toMinor } from '../../utils/currencyUnits';
+import { QUANTITY_DIGITS, formatQuantity, toMilli } from '../../utils/quantityUnits';
+import { parseDecimal } from '../../utils/numberInput';
 import { NotInPlanNotice } from '../plan/NotInPlanNotice';
 
 /**
@@ -66,11 +70,18 @@ export default function PurchasingWorkspace() {
   const language = i18n.language;
   const digits = clinic.digits;
 
+  /**
+   * 079/#927: the screen takes what a person writes and converts once, here and in the two call sites below. Before this,
+   * a request line typed as 5 went in as 5000 (right, by luck of a multiplication) while a price typed as 85.50 was
+   * rounded to a whole minor unit and the operator was never told. `parseDecimal` refuses what the field cannot hold.
+   */
   const money = useCallback(
-    (minor: string) => (Number(minor) / 10 ** digits).toLocaleString(language, { minimumFractionDigits: digits, maximumFractionDigits: digits }),
-    [digits, language],
+    (minor: string) => formatPlainAmount(fromMinor(Number(minor), digits), clinic.currency, language),
+    [digits, clinic.currency, language],
   );
-  const quantity = useCallback((milli: string) => (Number(milli) / 1000).toLocaleString(language, { maximumFractionDigits: 3 }), [language]);
+  const quantity = useCallback((milli: string) => formatQuantity(milli, language), [language]);
+  const quantityError = t('procurement.quantity_invalid', { digits: QUANTITY_DIGITS });
+  const moneyError = t('procurement.money_invalid', { digits });
 
   /** One error surface for every call: the API's own sentence when it has one, a generic line when it does not. */
   const run = useCallback(async (work: () => Promise<void>) => {
@@ -123,9 +134,15 @@ export default function PurchasingWorkspace() {
   };
 
   const saveRequest = () => void run(async () => {
-    const lines = draftLines
-      .filter((line) => line.description.trim() && line.unit.trim() && Number(line.quantity) > 0)
-      .map((line) => ({ description: line.description.trim(), unit: line.unit.trim(), quantity_milli: String(Math.round(Number(line.quantity) * 1000)) }));
+    const lines: Array<{ description: string; unit: string; quantity_milli: string }> = [];
+    for (const line of draftLines) {
+      if (!line.description.trim() || !line.unit.trim() || !line.quantity.trim()) continue;
+      const parsed = parseDecimal(line.quantity, QUANTITY_DIGITS);
+      if (!parsed.ok) { setError(quantityError); return; }
+      const milli = toMilli(parsed.value);
+      if (milli <= 0) continue;
+      lines.push({ description: line.description.trim(), unit: line.unit.trim(), quantity_milli: String(milli) });
+    }
     if (!lines.length) { setError(t('procurement.request_needs_lines')); return; }
     const created = await procurement.createRequest({ currency: clinic.currency, needed_by: neededBy || null, note: note || null, lines });
     setDraftLines([emptyLine()]); setNeededBy(''); setNote('');
@@ -145,14 +162,22 @@ export default function PurchasingWorkspace() {
   const saveQuote = () => void run(async () => {
     if (!detail || !bookId || !supplierRef) { setError(t('procurement.quote_needs_supplier')); return; }
     const supplier = suppliers.find((row) => row.id === supplierRef);
-    const lines = detail.lines
-      .filter((line) => (prices[line.id] ?? '').trim() !== '')
-      .map((line) => ({ request_line_id: line.id, quantity_milli: line.quantity_milli, unit_price_minor: String(Math.round(Number(prices[line.id]) * 10 ** digits)) }));
+    const lines: Array<{ request_line_id: string; quantity_milli: string; unit_price_minor: string }> = [];
+    for (const line of detail.lines) {
+      const typed = prices[line.id] ?? '';
+      if (typed.trim() === '') continue;
+      const parsed = parseDecimal(typed, digits);
+      if (!parsed.ok) { setError(moneyError); return; }
+      lines.push({ request_line_id: line.id, quantity_milli: line.quantity_milli, unit_price_minor: String(toMinor(parsed.value, digits)) });
+    }
     if (!lines.length) { setError(t('procurement.quote_needs_prices')); return; }
+    const freightParsed = parseDecimal(freight || '0', digits);
+    const discountParsed = parseDecimal(discount || '0', digits);
+    if (!freightParsed.ok || !discountParsed.ok) { setError(moneyError); return; }
     await procurement.recordQuote(detail.id, {
       book_id: bookId, supplier_ref: supplierRef, supplier_name: supplier?.name ?? '', currency: detail.currency,
-      received_on: today(), freight_minor: String(Math.round(Number(freight || '0') * 10 ** digits)),
-      discount_minor: String(Math.round(Number(discount || '0') * 10 ** digits)), lines,
+      received_on: today(), freight_minor: String(toMinor(freightParsed.value, digits)),
+      discount_minor: String(toMinor(discountParsed.value, digits)), lines,
     });
     setNotice(t('procurement.quote_saved'));
     setPrices({}); setSupplierRef(''); setFreight('0'); setDiscount('0');
