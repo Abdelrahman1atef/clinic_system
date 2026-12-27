@@ -9,6 +9,7 @@ Companion to [`spec.md`](spec.md), [`tasks.md`](tasks.md) and [`acceptance.md`](
 | Registration | WP-04-T031-03 | the activation-time registration and the platform's record of it | T031-02 |
 | Offline recognition | WP-04-T031-04 | the local verification primitive and its manifest entry | T031-02 |
 | Proof | WP-04-T031-05 | the OPS-05 installation cases and the G12 identity case | T031-03, T031-04 |
+| Registry | WP-04-T031-06 | the platform's own registry of installations, one row per registered installation | T031-03, T132 |
 
 ## 1. Shape
 
@@ -17,6 +18,8 @@ Companion to [`spec.md`](spec.md), [`tasks.md`](tasks.md) and [`acceptance.md`](
 **The mint.** Generation happens once, at install, on the host: the identity file is written where the application role reads it, the public half goes into the row, and the backup manifest records the identifier beside the queue id it already records. Re-running the mint refuses rather than replacing - a replaced identity is an installation that has lost the licences it was granted.
 
 **The registration.** A platform route that takes the installation's identifier and its proof, and records it against a clinic. It is the only new platform route in this package, it is audited like every other, and it is idempotent: a second registration from the same identity updates the row rather than creating a second one. The route takes the identifier in the body, never in the path (SEC-06).
+
+**Where the registration lives.** Corrected 27 December 2026, while writing OPS-05 §2's cases: the clinic's identity table holds one row per database by design (`CHECK id = 'installation'`), so it is the clinic's own record and not a registry that many installations are read from. The platform side gets its own table, one row per registered installation, and that is WP-04-T031-06 below - recorded here, not built.
 
 **The offline primitive.** A function that answers "is this statement signed by the key this installation holds?" - no network, no platform, no clock trust beyond the local one. T033 builds the entitlement on it. T031 ships the primitive and its test, not the entitlement.
 

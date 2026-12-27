@@ -55,6 +55,18 @@ Children of T031 only. T132 belongs to the same package and is not specified her
 - **Acceptance:** adding an install path that mints no identity, or a registration that accepts an unproven claim, fails the suite
 - **Rollback:** additive
 
+## WP-04-T031-06 · The platform's registry of installations
+
+- **Master task:** T031 (follow-on to T031-03) · **Suite:** OPS-05, the platform half · **Evidence:** `EV-T031-06-REGISTRY`
+- **Lead:** platform
+- **Order:** 5 · **Depends on:** T031-03 for the route, and on T132's transfer record for what a row must carry
+- **Work:** a table on the platform side holding one row per registered installation. The clinic's own identity table holds exactly one row per database by design, so it can record which clinic this installation belongs to but cannot be the list many installations are read from. This unit moves the platform's record to a table that can hold them, takes `errors.organization_already_registered` with it and its entries in both locale catalogues, and gives T085 the read route its view is built on.
+- **Tests:** a second clinic's registration adds a second row; the same installation registering twice updates one row; a clinic that already hosts an installation is refused with `organization_already_registered`; the read route answers for one installation by identifier and enumerates for the platform view.
+- **Acceptance:** a registration recorded on the platform survives a restart of the clinic's own database untouched, and T085's view can list what the registry holds.
+- **Not covered:** the registry's columns are an open question in this unit - what a row has to carry to be superseded depends on T132's transfer record, which is not written yet. The clinic's identity row keeps its registration columns as the clinic's own record of which clinic it belongs to.
+- **Rollback:** additive; the clinic-side route keeps working until the registry route replaces its storage
+- **Status:** Recorded, not started
+
 ## Ordering, in one line
 
-`T031-01 → T031-02 → (T031-03 ∥ T031-04) → T031-05`. T031-03 builds to OD-42's recorded answer (option 2); T031-02 and T031-04 are buildable under any of the three, which is why they come first.
+`T031-01 → T031-02 → (T031-03 ∥ T031-04) → T031-05 → T031-06`. T031-03 builds to OD-42's recorded answer (option 2); T031-02 and T031-04 are buildable under any of the three, which is why they come first.
