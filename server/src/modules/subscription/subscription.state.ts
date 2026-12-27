@@ -1,4 +1,4 @@
-import type { OrganizationStatus, SubscriptionStatus } from '@prisma/client';
+import type { OrganizationStatus, SubscriptionKind, SubscriptionStatus } from '@prisma/client';
 import { logger } from '../../config/logger';
 import { env } from '../../config/env';
 import { addPeriod, fromHalalas, monthlyEquivalent, type Cycle } from '../../shared/subscription-math';
@@ -19,6 +19,14 @@ export type Actor = { kind: 'system' } | { kind: 'owner'; id: string } | { kind:
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const actorFields = (actor: Actor) => ({ actor: actor.kind, actor_id: actor.kind === 'system' ? null : actor.id });
+
+/**
+ * T068-01: the recurring amount a subscription contributes to MRR - and nothing when it has no plan. A service subscription (backup quota, hosting) is
+ * not priced through a plan here, and a software subscription's money is a recurring grant's, not a plan's. Reading the plan without this guard is a
+ * crash rather than a zero: the first service subscription to lapse took the transition down with Cannot read properties of null.
+ */
+export const mrrOfSubscription = (sub: { plan: { price_monthly: unknown; price_yearly: unknown } | null; cycle: Cycle }): number =>
+  sub.plan ? mrrOf(sub.plan, sub.cycle) : 0;
 
 export const mrrOf = (plan: { price_monthly: unknown; price_yearly: unknown }, cycle: Cycle): number =>
   monthlyEquivalent(plan as { price_monthly: string; price_yearly: string }, cycle);
@@ -49,6 +57,17 @@ export const addEvent = (sub: { id: string; organization_id: string }, kind: str
  * (A12-01): a cancelled clinic only comes back as active — a new subscription paid after its own one ended — and never
  * out of a cancellation an operator made; billing never makes a cancelled clinic past due or suspended.
  */
+/**
+ * T068-01 (G11, G24): the clinic's status follows a **plan** subscription and nothing else. A service subscription (backup quota, hosting) or a recurring
+ * software subscription lapsing must leave clinical access and the clinic's own status alone - a clinic whose hosting expired is still a clinic, and
+ * suspending it would take the chart away over an invoice for a service the chart does not depend on. The guard lives here rather than at each call
+ * site, because a rule written five times is a rule one of the five will lose.
+ */
+const syncClinicFor = async (sub: { kind: SubscriptionKind; organization_id: string }, to: OrganizationStatus, reason: string, at: Date): Promise<boolean> => {
+  if (sub.kind !== 'plan') return false;
+  return syncClinic(sub.organization_id, to, reason, at);
+};
+
 export const syncClinic = async (organization_id: string, to: OrganizationStatus, reason: string, at: Date): Promise<boolean> => {
   const org = await repo.findOrganization(organization_id);
   if (!org || org.status === to) return false;
@@ -80,7 +99,7 @@ export const assignPlan = async (organization_id: string, plan_id: string, reaso
  */
 export const applyPaid = async (sub: repo.SubscriptionRow, invoice: { id: string }, at: Date, actor: Actor) => {
   const from = sub.status;
-  const mrr = mrrOf(sub.plan, sub.cycle);
+  const mrr = mrrOfSubscription(sub);
   const first = sub.status === 'incomplete';
   const fresh = first || sub.status === 'unpaid';
   const data = fresh
@@ -90,12 +109,13 @@ export const applyPaid = async (sub: repo.SubscriptionRow, invoice: { id: string
   await addEvent(sub, first ? 'activated' : 'recovered', from, 'active', actor, { invoice_id: invoice.id });
   if (first) {
     await recordMovement(sub, 'new', sub.plan_id, 0, mrr, at, invoice.id);
-    await assignPlan(sub.organization_id, sub.plan_id, 'Subscription paid');
+    // A software or service subscription carries no plan, and assigning one would answer the plan question with a row nobody bought.
+    if (sub.kind === 'plan' && sub.plan_id) await assignPlan(sub.organization_id, sub.plan_id, 'Subscription paid');
     await leadService.markWon(sub.organization_id, null).catch(() => undefined);
   } else if (from === 'unpaid') {
     await recordMovement(sub, 'reactivation', sub.plan_id, 0, mrr, at, invoice.id);
   }
-  await syncClinic(sub.organization_id, 'active', first ? 'Subscription paid' : 'Subscription payment recovered', at);
+  await syncClinicFor(sub, 'active', first ? 'Subscription paid' : 'Subscription payment recovered', at);
   logEvent('billing.subscription_paid', { organization_id: sub.organization_id, subscription_id: sub.id, first });
   return true;
 };
@@ -107,9 +127,9 @@ export const applyPaid = async (sub: repo.SubscriptionRow, invoice: { id: string
 export const applyStarted = async (sub: repo.SubscriptionRow, invoice: { id: string }, at: Date, actor: Actor) => {
   if (!(await repo.updateIfStatus(sub.id, 'incomplete', { status: 'active', current_period_start: at, current_period_end: addPeriod(at, sub.cycle) }))) return false;
   await addEvent(sub, 'activated', 'incomplete', 'active', actor, { invoice_id: invoice.id, method: sub.method });
-  await recordMovement(sub, 'new', sub.plan_id, 0, mrrOf(sub.plan, sub.cycle), at, invoice.id);
+  await recordMovement(sub, 'new', sub.plan_id, 0, mrrOfSubscription(sub), at, invoice.id);
   await assignPlan(sub.organization_id, sub.plan_id, 'Bank-transfer subscription');
-  await syncClinic(sub.organization_id, 'active', 'Bank-transfer subscription started', at);
+  await syncClinicFor(sub, 'active', 'Bank-transfer subscription started', at);
   return true;
 };
 
@@ -122,7 +142,7 @@ export const applyRenewed = async (sub: repo.SubscriptionRow, invoice: { id: str
   const start = sub.current_period_end ?? at;
   const plan = sub.scheduled_plan ?? sub.plan;
   const cycle = (sub.scheduled_cycle ?? sub.cycle) as Cycle;
-  const before = mrrOf(sub.plan, sub.cycle);
+  const before = mrrOfSubscription(sub);
   const after = mrrOf(plan, cycle);
   const advanced = await repo.updateIf(sub.id, { status: { in: ['active', 'past_due'] }, current_period_end: sub.current_period_end }, {
     plan_id: plan.id, cycle, scheduled_plan_id: null, scheduled_cycle: null, current_period_start: start, current_period_end: addPeriod(start, cycle),
@@ -155,7 +175,7 @@ export const applyFailed = async (sub: repo.SubscriptionRow, at: Date, decline: 
   );
   if (!applied) return { applied: false, next_retry_at: null, kind };
   await addEvent(sub, sub.status === 'past_due' ? 'retry' : 'payment_failed', sub.status, 'past_due', { kind: 'system' }, { decline: kind, code: decline.code });
-  await syncClinic(sub.organization_id, 'past_due', 'Subscription payment failed', at);
+  await syncClinicFor(sub, 'past_due', 'Subscription payment failed', at);
   logEvent('billing.payment_failed', { organization_id: sub.organization_id, subscription_id: sub.id, decline: kind, retry: retries });
   return { applied: true, next_retry_at: next, kind };
 };
@@ -164,8 +184,8 @@ export const applyFailed = async (sub: repo.SubscriptionRow, at: Date, decline: 
 export const applyUnpaid = async (sub: repo.SubscriptionRow, at: Date) => {
   if (!(await repo.updateIfStatus(sub.id, 'past_due', { status: 'unpaid', next_retry_at: null }))) return false;
   await addEvent(sub, 'unpaid', 'past_due', 'unpaid', { kind: 'system' });
-  await recordMovement(sub, 'churn', sub.plan_id, mrrOf(sub.plan, sub.cycle), 0, at);
-  await syncClinic(sub.organization_id, 'suspended', 'Subscription grace period ended unpaid', at);
+  if (sub.plan) await recordMovement(sub, 'churn', sub.plan_id, mrrOfSubscription(sub), 0, at);
+  await syncClinicFor(sub, 'suspended', 'Subscription grace period ended unpaid', at);
   return true;
 };
 
@@ -173,8 +193,8 @@ export const applyUnpaid = async (sub: repo.SubscriptionRow, at: Date) => {
 export const applyCanceled = async (sub: repo.SubscriptionRow, at: Date, actor: Actor) => {
   if (!(await repo.updateIfStatus(sub.id, { in: ['active', 'past_due', 'unpaid'] }, { status: 'canceled', canceled_at: at, next_retry_at: null }))) return false;
   await addEvent(sub, 'canceled', sub.status, 'canceled', actor);
-  if (sub.status !== 'unpaid') await recordMovement(sub, 'churn', sub.plan_id, mrrOf(sub.plan, sub.cycle), 0, at);
-  await syncClinic(sub.organization_id, 'cancelled', 'Subscription ended', at);
+  if (sub.status !== 'unpaid' && sub.plan) await recordMovement(sub, 'churn', sub.plan_id, mrrOfSubscription(sub), 0, at);
+  await syncClinicFor(sub, 'cancelled', 'Subscription ended', at);
   return true;
 };
 
@@ -184,7 +204,7 @@ export const applyCanceled = async (sub: repo.SubscriptionRow, at: Date, actor: 
  * and a late gateway callback for the same charge never both apply it (false for the one that lost).
  */
 export const applyUpgrade = async (sub: repo.SubscriptionRow, plan: { id: string; price_monthly: unknown; price_yearly: unknown }, invoice: { id: string } | null, at: Date, actor: Actor): Promise<boolean> => {
-  const before = mrrOf(sub.plan, sub.cycle);
+  const before = mrrOfSubscription(sub);
   const after = mrrOf(plan, sub.cycle);
   if (!(await repo.updateIf(sub.id, { plan_id: sub.plan_id, status: { not: 'canceled' } }, { plan_id: plan.id, scheduled_plan_id: null, scheduled_cycle: null }))) return false;
   await addEvent(sub, 'upgraded', sub.status, sub.status, actor, { from_plan: sub.plan_id, to_plan: plan.id, invoice_id: invoice?.id ?? null });

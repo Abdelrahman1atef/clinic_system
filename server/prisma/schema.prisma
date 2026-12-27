@@ -5463,6 +5463,12 @@ model SiteEvent {
 
 // ---- 032 (MVP v1.27 Â§25 part 3): subscription billing ------------------------------------------------------------------
 
+enum SubscriptionKind {
+  plan
+  software
+  service
+}
+
 enum SubscriptionStatus {
   incomplete
   active
@@ -5532,7 +5538,12 @@ enum RevenueMovementKind {
 model Subscription {
   id                   String             @id @default(uuid()) @db.Uuid
   organization_id      String             @db.Uuid
-  plan_id              String             @db.Uuid
+  /// 079 WP-07 T068-01: `plan` is the product subscription this table has always held; `software` is a recurring capability subscription and `service` an
+  /// independent one (backup quota, hosting) whose lapse must leave clinical access alone. Defaulted, so every existing row is a plan subscription and
+  /// dropping the column leaves them valid.
+  kind                 SubscriptionKind   @default(plan)
+  /// Null for `software` and `service`: neither is sold as a plan, and a placeholder plan row would make the plan question answer with a row nobody bought.
+  plan_id              String?            @db.Uuid
   cycle                BillingCycle
   method               BillingMethod
   status               SubscriptionStatus @default(incomplete)
@@ -5554,7 +5565,8 @@ model Subscription {
   updated_at           DateTime           @default(now()) @updatedAt
 
   organization   Organization        @relation(fields: [organization_id], references: [id])
-  plan           Plan                @relation("SubscriptionPlan", fields: [plan_id], references: [id])
+  /// Optional because `plan_id` is: a software or service subscription is not sold as a plan (T068-01).
+  plan           Plan?               @relation("SubscriptionPlan", fields: [plan_id], references: [id])
   scheduled_plan Plan?               @relation("SubscriptionScheduledPlan", fields: [scheduled_plan_id], references: [id])
   payment_method SavedPaymentMethod? @relation(fields: [payment_method_id], references: [id])
   events         SubscriptionEvent[]
