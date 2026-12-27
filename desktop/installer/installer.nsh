@@ -843,7 +843,9 @@ FunctionEnd
     StrCpy $BackupArguments "$BackupArguments -BackupTargetFile $\"$TEMP\kelancare-backup-target.txt$\""
     !insertmacro AppendResultLine "backups: destination $BackupTarget"
   ${Else}
-    !insertmacro AppendResultLine "backups: no new destination was given - existing settings are kept"
+    ; #916: with no destination at all this is the line that says so; the clinic's own screen (Clinic Data -> Backup service) shows destination_none
+    ; and sets one later, which is where the person who needs it will look.
+    !insertmacro AppendResultLine "backups: no new destination was given - any destination this installation already has is kept, and with none the clinic's screen says so and one can be set there"
   ${EndIf}
   ${If} $BackupKeyDir != ""
     Delete "$TEMP\kelancare-backup-key.txt"
@@ -885,11 +887,8 @@ FunctionEnd
     ${IfNot} ${Silent}
       MessageBox MB_ICONSTOP|MB_OK "$(MsgBackupKeyFailed)"
     ${EndIf}
-  ${ElseIf} $0 == 13
-    !insertmacro AppendResultLine "backup destination required: no new folder was supplied and no saved destination exists"
-    ${IfNot} ${Silent}
-      MessageBox MB_ICONSTOP|MB_OK "$(MsgBackupTargetRequired)"
-    ${EndIf}
+  ; #916: there is no exit 13 any more. A run with no backup destination installs, says so in the result file and on the clinic's own screen, and
+  ; the branch that stopped the wizard for it is gone with the message it showed.
   ${ElseIf} $0 == "error"
     DetailPrint "The installation could not be started at all: nsExec could not run PowerShell."
     ${IfNot} ${Silent}
