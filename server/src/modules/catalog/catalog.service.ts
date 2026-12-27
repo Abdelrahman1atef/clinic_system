@@ -74,12 +74,15 @@ export type BarcodeInput = { organizationId: string; catalogItemId: string; barc
 
 export async function addBarcode(tx: Prisma.TransactionClient, input: BarcodeInput) {
   if (!(await repository.findItemById(tx, input.organizationId, input.catalogItemId))) throw notFound('inventory_catalog.item_not_found');
-  const existing = await repository.findBarcode(tx, input.organizationId, input.barcode);
-  if (existing) {
-    if (existing.catalog_item_id === input.catalogItemId) return existing;
+  const held = () => repository.findBarcode(tx, input.organizationId, input.barcode);
+  const existing = await held();
+  const row = existing ? null : await repository.insertBarcode(tx, { organization_id: input.organizationId, catalog_item_id: input.catalogItemId, barcode: input.barcode });
+  if (!row) {
+    // Held before this add, or claimed by one that overlapped it (#746): the same answer either way, read from the row that holds it.
+    const holder = existing ?? (await held());
+    if (holder?.catalog_item_id === input.catalogItemId) return holder;
     throw conflict('inventory_catalog.barcode_taken');
   }
-  const row = await repository.insertBarcode(tx, { organization_id: input.organizationId, catalog_item_id: input.catalogItemId, barcode: input.barcode });
   if (input.actorId) {
     await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'create', entity_type: 'catalog_item_barcode',
       entity_id: row.id, description: `add barcode ${row.barcode}`, changes: { barcode: { before: null, after: row.barcode } } });
