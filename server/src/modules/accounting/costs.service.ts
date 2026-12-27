@@ -184,9 +184,11 @@ export async function listStockMovements(tx: Prisma.TransactionClient, input: { 
     ...(input.movementKind ? { id: { in: [] } } : {}),
   };
   const [rows, total, receipts, receiptTotal] = await Promise.all([
+    // Both sides are read from zero and the page is cut once, after the merge: a skip on this side as well would
+    // skip twice, and page 2 of a movements-only log would come back empty.
     tx.accountingStockMovement.findMany({ where, include: { lines: { include: {
       supplier_bill_line: { select: { id: true, bill_id: true, net_minor: true, tax_minor: true } } }, orderBy: { line_number: 'asc' } } },
-      orderBy: [{ effective_day: 'desc' }, { created_at: 'desc' }, { id: 'desc' }], skip: input.skip, take: input.take }),
+      orderBy: [{ effective_day: 'desc' }, { created_at: 'desc' }, { id: 'desc' }], take: input.skip + input.take }),
     tx.accountingStockMovement.count({ where }),
     // The page of receipts is only as wide as the merge needs; the count below is the number the log reports.
     tx.accountingStockReceipt.findMany({ where: receiptWhere,

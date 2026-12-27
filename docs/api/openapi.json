@@ -5100,6 +5100,7 @@
       "post": {
         "operationId": "post_api_v1_accounting_stock_movements_by_id_reversal",
         "summary": "POST /api/v1/accounting/stock-movements/:id/reversal",
+        "description": "Reverses one stock movement by writing the compensating movement that points at it (`reverses_movement_id`). The original is never edited or deleted, and a movement can be reversed once: the unique index refuses the second attempt as `accounting.stock_already_reversed`, so two writers racing cannot both succeed. A `return` is refused (`accounting.stock_return_not_reversible`), a reversal cannot itself be reversed, and a receipt cannot be reversed here at all - a receipt's cost lives in a layer only a receipt can create, and the way back is a supplier return or a loss correction. On the movement log this affects: its `movement_kind` filter excludes receipts, and since the query's kind list has no `receipt` member there is no filter that asks for receipts alone - a caller that wants them reads the unfiltered log.",
         "tags": [
           "accounting"
         ],
