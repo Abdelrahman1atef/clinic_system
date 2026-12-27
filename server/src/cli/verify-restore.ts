@@ -108,7 +108,7 @@ export const verifyRestore = async (manifest: RestoreManifest): Promise<VerifyRe
  * It does not. The exit code answers one question - is this copy intact - and a machine that holds the identity and lost its key has an intact copy.
  * `restore.sh` turns a non-zero exit into "the restore failed", so failing here told an operator on their worst day that a good restore was bad, at the
  * last step, with the data fine. The line is printed before the verdict so it is read either way, and the operator acts on it: restore the key file
- * before registering or verifying a licence. The same holds for `different`, which is a replacement host and a transfer decision (T132) rather than a
+ * before verifying a licence. The same holds for `different`, which is a replacement host and a transfer decision (T132) rather than a
  * failed copy. This function is the decision in one place so a test can hold it: a verdict that sets `failsRun` is a verdict that reports a copy as bad.
  */
 export const identityReport = (
@@ -118,7 +118,7 @@ export const identityReport = (
   const lines: Record<RecoveryIdentityVerdict, string> = {
     match: `this machine is installation ${ids.local} and holds its key`,
     different: `this recovery point was written by installation ${ids.manifest} and this machine is ${ids.local} - a replacement host, which is a transfer decision (T132) before it is a restore`,
-    'no-key': `the key file given for installation ${ids.local} is not there - this machine can serve reads and cannot prove itself; restore the key file before registering or verifying a licence`,
+    'no-key': `the key file given for installation ${ids.local} is not there - this machine can serve reads and cannot prove itself; restore the key file before verifying a licence`,
     'not-checked': 'no installation key file was given, so this run compared the copy and did not check whose it is',
     'no-identity': 'neither this recovery point nor this machine carries an installation identity, so there is nothing to compare',
   };
