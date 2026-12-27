@@ -642,6 +642,8 @@ model Organization {
   plan_changes                OrganizationPlanChange[]
   limit_overrides             TenantLimitOverride[]
   feature_overrides           TenantFeatureOverride[]
+  /// 079 WP-07 T067-01: the capabilities this clinic holds by right rather than by plan.
+  feature_grants              FeatureGrant[]
   support_sessions            SupportSession[]
   specialties                 OrganizationSpecialty[]
   announcement_dismissals     AnnouncementDismissal[]
@@ -4832,6 +4834,39 @@ model Plan {
 /// 079 WP-07 T130-01 (COMM-11): an immutable offer revision - the price a clinic was quoted, with everything needed to reproduce it: the currency, the
 /// minor-unit scale, the window it was offered in, the market, the tax basis and its rate version, the rounding rule and the term. A plan's own price columns
 /// stay what the console edits; a revision is what a quote, an order or an invoice is bound to, so repricing a plan cannot change a document already issued.
+/// 079 WP-07 T067-01 (G11, FR-027): a capability a clinic holds by right rather than by plan - the record behind "a clinic buys once and keeps the
+/// right after the subscription ends". `data-model.md` §2 option B: one source beside the overrides, so an operator's exception and a customer's
+/// purchase stay distinguishable, and a lapsed grant is held-but-inactive rather than deleted (which is what lets reactivation restore access
+/// without rebuilding anything).
+///
+/// Classified KEEP beside `Subscription` in `shared/tenant-tables.ts` and exported with the clinic: it is the clinic's own commercial record, and a
+/// deleted clinic's tombstone has to be able to answer what it was entitled to.
+model FeatureGrant {
+  id              String    @id @default(uuid()) @db.Uuid
+  organization_id String    @db.Uuid
+  feature_key     String    @db.VarChar(80)
+  kind            String    @db.VarChar(20)
+  scope           String    @db.VarChar(20) @default("organization")
+  starts_at       DateTime  @default(now()) @db.Timestamptz(6)
+  /// Null means no expiry, and only a `permanent` grant may be null - the CHECK in the migration is what holds that.
+  ends_at         DateTime? @db.Timestamptz(6)
+  origin          String    @db.VarChar(20)
+  origin_ref      String?   @db.VarChar(120)
+  /// A licence tied to a software version, kept separate from the machine that runs it (T067-01's version eligibility).
+  version_rights  String?   @db.VarChar(80)
+  revision        Int       @default(1)
+  superseded_by   String?   @db.Uuid
+  reason          String    @db.VarChar(500)
+  created_by      String?   @db.Uuid
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+
+  @@unique([organization_id, feature_key, scope, revision])
+  @@index([organization_id, feature_key])
+  @@map("feature_grants")
+}
+
 model PlanOfferRevision {
   id             String       @id @default(uuid()) @db.Uuid
   plan_id        String       @db.Uuid
