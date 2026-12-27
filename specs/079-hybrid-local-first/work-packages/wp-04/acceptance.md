@@ -17,11 +17,13 @@ Companion to [`spec.md`](spec.md) and [`tasks.md`](tasks.md). Everything here is
 
 ## 2. OPS-05, the registration half · the platform knows which installation hosts which clinic
 
-1. A registration records the installation, the clinic, the actor, the time and the proof's outcome, and the platform can list it.
+1. A registration records the installation, the clinic, the actor and the time, and the platform can list it.
 2. A second registration from the same identity updates the row: one row, not two.
-3. A registration whose proof does not verify is refused, and the refusal is audited with its actor and action.
+3. A registration naming an identifier that was never minted is refused, and the refusal is audited with its actor and action. **There is no proof of possession at registration** - see the note below.
 4. A registration naming an identifier already registered to another clinic is refused.
-5. The registration route takes the identifier in the body, never in the path (SEC-06), and its audit allow-list cannot carry the proof.
+5. The registration route takes the identifier in the body, never in the path (SEC-06), and its audit allow-list carries no key material, because the route is given none.
+
+**Why there is no proof here, in one sentence:** recording where an installation lives is not the same act as proving it is that installation, and the proof of possession belongs to the licence path - [WP-08's acceptance](../wp-08/acceptance.md), T033 - which verifies a statement against the public key this registration stores. The spec asks for the record (§3.2) and hands verification to T033 (§4); an earlier draft of this file promised the proof here, which the code never took and the spec never asked for.
 
 ## 3. G12, the identity half · recognition with the network down
 

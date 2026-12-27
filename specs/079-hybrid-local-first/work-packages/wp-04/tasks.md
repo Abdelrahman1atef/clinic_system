@@ -30,7 +30,7 @@ Children of T031 only. T132 belongs to the same package and is not specified her
 - **Order:** 3 · **Depends on:** T031-02. OD-42 is decided (option 2, a credential for identification only, recorded in `spec.md` §5), so this task builds to that shape: the credential identifies the installation and opens no control route
 - **Affected paths:** `server/src/modules/platform-tenant/` or a new `platform-installation` module, `server/src/modules/platform-audit/platform-audit.registry.ts`, `docs/api/openapi.json`
 - **Work:** a platform route taking the installation's identifier and its proof in the body, recording it against a clinic; idempotent on the identifier; audited with its own action and an allow-list that cannot carry the proof; a refusal when the proof does not verify
-- **Tests:** a registration is recorded with its clinic, actor and time; a second registration from the same identity updates rather than duplicates; a wrong proof is refused and the refusal is audited; an identifier already registered to another clinic is refused
+- **Tests:** a registration is recorded with its clinic, actor and time; a second registration from the same identity updates rather than duplicates; an identifier that was never minted is refused and the refusal is audited; an identifier already registered to another clinic is refused. No proof of possession is taken here: T033 (WP-08) verifies a statement against the public key this registration stores, and that guarantee is recorded in [WP-08's acceptance](../wp-08/acceptance.md)
 - **Acceptance:** the platform can say which installation hosts which clinic, and cannot be made to say it twice or for a false proof
 - **Rollback:** remove the route; the rows stay inert
 
