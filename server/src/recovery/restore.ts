@@ -942,6 +942,45 @@ const activate = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true 
 };
 
 /**
+ * Who is attached to a database, in words a record can be read with (#959).
+ *
+ * A count says a rollback failed; this says who was holding it. Run 52100962142 ended `rollback-incomplete` with "There are 5 other sessions using
+ * the database" and nothing else, so the one question worth asking - whose sessions, doing what - could not be answered from the record at all.
+ */
+const attachedSessions = async (deps: RestoreDeps, database: string): Promise<string> => {
+  const census = await deps.sql(
+    `SELECT coalesce(nullif(application_name, ''), '(none)') || ' as ' || usename || ' on ' || datname FROM pg_stat_activity WHERE datname = ${literal(database)} AND pid <> pg_backend_pid() ORDER BY 1`,
+    // The maintenance connection, for the same reason the swap uses it: a database that is frozen or mid-rename may refuse a session of its own.
+    'maintenance',
+  );
+  if (census.code !== 0) return 'the sessions could not be listed: ' + (lastLine(census.stderr) ?? `psql exited ${census.code}`);
+  const rows = census.stdout.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== '');
+  if (rows.length === 0) return 'no session was attached by then';
+  const counted = new Map<string, number>();
+  for (const row of rows) counted.set(row, (counted.get(row) ?? 0) + 1);
+  const named = [...counted.entries()].map(([row, times]) => (times > 1 ? `${row} (x${times})` : row));
+  return `${rows.length} attached: ` + named.join('; ');
+};
+
+/**
+ * End every session attached to a database, from the maintenance connection, and answer how many there were (#959).
+ *
+ * The swap already does this before its own rename, and a real server proved it there: it closed ten connections and the rename went through. The
+ * rollback did not, which is why a restore that failed after the swap could not put the clinic back: the API it had just activated reconnected to
+ * the restored copy within seconds, and `ALTER DATABASE ... RENAME TO` refuses while any other session is attached. `null` means the terminate itself
+ * failed, which is not the same as nothing to end and is reported by the caller as no count rather than as zero.
+ */
+const endAttachedSessions = async (deps: RestoreDeps, database: string): Promise<number | null> => {
+  const ended = await deps.sql(
+    `SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = ${literal(database)} AND pid <> pg_backend_pid()`,
+    'maintenance',
+  );
+  if (ended.code !== 0) return null;
+  const count = Number.parseInt((lastLine(ended.stdout) ?? '').trim(), 10);
+  return Number.isFinite(count) ? count : null;
+};
+
+/**
  * Put back what the swap moved. Reversed, step by step, so a rollback that is itself interrupted is resumable.
  *
  * It answers whether the clinic is back. A rollback that fails and says nothing is worse than no rollback: the record would read `rolled-back` about an
@@ -959,24 +998,33 @@ const rollback = async (deps: RestoreDeps, state: RunState): Promise<{ ok: boole
   if (names.live_database === '') return { ok: true, detail: null };
 
   if (has(state.record, 'scratch-renamed-into-place')) {
+    // #959: the swap closes the sessions it finds and then unfreezes the restored copy, so the API - which no restore ever stops - reconnects to it
+    // within seconds. The rename below is refused while those sessions are attached, which is how a failed restore used to leave the clinic on the
+    // restore's copy and call it `rollback-incomplete`. So the rollback ends them first, exactly as the swap does, from the maintenance connection.
+    const ended = await endAttachedSessions(deps, names.live_database);
     const failed = `${names.live_database}__failed_restore_${stamp(deps.now()).toLowerCase()}`.slice(0, 63);
     const away = await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} RENAME TO ${quoteIdent(failed)}`, 'maintenance');
     const back = away.code === 0 ? await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'maintenance') : away;
     if (back.code !== 0) {
-      return { ok: false, detail: lastLine(back.stderr) ?? `psql exited ${back.code}` };
+      // The count is not the record: the sessions are named, so the next occurrence says whose connections outlived the terminate.
+      return { ok: false, detail: `${lastLine(back.stderr) ?? `psql exited ${back.code}`} - ${await attachedSessions(deps, names.live_database)}` };
     }
     await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'maintenance');
-    step(deps, state, 'rolled-back-database', `the restore's copy is kept as ${failed}`);
+    const endedLine = ended === null ? '' : `, ${ended} session(s) ended first`;
+    step(deps, state, 'rolled-back-database', `the restore's copy is kept as ${failed}${endedLine}`);
     return { ok: true, detail: null };
   }
   if (has(state.record, 'live-renamed-aside')) {
+    // The swap unfroze the aside copy, so it can hold a session of its own - a monitor, or the API if it found that name while the swap was running.
+    // Same move as the branch above, for the same reason (#959).
+    await endAttachedSessions(deps, names.aside_database);
     const back = await deps.sql(`ALTER DATABASE ${quoteIdent(names.aside_database)} RENAME TO ${quoteIdent(names.live_database)}`, 'maintenance');
     if (back.code !== 0) {
       // The rename may have happened without its journal line - the mirror image of the case `completeSwap` handles. If the live name is back and the
       // aside name is gone, there is nothing to put back and the clinic is already on its own data.
       const liveExists = await databaseExists(deps, names.live_database);
       const asideExists = await databaseExists(deps, names.aside_database);
-      if (!(liveExists && !asideExists)) return { ok: false, detail: lastLine(back.stderr) ?? `psql exited ${back.code}` };
+      if (!(liveExists && !asideExists)) return { ok: false, detail: `${lastLine(back.stderr) ?? `psql exited ${back.code}`} - ${await attachedSessions(deps, names.aside_database)}` };
     }
     await deps.sql(`ALTER DATABASE ${quoteIdent(names.live_database)} WITH ALLOW_CONNECTIONS true`, 'maintenance');
     step(deps, state, 'rolled-back-database', names.live_database);
