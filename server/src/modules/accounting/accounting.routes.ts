@@ -4,8 +4,8 @@ import { requireAnyPermission, requirePermission, requireRoles } from '../../mid
 import { validateRequestWith } from '../../middleware/validate.middleware';
 import { activateOpening, approvePlanAllocation, createBookSetup, getBookSetup, listAccountingAccounts, listAccountingEvents, listPlanAllocations, preparePlanAllocation, previewBankStatementCsv, retryAccountingEvent, updateBookReminders } from './accounting.controller';
 import { validateAccountingEventId, validateAccountingEventStatus, validateBankCsvPreview, validateBankStatementImport, validateBankStatementId, validateBankStatementMatch, validateBookReminders, validateBookSetup, validateOpening, validatePlanAllocation, validatePlanAllocationId } from './accounting.validator';
-import { createAccountingStockItem, createAccountingStockMovement, createAccountingSupplier, createAccountingSupplierBill, listAccountingStockBalances, listAccountingStockItems, listAccountingStockMovements, listAccountingSupplierBills, listAccountingSuppliers, payAccountingSupplierBill, receiveAccountingStock, reconcileAccountingStockAllocations } from './costs.controller';
-import { validateStockItem, validateStockMovement, validateStockMovementQuery, validateStockReceipt, validateSupplier, validateSupplierBill, validateSupplierPayment } from './costs.validator';
+import { createAccountingStockItem, createAccountingStockMovement, createAccountingSupplier, createAccountingSupplierBill, listAccountingStockBalances, listAccountingStockItems, listAccountingStockMovements, listAccountingSupplierBills, listAccountingSuppliers, payAccountingSupplierBill, receiveAccountingStock, reconcileAccountingStockAllocations, reverseAccountingStockMovement } from './costs.controller';
+import { validateReversal, validateStockItem, validateStockMovement, validateStockMovementQuery, validateStockReceipt, validateSupplier, validateSupplierBill, validateSupplierPayment } from './costs.validator';
 import { disposeAccountingFixedAsset, listAccountingCostSchedules, postAccountingContractSchedule, postAccountingFixedAsset } from './schedules.controller';
 import { validateAssetDisposal, validateContractSchedule, validateFixedAsset } from './schedules.validator';
 import { getPayroll, postPayrollImport, previewPayroll, putCompensation } from './payroll.controller';
@@ -69,6 +69,9 @@ router.get('/stock-movements', requireAnyPermission(['accounting', 'read'], ['in
 router.post('/stock-items', requireAnyPermission(['accounting', 'prepare'], ['inventory', 'prepare']), validateStockItem, validateRequestWith(422), createAccountingStockItem);
 router.post('/receipts', requireAnyPermission(['accounting', 'prepare'], ['inventory', 'prepare']), validateStockReceipt, validateRequestWith(422), receiveAccountingStock);
 router.post('/stock-movements', requireAnyPermission(['accounting', 'prepare'], ['inventory', 'prepare']), validateStockMovement, validateRequestWith(422), createAccountingStockMovement);
+// 079 (#927 follow-up): undo a mistaken movement. The reversal is a new movement that points at the one it undoes; the
+// original is never edited or deleted, and a movement can be reversed once.
+router.post('/stock-movements/:id/reversal', requireAnyPermission(['accounting', 'prepare'], ['inventory', 'prepare']), validateReversal, validateRequestWith(422), reverseAccountingStockMovement);
 router.get('/supplier-bills', requireAnyPermission(['accounting', 'read'], ['procurement', 'read']), listAccountingSupplierBills);
 router.post('/supplier-bills', requirePermission('accounting', 'prepare'), validateSupplierBill, validateRequestWith(422), createAccountingSupplierBill);
 router.post('/supplier-bills/:billId/payments', requirePermission('accounting', 'disburse'), validateSupplierPayment, validateRequestWith(422), payAccountingSupplierBill);

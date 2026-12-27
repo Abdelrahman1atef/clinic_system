@@ -751,6 +751,7 @@ enum AccountingStockMovementKind {
   return
   write_down
   loss
+  reversal
 }
 
 enum AccountingReminder {
@@ -1177,6 +1178,8 @@ model AccountingStockMovement {
   branch_id             String                        @db.Uuid
   target_branch_id      String?                       @db.Uuid
   supplier_bill_id      String?                       @db.Uuid
+  /// 079: the movement this one undoes. Set only on a reversal; a movement may be reversed once.
+  reverses_movement_id  String?                       @db.Uuid
   movement_kind         AccountingStockMovementKind
   reason                String                        @db.VarChar(500)
   effective_day         DateTime                      @db.Date
@@ -1190,6 +1193,8 @@ model AccountingStockMovement {
   branch                Branch                        @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
   target_branch         Branch?                       @relation("stock_transfer_target", fields: [organization_id, target_branch_id], references: [organization_id, id], onDelete: Restrict)
   supplier_bill         AccountingSupplierBill?       @relation(fields: [organization_id, book_id, supplier_bill_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  reverses              AccountingStockMovement?       @relation("stock_movement_reversal", fields: [organization_id, book_id, reverses_movement_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  reversed_by           AccountingStockMovement?       @relation("stock_movement_reversal")
   lines                 AccountingStockMovementLine[]
 
   @@unique([organization_id, book_id, id])

@@ -46,7 +46,7 @@ async function findStockBook(tx: Prisma.TransactionClient, organizationId: strin
   return tx.accountingBook.findFirst({ where: { organization_id: organizationId } });
 }
 
-async function stockBook(tx: Prisma.TransactionClient, organizationId: string) {
+export export async function stockBook(tx: Prisma.TransactionClient, organizationId: string) {
   const existing = await findStockBook(tx, organizationId);
   if (existing) return existing;
   const organization = await tx.organization.findUnique({ where: { id: organizationId }, select: { currency: true, timezone: true } });
@@ -184,18 +184,46 @@ export async function listStockMovements(tx: Prisma.TransactionClient, input: { 
   const events = rows.length ? await tx.accountingSourceEvent.findMany({ where: { organization_id: input.organizationId, book_id: book.id,
     source_kind: 'stock_movement', source_id: { in: rows.map((row) => row.id) } },
     select: { id: true, source_id: true, status: true, last_error_code: true, attempt_count: true, processed_at: true } }) : [];
+  // 079 (#927 follow-up): a receipt writes stock and leaves no movement row, so the log used to show a balance rising
+  // with nothing to explain it. The receipts of the same book are read into the same shape and merged here rather than
+  // written as a second movement, because a receipt is not an issue and a second write would be a second truth.
+  const receipts = await tx.accountingStockReceipt.findMany({
+    where: { organization_id: input.organizationId, book_id: book.id,
+      ...(input.branchId ? { branch_id: input.branchId } : allowed ? { branch_id: { in: [...allowed] } } : {}) },
+    include: { lines: true, supplier: { select: { code: true, name: true } } },
+    orderBy: [{ received_on: 'desc' }, { created_at: 'desc' }, { id: 'desc' }], take: input.skip + input.take,
+  });
+  const receiptRows = receipts.map((receipt) => ({
+    id: receipt.id, source: 'receipt' as const, movement_kind: 'receipt' as const, branch_id: receipt.branch_id,
+    target_branch_id: null, effective_day: receipt.received_on, reason: receipt.receipt_number, actor_id: receipt.actor_id,
+    created_at: receipt.created_at, reverses_movement_id: null,
+    total_minor: receipt.lines.reduce((sum, line) => sum + line.value_minor, 0n).toString(),
+    lines: receipt.lines.map((line) => ({ id: line.id, item_id: line.item_id, item: null, quantity_milli: line.quantity_milli.toString(),
+      value_minor: line.value_minor.toString(), supplier_bill_line: null })),
+    supplier: receipt.supplier,
+  }));
   const itemIds = [...new Set(rows.flatMap((row) => row.lines.map((line) => line.item_id)))];
   const items = itemIds.length ? await tx.accountingStockItem.findMany({ where: { organization_id: input.organizationId, book_id: book.id,
     id: { in: itemIds } }, select: { id: true, sku: true, name: true, unit: true } }) : [];
   const itemById = new Map(items.map((item) => [item.id, item]));
   const eventByMovement = new Map(events.map((event) => [event.source_id, event]));
-  return { items: rows.map((row) => ({ ...row, supplier_credit_minor: row.supplier_credit_minor.toString(),
+  const movementRows = rows.map((row) => ({ ...row, source: 'movement' as const, supplier: null,
+    supplier_credit_minor: row.supplier_credit_minor.toString(),
     supplier_tax_minor: row.supplier_tax_minor.toString(), total_minor: row.lines.reduce((sum, line) => sum + line.value_minor, 0n).toString(),
     lines: row.lines.map((line) => ({ ...line, item: itemById.get(line.item_id) ?? null,
       quantity_milli: line.quantity_milli.toString(), value_minor: line.value_minor.toString(),
       supplier_bill_line: line.supplier_bill_line ? { ...line.supplier_bill_line, net_minor: line.supplier_bill_line.net_minor.toString(),
-        tax_minor: line.supplier_bill_line.tax_minor.toString() } : null })), event: eventByMovement.get(row.id) ?? null })),
-    total, skip: input.skip, take: input.take };
+        tax_minor: line.supplier_bill_line.tax_minor.toString() } : null })), event: eventByMovement.get(row.id) ?? null }));
+  // One ordering over both sources, then the page is cut: a log that showed receipts above every movement would be as
+  // wrong as one that left them out.
+  const merged = [...movementRows, ...receiptRows].sort((left, right) => {
+    const leftDay = new Date(left.effective_day).getTime();
+    const rightDay = new Date(right.effective_day).getTime();
+    if (leftDay !== rightDay) return rightDay - leftDay;
+    return new Date(right.created_at).getTime() - new Date(left.created_at).getTime();
+  });
+  return { items: merged.slice(input.skip, input.skip + input.take),
+    total: total + receipts.length, skip: input.skip, take: input.take };
 }
 
 /** Record a physical receipt, update the serialized stock valuation pool and capture its durable GL source together. */
@@ -239,7 +267,7 @@ const locationsOf = async (tx: Prisma.TransactionClient, organizationId: string,
   };
 };
 
-const allocate = async (tx: Prisma.TransactionClient, key: { organizationId: string; bookId: string; itemId: string; branchId: string;
+export export const allocate = async (tx: Prisma.TransactionClient, key: { organizationId: string; bookId: string; itemId: string; branchId: string;
   locationId: string }, delta: bigint) => {
   const id = { organization_id: key.organizationId, book_id: key.bookId, item_id: key.itemId, branch_id: key.branchId, storage_location_id: key.locationId };
   const row = await tx.accountingStockAllocation.findUnique({ where: { organization_id_book_id_item_id_branch_id_storage_location_id: id } });

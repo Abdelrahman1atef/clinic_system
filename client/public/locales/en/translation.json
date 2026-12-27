@@ -379,7 +379,9 @@
       "posting_status": "Acquisition posting",
       "bill": "Supplier invoice",
       "outstanding_minor": "Outstanding ({{currency}})",
-      "due_date": "Due date"
+      "due_date": "Due date",
+      "receipt": "Receipt",
+      "reversal": "Reversal"
     },
     "events": {
       "title": "Accounting posting review",
@@ -499,7 +501,9 @@
       "total": "Total",
       "outstanding": "Outstanding",
       "load_error": "The stock and purchasing figures could not be read.",
-      "book_inactive": "The clinic's books are not activated yet, so there is no stock to show. Only the Owner can activate them, on the accounting setup screen."
+      "book_inactive": "The clinic's books are not activated yet, so there is no stock to show. Only the Owner can activate them, on the accounting setup screen.",
+      "kind_receipt": "Receipt",
+      "kind_reversal": "Reversal"
     }
   },
   "provider_assets": {
