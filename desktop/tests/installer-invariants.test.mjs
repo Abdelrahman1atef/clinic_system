@@ -12,8 +12,8 @@ import path from 'node:path';
  *   installer builds and the page is wrong. Nothing in the suite compared the strings a page names against the strings the tree declares;
  * - a page called a header function that only exists once `customHeader` is expanded. Compiling the pages on their own - which the capture build does to
  *   photograph them - failed with `resolving install function ...`, so there was no photograph at all;
- * - and the first attempt at that guard passed the function name bare, which `makensis` resolves while assembling, so the guard that was meant to run at
- *   run time failed at compile time with the same error it was written to avoid.
+ * - the first attempt at that guard passed the function name bare, and the second quoted it: both are resolved while the script is assembled, so the
+ *   guard failed at compile time with the same error it was written to avoid, twice. Only a variable defers the lookup.
  */
 const installer = path.resolve(import.meta.dirname, '..', 'installer');
 const files = fs.readdirSync(installer).filter((name) => /\.(nsh|nsi)$/.test(name));
@@ -89,17 +89,19 @@ test('every string a page names is one the tree declares, in every language it d
   assert.deepEqual(problems, []);
 });
 
-test('a function asked for by address is asked for by name, so the lookup happens when the page runs', () => {
-  const bare = [];
+test('a function asked for by address is named in a variable, not in a literal', () => {
+  const problems = [];
   for (const [name, text] of sources) {
     for (const [line, body] of code(text)) {
-      const call = body.match(/^\s*GetFunctionAddress\s+\S+\s+(.+?)\s*$/);
-      if (call && !/^"[\w.]+"$/.test(call[1])) bare.push(`${name}:${line} passes ${call[1]} to GetFunctionAddress unquoted`);
+      const call = body.match(/^\s*GetFunctionAddress\s+(\S+)\s+(.+?)\s*$/);
+      if (!call) continue;
+      // A literal is resolved while the script is assembled, quoted or not: `GetFunctionAddress $R9 "ClinicAppointPageHeader"` failed a build with the
+      // same `resolving install function` error an unquoted name did, because the quotes make it a string literal rather than a value read at run time.
+      // Only a variable defers the lookup, which is the point of asking for the address at all.
+      if (!/^\$\w+$/.test(call[2])) problems.push(`${name}:${line} passes ${call[2]} to GetFunctionAddress, and only a variable defers the lookup`);
     }
   }
-  // Unquoted, `makensis` resolves the name while assembling and stops the build on a function this pass does not define - which is the error the guard
-  // exists to survive. Quoted, the name is looked up when the page runs and a missing function is a zero.
-  assert.deepEqual(bare, []);
+  assert.deepEqual(problems, []);
 });
 
 test('no page names a header function in a Call, because a bare name is resolved while the script is assembled', () => {
@@ -131,7 +133,7 @@ test('a call through a register is a call through an address a GetFunctionAddres
     const loaded = new Set();
     for (const [line, body] of block.lines) {
       if (body.trim().startsWith(';')) continue;
-      const asked = body.match(/^\s*GetFunctionAddress\s+(\$\w+)\s+"/);
+      const asked = body.match(/^\s*GetFunctionAddress\s+(\$\w+)\s+/);
       if (asked) loaded.add(asked[1]);
       const call = body.match(/^\s*Call\s+(\$(?:R?\d))\s*$/);
       if (call && !loaded.has(call[1])) problems.push(`${block.file}:${line} calls ${call[1]} in ${block.name}, and nothing loaded an address into it`);

@@ -218,7 +218,8 @@ Function BackupPageCreate
       ${GetParent} "$BackupEnvValue" $BackupKeyDir
     ${EndIf}
   ${EndIf}
-  GetFunctionAddress $R9 "BackupPageHeader"
+  StrCpy $R8 "BackupPageHeader"
+  GetFunctionAddress $R9 $R8
   ${If} $R9 != 0
     Call $R9
   ${EndIf}
