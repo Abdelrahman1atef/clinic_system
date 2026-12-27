@@ -159,10 +159,7 @@ if ($AppointOwner) {
     Write-Result ('could not appoint an Owner: ' + $cliScript + ' is not in this installation, so this build cannot repair a clinic without one')
     exit 3
   }
-  if ($ownerEmail -eq '') {
-    Write-Result 'could not appoint an Owner: no address was given, and an Owner nobody can name is not an Owner'
-    exit 3
-  }
+  # The empty address is refused once, below, by the same check the create path uses - a second test here would be a second sentence for one fault.
   $cliArgs = @('--owner-email', $ownerEmail)
   if ($ownerName -ne '') { $cliArgs += @('--owner-first-name', $ownerName) }
 }

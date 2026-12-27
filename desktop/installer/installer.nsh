@@ -68,6 +68,15 @@ Var ClinicAppointOnly
 ; no clinic at all.
 Var ClinicEnvAtStart
 Var ClinicAppointArgument
+; #743: 1 when this computer already runs a clinic, and the evidence it was decided on - see `DetectExistingInstallation`. `$ClinicCheckLine` is what
+; the `--has-owner` call answered, in words, so that the one machine where the question matters keeps a record of the answer.
+Var ClinicInstalled
+Var ClinicInstalledEvidence
+Var ClinicCheckLine
+Var ClinicCheckAtPages
+Var ClinicPageIsUpgrade
+; #920: 1 when the page on screen is the one that offers to appoint an Owner on a clinic that is already here and has none.
+Var ClinicPageIsAppoint
 !endif
 ; 1 once the uninstall has opened its own result file, so a macro shared with the setup knows whether `$9` is a handle it may seek.
 Var UninstallResultOpen
@@ -218,6 +227,31 @@ Function RequireSetupElevation
   Pop $0
 FunctionEnd
 
+; #743: the page decision, answered in a file instead of on a page. Called only by `/CLINICMODE`, from `.onInit`, before any file is written.
+; It reports the decision and the two facts it was made on, because the interesting case is the one where they disagree - a program in the folder and
+; no clinic's configuration beside it, or the other way round.
+Function ReportClinicMode
+  Push $0
+  Push $1
+  !insertmacro ResolveClinicPaths
+  Call DetectExistingInstallation
+  ; The decision is chosen into $1 and written once, so the byte order mark is the two bytes immediately before the first line of text: the reader sniffs
+  ; for it, and a mark with a branch between it and the text is the shape the installer's own case refuses.
+  StrCpy $1 "mode: setup$\r$\n"
+  ${If} $ClinicInstalled == "1"
+    StrCpy $1 "mode: upgrade$\r$\n"
+  ${EndIf}
+  FileOpen $0 "$TEMP\kelancare-clinic-mode.txt" w
+  FileWriteByte $0 0xFF
+  FileWriteByte $0 0xFE
+  FileWriteUTF16LE $0 "$1"
+  FileWriteUTF16LE $0 "evidence: $ClinicInstalledEvidence$\r$\n"
+  FileWriteUTF16LE $0 "install folder: $INSTDIR$\r$\n"
+  FileClose $0
+  Pop $1
+  Pop $0
+FunctionEnd
+
 Function ValidateAnswersFromEnvironment
   ReadEnvStr $ClinicNameEn "KELANCARE_CLINIC_NAME"
   ReadEnvStr $ClinicNameAr "KELANCARE_CLINIC_NAME_AR"
@@ -299,6 +333,32 @@ FunctionEnd
   ${If} ${FileExists} "${CLINIC_ENV}"
     StrCpy $ClinicEnvAtStart "1"
   ${EndIf}
+  ; #743: the page decision, answered without a window. A silent install skips every page, so the one question the wizard asks first - "is this
+  ; computer already running a clinic?" - could not be checked by any lane: the in-place setup the Windows lane runs is `/S`, and a setup that never
+  ; shows a page never runs the function that decides one. `/CLINICMODE` runs `DetectExistingInstallation`, writes the answer and what it was decided
+  ; on to a file, and leaves before anything is installed - the same shape as `/VALIDATEANSWERS` above, and for the same reason.
+  ;
+  ; Eleven characters, one position at a time: this compiler is NSIS 3.0.4.1 and its StrFunc has no `${Using:}` form, which is why the scan above is
+  ; written by hand too.
+  StrCpy $R8 ""
+  StrCpy $R6 0
+  StrLen $R7 $R9
+  ${Do}
+    ${If} $R6 >= $R7
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $R5 "$R9" 11 $R6
+    ${If} $R5 == "/CLINICMODE"
+      StrCpy $R8 "1"
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R6 $R6 + 1
+  ${Loop}
+  ${If} $R8 != ""
+    Call ReportClinicMode
+    SetErrorLevel 0
+    Quit
+  ${EndIf}
   ; #741: before the pages, before any file, before any registry key of this installation is written - and after the two lines above, because a message
   ; about administrator rights is worth nothing in a language the person did not choose, and `/VALIDATEANSWERS` writes one file in $TEMP and leaves.
   Call RequireSetupElevation
@@ -359,20 +419,67 @@ FunctionEnd
 ; 0 = an Owner exists, 1 = none, 2 = cannot tell (no runtime yet, no database, or it is not up). "Cannot tell" is not "exists": a first install has no
 ; runtime to ask with, and its page must appear.
 Function AskHasOwner
+  ; #743: what this answered, in words, for the result file. The answer decided a page and the page is the first thing a person sees, so "the setup
+  ; asked again" has to be answerable from the machine afterwards - and it was not: this call's output was popped and dropped, and the exit code was
+  ; kept in `$2` where the next page overwrote it.
+  StrCpy $ClinicCheckLine ""
   ${IfNot} ${FileExists} "$ClinicHost\node\node.exe"
     StrCpy $2 "2"
+    StrCpy $ClinicCheckLine "no runtime to ask with: $ClinicHost\node\node.exe is not there"
     Return
   ${EndIf}
   ; Bounded: on a repair install whose database is down, the connect is a timeout rather than an answer, and the page must not look hung while it
   ; waits. A timeout lands in the same branch as any other failure - "cannot tell", which shows the page.
-  nsExec::ExecToStack /TIMEOUT=15000 '"$ClinicHost\node\node.exe" "--env-file=${CLINIC_ENV}" "$ClinicHost\app\dist\cli\bootstrap.js" --has-owner'
+  ; #743: 15 seconds was the bound, and a cold start of this CLI on a machine whose antivirus is reading a 700 MB unsigned install is exactly when it
+  ; expires - which reads as "cannot tell" and shows the page. 60 seconds is the compromise: long enough for that first run, short enough that a
+  ; database that will never answer does not look like a hung setup.
+  nsExec::ExecToStack /TIMEOUT=60000 '"$ClinicHost\node\node.exe" "--env-file=${CLINIC_ENV}" "$ClinicHost\app\dist\cli\bootstrap.js" --has-owner'
   Pop $2
   ; The output too: `ExecToStack` leaves it on the stack, and a stack that grows by one string on every page create is a defect that shows up as a
   ; crash on the tenth page and nowhere else.
   Pop $R0
+  ${If} $2 == "timeout"
+    StrCpy $ClinicCheckLine "no answer within 60 seconds (the clinic's database did not reply)"
+  ${Else}
+    StrCpy $ClinicCheckLine "answered $2: $R0"
+  ${EndIf}
   ${If} $2 != 0
   ${AndIf} $2 != 1
     StrCpy $2 "2"
+  ${EndIf}
+FunctionEnd
+
+; #743: is this computer already running a clinic? The question the pages ask *before* they ask the database, because it has to be answerable on a
+; machine whose own copy of the program is the one thing that cannot answer.
+;
+; `AskHasOwner` runs the CLI the previous install left behind, so on the first upgrade of an installation made before that CLI knew the question
+; (`--has-owner`, #353) it answers "refused" - which reads as "no Owner" - and the wizard asks a clinic that exists to describe itself again. Two
+; facts on the disk settle it without running anything:
+;
+;   * `${CLINIC_ENV}` - the clinic's own configuration, written by the host install and the file every service starts with. Its presence is what
+;     "this computer already has a clinic" means, and it is the witness the pages decide on: a clinic whose data was deleted with the uninstall's
+;     data box has no file here, and must be asked for again;
+;   * `$ClinicHost\node\node.exe` - the program in the folder being installed into. Not the decision, because a person may choose a new folder on a
+;     machine that already runs a clinic (and then the clinic is still kept), but it is recorded: "the program was here and its configuration was
+;     not" is a machine somebody half-removed, and a support reader needs to see that rather than guess it.
+;
+; `$ClinicInstalled` is 1 when the configuration is there, and `$ClinicInstalledEvidence` says what was found either way.
+Function DetectExistingInstallation
+  StrCpy $ClinicInstalled ""
+  StrCpy $ClinicInstalledEvidence ""
+  ${If} ${FileExists} "${CLINIC_ENV}"
+    StrCpy $ClinicInstalled "1"
+    StrCpy $ClinicInstalledEvidence "${CLINIC_ENV}"
+  ${EndIf}
+  ${If} ${FileExists} "$ClinicHost\node\node.exe"
+    ${If} $ClinicInstalledEvidence == ""
+      StrCpy $ClinicInstalledEvidence "$ClinicHost\node\node.exe (no configuration beside it)"
+    ${Else}
+      StrCpy $ClinicInstalledEvidence "$ClinicInstalledEvidence and $ClinicHost\node\node.exe"
+    ${EndIf}
+  ${EndIf}
+  ${If} $ClinicInstalledEvidence == ""
+    StrCpy $ClinicInstalledEvidence "nothing: no ${CLINIC_ENV} and no $ClinicHost\node\node.exe"
   ${EndIf}
 FunctionEnd
 
@@ -410,9 +517,16 @@ FunctionEnd
 
 ; The clinic and its Owner. Called after the host install has succeeded - the API it talks to is the one that install just started.
 ; What it records is that an Owner was created and for which address - no secret, and nothing a reader of the clinic's data folder does not already
-; have. Nothing in the setup reads it back: the page asks the database. UTF-16 with a byte order mark like the two files above, because the address is
+; have. UTF-16 with a byte order mark like the two files above, because the address is
 ; a clinic-supplied value and an address outside the code page would reach this record as question marks.
+;
+; #743: and it is only written when there is an address to write. An upgrade does not ask for the clinic, so on an upgrade this run has no address -
+; and writing one anyway would replace the clinic's own record with "owner: ", which is the one thing in that folder that says who the Owner is.
 Function WriteOwnerMarker
+  ${If} $ClinicOwnerEmail == ""
+    DetailPrint "The Owner's address was not asked for on this run, so the record of it was left as it was."
+    Return
+  ${EndIf}
   CreateDirectory "C:\ProgramData\Kelancare\Configuration"
   FileOpen $3 "${OWNER_MARKER}" w
   FileWriteByte $3 0xFF
@@ -629,6 +743,9 @@ Function CreateOwnerStep
   ; who typed these answers would believe they had set the Owner's password. The answer comes from the database; the marker is only what the page
   ; leaves behind, and a stale one is deleted here rather than believed.
   Call AskHasOwner
+  ; #743: what it answered and what the CLI said, in the result file. The answer decides whether a clinic is created, and the machine it was asked on
+  ; is the only place the reason can be recovered afterwards.
+  !insertmacro AppendResultLine "clinic check: $ClinicCheckLine"
   ${If} $2 == 0
     DetailPrint "A clinic with its Owner is already on this computer; nothing was created and nothing was changed."
     !insertmacro AppendResultLine "clinic: already existed - an Owner is on this computer, and nothing was changed"
@@ -650,6 +767,8 @@ Function CreateOwnerStep
       !insertmacro AppendResultLine "clinic: the clinic is already here and has no active Owner - appointing one instead of creating a clinic"
     ${EndIf}
   ${EndIf}
+  ; #920: a clinic that is here and has no active Owner is the case the appoint page offers to repair, so there is no "run the setup again" branch
+  ; any more: that branch was a loop - the same state, the same page, the same refusal - and the page that fills it in is above it now.
   ${If} ${Silent}
     ; 079: the answers come from a file when the setup carries one, and from the environment when it does not. One hand-off shape rather than two: these
     ; are the two files the page writes, in the format `create-owner.ps1` already reads, and a managed install can put them beside the setup instead of
@@ -696,7 +815,13 @@ Function CreateOwnerStep
     ${EndIf}
   ${EndIf}
 
-  ${If} $ClinicNameEn == ""
+  ; #920: an appointment needs an address and a password, and nothing else - the clinic's name is a fact about a clinic that is already here, so the
+  ; page that offers the repair never asks for one and this check must not demand it.
+  ${If} $ClinicAppointOnly == "1"
+  ${AndIf} $ClinicOwnerEmail != ""
+  ${AndIf} $ClinicPassword != ""
+    ; Nothing to refuse: the two answers an appointment needs are here.
+  ${ElseIf} $ClinicNameEn == ""
   ${OrIf} $ClinicOwnerEmail == ""
   ${OrIf} $ClinicPassword == ""
     DetailPrint "No clinic was created: the setup did not receive the clinic's name, the Owner's e-mail and password."
@@ -837,6 +962,18 @@ FunctionEnd
   FileWriteUTF16LE $6 "clinic: ${CLINIC_ADDRESS}$\r$\n"
   FileWriteUTF16LE $6 "payload: $INSTDIR\resources\payload$\r$\n"
   FileSeek $6 0 END
+  ; #743: what the wizard decided, and why. The pages run before this file exists, so the two facts are set there (or, on a silent install, read here)
+  ; and written down now: "the setup asked for the clinic again" is answerable from this file or it is not answerable at all, because the person who
+  ; saw it is looking at a machine and not at a log.
+  Call DetectExistingInstallation
+  !insertmacro AppendResultLine "installation already on this computer: $ClinicInstalledEvidence"
+  ${If} $ClinicPageIsUpgrade == "1"
+    !insertmacro AppendResultLine "the clinic's pages: skipped - an installation with a clinic was found, so nothing was asked and nothing was created"
+  ${ElseIf} $ClinicCheckAtPages == ""
+    !insertmacro AppendResultLine "the clinic's pages: the wizard ran (a silent install shows none); the Owner question is answered below"
+  ${Else}
+    !insertmacro AppendResultLine "the clinic's pages: the wizard ran, and the Owner question before them $ClinicCheckAtPages"
+  ${EndIf}
 
   ; The name changed from `Kelan Care` to `KelanCare`, so this setup installs into a different folder from the one an earlier build used.
   ; Removing the old folder here, before anything is written, is what stops a machine carrying two copies of the same product - the second one being
