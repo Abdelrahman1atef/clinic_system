@@ -9,7 +9,11 @@ import './i18n';
 // Issue #950: the first paint must not wait on the API. `render()` used to sit inside `clockReady.then(...)`, so a fetch that
 // never answered - a proxy to a stopped API accepts the connection and says nothing - left the page blank forever: not the
 // "Loading..." fallback, which is inside the render that never happened, and not an error either.
-const root = createRoot(document.getElementById('root')!);
+// Exported so the two boot cases (`test/main.boot-no-answer.test.tsx`, `test/main.dev-clock-offset.test.tsx`) can unmount the
+// real root while their environment still exists. Without that, React's pending scheduler work runs after vitest has torn the
+// jsdom environment down and throws `ReferenceError: window is not defined` - an unhandled error that fails the job while every
+// test in it passes.
+export const root = createRoot(document.getElementById('root')!);
 
 const render = (clockOffsetMs: number) =>
   root.render(

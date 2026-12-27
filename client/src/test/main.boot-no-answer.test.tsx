@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import * as authApi from '../api/auth';
 import * as devClockApi from '../api/dev-clock';
 import { __resetConnectionForTests } from '../api/connection';
@@ -27,9 +27,12 @@ document.body.innerHTML = '<div id="root"></div>';
 // Nobody answers: not a rejection, a promise that never settles - what a hung proxy looks like to the client.
 vi.mocked(devClockApi.getClock).mockImplementation(() => new Promise<never>(() => undefined));
 vi.mocked(authApi.refresh).mockRejectedValue(new Error('no session'));
-await import('../main');
+const main = await import('../main');
 
-afterEach(() => {
+afterEach(async () => {
+  // The entry module renders as a side effect, so its root outlives the case. Unmounted here - while the environment still
+  // exists - and flushed, so React has no scheduler work left to run against a torn-down `window`.
+  await act(async () => { main.root.unmount(); });
   globalThis.Date = RealDate;
   __resetConnectionForTests();
 });
