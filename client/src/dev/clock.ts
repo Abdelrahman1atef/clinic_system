@@ -1,4 +1,6 @@
 import { getClock } from '../api/dev-clock';
+import { isApiError } from '../api/client';
+import { setServiceRestarting } from '../api/connection';
 
 /**
  * DEVELOPMENT ONLY (feature 055): shifts the browser clock by the API dev-clock offset so both agree on today.
@@ -24,13 +26,31 @@ export const installClientClock = (ms: number): void => {
 /** The offset currently applied (0 when real time). */
 export const clientClockOffset = (): number => offsetMs;
 
-/** Asks the API for the offset and installs it; any failure (404, offline) leaves real time. */
-export const installDevClock = async (): Promise<number> => {
+/**
+ * Issue #950: how long the boot probe waits for an answer. A proxy to a stopped API accepts the connection and then says
+ * nothing at all, so without a limit the request never settles and nothing after it runs.
+ */
+export const DEV_CLOCK_TIMEOUT_MS = 4_000;
+
+/** The API answered and this API simply has no dev clock (404, or a refusal): the service is up, the clock is not there. */
+const answeredWithoutAClock = (error: unknown): boolean => isApiError(error) && error.status >= 400 && error.status < 500;
+
+/**
+ * Asks the API for the offset and installs it; any failure (404, offline, no answer) leaves real time.
+ * Issue #950: the call is abandoned after `timeoutMs`, and an API that did not answer is recorded as such, so the page can
+ * say the service is unreachable instead of showing nothing. A 404 is not that - the server answered.
+ */
+export const installDevClock = async ({ timeoutMs = DEV_CLOCK_TIMEOUT_MS }: { timeoutMs?: number } = {}): Promise<number> => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const { offset_ms } = await getClock();
+    const { offset_ms } = await getClock(controller.signal);
     installClientClock(offset_ms);
     return offset_ms;
-  } catch {
+  } catch (error) {
+    if (!answeredWithoutAClock(error)) setServiceRestarting();
     return 0;
+  } finally {
+    clearTimeout(timer);
   }
 };
