@@ -700,6 +700,8 @@ model Organization {
   external_operation_events    ExternalOperationEvent[]
   department_members           DepartmentMember[]
   department_services          DepartmentService[]
+  clinic_devices               ClinicDevice[]
+  device_pairing_codes         DevicePairingCode[]
   @@index([status])
   @@index([plan_id])
   @@map("organizations")
@@ -8277,4 +8279,49 @@ enum ExternalOperationState {
   failed
   uncertain
   abandoned
+}
+
+/// 079 WP-04 T132-01 (multi-device): a machine the clinic admitted to its own network. The row is an authorization, not a key: the trust a joining
+/// machine needs is the host's own root certificate, and this row is the record of the host having said yes to that machine. The licence belongs to
+/// the installation identity (`installation_identities`), so losing a laptop costs the clinic a pairing code and a revoke, not a support call.
+model ClinicDevice {
+  id               String    @id @default(uuid()) @db.Uuid
+  organization_id  String    @db.Uuid
+  name             String    @db.VarChar(80)
+  /// The root the device was handed at pairing, by SHA-256 fingerprint: what it trusts is recorded, so a rebuilt host is a visible change rather
+  /// than a silent one. A device whose recorded root no longer matches the host's is one to pair again, not one to debug.
+  root_fingerprint String    @db.VarChar(95)
+  enrolled_at      DateTime  @default(now()) @db.Timestamptz(6)
+  last_seen_at     DateTime? @db.Timestamptz(6)
+  /// Set by the Owner at the host when the machine is gone. A revoked device keeps its row: the clinic can still answer which machines joined it.
+  revoked_at       DateTime? @db.Timestamptz(6)
+  pairing_code_id  String?   @unique @db.Uuid
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+
+  organization  Organization       @relation(fields: [organization_id], references: [id])
+  pairing_code  DevicePairingCode? @relation(fields: [pairing_code_id], references: [id])
+
+  @@index([organization_id, revoked_at])
+  @@map("clinic_devices")
+}
+
+/// 079 WP-04 T132-01: the short code the Owner reads off the host and types on the machine that is joining. Single use and expiring, because a code
+/// that can be replayed is a door left open in every clinic that ever paired.
+///
+/// The code is stored as a SHA-256, never in the clear: a database read must not hand someone a working door key. The row is looked up before any
+/// clinic is known - the code is what selects the clinic - so the lookup goes through the audited bypass client, the same way a session key does.
+model DevicePairingCode {
+  id              String    @id @default(uuid()) @db.Uuid
+  organization_id String    @db.Uuid
+  code_hash       String    @unique @db.VarChar(64)
+  expires_at      DateTime  @db.Timestamptz(6)
+  redeemed_at     DateTime? @db.Timestamptz(6)
+  created_by      String?   @db.Uuid
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+
+  organization Organization   @relation(fields: [organization_id], references: [id])
+  device       ClinicDevice?
+
+  @@index([organization_id, expires_at])
+  @@map("device_pairing_codes")
 }
