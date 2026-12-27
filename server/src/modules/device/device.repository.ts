@@ -1,5 +1,4 @@
 import { createHash, randomBytes } from 'crypto';
-import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { bypassDb } from '../../config/db-bypass';
 import { createWithin as recordWithin } from '../audit/audit.repository';
@@ -31,8 +30,24 @@ export const generateCode = (): string => {
   return code;
 };
 
-export const createCode = (organization_id: string, code_hash: string, expires_at: Date, created_by: string | null, tx: Prisma.TransactionClient = prisma) =>
-  tx.devicePairingCode.create({ data: { organization_id, code_hash, expires_at, created_by } });
+/**
+ * The code and the record of who minted it, in one transaction. A pairing code is a security action with an actor, and a code that survived an
+ * entry that was lost would be a door with no record of who opened it - so the two are one write, and the repository owns the transaction the
+ * service cannot open (a service that imported the client would be the layering rule's exception, not its shape).
+ */
+export const createCodeWithAudit = (organization_id: string, code_hash: string, expires_at: Date, created_by: string) =>
+  prisma.$transaction(async (tx) => {
+    const row = await tx.devicePairingCode.create({ data: { organization_id, code_hash, expires_at, created_by } });
+    await recordWithin(tx, {
+      organization_id,
+      user_id: created_by,
+      action: 'create',
+      entity_type: 'device_pairing_code',
+      entity_id: row.id,
+      description: 'pairing code minted - a machine may join this clinic with it for ten minutes',
+    });
+    return row;
+  });
 
 /** The row a code names, live or not: the caller decides what an expired or redeemed one means. Read before any clinic is known. */
 export const findCodeByHash = (code_hash: string) =>

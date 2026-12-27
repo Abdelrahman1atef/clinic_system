@@ -16,7 +16,7 @@ import { validateJoin } from './device.validator';
  */
 const joinLimit = rateLimit({ bucket: 'device-join', limit: 10, windowSeconds: 60 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false, messageKey: 'errors.too_many_requests' });
 
-const router = Router();
+const router = Router({ caseSensitive: true });
 // The join route is registered before `authenticate` and takes no session: it is the machine asking to be let in, not a member asking.
 router.post('/join', joinLimit, validateJoin, validateRequest, controller.join);
 router.use(authenticate);
@@ -28,6 +28,6 @@ export default router;
  * Minting a code is its own resource, not a sub-path of the machines: a code is what admits a machine, and the audit registry records it as the
  * pairing code it is rather than as a device that does not exist yet.
  */
-export const pairingCodeRoutes = Router();
+export const pairingCodeRoutes = Router({ caseSensitive: true });
 pairingCodeRoutes.use(authenticate);
 pairingCodeRoutes.post('/', requirePermission('organization', 'write'), controller.mint);

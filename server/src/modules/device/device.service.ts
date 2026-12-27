@@ -2,8 +2,6 @@ import { conflict, forbidden } from '../../shared/errors';
 import { canWrite, statusOf } from '../../shared/tenant-status';
 import { env } from '../../config/env';
 import { runAsOrganization } from '../../shared/request-context';
-import prisma from '../../config/db';
-import { createWithin as recordWithin } from '../audit/audit.repository';
 import { rootFingerprint } from './device.fingerprint';
 import * as repo from './device.repository';
 
@@ -30,7 +28,7 @@ const fingerprintOrRefuse = (): string => {
   return fingerprint;
 };
 
-export const mintCode = async (organization_id: string, created_by: string | null, now: Date = new Date()) => {
+export const mintCode = async (organization_id: string, created_by: string, now: Date = new Date()) => {
   const fingerprint = fingerprintOrRefuse();
   const code = repo.generateCode();
   const expires_at = new Date(now.getTime() + CODE_TTL_MS);
@@ -38,20 +36,7 @@ export const mintCode = async (organization_id: string, created_by: string | nul
   // outside a context would be refused by it - which is the point of the policy.
   // The code and the record of who minted it are written together: a pairing code is a security action with an actor, and an audit entry that
   // could be lost while the code survives would be a record of a door that says nothing about who opened it.
-  await runAsOrganization(organization_id, () =>
-    prisma.$transaction(async (tx) => {
-      const row = await repo.createCode(organization_id, repo.hashCode(code), expires_at, created_by, tx);
-      await recordWithin(tx, {
-        organization_id,
-        user_id: created_by,
-        action: 'create',
-        entity_type: 'device_pairing_code',
-        entity_id: row.id,
-        description: 'pairing code minted - a machine may join this clinic with it for ten minutes',
-      });
-      return row;
-    })
-  );
+  await runAsOrganization(organization_id, () => repo.createCodeWithAudit(organization_id, repo.hashCode(code), expires_at, created_by));
   return { code, expires_at, fingerprint };
 };
 
