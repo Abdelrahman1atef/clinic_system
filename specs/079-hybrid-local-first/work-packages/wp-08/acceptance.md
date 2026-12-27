@@ -1,6 +1,6 @@
 # WP-08 | Acceptance for T033, the proof of possession the registration relies on
 
-**Status: a stub, and deliberately no more than one.** WP-08 has no package documents on master - no `spec.md`, `plan.md` or `tasks.md` - so T033's guarantee had nowhere to live when WP-04's acceptance stopped claiming it. This file is the minimum home for that one guarantee, not a specification of T033. The package's own documents, when they are written, replace and extend it.
+**Status: a stub, and deliberately no more than one - WP-08's own `spec.md`, `plan.md` and `tasks.md` replace it when they are written.** It holds one guarantee and no other: the **proof of possession** - a statement signed by an installation's key, verified against the public key the registration stores, with no network. WP-08 has no package documents on master - no `spec.md`, `plan.md` or `tasks.md` - so T033's guarantee had nowhere to live when WP-04's acceptance stopped claiming it. This file is the minimum home for that one guarantee, not a specification of T033. The package's own documents, when they are written, replace and extend it.
 
 What made this necessary: WP-04's acceptance promised that a registration with a proof that does not verify is refused. The code never took a proof - `platform-installation.service.ts` says so in as many words - and the spec hands verification to T033 (§4). So the guarantee was real, and it had fallen between two work packages: it would have shipped as a promise nobody kept, recorded in the acceptance of the package that does not implement it.
 
