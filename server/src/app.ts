@@ -28,6 +28,7 @@ import departmentRoutes from './modules/department/department.routes';
 import waitingDisplayRoutes from './modules/waiting-display/waiting-display.routes';
 import userRoutes from './modules/user/user.routes';
 import roleRoutes from './modules/role/role.routes';
+import deviceRoutes from './modules/device/device.routes';
 import patientRoutes from './modules/patient/patient.routes';
 import permissionRoutes from './modules/permission/permission.routes';
 import auditRoutes from './modules/audit/audit.routes';
@@ -247,6 +248,8 @@ app.use('/api/v1/users', userFactorRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/users', providerFeeRoutes);
 app.use('/api/v1/roles', roleRoutes);
+// 079 WP-04 T132-01: the clinic's machines - pairing codes minted at the host, and the one public join route.
+app.use('/api/v1/devices', deviceRoutes);
 app.use('/api/v1/permissions', permissionRoutes);
 app.use('/api/v1/audit-logs', auditRoutes);
 app.use('/api/v1/patients/:patientId/dental-chart', patientDentalChartRoutes);
