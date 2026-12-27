@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeDigits, parseDecimal } from '../../utils/numberInput';
+import { normalizeDigits, parseDecimal, parsePositiveDecimal } from '../../utils/numberInput';
 
 /**
  * 079/#927: what a person types on the stock forms, and what the field refuses.
@@ -45,5 +45,21 @@ describe('typed numbers', () => {
     expect(parseDecimal('abc', 3)).toEqual({ ok: false, code: 'not_a_number' });
     expect(parseDecimal('-5', 3)).toEqual({ ok: false, code: 'not_a_number' });
     expect(parseDecimal('1.2.3', 3)).toEqual({ ok: false, code: 'not_a_number' });
+  });
+});
+
+describe('a number that has to be above zero', () => {
+  it('refuses zero, which parses but is not a quantity, a receipt or a payment', () => {
+    expect(parsePositiveDecimal('0', 3)).toEqual({ ok: false, code: 'zero' });
+    expect(parsePositiveDecimal('0.000', 3)).toEqual({ ok: false, code: 'zero' });
+    expect(parsePositiveDecimal('٠', 2)).toEqual({ ok: false, code: 'zero' });
+  });
+
+  it('keeps the other refusals, and passes anything above zero through as the plain value', () => {
+    expect(parsePositiveDecimal('', 3)).toEqual({ ok: false, code: 'empty' });
+    expect(parsePositiveDecimal('abc', 3)).toEqual({ ok: false, code: 'not_a_number' });
+    expect(parsePositiveDecimal('1.2345', 3)).toEqual({ ok: false, code: 'too_precise' });
+    expect(parsePositiveDecimal('0.001', 3)).toEqual({ ok: true, value: '0.001' });
+    expect(parsePositiveDecimal('١٠', 3)).toEqual({ ok: true, value: '10' });
   });
 });

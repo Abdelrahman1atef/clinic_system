@@ -27,7 +27,7 @@ export const normalizeDigits = (input: string): string =>
 export type DecimalParse =
   | { ok: true; value: string }
   /** `empty`: nothing typed. `not_a_number`: anything that is not a plain non-negative decimal. `too_precise`: more decimals than the field holds. */
-  | { ok: false; code: 'empty' | 'not_a_number' | 'too_precise' };
+  | { ok: false; code: 'empty' | 'not_a_number' | 'too_precise' | 'zero' };
 
 /**
  * A typed non-negative decimal as a plain string ("10", "85.5", "0.125"), or the reason it is not one.
@@ -45,4 +45,17 @@ export const parseDecimal = (input: string, digits: number): DecimalParse => {
   if (fraction.length > digits) return { ok: false, code: 'too_precise' };
   const whole = match[1] ?? '0';
   return { ok: true, value: fraction ? `${whole}.${fraction}` : whole };
+};
+
+/**
+ * The same parse, for a field where zero is not a value: a payment of nothing, a receipt of nothing, an issue of nothing.
+ *
+ * The server refuses these (`integerString(..., true)` on a payment amount, `quantity <= 0n` on a movement), and a button
+ * that stays enabled for a number the server will reject hands the operator a 422 to read instead of a control that was
+ * never available. Zero is the specific case that gets through `parseDecimal` and should not get through this.
+ */
+export const parsePositiveDecimal = (input: string, digits: number): DecimalParse => {
+  const parsed = parseDecimal(input, digits);
+  if (!parsed.ok) return parsed;
+  return Number(parsed.value) > 0 ? parsed : { ok: false, code: 'zero' };
 };

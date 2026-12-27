@@ -34,6 +34,8 @@ const setUp = () => {
   vi.mocked(accounting.listBankStatementLines).mockResolvedValue([]);
   vi.mocked(accounting.listBankMatchCandidates).mockResolvedValue([]);
   vi.mocked(accounting.listManualAccountingEntries).mockResolvedValue([]);
+  vi.mocked(accounting.receiveAccountingStock).mockClear();
+  vi.mocked(accounting.payAccountingSupplierBill).mockClear();
   vi.mocked(branchesApi.list).mockResolvedValue([{ id: 'branch-1', organization_id: 'org-1', name: 'Main', name_ar: 'الرئيسي', code: 'MAIN', address: null,
     city: null, country: 'SA', phone: null, email: null, is_main: true, status: 'active' }]);
 };
@@ -94,6 +96,11 @@ it('records stock receipt and supplier invoice against the returned receipt line
   await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '3');
   await actor.type(document.querySelector<HTMLInputElement>('input[name="unit_cost_minor"]')!, '2.00');
   await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
+  // What the form sent, not what the mocked response says: 3 boxes at 2.00 in, thousandths and minor units out.
+  await waitFor(() => expect(accounting.receiveAccountingStock).toHaveBeenCalledWith(expect.objectContaining({
+    supplier_id: 'supplier-1', branch_id: 'branch-1', receipt_number: 'GRN-42',
+    lines: [{ item_id: 'item-1', quantity_milli: '3000', unit_cost_minor: '200' }],
+  }), expect.any(String)));
   await screen.findByRole('heading', { name: 'Supplier invoice for receipt GRN-42' });
   await actor.type(document.querySelector<HTMLInputElement>('input[name="supplier_invoice_number"]')!, 'SUP-INV-42');
   await actor.type(document.querySelector<HTMLInputElement>('input[name="supplier_net_minor"]')!, '6.00');
@@ -180,4 +187,24 @@ it('refuses more decimals than the quantity holds instead of rounding them away'
   // The message says what the field holds, not that something was "too precise": the operator has to know what to type.
   expect(await screen.findByText('The quantity takes numbers only, with at most 3 decimals.')).toBeInTheDocument();
   expect(accounting.receiveAccountingStock).not.toHaveBeenCalled();
+});
+
+it('keeps the pay button off for an amount the server would refuse', async () => {
+  setUp();
+  vi.mocked(accounting.listAccountingSupplierBills).mockResolvedValue([{ id: 'bill-1', supplier_number: 'SUP-INV-1', total_minor: '5000', paid_minor: '0',
+    credited_minor: '0', outstanding_minor: '5000', due_day: '2026-12-31', supplier: { id: 'supplier-1', code: 'SUP', name: 'Supplier' }, payments: [] }]);
+  await switchLanguage('en');
+  const actor = userEvent.setup();
+  renderPage(<AccountingOperations />, { user: { ...accountUser, permissions: [...accountUser.permissions, 'accounting:disburse'] } });
+  await screen.findByRole('heading', { name: 'Accounting operations' });
+  expect(await screen.findByRole('button', { name: 'Pay' })).toBeDisabled();
+
+  const amount = document.querySelector<HTMLInputElement>('input[name="supplier-payment-bill-1"]')!;
+  await actor.type(amount, '0');
+  // Zero parses as a number and is not a payment: the server refuses it, so the button stays off rather than sending it.
+  expect(screen.getByRole('button', { name: 'Pay' })).toBeDisabled();
+
+  await actor.clear(amount);
+  await actor.type(amount, '10.00');
+  expect(screen.getByRole('button', { name: 'Pay' })).toBeEnabled();
 });

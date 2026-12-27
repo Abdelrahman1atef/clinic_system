@@ -331,6 +331,8 @@
       "unit_cost_minor": "تكلفة الوحدة ({{currency}})",
       "receive_stock": "تسجيل استلام مخزون",
       "quantity_hint": "بالوحدة: {{unit}}",
+      "quantity_positive": "الكمية لازم تكون أكبر من صفر.",
+      "money_positive": "المبلغ لازم يكون أكبر من صفر.",
       "quantity_invalid": "الكمية بتتقبل أرقام بس، وبحد أقصى {{digits}} خانات عشرية.",
       "money_invalid": "المبلغ بيتقبل أرقام بس، وبحد أقصى {{digits}} خانات عشرية.",
       "receive_summary": "استلام {{quantity}} {{unit}} بإجمالي {{money}}",
