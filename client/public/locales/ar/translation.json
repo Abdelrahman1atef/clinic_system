@@ -453,7 +453,8 @@
       "entry_draft": "بانتظار الموافقة المستقلة",
       "entry_approved": "معتمد",
       "approve_fee": "اعتماد الرسوم",
-      "prepare_fee": "إعداد قيد الرسوم"
+      "prepare_fee": "إعداد قيد الرسوم",
+      "amount_invalid": "أدخل مبلغاً بعدد المنازل العشرية للعملة، وبلا فواصل."
     },
     "cost_allocations": {
       "title": "توزيعات التكلفة",

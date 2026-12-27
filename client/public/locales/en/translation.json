@@ -453,7 +453,8 @@
       "entry_draft": "Pending independent approval",
       "entry_approved": "Approved",
       "approve_fee": "Approve fee",
-      "prepare_fee": "Prepare fee entry"
+      "prepare_fee": "Prepare fee entry",
+      "amount_invalid": "Enter an amount with at most the currency’s decimals, and no separators."
     },
     "cost_allocations": {
       "title": "Cost allocations",

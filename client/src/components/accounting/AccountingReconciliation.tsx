@@ -32,14 +32,23 @@ export default function AccountingReconciliation({ accounts, branches }: { accou
   const importStatement = async (event: FormEvent) => { event.preventDefault(); setBusy(true); setError(''); try { const result = await accounting.importBankStatement({ account_id: accountId, statement_ref: statementRef, csv }); setStatementId(result.id); setNotice(t('accounting.reconciliation.imported')); await refresh(); } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } finally { setBusy(false); } };
   const match = async (candidate: accounting.BankMatchCandidate) => { if (!selectedLine) return; const line = lines.find((row) => row.id === selectedLine); if (!line) return;
     const remaining = BigInt(line.amount_minor.replace('-', '')) - BigInt(line.matched_minor);
-    const typed = amount.trim(); const value = typed && hasAtMostDigits(typed, digits) ? BigInt(toMinor(typed, digits)) : (remaining < BigInt(candidate.remaining_minor) ? remaining : BigInt(candidate.remaining_minor));
+    // #991 review: an amount that is typed but does not parse is NOT an empty field. Falling through to the automatic
+    // amount would match the whole remaining balance for something the person never asked for - a control reporting
+    // success while doing something else. 1,234.56 pasted from a statement, 12.345, -50 and 12.5.0 all land here.
+    const typed = amount.trim();
+    if (typed && !hasAtMostDigits(typed, digits)) { setError(t('accounting.reconciliation.amount_invalid')); return; }
+    const value = typed ? BigInt(toMinor(typed, digits)) : (remaining < BigInt(candidate.remaining_minor) ? remaining : BigInt(candidate.remaining_minor));
     if (value <= 0n || value > remaining || value > BigInt(candidate.remaining_minor)) return;
     setBusy(true); setError(''); try { await accounting.matchBankStatementLine(selectedLine, [{ journal_line_id: candidate.journal_line_id, amount_minor: value.toString() }]);
       setNotice(t('accounting.reconciliation.matched')); setAmount(''); setLines(await accounting.listBankStatementLines(statementId)); setCandidates(await accounting.listBankMatchCandidates(selectedLine));
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); } finally { setBusy(false); }
   };
   const createFeeEntry = async (event: FormEvent) => { event.preventDefault(); const line = lines.find((row) => row.id === selectedLine); const feeAccount = accounts.find((row) => row.source_mapping === 'processing_fee_expense');
-    if (!line || !feeAccount || !feeBranch || !feeAmount || !hasAtMostDigits(feeAmount, digits) || !(await confirm(t('accounting.reconciliation.confirm_fee')))) return;
+    if (!line || !feeAccount || !feeBranch || !feeAmount) return;
+    // Same shape as the match guard, milder in effect: before this it did nothing at all and the person was left without an
+    // answer. Now it says what is wrong.
+    if (!hasAtMostDigits(feeAmount, digits)) { setError(t('accounting.reconciliation.amount_invalid')); return; }
+    if (!(await confirm(t('accounting.reconciliation.confirm_fee')))) return;
     const feeMinor = toMinor(feeAmount, digits);
     if (BigInt(feeMinor) > BigInt(line.amount_minor.replace('-', ''))) { setError(t('accounting.reconciliation.fee_exceeds_line')); return; }
     setBusy(true); setError(''); try { await accounting.prepareProcessorFee({ branch_id: feeBranch, effective_day: line.transaction_day.slice(0, 10),
