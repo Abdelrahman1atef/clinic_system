@@ -17,6 +17,11 @@ type StockMovementInput = { branch_id: string; target_branch_id?: string; suppli
     /** 079 T101-01: the shelf the stock leaves, and for a transfer the shelf it arrives on. */
     storage_location_id?: string; target_storage_location_id?: string }> };
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+/** The shelves a line names, for the request hash. Absent when it names none, so such a request keeps the hash it had before a line could name one. */
+const shelvesNamed = (line: { storage_location_id?: string; target_storage_location_id?: string }) => ({
+  ...(line.storage_location_id ? { storage_location_id: line.storage_location_id.toLowerCase() } : {}),
+  ...(line.target_storage_location_id ? { target_storage_location_id: line.target_storage_location_id.toLowerCase() } : {}),
+});
 const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
 const totalMinor = (quantityMilli: bigint, unitCostMinor: bigint) => (quantityMilli * unitCostMinor + 500n) / 1000n;
 const roundPart = (total: bigint, part: bigint, whole: bigint) => whole <= 0n ? 0n : (total * part + whole / 2n) / whole;
@@ -211,18 +216,27 @@ export const defaultLocationOf = async (tx: Prisma.TransactionClient, organizati
   return fallback?.id ?? null;
 };
 
-const locationOf = async (tx: Prisma.TransactionClient, organizationId: string, branchId: string, locationId?: string) => {
-  if (locationId) {
-    const found = await tx.storageLocation.findFirst({ where: { id: locationId, organization_id: organizationId },
-      select: { id: true, warehouse: { select: { branch_id: true } } } });
+/**
+ * Where each line of one write lands in one branch: the shelf it names, or the branch's default when it names none. Read once for the whole write - one query for
+ * every shelf named and one look for the default - because a receipt holds up to 200 lines and its balance rows stay locked while this runs (#863).
+ */
+const locationsOf = async (tx: Prisma.TransactionClient, organizationId: string, branchId: string, named: ReadonlyArray<string | undefined>) => {
+  // The database spells an id in lower case whatever the caller sent, and two spellings of one shelf are one shelf.
+  const ids = [...new Set(named.flatMap((id) => (id ? [id.toLowerCase()] : [])))];
+  const found = ids.length === 0 ? [] : await tx.storageLocation.findMany({ where: { id: { in: ids }, organization_id: organizationId },
+    select: { id: true, warehouse: { select: { branch_id: true } } } });
+  const branchOf = new Map(found.map((row) => [row.id, row.warehouse.branch_id]));
+  for (const id of ids) {
     // A location of another branch is a field failure, not a 404: the caller named a real place and the answer is that it is not this one.
-    if (!found) throw validationError([{ field: 'storage_location_id', key: 'accounting.storage_location_not_found' }]);
-    if (found.warehouse.branch_id !== branchId) throw validationError([{ field: 'storage_location_id', key: 'accounting.storage_location_wrong_branch' }]);
-    return found.id;
+    if (!branchOf.has(id)) throw validationError([{ field: 'storage_location_id', key: 'accounting.storage_location_not_found' }]);
+    if (branchOf.get(id) !== branchId) throw validationError([{ field: 'storage_location_id', key: 'accounting.storage_location_wrong_branch' }]);
   }
-  const fallback = await defaultLocationOf(tx, organizationId, branchId);
-  if (!fallback) throw conflict('accounting.storage_location_missing');
-  return fallback;
+  const fallback = named.every(Boolean) ? null : await defaultLocationOf(tx, organizationId, branchId);
+  return (id?: string): string => {
+    const location = id ? id.toLowerCase() : fallback;
+    if (!location) throw conflict('accounting.storage_location_missing');
+    return location;
+  };
 };
 
 const allocate = async (tx: Prisma.TransactionClient, key: { organizationId: string; bookId: string; itemId: string; branchId: string;
@@ -249,7 +263,8 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
   const normalized = {
     supplier_id: body.supplier_id, branch_id: body.branch_id, receipt_number: body.receipt_number.trim(), received_on: body.received_on,
     lines: body.lines.map((line) => ({ item_id: line.item_id, quantity_milli: BigInt(line.quantity_milli).toString(),
-      unit_cost_minor: BigInt(line.unit_cost_minor).toString(), lot_number: line.lot_number?.trim() || null, expires_on: line.expires_on ?? null })),
+      unit_cost_minor: BigInt(line.unit_cost_minor).toString(), lot_number: line.lot_number?.trim() || null, expires_on: line.expires_on ?? null,
+      ...shelvesNamed(line) })),
   };
   const requestHash = hash(normalized);
   await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78001, hashtext(${`${input.organizationId}:stock-receipt:${input.idempotencyKey}`}))) SELECT true AS locked FROM held`;
@@ -288,6 +303,7 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
     original_value_minor: line.value_minor, remaining_quantity_milli: line.quantity_milli, remaining_value_minor: line.value_minor,
   })) });
 
+  const locationFor = await locationsOf(tx, input.organizationId, branch.id, body.lines.map((line) => line.storage_location_id));
   for (const itemId of itemIds) {
     await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78002, hashtext(${`${input.organizationId}:${book.id}:${itemId}:${branch.id}`}))) SELECT true AS locked FROM held`;
     const itemLines = computed.filter((line) => line.item_id === itemId);
@@ -307,7 +323,7 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
     // before it is written - a per-line upsert would be the same rows with more round trips, but the grouping is what makes the sum obvious.
     const byLocation = new Map<string, bigint>();
     for (const line of itemLines) {
-      const locationId = await locationOf(tx, input.organizationId, branch.id, line.storage_location_id);
+      const locationId = locationFor(line.storage_location_id);
       byLocation.set(locationId, (byLocation.get(locationId) ?? 0n) + line.quantity);
     }
     for (const [locationId, allocated] of byLocation) {
@@ -348,7 +364,7 @@ export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
   if (isTransfer && (!targetBranch || (input.branchIds && !input.branchIds.includes(targetBranch.id)))) throw notFound('errors.branch_not_found');
   if (new Set(body.lines.map((line) => line.item_id)).size !== body.lines.length) throw conflict('accounting.stock_movement_duplicate_item');
   const normalized = { ...body, reason: body.reason.trim(), lines: body.lines.map((line) => ({ item_id: line.item_id,
-    quantity_milli: BigInt(line.quantity_milli).toString(), supplier_bill_line_id: line.supplier_bill_line_id ?? null })) };
+    quantity_milli: BigInt(line.quantity_milli).toString(), supplier_bill_line_id: line.supplier_bill_line_id ?? null, ...shelvesNamed(line) })) };
   const requestHash = hash(normalized);
   await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78005, hashtext(${`${input.organizationId}:stock-movement:${input.idempotencyKey}`}))) SELECT true AS locked FROM held`;
   const prior = await tx.accountingStockMovement.findFirst({ where: { organization_id: input.organizationId, book_id: book.id,
@@ -416,13 +432,14 @@ export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
   const postingLines: Array<{ item_id: string; quantity_milli: string; value_minor: string }> = [];
   const persistentLines: Array<{ organization_id: string; book_id: string; movement_id: string; item_id: string; layer_id: string | null;
     supplier_bill_line_id?: string | null; line_number: number; quantity_milli: bigint; value_minor: bigint }> = [];
+  // 079 T101-01: the shelf each line leaves, and the shelf it arrives on when it is a transfer. Resolved before the cost branches so both of them move
+  // the same detail; a write-down changes the value and not the quantity, so it moves nothing here.
+  const sourceFor = await locationsOf(tx, input.organizationId, branch.id, body.lines.map((line) => line.storage_location_id));
+  const targetFor = targetBranch ? await locationsOf(tx, input.organizationId, targetBranch.id, body.lines.map((line) => line.target_storage_location_id)) : null;
   for (const [index, requested] of body.lines.entries()) {
     const quantity = BigInt(requested.quantity_milli);
-    // 079 T101-01: the shelf it leaves, and the shelf it arrives on when it is a transfer. Resolved before the cost branches so both of them move
-    // the same detail; a write-down changes the value and not the quantity, so it moves nothing here.
-    const sourceLocation = await locationOf(tx, input.organizationId, branch.id, requested.storage_location_id);
-    const targetLocation = isTransfer && targetBranch
-      ? await locationOf(tx, input.organizationId, targetBranch.id, requested.target_storage_location_id) : null;
+    const sourceLocation = sourceFor(requested.storage_location_id);
+    const targetLocation = targetFor ? targetFor(requested.target_storage_location_id) : null;
     const balanceKey = { organization_id_book_id_item_id_branch_id: { organization_id: input.organizationId, book_id: book.id,
       item_id: requested.item_id, branch_id: branch.id } };
     const balance = await tx.accountingStockBalance.findUnique({ where: balanceKey });
