@@ -56,6 +56,9 @@ const NOT_AUTHENTICATED = new Set([
   'POST /api/v1/auth/handoff/peek',
   // 035 (§6 rule 29): the clinic chooser — its single-use selection token is the credential.
   'POST /api/v1/auth/choose',
+  // 079 WP-04 T132-01: the machine joining has no session yet - the pairing code is its credential, and the exchange refuses a suspended clinic
+  // itself, reading the status from the code's organisation. The case that proves it is in tests/devices/pairing.test.ts (mint, suspend, refuse).
+  'POST /api/v1/devices/join',
   'POST /api/v1/webhooks/whatsapp',
   'POST /api/v1/webhooks/whatsapp/:endpointToken',
   // 032: the payment gateway's signed callbacks and the sandbox gateway's page.

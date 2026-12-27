@@ -39,6 +39,12 @@ export const resolveRoute = (method: string, path: string): AuditPlan | null => 
   // the generic one-resource/one-id route parser cannot safely derive that parent from their nested paths.
   if (CARE_EPISODE_SELF_AUDITED.test(clean) && (method === 'GET' || method === 'POST')) return null;
   if (clean === '/api/v1/auth/login' && method === 'POST') return { action: 'login', entityType: 'user', needsBefore: false };
+  // 079 WP-04 T132-01: the machine that joins has no session, so there is no actor to attribute a `create` to - the pairing code is what says
+  // which clinic it is joining, and the mint that produced it is recorded against the Owner who minted it. Listed in unresolved-routes.json.
+  if (clean === '/api/v1/devices/join' && method === 'POST') return null;
+  // 079 WP-04 T132-01: minting is recorded by `mintCode` inside the transaction that writes the code, against the code's own id - the walker
+  // would record the route as the resource its first segment names, which is not the row that was written.
+  if (clean === '/api/v1/pairing-codes' && method === 'POST') return null;
   // 026 (R2): logout no longer carries a JWT, so the generic middleware has no actor to attribute it to — the
   // controller records its own `logout` entry from the cookie's session (self-audited, like change-password).
 

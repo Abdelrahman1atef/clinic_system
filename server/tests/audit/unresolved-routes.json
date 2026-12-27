@@ -34,6 +34,7 @@
   "POST /api/v1/accounting/receipts": "Recorded by the accounting receipt service in the receipt transaction.",
   "POST /api/v1/accounting/stock-items": "Recorded by the accounting costs service when the stock item is created.",
   "POST /api/v1/accounting/stock-movements": "Recorded by the accounting costs service in the stock movement transaction.",
+  "POST /api/v1/accounting/stock-movements/:id/reversal": "recorded by the stock-reversal service as `accounting_stock_movement` - it knows the movement it undid and the reason, which is the whole record",
   "POST /api/v1/accounting/supplier-bills": "Recorded by the accounting costs service when the supplier bill is created.",
   "POST /api/v1/accounting/supplier-bills/:billId/payments": "Recorded by the accounting costs service in the supplier payment transaction.",
   "POST /api/v1/accounting/suppliers": "Recorded by the accounting costs service when the supplier is created.",
@@ -99,6 +100,7 @@
   "POST /api/v1/departments/:id/services": "recorded by the department service as `department` - it knows the before and after of the join",
   "POST /api/v1/derm-lesions/:id/observations": "recorded by the dermatology service as `derm_lesion_observation`",
   "POST /api/v1/derm-lesions/:id/photos": "recorded by the dermatology service as `derm_lesion_photo` (and the document upload)",
+  "POST /api/v1/devices/join": "unauthenticated by design - the machine joining has no session yet, and the code it was handed is what names the clinic, so the exchange writes its own clinic_device entry against the code's minter and refuses a suspended clinic itself (the status middleware only sees authenticated routes); the mint that produced the code is recorded against the Owner who minted it",
   "POST /api/v1/domains": "recorded by the tenant-domain service as `tenant_domain`",
   "POST /api/v1/domains/:id/verify": "recorded by the tenant-domain service as `tenant_domain`",
   "POST /api/v1/einvoicing/certificate/renew": "recorded by the clinic-einvoice service as `einvoice` (self-audited; never a key, secret or OTP)",
@@ -145,6 +147,7 @@
   "POST /api/v1/messages/preview": "a read despite the method (renders a message without sending)",
   "POST /api/v1/messages/send": "recorded by the message service as `message` (without the text)",
   "POST /api/v1/onboarding/hide": "recorded by the onboarding service (the card is hidden for the clinic)",
+  "POST /api/v1/pairing-codes": "recorded by mintCode inside the transaction that writes the code, against the code's own id - the walker would record the route as the resource its first segment names, and the actor of a mint is the Owner who minted it, not the row it creates",
   "POST /api/v1/patient-imports": "a preview only - recorded when applied (patient-import.service)",
   "POST /api/v1/patient-imports/:id/apply": "recorded by the patient-import service (`patient_import`, per patient)",
   "POST /api/v1/patient-imports/:id/discard": "discards a preview, nothing was written",
@@ -243,6 +246,5 @@
   "PUT /api/v1/users/me/document-assets/:kind": "provider-assets service records issuer asset changes without image contents",
   "PUT /api/v1/users/me/sign-in-email": "recorded by the auth service in every clinic of the person (the old address is told)",
   "PUT /api/v1/visit-document-templates/:kind": "recorded by the visit-document service as `visit_document_template` (v1.63.14, §29 VD7)",
-  "PUT /api/v1/visit-document-templates/medical-rest-recommendation/selection": "visit-document service audits the selected template wording",
-  "POST /api/v1/accounting/stock-movements/:id/reversal": "recorded by the stock-reversal service as `accounting_stock_movement` - it knows the movement it undid and the reason, which is the whole record"
+  "PUT /api/v1/visit-document-templates/medical-rest-recommendation/selection": "visit-document service audits the selected template wording"
 }

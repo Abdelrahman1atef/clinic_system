@@ -53,6 +53,10 @@ export const DELETE = [
   'ExternalOperationEvent',
   'ExternalOperation',
   'DepartmentMember', // 079 WP-12 T080-01: the joins leave before the department they point at (deletionOrder sorts children first)
+  // 079 WP-04 T132-01: the machines a clinic admitted and the codes that admitted them. Both are clinic content and leave with it - devices
+  // before codes, because the device's key to its code is RESTRICT and a code cannot go while a machine still points at it.
+  'ClinicDevice',
+  'DevicePairingCode',
   'DepartmentService',
   'Department',
   'BranchSpecialty', // 079 WP-12 T079-01: a branch's own specialty subset leaves with the clinic
@@ -127,6 +131,9 @@ export const DELETE = [
 
 /** Not in an export: operator-side records (§25 L1). */
 export const NOT_EXPORTED = [
+  // 079 WP-04 T132-01: nothing in an export needs a pairing code - it is single use, it expires in ten minutes, and a SHA-256 over a
+  // 40-bit code is a lookup away, so the hash must not travel. The machine list itself is clinic content and is exported.
+  'DevicePairingCode',
   // 079 WP-12 T080-01: a grouping of staff and services, not a record of care - nothing in it exists only here.
   'Department',
   'DepartmentMember',

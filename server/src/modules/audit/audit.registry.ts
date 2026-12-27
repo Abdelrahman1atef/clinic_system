@@ -14,7 +14,7 @@ export interface AuditedResource {
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
     | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment'
     | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent' | 'textSuggestion'
-    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet' | 'additionalCostRequest' | 'cashCount' | 'cashDisbursement' | 'visitDocument' | 'careEpisode' | 'careFinancialRequest' | 'department';
+    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet' | 'additionalCostRequest' | 'cashCount' | 'cashDisbursement' | 'visitDocument' | 'careEpisode' | 'careFinancialRequest' | 'department' | 'clinicDevice' | 'devicePairingCode';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -37,6 +37,10 @@ export interface AuditedResource {
 }
 
 export const AUDITED_RESOURCES: readonly AuditedResource[] = [
+  // 079 WP-04 T132-01 (multi-device): the list of admitted machines is a plain read. Minting and joining are recorded by their own service,
+  // inside the transaction that writes the row, because the actor of each is not the caller of the route (the mint's actor is the Owner, the
+  // join's is the code's minter) and the entity is the row that transaction creates. Both are listed in unresolved-routes.json with that reason.
+  { route: 'devices', entityType: 'clinic_device', model: 'clinicDevice', sensitiveRead: false },
   { route: 'care-episodes', entityType: 'care_episode', model: 'careEpisode', sensitiveRead: false },
   { route: 'organizations', entityType: 'organization', model: 'organization', sensitiveRead: false },
   // 044 (§8 rule 26): hall-screen links are recorded by their service — the key must never reach the log.
@@ -252,6 +256,8 @@ export const ENTITY_TYPES = [
     'tooth_procedure', 'visit_intake', 'patient_coverage', 'finding_suggestion_dismissal', 'report_event', 'clinical_import', 'cohort', 'billing_settings',
     // 079 WP-12 T079-01: a branch's specialty set - recorded by the specialty service, so it is not a route in AUDITED_RESOURCES.
     'branch_specialty',
+    // 079 WP-04 T132-01: the pairing code a machine is admitted with - recorded by `mintCode`, not by a route.
+    'device_pairing_code',
     // 044 (MVP v1.42 §8 rule 26): hall-screen links.
     'waiting_display',
     // v1.63.14 (MVP §29 VD7): the wording templates of the visit documents (edited and confirmed by their service).

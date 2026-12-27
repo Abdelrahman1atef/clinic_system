@@ -34,6 +34,11 @@ export const ALLOWED: RegExp[] = [
   /^modules\/permission\/permission\.repository\.ts$/,
   // 032: a gateway callback finds its payment's clinic before it can act as that clinic.
   /^modules\/billing-webhook\/billing-webhook\.repository\.ts$/,
+  // 079 WP-04 T132-01 (multi-device): a pairing code is looked up by its hash before any clinic is known - the code is what says which clinic the
+  // machine is joining - so the exchange cannot run as that clinic yet. Every other read and write in the module uses the ordinary client inside
+  // the clinic's own context, and the lookup returns only the row's own fields.
+  /^modules\/device\/device\.repository\.ts$/,
+
   /^modules\/[^/]+\/[^/]+\.queue\.ts$/,
   /^shared\/(jobs|bypass)\.ts$/,
   // 079 (#269): the database queue driver reads `pgboss.job` - the counts a health screen shows, and the dead-letter set - through the bypass client, because one
