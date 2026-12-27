@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { waitFor } from '@testing-library/react';
+import { act, waitFor } from '@testing-library/react';
 import * as authApi from '../api/auth';
 import * as devClockApi from '../api/dev-clock';
 import { __resetConnectionForTests } from '../api/connection';
@@ -22,9 +22,12 @@ const DAY = 86_400_000;
 document.body.innerHTML = '<div id="root"></div>';
 vi.mocked(devClockApi.getClock).mockResolvedValue({ offset_ms: DAY, now: '', today: '' });
 vi.mocked(authApi.refresh).mockRejectedValue(new Error('no session'));
-await import('../main');
+const main = await import('../main');
 
-afterEach(() => {
+afterEach(async () => {
+  // The entry module renders as a side effect, so its root outlives the case. Unmounted here - while the environment still
+  // exists - and flushed, so React has no scheduler work left to run against a torn-down `window`.
+  await act(async () => { main.root.unmount(); });
   globalThis.Date = RealDate;
   __resetConnectionForTests();
 });
