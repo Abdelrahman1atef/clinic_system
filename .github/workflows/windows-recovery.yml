@@ -242,9 +242,11 @@ jobs:
           $scratch = Join-Path $env:TEMP ('delete-grant-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
           New-Item -ItemType Directory -Path $scratch -Force | Out-Null
           try {
-            $sid = (New-Object System.Security.Principal.NTAccount('NT SERVICE\clinic-recovery')).Translate([System.Security.Principal.SecurityIdentifier]).Value
+            # `*SID`, the form `Get-PrincipalSid` short-circuits and the form every caller uses: a bare SID would be re-resolved as an account name and
+            # the case would then go red on "did not land" instead of proving the inheritance check.
+            $sid = '*' + (New-Object System.Security.Principal.NTAccount('NT SERVICE\clinic-recovery')).Translate([System.Security.Principal.SecurityIdentifier]).Value
             # The negative: an inheritable delete already on the directory, then the grant the installer writes.
-            icacls $scratch /grant ('*' + $sid + ':(OI)(CI)(D)') | Out-Null
+            icacls $scratch /grant ($sid + ':(OI)(CI)(D)') | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'icacls could not write the inheritable delete this case needs' }
             $threw = $false
             try { Grant-ObjectDeleteOnObject -Path $scratch -Account $sid } catch {
@@ -253,12 +255,12 @@ jobs:
             }
             if (-not $threw) { throw 'the read-back accepted a delete grant that inherits: it would reach every file inside Uploads' }
             # The positive: the same call with nothing inheritable on the directory.
-            icacls $scratch /remove:g ('*' + $sid) | Out-Null
+            icacls $scratch /remove:g $sid | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'icacls could not remove the inheritable delete this case needs gone' }
             Grant-ObjectDeleteOnObject -Path $scratch -Account $sid
             'the delete grant refuses to inherit, and lands when it does not'
           } finally {
-            icacls $scratch /remove:g ('*' + $sid) 2>&1 | Out-Null
+            icacls $scratch /remove:g $sid 2>&1 | Out-Null
             Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue
           }
 
