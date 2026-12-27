@@ -10,6 +10,7 @@ import * as totp from '../../src/shared/totp';
 import {
   PLATFORM_API, PLATFORM_PASSWORD, consoleHeaders, createAdmin, currentCode, platformBearer, platformSignIn, stepUp, type TestAdmin,
 } from '../setup/platform';
+import { settle } from '../../src/modules/platform-audit/platform-audit.service';
 
 /**
  * 027 T033 (FR-020–FR-023, MVP v1.22 §25 P5–P8, research R5): the platform sign-in, the shared failure counter and lock, the idle timeout and the
@@ -256,12 +257,16 @@ describe('step-up', () => {
   it('opens the window without creating a session or a token', async () => {
     const admin = await createAdmin();
     const session = await platformSignIn(app, admin);
-    const before = await prisma.platformAuditLog.count({ where: { action: 'auth.login.succeeded' } });
+    // `auth.login` is what the trail calls it; `auth.login.succeeded` is the log event, and counting that compared zero with zero. The entry is
+    // written after the answer, so both counts wait for what is pending.
+    const signIns = async () => (await settle(), prisma.platformAuditLog.count({ where: { action: 'auth.login', outcome: 'success' } }));
+    const before = await signIns();
+    expect(before).toBeGreaterThan(0);
     const opened = await request(app).post(`${PLATFORM_API}/auth/step-up`).set(platformBearer(session.token)).send({ password: PLATFORM_PASSWORD });
     expect(opened.status).toBe(200);
     expect(opened.body.data.access_token).toBeUndefined();
     expect((opened.headers['set-cookie'] as unknown as string[] | undefined) ?? []).toEqual([]);
-    expect(await prisma.platformAuditLog.count({ where: { action: 'auth.login.succeeded' } })).toBe(before);
+    expect(await signIns()).toBe(before);
   });
 
   // #694: a password prompt that can be guessed is worse than no gate, because it looks like one. It counts on the same counter as sign-in.
