@@ -40,8 +40,8 @@
   "generatedWith": "prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma, run against PostgreSQL 19 locally and postgres:15-alpine in CI; the disagreement is naming and index shape, which neither server version changes",
   "classes": {
     "added_foreign_key": {
-      "count": 78,
-      "sha256": "6165a517f589b7d4397a06acfb6e0bc1e9a95b8e90e81b351166b523a642d0f2",
+      "count": 77,
+      "sha256": "89d0f3e1baf2520f94820c0b918d4a15d10625ebd6bbf4d29ac975242e33edbe",
       "tables": [
         "accounting_asset_schedule_lines",
         "accounting_contract_schedule_lines",
@@ -89,8 +89,8 @@
       ]
     },
     "removed_foreign_key": {
-      "count": 113,
-      "sha256": "b42552c7e0f727955e233d2b8f675c081d299b5ac6d86680a7447e60f6a87164",
+      "count": 112,
+      "sha256": "be1a9f93433953fa25ee945e63a740ceca767d8f416cf2309b8a571034a69122",
       "tables": [
         "accounting_asset_schedule_lines",
         "accounting_compensation_versions",

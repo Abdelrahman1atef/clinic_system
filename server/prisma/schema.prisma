@@ -8301,7 +8301,7 @@ model ClinicDevice {
   organization  Organization       @relation(fields: [organization_id], references: [id])
   // The foreign key carries the tenant, so one clinic's device cannot point at another clinic's code: the database refuses what a service
   // could only refuse by remembering to check.
-  pairing_code  DevicePairingCode? @relation(fields: [organization_id, pairing_code_id], references: [organization_id, id])
+  pairing_code  DevicePairingCode? @relation(fields: [organization_id, pairing_code_id], references: [organization_id, id], onDelete: Restrict)
 
   @@index([organization_id, revoked_at])
   @@map("clinic_devices")

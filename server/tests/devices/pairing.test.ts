@@ -3,6 +3,7 @@ import { seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
 import * as service from '../../src/modules/device/device.service';
 import * as repo from '../../src/modules/device/device.repository';
 import { runAsOrganization } from '../../src/shared/request-context';
+import { bustStatus } from '../../src/shared/tenant-status';
 
 /**
  * 079 WP-04 T132-01 (multi-device): the code that admits a machine, and the root it is told to trust.
@@ -100,6 +101,24 @@ describe('079 WP-04 T132-01: pairing a second machine', () => {
    * The registry completeness test proves a row exists; only reading the log back proves the row is true. This is the case that would have caught
    * an entry naming the Owner as the device: the entity id is the row that was written, and the actor is the person who wrote it.
    */
+  /**
+   * A suspended clinic is suspended. `/join` is mounted before `authenticate`, so the status middleware never sees this route - the code carries
+   * the clinic, so the join asks the clinic's status itself. Without that read, a code minted in the ten minutes before a suspension still admits a
+   * machine afterwards, and writes a device row for a clinic that is not allowed to write anything.
+   */
+  it('refuses to admit a machine to a clinic that is suspended', async () => {
+    const minted = await service.mintCode(ctx.organizationId, ctx.userId);
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { status: 'suspended' } });
+    await bustStatus(ctx.organizationId);
+    try {
+      await expect(service.join({ code: minted.code, name: 'Late laptop' })).rejects.toMatchObject({ status: 403 });
+      expect(await prisma.clinicDevice.count({ where: { organization_id: ctx.organizationId } })).toBe(0);
+    } finally {
+      await prisma.organization.update({ where: { id: ctx.organizationId }, data: { status: 'active' } });
+      await bustStatus(ctx.organizationId);
+    }
+  });
+
   describe('what the audit log says', () => {
     // The log is append-only, so every assertion is scoped to the row this case wrote - a count of the table would pass on somebody else's entry.
     const entriesFor = (entity_type: string, entity_id: string) =>

@@ -100,7 +100,7 @@
   "POST /api/v1/departments/:id/services": "recorded by the department service as `department` - it knows the before and after of the join",
   "POST /api/v1/derm-lesions/:id/observations": "recorded by the dermatology service as `derm_lesion_observation`",
   "POST /api/v1/derm-lesions/:id/photos": "recorded by the dermatology service as `derm_lesion_photo` (and the document upload)",
-  "POST /api/v1/devices/join": "unauthenticated by design - the machine joining has no session yet, and the code it was handed is what names the clinic; the mint that produced that code is recorded against the Owner who minted it",
+  "POST /api/v1/devices/join": "unauthenticated by design - the machine joining has no session yet, and the code it was handed is what names the clinic, so the exchange writes its own clinic_device entry against the code's minter and refuses a suspended clinic itself (the status middleware only sees authenticated routes); the mint that produced the code is recorded against the Owner who minted it",
   "POST /api/v1/domains": "recorded by the tenant-domain service as `tenant_domain`",
   "POST /api/v1/domains/:id/verify": "recorded by the tenant-domain service as `tenant_domain`",
   "POST /api/v1/einvoicing/certificate/renew": "recorded by the clinic-einvoice service as `einvoice` (self-audited; never a key, secret or OTP)",

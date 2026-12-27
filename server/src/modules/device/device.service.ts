@@ -1,4 +1,5 @@
-import { conflict } from '../../shared/errors';
+import { conflict, forbidden } from '../../shared/errors';
+import { canWrite, statusOf } from '../../shared/tenant-status';
 import { env } from '../../config/env';
 import { runAsOrganization } from '../../shared/request-context';
 import prisma from '../../config/db';
@@ -59,6 +60,10 @@ export const join = async (input: { code: string; name: string }, now: Date = ne
   const row = await repo.findCodeByHash(repo.hashCode(input.code));
   // One refusal for unknown, expired and already redeemed alike: the exchange must not tell a stranger which of the three it was.
   if (!row || row.redeemed_at !== null || row.expires_at.getTime() <= now.getTime()) throw conflict('errors.pairing_code_invalid');
+  // A suspended clinic is suspended. This route is mounted before `authenticate` (the machine has no session), so the middleware's status check
+  // never sees it - and a code minted in the ten minutes before a clinic was suspended would otherwise still admit a machine afterwards. The code
+  // carries the clinic, so the join asks the clinic's status itself, the same way every authenticated write is refused.
+  if (!canWrite(await statusOf(row.organization_id))) throw forbidden('errors.organization_read_only');
   // The clinic is the code's, and the device is written in that clinic's context - the code was looked up before any clinic was known, so
   // this is the moment the exchange acquires one.
   const device = await runAsOrganization(row.organization_id, () =>
