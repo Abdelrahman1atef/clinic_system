@@ -3,6 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Card, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from '../ui';
 import * as accounting from '../../api/accounting';
 import { NotInPlanNotice } from '../plan/NotInPlanNotice';
+import { useCurrency } from '../../hooks/useCurrency';
+import { formatPlainAmount } from '../../utils/money';
+import { fromMinor } from '../../utils/currencyUnits';
+import { formatQuantity } from '../../utils/quantityUnits';
 
 /**
  * Owner ruling of 2026-12-23: the accountant reads inventory and purchasing and changes neither. This page is the read: what is
@@ -13,11 +17,9 @@ import { NotInPlanNotice } from '../plan/NotInPlanNotice';
  * gets `accounting.book_not_activated` here. That is a state, not a fault: the page says whose job it is to clear it and where,
  * because "no stock" and "no book yet" are different answers and the person reading this cannot fix the second one.
  */
-const amount = (minor: string, language: string) => (Number(minor) / 100).toLocaleString(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const quantity = (milli: string, language: string) => (Number(milli) / 1000).toLocaleString(language, { maximumFractionDigits: 3 });
-
 export default function InventoryPurchasing() {
   const { t, i18n } = useTranslation();
+  const clinic = useCurrency();
   const [balances, setBalances] = useState<accounting.AccountingStockBalance[]>([]);
   const [movements, setMovements] = useState<Array<{ id: string; movement_kind: string; effective_day: string; reason: string; total_minor: string }>>([]);
   const [suppliers, setSuppliers] = useState<accounting.AccountingSupplier[]>([]);
@@ -46,6 +48,9 @@ export default function InventoryPurchasing() {
   useEffect(() => { void reload(); }, [reload]);
 
   const language = i18n.language;
+  /** 079/#927: the clinic's own currency digits, not a hardcoded two - a Kuwaiti clinic's stock is valued in three. */
+  const amount = (minor: string) => formatPlainAmount(fromMinor(Number(minor), clinic.digits), clinic.currency, language);
+  const quantity = (milli: string) => formatQuantity(milli, language);
   return (
     <div className="space-y-4">
       <PageHeader title={t('accounting.inventory.title')} subtitle={t('accounting.inventory.description')} />
@@ -72,8 +77,8 @@ export default function InventoryPurchasing() {
                     <TableCell>{row.item.sku}</TableCell>
                     <TableCell>{row.item.name}</TableCell>
                     <TableCell>{language.startsWith('ar') && row.branch.name_ar ? row.branch.name_ar : row.branch.name}</TableCell>
-                    <TableCell>{quantity(row.quantity_milli, language)} {row.item.unit}</TableCell>
-                    <TableCell>{amount(row.value_minor, language)}</TableCell>
+                    <TableCell>{quantity(row.quantity_milli)} {row.item.unit}</TableCell>
+                    <TableCell>{amount(row.value_minor)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -95,7 +100,7 @@ export default function InventoryPurchasing() {
                     <TableCell>{row.effective_day}</TableCell>
                     <TableCell>{t(`accounting.inventory.kind_${row.movement_kind}`)}</TableCell>
                     <TableCell>{row.reason}</TableCell>
-                    <TableCell>{amount(row.total_minor, language)}</TableCell>
+                    <TableCell>{amount(row.total_minor)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -138,8 +143,8 @@ export default function InventoryPurchasing() {
                     <TableCell>{row.supplier_number}</TableCell>
                     <TableCell>{row.supplier.name}</TableCell>
                     <TableCell>{row.due_day}</TableCell>
-                    <TableCell>{amount(row.total_minor, language)}</TableCell>
-                    <TableCell>{amount(row.outstanding_minor, language)}</TableCell>
+                    <TableCell>{amount(row.total_minor)}</TableCell>
+                    <TableCell>{amount(row.outstanding_minor)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
