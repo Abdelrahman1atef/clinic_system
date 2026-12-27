@@ -8,7 +8,7 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { PLATFORM_API, createAdmin, platformBearer, platformSignIn, type PlatformSessionInfo } from '../setup/platform';
 import { InstallationIdentityExists, current, mint } from '../../src/shared/installation-identity/installation-identity.mint';
-import { ALGORITHM, signStatement, verifyStatement } from '../../src/shared/installation-identity/installation-identity.rules';
+import { ALGORITHM, generateIdentifier, signStatement, verifyStatement } from '../../src/shared/installation-identity/installation-identity.rules';
 
 /**
  * 079 WP-04 T031-05: the OPS-05 installation half as cases, and the G12 identity case.
@@ -130,6 +130,40 @@ describe('G12: an entitlement minted for one installation does not verify on ano
 });
 
 /**
+ * §1.6: two installations never share an identifier. A single mint cannot show this - the collision it forbids is between two machines - so it is
+ * checked over a batch, as the acceptance asks ("rather than by inspection").
+ *
+ * What a green batch does **not** show: that the identifier is unpredictable. Twenty thousand distinct 32-hex values come from a counter as easily as
+ * from randomness - `next++.toString(16).padStart(32, '0')` satisfies both assertions below - and a guessable identifier is the opposite of what §1.6
+ * is for. The second case is the one that guards that, by holding the identifier to `crypto.randomBytes(16)`: a counter fails it, and so does a
+ * generator whose byte count quietly shrinks from the 128 bits this rests on.
+ *
+ * What neither case holds: that the mint takes its identifier from this generator and from nothing else. That is read in `installation-identity.mint.ts`,
+ * where `generateIdentifier()` is its only source, and it cannot be tested here - the single-row constraint forbids minting a second installation in one
+ * database to compare against.
+ */
+describe('OPS-05 §1.6: identifiers do not collide across a batch (T031-05)', () => {
+  it('generates distinct 32-hex identifiers over a batch far larger than any clinic will ever mint', () => {
+    const batch = Array.from({ length: 20_000 }, () => generateIdentifier());
+    expect(batch.every((identifier) => /^[0-9a-f]{32}$/.test(identifier))).toBe(true);
+    expect(new Set(batch).size).toBe(batch.length);
+  });
+
+  it('draws each identifier from sixteen random bytes, so a distinct-but-guessable generator fails', () => {
+    const crypto = require('crypto') as typeof import('crypto');
+    const spy = jest.spyOn(crypto, 'randomBytes');
+    try {
+      const identifier = generateIdentifier();
+      // Sixteen bytes is the 128 bits the whole scheme rests on: a smaller draw is a smaller space, and a counter draws nothing at all.
+      expect(spy).toHaveBeenCalledWith(16);
+      expect(identifier).toMatch(/^[0-9a-f]{32}$/);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+/**
  * The install path is the command, not the service under it: `installation-mint` is what the installer runs, and every case above would still
  * pass if that file stopped calling the mint. This runs the real entry point, the way the installer does, and reads what it leaves behind.
  */
@@ -181,5 +215,29 @@ describe('OPS-05: the install command itself mints, registers and refuses (T031-
     const unwritable = runMint([join(dir, 'no-such-directory', 'installation-key.pem')]);
     expect(unwritable.status).toBe(1);
     expect(await prisma.installationIdentity.count()).toBe(0);
+  });
+
+  /**
+   * §1.2's second clause, which the case above does not reach: it checks that the identifier survives, not that the key material does. A refusal that
+   * regenerated the pair before deciding to refuse would leave the identifier alone and the key file rewritten - an installation whose stored public
+   * key no longer matches the key on disk, which is the state that cannot prove itself at all.
+   */
+  it('leaves the identifier, the public key and the key file byte-identical after a refused second mint', async () => {
+    const keyFile = keyFileIn(dir);
+    expect(runMint([keyFile]).status).toBe(0);
+
+    const before = await prisma.installationIdentity.findFirstOrThrow();
+    const keyBefore = readFileSync(keyFile);
+
+    const refused = runMint([keyFile]);
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain('installation-mint:');
+
+    const after = await prisma.installationIdentity.findFirstOrThrow();
+    expect(after.identifier).toBe(before.identifier);
+    expect(after.public_key).toBe(before.public_key);
+    expect(after.minted_at.getTime()).toBe(before.minted_at.getTime());
+    // The bytes, not the path: a rewritten key file with the same name would pass every assertion above.
+    expect(readFileSync(keyFile).equals(keyBefore)).toBe(true);
   });
 });
