@@ -13,9 +13,11 @@ import { formatQuantity } from '../../utils/quantityUnits';
  * on the shelf, what moved, who the suppliers are and what they billed. There is no form on it and no button that writes - the
  * API refuses the accountant on every write route as well, so a hidden control is not what keeps it read-only.
  *
- * The stock figures live inside an activated accounting book (`costs.service.activeBook`), so a clinic that has not set one up
- * gets `accounting.book_not_activated` here. That is a state, not a fault: the page says whose job it is to clear it and where,
- * because "no stock" and "no book yet" are different answers and the person reading this cannot fix the second one.
+ * #997: the shelf is not behind the ledger. Stock is stored against the clinic's book, but the server serves balances, movements
+ * and suppliers before a book is activated (`server/tests/accounting/stock-without-book.test.ts` drives exactly that), so the
+ * page shows them. What a clinic without a book cannot have is a *supplier bill*, and that refusal is the bills card's own
+ * answer - it used to be the whole page's, because one `try` around four calls meant the first refusal blanked the screen into
+ * «فمفيش مخزون يظهر» for a clinic that had stock on the shelf.
  */
 export default function InventoryPurchasing() {
   const { t, i18n } = useTranslation();
@@ -25,25 +27,33 @@ export default function InventoryPurchasing() {
   const [suppliers, setSuppliers] = useState<accounting.AccountingSupplier[]>([]);
   const [bills, setBills] = useState<accounting.AccountingSupplierBill[]>([]);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [billsNotice, setBillsNotice] = useState('');
   const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
-    try {
-      const [balanceRows, movementRows, supplierRows, billRows] = await Promise.all([
-        accounting.listAccountingStockBalances(), accounting.listAccountingStockMovements(),
-        accounting.listAccountingSuppliers(), accounting.listAccountingSupplierBills(),
-      ]);
-      setBalances(balanceRows); setMovements(movementRows); setSuppliers(supplierRows); setBills(billRows); setError(''); setNotice('');
-    } catch (e) {
-      const message = e instanceof Error ? e.message : '';
-      // The clinic has no activated book yet: nothing is on the shelf to read, and only the Owner can open one. Said as a state
-      // with a next step, not as an error the accountant is expected to understand.
-      if (/book_not_activated/.test(message)) { setNotice(t('accounting.inventory.book_inactive')); setError(''); }
-      else setError(message || t('accounting.inventory.load_error'));
-    } finally {
-      setLoading(false);
+    // #997: two loads, not one. The shelf, the movements and the suppliers answer on their own; the bills are the one section
+    // that needs an activated book, so a refusal there belongs to that card and must not take the rest of the page with it.
+    const [stock, billRows] = await Promise.allSettled([
+      Promise.all([accounting.listAccountingStockBalances(), accounting.listAccountingStockMovements(), accounting.listAccountingSuppliers()]),
+      accounting.listAccountingSupplierBills(),
+    ]);
+    if (stock.status === 'fulfilled') {
+      const [balanceRows, movementRows, supplierRows] = stock.value;
+      setBalances(balanceRows); setMovements(movementRows); setSuppliers(supplierRows); setError('');
+    } else {
+      const message = stock.reason instanceof Error ? stock.reason.message : '';
+      setError(message || t('accounting.inventory.load_error'));
     }
+    if (billRows.status === 'fulfilled') {
+      setBills(billRows.value); setBillsNotice('');
+    } else {
+      const message = billRows.reason instanceof Error ? billRows.reason.message : '';
+      // No activated book yet: nothing has been billed to a book that does not exist. Said as a state with a next step, on the
+      // card it belongs to, not as an error over a shelf that is full.
+      setBills([]);
+      setBillsNotice(/book_not_activated/.test(message) ? t('accounting.inventory.book_inactive') : message || t('accounting.inventory.load_error'));
+    }
+    setLoading(false);
   }, [t]);
   useEffect(() => { void reload(); }, [reload]);
 
@@ -58,7 +68,6 @@ export default function InventoryPurchasing() {
           refuses those writes on its own; this says why the page has none, and names the capability rather than "a module". */}
       <NotInPlanNotice module="core.inventory" />
       {error ? <Alert variant="error">{error}</Alert> : null}
-      {notice ? <Alert variant="warning">{notice}</Alert> : null}
       {loading ? <Skeleton /> : (
         <>
           <Card className="space-y-3 p-4">
@@ -129,6 +138,8 @@ export default function InventoryPurchasing() {
 
           <Card className="space-y-3 p-4">
             <h2 className="font-semibold">{t('accounting.inventory.bills')}</h2>
+            {/* #997: the one section that needs an activated book says so here, and the shelf above it stays readable. */}
+            {billsNotice ? <Alert variant="warning">{billsNotice}</Alert> : null}
             <Table>
               <TableHead><TableRow>
                 <TableHeaderCell>{t('accounting.inventory.supplier_number')}</TableHeaderCell>
