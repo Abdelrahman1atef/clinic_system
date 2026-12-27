@@ -1,5 +1,5 @@
 import { body, query, type ValidationChain } from 'express-validator';
-import { enumIn, clinicMoney, msg, pagination, reasonText, uuidBody, uuidParam } from '../../shared/validation';
+import { enumIn, clinicMoney, expectedUpdatedAt, msg, pagination, reasonText, uuidBody, uuidParam } from '../../shared/validation';
 import { BILL_AS, DISCOUNT_TYPES, INVOICE_STATUSES, LINE_KINDS, PLAN_SCOPES } from './invoice.constants';
 
 const optionalUuidQuery = (field: string) => query(field).optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', field));
@@ -76,6 +76,7 @@ export const validateUpdateItem = [uuidParam('id'), ...itemRules('')];
 
 export const validateUpdateInvoice = [
   uuidParam('id'),
+  expectedUpdatedAt(),
   optionalDateBody('due_date'),
   body('notes').optional({ values: 'null' }).trim().isLength({ max: 2000 }).withMessage(msg('validation.max_length', 'notes', { max: 2000 })),
   clinicMoney('discount_amount'),
