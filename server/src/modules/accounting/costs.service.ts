@@ -757,12 +757,27 @@ export async function recordSupplierPayment(tx: Prisma.TransactionClient, input:
  * for a partly billed receipt: it would drop off the list with stock still unbilled. The route says `pending_bill` and
  * this comment is the definition.
  */
-export async function listReceiptsPendingBill(tx: Prisma.TransactionClient, input: { organizationId: string; branchIds?: readonly string[] }) {
+export async function listReceiptsPendingBill(tx: Prisma.TransactionClient, input: { organizationId: string; branchIds?: readonly string[]; limit?: number }) {
   // `stockBook`, not `activeBook`: a receipt can be received in a clinic that has not activated its book (#997), and a list
   // that refused in that state would hide exactly the stock that still needs its bill.
   const book = await stockBook(tx, input.organizationId);
+  const where = { organization_id: input.organizationId, book_id: book.id, ...(input.branchIds ? { branch_id: { in: [...input.branchIds] } } : {}) };
+  // Oldest first, because the oldest unbilled receipt is the most overdue. The count is read separately and in full, so a
+  // capped page can say "200 of 340": a capped list that does not say it is capped is a list that lies quietly.
+  const candidates = await tx.accountingStockReceipt.findMany({
+    where,
+    select: { id: true, lines: { select: { quantity_milli: true, bill_lines: { select: { quantity_milli: true } } } } },
+    orderBy: [{ received_on: 'asc' }, { created_at: 'asc' }],
+  });
+  const pendingIds = candidates.filter((receipt) => {
+    const received = receipt.lines.reduce((sum, line) => sum + line.quantity_milli, 0n);
+    const billed = receipt.lines.reduce((sum, line) => sum + line.bill_lines.reduce((inner, bill) => inner + bill.quantity_milli, 0n), 0n);
+    return received - billed > 0n;
+  }).map((receipt) => receipt.id);
+  const page = pendingIds.slice(0, input.limit ?? 200);
+  if (page.length === 0) return { items: [], total: 0 };
   const receipts = await tx.accountingStockReceipt.findMany({
-    where: { organization_id: input.organizationId, book_id: book.id, ...(input.branchIds ? { branch_id: { in: [...input.branchIds] } } : {}) },
+    where: { ...where, id: { in: page } },
     include: {
       supplier: { select: { id: true, code: true, name: true } },
       branch: { select: { id: true, name: true } },
@@ -771,18 +786,18 @@ export async function listReceiptsPendingBill(tx: Prisma.TransactionClient, inpu
         bill_lines: { select: { quantity_milli: true } } } },
     },
     orderBy: [{ received_on: 'asc' }, { created_at: 'asc' }],
-    take: 200,
   });
-  return receipts.flatMap((receipt) => {
-    const received = receipt.lines.reduce((sum, line) => sum + line.quantity_milli, 0n);
-    const billed = receipt.lines.reduce((sum, line) => sum + line.bill_lines.reduce((inner, bill) => inner + bill.quantity_milli, 0n), 0n);
-    const pending = received - billed;
-    if (pending <= 0n) return [];
-    return [{ ...receipt, received_milli: received.toString(), billed_milli: billed.toString(), pending_milli: pending.toString(),
-      lines: receipt.lines.map((line) => ({ ...line, quantity_milli: line.quantity_milli.toString(), unit_cost_minor: line.unit_cost_minor.toString(),
-        billed_milli: line.bill_lines.reduce((inner, bill) => inner + bill.quantity_milli, 0n).toString(),
-        bill_lines: undefined })) }];
-  });
+  return {
+    total: pendingIds.length,
+    items: receipts.map((receipt) => {
+      const received = receipt.lines.reduce((sum, line) => sum + line.quantity_milli, 0n);
+      const billed = receipt.lines.reduce((sum, line) => sum + line.bill_lines.reduce((inner, bill) => inner + bill.quantity_milli, 0n), 0n);
+      return { ...receipt, received_milli: received.toString(), billed_milli: billed.toString(), pending_milli: (received - billed).toString(),
+        lines: receipt.lines.map((line) => ({ ...line, quantity_milli: line.quantity_milli.toString(), unit_cost_minor: line.unit_cost_minor.toString(),
+          billed_milli: line.bill_lines.reduce((inner, bill) => inner + bill.quantity_milli, 0n).toString(),
+          bill_lines: undefined })) };
+    }),
+  };
 }
 
 export async function listSupplierBills(tx: Prisma.TransactionClient, input: { organizationId: string; branchIds?: readonly string[] }) {

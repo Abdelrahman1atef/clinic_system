@@ -48,7 +48,7 @@ describe('the receipts waiting for a supplier bill (#990)', () => {
     } }));
 
     // Nothing billed yet: the receipt is on the list, and it says how much is outstanding rather than only that it is.
-    const before = await as((tx) => listReceiptsPendingBill(tx, { organizationId: organization.id }));
+    const before = (await as((tx) => listReceiptsPendingBill(tx, { organizationId: organization.id }))).items;
     expect(before.map((row) => row.id)).toEqual([receipt.id]);
     expect(before[0]).toMatchObject({ received_milli: '20000', billed_milli: '0', pending_milli: '20000' });
 
@@ -60,7 +60,7 @@ describe('the receipts waiting for a supplier bill (#990)', () => {
       lines: [{ receipt_line_id: line.id, quantity_milli: '10000', net_minor: '1000', tax_minor: '0' }],
     } }));
 
-    const partly = await as((tx) => listReceiptsPendingBill(tx, { organizationId: organization.id }));
+    const partly = (await as((tx) => listReceiptsPendingBill(tx, { organizationId: organization.id }))).items;
     expect(partly.map((row) => row.id)).toEqual([receipt.id]);
     expect(partly[0]).toMatchObject({ received_milli: '20000', billed_milli: '10000', pending_milli: '10000' });
     expect(partly[0].lines[0]).toMatchObject({ quantity_milli: '20000', billed_milli: '10000' });
@@ -72,11 +72,11 @@ describe('the receipts waiting for a supplier bill (#990)', () => {
       lines: [{ receipt_line_id: line.id, quantity_milli: '10000', net_minor: '1000', tax_minor: '0' }],
     } }));
 
-    expect(await as((tx) => listReceiptsPendingBill(tx, { organizationId: organization.id }))).toEqual([]);
+    expect(await as((tx) => listReceiptsPendingBill(tx, { organizationId: organization.id }))).toEqual({ items: [], total: 0 });
   });
 
   it('is empty for a clinic that has received nothing', async () => {
     const { organization } = await makeClinic('Nothing received clinic');
-    expect(await asClinic(organization.id, (tx) => listReceiptsPendingBill(tx, { organizationId: organization.id }))).toEqual([]);
+    expect(await asClinic(organization.id, (tx) => listReceiptsPendingBill(tx, { organizationId: organization.id }))).toEqual({ items: [], total: 0 });
   });
 });

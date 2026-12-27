@@ -126,9 +126,10 @@ export async function createAccountingSupplierBill(req: AuthRequest, res: Respon
 export async function listAccountingReceiptsPendingBill(req: AuthRequest, res: Response) {
   rejectSupport(req);
   const { organization_id: organizationId } = currentUser(req);
-  return successResponse(res, { items: await withRequestOrganization(organizationId, (tx) => listReceiptsPendingBill(tx, {
+  const { items, total } = await withRequestOrganization(organizationId, (tx) => listReceiptsPendingBill(tx, {
     organizationId, branchIds: allowedBranchIds(),
-  })) });
+  }));
+  return successResponse(res, { items, total });
 }
 
 export async function listAccountingSupplierBills(req: AuthRequest, res: Response) {

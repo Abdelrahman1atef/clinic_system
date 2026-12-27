@@ -38,11 +38,14 @@ describe('GET /accounting/receipts (#990)', () => {
     expect(response.body.data.items).toHaveLength(1);
     expect(response.body.data.items[0]).toMatchObject({ receipt_number: 'GRN-1', received_milli: '20000', billed_milli: '0', pending_milli: '20000' });
     expect(response.body.data.items[0].lines[0]).toMatchObject({ quantity_milli: '20000', billed_milli: '0' });
+    // The count travels with the page, so a capped list can say "200 of 340" instead of showing 200 as if that were all.
+    expect(response.body.data.total).toBe(1);
   });
 
-  // The exclusion is the assertion that proves the gate: a receptionist holds no accounting grant at all, and the route
-  // answers 403 rather than the list. (The Accountant holds inventory/procurement read but not accounting read - the same
-  // gate as `/accounts` and `/reports` - so it is not this route's audience.)
+  // The gate is `any(accounting:read, procurement:read)` - the same pair as `/supplier-bills`, and deliberately not the
+  // `accounting:read` that `/accounts` and `/reports` use. This list feeds the bill screen, so whoever may read a bill must be
+  // able to see what still needs one, and the Accountant holds `procurement:read` without `accounting:read`: they are
+  // admitted here on purpose. The exclusion below is a receptionist, who holds neither pair.
   it('refuses a role without the accounting grant', async () => {
     await request(app).get('/api/v1/accounting/receipts').set(bearer(ctx.receptionist.token)).expect(403);
   });
