@@ -363,19 +363,24 @@ const claimPending = (deps: LoopDeps, now: Date): PendingRequest[] => {
   return claimed;
 };
 
+/**
+ * The retention numbers a clinic has set, from the settings document the product writes (#960). Null when the document has none, which leaves the
+ * environment and the product's defaults to answer - and an unreadable document is not an instruction to keep nothing.
+ */
+export const retentionSettingsFrom = (settingsFile: string): Partial<RetentionPolicy> | null => {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(settingsFile, 'utf8')) as { retention?: Partial<RetentionPolicy> };
+    return parsed?.retention ?? null;
+  } catch {
+    return null;
+  }
+};
+
 export const runServiceLoop = async (deps: LoopDeps): Promise<void> => {
   const settingsFile = settingsPath(deps.config.recoveryDir);
   // #960: the retention numbers live in the same settings document the destination does, so the service reads them from there on every tick and a clinic
   // that changes them on its own screen does not need a new build. Absent - or unreadable - means the product's defaults, never "keep nothing".
-  const retentionSettings = (): Partial<RetentionPolicy> | null => {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(settingsFile, 'utf8')) as { retention?: Partial<RetentionPolicy> };
-      return parsed?.retention ?? null;
-    } catch {
-      return null;
-    }
-  };
-  const service = createRecoveryService({ ...deps, retentionSettings: deps.retentionSettings ?? retentionSettings });
+  const service = createRecoveryService({ ...deps, retentionSettings: deps.retentionSettings ?? (() => retentionSettingsFrom(settingsFile)) });
   if (deps.register) deps.register(service);
   ensureRequestDirs(deps.config.recoveryDir);
   const spawn = deps.spawn ?? spawnChild;

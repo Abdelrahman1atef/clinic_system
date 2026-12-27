@@ -145,6 +145,38 @@ const harness = (
 
 const backupCalls = (calls: Array<{ args: string[] }>) => calls.filter((call) => call.args[0].endsWith('backup.sh'));
 
+describe('the prune the schedule actually runs (#960)', () => {
+  it('prunes the target on a tick, records the removal and publishes it - the call site, not the function', async () => {
+    // This is the case that answers "is it wired". The retention module has its own suite; this one runs the tick that a clinic's service runs every
+    // hour, against a target holding more copies than the clinic keeps, and asks what happened to the disk and to the record. A function nobody invokes
+    // is the defect that has cost this track the most, so the evidence has to be the scheduled path.
+    for (let index = 0; index < 30; index += 1) {
+      const at = new Date(Date.UTC(2026, 11, 19, 0, 0, 0) + index * 3600_000);
+      const stamp = at.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+      fs.writeFileSync(path.join(target, 'hourly', `${stamp}.dump.age`), 'x'.repeat(64));
+    }
+    const h = harness();
+    h.setNow('2026-12-19T17:00:00.000Z');
+    await h.service.tick();
+
+    // The disk: 30 copies went in, the default policy keeps 24, so the six oldest are gone and the newest are there.
+    const left = fs.readdirSync(path.join(target, 'hourly')).filter((name) => name.endsWith('.dump.age')).sort();
+    expect(left).toHaveLength(24);
+    expect(left[0]).toBe('20261219T060000Z.dump.age');
+    // The record: the state names each removal, when it happened and why - and it is the same object the status publishes.
+    const record = h.state().retention;
+    expect(record).not.toBeNull();
+    expect(record?.counts.hourly).toBe(24);
+    expect(record?.removed).toHaveLength(6);
+    expect(record?.removed.every((entry) => entry.reason === 'count')).toBe(true);
+    expect(record?.removed[0].path).toBe('hourly/20261219T000000Z.dump.age');
+    expect(record?.removed[0].removed_at).toBe('2026-12-19T17:00:00.000Z');
+    expect(record?.kept).toHaveLength(24);
+    // And it was logged, so a clinic reading its own log sees the same fact.
+    expect(h.log).toContain('retention');
+  });
+});
+
 describe('one tick', () => {
   it('runs the shell, records the attempt and moves the slot on', async () => {
     const h = harness();
