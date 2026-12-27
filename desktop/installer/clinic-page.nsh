@@ -350,7 +350,14 @@ Function ClinicPageCreate
       ; The specialty is not asked again: the clinic already answered that when it was created.
       StrCpy $ClinicHasOwner ""
       DetailPrint "This computer already runs a clinic, and it has no active Owner: this run offers to appoint one."
-      Call ClinicAppointPageHeader
+      ; #961: the header is a function that exists only when `customHeader` has been expanded. A pass that compiles this file to photograph the pages -
+      ; without running the whole installer - has no header, and an unconditional `Call` there is a runtime error ("resolving install function
+      ; ClinicAppointPageHeader") rather than a page. Asked for by address, the page works either way and loses nothing but its heading in a pass that
+      ; never shows one.
+      GetFunctionAddress $R9 ClinicAppointPageHeader
+      ${If} $R9 != 0
+        Call ClinicAppointPageHeader
+      ${EndIf}
       nsDialogs::Create 1018
       Pop $ClinicUpgradeDialog
       ${If} $ClinicUpgradeDialog == error
@@ -387,7 +394,10 @@ Function ClinicPageCreate
     ; The specialty is asked on the page after this one, and it reads this: a clinic that was not asked for is not asked its specialty again either.
     StrCpy $ClinicHasOwner ""
     DetailPrint "This computer already runs a clinic; this setup updates the program and keeps it."
-    Call ClinicUpgradePageHeader
+    GetFunctionAddress $R9 ClinicUpgradePageHeader
+    ${If} $R9 != 0
+      Call ClinicUpgradePageHeader
+    ${EndIf}
     nsDialogs::Create 1018
     Pop $ClinicUpgradeDialog
     ${If} $ClinicUpgradeDialog == error
