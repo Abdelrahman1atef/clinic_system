@@ -362,9 +362,9 @@ try {
   $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
   $explicitSid = 'S-1-1-0'
   $inheritedSid = 'S-1-5-32-545'
-  & icacls.exe $scanRoot '/grant' ($inheritedSid + ':(OI)(CI)(D)') | Out-Null
+  & icacls.exe $scanRoot '/grant' ('*' + $inheritedSid + ':(OI)(CI)(D)') | Out-Null
   if ($LASTEXITCODE -ne 0) { throw 'icacls could not grant the parent an inheritable delete' }
-  & icacls.exe $scanChild '/grant' ($explicitSid + ':(D)') | Out-Null
+  & icacls.exe $scanChild '/grant' ('*' + $explicitSid + ':(D)') | Out-Null
   if ($LASTEXITCODE -ne 0) { throw 'icacls could not grant the child an explicit delete' }
   $scanExpected = @($me, 'S-1-5-32-544', 'S-1-5-18', 'S-1-3-0')
   $found = @(Get-UnexpectedDeleteHolders -Path $scanChild -ExpectedSids $scanExpected)
@@ -375,8 +375,8 @@ try {
   Check 'the scan reports an inherited delete as its own kind, naming the folder it comes from' ($inheritedFinding.Count -eq 1 -and $inheritedFinding[0].Category -eq 'inherited' -and $inheritedFinding[0].Source -eq $scanRoot) ('source: ' + ($inheritedFinding | ForEach-Object { $_.Source }))
   Check 'and every finding carries a sentence saying what to do about it' (@($found | Where-Object { $_.Advice -eq '' -or $null -eq $_.Advice }).Count -eq 0) ('findings without advice: ' + @($found | Where-Object { $_.Advice -eq '' }).Count)
   Check 'the principals this installation expects are not findings' (@($found | Where-Object { $scanExpected -contains $_.Sid }).Count -eq 0) ('it reported an expected principal: ' + (($found | ForEach-Object { $_.Sid }) -join ', '))
-  & icacls.exe $scanRoot '/remove:g' $inheritedSid | Out-Null
-  & icacls.exe $scanChild '/remove:g' $explicitSid | Out-Null
+  & icacls.exe $scanRoot '/remove:g' ('*' + $inheritedSid) | Out-Null
+  & icacls.exe $scanChild '/remove:g' ('*' + $explicitSid) | Out-Null
 
 }
 finally { Remove-Item -LiteralPath $aclWork -Recurse -Force -ErrorAction SilentlyContinue }
