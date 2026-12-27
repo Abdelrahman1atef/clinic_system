@@ -318,11 +318,28 @@ function Assert-AclAbsent {
 #>
 function Assert-ObjectDeleteOnly {
   param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Account)
+  Assert-ObjectRightOnObject -Path $Path -Account $Account -Right ([System.Security.AccessControl.FileSystemRights]::Delete)
+}
+
+<#
+  The same read-back for any single right, because there are now two of them and the second one is not delete.
+
+  #905/#866: the documents swap renames `Uploads` aside and creates the new one, so the recovery account needs two rights that the shared set cannot
+  carry - DELETE on `Uploads` itself (#910) and CREATE-A-FOLDER on the data root. Measured on a clinic's machine (Windows job 52088695569): the delete
+  right was there, and the swap still failed at step 7 with EPERM because the second was missing. A check that asked only about delete would have
+  certified that machine as correct, which is the failure this product keeps repeating - a checker that agrees with the thing it is checking.
+#>
+function Assert-ObjectRightOnObject {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)][string]$Account,
+    [Parameter(Mandatory = $true)][System.Security.AccessControl.FileSystemRights]$Right
+  )
   $sid = Get-PrincipalSid $Account
-  if ($sid -eq '') { throw ('the delete grant could not be checked: ' + $Account + ' is not an account this machine can resolve') }
+  if ($sid -eq '') { throw ('the ' + $Right.ToString() + ' grant could not be checked: ' + $Account + ' is not an account this machine can resolve') }
   # The read-back on its own, so a directory the grant never touched can be asked the same question: does this account hold DELETE **on this object**, with nothing that
   # travels? An entry with inheritance flags, or with DELETE_CHILD, would reach the files inside - which is the capability the read-only ACL withholds.
-  $deleteRight = [System.Security.AccessControl.FileSystemRights]::Delete
+  $deleteRight = $Right
   $deleteChild = [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles
   $explicit = @((Get-Acl -LiteralPath $Path).Access | Where-Object {
     if ($_.IsInherited -or $_.AccessControlType -ne 'Allow') { return $false }
@@ -330,30 +347,40 @@ function Assert-ObjectDeleteOnly {
     ($ruleSid -eq $sid)
   })
   $holdsDelete = @($explicit | Where-Object { (($_.FileSystemRights -band $deleteRight) -ne 0) })
-  if ($holdsDelete.Count -eq 0) { throw ('the delete grant for ' + $Account + ' did not land on ' + $Path) }
+  if ($holdsDelete.Count -eq 0) { throw ('the ' + $Right.ToString() + ' grant for ' + $Account + ' did not land on ' + $Path) }
   $clean = @($holdsDelete | Where-Object {
     ($_.InheritanceFlags -eq [System.Security.AccessControl.InheritanceFlags]::None) -and
     ((($_.FileSystemRights -band $deleteChild)) -eq 0)
   })
   if ($clean.Count -eq 0) {
     $shapes = ($holdsDelete | ForEach-Object { $_.FileSystemRights.ToString() + ' / ' + $_.InheritanceFlags.ToString() }) -join '; '
-    throw ('the delete grant for ' + $Account + ' on ' + $Path + ' inherits, so it would reach the files inside: ' + $shapes)
+    throw ('the ' + $Right.ToString() + ' grant for ' + $Account + ' on ' + $Path + ' inherits, so it would reach the files inside: ' + $shapes)
   }
 }
 function Grant-ObjectDeleteOnObject {
   param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Account)
+  Grant-ObjectRightOnObject -Path $Path -Account $Account -Right ([System.Security.AccessControl.FileSystemRights]::Delete)
+}
+
+<# The same writer for any single right on the object alone: no inheritance flags, nothing to merge into, and read back before it is believed. #>
+function Grant-ObjectRightOnObject {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)][string]$Account,
+    [Parameter(Mandatory = $true)][System.Security.AccessControl.FileSystemRights]$Right
+  )
   # Written with .NET rather than `icacls`, because `icacls /grant <account>:(D)` merges the right into whatever entry the principal already has. On an
   # installer's own account that entry is `(OI)(CI)F`: the merged entry contains DELETE, keeps its inheritance flags, and a check that only asks whether
   # the account holds DELETE would certify a delete that reaches every file inside `Uploads` (#905, third Windows run). An access rule built here has no
   # inheritance to inherit and nothing to merge into.
   $sid = Get-PrincipalSid $Account
-  if ($sid -eq '') { throw ('the delete grant could not be written: ' + $Account + ' is not an account this machine can resolve') }
+  if ($sid -eq '') { throw ('the ' + $Right.ToString() + ' grant could not be written: ' + $Account + ' is not an account this machine can resolve') }
   try {
     $acl = Get-Acl -LiteralPath $Path
     $identity = New-Object System.Security.Principal.SecurityIdentifier($sid)
     $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
       $identity,
-      [System.Security.AccessControl.FileSystemRights]::Delete,
+      $Right,
       [System.Security.AccessControl.InheritanceFlags]::None,
       [System.Security.AccessControl.PropagationFlags]::None,
       [System.Security.AccessControl.AccessControlType]::Allow
@@ -361,9 +388,94 @@ function Grant-ObjectDeleteOnObject {
     $acl.AddAccessRule($rule)
     Set-Acl -LiteralPath $Path -AclObject $acl
   }
-  catch { throw ('granting delete on ' + $Path + ' to ' + $Account + ' failed: ' + $_.Exception.Message) }
+  catch { throw ('granting ' + $Right.ToString() + ' on ' + $Path + ' to ' + $Account + ' failed: ' + $_.Exception.Message) }
 
-  Assert-ObjectDeleteOnly -Path $Path -Account $Account
+  Assert-ObjectRightOnObject -Path $Path -Account $Account -Right $Right
+}
+
+<#
+  #918: the question `Assert-ObjectDeleteOnly` deliberately does not ask - "is this folder's delete permission sane", rather than "can this one account
+  delete it".
+
+  The read-back above answers one identity's question about one object. That is the question the documents swap needs, and it is not the question an
+  operator needs, because it cannot see either of the two shapes that make a folder's delete permission wrong:
+
+    - **an explicit right held by somebody unexpected.** `Users:(OI)(CI)F` on `Uploads` passes every check this product has, and lets every person who
+      signs in to that machine delete every patient document.
+    - **a right inherited from a parent.** The folder's own entries are clean and the parent grants `(OI)(CI)M` to a group the recovery account is in,
+      which reaches every file inside.
+
+  So this walks every Allow rule on the folder, keeps the ones that carry delete (DELETE, or DELETE_CHILD, or a mask containing either such as Full
+  control), drops the principals that are expected to hold it, and returns the rest with three facts: **who**, **which kind** (explicit on the folder, or
+  inherited from a named ancestor), and **what to do about it**. The caller decides whether a finding refuses or warns - a site policy is not a broken
+  installation, so an existing machine warns where a new one refuses.
+#>
+function Get-UnexpectedDeleteHolders {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    # SIDs, not names: a machine's language decides what `Administrators` is called, and a name-based list silently matches nothing on a localised one.
+    [string[]]$ExpectedSids = @()
+  )
+  $delete = [System.Security.AccessControl.FileSystemRights]::Delete
+  $deleteChild = [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles
+  $expected = @($ExpectedSids | Where-Object { $_ -ne '' } | ForEach-Object { $_.ToUpperInvariant() })
+  $findings = @()
+  foreach ($rule in (Get-Acl -LiteralPath $Path).Access) {
+    if ($rule.AccessControlType -ne 'Allow') { continue }
+    if ((($rule.FileSystemRights -band $delete) -eq 0) -and ((($rule.FileSystemRights -band $deleteChild)) -eq 0)) { continue }
+    $ruleSid = try { $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value.ToUpperInvariant() } catch { '' }
+    if ($ruleSid -eq '') { continue }
+    if ($expected -contains $ruleSid) { continue }
+    $category = 'explicit'
+    $source = $Path
+    if ($rule.IsInherited) {
+      $category = 'inherited'
+      $source = Get-InheritedRightSource -Path $Path -Sid $ruleSid
+    }
+    # Computed before the object rather than inside it: an `if` as a hashtable value is legal in PowerShell 7 and reads badly in 5.1, and this file has
+    # to run on the Windows PowerShell the installer carries.
+    $advice = 'remove the delete right from this folder: icacls "' + $Path + '" /remove:g "' + $rule.IdentityReference.Value + '"'
+    if ($category -eq 'inherited') {
+      $advice = 'remove the delete right where it is granted - on ' + $source + ' - or replace this folder''s permissions with inheritance turned off'
+    }
+    $findings += [pscustomobject]@{
+      Path = $Path
+      Principal = $rule.IdentityReference.Value
+      Sid = $ruleSid
+      Category = $category
+      Source = $source
+      Rights = $rule.FileSystemRights.ToString()
+      Advice = $advice
+    }
+  }
+  return $findings
+}
+
+<#
+  Where an inherited right comes from: the nearest ancestor that grants this principal delete explicitly. Best effort on purpose - a machine where the
+  grant sits above a folder this process cannot read reports the parent it walked to, which is still a place to look, and never claims a source it did
+  not find.
+#>
+function Get-InheritedRightSource {
+  param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Sid)
+  $delete = [System.Security.AccessControl.FileSystemRights]::Delete
+  $deleteChild = [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles
+  $current = Split-Path -Parent $Path
+  $last = $Path
+  while ($current -ne '' -and $current -ne $null) {
+    try {
+      foreach ($rule in (Get-Acl -LiteralPath $current).Access) {
+        if ($rule.IsInherited -or $rule.AccessControlType -ne 'Allow') { continue }
+        $ruleSid = try { $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value.ToUpperInvariant() } catch { '' }
+        if ($ruleSid -ne $Sid) { continue }
+        if ((($rule.FileSystemRights -band $delete) -ne 0) -or ((($rule.FileSystemRights -band $deleteChild)) -ne 0)) { return $current }
+      }
+    }
+    catch { return $last }
+    $last = $current
+    $current = Split-Path -Parent $current
+  }
+  return $last
 }
 
 <#
@@ -568,6 +680,22 @@ function Repair-ServicePermissions {
     & $report ('    ' + $engineDir + ': read and run for the account the backup runs as (' + ($recovery -join ', ') + ')')
   }
   else { & $report ('    ' + $engineDir + ': not there, or no recovery service registered, so no engine grant was written') }
+
+  # 079 (#905, #866): the second right the documents swap needs, and the one the measurement on a clinic's machine found missing. The swap renames
+  # `Uploads` aside and creates the new one, so the account the backup runs as must be able to create a folder **on the data root itself** - on the root
+  # and with no inheritance flags, so nothing inside the clinic's own folders changes. Windows job 52088695569 showed delete on `Uploads` landing and the
+  # swap still failing at step 7 with EPERM, for exactly this.
+  #
+  # Written here rather than in step 1 because this is the one function every path reaches: a fresh install (step 8), a repair (`-ServicesOnly`), and the
+  # recovery installer's step 4. An installation made before this line existed gets the right on its next install or repair, which is the same thing that
+  # happened to the delete grant in #910 - the grant is additive and idempotent, so fresh and existing machines take the same path.
+  if ($recovery.Count -gt 0) {
+    foreach ($sid in $recovery) {
+      Grant-ObjectRightOnObject -Path $DataRoot -Account $sid -Right ([System.Security.AccessControl.FileSystemRights]::CreateDirectories)
+    }
+    & $report ('    ' + $DataRoot + ': create a folder, on the root itself, for the account the backup runs as (' + ($recovery -join ', ') + ')')
+  }
+  else { & $report ('    ' + $DataRoot + ': no recovery service registered, so no create-folder grant was written') }
 
   return [pscustomobject]@{ ApiAccounts = $api; RecoveryAccounts = $recovery; GatewayAccounts = $gateway; ImagesDir = $imagesDir }
 }
