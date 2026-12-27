@@ -769,6 +769,18 @@ if (-not $healthy) {
 }
 Say ('    the clinic answers on ' + $healthUrl + ' on the restored database')
 
+# And the app can use the folder it was given. The deciding row is the readiness answer itself: its storage condition is `LocalFileStorage.ready()`, the
+# API's own create-and-check against `UPLOAD_DIR` running as the API - which is why it went red this morning with `failing:["storage"]` and a green here is
+# the product proving it can write, not a script describing the ACL. A 200 whose body still names `storage` would be the app saying the directory is
+# unusable while the status line reads fine, so the body is read rather than the status code alone.
+$healthAnswer = $null
+try { $healthAnswer = $answer.Content | ConvertFrom-Json }
+catch { Fail 7 'the readiness answer to be JSON' ([string]$answer.Content) 'This row reads the answer; a body that is not JSON cannot say whether the clinic can use its documents folder.' }
+if ($null -ne $healthAnswer -and $null -ne $healthAnswer.error -and $null -ne $healthAnswer.error.failing -and (@($healthAnswer.error.failing) -contains 'storage')) {
+  Fail 7 'the clinic to be able to use its documents folder' ('the readiness answer named: ' + (@($healthAnswer.error.failing) -join ', ')) 'The restore moved a directory into place that the API cannot write; the folder took the service''s permissions instead of the clinic''s.'
+}
+Say '    the clinic can use its documents folder (the readiness answer names no failing dependency)'
+
 # And it can save a document, not merely answer. Run 52097131589 completed a restore and then answered `/health/ready` with `failing:["storage"]` for
 # three minutes, because the directory that took the name carried the recovery service's entries and not the clinic's. The readiness answer above is the
 # API's own write probe; this row names the account the writes will happen as, so a directory that is writable by the runner and not by the API cannot
