@@ -44,6 +44,7 @@ export const validatePatientIdParam = [uuidParam('patientId')];
 export const validateCreateChart = [uuidBody('encounter_id', true), enumIn('chart_type', DENTAL_CHART_TYPES)];
 
 export const validateUpdateChart = [
+  expectedUpdatedAt(),
   uuidParam('id'),
   uuidBody('encounter_id', true),
   optionalString('notes', 5000),
