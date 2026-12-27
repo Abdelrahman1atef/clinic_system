@@ -26,34 +26,49 @@ const bodyOf = (pem: string): string => pem.split('\n').filter((line) => line !=
 const middle = (body: string): string => body.slice(Math.floor(body.length / 2) - 20, Math.floor(body.length / 2) + 20);
 
 /**
- * Every text-like and bytea column in every user schema, with the schema and table it belongs to.
+ * Every searchable column, grouped by the table it lives in - one entry per table rather than one per column.
  *
- * Every schema, not `public`: a dump carries `pgboss` as well, and `job.data` is where a value could land without the identity code ever touching it -
- * this repository's own backup-role test asserts the dump contains the queue schema, so it is part of what a backup carries by the codebase's standard
- * rather than by this case's opinion.
+ * The first version asked one `count(*)` per column, and `public` alone has 3023 of them: two cases issued about nine thousand round trips, and on CI
+ * the shard sat inside its test step for half an hour. A guard that costs more than the thing it guards is a guard that gets deleted, so the search asks
+ * the question once per table and only narrows to columns for the tables that matched.
  */
-const searchableColumns = async (): Promise<Array<{ schema: string; table: string; column: string; binary: boolean }>> =>
-  prisma.$queryRaw<Array<{ schema: string; table: string; column: string; binary: boolean }>>`
+const searchableTables = async (): Promise<Array<{ schema: string; table: string; columns: Array<{ column: string; binary: boolean }> }>> => {
+  const rows = await prisma.$queryRaw<Array<{ schema: string; table: string; column: string; binary: boolean }>>`
     SELECT table_schema AS "schema", table_name AS "table", column_name AS "column", (data_type = 'bytea') AS "binary"
     FROM information_schema.columns
     WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
       AND data_type IN ('text', 'character varying', 'character', 'json', 'jsonb', 'bytea')
     ORDER BY table_schema, table_name, column_name`;
+  const tables = new Map<string, { schema: string; table: string; columns: Array<{ column: string; binary: boolean }> }>();
+  for (const row of rows) {
+    const key = `${row.schema}.${row.table}`;
+    if (!tables.has(key)) tables.set(key, { schema: row.schema, table: row.table, columns: [] });
+    tables.get(key)!.columns.push({ column: row.column, binary: row.binary });
+  }
+  return [...tables.values()];
+};
 
-/**
- * Which columns contain `fragment`, searched with SQL so the whole value is compared and nothing is truncated on the way out. A `bytea` column is
- * rendered with `encode(..., 'escape')`, which keeps the bytes as text - comparing `::text` would render them as hex and a base64 body stored as bytes
- * would never match.
- */
+/** One column rendered as text. `bytea` goes through `encode(..., 'escape')`: `::text` would render bytes as hex and a base64 body would never match. */
+const rendered = (column: { column: string; binary: boolean }): string =>
+  column.binary ? `encode("${column.column}", 'escape')` : `"${column.column}"::text`;
+
+/** Which columns contain `fragment`: one query per table, and a per-column pass only for the tables that matched. */
 const columnsContaining = async (fragment: string): Promise<string[]> => {
   const found: string[] = [];
-  for (const { schema, table, column, binary } of await searchableColumns()) {
-    const rendered = binary ? `encode("${column}", 'escape')` : `"${column}"::text`;
+  for (const { schema, table, columns } of await searchableTables()) {
+    const all = columns.map((column) => `coalesce(${rendered(column)}, '')`).join(" || '|' || ");
     const rows = await prisma.$queryRawUnsafe<Array<{ n: bigint }>>(
-      `SELECT count(*) AS n FROM "${schema}"."${table}" WHERE ${rendered} LIKE $1`,
+      `SELECT count(*) AS n FROM "${schema}"."${table}" WHERE (${all}) LIKE $1`,
       `%${fragment}%`,
     );
-    if (Number(rows[0]?.n ?? 0) > 0) found.push(`${schema}.${table}.${column}`);
+    if (Number(rows[0]?.n ?? 0) === 0) continue;
+    for (const column of columns) {
+      const hit = await prisma.$queryRawUnsafe<Array<{ n: bigint }>>(
+        `SELECT count(*) AS n FROM "${schema}"."${table}" WHERE ${rendered(column)} LIKE $1`,
+        `%${fragment}%`,
+      );
+      if (Number(hit[0]?.n ?? 0) > 0) found.push(`${schema}.${table}.${column.column}`);
+    }
   }
   return found;
 };
