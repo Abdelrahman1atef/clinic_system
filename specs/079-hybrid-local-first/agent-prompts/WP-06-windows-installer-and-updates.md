@@ -32,7 +32,7 @@ T023 and T024 supply observations to T076 even on failure. Record blocked cases 
 | T026 | Package approved Windows runtime components | T128, T134, T020 | G06, G17 | OPS-05 |
 | T027 | Package Node.js, Prisma and compiled application resources | T026 | G05, G17 | OPS-05 |
 | T028 | Implement Windows service supervision | T027, T019 | G17, G18 | OPS-05 |
-| T029 | Implement signed installation, trusted HTTPS and pairing | T028, T031, T133, T126 | G17, G19 | OPS-05 |
+| T029 | Implement signed installation, trusted HTTPS and pairing | T028, T031, T126 | G17, G19 | OPS-05 |
 | T030 | Implement updates, repair, uninstall and rollback | T029, T071 | G17, G28 | SEC-04 |
 | T074 | Qualify Windows Home, Pro, Enterprise and applicable Education | T030, T024 | G04 | OPS-05 |
 | T075 | Test sleep, restart, power, antivirus and disk conditions | T074, T040, T097 | G18, G26 | OPS-05 |

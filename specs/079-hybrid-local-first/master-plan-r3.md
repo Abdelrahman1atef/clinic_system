@@ -2510,7 +2510,7 @@ Every identifier has one accountable package including deferred reservations. T0
 | T026 | Package approved Windows runtime components | WP-06 | T128, T134, T020 |
 | T027 | Package Node.js, Prisma and compiled application resources | WP-06 | T026 |
 | T028 | Implement Windows service supervision | WP-06 | T027, T019 |
-| T029 | Implement signed installation, trusted HTTPS and pairing | WP-06 | T028, T031, T133, T126 |
+| T029 | Implement signed installation, trusted HTTPS and pairing | WP-06 | T028, T031, T126 |
 | T030 | Implement updates, repair, uninstall and rollback | WP-06 | T029, T071 |
 | T074 | Qualify Windows Home, Pro, Enterprise and applicable Education | WP-06 | T030, T024 |
 | T075 | Test sleep, restart, power, antivirus and disk conditions | WP-06 | T074, T040, T097 |
