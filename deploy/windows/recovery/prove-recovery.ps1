@@ -267,7 +267,8 @@ $recoveryDir = Join-Path $DataRoot 'Recovery'
 # `Publish-RecoveryRequest` writes into `$queue`.
 $queue = Join-Path $recoveryDir 'requests'
 $resultsDir = Join-Path $queue 'results'
-$heartbeat = Join-Path $recoveryDir 'backup-heartbeat'
+# #956: under `published`, the directory the API is granted read on, so readiness can read what this proof checks here.
+$heartbeat = Join-Path (Join-Path $recoveryDir 'published') 'backup-heartbeat'
 $stateFile = Join-Path $recoveryDir 'state.json'
 
 # 1 - the key pair, on media that is not the installation
@@ -780,6 +781,23 @@ if ($null -ne $healthAnswer -and $null -ne $healthAnswer.error -and $null -ne $h
   Fail 7 'the clinic to be able to use its documents folder' ('the readiness answer named: ' + (@($healthAnswer.error.failing) -join ', ')) 'The restore moved a directory into place that the API cannot write; the folder took the service''s permissions instead of the clinic''s.'
 }
 Say '    the clinic can use its documents folder (the readiness answer names no failing dependency)'
+
+# And it can read the record of the last backup (#956). That file is written by the service into `Recovery\published`, the one directory under
+# Recovery the API is granted read on, and until that grant was applied the answer here was `unreadable` with `open-failed:EPERM` on every native
+# installation - a clinic that cannot tell whether it has backups. The body is the evidence: this is the API saying it opened the file itself, not a
+# script describing an ACL.
+# The record is at the top of the body on some answers and under `data` on others. The run of 2026-12-27 answered
+# `{"status":"success","data":{"status":"ready","backup":{"state":"fresh","age_seconds":8,...}}}`, so it is read from either shape rather than from the
+# one this row assumed first - the first version of it failed on a machine where the answer was exactly right, which is what a guessed shape buys.
+$backupAnswer = $healthAnswer.backup
+if ($null -eq $backupAnswer -and $null -ne $healthAnswer.data) { $backupAnswer = $healthAnswer.data.backup }
+if ($null -eq $backupAnswer -or $null -eq $backupAnswer.state) {
+  Fail 7 'the readiness answer to carry the backup record' ([string]$answer.Content) 'The API reports how fresh the last backup is on every installation with a heartbeat path; a body without it means the answer changed shape, and this row cannot be skipped into passing.'
+}
+if (@('fresh', 'stale') -notcontains [string]$backupAnswer.state) {
+  Fail 7 'the API to read the record of the last backup' ([string]$backupAnswer.state + ' / ' + [string]$backupAnswer.reason) 'This proof runs backups before it restores, so the record exists and is recent. `unreadable` means the API opened a file it has no right to - the heartbeat sits in Recovery\published, the directory it is granted - and `not-configured` means the installation never named the file.'
+}
+Say ('    the clinic can read its backup record (' + [string]$backupAnswer.state + ', ' + [string]$backupAnswer.age_seconds + 's old)')
 
 # And it can save a document, not merely answer. Run 52097131589 completed a restore and then answered `/health/ready` with `failing:["storage"]` for
 # three minutes, because the directory that took the name carried the recovery service's entries and not the clinic's. The readiness answer above is the

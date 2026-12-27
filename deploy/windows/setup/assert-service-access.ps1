@@ -476,6 +476,48 @@ foreach ($service in $services) {
 }
 
 Say ''
+Say 'the API''s two directories under Recovery: what the product reads, and what it asks the backup service to do'
+# #956: these two were described by the recovery installer for months - it prints "read for NT SERVICE\clinic-api ... the status document" - and never
+# granted, so on every native installation the API opened a status document, a backup index and a heartbeat it had no right to, and could not publish a
+# restore or backup-now request at all. Nothing in any lane said so, because every other row here asks about Uploads, Logs and Configuration, and the
+# recovery proof publishes its requests as the running account rather than as the API. These are asked the same way as the rows below - by effective
+# access for the account the service runs as - and each names the marker a test holds.
+#
+# A missing directory is a note and not a failure: the recovery installer creates both unconditionally on any machine it runs on, so on an installation
+# they are there, and on a scratch tree (the negative case builds one) they are not - a row that failed on the absence would turn that case's red into
+# the wrong red.
+$recoveryRoot = Join-Path $DataRoot 'Recovery'
+$productPaths = @(
+  @{ Directory = 'published'; Right = 'ReadData'; What = 'read what the backup service publishes - the status document, the backup index and the heartbeat'; Marker = 'published-read' },
+  @{ Directory = 'requests'; Right = 'CreateFiles'; What = 'publish a backup or a restore request'; Marker = 'requests-write' }
+)
+foreach ($service in @($services | Where-Object { $ApiServiceNames -contains $_.Name })) {
+  $sid = $service.RunningSid
+  if ($sid -eq '') { $sid = $service.RegisteredSid }
+  if ($sid -eq '') {
+    Bad ($service.Name + ': neither its process nor its registered account could be resolved, so the two directories under Recovery cannot be asked about')
+    continue
+  }
+  foreach ($product in $productPaths) {
+    $path = Join-Path $recoveryRoot $product.Directory
+    if (-not (Test-Path -LiteralPath $path)) {
+      Say ('  note     ' + $path + ' is not there, so the row cannot be asked [row=' + $product.Marker + '-absent]')
+      continue
+    }
+    $result = Test-EffectiveRight -Path $path -Sid $sid -Right ([System.Security.AccessControl.FileSystemRights]$product.Right)
+    if (-not $result.Established) {
+      Bad ($service.Name + ': nothing is established about whether it may ' + $product.What + ' (' + $path + '): ' + $result.Why + ' [row=' + $product.Marker + '-unknown]')
+    }
+    elseif ($result.Allowed) {
+      Say ('  ok       ' + $service.Name + ' may ' + $product.What + ' (' + $path + ') - by an effective access check for ' + $service.RightsAs + ': the DACL grants it ' + $product.Right + ' through its own entry or its groups, and no deny takes it away [row=' + $product.Marker + ']')
+    }
+    else {
+      Bad ($service.Name + ' may not ' + $product.What + ' (' + $path + '): ' + $result.Why + ' - the product would report the backup record as unreadable, and the restore button would publish nothing [row=' + $product.Marker + '-missing]')
+    }
+  }
+}
+
+Say ''
 Say 'the rights on the directories, for the account each process is running as - or, for a service that is not running, the account it will run as'
 $requirements = @(
   @{ Directory = 'Uploads'; Right = 'CreateDirectories, Write'; What = 'create a directory under Uploads' },

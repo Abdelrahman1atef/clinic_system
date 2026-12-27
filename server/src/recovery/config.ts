@@ -154,9 +154,11 @@ export const resolveConfig = (input: ResolveInput): RecoveryConfig => {
     recoveryDir: path.join(input.dataRoot, 'Recovery'),
     rehearsalDir: path.join(input.dataRoot, 'Recovery', 'rehearsals'),
     statePath: path.join(input.dataRoot, 'Recovery', 'state.json'),
-    // The file the API's readiness reads. Named in the `.env` by the installer; when it is not, the native default: `Recovery`, not `Logs`, because a
-    // service that can rewrite the record of when it last backed up in a directory it owns anyway is a service that can hide its own failure.
-    heartbeatPath: value('BACKUP_HEARTBEAT_FILE') || path.join(input.dataRoot, 'Recovery', 'backup-heartbeat'),
+    // The file the API's readiness reads. Named in the `.env` by the installer; when it is not, the native default: under `Recovery` and not `Logs`,
+    // because a service that can rewrite the record of when it last backed up in a directory it owns anyway is a service that can hide its own failure -
+    // and in `Recovery\published`, because that is the directory the API is granted read on (#956). A path at the root of `Recovery` is one the API
+    // cannot open at all, and every installation would report its backup status as unreadable.
+    heartbeatPath: value('BACKUP_HEARTBEAT_FILE') || path.join(input.dataRoot, 'Recovery', 'published', 'backup-heartbeat'),
     logPath: path.join(input.dataRoot, 'Logs', 'clinic-recovery.log'),
     backupScript,
     checkKeyScript: path.join(input.bundleRoot, 'deploy', 'backup', 'check-key.sh'),

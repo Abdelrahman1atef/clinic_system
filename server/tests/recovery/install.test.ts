@@ -49,10 +49,19 @@ describe('the recovery scripts a clinic runs', () => {
     }
   });
 
-  it('put the heartbeat where the API reads it, in Recovery and not Logs', () => {
+  it('put the heartbeat where the API can read it, under Recovery and not Logs', () => {
     // A service that can rewrite the record of when it last backed up in a directory it already writes can hide its own failure.
-    expect(code(install)).toContain("$heartbeat = Join-Path $recoveryDir 'backup-heartbeat'");
+    // #956: and inside `published`, the one directory under Recovery the API is granted read on - at the root of Recovery the API opens a file it has
+    // no right to, reports the backup as `unreadable` on every installation, and nothing in the run says why.
+    expect(code(install)).toContain("$heartbeat = Join-Path $publishedDir 'backup-heartbeat'");
     expect(code(install)).toContain("Set-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE'");
+    // And the grant that makes that true has to exist. The installer printed these two grants for months and never applied them: `Recovery` is
+    // closed to the API and everything inside it inherits that, so the status document, the backup index and the heartbeat were all unreadable, and
+    // a restore request could not be published at all. A test that only read the sentence above would have passed through every one of those.
+    expect(code(install)).toContain('Add-DirectoryAcl -Path $publishedDir -Grant $apiRead');
+    expect(code(install)).toContain('Add-DirectoryAcl -Path $requestsDir -Grant $apiWrite');
+    expect(code(install)).toContain("$apiRead += ($account + ':(OI)(CI)R')");
+    expect(code(install)).toContain("$apiWrite += ($account + ':(OI)(CI)M')");
   });
 
   it('correct the installation the stack left, and refuse to invent one', () => {

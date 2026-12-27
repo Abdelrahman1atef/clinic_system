@@ -97,9 +97,10 @@ describe('the configuration the service resolves', () => {
 
   it('takes the heartbeat path from the .env the API reads, so both sides read one file', () => {
     expect(resolve().heartbeatPath).toBe('C:\\ProgramData\\Kelancare\\Logs\\backup-last-success');
-    // An installation that has not been given one gets the native default: `Recovery`, not `Logs`. The service writes it, and a record of when it
-    // last backed up that it can rewrite in a directory it already owns is a record that cannot be trusted against it.
-    expect(resolve({ BACKUP_HEARTBEAT_FILE: '' }).heartbeatPath).toBe(path.join(DATA, 'Recovery', 'backup-heartbeat'));
+    // An installation that has not been given one gets the native default: under `Recovery`, not `Logs`. The service writes it, and a record of when
+    // it last backed up that it can rewrite in a directory it already owns is a record that cannot be trusted against it. And under `published`, the
+    // directory the API is granted read on (#956) - the root of Recovery is a file the API cannot open, which is the state this default used to ship.
+    expect(resolve({ BACKUP_HEARTBEAT_FILE: '' }).heartbeatPath).toBe(path.join(DATA, 'Recovery', 'published', 'backup-heartbeat'));
   });
 
   it('is not-configured when the installation has no backup disk, which is a demo installation', () => {
