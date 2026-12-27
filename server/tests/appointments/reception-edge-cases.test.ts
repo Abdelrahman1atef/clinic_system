@@ -66,7 +66,7 @@ describe('appointments: reception decisions — edge cases', () => {
     it('a move to another day clears the booked day of an early arrival', async () => {
       const apt = await createAppointment(ctx, { patientId: await patient(), date: today(), startTime: '23:00' });
       await prisma.appointment.update({ where: { id: apt.id }, data: { early_from_date: parseDate(dayFromToday(3)) } });
-      const res = await put(`appointments/${apt.id}`, { date: monday, start_time: '10:00' });
+      const res = await putFresh(app, `/api/v1/appointments/${apt.id}`, ctx.receptionist.token, { date: monday, start_time: '10:00' });
       expect(res.status).toBe(200);
       expect((await row(apt.id)).early_from_date).toBeNull();
     });
@@ -74,7 +74,7 @@ describe('appointments: reception decisions — edge cases', () => {
     it('an arrived appointment moved to another day is numbered on its new day at once', async () => {
       const apt = await createAppointment(ctx, { patientId: await patient(), date: today(), startTime: '23:10', status: 'checked_in' });
       expect((await row(apt.id)).ticket_number).not.toBeNull();
-      const res = await put(`appointments/${apt.id}`, { date: monday, start_time: '10:30' });
+      const res = await putFresh(app, `/api/v1/appointments/${apt.id}`, ctx.receptionist.token, { date: monday, start_time: '10:30' });
       expect(res.status).toBe(200);
       const after = await row(apt.id);
       expect(isoDate(after.date)).toBe(monday);

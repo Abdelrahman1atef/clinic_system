@@ -145,10 +145,14 @@ describe('appointments: state machine', () => {
   it('applies optimistic locking on updates', async () => {
     useDay(5);
     const appt = await book();
-    const stale = await putFresh(app, `/api/v1/appointments/${appt.id}`, token, { notes: 'a', updated_at: '2000-01-01T00:00:00.000Z' });
+    // Hand-written on purpose: the version sent back is stale, so this cannot go through putFresh (which reads the current one).
+    const stale = await request(app)
+      .put(`/api/v1/appointments/${appt.id}`)
+      .set(bearer(token))
+      .send({ notes: 'a', expected_updated_at: '2000-01-01T00:00:00.000Z' });
     expect(stale.status).toBe(409);
-    expect(stale.body.message).toBe(msg('errors.stale_update'));
-    const fresh = await putFresh(app, `/api/v1/appointments/${appt.id}`, token, { notes: 'a', updated_at: appt.updated_at });
+    expect(stale.body.message).toBe(msg('errors.stale_write'));
+    const fresh = await putFresh(app, `/api/v1/appointments/${appt.id}`, token, { notes: 'a', expected_updated_at: appt.updated_at });
     expect(fresh.status).toBe(200);
     expect(fresh.body.data.notes).toBe('a');
   });

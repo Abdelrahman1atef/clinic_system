@@ -1,5 +1,5 @@
 import { body, query } from 'express-validator';
-import { enumIn, msg, optionalBoolean, optionalString, pagination, reasonText, timeString, uuidArray, uuidBody, uuidParam } from '../../shared/validation';
+import { enumIn, msg, optionalBoolean, optionalString, pagination, reasonText, timeString, uuidArray, uuidBody, uuidParam, expectedUpdatedAt } from '../../shared/validation';
 import {
   APPOINTMENT_PRIORITIES, APPOINTMENT_SOURCES, APPOINTMENT_STATUSES, APPOINTMENT_TYPES, PUT_STATUSES, UNPAID_REASON_MAX, UNPAID_REASON_MIN,
 } from './appointment.constants';
@@ -96,7 +96,7 @@ export const validateUpdateAppointment = [
   optionalString('chief_complaint', 2000),
   optionalString('notes', 2000),
   optionalBoolean('override_conflicts'),
-  body('updated_at').optional({ values: 'null' }).isISO8601().withMessage(msg('validation.invalid_date', 'updated_at')),
+  expectedUpdatedAt(),
 ];
 
 export const validateCancel = [uuidParam('id'), body('cancellation_reason').trim().notEmpty().withMessage(msg('validation.required', 'cancellation_reason')).isLength({ max: 1000 })];

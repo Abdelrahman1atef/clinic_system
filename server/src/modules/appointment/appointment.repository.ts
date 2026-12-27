@@ -310,7 +310,7 @@ export const update = (id: string, data: Prisma.AppointmentUncheckedUpdateInput,
  * so a move and a booking (or two moves) could take the same slot, and the optimistic lock was check-then-write. A move
  * now takes the same advisory locks as a booking on its *target* provider-day and room-day (`lockOn`, G7) and checks its conflicts
  * again inside them; every change is written only while the row is still the one that was read (`updated_at`) — 0 rows → 409
- * `errors.stale_update`.
+ * `errors.stale_write` (079 aligned the key with the other guarded writes; it was this surface's own `errors.stale_update`).
  */
 export const updateLocked = (
   id: string,
@@ -330,7 +330,7 @@ export const updateLocked = (
       if (clash) throw new BookingConflict(clash);
     }
     const { count } = await tx.appointment.updateMany({ where: { id, updated_at: readAt }, data: { ...data, updated_at: new Date() } });
-    if (count === 0) throw new AppError(409, 'errors.stale_update');
+    if (count === 0) throw new AppError(409, 'errors.stale_write');
     if (noShowUndoneOf) await lowerNoShowCount(tx, noShowUndoneOf);
     return tx.appointment.findUniqueOrThrow({ where: { id }, include: APPOINTMENT_INCLUDE });
   });
@@ -341,7 +341,7 @@ const lowerNoShowCount = (tx: Db, patient_id: string) =>
 
 /**
  * 046 (MVP v1.44 §8 rule 29): *Undo no-show* — No-show → Scheduled at its own day and time, the marker cleared and the
- * patient's count lowered in the same transaction; written only while it is still a no-show (else 409 stale_update).
+ * patient's count lowered in the same transaction; written only while it is still a no-show (else 409 `errors.stale_write`).
  */
 export const undoNoShow = (id: string, patient_id: string, guard?: AppointmentEpisodeGuard) =>
   prisma.$transaction(async (tx) => {
@@ -351,7 +351,7 @@ export const undoNoShow = (id: string, patient_id: string, guard?: AppointmentEp
       where: { id, status: 'no_show' },
       data: { status: 'scheduled', no_show_marked_by: null, check_in_time: null, check_out_time: null, unpaid_admission_reason: null, updated_at: new Date() },
     });
-    if (count === 0) throw new AppError(409, 'errors.stale_update');
+    if (count === 0) throw new AppError(409, 'errors.stale_write');
     await lowerNoShowCount(tx, patient_id);
     return tx.appointment.findUniqueOrThrow({ where: { id }, include: APPOINTMENT_INCLUDE });
   });
@@ -365,7 +365,7 @@ export const createWithin = async (db: Db, data: Prisma.AppointmentUncheckedCrea
 
 /**
  * Live walk 2026-10-20 (spec §8 transitions): a status change is written only while the appointment still has the status
- * it was read with — 0 rows → 409 `errors.stale_update` — and a no-show raises the patient's count in the same
+ * it was read with — 0 rows → 409 `errors.stale_write` — and a no-show raises the patient's count in the same
  * transaction, so a double click counts once and a cancel never overwrites a check-in made meanwhile.
  */
 export const updateFromStatusWithin = async (
@@ -380,7 +380,7 @@ export const updateFromStatusWithin = async (
 ) => {
   await lockAndAuthorizeEpisode(tx, id, guard);
   const { count } = await tx.appointment.updateMany({ where: { id, status: from, date }, data: { ...data, updated_at: new Date() } });
-  if (count === 0) throw new AppError(409, 'errors.stale_update');
+  if (count === 0) throw new AppError(409, 'errors.stale_write');
   if (noShowOf) await tx.patient.update({ where: { id: noShowOf }, data: { no_show_count: { increment: 1 } } });
   const updated = await tx.appointment.findUniqueOrThrow({ where: { id }, include: APPOINTMENT_INCLUDE });
   if (afterUpdate) await afterUpdate(tx, updated);
