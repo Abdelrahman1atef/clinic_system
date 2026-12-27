@@ -59,3 +59,8 @@ CREATE POLICY tenant_isolation ON "clinic_devices" FOR ALL
   USING (organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)
   WITH CHECK (organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid);
 CREATE POLICY rls_bypass ON "clinic_devices" AS PERMISSIVE FOR ALL TO clinic_rls_bypass USING (true) WITH CHECK (true);
+
+-- The device's key to its pairing code is composite, so it carries the tenant itself and ensure_parent_tenant_guards() has nothing to add for it
+-- (the function guards single-column keys with a trigger; a composite key refuses the crossing key in the database). Called anyway, because every
+-- migration that adds a foreign key calls it: it is idempotent, and it keeps the catalogue honest about the keys that remain single-column.
+SELECT public.ensure_parent_tenant_guards();
