@@ -133,6 +133,16 @@ describe('the barcodes an item is scanned by (T099-02)', () => {
     expect(firstSees).toEqual([{ catalog_item_id: firstItem.id }]);
     expect(secondSees).toEqual([{ catalog_item_id: secondItem.id }]);
   });
+
+  it('refuses a blank barcode that never passes through the route, at the database, and takes a real one by the same path (#747)', async () => {
+    const org = await seedClinic('barcode-blank@test.clinic');
+    const item = await inOrg(org.organizationId, (tx) => createCatalogItem(tx, { organizationId: org.organizationId, sku: 'BLANK', name: 'Swabs', baseUnit: 'box' }));
+    const write = (barcode: string) => inOrg(org.organizationId, (tx) => tx.catalogItemBarcode.create({ data: { organization_id: org.organizationId, catalog_item_id: item.id, barcode } }));
+
+    await expect(write('')).rejects.toThrow(/catalog_item_barcodes_barcode_not_blank_check/);
+    await expect(write('   ')).rejects.toThrow(/catalog_item_barcodes_barcode_not_blank_check/);
+    await expect(write('747')).resolves.toMatchObject({ barcode: '747' });
+  });
 });
 
 describe('the units an item is bought and consumed in (T099-03)', () => {
