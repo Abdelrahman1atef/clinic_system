@@ -30,7 +30,14 @@ export const findItemById = (tx: Prisma.TransactionClient, organizationId: strin
 export const findBarcode = (tx: Prisma.TransactionClient, organizationId: string, barcode: string) =>
   tx.catalogItemBarcode.findFirst({ where: { organization_id: organizationId, barcode }, select: { id: true, catalog_item_id: true, barcode: true } });
 
-export const insertBarcode = (tx: Prisma.TransactionClient, data: Prisma.CatalogItemBarcodeUncheckedCreateInput) => tx.catalogItemBarcode.create({ data });
+/**
+ * Answers `null` when another request stored this barcode a moment earlier (#746). The insert is told to do nothing on a duplicate rather than caught failing:
+ * a statement that fails ends the transaction, and the caller's next read with it.
+ */
+export const insertBarcode = async (tx: Prisma.TransactionClient, data: Prisma.CatalogItemBarcodeCreateManyInput) => {
+  const [created] = await tx.catalogItemBarcode.createManyAndReturn({ data: [data], skipDuplicates: true });
+  return created ?? null;
+};
 
 export const listBarcodesForItem = (tx: Prisma.TransactionClient, organizationId: string, catalogItemId: string) =>
   tx.catalogItemBarcode.findMany({
