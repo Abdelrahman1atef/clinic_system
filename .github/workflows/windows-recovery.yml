@@ -230,6 +230,76 @@ jobs:
 
       # A failure has already printed its log; this keeps it readable after the runner is gone - and puts it somewhere this lane can read without a
       # token. The job log needs one; a pull request comment does not. Artifacts would not help: downloading one needs a token too.
+      - name: the delete grant is judged by the right, not the shape of the ACE
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # #905: the documents swap needs DELETE on the `Uploads` directory object and nothing that travels, because an inheritable delete reaches every
+          # file inside it - the capability the read-only ACL exists to withhold. Three shapes, because one cannot tell a check that works from one that
+          # always throws or never does, and because `icacls /grant <account>:(D)` merges into an entry the principal already has:
+          #   1. the installer's own account already holds `(OI)(CI)F`, which contains DELETE: the check must pass and must not add an entry;
+          #   2. the product's account holds read only: the check must pass with an explicit `(D)` that does not inherit;
+          #   3. that `(D)` made inheritable: the check must fail, and fail for inheriting.
+          . .\deploy\windows\native\instance-acl.ps1
+          $scratch = Join-Path $env:TEMP ('delete-grant-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+          New-Item -ItemType Directory -Path $scratch -Force | Out-Null
+          function Entries([string]$Path, [string]$Sid) {
+            $bare = $Sid.TrimStart('*')
+            @((Get-Acl -LiteralPath $Path).Access | Where-Object {
+              if ($_.IsInherited -or $_.AccessControlType -ne 'Allow') { return $false }
+              $ruleSid = try { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value.ToUpperInvariant() } catch { '' }
+              ($ruleSid -eq $bare)
+            })
+          }
+          try {
+            # `*SID`, the form `Get-PrincipalSid` short-circuits and the form every caller uses.
+            $sid = '*' + (New-Object System.Security.Principal.NTAccount('NT SERVICE\clinic-recovery')).Translate([System.Security.Principal.SecurityIdentifier]).Value
+
+            # 1. the installer's own shape: full control already there, so there is nothing to grant and nothing to refuse.
+            icacls $scratch /grant ($sid + ':(OI)(CI)F') | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'icacls could not write the full-control grant a real install has' }
+            # It must pass. Whether `icacls` merges the `(D)` into the existing entry or writes a second one is its business; the check must not demand a
+            # Delete-only entry from an account that already holds a right containing DELETE.
+            Grant-ObjectDeleteOnObject -Path $scratch -Account $sid
+
+            # 2. the product's shape: read only, so the delete entry has to be written and has to stay on the object.
+            icacls $scratch /remove:g $sid | Out-Null
+            icacls $scratch /grant ($sid + ':(OI)(CI)R') | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'icacls could not write the read-only grant the product uses' }
+            Grant-ObjectDeleteOnObject -Path $scratch -Account $sid
+            # The same question the read-back asks, in the same terms: DELETE present by bit, no inheritance flags, no DELETE_CHILD. Asserting the rights
+            # are exactly `Delete` is a stricter test than the product needs and a different one from the guard's - the entry carries whatever else the
+            # account holds, and the case would fail while the check passed, which is what it did on its first real run.
+            $deleteRight = [System.Security.AccessControl.FileSystemRights]::Delete
+            $deleteChild = [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles
+            $holds = @(Entries $scratch $sid | Where-Object { (($_.FileSystemRights -band $deleteRight) -ne 0) })
+            if ($holds.Count -eq 0) { throw 'no entry for the product account carries DELETE: the grant wrote nothing' }
+            $clean = @($holds | Where-Object {
+              ($_.InheritanceFlags -eq [System.Security.AccessControl.InheritanceFlags]::None) -and
+              ((($_.FileSystemRights -band $deleteChild)) -eq 0)
+            })
+            if ($clean.Count -eq 0) {
+              $shapes = ($holds | ForEach-Object { $_.FileSystemRights.ToString() + ' / ' + $_.InheritanceFlags.ToString() }) -join '; '
+              throw ('an entry carries DELETE but inherits, so it would reach the files inside: ' + $shapes)
+            }
+
+            # 3. the inheriting shape: asked of the read-back directly, because the grant itself now writes an entry that cannot inherit. The directory
+            # holds only an inheritable delete, and the check has to refuse it, and refuse it for that reason.
+            icacls $scratch /remove:g $sid | Out-Null
+            icacls $scratch /grant ($sid + ':(OI)(CI)(D)') | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'icacls could not make the delete entry inheritable' }
+            $threw = $false
+            try { Assert-ObjectDeleteOnly -Path $scratch -Account $sid } catch {
+              $threw = $true
+              if ($_.Exception.Message -notmatch 'inherits') { throw ('it threw, but not for inheriting: ' + $_.Exception.Message) }
+            }
+            if (-not $threw) { throw 'the check accepted a delete grant that inherits: it would reach every file inside Uploads' }
+            'full control passes untouched, read gets a delete that stays on the object, and an inheriting delete fails'
+          } finally {
+            icacls $scratch /remove:g $sid 2>&1 | Out-Null
+            Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue
+          }
+
       - name: the log, when it failed
         if: failure()
         shell: pwsh

@@ -139,6 +139,7 @@ describe('<RestoreCard>', () => {
       next_step: null,
       aside_database: 'clinic_system__pre_restore_20261225t210000z',
       aside_uploads_dir: 'C:\\ProgramData\\Kelancare\\Uploads.pre-restore-20261225t210000z',
+      documents_left_aside: null,
       documents_since_backup: null,
       api_ready: null,
       space: null,
@@ -169,6 +170,7 @@ describe('<RestoreCard>', () => {
       next_step: null,
       aside_database: 'clinic_system__pre_restore_20261225t210000z',
       aside_uploads_dir: 'C:\\ProgramData\\Kelancare\\Uploads.pre-restore-20261225t210000z',
+      documents_left_aside: null,
       documents_since_backup: null,
       api_ready: null,
       space: null,
@@ -186,5 +188,40 @@ describe('<RestoreCard>', () => {
 
     expect(screen.getByText(/started and never finished/i)).toBeInTheDocument();
     expect(screen.queryByText(/could not be taken/i)).not.toBeInTheDocument();
+  });
+
+  it('never says the clinic was put back as it was when the documents stayed aside', () => {
+    // #905: the rollback puts the database back and does not move the documents. A card that reads "the clinic was put back as it was" over that state
+    // sends someone looking for documents that are in a folder the screen never named.
+    const aside = 'C:\\ProgramData\\Kelancare\\Uploads.pre-restore-20261225t210000z';
+    const rolledBack: backupApi.RestoreView = {
+      restore_id: 'restore-1',
+      artifact: ARTIFACT,
+      point_in_time: '2026-12-23T10:00:00.000Z',
+      operator: 'owner@clinic.example',
+      reason: 'restore',
+      started_at: '2026-12-25T20:59:00.000Z',
+      finished_at: '2026-12-25T21:00:00.000Z',
+      phase: 'rolled-back',
+      outcome: 'rolled-back',
+      reason_code: 'app-role',
+      detail: null,
+      next_step: 'The database is back on the clinic\'s own data, but the clinic\'s own documents were NOT moved back: they are in ' + aside + '.',
+      aside_database: 'clinic_system__pre_restore_20261225t210000z',
+      aside_uploads_dir: aside,
+      documents_left_aside: aside,
+      documents_since_backup: null,
+      api_ready: null,
+      space: null,
+      pre_restore_backup: null,
+      in_progress: false,
+    };
+    const { container } = show(options(), rolledBack);
+
+    expect(screen.queryByText(/put back as it was/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/the documents are not/i)).toBeInTheDocument();
+    // The folder is asserted as a plain string against the rendered text, not as a regex built from the path: a Windows path is mostly backslashes, and
+    // `\P`, `\K`, `\U` are identity escapes in a regex while `\D` is a character class - so a pattern built from this path can never match it (#905).
+    expect(container.textContent).toContain(aside);
   });
 });

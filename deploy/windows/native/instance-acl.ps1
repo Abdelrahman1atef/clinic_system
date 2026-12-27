@@ -117,9 +117,12 @@ function Assert-ServiceLogonAccount {
 #>
 function Get-RightsMask {
   param([string]$Rights)
-  $bits = @{ 'F' = 0x1F01FF; 'M' = 0x1301BF; 'RX' = 0x1200A9; 'R' = 0x120089; 'W' = 0x120116 }
+  # `D` is here so a delete entry is compared rather than scored as 0 (#905): without it, a `(D)` grant collapses into the principal's stronger
+  # read entry and disappears from the set without a word.
+  $bits = @{ 'F' = 0x1F01FF; 'M' = 0x1301BF; 'RX' = 0x1200A9; 'R' = 0x120089; 'W' = 0x120116; 'D' = 0x10000 }
   $mask = 0
-  foreach ($letter in @('RX', 'F', 'M', 'W', 'R')) {
+  # `D` is in the list as well as the table: a mapping the loop never reads is a permission that scores zero while looking supported (#905).
+  foreach ($letter in @('RX', 'F', 'M', 'W', 'R', 'D')) {
     if ($Rights -match ('(?<![A-Z])' + $letter + '(?![A-Z])')) { $mask = $mask -bor $bits[$letter] }
   }
   return $mask
@@ -298,6 +301,72 @@ function Assert-AclAbsent {
 }
 
 <#
+  DELETE on one directory object and nothing else - no `(OI)`, no `(CI)` - so it does not travel to anything inside it. NTFS needs DELETE on a directory
+  to rename it, which is what the restore's documents swap does (#905); creating, changing or deleting a file inside still needs a right on the file or
+  an inheritable one on the directory, and neither is granted here.
+
+  Two functions, because the grant and the question are not the same thing:
+
+    - `Grant-ObjectDeleteOnObject` writes the entry. It uses .NET rather than `icacls`, because `icacls /grant <account>:(D)` merges the right into
+      whatever entry the principal already has - on an installer's own account that is `(OI)(CI)F`, so the merged entry contains DELETE and keeps its
+      inheritance flags, and a check that only asked "does it hold DELETE" would certify a delete that reaches every file inside `Uploads`.
+    - `Assert-ObjectDeleteOnly` is the read-back, and it can be asked of any directory, including one this file never touched - which is how the case in
+      `windows-recovery.yml` proves it refuses an inheriting delete.
+
+  Its own grant rather than a line in the shared set because the set collapses to one entry per principal, keeping the greater mask: a `(D)` entry inside
+  it would lose to the recovery account's `(OI)(CI)R` and be dropped silently, which is a permission that looks applied and is not.
+#>
+function Assert-ObjectDeleteOnly {
+  param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Account)
+  $sid = Get-PrincipalSid $Account
+  if ($sid -eq '') { throw ('the delete grant could not be checked: ' + $Account + ' is not an account this machine can resolve') }
+  # The read-back on its own, so a directory the grant never touched can be asked the same question: does this account hold DELETE **on this object**, with nothing that
+  # travels? An entry with inheritance flags, or with DELETE_CHILD, would reach the files inside - which is the capability the read-only ACL withholds.
+  $deleteRight = [System.Security.AccessControl.FileSystemRights]::Delete
+  $deleteChild = [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles
+  $explicit = @((Get-Acl -LiteralPath $Path).Access | Where-Object {
+    if ($_.IsInherited -or $_.AccessControlType -ne 'Allow') { return $false }
+    $ruleSid = try { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value.ToUpperInvariant() } catch { '' }
+    ($ruleSid -eq $sid)
+  })
+  $holdsDelete = @($explicit | Where-Object { (($_.FileSystemRights -band $deleteRight) -ne 0) })
+  if ($holdsDelete.Count -eq 0) { throw ('the delete grant for ' + $Account + ' did not land on ' + $Path) }
+  $clean = @($holdsDelete | Where-Object {
+    ($_.InheritanceFlags -eq [System.Security.AccessControl.InheritanceFlags]::None) -and
+    ((($_.FileSystemRights -band $deleteChild)) -eq 0)
+  })
+  if ($clean.Count -eq 0) {
+    $shapes = ($holdsDelete | ForEach-Object { $_.FileSystemRights.ToString() + ' / ' + $_.InheritanceFlags.ToString() }) -join '; '
+    throw ('the delete grant for ' + $Account + ' on ' + $Path + ' inherits, so it would reach the files inside: ' + $shapes)
+  }
+}
+function Grant-ObjectDeleteOnObject {
+  param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Account)
+  # Written with .NET rather than `icacls`, because `icacls /grant <account>:(D)` merges the right into whatever entry the principal already has. On an
+  # installer's own account that entry is `(OI)(CI)F`: the merged entry contains DELETE, keeps its inheritance flags, and a check that only asks whether
+  # the account holds DELETE would certify a delete that reaches every file inside `Uploads` (#905, third Windows run). An access rule built here has no
+  # inheritance to inherit and nothing to merge into.
+  $sid = Get-PrincipalSid $Account
+  if ($sid -eq '') { throw ('the delete grant could not be written: ' + $Account + ' is not an account this machine can resolve') }
+  try {
+    $acl = Get-Acl -LiteralPath $Path
+    $identity = New-Object System.Security.Principal.SecurityIdentifier($sid)
+    $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+      $identity,
+      [System.Security.AccessControl.FileSystemRights]::Delete,
+      [System.Security.AccessControl.InheritanceFlags]::None,
+      [System.Security.AccessControl.PropagationFlags]::None,
+      [System.Security.AccessControl.AccessControlType]::Allow
+    )
+    $acl.AddAccessRule($rule)
+    Set-Acl -LiteralPath $Path -AclObject $acl
+  }
+  catch { throw ('granting delete on ' + $Path + ' to ' + $Account + ' failed: ' + $_.Exception.Message) }
+
+  Assert-ObjectDeleteOnly -Path $Path -Account $Account
+}
+
+<#
   The named principals and nobody else - which takes two commands, not one. `/inheritance:r` removes what the directory inherited; it does nothing to
   an ACE that was granted explicitly, and `/grant:r` replaces only the entries for the principals it names. So "inheritance removed, then the set" left
   an explicit grant for anybody who was not in the set, and said it had not. On the machines this has run on that was harmless because every ACE the
@@ -392,6 +461,15 @@ function Set-InstanceDirectoryAcl {
   # And then the directory itself is asked, because the exit code above cannot tell a set that was written from a command that did nothing (#741). This is
   # the check the step reports: it names the path and the principal, so the box says what happened rather than what usually happens.
   Assert-AclGrants -Path $Path -Grant $grant -Only -RequireProtected
+  # 079 (#905): and the one right the set cannot carry. The documents swap renames `Uploads` aside, which NTFS refuses without DELETE on the directory,
+  # and the recovery accounts hold read only on purpose. Granted after the set so nothing rewrites it, on the object alone so no file inside becomes
+  # writable - a restore that can move the folder and still cannot alter a patient's document.
+  # The leaf, not the directory kind: `Repair-ServicePermissions` passes `-Directory 'Uploads'` for `Uploads\images` as well, and the swap only needs
+  # DELETE on the folder it renames. Granting it on `Uploads\images` too would put a delete right one level deeper than the sentence that describes it
+  # (#905).
+  if ($Directory -eq 'Uploads' -and (Split-Path -Leaf $Path) -eq 'Uploads') {
+    foreach ($account in @($RecoveryAccounts | Where-Object { $_ -ne '' })) { Grant-ObjectDeleteOnObject -Path $Path -Account $account }
+  }
   return $grant
 }
 

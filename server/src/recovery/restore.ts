@@ -824,8 +824,21 @@ const swapDocuments = async (deps: RestoreDeps, state: RunState): Promise<{ ok: 
   }
   const intoError = move(names.staging_dir, names.uploads_dir);
   if (intoError) {
-    // Put the clinic's own documents back before reporting: a clinic with no documents directory is worse than a failed restore.
-    move(names.aside_uploads_dir, names.uploads_dir);
+    // 079 (#905): the move back is attempted once and its result is read, not assumed. On NTFS a rename needs DELETE on the directory being renamed, the
+    // right is granted on `Uploads` alone, and a directory created by renaming does not carry it - so this can fail, and when it does there is no live
+    // `Uploads` at all while the clinic's own documents sit aside. A message that says they were put back when they were not is the one thing a person
+    // must never be told wrongly; one branch, two outcomes, both true.
+    const backError = move(names.aside_uploads_dir, names.uploads_dir);
+    if (backError !== null || !fs.existsSync(names.uploads_dir)) {
+      return {
+        ok: false,
+        reason: 'documents-into-place',
+        detail: `${intoError}; putting the clinic's own documents back failed: ${backError ?? 'the move reported success but the Uploads folder is not there'}`,
+        nextStep: `The restored documents could not be moved into place and the clinic's own documents were NOT put back: there is no Uploads folder, and they are in ${names.aside_uploads_dir}. Follow the manual undo in docs/operations/clinic-recovery.md before the clinic is used.`,
+      };
+    }
+    // #907's wording, kept: on this path `Uploads` was renamed aside and the staging rename failed, so no open file inside it can be the cause - the
+    // sentence that sent the operator to look for one pointed away from the only thing that knows what the rename hit.
     return { ok: false, reason: 'documents-into-place', detail: intoError, nextStep: 'The clinic’s own documents were put back. The restored documents could not be put in place, and the message above is what the rename hit.' };
   }
   step(deps, state, 'documents-swapped', names.aside_uploads_dir);
@@ -876,17 +889,12 @@ const activate = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true 
  */
 const rollback = async (deps: RestoreDeps, state: RunState): Promise<{ ok: boolean; detail: string | null }> => {
   const { names } = state.record;
-  const move = (from: string, to: string): void => {
-    try {
-      if (fs.existsSync(from) && !fs.existsSync(to)) fs.renameSync(from, to);
-    } catch (error) {
-      deps.log('restore_rollback_move_failed', { from, to, error: (error as Error).message });
-    }
-  };
   if (has(state.record, 'documents-swapped')) {
-    move(names.uploads_dir, `${names.uploads_dir}.failed-restore-${stamp(deps.now()).toLowerCase()}`);
-    move(names.aside_uploads_dir, names.uploads_dir);
-    step(deps, state, 'rolled-back-documents', null);
+    // 079 (#905): the swap back is not attempted, and it is not a rename. Moving a directory on NTFS needs DELETE on that directory; the right is
+    // granted on `Uploads` alone, and a directory created by renaming does not carry that grant with it - so the move would fail at exactly the moment
+    // a clinic is waiting to be put back. A rollback that reports the documents restored when they were not is the one thing a person must never be
+    // told wrongly, so this says where the clinic's own documents are and leaves them there.
+    step(deps, state, 'rolled-back-documents', `the clinic's own documents were not moved back; they are in ${names.aside_uploads_dir}`);
   }
   if (names.live_database === '') return { ok: true, detail: null };
 
@@ -946,7 +954,14 @@ const failedAfter = async (deps: RestoreDeps, state: RunState, failure: { reason
     });
     return { record, recordPath: archiveJournal(deps.config, record) };
   }
-  const record = finish(deps, state, outcome, outcome, { reason_code: failure.reason, detail: failure.detail, next_step: failure.nextStep });
+  // 079 (#905): the database came back; the documents did not move, because the account cannot rename a directory it did not create. The card renders
+  // `next_step` and the outcome label, so this is where a mixed state stops reading as "the clinic was put back as it was".
+  const documentsAside = has(state.record, 'rolled-back-documents') ? state.record.names.aside_uploads_dir : null;
+  const nextStep =
+    documentsAside === null
+      ? failure.nextStep
+      : `The database is back on the clinic's own data, but the clinic's own documents were NOT moved back: they are in ${documentsAside}, and the Uploads folder holds the backup's documents. Put them back by hand using docs/operations/clinic-recovery.md before the clinic is used.`;
+  const record = finish(deps, state, outcome, outcome, { reason_code: failure.reason, detail: failure.detail, next_step: nextStep });
   return { record, recordPath: archiveJournal(deps.config, record) };
 };
 
@@ -1157,6 +1172,12 @@ export interface RestoreView {
   next_step: string | null;
   aside_database: string;
   aside_uploads_dir: string;
+  /**
+   * Where the clinic's own documents are, when a rollback left them aside instead of moving them back (#905). Null when they are where they belong.
+   * The card needs it to say that the database and the documents are in different states - a screen that cannot say that has moved the truth from the
+   * wrong place to nowhere.
+   */
+  documents_left_aside: string | null;
   documents_since_backup: number | null;
   api_ready: boolean | null;
   space: RestoreSpace | null;
@@ -1179,6 +1200,7 @@ export const viewOf = (record: RestoreRecord): RestoreView => ({
   next_step: record.next_step,
   aside_database: record.names.aside_database,
   aside_uploads_dir: record.names.aside_uploads_dir,
+  documents_left_aside: has(record, 'rolled-back-documents') ? record.names.aside_uploads_dir : null,
   documents_since_backup: record.documents_since_backup,
   api_ready: record.api_ready,
   space: record.space,
