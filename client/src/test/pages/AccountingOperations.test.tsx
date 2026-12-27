@@ -11,7 +11,7 @@ import { switchLanguage } from '../setup';
 vi.mock('../../api/accounting', async (importOriginal) => ({ ...await importOriginal<typeof import('../../api/accounting')>(),
   listAccountingChartAccounts: vi.fn(), listAccountingSuppliers: vi.fn(), listAccountingStockItems: vi.fn(), listAccountingStockBalances: vi.fn(),
   listAccountingStockMovements: vi.fn(), listAccountingSupplierBills: vi.fn(), listAccountingCostSchedules: vi.fn(), createAccountingSupplier: vi.fn(),
-  receiveAccountingStock: vi.fn(), createAccountingSupplierBill: vi.fn(),
+  receiveAccountingStock: vi.fn(), createAccountingSupplierBill: vi.fn(), payAccountingSupplierBill: vi.fn(),
   createAccountingContract: vi.fn(), createAccountingAsset: vi.fn(),
   listBankStatements: vi.fn(), listBankStatementLines: vi.fn(), listBankMatchCandidates: vi.fn(), matchBankStatementLine: vi.fn(), importBankStatement: vi.fn(),
   listManualAccountingEntries: vi.fn(), prepareManualAccountingEntry: vi.fn(), approveManualAccountingEntry: vi.fn(),
@@ -197,14 +197,31 @@ it('keeps the pay button off for an amount the server would refuse', async () =>
   const actor = userEvent.setup();
   renderPage(<AccountingOperations />, { user: { ...accountUser, permissions: [...accountUser.permissions, 'accounting:disburse'] } });
   await screen.findByRole('heading', { name: 'Accounting operations' });
-  expect(await screen.findByRole('button', { name: 'Pay' })).toBeDisabled();
+  expect(await screen.findByRole('button', { name: 'Pay supplier' })).toBeDisabled();
 
   const amount = document.querySelector<HTMLInputElement>('input[name="supplier-payment-bill-1"]')!;
   await actor.type(amount, '0');
   // Zero parses as a number and is not a payment: the server refuses it, so the button stays off rather than sending it.
-  expect(screen.getByRole('button', { name: 'Pay' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Pay supplier' })).toBeDisabled();
 
   await actor.clear(amount);
   await actor.type(amount, '10.00');
-  expect(screen.getByRole('button', { name: 'Pay' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Pay supplier' })).toBeEnabled();
+});
+
+it('refuses a receipt of zero, which parses and is not a quantity', async () => {
+  setUp();
+  vi.mocked(accounting.listAccountingSuppliers).mockResolvedValue([{ id: 'supplier-1', code: 'SUP', name: 'Supplier', tax_reference: null }]);
+  vi.mocked(accounting.receiveAccountingStock).mockClear();
+  await switchLanguage('en');
+  const actor = userEvent.setup();
+  renderPage(<AccountingOperations />, { user: accountUser });
+  await screen.findByRole('heading', { name: 'Accounting operations' });
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="receipt_number"]')!, 'GRN-45');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '0');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="unit_cost_minor"]')!, '2.00');
+  await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
+  // The server refuses `quantity <= 0n`; the form says why in the operator's terms instead of sending it.
+  expect(await screen.findByText('The quantity has to be more than zero.')).toBeInTheDocument();
+  expect(accounting.receiveAccountingStock).not.toHaveBeenCalled();
 });
