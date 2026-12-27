@@ -372,7 +372,7 @@ Say ('    Recovery ACL: ' + (($recoveryAcl.Access | ForEach-Object { $_.Identity
 if ($service.Status -ne 'Running') {
   Fail 2 'clinic-recovery to be running while its access is proved' ([string]$service.Status) 'The write probe borrows the running service''s own token, so a stopped service means its negative row is never performed - and a row that is never performed cannot fail.'
 }
-$access = Invoke-Native -Exe 'powershell.exe' -ArgList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot '..\setup\assert-service-access.ps1'), '-DataRoot', $DataRoot)
+$access = Invoke-Native -Exe 'powershell.exe' -ArgList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot '..\setup\assert-service-access.ps1'), '-DataRoot', $DataRoot, '-ProbeDocumentsSwap')
 if ($access.Code -ne 0) {
   Fail 2 'every service, as the account it runs as, to reach what the product needs' ('the probe exited ' + $access.Code) 'Its rows are above, and each names the service, the account, the directory and the right. This is the moment the recovery install has just written those ACLs.'
 }
