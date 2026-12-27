@@ -212,7 +212,7 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
       // not only on success: a target that is over its cap because a backup just failed is still over its cap, and a clinic that cannot back up is the
       // one that needs the room most. A target that is not there is not pruned and not reported as if it were.
       if (config.targetWindowsPath && deps.fileExists(config.targetWindowsPath)) {
-        const policy = policyFromSources({ settings: deps.retentionSettings?.() ?? null, env: deps.env });
+        const policy = policyFromSources({ settings: deps.retentionSettings?.() ?? null, env: process.env });
         const outcome = retainOnTarget(config.targetWindowsPath, policy, deps.now);
         state.retention = {
           at: outcome.plan.plannedAt,
