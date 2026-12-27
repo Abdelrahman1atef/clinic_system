@@ -23,6 +23,7 @@ import path from 'path';
 import { buildChildEnv, type RecoveryConfig } from './config';
 import { spawnChild, type SpawnFn } from './exec';
 import { writeHeartbeat as writeHeartbeatFile } from './heartbeat';
+import { policyFromSources, retainOnTarget, type RetentionPolicy } from './retention';
 import { absentKeyCheck, runKeyCheck } from './key-check';
 import { runRehearsal, rehearsalDue } from './rehearsal';
 import { answerBackupNow, answerRestore, applyDestinationRequest } from './apply';
@@ -68,6 +69,11 @@ export interface ServiceDeps {
   readState: (file: string) => ReturnType<typeof readState>;
   writeState: (file: string, state: RecoveryState) => void;
   writeHeartbeat: (file: string, state: RecoveryState) => boolean;
+  /**
+   * #960: the retention numbers the clinic has set, from its settings document. Optional so every existing caller and test keeps working - an
+   * installation that never set them runs the product's defaults.
+   */
+  retentionSettings?: () => Partial<RetentionPolicy> | null;
   log: Logger;
   /** Overridable for the loop: the real one waits, the test's does not. */
   sleep?: (ms: number) => Promise<void>;
@@ -202,6 +208,43 @@ export const createRecoveryService = (deps: ServiceDeps): RecoveryService => {
       // The heartbeat goes out before the key check and the rehearsal: those can take minutes, and the backup's own outcome is the fact the clinic
       // reads first. An interrupted run writes nothing: there is no outcome to report, and a `failed` heartbeat for an orderly stop is a false alarm.
       if (attempt.outcome !== 'stopped-by-service') deps.writeHeartbeat(config.heartbeatPath, state);
+      // #960: the prune runs after a run that wrote a copy, and its outcome is published beside the backup it describes. It runs on every tick and
+      // not only on success: a target that is over its cap because a backup just failed is still over its cap, and a clinic that cannot back up is the
+      // one that needs the room most. A target that is not there is not pruned and not reported as if it were.
+      if (config.targetWindowsPath && deps.fileExists(config.targetWindowsPath)) {
+        const policy = policyFromSources({ settings: deps.retentionSettings?.() ?? null, env: process.env });
+        const outcome = retainOnTarget(config.targetWindowsPath, policy, deps.now);
+        state.retention = {
+          at: outcome.plan.plannedAt,
+          policy: outcome.plan.policy,
+          counts: outcome.plan.counts,
+          kept: outcome.plan.keptDates,
+          removed: outcome.removed.map((entry) => ({
+            path: entry.path,
+            kind: entry.kind,
+            taken_at: entry.taken_at,
+            removed_at: entry.removed_at,
+            reason: entry.reason,
+          })),
+          failed: outcome.failed.map((entry) => ({ path: entry.path, error: entry.error })),
+          size: {
+            volumeBytes: outcome.plan.size.volumeBytes,
+            capBytes: outcome.plan.size.capBytes,
+            usedBytes: outcome.plan.size.usedBytesAfter,
+            overCap: outcome.plan.size.overCap,
+            floorReached: outcome.plan.size.floorReached,
+          },
+        };
+        if (outcome.removed.length > 0 || outcome.failed.length > 0) {
+          deps.log('retention', {
+            kept: outcome.plan.counts,
+            removed: outcome.removed.length,
+            failed: outcome.failed.length,
+            over_cap: outcome.plan.size.overCap,
+            floor_reached: outcome.plan.size.floorReached,
+          });
+        }
+      }
       deps.log(RUN_EVENT[attempt.outcome], {
         outcome: attempt.outcome,
         attempt_id: attempt.attempt_id,
@@ -320,10 +363,25 @@ const claimPending = (deps: LoopDeps, now: Date): PendingRequest[] => {
   return claimed;
 };
 
+/**
+ * The retention numbers a clinic has set, from the settings document the product writes (#960). Null when the document has none, which leaves the
+ * environment and the product's defaults to answer - and an unreadable document is not an instruction to keep nothing.
+ */
+export const retentionSettingsFrom = (settingsFile: string): Partial<RetentionPolicy> | null => {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(settingsFile, 'utf8')) as { retention?: Partial<RetentionPolicy> };
+    return parsed?.retention ?? null;
+  } catch {
+    return null;
+  }
+};
+
 export const runServiceLoop = async (deps: LoopDeps): Promise<void> => {
-  const service = createRecoveryService(deps);
-  if (deps.register) deps.register(service);
   const settingsFile = settingsPath(deps.config.recoveryDir);
+  // #960: the retention numbers live in the same settings document the destination does, so the service reads them from there on every tick and a clinic
+  // that changes them on its own screen does not need a new build. Absent - or unreadable - means the product's defaults, never "keep nothing".
+  const service = createRecoveryService({ ...deps, retentionSettings: deps.retentionSettings ?? (() => retentionSettingsFrom(settingsFile)) });
+  if (deps.register) deps.register(service);
   ensureRequestDirs(deps.config.recoveryDir);
   const spawn = deps.spawn ?? spawnChild;
 

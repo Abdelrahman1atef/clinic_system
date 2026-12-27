@@ -24,7 +24,8 @@ function setup() { vi.mocked(accounting.getPeriodChecklist).mockResolvedValue(ch
 it('shows the trial balance and period checklist and publishes only a ready month', async () => {
   setup(); await switchLanguage('en'); const actor = userEvent.setup(); renderPage(<AccountingReports />, { user });
   expect(await screen.findByRole('heading', { name: 'Financial reports and period close' })).toBeInTheDocument();
-  expect((await screen.findAllByText('1000')).length).toBeGreaterThan(0);
+  // #991: the trial balance shows money, not the API's minor-unit integer - 1000 minor units is 10.00 in the clinic's currency.
+  expect((await screen.findAllByText(/10\.00/)).length).toBeGreaterThan(0);
   await actor.click(screen.getByRole('button', { name: 'Publish month' }));
   await answerConfirm(actor, 'Publish this accounting month? The report version will be preserved.');
   expect(accounting.closeAccountingPeriod).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-01$/));
@@ -69,7 +70,7 @@ it('offers profitability and allocation drill-down reports with their details', 
   fireEvent.change(screen.getByLabelText('Financial statement'), { target: { value: 'service_profitability' } });
   expect(await screen.findByText('Hygiene')).toBeInTheDocument();
   await userEvent.setup().click(screen.getByText('Allocation detail (1)'));
-  expect(screen.getByText('Hygiene: 6001')).toBeInTheDocument();
+  expect(screen.getByText(/Hygiene: .*60\.01/)).toBeInTheDocument();
   expect(screen.getByRole('option', { name: 'Management cost allocation detail' })).toBeInTheDocument();
   expect(screen.getByRole('option', { name: 'Department profitability' })).toBeInTheDocument();
 });
