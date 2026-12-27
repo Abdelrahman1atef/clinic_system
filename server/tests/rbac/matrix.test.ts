@@ -119,9 +119,8 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: (c) => `/api/v1/organizations/${c.organizationId}/logo`, permission: 'organization:write' },
   // 079 WP-04 T132-01 (multi-device): the clinic's machines. Minting a code admits a machine to this clinic, so it sits behind the same
   // Owner-only grant as the clinic's own settings - the row is a clinic fact, not anybody's own data.
-  { method: 'post', path: () => '/api/v1/devices/pairing-codes', permission: 'organization:write' },
+  { method: 'post', path: () => '/api/v1/pairing-codes', permission: 'organization:write' },
   { method: 'get', path: () => '/api/v1/devices', permission: 'organization:write' },
-  { method: 'delete', path: () => `/api/v1/devices/${randomUUID()}`, permission: 'organization:write' },
   { method: 'get', path: (c) => `/api/v1/organizations/${c.organizationId}/logo`, permission: [] },
   // 021 US17 (MVP v1.16 §6 rule 12): the bell's alerts are self-service — each source filters by the caller's grants
   { method: 'get', path: () => '/api/v1/users/me/alerts', permission: [] },

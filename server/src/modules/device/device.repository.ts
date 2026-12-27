@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import prisma from '../../config/db';
 import { bypassDb } from '../../config/db-bypass';
 
@@ -27,13 +27,6 @@ export const generateCode = (): string => {
   let code = '';
   for (let i = 0; i < CODE_LENGTH; i += 1) code += ALPHABET[bytes[i] % ALPHABET.length];
   return code;
-};
-
-/** Same length and constant time: an unknown code and a known-but-expired one answer alike, so the exchange says nothing about which it was. */
-export const sameHash = (a: string, b: string): boolean => {
-  const left = Buffer.from(a, 'hex');
-  const right = Buffer.from(b, 'hex');
-  return left.length === right.length && timingSafeEqual(left, right);
 };
 
 export const createCode = (organization_id: string, code_hash: string, expires_at: Date, created_by: string | null) =>
@@ -65,12 +58,6 @@ export const redeem = async (input: { code_id: string; organization_id: string; 
     });
     return device;
   });
-
-export const findDevice = (id: string, organization_id: string) =>
-  prisma.clinicDevice.findFirst({ where: { id, organization_id } });
-
-export const revoke = (id: string, organization_id: string, at: Date) =>
-  prisma.clinicDevice.updateMany({ where: { id, organization_id, revoked_at: null }, data: { revoked_at: at } });
 
 export const listDevices = (organization_id: string) =>
   prisma.clinicDevice.findMany({ where: { organization_id }, orderBy: [{ revoked_at: 'asc' }, { enrolled_at: 'desc' }] });

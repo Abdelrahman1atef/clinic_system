@@ -8295,14 +8295,19 @@ model ClinicDevice {
   last_seen_at     DateTime? @db.Timestamptz(6)
   /// Set by the Owner at the host when the machine is gone. A revoked device keeps its row: the clinic can still answer which machines joined it.
   revoked_at       DateTime? @db.Timestamptz(6)
-  pairing_code_id  String?   @unique @db.Uuid
+  pairing_code_id  String?   @db.Uuid
   created_at       DateTime  @default(now()) @db.Timestamptz(6)
 
   organization  Organization       @relation(fields: [organization_id], references: [id])
-  pairing_code  DevicePairingCode? @relation(fields: [pairing_code_id], references: [id])
+  // The foreign key carries the tenant, so one clinic's device cannot point at another clinic's code: the database refuses what a service
+  // could only refuse by remembering to check.
+  pairing_code  DevicePairingCode? @relation(fields: [organization_id, pairing_code_id], references: [organization_id, id])
 
   @@index([organization_id, revoked_at])
   @@map("clinic_devices")
+
+  /// One device per code, inside the clinic: the composite key is what the relation below points at.
+  @@unique([organization_id, pairing_code_id])
 }
 
 /// 079 WP-04 T132-01: the short code the Owner reads off the host and types on the machine that is joining. Single use and expiring, because a code
@@ -8324,4 +8329,7 @@ model DevicePairingCode {
 
   @@index([organization_id, expires_at])
   @@map("device_pairing_codes")
+
+  /// The pairing code's identity inside its clinic: what the device's foreign key points at, so the key cannot cross a tenant.
+  @@unique([organization_id, id])
 }

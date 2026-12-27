@@ -30,7 +30,10 @@ CREATE TABLE "clinic_devices" (
 CREATE UNIQUE INDEX "device_pairing_codes_code_hash_key" ON "device_pairing_codes"("code_hash");
 CREATE INDEX "device_pairing_codes_organization_id_expires_at_idx" ON "device_pairing_codes"("organization_id", "expires_at");
 -- One device per code: a redeemed code cannot be redeemed again even if a second exchange is racing the first.
-CREATE UNIQUE INDEX "clinic_devices_pairing_code_id_key" ON "clinic_devices"("pairing_code_id");
+CREATE UNIQUE INDEX "clinic_devices_organization_id_pairing_code_id_key" ON "clinic_devices"("organization_id", "pairing_code_id");
+
+-- The pairing code is identified inside its clinic, and the device's key carries the tenant: a device cannot point at another clinic's code.
+CREATE UNIQUE INDEX "device_pairing_codes_organization_id_id_key" ON "device_pairing_codes"("organization_id", "id");
 CREATE INDEX "clinic_devices_organization_id_revoked_at_idx" ON "clinic_devices"("organization_id", "revoked_at");
 
 -- No cascade on either: a device is a record of an admission, and the pairing code is what the admission was made with. Both are KEEP - the clinic's
@@ -39,8 +42,8 @@ ALTER TABLE "device_pairing_codes" ADD CONSTRAINT "device_pairing_codes_organiza
     FOREIGN KEY ("organization_id") REFERENCES "organizations"("id") ON UPDATE CASCADE;
 ALTER TABLE "clinic_devices" ADD CONSTRAINT "clinic_devices_organization_id_fkey"
     FOREIGN KEY ("organization_id") REFERENCES "organizations"("id") ON UPDATE CASCADE;
-ALTER TABLE "clinic_devices" ADD CONSTRAINT "clinic_devices_pairing_code_id_fkey"
-    FOREIGN KEY ("pairing_code_id") REFERENCES "device_pairing_codes"("id") ON UPDATE CASCADE;
+ALTER TABLE "clinic_devices" ADD CONSTRAINT "clinic_devices_organization_id_pairing_code_id_fkey"
+    FOREIGN KEY ("organization_id", "pairing_code_id") REFERENCES "device_pairing_codes"("organization_id", "id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- 028 (R1): the tenant policy, like every clinic table.
 ALTER TABLE "device_pairing_codes" ENABLE ROW LEVEL SECURITY;

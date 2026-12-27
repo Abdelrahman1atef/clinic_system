@@ -1,4 +1,4 @@
-import { conflict, notFound } from '../../shared/errors';
+import { conflict } from '../../shared/errors';
 import { env } from '../../config/env';
 import { runAsOrganization } from '../../shared/request-context';
 import { rootFingerprint } from './device.fingerprint';
@@ -53,16 +53,3 @@ export const join = async (input: { code: string; name: string }, now: Date = ne
 };
 
 export const devices = (organization_id: string) => runAsOrganization(organization_id, () => repo.listDevices(organization_id));
-
-/**
- * Revoking a machine is the button somebody presses when a laptop is gone, so it asks the machine nothing: it writes the row and returns. It is
- * also idempotent - a second tap answers the first tap's `revoked_at` rather than a conflict, because a person who taps twice under stress is not
- * making a mistake worth an error - and an id this clinic does not hold is a 404, not a 409, since there is nothing here to have conflicted with.
- */
-export const revoke = async (id: string, organization_id: string, now: Date = new Date()) => {
-  const revoked = await runAsOrganization(organization_id, () => repo.revoke(id, organization_id, now));
-  if (revoked.count === 1) return { id, revoked_at: now };
-  const existing = await runAsOrganization(organization_id, () => repo.findDevice(id, organization_id));
-  if (!existing) throw notFound('errors.device_not_found');
-  return { id, revoked_at: existing.revoked_at };
-};

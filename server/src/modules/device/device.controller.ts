@@ -16,6 +16,3 @@ export const join = async (req: Request, res: Response) =>
   successResponse(res, await service.join(matchedData(req, { locations: ['body'] }) as { code: string; name: string }));
 
 export const list = async (req: Request, res: Response) => successResponse(res, await service.devices(currentUser(req).organization_id));
-
-export const revoke = async (req: Request, res: Response) =>
-  successResponse(res, await service.revoke(req.params.id as string, currentUser(req).organization_id));

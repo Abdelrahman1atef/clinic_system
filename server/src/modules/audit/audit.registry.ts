@@ -14,7 +14,7 @@ export interface AuditedResource {
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
     | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment'
     | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent' | 'textSuggestion'
-    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet' | 'additionalCostRequest' | 'cashCount' | 'cashDisbursement' | 'visitDocument' | 'careEpisode' | 'careFinancialRequest' | 'department';
+    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet' | 'additionalCostRequest' | 'cashCount' | 'cashDisbursement' | 'visitDocument' | 'careEpisode' | 'careFinancialRequest' | 'department' | 'clinicDevice' | 'devicePairingCode';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -37,6 +37,11 @@ export interface AuditedResource {
 }
 
 export const AUDITED_RESOURCES: readonly AuditedResource[] = [
+  // 079 WP-04 T132-01 (multi-device): admitting a machine is a security action with an actor, so the mint is recorded as the pairing code it
+  // creates, and the list of admitted machines is a plain read. Redemption (`POST /devices/join`) has no session to attribute - the code names
+  // the clinic - and is listed in unresolved-routes.json with that reason.
+  { route: 'devices', entityType: 'clinic_device', model: 'clinicDevice', sensitiveRead: false },
+  { route: 'pairing-codes', entityType: 'device_pairing_code', model: 'devicePairingCode', sensitiveRead: false },
   { route: 'care-episodes', entityType: 'care_episode', model: 'careEpisode', sensitiveRead: false },
   { route: 'organizations', entityType: 'organization', model: 'organization', sensitiveRead: false },
   // 044 (§8 rule 26): hall-screen links are recorded by their service — the key must never reach the log.

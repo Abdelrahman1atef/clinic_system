@@ -5,7 +5,7 @@ import { rateLimit } from '../../middleware/rate-limit.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { clientIp } from '../../shared/request-meta';
 import * as controller from './device.controller';
-import { validateDeviceId, validateJoin } from './device.validator';
+import { validateJoin } from './device.validator';
 
 /**
  * 079 WP-04 T132-01 (multi-device): the machines a clinic admits.
@@ -20,8 +20,14 @@ const router = Router();
 // The join route is registered before `authenticate` and takes no session: it is the machine asking to be let in, not a member asking.
 router.post('/join', joinLimit, validateJoin, validateRequest, controller.join);
 router.use(authenticate);
-router.post('/pairing-codes', requirePermission('organization', 'write'), controller.mint);
 router.get('/', requirePermission('organization', 'write'), controller.list);
-router.delete('/:id', requirePermission('organization', 'write'), validateDeviceId, validateRequest, controller.revoke);
 
 export default router;
+
+/**
+ * Minting a code is its own resource, not a sub-path of the machines: a code is what admits a machine, and the audit registry records it as the
+ * pairing code it is rather than as a device that does not exist yet.
+ */
+export const pairingCodeRoutes = Router();
+pairingCodeRoutes.use(authenticate);
+pairingCodeRoutes.post('/', requirePermission('organization', 'write'), controller.mint);
