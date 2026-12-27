@@ -4,7 +4,7 @@ import { requireAnyPermission, requirePermission, requireRoles } from '../../mid
 import { validateRequestWith } from '../../middleware/validate.middleware';
 import { activateOpening, approvePlanAllocation, createBookSetup, getBookSetup, listAccountingAccounts, listAccountingEvents, listPlanAllocations, preparePlanAllocation, previewBankStatementCsv, retryAccountingEvent, updateBookReminders } from './accounting.controller';
 import { validateAccountingEventId, validateAccountingEventStatus, validateBankCsvPreview, validateBankStatementImport, validateBankStatementId, validateBankStatementMatch, validateBookReminders, validateBookSetup, validateOpening, validatePlanAllocation, validatePlanAllocationId } from './accounting.validator';
-import { createAccountingStockItem, createAccountingStockMovement, createAccountingSupplier, createAccountingSupplierBill, listAccountingStockBalances, listAccountingStockItems, listAccountingStockMovements, listAccountingSupplierBills, listAccountingSuppliers, payAccountingSupplierBill, receiveAccountingStock, reconcileAccountingStockAllocations, reverseAccountingStockMovement } from './costs.controller';
+import { createAccountingStockItem, createAccountingStockMovement, createAccountingSupplier, createAccountingSupplierBill, listAccountingStockBalances, listAccountingStockItems, listAccountingStockMovements, listAccountingSupplierBills, listAccountingSuppliers, payAccountingSupplierBill, receiveAccountingStock, reconcileAccountingStockAllocations, reverseAccountingStockMovement, listAccountingReceiptsPendingBill } from './costs.controller';
 import { validateReversal, validateStockItem, validateStockMovement, validateStockMovementQuery, validateStockReceipt, validateSupplier, validateSupplierBill, validateSupplierPayment } from './costs.validator';
 import { disposeAccountingFixedAsset, listAccountingCostSchedules, postAccountingContractSchedule, postAccountingFixedAsset } from './schedules.controller';
 import { validateAssetDisposal, validateContractSchedule, validateFixedAsset } from './schedules.validator';
@@ -72,6 +72,9 @@ router.post('/stock-movements', requireAnyPermission(['accounting', 'prepare'], 
 // 079 (#927 follow-up): undo a mistaken movement. The reversal is a new movement that points at the one it undoes; the
 // original is never edited or deleted, and a movement can be reversed once.
 router.post('/stock-movements/:id/reversal', requireAnyPermission(['accounting', 'prepare'], ['inventory', 'prepare']), validateReversal, validateRequestWith(422), reverseAccountingStockMovement);
+// #990: the receipts still waiting for a supplier bill, so the bill step survives a closed tab, a different person and the
+// next morning. `pending_bill` is a quantity question - see listReceiptsPendingBill - and the route is read-only.
+router.get('/receipts', requirePermission('accounting', 'read'), listAccountingReceiptsPendingBill);
 router.get('/supplier-bills', requireAnyPermission(['accounting', 'read'], ['procurement', 'read']), listAccountingSupplierBills);
 router.post('/supplier-bills', requirePermission('accounting', 'prepare'), validateSupplierBill, validateRequestWith(422), createAccountingSupplierBill);
 router.post('/supplier-bills/:billId/payments', requirePermission('accounting', 'disburse'), validateSupplierPayment, validateRequestWith(422), payAccountingSupplierBill);

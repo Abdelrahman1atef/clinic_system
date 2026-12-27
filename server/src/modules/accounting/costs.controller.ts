@@ -3,7 +3,7 @@ import { currentUser, type AuthRequest } from '../../middleware/auth.middleware'
 import { withRequestOrganization } from '../../config/db';
 import { allowedBranchIds } from '../branch/branch.service';
 import { successResponse } from '../../utils/response';
-import { createStockItem, createSupplier, issueSupplierBill, listStockBalances, listStockItems, listStockMovements, listSupplierBills, listSuppliers, receiveStock, reconcileStockAllocations, recordStockMovement, recordSupplierPayment } from './costs.service';
+import { createStockItem, createSupplier, issueSupplierBill, listStockBalances, listStockItems, listStockMovements, listSupplierBills, listSuppliers, receiveStock, reconcileStockAllocations, recordStockMovement, recordSupplierPayment, listReceiptsPendingBill } from './costs.service';
 import { reversalBody, stockItemBody, stockMovementBody, stockMovementQuery, stockReceiptBody, supplierBillBody, supplierBody, supplierPaymentBody } from './costs.validator';
 import { reverseStockMovement } from './stock-reversal.service';
 import { matchedData } from 'express-validator';
@@ -120,6 +120,15 @@ export async function createAccountingSupplierBill(req: AuthRequest, res: Respon
     total_minor: bill.total_minor.toString(), lines: bill.lines.map((line) => ({ ...line,
       quantity_milli: line.quantity_milli.toString(), net_minor: line.net_minor.toString(), tax_minor: line.tax_minor.toString(),
     })) });
+}
+
+/** #990: what the bills card lists as waiting - see `listReceiptsPendingBill` for what "pending" means exactly. */
+export async function listAccountingReceiptsPendingBill(req: AuthRequest, res: Response) {
+  rejectSupport(req);
+  const { organization_id: organizationId } = currentUser(req);
+  return successResponse(res, { items: await withRequestOrganization(organizationId, (tx) => listReceiptsPendingBill(tx, {
+    organizationId, branchIds: allowedBranchIds(),
+  })) });
 }
 
 export async function listAccountingSupplierBills(req: AuthRequest, res: Response) {
