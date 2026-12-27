@@ -33,6 +33,18 @@ set -eu
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+# A directory and its parents, one component at a time. Not `mkdir -p`: in this shell, on an absolute `/c/...` path, `-p` walks up to the drive and fails
+# there with `cannot create directory '/c/ProgramData/Kelancare': Permission denied` (#899) - the directory under it can be perfectly writable, and a
+# plain `mkdir` of it succeeds. The installer runs this script on the clinic's own machine, and `CLINIC_MASTER_KEY_FILE` can be absolute, so this is the
+# one directory here that could be asked for on a drive-rooted path. Do not copy it into a script that never runs there; `scripts.test.ts` refuses a
+# new `mkdir -p` in the shipped shell scripts instead.
+make_dir_for() {
+  if [ -d "$1" ]; then return 0; fi
+  _parent="$(dirname "$1")"
+  if [ "$_parent" = "$1" ]; then return 1; fi
+  make_dir_for "$_parent" || return 1
+  mkdir "$1" 2>/dev/null
+}
 
 # One definition of "a name a clinic cannot be served on", because two of them diverged and cost a real run: the Windows installer carried its
 # own pattern, accepted `127.1`, and handed it to this script, which refused it. `--is-loopback` is how anything else asks this script instead of
@@ -194,7 +206,7 @@ if [ "$INIT" = "1" ]; then
     fi
   fi
   umask 077
-  mkdir -p "$(dirname "$MASTER_KEY_FILE")"
+  make_dir_for "$(dirname "$MASTER_KEY_FILE")" || die "cannot create the directory for the master key, $MASTER_KEY_FILE"
   # One value per GENERATE_ME, so the database password in the URLs matches the one in DB_APP_PASSWORD. 079 (#270): the store role's password has two
   # placeholders of its own (`DB_STORE_PASSWORD` and the one inside `DATABASE_SESSION_STORE_URL`), and both are required - the API, the seed and every CLI
   # fail closed without the URL, so a placeholder left here is an installation that starts and then refuses every lock and claim.

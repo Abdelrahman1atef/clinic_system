@@ -48,6 +48,7 @@ export const RESTORE_STEPS = [
   'live-renamed-aside',
   'scratch-renamed-into-place',
   'live-accepts-connections',
+  'documents-permissions',
   'documents-swapped',
   'verified',
   'activated',
@@ -539,7 +540,14 @@ const stage = async (deps: RestoreDeps, state: RunState, files: { dump: string; 
   state.record.phase = 'staging';
   writeJournal(deps.config, state.record);
 
-  fs.mkdirSync(names.staging_dir, { recursive: true });
+  // Made here, in Node, and the failure named here. The script makes it too, and on the runner that call failed with a bare `Permission denied` while
+  // this one had already succeeded a moment earlier in the same process - so the two disagree about something, and the only way to find out what is to
+  // let each say its own error. Node's carries a code (EACCES, EPERM, ENOSPC) and the path; the shell's carried neither.
+  try {
+    fs.mkdirSync(names.staging_dir, { recursive: true });
+  } catch (error) {
+    return { ok: false, reason: 'staging', detail: `${names.staging_dir}: ${(error as Error).message}`, nextStep: 'The clinic was not changed. The staging directory is under Recovery and belongs to the service account; the message names what the account hit.' };
+  }
   const target = deps.config.targetWindowsPath as string;
   const key = deps.config.keyFile as string;
   const documents = await run(deps, {
@@ -548,7 +556,10 @@ const stage = async (deps: RestoreDeps, state: RunState, files: { dump: string; 
     timeoutMs: deps.config.restoreTimeoutMs,
   });
   if (documents.code !== 0) {
-    return { ok: false, reason: 'documents', detail: lastLine(documents.stderr) ?? lastLine(documents.stdout) ?? `restore-documents.sh exited ${documents.code}`, nextStep: 'The clinic was not changed. Check the key media is the one these backups were made with, then start again.' };
+    // The destination in the detail, because the script's own message names the directory it could not create and the reader still needs to know which
+    // one it was asked for - the first run of this stage failed with a path that looked like the installation root and could not be told apart from one.
+    const said = lastLine(documents.stderr) ?? lastLine(documents.stdout) ?? `restore-documents.sh exited ${documents.code}`;
+    return { ok: false, reason: 'documents', detail: `${names.staging_dir}: ${said}`, nextStep: 'The clinic was not changed. Check the key media is the one these backups were made with, then start again.' };
   }
   step(deps, state, 'documents-staged', names.staging_dir);
 
@@ -794,6 +805,44 @@ const completeSwap = async (deps: RestoreDeps, state: RunState): Promise<{ ok: t
 
 const literal = (value: string): string => `'${value.replace(/'/g, "''")}'`;
 
+/**
+ * The permissions of the directory the swap moved aside, copied onto the directory that took its name.
+ *
+ * The staged directory is created by this service under `Recovery`, so it carries Recovery's entries and not the installation's `Uploads` set. Run
+ * 52097131589 restored a clinic successfully and then answered `/health/ready` with `failing:["storage"]` for three minutes, because the API could not
+ * write the directory that had replaced the clinic's own - a clinic that cannot save a document, reported by nothing else.
+ *
+ * The DACL is copied from the directory that was just renamed aside rather than rebuilt from the installer's rules: that makes the new directory the old
+ * one's twin, including anything a clinic has customised, and it keeps this file from carrying a second copy of the install's permission list that can
+ * drift from the first. The service created the staged directory, so it is its owner and holds WRITE_DAC on it; it holds read on the directory it
+ * renamed aside, which carries READ_CONTROL. Both are asserted by the read-back below rather than assumed.
+ */
+const copyDocumentsAcl = async (deps: RestoreDeps, from: string, to: string): Promise<{ ok: true } | { ok: false; detail: string }> => {
+  const quote = (value: string): string => `'${value.replace(/'/g, "''")}'`;
+  // The access rules only. A full SDDL carries the owner and the group as well, and setting an owner the caller does not hold SeRestorePrivilege for is
+  // refused - which is what the first attempt at this did (run 52100962142). The rules are what the clinic's permissions are.
+  const sections = '[System.Security.AccessControl.AccessControlSections]::Access';
+  const command = [
+    `$source = Get-Acl -LiteralPath ${quote(from)}`,
+    `$rules = $source.GetSecurityDescriptorSddlForm(${sections})`,
+    `$target = Get-Acl -LiteralPath ${quote(to)}`,
+    `$target.SetSecurityDescriptorSddlForm($rules, ${sections})`,
+    `Set-Acl -LiteralPath ${quote(to)} -AclObject $target`,
+    `$landed = (Get-Acl -LiteralPath ${quote(to)}).GetSecurityDescriptorSddlForm(${sections})`,
+    `if ($landed -ne $rules) { Write-Error ('the DACL did not land on the directory that took the name: ' + $landed); exit 3 }`,
+  ].join('; ');
+  const result = await run(deps, { file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-Command', command], timeoutMs: 60_000 });
+  if (result.code === 0) return { ok: true };
+  // PowerShell writes an error record over several lines and the last one is `+ FullyQualifiedErrorId`, which says nothing about the cause. The first
+  // line that is not one of those decorations is the one worth keeping.
+  const said =
+    (result.stderr || result.stdout)
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line !== '' && !line.startsWith('+') && !line.startsWith('At line')) ?? `powershell exited ${result.code}`;
+  return { ok: false, detail: `the documents were moved into place and their folder did not take the clinic's permissions: ${said}` };
+};
+
 /** Move the documents: the live directory aside, the staged one into its place. Two renames, because a copy is not a swap. */
 const swapDocuments = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true } | { ok: false; reason: string; detail: string; nextStep: string }> => {
   const { names } = state.record;
@@ -841,6 +890,17 @@ const swapDocuments = async (deps: RestoreDeps, state: RunState): Promise<{ ok: 
     // sentence that sent the operator to look for one pointed away from the only thing that knows what the rename hit.
     return { ok: false, reason: 'documents-into-place', detail: intoError, nextStep: 'The clinic’s own documents were put back. The restored documents could not be put in place, and the message above is what the rename hit.' };
   }
+  // The new directory is the old one's twin before anything else touches it, or the clinic has documents it cannot save (run 52097131589).
+  const acl = await copyDocumentsAcl(deps, names.aside_uploads_dir, names.uploads_dir);
+  if (!acl.ok) {
+    return {
+      ok: false,
+      reason: 'documents-acl',
+      detail: acl.detail,
+      nextStep: 'The clinic\u2019s documents are in place and their folder kept the service\u2019s permissions, so the clinic cannot save a document. The restore has to be run again once the permissions are fixed.',
+    };
+  }
+  step(deps, state, 'documents-permissions', names.uploads_dir);
   step(deps, state, 'documents-swapped', names.aside_uploads_dir);
   return { ok: true };
 };

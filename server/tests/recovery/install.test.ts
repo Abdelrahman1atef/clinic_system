@@ -81,6 +81,36 @@ describe('the recovery scripts a clinic runs', () => {
     expect(code(install)).toContain('Translate([System.Security.Principal.SecurityIdentifier])');
   });
 
+  it('gives the same grants to the directories that were already there, without taking the API\'s away', () => {
+    // Run 51990207825, stage 7: the service could create a directory in `Recovery` and could not create one inside `Recovery\restore`, which it had made
+    // itself on a run before the grant - `running as Unknown+User; destination is drwxr-xr-x ... 20261226t184349z-documents`. A grant reaches children
+    // created after it, so a directory that already existed kept the ACL it inherited then. The installer now walks what is there.
+    expect(code(install)).toContain('function Add-DirectoryAcl');
+    expect(code(install)).toContain("foreach ($existing in @(Get-ChildItem -LiteralPath $recoveryDir -Directory -ErrorAction SilentlyContinue)) {");
+    expect(code(install)).toContain('Add-DirectoryAcl -Path $existing.FullName -Grant $ownGrants');
+    // Additive, not a replace: `Recovery\published` and `Recovery\requests` carry the API's and the worker's grants, and `Set-DirectoryAcl` would take
+    // them away. `/grant:r` replaces only the named principals' entries.
+    const add = code(install).slice(code(install).indexOf('function Add-DirectoryAcl'), code(install).indexOf('function Get-DotEnvValue'));
+    expect(add).toContain("'/grant:r'");
+    expect(add).not.toContain('/inheritance:r');
+  });
+
+  it('gives the recovery account the backup target with inheritance, so it can replace what it wrote', () => {
+    // Run 51965026249, stage 3: rclone wrote `<name>.age.partial` into the target and could not rename it over `<name>.age` - "Access is denied" -
+    // because the target carried the account's permission at the top level only. The first backup of a document succeeded and every later one failed,
+    // which on a clinic is a green install and a red nightly run from the second night onward. The grant has to inherit down the tree, and it has to
+    // be given when the disk is attached: attaching it later leaves the account without the right, and the failure then surfaces at the first backup,
+    // where it reads as a backup problem instead of an install one.
+    expect(code(install)).toContain('$targetGrants = @(($ADMINS + \':(OI)(CI)F\'), ($SYSTEM + \':(OI)(CI)F\'))');
+    expect(code(install)).toContain("foreach ($granted in $RecoveryAccounts) { $targetGrants += ($granted + ':(OI)(CI)F') }");
+    expect(code(install)).toContain('Set-DirectoryAcl -Path $TargetDir -Grant $targetGrants');
+    expect(code(install)).toContain("Fail 4 'the backup target to be there when the service is installed'");
+    // And the proof must not grant it a second time. A fixture that grants what the installer does not is a fixture that passes while the clinic
+    // fails - which is exactly the shape of the bug this case is about, so the leg's own grants stay limited to the key media in stage 1.
+    expect(code(prove)).not.toContain('Set-DirectoryAcl');
+    expect(code(prove)).not.toContain("$TargetDir, '/grant'");
+  });
+
   it('gives the recovery account what it needs and no more', () => {
     // Its own two directories: it writes them and nobody else does.
     expect(code(install)).toContain('Set-DirectoryAcl -Path $recoveryDir');
@@ -202,17 +232,17 @@ describe('the recovery scripts a clinic runs', () => {
   it('ask the database whether a scratch database is left, and fail if it cannot ask', () => {
     // The check this guards could not fail for one revision: the psql path in the script held a literal backspace (`..\pgsql<BS>in\psql.exe`), the call
     // threw, and the `catch` turned "psql is not there" into "there is no scratch database left behind". The path is asserted before use and a psql that
-    // cannot answer is a `Fail 7`, because a check that cannot run is not a pass.
+    // cannot answer is a `Fail`, because a check that cannot run is not a pass. It is step 8's, because the restore leg added a stage in front of it.
     expect(code(prove)).toContain("Join-Path $hostBin '..\\pgsql\\bin\\psql.exe'");
     expect(code(prove)).toContain("if (-not (Test-Path -LiteralPath $psqlExe))");
-    expect(code(prove)).toContain("Fail 7 'psql.exe to ask the database about scratch databases'");
-    expect(code(prove)).toContain("Fail 7 'the database to answer whether a scratch database is left'");
+    expect(code(prove)).toContain("Fail 8 'psql.exe to ask the database about scratch databases'");
+    expect(code(prove)).toContain("Fail 8 'the database to answer whether a scratch database is left'");
   });
 
   it('assert the service is stopped, rather than printing whatever state it is in', () => {
     // `Say ('clinic-recovery: ' + $stopped.Status)` passed for a service that never stopped and for one that was not there at all, because both print
     // an empty string. The step's claim is that the machine is at rest before the clean-up assertions run.
-    expect(code(prove)).toContain("Fail 7 'the service to be stopped'");
+    expect(code(prove)).toContain("Fail 8 'the service to be stopped'");
     expect(code(prove)).toContain('for ($attempt = 0; $attempt -lt 30; $attempt++)');
     expect(code(prove)).not.toContain("Say ('    clinic-recovery: ' + $stopped.Status)");
   });
@@ -224,8 +254,8 @@ describe('the recovery scripts a clinic runs', () => {
     expect(rehearsal).toContain("fs.mkdtempSync(path.join(deps.config.rehearsalDir, 'rehearsal-'))");
     expect(code(prove)).toContain("$rehearsalDir = Join-Path $recoveryDir 'rehearsals'");
     expect(code(prove)).toContain("Get-ChildItem -LiteralPath $rehearsalDir -Directory -ErrorAction Stop");
-    expect(code(prove)).toContain("Fail 7 'the rehearsal directory to exist'");
-    expect(code(prove)).toContain("Fail 7 'the rehearsal directory to be searchable for a workspace'");
+    expect(code(prove)).toContain("Fail 8 'the rehearsal directory to exist'");
+    expect(code(prove)).toContain("Fail 8 'the rehearsal directory to be searchable for a workspace'");
   });
 
   it('test every value a silenced error produces, immediately', () => {
@@ -246,11 +276,14 @@ describe('the recovery scripts a clinic runs', () => {
   });
 
   it('let every step fail, so no step is only a report', () => {
-    // The floor under the printed-value shape a static test cannot see: each of the seven stages has to own at least one `Fail`, or it is a stage whose
-    // claim nothing can contradict. Step 7's stop used to be exactly that.
+    // The floor under the printed-value shape a static test cannot see: every stage has to own at least one `Fail`, or it is a stage whose claim
+    // nothing can contradict. The clean-up stop used to be exactly that. The count is read from the script's own `$script:Total` rather than pinned
+    // here, so a stage added without its `Fail` is caught by the loop below and a stage added with one does not need this line edited as well.
     const text = code(prove);
     const stages = [...text.matchAll(/^Head (\d) '/gm)].map((match) => ({ number: match[1], index: match.index ?? 0 }));
-    expect(stages).toHaveLength(7);
+    const declared = Number(/\$script:Total = (\d+)/.exec(text)?.[1]);
+    expect(declared).toBeGreaterThan(0);
+    expect(stages).toHaveLength(declared);
     for (const [position, stage] of stages.entries()) {
       const end = position + 1 < stages.length ? stages[position + 1].index : text.length;
       const body = text.slice(stage.index, end);
@@ -260,7 +293,7 @@ describe('the recovery scripts a clinic runs', () => {
 
   it('never swallow an error into a passing check', () => {
     // The class, not the instance. A `catch` that assigns nothing and carries on turns "this check could not run" into "this check passed" - which is
-    // how a literal backspace in the psql path made step 7's assertion vacuous for every run of this proof. Every catch here has to end in `Fail`,
+    // how a literal backspace in the psql path made the clean-up assertion vacuous for every run of this proof. Every catch here has to end in `Fail`,
     // `Say` or a rethrow, and a future one has to as well.
     const catches = (text: string): Array<{ line: number; body: string }> => {
       const found: Array<{ line: number; body: string }> = [];

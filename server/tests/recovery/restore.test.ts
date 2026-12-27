@@ -195,6 +195,23 @@ describe('a restore that works', () => {
     expect(fs.existsSync(record.names.aside_uploads_dir)).toBe(true);
   });
 
+  it('names the staging directory when it cannot be made, because the shell said only Permission denied', async () => {
+    // Run 51983285715, stage 7: the record said `restore-documents: cannot create the destination /c/ProgramData/Kelancare/Recovery/restore/
+    // 20261226t174533z-documents` - the right path, and no reason. The directory is made here first, in Node, so the next run gets this side's error
+    // (with its code) rather than the shell's bare one, and the reason is its own so it cannot be mistaken for a documents failure.
+    // A file where this restore's staging directory belongs, so the journal (which lives beside it) still writes and only the staging mkdir fails.
+    fs.mkdirSync(path.join(dataRoot, 'Recovery', 'restore'), { recursive: true });
+    fs.writeFileSync(path.join(dataRoot, 'Recovery', 'restore', '20261225t210000z-documents'), 'a file where the staging directory should be\n');
+    const run = harness();
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.phase).toBe('failed');
+    expect(record.reason_code).toBe('staging');
+    expect(record.detail).toContain(path.join(dataRoot, 'Recovery', 'restore'));
+    // And the script was never asked to make a directory this side already knows it cannot make.
+    expect(run.children.filter((child) => (child.args ?? []).some((arg) => String(arg).includes('restore-documents')))).toHaveLength(0);
+  });
+
   it('unfreezes the copy it keeps, so the way back is a database and not a file', async () => {
     // The freeze travels with the database it was set on: without this the aside copy answers "not currently accepting connections", which a real
     // server did. The way back has to be readable by whoever needs it.
@@ -307,6 +324,30 @@ describe('a restore that works', () => {
     expect(record.phase).toBe('completed');
     expect(record.pre_restore_backup?.outcome).toBe('failed');
     expect(record.pre_restore_backup?.reason).toBe('backup-target');
+  });
+
+  it('gives the directory that takes the name the permissions of the one that left it, and will not call the swap done when it cannot', async () => {
+    // Run 52097131589: the restore completed, and the clinic could not save a document afterwards - `/health/ready` answered `failing:["storage"]` for
+    // three minutes because the staged directory carried Recovery's entries and not the installation's `Uploads` set. The swap now copies the DACL from
+    // the directory it renamed aside, and a copy that does not land is a failed restore with its own reason rather than a completed one.
+    const run = harness();
+    const { record } = await runRestore(run.deps, input);
+    const acl = run.children.find((child) => child.file === 'powershell.exe');
+    expect(acl).toBeDefined();
+    const command = String(acl?.args.join(' '));
+    expect(command).toContain(record.names.aside_uploads_dir);
+    expect(command).toContain(record.names.uploads_dir);
+    expect(record.steps.map((entry) => entry.name)).toContain('documents-permissions');
+
+    const refused = harness({
+      child: (child) =>
+        child.file === 'powershell.exe' ? { code: 3, timedOut: false, stdout: '', stderr: 'the DACL did not land on the directory that took the name\n' } : undefined,
+    });
+    const failed = await runRestore(refused.deps, input);
+    expect(failed.record.reason_code).toBe('documents-acl');
+    expect(failed.record.detail).toContain('did not land');
+    // Not recorded as swapped: the documents are in place and the clinic cannot write them, which is not the same fact.
+    expect(failed.record.steps.map((entry) => entry.name)).not.toContain('documents-swapped');
   });
 
   it('counts the documents that arrived after the backup, before they are moved aside', async () => {

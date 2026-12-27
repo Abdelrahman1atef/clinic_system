@@ -144,6 +144,17 @@ function Set-DirectoryAcl {
   if ($result.Code -ne 0) { throw ('icacls ' + $Path + ' failed: ' + $result.Output) }
 }
 
+# The same grants, added to a directory that already exists rather than set on one that is about to be made. `Set-DirectoryAcl` replaces the whole
+# ACL, which is right for a directory this installer owns and wrong for `Recovery\published` and `Recovery\requests`: those carry the API's and the
+# worker's grants and a replace would take them away. `/grant:r` replaces the named principals' entries and leaves everyone else's alone.
+function Add-DirectoryAcl {
+  param([string]$Path, [string[]]$Grant)
+  $icaclsArgs = @($Path)
+  foreach ($entry in $Grant) { $icaclsArgs += '/grant:r'; $icaclsArgs += $entry }
+  $result = Invoke-Native -Exe 'icacls.exe' -ArgList $icaclsArgs -Quiet
+  if ($result.Code -ne 0) { throw ('icacls ' + $Path + ' failed: ' + $result.Output) }
+}
+
 function Get-DotEnvValue {
   param([string]$Path, [string]$Key)
   foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
@@ -442,6 +453,32 @@ try {
   Set-DirectoryAcl -Path $recoveryDir -Grant $ownGrants
   Set-DirectoryAcl -Path $backupsDir -Grant $ownGrants
 
+  # The grant above reaches children created *after* it. A directory that was already there - made by an earlier install, or by a first run that died
+  # halfway - keeps the ACL it inherited then, and the difference is invisible until something writes through it: the restore died at its documents
+  # stage because the service could create a directory in `Recovery` and could not create one inside `Recovery\restore`, which it had made itself on
+  # a run before the grant. So every subdirectory that exists now gets the same entries, additively.
+  foreach ($existing in @(Get-ChildItem -LiteralPath $recoveryDir -Directory -ErrorAction SilentlyContinue)) {
+    Add-DirectoryAcl -Path $existing.FullName -Grant $ownGrants
+  }
+  foreach ($existing in @(Get-ChildItem -LiteralPath $backupsDir -Directory -ErrorAction SilentlyContinue)) {
+    Add-DirectoryAcl -Path $existing.FullName -Grant $ownGrants
+  }
+
+  # The backup target: the disk the dumps and the documents are written to. Full control *with inheritance*, and the inheritance is the whole point.
+  # A grant at the top of the directory only - which is what a disk formatted elsewhere and handed to this script has - lets the account create a
+  # document and not replace one: rclone uploads by writing `x.partial` and renaming it over `x.age`, and a rename over an existing file needs delete
+  # on that file. The first nightly backup is then green and every one after it red once a document exists, which is a clinic believing it has backups.
+  # The same grant is on `Recovery` and `Backups` above for the same reason: this service owns what it writes there.
+  if ($TargetDir -ne '') {
+    if (-not (Test-Path -LiteralPath $TargetDir)) {
+      Fail 4 'the backup target to be there when the service is installed' $TargetDir 'The disk the backups are written to is not attached. Attaching it later leaves the account without the right to replace what it wrote, which is why this is checked here and not at the first backup.'
+    }
+    $targetGrants = @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
+    foreach ($granted in $RecoveryAccounts) { $targetGrants += ($granted + ':(OI)(CI)F') }
+    if ($installerAccount -ne '') { $targetGrants += ($installerAccount + ':(OI)(CI)F') }
+    Set-DirectoryAcl -Path $TargetDir -Grant $targetGrants
+  }
+
   # The three directories this service shares with the API: `Logs`, `Configuration` and `Uploads`. The set is `instance-acl.ps1`'s, which names
   # `clinic-api` and `clinic-worker` because they are on these directories and this script is not the only writer of them - a backup service that
   # could write the uploads could delete a patient's file and back up the absence, and a backup service that replaces the set could take the API's
@@ -452,6 +489,7 @@ catch {
   Fail 4 'the recovery directories to be given their permissions' ($_.Exception.Message) 'icacls needs an administrator to change these. If it says it cannot map the account, the service did not register in step 3.'
 }
 Say ('    ' + $recoveryDir + ', ' + $backupsDir + ': full control for ' + ($RecoveryAccounts -join ', '))
+if ($TargetDir -ne '') { Say ('    ' + $TargetDir + ': full control for the same account, inherited so the files it writes can be replaced') }
 Say ('    ' + $logsDir + ': modify for the same account')
 # What was granted, not what was meant to be: the read-only grants above are conditional on the directory existing, and a line that claims both either
 # way is a line that can be false.
