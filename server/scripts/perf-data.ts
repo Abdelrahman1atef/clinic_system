@@ -7,7 +7,8 @@ import { randomUUID } from 'crypto';
 import bcrypt from 'bcryptjs';
 import type { $Enums } from '@prisma/client';
 // 028: dev data tools span organisations — the audited bypass client (scripts are allow-listed); service calls run as the organisation.
-import prisma from '../src/config/db-bypass';
+// The audited bypass client: its queries are NOT filtered by the row-level policies, which is why it is not named `bypassPrisma` here.
+import { bypassDb as bypassPrisma } from '../src/config/db-bypass';
 import { runAsOrganization } from '../src/shared/request-context';
 import redis from '../src/config/redis';
 import { provisionDefaultRoles, syncCatalogue } from '../src/modules/permission/permission.service';
@@ -79,7 +80,7 @@ const random = createRng(2026);
 const pick = <T>(items: readonly T[]): T => pickWith(random, items);
 
 const roleIds = async (organization_id: string) => {
-  const roles = await prisma.role.findMany({ where: { organization_id, is_system: true }, select: { id: true, slug: true } });
+  const roles = await bypassPrisma.role.findMany({ where: { organization_id, is_system: true }, select: { id: true, slug: true } });
   return new Map(roles.map((r) => [r.slug, r.id]));
 };
 
@@ -88,9 +89,9 @@ const upsertUser = async (
   roles: Map<string, string>,
   user: { email: string; first: string; last: string; slug: string; provider?: boolean }
 ) => {
-  const existing = await prisma.user.findFirst({ where: { email: user.email } });
+  const existing = await bypassPrisma.user.findFirst({ where: { email: user.email } });
   if (existing) return existing.id;
-  const created = await prisma.user.create({
+  const created = await bypassPrisma.user.create({
     data: {
       organization_id: ctx.organization_id, branch_id: ctx.branch_id, email: user.email, password_hash: await bcrypt.hash(PILOT_PASSWORD, 10),
       first_name: user.first, last_name: user.last, is_provider: user.provider ?? false,
@@ -101,10 +102,10 @@ const upsertUser = async (
 };
 
 const batchWriterOf = (): BatchWriter => ({
-  invoiceCreateMany: (rows) => prisma.invoice.createMany({ data: rows as never }),
-  invoiceItemCreateMany: (rows) => prisma.invoiceItem.createMany({ data: rows as never }),
-  paymentCreateMany: (rows) => prisma.payment.createMany({ data: rows as never }),
-  creditNoteCreateMany: (rows) => prisma.creditNote.createMany({ data: rows as never }),
+  invoiceCreateMany: (rows) => bypassPrisma.invoice.createMany({ data: rows as never }),
+  invoiceItemCreateMany: (rows) => bypassPrisma.invoiceItem.createMany({ data: rows as never }),
+  paymentCreateMany: (rows) => bypassPrisma.payment.createMany({ data: rows as never }),
+  creditNoteCreateMany: (rows) => bypassPrisma.creditNote.createMany({ data: rows as never }),
 });
 
 /** Every patient this script creates — so a re-run (or a guard check) can tell "ours" from anything else. */
@@ -141,7 +142,7 @@ const seedAuditLogs = async (ctx: Pick<GenCtx, 'organization_id' | 'branch_id' |
       const createdAt = new Date(parseDate(ctx.today).getTime() - Math.round((written + i) * msPerEntry));
       rows[i] = auditLogRow(ctx, userIds, createdAt);
     }
-    await prisma.auditLog.createMany({ data: n === rows.length ? rows : rows.slice(0, n) });
+    await bypassPrisma.auditLog.createMany({ data: n === rows.length ? rows : rows.slice(0, n) });
     written += n;
   }
   return written - from;
@@ -153,17 +154,17 @@ async function generate(ctx: GenCtx, doctors: string[], userIds: string[]) {
 
   const services = await Promise.all(
     ['Composite filling', 'Scaling', 'Root canal', 'Crown', 'Extraction', 'Cleaning'].map((name, i) =>
-      prisma.service.create({ data: { branch_id: ctx.branch_id, organization_id: ctx.organization_id, name, duration: 30, default_price: 120 + i * 80 } })
+      bypassPrisma.service.create({ data: { branch_id: ctx.branch_id, organization_id: ctx.organization_id, name, duration: 30, default_price: 120 + i * 80 } })
     )
   );
-  const insurer = await prisma.insuranceCompany.create({ data: { organization_id: ctx.organization_id, name: 'Pilot Insurance' } });
+  const insurer = await bypassPrisma.insuranceCompany.create({ data: { organization_id: ctx.organization_id, name: 'Pilot Insurance' } });
 
   console.log(`patients: ${VOLUME.patients}`);
   const seeded = await timed('seed patients', async () => {
     const patients = Array.from({ length: VOLUME.patients }, (_, i) =>
       patientRow(ctx, i + 1, new Date(parseDate(addDays(ctx.today, -Math.floor(random() * VOLUME.days))).getTime() + 9 * 60 * 60_000), { numberWidth: 6 })
     );
-    await writeInChunks(patients, (rows) => prisma.patient.createMany({ data: rows }), 2_000);
+    await writeInChunks(patients, (rows) => bypassPrisma.patient.createMany({ data: rows }), 2_000);
     return patients;
   });
   console.log(`  ${seeded.ms} ms`);
@@ -189,7 +190,7 @@ async function generate(ctx: GenCtx, doctors: string[], userIds: string[]) {
         all.push(appointmentRow(ctx, counters, booking));
       }
     }
-    await writeInChunks(all, (rows) => prisma.appointment.createMany({ data: rows }), 2_000);
+    await writeInChunks(all, (rows) => bypassPrisma.appointment.createMany({ data: rows }), 2_000);
 
     const firstSeen = new Set<string>();
     const completed = all
@@ -200,7 +201,7 @@ async function generate(ctx: GenCtx, doctors: string[], userIds: string[]) {
         firstSeen.add(a.patient_id);
         return encounterRow(ctx, counters, a, category);
       });
-    await writeInChunks(completed, (rows) => prisma.encounter.createMany({ data: rows }), 2_000);
+    await writeInChunks(completed, (rows) => bypassPrisma.encounter.createMany({ data: rows }), 2_000);
     return { appointments: all.length, visits: completed.length, completed };
   });
   console.log(`  ${appointmentsTimed.ms} ms (${appointmentsTimed.value.appointments} appointments, ${appointmentsTimed.value.visits} visits)`);
@@ -236,7 +237,7 @@ async function generate(ctx: GenCtx, doctors: string[], userIds: string[]) {
   const auditTimed = await timed('seed audit logs', () => seedAuditLogs(ctx, userIds, VOLUME.auditLogs));
   console.log(`  ${auditTimed.ms} ms`);
 
-  await prisma.$executeRaw`ANALYZE patients, appointments, encounters, invoices, invoice_items, payments, audit_logs`;
+  await bypassPrisma.$executeRaw`ANALYZE patients, appointments, encounters, invoices, invoice_items, payments, audit_logs`;
 
   return {
     patients: VOLUME.patients, appointments: appointmentsTimed.value.appointments, visits: appointmentsTimed.value.visits,
@@ -250,10 +251,10 @@ async function main() {
   if (!database || /_test$/i.test(database)) refuse(`database "${database}" — never a *_test database`);
 
   const dryRun = process.argv.includes('--dry-run');
-  const existing = await prisma.organization.findFirst({ where: { name: PILOT_ORG } });
+  const existing = await bypassPrisma.organization.findFirst({ where: { name: PILOT_ORG } });
   if (existing) {
-    const total = await prisma.patient.count({ where: { organization_id: existing.id } });
-    const sample = await prisma.patient.findMany({ where: { organization_id: existing.id }, select: { patient_number: true }, take: 50 });
+    const total = await bypassPrisma.patient.count({ where: { organization_id: existing.id } });
+    const sample = await bypassPrisma.patient.findMany({ where: { organization_id: existing.id }, select: { patient_number: true }, take: 50 });
     if (sample.some((p) => !isOurPatientNumber(p.patient_number))) {
       refuse(`organisation "${PILOT_ORG}" already holds patients this script did not create — never touched`);
     }
@@ -265,14 +266,14 @@ async function main() {
       // Patients/appointments/encounters/invoices/payments are generated in one pass before the (far slower)
       // audit logs — so reaching the patient target means every one of those is complete. Only the audit logs,
       // which `seedAuditLogs` can top up safely (no numbering/uniqueness to collide with), might still be short.
-      const auditCount = await prisma.auditLog.count({ where: { organization_id: existing.id } });
+      const auditCount = await bypassPrisma.auditLog.count({ where: { organization_id: existing.id } });
       if (auditCount >= VOLUME.auditLogs) {
         console.log(`"${PILOT_ORG}" is already fully generated (${total} patients, ${auditCount} audit log entries) — nothing written.`);
         return;
       }
       console.log(`"${PILOT_ORG}" already has ${total} patients but only ${auditCount} of ${VOLUME.auditLogs} audit log entries — resuming audit logs only.`);
-      const branch = await prisma.branch.findFirstOrThrow({ where: { organization_id: existing.id } });
-      const users = await prisma.user.findMany({ where: { organization_id: existing.id }, select: { id: true } });
+      const branch = await bypassPrisma.branch.findFirstOrThrow({ where: { organization_id: existing.id } });
+      const users = await bypassPrisma.user.findMany({ where: { organization_id: existing.id }, select: { id: true } });
       const resumeCtx: Pick<GenCtx, 'organization_id' | 'branch_id' | 'today'> = {
         organization_id: existing.id, branch_id: branch.id, today: nowInZone(existing.timezone).date,
       };
@@ -287,10 +288,10 @@ async function main() {
     return;
   }
 
-  const org = existing ?? (await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: PILOT_ORG, email: 'pilot@clinic.test', phone: '+966500099099', vat_rate: 15 } }));
+  const org = existing ?? (await bypassPrisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: PILOT_ORG, email: 'pilot@clinic.test', phone: '+966500099099', vat_rate: 15 } }));
   const branch =
-    (await prisma.branch.findFirst({ where: { organization_id: org.id } })) ??
-    (await prisma.branch.create({ data: { organization_id: org.id, name: 'Main', code: 'PLT-01', is_main: true, country: 'SA' } }));
+    (await bypassPrisma.branch.findFirst({ where: { organization_id: org.id } })) ??
+    (await bypassPrisma.branch.create({ data: { organization_id: org.id, name: 'Main', code: 'PLT-01', is_main: true, country: 'SA' } }));
   await runAsOrganization(org.id, async () => {
     await syncCatalogue();
     await provisionDefaultRoles(org.id);
@@ -320,7 +321,7 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    await bypassPrisma.$disconnect();
     redis.disconnect();
     setTimeout(() => process.exit(process.exitCode ?? 0), 200).unref();
   });

@@ -76,10 +76,31 @@ describe('layering (constitution VI)', () => {
   });
 
   it('keeps business logic out of controllers (no Prisma, no bcrypt, no jwt)', () => {
+    // By the name the file binds, not by the name the client usually has (#908). `import { bypassDb as owner }` then `owner.user.findMany` walked
+    // past the two-name list this used to be - and aliasing became the natural way to write it once the bypass module lost its default export.
+    const sanctioned = new Set(['withRequestOrganization']);
+    const clientNames = (content: string): string[] => {
+      const names: string[] = [];
+      for (const match of content.matchAll(/import\s+([^;]+?)\s+from\s*['"][^'"]*config\/(?:db|db-bypass)['"]/g)) {
+        const clause = match[1].trim();
+        if (!clause.startsWith('{')) {
+          const def = /^([A-Za-z_$][\w$]*)/.exec(clause);
+          if (def) names.push(def[1]);
+        }
+        const braces = /\{([^}]*)\}/.exec(clause);
+        if (braces) {
+          for (const part of braces[1].split(',').map((piece) => piece.trim()).filter(Boolean)) {
+            names.push(part.includes(' as ') ? part.split(' as ')[1].trim() : part);
+          }
+        }
+      }
+      return names.filter((name) => !sanctioned.has(name));
+    };
     const offenders: string[] = [];
     for (const file of walk(modulesDir).filter((f) => f.endsWith('.controller.ts'))) {
       const content = fs.readFileSync(file, 'utf8');
-      if (/bcrypt|jsonwebtoken|prisma\./.test(content)) offenders.push(rel(file));
+      const reaches = clientNames(content).some((name) => new RegExp(`(^|[^\\w$.])${name.replace(/\$/g, '\\$')}\\.`).test(content));
+      if (reaches || /bcrypt|jsonwebtoken|(?:bypass)?[Pp]risma\./.test(content)) offenders.push(rel(file));
     }
     expect(offenders).toEqual([]);
   });

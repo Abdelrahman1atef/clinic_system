@@ -39,11 +39,13 @@ const dataObject = (source: string, from: number): string => {
 };
 
 describe('every organisation is created with a currency and a country (#250)', () => {
-  it('has no prisma.organization.create call that omits either', () => {
+  it('has no client\'s organization.create call that omits either', () => {
     const offenders: string[] = [];
     for (const file of files(ROOT)) {
       const source = fs.readFileSync(file, 'utf8');
-      for (const match of source.matchAll(/prisma\.organization\.create\(\{\s*data:\s*\{/g)) {
+      // Name-agnostic on purpose (#908): `bypassPrisma.organization.create` creates a clinic too, and the rule is about the call, not about
+      // which client makes it. Naming `prisma.` here was a guard narrower than its own title.
+      for (const match of source.matchAll(/[A-Za-z_$][\w$]*\.organization\.create\(\{\s*data:\s*\{/g)) {
         const body = dataObject(source, match.index! + match[0].length - 1);
         if (!/\bcurrency\s*:/.test(body) || !/\bcountry\s*:/.test(body)) offenders.push(`${path.relative(ROOT, file)}: ${body.slice(0, 80)}`);
       }
@@ -95,7 +97,9 @@ describe('every organisation is created with a currency and a country (#250)', (
     // is files, not call sites: that file creates two organisations - the caller's and one whose operation must not be found - and moves the number by one.
     // 146 -> 147: 079 WP-04 T031-03 adds `tests/platform/installations.test.ts`, whose `clinic()` helper creates the clinics a registration names. It
     // passes `currency` and `country`, which is what this case is for - the count moves because a new call site exists, not because one broke the rule.
-    expect(sources.filter((source) => /prisma\.organization\.create\(\{\s*data:/.test(source)).length).toBe(154);
+    // 154 -> 155: the count is name-agnostic now, which moved it for two reasons rather than one - the bypass rename made two files visible again
+    // (`bypassPrisma.organization.create` in the seed scripts), and the pattern had been blind to `tests/rls/managed-owner.test.ts` since before it.
+    expect(sources.filter((source) => /[A-Za-z_$][\w$]*\.organization\.create\(\{\s*data:/.test(source)).length).toBe(155);
     // 147 -> 148: 079 WP-16 T100-02 adds `tests/accounting/stock-allocations.test.ts`, which creates the clinics whose shelves hold the stock it
     // reconciles. One file, so the count moves by one - it counts files, not call sites, and this file creates several clinics.
     // 148 -> 149: 079 WP-14 T092-03 adds `tests/notifications/preferences.test.ts`, which creates the clinics whose preferences must not leak into

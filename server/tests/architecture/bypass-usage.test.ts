@@ -1,4 +1,5 @@
 import fs from 'fs';
+import path from 'path';
 import { isAllowed, relative, sourceFiles, specifiersOf, srcDir } from './bypass-allowlist';
 
 /**
@@ -15,6 +16,37 @@ describe('bypass client usage (constitution 1.4.0)', () => {
       .filter((file) => specifiersOf(fs.readFileSync(file, 'utf8')).some(({ specifier }) => /(^|\/)(config\/db-bypass|shared\/bypass)$/.test(specifier)))
       .map(relative)
       .filter((file) => !isAllowed(file));
+    expect(offenders).toEqual([]);
+  });
+
+  it('names the bypass client at every import, so no file reads as the ordinary one (#902)', () => {
+    // `import prisma from '../../config/db-bypass'` was in 23 files: a reader saw the ordinary client's name on queries the row-level
+    // policies do not filter at all, which is how the next clinic-scoped query gets written through the client that skips the policies.
+    // The module no longer has a default export, so the first rule below is also a compile error; this keeps it that way, and the second
+    // rule catches an alias that hides the client even when the import is named.
+    const offenders: string[] = [];
+    // `src/` and the operator scripts alike: `lint-types` checks both, and a script that imports the bypass as `prisma` reads exactly as
+    // misleadingly as a module does.
+    const scriptsDir = path.resolve(__dirname, '../../scripts');
+    const files = [...sourceFiles(srcDir), ...(fs.existsSync(scriptsDir) ? sourceFiles(scriptsDir) : [])];
+    for (const file of files) {
+      const source = fs.readFileSync(file, 'utf8');
+      if (/import\s+[A-Za-z0-9_$]+\s*(?:,\s*\{[^}]*\})?\s*from\s*'[^']*db-bypass'/.test(source)) {
+        offenders.push(`${relative(file)}: a default import`);
+      }
+      // `import * as prisma from '...db-bypass'` compiles, reads exactly like the ordinary client, and is caught by neither of the two rules
+      // below unless it is named here - the reviewer's finding on this PR, and the same defect class as everything else tonight: a guard whose
+      // title is wider than what it checks.
+      for (const match of source.matchAll(/import\s+\*\s+as\s+([A-Za-z0-9_$]+)\s+from\s*'[^']*db-bypass'/g)) {
+        if (!/bypass/i.test(match[1])) offenders.push(`${relative(file)}: namespace import as ${match[1]}`);
+      }
+      for (const match of source.matchAll(/import\s*\{([^}]*)\}\s*from\s*'[^']*db-bypass'/g)) {
+        for (const part of match[1].split(',').map((piece) => piece.trim()).filter(Boolean)) {
+          const local = part.includes(' as ') ? part.split(' as ')[1].trim() : part;
+          if (!/bypass/i.test(local)) offenders.push(`${relative(file)}: ${local}`);
+        }
+      }
+    }
     expect(offenders).toEqual([]);
   });
 

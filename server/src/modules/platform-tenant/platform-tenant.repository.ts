@@ -1,6 +1,7 @@
 import { Prisma, type OrganizationStatus, type OrganizationType, type StatusCause } from '@prisma/client';
 // 028: cross-organisation by design — the audited bypass client (tests/architecture/bypass-usage.test.ts).
-import prisma from '../../config/db-bypass';
+// The audited bypass client: its queries are NOT filtered by the row-level policies, which is why it is not named `bypassPrisma` here.
+import { bypassDb as bypassPrisma } from '../../config/db-bypass';
 
 /**
  * 027 (contracts/platform-api.md *Operate*, MVP v1.22 §25 P1, FR-027–FR-031): what the operator console reads about
@@ -72,34 +73,34 @@ const SELECT_ROW = Prisma.sql`
     ) u ON true`;
 
 export const listForPlatform = (filters: TenantFilters, skip: number, take: number) =>
-  prisma.$queryRaw<TenantRowRecord[]>`${SELECT_ROW} ${whereOf(filters)} ORDER BY o."created_at" DESC, o."id" DESC LIMIT ${take} OFFSET ${skip}`;
+  bypassPrisma.$queryRaw<TenantRowRecord[]>`${SELECT_ROW} ${whereOf(filters)} ORDER BY o."created_at" DESC, o."id" DESC LIMIT ${take} OFFSET ${skip}`;
 
 export const countForPlatform = async (filters: TenantFilters): Promise<number> => {
-  const rows = await prisma.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS "count" FROM "organizations" o ${whereOf(filters)}`;
+  const rows = await bypassPrisma.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS "count" FROM "organizations" o ${whereOf(filters)}`;
   return rows[0]?.count ?? 0;
 };
 
 export const findRowForPlatform = async (id: string): Promise<TenantRowRecord | null> => {
-  const rows = await prisma.$queryRaw<TenantRowRecord[]>`${SELECT_ROW} WHERE o."id" = ${id}::uuid`;
+  const rows = await bypassPrisma.$queryRaw<TenantRowRecord[]>`${SELECT_ROW} WHERE o."id" = ${id}::uuid`;
   return rows[0] ?? null;
 };
 
 export const findProfile = (id: string) =>
-  prisma.organization.findUnique({
+  bypassPrisma.organization.findUnique({
     where: { id },
     select: { email: true, phone: true, currency: true, timezone: true, locale: true, status_changed_at: true, status_cause: true, trial_ends_at: true, plan: { select: { id: true, code: true, name: true, name_ar: true, limits: true } } },
   });
 
 /** The Owners of a clinic, by name and e-mail (a clinic's staff metadata, not patient data). */
 export const findOwners = (organization_id: string) =>
-  prisma.user.findMany({
+  bypassPrisma.user.findMany({
     where: { organization_id, status: 'active', user_roles: { some: { role: { slug: 'owner' } } } },
     select: { first_name: true, last_name: true, email: true },
     orderBy: { created_at: 'asc' },
   });
 
 export const findStaff = (organization_id: string) =>
-  prisma.user.findMany({
+  bypassPrisma.user.findMany({
     where: { organization_id },
     select: {
       id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, email: true, status: true, last_login_at: true, identity_id: true,
@@ -111,14 +112,14 @@ export const findStaff = (organization_id: string) =>
   });
 
 export const findBranches = (organization_id: string) =>
-  prisma.branch.findMany({
+  bypassPrisma.branch.findMany({
     where: { organization_id },
     select: { id: true, name: true, name_ar: true, code: true, country: true, is_main: true, status: true },
     orderBy: [{ is_main: 'desc' }, { created_at: 'asc' }],
   });
 
 export const findStatusHistory = (organization_id: string) =>
-  prisma.organizationStatusChange.findMany({
+  bypassPrisma.organizationStatusChange.findMany({
     where: { organization_id },
     select: { from_status: true, to_status: true, reason: true, created_at: true, platform_admin: { select: { id: true, name: true } } },
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
@@ -126,29 +127,29 @@ export const findStatusHistory = (organization_id: string) =>
 
 /** Whether the clinic's Owner requires a second factor of everyone (the staff list's *required* state). */
 export const findMfaRequiredForAll = async (id: string): Promise<boolean> =>
-  (await prisma.organization.findUnique({ where: { id }, select: { mfa_required_for_all: true } }))?.mfa_required_for_all ?? false;
+  (await bypassPrisma.organization.findUnique({ where: { id }, select: { mfa_required_for_all: true } }))?.mfa_required_for_all ?? false;
 
-export const exists = async (id: string): Promise<boolean> => (await prisma.organization.count({ where: { id } })) > 0;
+export const exists = async (id: string): Promise<boolean> => (await bypassPrisma.organization.count({ where: { id } })) > 0;
 
 // ---- the overview ------------------------------------------------------------------------------------------------------
 
 export const countByStatusForPlatform = async (): Promise<Record<string, number>> => {
-  const groups = await prisma.organization.groupBy({ by: ['status'], _count: { _all: true } });
+  const groups = await bypassPrisma.organization.groupBy({ by: ['status'], _count: { _all: true } });
   return Object.fromEntries(groups.map((g) => [g.status, g._count._all]));
 };
 
-export const countCreatedSinceForPlatform = (since: Date) => prisma.organization.count({ where: { created_at: { gte: since } } });
+export const countCreatedSinceForPlatform = (since: Date) => bypassPrisma.organization.count({ where: { created_at: { gte: since } } });
 
 /** Messages created since `since`, per channel, across every clinic (counts only). */
 export const countMessagesSinceForPlatform = async (since: Date): Promise<Record<string, number>> => {
-  const groups = await prisma.message.groupBy({ by: ['channel'], where: { created_at: { gte: since } }, _count: { _all: true } });
+  const groups = await bypassPrisma.message.groupBy({ by: ['channel'], where: { created_at: { gte: since } }, _count: { _all: true } });
   return Object.fromEntries(groups.map((g) => [g.channel, g._count._all]));
 };
 
 // ---- the lifecycle (MVP v1.22 §25 P10–P14) ------------------------------------------------------------------------------
 
 export const findStatusOf = async (id: string): Promise<OrganizationStatus | null> =>
-  (await prisma.organization.findUnique({ where: { id }, select: { status: true } }))?.status ?? null;
+  (await bypassPrisma.organization.findUnique({ where: { id }, select: { status: true } }))?.status ?? null;
 
 /**
  * Moves the organisation to `to` and writes the history row in one transaction. The update is conditional on the status
@@ -171,7 +172,7 @@ export const applyStatusChange = (
   platform_admin_id: string | null,
   options: StatusChangeOptions = {}
 ): Promise<boolean> =>
-  prisma.$transaction(async (tx) => {
+  bypassPrisma.$transaction(async (tx) => {
     const cause = options.cause ?? 'operator';
     const at = options.at ?? new Date();
     const moved = await tx.organization.updateMany({
@@ -185,21 +186,21 @@ export const applyStatusChange = (
 
 /** Clinics still trialing whose trial ends in [from, before) - the overview tile *trials ending this week*. */
 export const countTrialsEnding = (from: Date, before: Date) =>
-  prisma.organization.count({ where: { status: 'trialing', trial_ends_at: { gte: from, lt: before } } });
+  bypassPrisma.organization.count({ where: { status: 'trialing', trial_ends_at: { gte: from, lt: before } } });
 
 /** The lifecycle facts the trial rules need: status, why, and when the trial ends. */
 export const findTrialState = (id: string) =>
-  prisma.organization.findUnique({ where: { id }, select: { status: true, status_cause: true, trial_ends_at: true, status_changed_at: true } });
+  bypassPrisma.organization.findUnique({ where: { id }, select: { status: true, status_cause: true, trial_ends_at: true, status_changed_at: true } });
 
 /** Moves the end of the trial (a trialing clinic extended in place). */
-export const setTrialEnd = (id: string, trial_ends_at: Date) => prisma.organization.update({ where: { id }, data: { trial_ends_at }, select: { id: true } });
+export const setTrialEnd = (id: string, trial_ends_at: Date) => bypassPrisma.organization.update({ where: { id }, data: { trial_ends_at }, select: { id: true } });
 
-export const findPlanByCode = (code: string) => prisma.plan.findFirst({ where: { code }, select: { id: true, code: true, status: true } });
+export const findPlanByCode = (code: string) => bypassPrisma.plan.findFirst({ where: { code }, select: { id: true, code: true, status: true } });
 
 /** Active clinic users who are not Owners — the sessions that end at once when the clinic is cancelled. */
 export const findNonOwnerUserIds = async (organization_id: string): Promise<string[]> =>
   (
-    await prisma.user.findMany({
+    await bypassPrisma.user.findMany({
       where: { organization_id, NOT: { user_roles: { some: { role: { slug: 'owner' } } } } },
       select: { id: true },
     })
@@ -207,17 +208,17 @@ export const findNonOwnerUserIds = async (organization_id: string): Promise<stri
 
 // ---- creating a clinic (MVP v1.22 §25 P15) -------------------------------------------------------------------------------
 
-export const slugTaken = async (slug: string): Promise<boolean> => (await prisma.organization.count({ where: { slug } })) > 0;
+export const slugTaken = async (slug: string): Promise<boolean> => (await bypassPrisma.organization.count({ where: { slug } })) > 0;
 
 export const ownerEmailTaken = async (email: string): Promise<boolean> =>
   // 035 (§6 rule 28): a person with this e-mail exists anywhere (e-mails are stored lower case).
-  (await prisma.identity.count({ where: { email: email.trim().toLowerCase() } })) > 0;
+  (await bypassPrisma.identity.count({ where: { email: email.trim().toLowerCase() } })) > 0;
 
-export const createOrganizationRow = (data: Prisma.OrganizationUncheckedCreateInput) => prisma.organization.create({ data });
+export const createOrganizationRow = (data: Prisma.OrganizationUncheckedCreateInput) => bypassPrisma.organization.create({ data });
 
 /** The first history row of a new clinic: `null -> active`, with the creating operator. */
 export const recordCreated = (organization_id: string, reason: string, platform_admin_id: string | null, to_status: OrganizationStatus = 'active') =>
-  prisma.organizationStatusChange.create({ data: { organization_id, from_status: null, to_status, reason, platform_admin_id } });
+  bypassPrisma.organizationStatusChange.create({ data: { organization_id, from_status: null, to_status, reason, platform_admin_id } });
 
 /**
  * Undoes a half-made clinic (the all-or-nothing rule): deletes every row that carries the organisation id, in as many
@@ -230,33 +231,33 @@ export const purgeOrganization = async (organization_id: string): Promise<void> 
     const failed: string[] = [];
     for (const delegate of pending) {
       try {
-        await (prisma as unknown as Record<string, { deleteMany: (a: unknown) => Promise<unknown> }>)[delegate].deleteMany({ where: { organization_id } });
+        await (bypassPrisma as unknown as Record<string, { deleteMany: (a: unknown) => Promise<unknown> }>)[delegate].deleteMany({ where: { organization_id } });
       } catch {
         failed.push(delegate);
       }
     }
     pending = failed;
   }
-  await prisma.organization.delete({ where: { id: organization_id } });
+  await bypassPrisma.organization.delete({ where: { id: organization_id } });
 };
 
 // ---- plan assignment (028 US3, MVP v1.23 §25 P34) ---------------------------------------------------------------------------
 
-export const findPlan = (id: string) => prisma.plan.findUnique({ where: { id }, select: { id: true, code: true, name: true, name_ar: true, status: true } });
+export const findPlan = (id: string) => bypassPrisma.plan.findUnique({ where: { id }, select: { id: true, code: true, name: true, name_ar: true, status: true } });
 
 export const findPlanId = async (organization_id: string): Promise<string | null> =>
-  (await prisma.organization.findUnique({ where: { id: organization_id }, select: { plan_id: true } }))?.plan_id ?? null;
+  (await bypassPrisma.organization.findUnique({ where: { id: organization_id }, select: { plan_id: true } }))?.plan_id ?? null;
 
 /** Moves the clinic to the plan and writes the history row in one transaction; null when the clinic's plan moved first. */
 export const applyPlanChange = (organization_id: string, from_plan_id: string, to_plan_id: string, reason: string, platform_admin_id: string | null) =>
-  prisma.$transaction(async (tx) => {
+  bypassPrisma.$transaction(async (tx) => {
     const moved = await tx.organization.updateMany({ where: { id: organization_id, plan_id: from_plan_id }, data: { plan_id: to_plan_id } });
     if (moved.count !== 1) return null;
     return tx.organizationPlanChange.create({ data: { organization_id, from_plan_id, to_plan_id, reason, platform_admin_id } });
   });
 
 export const findPlanHistory = (organization_id: string) =>
-  prisma.organizationPlanChange.findMany({
+  bypassPrisma.organizationPlanChange.findMany({
     where: { organization_id },
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
     take: 100,

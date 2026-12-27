@@ -2,7 +2,8 @@
 // `leads.organization_id` is only the conversion link) - the audited bypass client. The personal fields live here and are
 // blanked by erasure / anonymisation; nothing in these tables is patient data.
 import type { DemoStatus, LeadEventKind, LeadStatus, Prisma } from '@prisma/client';
-import prisma from '../../config/db-bypass';
+// The audited bypass client: its queries are NOT filtered by the row-level policies, which is why it is not named `prisma` here.
+import { bypassDb as bypassPrisma } from '../../config/db-bypass';
 
 export const PAGE_MAX = 100;
 
@@ -52,22 +53,22 @@ const LIST_SELECT = {
 } satisfies Prisma.LeadSelect;
 
 export const list = (f: LeadFilters, skip: number, take: number) =>
-  prisma.lead.findMany({ where: whereOf(f), orderBy: [{ last_activity_at: 'desc' }, { id: 'asc' }], skip, take, select: LIST_SELECT });
+  bypassPrisma.lead.findMany({ where: whereOf(f), orderBy: [{ last_activity_at: 'desc' }, { id: 'asc' }], skip, take, select: LIST_SELECT });
 
-export const count = (f: LeadFilters) => prisma.lead.count({ where: whereOf(f) });
+export const count = (f: LeadFilters) => bypassPrisma.lead.count({ where: whereOf(f) });
 
 export const adminNames = async (ids: string[]): Promise<Map<string, string>> => {
   if (ids.length === 0) return new Map();
-  const rows = await prisma.platformAdmin.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
+  const rows = await bypassPrisma.platformAdmin.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
   return new Map(rows.map((r) => [r.id, r.name]));
 };
 
-export const activeAdmin = async (id: string): Promise<boolean> => (await prisma.platformAdmin.count({ where: { id, status: 'active' } })) > 0;
+export const activeAdmin = async (id: string): Promise<boolean> => (await bypassPrisma.platformAdmin.count({ where: { id, status: 'active' } })) > 0;
 
-export const findById = (id: string) => prisma.lead.findUnique({ where: { id } });
+export const findById = (id: string) => bypassPrisma.lead.findUnique({ where: { id } });
 
 export const findDetail = (id: string) =>
-  prisma.lead.findUnique({
+  bypassPrisma.lead.findUnique({
     where: { id },
     include: {
       specialty: { select: { id: true, slug: true, name: true, name_ar: true } },
@@ -79,44 +80,44 @@ export const findDetail = (id: string) =>
 
 /** Open (not won / lost), un-erased, un-merged leads with this normalised e-mail, oldest first. */
 export const findOpenByEmail = (email_normalized: string) =>
-  prisma.lead.findFirst({
+  bypassPrisma.lead.findFirst({
     where: { email_normalized, erased_at: null, merged_into_id: null, status: { notIn: ['won', 'lost'] } },
     orderBy: { created_at: 'asc' },
   });
 
 export const findOpenByPhone = (phone_e164: string) =>
-  prisma.lead.findFirst({
+  bypassPrisma.lead.findFirst({
     where: { phone_e164, erased_at: null, merged_into_id: null, status: { notIn: ['won', 'lost'] } },
     orderBy: { created_at: 'asc' },
   });
 
-export const create = (data: Prisma.LeadUncheckedCreateInput) => prisma.lead.create({ data });
+export const create = (data: Prisma.LeadUncheckedCreateInput) => bypassPrisma.lead.create({ data });
 
-export const update = (id: string, data: Prisma.LeadUncheckedUpdateInput) => prisma.lead.update({ where: { id }, data });
+export const update = (id: string, data: Prisma.LeadUncheckedUpdateInput) => bypassPrisma.lead.update({ where: { id }, data });
 
 export const addEvent = (lead_id: string, kind: LeadEventKind, payload: Prisma.InputJsonValue, platform_admin_id: string | null) =>
-  prisma.leadEvent.create({ data: { lead_id, kind, payload, platform_admin_id } });
+  bypassPrisma.leadEvent.create({ data: { lead_id, kind, payload, platform_admin_id } });
 
-export const touch = (id: string, at: Date) => prisma.lead.update({ where: { id }, data: { last_activity_at: at } });
+export const touch = (id: string, at: Date) => bypassPrisma.lead.update({ where: { id }, data: { last_activity_at: at } });
 
 // ---- requests and demos ----------------------------------------------------------------------------------------------------
 
 export const findRequest = (lead_id: string, specialty_id: string) =>
-  prisma.specialtyRequest.findFirst({ where: { lead_id, specialty_id } });
+  bypassPrisma.specialtyRequest.findFirst({ where: { lead_id, specialty_id } });
 
-export const createRequest = (data: Prisma.SpecialtyRequestUncheckedCreateInput) => prisma.specialtyRequest.create({ data });
+export const createRequest = (data: Prisma.SpecialtyRequestUncheckedCreateInput) => bypassPrisma.specialtyRequest.create({ data });
 
-export const updateRequest = (id: string, data: Prisma.SpecialtyRequestUncheckedUpdateInput) => prisma.specialtyRequest.update({ where: { id }, data });
+export const updateRequest = (id: string, data: Prisma.SpecialtyRequestUncheckedUpdateInput) => bypassPrisma.specialtyRequest.update({ where: { id }, data });
 
-export const createDemo = (data: Prisma.DemoRequestUncheckedCreateInput) => prisma.demoRequest.create({ data });
+export const createDemo = (data: Prisma.DemoRequestUncheckedCreateInput) => bypassPrisma.demoRequest.create({ data });
 
-export const findDemo = (id: string) => prisma.demoRequest.findUnique({ where: { id } });
+export const findDemo = (id: string) => bypassPrisma.demoRequest.findUnique({ where: { id } });
 
-export const updateDemo = (id: string, data: { status: DemoStatus; scheduled_at?: Date | null }) => prisma.demoRequest.update({ where: { id }, data });
+export const updateDemo = (id: string, data: { status: DemoStatus; scheduled_at?: Date | null }) => bypassPrisma.demoRequest.update({ where: { id }, data });
 
-export const specialtyExists = async (id: string): Promise<boolean> => (await prisma.specialty.count({ where: { id } })) > 0;
+export const specialtyExists = async (id: string): Promise<boolean> => (await bypassPrisma.specialty.count({ where: { id } })) > 0;
 
-export const regionExists = async (id: string): Promise<boolean> => (await prisma.bodyRegion.count({ where: { id } })) > 0;
+export const regionExists = async (id: string): Promise<boolean> => (await bypassPrisma.bodyRegion.count({ where: { id } })) > 0;
 
 // ---- merge -----------------------------------------------------------------------------------------------------------------
 
@@ -127,7 +128,7 @@ export const PERSONAL_BLANK = {
 
 /** Moves the loser's requests, demos and events to the survivor and blanks the loser, all in one transaction. */
 export const merge = (survivorId: string, loserId: string, survivorPatch: Prisma.LeadUncheckedUpdateInput) =>
-  prisma.$transaction(async (tx) => {
+  bypassPrisma.$transaction(async (tx) => {
     const loserRequests = await tx.specialtyRequest.findMany({ where: { lead_id: loserId } });
     for (const request of loserRequests) {
       const twin = request.specialty_id ? await tx.specialtyRequest.findFirst({ where: { lead_id: survivorId, specialty_id: request.specialty_id } }) : null;
@@ -157,7 +158,7 @@ export const merge = (survivorId: string, loserId: string, survivorPatch: Prisma
  * of its timeline go; source, specialty, country, dates and status stay for counts. Consents are kept as times only.
  */
 export const scrub = (id: string, at: Date, kind: 'erased' | 'anonymised', by: string | null) =>
-  prisma.$transaction(async (tx) => {
+  bypassPrisma.$transaction(async (tx) => {
     await tx.lead.update({
       where: { id },
       data: { ...PERSONAL_BLANK, consent_text_version: null, assigned_to: null, entered_by: null, review_flag: false, erased_at: at },
@@ -170,17 +171,17 @@ export const scrub = (id: string, at: Date, kind: 'erased' | 'anonymised', by: s
   });
 
 export const findDueForAnonymisation = (before: Date) =>
-  prisma.lead.findMany({ where: { organization_id: null, erased_at: null, merged_into_id: null, last_activity_at: { lt: before } }, select: { id: true } });
+  bypassPrisma.lead.findMany({ where: { organization_id: null, erased_at: null, merged_into_id: null, last_activity_at: { lt: before } }, select: { id: true } });
 
 /** Un-erased leads without a clinic whose last activity falls between `from` (inclusive) and `to` (exclusive). */
 export const countCreatedSince = (since: Date) =>
-  prisma.lead.count({ where: { merged_into_id: null, erased_at: null, created_at: { gte: since } } });
+  bypassPrisma.lead.count({ where: { merged_into_id: null, erased_at: null, created_at: { gte: since } } });
 
 export const countActivityBetween = (from: Date, to: Date) =>
-  prisma.lead.count({ where: { organization_id: null, erased_at: null, merged_into_id: null, last_activity_at: { gte: from, lt: to } } });
+  bypassPrisma.lead.count({ where: { organization_id: null, erased_at: null, merged_into_id: null, last_activity_at: { gte: from, lt: to } } });
 
 export const findActivityBetween = (from: Date, to: Date) =>
-  prisma.lead.findMany({
+  bypassPrisma.lead.findMany({
     where: { organization_id: null, erased_at: null, merged_into_id: null, last_activity_at: { gte: from, lt: to } },
     orderBy: { last_activity_at: 'asc' },
     select: { id: true, name: true, clinic_name: true, source: true, status: true, last_activity_at: true },
@@ -188,13 +189,13 @@ export const findActivityBetween = (from: Date, to: Date) =>
 
 // ---- conversion ------------------------------------------------------------------------------------------------------------
 
-export const findByOrganization = (organization_id: string) => prisma.lead.findFirst({ where: { organization_id } });
+export const findByOrganization = (organization_id: string) => bypassPrisma.lead.findFirst({ where: { organization_id } });
 
 // ---- progress notices ------------------------------------------------------------------------------------------------------
 
 /** Requests to be notified about one specialty, from leads that agreed to progress notices and have not withdrawn. */
 export const findNotifiable = (specialty_id: string) =>
-  prisma.specialtyRequest.findMany({
+  bypassPrisma.specialtyRequest.findMany({
     where: {
       specialty_id,
       notify_on_progress: true,
@@ -204,9 +205,9 @@ export const findNotifiable = (specialty_id: string) =>
   });
 
 export const noticesSent = (lead_ids: string[], specialty_id: string, status: string) =>
-  prisma.leadEvent.findMany({
+  bypassPrisma.leadEvent.findMany({
     where: { lead_id: { in: lead_ids }, kind: 'request', AND: [{ payload: { path: ['notified_specialty'], equals: specialty_id } }, { payload: { path: ['notified_status'], equals: status } }] },
     select: { lead_id: true },
   });
 
-export const specialtyForNotice = (id: string) => prisma.specialty.findUnique({ where: { id }, select: { id: true, slug: true, name: true, name_ar: true, status: true } });
+export const specialtyForNotice = (id: string) => bypassPrisma.specialty.findUnique({ where: { id }, select: { id: true, slug: true, name: true, name_ar: true, status: true } });

@@ -7,7 +7,8 @@ import { randomUUID } from 'crypto';
 import bcrypt from 'bcryptjs';
 import type { $Enums } from '@prisma/client';
 // 028: dev data tools span organisations — the audited bypass client (scripts are allow-listed); service calls run as the organisation.
-import prisma from '../src/config/db-bypass';
+// The audited bypass client: its queries are NOT filtered by the row-level policies, which is why it is not named `bypassPrisma` here.
+import { bypassDb as bypassPrisma } from '../src/config/db-bypass';
 import { runAsOrganization } from '../src/shared/request-context';
 import redis from '../src/config/redis';
 import { provisionDefaultRoles, syncCatalogue } from '../src/modules/permission/permission.service';
@@ -93,23 +94,23 @@ const random = createRng(25);
 const pick = <T>(items: readonly T[]): T => pickWith(random, items);
 
 const batchWriterOf = (): BatchWriter => ({
-  invoiceCreateMany: (rows) => prisma.invoice.createMany({ data: rows as never }),
-  invoiceItemCreateMany: (rows) => prisma.invoiceItem.createMany({ data: rows as never }),
-  paymentCreateMany: (rows) => prisma.payment.createMany({ data: rows as never }),
-  creditNoteCreateMany: (rows) => prisma.creditNote.createMany({ data: rows as never }),
+  invoiceCreateMany: (rows) => bypassPrisma.invoice.createMany({ data: rows as never }),
+  invoiceItemCreateMany: (rows) => bypassPrisma.invoiceItem.createMany({ data: rows as never }),
+  paymentCreateMany: (rows) => bypassPrisma.payment.createMany({ data: rows as never }),
+  creditNoteCreateMany: (rows) => bypassPrisma.creditNote.createMany({ data: rows as never }),
 });
 
 // ---- people -------------------------------------------------------------------------------------------------------
 
 const roleIds = async (organization_id: string) => {
-  const roles = await prisma.role.findMany({ where: { organization_id, is_system: true }, select: { id: true, slug: true } });
+  const roles = await bypassPrisma.role.findMany({ where: { organization_id, is_system: true }, select: { id: true, slug: true } });
   return new Map(roles.map((r) => [r.slug, r.id]));
 };
 
 const upsertUser = async (ctx: Pick<Ctx, 'organization_id' | 'branch_id'>, roles: Map<string, string>, user: { email: string; first: string; last: string; first_ar?: string; last_ar?: string; slug: string; provider?: boolean }) => {
-  const existing = await prisma.user.findFirst({ where: { email: user.email } });
+  const existing = await bypassPrisma.user.findFirst({ where: { email: user.email } });
   if (existing) return existing.id;
-  const created = await prisma.user.create({
+  const created = await bypassPrisma.user.create({
     data: {
       organization_id: ctx.organization_id, branch_id: ctx.branch_id, email: user.email, password_hash: await bcrypt.hash(DEMO_PASSWORD, 10),
       first_name: user.first, last_name: user.last, first_name_ar: user.first_ar ?? null, last_name_ar: user.last_ar ?? null, is_provider: user.provider ?? false,
@@ -122,17 +123,17 @@ const upsertUser = async (ctx: Pick<Ctx, 'organization_id' | 'branch_id'>, roles
 // ---- the walk month -----------------------------------------------------------------------------------------------
 
 const seedWalk = async (dryRun: boolean) => {
-  const org = await prisma.organization.findFirst({ where: { name: DEMO_ORG } });
+  const org = await bypassPrisma.organization.findFirst({ where: { name: DEMO_ORG } });
   if (!org) refuse(`organisation "${DEMO_ORG}" not found — run \`npm run seed\` first`);
-  const branch = await prisma.branch.findFirst({ where: { organization_id: org!.id }, orderBy: [{ is_main: 'desc' }, { created_at: 'asc' }] });
-  const ownerRole = await prisma.role.findFirst({ where: { organization_id: org!.id, slug: 'owner' } });
-  const owner = ownerRole ? await prisma.userRole.findFirst({ where: { role_id: ownerRole.id }, select: { user_id: true } }) : null;
+  const branch = await bypassPrisma.branch.findFirst({ where: { organization_id: org!.id }, orderBy: [{ is_main: 'desc' }, { created_at: 'asc' }] });
+  const ownerRole = await bypassPrisma.role.findFirst({ where: { organization_id: org!.id, slug: 'owner' } });
+  const owner = ownerRole ? await bypassPrisma.userRole.findFirst({ where: { role_id: ownerRole.id }, select: { user_id: true } }) : null;
   if (!branch || !owner) refuse('the seeded organisation has no branch or owner — run `npm run seed` first');
   const ctx: Ctx = {
     organization_id: org!.id, branch_id: branch!.id, ownerId: owner!.user_id, timezone: org!.timezone || 'Asia/Riyadh', today: nowInZone(org!.timezone || 'Asia/Riyadh').date,
     prefix: 'DEMO-',
   };
-  if (await prisma.patient.findFirst({ where: { organization_id: ctx.organization_id, patient_number: 'DEMO-0001' } })) {
+  if (await bypassPrisma.patient.findFirst({ where: { organization_id: ctx.organization_id, patient_number: 'DEMO-0001' } })) {
     console.log('The demo month is already seeded (DEMO-0001 exists) — nothing written.');
     return;
   }
@@ -145,7 +146,7 @@ const seedWalk = async (dryRun: boolean) => {
 
   const counters = createCounters();
   const batchWriter = batchWriterOf();
-  await prisma.organization.update({ where: { id: ctx.organization_id }, data: { vat_rate: VAT_PCT } });
+  await bypassPrisma.organization.update({ where: { id: ctx.organization_id }, data: { vat_rate: VAT_PCT } });
   const roles = await roleIds(ctx.organization_id);
   const drSara = await upsertUser(ctx, roles, { email: 'sara.demo@clinic.com', first: 'Sara', last: 'Demo', first_ar: 'سارة', last_ar: 'التجريبية', slug: 'doctor', provider: true });
   const drOmar = await upsertUser(ctx, roles, { email: 'omar.demo@clinic.com', first: 'Omar', last: 'Demo', first_ar: 'عمر', last_ar: 'التجريبي', slug: 'doctor', provider: true });
@@ -154,9 +155,9 @@ const seedWalk = async (dryRun: boolean) => {
   await upsertUser(ctx, roles, { email: 'assistant.demo@clinic.com', first: 'Asma', last: 'Assistant', slug: 'assistant' });
   const doctors = [drSara, drOmar];
   const insurer =
-    (await prisma.insuranceCompany.findFirst({ where: { organization_id: ctx.organization_id, name: 'Demo Insurance' } })) ??
-    (await prisma.insuranceCompany.create({ data: { organization_id: ctx.organization_id, name: 'Demo Insurance', name_ar: 'تأمين تجريبي' } }));
-  const services = await prisma.service.findMany({ where: { branch_id: ctx.branch_id }, select: { id: true, name: true, default_price: true }, take: 6 });
+    (await bypassPrisma.insuranceCompany.findFirst({ where: { organization_id: ctx.organization_id, name: 'Demo Insurance' } })) ??
+    (await bypassPrisma.insuranceCompany.create({ data: { organization_id: ctx.organization_id, name: 'Demo Insurance', name_ar: 'تأمين تجريبي' } }));
+  const services = await bypassPrisma.service.findMany({ where: { branch_id: ctx.branch_id }, select: { id: true, name: true, default_price: true }, take: 6 });
   const priced = services.length
     ? services.map((s) => ({ id: s.id as string | null, name: s.name, cents: Math.max(5_000, Math.round(Number(s.default_price ?? 0) * 100)) }))
     : [{ id: null, name: 'Composite filling', cents: 30_000 }, { id: null, name: 'Scaling', cents: 20_000 }, { id: null, name: 'Root canal', cents: 90_000 }];
@@ -168,7 +169,7 @@ const seedWalk = async (dryRun: boolean) => {
     const registered = n <= 30 ? instant(ctx, addDays(ctx.today, -Math.floor((n - 1) * 1.5)), 9 * 60 + n) : instant(ctx, addDays(ctx.today, -400 + n), 10 * 60);
     return patientRow(ctx, n, registered, { noShows: n === 7 ? 4 : n === 12 ? 3 : 0 });
   });
-  await prisma.patient.createMany({ data: patients });
+  await bypassPrisma.patient.createMany({ data: patients });
   const phoneOf = new Map<string, string>(patients.map((p) => [p.id, p.phone]));
 
   // Appointments: six a day for the period (three per doctor), the past ones settled in a realistic mix with two never
@@ -200,7 +201,7 @@ const seedWalk = async (dryRun: boolean) => {
     appointmentRow(ctx, counters, { day: addDays(ctx.today, 3), minutes: 12 * 60, status: 'scheduled', provider_id: drOmar, patient_id: patients[6].id, rebooked_from: missed.id }),
     appointmentRow(ctx, counters, { day: addDays(ctx.today, -9), minutes: 17 * 60, status: 'no_show', provider_id: drSara, patient_id: patients[6].id })
   );
-  await prisma.appointment.createMany({ data: appointments });
+  await bypassPrisma.appointment.createMany({ data: appointments });
 
   // Visits of the completed appointments (a patient's first is a new consultation); reminders for two thirds of the past
   // appointments (one failed — not counted).
@@ -213,11 +214,11 @@ const seedWalk = async (dryRun: boolean) => {
       seen.add(a.patient_id);
       return encounterRow(ctx, counters, a, category);
     });
-  await prisma.encounter.createMany({ data: encounters });
+  await bypassPrisma.encounter.createMany({ data: encounters });
   const reminders = appointments
     .filter((a, i) => a.date.getTime() <= parseDate(ctx.today).getTime() && i % 3 !== 0)
     .map((a, i) => reminderRow(ctx, a, phoneOf.get(a.patient_id) ?? '', i === 0 ? 'failed' : pick(['sent', 'delivered', 'read'] as const)));
-  await prisma.message.createMany({ data: reminders });
+  await bypassPrisma.message.createMany({ data: reminders });
 
   // Invoices: one per visit (a consultation line on new consultations), every method, part payments, a refund, a credit
   // note; insured patients (every fifth) share with the insurer.
@@ -240,7 +241,7 @@ const seedWalk = async (dryRun: boolean) => {
   });
   // Treatment plans of each doctor, invoiced whole (attributed to the plan's provider) and part paid.
   for (const [k, provider_id] of doctors.entries()) {
-    const plan = await prisma.treatmentPlan.create({
+    const plan = await bypassPrisma.treatmentPlan.create({
       data: {
         branch_id: ctx.branch_id, organization_id: ctx.organization_id, patient_id: patients[20 + k].id, provider_id, plan_number: `DEMO-TP-${pad(k + 1, 3)}`,
         title: k ? 'Implant and crown' : 'Full-mouth restoration', status: 'accepted', total_estimated: k ? '4500.00' : '3200.00', total_final: k ? '4500.00' : '3200.00',
@@ -267,7 +268,7 @@ const seedWalk = async (dryRun: boolean) => {
   const owed = [...batch.insurerOwed.entries()].slice(0, 4);
   const allocated = owed.reduce((s, [, cents]) => s + Math.round(cents / 2), 0);
   const ipDay = addDays(ctx.today, -4);
-  const first = await prisma.insurerPayment.create({
+  const first = await bypassPrisma.insurerPayment.create({
     data: {
       organization_id: ctx.organization_id, branch_id: ctx.branch_id, insurance_company_id: insurer.id, payment_number: 'DEMO-IP-0001', amount: money(allocated + 50_000),
       payment_date: parseDate(ipDay), method: 'bank_transfer', received_by: ctx.ownerId,
@@ -275,10 +276,10 @@ const seedWalk = async (dryRun: boolean) => {
   });
   for (const [invoice_id, cents] of owed) {
     const part = Math.round(cents / 2);
-    await prisma.insurerPaymentAllocation.create({ data: { insurer_payment_id: first.id, invoice_id, amount: money(part) } });
-    const invoice = await prisma.invoice.findUniqueOrThrow({ where: { id: invoice_id } });
+    await bypassPrisma.insurerPaymentAllocation.create({ data: { insurer_payment_id: first.id, invoice_id, amount: money(part) } });
+    const invoice = await bypassPrisma.invoice.findUniqueOrThrow({ where: { id: invoice_id } });
     const insurerBalance = Math.round(Number(invoice.insurer_balance) * 100) - part;
-    await prisma.invoice.update({
+    await bypassPrisma.invoice.update({
       where: { id: invoice_id },
       data: {
         insurer_paid: money(Math.round(Number(invoice.insurer_paid) * 100) + part), insurer_balance: money(insurerBalance),
@@ -286,7 +287,7 @@ const seedWalk = async (dryRun: boolean) => {
       },
     });
   }
-  await prisma.insurerPayment.create({
+  await bypassPrisma.insurerPayment.create({
     data: {
       organization_id: ctx.organization_id, branch_id: ctx.branch_id, insurance_company_id: insurer.id, payment_number: 'DEMO-IP-0002', amount: '750.00',
       payment_date: parseDate(ctx.today), method: 'cheque', received_by: ctx.ownerId,
@@ -310,14 +311,14 @@ const seedVolume = async (ctx: Ctx, doctors: string[]) => {
   const batchWriter = batchWriterOf();
   const services = await Promise.all(
     ['Composite filling', 'Scaling', 'Root canal', 'Crown', 'Extraction'].map((name, i) =>
-      prisma.service.create({ data: { branch_id: ctx.branch_id, organization_id: ctx.organization_id, name, duration: 30, default_price: 150 + i * 100 } })
+      bypassPrisma.service.create({ data: { branch_id: ctx.branch_id, organization_id: ctx.organization_id, name, duration: 30, default_price: 150 + i * 100 } })
     )
   );
-  const insurer = await prisma.insuranceCompany.create({ data: { organization_id: ctx.organization_id, name: 'Volume Insurance' } });
+  const insurer = await bypassPrisma.insuranceCompany.create({ data: { organization_id: ctx.organization_id, name: 'Volume Insurance' } });
 
   console.log(`patients: ${VOLUME.patients}`);
   const patients = Array.from({ length: VOLUME.patients }, (_, i) => patientRow(ctx, i + 1, instant(ctx, addDays(ctx.today, -Math.floor(random() * 730)), 9 * 60)));
-  await inChunks(patients, (rows) => prisma.patient.createMany({ data: rows }));
+  await inChunks(patients, (rows) => bypassPrisma.patient.createMany({ data: rows }));
   const patientIds = patients.map((p) => p.id);
   const phoneOf = new Map<string, string>(patients.map((p) => [p.id, p.phone]));
   patients.length = 0;
@@ -341,17 +342,17 @@ const seedVolume = async (ctx: Ctx, doctors: string[]) => {
     rows.forEach((row, i) => {
       if (row.status === 'cancelled' && i + 1 < rows.length && i % 30 === 0) rows[i + 1].rescheduled_from = row.id;
     });
-    await prisma.appointment.createMany({ data: rows });
+    await bypassPrisma.appointment.createMany({ data: rows });
     for (const row of rows) {
       if (row.status === 'completed') completed.push({ id: row.id, patient_id: row.patient_id, provider_id: row.provider_id, date: row.date });
       if (d > 0 && random() < 0.5) reminders.push(reminderRow(ctx, row, phoneOf.get(row.patient_id) ?? '', 'delivered'));
     }
     if (reminders.length >= CHUNK) {
-      await prisma.message.createMany({ data: reminders });
+      await bypassPrisma.message.createMany({ data: reminders });
       reminders = [];
     }
   }
-  if (reminders.length) await prisma.message.createMany({ data: reminders });
+  if (reminders.length) await bypassPrisma.message.createMany({ data: reminders });
 
   console.log(`visits: ${completed.length}`);
   const encounters = completed.map((a) => {
@@ -359,7 +360,7 @@ const seedVolume = async (ctx: Ctx, doctors: string[]) => {
     firstSeen.add(a.patient_id);
     return encounterRow(ctx, counters, a, category);
   });
-  await inChunks(encounters, (rows) => prisma.encounter.createMany({ data: rows }));
+  await inChunks(encounters, (rows) => bypassPrisma.encounter.createMany({ data: rows }));
 
   // 20 000 invoices: the visits first, then manual invoices to make up the number; payments for most, some refunds and
   // credit notes, every tenth insured.
@@ -389,7 +390,7 @@ const seedVolume = async (ctx: Ctx, doctors: string[]) => {
     amount: money(50_000 + Math.floor(random() * 200_000)), payment_date: parseDate(addDays(ctx.today, -Math.floor(random() * 365))), method: 'bank_transfer' as const,
     received_by: ctx.ownerId,
   }));
-  await prisma.insurerPayment.createMany({ data: insurerPayments });
+  await bypassPrisma.insurerPayment.createMany({ data: insurerPayments });
 };
 
 type PlanRow = { 'QUERY PLAN': string };
@@ -407,10 +408,10 @@ const explainWindow = (ctx: Ctx, window: string, fromDay: string, toDay: string)
   const from = parseDate(fromDay);
   const to = parseDate(addDays(toDay, 1));
   return [
-    planOf(`${window}: payments by payment date`, prisma.$queryRaw<PlanRow[]>`EXPLAIN SELECT sum(p.amount) FROM payments p WHERE p.organization_id = ${ctx.organization_id}::uuid AND p.payment_date >= ${from} AND p.payment_date < ${to}`),
-    planOf(`${window}: invoices by issue time`, prisma.$queryRaw<PlanRow[]>`EXPLAIN SELECT sum(i.total) FROM invoices i WHERE i.organization_id = ${ctx.organization_id}::uuid AND i.issued_at >= ${from} AND i.issued_at < ${to}`),
-    planOf(`${window}: credit notes by time`, prisma.$queryRaw<PlanRow[]>`EXPLAIN SELECT sum(c.patient_amount) FROM credit_notes c WHERE c.organization_id = ${ctx.organization_id}::uuid AND c.created_at >= ${from} AND c.created_at < ${to}`),
-    planOf(`${window}: registrations of a branch`, prisma.$queryRaw<PlanRow[]>`EXPLAIN SELECT count(*) FROM patients p WHERE p.branch_id = ${ctx.branch_id}::uuid AND p.registration_date >= ${from} AND p.registration_date < ${to}`),
+    planOf(`${window}: payments by payment date`, bypassPrisma.$queryRaw<PlanRow[]>`EXPLAIN SELECT sum(p.amount) FROM payments p WHERE p.organization_id = ${ctx.organization_id}::uuid AND p.payment_date >= ${from} AND p.payment_date < ${to}`),
+    planOf(`${window}: invoices by issue time`, bypassPrisma.$queryRaw<PlanRow[]>`EXPLAIN SELECT sum(i.total) FROM invoices i WHERE i.organization_id = ${ctx.organization_id}::uuid AND i.issued_at >= ${from} AND i.issued_at < ${to}`),
+    planOf(`${window}: credit notes by time`, bypassPrisma.$queryRaw<PlanRow[]>`EXPLAIN SELECT sum(c.patient_amount) FROM credit_notes c WHERE c.organization_id = ${ctx.organization_id}::uuid AND c.created_at >= ${from} AND c.created_at < ${to}`),
+    planOf(`${window}: registrations of a branch`, bypassPrisma.$queryRaw<PlanRow[]>`EXPLAIN SELECT count(*) FROM patients p WHERE p.branch_id = ${ctx.branch_id}::uuid AND p.registration_date >= ${from} AND p.registration_date < ${to}`),
   ];
 };
 
@@ -439,26 +440,26 @@ const timeVolume = async (ctx: Ctx) => {
     ...explainWindow(ctx, 'day', ctx.today, ctx.today),
     ...explainWindow(ctx, 'month', addDays(ctx.today, -30), ctx.today),
     ...explainWindow(ctx, 'year', year.from, year.to),
-    planOf('reschedule moves of a day', prisma.$queryRaw<PlanRow[]>`EXPLAIN SELECT count(*) FROM appointments a WHERE a.branch_id = ${ctx.branch_id}::uuid AND a.date = ${parseDate(ctx.today)} AND a.status = 'cancelled' AND EXISTS (SELECT 1 FROM appointments n WHERE n.rescheduled_from = a.id)`),
+    planOf('reschedule moves of a day', bypassPrisma.$queryRaw<PlanRow[]>`EXPLAIN SELECT count(*) FROM appointments a WHERE a.branch_id = ${ctx.branch_id}::uuid AND a.date = ${parseDate(ctx.today)} AND a.status = 'cancelled' AND EXISTS (SELECT 1 FROM appointments n WHERE n.rescheduled_from = a.id)`),
   ]);
   console.log(JSON.stringify({ mode: 'volume', today: ctx.today, timings_ms: results, explain: plans }, null, 2));
 };
 
 const volume = async (dryRun: boolean) => {
-  const existing = await prisma.organization.findFirst({ where: { name: VOLUME_ORG } });
+  const existing = await bypassPrisma.organization.findFirst({ where: { name: VOLUME_ORG } });
   if (dryRun) {
     console.log(JSON.stringify({ mode: 'volume', dryRun: true, exists: !!existing, ...VOLUME }));
     return;
   }
   let ctx: Ctx;
   if (existing) {
-    const branch = await prisma.branch.findFirstOrThrow({ where: { organization_id: existing.id } });
-    const owner = await prisma.user.findFirstOrThrow({ where: { organization_id: existing.id, email: 'volume.owner@clinic.com' } });
+    const branch = await bypassPrisma.branch.findFirstOrThrow({ where: { organization_id: existing.id } });
+    const owner = await bypassPrisma.user.findFirstOrThrow({ where: { organization_id: existing.id, email: 'volume.owner@clinic.com' } });
     ctx = { organization_id: existing.id, branch_id: branch.id, ownerId: owner.id, timezone: existing.timezone, today: nowInZone(existing.timezone).date, prefix: 'V-' };
     console.log(`"${VOLUME_ORG}" exists — timing only.`);
   } else {
-    const org = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: VOLUME_ORG, email: 'volume@clinic.test', phone: '+966500025025', vat_rate: VAT_PCT } });
-    const branch = await prisma.branch.create({ data: { organization_id: org.id, name: 'Volume branch', code: 'VOL-01', is_main: true, country: 'SA' } });
+    const org = await bypassPrisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: VOLUME_ORG, email: 'volume@clinic.test', phone: '+966500025025', vat_rate: VAT_PCT } });
+    const branch = await bypassPrisma.branch.create({ data: { organization_id: org.id, name: 'Volume branch', code: 'VOL-01', is_main: true, country: 'SA' } });
     await runAsOrganization(org.id, async () => {
       await syncCatalogue();
       await provisionDefaultRoles(org.id);
@@ -474,7 +475,7 @@ const volume = async (dryRun: boolean) => {
     const seeded = await timed('seeding', () => seedVolume(ctx, doctors));
     console.log(`seeded in ${seeded.ms} ms`);
     // Fresh statistics for the bulk-loaded tables, as autovacuum would give a settled database.
-    await prisma.$executeRaw`ANALYZE appointments, encounters, patients, invoices, invoice_items, payments, credit_notes, messages, insurer_payments`;
+    await bypassPrisma.$executeRaw`ANALYZE appointments, encounters, patients, invoices, invoice_items, payments, credit_notes, messages, insurer_payments`;
   }
   await timeVolume(ctx);
 };
@@ -499,7 +500,7 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    await bypassPrisma.$disconnect();
     redis.disconnect();
     // The report module's queues (imported for the timings) keep the process alive otherwise.
     setTimeout(() => process.exit(process.exitCode ?? 0), 200).unref();

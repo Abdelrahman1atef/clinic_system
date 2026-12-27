@@ -1,45 +1,46 @@
 // 028: counts and override rows of one organisation read by the audited bypass client — the guard must see every row of the
 // organisation whichever request context it runs in, and the operator's console writes overrides for any clinic.
 import type { LimitKey, Prisma } from '@prisma/client';
-import prisma from '../../config/db-bypass';
+// The audited bypass client: its queries are NOT filtered by the row-level policies, which is why it is not named `bypassPrisma` here.
+import { bypassDb as bypassPrisma } from '../../config/db-bypass';
 
 /**
  * The reads the guard makes while it holds the clinic's lock take the lock transaction's client (`tx`): the lock transaction already holds one
- * connection of the bypass pool, and a read on `prisma` inside it needed a second one - several clinics guarding at once (as many as the pool
+ * connection of the bypass pool, and a read on `bypassPrisma` inside it needed a second one - several clinics guarding at once (as many as the pool
  * has connections) each held one and waited for another, so every guard stalled until the pool timeout. Without a `db` they use the pool.
  */
 export type Reader = Prisma.TransactionClient;
 
-export const findOrganization = (organization_id: string, db: Reader = prisma) =>
+export const findOrganization = (organization_id: string, db: Reader = bypassPrisma) =>
   db.organization.findUnique({
     where: { id: organization_id },
     select: { id: true, name: true, timezone: true, locale: true, logo_bytes: true, trial_ends_at: true, plan: { select: { id: true, code: true, name: true, name_ar: true, limits: true } } },
   });
 
-export const findOverrides = (organization_id: string, now: Date, db: Reader = prisma) =>
+export const findOverrides = (organization_id: string, now: Date, db: Reader = bypassPrisma) =>
   db.tenantLimitOverride.findMany({ where: { organization_id, ends_at: { gt: now } }, orderBy: { limit_key: 'asc' } });
 
 export const findOverride = (organization_id: string, limit_key: LimitKey) =>
-  prisma.tenantLimitOverride.findUnique({ where: { organization_id_limit_key: { organization_id, limit_key } } });
+  bypassPrisma.tenantLimitOverride.findUnique({ where: { organization_id_limit_key: { organization_id, limit_key } } });
 
 export const upsertOverride = (organization_id: string, limit_key: LimitKey, data: { value: bigint | null; reason: string; ends_at: Date; set_by: string }) =>
-  prisma.tenantLimitOverride.upsert({
+  bypassPrisma.tenantLimitOverride.upsert({
     where: { organization_id_limit_key: { organization_id, limit_key } },
     create: { organization_id, limit_key, ...data },
     update: { ...data, updated_at: new Date() },
   });
 
 export const deleteOverride = async (organization_id: string, limit_key: LimitKey): Promise<boolean> =>
-  (await prisma.tenantLimitOverride.deleteMany({ where: { organization_id, limit_key } })).count > 0;
+  (await bypassPrisma.tenantLimitOverride.deleteMany({ where: { organization_id, limit_key } })).count > 0;
 
 /** Overrides of either kind that end within the window — the operator's *ending soon* list. */
 export const findEnding = async (from: Date, to: Date) => {
   const [limits, features] = await Promise.all([
-    prisma.tenantLimitOverride.findMany({
+    bypassPrisma.tenantLimitOverride.findMany({
       where: { ends_at: { gt: from, lte: to } },
       select: { organization_id: true, limit_key: true, value: true, reason: true, ends_at: true, organization: { select: { name: true } } },
     }),
-    prisma.tenantFeatureOverride.findMany({
+    bypassPrisma.tenantFeatureOverride.findMany({
       where: { ends_at: { gt: from, lte: to } },
       select: { organization_id: true, key: true, enabled: true, reason: true, ends_at: true, organization: { select: { name: true } } },
     }),
@@ -49,13 +50,13 @@ export const findEnding = async (from: Date, to: Date) => {
 
 /** Every clinic but a deleted one (034) — the overview counts the rest. */
 export const findOrganizationIds = async (): Promise<string[]> =>
-  (await prisma.organization.findMany({ where: { status: { not: 'deleted' } }, select: { id: true }, orderBy: { created_at: 'asc' } })).map((o) => o.id);
+  (await bypassPrisma.organization.findMany({ where: { status: { not: 'deleted' } }, select: { id: true }, orderBy: { created_at: 'asc' } })).map((o) => o.id);
 
 /** How many limit overrides end within the window (the overview tile). */
 export const countEndingSoon = async (from: Date, to: Date): Promise<number> => {
   const [limits, features] = await Promise.all([
-    prisma.tenantLimitOverride.count({ where: { ends_at: { gt: from, lte: to } } }),
-    prisma.tenantFeatureOverride.count({ where: { ends_at: { gt: from, lte: to } } }),
+    bypassPrisma.tenantLimitOverride.count({ where: { ends_at: { gt: from, lte: to } } }),
+    bypassPrisma.tenantFeatureOverride.count({ where: { ends_at: { gt: from, lte: to } } }),
   ]);
   return limits + features;
 };
@@ -63,16 +64,16 @@ export const countEndingSoon = async (from: Date, to: Date): Promise<number> => 
 // ---- counts ------------------------------------------------------------------------------------------------------------
 
 // 031 (§6 rule 25): an invited person holds a seat from the invitation on, so a link cannot overrun the plan when accepted.
-export const countActiveUsers = (organization_id: string, db: Reader = prisma) => db.user.count({ where: { organization_id, status: { in: ['active', 'invited'] } } });
-export const countActiveProviders = (organization_id: string, db: Reader = prisma) =>
+export const countActiveUsers = (organization_id: string, db: Reader = bypassPrisma) => db.user.count({ where: { organization_id, status: { in: ['active', 'invited'] } } });
+export const countActiveProviders = (organization_id: string, db: Reader = bypassPrisma) =>
   db.user.count({ where: { organization_id, status: { in: ['active', 'invited'] }, is_provider: true } });
-export const countActiveBranches = (organization_id: string, db: Reader = prisma) => db.branch.count({ where: { organization_id, status: 'active' } });
+export const countActiveBranches = (organization_id: string, db: Reader = bypassPrisma) => db.branch.count({ where: { organization_id, status: 'active' } });
 
 /**
  * Messages created in [from, to) that were written. A skipped one never left the clinic and is not counted - nor is one that failed because the
  * number or address on file is unusable (audit T2-5, `message.fail.invalid_recipient` = `FAIL.invalid_recipient`): no provider was ever called.
  */
-export const countMessages = (organization_id: string, from: Date, to: Date, db: Reader = prisma) =>
+export const countMessages = (organization_id: string, from: Date, to: Date, db: Reader = bypassPrisma) =>
   db.message.count({
     where: {
       branch: { organization_id },
@@ -83,7 +84,7 @@ export const countMessages = (organization_id: string, from: Date, to: Date, db:
   });
 
 /** Stored bytes: documents (archived ones too — the file is still stored) plus the images (logo, staff photos, patient photos). */
-export const sumStorageBytes = async (organization_id: string, db: Reader = prisma): Promise<number> => {
+export const sumStorageBytes = async (organization_id: string, db: Reader = bypassPrisma): Promise<number> => {
   const [documents, logo, avatars, photos] = await Promise.all([
     db.document.aggregate({ where: { branch: { organization_id } }, _sum: { file_size: true } }),
     db.organization.findUnique({ where: { id: organization_id }, select: { logo_bytes: true } }),
@@ -95,7 +96,7 @@ export const sumStorageBytes = async (organization_id: string, db: Reader = pris
 
 /** The people the 80 % / 100 % e-mails go to: the clinic's active Owners. */
 export const findOwners = (organization_id: string) =>
-  prisma.user.findMany({
+  bypassPrisma.user.findMany({
     where: { organization_id, status: 'active', user_roles: { some: { role: { slug: 'owner' } } } },
     select: { id: true, email: true },
     orderBy: { created_at: 'asc' },
@@ -110,7 +111,7 @@ export const findOwners = (organization_id: string) =>
  * runs goes through its own client and connection, as before.
  */
 export const withLocks = <T>(organization_id: string, kinds: readonly string[], fn: (tx: Reader) => Promise<T>): Promise<T> =>
-  prisma.$transaction(
+  bypassPrisma.$transaction(
     async (tx) => {
       for (const kind of [...kinds].sort()) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${organization_id}:${kind}`}, 0))`;
@@ -131,7 +132,7 @@ export const withLocks = <T>(organization_id: string, kinds: readonly string[], 
  */
 export const claimNotice = async (organization_id: string, month: string, tag: string): Promise<boolean> => {
   try {
-    await prisma.limitNoticeClaim.create({ data: { organization_id, month, tag } });
+    await bypassPrisma.limitNoticeClaim.create({ data: { organization_id, month, tag } });
     return true;
   } catch (err) {
     // `P2002`: the unique key refused the insert. Read off the error's own code rather than importing the Prisma value here,
@@ -143,4 +144,4 @@ export const claimNotice = async (organization_id: string, month: string, tag: s
 
 /** Gives the month back, so a plan change or an override change re-arms the notices. */
 export const clearNoticeClaims = (organization_id: string, month: string): Promise<{ count: number }> =>
-  prisma.limitNoticeClaim.deleteMany({ where: { organization_id, month } });
+  bypassPrisma.limitNoticeClaim.deleteMany({ where: { organization_id, month } });
