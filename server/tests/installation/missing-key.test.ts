@@ -1,14 +1,14 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { identityReport } from '../../src/cli/verify-restore';
-import { recoveryIdentityVerdict, type KeyFileState } from '../../src/shared/installation-identity/installation-identity.rules';
+import { identityReport, keyFileStateOf } from '../../src/cli/verify-restore';
+import { recoveryIdentityVerdict } from '../../src/shared/installation-identity/installation-identity.rules';
 
 /**
  * 079 WP-04 T031-05 (OPS-05 §1.5): a restore that carries the dump and no key fails the run and names what is missing - and the state that is NOT that.
  *
- * Asserted as the chain the CLI runs, not as a verdict handed in: the key file's state is read from the path the operator gave, the verdict is derived from
- * it, and the report decides the exit code. `verify-restore.test.ts` already holds each verdict's sentence; what it cannot hold is the composition, and the
+ * Asserted as the chain the CLI runs, not as a verdict handed in: the key file's state is read by the CLI's own `keyFileStateOf` from the path the
+ * operator gave, the verdict is derived from it, and the report decides the exit code. Nothing here reads key material - `present` means the file exists. `verify-restore.test.ts` already holds each verdict's sentence; what it cannot hold is the composition, and the
  * composition is where the conflation lived that made every restore of a minted installation fail at its last step with the copy intact.
  *
  * The two states are deliberately both here, because a case that tested only the failing one would pass while `not-checked` was treated as `no-key` -
@@ -17,12 +17,9 @@ import { recoveryIdentityVerdict, type KeyFileState } from '../../src/shared/ins
 const KEYS = mkdtempSync(join(tmpdir(), 'missing-key-'));
 const ID = 'a'.repeat(32);
 
-/** The same expression the CLI evaluates for its second argument: no path offered, a path that is not there, a path in hand. */
-const stateOf = (keyFile: string | undefined): KeyFileState => (!keyFile ? 'not-offered' : existsSync(keyFile) ? 'present' : 'missing');
-
 /** What the run decides, given the path the operator passed. */
 const run = (keyFile: string | undefined, manifestIdentifier: string | null = ID, localIdentifier: string | null = ID) => {
-  const verdict = recoveryIdentityVerdict({ manifestIdentifier, localIdentifier, keyFile: stateOf(keyFile) });
+  const verdict = recoveryIdentityVerdict({ manifestIdentifier, localIdentifier, keyFile: keyFileStateOf(keyFile) });
   return identityReport(verdict, { manifest: manifestIdentifier, local: localIdentifier });
 };
 
@@ -46,7 +43,7 @@ describe('a restore without its key (T031-05, OPS-05 §1.5)', () => {
     expect(result.line).toContain('did not check whose it is');
   });
 
-  it('passes when the key is in hand and belongs to this installation', () => {
+  it('passes when the key file exists and both sides carry the same identifier - the run does not read the key\'s contents', () => {
     const present = join(KEYS, 'identity.pem');
     writeFileSync(present, 'not-a-real-key-but-the-file-exists');
 
