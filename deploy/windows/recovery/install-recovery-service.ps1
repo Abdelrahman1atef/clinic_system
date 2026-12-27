@@ -10,7 +10,7 @@
   What this script does, in the order the dependencies have:
 
     1  the tree        ProgramData\Kelancare\{Recovery,Backups,Logs} exist
-    2  the settings    the .env the API reads is corrected for a native installation: the heartbeat moves to Recovery (a service that can rewrite the
+    2  the settings    the .env the API reads is corrected for a native installation: the heartbeat moves to Recovery\published (a service that can rewrite the
                        record of when it last backed up, in a directory it already owns, can hide its own failure), and the key media and the rehearsal
                        cadence are named if they are not
     3  the service     WinSW is copied to Host\bin\clinic-recovery.exe and given the service definition: node.exe, the CLI, a virtual service account,
@@ -286,7 +286,11 @@ Head 2 'the installation settings'
 if (-not (Test-Path -LiteralPath $envFile)) {
   Fail 2 'the installation .env to exist' $envFile 'Run deploy\windows\native\native-stack.ps1 first: it writes the .env through start.sh, and this step corrects it rather than creating it.'
 }
-$heartbeat = Join-Path $recoveryDir 'backup-heartbeat'
+# #956: the heartbeat is written where the API is already granted read - `published`, beside the status document - rather than at the root of Recovery.
+# A grant on the file itself cannot be written before the file exists, and the service creates it on its first attempt, so the alternative was a file
+# grant re-applied on every write, which is the shape this installer's directory grants exist to avoid. The API reads this file and still cannot write
+# anywhere under Recovery except `requests`, which is what keeps the record of a dead scheduler out of its own hands.
+$heartbeat = Join-Path $publishedDir 'backup-heartbeat'
 try {
   # Recovery, not Logs: the API reads this file to answer /health/ready, and a service that can rewrite the record of when it last backed up in a
   # directory it already writes can hide its own failure. The API only reads it; the service is its only writer on this machine.
@@ -464,6 +468,25 @@ try {
     Add-DirectoryAcl -Path $existing.FullName -Grant $ownGrants
   }
 
+  # #956: the API's two, which this installer has always said it made and never did. `published` holds what the screen reads - the status document,
+  # the backup index and the heartbeat - and `requests` is the queue the product posts a restore or a backup-now request into. Without them the API
+  # opens files it has no right to: readiness reports the backup as `unreadable` on every installation, the recovery card cannot read the status, and
+  # the restore button cannot publish a request at all. It was found from the heartbeat and it was never only the heartbeat.
+  #
+  # A directory grant and not a file grant, because the service creates those files after this runs: a grant on a file cannot be written before the
+  # file exists, and re-applying one on every write is the shape these two directories exist to avoid. `Recovery` itself stays closed to the API -
+  # these two are all it gets, and the record of when the last backup ran is still the service's to write and the API's to read only.
+  if (@($ApiAccounts).Count -gt 0) {
+    $apiRead = @()
+    $apiWrite = @()
+    foreach ($account in $ApiAccounts) {
+      $apiRead += ($account + ':(OI)(CI)R')
+      $apiWrite += ($account + ':(OI)(CI)M')
+    }
+    Add-DirectoryAcl -Path $publishedDir -Grant $apiRead
+    Add-DirectoryAcl -Path $requestsDir -Grant $apiWrite
+  }
+
   # The backup target: the disk the dumps and the documents are written to. Full control *with inheritance*, and the inheritance is the whole point.
   # A grant at the top of the directory only - which is what a disk formatted elsewhere and handed to this script has - lets the account create a
   # document and not replace one: rclone uploads by writing `x.partial` and renaming it over `x.age`, and a rename over an existing file needs delete
@@ -497,7 +520,7 @@ $readOnly = @()
 if (Test-Path -LiteralPath $configurationDir) { $readOnly += 'Configuration' }
 if (Test-Path -LiteralPath $uploadsDir) { $readOnly += 'Uploads' }
 Say ('    read only, for the account that runs the service: ' + ($readOnly -join ', '))
-Say ('    ' + $publishedDir + ': read for ' + ($ApiAccounts -join ', ') + ' - the status document, and nothing else under Recovery')
+Say ('    ' + $publishedDir + ': read for ' + ($ApiAccounts -join ', ') + ' - the status document and the backup heartbeat, and nothing else under Recovery')
 Say ('    ' + $requestsDir + ': write for ' + ($ApiAccounts -join ', ') + ' - the request queue, which holds requests and nothing else')
 
 # T092: the marker the API reads to tell "there is no backup service on this machine" from "there is one and it has not published anything yet". Written

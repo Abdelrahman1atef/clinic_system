@@ -918,8 +918,11 @@ if ($urls.Count -eq 0) { Fail 3 'at least one connection string to rewrite' 'the
 Set-DotEnvValue -Path $envFile -Key 'PLATFORM_MASTER_KEY_FILE' -Value $masterKey
 Set-DotEnvValue -Path $envFile -Key 'UPLOAD_DIR' -Value $uploadsDir
 # The backup heartbeat: the recovery service writes it natively, `backup.sh` writes it inside the Docker image. One writer per installation, and this
-# is the native one's. It sits in Recovery rather than Logs because it is the record a dead scheduler must not be able to hide.
-Set-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE' -Value (Join-Path $recoveryDir 'backup-heartbeat')
+# is the native one's. It sits under Recovery rather than Logs because it is the record a dead scheduler must not be able to hide - and in `published`
+# rather than at the root of Recovery because that is the one directory under Recovery the API is granted read on (#956). The API reads this file to
+# answer readiness, so a grant it cannot have before the file exists would leave every installation reporting the backup as unreadable until someone
+# reinstalled. The service's own directories stay closed to the API.
+Set-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE' -Value (Join-Path (Join-Path $recoveryDir 'published') 'backup-heartbeat')
 Set-DotEnvValue -Path $envFile -Key 'PORT' -Value "$ApiPort"
 Say ('    ' + $urls.Count + ' connection strings -> 127.0.0.1:' + $PostgresPort)
 Say ('    PLATFORM_MASTER_KEY_FILE -> ' + $masterKey)

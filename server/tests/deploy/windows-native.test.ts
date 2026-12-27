@@ -210,7 +210,8 @@ describe('the native Windows stack, as a file', () => {
       expect(planned).toContain(dir);
     }
     // One writer per installation: the heartbeat is the native service's file here, and `backup.sh` keeps it inside the Docker image.
-    expect(script).toContain("'BACKUP_HEARTBEAT_FILE' -Value (Join-Path $recoveryDir 'backup-heartbeat')");
+    // #956: under `Recovery\published`, the directory the API is granted read on, so readiness can open the file the service writes.
+    expect(script).toContain("'BACKUP_HEARTBEAT_FILE' -Value (Join-Path (Join-Path $recoveryDir 'published') 'backup-heartbeat')");
   });
 
   it('verifies the PostgreSQL archive by content, and removes what the installer does not install', () => {
