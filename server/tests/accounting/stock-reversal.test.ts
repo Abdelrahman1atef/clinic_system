@@ -112,18 +112,17 @@ describe('reversing a stock movement', () => {
   });
 
   it('refuses a second reversal, and the row count says the index refused it rather than the check', async () => {
-    const first = await reverse((await prisma.accountingStockMovement.findFirstOrThrow({ where: { organization_id: ctx.organizationId,
-      book_id: bookId, movement_kind: 'consumption' } })).id);
-    // Either the movement is already reversed (409 from the check) or this one is; both are refusals, and the index is what
-    // makes the second one impossible even when two writers pass the check at the same moment.
-    expect([409, 200]).toContain(first.status);
-    const movements = await prisma.accountingStockMovement.findMany({ where: { organization_id: ctx.organizationId, book_id: bookId,
-      movement_kind: 'consumption' } });
-    for (const movement of movements) {
-      const reversals = await prisma.accountingStockMovement.count({ where: { organization_id: ctx.organizationId, book_id: bookId,
-        reverses_movement_id: movement.id } });
-      expect(reversals).toBeLessThanOrEqual(1);
-    }
+    // Its own movement, so the answer does not depend on what an earlier case left behind.
+    await receive('10000', '1000');
+    const consumption = await move({ branch_id: ctx.branchId, movement_kind: 'consumption', effective_day: today, reason: 'used',
+      lines: [{ item_id: itemId, quantity_milli: '2000' }] });
+    expect((await reverse(consumption.id)).status).toBe(200);
+    // The second one is refused, and it is refused with a conflict rather than a 500 - whether the check caught it or the
+    // unique index did, the caller is told the movement is already reversed.
+    expect((await reverse(consumption.id)).status).toBe(409);
+    const reversals = await prisma.accountingStockMovement.count({ where: { organization_id: ctx.organizationId, book_id: bookId,
+      reverses_movement_id: consumption.id } });
+    expect(reversals).toBe(1);
   });
 
   it('refuses to reverse a transfer whose stock has since been issued from the receiving branch', async () => {
