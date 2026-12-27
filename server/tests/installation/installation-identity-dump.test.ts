@@ -79,4 +79,18 @@ describe('what a backup would carry (T031-05, OPS-05 §1.3)', () => {
     // And the assertion the case exists for.
     expect(await columnsContaining(privateFragment)).toEqual([]);
   }, 120_000);
+
+  it('finds a value in a schema that is not `public`, so "every user schema" is something the suite fails on', async () => {
+    // The case above searches whatever schemas exist, and on this machine that is only `public` - so narrowing the query back to one schema would leave
+    // it green. This case makes a second schema exist and puts a value in it: if the search ever stops reading beyond `public`, this is what fails.
+    const fragment = 'sweep-probe-fragment-0123456789abcdef';
+    await prisma.$executeRawUnsafe('CREATE SCHEMA IF NOT EXISTS sweep_probe');
+    await prisma.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS "sweep_probe"."rows" ("payload" text)');
+    try {
+      await prisma.$executeRawUnsafe('INSERT INTO "sweep_probe"."rows" ("payload") VALUES ($1)', fragment);
+      expect(await columnsContaining(fragment)).toEqual(['sweep_probe.rows.payload']);
+    } finally {
+      await prisma.$executeRawUnsafe('DROP SCHEMA IF EXISTS sweep_probe CASCADE');
+    }
+  }, 120_000);
 });
