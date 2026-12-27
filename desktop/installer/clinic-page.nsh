@@ -361,7 +361,7 @@ Function ClinicPageCreate
       ${EndIf}
       ${NSD_CreateLabel} 0 0 100% 34u "$(ClinicAppointIntro)"
       Pop $0
-      ${NSD_CreateLabel} 0 38u 40% 12u "$(ClinicOwnerEmailLabel)"
+      ${NSD_CreateLabel} 0 38u 40% 12u "$(ClinicEmailLabel)"
       Pop $0
       ${NSD_CreateText} 42% 36u 58% 13u "$ClinicOwnerEmail"
       Pop $ClinicOwnerEmailField
