@@ -745,6 +745,61 @@ export async function recordSupplierPayment(tx: Prisma.TransactionClient, input:
   return { ...payment, amount_minor: payment.amount_minor.toString(), replayed: false };
 }
 
+/**
+ * #990: the receipts that still need a supplier bill.
+ *
+ * "Pending a bill" is a **quantity** question, not a row question. The bill-line trigger refuses a line whose quantity
+ * would take the billed total past what the receipt line received (`accounting_guard_supplier_bill_line`, SQLSTATE
+ * 23514), so a receipt can be partly billed on purpose and a second bill for the remainder is legitimate. A receipt is
+ * therefore pending while the quantity billed across its lines is less than the quantity received.
+ *
+ * Naming this `unbilled` would have been read as "no supplier bill exists", which is a different answer and the wrong one
+ * for a partly billed receipt: it would drop off the list with stock still unbilled. The route says `pending_bill` and
+ * this comment is the definition.
+ */
+export async function listReceiptsPendingBill(tx: Prisma.TransactionClient, input: { organizationId: string; branchIds?: readonly string[]; limit?: number }) {
+  // `stockBook`, not `activeBook`: a receipt can be received in a clinic that has not activated its book (#997), and a list
+  // that refused in that state would hide exactly the stock that still needs its bill.
+  const book = await stockBook(tx, input.organizationId);
+  const where = { organization_id: input.organizationId, book_id: book.id, ...(input.branchIds ? { branch_id: { in: [...input.branchIds] } } : {}) };
+  // Oldest first, because the oldest unbilled receipt is the most overdue. The count is read separately and in full, so a
+  // capped page can say "200 of 340": a capped list that does not say it is capped is a list that lies quietly.
+  const candidates = await tx.accountingStockReceipt.findMany({
+    where,
+    select: { id: true, lines: { select: { quantity_milli: true, bill_lines: { select: { quantity_milli: true } } } } },
+    orderBy: [{ received_on: 'asc' }, { created_at: 'asc' }],
+  });
+  const pendingIds = candidates.filter((receipt) => {
+    const received = receipt.lines.reduce((sum, line) => sum + line.quantity_milli, 0n);
+    const billed = receipt.lines.reduce((sum, line) => sum + line.bill_lines.reduce((inner, bill) => inner + bill.quantity_milli, 0n), 0n);
+    return received - billed > 0n;
+  }).map((receipt) => receipt.id);
+  const page = pendingIds.slice(0, input.limit ?? 200);
+  if (page.length === 0) return { items: [], total: 0 };
+  const receipts = await tx.accountingStockReceipt.findMany({
+    where: { ...where, id: { in: page } },
+    include: {
+      supplier: { select: { id: true, code: true, name: true } },
+      branch: { select: { id: true, name: true } },
+      lines: { select: { id: true, item_id: true, quantity_milli: true, unit_cost_minor: true, line_number: true,
+        item: { select: { sku: true, name: true, unit: true } },
+        bill_lines: { select: { quantity_milli: true } } } },
+    },
+    orderBy: [{ received_on: 'asc' }, { created_at: 'asc' }],
+  });
+  return {
+    total: pendingIds.length,
+    items: receipts.map((receipt) => {
+      const received = receipt.lines.reduce((sum, line) => sum + line.quantity_milli, 0n);
+      const billed = receipt.lines.reduce((sum, line) => sum + line.bill_lines.reduce((inner, bill) => inner + bill.quantity_milli, 0n), 0n);
+      return { ...receipt, received_milli: received.toString(), billed_milli: billed.toString(), pending_milli: (received - billed).toString(),
+        lines: receipt.lines.map((line) => ({ ...line, quantity_milli: line.quantity_milli.toString(), unit_cost_minor: line.unit_cost_minor.toString(),
+          billed_milli: line.bill_lines.reduce((inner, bill) => inner + bill.quantity_milli, 0n).toString(),
+          bill_lines: undefined })) };
+    }),
+  };
+}
+
 export async function listSupplierBills(tx: Prisma.TransactionClient, input: { organizationId: string; branchIds?: readonly string[] }) {
   const book = await activeBook(tx, input.organizationId);
   const bills = await tx.accountingSupplierBill.findMany({ where: { organization_id: input.organizationId, book_id: book.id,
