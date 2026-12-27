@@ -89,6 +89,15 @@ describe('reversing a stock movement', () => {
       reverses_movement_id: consumption.id } });
     expect(written.movement_kind).toBe('reversal');
     expect(written.reason).toContain('wrong item');
+
+    // The audit entry is the only record that the reversal was deliberate, and the service writes it inside the same
+    // transaction as the movement - so it is committed when the answer is, and a refusal anywhere after it takes the
+    // movement back with it. Counted rather than "found": one reversal is one entry, and two would mean the service ran
+    // its record twice.
+    const audit = await prisma.auditLog.findMany({ where: { organization_id: ctx.organizationId,
+      entity_type: 'accounting_stock_movement', entity_id: written.id } });
+    expect(audit).toHaveLength(1);
+    expect(audit[0].action).toBe('create');
   });
 
   it('adds the line value back on a moving-average book, where there are no layers to restore', async () => {
