@@ -99,7 +99,9 @@ describe('every organisation is created with a currency and a country (#250)', (
     // passes `currency` and `country`, which is what this case is for - the count moves because a new call site exists, not because one broke the rule.
     // 154 -> 155: the count is name-agnostic now, which moved it for two reasons rather than one - the bypass rename made two files visible again
     // (`bypassPrisma.organization.create` in the seed scripts), and the pattern had been blind to `tests/rls/managed-owner.test.ts` since before it.
-    expect(sources.filter((source) => /[A-Za-z_$][\w$]*\.organization\.create\(\{\s*data:/.test(source)).length).toBe(155);
+    // 155 -> 156: 079 WP-04 T031-05 adds `tests/installation/ops-05-registration.test.ts`, whose `clinic()` helper creates the clinics a registration
+    // names. It passes `currency` and `country`, which is what this case is for - the count moves because a new call site exists, not because one broke the rule.
+    expect(sources.filter((source) => /[A-Za-z_$][\w$]*\.organization\.create\(\{\s*data:/.test(source)).length).toBe(156);
     // 147 -> 148: 079 WP-16 T100-02 adds `tests/accounting/stock-allocations.test.ts`, which creates the clinics whose shelves hold the stock it
     // reconciles. One file, so the count moves by one - it counts files, not call sites, and this file creates several clinics.
     // 148 -> 149: 079 WP-14 T092-03 adds `tests/notifications/preferences.test.ts`, which creates the clinics whose preferences must not leak into
