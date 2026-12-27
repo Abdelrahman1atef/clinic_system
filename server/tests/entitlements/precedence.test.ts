@@ -21,6 +21,7 @@ const inputs = (over: Partial<Inputs> = {}): Inputs => ({
   overrides: [],
   specialties: [dentistry],
   flags: [],
+  grants: [],
   ...over,
 });
 const sourceOf = (key: string, over: Partial<Inputs> = {}) => compute(inputs(over), NOW).sources[key];

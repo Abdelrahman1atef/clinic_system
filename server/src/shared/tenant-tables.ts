@@ -25,6 +25,9 @@ export const KEEP = [
   'OrganizationPlanChange',
   'OrganizationAccessSwitch', // 079 T098-04: the record of what a clinic was entitled to and when it changed - kept with the plan changes beside it
   'TenantUsageDaily',
+  // 079 WP-07 T067-01: a capability the clinic holds by right rather than by plan. Kept beside the subscriptions it outlives - the right is what a
+  // deleted clinic's tombstone has to be able to answer for, and it is the clinic's own commercial record, so it travels in the export.
+  'FeatureGrant',
   'Subscription',
   'SubscriptionEvent',
   'PlatformInvoice', // the operator's tax records

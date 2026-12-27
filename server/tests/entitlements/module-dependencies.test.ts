@@ -9,11 +9,12 @@ import { MODULES, missingPrerequisites, requiresOf, validateGraph, type ModuleDe
  * fabricated graphs, because the real one is valid and a validator only proven on valid input proves nothing.
  */
 const now = new Date('2026-12-26T00:00:00Z');
-const inputs = (over: Partial<{ planKeys: string[]; overrides: Array<{ key: string; enabled: boolean; ends_at: Date }>; specialties: Array<{ slug: string; module_keys: string[] }>; flags: Array<{ key: string; default_enabled: boolean; starts_at: Date | null }> }> = {}) => ({
+const inputs = (over: Partial<{ planKeys: string[]; overrides: Array<{ key: string; enabled: boolean; ends_at: Date }>; specialties: Array<{ slug: string; module_keys: string[] }>; flags: Array<{ key: string; default_enabled: boolean; starts_at: Date | null }>; grants: Array<{ key: string; ends_at: Date | null }> }> = {}) => ({
   planKeys: over.planKeys ?? [],
   overrides: over.overrides ?? [],
   specialties: over.specialties ?? [],
   flags: over.flags ?? [],
+  grants: over.grants ?? [],
 });
 
 const def = (key: string, requires: string[] = []): ModuleDefinition => ({ key, kind: 'tool', specialty: 'core', resources: [], name_key: `modules.${key}.name`, requires });

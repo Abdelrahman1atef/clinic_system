@@ -17,6 +17,7 @@ const inputs = (over: Partial<Inputs> = {}): Inputs => ({
   overrides: [],
   specialties: [dentistry],
   flags: [],
+  grants: [],
   ...over,
 });
 const entitled = (over: Partial<Inputs> = {}) => compute(inputs(over), NOW).modules;

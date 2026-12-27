@@ -9,7 +9,7 @@ import { MODULE_KEYS } from '../../src/config/modules';
  */
 type Held = { slug: string; module_keys: string[] };
 
-const inputs = (specialties: Held[]) => ({ planKeys: [] as string[], overrides: [] as never[], specialties, flags: [] as never[] });
+const inputs = (specialties: Held[]) => ({ planKeys: [] as string[], overrides: [] as never[], specialties, flags: [] as never[], grants: [] as never[] });
 const NOW = new Date('2026-12-25T00:00:00Z');
 
 describe('entitlements: the local profile reads the clinic specialty', () => {
