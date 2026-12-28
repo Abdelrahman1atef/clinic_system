@@ -18,7 +18,7 @@
   * **The record, so the uninstaller removes what this added and nothing else.** `$DataRoot\firewall-rule.json` names the rule by its display name.
     A rule a person added by hand is not this uninstaller's to change.
 
-  **What is proved where.** `Get-ClinicFirewallRuleArgs` and `Test-ClinicFirewallRule` are pure functions and `test-firewall-rule.ps1` holds them
+  **What is proved where.** `Get-ClinicFirewallRuleParameters` and `Test-ClinicFirewallRule` are pure functions and `test-firewall-rule.ps1` holds them
   without a firewall: no Public profile, the port, inbound, allow, TCP, and a read-back that fails when the rule is disabled or on Public. What only
   a machine can prove is that Windows accepted the rule - which is why `Add` reads it back and refuses on a mismatch instead of reporting success.
 
@@ -61,22 +61,29 @@ function Say {
 }
 
 <#
-  The arguments `New-NetFirewallRule` is given, as a value rather than a call - so the shape can be asserted where there is no firewall, and so the
-  profiles are a decision in one place. `-Profile` takes one string: the list is comma-separated without spaces, which is the form the cmdlet's own
-  help shows.
+  What `New-NetFirewallRule` is given, as a value rather than a call - so the shape can be asserted where there is no firewall, and so the profiles
+  are a decision in one place.
+
+  **A hashtable, not an array.** A cmdlet binds an array's elements as positional values, so `New-NetFirewallRule @('-DisplayName', $name, ...)` hands
+  `-DisplayName` to the first positional parameter as the value it is being asked for - "A positional parameter cannot be found that accepts argument
+  '-DisplayName'." Array splatting is the right form for a native executable (`& powershell @arguments`, which this tree uses elsewhere) and the wrong
+  form for a cmdlet. The Windows lane said exactly that the first time this ran; the case below now asserts the object is a dictionary rather than
+  only reading its contents, because the contents were right the whole time.
+
+  `-Profile` takes one string: the list is comma-separated without spaces, which is the form the cmdlet's own help shows.
 #>
-function Get-ClinicFirewallRuleArgs {
+function Get-ClinicFirewallRuleParameters {
   param([int]$Port = 443, [string]$Name = 'KelanCare clinic')
-  return @(
-    '-DisplayName', $Name,
-    '-Description', 'The clinic''s address: HTTPS on this machine, served to the machines on the clinic''s own network.',
-    '-Direction', 'Inbound',
-    '-Action', 'Allow',
-    '-Protocol', 'TCP',
-    '-LocalPort', [string]$Port,
-    '-Profile', 'Domain,Private',
-    '-Enabled', 'True'
-  )
+  return [ordered]@{
+    DisplayName = $Name
+    Description = 'The clinic''s address: HTTPS on this machine, served to the machines on the clinic''s own network.'
+    Direction = 'Inbound'
+    Action = 'Allow'
+    Protocol = 'TCP'
+    LocalPort = $Port
+    Profile = 'Domain,Private'
+    Enabled = 'True'
+  }
 }
 
 <#
@@ -122,8 +129,9 @@ function Add-ClinicFirewallRule {
     # Idempotent rather than incremental: the rule this file writes is the whole of what it means, so a reinstall replaces it.
     Remove-NetFirewallRule -DisplayName $Name -ErrorAction SilentlyContinue
   }
-  $arguments = Get-ClinicFirewallRuleArgs -Port $Port -Name $Name
-  $null = New-NetFirewallRule @arguments
+  # Splatted from a hashtable: see `Get-ClinicFirewallRuleParameters` for why an array is the wrong shape here.
+  $parameters = Get-ClinicFirewallRuleParameters -Port $Port -Name $Name
+  $null = New-NetFirewallRule @parameters
   $read = Get-ClinicFirewallRule -Name $Name
   if ($null -eq $read) { throw ('Windows accepted the rule "' + $Name + '" and does not list it afterwards') }
   if ($read.Count -gt 1) { throw ('there are ' + $read.Count + ' rules named "' + $Name + '"; the read-back cannot say which one allows the port') }

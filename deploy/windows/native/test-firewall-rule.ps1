@@ -44,26 +44,28 @@ function Fixture {
   }
 }
 
-Say '1  the arguments the rule is written with'
-$arguments = Get-ClinicFirewallRuleArgs -Port 443
+Say '1  the parameters the rule is written with'
+$parameters = Get-ClinicFirewallRuleParameters -Port 443
+# The shape first, because the shape is what broke: a cmdlet cannot be given an array of flags and values, so anything but a dictionary here fails on
+# the machine with "A positional parameter cannot be found". The contents were right while the call was wrong, and a case that only read the contents
+# passed anyway.
+if ($parameters -isnot [System.Collections.IDictionary]) { Bad ('the parameters are a ' + $parameters.GetType().Name + ', not a dictionary a cmdlet can be splatted with') }
+else { Ok 'a dictionary, which is what New-NetFirewallRule can be given' }
 # Written out here on purpose: a check that takes its expected values from the file it checks agrees with a wrong value.
 foreach ($pair in @(
-    @{ Flag = '-Direction'; Value = 'Inbound' },
-    @{ Flag = '-Action'; Value = 'Allow' },
-    @{ Flag = '-Protocol'; Value = 'TCP' },
-    @{ Flag = '-LocalPort'; Value = '443' },
-    @{ Flag = '-Profile'; Value = 'Domain,Private' },
-    @{ Flag = '-Enabled'; Value = 'True' }
+    @{ Key = 'Direction'; Value = 'Inbound' },
+    @{ Key = 'Action'; Value = 'Allow' },
+    @{ Key = 'Protocol'; Value = 'TCP' },
+    @{ Key = 'LocalPort'; Value = '443' },
+    @{ Key = 'Profile'; Value = 'Domain,Private' },
+    @{ Key = 'Enabled'; Value = 'True' }
   )) {
-  $index = [array]::IndexOf($arguments, $pair.Flag)
-  if ($index -lt 0) { Bad ('the rule is written without ' + $pair.Flag) }
-  elseif ([string]$arguments[$index + 1] -ne $pair.Value) { Bad ($pair.Flag + ' is ' + [string]$arguments[$index + 1] + ', not ' + $pair.Value) }
-  else { Ok ($pair.Flag + ' ' + $pair.Value) }
+  if (-not $parameters.Contains($pair.Key)) { Bad ('the rule is written without ' + $pair.Key) }
+  elseif ([string]$parameters[$pair.Key] -ne $pair.Value) { Bad ($pair.Key + ' is ' + [string]$parameters[$pair.Key] + ', not ' + $pair.Value) }
+  else { Ok ($pair.Key + ' ' + $pair.Value) }
 }
-if (@($arguments) -match 'Public') { Bad 'the rule names the Public profile' } else { Ok 'no Public profile anywhere in the rule' }
-$portArgument = Get-ClinicFirewallRuleArgs -Port 8443
-$portIndex = [array]::IndexOf($portArgument, '-LocalPort')
-if ([string]$portArgument[$portIndex + 1] -ne '8443') { Bad 'the port argument is not the port given' } else { Ok 'the port is the one passed, not a constant' }
+if (@($parameters.Values) -match 'Public') { Bad 'the rule names the Public profile' } else { Ok 'no Public profile anywhere in the rule' }
+if ([string](Get-ClinicFirewallRuleParameters -Port 8443).LocalPort -ne '8443') { Bad 'the port is not the port given' } else { Ok 'the port is the one passed, not a constant' }
 
 Say '2  a rule on the Public profile is refused'
 $fixture = Fixture -Profile 'Public'

@@ -14,6 +14,7 @@ const rule = fs.readFileSync(path.join(ROOT, 'deploy/windows/native/firewall-rul
 const cases = fs.readFileSync(path.join(ROOT, 'deploy/windows/native/test-firewall-rule.ps1'), 'utf8');
 const nativeStack = fs.readFileSync(path.join(ROOT, 'deploy/windows/native/native-stack.ps1'), 'utf8');
 const installer = fs.readFileSync(path.join(ROOT, 'desktop/installer/installer.nsh'), 'utf8');
+const packageJson = fs.readFileSync(path.join(ROOT, 'desktop/package.json'), 'utf8');
 
 const at = (haystack: string, needle: string): number => {
   const index = haystack.indexOf(needle);
@@ -24,13 +25,25 @@ const at = (haystack: string, needle: string): number => {
 describe('the clinic firewall rule, as a file', () => {
   it('opens the clinic port on Domain and Private, and never on Public', () => {
     // A clinic machine that joins a cafe's network must not become a clinic that network can reach. The profile is the whole of that decision.
-    expect(rule).toContain("'-Profile', 'Domain,Private'");
+    expect(rule).toContain("Profile = 'Domain,Private'");
     expect(rule).not.toContain("'Public'");
-    expect(rule).toContain("'-Direction', 'Inbound'");
-    expect(rule).toContain("'-Action', 'Allow'");
-    expect(rule).toContain("'-Protocol', 'TCP'");
+    expect(rule).toContain("Direction = 'Inbound'");
+    expect(rule).toContain("Action = 'Allow'");
+    expect(rule).toContain("Protocol = 'TCP'");
     // The port is an argument, not a constant: the installation passes the one it serves on.
-    expect(rule).toContain("'-LocalPort', [string]$Port");
+    expect(rule).toContain('LocalPort = $Port');
+  });
+
+  it('is splatted as a hashtable, which is the only shape a cmdlet can be given', () => {
+    // The defect the Windows lane found first: `New-NetFirewallRule @('-DisplayName', ...)` hands `-DisplayName` to a positional parameter as a
+    // value - "A positional parameter cannot be found that accepts argument '-DisplayName'." Array splatting is right for a native executable and
+    // wrong for a cmdlet, and the case below asserted the contents while the call was broken.
+    expect(rule).toContain('return [ordered]@{');
+    expect(rule).toContain('New-NetFirewallRule @parameters');
+    expect(rule).not.toContain('New-NetFirewallRule @arguments');
+    expect(rule).not.toContain('Get-ClinicFirewallRuleArgs');
+    // And the case file refuses anything that is not a dictionary, rather than only reading its contents.
+    expect(cases).toContain('$parameters -isnot [System.Collections.IDictionary]');
   });
 
   it('reads the rule back before it writes the record, and refuses a rule that is not the one it wrote', () => {
@@ -83,10 +96,17 @@ describe('the rule is written by the installation and removed by the uninstaller
     expect(firewall).toBeLessThan(guards[2]);
   });
 
-  it('the uninstaller removes it from the installed copy, beside the trust record', () => {
-    expect(installer).toContain('"$ClinicHost\\app\\deploy\\windows\\native\\firewall-rule.ps1" -Remove');
+  it('the uninstaller removes it from resources, beside the trust record, because the installed tree does not carry it', () => {
+    // `Host\app` receives the program and its dependencies, not `deploy\`, and the payload that carried the script is deleted when the install
+    // succeeds - so a removal script reached through the installed tree would be gone exactly when it was needed, and the rule would outlive the
+    // product.
+    expect(installer).toContain('"$INSTDIR\\resources\\firewall-rule.ps1" -Remove');
+    expect(installer).not.toContain('$ClinicHost\\app\\deploy\\windows\\native\\firewall-rule.ps1');
     // The trust record's removal is the shape this follows: only what this product added, named by its own record.
     expect(at(installer, 'trust-root.ps1" -Remove')).toBeLessThan(at(installer, 'firewall-rule.ps1" -Remove'));
+    // And the file is packaged into resources from the payload, which is where the build puts the deploy tree.
+    expect(packageJson).toContain('"from": "payload/deploy/windows/native/firewall-rule.ps1"');
+    expect(packageJson).toContain('"to": "firewall-rule.ps1"');
   });
 
   it('has cases that would notice the rule being wrong', () => {
@@ -99,7 +119,7 @@ describe('the rule is written by the installation and removed by the uninstaller
     expect(cases).toContain('Say \'6  the rule as this file writes it is accepted\'');
     // The expectations are literals in the case file, not read out of the file it checks: a check that takes its expected value from the thing it
     // checks agrees with a wrong value.
-    expect(cases).toContain("@{ Flag = '-Profile'; Value = 'Domain,Private' }");
-    expect(cases).toContain("@{ Flag = '-LocalPort'; Value = '443' }");
+    expect(cases).toContain("@{ Key = 'Profile'; Value = 'Domain,Private' }");
+    expect(cases).toContain("@{ Key = 'LocalPort'; Value = '443' }");
   });
 });
