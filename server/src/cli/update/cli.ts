@@ -28,6 +28,9 @@ import { notReady, type Refusal } from './refusal';
 import { evaluateSignature, type SignatureState } from './signature';
 import { evaluateTrustEpoch, readTrust } from './trust';
 import { evaluateFreeSpace, evaluateSchema, evaluateVersion, PRODUCT_INSTALLED, readFreeBytes, readInstalledVersion } from './machine';
+import { applyPackage, journalPathFor, type ApplyPhase } from './apply';
+import { fenceCommand } from './fence';
+import { spawnSync } from 'child_process';
 
 export interface VerifyInputs {
   /** `...\Updates\<version>`: the package. */
@@ -101,7 +104,9 @@ export const verify = (inputs: VerifyInputs): Verdict => {
 };
 
 const USAGE =
-  'usage: kelancare-update verify --package <dir> [--installation <dir>] [--configuration <dir>] [--signature <file>] [--migrations <file>] [--free-bytes <n>]';
+  'usage: kelancare-update verify --package <dir> [--installation <dir>] [--configuration <dir>] [--signature <file>] [--migrations <file>] [--free-bytes <n>]\n'
+  + '       kelancare-update apply  --package <dir> --driver <script> [--journal <file>] [the same verify flags]\n'
+  + '       kelancare-update fence  stop the clinic and verify every service answered STOPPED';
 
 interface Flags {
   packageDir?: string;
@@ -110,6 +115,8 @@ interface Flags {
   signatureFile?: string;
   migrationsFile?: string;
   freeBytes?: number;
+  driver?: string;
+  journalFile?: string;
   error?: string;
 }
 
@@ -138,6 +145,12 @@ const parseFlags = (argv: readonly string[]): Flags => {
       case '--migrations':
         flags.migrationsFile = take();
         break;
+      case '--driver':
+        flags.driver = take();
+        break;
+      case '--journal':
+        flags.journalFile = take();
+        break;
       case '--free-bytes': {
         const raw = take();
         const parsed = Number(raw);
@@ -153,6 +166,19 @@ const parseFlags = (argv: readonly string[]): Flags => {
   return flags;
 };
 
+/**
+ * How the driver is started. A PowerShell script is run **by** PowerShell: executing a `.ps1` directly lets Windows pick the program from the file
+ * association, which is a per-machine setting a clinic's computer may not have - and the failure then looks like a missing driver rather than a
+ * machine configured differently. Anything else is started as itself, which is what a fixture or a compiled driver needs.
+ */
+export const driverInvocation = (driver: string, phase: string, packageDir: string): { file: string; args: string[] } =>
+  /[.]ps1$/i.test(driver)
+    // `-Package`, not `--package`: PowerShell binds a parameter by the name it is given, and which token form its parser reads as a parameter is
+    // the host's business. This file's own flags use `--package` because they are parsed here; a driver's arguments are bound by PowerShell, so they
+    // use the form PowerShell documents.
+    ? { file: 'powershell', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', driver, phase, '-Package', packageDir] }
+    : { file: driver, args: [phase, '--package', packageDir] };
+
 const readJson = <T>(file: string): { ok: true; value: T } | { ok: false; message: string } => {
   try {
     return { ok: true, value: JSON.parse(fs.readFileSync(file, 'utf8')) as T };
@@ -164,7 +190,7 @@ const readJson = <T>(file: string): { ok: true; value: T } | { ok: false; messag
 /** The command. One line on stdout, whatever the answer; the exit code is the answer a script reads. */
 export const main = (argv: readonly string[]): number => {
   const [command, ...rest] = argv;
-  if (command !== 'verify') {
+  if (command !== 'verify' && command !== 'apply') {
     process.stdout.write(`REFUSED  ${USAGE}\n`);
     return 3;
   }
@@ -218,11 +244,42 @@ export const main = (argv: readonly string[]): number => {
     freeBytes: flags.freeBytes,
   });
   process.stdout.write(`${verdict.line}\n`);
-  return verdict.code;
+  if (verdict.code !== 0 || command === 'verify') return verdict.code;
+
+  // Apply re-runs the gate rather than trusting an earlier verdict, and refuses before it writes anything when the package is not acceptable.
+  if (!flags.driver) {
+    process.stdout.write('STOPPED  the apply was not told which driver runs the platform steps, so nothing was touched\n');
+    return 5;
+  }
+  // One journal per installation, under the data root: not inside the package, which is per version and is overwritten by the phase the journal records.
+  const journalFile = flags.journalFile ?? journalPathFor(programData);
+  const outcome = applyPackage({
+    // The manifest was read and its signature verified by the gate above, so its version is the one that was proven, not one read again here.
+    packageVersion: (readManifest(flags.packageDir) as { ok: true; manifest: UpdateManifest }).manifest.version,
+    journalFile,
+    run: (phase: ApplyPhase) => {
+      // The platform does the step; this file decides the order and keeps the journal. A driver that cannot be started is a failed phase, not a crash.
+      const invocation = driverInvocation(flags.driver as string, phase, flags.packageDir as string);
+      const started = spawnSync(invocation.file, invocation.args, { stdio: 'inherit' });
+      if (started.error) {
+        process.stdout.write(`STOPPED  the driver could not start for ${phase}: ${started.error.message}\n`);
+        return 4;
+      }
+      return started.status ?? 4;
+    },
+  });
+  process.stdout.write(`${outcome.line}\n`);
+  return outcome.code;
 };
 
 if (require.main === module) {
-  try {
+  if (process.argv[2] === 'fence') {
+    // The fence is the restore's own (`recovery/writers.ts`), not a second implementation: one answer to "is this clinic stopped" on a machine.
+    void fenceCommand().then((outcome) => {
+      process.stdout.write(`${outcome.line}\n`);
+      process.exitCode = outcome.code;
+    });
+  } else try {
     process.exitCode = main(process.argv.slice(2));
   } catch (error) {
     // A stack trace is not a sentence (acceptance B3). An unexpected fault is refused, never accepted.
