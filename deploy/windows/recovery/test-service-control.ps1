@@ -79,6 +79,39 @@ try {
   else {
     Say ('  probe ok the three rights are accepted: ' + (Format-ServiceRights $mask) + ' for ' + $Account + ' (' + $sid + ')')
   }
+
+  # 3 - the row on the object it is really about: take the right away from a clinic service, require the read to refuse it, put it back, require the
+  # read to accept it. The probe service above shows the row's logic; this shows it on the service the restore actually stops. The `finally` puts the
+  # right back whatever happens, so a failure here cannot leave the machine worse than it found it.
+  $real = 'clinic-gateway'
+  if ($null -ne (Get-Service -Name $real -ErrorAction SilentlyContinue)) {
+    try {
+      $null = & sc.exe sdset $real ([regex]::Replace((Get-ServiceSddl $real), '\(A;;[A-Z]*;;;' + [regex]::Escape($sid) + '\)', '')) 2>&1
+      if ($LASTEXITCODE -ne 0) { Bad ('the right could not be taken away from ' + $real + ' for this case (sc sdset exited ' + $LASTEXITCODE + ')') }
+      else {
+        $removed = Get-ServiceControlMask -Name $real -Account $Account
+        if ($removed -eq $expected) {
+          Bad ('the row still accepts ' + $real + ' after the right was removed: it reads ' + (Format-ServiceRights $removed))
+        }
+        else {
+          Say ('  probe ok ' + $real + ' without the right is refused: the descriptor reads ' + (Format-ServiceRights $removed))
+        }
+      }
+    }
+    finally {
+      $null = Grant-ServiceControl -Services @($real) -Account $Account
+    }
+    $restored = Get-ServiceControlMask -Name $real -Account $Account
+    if ($restored -ne $expected) {
+      Bad ('the right was not put back on ' + $real + ': the descriptor reads ' + (Format-ServiceRights $restored))
+    }
+    else {
+      Say ('  probe ok ' + $real + ' with the right re-granted is accepted: ' + (Format-ServiceRights $restored))
+    }
+  }
+  else {
+    Bad ('the case that removes the right needs ' + $real + ', and it is not installed on this machine')
+  }
 }
 finally {
   $null = & sc.exe delete $probe 2>&1
