@@ -88,6 +88,7 @@ interface Harness {
   config: RecoveryConfig;
   sql: Array<{ statement: string; role: 'owner' | 'app' | 'maintenance'; journalAtCall: RestoreRecord | null }>;
   children: SpawnInput[];
+  writerCalls: string[];
   journalDuring: (step: string) => RestoreRecord | null;
 }
 
@@ -107,10 +108,13 @@ const harness = (options: {
   freeBytes?: (target: string) => number | null;
   /** The databases the fake server actually has, so a resume can be asked what is really there rather than what the journal last wrote. */
   databases?: string[];
+  /** #1034: the clinic's processes. Every call is recorded in `writerCalls` so a case can assert the order against the statements. */
+  stopWriters?: { ok: true } | { ok: false; detail: string };
 } = {}): Harness => {
   const conf = config(options.over ?? {});
   const sql: Harness['sql'] = [];
   const children: SpawnInput[] = [];
+  const writerCalls: string[] = [];
   const deps: RestoreDeps = {
     config: conf,
     env: {},
@@ -135,12 +139,23 @@ const harness = (options: {
     apiReady: async () => (options.apiReady === undefined ? true : options.apiReady),
     freeBytes: options.freeBytes,
     newId: () => 'restore-0001',
+    // #1034: present in every case, because a caller that omits it gets the old behaviour and these cases are about the new one.
+    writers: {
+      stop: async () => {
+        writerCalls.push('stop');
+        return options.stopWriters ?? { ok: true };
+      },
+      start: async () => {
+        writerCalls.push('start');
+      },
+    },
   };
   return {
     deps,
     config: conf,
     sql,
     children,
+    writerCalls,
     journalDuring: (step) => sql.find((entry) => entry.statement.includes(step))?.journalAtCall ?? null,
   };
 };
@@ -880,5 +895,64 @@ describe('a crash between a statement and the line that records it', () => {
     expect(record.detail).toContain('3 attached');
     expect(record.detail).toContain('clinic-api as clinic_app on clinic_system');
     expect(record.detail).toContain('clinic-worker as clinic_app on clinic_system');
+  });
+});
+
+/**
+ * #1034: the clinic's own processes are stopped for the length of the restore.
+ *
+ * The defect these cases exist for: the pool the API holds does not learn that the database under it was renamed, so every connection in it
+ * answered "Database clinic_system does not exist" while a brand new one worked. The pool cannot go stale if it does not exist - and the fence
+ * has to cover the checkpoint too, because a checkpoint taken from a database that is being written to is not a checkpoint.
+ */
+describe('the clinic\'s processes are stopped for the length of the restore', () => {
+  it('stops them before the first statement that reads the database, and starts them after the restore is done', async () => {
+    fs.mkdirSync(path.join(dataRoot, 'Uploads'), { recursive: true });
+    const run = harness();
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.outcome).toBe('succeeded');
+    // The order is the property: a stop that happened after the first statement would be a stop after the checkpoint was already taken.
+    expect(run.writerCalls).toEqual(['stop', 'start']);
+    expect(run.sql.length).toBeGreaterThan(0);
+    const stoppedStep = record.steps.findIndex((entry) => entry.name === 'writers-stopped');
+    const startedStep = record.steps.findIndex((entry) => entry.name === 'writers-started');
+    expect(stoppedStep).toBeGreaterThanOrEqual(0);
+    expect(startedStep).toBeGreaterThan(stoppedStep);
+    // And it is recorded before the freeze, not after the rename.
+    const frozen = record.steps.findIndex((entry) => entry.name === 'live-connections-closed');
+    expect(stoppedStep).toBeLessThan(frozen);
+  });
+
+  it('refuses while the clinic is still whole when a writer will not stop', async () => {
+    fs.mkdirSync(path.join(dataRoot, 'Uploads'), { recursive: true });
+    const run = harness({ stopWriters: { ok: false, detail: 'clinic-api did not reach STOPPED within 60s (it is STOP_PENDING)' } });
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.outcome).toBe('failed');
+    expect(record.reason_code).toBe('writers-running');
+    expect(record.detail).toContain('clinic-api did not reach STOPPED');
+    // Nothing was touched: no statement was issued at all, and the clinic was never told it would be started again.
+    expect(run.sql).toEqual([]);
+    expect(run.writerCalls).toEqual(['stop']);
+  });
+
+  it('leaves them down when the restore swapped the database and could not finish, and says so', async () => {
+    fs.mkdirSync(path.join(dataRoot, 'Uploads'), { recursive: true });
+    const run = harness({
+      // The activation is a child process (`recovery-activate.js`) and it is the last step after the swap. Failing it leaves the restored copy in
+      // place and verified but never activated - the one outcome the restore deliberately does not roll back, because rolling back would throw away
+      // a good restore. That is exactly the state where the clinic must not be started.
+      child: (spawnInput) => (/recovery-activate\.js/.test(String(spawnInput.args[0] ?? ''))
+        ? { code: 1, timedOut: false, stdout: '', stderr: 'recovery-activate: the installation could not be marked active' }
+        : undefined),
+    });
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.outcome).toBe('failed');
+    expect(record.reason_code).toBe('activation');
+    // The start did not run: a clinic in front of a database the restore did not finish is worse than a clinic that is closed and told why.
+    expect(run.writerCalls).toEqual(['stop']);
+    expect(record.next_step).toContain('The clinic is not running');
   });
 });

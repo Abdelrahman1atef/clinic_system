@@ -44,6 +44,8 @@ export const RESTORE_STEPS = [
   'documents-staged',
   'restored-and-verified',
   'pre-restore-backup',
+  'writers-stopped',
+  'writers-started',
   'live-connections-closed',
   'live-renamed-aside',
   'scratch-renamed-into-place',
@@ -169,6 +171,17 @@ export interface RestoreInput {
   point_in_time: string;
 }
 
+/**
+ * #1034: the clinic's own processes - the API, the workers and the gateway - which is where the connection pool that breaks a rename lives.
+ *
+ * `stop` resolves only when the services are actually stopped: `sc.exe stop` is a request, and the whole defect this exists for is a rename
+ * that landed under a pool which was still open a moment later. A writer that will not stop is a refusal, not something to work around.
+ */
+export interface Writers {
+  stop: () => Promise<{ ok: true } | { ok: false; detail: string }>;
+  start: () => Promise<void>;
+}
+
 export interface RestoreDeps {
   config: RecoveryConfig;
   env: NodeJS.ProcessEnv;
@@ -178,6 +191,12 @@ export interface RestoreDeps {
   log: Logger;
   /** Answers whether the API is serving. Best effort: `null` when it could not be asked. */
   apiReady?: () => Promise<boolean | null>;
+  /**
+   * Stops and starts the clinic's processes around the restore. Optional: the rehearsal and the tests have no services to control, and a caller
+   * that omits it gets the old behaviour exactly. A caller that supplies it gets the fence the master plan requires - the checkpoint has to be
+   * taken with every writer stopped, which is why this spans the whole restore and not only the swap.
+   */
+  writers?: Writers;
   /** Free bytes on a volume. Overridable so the space refusal can be exercised without filling a disk. */
   freeBytes?: (target: string) => number | null;
   newId?: () => string;
@@ -1079,6 +1098,44 @@ export interface RestoreOutcome {
 }
 
 /**
+ * Stop the clinic's processes before anything is read for the checkpoint. A writer that will not stop refuses the restore here, while the
+ * clinic is still whole and still running: proceeding would put a rename under a live pool, which is the defect this exists for.
+ */
+const stopWriters = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true; stopped: boolean } | { ok: false; detail: string }> => {
+  if (!deps.writers) return { ok: true, stopped: false };
+  const stopped = await deps.writers.stop();
+  if (!stopped.ok) return { ok: false, detail: stopped.detail };
+  step(deps, state, 'writers-stopped', 'the clinic is stopped for the length of the restore');
+  return { ok: true, stopped: true };
+};
+
+/**
+ * Whether the machine can serve again. The journal already says how far the restore got, and that is what decides this: the clinic's processes
+ * go back up when the database under them is one the product can use - the restored one after `activated`, the untouched live one when nothing
+ * was swapped, or the previous one after a rollback. A restore that swapped the database and then failed, without rolling back, leaves the
+ * writers down on purpose: a clinic looking at a broken database is worse than a clinic that is closed and told so.
+ */
+const servableAfter = (record: RestoreRecord): boolean => {
+  const swapped = record.steps.some((entry) => entry.name === 'scratch-renamed-into-place');
+  if (!swapped) return true;
+  return record.phase === 'completed' || record.phase === 'rolled-back';
+};
+
+/** Start the clinic again, or say in the record why it stays down. Runs on every path, including a throw. */
+const startWriters = async (deps: RestoreDeps, state: RunState): Promise<void> => {
+  if (!deps.writers) return;
+  if (!servableAfter(state.record)) {
+    state.record.next_step =
+      'The clinic is not running: the restore did not reach a state where the database can be served, and starting the clinic would put it in front of that database. Read the journal, finish or roll back the restore, then start the services by hand.';
+    writeJournal(deps.config, state.record);
+    deps.log('restore_writers_left_down', { restore_id: state.record.restore_id, phase: state.record.phase });
+    return;
+  }
+  await deps.writers.start();
+  step(deps, state, 'writers-started', 'the clinic is running again');
+};
+
+/**
  * Run one restore, start to finish, and file its record.
  *
  * The order is the guarantee: everything that can fail cheaply happens before anything is replaced, and every step after that is one the journal can
@@ -1125,6 +1182,20 @@ export const runRestore = async (deps: RestoreDeps, input: RestoreInput): Promis
   }
   state.record.names = ready.names;
 
+  // #1034: every writer is stopped before the checkpoint is taken, not before the rename. A checkpoint taken from a database that is being
+  // written to is not a checkpoint, and the pool that survives the rename is the same pool that would have been writing to it.
+  const writers = await stopWriters(deps, state);
+  if (!writers.ok) {
+    writeJournal(deps.config, state.record);
+    const record = finish(deps, state, 'failed', 'failed', {
+      reason_code: 'writers-running',
+      detail: writers.detail,
+      next_step: 'The clinic was not changed and is still running. Stop the service that would not stop, then run the restore again.',
+    });
+    return { record, recordPath: archiveJournal(deps.config, record) };
+  }
+  try {
+
   // The disk is asked before the person is asked to wait: a copy that cannot fit is refused here, while the clinic is still whole.
   const room = await checkSpace(deps, ready.files, ready.names);
   state.record.space = room.space;
@@ -1163,6 +1234,9 @@ export const runRestore = async (deps: RestoreDeps, input: RestoreInput): Promis
   cleanupAfterSuccess(deps, state);
   const record = finish(deps, state, 'completed', 'completed', {});
   return { record, recordPath: archiveJournal(deps.config, record) };
+  } finally {
+    if (writers.stopped) await startWriters(deps, state);
+  }
 };
 
 /**
