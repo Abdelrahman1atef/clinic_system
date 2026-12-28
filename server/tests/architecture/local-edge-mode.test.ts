@@ -2,7 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync, spawnSync } from 'child_process';
 import os from 'os';
-import { BASE_ENV, LOCAL_ENV } from './env-guard-cases';
+import { isExecutable, itOnPosix } from '../setup/host-os';
+import { BASE_ENV, LOCAL_ENV, loadConfig, startUp } from './env-guard-cases';
 
 /**
  * T029-01 (079 WP-06): the local edge mode - HTTPS from the clinic's own certificate authority.
@@ -130,24 +131,6 @@ describe('EDGE_MODE=local carries no public certificate machinery', () => {
   });
 });
 
-/**
- * Start `config/env.ts` against a complete environment - not a hand-built object - and return what it refused with, or null.
- * `jest.resetModules()` makes the import-time guard run again for the next case.
- */
-const startUp = (env: Record<string, string>): string | null => {
-  const saved = { ...process.env };
-  jest.resetModules();
-  try {
-    for (const [name, value] of Object.entries(env)) process.env[name] = value;
-    require('../../src/config/env');
-    return null;
-  } catch (error: any) {
-    return error?.message ?? String(error);
-  } finally {
-    process.env = saved;
-  }
-};
-
 describe('EDGE_MODE=local starts a production installation without a certificate secret', () => {
   it('starts with no TLS_ASK_TOKEN at all, because nothing is ever asked', () => {
     expect(startUp({ ...LOCAL_ENV, EDGE_MODE: 'local', TLS_ASK_TOKEN: '' })).toBeNull();
@@ -205,7 +188,7 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
   const script = path.join(repoRoot, 'deploy/local/start.sh');
 
   it('exists, is executable and is valid shell', () => {
-    expect(fs.statSync(script).mode & 0o111).toBeGreaterThan(0);
+    expect(isExecutable(script)).toBe(true);
     expect(() => execFileSync('sh', ['-n', script])).not.toThrow();
   });
 
@@ -223,7 +206,7 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     expect(out.replace(/\n$/, '')).toBe('clinic.local');
   });
 
-  it('records EDGE_MODE=local in deploy/.env, by running the script and reading the file it leaves', () => {
+  itOnPosix('records EDGE_MODE=local in deploy/.env, by running the script and reading the file it leaves', () => {
     // A mode exported for one run leaves the next plain `docker compose up` serving the public-CA mode and nothing says so. What is asserted
     // is the file after the run, not the sentence the script prints beside the write.
     const tree = fakeTree();
@@ -233,7 +216,7 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     expect(fs.readFileSync(path.join(tree.root, 'deploy/.env'), 'utf8')).toMatch(/^EDGE_MODE=local$/m);
   });
 
-  it('and starts the pilot stack by file, because a bare `docker compose up` from the root starts the development one', () => {
+  itOnPosix('and starts the pilot stack by file, because a bare `docker compose up` from the root starts the development one', () => {
     const tree = fakeTree();
     const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'));
     expect(run.status).toBe(0);
@@ -245,7 +228,7 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     expect(run.dockerCalls.filter((call) => /(^|\s)compose up\b/.test(call))).toEqual([]);
   });
 
-  it('--init leaves an installation with real, distinct secrets and keeps the file it wrote', () => {
+  itOnPosix('--init leaves an installation with real, distinct secrets and keeps the file it wrote', () => {
     // The header of env.local.example names GENERATE_ME, so a plain grep for the placeholder found it in the file --init had just written,
     // deleted that file and exited 1: the first command in the run sheet could not complete.
     const tree = fakeTree({ init: true });
@@ -274,7 +257,7 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     expect(value('BACKUP_AGE_RECIPIENT')).toMatch(/^age1/);
   });
 
-  it('and the environment --init generates is one the API starts on', () => {
+  itOnPosix('and the environment --init generates is one the API starts on', () => {
     // The reviewer booted a generated deploy/.env through config/env.ts by hand and it started. This is that check in the suite, so a later
     // edit to the example or to a replacement rule cannot leave an environment nobody ever starts until it is on the clinic's machine.
     const tree = fakeTree({ init: true });
@@ -290,21 +273,12 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
       generated[line.slice(0, at)] = line.slice(at + 1);
     }
     expect(Object.keys(generated).length).toBeGreaterThan(40);
-    // Replace the environment for the duration rather than layering the generated values on the runner's: the point is that *this file*
-    // starts the API, whatever the runner happens to export. CI environments drift, and a key that leaked in from one would hide a key
-    // the file is missing.
-    const saved = { ...process.env };
-    try {
-      for (const key of Object.keys(process.env)) delete process.env[key];
-      Object.assign(process.env, generated);
-      jest.resetModules();
-      expect(() => require('../../src/config/env')).not.toThrow();
-    } finally {
-      process.env = saved;
-    }
+    // The generated values are the whole environment rather than a layer on the runner's: the point is that *this file* starts the API,
+    // whatever the runner happens to export. A key that leaked in from there would hide a key the file is missing.
+    expect(() => loadConfig(generated)).not.toThrow();
   });
 
-  it('writes the master key at the one name the stack mounts, readable by the API user', () => {
+  itOnPosix('writes the master key at the one name the stack mounts, readable by the API user', () => {
     const tree = fakeTree({ init: true });
     const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'), ['--init'], {
       BACKUP_TARGET_DIR: path.join(tree.root, 'backup-disk'),
@@ -337,7 +311,7 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     expect(run.dockerCalls.filter((call) => call.includes('up -d'))).toEqual([]);
   });
 
-  it('refuses to bring the stack up when the backup target check fails', () => {
+  itOnPosix('refuses to bring the stack up when the backup target check fails', () => {
     const tree = fakeTree();
     fs.writeFileSync(path.join(tree.root, 'deploy/backup/target-guard.sh'), '#!/bin/sh\nexit 3\n', { mode: 0o755 });
     const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'));
@@ -346,7 +320,7 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     expect(run.dockerCalls.filter((call) => call.includes('up -d'))).toEqual([]);
   });
 
-  it('says Docker could not be asked, not that the backup disk was refused, when docker info fails', () => {
+  itOnPosix('says Docker could not be asked, not that the backup disk was refused, when docker info fails', () => {
     // A false failure that names the wrong culprit is as expensive as a false success: on a host with rootless Docker or a data root on
     // another disk, guessing /var/lib/docker made the script blame the backup target for a check it never ran.
     const tree = fakeTree();
@@ -358,14 +332,14 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     expect(run.dockerCalls.filter((call) => call.includes('up -d'))).toEqual([]);
   });
 
-  it('asks Docker for its data root instead of assuming /var/lib/docker', () => {
+  itOnPosix('asks Docker for its data root instead of assuming /var/lib/docker', () => {
     const tree = fakeTree();
     const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'));
     expect(run.status).toBe(0);
     expect(run.dockerCalls.some((call) => call.includes('info --format'))).toBe(true);
   });
 
-  it('and does bring the stack up when the target is a different disk', () => {
+  itOnPosix('and does bring the stack up when the target is a different disk', () => {
     const tree = fakeTree();
     const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'));
     expect(run.status).toBe(0);
@@ -417,7 +391,7 @@ describe('trusting the local root is idempotent and written down for both platfo
   const script = path.join(repoRoot, 'deploy/local/trust-root.sh');
 
   it('exists, is executable and is valid shell', () => {
-    expect(fs.statSync(script).mode & 0o111).toBeGreaterThan(0);
+    expect(isExecutable(script)).toBe(true);
     expect(() => execFileSync('sh', ['-n', script])).not.toThrow();
   });
 

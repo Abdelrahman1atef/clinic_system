@@ -68,7 +68,7 @@ describe('scheduler inventory (079 T121)', () => {
     // means a queue name is no longer visible to either guard.
     const dynamic = files(srcDir)
       .filter((file) => /queueName\(\s*[^')\s]/.test(fs.readFileSync(file, 'utf8')))
-      .map((file) => path.relative(srcDir, file));
+      .map((file) => path.relative(srcDir, file).split(path.sep).join('/'));
     expect(dynamic.sort()).toEqual(['cli/queue-namespace-drain.ts', 'shared/queue.ts']);
 
     // The other way out, which the scan above cannot see: a string literal handed straight to a factory that adds no suffix.

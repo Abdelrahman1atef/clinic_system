@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { waitForPlatformAudit } from '../setup/audit';
 import { PLATFORM_API, createAdmin, platformBearer, platformSignIn, type PlatformSessionInfo } from '../setup/platform';
 import { generateIdentifier } from '../../src/shared/installation-identity/installation-identity.rules';
 
@@ -118,7 +119,10 @@ describe('the installation registration (T031-03)', () => {
   it('records the registration in the platform audit log', async () => {
     const identifier = await mintIdentity();
     const organizationId = await clinic('Audited Clinic');
-    await request(app).post(`${PLATFORM_API}/installations`).set(platformBearer(session.token)).send({ identifier, organization_id: organizationId });
+    const created = await request(app).post(`${PLATFORM_API}/installations`).set(platformBearer(session.token)).send({ identifier, organization_id: organizationId });
+    expect(created.status).toBe(201);
+    // #945: the entry is written after the answer, so wait for it before counting. A refused registration writes none, and says so above.
+    await waitForPlatformAudit({ action: 'installation.register', target_id: organizationId });
     // The row this case minted, not the newest row of the table: the shared test database has concurrent runs, and another run's registration can
     // commit a later `created_at` between the request and this read (#884, the same root as #848).
     const entries = await prisma.$queryRaw<Array<{ action: string; target_id: string | null }>>`

@@ -29,8 +29,9 @@
   below it is scanned, except the fixtures and anything under `node_modules` (third-party scripts, not ours) or `.git`.
 
 .PARAMETER SelfTest
-  Runs the fixtures in `lint/fixtures` first: one file that calls before defining, which must be reported, and one that
-  defines first, which must not. A check that cannot fail on a known-bad file is not a check.
+  Runs the fixtures in `lint/fixtures` first: one file that calls before defining, which must be reported, one that
+  defines first, which must not, and one that does not parse, which must be reported with its file and line. A check that
+  cannot fail on a known-bad file is not a check.
 #>
 [CmdletBinding()]
 param(
@@ -104,24 +105,38 @@ function Get-ScriptAnalysis {
   return [pscustomobject]@{ Path = $Path; ParseErrors = @(); Findings = $findings.ToArray() }
 }
 
-function Invoke-Check {
+function Get-SourceScript {
   param([string] $Directory)
 
   # `-Force`, because a directory whose name starts with a dot is hidden on the Linux runner and would be skipped without
   # it: `.specify/` holds 11 of this repository's scripts, and a check that silently ignores them is not the check its
   # name promises. `node_modules` is the only source exclusion - it is not our code - and `.git` is not source at all.
-  $files = @(Get-ChildItem -LiteralPath $Directory -Filter '*.ps1' -Recurse -File -Force |
+  return @(Get-ChildItem -LiteralPath $Directory -Filter '*.ps1' -Recurse -File -Force |
     Where-Object { $_.FullName -notmatch '[\\/]lint[\\/]fixtures[\\/]' -and
                    $_.FullName -notmatch '[\\/]node_modules[\\/]' -and
                    $_.FullName -notmatch '[\\/]\.git[\\/]' })
+}
+
+function Invoke-Check {
+  param([System.IO.FileInfo[]] $Files)
+
   $findings = New-Object System.Collections.Generic.List[object]
   $parseErrors = New-Object System.Collections.Generic.List[string]
-  foreach ($file in $files) {
+  foreach ($file in $Files) {
     $result = Get-ScriptAnalysis -Path $file.FullName
     foreach ($e in $result.ParseErrors) { $parseErrors.Add("$($file.FullName): $e") }
     foreach ($f in $result.Findings) { $findings.Add($f) }
   }
-  return [pscustomobject]@{ Files = $files.Count; Findings = $findings.ToArray(); ParseErrors = $parseErrors.ToArray() }
+  return [pscustomobject]@{ Files = $Files.Count; Findings = $findings.ToArray(); ParseErrors = $parseErrors.ToArray() }
+}
+
+# One line per problem. `$error` is PowerShell's own read-only variable, whatever its case: a loop that used it as its name
+# died on the first parse error it had to print (#960).
+function Get-ReportLine {
+  param($Result)
+
+  foreach ($parseError in $Result.ParseErrors) { "parse: $parseError" }
+  foreach ($finding in $Result.Findings) { "call-order: $($finding.Message)" }
 }
 
 if ($SelfTest) {
@@ -136,13 +151,17 @@ if ($SelfTest) {
   if ($goodResult.Findings.Count -ne 0) {
     throw "self test: the known-good fixture produced $($goodResult.Findings.Count) finding(s), expected none"
   }
-  Write-Output "self test: the call-before-definition fixture is caught, the definition-before-call fixture is clean"
+  $broken = Get-Item -LiteralPath (Join-Path $fixtures 'does-not-parse.ps1')
+  $reported = @(Get-ReportLine -Result (Invoke-Check -Files $broken))
+  if (-not ($reported -like "parse: $($broken.FullName): line 5: *")) {
+    throw "self test: the fixture that does not parse was not reported with its file and line, got: $($reported -join '; ')"
+  }
+  Write-Output "self test: the call-before-definition fixture is caught, the definition-before-call fixture is clean, the broken one is named"
 }
 
-$result = Invoke-Check -Directory (Resolve-Path -LiteralPath $Root).Path
+$result = Invoke-Check -Files (Get-SourceScript -Directory (Resolve-Path -LiteralPath $Root).Path)
 
-foreach ($error in $result.ParseErrors) { Write-Output "parse: $error" }
-foreach ($finding in $result.Findings) { Write-Output "call-order: $($finding.Message)" }
+Get-ReportLine -Result $result
 
 if ($result.ParseErrors.Count -gt 0 -or $result.Findings.Count -gt 0) {
   Write-Output ""

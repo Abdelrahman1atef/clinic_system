@@ -159,7 +159,7 @@ describe('the recovery-point manifest', () => {
         'console.log(JSON.stringify({ tables: Object.keys(manifest.tables).length, migrations: manifest.migrations.length }));',
       ].join('\n'),
     );
-    const result = spawnSync('npx', ['tsx', probe, paths.out], {
+    const result = spawnSync(process.execPath, [require.resolve('tsx/cli'), probe, paths.out], {
       cwd: path.resolve(__dirname, '../../..'),
       env: { ...env(), DATABASE_URL: 'postgresql://clinic_app:pw@127.0.0.1:5432/clinic_test' },
       encoding: 'utf8',

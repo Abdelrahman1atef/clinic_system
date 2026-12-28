@@ -80,6 +80,32 @@ export const LOCAL_ENV: Record<string, string> = {
   SESSION_STORE: 'postgres',
 };
 
+/**
+ * Load `config/env.ts` afresh with `env` as the whole environment. A developer's `server/.env` has two ways in - the module reads it, and
+ * Prisma has already loaded it into this process - and `DEV_QUICK_LOGIN=true` there answered for every case that did not name it (#934).
+ */
+export const loadConfig = (env: Record<string, string>): any => {
+  const saved = process.env;
+  jest.resetModules();
+  jest.doMock('dotenv', () => ({ __esModule: true, default: { config: () => ({ parsed: {} }) } }));
+  try {
+    process.env = { ...env };
+    return require('../../src/config/env');
+  } finally {
+    process.env = saved;
+  }
+};
+
+/** Start the configuration module against a complete environment and return the message it refused with, or null when it started. */
+export const startUp = (env: Record<string, string>): string | null => {
+  try {
+    loadConfig(env);
+    return null;
+  } catch (error: any) {
+    return error?.message ?? String(error);
+  }
+};
+
 export type EnvCase = { reason: string; env: Record<string, string> };
 
 const withBase = (overrides: Record<string, string>): Record<string, string> => ({ ...BASE_ENV, ...overrides });

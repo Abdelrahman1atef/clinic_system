@@ -42,7 +42,7 @@ describe('the grants a migration makes, with db:roles never run (#301)', () => {
     maintenance = new PrismaClient({ datasources: { db: { url: maintenanceUrl() } } });
     await maintenance.$executeRawUnsafe(`CREATE DATABASE "${database}"`);
     // No `ensureRoles` for this database: that is the whole point. The migrations run as the owner, exactly as the installer runs them.
-    execFileSync('npx', ['prisma', 'migrate', 'deploy'], {
+    execFileSync(process.execPath, [require.resolve('prisma/build/index.js'), 'migrate', 'deploy'], {
       cwd: serverRoot,
       stdio: 'pipe',
       timeout: 240_000,
