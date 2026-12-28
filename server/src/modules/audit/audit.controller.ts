@@ -25,7 +25,7 @@ export const listAuditLogs = async (req: Request, res: Response) => {
   const query = matchedData(req, { locations: ['query'] });
   // 062 FR-031: the same filters as a CSV file (at most 10,000 entries), recorded as an `export` of the audit log
   if (query.format === 'csv') {
-    const { file, rows } = await auditService.exportCsv(user.organization_id, listQuery(query), req.t);
+    const { file, rows, day } = await auditService.exportCsv(user.organization_id, listQuery(query), req.t);
     void auditService.record({
       organization_id: user.organization_id,
       branch_id: user.branch_id,
@@ -37,7 +37,7 @@ export const listAuditLogs = async (req: Request, res: Response) => {
       changes: { format: { before: null, after: 'csv' }, row_count: { before: null, after: rows } },
       ip_address: req.ip ?? null,
     });
-    return fileResponse(res, { stream: Readable.from(file), size: file.length, mimeType: 'text/csv; charset=utf-8', fileName: `audit-log-${new Date().toISOString().slice(0, 10)}.csv` });
+    return fileResponse(res, { stream: Readable.from(file), size: file.length, mimeType: 'text/csv; charset=utf-8', fileName: `audit-log-${day}.csv` });
   }
   const result = await auditService.list(user.organization_id, listQuery(query));
   return successResponse(res, result);

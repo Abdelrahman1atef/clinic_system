@@ -429,7 +429,8 @@ export async function captureInsurerPaymentMovement(
   if (!book?.activated_at) return null;
   const prior = await findLatestSourceRevision(tx, payment.organization_id, book.id, 'insurer_payment', payment.id, 'movement');
   if (reversedAt && !prior) return null;
-  const effectiveDay = (reversedAt ?? payment.payment_date).toISOString().slice(0, 10);
+  // `payment_date` is a day. `reversedAt` is an instant, and its day is the clinic's (#973).
+  const effectiveDay = reversedAt ? dateInZone(reversedAt, book.timezone) : payment.payment_date.toISOString().slice(0, 10);
   if (effectiveDay < book.cutover_day.toISOString().slice(0, 10)) return null;
   const amountMinor = decimalMinor(payment.amount, book.minor_digits);
   const allocationPayload = allocations.map((allocation) => ({
@@ -462,13 +463,59 @@ export async function captureInsurerPaymentMovement(
   });
 }
 
+/**
+ * Capture money of a recorded receipt that was allocated to invoices afterwards, which the strict visit policy does through an approval (#974). The receipt is
+ * in the bank already, so this moves the amount from unapplied insurer money to the invoices' receivable. A receipt the books never saw has nothing to move.
+ */
+export async function captureInsurerPaymentAllocation(
+  tx: Prisma.TransactionClient,
+  payment: InsurerPaymentSnapshot,
+  allocations: readonly InsurerAllocationSnapshot[],
+  allocatedAt: Date,
+) {
+  const book = await findActiveAccountingBook(tx, payment.organization_id);
+  if (!book?.activated_at) return null;
+  const receipt = await findLatestSourceRevision(tx, payment.organization_id, book.id, 'insurer_payment', payment.id, 'movement');
+  if (!receipt) return null;
+  const prior = await findLatestSourceRevision(tx, payment.organization_id, book.id, 'insurer_payment', payment.id, 'allocation');
+  const allocationPayload = allocations.map((allocation) => ({
+    invoice_id: allocation.invoice_id,
+    branch_id: allocation.branch_id,
+    amount_minor: decimalMinor(allocation.amount, book.minor_digits).toString(),
+  }));
+  const payload = {
+    branch_id: payment.branch_id,
+    insurance_company_id: payment.insurance_company_id,
+    payment_method: payment.method,
+    amount_minor: allocationPayload.reduce((sum, allocation) => sum + BigInt(allocation.amount_minor), 0n).toString(),
+    unapplied_minor: '0',
+    currency: book.currency,
+    allocations: allocationPayload,
+    reversal: false,
+  };
+  return captureAccountingSource(tx, {
+    organization_id: payment.organization_id,
+    book_id: book.id,
+    source_kind: 'insurer_payment',
+    source_id: payment.id,
+    event_kind: 'allocation',
+    source_version: (prior?.source_version ?? 0) + 1,
+    predecessor_id: receipt.id,
+    effective_day: new Date(`${dateInZone(allocatedAt, book.timezone)}T00:00:00.000Z`),
+    payload,
+    payload_hash: createHash('sha256').update(JSON.stringify(payload)).digest('hex'),
+  });
+}
+
+/** Post a receipt, its reversal, or an allocation. An allocation is funded by the unapplied money of its receipt where the other two move the bank. */
 export async function postInsurerPaymentMovement(tx: Prisma.TransactionClient, input: {
   organizationId: string; bookId: string; eventId: string; actorId: string | null;
 }) {
   const event = await findAccountingSourceEvent(tx, input.organizationId, input.bookId, input.eventId);
   if (!event) throw notFound();
   if (event.journals.length) return { journalId: event.journals[0].id, replayed: true, review: false };
-  if (event.source_kind !== 'insurer_payment' || event.event_kind !== 'movement') throw conflict();
+  if (event.source_kind !== 'insurer_payment' || !['movement', 'allocation'].includes(event.event_kind)) throw conflict();
+  const funding = event.event_kind === 'allocation' ? 'unapplied_insurer' : 'bank';
   const payload = event.payload as Record<string, unknown>;
   const parse = (value: unknown) => typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value) ? BigInt(value) : null;
   const amount = parse(payload.amount_minor);
@@ -497,7 +544,7 @@ export async function postInsurerPaymentMovement(tx: Prisma.TransactionClient, i
     return { journalId: null, replayed: false, review: true };
   }
   const reversal = payload.reversal === true;
-  const mappingKeys = new Set(['bank', ...(unapplied ? ['unapplied_insurer'] : []), ...(allocationTotal ? ['insurer_receivable'] : [])]);
+  const mappingKeys = new Set<string>([funding, ...(unapplied ? ['unapplied_insurer'] : []), ...(allocationTotal ? ['insurer_receivable'] : [])]);
   const accounts = await tx.accountingAccount.findMany({ where: {
     organization_id: input.organizationId, book_id: input.bookId,
     source_mapping: { in: [...mappingKeys] as never },
@@ -509,8 +556,8 @@ export async function postInsurerPaymentMovement(tx: Prisma.TransactionClient, i
     return { journalId: null, replayed: false, review: true };
   }
   const lines: PostingLine[] = [];
-  const bank = mapped.get('bank')!;
-  lines.push({ accountId: bank.id, branchId, debitMinor: reversal ? 0n : amount, creditMinor: reversal ? amount : 0n });
+  const funded = mapped.get(funding)!;
+  lines.push({ accountId: funded.id, branchId, debitMinor: reversal ? 0n : amount, creditMinor: reversal ? amount : 0n });
   for (const allocation of allocations) {
     const value = BigInt(allocation.amount_minor);
     if (!value) continue;
@@ -1126,7 +1173,7 @@ export async function captureInvoiceCreditNote(tx: Prisma.TransactionClient, inp
 }) {
   const book = await findActiveAccountingBook(tx, input.note.organization_id);
   if (!book?.activated_at) return null;
-  const day = input.note.created_at.toISOString().slice(0, 10);
+  const day = dateInZone(input.note.created_at, book.timezone);
   if (day < book.cutover_day.toISOString().slice(0, 10)) return null;
   const patient = decimalMinor(input.note.patient_amount, book.minor_digits);
   const insurer = decimalMinor(input.note.insurer_amount, book.minor_digits);

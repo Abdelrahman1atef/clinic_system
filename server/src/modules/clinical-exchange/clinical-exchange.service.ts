@@ -4,7 +4,7 @@ import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as repo from './clinical-exchange.repository';
 import { notFound, forbidden, conflict, AppError } from '../../shared/errors';
-import { addDays, parseDate, startOfDayInZone, zonedDateTime } from '../../shared/time';
+import { addDays, nowInZone, parseDate, startOfDayInZone, zonedDateTime } from '../../shared/time';
 import {
   BUSINESS_REPORT, PRINTABLE_TABS_BY_SCOPE, REPORT_KIND_PERMISSION, isNonPatientKind,
   type CohortFormat, type CohortKind, type ExportFormat, type ExportPart, type PrintableTab, type ReportFormat, type ReportKind,
@@ -73,6 +73,11 @@ const recordMoneyDocument = async (user: AuthUser, grantScope: string | null | u
     description: `print ${input.kind} report (${input.format})`,
   });
 };
+
+const timezoneOf = async (organization_id: string): Promise<string> => (await repo.findOrganizationTimezone(organization_id))?.timezone ?? 'Asia/Riyadh';
+
+/** The clinic's own day, for the name of a file it exports (#975). */
+export const exportDay = async (organization_id: string): Promise<string> => nowInZone(await timezoneOf(organization_id)).date;
 
 /**
  * contracts/endpoints.md `POST /report-events` — any signed-in user who may read the subject.
@@ -331,7 +336,7 @@ const cohortPseudonyms = () => {
 const cohortRows = async (user: AuthUser, input: CohortExportInput): Promise<Record<string, unknown>[]> => {
   // The range is the clinic's own calendar days (from the start of the first to the end of the last): a condition or procedure is an instant, so the
   // bounds are the start of the first day and the start of the day after the last, in the organisation's time zone; a perio exam date is a plain date.
-  const timezone = (await repo.findOrganizationTimezone(user.organization_id))?.timezone ?? 'Asia/Riyadh';
+  const timezone = await timezoneOf(user.organization_id);
   const firstDay = input.from.slice(0, 10);
   const lastDay = input.to.slice(0, 10);
   const from = startOfDayInZone(firstDay, timezone);

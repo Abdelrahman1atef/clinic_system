@@ -3,11 +3,14 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
+import { zoneOffUtcDay } from '../setup/clinic-day';
+import { dateInZone } from '../../src/shared/time';
 
 /** 062 FR-031: the clinic's own audit-log export - the list's filters as a CSV file, Audit Logs Read only, recorded as an export, no value of a change in it. */
 describe('GET /audit-logs?format=csv (062 FR-031)', () => {
   let ctx: SeededContext;
   let token: string;
+  const zone = zoneOffUtcDay();
   const patientId = '11111111-1111-4111-8111-111111111111';
 
   const seed = (data: Record<string, unknown>) =>
@@ -19,6 +22,7 @@ describe('GET /audit-logs?format=csv (062 FR-031)', () => {
     await resetDb();
     await startAudit();
     ctx = await seedOrgBranchAdmin();
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { timezone: zone } });
     token = await loginAs(app);
     await seed({ action: 'create', description: '=HYPERLINK("http://x")', changes: { first_name: { before: 'Secret Before', after: 'Secret After' } } });
     await seed({ action: 'read', description: 'a read' });
@@ -35,7 +39,7 @@ describe('GET /audit-logs?format=csv (062 FR-031)', () => {
     const res = await request(app).get('/api/v1/audit-logs?format=csv').set(bearer(token));
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toMatch(/^text\/csv; charset=utf-8/);
-    expect(String(res.headers['content-disposition'])).toMatch(/audit-log-\d{4}-\d{2}-\d{2}\.csv/);
+    expect(String(res.headers['content-disposition'])).toContain(`audit-log-${dateInZone(new Date(), zone)}.csv`);
     const lines = res.text.replace(/^﻿/, '').split('\r\n');
     expect(lines[0]).toBe('Time,Actor,Action,Record type,Record,Description,Source,Changed fields');
     expect(res.text).toContain('first_name');

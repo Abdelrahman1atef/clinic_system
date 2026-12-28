@@ -65,7 +65,7 @@ export async function processAccountingBatch(options: { now?: Date; batchSize?: 
               await postIssuedInvoice(tx, { organizationId: organization.id, bookId, eventId: event.id, actorId: null });
             } else if (event.source_kind === 'invoice' && event.event_kind === 'movement') {
               await postInvoiceCreditMovement(tx, { organizationId: organization.id, bookId, eventId: event.id, actorId: null });
-            } else if (event.source_kind === 'insurer_payment' && event.event_kind === 'movement') {
+            } else if (event.source_kind === 'insurer_payment' && ['movement', 'allocation'].includes(event.event_kind)) {
               await postInsurerPaymentMovement(tx, { organizationId: organization.id, bookId, eventId: event.id, actorId: null });
             } else if (event.source_kind === 'insurer_adjudication' && event.event_kind === 'decision') {
               await postInsurerAdjudication(tx, { organizationId: organization.id, bookId, eventId: event.id, actorId: null });

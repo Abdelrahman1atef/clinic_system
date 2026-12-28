@@ -4,6 +4,7 @@ import { logEvent } from '../../shared/log/events';
 import { errorFields } from '../../shared/log/error-fields';
 import { AppError } from '../../shared/errors';
 import { toCsv } from '../../shared/csv';
+import { nowInZone } from '../../shared/time';
 import { AUDIT_ACTIONS, DEFAULT_PAGE_SIZE, EXCLUDED_FIELDS, type AuditAction } from './audit.constants';
 import { ENTITY_TYPES, type AuditedResource } from './audit.registry';
 import * as auditRepository from './audit.repository';
@@ -210,7 +211,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
  * `GET /audit-logs?format=csv`: the entries the list shows for the same filters, as a CSV file in the reader's language - when, who, what, which record, the description, the source
  * (a support session names the operator) and the NAMES of the fields a change touched. Never the values of a change: those stay on the screen, behind *Details*.
  */
-export const exportCsv = async (organization_id: string, q: ListQuery, t: Translate): Promise<{ file: Buffer; rows: number }> => {
+export const exportCsv = async (organization_id: string, q: ListQuery, t: Translate): Promise<{ file: Buffer; rows: number; day: string }> => {
   const filters = { organization_id, entity_type: q.entity_type, action: q.action, user_id: q.user_id, support_session: q.support_session, from: q.from, to: q.to };
   if ((await auditRepository.count(filters)) > EXPORT_LIMIT) throw new AppError(422, 'audit_csv.too_many_rows');
   const entries = await auditRepository.findMany(filters, 0, EXPORT_LIMIT);
@@ -229,5 +230,7 @@ export const exportCsv = async (organization_id: string, q: ListQuery, t: Transl
     })),
     { headers, guardFormulas: true }
   );
-  return { file, rows: entries.length };
+  // The clinic's own day, for the file's name (#975).
+  const { timezone } = await auditRepository.findOrganizationTimezone(organization_id);
+  return { file, rows: entries.length, day: nowInZone(timezone).date };
 };
