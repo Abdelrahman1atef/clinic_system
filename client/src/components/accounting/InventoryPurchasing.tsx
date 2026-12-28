@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Card, Input, PageHeader, Select, Skeleton, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from '../ui';
 import * as accounting from '../../api/accounting';
+import { isApiError } from '../../api/client';
 import * as branchesApi from '../../api/branches';
 import { NotInPlanNotice } from '../plan/NotInPlanNotice';
 import { useCurrency } from '../../hooks/useCurrency';
@@ -43,7 +44,10 @@ export default function InventoryPurchasing() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [itemForm, setItemForm] = useState({ sku: '', name: '', unit: '' });
-  const [receipt, setReceipt] = useState({ supplier_id: '', branch_id: '', item_id: '', receipt_number: '', received_on: localToday(), quantity_milli: '', unit_cost_minor: '' });
+  const [receipt, setReceipt] = useState({ source: 'purchase' as accounting.ReceiptSource, supplier_id: '', branch_id: '', item_id: '', receipt_number: '',
+    received_on: localToday(), quantity_milli: '', unit_cost_minor: '' });
+  /** #1027: the server names the field each receipt refusal belongs to, so the refusal lands on the control that has to change. */
+  const [receiptErrors, setReceiptErrors] = useState<Record<string, string>>({});
   const [movement, setMovement] = useState({ branch_id: '', item_id: '', movement_kind: 'consumption' as 'consumption' | 'transfer' | 'write_down' | 'loss', target_branch_id: '', quantity_milli: '', effective_day: localToday(), reason: '' });
   const writable = can('inventory', 'prepare');
 
@@ -57,8 +61,9 @@ export default function InventoryPurchasing() {
     if (stock.status === 'fulfilled') {
       const [balanceRows, movementRows, supplierRows] = stock.value;
       setBalances(balanceRows); setMovements(movementRows); setSuppliers(supplierRows); setError('');
-      // The first supplier is a default, not a decision: the operator can change it, and the button stays off until one is chosen.
-      setReceipt((value) => ({ ...value, supplier_id: value.supplier_id || supplierRows[0]?.id || '' }));
+      // #1027: no default supplier. This used to pre-select the first supplier in the list, which turned "a box of samples
+      // arrived" into "we bought it from the first supplier on file" without anyone touching the field - a silent purchase
+      // in a clinic's books. The source decides which fields exist now, and a purchase asks for the supplier it needs.
     } else {
       const message = stock.reason instanceof Error ? stock.reason.message : '';
       setError(message || t('accounting.inventory.load_error'));
@@ -118,10 +123,17 @@ export default function InventoryPurchasing() {
 
   const receiptQuantity = parsePositiveDecimal(receipt.quantity_milli, QUANTITY_DIGITS);
   const receiptCost = parseDecimal(receipt.unit_cost_minor, clinic.digits);
-  const receiptSummary = receiptQuantity.ok && receiptCost.ok
+  const purchasing = receipt.source === 'purchase';
+  /**
+   * #1002/#1027: a blank price on a gift, a sample, a return or a transfer is a zero-value line, not a missing one - the wire
+   * field stays required because `BigInt(line.unit_cost_minor)` on a missing key is a 500, not a free line. A purchase still
+   * has to name what it paid.
+   */
+  const receiptCostMinor = receiptCost.ok ? toMinor(receiptCost.value, clinic.digits) : purchasing ? null : 0;
+  const receiptSummary = receiptQuantity.ok && receiptCostMinor !== null
     ? t('accounting.operations.receive_summary', {
       quantity: quantity(String(toMilli(receiptQuantity.value))), unit: unitOf(receipt.item_id),
-      money: formatMoney(fromMinor(lineValueMinor(toMilli(receiptQuantity.value), toMinor(receiptCost.value, clinic.digits)), clinic.digits), clinic.currency, language),
+      money: formatMoney(fromMinor(lineValueMinor(toMilli(receiptQuantity.value), receiptCostMinor), clinic.digits), clinic.currency, language),
     })
     : '';
   const movementQuantity = parsePositiveDecimal(movement.quantity_milli, QUANTITY_DIGITS);
@@ -133,18 +145,31 @@ export default function InventoryPurchasing() {
     : '';
 
   async function receiveStock(event: FormEvent) {
-    event.preventDefault(); setSaving(true); setError(''); setNotice('');
+    event.preventDefault(); setSaving(true); setError(''); setNotice(''); setReceiptErrors({});
     try {
       if (!receiptQuantity.ok) { setError(quantityMessage(receiptQuantity.code)); return; }
-      if (!receiptCost.ok) { setError(moneyError); return; }
-      await accounting.receiveAccountingStock({ supplier_id: receipt.supplier_id, branch_id: receipt.branch_id, receipt_number: receipt.receipt_number,
-        received_on: receipt.received_on, lines: [{ item_id: receipt.item_id, quantity_milli: String(toMilli(receiptQuantity.value)),
-          unit_cost_minor: String(toMinor(receiptCost.value, clinic.digits)) }] }, crypto.randomUUID());
+      if (receiptCostMinor === null) { setError(moneyError); return; }
+      await accounting.receiveAccountingStock({
+        source: receipt.source,
+        // #1002: a supplier and a number belong to a purchase. Sent empty, the server refuses them; sent at all, it refuses the
+        // pair - so a gift's body carries neither key rather than carrying an empty string.
+        ...(purchasing ? { supplier_id: receipt.supplier_id, receipt_number: receipt.receipt_number } : {}),
+        branch_id: receipt.branch_id, received_on: receipt.received_on,
+        lines: [{ item_id: receipt.item_id, quantity_milli: String(toMilli(receiptQuantity.value)), unit_cost_minor: String(receiptCostMinor) }],
+      }, crypto.randomUUID());
       setReceipt((value) => ({ ...value, receipt_number: '', quantity_milli: '', unit_cost_minor: '' }));
       setNotice(t('accounting.operations.received'));
       await reload();
-    } catch (e) { setError(e instanceof Error ? e.message : t('accounting.operations.save_error')); }
-    finally { setSaving(false); }
+    } catch (e) {
+      // #1027: the four receipt refusals arrive with the field they belong to (`supplier_id`, `receipt_number`), already worded
+      // in the person's language by the server's own locale files. Shown on that control, they say what to change; shown over the
+      // page they are a sentence to re-read and guess at.
+      const named = isApiError(e)
+        ? Object.fromEntries(Object.entries(e.fieldErrors).filter(([field]) => field === 'supplier_id' || field === 'receipt_number'))
+        : {};
+      if (Object.keys(named).length > 0) { setReceiptErrors(named); return; }
+      setError(e instanceof Error ? e.message : t('accounting.operations.save_error'));
+    } finally { setSaving(false); }
   }
   async function recordMovement(event: FormEvent) {
     event.preventDefault();
@@ -170,7 +195,7 @@ export default function InventoryPurchasing() {
           {writable && <div className="grid gap-4 xl:grid-cols-2">
             <Card className="space-y-3 p-4">
               <h2 className="font-semibold">{t('accounting.inventory.record_title')}</h2>
-              {suppliers.length === 0 && <Alert variant="warning">{t('accounting.inventory.no_suppliers')}</Alert>}
+              {purchasing && suppliers.length === 0 && <Alert variant="warning">{t('accounting.inventory.no_suppliers')}</Alert>}
               <h3 className="font-medium">{t('accounting.inventory.item_title')}</h3>
               <form className="grid gap-3 sm:grid-cols-3" onSubmit={(event) => void (event.preventDefault(), void save(() => accounting.createAccountingStockItem(itemForm), 'accounting.operations.saved'))}>
                 <Input name="stock_sku" label={t('accounting.operations.sku')} value={itemForm.sku} onChange={(event) => setItemForm({ ...itemForm, sku: event.target.value })} required />
@@ -182,14 +207,27 @@ export default function InventoryPurchasing() {
             <Card className="space-y-3 p-4">
               <h2 className="font-semibold">{t('accounting.operations.receive_stock')}</h2>
               <form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => void receiveStock(event)}>
-                {choose(t('accounting.operations.supplier'), 'receipt_supplier', receipt.supplier_id, (v) => setReceipt({ ...receipt, supplier_id: v }), supplierOptions)}
+                {/* #1027: the source first, because it decides which of the fields below exist. A purchase is from a supplier with a
+                    receipt number; a gift, a sample, a return or a transfer from another branch has neither, and the server numbers it. */}
+                <Select name="receipt_source" label={t('accounting.operations.source')} value={receipt.source}
+                  onChange={(event) => setReceipt({ ...receipt, source: event.target.value as accounting.ReceiptSource, supplier_id: '', receipt_number: '' })}
+                  options={accounting.RECEIPT_SOURCES.map((value) => ({ value, label: t(`accounting.operations.source_${value}`) }))} />
+                {purchasing && <Select name="receipt_supplier" label={t('accounting.operations.supplier')} value={receipt.supplier_id}
+                  onChange={(event) => setReceipt({ ...receipt, supplier_id: event.target.value })} options={supplierOptions} error={receiptErrors.supplier_id} />}
                 {choose(t('accounting.operations.item'), 'receipt_item', receipt.item_id, (v) => setReceipt({ ...receipt, item_id: v }), itemOptions)}
                 {choose(t('accounting.operations.branch'), 'receipt_branch', receipt.branch_id, (v) => setReceipt({ ...receipt, branch_id: v }), branchOptions)}
-                <Input name="receipt_number" label={t('accounting.operations.receipt_number')} value={receipt.receipt_number} onChange={(event) => setReceipt({ ...receipt, receipt_number: event.target.value })} required />
+                {/* A purchase keeps its own number, so it is asked for; a supplier-less receipt is numbered by the server, and the
+                    field is not offered - sending one is the refusal `accounting.receipt_number_not_allowed`. */}
+                {purchasing && <Input name="receipt_number" label={t('accounting.operations.receipt_number')} value={receipt.receipt_number}
+                  onChange={(event) => setReceipt({ ...receipt, receipt_number: event.target.value })} error={receiptErrors.receipt_number} />}
                 <Input name="received_on" label={t('accounting.operations.date')} type="date" value={receipt.received_on} onChange={(event) => setReceipt({ ...receipt, received_on: event.target.value })} required />
                 <Input name="quantity_milli" label={t('accounting.operations.quantity_milli')} inputMode="decimal" hint={unitOf(receipt.item_id) ? t('accounting.operations.quantity_hint', { unit: unitOf(receipt.item_id) }) : undefined} value={receipt.quantity_milli} onChange={(event) => setReceipt({ ...receipt, quantity_milli: event.target.value })} required />
-                <Input name="unit_cost_minor" label={t('accounting.operations.unit_cost_minor', { currency: clinic.currency })} inputMode="decimal" value={receipt.unit_cost_minor} onChange={(event) => setReceipt({ ...receipt, unit_cost_minor: event.target.value })} required />
-                <div className="self-end"><Button type="submit" disabled={saving || !receipt.supplier_id || !receipt.item_id}>{t('accounting.operations.receive_stock')}</Button></div>
+                <Input name="unit_cost_minor" label={t('accounting.operations.unit_cost_minor', { currency: clinic.currency })} inputMode="decimal"
+                  hint={purchasing ? undefined : t('accounting.operations.unit_cost_optional')} value={receipt.unit_cost_minor}
+                  onChange={(event) => setReceipt({ ...receipt, unit_cost_minor: event.target.value })} />
+                {/* The button keys on the item alone: a purchase with no supplier must reach the server to be told which field is
+                    missing, rather than sit behind a dead button the person cannot explain. */}
+                <div className="self-end"><Button type="submit" disabled={saving || !receipt.item_id}>{t('accounting.operations.receive_stock')}</Button></div>
                 {receiptSummary && <p className="text-sm text-text-secondary sm:col-span-2">{receiptSummary}</p>}
               </form>
             </Card>

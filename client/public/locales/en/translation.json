@@ -329,6 +329,8 @@
       "quantity_milli": "Quantity",
       "value_minor": "Carrying value ({{currency}})",
       "receipt_number": "Receipt number",
+      "source": "Source",
+      "unit_cost_optional": "Optional. Left empty, the line is recorded at zero.",
       "date": "Effective date",
       "unit_cost_minor": "Unit cost ({{currency}})",
       "receive_stock": "Record stock receipt",
