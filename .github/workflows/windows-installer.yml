@@ -25,6 +25,10 @@ on:
       - 'scripts/notices/exceptions.json'
       - '.github/workflows/windows-installer.yml'
   workflow_dispatch:
+    inputs:
+      artifact-run-id:
+        description: 'Reuse the kelancare-setup artifact from this run instead of building again (the join jobs only)'
+        required: false
 
 # 079 (#421): the other three Windows workflows cancel in progress, because their answers go stale the moment a newer head lands and cancelling
 # them saves runner time. This one produces the artifact a person waits for, so a second dispatch on the same ref queues behind it instead of killing
@@ -41,6 +45,12 @@ permissions:
 jobs:
   build:
     name: the setup, built for the clinic's address
+    # A run that is given an artifact to reuse does not build another one: the join jobs install what the named run produced, and a second build of
+    # the same tree would only be a slower way to reach the same file.
+    # Written as an event test rather than `inputs.artifact-run-id == ''` alone: on a `pull_request` event `inputs` is null, and whether null equals
+    # the empty string is a coercion rule rather than something a reader can see. This says the same thing in words - a pull request always builds,
+    # a dispatch builds unless it was handed a run to reuse.
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.artifact-run-id == '' }}
     runs-on: windows-latest
     timeout-minutes: 150
     steps:
@@ -138,6 +148,69 @@ jobs:
   #
   # The URL is electron-builder's own default (app-builder-lib, nsisOptions: nsis-3.0.4.1, and its note that the 3.0.4.2 bundle is broken). It runs
   # before the Windows job because it takes a minute and fails there instead of twenty minutes into a build.
+  # T029 (079 WP-06): the second machine. Every other job here proves the clinic's own computer; these two prove the one that joins it, because the
+  # two things a joining machine does - the exchange, and the check that the root it is served is the root the pairing code named - cannot be proved
+  # by reading the script.
+  #
+  # The host on the other end is a stand-in (`desktop/installer/test-stand-in-host.mjs`): it answers `POST /api/v1/device/join`, serves `/local-ca.crt`
+  # and answers `GET /` with a stub page, which are the three things the real host has to do for this to be provable. **It computes the fingerprint
+  # with Node's `X509Certificate.fingerprint256`** - the call the real host makes in `device.fingerprint.ts` - so a passing run is two implementations
+  # agreeing rather than one agreeing with itself.
+  #
+  # What these cannot prove, said here rather than implied: the ACL is read back on a runner, so it proves the two names and the refusal of a third,
+  # not what a domain-joined machine with other principals does; and a run with no compiled address cannot be produced here, because the build always
+  # compiles one in. The host path is asserted where the host install already runs - the `location` job reads `mode: host` out of the same result file.
+  joincases:
+    name: the joining machine's cases
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # No network, no certificate, no host: the address rules, the fingerprint's shape and its agreement with the platform's own value, the
+      # comparison in both spellings, and the record's round trip.
+      - name: the joining machine's cases, with nothing to join
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop\installer\test-join-host.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-join-host.ps1 failed at its case above' }
+
+  workstation:
+    name: a workstation joins a stand-in host, and a root it was not told about is refused
+    needs: [build]
+    # `build` is skipped when an artifact is reused, and a skipped dependency is not a failure.
+    if: ${{ always() && needs.build.result != 'failure' && needs.build.result != 'cancelled' }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: kelancare-setup
+          path: D:\setup
+          run-id: ${{ inputs.artifact-run-id || github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      # Playwright drives the installed shell for the window checks, and it is a dev dependency of the desktop project, so it has to be installed
+      # here. Nothing else in this job needs a build step: the app under test is the one the installer put on the machine.
+      - name: the desktop project's dependencies, for the window check
+        shell: pwsh
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - name: the workstation install, the join it must refuse, and where the shell goes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem -LiteralPath 'D:\setup' -Filter '*.exe' | Select-Object -First 1
+          if ($null -eq $setup) { throw 'the artifact holds no .exe' }
+          Unblock-File -LiteralPath $setup.FullName
+          Write-Host ('installing ' + $setup.FullName + ' (' + $setup.Length + ' bytes)')
+          # The address this build compiled in: the shell's fallback, and the origin the window check must NOT see when the record names another one.
+          & powershell -NoProfile -ExecutionPolicy Bypass -File desktop\installer\test-join-workstation.ps1 -Exe $setup.FullName -CompiledAddress 'https://clinic.local'
+          if ($LASTEXITCODE -ne 0) { throw 'test-join-workstation.ps1 failed at its case above' }
+
   compile:
     name: the installer compiles, under the NSIS the build uses
     runs-on: ubuntu-latest
@@ -1114,6 +1187,12 @@ jobs:
           } else {
             Write-Host ('  ' + $resultPath + ' was not written: the setup did not reach its end')
           }
+          # T029 (079 WP-06): **the mode line, on the path this job has always taken.** A workstation's branch in `installer.nsh` runs before
+          # everything below it and ends the install - so a host install that fell into it would leave a machine with no clinic, no services and no
+          # Owner, and every later step here would fail for a reason that named none of that. This is the assertion the change could break, and it is
+          # made against the file the setup wrote rather than against the source.
+          $resultText = if (Test-Path -LiteralPath $resultPath) { Get-Content -LiteralPath $resultPath -Raw } else { '' }
+          if ($resultText -notmatch '(?m)^mode: host - ') { throw ('the host install did not record that it took the host path: ' + $resultPath) }
           $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
           $bin = Join-Path $target 'Host\bin'
           foreach ($file in @('reset-admin.cmd', 'reset-admin.ps1', 'recovery-code-acl.ps1')) {
