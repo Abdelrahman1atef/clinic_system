@@ -72,9 +72,15 @@ describe('the rule is written by the installation and removed by the uninstaller
     expect(nativeStack).toContain("$firewallScript = Join-Path $PSScriptRoot 'firewall-rule.ps1'");
     expect(nativeStack).toContain("'-Add', '-Port', [string]$clinicPort");
     expect(nativeStack).toContain("Fail 9 ('the clinic''s firewall rule for port '");
-    // Before the gateway's start, so that the update path - which registers the services and does not start them (#1069's `-NoStart`) - still writes
-    // the rule. The clinic's reachability is not a consequence of starting the gateway; it is a rule on the machine.
-    expect(at(nativeStack, '$firewall = Invoke-Native')).toBeLessThan(at(nativeStack, '$gatewayStart = Invoke-Native'));
+    // Outside the update path's three `-NoStart` guards, which #1069 put around the starts and the readiness waits: an update registers the services
+    // and does not start them, and it must still leave the clinic reachable. The clinic's reachability is not a consequence of starting the gateway;
+    // it is a rule on the machine. In step 9, before the gateway's own guard - so outside it - and after step 8's guard has closed.
+    const guards = [...nativeStack.matchAll(/if \(-not \$NoStart\) \{/g)].map((match) => match.index ?? -1);
+    expect(guards.length).toBe(3);
+    const firewall = at(nativeStack, '$firewall = Invoke-Native');
+    expect(firewall).toBeGreaterThan(at(nativeStack, "Head 9 'the gateway'"));
+    expect(firewall).toBeLessThan(guards[1]);
+    expect(firewall).toBeLessThan(guards[2]);
   });
 
   it('the uninstaller removes it from the installed copy, beside the trust record', () => {
