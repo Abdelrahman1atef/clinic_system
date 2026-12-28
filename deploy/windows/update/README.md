@@ -27,3 +27,33 @@ allowed a second way of talking to PostgreSQL.
 Anything at all until it runs on Windows. There is no PowerShell in the development container, so the first real proof is the step in
 `.github/workflows/windows-installer.yml`: four packages, one self-signed certificate trusted for the length of the run, and the no-trust-file case
 that is the state of every clinic machine today.
+
+# The apply's Windows half
+
+`apply-update.ps1` is what `kelancare-update apply --driver <this file>` calls, **once per phase**, and it is the only thing that touches the
+machine:
+
+```
+apply-update.ps1 <phase> --package "C:\ProgramData\Kelancare\Updates\0.3.0"
+```
+
+The order and the journal are the CLI's (`server/src/cli/update/apply.ts`): it writes the phase into `C:\ProgramData\Kelancare\apply-journal.json`
+*before* the step it names, and a phase that exits non-zero stops the apply there. This script runs the phase and answers with its exit code.
+
+| Phase | What it runs |
+|---|---|
+| `backing_up` | `clinic-recovery once` - the recovery service's own backup, taken while the clinic is still answering |
+| `stopping` | `kelancare-update fence`, which is `windowsWriters` from `server/src/recovery/writers.ts` - the answer the restore already relies on |
+| `replacing` | the package's installer, silently, with `/SKIPSCHEMA`: the files are replaced and the schema is left to the next phase |
+| `migrating` | `deploy/windows/native/schema.ps1`, the one copy of the order the installer's step 7 also runs |
+| `starting` | the database and the clinic's three writer services, started and waited for |
+| `ready` | the version the configuration now reports, and `/health/ready` through the clinic's own address |
+
+Two facts decide whether a phase succeeded, and neither is an exit code alone: `replacing` re-checks the installer's sha256 against the manifest the
+gate proved, and then requires the version record to name the package's version, because the setup reports its own failures in a box and finishes;
+`ready` requires both the version and the address.
+
+What it cannot prove: anything until it runs on Windows. There is no PowerShell in the development container, so the first real proof is a Windows
+run of an apply over a real installation, and until then this file is read rather than executed. What *is* proved here is the TypeScript half: the
+order, the journal, the refusal of an interrupted apply, and the regression that the default journal is one per installation rather than one per
+package version.
