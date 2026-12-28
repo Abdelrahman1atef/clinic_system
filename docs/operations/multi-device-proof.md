@@ -22,11 +22,12 @@ What it does not prove: that the workstation survives the host being gone for an
 
 1. Run `KelanCare-Setup-<version>.exe`. On the page that asks what this machine is, leave the default: **this computer is the clinic**. Windows will warn that the publisher is unknown; that is expected and accepted.
 2. When it finishes, the clinic opens. Create the clinic and the Owner.
-3. Note the address in the window's address bar. It is the clinic's own address on your network, normally `https://clinic.local:8443`.
+3. Note the address in the window's address bar, and use it exactly as it is written there. It is the clinic's own address on your network, normally `https://clinic.local` - **with no port**. A clinic's installation refuses an address that is not served on 443, so there is no `:8443` to add; that form belongs to the stand-in host the automated lanes use, not to a machine the setup installed.
 4. **Mint a pairing code.** There is no screen for this yet, so it is two commands in PowerShell on the host. Sign in first, then mint:
 
 ```powershell
-$host_ = 'https://clinic.local:8443'
+# the address from the host's window, exactly as written there - normally https://clinic.local
+$host_ = 'https://clinic.local'
 $login = Invoke-RestMethod -Method Post -Uri "$host_/api/v1/auth/login" -ContentType 'application/json' `
   -Body (@{ email = 'OWNER@EXAMPLE.COM'; password = 'THE-OWNER-PASSWORD' } | ConvertTo-Json)
 $token = $login.data.token
