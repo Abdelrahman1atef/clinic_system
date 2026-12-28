@@ -1028,7 +1028,7 @@ function Get-ExplicitEntriesFor {
 }
 
 $signIn = Invoke-ApiJson -Client $apiClient -Method 'POST' -Path 'auth/login' -Body @{ email = $ownerEmail; password = $ownerPassword }
-Say ('    the clinic answered the sign-in with ' + $signIn.Status + ': ' + $signIn.Body)
+Say ('    the clinic answered the sign-in with ' + $signIn.Status + ': ' + [string]$signIn.Json.message)
 if ($signIn.Status -ne 200) {
   Fail 7 'the owner to be able to sign in through the clinic''s own API' ([string]$signIn.Status + ' ' + $signIn.Body) ('The clinic answers on ' + $healthUrl + ', so this is the sign-in itself. The account is ' + $ownerEmail + ', created by dist/cli/bootstrap.js in stage 3; the API''s own log under ' + (Join-Path $DataRoot 'Logs') + ' names the reason when the body does not.')
 }
@@ -1046,7 +1046,7 @@ if ($null -ne $signInData.password_change) {
   $chosenPassword = 'Proof-' + [guid]::NewGuid().ToString('N').Substring(0, 10) + 'Aa1!'
   Say ('    the first-run branch: a first-time password, so the sign-in is a set-password token and no session (' + [string]$signIn.Json.message + ')')
   $setPassword = Invoke-ApiJson -Client $apiClient -Method 'POST' -Path 'auth/reset-password' -Body @{ token = [string]$signInData.password_change.token; newPassword = $chosenPassword }
-  Say ('    the clinic answered the set-password step with ' + $setPassword.Status + ': ' + $setPassword.Body)
+  Say ('    the clinic answered the set-password step with ' + $setPassword.Status + ': ' + [string]$setPassword.Json.message)
   if ($setPassword.Status -ne 200) {
     Fail 7 'the first-run set-password step to open the session' ([string]$setPassword.Status + ' ' + $setPassword.Body) 'The sign-in answered `password_change_required` and handed a single-use token for exactly this call. A refusal here is the clinic unable to take its own first password, and nothing below can run without the session it would have opened.'
   }
