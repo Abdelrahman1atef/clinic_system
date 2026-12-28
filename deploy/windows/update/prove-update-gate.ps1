@@ -417,14 +417,22 @@ try {
   # call, the temp directory, the runtime launch - each leave the caller with PowerShell's own exit 1 and no line when they throw. The fault this row
   # causes is one the proof controls and a machine really meets: a TEMP that cannot be written, so `New-Item` for the scratch directory throws. The
   # package is the one A11 accepts and the trust file is in place, so the gate reaches that statement rather than refusing earlier for another reason.
-  $noTemp = 'Z:\kelancare-no-such-drive'
-  $a12Command = '$env:TEMP = ' + "'" + $noTemp + "'; & '" + $GateScript + "' -Package '" + $accepted + "' -InstallRoot '" + $InstallRoot + "' -DataRoot '" + $DataRoot + "'"
+  # Two things the first version of this row got wrong, both found by the Windows job rather than by reading it:
+  #   1. `[System.IO.Path]::GetTempPath()` reads TMP before TEMP, so setting only TEMP left the gate's scratch directory in the real temp and the gate
+  #      accepted the package instead of faulting. Both are set now.
+  #   2. A drive letter is answered with "Cannot find drive. A drive with the name 'Z' does not exist.", which names no path - so the row could not
+  #      have shown which statement threw even when it faulted. A file standing where a directory must be is answered with the path it could not
+  #      create, which is what the row asserts.
+  $noTemp = Join-Path $env:TEMP 'kelancare-no-such-drive'
+  if (Test-Path -LiteralPath $noTemp -PathType Container) { Remove-Item -LiteralPath $noTemp -Recurse -Force }
+  [System.IO.File]::WriteAllText($noTemp, 'a file, so that nothing can be created underneath it')
+  $a12Command = '$env:TMP = ' + "'" + $noTemp + "'; " + '$env:TEMP = ' + "'" + $noTemp + "'; & '" + $GateScript + "' -Package '" + $accepted + "' -InstallRoot '" + $InstallRoot + "' -DataRoot '" + $DataRoot + "'"
   $a12 = & powershell -NoProfile -ExecutionPolicy Bypass -Command $a12Command 2>&1
   $a12Code = $LASTEXITCODE
   $a12Lines = @(@($a12) | ForEach-Object { [string]$_ } | Where-Object { $_.Trim() -ne '' })
   $a12Expected = 'REFUSED  the update gate could not finish checking this package:'
   # The marker, not just the shape: a REFUSED line proves something escaped, and only this proves *which* statement did. `New-Item` names the
-  # path it could not create, so the drive the proof broke has to appear in the line - otherwise the row would pass on a fault from anywhere else
+  # path it could not create, so the path the proof broke has to appear in the line - otherwise the row would pass on a fault from anywhere else
   # in the gate and say nothing about the statement it exists for.
   $a12Named = ($a12Lines.Count -eq 1 -and $a12Lines[0].Contains($noTemp))
   if ($a12Code -eq 4 -and $a12Lines.Count -eq 1 -and $a12Lines[0].StartsWith($a12Expected) -and $a12Named) {
