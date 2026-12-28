@@ -43,6 +43,8 @@ export async function periodCloseChecklist(tx: Prisma.TransactionClient, organiz
     pending_events: Number(events.find((e) => e.status === 'pending')?.count ?? 0n), review_events: Number(events.find((e) => e.status === 'review')?.count ?? 0n),
     unbalanced_journals: Number(unbalanced[0]?.count ?? 0n), unreconciled_bank_lines: Number(unmatched[0]?.count ?? 0n),
     unresolved_cash_differences: Number(cashDifferences[0]?.count ?? 0n), pending_approvals: pendingApprovals,
+    // 079 T102-01: these keys keep the names they had, and a row's `finding` is what tells the reader which question failed - `allocation` for the
+    // shelves against the balance, `over_held` for stock held beyond it, `allocation_and_over_held` for both. The count is of rows, not of allocations.
     stock_allocation_differences: allocationDrift.differences.length, stock_allocation_rows: allocationDrift.differences,
     ready: !!period && period.status !== 'published' && !events.some((e) => ['pending', 'review'].includes(e.status)) &&
       Number(unbalanced[0]?.count ?? 0n) === 0 && Number(unmatched[0]?.count ?? 0n) === 0 &&

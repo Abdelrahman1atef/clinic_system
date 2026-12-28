@@ -1077,6 +1077,7 @@ model AccountingStockBalance {
   branch          Branch              @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
 
   allocations     AccountingStockAllocation[]
+  holds           AccountingStockHold[]
 
   @@id([organization_id, book_id, item_id, branch_id])
   @@map("accounting_stock_balances")
@@ -1101,6 +1102,40 @@ model AccountingStockAllocation {
   @@id([organization_id, book_id, item_id, branch_id, storage_location_id])
   @@index([organization_id, storage_location_id])
   @@map("accounting_stock_allocations")
+}
+
+/// 079 WP-16 T102-01 (G59, FR-062, INV-02): stock the clinic is physically holding but cannot use yet - a delivery waiting for inspection, a batch a
+/// supplier is collecting back. The balance stays the authority for how much the clinic holds; a hold is the second fact that says how much of it is
+/// not available, so `available = balance - open holds` and nothing has to change what the balance means (master 14.2).
+///
+/// `reason_code` is a varchar, not an enum, on purpose: a clinic will want reasons this release has not thought of ("recall", "damaged in transit",
+/// "waiting for the supplier to collect"), and a reason is a value, not a type change plus a migration on every table that reads it. The codes this
+/// release writes are `HOLD_REASONS` in `modules/accounting/stock-availability.ts`; a hold always names why it exists.
+///
+/// A released hold is kept, not deleted: `released_at` set and `released_by` named, so "this stock was held for three days" stays answerable. Open
+/// holds are the ones with `released_at` NULL, and they are the only ones that reduce availability.
+model AccountingStockHold {
+  id                  String                @id @default(uuid()) @db.Uuid
+  organization_id     String                @db.Uuid
+  book_id             String                @db.Uuid
+  item_id             String                @db.Uuid
+  branch_id           String                @db.Uuid
+  storage_location_id String                @db.Uuid
+  reason_code         String                @db.VarChar(40)
+  quantity_milli      BigInt
+  receipt_line_id     String?               @db.Uuid
+  note                String?               @db.VarChar(500)
+  placed_by           String                @db.Uuid
+  placed_at           DateTime              @default(now())
+  released_at         DateTime?
+  released_by         String?               @db.Uuid
+  balance             AccountingStockBalance @relation(fields: [organization_id, book_id, item_id, branch_id], references: [organization_id, book_id, item_id, branch_id], onDelete: Cascade)
+  location            StorageLocation       @relation(fields: [organization_id, storage_location_id], references: [organization_id, id], onDelete: Restrict)
+  receipt_line        AccountingStockReceiptLine? @relation(fields: [organization_id, book_id, receipt_line_id], references: [organization_id, book_id, id], onDelete: Restrict)
+
+  @@index([organization_id, book_id, item_id, branch_id, released_at], map: "accounting_stock_holds_open_idx")
+  @@index([organization_id, storage_location_id], map: "accounting_stock_holds_organization_id_storage_location_id_idx")
+  @@map("accounting_stock_holds")
 }
 
 /// #1002: where a receipt's stock came from. `purchase` is every receipt written before this column existed, and the
@@ -1153,6 +1188,7 @@ model AccountingStockReceiptLine {
   item            AccountingStockItem          @relation(fields: [organization_id, book_id, item_id], references: [organization_id, book_id, id], onDelete: Restrict)
   bill_lines      AccountingSupplierBillLine[]
   stock_layers    AccountingStockLayer[]
+  holds           AccountingStockHold[]
 
   @@unique([organization_id, book_id, id])
   @@unique([organization_id, book_id, receipt_id, line_number])
@@ -8222,6 +8258,7 @@ model StorageLocation {
   warehouse       Warehouse  @relation(fields: [warehouse_id], references: [id], onDelete: Cascade)
 
   stock_allocations AccountingStockAllocation[]
+  stock_holds       AccountingStockHold[]
 
   @@unique([organization_id, warehouse_id, code])
   /// The composite foreign key from an allocation needs this pair to be unique, and the pair is what makes a cross-tenant location unreachable.
