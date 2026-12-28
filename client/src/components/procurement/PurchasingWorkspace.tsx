@@ -13,6 +13,7 @@ import { fromMinor, toMinor } from '../../utils/currencyUnits';
 import { QUANTITY_DIGITS, formatQuantity, toMilli } from '../../utils/quantityUnits';
 import { parseDecimal } from '../../utils/numberInput';
 import { NotInPlanNotice } from '../plan/NotInPlanNotice';
+import { localToday } from '../../utils/date';
 
 /**
  * 079 WP-18: purchasing, from a request to a committed order.
@@ -37,7 +38,6 @@ const STATUS_VARIANT: Record<string, 'neutral' | 'info' | 'success' | 'warning' 
 type DraftLine = { description: string; quantity: string; unit: string };
 const emptyLine = (): DraftLine => ({ description: '', quantity: '', unit: '' });
 
-const today = () => new Date().toISOString().slice(0, 10);
 
 export default function PurchasingWorkspace() {
   const { t, i18n } = useTranslation();
@@ -176,7 +176,7 @@ export default function PurchasingWorkspace() {
     if (!freightParsed.ok || !discountParsed.ok) { setError(moneyError); return; }
     await procurement.recordQuote(detail.id, {
       book_id: bookId, supplier_ref: supplierRef, supplier_name: supplier?.name ?? '', currency: detail.currency,
-      received_on: today(), freight_minor: String(toMinor(freightParsed.value, digits)),
+      received_on: localToday(), freight_minor: String(toMinor(freightParsed.value, digits)),
       discount_minor: String(toMinor(discountParsed.value, digits)), lines,
     });
     setNotice(t('procurement.quote_saved'));
